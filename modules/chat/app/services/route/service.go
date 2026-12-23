@@ -64,9 +64,11 @@ type Service struct {
 	// unsettled has the threads whose task may still be admitted by a write
 	// that outlasted its answer. They take no turn until it is compensated.
 	unsettled map[string]bool
-	// running counts the armed alarms, the page attempts and the late writes
-	// awaited, quiet is closed when a closing Service has none left, and closed
-	// when Close has told its endings.
+	// debts has what each thread still owes the task registry (later.go).
+	debts map[string]*debt
+	// running counts the armed alarms, the page attempts, the late writes
+	// awaited and the owed writes a Close sends, quiet is closed when a closing
+	// Service has none left, and closed when Close has told its endings.
 	running       int
 	quiet, closed chan struct{}
 }
@@ -120,7 +122,8 @@ func New(parts Dependencies) (*Service, error) {
 	}
 	life, end := context.WithCancel(context.Background())
 	return &Service{parts: parts, life: life, end: end, turns: map[turn.ID]*held{},
-		stops: map[turn.StopID]*asked{}, writes: map[string]chan struct{}{}, unsettled: map[string]bool{}}, nil
+		stops: map[turn.StopID]*asked{}, writes: map[string]chan struct{}{}, unsettled: map[string]bool{},
+		debts: map[string]*debt{}}, nil
 }
 
 // at is the kept turn, if it has come to the stage wanted. The gate is held.

@@ -226,3 +226,108 @@ func TestSelectRefusesAClosedLifetimeAfterTheParentRead(t *testing.T) {
 		t.Fatal("client built for a closed lifetime")
 	}
 }
+
+// Nobody but Select holds a client it has not registered yet, so it closes it on
+// every way out, and only there.
+func TestSelectClosesTheClientOfATurnItDoesNotRegister(t *testing.T) {
+	refused := errors.New("composition refused")
+	for _, fault := range []string{"route", "build", "build-cancelled", "build-panic"} {
+		t.Run(fault, func(t *testing.T) {
+			f := newFixture(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			command := f.command(f.turn())
+			command.Build = func(repo.SelectedJournal, clientport.ProfileClient, peer.Authority) (any, error) {
+				if fault == "build-panic" {
+					panic(refused)
+				}
+				if fault == "build-cancelled" {
+					cancel()
+				}
+				return nil, refused
+			}
+			if fault == "route" {
+				f.routeErr = refused
+			}
+			var panicked any
+			var err error
+			func() {
+				defer func() { panicked = recover() }()
+				_, err = f.service.Select(ctx, command)
+			}()
+			switch fault {
+			case "build-panic":
+				if panicked != refused {
+					t.Fatal("panic of Build changed", panicked)
+				}
+			case "route":
+				wantCode(t, err, "classified")
+			default:
+				if err != refused || panicked != nil {
+					t.Fatal("refusal replaced", err, panicked)
+				}
+			}
+			if len(f.opened) != 1 || f.opened[0].closes != 1 || f.opened[0].abandoned {
+				t.Fatal("the unregistered client was not closed once", len(f.opened))
+			}
+			if _, err := f.service.Close(context.Background(), CloseCommand{}); err != nil || f.opened[0].closes != 1 {
+				t.Fatal("closed again", err, f.opened[0].closes)
+			}
+		})
+	}
+}
+
+func TestSelectNeverClosesARegisteredClient(t *testing.T) {
+	f := newFixture(t)
+	refused := errors.New("composition refused")
+	f.selected(t, f.turn())
+	followUp := f.turn()
+	followUp.Scope.TaskEpoch, followUp.Scope.TurnID = 2, "follow"
+	command := f.command(followUp)
+	command.Build = func(repo.SelectedJournal, clientport.ProfileClient, peer.Authority) (any, error) {
+		return nil, refused
+	}
+	if _, err := f.service.Select(context.Background(), command); err != refused {
+		t.Fatal(err)
+	}
+	f.routeErr = refused
+	_, err := f.service.Select(context.Background(), f.command(followUp))
+	wantCode(t, err, "classified")
+	f.routeErr = nil
+	// A factory that hands back the first task's client is refused, and the
+	// client stays with that task.
+	f.open = func(clientport.ProfileClient) (clientport.ProfileClient, error) { return f.opened[0], nil }
+	other := f.turn()
+	other.Scope.TaskID = "other"
+	_, err = f.service.Select(context.Background(), f.command(other))
+	wantCode(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
+	if f.opened[0].closes != 0 {
+		t.Fatal("a registered client was closed")
+	}
+}
+
+// A failed close is kept like any other: the lifetime's Close reports it and
+// does not try again.
+func TestSelectKeepsTheFailedCloseForClose(t *testing.T) {
+	f := newFixture(t)
+	refused, stuck := errors.New("composition refused"), errors.New("client would not close")
+	f.open = func(c clientport.ProfileClient) (clientport.ProfileClient, error) {
+		c.(*fixtureClient).err = stuck
+		return c, nil
+	}
+	command := f.command(f.turn())
+	command.Build = func(repo.SelectedJournal, clientport.ProfileClient, peer.Authority) (any, error) {
+		return nil, refused
+	}
+	if _, err := f.service.Select(context.Background(), command); err != refused {
+		t.Fatal("the close failure replaced the refusal", err)
+	}
+	for range 2 {
+		if out, err := f.service.Close(context.Background(), CloseCommand{}); out != nil || !errors.Is(err, stuck) {
+			t.Fatal("the failed close was forgotten", out, err)
+		}
+	}
+	if f.opened[0].closes != 1 {
+		t.Fatal("the close was repeated", f.opened[0].closes)
+	}
+}

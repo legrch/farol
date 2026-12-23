@@ -9,6 +9,7 @@ import (
 )
 
 // Withdrawal has no known refusal of its own: every failure stays unknown.
+// It stays on the pipe reader for the reason given at admission.
 func (a *Adapter) withdrawal() desktop.Method {
 	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.ChatReadIntentWithdraw

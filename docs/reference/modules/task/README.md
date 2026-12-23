@@ -57,7 +57,9 @@ owner per Task ID, the original lazy clients, the recheck before a dispatch
 writes, the slot of the one selected read, turn selection with completed
 follow-up, and close. It reaches the journal, the client and the Chat parent
 through passive `app/ports` values; composition only constructs it. It also owns
-the [workflow](infra/workflow.md) captured over turns it already selected.
+the [workflow](infra/workflow.md) captured over turns it already selected. A
+selection that opens a client and then does not register it closes that client
+once; a failed close is reported by the lifetime's close.
 
 ## Live task file and promotion lease
 
@@ -136,8 +138,8 @@ change and no second file, so a build from before the switch reads it.
 
 `Own` creates the directory, opens it and takes an exclusive kernel lock on that
 open directory, with no lock file: one owner at a time. Another owner, in this
-process or another, is the value `busy` after four attempts 5 ms apart. The
-owner loads, saves and confirms, and holds the lock until `Close` or the end of
+process or another, is the value `busy` after 21 attempts 5 ms apart, because a
+lock that was just released can look taken for a moment. The owner loads, saves and confirms, and holds the lock until `Close` or the end of
 the process. A save is refused once the path no longer names the held directory.
 A build from before the switch takes no such lock: only one of the two may run
 over a profile at a time.
@@ -176,9 +178,9 @@ durable, `ErrRegistryUnsaved` that the old state is still there, and
 synced is unknown: a crash may still lose it.
 
 `app/ports/client.Lease` is implemented by `infra/lease` in the `admission` role
-over `<state directory>/promotion.lease`, the file, record and kernel lock of
-`update/lease.ts`. Another holder, in this process or another, is the value `busy` after
-four attempts 5 ms apart. `Verify` compares the named file with the locked one,
+over `pkg/lease`: `<state directory>/promotion.lease`, the file, record and
+kernel lock of `update/lease.ts`. Another holder, in this process or another, is the
+value `busy` after 21 attempts 5 ms apart. `Verify` compares the named file with the locked one,
 `Release` empties the record and closes without removing the file, and a holder
 that dies loses the lock. `tests/integration/lease` holds it against the
 TypeScript lease run from source; it needs macOS and Node 24 and skips
@@ -352,15 +354,22 @@ The parent recheck before a provider effect may wait, so the owned route is aske
 once more after the parent wait (`SelectedJournal.Sendable`), from memory and
 without waiting for a lock, immediately before the provider call and again at the
 Codex write boundary. The check refuses once the journal can no longer publish or
-another turn took the binding and, for every action but an admitted cancellation,
-once the route was fenced or admission was withdrawn. A cancellation withheld for
-those would stay pending while the provider runs. The intention is already durable
-at that point, so the outcome stays unknown. Damage that no operation has met yet
-is not detected: this check does no IO.
+another turn took the binding and, for every action but a delivery or an admitted
+cancellation, once the route was fenced or admission was withdrawn. A
+cancellation withheld for those would stay pending while the provider runs. The
+intention is already durable at that point, so the outcome stays unknown. Damage
+that no operation has met yet is not detected: this check does no IO.
+
+For the same reason a cancellation whose route was fenced or revoked while its
+own intention was being written is still claimed and sent. Every other action
+whose route closed during that write ends unknown and is not sent.
 
 Claude waits again after this check (lease and preparation) and is covered there
 by its native reservation on the route. Delivery to the parent
-(`app/services/task/deliver.go`) does not ask the route.
+(`app/services/task/deliver.go`) asks the route the same way after its own parent
+wait: the admission of a finished turn is already closed, which does not withhold
+its result. A caller that left before the delivery started gets the same unknown
+outcome: nothing is sent and the recorded intention is not settled.
 
 A journal that failed a read also refuses every further profile selection of a
 turn (`app/services/profile` `Select`, and a `Selector` follow-up) with
@@ -466,7 +475,7 @@ At base `1eb30bd23df22c9581d277280f8e0699612786b5`:
 | Project resolve/preference/discovery/adoption        | Canonical root differs from writer; missing/ambiguous/partial remain distinct; preferences and adoption grant no control      | Discovery needs a separate grant; normal desktop issuer omits it; selected-thread observe/adopt remain read-only |
 | `PersistentClaudeHandoff.create/status`              | Exact session, startup/init/final parsing, process exit and cleanup, recorded terminal, needs-input                           | Fixture-only grant; desktop issues no Claude grant; no separate result/resume/active control tool                |
 | `RunAgentAssignment` / `recordSpawnLineage` / rejoin | Staged parent thread/turn/child lineage, same-assignment correlation, retained delegation and separate parent acknowledgement | Independent Agent host; no saved-project binding; production start/rejoin gate is false                          |
-| `ensureCodexProject`                                 | Foundation and private journal exist                                                                                          | No production consumer/registration; not an exported capability                                                  |
+| Codex project ensure                                 | No implementation; the unwired TypeScript foundation was deleted                                                              | No production consumer/registration; not an exported capability                                                  |
 
 Retain the existing physical-authority, catalogue completeness, deadline/revoke,
 full bounded Codex final-item scan, read-only adoption, journal crash-window,

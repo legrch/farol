@@ -1662,3 +1662,113 @@ func TestIntentDigestInputBytes(t *testing.T) {
 		t.Fatalf("changed bytes: Intent %s %v", d.input, err)
 	}
 }
+
+// unqueuedFollow admits a Follow whose queueing finds the journal held by
+// another turn: it is admitted and nothing will ever start it.
+func unqueuedFollow(t *testing.T, s *Service, j *journalFixture, previous *Conversation, in capability.ConversationInput) *Conversation {
+	t.Helper()
+	w := newOtherWriter(t, s, j)
+	gate := s.deps.Gate
+	s.deps.Gate = &unlockGate{Gate: gate, released: func() {
+		if !w.started && s.pending == nil && s.handles[in.Binding.OperationID] != nil {
+			w.start()
+		}
+	}}
+	c, err := followOn(s, context.Background(), previous, in)
+	if c == nil || err != Unavailable {
+		t.Fatal("the Follow was not left unqueued", c, err)
+	}
+	w.finish()
+	s.deps.Gate = gate
+	return c
+}
+
+func secondFollowInput() capability.ConversationInput {
+	i := followInput()
+	i.Binding.TurnID, i.Binding.OperationID = "turn-3", "operation-3"
+	i.Prompt = "Return the other fixture nonce."
+	return i
+}
+
+func TestFollowTakesThePlaceOfASuccessorThatWasNeverQueued(t *testing.T) {
+	for _, cancelled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("cancelled=%t", cancelled), func(t *testing.T) {
+			s, b, j, _ := conversationOwner(t)
+			ctx := context.Background()
+			previous, in := completedFirst(t, s, b)
+			lost := unqueuedFollow(t, s, j, previous, in)
+			if cancelled {
+				if err := lost.Cancel(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			retried := func() {
+				t.Helper()
+				writes := j.count()
+				again, err := followOn(s, ctx, previous, in)
+				if again != lost || err != Unavailable || j.count() != writes {
+					t.Fatal("exact retry of the unqueued Follow changed its answer", again == lost, err)
+				}
+			}
+			retried()
+			assertFollowState(t, previous, [5]bool{true, true, true, true, true})
+			sends := len(b.sent)
+			next, err := followOn(s, ctx, previous, secondFollowInput())
+			if err != nil || next == nil {
+				t.Fatal("the unqueued Follow kept the conversation", err)
+			}
+			assertFollowState(t, previous, [5]bool{true, true, true, true, false})
+			retried()
+			// The replaced turn can no longer be queued or sent by anyone.
+			writes := j.count()
+			if _, err := applyOn(s, ctx, lost.handle, Change{Action: Enqueue}); err != turn.Transition || j.count() != writes {
+				t.Fatal("the replaced turn was queued", err)
+			}
+			if err := lost.Send(ctx, 100); err == nil || j.count() != writes || len(b.sent) != sends {
+				t.Fatal("the replaced turn was sent", err)
+			}
+			binding, err := prepareOn(s, ctx, 100)
+			if err != nil || binding.Lease.Identity.OperationID != secondFollowInput().Binding.OperationID {
+				t.Fatal("another turn took the view", binding, err)
+			}
+			if err := next.Send(ctx, 100); err != nil || len(b.sent) != sends+1 {
+				t.Fatal(err, len(b.sent))
+			}
+		})
+	}
+}
+
+// A successor keeps its place while its creator is still queueing it, and once
+// anyone has queued it.
+func TestFollowOverASuccessorThatMayStartStillConflicts(t *testing.T) {
+	t.Run("queueing", func(t *testing.T) {
+		s, b, j, _ := conversationOwner(t)
+		ctx := context.Background()
+		previous, in := completedFirst(t, s, b)
+		gate := s.deps.Gate
+		asked := false
+		s.deps.Gate = &unlockGate{Gate: gate, released: func() {
+			if !asked && s.pending == nil && s.handles[in.Binding.OperationID] != nil {
+				asked = true
+				writes := j.count()
+				if c, err := followOn(s, ctx, previous, secondFollowInput()); c != nil || err != turn.Conflict || j.count() != writes {
+					t.Fatal("a Follow overtook a queueing", c != nil, err)
+				}
+			}
+		}}
+		if _, err := followOn(s, ctx, previous, in); err != nil || !asked {
+			t.Fatal(asked, err)
+		}
+	})
+	t.Run("queued by another writer", func(t *testing.T) {
+		s, b, j, _ := conversationOwner(t)
+		ctx := context.Background()
+		previous, in := completedFirst(t, s, b)
+		lost := unqueuedFollow(t, s, j, previous, in)
+		applyOK(t, s, lost.handle, Change{Action: Enqueue})
+		writes := j.count()
+		if c, err := followOn(s, ctx, previous, secondFollowInput()); c != nil || err != turn.Conflict || j.count() != writes {
+			t.Fatal("a Follow replaced a queued turn", c != nil, err)
+		}
+	})
+}

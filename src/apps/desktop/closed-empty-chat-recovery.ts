@@ -28,6 +28,13 @@ import {
 } from "../../../apps/desktop/recovery/quit";
 import { emptyRecoveryIntent } from "../../../apps/desktop/recovery/intent";
 import {
+  FLAGS,
+  privateRoot,
+  snapshot,
+  unchanged,
+  type Snapshot,
+} from "../../../apps/desktop/recovery/files";
+import {
   knownEmptyRecoveryChild,
   type KnownEmptyRecoveryFailure,
   type PreparedEmptyRecoveryObservation,
@@ -46,63 +53,11 @@ import {
   retainEmptyChatForArchival,
 } from "../../../apps/desktop/recovery/retained";
 import type { PreservedRecoveryBinding } from "../../../apps/desktop/bridge/preserved";
-import { LEGACY_PREPARATION_ARCHIVE_NAME } from "./chatgpt/record";
 
-const FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 const sum = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
-type Snapshot = Readonly<{ bytes: Buffer; device: number; inode: number }>;
-// The finish consumer owns this metadata-retirement port; the selector supplies
-// its private factory instance. This conveys no Go/process/connector authority.
-export type StartupLegacyPreparation = Readonly<{
-  operationId: string;
-  sha256: string;
-  verify(): Promise<void>;
-  // One memoized transition under the existing recovery intent and admission.
-  retireInto(archive: string): Promise<Snapshot>;
-}>;
-
 // Private desktop host mechanics only. Go owns selected journal validation,
 // preservation, retirement and terminal policy. This adapter never resets a
 // profile, changes configuration, erases UNKNOWN, writes Quit or starts the app.
-async function snapshot(file: string, maximum: number): Promise<Snapshot> {
-  const f = await fs.open(file, FLAGS);
-  try {
-    const a = await f.stat();
-    if (
-      !a.isFile() ||
-      a.nlink !== 1 ||
-      a.uid !== process.geteuid?.() ||
-      (a.mode & 0o777) !== 0o600 ||
-      a.size > maximum
-    )
-      throw Error("EMPTY_CHAT_RECOVERY_FILE_UNSAFE");
-    const bytes = Buffer.alloc(maximum + 1);
-    const { bytesRead } = await f.read(bytes, 0, bytes.length, 0);
-    const b = await f.stat();
-    const n = await fs.lstat(file);
-    if (
-      bytesRead !== a.size ||
-      b.size !== a.size ||
-      b.mtimeMs !== a.mtimeMs ||
-      b.ctimeMs !== a.ctimeMs ||
-      n.dev !== a.dev ||
-      n.ino !== a.ino
-    )
-      throw Error("EMPTY_CHAT_RECOVERY_STATE_CHANGED");
-    return { bytes: bytes.subarray(0, bytesRead), device: a.dev, inode: a.ino };
-  } finally {
-    await f.close();
-  }
-}
-async function unchanged(file: string, original: Snapshot): Promise<void> {
-  const current = await snapshot(file, original.bytes.length);
-  if (
-    current.device !== original.device ||
-    current.inode !== original.inode ||
-    !current.bytes.equals(original.bytes)
-  )
-    throw Error("EMPTY_CHAT_RECOVERY_STATE_CHANGED");
-}
 async function absent(file: string): Promise<void> {
   try {
     await fs.lstat(file);
@@ -120,21 +75,6 @@ async function sync(directory: string): Promise<void> {
     await f.close();
   }
 }
-async function privateRoot(
-  directory: string,
-): Promise<Readonly<{ dev: number; ino: number }>> {
-  const s = await fs.lstat(directory);
-  if (
-    !s.isDirectory() ||
-    s.isSymbolicLink() ||
-    s.uid !== process.geteuid?.() ||
-    (s.mode & 0o777) !== 0o700 ||
-    (await fs.realpath(directory)) !== directory
-  )
-    throw Error("EMPTY_CHAT_RECOVERY_ROOT_UNSAFE");
-  return { dev: s.dev, ino: s.ino };
-}
-
 export { emptyRecoveryIntent };
 export { knownEmptyRecoveryChild };
 export type { KnownEmptyRecoveryFailure, PreparedEmptyRecoveryObservation };
@@ -662,7 +602,6 @@ async function finishEmptyRecoveryHost({
   previousConfirmedQuit,
   reconcileConnector,
   preservedHistory,
-  legacyPreparation,
 }: {
   input: Pick<
     ClosedEmptyChatRecoveryInput,
@@ -705,7 +644,6 @@ async function finishEmptyRecoveryHost({
     originalACK: "unobserved";
     originalTerminal: "unobserved";
   }>;
-  legacyPreparation?: StartupLegacyPreparation;
 }): Promise<{
   phase: "prepared_for_cold_start";
   archive: string;
@@ -749,7 +687,7 @@ async function finishEmptyRecoveryHost({
         }
       : undefined;
   const receipt = Buffer.from(
-    `${JSON.stringify({ schema: preservedHistory ? "farol.closed-preserved-chat-recovery/1" : "farol.closed-empty-chat-recovery/1", operationId: exact.operationId, buildId: exact.buildId, failedRunSha256: input.expectedRunSha256, configSha256: input.expectedConfigSha256, publication: child.publication, acknowledgement: child.acknowledgement, originalChildTerminal: child.terminal, recorderConfirmed: true, ...(preservedHistory ? { preservedHistory, originalQuitScope: failedQuit ? (previousConfirmedQuit ? "previous-lifetime" : "current-unconfirmed") : "absent", retainedQuitSha256: failedQuit ? sum(failedQuit.bytes) : undefined } : {}), ...(legacyPreparation ? { selectedLegacyPreparation: { operationId: legacyPreparation.operationId, sha256: legacyPreparation.sha256, originalPhase: "prepared", legacyDisposition: "selected_for_retirement", correspondingGoOutcome: "unobserved" } } : {}), ...(knownFailure ? { knownFailure } : {}), ...(interruptedRetirement ? { interruptedRetirement } : {}), ...(unacknowledgedDev ? (input.selectionInput.InstalledPreserved ? { installedPreservedLifetime: unacknowledgedDev } : input.selectionInput.InstalledEmpty ? { installedEmptyLifetime: unacknowledgedDev } : { unacknowledgedDev }) : {}) })}\n`,
+    `${JSON.stringify({ schema: preservedHistory ? "farol.closed-preserved-chat-recovery/1" : "farol.closed-empty-chat-recovery/1", operationId: exact.operationId, buildId: exact.buildId, failedRunSha256: input.expectedRunSha256, configSha256: input.expectedConfigSha256, publication: child.publication, acknowledgement: child.acknowledgement, originalChildTerminal: child.terminal, recorderConfirmed: true, ...(preservedHistory ? { preservedHistory, originalQuitScope: failedQuit ? (previousConfirmedQuit ? "previous-lifetime" : "current-unconfirmed") : "absent", retainedQuitSha256: failedQuit ? sum(failedQuit.bytes) : undefined } : {}), ...(knownFailure ? { knownFailure } : {}), ...(interruptedRetirement ? { interruptedRetirement } : {}), ...(unacknowledgedDev ? (input.selectionInput.InstalledPreserved ? { installedPreservedLifetime: unacknowledgedDev } : input.selectionInput.InstalledEmpty ? { installedEmptyLifetime: unacknowledgedDev } : { unacknowledgedDev }) : {}) })}\n`,
   );
   const f = await fs.open(
     completion,
@@ -775,14 +713,6 @@ async function finishEmptyRecoveryHost({
   // The original failed run and Quit remain pinned until inactive MCP ownership
   // is durably reconciled under the same exclusive Desktop/Computer leases.
   await reconcileConnector?.();
-  if (legacyPreparation !== undefined) {
-    const retainedPreparation = await legacyPreparation.retireInto(archive);
-    await archivePin?.include(
-      LEGACY_PREPARATION_ARCHIVE_NAME,
-      retainedPreparation,
-    );
-    await unchanged(pending, intent);
-  }
   // Preserve original failure and intent; NEVER manufacture a clean Quit.
   const retainedRun = path.join(archive, "failed-running.json");
   const retainedIntent = path.join(archive, "maintenance-intent.json");

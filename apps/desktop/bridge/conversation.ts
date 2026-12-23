@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { BridgeError } from "./client.ts";
-import type { ChatBridge } from "./chat.ts";
+import { readWhileBusy, type ChatBridge } from "./chat.ts";
 import type { ReadIntentBridge } from "./intent.ts";
 import {
   validate,
@@ -94,6 +94,16 @@ export class ReadConversationClient {
     if (!Number.isSafeInteger(n) || n < 0 || !Number.isSafeInteger(n + 12000))
       fail("read_chat_clock_invalid");
     return String(n + 12000);
+  }
+  // A read that met another journal write is asked again at the response pump's
+  // pace, inside the same step deadline every bridged action gets.
+  private read<T>(ask: () => Promise<T>): Promise<T> {
+    return readWhileBusy(
+      ask,
+      () => new Promise((resolve) => setTimeout(resolve, 20)),
+      Number(this.deadline()),
+      this.now,
+    );
   }
   // Only a known refusal of the original read-only resolution proves that no
   // promotion was attempted. The Go owner must still confirm exact withdrawal.
@@ -281,7 +291,7 @@ export class ReadConversationClient {
         t.acknowledged = next;
       }
       await this.advance(t);
-      const state = await this.chat.state(t.handle);
+      const state = await this.read(() => this.chat.state(t.handle));
       sameHandle(state.handle, t.handle);
       if (t.sendAttempted && !state.released && state.phase !== "unknown")
         await this.chat.observe(t.handle.handleId, this.deadline());
@@ -292,9 +302,11 @@ export class ReadConversationClient {
     t: TransportTurn,
     after: bigint,
   ): Promise<ReadConversationProjection> {
-    const state = await this.chat.state(t.handle);
+    const state = await this.read(() => this.chat.state(t.handle));
     sameHandle(state.handle, t.handle);
-    const frames = await this.chat.events(t.handle.handleId, String(after));
+    const frames = await this.read(() =>
+      this.chat.events(t.handle.handleId, String(after)),
+    );
     let cursor = after;
     for (const frame of frames.frames) {
       const next = BigInt(frame.sequence);
@@ -303,7 +315,7 @@ export class ReadConversationClient {
     }
     let result: ChatResult | undefined;
     if (state.hasResult) {
-      result = await this.chat.result(t.handle.handleId);
+      result = await this.read(() => this.chat.result(t.handle.handleId));
       sameHandle(result.handle, t.handle);
       if (
         result.conversationId !== state.conversationId ||
@@ -342,7 +354,7 @@ export class ReadConversationClient {
     const promise = Promise.resolve().then(() =>
       this.exclusive(async () => {
         this.stillCurrent(t);
-        const result = await this.chat.result(handleId);
+        const result = await this.read(() => this.chat.result(handleId));
         sameHandle(result.handle, t.handle);
         if (result.resultId !== resultId) fail("read_chat_result_not_owned");
         await this.chat.acknowledgeResult(handleId, resultId);
@@ -364,7 +376,7 @@ export class ReadConversationClient {
     const promise = Promise.resolve().then(() =>
       this.exclusive(async () => {
         this.stillCurrent(previous);
-        const state = await this.chat.state(previous.handle);
+        const state = await this.read(() => this.chat.state(previous.handle));
         sameHandle(state.handle, previous.handle);
         if (!state.followReady) {
           // No Create request was made. A later explicit click may check Go's

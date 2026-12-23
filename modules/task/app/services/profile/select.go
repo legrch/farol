@@ -79,6 +79,17 @@ func (s *Service) Select(ctx context.Context, c SelectCommand) (*SelectResult, e
 		if client == nil || s.clients[client] != "" {
 			return nil, s.d.Refuse("TASK_RUNTIME_OWNER_UNAVAILABLE")
 		}
+		// Until the client is registered below, this call is its only owner. It
+		// was never connected, so closing it waits for nothing, and closing it
+		// under the gate keeps Close from passing a failure by.
+		defer func() {
+			if s.clients[client] != "" {
+				return
+			}
+			if failure := client.Close(context.WithoutCancel(ctx)); failure != nil {
+				s.unclosed = append(s.unclosed, failure)
+			}
+		}()
 		record = &owned{owner: owner, selection: in.Selection, parent: in.Parent, client: client, turns: make(map[task.CurrentBinding]turn)}
 	} else if record.selection != in.Selection || record.parent != in.Parent {
 		return nil, s.d.Refuse("TASK_RUNTIME_IDENTITY_MISMATCH")

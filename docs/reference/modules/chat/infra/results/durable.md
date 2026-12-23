@@ -14,6 +14,10 @@ repairs, replaces, removes or discovers a root. The permanent claim has an
 exclusive nonblocking flock for the live owner. Close releases only this owner's
 descriptors; it preserves every file and is not clean-retirement evidence.
 
+Before `create` makes anything it takes the shared
+[Chat root lock](../../../../../startup-recovery.md#chat-root-lock), so it refuses beside a
+fresh session and in a root that only fresh sessions used.
+
 Each result has an immutable `.attempt` canonical record and `.commit` SHA-256
 marker. Names hash the version namespace, profile, backend and operation identity;
 they contain no raw IDs, provider metadata or payload. The closed canonical
@@ -67,7 +71,7 @@ must select an anchored pure-test expression.
 
 ## Recovery observations
 
-`NewArchive(Root)` is a separately selected existing-only observation adapter for recovery. It never calls `NewNative`, opens a mutable result owner or changes the normal `DurableResults`/HistoryReader contract. Construction performs no filesystem IO. Each explicit `ListStoredReplies` or `ReadStoredReply` holds the existing read-only claim exclusively/nonblocking, qualifies the same physical roots, modes, canonical claim, record pair, owner/profile and digest, then rechecks before returning and releases only its own descriptors. A retained UNKNOWN marker is observed and preserved; it is never converted into a known-success publication, ACK or retirement. Orphan attempts/unrecognized or unrendered entries stay unresolved; invalid committed pairs refuse the query without poisoning or repairing state.
+`NewArchive(Root, ArchiveOptions)` is a separately selected existing-only observation adapter for recovery. It never calls `NewNative`, opens a mutable result owner or changes the normal `DurableResults`/HistoryReader contract. Construction performs no filesystem IO. Each list or read ends `unavailable` after `ArchiveOptions.Limit`, five seconds by default. Each explicit `ListStoredReplies` or `ReadStoredReply` holds the existing read-only claim exclusively/nonblocking, qualifies the same physical roots, modes, canonical claim, record pair, owner/profile and digest, then rechecks before returning and releases only its own descriptors. A retained UNKNOWN marker is observed and preserved; it is never converted into a known-success publication, ACK or retirement. Orphan attempts/unrecognized or unrendered entries stay unresolved; invalid committed pairs refuse the query without poisoning or repairing state.
 
 `AcquirePreservationInspection` is a separate retained, bounded whole-namespace observation for future composite preservation. It uses the existing archive-only claim opener and validates every canonical attempt, exact optional commit, root/profile binding, payload/record count budget, byte digest and physical file identity. A canonical uncommitted attempt or an existing bounded UNKNOWN marker, including an empty/partial marker, remains explicitly unresolved. Corrupt/partial result bodies, commit-only pairs, unrecognized inventory, aliases, changed modes or over-budget data refuse the inspection without repair or poison publication. Its metadata contains counts, roots, scope and digests; it exposes no result bodies, publication receipt or current authority. The original absolute deadline is captured once before IO, cannot be renewed and applies to observations and final rechecks. Mutation, substitution, relocation, cancellation or expiry permanently withdraw that lease. Existing empty-only inspection and mutable admission are unchanged; this constructor does not implement profile preservation or writable restart. The explicit `-chat-preservation-native` tests use retained disposable native files and synthetic canonical records, not real provider publications or ACKs.
 

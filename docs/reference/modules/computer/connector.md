@@ -213,6 +213,33 @@ Lead must still complete and qualify:
 - Normal Dev identity/build/catalogue evidence, actual external ChatGPT calls,
   native cases and package/installed/update gates against the selected bytes.
 
+## Saved connector settings rules
+
+[`domain/connector`](../../../../modules/computer/domain/connector/state.go) also
+states the rules of the connector part of `config.json`: tunnel client, tunnel and
+stored-key record, the credential fence, app choice, runtime observation,
+challenge and attachment, the pending app check, the stopped publication, the
+withdrawal of stale live records, the kept attachment proof and the commit fence
+that never erases an unknown outcome. Each rule takes values, the caller's time
+included, and returns the changed fields, null for a removed one, or a classified
+refusal. It writes nothing: the desktop stays the only writer of `config.json`.
+
+The same package states the connector's decisions: the transport verdict, the
+close acknowledgement and the refusal of an unsettled recovery, what a start
+refuses before and after it has effects, what a failed or finished start step
+records, and what may be resumed after a launch or an abandoned update. An
+effect that may have happened stays unknown: it is never read or recorded as
+unreachable.
+
+The desktop does not call these rules yet; TypeScript still decides. The rows of
+`tests/fixtures/connector-record-cases.json` and
+`tests/fixtures/connector-verdict-cases.json` are generated from the current
+TypeScript owners and replayed by Go, so the two cannot drift apart unnoticed.
+Where Go is deliberately stricter, the row keeps the desktop's answer and names
+the difference, and both tests know it: do not align Go with the desktop there.
+Regenerate them with `FAROL_WRITE_FIXTURES=1` on the test of the same name under
+`tests/unit/`.
+
 ## Closed MCP reconciliation provenance
 
 The transitional TypeScript `PrivateMcpLifecycle` adapter retains one native
@@ -263,3 +290,31 @@ path substitution. The appended-byte publication regression is authored; its
 execution must be recorded separately against the final bytes. The TypeScript
 protected-file loader, process composition, normal Dev, external client, package
 and installed journeys remain distinct qualification gates.
+
+## Tunnel-client process in Go (not connected)
+
+`modules/computer/infra/tunnel` implements the consumer-owned `client.Tunnel` port
+for the tunnel-client: executable check, `init` and `doctor`, the running tunnel,
+readiness, stop and the passive health read. Nothing constructs it yet; the desktop
+still runs the tunnel from `apps/desktop/connector/runtime.ts`.
+
+One supervisor runs one tunnel at most. The client is started by an anchor, this
+binary in a hidden mode (`tunnel.Anchor`), which leads a new process group. The
+anchor ignores TERM and INT, reports the client's end and kills its group when the
+pipe from its owner closes. The owner signals the group only while the anchor is
+not yet reaped, and calls it gone only when a probe answers ESRCH.
+
+A configuration and a start never run beside each other: the second is refused. An
+unknown outcome of either forbids another of both in that supervisor, and a
+configuration is refused while a tunnel is owned. `Stop` does not wait for a
+preparation: a start that has spawned nothing is withdrawn and never spawns; one
+that is spawning is waited for a bounded time, else the stop is unconfirmed.
+A start that fails after the spawn ends the group first: proven gone is
+`unreachable`, otherwise `outcome_unknown`. Each readiness request has only the
+readiness time that is left. The key reaches the client only as a
+`file:` reference. The executable is verified by digest before each use and then
+run by path, so a file replaced between the check and the launch is not detected.
+
+`tests/fixtures/tunnel-command.json`, `tunnel-endpoint.json` and
+`tunnel-health.json` are recorded from the TypeScript functions by their tests and
+replayed by the Go package.

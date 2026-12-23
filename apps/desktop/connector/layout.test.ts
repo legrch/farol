@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import fixture from "../../../tests/fixtures/tunnel-endpoint.json" with { type: "json" };
 import {
   ensureRoots,
   healthUrlFile,
@@ -172,5 +173,64 @@ describe("readHealthBaseUrl", () => {
     await expect(readHealthBaseUrl(healthUrlFile(root))).rejects.toThrow(
       "CONNECTOR_RUNTIME_UNSAFE",
     );
+  });
+});
+
+// The rows modules/computer/infra/tunnel replays. Regenerate the file from
+// readHealthBaseUrl with FAROL_WRITE_FIXTURES=1, never by hand.
+describe("shared endpoint rows", () => {
+  const contents = [
+    "http://127.0.0.1:43123",
+    "http://127.0.0.1:43123\n",
+    "  http://127.0.0.1:43123/ \r\n",
+    "\ufeffhttp://127.0.0.1:43123",
+    "HTTP://127.0.0.1:43123",
+    "http://127.0.0.1:043123",
+    "http://127.0.0.1:1",
+    "http://127.0.0.1:65535",
+    "http://127.0.0.1:65536",
+    "http://127.0.0.1:0",
+    "http://127.0.0.1:80",
+    "http://127.0.0.1:080",
+    "http://127.0.0.1:443",
+    "http://127.0.0.1",
+    "http://127.0.0.1:",
+    "https://127.0.0.1:43123",
+    "http://localhost:43123",
+    "http://10.0.0.1:43123",
+    "http://[::1]:43123",
+    "http://user@127.0.0.1:43123",
+    "http://127.0.0.1:43123/path",
+    "http://127.0.0.1:43123/?a=1",
+    "http://127.0.0.1:43123/#a",
+    "http://127.0.0.1:43123\nhttp://127.0.0.1:43124",
+    "not a url",
+    " ",
+    "",
+    "x".repeat(257),
+  ];
+
+  it("matches what the current read answers", async () => {
+    await ensureRoots(root);
+    const rows = [];
+    for (const content of contents) {
+      await fs.rm(healthUrlFile(root), { force: true });
+      await fs.writeFile(healthUrlFile(root), content, { mode: 0o600 });
+      rows.push(
+        await readHealthBaseUrl(healthUrlFile(root)).then(
+          (base) => ({ content, base }),
+          (error: Error) => ({ content, code: error.message }),
+        ),
+      );
+    }
+    if (process.env.FAROL_WRITE_FIXTURES === "1")
+      await fs.writeFile(
+        new URL(
+          "../../../tests/fixtures/tunnel-endpoint.json",
+          import.meta.url,
+        ),
+        `${JSON.stringify(rows, null, 2)}\n`,
+      );
+    else expect(rows).toEqual(fixture);
   });
 });

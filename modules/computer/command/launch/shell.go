@@ -16,11 +16,16 @@ const (
 
 // shell owns descriptor in this child, selected only by the explicit flag. No
 // filename, alternate descriptor, stdin fallback or second read attempt exists.
-// A bounded EOF read must finish before parsing or native composition. Every
+// Only an inherited descriptor is claimed: one this process opened itself is
+// refused untouched. A bounded EOF read must finish before parsing or native composition. Every
 // failure is the same settled refusal and discloses no cause.
 func shell[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S], descriptor int, launch Launch[R, S]) (S, error) {
 	var none S
-	raw, err := cli.ReadPipe(descriptor, "farol-shell-launch", time.Now().Add(shellDeadline), dependencies.ShellLimit)
+	pipe, err := cli.Claim(descriptor, "farol-shell-launch")
+	if err != nil {
+		return none, shellRefusal()
+	}
+	raw, err := pipe.Read(time.Now().Add(shellDeadline), dependencies.ShellLimit)
 	if err != nil {
 		return none, shellRefusal()
 	}

@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/infra/native/fresh"
 	"github.com/legrch/farol/pkg/limit"
 	"golang.org/x/sys/unix"
 )
@@ -98,6 +99,14 @@ func openResultDisk(ctx context.Context, root Root, mode string) (*resultDisk, e
 		return failure(Unavailable)
 	}
 	if mode == "create" {
+		// Before the first create: a fresh session owns the whole root. The lock
+		// goes with d.rootFD, which close releases after the claim.
+		if fresh.Share(ctx, d.rootFD) != nil {
+			if ctx.Err() != nil {
+				return failure(Unavailable)
+			}
+			return failure(Refused)
+		}
 		if err = unix.Mkdirat(d.rootFD, resultChild, 0700); err != nil {
 			return failure(Refused)
 		}

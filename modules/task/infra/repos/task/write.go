@@ -66,7 +66,10 @@ func (r *Route) Admit(ctx context.Context, intent task.Intent, revision uint64, 
 		r.Fence()
 		return nil, task.ErrUnknown
 	}
-	if admitted.Claimed && !r.published(version, prepared.Admission.State, launch) {
+	// A cancellation is claimed even when its route was fenced or revoked during
+	// this write, as Sendable sends it over such a route: withheld here, it would
+	// stay pending while the provider keeps running.
+	if admitted.Claimed && !r.published(version, prepared.Admission.State, launch) && intent.Action != task.Cancel {
 		return nil, task.ErrUnknown
 	}
 	return admitted, nil

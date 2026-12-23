@@ -1,8 +1,7 @@
 // Real disposable macOS filesystem, archive pin and native admission lease.
-// Terminal recording, child results and the legacy preparation pin are
-// controlled doubles: this does not
-// qualify Go recovery, legacy selection, child settlement, Electron, an
-// installed app or authority.
+// Terminal recording and child results are controlled doubles: this does not
+// qualify Go recovery, child settlement, Electron, an installed app or
+// authority.
 // Each private fixture is retained, including refused final transitions.
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
@@ -19,7 +18,6 @@ import {
   verifyPromotionLease,
   type PromotionLeaseHandle,
 } from "../../apps/desktop/update/lease";
-import { LEGACY_PREPARATION_ARCHIVE_NAME } from "../../src/apps/desktop/chatgpt/record";
 import { retainEmptyArchive } from "../../apps/desktop/recovery/retained";
 import { withStartupPromotionLease } from "../../apps/desktop/update/promotion";
 
@@ -28,21 +26,6 @@ vi.mock("../../apps/desktop/bridge/recorder", () => ({
 }));
 
 const sum = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
-// Stands in for the selector behind finish's retirement port: it only moves
-// the original file into the archive it is handed.
-function legacyPin(file: string, bytes: Buffer) {
-  return {
-    operationId: (JSON.parse(bytes.toString()) as { operationId: string })
-      .operationId,
-    sha256: sum(bytes),
-    verify: async () => {},
-    retireInto: async (archive: string) => {
-      const target = path.join(archive, LEGACY_PREPARATION_ARCHIVE_NAME);
-      await fs.rename(file, target);
-      return host.snapshot(target, 4096);
-    },
-  };
-}
 async function fixture() {
   const root = await fs.realpath(
     await fs.mkdtemp(path.join(os.tmpdir(), "farol-startup-finish-")),
@@ -136,36 +119,18 @@ async function fixture() {
 describe.skipIf(process.platform !== "darwin")(
   "startup final eligibility with the original native lease",
   () => {
-    it("records only selected legacy custody if connector reconciliation refuses before the move", async () => {
+    it("keeps the original run and intent when connector reconciliation refuses", async () => {
       const f = await fixture();
       await withStartupPromotionLease(
         f.userData,
         f.exact.buildId,
         async (verify, lease) => {
-          const legacyRoot = path.join(f.state, "chatgpt-task-journal");
-          const legacyFile = path.join(legacyRoot, "chatgpt-task-journal.json");
-          await fs.mkdir(legacyRoot, { mode: 0o700 });
-          const bytes = Buffer.from(
-            JSON.stringify({
-              schema: 1,
-              operationId: randomUUID(),
-              kind: "readonly",
-              phase: "prepared",
-              createdAt: "2026-10-17T00:00:00.000Z",
-              updatedAt: "2026-10-17T00:00:00.000Z",
-              result: null,
-            }) + "\n",
-          );
-          await fs.writeFile(legacyFile, bytes, { mode: 0o600, flag: "wx" });
-          const original = await host.snapshot(legacyFile, 4096);
-          const selected = legacyPin(legacyFile, bytes);
           const failure = Error("controlled connector reconciliation refusal");
           await expect(
             host.finish({
               ...f,
               lease,
               verifyLease: verify,
-              legacyPreparation: selected,
               input: {
                 executable: "/controlled/no-go-process-is-started",
                 expectedRunSha256: sum(f.run.bytes),
@@ -186,35 +151,13 @@ describe.skipIf(process.platform !== "darwin")(
           await host.unchanged(f.pending, f.intent);
           await host.unchanged(path.join(f.state, "running.json"), f.run);
           await host.unchanged(f.configuration, f.config);
-          await host.unchanged(legacyFile, original);
-          await expect(
-            fs.lstat(path.join(f.archive, LEGACY_PREPARATION_ARCHIVE_NAME)),
-          ).rejects.toMatchObject({ code: "ENOENT" });
-          const completion = JSON.parse(
-            await fs.readFile(
-              path.join(f.archive, "maintenance-completed.json"),
-              "utf8",
-            ),
-          );
-          expect(completion).not.toHaveProperty("retainedLegacyPreparation");
-          expect(completion.selectedLegacyPreparation).toEqual({
-            operationId: selected.operationId,
-            sha256: sum(bytes),
-            originalPhase: "prepared",
-            legacyDisposition: "selected_for_retirement",
-            correspondingGoOutcome: "unobserved",
-          });
           expect(await verifyPromotionLease(lease)).toBe(true);
         },
       );
     });
-    it.each(
-      (["healthy", "replacement", "current-host"] as const).flatMap((outcome) =>
-        [false, true].map((legacy) => ({ outcome, legacy })),
-      ),
-    )(
-      "checks full verification after archive verification: $outcome, legacy metadata: $legacy",
-      async ({ outcome, legacy }) => {
+    it.each(["healthy", "replacement", "current-host"] as const)(
+      "checks full verification after archive verification: %s",
+      async (outcome) => {
         const f = await fixture();
         let borrowed: PromotionLeaseHandle | undefined;
         const result = await withStartupPromotionLease(
@@ -222,35 +165,6 @@ describe.skipIf(process.platform !== "darwin")(
           f.exact.buildId,
           async (verify, lease) => {
             borrowed = lease;
-            const legacyRoot = path.join(f.state, "chatgpt-task-journal");
-            const legacyFile = path.join(
-              legacyRoot,
-              "chatgpt-task-journal.json",
-            );
-            const legacyBytes = Buffer.from(
-              JSON.stringify({
-                schema: 1,
-                operationId: randomUUID(),
-                kind: "readonly",
-                phase: "prepared",
-                createdAt: "2026-10-17T00:00:00.000Z",
-                updatedAt: "2026-10-17T00:00:00.000Z",
-                result: null,
-              }) + "\n",
-            );
-            if (legacy) {
-              await fs.mkdir(legacyRoot, { mode: 0o700 });
-              await fs.writeFile(legacyFile, legacyBytes, {
-                mode: 0o600,
-                flag: "wx",
-              });
-            }
-            const originalLegacy = legacy
-              ? await host.snapshot(legacyFile, 4096)
-              : undefined;
-            const legacyPreparation = legacy
-              ? legacyPin(legacyFile, legacyBytes)
-              : null;
             const pin = await retainEmptyArchive(f.archive);
             let currentHost = true;
             let injected = false;
@@ -261,7 +175,6 @@ describe.skipIf(process.platform !== "darwin")(
             const finish = host.finish({
               ...f,
               lease,
-              ...(legacyPreparation === null ? {} : { legacyPreparation }),
               input: {
                 executable: "/controlled/no-go-process-is-started",
                 expectedRunSha256: sum(f.run.bytes),
@@ -318,33 +231,6 @@ describe.skipIf(process.platform !== "darwin")(
             }
             expect(fullVerifier).toHaveBeenCalledExactlyOnceWith();
             expect(injected).toBe(true);
-            if (originalLegacy) {
-              await host.unchanged(
-                path.join(f.archive, LEGACY_PREPARATION_ARCHIVE_NAME),
-                originalLegacy,
-              );
-              expect(
-                await fs.readFile(
-                  path.join(f.archive, LEGACY_PREPARATION_ARCHIVE_NAME),
-                ),
-              ).toEqual(legacyBytes);
-              await expect(fs.lstat(legacyFile)).rejects.toMatchObject({
-                code: "ENOENT",
-              });
-              const completion = JSON.parse(
-                await fs.readFile(
-                  path.join(f.archive, "maintenance-completed.json"),
-                  "utf8",
-                ),
-              );
-              expect(completion.selectedLegacyPreparation).toEqual({
-                operationId: legacyPreparation!.operationId,
-                sha256: sum(legacyBytes),
-                originalPhase: "prepared",
-                legacyDisposition: "selected_for_retirement",
-                correspondingGoOutcome: "unobserved",
-              });
-            }
             await host.unchanged(f.configuration, f.config);
             await host.unchanged(
               path.join(f.archive, "failed-running.json"),

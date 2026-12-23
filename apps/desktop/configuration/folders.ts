@@ -380,69 +380,6 @@ export function withWorkspaceRootIdentity(
   };
 }
 
-// Rebinding after an ordinary remount keeps path and inode: only the device
-// number may differ. A different inode is another folder.
-export function workspaceRootRebindRefusal(
-  settings: ProductSettings,
-  workspaceId: string,
-  expectedRevision: number,
-  expectedRoot: string,
-  rootIdentity: WorkspaceRootIdentity,
-): WorkspaceRefusal | null {
-  const workspace = findWorkspace(settings, workspaceId);
-  if (!workspace) return "WORKSPACE_NOT_FOUND";
-  const bound = workspace.rootIdentity;
-  if (
-    settings.revision !== expectedRevision ||
-    workspace.root !== expectedRoot ||
-    !bound ||
-    bound.inode !== rootIdentity.inode
-  )
-    return "WORKSPACE_ROOT_CHANGED";
-  return null;
-}
-
-export function workspaceRootRebindUnchanged(
-  settings: ProductSettings,
-  workspaceId: string,
-  rootIdentity: WorkspaceRootIdentity,
-): boolean {
-  const bound = findWorkspace(settings, workspaceId)?.rootIdentity;
-  return (
-    bound !== undefined &&
-    bound.device === rootIdentity.device &&
-    bound.inode === rootIdentity.inode
-  );
-}
-
-export function withWorkspaceRootRebound(
-  settings: ProductSettings,
-  workspaceId: string,
-  rootIdentity: WorkspaceRootIdentity,
-): ProductSettings {
-  return {
-    ...settings,
-    revision: settings.revision + 1,
-    computer: {
-      ...settings.computer,
-      workspaces: settings.computer.workspaces.map((item) =>
-        item.workspaceId === workspaceId
-          ? { ...item, rootIdentity: { ...rootIdentity }, accessCheck: null }
-          : item,
-      ),
-    },
-    setup: {
-      ...settings.setup,
-      computer: {
-        ...settings.setup.computer,
-        verified: null,
-        needsAction: "Check this workspace's access again.",
-        reachable: "unknown",
-      },
-    },
-  };
-}
-
 // A verification is admitted for a known folder, at the approval generation
 // and root the caller measured, when it names them.
 export function workspaceVerificationRefusal(

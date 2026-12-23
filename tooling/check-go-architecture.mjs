@@ -194,7 +194,7 @@ const words = new Set(
   preserve proof protection receipt reconcile reconnect recorder recover
   refresher reverify runner send shared signature storage summarize summarizer
   trace transport validator vault window wire
-    assembly lazy once`
+    assembly lazy once tunnel`
     .trim()
     .split(/\s+/u),
 );

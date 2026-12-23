@@ -45,6 +45,11 @@ type ProfileAuthority interface {
 	Recheck(context.Context, task.Binding) error
 }
 
+// ProfileOrigin names the profile, backend and owner a publication was
+// published by. Task only compares it with its own lifetime; the zero value is
+// no lifetime's.
+type ProfileOrigin struct{ ProfileID, BackendGeneration, OwnerID string }
+
 // ProfilePublication is a live publication a current selection follows. Every
 // read of it asks available first.
 type ProfilePublication interface {

@@ -1,0 +1,56 @@
+package session
+
+// The engines that may summarize, and the provider each one is.
+const (
+	currentChatGPT = "current_chatgpt"
+	codexLuna      = "codex_luna"
+	webProvider    = "chatgpt-web"
+	codexProvider  = "codex"
+)
+
+// Summarizer is evidence of who wrote a checkpoint. It never replaces the
+// provider that continues the task.
+type Summarizer struct {
+	ProviderOperationID, SourceBoundary, SourceCursor string
+	Engine, Provider                                  string
+	ObservedModel, ObservedEffort                     *string
+}
+
+func (m Summarizer) value() Object {
+	return Object{
+		{"providerOperationId", m.ProviderOperationID}, {"sourceBoundary", m.SourceBoundary},
+		{"sourceCursor", m.SourceCursor}, {"engine", m.Engine}, {"provider", m.Provider},
+		{"observedModel", orNull(m.ObservedModel)}, {"observedEffort", orNull(m.ObservedEffort)},
+	}
+}
+
+func (s *schema) summarizer(value any) *Summarizer {
+	f := s.fields(value, "providerOperationId", "sourceBoundary", "sourceCursor", "engine", "provider", "observedModel", "observedEffort")
+	m := &Summarizer{
+		ProviderOperationID: s.text(f["providerOperationId"], identity),
+		SourceBoundary:      s.text(f["sourceBoundary"], identity),
+		SourceCursor:        s.text(f["sourceCursor"], cursorLimit),
+	}
+	m.Engine, _ = f["engine"].(string)
+	m.Provider, _ = f["provider"].(string)
+	// The web page may not show which model answered; Codex always says.
+	observed := func(v any, optional bool) *string {
+		if v == nil && optional {
+			return nil
+		}
+		text := s.trimmed(v, identity)
+		return &text
+	}
+	web := m.Engine == currentChatGPT && m.Provider == webProvider
+	m.ObservedModel = observed(f["observedModel"], web)
+	m.ObservedEffort = observed(f["observedEffort"], web)
+	s.invalid = s.invalid || (!web && (m.Engine != codexLuna || m.Provider != codexProvider))
+	return m
+}
+
+// AttachSummarizer makes the schema 2 form of a checkpoint and validates it
+// whole.
+func AttachSummarizer(checkpoint Envelope, summarizer any, maximum int) (Envelope, error) {
+	checkpoint.SchemaVersion, checkpoint.Summarizer = 2, nil
+	return ValidateEnvelope(append(checkpoint.Value(), Member{"summarizer", summarizer}), maximum)
+}

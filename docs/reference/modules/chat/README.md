@@ -32,6 +32,65 @@ TypeScript routes outside this accepted slice retain their separate consumers.
 - [Lifetime result retention](infra/results.md)
 - [Durable result storage adapter](infra/results/durable.md)
 
+## Context sessions
+
+`domain/session` is the Go port of the TypeScript context model
+(`src/modules/chat/domain/{context-continuity,checkpoint}.ts`): the binding of a
+task conversation, the phases of one compaction, the refusals of each transition
+and the validation and reconciliation of a checkpoint. It is pure; identities and
+times are passed in. A transition returns a new session, and none takes an
+`outcome_unknown` operation back to a phase a summary could be sent from. The desktop
+app still runs the TypeScript model, and `services/checkpoint` is a different,
+unconnected design.
+
+Budgets and stored text are JavaScript's, so the package reads and spells JSON as
+`JSON.parse` and `JSON.stringify` do, a lone surrogate included. The session's own
+rules bound an identity by 160 UTF-16 units; the record schemas bound the same
+fields by code points, as the TypeScript schemas do.
+`tests/fixtures/context-{session,checkpoint,value}-rows.json` hold the verdicts:
+`tests/unit/context-*-rows.test.ts` compute them from the TypeScript (`vitest -u`
+rewrites them) and the Go tests replay them.
+
+`infra/repos/session` is the store of those records under
+`context-continuity/tasks/<binding key>/`, byte for byte as the TypeScript store
+writes them (`src/modules/chat/infra/repo/`), with the same operations in the
+same order of writes: session, admission lease, checkpoints and their retention,
+original sources, summaries and summary attempts, publication, retirement,
+deletion and the sweep of closed tasks. `app/ports/repo.ContextStore` is what
+compaction needs of it. Nothing opens it yet.
+
+Every change is done, refused with nothing changed (`failure.Refused`), or
+unproven; after the first write of an operation a failure is never a refusal. A
+new directory is synced into its parent before anything in it is answered done.
+A sweep deletes only when the caller states that the task registry was loaded.
+
+Go and TypeScript processes exclude each other through the admission lease, and
+`tests/integration/admission` runs one against the other. That lease covers one
+compaction. The other writers, deletion and retention among them, are serialized
+inside one process only, in both languages, so only one of the two stores may
+own a state root. The Go store also takes, repairs and releases a lease under a
+kernel lock on that root, so a slow reclaimer cannot remove the lease of its
+successor. The TypeScript store takes no such lock and keeps that defect.
+Retention orders checkpoints of one creation time by id, bytewise in Go and by
+locale in TypeScript; with one owner of a root the two orders never meet.
+`tests/fixtures/context-{record,file,tree}-rows.json` hold the verdicts, the
+bytes and one whole tree, computed by
+`tests/unit/context-record-rows.test.ts`; Go rewrites that tree unchanged and
+writes it again from the same calls.
+
+`app/services/session` is the compaction use case over that store
+(`src/modules/chat/app/service/compact-context.ts` and
+`apps/desktop/provider/continuity.ts`): the same codes, limits and order, with
+the provider, the host compaction codec, the clock and checkpoint names behind
+`app/ports/client/context.go`. Each step of the session is durable before the
+effect it announces; a summary or a handoff that may have left is only observed,
+also after a restart. A turn carrying the exact marker finishes a compaction
+that stopped after the offer, a failed retirement included. Calls about one task run one at a time. Which checkpoints
+reached a conversation is kept in memory only, so the first turn after a restart
+repeats the context once. Nothing wires it yet.
+`tests/integration/continuity` ends a process after each write and effect and
+finishes the compaction in another.
+
 ## Route B turn records
 
 `infra/repos/admission` implements the passive `TurnAdmissionStore` port
@@ -66,6 +125,36 @@ two owners runs at a time. Darwin and Linux have the adapter; other systems admi
 nothing. As in the TypeScript journal, the entry of a newly created record
 directory in its parent is not synced. The tests inject faults and kill
 processes; they are no power-loss or installed evidence.
+
+## Saved conversation record
+
+`domain/conversation` (`retained.go`, `host.go`, `canonical.go`, `session.go`) holds the
+one saved ChatGPT conversation and the policy over it, and
+`infra/repos/conversation` implements `SavedConversationStore`
+(`app/ports/repo/conversation.go`) over
+`<state>/chatgpt-conversation/chatgpt-conversation.json`: the names, bytes, mode
+0600 and 16 KiB bound of the TypeScript store. The state directory it is given,
+with everything above, is trusted; nothing below it is reached through a link.
+Nothing opens it: the desktop app still uses
+`src/apps/desktop/chatgpt/conversations.ts` with
+`apps/desktop/chat/{session,recover}.ts`.
+
+The record is `retained` with an address, or `unresolved` when the page gave
+none. A task that never reached the account changes nothing; every other
+outcome, an unknown one included, is saved. A start only reads: a retained
+address that is not canonical is not opened, and the file stays as it is.
+`Save` and `Clear` answer `written`, `refused` (nothing changed) or `unproven`
+(the record may have changed). Only `written` is success, and after any other
+answer the profile knows nothing of the record until the next start, so the
+write is not repeated.
+
+Golden rows recorded from the TypeScript owners state the
+[file](../../../../tests/fixtures/retained-conversation-records.json) and the
+[decisions](../../../../tests/fixtures/retained-conversation-policy.json). An
+address needs a scheme, and a host and port that TypeScript's schema accepts on
+load; `host.go` restates the cases where a browser's parser refuses them. It is
+stricter for a web host with non-ASCII characters or an `xn--` label, which is
+refused. An address that is not canonical is never opened.
 
 ## Route B turns
 
@@ -160,7 +249,7 @@ only: no prompt, argument, output or answer text enters it. A refusal is a
 | `peer.Tasks`                  | the task registry: begin, launch, settle, and a Cancel      |
 | `client.Page`                 | ask a thread's page to stop its turn                        |
 | `client.Host`                 | hear an expiry, a close or an unannounced task change       |
-| `client.Clock`                | the time and one alarm for each admitted turn's lifetime    |
+| `client.Clock`                | the time, an alarm per admitted turn and per owing thread   |
 | `client.CallEntropy`          | what makes a tool call ID unguessable                       |
 | `client.Log`, the domain gate | fixed words about a failed effect; serialize the transition |
 
@@ -173,7 +262,9 @@ the adapter can do its own work between the steps:
   turn and its record is released, since nothing was sent. After an unproven
   answer that names the admission, the service also asks the registry to settle
   that epoch. An admission that is still being written is named later: the
-  service then settles it, and the thread takes no turn until it has.
+  service then settles it, and the thread takes no turn until it has. A thread
+  that still owes the registry a write begins nothing either, and the refused
+  turn takes no epoch, so a Stop still out for the turn before keeps counting.
 - `Start` asks the registry to launch the turn. No Send is granted before the
   launch is proven, and one that is not ends the turn as a page run that
   submitted nothing.
@@ -201,16 +292,34 @@ and heard `outcome_unknown`. Without a ticket nothing is clicked and the answer 
 `Settle` releases the record when the rules say so, then writes the registry, and
 only then answers the host, with whether the delivered context is to be
 acknowledged. A write that fails does not change that answer: a record that stays
-refuses a repeat of the turn, and a task left running is restored as unknown at a
-later start. The registry gets every settled turn, as unknown where the rules
-leave the task untouched.
+refuses a repeat of the turn, and a registry write is owed or given up as below.
+The registry gets every settled turn, as unknown where the rules leave the task
+untouched.
+
+A settlement or a Cancel's result refused with `TASK_STATE_UNAVAILABLE` was not
+stored and may be later. Nobody else can ask for it again, so the service owes it:
+
+- it is sent before anything else the thread would write, and a later write that
+  cannot pass it waits behind it in order. While something is owed, `Begin` and
+  `Start` are refused with that code, and while a Cancel's result is owed no
+  ticket is taken and no Stop asked, since a newer ticket makes the registry
+  refuse the result;
+- an alarm sends it again after 2 seconds, then after twice as long each time, up
+  to 30 seconds, and `Close` sends it once;
+- every other refusal is final, and a write that may have been stored is never
+  sent again;
+- a thread owes at most the settlement and the Cancel's result of its ended turn.
+
+What is still owed when the process ends is lost: a task left running is restored
+as unknown at a later start.
 
 `Lost` takes only the response that is open: a report after its `Finish` changes
 nothing. An admitted turn is published with its deadline before its alarm is
 armed, and one already due expires at once.
 
 `Drain` refuses new work. `Close` drains, ends the open host sides, ends the page
-attempts, which then count as unknown, and disarms the alarms. It returns once
+attempts, which then count as unknown, disarms the alarms and sends once what is
+owed. It returns once
 that is done or its context has ended, and says which: a registry call that is
 out or waiting its turn is neither cancelled nor overtaken, so an unconfirmed
 `Close` leaves the service closed and can be asked again. A call that was still
@@ -224,6 +333,9 @@ What the service needs of the task registry:
 
 - Every call answers in finite time, as unreadable if it must, and as refused
   only when it will write nothing, also later.
+- A settlement or a Cancel's result it did not store, and may store later, is
+  refused with `TASK_STATE_UNAVAILABLE`, and the same one is taken when it comes
+  again.
 - The calls of one thread reach it one at a time, in the order of the transitions
   that decided them.
 - `Begin` admits the task when the thread has none and names that admission;
@@ -278,8 +390,8 @@ with `chat.route.next`: a `stop` to answer with `chat.route.stopped`, or an
 Stop waits at most 150 seconds, the longest Cancel of the desktop app and a
 margin, and is otherwise unknown; one `chat.route.cancel` waits at most 25
 seconds of that. `changed` says that the task registry may hold a change no
-answer announced: after the write of a Cancel, and after any task write that
-outlasted its bound. At most one is queued.
+answer announced: after the write of a Cancel, after an owed write, and after any
+task write that outlasted its bound. At most one is queued.
 
 The turn service lives over the live task service of the run, through
 `modules/task/contracts/turn` and `infra/peer/task`, which gives each registry
@@ -375,6 +487,44 @@ nothing. As in the TypeScript journal, the entry of a newly created record
 directory in its parent is not synced. The tests inject faults and kill
 processes; they are no power-loss or installed evidence.
 
+## ChatGPT operation ledger
+
+`app/services/operation` is a Go owner of the ledger that
+`src/apps/desktop/chatgpt/journal.ts` writes: the shared
+`<state>/chatgpt-task-journal/chatgpt-task-journal.json` of the chat window's
+preview or attachment, and one `<state>/deep-test-<id>.json` per deep-test
+attempt. Nothing opens it: the TypeScript journal still writes every operation.
+The rules are in `domain/operation`, the files in `infra/repos/operation`, and
+`infra/lease` publishes `pkg/lease` as `app/ports/client.Lease`.
+`tests/fixtures/chatgpt-task-journal.json` states the steps, the refusals and the
+bytes; the TypeScript and Go tests both read it.
+
+A change is done (stored and durable), refused (`failure.Refused`, nothing
+written) or unproven (`failure.Unknown`, may be written). Done over a record that
+needed no write syncs it first; `Read` and a recovery with nothing to write do
+not, and permit no Send. A deep recovery that fails after it changed an attempt
+is unproven.
+
+A done `Intent` permits a Send only when its result is `Granted`: only for the
+call that itself stored the intent. A repeat, after a lost answer or by a second
+caller, is done and not granted. The TypeScript journal answers a repeated mark
+like the first, so its caller has to send on a grant only once it calls this
+owner. An intent that was unproven once is never answered as done in that
+process; a restart retains it as an unknown outcome. `Recover` and `RecoverDeep` each run once and open their
+journals for changes; a fresh start over any shared record leaves it closed.
+
+`Prepare` and `Intent` take the admission lease, as do a deep test's
+`Acknowledge` and recovery. `Retain`, `Discard`, the shared `Acknowledge` and the
+shared recovery take none, as in TypeScript. A new attempt is prepared only while
+the history stays within the bounds its readers refuse past.
+
+Where it differs from the TypeScript journal: a pipe in a file's place is refused
+instead of waited for, the lease is verified again directly before the rename,
+a directory that its path no longer names is refused, or unproven when it moved
+during a commit, durability is proven for a repeated answer as above, and a save
+syncs the state directory and its parent, not only the journal's own directory. The lease excludes other processes only for the
+steps that take it, so one owner writes the ledger at a time.
+
 ## Turn and five-slot scheduling
 
 `domain/turn` is pure state. Its application owner must serialize access and
@@ -468,6 +618,21 @@ characters and malformed UTF-8 are refused. `ValidateObserveResponse` in
 rejects oversized pages, invalid UTF-8/kinds, wrong binding, non-contiguous sequence
 and gaps before application; Core independently bounds the encoded wire frame. Cancellation
 requested, confirmed terminal, already terminal and unknown are distinct.
+
+An observation only reads. While another journal write is pending, or when the
+turn moved under the read, the owner answers `CHAT_LIFECYCLE_BUSY` and keeps its
+browser cursor, so the next observation asks for the same event; the desktop
+adapter answers such an observation like one with no news. An event whose write is
+already confirmed is published even then, and a quiescent event whose release
+found the journal held is read again without a second settlement. A write that was
+started and not confirmed stays unknown.
+
+The reads that follow an observation meet the same pending write and change
+nothing. The desktop adapter answers a busy state, event or result read as a
+refusal with `CHAT_LIFECYCLE_BUSY`, never as an empty batch, which would read as
+a finished turn without its frames. A desktop poll asks such a read again at its
+own pace, at the same cursor and within its step deadline. Sends, cancellations
+and acknowledgements are never asked again.
 
 After K0, the application owner must freeze mappings with Desktop, validate every
 unknown boundary response, reject stale/gap events, require durable intent before

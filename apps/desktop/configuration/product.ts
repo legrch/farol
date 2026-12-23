@@ -31,11 +31,6 @@ import {
 } from "../../../src/pkg/product-settings/contract";
 import { credentialStorePolicy } from "../../../src/modules/computer/infra/native/secrets";
 import { ownerSettingsComputerApproval } from "../../../src/modules/computer/infra/repo/settings";
-import {
-  nextContinuitySettings,
-  type ContinuityWriteIntent,
-  type ContinuityWriteFence,
-} from "./writer";
 import type { TaskSettingsComparator } from "../bridge/current";
 import type { SettingsStoreScope } from "./document";
 
@@ -79,7 +74,6 @@ import {
   type SettingsDelivery,
 } from "./delivery";
 import { ProductSettingsStore, type StoreWriteFence } from "./store";
-import { continuityCommitAdmissible } from "./continuity";
 import {
   originalStopAdmissible,
   originalStopCandidate,
@@ -102,13 +96,10 @@ import {
   withWorkspaceExclusions,
   withWorkspaceGitHistory,
   withWorkspaceRootIdentity,
-  withWorkspaceRootRebound,
   withWorkspaceVerification,
   workspaceApproved,
   workspaceGitHistoryGrantable,
   workspaceRootBindRefusal,
-  workspaceRootRebindRefusal,
-  workspaceRootRebindUnchanged,
   workspaceVerificationRefusal,
 } from "./folders";
 import {
@@ -282,78 +273,6 @@ export class ProductConfigurationService {
     if (this.withdrawComputerAuthority || typeof withdraw !== "function")
       throw new Error("COMPUTER_AUTHORITY_ALREADY_BOUND");
     this.withdrawComputerAuthority = withdraw;
-  }
-
-  // Trusted composition only; no renderer command, implicit Verify, writer
-  // fallback or automatic Go publication. The original Go-owned WAL must
-  // already have a CONFIRMED withdrawal ACK and continue to hold both native
-  // chains. This service remains the sole Settings writer.
-  async commitContinuityFromTransition(
-    intent: ContinuityWriteIntent,
-    fence: ContinuityWriteFence,
-  ): Promise<ConditionalSettingsWrite> {
-    return this.exclusive(async () => {
-      const original = this.current;
-      if (
-        !continuityCommitAdmissible(
-          intent,
-          original,
-          this.delivery.fenced,
-          fence,
-        )
-      )
-        return { status: "not_written" };
-      if (!fence.current() || !fence.withdrawalAcknowledged())
-        return { status: "not_written" };
-      const next = nextContinuitySettings(original, intent);
-      if (!next) return { status: "not_written" };
-      try {
-        if (
-          !(await fence.requalifyNative()) ||
-          !fence.current() ||
-          !fence.withdrawalAcknowledged() ||
-          this.current !== original
-        )
-          return { status: "not_written" };
-        const result = await this.store.saveConditional(original, next, {
-          beforeWrite: async () => {
-            if (
-              !(await fence.requalifyNative()) ||
-              !fence.current() ||
-              !fence.withdrawalAcknowledged() ||
-              this.current !== original ||
-              this.delivery.fenced
-            )
-              throw new Error("CONTINUITY_NATIVE_OR_SETTINGS_CHANGED");
-          },
-          assertBeforePublication: () => {
-            if (
-              !fence.current() ||
-              !fence.withdrawalAcknowledged() ||
-              this.current !== original ||
-              this.delivery.fenced
-            )
-              throw new Error("CONTINUITY_PUBLICATION_FENCED");
-          },
-        });
-        if (result.status === "unknown") {
-          this.delivery.latchLoss();
-          return { status: "unknown" };
-        }
-        if (result.status === "not_written") return result;
-        // This ACK certifies only Settings CAS/readback. The Go transition
-        // remains staged/closed until its own publication/cleanup certificate.
-        this.current = result.settings;
-        this.currentError = null;
-        return result;
-      } catch {
-        // We cannot prove whether the native requalification, storage or
-        // transport rejected before the rename. Retain a conservative fence;
-        // never infer success by loading the currently visible file.
-        this.delivery.latchLoss();
-        return { status: "unknown" };
-      }
-    });
   }
 
   // Exactly one trusted host binding, using the existing document and writer.
@@ -971,37 +890,6 @@ export class ProductConfigurationService {
       if (refusal) return this.failure(refusal);
       return this.commitComputerEvidence((settings) =>
         withWorkspaceRootIdentity(settings, workspaceId, identity.data),
-      );
-    });
-  }
-
-  // Owner Verify after an ordinary remount: same directory inode, new device
-  // number. Path and inode must still match the approved folder; a different
-  // inode remains WORKSPACE_ROOT_CHANGED and needs a fresh picker.
-  async rebindWorkspaceRootIdentity(
-    workspaceId: string,
-    expectedRevision: number,
-    expectedRoot: string,
-    rootIdentity: WorkspaceRootIdentity,
-  ): Promise<MutationResult> {
-    const identity = WorkspaceRootIdentitySchema.safeParse(rootIdentity);
-    if (!identity.success) return this.failure("SETTINGS_INPUT_INVALID");
-    return this.exclusive(async () => {
-      if (this.current === null) return this.failure("SETTINGS_UNAVAILABLE");
-      const refusal = workspaceRootRebindRefusal(
-        this.current,
-        workspaceId,
-        expectedRevision,
-        expectedRoot,
-        identity.data,
-      );
-      if (refusal) return this.failure(refusal);
-      if (
-        workspaceRootRebindUnchanged(this.current, workspaceId, identity.data)
-      )
-        return { ok: true, snapshot: this.snapshot() };
-      return this.commitComputerEvidence((settings) =>
-        withWorkspaceRootRebound(settings, workspaceId, identity.data),
       );
     });
   }

@@ -263,12 +263,13 @@ describe.skipIf(!["darwin", "linux"].includes(process.platform))(
           lifecycle.reconcileInactiveAfterCrash(input({ proveIdle })),
         ).rejects.toThrow("COMPUTER_MCP_LIFECYCLE_UNVERIFIED");
 
-        // Zero wait means one native claim attempt, without a polling retry.
-        expect(
-          open.mock.calls.filter(
-            ([file]) => String(file) === path.join(directory, "lifetime.lock"),
-          ),
-        ).toHaveLength(1);
+        // Zero wait waits for no holder. The claim is only repeated for the
+        // tenth of a second in which a released lock can still look taken.
+        const claims = open.mock.calls.filter(
+          ([file]) => String(file) === path.join(directory, "lifetime.lock"),
+        ).length;
+        expect(claims).toBeGreaterThanOrEqual(1);
+        expect(claims).toBeLessThanOrEqual(6);
         open.mockRestore();
         expect(proveIdle).not.toHaveBeenCalled();
         expect(await fs.readdir(directory)).toEqual(names);
