@@ -327,7 +327,9 @@ the desktop still does all of it. Its ports are in
   repair, the withdrawal of the live proof, the shipped client, the executable,
   the key reference, the receipt, the open, the preparation, configure, doctor,
   start, the runtime record, the challenge and the restarted app choice. It asks
-  whether it may go on right before each effect. One runs at a time, under the
+  whether it may go on right before each effect. It takes the lifecycle's
+  revision before its first one, or from the Stop it asked itself, so a Stop
+  asked later refuses the preparation. One runs at a time, under the
   authority reservation and the connector's slot, which a key change passes in
   (`Held`); a second is refused at once.
 - `Withdraw` ends the waiting of what is under way and keeps the ownership: what
@@ -381,7 +383,8 @@ recovery functions of `connector/supervisor.ts`, and their tests.
 without an owner in Go, or with one that lacks a call:
 
 - the authority reservation has no question whether it is held;
-- the lifecycle owner, with its stop count and a preparation that names it;
+- the lifecycle owner, with a revision of its Stops that a preparation and a
+  confirmation name;
 - an in-process session: the publication and lifecycle root of an open, the
   classification of its failure, and a close that closes the saved chat and
   answers the closure;

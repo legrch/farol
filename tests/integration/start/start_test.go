@@ -106,7 +106,7 @@ type desktop struct {
 	observing, resumable       bool
 	slotHeld, reservationHeld  bool
 	binding                    *connector.Binding
-	stops                      uint64
+	stops                      int
 }
 
 func (d *desktop) id() string {
@@ -259,9 +259,15 @@ func (d *desktop) Status(context.Context) (journal.StopLedger, error) {
 	return journal.StopLedger{}, nil
 }
 
-func (d *desktop) Stops() uint64 { return d.stops }
-func (d *desktop) Prepare(context.Context, string, uint64) error {
-	switch d.note("prepare", "") {
+func (d *desktop) Revision(context.Context) (capability.StartRevision, error) {
+	return capability.StartRevision{Lifetime: "host", Stop: d.stops}, nil
+}
+func (d *desktop) Prepare(_ context.Context, _ string, seen capability.StartRevision) error {
+	how := d.note("prepare", "")
+	if seen.Stop != d.stops {
+		how = "stopped"
+	}
+	switch how {
 	case "":
 		return nil
 	case "stopped":
@@ -278,9 +284,19 @@ func (d *desktop) HasUnconfirmedStop(context.Context) (bool, error) {
 	}
 	return d.note("unconfirmed", "") == "pending", nil
 }
-func (d *desktop) BeginStop(context.Context) error   { d.stops++; return d.port("begin-stop") }
+func (d *desktop) BeginStop(ctx context.Context) (capability.StartRevision, error) {
+	d.stops++
+	revision, _ := d.Revision(ctx)
+	return revision, d.port("begin-stop")
+}
 func (d *desktop) WaitForStop(context.Context) error { return d.port("wait-stop") }
-func (d *desktop) ConfirmStop(context.Context) error { return d.port("confirm-stop") }
+func (d *desktop) ConfirmStop(_ context.Context, seen capability.StartRevision) error {
+	err := d.port("confirm-stop")
+	if seen.Stop != d.stops {
+		return errors.New("SYNTHETIC_NEWER_STOP")
+	}
+	return err
+}
 
 // The session.
 

@@ -53,8 +53,8 @@ type attempt struct {
 	// ctx ends with a withdrawal; kept does not, and is what every owner is
 	// asked with.
 	ctx, kept context.Context
-	// stops counts the lifecycle stops this start knows of.
-	stops uint64
+	// seen orders this start against the lifecycle's Stops.
+	seen capability.StartRevision
 	// from and observed are a recovery's: the closed binding, and whether what
 	// it saw still stands, which decides up to the launch.
 	from     *connector.Binding
@@ -183,10 +183,14 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	if !a.permitted() {
 		return a.withdrawn()
 	}
-	// A Stop that nobody confirmed restricts a new start; a repair stops and
-	// confirms again. A recovery asked before its own stop.
-	if !repair && a.from == nil && !s.confirmed(a.kept) {
-		return a.end(connector.RefusedStopUnconfirmed)
+	// The Stops are ordered from admission on: one asked from here on outranks the
+	// preparation. A Stop that nobody confirmed restricts a new start; a repair
+	// stops and confirms again. A recovery did both before its own stop.
+	if a.from == nil {
+		var err error
+		if a.seen, err = deps.Lifecycle.Revision(a.kept); err != nil || !repair && !s.confirmed(a.kept) {
+			return a.end(connector.RefusedStopUnconfirmed)
+		}
 	}
 	held, _, _ := s.held(a.kept)
 	refusal := connector.AdmitStart(held, connector.StartGate{
@@ -198,12 +202,10 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	}
 	if repair {
 		a.effected = true
-		if _, stopped := s.halt(a.kept); !stopped {
+		if _, stopped := s.halt(a.kept, &a.seen); !stopped {
 			return a.unknown(connector.RefusedStopUnconfirmed)
 		}
 	}
-	// A Stop asked from here on outranks the preparation of this start.
-	a.stops = deps.Lifecycle.Stops()
 	// A drained runtime holds no live proof, and it is what a start that is
 	// refused below still owes: an automatic start leaves it saved.
 	held, _, shown := s.held(a.kept)
@@ -351,7 +353,7 @@ func (a *attempt) open(held connector.Settings, selected client.TunnelExecutable
 	if !a.permitted() {
 		return a.withdrawn()
 	}
-	if err := deps.Lifecycle.Prepare(a.kept, opened.LaunchSHA256, a.stops); err != nil {
+	if err := deps.Lifecycle.Prepare(a.kept, opened.LaunchSHA256, a.seen); err != nil {
 		return a.end(connector.ClassifyStart(connector.StartFault{Stage: connector.StageOpen, Code: code(err)}).Refusal)
 	}
 	return a.tunnel(held, selected, reference, opened, challenge)
@@ -478,7 +480,7 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 		ComputerGeneration: computer, BuildID: deps.BuildID,
 	}, deps.Now()))
 	if challenged.Status != capability.RecordDone {
-		if _, stopped := s.halt(a.kept); !stopped {
+		if _, stopped := s.halt(a.kept, &a.seen); !stopped {
 			return a.unknown(connector.RefusedStopUnconfirmed)
 		}
 		withdrawn := a.note(deps.Records.Stopped(a.kept, connector.Stop{Purpose: connector.StopRequested}, deps.Now()))

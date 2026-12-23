@@ -24,8 +24,9 @@ func (s *Service) confirmed(ctx context.Context) bool {
 // halt stops the connector and confirms that it stopped, as the owner's Stop
 // does: the lifecycle, then the tunnel, then the session with what it serves. A
 // step that fails still closes the session, and then nothing is confirmed. No
-// step is repeated.
-func (s *Service) halt(ctx context.Context) (capability.SessionClosure, bool) {
+// step is repeated. The revision of its Stop is left in seen: what follows is
+// ordered against it.
+func (s *Service) halt(ctx context.Context, seen *capability.StartRevision) (capability.SessionClosure, bool) {
 	if !s.stopClear(ctx) {
 		return capability.SessionClosure{}, false
 	}
@@ -36,13 +37,14 @@ func (s *Service) halt(ctx context.Context) (capability.SessionClosure, bool) {
 		closure, err := s.deps.Session.Close(ctx)
 		return closure, err == nil
 	}
-	err := s.deps.Lifecycle.BeginStop(ctx)
+	revision, err := s.deps.Lifecycle.BeginStop(ctx)
 	if err == nil {
+		*seen = revision
 		err = errors.Join(s.deps.Lifecycle.WaitForStop(ctx), s.deps.Tunnel.Stop())
 	}
 	closure, closed := s.deps.Session.Close(ctx)
 	if errors.Join(err, closed) != nil {
 		return closure, false
 	}
-	return closure, s.deps.Lifecycle.ConfirmStop(ctx) == nil
+	return closure, s.deps.Lifecycle.ConfirmStop(ctx, revision) == nil
 }

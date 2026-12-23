@@ -147,3 +147,14 @@ func TestAnObservationThatExpiresBeforeTheLaunchStartsNothing(t *testing.T) {
 		}
 	}
 }
+
+func TestANewerStopOutranksARecovery(t *testing.T) {
+	for _, step := range []string{"close-session", "stopped", "open"} {
+		w, s, original := lost(t)
+		w.hooks[step] = w.foreign
+		result := recovery(t, s, RecoverCommand{Original: original})
+		if result.Code != string(connector.RefusedStopUnconfirmed) || w.called("configure") {
+			t.Fatal(step, result.Status, result.Code, w.calls())
+		}
+	}
+}

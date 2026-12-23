@@ -84,7 +84,8 @@ func (a *attempt) recover(original Transport, observed func() bool, resumed func
 	if a.ctx.Err() != nil || !holds() {
 		return a.end(connector.RefusedAuthority)
 	}
-	if !s.confirmed(a.kept) {
+	var err error
+	if a.seen, err = deps.Lifecycle.Revision(a.kept); err != nil || !s.confirmed(a.kept) {
 		return a.end(connector.RefusedStopUnconfirmed)
 	}
 	if a.ctx.Err() != nil || !holds() {
@@ -93,7 +94,7 @@ func (a *attempt) recover(original Transport, observed func() bool, resumed func
 	a.effected = true
 	// The lifecycle, the tunnel and exactly this session must acknowledge the
 	// stop: a close that did nothing is no evidence.
-	closure, halted := s.halt(a.kept)
+	closure, halted := s.halt(a.kept, &a.seen)
 	if !halted || !connector.Acknowledges(closure.Closed, closure.Binding, original.Binding) {
 		return a.unknown(connector.RefusedStopUnconfirmed)
 	}

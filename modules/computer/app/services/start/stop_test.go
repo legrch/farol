@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 )
 
@@ -27,7 +28,7 @@ func TestAStopIsConfirmedOnlyWhenEveryStepAnswered(t *testing.T) {
 		if c.fails != "" {
 			w.answers[c.fails] = "fail"
 		}
-		if _, stopped := s.halt(context.Background()); stopped != c.stopped || !slices.Equal(w.calls(), c.calls) {
+		if _, stopped := s.halt(context.Background(), new(capability.StartRevision)); stopped != c.stopped || !slices.Equal(w.calls(), c.calls) {
 			t.Fatal(c.fails, stopped, w.calls())
 		}
 	}
@@ -40,7 +41,7 @@ func TestAFreshSessionClosesOnlyItsOwnSession(t *testing.T) {
 	} {
 		w, s := newWorld(t, "ready")
 		w.fresh, w.running = true, running
-		if _, stopped := s.halt(context.Background()); !stopped || !slices.Equal(w.calls(), want) {
+		if _, stopped := s.halt(context.Background(), new(capability.StartRevision)); !stopped || !slices.Equal(w.calls(), want) {
 			t.Fatal(running, w.calls())
 		}
 	}

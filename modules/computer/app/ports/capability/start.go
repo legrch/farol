@@ -52,19 +52,28 @@ type StartStops interface {
 	Status(context.Context) (journal.StopLedger, error)
 }
 
-// StartLifecycle is the owner of the processes that execute Computer calls.
+// StartRevision orders what the lifecycle owner is asked against its Stops: the
+// owner's lifetime and the number of its newest Stop.
+type StartRevision struct {
+	Lifetime string
+	Stop     int
+}
+
+// StartLifecycle is the owner of the processes that execute Computer calls. A
+// preparation and a confirmation carry the revision their asker saw last and are
+// refused once it is not the current one, so neither speaks over a newer Stop.
 type StartLifecycle interface {
-	// Stops counts the stops asked of it so far.
-	Stops() uint64
-	// Prepare admits the launch contract of that digest. It refuses, leaving the
-	// stop marker as it is, once a stop was asked after stops: a late
-	// preparation never clears a newer Stop.
-	Prepare(ctx context.Context, digest string, stops uint64) error
+	// Revision is the current one.
+	Revision(context.Context) (StartRevision, error)
+	// Prepare admits the launch contract of that digest. A refused one leaves the
+	// stop marker as it is.
+	Prepare(ctx context.Context, digest string, seen StartRevision) error
 	// HasUnconfirmedStop reports a stop that was asked for and never confirmed.
 	HasUnconfirmedStop(context.Context) (bool, error)
-	BeginStop(context.Context) error
+	// BeginStop answers the revision of its Stop.
+	BeginStop(context.Context) (StartRevision, error)
 	WaitForStop(context.Context) error
-	ConfirmStop(context.Context) error
+	ConfirmStop(ctx context.Context, seen StartRevision) error
 }
 
 // OpenRequest asks for one connector session.

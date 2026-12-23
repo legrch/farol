@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 )
 
@@ -172,7 +174,7 @@ func TestAWithdrawnStartOfUnknownEndIsSettledByTheStop(t *testing.T) {
 				t.Fatal(repair.Status, repair.Code)
 			}
 			clear(w.answers)
-			if _, stopped := s.halt(context.Background()); !stopped {
+			if _, stopped := s.halt(context.Background(), new(capability.StartRevision)); !stopped {
 				t.Fatal("the stop was not confirmed", w.calls())
 			}
 			if next := run(t, w.service(), StartCommand{}); next.Status != Done {
@@ -239,13 +241,34 @@ func TestALostUnknownRecordRestrictsLaterStarts(t *testing.T) {
 	}
 }
 
+// The order against Stops is taken at admission, before the first effect: a Stop
+// somebody else asks at any later moment refuses the preparation.
 func TestANewerStopOutranksThePreparation(t *testing.T) {
 	w, s := newWorld(t, "ready")
-	w.running = true
-	w.stops = 4
+	w.running, w.stops = true, 4
 	outcome := run(t, s, StartCommand{Repair: true})
-	// The repair's own stop is counted; a later one is not.
-	if outcome.Status != Done || w.prepared != 5 {
+	// The repair's own Stop is counted.
+	if outcome.Status != Done || w.prepared != (capability.StartRevision{Lifetime: "host", Stop: 5}) {
 		t.Fatal(outcome.Code, w.prepared)
+	}
+	for _, c := range []struct {
+		document string
+		command  StartCommand
+		steps    []string
+	}{
+		{"stopped", StartCommand{}, []string{"unconfirmed", "probe", "verify", "key", "receipt-clear", "open", "prepare"}},
+		{"ready", StartCommand{Repair: true}, []string{"wait-stop", "close-session", "confirm-stop", "stopped", "probe", "open"}},
+	} {
+		for _, step := range c.steps {
+			w, s := newWorld(t, c.document)
+			w.running = c.command.Repair
+			s.deps.Shipped = &client.TunnelExecutable{Path: "/shipped", SHA256: build}
+			asked := false
+			w.hooks[step] = func() { asked = true; w.foreign() }
+			outcome := run(t, s, c.command)
+			if !asked || outcome.Code != string(connector.RefusedStopUnconfirmed) || w.called("configure") {
+				t.Fatal(c.command, step, asked, outcome.Status, outcome.Code, w.calls())
+			}
+		}
 	}
 }

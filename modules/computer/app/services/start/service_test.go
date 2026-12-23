@@ -60,7 +60,8 @@ type world struct {
 	pending                                                bool
 	reserved, claimed                                      bool
 	binding                                                *connector.Binding
-	stops, prepared                                        uint64
+	stops                                                  int
+	prepared                                               capability.StartRevision
 	ids                                                    int
 	verdicts                                               []connector.Verdict
 	generation                                             string
@@ -216,10 +217,27 @@ func (w *world) Status(context.Context) (journal.StopLedger, error) {
 	return journal.StopLedger{}, errors.New("unreadable")
 }
 
-func (w *world) Stops() uint64 { return w.stops }
-func (w *world) Prepare(_ context.Context, _ string, stops uint64) error {
-	w.prepared = stops
-	return w.port("prepare")
+func (w *world) revision() capability.StartRevision {
+	return capability.StartRevision{Lifetime: "host", Stop: w.stops}
+}
+
+// foreign is a Stop somebody else asks for.
+func (w *world) foreign() { w.stops, w.pending = w.stops+1, true }
+
+func (w *world) Revision(context.Context) (capability.StartRevision, error) {
+	w.asked("revision")
+	return w.revision(), nil
+}
+func (w *world) Prepare(_ context.Context, _ string, seen capability.StartRevision) error {
+	w.prepared = seen
+	if err := w.port("prepare"); err != nil {
+		return err
+	}
+	if seen != w.revision() {
+		return errors.New("COMPUTER_MCP_PREPARATION_STOPPED")
+	}
+	w.pending = false
+	return nil
 }
 func (w *world) HasUnconfirmedStop(context.Context) (bool, error) {
 	w.asked("unconfirmed")
@@ -233,14 +251,16 @@ func (w *world) HasUnconfirmedStop(context.Context) (bool, error) {
 	}
 	return false, errors.New("unreadable")
 }
-func (w *world) BeginStop(context.Context) error {
-	w.stops++
-	w.pending = true
-	return w.port("begin-stop")
+func (w *world) BeginStop(context.Context) (capability.StartRevision, error) {
+	w.foreign()
+	return w.revision(), w.port("begin-stop")
 }
 func (w *world) WaitForStop(context.Context) error { return w.port("wait-stop") }
-func (w *world) ConfirmStop(context.Context) error {
+func (w *world) ConfirmStop(_ context.Context, seen capability.StartRevision) error {
 	err := w.port("confirm-stop")
+	if err == nil && seen != w.revision() {
+		err = errors.New("COMPUTER_MCP_STOP_UNCONFIRMED")
+	}
 	w.pending = w.pending && err != nil
 	return err
 }
