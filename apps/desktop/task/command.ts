@@ -7,9 +7,10 @@ import {
   type TaskQuery,
   type TaskRef,
 } from "./owner";
-import type {
-  ProductTask,
-  ProductTaskAgent,
+import {
+  ProductTaskCommandResultSchema,
+  type ProductTask,
+  type ProductTaskAgent,
 } from "../../../src/modules/chat/contract/product-task";
 import { admitProductAgentRejoin } from "../../../src/apps/desktop/product-agent-rejoin";
 import { productAgentContext, type ProductAgentContext } from "./background";
@@ -83,6 +84,11 @@ export type TaskCommand =
 
 export type TaskCommandParse =
   Readonly<{ success: true; data: TaskCommand }> | Readonly<{ success: false }>;
+
+// The codes a command's result may carry, as its contract has them.
+const COMMAND_ERRORS: ReadonlySet<string> = new Set(
+  ProductTaskCommandResultSchema.options[1].shape.error.options,
+);
 
 // What a command does to a route: retitle it and cancel its active turn.
 type TaskRoute = Pick<
@@ -267,6 +273,15 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
           : "TASK_STATE_UNAVAILABLE",
     );
 
+  // A refusal under its code where a command answers with that code; another,
+  // such as one that is a thread admission's, as state that is unavailable.
+  const refused = (code: string): Result =>
+    taskFailure(
+      COMMAND_ERRORS.has(code)
+        ? (code as TaskCommandError)
+        : "TASK_STATE_UNAVAILABLE",
+    );
+
   // What each kind of command is called where it is judged.
   const VERBS: Readonly<Record<TaskCommand["kind"], TaskQuery["command"]>> = {
     "task.create-chatgpt": "create",
@@ -332,7 +347,7 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
           !desktop.pending &&
           owner.ref(data.taskId) !== null;
         if (!judged.ok && !shown) {
-          return taskFailure(judged.code as TaskCommandError);
+          return refused(judged.code);
         }
       }
       if (command.data.kind === "task.activate") {
@@ -493,7 +508,7 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
             setPersistedProductAgentExpiry(null);
           }
         });
-        if (!closed.ok) return taskFailure(closed.code);
+        if (!closed.ok) return refused(closed.code);
         const tasks = tasksOf(owner).tasks;
         setSelectedTaskId(
           selectedTaskId() === command.data.taskId
@@ -530,7 +545,7 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
               ? {}
               : { turn: turn === "admitting" ? "admitting" : "running" }),
           });
-          if (!judged.ok) return taskFailure(judged.code as TaskCommandError);
+          if (!judged.ok) return refused(judged.code);
           // What the desktop holds no more of is nothing it can stop.
           if (!task || !ref) return taskFailure("TASK_NOT_FOUND");
           if (judged.steps[0] === "agent") return cancelProductAgentTask(task);

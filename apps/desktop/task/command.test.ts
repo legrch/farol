@@ -18,6 +18,7 @@ import {
   type ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
 import {
+  ProductTaskCommandResultSchema,
   ProductTaskCommandSchema,
   type ProductTask,
 } from "../../../src/modules/chat/contract/product-task";
@@ -30,6 +31,7 @@ import {
   type TaskCommandsPorts,
 } from "./command";
 import { taskSteps } from "./owner";
+import { TaskRegistryBridge } from "../bridge/registry";
 import type { TaskCloseRefusal } from "../runtime/lifecycle";
 
 // Only the cases over the real route need it; no window is opened.
@@ -623,6 +625,47 @@ describe("the refusal guards at the top", () => {
       h.run({ kind: "task.activate", taskId: h.state.selected }),
     ).resolves.toEqual(h.failure("TASK_NOT_FOUND"));
     expect(h.events.filter((event) => event !== "admission")).toEqual([]);
+  });
+
+  it("answers a code no command answers with as unavailable state", async () => {
+    let parsed = 0;
+    const h = await build({
+      tasks: [task(1)],
+      overrides: {
+        // As the product does: the result goes through the contract's parser.
+        taskFailure: (error) => {
+          ProductTaskCommandResultSchema.parse({
+            ok: false,
+            error,
+            state: h.owner.state,
+          });
+          parsed += 1;
+          return { ok: false, error };
+        },
+      },
+    });
+    // The real client refuses a malformed identity before anything is sent,
+    // under a code that is a thread admission's, not a command's.
+    const bridge = new TaskRegistryBridge({
+      verifiedContext: { profileId: "profile", backendGeneration: "1" },
+      request: async () => {
+        throw new Error("nothing is sent");
+      },
+    });
+    vi.spyOn(h.owner, "steps").mockImplementation((query) =>
+      bridge.steps(query),
+    );
+    const taskId = "x\ud800";
+    for (const command of [
+      { kind: "task.activate", taskId },
+      { kind: "task.rename", taskId, label: "x" },
+      { kind: "task.cancel", taskId },
+      { kind: "task.close", taskId },
+    ])
+      await expect(h.run(command)).resolves.toEqual(
+        h.failure("TASK_STATE_UNAVAILABLE"),
+      );
+    expect(parsed).toBe(4);
   });
 
   it("refuses when the claim itself is lost between the check and the entry", async () => {
