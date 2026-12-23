@@ -1796,6 +1796,10 @@ func TestNativeRuntimeLateStartStepsRunInOrder(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			launch := emptyProfileLaunch(t, seed)
 			launch.SettingsMutations = row.settings
+			// Pending edits are delivered to the writer of the state directory.
+			if row.settings {
+				launch = statefulLaunch(t, launch)
+			}
 			launch.CodexRead = &NativeCodexReadSelection{HostID: "codex", TrustedTemp: filepath.Join(launch.Profile.Root, "tmp")}
 			if row.fresh {
 				launch.StartupMode = "fresh"
