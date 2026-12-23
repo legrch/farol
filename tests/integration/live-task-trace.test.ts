@@ -131,6 +131,10 @@ vi.mock("../../apps/desktop/host/lease", () => ({
 vi.mock("../../src/apps/desktop/chatgpt/route", () => ({
   ChatGptRoute: class {
     private epoch = world.pageEpochs;
+    // As the product's page: once a Route B turn was admitted here, only an
+    // admitted turn's Stop is clicked.
+    private routeB = false;
+    private admitted = false;
     private readonly name: string;
     private readonly idle: (state: string) => void;
     constructor(options: Record<string, unknown>) {
@@ -142,6 +146,7 @@ vi.mock("../../src/apps/desktop/chatgpt/route", () => ({
     }
     admitRouteBTurn() {
       this.epoch += 1;
+      this.routeB = this.admitted = true;
       world.log(`route admit ${this.name} epoch ${this.epoch}`);
       // After the caller has begun its command.
       if (world.onAdmit) queueMicrotask(world.onAdmit);
@@ -151,6 +156,7 @@ vi.mock("../../src/apps/desktop/chatgpt/route", () => ({
       return this.epoch;
     }
     endRouteBAdmission() {
+      this.admitted = false;
       world.log(`route end-admission ${this.name}`);
     }
     holdSend() {
@@ -160,6 +166,7 @@ vi.mock("../../src/apps/desktop/chatgpt/route", () => ({
       world.log(`route title ${title}`);
     }
     async cancelActiveTask(epoch?: number | { owner: number }) {
+      if (this.routeB && !this.admitted) return "page_changed";
       world.log(
         typeof epoch === "object"
           ? `route click ${this.name} turn ${epoch.owner}`
@@ -1520,15 +1527,31 @@ describe("the assembled owners over the Go turn service", () => {
 
   it("takes a Cancel of a page's own work without spending the next turn's epoch", async () => {
     world.pageEpochs = 40;
-    const { h, stored, cancel, nextTurnRuns } = await product();
+    const { h, cancel, nextTurnRuns } = await product();
+    // A page no Route B turn was admitted on: a Browser task's.
+    const made = await h.run({ kind: "task.create-chatgpt" });
+    const taskId = made.ok ? made.selectedTaskId! : "";
+    await h.event("ChatGPT task 1", "onTaskActivityChanged", "running");
+    await expect
+      .poll(
+        () =>
+          h.tasks.taskOwner.state!.tasks.find((task) => task.taskId === taskId)
+            ?.lifecycle,
+      )
+      .toBe("running");
+    await expect(h.run({ kind: "task.cancel", taskId })).resolves.toMatchObject(
+      { ok: true },
+    );
+    expect(trace()).toContain("route click ChatGPT task 1 epoch 40");
+    // A thread's page that ran a turn clicks nothing for work of its own.
     await h.turn("thread");
     await h.settled("thread", "completed");
-    // A summary or a manual turn on the thread's page: no Go turn is open.
     await h.event("Codex task 1", "onTaskActivityChanged", "running");
-    await expect.poll(async () => (await stored()).lifecycle).toBe("running");
-    await expect(cancel()).resolves.toMatchObject({ ok: true });
-    expect(trace()).toContain("route click Codex task 1 epoch 41");
-    expect(await stored()).toMatchObject({ lifecycle: "cancelled" });
+    await expect(cancel()).resolves.toMatchObject({
+      ok: false,
+      error: "TASK_CANCEL_PAGE_CHANGED",
+    });
+    expect(trace()).not.toContain("route click Codex task");
     await nextTurnRuns();
   });
 
