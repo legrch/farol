@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BridgeError, RequestNotSentError } from "../bridge/client";
 import type { Json, Outcome } from "../bridge/wire";
 import { ConnectorMember } from "./member";
 
@@ -101,6 +102,55 @@ describe("a connector member", () => {
     await f.member.watch(stopped);
     expect(stopped).toHaveBeenCalledTimes(1);
     await expect(f.member.isStopping()).resolves.toBe(true);
+  });
+
+  it("asks a read nobody was asked again, after a wait", async () => {
+    const f = await joined();
+    const stopped = vi.fn();
+    f.request
+      .mockRejectedValueOnce(new RequestNotSentError())
+      .mockRejectedValueOnce(
+        new RequestNotSentError("request_deadline_expired"),
+      )
+      .mockResolvedValueOnce({
+        status: "unavailable",
+        requestId: "member",
+        context,
+        code: "handler_backpressure",
+      })
+      .mockResolvedValueOnce(ok({ stopping: false }))
+      .mockResolvedValueOnce(ok({ stopping: true }));
+    const watching = f.member.watch(stopped);
+    await vi.advanceTimersByTimeAsync(249);
+    expect(f.request).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(501);
+    await watching;
+    expect(f.request).toHaveBeenCalledTimes(6);
+    expect(stopped).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks no more once it closes during that wait", async () => {
+    const f = await joined();
+    const stopped = vi.fn();
+    f.request.mockRejectedValue(new RequestNotSentError());
+    const watching = f.member.watch(stopped);
+    await vi.advanceTimersByTimeAsync(100);
+    f.member.closeHandlers();
+    await vi.advanceTimersByTimeAsync(250);
+    await watching;
+    expect(f.request).toHaveBeenCalledTimes(2);
+    expect(stopped).not.toHaveBeenCalled();
+  });
+
+  it("takes an ended connection for a Stop at once", async () => {
+    const f = await joined();
+    const stopped = vi.fn();
+    f.request.mockRejectedValue(
+      new BridgeError("unavailable", "connector_unavailable"),
+    );
+    await f.member.watch(stopped);
+    expect(stopped).toHaveBeenCalledTimes(1);
+    expect(f.request).toHaveBeenCalledTimes(2);
   });
 
   it("hears nothing more once it closes", async () => {

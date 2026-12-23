@@ -1,10 +1,17 @@
-import { BridgeError } from "../bridge/client";
+import { BridgeError, RequestNotSentError } from "../bridge/client";
 import type { SocketConnectorClient } from "../bridge/connector";
 import { validate, type ComputerMemberState, type Json } from "../bridge/wire";
 
 // Go holds a waiting read for five seconds. The read waits longer than any call
 // that can be queued ahead of it, so that only a dead core fails it.
 const observeTimeoutMs = 30_000;
+// A read that nobody was asked is asked again after this long.
+const unaskedRetryMs = 250;
+
+// The read never left this process, or the core did not take it.
+const unasked = (error: unknown) =>
+  error instanceof RequestNotSentError ||
+  (error instanceof BridgeError && error.code === "handler_backpressure");
 
 /**
  * This process's one connector connection as a member of the launch root. Go
@@ -42,11 +49,12 @@ export class ConnectorMember {
 
   /**
    * Asks again and again until a Stop arrives, then says so once. A read that
-   * fails says nothing about a Stop, so it counts as one.
+   * was asked and failed, or an ended connection, says nothing about a Stop, so
+   * it counts as one.
    */
   async watch(stopped: () => void): Promise<void> {
-    try {
-      while (!this.closed) {
+    while (!this.closed) {
+      try {
         const { data } = await this.call(
           "computer.member.observe",
           {},
@@ -57,9 +65,10 @@ export class ConnectorMember {
           (data as unknown as ComputerMemberState).stopping !== false
         )
           break;
+      } catch (error) {
+        if (!unasked(error)) break;
+        await new Promise((resolve) => setTimeout(resolve, unaskedRetryMs));
       }
-    } catch {
-      // The process closes below.
     }
     // A process that is closing already hears nothing more.
     if (this.closed) return;
