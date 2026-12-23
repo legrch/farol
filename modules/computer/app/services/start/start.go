@@ -208,7 +208,7 @@ func code(err error) string {
 // start is the admitted sequence. The order is the contract.
 func (a *attempt) start(repair, resume bool) Outcome {
 	s, deps := a.s, a.s.deps
-	if !a.recovered() || !deps.Slot.Busy() || !deps.Reservation.Held(a.kept) {
+	if !a.recovered() || !deps.Slot.Claimed() || !deps.Reservation.Held(a.kept) {
 		return a.end(connector.RefusedAuthority)
 	}
 	if deps.Desktop.Closed() {
@@ -464,7 +464,9 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 	if !a.permitted() {
 		return a.withdrawn()
 	}
-	mcp, err := deps.Desktop.Resources(a.kept)
+	// Reading what the client runs has no effect and may read a whole app
+	// image: a withdrawal ends it.
+	mcp, err := deps.Desktop.Resources(a.ctx)
 	if err != nil {
 		return unreachable("configure", connector.RefusedConfigure)
 	}

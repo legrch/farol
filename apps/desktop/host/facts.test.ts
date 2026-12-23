@@ -192,6 +192,7 @@ describe("the resources of the running app", () => {
       pinned: false,
       client: { path: "/a/resources/tunnel-client" },
     });
+    expect(resourcesFact(app)).not.toHaveProperty("digest");
   });
   it("name no client where a test has its own, and say a private copy", () => {
     const facts = resourcesFact({
@@ -200,7 +201,11 @@ describe("the resources of the running app", () => {
       fixture: "/fixture",
       runtime: "sha256:r",
     });
-    expect(facts).toMatchObject({ pinned: true, runtime: "sha256:r" });
+    expect(facts).toMatchObject({
+      pinned: true,
+      digest: "d",
+      runtime: "sha256:r",
+    });
     expect(facts).not.toHaveProperty("client");
   });
 });

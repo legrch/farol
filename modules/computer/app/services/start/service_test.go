@@ -61,16 +61,20 @@ type world struct {
 	hooks    map[string]func()
 
 	closed, agent, configuring, fresh, running, unresolved bool
-	pending                                                bool
-	reserved, claimed                                      bool
-	binding                                                *connector.Binding
-	stops                                                  int
-	prepared                                               capability.StartRevision
-	ids                                                    int
-	verdicts                                               []connector.Verdict
-	generation                                             string
-	opened                                                 []capability.OpenRequest
-	orders                                                 []capability.CloseOrder
+	// resourcesEnded is the context of the resources read as it ended.
+	resourcesEnded    error
+	pending           bool
+	reserved, claimed bool
+	// shared: a check holds the slot, which is then taken but not held alone.
+	shared     bool
+	binding    *connector.Binding
+	stops      int
+	prepared   capability.StartRevision
+	ids        int
+	verdicts   []connector.Verdict
+	generation string
+	opened     []capability.OpenRequest
+	orders     []capability.CloseOrder
 	// rows are those of the operations log, kept apart from the calls.
 	rows []string
 }
@@ -235,13 +239,17 @@ func (w *world) Claim() (func(), bool) {
 	w.asked("claim")
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.claimed {
+	if w.claimed || w.shared {
 		return nil, false
 	}
 	w.claimed = true
 	return func() { w.mu.Lock(); w.claimed = false; w.mu.Unlock() }, true
 }
-func (w *world) Busy() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.claimed }
+func (w *world) Busy() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.claimed || w.shared }
+
+// EndChecks frees what a check holds, as the slot does.
+func (w *world) EndChecks()    { w.mu.Lock(); defer w.mu.Unlock(); w.shared = false }
+func (w *world) Claimed() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.claimed }
 
 func (w *world) Status(context.Context) (journal.StopLedger, error) {
 	switch w.call("original-stop") {
@@ -461,8 +469,10 @@ func (w *world) Fresh() bool                 { return w.fresh }
 func (w *world) Fence() *connector.FenceRecovery {
 	return &connector.FenceRecovery{Status: "reconciled"}
 }
-func (w *world) Resources(context.Context) (client.TunnelMCP, error) {
-	return client.TunnelMCP{Electron: "/electron", Entry: "/entry"}, w.port("resources")
+func (w *world) Resources(ctx context.Context) (client.TunnelMCP, error) {
+	err := w.port("resources")
+	w.resourcesEnded = ctx.Err()
+	return client.TunnelMCP{Electron: "/electron", Entry: "/entry"}, err
 }
 
 func (w *world) runtime(t *testing.T) *connector.Runtime {

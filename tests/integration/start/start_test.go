@@ -255,7 +255,9 @@ func (d *desktop) Claim() (func(), bool) {
 	d.slotHeld = true
 	return func() { d.slotHeld = false }, true
 }
-func (d *desktop) Busy() bool { return d.slotHeld }
+func (d *desktop) Busy() bool    { return d.slotHeld }
+func (d *desktop) Claimed() bool { return d.slotHeld }
+func (d *desktop) EndChecks()    {}
 
 // The stop journal and the lifecycle.
 

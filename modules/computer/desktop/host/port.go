@@ -114,3 +114,14 @@ func (d Desktop) Changed() {
 		d.Notify()
 	}
 }
+
+// EnterEdit enters one edit under its operation, which the desktop may have
+// entered too: one operation is one entry. False where nothing is admitted or a
+// drain holds edits off; then nothing was entered.
+func (d Desktop) EnterEdit(operation string) (leave func(), entered bool) {
+	result, err := d.Owner.Enter(context.Background(), app.EnterCommand{Operation: operation, Kind: app.Edit})
+	if err != nil || result.Admission != app.Entered {
+		return nil, false
+	}
+	return func() { _, _ = d.Owner.Leave(context.Background(), app.LeaveCommand{Operation: operation}) }, true
+}

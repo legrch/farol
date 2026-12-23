@@ -24,6 +24,9 @@ import (
 // the vendor's tunnel-client.
 const standInName = "tunnel-client"
 
+// holdName is the file in HOME that keeps the stand-in from getting ready.
+const holdName = "hold-client"
+
 // tunnelClient stands in for the tunnel-client: the three commands the engine
 // runs, the health file and the readiness endpoint on loopback. It reaches no
 // service. Each run notes its command and the names of its environment in HOME.
@@ -34,12 +37,7 @@ func tunnelClient() int {
 		names = append(names, name)
 	}
 	slices.Sort(names)
-	note, err := os.OpenFile(filepath.Join(os.Getenv("HOME"), "tunnel-client.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
-	if err != nil || len(os.Args) < 2 {
-		return 1
-	}
-	_, err = note.WriteString(strings.Join(os.Args[1:], " ") + "\n" + "environment " + strings.Join(names, ",") + "\n")
-	if note.Close() != nil || err != nil {
+	if len(os.Args) < 2 || !noted(strings.Join(os.Args[1:], " ")+"\n"+"environment "+strings.Join(names, ",")+"\n") {
 		return 1
 	}
 	if os.Args[1] != "run" {
@@ -53,6 +51,16 @@ func tunnelClient() int {
 	if err != nil {
 		return 1
 	}
+	if !noted("listens http://" + listener.Addr().String() + "\n") {
+		return 1
+	}
+	// A test holds a start under way by this file.
+	for {
+		if _, err := os.Lstat(filepath.Join(os.Getenv("HOME"), holdName)); err != nil {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 	// The engine refuses an empty health file, so it appears whole.
 	written := flags["--health.url-file"] + ".new"
 	if os.WriteFile(flags["--pid.file"], []byte("stand-in"), 0600) != nil || os.WriteFile(written, []byte("http://"+listener.Addr().String()), 0600) != nil ||
@@ -65,6 +73,16 @@ func tunnelClient() int {
 		}
 	}))
 	return 0
+}
+
+// noted appends to the stand-in's own log.
+func noted(text string) bool {
+	note, err := os.OpenFile(filepath.Join(os.Getenv("HOME"), "tunnel-client.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+	if err != nil {
+		return false
+	}
+	_, err = note.WriteString(text)
+	return errors.Join(err, note.Close()) == nil
 }
 
 // tunnel is the desktop's side of the connector's tunnel over the stand-in.

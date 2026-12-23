@@ -22,6 +22,7 @@ func pipeCheckFailures(method, op, body string, onlyUnknown bool) []hostPipeCase
 	}
 	return append(cases,
 		hostPipeCase{name: "owner-refused", method: method, operationID: op, body: body, err: domain.ErrRefused, want: hostPipeWant{status: "refused", code: pipeCheckRefused}},
+		hostPipeCase{name: "owner-busy", method: method, operationID: op, body: body, err: domain.ErrBusy, want: hostPipeWant{status: "refused", code: "CHATGPT_TASK_IN_PROGRESS"}},
 		hostPipeCase{name: "owner-send-unrecorded", method: method, operationID: op, body: body, err: errors.Join(domain.ErrUnknown, domain.ErrSendUnrecorded), want: unknown(pipeCheckUnrecorded)},
 		hostPipeCase{name: "owner-send-unrecorded-alone", method: method, operationID: op, body: body, err: domain.ErrSendUnrecorded, want: unknown(pipeCheckUnrecorded)},
 		hostPipeCase{name: "refused-wins-over-unknown", method: method, operationID: op, body: body, err: errors.Join(domain.ErrRefused, domain.ErrUnknown), want: hostPipeWant{status: "refused", code: pipeCheckRefused}},
@@ -35,6 +36,7 @@ func TestOutcomeMapsTheClosedConnectionCheckClasses(t *testing.T) {
 		err          error
 		status, code string
 	}{
+		{"busy", domain.ErrBusy, "refused", "CHATGPT_TASK_IN_PROGRESS"},
 		{"refused", domain.ErrRefused, "refused", pipeCheckRefused},
 		{"unknown", domain.ErrUnknown, "unknown", pipeCheckUnknown},
 		{"send-unrecorded", domain.ErrSendUnrecorded, "unknown", pipeCheckUnrecorded},

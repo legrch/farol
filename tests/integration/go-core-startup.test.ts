@@ -7,6 +7,7 @@ import {
   startDesktopGoCore,
   type DesktopGoCore,
 } from "../../apps/desktop/core/host";
+import type { Client } from "../../apps/desktop/bridge/client";
 import type { GoComputerAuthority } from "../../apps/desktop/core/authority";
 import type { BrowserDriver } from "../../apps/desktop/bridge/browser";
 import { createFolderCommands } from "../../apps/desktop/configuration/folder";
@@ -17,6 +18,7 @@ import {
 } from "../../apps/desktop/configuration/product";
 import type { BuildIdentity } from "../../src/pkg/build-info/identity";
 import { openAdmission, coreAuthority } from "../support/desktop-admission";
+import { tellCore } from "../support/settings";
 
 // Real host composition, serialized pipes, Go process and disposable stores.
 // The build declaration is synthetic test input, not package attestation. No
@@ -28,10 +30,14 @@ const settingsOwner = (stateRoot: string, home: string) =>
     { homeDirectory: home },
   );
 // The host's core is the only writer of the settings the desktop shows.
-const connectSettings = (
+const connectSettings = async (
   host: DesktopGoCore,
   configuration: ProductConfigurationService,
-) => configuration.attachDocuments(host.documents);
+) => {
+  configuration.attachDocuments(host.documents);
+  // No desktop runs here to push what it knows.
+  await tellCore((host as unknown as { client: Client }).client, 1);
+};
 // The folder commands as the desktop runs them over a started host, with
 // `file` as what the owner picks for an edit.
 function folderCommands(
@@ -196,7 +202,7 @@ it("starts the normal host with fresh default settings before any workspace is c
     ).rejects.toMatchObject({
       code: "computer_publication_unavailable",
     });
-    connectSettings(host, configuration);
+    await connectSettings(host, configuration);
     const workspace = path.join(root, "workspace");
     fs.mkdirSync(workspace, { mode: 0o700 });
     fs.writeFileSync(path.join(workspace, "note.md"), "Configured Go read.\n");
@@ -328,7 +334,7 @@ it("reopens the exact empty profile across actual graceful child lifetimes", asy
         return { driver, withdraw: () => undefined };
       },
     });
-    connectSettings(host, configuration);
+    await connectSettings(host, configuration);
     const stat = fs.lstatSync(path.join(stateRoot, "go-core"), {
       bigint: true,
     });
@@ -436,7 +442,7 @@ it("saves Go pending before one native edit and reopens to exact Go result ACK",
     browser: () => ({ driver, withdraw: () => undefined }),
   };
   const host = await startDesktopGoCore(selected);
-  connectSettings(host, configuration);
+  await connectSettings(host, configuration);
   const stat = fs.lstatSync(workspace, { bigint: true });
   expect(
     (
@@ -503,7 +509,7 @@ it("saves Go pending before one native edit and reopens to exact Go result ACK",
   configuration = settingsOwner(stateRoot, home);
   await configuration.initialize();
   const next = await startDesktopGoCore(selected);
-  connectSettings(next, configuration);
+  await connectSettings(next, configuration);
   try {
     const later = folderCommands(next, configuration, target);
     const observed = await later({
@@ -571,7 +577,7 @@ async function shellFolder(name: string) {
     browser: () => ({ driver, withdraw: () => undefined }),
   };
   let host = await startDesktopGoCore(selected);
-  connectSettings(host, configuration);
+  await connectSettings(host, configuration);
   const stat = fs.lstatSync(workspace, { bigint: true });
   const rootIdentity = {
     device: String(stat.dev),
@@ -618,7 +624,7 @@ async function shellFolder(name: string) {
       configuration = settingsOwner(stateRoot, home);
       await configuration.initialize();
       host = await startDesktopGoCore(selected);
-      connectSettings(host, configuration);
+      await connectSettings(host, configuration);
     },
     shell: () =>
       ownerSettingsComputerApproval(settings(), 0).workspaces[0]!.shellVerified,

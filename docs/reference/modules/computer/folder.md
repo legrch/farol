@@ -21,16 +21,20 @@ each of them answers `SETTINGS_UNAVAILABLE`.
   wrote itself before it delivered edits through Go.
 
 The desktop (`apps/desktop/configuration/folder.ts`) keeps the native folder and
-file pickers, the native consent and the display, and passes its own admissions
-as facts: Agent, connector operation reserved or its client running, Quit,
-another workspace change reserved. A running connector is also asked of the
-tunnel owner.
+file pickers, the native consent and the display. What a command asks of the
+Agent, Quit and the connector's slot it asks of the
+[owners in Go](authority.md#the-desktops-facts), once per call. The `facts` of a
+request are not read and go once no desktop sends them. A running connector is
+asked of the tunnel owner, again right before a write.
 
-Facts are given once per call. The desktop holds its `authority-change`
-reservation around an add and a verification, so no Agent admission or connector
-start begins meanwhile, and its `workspace-mutation` reservation around an edit,
-which the update admission reads. The connector process is asked again right
-before a write.
+An add, a verification and the launch check hold the one
+[reservation](authority.md) of the authority for the call, so no Agent admission,
+connector start or other change begins meanwhile; where another holds it they are
+refused with `AUTHORITY_CHANGE_IN_PROGRESS`. An edit is
+[entered](authority.md#the-desktops-facts) under its own operation while it runs,
+the same entry that the desktop makes for it: a quiet drain, a Quit or an update
+that came first refuses it with `WORKSPACE_MUTATION_IN_PROGRESS` before anything
+is sent, and none of the quiet drains begins beside it.
 
 Each call is made once. A lost answer is told as unknown
 (`SETTINGS_WRITE_FAILED` for a saved change, `WORKSPACE_READ_FAILED` for a read,

@@ -39,6 +39,8 @@ export async function openSettingsCore(
     home?: string;
     /** Serves guarded edits, as a profile with mutation storage does. */
     mutations?: boolean;
+    /** Leaves the core as it starts, for a desktop that pushes what it knows. */
+    untold?: boolean;
   }>,
 ): Promise<SettingsCore> {
   fs.mkdirSync(input.stateDirectory, { recursive: true, mode: 0o700 });
@@ -77,6 +79,7 @@ export async function openSettingsCore(
         : {}),
     },
   );
+  if (!input.untold) await tellCore(client, 1);
   const served: SettingsDocumentState[] = [];
   const documents = new SettingsDocuments(client, (state) =>
     served.push(state),
@@ -94,6 +97,31 @@ export async function openSettingsCore(
       fs.rmSync(root, { recursive: true, force: true });
     },
   };
+}
+
+/**
+ * What the desktop knows, for a core that no desktop pushes to: nothing is under
+ * way, or Quit began. Until it is told, a core admits no change of the key or the
+ * folders. A push counts only over an older counter.
+ */
+export async function tellCore(
+  client: Client,
+  counter: number,
+  quit = false,
+): Promise<void> {
+  const told = await client.request(
+    "computer.desktop.facts",
+    {
+      counter: String(counter),
+      quit,
+      update: false,
+      agent: false,
+      configuring: false,
+      fresh: false,
+    },
+    { id: randomUUID(), operationId: randomUUID() },
+  );
+  if (told.status !== "ok") throw new Error("desktop facts not taken");
 }
 
 /** The document as Go leaves it, put there while no core holds it. */

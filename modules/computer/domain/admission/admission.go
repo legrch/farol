@@ -148,7 +148,8 @@ var applied = map[Command][]string{
 	"computer.update-file-policy":  {"policy"},
 }
 
-// The commands whose change is made by the owner of the folders.
+// The commands whose change is made by the owner of the folders. VerifyFolder
+// claims the connector's slot itself, as a check does.
 const (
 	AddFolder    Command = "computer.add-workspace"
 	VerifyFolder Command = "computer.verify-workspace"
@@ -157,6 +158,13 @@ const (
 // Applies reports a change of the settings of that kind as the change of the
 // command. No other command is one change of the settings.
 func Applies(command Command, change string) bool { return slices.Contains(applied[command], change) }
+
+// Revokes reports a command that takes a folder, or the writing in one, away.
+// The access is the one it asks for. What only checks the connection may not
+// lock the owner out of it.
+func Revokes(command Command, access string) bool {
+	return command == "computer.remove-workspace" || command == "computer.update-access" && access == "read"
+}
 
 // Changes reports a command that changes what the Computer authorizes: it holds
 // the authority from its admission through its end.

@@ -40,7 +40,10 @@ type Calls struct {
 	Settings func(wire.SettingsDocumentChange) (func(context.Context) (capability.Recorded, error), error)
 	// Desktop is what only the desktop knows, and Slot the connector's one task.
 	Desktop capability.ResumeDesktop
-	Slot    capability.StartSlot
+	Slot    interface {
+		capability.CheckSlot
+		Busy() bool
+	}
 	// Commanded is told as a change begins, and as it was answered.
 	Commanded func(ctx context.Context, answered bool)
 	Holds     *Holds
@@ -252,7 +255,9 @@ func (c Calls) hold(ctx context.Context, body wire.ComputerAuthorityHold) (*desk
 			}
 			release = result.Release
 			answer.HeldBy, answer.Running = optional(string(result.HeldBy)), optional(string(result.Running))
-		} else if free, claimed := c.Slot.Claim(); claimed {
+		} else if free, claimed := c.Slot.Hold(func() {}); claimed {
+			// Beside the checks that run under it. The owner's Stop or removal
+			// ends it, and then its release gives nothing back.
 			release = func(service.Released) { free() }
 		} else {
 			answer.Code = optional(string(connector.RefusedRunning))

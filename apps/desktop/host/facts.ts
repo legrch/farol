@@ -70,6 +70,7 @@ export function resourcesFact(
     executable: app.executable,
     directory: app.directory,
     pinned: app.image !== undefined,
+    ...(app.image ? { digest: app.image.digest } : {}),
     home: app.home,
     temp: app.temp,
     ...(app.fixture === undefined

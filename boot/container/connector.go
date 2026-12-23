@@ -14,7 +14,10 @@ import (
 	hostdesktop "github.com/legrch/farol/modules/computer/desktop/host"
 	resumedesktop "github.com/legrch/farol/modules/computer/desktop/resume"
 	startdesktop "github.com/legrch/farol/modules/computer/desktop/start"
+	"github.com/legrch/farol/modules/computer/infra/admission"
+	"github.com/legrch/farol/modules/computer/infra/peer/image"
 	folderrepo "github.com/legrch/farol/modules/computer/infra/repos/folder"
+	imagect "github.com/legrch/farol/modules/release/contracts/image"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -25,11 +28,27 @@ import (
 type connectionOwners struct {
 	// desktopFacts is what only the desktop knows, as it last pushed it.
 	desktopFacts *hostservice.Service
-	connection   *connectionsvc.Service
-	authority    authoritydesktop.Calls
-	connecting   connectiondesktop.Calls
+	// slot is the connector's one task: a start, a stop for a change and every
+	// check claim this one.
+	slot *admission.Slot
+	// reserving and starting are the owners of the authority and of the starts as
+	// the owner of the key asks them. That one is composed first and asks when a
+	// key changes.
+	reserving  authoritydesktop.Reservation
+	starting   lateStarts
+	connection *connectionsvc.Service
+	authority  authoritydesktop.Calls
+	connecting connectiondesktop.Calls
 	// log is the operations log of this backend.
 	log auditdesktop.Log
+}
+
+// newAdmissions is what the desktop alone knows and the connector's one slot.
+// Until the facts were pushed, admission is closed. An app that runs from a
+// private copy of the installed image has the copy rechecked over images before
+// each start.
+func newAdmissions(images *imagect.Contract) (*hostservice.Service, *admission.Slot) {
+	return hostservice.New(hostservice.Dependencies{Image: image.New(images)}), new(admission.Slot)
 }
 
 // startConnection composes the change of the authority and the life of the
@@ -38,6 +57,8 @@ type connectionOwners struct {
 func (r *nativeRuntime) startConnection(area *authorityArea) {
 	area.facts = hostdesktop.Desktop{Owner: r.desktopFacts, Notify: r.connectionMoved}
 	area.compose()
+	r.reserving.Authority, r.folders = area.authority, area.route()
+	r.ingress.checkOwner.Holds(r.slot, systemclock.System{})
 	reservation, slot := startdesktop.Reservation{Authority: area.authority}, resumedesktop.Slot{Owner: area.slot}
 	owner := area.starts.Service
 	resume := resumesvc.New(resumesvc.Dependencies{

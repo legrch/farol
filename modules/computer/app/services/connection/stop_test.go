@@ -27,6 +27,8 @@ func TestEachStopRecordsWhatItsAskerOwes(t *testing.T) {
 			[]string{"resume stop", "stopping", "stop owner", "resume stopped"}},
 		"not recorded": {Update, &world{stop: done, stopped: Refused}, Unknown, "CONNECTOR_STOP_UNCONFIRMED", false,
 			[]string{"resume stop", "stopping", "stop", "record update", "resume stopped"}},
+		"over a runtime of unknown outcome": {Owner, &world{stop: done, stopped: Refused, unsaved: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"},
+			Unknown, "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN", false, []string{"resume stop", "stopping", "stop owner", "record stop", "resume stopped"}},
 		"receipt kept": {Owner, &world{stop: done, stopped: Done, receipts: errors.New("disk")}, Unknown, codeReceipt, false,
 			[]string{"resume stop", "stopping", "stop owner", "record stop", "receipt", "resume stopped"}},
 	} {

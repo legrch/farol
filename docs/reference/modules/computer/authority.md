@@ -115,7 +115,9 @@ connector under the original stop. `Admissions` is answered by the
 The key change has one owner of its reservation: `Configure` of the custody
 service asks `Reserve` before its gate, for the settings command and for
 save-and-connect alike, and releases it after the settlement
-(`desktop/authority` answers that port). `Change` only applies the command.
+(`desktop/authority` answers that port). `Change` only applies the command. The
+folder commands that change what is approved (`computer.folder.add`, `verify` and
+`withdraw`) hold the same reservation for the call.
 
 The desktop cannot admit, advance or refuse an original stop: the drain does, in
 Go. `computer.stop.status` is how a restart is read.
@@ -148,9 +150,46 @@ same.
   served after every earlier request that is not `Concurrent`, so a long call must
   stay `Concurrent`.
 - The tunnel client's paths are refused for an app that runs from a private copy
-  of the installed image (`pinned`): the copy is rechecked by the digest of its
-  tree, which only the desktop computes today. Go needs an `InstalledImage`
-  owner before the start moves there.
+  of the installed image (`pinned`) unless its
+  [image owner](#the-private-copy-of-the-installed-image) rechecks the copy.
+
+## The private copy of the installed image
+
+`infra/peer/image` is the Go owner of `InstalledImage`. The desktop's update
+still makes and authenticates the copy
+(`<private>/installed-execution/<digest>/Farol.app`); this owner copies and
+repairs nothing. `Recheck` takes the copy's code directory, executable and
+`farol.tree-digest/v2`, and runs before each start of the tunnel client:
+
+- the layout above, with the executable inside the app and the digest naming the
+  capture; a path or digest that is not told refuses;
+- the private directory, the captures, this capture and the app belong to this
+  user and are closed to others, no other account can replace an ancestor, and
+  the executable is a runnable file of this user with one name that no one else
+  writes;
+- the whole tree has that digest, read by Release through
+  `contracts/image`, and the directories look the same after the read;
+- it is the copy that first passed in this process: another path, digest or
+  physical directory or executable is refused.
+
+No digest is remembered. The caller's context bounds the read; a start passes its
+own, so that a withdrawal ends it. `tests/fixtures/installed-image-tree.json`
+holds a tree with links, modes, empty directories and non-ASCII names with the
+digest the desktop's code recorded; Go and TypeScript both read it.
+
+Where Go differs from the desktop's recheck
+(`apps/desktop/update/execution.ts`): the identities are pinned at the first
+recheck that passed, not at the capture; the ancestors and the layout are judged
+at every recheck, not at the capture alone; and Release's read also refuses a
+second name of a file, a directory that another account owns or writes, and a
+tree over its limits.
+
+The facts carry `executable`, `directory`, `pinned` and `digest`, and `serve`
+composes the owner over Release's answer. A pinned app without a `digest` answers
+`CONNECTOR_EXECUTION_RESOURCES_UNCONFIRMED` at every start. The desktop has all of
+them in the resources origin of a correlated relaunch (`update/startup.ts`):
+`execution.executable`, `execution.directory` and `execution.digest`, which is
+the target digest of the update operation.
 
 A task that begins during a quiet drain is refused with
 `AUTHORITY_CHANGE_IN_PROGRESS`, and so is one that Go cannot be asked about. The

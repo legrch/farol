@@ -64,9 +64,13 @@ type TakenResult struct{ Taken bool }
 
 // Taken answers without waiting for the reservation.
 func (s *Service) Taken(context.Context, TakenQuery) (*TakenResult, error) {
+	return &TakenResult{Taken: s.taken()}, nil
+}
+
+func (s *Service) taken() bool {
 	s.mu.lock()
 	defer s.mu.unlock()
-	return &TakenResult{Taken: s.current != 0}, nil
+	return s.current != 0
 }
 
 // try takes the reservation where it is free.

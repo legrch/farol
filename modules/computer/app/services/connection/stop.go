@@ -71,7 +71,13 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	// The Stop is confirmed: a record that fails is no refusal any more.
 	recorded := s.deps.Records.Stopped(kept, connector.Stop{Purpose: purpose}, s.deps.Now())
 	if recorded.Status != Done {
-		result.Outcome = Outcome{Status: Unknown, Code: string(connector.RefusedStopUnconfirmed)}
+		code := connector.RefusedStopUnconfirmed
+		// A saved runtime of unknown outcome outlives every Stop. This one ended
+		// what runs and settled the Stops before it, and says what stays unknown.
+		if recorded.Code == string(connector.RefusedUnknown) {
+			code = connector.RefusedUnknown
+		}
+		result.Outcome = Outcome{Status: Unknown, Code: string(code)}
 		return result, nil
 	}
 	if command.By == Update {

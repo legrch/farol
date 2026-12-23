@@ -97,7 +97,7 @@ func (a *adapter) push(ctx context.Context, raw json.RawMessage) (*desktop.Outco
 	}
 	if told := request.Resources; told != nil {
 		snapshot.Resources = &app.Resources{Executable: told.Executable, Directory: told.Directory, Pinned: told.Pinned,
-			Home: value(told.Home), Temp: value(told.Temp), Runtime: value(told.Runtime)}
+			Digest: value(told.Digest), Home: value(told.Home), Temp: value(told.Temp), Runtime: value(told.Runtime)}
 		if carried := told.Client; carried != nil {
 			snapshot.Resources.Client = &client.TunnelExecutable{Path: carried.Path, SHA256: carried.Sha256}
 		}

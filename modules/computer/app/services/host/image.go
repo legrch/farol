@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
@@ -14,6 +15,9 @@ type Resources struct {
 	// Pinned: they are a private copy of the installed image, which is checked
 	// again before each use.
 	Pinned bool
+	// Digest is the authenticated farol.tree-digest/v2 of that copy, empty
+	// where the app is not pinned. A pinned one without it is refused.
+	Digest string
 	// Home and Temp are what the tunnel client is given as HOME and TMPDIR.
 	Home, Temp string
 	// Client is the tunnel client the app carries, nil only where a test fixture
@@ -50,7 +54,8 @@ func (s *Service) Resources(ctx context.Context, _ ResourcesQuery) (*ResourcesRe
 	if told == nil {
 		return nil, ErrResources
 	}
-	if told.Pinned && (s.deps.Image == nil || s.deps.Image.Recheck(ctx) != nil) {
+	if told.Pinned && (s.deps.Image == nil || s.deps.Image.Recheck(ctx, capability.Image{
+		Directory: told.Directory, Executable: told.Executable, Digest: told.Digest}) != nil) {
 		return nil, ErrResources
 	}
 	return &ResourcesResult{Executable: told.Executable, Directory: told.Directory}, nil

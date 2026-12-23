@@ -80,7 +80,10 @@ type Verifier struct {
 	leaf        string
 	expected    Expected
 	identity    IdentityVerifier
-	cleanup     cleanup
+	// measured: only the digest is asked, so no identity document is read and
+	// no identity policy is needed. Measure alone sets it.
+	measured bool
+	cleanup  cleanup
 }
 
 func New(parent, app *os.File, leaf string, expected Expected, identity IdentityVerifier) (*Verifier, error) {
@@ -134,7 +137,7 @@ func (v *Verifier) Verify(ctx context.Context) (Observation, error) {
 	if err := canceled(ctx); err != nil {
 		return Observation{}, err
 	}
-	if v == nil || v.parent == nil || v.app == nil || v.identity == nil {
+	if v == nil || v.parent == nil || v.app == nil || v.identity == nil && !v.measured {
 		return Observation{}, refuse(CodeInput)
 	}
 	pc, err := v.parent.SyscallConn()

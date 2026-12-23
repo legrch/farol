@@ -118,7 +118,7 @@ export const goSettingsRules: SettingsRules = async (
 export async function startSettingsCore(
   stateDirectory: string,
   computerId?: string,
-  options: Readonly<{ mutations?: boolean }> = {},
+  options: Readonly<{ mutations?: boolean; untold?: boolean }> = {},
 ): Promise<SettingsCore> {
   const core = await openSettingsCore({
     executable: executable(),

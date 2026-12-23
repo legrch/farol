@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/release/app/services/execution"
+	imagesvc "github.com/legrch/farol/modules/release/app/services/image"
 	"github.com/legrch/farol/modules/release/app/services/input"
 	installapp "github.com/legrch/farol/modules/release/app/services/install"
 	"github.com/legrch/farol/modules/release/app/services/protocol"
@@ -20,12 +21,14 @@ import (
 	"github.com/legrch/farol/modules/release/command/launcher"
 	slotcommand "github.com/legrch/farol/modules/release/command/slot"
 	updatercommand "github.com/legrch/farol/modules/release/command/updater"
+	imagect "github.com/legrch/farol/modules/release/contracts/image"
 	updatedesktop "github.com/legrch/farol/modules/release/desktop/update"
 	desktoplauncher "github.com/legrch/farol/modules/release/infra/native/desktop"
 	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
 	installnative "github.com/legrch/farol/modules/release/infra/native/install"
 	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
 	slotnative "github.com/legrch/farol/modules/release/infra/native/slot"
+	treenative "github.com/legrch/farol/modules/release/infra/native/tree"
 	updaternative "github.com/legrch/farol/modules/release/infra/native/updater"
 	"github.com/legrch/farol/pkg/assembly"
 )
@@ -63,6 +66,12 @@ func (a *releaseArea) updater() *updaterapp.Service {
 	return a.updaterService.Get(func() *updaterapp.Service {
 		return updaterapp.New(updaterapp.Dependencies{Custody: updaternative.Custody{Waits: wait.Waits{}}, Installation: updaternative.Installation{}, Clock: updaternative.Clock{}, Gates: updaternative.Gates{}, Protocols: protocol.Binder{Parser: input.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}, Milestones: execution.Milestones{}, Recovery: recovery.Policies{}, Waits: wait.Waits{}})
 	})
+}
+
+// images is Release's answer to whether an application image is the one a digest
+// names. It reads a tree when it is asked and holds nothing.
+func (a *releaseArea) images() *imagect.Contract {
+	return imagect.New(imagesvc.New(treenative.Measurer{}))
 }
 
 // updates is the installed updater's methods on serve. Its service is built when

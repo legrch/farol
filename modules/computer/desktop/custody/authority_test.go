@@ -2,44 +2,37 @@ package custody
 
 import (
 	"context"
+	"errors"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/client"
+	start "github.com/legrch/farol/modules/computer/app/services/start"
 )
 
-func TestAKeyChangeNeedsTheDesktopsReservation(t *testing.T) {
-	for name, held := range map[string]context.Context{
-		"no request fact": context.Background(),
-		"not reserved":    with(context.Background(), facts{running: true}),
-	} {
-		release, refusal := Reservation{}.ReserveKeyChange(held)
-		if release != nil || refusal.Status != capability.RecordRefused || refusal.Code != "AUTHORITY_CHANGE_IN_PROGRESS" {
-			t.Fatal(name, refusal)
-		}
-	}
-	release, refusal := Reservation{}.ReserveKeyChange(with(context.Background(), facts{reserved: true}))
-	if release == nil || refusal != (capability.Recorded{}) {
-		t.Fatal(refusal)
-	}
-	release()
+// starts answers its own state, or that it cannot.
+type starts struct {
+	state start.StateResult
+	err   error
 }
 
-func TestEitherSideHoldsTheConnectorProcess(t *testing.T) {
+func (s starts) State(context.Context, start.StateQuery) (*start.StateResult, error) {
+	return &s.state, s.err
+}
+
+func TestTheProcessIsWhatItsOwnersHold(t *testing.T) {
 	for name, held := range map[string]struct {
-		asked               facts
 		tunnel              client.TunnelState
+		starts              starts
 		running, unresolved bool
 	}{
-		"neither":                {},
-		"desktop runs":           {asked: facts{running: true}, running: true},
-		"tunnel runs":            {tunnel: client.TunnelState{Running: true}, running: true},
-		"desktop lost an answer": {asked: facts{unresolved: true}, unresolved: true},
-		"tunnel does not know":   {tunnel: client.TunnelState{Unresolved: true}, unresolved: true},
+		"neither":              {},
+		"tunnel runs":          {tunnel: client.TunnelState{Running: true}, running: true},
+		"tunnel does not know": {tunnel: client.TunnelState{Unresolved: true}, unresolved: true},
+		"a lost start":         {starts: starts{state: start.StateResult{Unresolved: true}}, unresolved: true},
+		"no answer":            {starts: starts{err: errors.New("lost")}, unresolved: true},
 	} {
-		process := Process{Tunnel: func() client.TunnelState { return held.tunnel }}
-		ctx := with(context.Background(), held.asked)
-		if process.Running(ctx) != held.running || process.Unresolved(ctx) != held.unresolved {
+		process := Process{Tunnel: func() client.TunnelState { return held.tunnel }, Starts: held.starts}
+		if process.Running(context.Background()) != held.running || process.Unresolved(context.Background()) != held.unresolved {
 			t.Fatal(name)
 		}
 	}

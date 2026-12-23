@@ -8,17 +8,35 @@ import (
 )
 
 // Reservation is the owner of the authority as the connector key change asks
-// for it.
+// for it, and a folder command whose caller holds nothing. Composition sets it
+// before the core serves; without an owner everything is refused.
 type Reservation struct{ Authority *service.Service }
 
 var _ capability.KeyReservation = Reservation{}
 
 // ReserveKeyChange takes the reservation and the connector's slot.
 func (r Reservation) ReserveKeyChange(ctx context.Context) (func(), capability.Recorded) {
+	refused := capability.Recorded{Status: capability.RecordRefused, Code: codeTransition}
+	if r.Authority == nil {
+		return nil, refused
+	}
 	result, err := r.Authority.Reserve(ctx, service.ReserveCommand{})
 	if err != nil {
 		// Nothing was asked of the key or the settings.
-		return nil, capability.Recorded{Status: capability.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}
+		return nil, refused
 	}
 	return result.Release, capability.Recorded{Status: result.Status, Code: result.Code, Document: result.Document}
+}
+
+// HoldChange takes the reservation for one change that its own owner makes and
+// stops nothing. False where another holds it.
+func (r Reservation) HoldChange(ctx context.Context) (func(), bool) {
+	if r.Authority == nil {
+		return nil, false
+	}
+	held, err := r.Authority.Hold(ctx, service.HoldCommand{Holder: service.AuthorityChange})
+	if err != nil || held.Release == nil {
+		return nil, false
+	}
+	return func() { held.Release(service.Released{}) }, true
 }

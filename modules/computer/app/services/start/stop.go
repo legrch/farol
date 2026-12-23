@@ -58,6 +58,9 @@ func (s *Service) stopNow(until context.Context, owner bool) Outcome {
 	if !s.stopClear(kept) {
 		return s.refused(kept, connector.RefusedStopUnconfirmed)
 	}
+	// A check that lasts between its calls locks no Stop out, and none goes on
+	// over a connector that was stopped.
+	s.deps.Slot.EndChecks()
 	// Asked before the withdrawal: what it ends at once was still under way.
 	under := s.starting()
 	// The cancellation precedes the wait for the turn, so that a repair which
@@ -103,7 +106,7 @@ type HaltResult struct {
 func (s *Service) Halt(ctx context.Context, command HaltCommand) (*HaltResult, error) {
 	kept := context.WithoutCancel(ctx)
 	result := &HaltResult{}
-	if command.Parent == "" || command.Admit == nil || !s.deps.Slot.Busy() || !s.deps.Reservation.Held(kept) {
+	if command.Parent == "" || command.Admit == nil || !s.deps.Slot.Claimed() || !s.deps.Reservation.Held(kept) {
 		return result, nil
 	}
 	s.turn.lock()
@@ -147,7 +150,7 @@ func (s *Service) StopIdle(ctx context.Context, _ StopIdleCommand) (*StopIdleRes
 // The one ordered halt of the connector. A repair, a recovery, a drain, an
 // original stop, the owner's Stop and Quit all run it, one at a time: begin the
 // lifecycle's Stop, for the Stop itself wait for the start under way, wait for
-// the members, stop the tunnel, close what is served and the session, and
+// the members, stop the tunnel, close the session, and
 // confirm under the revision of this Stop. A step that fails ends the
 // confirmation, not the halt: the tunnel is stopped and the session closed
 // whatever the lifecycle said. No step is repeated; an owner whose stop or

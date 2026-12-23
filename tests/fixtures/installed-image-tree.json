@@ -1,0 +1,88 @@
+{
+  "comment": "A small app image: links, modes, empty directories and non-ASCII names. digest is farol.tree-digest/v2 as src/pkg/artifact-tree-digest recorded it. An entry without text or link is a directory; a link has mode 777 on both platforms.",
+  "digest": "9717af1d9fd15b3a98a72296cbe639d0f9901e979c1ffbb2a746388a2005fd84",
+  "entries": [
+    {
+      "path": "Contents",
+      "mode": "755"
+    },
+    {
+      "path": "Contents/MacOS",
+      "mode": "755"
+    },
+    {
+      "path": "Contents/MacOS/Farol",
+      "mode": "755",
+      "text": "#!/bin/sh\nexit 0\n"
+    },
+    {
+      "path": "Contents/Resources",
+      "mode": "755"
+    },
+    {
+      "path": "Contents/Resources/app",
+      "mode": "755"
+    },
+    {
+      "path": "Contents/Resources/app/computer-mcp.cjs",
+      "mode": "644",
+      "text": "// the tunnel client's entry\n"
+    },
+    {
+      "path": "Contents/Resources/app/farol",
+      "link": "../../MacOS/Farol"
+    },
+    {
+      "path": "Contents/Resources/current",
+      "link": "app"
+    },
+    {
+      "path": "Contents/Resources/empty",
+      "mode": "700"
+    },
+    {
+      "path": "Contents/Resources/nothing",
+      "mode": "600",
+      "text": ""
+    },
+    {
+      "path": "Contents/Resources/sealed",
+      "mode": "444",
+      "text": "read only\n"
+    },
+    {
+      "path": "Contents/Resources/shared",
+      "mode": "711"
+    },
+    {
+      "path": "Contents/Resources/shared/Z",
+      "mode": "640",
+      "text": "Z"
+    },
+    {
+      "path": "Contents/Resources/shared/a",
+      "mode": "644",
+      "text": "a"
+    },
+    {
+      "path": "Contents/Resources/shared/été файл",
+      "mode": "644",
+      "text": "ü\n"
+    },
+    {
+      "path": "Contents/Resources/shared/文件",
+      "mode": "755",
+      "text": "文\n"
+    },
+    {
+      "path": "Contents/Resources/shared/𝒳",
+      "mode": "644",
+      "text": "supplementary"
+    },
+    {
+      "path": "Contents/Resources/shared/～",
+      "mode": "644",
+      "text": "upper"
+    }
+  ]
+}

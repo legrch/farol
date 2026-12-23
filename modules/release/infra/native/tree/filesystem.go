@@ -475,25 +475,10 @@ func (v *Verifier) verify(ctx context.Context, parent, app int) (result Observat
 	if hex.EncodeToString(s.digest.Sum(nil)) != v.expected.TreeSHA256 {
 		return Observation{}, refuse(CodeDigest)
 	}
-	info, e := s.document(ctx, root, "Contents/Info.plist")
-	if e != nil {
-		return Observation{}, e
-	}
-	build, e := s.document(ctx, root, "Contents/Resources/app/build-identity.json")
-	if e != nil {
-		return Observation{}, e
-	}
-	if e = canceled(ctx); e != nil {
-		return Observation{}, e
-	}
-	if identityErr := v.identity(ctx, info, build, v.expected.Version, v.expected.BuildID); identityErr != nil {
-		if e = canceled(ctx); e != nil {
-			return Observation{}, &observationFailure{refusal: &Error{Code: CodeCanceled}, cause: identityErr, cancellation: ctx.Err()}
+	if !v.measured {
+		if e = v.identify(ctx, &s, root); e != nil {
+			return Observation{}, e
 		}
-		return Observation{}, &observationFailure{refusal: &Error{Code: CodeIdentity}, cause: identityErr}
-	}
-	if e = canceled(ctx); e != nil {
-		return Observation{}, e
 	}
 	s.count = 0
 	s.bytes = 0
@@ -521,4 +506,27 @@ func (v *Verifier) verify(ctx context.Context, parent, app int) (result Observat
 		return Observation{}, refuse(CodeChanged)
 	}
 	return Observation{Root: a.identity()}, nil
+}
+
+// identify reads the two identity documents out of the measured inventory and
+// asks the identity policy about them.
+func (v *Verifier) identify(ctx context.Context, s *inventory, root int) error {
+	info, e := s.document(ctx, root, "Contents/Info.plist")
+	if e != nil {
+		return e
+	}
+	build, e := s.document(ctx, root, "Contents/Resources/app/build-identity.json")
+	if e != nil {
+		return e
+	}
+	if e = canceled(ctx); e != nil {
+		return e
+	}
+	if identityErr := v.identity(ctx, info, build, v.expected.Version, v.expected.BuildID); identityErr != nil {
+		if e = canceled(ctx); e != nil {
+			return &observationFailure{refusal: &Error{Code: CodeCanceled}, cause: identityErr, cancellation: ctx.Err()}
+		}
+		return &observationFailure{refusal: &Error{Code: CodeIdentity}, cause: identityErr}
+	}
+	return canceled(ctx)
 }

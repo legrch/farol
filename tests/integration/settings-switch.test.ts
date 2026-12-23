@@ -23,6 +23,7 @@ import {
   stopSettingsCore,
 } from "../support/rules";
 import { openAdmission, openAuthority } from "../support/desktop-admission";
+import { tellCore } from "../support/settings";
 
 const roots: string[] = [];
 const services: RuledConfigurationService[] = [];
@@ -363,6 +364,7 @@ describe("Quit and an installed update around a change", () => {
     const saved = await bytes(root);
     const gate = admission();
     gate.beginQuit();
+    await tellCore(service.core!.client, 2, gate.closed());
 
     await expect(
       service.folder("withdraw", {

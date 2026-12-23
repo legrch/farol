@@ -13,6 +13,7 @@ import { createCell } from "../../apps/desktop/host/cell";
 import {
   createDesktopFacts,
   type DesktopFactsOwner,
+  type FactsLink,
 } from "../../apps/desktop/host/facts";
 import { AuthorityTransitionReservation } from "../../apps/desktop/host/transition";
 
@@ -34,10 +35,17 @@ export function openAdmission(pending: DesktopPendingWork): DesktopAdmission {
 export function coreAuthority(
   host: Pick<DesktopGoCore, "documents" | "facts">,
 ): DesktopAuthority {
+  // Such a core was told once already (`tellCore`), so a push has to be newer.
+  const link: FactsLink = {
+    push: ({ counter, ...facts }) =>
+      host.facts.push({ ...facts, counter: String(BigInt(counter) + 1_000n) }),
+    enter: (...entry) => host.facts.enter(...entry),
+    leave: (operation) => host.facts.leave(operation),
+  };
   return createDesktopAuthority({
     link: () => host.documents,
     facts: createDesktopFacts({
-      link: () => host.facts,
+      link: () => link,
       measure: () => ({
         quit: false,
         update: false,

@@ -419,7 +419,7 @@ func TestAFreshStartPassesAnInheritedStop(t *testing.T) {
 	}
 	started := 0
 	start := func(context.Context) error { started++; return nil }
-	if err := pipe.Begin(ctx, false, start); err != nil || !unconfirmed() {
+	if err := pipe.Begin(ctx, Earlier{}, start); err != nil || !unconfirmed() {
 		t.Fatal("an ordinary start passed the Stop", err)
 	}
 	held := func(context.Context) error {
@@ -428,14 +428,55 @@ func TestAFreshStartPassesAnInheritedStop(t *testing.T) {
 		}
 		return errDisk
 	}
-	if err := pipe.Begin(ctx, true, held); !errors.Is(err, errDisk) || !unconfirmed() {
+	if err := pipe.Begin(ctx, Earlier{Fresh: true}, held); !errors.Is(err, errDisk) || !unconfirmed() {
 		t.Fatal("a failed start passed the Stop", err)
 	}
-	if err := pipe.Begin(ctx, true, start); err != nil || unconfirmed() {
+	if err := pipe.Begin(ctx, Earlier{Fresh: true}, start); err != nil || unconfirmed() {
 		t.Fatal("a fresh start left the Stop unconfirmed", err)
 	}
 	// A launch without a state directory has no root to pass anything in.
-	if err := (*Pipe)(nil).Begin(ctx, true, start); err != nil || started != 3 {
+	if err := (*Pipe)(nil).Begin(ctx, Earlier{Fresh: true, Drained: true}, start); err != nil || started != 3 {
 		t.Fatal(started, err)
 	}
+}
+
+// The successor of a run whose drain its start has proven is past that run's
+// Stop. One that failed to start, or that finds a member alive, is not.
+func TestTheSuccessorOfADrainedRunPassesItsStop(t *testing.T) {
+	earlier := compose(t)
+	earlier.prepare(t, a)
+	joined, err := earlier.lifetime.Join(ctx, app.JoinCommand{Digest: a})
+	if err != nil {
+		t.Fatal(err)
+	}
+	earlier.stop(t)
+	repo, err := markers.New(earlier.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lifetime, err := app.New(repo, fence.Borrow(earlier.fence))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pipe, ask := (&product{earlier.root, lifetime, earlier.fence}).pipe(t)
+	expected := func(name string, started error, unconfirmed bool) {
+		t.Helper()
+		if err := pipe.Begin(ctx, Earlier{Drained: true}, func(context.Context) error { return started }); !errors.Is(err, started) {
+			t.Fatal(name, err)
+		}
+		if _, said := ask("computer.launch.observe", struct{}{}); strings.Contains(said, `"unconfirmed":true`) != unconfirmed {
+			t.Fatal(name, said)
+		}
+	}
+	expected("a member lives", nil, true)
+	if _, err := earlier.lifetime.Leave(ctx, app.LeaveCommand{Member: joined.Member}); err != nil {
+		t.Fatal(err)
+	}
+	expected("the drain was not proven", errDisk, true)
+	expected("the drain was proven", nil, false)
+	// What is stopped from here on is this run's to confirm.
+	if _, err := lifetime.Stop(ctx, app.StopCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	expected("a Stop of this run", nil, true)
 }

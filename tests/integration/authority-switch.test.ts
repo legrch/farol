@@ -63,7 +63,9 @@ async function desktop() {
   async function start() {
     const shown = service.snapshot();
     if (shown.status !== "ready") throw new Error("settings");
-    core = await startSettingsCore(root, shown.settings.computer.computerId);
+    core = await startSettingsCore(root, shown.settings.computer.computerId, {
+      untold: true,
+    });
     cores.add(core);
     link = new DesktopFactsBridge(core.client);
   }

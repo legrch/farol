@@ -30,6 +30,7 @@ type world struct {
 	start, stop capability.ConnectionAnswer
 	key         capability.KeyAnswer
 	stopped     capability.RecordStatus
+	unsaved     string
 	receipts    error
 	// starting, where set, is entered by a start, which then waits for its end.
 	starting chan struct{}
@@ -66,7 +67,7 @@ func (w *world) Current(context.Context) *document.Object {
 
 func (w *world) Stopped(_ context.Context, stop connector.Stop, _ time.Time) capability.Recorded {
 	w.note("record " + string(stop.Purpose))
-	return capability.Recorded{Status: w.stopped, Document: w.document}
+	return capability.Recorded{Status: w.stopped, Code: w.unsaved, Document: w.document}
 }
 
 func (w *world) Clear(context.Context) error { w.note("receipt"); return w.receipts }

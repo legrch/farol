@@ -2,6 +2,7 @@ package start
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"testing"
@@ -55,6 +56,7 @@ func TestAHeldStartRequiresWhatItsCallerHolds(t *testing.T) {
 		"neither":          func(*world) {},
 		"only the slot":    func(w *world) { w.claimed = true },
 		"only reservation": func(w *world) { w.reserved = true },
+		"a check's slot":   func(w *world) { w.reserved, w.shared = true, true },
 	} {
 		w, s := newWorld(t, "stopped")
 		hold(w)
@@ -85,6 +87,16 @@ func TestAWithdrawnStartWaitsForWhatItSent(t *testing.T) {
 	// What was sent is recorded, and no challenge is published after it.
 	if runtime := w.runtime(t); runtime == nil || runtime.State != connector.RuntimeReady || w.called("challenge") {
 		t.Fatal(runtime, w.calls())
+	}
+}
+
+// The read of what the client runs may take long: a withdrawal ends it.
+func TestAWithdrawalEndsTheReadOfTheResources(t *testing.T) {
+	w, s := newWorld(t, "stopped")
+	w.hooks["resources"] = func() { withdraw(t, w, s) }
+	outcome := run(t, s, StartCommand{})
+	if !errors.Is(w.resourcesEnded, context.Canceled) || outcome.Status == Done || w.called("configure") {
+		t.Fatal(w.resourcesEnded, outcome.Status, w.calls())
 	}
 }
 
