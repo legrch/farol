@@ -25,13 +25,10 @@ import {
   withWorkspaceExclusions,
   withWorkspaceGitHistory,
   withWorkspaceRootIdentity,
-  withWorkspaceRootRebound,
   withWorkspaceVerification,
   workspaceApproved,
   workspaceGitHistoryGrantable,
   workspaceRootBindRefusal,
-  workspaceRootRebindRefusal,
-  workspaceRootRebindUnchanged,
   workspaceVerificationRefusal,
   type DriftedWorkspace,
 } from "./folders";
@@ -627,128 +624,6 @@ describe("workspace root identity binding", () => {
     expect(workspaceOf(next).accessCheck).toBeNull();
     expect(workspaceOf(next, other)).toBe(workspaceOf(before, other));
     expect(next.setup).toBe(before.setup);
-    valid(next);
-  });
-});
-
-describe("workspace root identity rebinding", () => {
-  const settings = () => settingsWith([folderA(), folderB()]);
-  const rev = () => settings().revision;
-
-  it("refuses an unknown folder", () => {
-    expect(
-      workspaceRootRebindRefusal(
-        settings(),
-        unknownId,
-        rev(),
-        "/fixture/alpha",
-        identity(),
-      ),
-    ).toBe("WORKSPACE_NOT_FOUND");
-  });
-
-  it("refuses a moved revision, a different root, an unbound folder and another inode", () => {
-    expect(
-      workspaceRootRebindRefusal(
-        settings(),
-        uuid,
-        rev() + 1,
-        "/fixture/alpha",
-        identity("5", "2"),
-      ),
-    ).toBe("WORKSPACE_ROOT_CHANGED");
-    expect(
-      workspaceRootRebindRefusal(
-        settings(),
-        uuid,
-        rev(),
-        "/fixture/other",
-        identity("5", "2"),
-      ),
-    ).toBe("WORKSPACE_ROOT_CHANGED");
-    const unbound = folderA();
-    delete unbound.rootIdentity;
-    const bare = settingsWith([unbound]);
-    expect(
-      workspaceRootRebindRefusal(
-        bare,
-        uuid,
-        bare.revision,
-        "/fixture/alpha",
-        identity("5", "2"),
-      ),
-    ).toBe("WORKSPACE_ROOT_CHANGED");
-    expect(
-      workspaceRootRebindRefusal(
-        settings(),
-        uuid,
-        rev(),
-        "/fixture/alpha",
-        identity("1", "99"),
-      ),
-    ).toBe("WORKSPACE_ROOT_CHANGED");
-  });
-
-  it("admits the same inode under a new device number", () => {
-    expect(
-      workspaceRootRebindRefusal(
-        settings(),
-        uuid,
-        rev(),
-        "/fixture/alpha",
-        identity("5", "2"),
-      ),
-    ).toBeNull();
-  });
-
-  it("reports an identical pair as unchanged and anything else as changed", () => {
-    expect(
-      workspaceRootRebindUnchanged(settings(), uuid, identity("1", "2")),
-    ).toBe(true);
-    expect(
-      workspaceRootRebindUnchanged(settings(), uuid, identity("5", "2")),
-    ).toBe(false);
-    expect(
-      workspaceRootRebindUnchanged(settings(), unknownId, identity("1", "2")),
-    ).toBe(false);
-    const unbound = folderA();
-    delete unbound.rootIdentity;
-    expect(
-      workspaceRootRebindUnchanged(
-        settingsWith([unbound]),
-        uuid,
-        identity("1", "2"),
-      ),
-    ).toBe(false);
-  });
-
-  it("rebinds the device, withdraws the check and the Computer verification", () => {
-    const before = settingsWith(
-      [
-        folderA({ accessCheck: checkRecord() }),
-        folderB({
-          accessCheck: checkRecord({ rootIdentity: identity("1", "3") }),
-        }),
-      ],
-      {},
-      {
-        configured: true,
-        reachable: "reachable",
-        verified: verifiedFor(uuid, 1),
-      },
-    );
-    const next = withWorkspaceRootRebound(before, uuid, identity("5", "2"));
-    expect(next.revision).toBe(before.revision + 1);
-    expect(next.computer.generation).toBe(before.computer.generation);
-    expect(workspaceOf(next).rootIdentity).toEqual(identity("5", "2"));
-    expect(workspaceOf(next).accessCheck).toBeNull();
-    expect(workspaceOf(next, other)).toBe(workspaceOf(before, other));
-    expect(next.setup.computer).toMatchObject({
-      verified: null,
-      needsAction: "Check this workspace's access again.",
-      reachable: "unknown",
-      configured: true,
-    });
     valid(next);
   });
 });
