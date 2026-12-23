@@ -78,8 +78,8 @@ func load(t *testing.T, name string) []row {
 	return table.Cases
 }
 
-// desktop is one process over one folder, with the faults of a row.
-type desktop struct {
+// bench is one desktop over one folder, with the faults of a row.
+type bench struct {
 	t       *testing.T
 	root    string
 	plan    plan
@@ -96,9 +96,9 @@ type desktop struct {
 	ids     int
 }
 
-func (d *desktop) file() string { return filepath.Join(d.root, "state", "config.json") }
+func (d *bench) file() string { return filepath.Join(d.root, "state", "config.json") }
 
-func (d *desktop) digest() string {
+func (d *bench) digest() string {
 	raw, err := os.ReadFile(d.file())
 	must(d.t, err)
 	sum := sha256.Sum256(raw)
@@ -106,7 +106,7 @@ func (d *desktop) digest() string {
 }
 
 // note records one call and does what the row does at its first one.
-func (d *desktop) note(event string) error {
+func (d *bench) note(event string) error {
 	written := event
 	if event == "phase:settings_intent" || event == "phase:settings_ack" {
 		written += "@" + d.digest()
@@ -147,7 +147,7 @@ func (d *desktop) note(event string) error {
 }
 
 // write is another change of the settings owner.
-func (d *desktop) write() {
+func (d *bench) write() {
 	general, err := document.Decode([]byte(`{"openAtLaunch":"home","sidebarDefault":"rail","activityDetail":"technical"}`))
 	must(d.t, err)
 	object, _ := general.(*document.Object)
@@ -161,7 +161,7 @@ func (d *desktop) write() {
 // documents is the real store with the failures of the stop's write.
 type documents struct {
 	*store.File
-	d *desktop
+	d *bench
 }
 
 func (s documents) SaveConditional(expected, next *document.Object, fence repo.DocumentFence) repo.DocumentWrite {
@@ -177,14 +177,14 @@ func (s documents) SaveConditional(expected, next *document.Object, fence repo.D
 	return written
 }
 
-func (d *desktop) Closed() bool {
+func (d *bench) Closed() bool {
 	d.asked++
 	d.events = append(d.events, "current")
 	return d.plan.Closed || d.plan.Stale > 0 && d.asked >= d.plan.Stale
 }
-func (d *desktop) AgentActive() bool { return d.plan.Agent }
+func (d *bench) AgentActive() bool { return d.plan.Agent }
 
-func (d *desktop) Pending(context.Context) (bool, error) {
+func (d *bench) Pending(context.Context) (bool, error) {
 	if err := d.note("continuity"); err != nil {
 		return true, err
 	}
@@ -194,7 +194,7 @@ func (d *desktop) Pending(context.Context) (bool, error) {
 	return d.plan.Continuity == "pending", nil
 }
 
-func (d *desktop) HasUnconfirmedStop(context.Context) (bool, error) {
+func (d *bench) HasUnconfirmedStop(context.Context) (bool, error) {
 	if err := d.note("unconfirmed"); err != nil {
 		return false, err
 	}
@@ -208,35 +208,35 @@ func (d *desktop) HasUnconfirmedStop(context.Context) (bool, error) {
 	}
 	return next == true, nil
 }
-func (d *desktop) BeginStop(context.Context) error   { return d.note("lifecycle:begin") }
-func (d *desktop) WaitForStop(context.Context) error { return d.note("lifecycle:wait") }
-func (d *desktop) ConfirmStop(context.Context) error {
+func (d *bench) BeginStop(context.Context) error   { return d.note("lifecycle:begin") }
+func (d *bench) WaitForStop(context.Context) error { return d.note("lifecycle:wait") }
+func (d *bench) ConfirmStop(context.Context) error {
 	err := d.note("lifecycle:confirm")
 	d.stopped = err == nil
 	return err
 }
-func (d *desktop) ConfirmedStop() (capability.ConfirmedStop, bool) {
+func (d *bench) ConfirmedStop() (capability.ConfirmedStop, bool) {
 	return capability.ConfirmedStop{LifecycleID: id("a1"), StopRevision: "1", PreparationRevision: "0"},
 		d.stopped && d.plan.Confirmed != "none"
 }
 
-func (d *desktop) Running() bool    { return d.plan.Running }
-func (d *desktop) Busy() bool       { return d.plan.Busy || d.claimed }
-func (d *desktop) Starting() bool   { return d.plan.Starting }
-func (d *desktop) Unresolved() bool { return d.plan.Unresolved }
-func (d *desktop) Claim() (func(), bool) {
+func (d *bench) Running() bool    { return d.plan.Running }
+func (d *bench) Busy() bool       { return d.plan.Busy || d.claimed }
+func (d *bench) Starting() bool   { return d.plan.Starting }
+func (d *bench) Unresolved() bool { return d.plan.Unresolved }
+func (d *bench) Claim() (func(), bool) {
 	if d.Busy() {
 		return nil, false
 	}
 	d.claimed = true
 	return func() { d.claimed = false }, true
 }
-func (d *desktop) Binding() (connector.Binding, bool) {
+func (d *bench) Binding() (connector.Binding, bool) {
 	return connector.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "backend",
 		RuntimeID: "runtime", ConnectorGeneration: "1"}, d.plan.Binding != "none"
 }
-func (d *desktop) Stop(context.Context) error { return d.note("connector:stop") }
-func (d *desktop) Close(context.Context, string) (capability.Closure, error) {
+func (d *bench) Stop(context.Context) error { return d.note("connector:stop") }
+func (d *bench) Close(context.Context, string) (capability.Closure, error) {
 	if err := d.note("connector:close"); err != nil {
 		return capability.Closure{}, err
 	}
@@ -259,7 +259,7 @@ func (d *desktop) Close(context.Context, string) (capability.Closure, error) {
 		BackendGeneration: reply.Binding.BackendGeneration, RuntimeID: reply.Binding.RuntimeId}, nil
 }
 
-func (d *desktop) Status(context.Context) (journal.StopLedger, error) {
+func (d *bench) Status(context.Context) (journal.StopLedger, error) {
 	if err := d.note("status"); err != nil {
 		return journal.StopLedger{}, err
 	}
@@ -273,7 +273,7 @@ func (d *desktop) Status(context.Context) (journal.StopLedger, error) {
 }
 
 // handed keeps what the journal was given, without the members that it fills.
-func (d *desktop) handed(value any) {
+func (d *bench) handed(value any) {
 	raw, err := json.Marshal(value)
 	must(d.t, err)
 	var members map[string]any
@@ -286,7 +286,7 @@ func (d *desktop) handed(value any) {
 	d.journal = append(d.journal, members)
 }
 
-func (d *desktop) Begin(_ context.Context, request journal.StopRequest) (journal.StopEntry, bool, error) {
+func (d *bench) Begin(_ context.Context, request journal.StopRequest) (journal.StopEntry, bool, error) {
 	d.handed(request)
 	if err := d.note("admit"); err != nil {
 		return journal.StopEntry{}, false, err
@@ -303,7 +303,7 @@ func (d *desktop) Begin(_ context.Context, request journal.StopRequest) (journal
 	return journal.StopEntry{Request: request, Phase: journal.StopEffectIntent}, true, nil
 }
 
-func (d *desktop) Advance(
+func (d *bench) Advance(
 	_ context.Context, parentID string, phase journal.StopPhase, closure *journal.StopClosure,
 	intent *journal.StopSettingsPlan, saved *journal.StopSettingsReceipt, cleanup *journal.StopCleanupReceipt,
 ) (journal.StopEntry, error) {
@@ -318,7 +318,7 @@ func (d *desktop) Advance(
 	return journal.StopEntry{Phase: phase}, d.note("phase:" + string(phase))
 }
 
-func (d *desktop) Remove(_ context.Context, parentID, effectID string) (journal.Removal, error) {
+func (d *bench) Remove(_ context.Context, parentID, effectID string) (journal.Removal, error) {
 	if err := d.note("receipt:remove"); err != nil {
 		return journal.Removal{}, err
 	}
@@ -328,10 +328,10 @@ func (d *desktop) Remove(_ context.Context, parentID, effectID string) (journal.
 	return journal.Removal{ParentOperationID: parentID, EffectID: effectID, RootDevice: "1", RootInode: "2"}, nil
 }
 
-func open(t *testing.T, given plan, text string) *desktop {
+func open(t *testing.T, given plan, text string) *bench {
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	must(t, err)
-	d := &desktop{t: t, root: root, plan: given, hooks: slices.Clone(given.On)}
+	d := &bench{t: t, root: root, plan: given, hooks: slices.Clone(given.On)}
 	must(t, os.Mkdir(filepath.Join(root, "state"), 0o700))
 	must(t, os.WriteFile(d.file(), []byte(text), 0o600))
 	file, err := store.Open(filepath.Join(root, "state"))
