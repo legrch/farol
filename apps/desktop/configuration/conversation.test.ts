@@ -9,6 +9,11 @@ import {
   failureOf,
   sliceScene,
 } from "../../../tests/support/chatgpt-configuration-slice";
+import {
+  openAdmission,
+  openFacts,
+} from "../../../tests/support/desktop-admission";
+import type { Entry } from "../host/facts";
 import { createChatgptConversation } from "./conversation";
 import type { GoReadonlyConversation } from "./ports";
 
@@ -17,8 +22,9 @@ import type { GoReadonlyConversation } from "./ports";
 const operationId = "00000000-0000-4000-8000-000000000001";
 const handleId = "00000000-0000-4000-8000-000000000004";
 
-function scene() {
-  const base = sliceScene();
+function scene(admission?: ReturnType<typeof openAdmission>) {
+  const own = sliceScene();
+  const base = { ...own, admission: admission ?? own.admission };
   const state = {
     route: null as unknown,
     core: { id: "core" } as unknown,
@@ -180,5 +186,78 @@ describe("conversation slice", () => {
       "recoverable:cleared",
     ]);
     expect(s.state.persisted).toBe(false);
+  });
+
+  describe("a follow-up", () => {
+    const follow = {
+      kind: "chatgpt.follow-readonly-conversation",
+      operationId,
+      handleId,
+      prompt: "and then?",
+    } as const;
+    const idle = {
+      chatGptReadonlyTask: () => false,
+      directChatStart: () => false,
+      chatGptAttachmentTask: () => false,
+      workspaceEdit: () => false,
+      codexAgent: () => false,
+      hostCheck: () => false,
+      connectorStart: () => false,
+    };
+    // Go's entry of the task, and what the page was asked.
+    function asked(entry: Entry) {
+      const enter = vi.fn(async () => entry);
+      const s = scene(openAdmission(idle, { ...openFacts(), enter }));
+      const page = vi.fn(async (): Promise<never> => {
+        throw new Error("the page was not to answer");
+      });
+      s.state.active = {
+        pending: null,
+        operationId,
+        core: s.state.core as never,
+        client: { follow: page } as never,
+        start: Promise.resolve(s.failure("SETTINGS_UNAVAILABLE")),
+      };
+      return { ...s, enter, page };
+    }
+
+    it("reaches nothing while Go holds tasks off, and may be asked again", async () => {
+      const s = asked({ entered: false, code: "AUTHORITY_CHANGE_IN_PROGRESS" });
+      for (let times = 0; times < 2; times += 1)
+        expect(failureOf(await s.handler.configureConversation(follow))).toBe(
+          "AUTHORITY_CHANGE_IN_PROGRESS",
+        );
+      expect(s.enter).toHaveBeenCalledTimes(2);
+      expect(s.page).not.toHaveBeenCalled();
+      expect(s.admission.occupied("chatgpt-task")).toBe(false);
+      // The conversation stays, and with it the prompt in the window.
+      expect(s.state.active).not.toBeNull();
+    });
+
+    it("is found by a drain that begins while it runs", async () => {
+      const leave = vi.fn(async () => undefined);
+      const s = asked({ entered: true, leave });
+      let fail!: () => void;
+      s.page.mockImplementation(
+        () =>
+          new Promise<never>((_, reject) => {
+            fail = () => reject(new Error("lost"));
+          }),
+      );
+      const running = s.handler.configureConversation(follow);
+      await vi.waitFor(() => expect(s.page).toHaveBeenCalledOnce());
+      expect(s.enter).toHaveBeenCalledWith("chatgpt-task");
+      expect(s.admission.updateBlocker(true)).toBe("UPDATE_WORK_PENDING");
+      expect(leave).not.toHaveBeenCalled();
+      // One turn at a time.
+      expect(failureOf(await s.handler.configureConversation(follow))).toBe(
+        "CHATGPT_TASK_IN_PROGRESS",
+      );
+      fail();
+      expect(failureOf(await running)).toBe("CHATGPT_CONVERSATION_UNCONFIRMED");
+      expect(s.page).toHaveBeenCalledOnce();
+      expect(s.admission.updateBlocker(true)).toBeNull();
+      expect(leave).toHaveBeenCalledOnce();
+    });
   });
 });
