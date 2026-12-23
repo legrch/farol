@@ -321,6 +321,34 @@ describe("the settings document bridge", () => {
     expect(h.shown).toEqual(["2"]);
   });
 
+  // The core's handlers were all taken: the read did not run. An effect so
+  // answered is not asked again.
+  it("asks again for a wait the core was too busy for, after a pause", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    h.follow();
+    const busy = { status: "unavailable", code: "handler_backpressure" };
+    h.call("document.next")[0]!.answer(busy as Partial<Outcome>);
+    await settle();
+    expect(h.call("document.next")).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(100);
+    h.call("document.next")[1]!.answer({
+      data: state("2") as unknown as Json,
+    });
+    await settle();
+    expect(h.shown).toEqual(["2"]);
+    expect(h.documents.state).toBe("running");
+
+    const effect = h.documents.publish();
+    h.call("document.publish")[0]!.answer(busy as Partial<Outcome>);
+    await expect(effect).resolves.toEqual({
+      status: "refused",
+      code: "SETTINGS_UNAVAILABLE",
+    });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(h.call("document.publish")).toHaveLength(1);
+  });
+
   it("ends as stopped when the stop comes during the pause", async () => {
     vi.useFakeTimers();
     const h = harness();

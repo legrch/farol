@@ -228,6 +228,9 @@ export class SettingsDocuments {
     if (!this.answers(outcome, id))
       throw new BridgeError("unknown", "settings_document_crossed");
     if (outcome.code === "settings_document_quiet") return false;
+    // Every handler of the core was taken: this read did not run.
+    if (outcome.code === "handler_backpressure")
+      throw new RequestNotSentError();
     if (
       outcome.status !== "ok" ||
       !validate("SettingsDocumentState", outcome.data)
