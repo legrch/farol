@@ -22,8 +22,10 @@ type Dependencies struct {
 	// of it change together.
 	Gate    domainowner.Gate
 	Records repo.SavedConversationStore
-	Clock   client.Clock
-	Log     client.Log
+	// Shared is the one-shot operation whose conversation the record may miss.
+	Shared repo.SharedOperation
+	Clock  client.Clock
+	Log    client.Log
 }
 
 // Service owns the saved conversation of one profile for one run of the app.
@@ -49,7 +51,7 @@ func (s *Service) known() Known {
 
 // New is inert: it calls no port.
 func New(parts Dependencies) (*Service, error) {
-	if parts.Gate == nil || parts.Records == nil || parts.Clock == nil || parts.Log == nil {
+	if parts.Gate == nil || parts.Records == nil || parts.Shared == nil || parts.Clock == nil || parts.Log == nil {
 		return nil, ErrDependencies
 	}
 	return &Service{parts: parts}, nil

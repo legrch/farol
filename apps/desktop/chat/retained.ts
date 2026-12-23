@@ -125,10 +125,10 @@ export function createRetainedConversation(
     refusal: () => known.refusal ?? null,
     mark: () => changes,
     holds: (mark) => !known.refusal && mark === changes,
-    // It writes nothing of the record, so a lost answer owes nothing.
+    // It saves the record of a task the last run missed, so an unknown answer
+    // is unconfirmed as that of any change.
     recover: async (fixtureOrigin) => {
-      const answer = await call((go) => go.recover(fixtureOrigin));
-      keep(answer.status === "done" && !unconfirmed ? answer.value : UNKNOWN);
+      const answer = await change((go) => go.recover(fixtureOrigin), false);
       return answer.status === "done" ? (answer.value.address ?? null) : null;
     },
     // A record that was not saved leaves the conversation unavailable, also

@@ -30,21 +30,34 @@ func (s *Service) Retain(ctx context.Context, command RetainCommand) (*RetainRes
 	if !step.Write {
 		return s.retained(step.Answer), nil
 	}
-	record, ok := conversation.NewRecord(command.OperationID, step.Address, s.parts.Clock.Now())
-	if !ok || step.Address != nil && !conversation.Canonical(*step.Address, s.fixtureOrigin) {
+	if step.Address != nil && !conversation.Canonical(*step.Address, s.fixtureOrigin) {
 		s.saved = conversation.Saved{}
 		return nil, ErrUnavailable
+	}
+	if err := s.keep(ctx, command.OperationID, step.Address); err != nil {
+		return nil, err
+	}
+	return s.retained(step.Answer), nil
+}
+
+// keep saves the record of one operation, unresolved for a nil address. The gate
+// is held. After a save that did not succeed the profile knows nothing.
+func (s *Service) keep(ctx context.Context, operationID string, address *string) error {
+	record, ok := conversation.NewRecord(operationID, address, s.parts.Clock.Now())
+	if !ok {
+		s.saved = conversation.Saved{}
+		return ErrUnavailable
 	}
 	switch s.parts.Records.Save(ctx, record) {
 	case repo.SavedConversationWritten:
 		s.saved = conversation.Saved{Available: true, Record: &record}
-		return s.retained(step.Answer), nil
+		return nil
 	case repo.SavedConversationRefused:
 		s.saved = conversation.Saved{}
-		return nil, ErrUnavailable
+		return ErrUnavailable
 	}
 	s.saved = conversation.Saved{}
-	return nil, ErrUnconfirmed
+	return ErrUnconfirmed
 }
 
 func (s *Service) retained(answer conversation.View) *RetainResult {

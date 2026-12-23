@@ -70,7 +70,8 @@ describe("what is shown", () => {
       const { owner } = saved({ recover: async () => answer });
       await expect(owner.recover(null)).resolves.toBeNull();
       expect(shown(owner)).toEqual(nothing);
-      expect(await owner.saved()).toBe(true);
+      // The start may have saved a record: an unknown answer is not clean.
+      expect(await owner.saved()).toBe(answer.status === "refused");
     },
   );
 

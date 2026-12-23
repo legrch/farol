@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	saved "github.com/legrch/farol/modules/chat/app/services/conversation"
 	"github.com/legrch/farol/modules/chat/domain/conversation"
+	"github.com/legrch/farol/modules/chat/domain/operation"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -34,6 +35,14 @@ func (s *shelf) Save(_ context.Context, record conversation.Record) repo.SavedCo
 
 func (s *shelf) Clear(context.Context) repo.SavedConversationWrite { return s.answer }
 
+// idle is a ledger with no shared operation.
+type idle struct{}
+
+func (idle) Read(context.Context) (operation.Record, bool, error) {
+	return operation.Record{}, false, nil
+}
+func (idle) Dismiss(context.Context) error { return nil }
+
 type noon struct{}
 
 func (noon) Now() time.Time                           { return time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC) }
@@ -45,7 +54,7 @@ func (quiet) Println(...any) {}
 
 func savedMethods(t *testing.T, records *shelf) map[string]desktop.Method {
 	t.Helper()
-	service, err := saved.New(saved.Dependencies{Gate: new(sync.Mutex), Records: records, Clock: noon{}, Log: quiet{}})
+	service, err := saved.New(saved.Dependencies{Gate: new(sync.Mutex), Records: records, Shared: idle{}, Clock: noon{}, Log: quiet{}})
 	if err != nil {
 		t.Fatal(err)
 	}

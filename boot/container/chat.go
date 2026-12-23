@@ -25,13 +25,13 @@ import (
 	"github.com/legrch/farol/modules/chat/app/services/start"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
-	operationdesktop "github.com/legrch/farol/modules/chat/desktop/operation"
 	retirementdesktop "github.com/legrch/farol/modules/chat/desktop/retirement"
 	routedesktop "github.com/legrch/farol/modules/chat/desktop/route"
 	sessiondesktop "github.com/legrch/farol/modules/chat/desktop/session"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/domain/operation"
 	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
 	browser "github.com/legrch/farol/modules/chat/infra/browser"
 	turnclock "github.com/legrch/farol/modules/chat/infra/clock"
@@ -292,11 +292,10 @@ func Turns(state func(func(string) error) error, tasks *registry.Service, clock 
 	return routedesktop.New(turns, queue, calls), nil
 }
 
-// chatOperations is the methods of the one owner of the ledger of one-shot
-// ChatGPT operations, over the state directory. It touches nothing until the
-// host asks; a launch without a state directory has none, and its calls are
-// refused.
-func chatOperations(state func(func(string) error) error, buildID string) (methods map[string]desktop.Method, err error) {
+// chatOperations is the one owner of the ledger of one-shot ChatGPT operations,
+// over the state directory. It touches nothing until the host asks; a launch
+// without a state directory has none, and its calls are refused.
+func chatOperations(state func(func(string) error) error, buildID string) (owned *chatoperation.Service, err error) {
 	err = state(func(directory string) error {
 		records, err := operationrepo.New(directory)
 		if err != nil {
@@ -306,28 +305,41 @@ func chatOperations(state func(func(string) error) error, buildID string) (metho
 		if err != nil {
 			return err
 		}
-		owned, err := chatoperation.New(chatoperation.Dependencies{
+		owned, err = chatoperation.New(chatoperation.Dependencies{
 			Gate: gate.New(), Records: records, Lease: held, Clock: turnclock.System{}, Log: log.Default(),
 		})
-		if err != nil {
-			return err
-		}
-		methods = operationdesktop.Methods(owned)
-		return nil
+		return err
 	})
-	return methods, err
+	return owned, err
+}
+
+// sharedOperation is the ledger's owner as the saved conversation asks it about
+// the shared journal.
+type sharedOperation struct{ ledger *chatoperation.Service }
+
+func (s sharedOperation) Read(ctx context.Context) (operation.Record, bool, error) {
+	read, err := s.ledger.Read(ctx, chatoperation.ReadQuery{})
+	if err != nil {
+		return operation.Record{}, false, err
+	}
+	return read.Record, read.Found, nil
+}
+
+func (s sharedOperation) Dismiss(ctx context.Context) error {
+	_, err := s.ledger.Dismiss(ctx, chatoperation.DismissCommand{})
+	return err
 }
 
 // savedChat is the one owner of the saved ChatGPT conversation, over the same
-// state directory. It reads nothing until the host asks; a launch without a
-// state directory has none, and its calls are refused.
-func savedChat(state func(func(string) error) error) (owned *chatsaved.Service, err error) {
+// state directory and beside the ledger. It reads nothing until the host asks; a
+// launch without a state directory has none, and its calls are refused.
+func savedChat(state func(func(string) error) error, ledger *chatoperation.Service) (owned *chatsaved.Service, err error) {
 	err = state(func(directory string) error {
 		records, err := savedrepo.New(directory)
 		if err != nil {
 			return err
 		}
-		owned, err = chatsaved.New(chatsaved.Dependencies{Gate: gate.New(), Records: records, Clock: turnclock.System{}, Log: log.Default()})
+		owned, err = chatsaved.New(chatsaved.Dependencies{Gate: gate.New(), Records: records, Shared: sharedOperation{ledger}, Clock: turnclock.System{}, Log: log.Default()})
 		return err
 	})
 	return owned, err
@@ -336,7 +348,7 @@ func savedChat(state func(func(string) error) error) (owned *chatsaved.Service, 
 // liveTurns is the live tasks of a run, the Route B turns over them and the
 // ledger of one-shot ChatGPT operations beside them. The tasks are answered also
 // when the rest cannot be built, for the close.
-func liveTurns(tasks *taskArea, state func(func(string) error) error, buildID string) (*registry.Service, *routedesktop.Turns, map[string]desktop.Method, error) {
+func liveTurns(tasks *taskArea, state func(func(string) error) error, buildID string) (*registry.Service, *routedesktop.Turns, *chatoperation.Service, error) {
 	live, err := tasks.liveTasks(state, buildID)
 	if err != nil {
 		return nil, nil, nil, err

@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/domain/conversation"
+	ledgerrules "github.com/legrch/farol/modules/chat/domain/operation"
 )
 
 const (
@@ -23,6 +24,28 @@ type disk struct {
 	answer       repo.SavedConversationWrite
 	failure      error
 	loads, saves int
+	// The ledger's shared operation beside the record.
+	shared ledger
+}
+
+// ledger is the shared operation as its owner answers for it.
+type ledger struct {
+	held              ledgerrules.Record
+	found             bool
+	unread, undropped error
+	dismissals        int
+}
+
+func (l *ledger) Read(context.Context) (ledgerrules.Record, bool, error) {
+	return l.held, l.found, l.unread
+}
+
+func (l *ledger) Dismiss(context.Context) error {
+	l.dismissals++
+	if l.undropped == nil && l.found {
+		l.held.Phase = ledgerrules.Acknowledged
+	}
+	return l.undropped
 }
 
 func (d *disk) Load(context.Context) (*conversation.Record, error) {
@@ -66,7 +89,7 @@ func stored() *conversation.Record {
 // started is one run of the app over the disk.
 func started(t *testing.T, d *disk) *Service {
 	t.Helper()
-	service, err := New(Dependencies{Gate: new(sync.Mutex), Records: d, Clock: stopped{}, Log: silent{}})
+	service, err := New(Dependencies{Gate: new(sync.Mutex), Records: d, Shared: &d.shared, Clock: stopped{}, Log: silent{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,10 +101,11 @@ func written(record *conversation.Record) *disk {
 }
 
 func TestNewNeedsEveryPort(t *testing.T) {
-	whole := Dependencies{Gate: new(sync.Mutex), Records: &disk{}, Clock: stopped{}, Log: silent{}}
+	whole := Dependencies{Gate: new(sync.Mutex), Records: &disk{}, Shared: &ledger{}, Clock: stopped{}, Log: silent{}}
 	for name, without := range map[string]func(*Dependencies){
 		"gate":    func(p *Dependencies) { p.Gate = nil },
 		"records": func(p *Dependencies) { p.Records = nil },
+		"shared":  func(p *Dependencies) { p.Shared = nil },
 		"clock":   func(p *Dependencies) { p.Clock = nil },
 		"log":     func(p *Dependencies) { p.Log = nil },
 	} {

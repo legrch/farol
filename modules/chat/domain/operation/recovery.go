@@ -55,3 +55,25 @@ func (r Record) Diagnostic() bool {
 	}
 	return false
 }
+
+// Unsettled reports that the operation of the shared journal may have made a
+// conversation that nobody took delivery of: its intent is stored, it is not
+// acknowledged and nothing says that no message left.
+func Unsettled(held Record, found bool) bool {
+	return found && (held.Phase == Intended || held.Phase == Retained) &&
+		(!held.HasResult || held.Result.State == Completed || held.Result.State == OutcomeUnknown)
+}
+
+// Dismiss is what the owner's reset of the conversation makes of the stored
+// record: an unsettled one is acknowledged, undelivered. One without a result is
+// first kept as interrupted, so that it still says a message may have left.
+// Anything else is left as it is.
+func Dismiss(held Record, found bool, at time.Time) (next Record, write bool) {
+	if !Unsettled(held, found) {
+		return held, false
+	}
+	if !held.HasResult {
+		held = retained(held, Result{State: OutcomeUnknown, Code: Interrupted}, at)
+	}
+	return acknowledged(held, at), true
+}

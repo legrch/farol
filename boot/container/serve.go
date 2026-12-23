@@ -11,11 +11,13 @@ import (
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	chatoperation "github.com/legrch/farol/modules/chat/app/services/operation"
 	chatsession "github.com/legrch/farol/modules/chat/app/services/session"
 	conversationct "github.com/legrch/farol/modules/chat/contracts/conversation"
 	archivedesktop "github.com/legrch/farol/modules/chat/desktop/archive"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
 	"github.com/legrch/farol/modules/chat/desktop/conversation"
+	operationdesktop "github.com/legrch/farol/modules/chat/desktop/operation"
 	routedesktop "github.com/legrch/farol/modules/chat/desktop/route"
 	sessiondesktop "github.com/legrch/farol/modules/chat/desktop/session"
 	"github.com/legrch/farol/modules/chat/domain/journal"
@@ -82,7 +84,7 @@ type owners struct {
 	retiredArchive           *chatarchive.Service
 	codexRead                *selection.Service
 	liveTasks                *registry.Service
-	ledger                   map[string]desktop.Method
+	operations               *chatoperation.Service
 	savedChat                *chatsaved.Service
 	turns                    *routedesktop.Turns
 	updates                  *updatedesktop.Adapter
@@ -216,12 +218,12 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 	})
 	// wire: the owner of the live tasks. Nothing is opened until the host asks.
 	// wire: with the Route B turns, which write nothing before an admission.
-	r.liveTasks, r.turns, r.ledger, err = liveTurns(tasks, launch.State, r.buildID)
+	r.liveTasks, r.turns, r.operations, err = liveTurns(tasks, launch.State, r.buildID)
 	if err != nil {
 		return err
 	}
 	// wire: the owner of the saved ChatGPT conversation, read when asked.
-	r.savedChat, err = savedChat(launch.State)
+	r.savedChat, err = savedChat(launch.State, r.operations)
 	if err != nil {
 		return err
 	}
@@ -345,7 +347,8 @@ func (r *nativeRuntime) methods() (map[string]desktop.Method, error) {
 	merged, err := desktop.Merge(
 		desktop.When(r.history != nil, func() map[string]desktop.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
 		desktop.When(r.retiredArchive != nil, func() map[string]desktop.Method { return archivedesktop.Methods(r.retiredArchive) }),
-		r.ingress.Methods(), taskregistry.Methods(r.liveTasks), r.turns.Methods(), desktop.When(r.connector != nil, func() map[string]desktop.Method { return r.ingress.selfTest(r.connector).Beside(r.connector.Methods()) }), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(), r.ledger,
+		r.ingress.Methods(), taskregistry.Methods(r.liveTasks), r.turns.Methods(), desktop.When(r.connector != nil, func() map[string]desktop.Method { return r.ingress.selfTest(r.connector).Beside(r.connector.Methods()) }), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
+		desktop.When(r.operations != nil, func() map[string]desktop.Method { return operationdesktop.Methods(r.operations) }),
 		desktop.When(r.savedChat != nil, func() map[string]desktop.Method { return conversation.Saved(r.savedChat) }),
 		desktop.When(r.retirement != nil, r.retirementMethods),
 		desktop.When(r.fresh != nil, r.freshSessionMethods),

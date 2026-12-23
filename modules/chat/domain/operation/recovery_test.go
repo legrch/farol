@@ -76,3 +76,43 @@ func TestOnlyAKnownResultWithoutAttachmentsIsADiagnostic(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyAMessageThatMayHaveLeftIsUnsettled(t *testing.T) {
+	with := func(phase Phase, state State) Record {
+		held := in(phase)
+		if state != "" {
+			held.Result, held.HasResult = Result{State: state}, true
+		}
+		return held
+	}
+	for _, c := range []struct {
+		held      Record
+		unsettled bool
+	}{
+		{with(Prepared, ""), false},
+		{with(Intended, ""), true},
+		{with(Retained, Completed), true},
+		{with(Retained, OutcomeUnknown), true},
+		{with(Retained, SendRequested), false},
+		{with(Retained, FailedBeforeSubmit), false},
+		{with(Retained, NotAuthenticated), false},
+		{with(Acknowledged, Completed), false},
+		{with(Acknowledged, ""), false},
+	} {
+		if Unsettled(c.held, true) != c.unsettled || Unsettled(c.held, false) {
+			t.Error(c.held.Phase, c.held.Result.State)
+		}
+		next, write := Dismiss(c.held, true, now)
+		if write != c.unsettled || !write && next != c.held {
+			t.Error(c.held.Phase, c.held.Result.State, next, write)
+		}
+		if write && (next.Phase != Acknowledged || !next.HasResult || !next.Valid() || !next.Updated.Equal(now) || Unsettled(next, true)) {
+			t.Error(next)
+		}
+	}
+	// Without a result it is kept as interrupted, never as one that sent nothing.
+	next, _ := Dismiss(in(Intended), true, now)
+	if next.Result != (Result{State: OutcomeUnknown, Code: Interrupted}) {
+		t.Error(next.Result)
+	}
+}

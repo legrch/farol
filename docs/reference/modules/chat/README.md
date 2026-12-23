@@ -144,9 +144,9 @@ The record is `retained` with an address, or `unresolved` when the page gave
 none. A task that never reached the account changes nothing; every other
 outcome, an unknown one included, is saved. An address the next start would not
 open is refused, held to the same fixture origin the start named, and the
-earlier file stays. A start only reads, once: a record
-that is corrupt, unsafe or unreadable, or whose retained address is not
-canonical, leaves the conversation `unavailable` and the file as it is. `Save`
+earlier file stays. A start reads once, and writes only for the missed task
+below: a record that is corrupt, unsafe or unreadable, or whose retained address
+is not canonical, leaves the conversation `unavailable` and the file as it is. `Save`
 and `Clear` answer `written`, `refused` (nothing changed) or `unproven` (the
 record may have changed). Only `written` is success, and after any other answer
 to a `Save`, or an unproven `Clear`, the profile knows nothing of the record
@@ -174,6 +174,26 @@ it; the preview is then not published. A preview keeps the record's mark from
 where it was begun. Just before the dispatch intent is asked for, and again at
 the last look before the click, a Send is refused if the record refuses a task
 or has changed since.
+
+A task's conversation is recorded before its result reaches the ledger. Where
+the app or the core ends between the task and its record, the ledger still has
+the operation. `recover`, asked after the ledger recovered, reads the shared
+journal through the `SharedOperation` port that boot wires over the ledger's
+owner. The operation is unsettled when its intent is stored, it is not
+acknowledged and its result is absent, `completed` or `outcome_unknown`. An
+unsettled operation that the record does not name, whether the record names
+another or there is none, is saved `unresolved`: that start and every later one
+asks for a review instead of opening the older chat. A ledger that cannot be
+read leaves the conversation `unavailable`.
+
+A reset made after such an operation stays made. Nothing in the removed record
+could say which operation it followed, so `remove` first has the ledger's owner
+dismiss the unsettled operation: acknowledged and undelivered, kept as
+interrupted where it had no result. The dismissal is the owner's act, so it is
+written also on the journal that a fresh start keeps closed to changes. Where it
+is refused, the record stays; where it is unknown, the profile knows nothing of
+its conversation until the next start. A profile whose earlier reset left an
+operation unacknowledged is asked for one review.
 
 Golden rows recorded from the TypeScript owners before they were deleted are
 frozen: the

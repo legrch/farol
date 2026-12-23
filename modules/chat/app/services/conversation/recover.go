@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/chat/domain/conversation"
+	ledgerrules "github.com/legrch/farol/modules/chat/domain/operation"
 )
 
 // RecoverCommand names the loopback page of an end-to-end test, whose
@@ -18,8 +19,12 @@ type RecoverResult struct {
 }
 
 // Recover reads the record, once for this run; a repeat answers what is known
-// by then. It changes nothing on disk. A record that cannot be read or used
-// fails with why and leaves the profile knowing nothing.
+// by then. It is asked after the ledger recovered, and writes only when the
+// shared operation is unsettled and the record does not name it: the app ended
+// between that task and its record, so the older conversation is not the current
+// one and the record is saved unresolved. A record that cannot be read or used,
+// or a ledger that cannot be read, fails with why and leaves the profile knowing
+// nothing.
 func (s *Service) Recover(ctx context.Context, command RecoverCommand) (*RecoverResult, error) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
@@ -35,6 +40,22 @@ func (s *Service) Recover(ctx context.Context, command RecoverCommand) (*Recover
 			s.parts.Log.Println("saved conversation: the retained address is not canonical")
 			return nil, ErrCorrupt
 		}
+		if err := s.caughtUp(ctx); err != nil {
+			return nil, err
+		}
 	}
 	return &RecoverResult{Known: s.known(), Address: s.saved.Address()}, nil
+}
+
+func (s *Service) caughtUp(ctx context.Context) error {
+	held, found, err := s.parts.Shared.Read(ctx)
+	if err != nil {
+		s.parts.Log.Println("saved conversation: the shared operation was not read:", err)
+		s.saved = conversation.Saved{}
+		return ErrUnavailable
+	}
+	if !ledgerrules.Unsettled(held, found) || s.saved.Record != nil && s.saved.Record.OperationID == held.ID {
+		return nil
+	}
+	return s.keep(ctx, held.ID, nil)
 }
