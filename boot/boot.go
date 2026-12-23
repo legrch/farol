@@ -39,10 +39,7 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 		return err
 	}
 	generation := hex.EncodeToString(bytes[:])
-	tasks, err := container.TaskMethods()
-	if err != nil {
-		return err
-	}
+	tasks := container.TaskMethods()
 	tunnel := container.Tunnel()
 	// The anchor ends the tunnel's group when this process ends, however it
 	// ends; closing also joins the calls under way.

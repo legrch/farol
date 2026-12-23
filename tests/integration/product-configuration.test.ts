@@ -5,7 +5,6 @@ import {
 import { setupChecklist } from "../../src/ui/renderer/setup-navigation";
 import { setupStepCheck } from "../../src/ui/renderer/setup-gate";
 import type { WindowSnapshot } from "../../src/ui/renderer/contract";
-import { fixtureTaskSettingsCompare } from "../fixtures/task-settings-projection.ts";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -19,6 +18,7 @@ import {
   goSettingsRules,
   RuledConfigurationService as ProductConfigurationService,
 } from "../support/rules";
+import { writeSettings } from "../support/settings";
 import { PrivateConnectorKeyStore } from "../../apps/desktop/connector/key";
 import {
   ProductConfigurationCommandSchema,
@@ -27,7 +27,6 @@ import {
   type ProductConfigurationSnapshot,
   type ProductSettings,
 } from "../../src/pkg/product-settings/contract";
-import { ownerComputerConsentDigest } from "../../src/modules/computer/infra/repo/consent";
 import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/settings";
 import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
 
@@ -132,10 +131,10 @@ describe("workspace stopped publication revision", () => {
       challenge: "00000000-0000-4000-8000-000000000099",
     });
     await service.recordSecureMcpAppPending(identity.runtimeGeneration);
-    const saved = await store.load();
+    const saved = await store.loadExisting();
     if (!saved) throw Error("settings missing");
     delete saved.connectors.secureMcp.appVerificationPending;
-    await store.save(saved);
+    await service.seed(saved);
     const reopened = new ProductConfigurationService(store, dependencies());
     await reopened.initialize();
     const after = reopened.snapshot();
@@ -180,7 +179,7 @@ describe("workspace stopped publication revision", () => {
     expect(await service.recordSecureMcpAttachment(input)).toMatchObject({
       ok: true,
     });
-    const saved = await store.load();
+    const saved = await store.loadExisting();
     expect(saved?.computer.workspaces).toEqual([]);
     expect(saved?.setup.computer.verified).toBeNull();
     expect(saved?.setup.connect.verified?.workspaceId).toBeNull();
@@ -238,7 +237,7 @@ describe("workspace stopped publication revision", () => {
         })
       ).ok,
     ).toBe(true);
-    const after = await store.load();
+    const after = await store.loadExisting();
     expect(after?.connectors.secureMcp.chatgptApp?.name).toBe("Farol Dev");
     expect(after?.connectors.secureMcp.attachment).toBeNull();
     expect(after?.connectors.secureMcp.lastVerifiedAttachment).toBeNull();
@@ -251,7 +250,7 @@ describe("workspace stopped publication revision", () => {
   });
 
   it("refuses a general write queued before the original stopped publication", async () => {
-    const { store, service, original } = await connected();
+    const { service, original } = await connected();
     let entered!: () => void;
     let release!: () => void;
     const entering = new Promise<void>((resolve) => {
@@ -260,14 +259,12 @@ describe("workspace stopped publication revision", () => {
     const pending = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const save = store.save.bind(store);
-    const writes = vi
-      .spyOn(store, "save")
-      .mockImplementationOnce(async (...args) => {
-        entered();
-        await pending;
-        return save(...args);
-      });
+    service.intercept = async (_kind, send) => {
+      service.intercept = undefined;
+      entered();
+      await pending;
+      return send();
+    };
     const general = service.updateGeneral({
       ...original.settings.general,
       openAtLaunch: "activity",
@@ -288,16 +285,16 @@ describe("workspace stopped publication revision", () => {
       ok: false,
       error: "AUTHORITY_CHANGE_IN_PROGRESS",
     });
-    expect(writes).toHaveBeenCalledOnce();
     expect(service.snapshot()).toEqual(changed);
     if (changed.status !== "ready") throw new Error("settings missing");
+    // Only the general write was made.
+    expect(changed.settings.revision).toBe(original.settings.revision + 1);
     expect(changed.settings.connectors.secureMcp.runtime).toEqual(
       original.settings.connectors.secureMcp.runtime,
     );
     expect(changed.settings.computer.generation).toBe(
       original.settings.computer.generation,
     );
-    writes.mockRestore();
   });
 
   it("publishes only the confirmed current revision without changing credential or authority generations", async () => {
@@ -471,126 +468,13 @@ describe("connector credential publication fence", () => {
     await restarted.initialize();
     expect(restarted.snapshot()).toEqual(released.snapshot);
   });
-
-  // Every caller of the settled result: the credential owner's two fence
-  // settlements. The first readback after the save fails; the fallback read
-  // decides what the owner may report.
-  const settlements = {
-    complete: (
-      service: ProductConfigurationService,
-      begun: { generation: number; revision: number },
-    ) =>
-      service.completeSecureMcpCredentialChange(
-        { tunnelId: "synthetic" },
-        begun.generation,
-      ),
-    release: (
-      service: ProductConfigurationService,
-      begun: { generation: number; revision: number },
-    ) => service.releaseSecureMcpCredentialChange(begun),
-  } as const;
-
-  describe.each(["complete", "release"] as const)(
-    "%s settlement after a failed first readback",
-    (settlement) => {
-      async function begin() {
-        const root = await stateRoot();
-        const settings = new ProductSettingsStore({ root });
-        const service = new ProductConfigurationService(
-          settings,
-          dependencies(),
-        );
-        await service.initialize();
-        const begun = await service.beginSecureMcpCredentialChange();
-        if (!begun.ok || begun.snapshot.status !== "ready")
-          throw new Error("begin failed");
-        return {
-          root,
-          settings,
-          service,
-          begun: {
-            generation: begun.snapshot.settings.connectors.secureMcp.generation,
-            revision: begun.snapshot.settings.revision,
-          },
-        };
-      }
-      // The settlement's durable-document check reads once first and passes;
-      // the second read is the first readback after the save; the third is the
-      // fallback read.
-      function scriptReads(
-        settings: ProductSettingsStore,
-        fallback: "real" | "different" | "fails",
-      ) {
-        const load = settings.load.bind(settings);
-        let loads = 0;
-        vi.spyOn(settings, "load").mockImplementation(async () => {
-          loads += 1;
-          if (loads === 2) throw new Error("synthetic first readback failure");
-          if (loads === 3 && fallback === "fails")
-            throw new Error("synthetic fallback failure");
-          const document = await load();
-          if (loads === 3 && fallback === "different" && document)
-            return { ...document, revision: document.revision + 1 };
-          return document;
-        });
-      }
-
-      it("reports applied when the fallback read returns the exact saved document", async () => {
-        const { root, settings, service, begun } = await begin();
-        scriptReads(settings, "real");
-        const result = await settlements[settlement](service, begun);
-        expect(result).toMatchObject({
-          ok: true,
-          snapshot: {
-            status: "ready",
-            settings: { setup: { connect: { outcomeUnknown: false } } },
-          },
-        });
-        // The owner's own state is the saved document, not a stale fence, and a
-        // restart reads the same bytes.
-        expect(result.snapshot).toEqual(service.snapshot());
-        const restarted = new ProductConfigurationService(
-          new ProductSettingsStore({ root }),
-          dependencies(),
-        );
-        await restarted.initialize();
-        expect(restarted.snapshot()).toEqual(result.snapshot);
-        // A new credential change is admitted: nothing is locked.
-        expect((await service.beginSecureMcpCredentialChange()).ok).toBe(true);
-      });
-
-      it("keeps the failure when the fallback read returns a different document", async () => {
-        const { settings, service, begun } = await begin();
-        scriptReads(settings, "different");
-        const result = await settlements[settlement](service, begun);
-        expect(result).toMatchObject({
-          ok: false,
-          error: "SETTINGS_WRITE_FAILED",
-        });
-        expect(result.durableSourceChanged).toBeUndefined();
-      });
-
-      it("keeps the failure when the fallback read fails", async () => {
-        const { settings, service, begun } = await begin();
-        scriptReads(settings, "fails");
-        const result = await settlements[settlement](service, begun);
-        expect(result).toMatchObject({
-          ok: false,
-          error: "SETTINGS_WRITE_FAILED",
-        });
-        // The cache stays on the fenced document it could still prove.
-        expect(result.snapshot).toMatchObject({
-          status: "ready",
-          settings: { setup: { connect: { outcomeUnknown: true } } },
-        });
-      });
-    },
-  );
 });
 
 async function stateRoot(): Promise<string> {
-  const root = await fs.mkdtemp(
-    path.join(os.tmpdir(), "farol-product-settings-"),
+  // Resolved, as the desktop's own state root is: the reading before the core
+  // accepts no other spelling.
+  const root = await fs.realpath(
+    await fs.mkdtemp(path.join(os.tmpdir(), "farol-product-settings-")),
   );
   roots.push(root);
   return path.join(root, "state");
@@ -600,7 +484,6 @@ function dependencies() {
   let sequence = 0;
   return {
     taskModelPolicy: fixtureTaskModelPolicy,
-    taskSettingsCompare: fixtureTaskSettingsCompare,
     now: () => "2026-09-16T10:00:00.000Z",
     id: () => `00000000-0000-4000-8000-${String(++sequence).padStart(12, "0")}`,
   };
@@ -692,9 +575,9 @@ async function setupCompletionFixture(appName = "Farol") {
     },
     signInCheck: { buildId, binding: { documentGeneration: 1, sequence: 1 } },
   };
-  await store.save(settings);
   const service = new ProductConfigurationService(store, dependencies());
   await service.initialize();
+  await service.seed(settings);
   return { root, store, service, settings, context };
 }
 
@@ -1061,7 +944,7 @@ describe("legacy live-only attachment capture at launch", () => {
     const saved = service.snapshot();
     if (saved.status !== "ready") throw new Error("settings missing");
     saved.settings.connectors.secureMcp.lastVerifiedAttachment = null;
-    await store.save(saved.settings);
+    await service.seed(saved.settings);
     return { root, store, workspaceRoot, verification, identities };
   }
 
@@ -1137,18 +1020,14 @@ describe("legacy live-only attachment capture at launch", () => {
   async function unsavedCapture(root: string) {
     let failNext = true;
     const service = new ProductConfigurationService(
-      new ProductSettingsStore(
-        { root },
-        {
-          beforeCommit: async () => {
-            if (!failNext) return;
-            failNext = false;
-            throw new Error("denied");
-          },
-        },
-      ),
+      new ProductSettingsStore({ root }),
       dependencies(),
     );
+    service.intercept = async (kind, send) => {
+      if (kind !== "capture" || !failNext) return send();
+      failNext = false;
+      return { status: "refused", code: "SETTINGS_WRITE_FAILED" };
+    };
     await started(service);
     expect(failNext).toBe(false);
     expect(secureMcp(service.snapshot()).lastVerifiedAttachment).toBeNull();
@@ -1218,10 +1097,10 @@ describe("legacy live-only attachment capture at launch", () => {
 
   it("captures nothing from a live attachment that is not a verified proof", async () => {
     const { root, store } = await liveOnlyProfile();
-    const loaded = await store.load();
+    const loaded = await store.loadExisting();
     if (loaded === null) throw new Error("settings missing");
     loaded.setup.connect.verified = null;
-    await store.save(loaded);
+    writeSettings(root, loaded);
     const service = new ProductConfigurationService(
       new ProductSettingsStore({ root }),
       dependencies(),
@@ -1235,45 +1114,6 @@ describe("legacy live-only attachment capture at launch", () => {
     const after = secureMcp(service.snapshot());
     expect(after.attachment).toBeNull();
     expect(after.lastVerifiedAttachment).toBeNull();
-  });
-
-  it("keeps the proof in the original stopped settings, with its digest and intent agreeing with the written document", async () => {
-    const { root } = await liveOnlyProfile();
-    const unsaved = await unsavedCapture(root);
-    const snapshot = unsaved.snapshot();
-    if (snapshot.status !== "ready") throw new Error("settings missing");
-    const before = snapshot.settings.connectors.secureMcp;
-    const live = before.attachment;
-    expect(live).not.toBeNull();
-    const digestOf = (settings: unknown) =>
-      createHash("sha256").update(JSON.stringify(settings)).digest("hex");
-    const selection = {
-      effectId: "11111111-1111-4111-8111-111111111111",
-      expectedRevision: snapshot.settings.revision,
-      expectedDigest: digestOf(snapshot.settings),
-      computerGeneration: snapshot.settings.computer.generation,
-      connectorGeneration: before.generation,
-      consentDigest: ownerComputerConsentDigest(snapshot.settings),
-    };
-    let intent: { nextDigest: string } | undefined;
-
-    const result = await unsaved.commitOriginalStoppedSettings(
-      selection,
-      async (plan) => {
-        intent = plan;
-      },
-      () => true,
-    );
-
-    expect(result.status).toBe("committed");
-    const written = await new ProductSettingsStore({ root }).load();
-    if (!written || !intent) throw new Error("nothing written");
-    const after = written.connectors.secureMcp;
-    expect(after.attachment).toBeNull();
-    expect(after.lastVerifiedAttachment).toEqual(live);
-    expect(after.tunnelId).toBe(before.tunnelId);
-    expect(after.chatgptApp ?? null).toEqual(before.chatgptApp ?? null);
-    expect(digestOf(written)).toBe(intent.nextDigest);
   });
 
   it("does not carry a proof across an app change", async () => {
@@ -1343,22 +1183,20 @@ describe("legacy live-only attachment capture at launch", () => {
     expect(secureMcp(saved.snapshot()).lastVerifiedAttachment).not.toBeNull();
   });
 
-  it("leaves the file as it is when the rules cannot be asked, for the next start", async () => {
+  it("leaves the file as it is when there is no core, for the next start", async () => {
     const { root, store } = await liveOnlyProfile();
-    const before = await store.load();
+    const before = await store.loadExisting();
     const blind = new ProductConfigurationService(
       new ProductSettingsStore({ root }),
-      {
-        ...dependencies(),
-        settingsRules: () => Promise.reject(new Error("no core")),
-      },
+      dependencies(),
     );
     await blind.initialize();
+    await blind.stopCore();
     expect(await blind.captureLiveAttachment()).toMatchObject({
       ok: false,
       error: "SETTINGS_UNAVAILABLE",
     });
-    expect(await store.load()).toEqual(before);
+    expect(await store.loadExisting()).toEqual(before);
 
     const next = new ProductConfigurationService(
       new ProductSettingsStore({ root }),
@@ -1853,55 +1691,13 @@ describe("Computer evidence approval generations", () => {
       after.workspaces.map((workspace) => workspace.shellVerified),
     ).toEqual([true, false]);
   });
-
-  it.each(["save", "readback"] as const)(
-    "retains durable authority truth after a %s failure",
-    async (fault) => {
-      const { service, store, root, workspaceId, rootIdentity, verification } =
-        await computerEvidenceFixture();
-      const before = service.snapshot();
-      const beforeApproval = approval(before);
-      const spy =
-        fault === "save"
-          ? vi
-              .spyOn(store, "save")
-              .mockRejectedValueOnce(new Error("save failed"))
-          : vi
-              .spyOn(store, "load")
-              .mockRejectedValueOnce(new Error("readback failed"));
-      const failed = await service.recordComputerVerification(
-        workspaceId,
-        verification,
-        { rootIdentity },
-      );
-      spy.mockRestore();
-      expect(failed).toMatchObject({
-        ok: false,
-        error: "SETTINGS_WRITE_FAILED",
-      });
-      if (fault === "save") expect(failed.snapshot).toEqual(before);
-      else {
-        const saved = approval(failed.snapshot);
-        expect(saved.generation).toBe(beforeApproval.generation + 1);
-        expect(saved.commands).toBe("workspace");
-        expect(saved.capabilities).toContain("workspace.shell");
-      }
-      const restarted = new ProductConfigurationService(
-        new ProductSettingsStore({ root }),
-        dependencies(),
-      );
-      await restarted.initialize();
-      expect(restarted.snapshot()).toEqual(failed.snapshot);
-      expect(approval(before)).toEqual(beforeApproval);
-    },
-  );
 });
 
 describe("Farol product configuration", () => {
   it("roundtrips exact Codex read selection through the Settings command and save with generation guards", async () => {
     const root = await stateRoot();
     const store = new ProductSettingsStore({ root });
-    const saves = vi.spyOn(store, "save");
+    const file = () => fs.readFile(path.join(root, "config.json"), "utf8");
     const seed = new ProductConfigurationService(store, dependencies());
     await seed.initialize();
     const snapshot = seed.snapshot();
@@ -1909,7 +1705,7 @@ describe("Farol product configuration", () => {
     const base = snapshot.settings;
     const workspaceId = "00000000-0000-4000-8000-000000000002";
     const verifiedAt = "2026-09-16T10:00:00.000Z";
-    await store.save({
+    await seed.seed({
       ...base,
       tasks: taskPolicy(),
       revision: base.revision + 1,
@@ -1966,11 +1762,7 @@ describe("Farol product configuration", () => {
         },
       },
     });
-    const modelPolicy = vi.fn(fixtureTaskModelPolicy);
-    const service = new ProductConfigurationService(store, {
-      ...dependencies(),
-      taskModelPolicy: modelPolicy,
-    });
+    const service = new ProductConfigurationService(store, dependencies());
     await service.initialize();
     const selection = {
       transport: "codex-shared-proxy/v1",
@@ -1995,28 +1787,13 @@ describe("Farol product configuration", () => {
       ok: true,
       snapshot: { settings: { nativeHosts: { taskRoute: selection } } },
     });
-    expect(modelPolicy).toHaveBeenCalledOnce();
     const afterRoute = service.snapshot();
     if (afterRoute.status !== "ready") throw new Error("settings missing");
-    const savedBeforeStale = saves.mock.calls.length;
+    const savedBeforeStale = await file();
     await expect(
       service.recordCodexTaskRoute(selection, afterRoute.settings.revision - 1),
     ).resolves.toMatchObject({ ok: false });
-    expect(modelPolicy).toHaveBeenCalledOnce();
-    expect(saves.mock.calls.length).toBe(savedBeforeStale);
-    modelPolicy.mockResolvedValueOnce({ status: "unavailable" });
-    await expect(
-      service.recordCodexTaskRoute(selection, afterRoute.settings.revision),
-    ).resolves.toMatchObject({ ok: false });
-    expect(saves.mock.calls.length).toBe(savedBeforeStale);
-    const noGo = new ProductConfigurationService(store, {
-      now: dependencies().now,
-    });
-    await noGo.initialize();
-    await expect(noGo.recordCodexTaskRoute(selection)).resolves.toMatchObject({
-      ok: false,
-    });
-    expect(saves.mock.calls.length).toBe(savedBeforeStale);
+    await expect(file()).resolves.toBe(savedBeforeStale);
     const command = ProductConfigurationCommandSchema.parse({
       kind: "host.configure-codex-tasks",
       socketPath: selection.socketPath,
@@ -2043,11 +1820,8 @@ describe("Farol product configuration", () => {
     const restarted = new ProductConfigurationService(store, dependencies());
     await restarted.initialize();
     expect(restarted.snapshot()).toEqual(service.snapshot());
-    const publish = vi.fn(async () => {});
-    const withdraw = vi.fn(async () => ({ publish }));
-    service.attachComputerAuthority(withdraw);
     const beforeInvalid = service.snapshot();
-    const saveCount = saves.mock.calls.length;
+    const saved = await file();
     for (const invalid of [
       { ...exact, observeThreadId: undefined },
       { ...exact, observeTurnId: "" },
@@ -2059,8 +1833,7 @@ describe("Farol product configuration", () => {
       ).resolves.toMatchObject({ ok: false, error: "SETTINGS_INPUT_INVALID" });
       expect(service.snapshot()).toEqual(beforeInvalid);
     }
-    expect(saves.mock.calls.length).toBe(saveCount);
-    expect(withdraw).not.toHaveBeenCalled();
+    await expect(file()).resolves.toBe(saved);
     await expect(
       service.recordCodexTaskRoute({ ...exact, observeTurnId: "turn-later" }),
     ).resolves.toMatchObject({
@@ -2071,15 +1844,6 @@ describe("Farol product configuration", () => {
         },
       },
     });
-    expect(withdraw).toHaveBeenCalledOnce();
-    expect(publish).toHaveBeenCalledOnce();
-    expect(publish).toHaveBeenCalledWith(
-      expect.objectContaining({
-        nativeHosts: expect.objectContaining({
-          taskRoute: { ...exact, observeTurnId: "turn-later" },
-        }),
-      }),
-    );
     await expect(
       service.recordCodexTaskRoute({ ...selection, hostGeneration: 1 }),
     ).resolves.toMatchObject({ ok: false });
@@ -2300,7 +2064,7 @@ describe("Farol product configuration", () => {
     expect(workspace.rootIdentity).toBeUndefined();
     // What a build from before folder identities saved: a verification that
     // names a workspace bound to nothing but its pathname.
-    await store.save({
+    await seed.seed({
       ...settings,
       revision: settings.revision + 1,
       setup: {
@@ -2341,7 +2105,7 @@ describe("Farol product configuration", () => {
       },
     });
     // The withdrawal is durable, not only in memory.
-    const persisted = await new ProductSettingsStore({ root }).load();
+    const persisted = await new ProductSettingsStore({ root }).loadExisting();
     expect(persisted?.setup.computer.verified).toBeNull();
 
     // Only an explicit owner verification binds the folder again.
@@ -2743,12 +2507,11 @@ describe("Farol product configuration", () => {
         if (state === "stale") connector.attachment!.buildId = "4".repeat(64);
         if (state === "unknown") settings.setup.connect.outcomeUnknown = true;
       }
-      await store.save(settings);
       const service = new ProductConfigurationService(store, dependencies());
       await service.initialize();
+      await service.seed(settings);
       const before = service.snapshot();
       const bytes = await fs.readFile(path.join(root, "config.json"));
-      const save = vi.spyOn(store, "save");
       expect(setupCompletionAllowed(settings, context)).toBe(false);
       const renderer = setupRendererSnapshot(settings, context);
       expect(setupStepCheck(renderer, step).allowed).toBe(false);
@@ -2762,7 +2525,6 @@ describe("Farol product configuration", () => {
         error: "SETUP_INCOMPLETE",
         snapshot: before,
       });
-      expect(save).not.toHaveBeenCalled();
       expect(service.snapshot()).toEqual(before);
       expect(await fs.readFile(path.join(root, "config.json"))).toEqual(bytes);
       const restarted = new ProductConfigurationService(store, dependencies());
@@ -2782,31 +2544,6 @@ describe("Farol product configuration", () => {
         dismissed: false,
       }),
     ).toMatchObject({ ok: true });
-  });
-
-  it("refuses Setup completion if host currency is lost before publication", async () => {
-    const { root, context } = await setupCompletionFixture();
-    let current = true;
-    const store = new ProductSettingsStore(
-      { root },
-      {
-        beforeCommit: async () => {
-          current = false;
-        },
-      },
-    );
-    const service = new ProductConfigurationService(store, dependencies());
-    await service.initialize();
-    const before = service.snapshot();
-    const bytes = await fs.readFile(path.join(root, "config.json"));
-    expect(
-      await service.setSetupJourney(
-        { currentStep: "connect", dismissed: true },
-        (settings) => setupCompletionAllowed(settings, { ...context, current }),
-      ),
-    ).toEqual({ ok: false, error: "SETUP_INCOMPLETE", snapshot: before });
-    expect(service.snapshot()).toEqual(before);
-    expect(await fs.readFile(path.join(root, "config.json"))).toEqual(bytes);
   });
 
   it("persists working preferences and workspace approval across restart", async () => {
@@ -3179,7 +2916,7 @@ describe("Farol product configuration", () => {
     if (previousProfile.status !== "ready")
       throw new Error("FIXTURE_NOT_READY");
     previousProfile.settings.connectors.secureMcp.lastVerifiedAttachment = null;
-    await new ProductSettingsStore({ root }).save(previousProfile.settings);
+    writeSettings(root, previousProfile.settings);
     const migrated = new ProductConfigurationService(
       new ProductSettingsStore({ root }),
       dependencies(),
@@ -3451,17 +3188,14 @@ describe("Farol product configuration", () => {
     const before = baseline.snapshot();
 
     const failing = new ProductConfigurationService(
-      new ProductSettingsStore(
-        { root },
-        {
-          beforeCommit: async () => {
-            throw new Error("denied");
-          },
-        },
-      ),
+      new ProductSettingsStore({ root }),
       dependencies(),
     );
     await failing.initialize();
+    failing.intercept = async () => ({
+      status: "refused",
+      code: "SETTINGS_WRITE_FAILED",
+    });
     const result = await failing.updateGeneral({
       openAtLaunch: "settings",
       sidebarDefault: "full",
@@ -4485,38 +4219,11 @@ describe("Farol product configuration", () => {
           : {}),
       };
 
-      const scope = {
-        profileId: "33333333-3333-4333-8333-333333333333",
-        ownerId: "owner-desktop",
-      };
-      if (backend === "legacy") {
-        // Historical bytes are existing-only input, never new TS admission.
-        const historical = structuredClone(verified.settings);
-        historical.revision += 1;
-        historical.computer.pendingEdit = pendingEdit;
-        await new ProductSettingsStore({ root }).save(historical);
-        await service.initialize();
-      } else {
-        const adapter = service.attachSettingsDeliveryStore(scope);
-        const read = await adapter.read();
-        expect(read.status).toBe("ok");
-        expect(
-          await adapter.replace({
-            expected: read.snapshot!,
-            next: {
-              backend: "go-owner-v2",
-              operationId: pendingEdit.operationId,
-              profileId: scope.profileId,
-              workspaceId,
-              relativePath: pendingEdit.relativePath,
-              computerGeneration: String(pendingEdit.computerGeneration),
-              beforeSHA256: pendingEdit.beforeSha256,
-              submittedAt: pendingEdit.submittedAt,
-            },
-            invalidateVerification: false,
-          }),
-        ).toMatchObject({ status: "committed" });
-      }
+      // What an older build, or Go's own delivery, left pending.
+      const historical = structuredClone(verified.settings);
+      historical.revision += 1;
+      historical.computer.pendingEdit = pendingEdit;
+      await service.seed(historical);
       const recorded = service.snapshot();
       expect(recorded).toMatchObject({
         status: "ready",
@@ -4556,122 +4263,17 @@ describe("Farol product configuration", () => {
           error: "WORKSPACE_MUTATION_NOT_PENDING",
         });
         expect(restarted.snapshot()).toEqual(recorded);
-        // Mechanical storage identity fencing; Go ACK policy is separate.
-        const adapter = restarted.attachSettingsDeliveryStore(scope);
-        const read = await adapter.read();
-        expect(read.status).toBe("ok");
-        const crossed = {
-          ...read.snapshot!,
-          pending: {
-            ...read.snapshot!.pending!,
-            operationId: "00000000-0000-4000-8000-0000000000bb",
-          },
-        };
-        expect(
-          await adapter.replace({
-            expected: crossed,
-            invalidateVerification: false,
-          }),
-        ).toEqual({ status: "not_written" });
-        expect(restarted.snapshot()).toEqual(recorded);
-        expect(
-          await adapter.replace({
-            expected: read.snapshot!,
-            invalidateVerification: false,
-          }),
-        ).toMatchObject({ status: "committed" });
       }
       expect(restarted.snapshot()).toMatchObject({
         status: "ready",
-        settings: { computer: { pendingEdit: null } },
+        settings: {
+          computer: {
+            pendingEdit: backend === "legacy" ? null : pendingEdit,
+          },
+        },
       });
     },
   );
-
-  it("C05-09 commits concurrent changes one after another, so neither erases the edit journal", async () => {
-    const root = await stateRoot();
-    let gate: Promise<void> | null = null;
-    const service = new ProductConfigurationService(
-      new ProductSettingsStore(
-        { root },
-        {
-          // Holds exactly one commit open while another change arrives.
-          beforeCommit: async () => {
-            const held = gate;
-            gate = null;
-            if (held) await held;
-          },
-        },
-      ),
-      dependencies(),
-    );
-    await service.initialize();
-    const added = await service.addReadonlyWorkspace({
-      root: "/Users/example/project",
-      label: "Project",
-    });
-    if (added.snapshot.status !== "ready") throw new Error("settings missing");
-    const workspaceId =
-      added.snapshot.settings.computer.workspaces[0]?.workspaceId;
-    if (!workspaceId) throw new Error("workspace missing");
-    const pendingEdit = {
-      operationId: "00000000-0000-4000-8000-0000000000cc",
-      workspaceId,
-      relativePath: "README.md",
-      computerGeneration: added.snapshot.settings.computer.generation,
-      submittedAt: "2026-09-16T10:01:00.000Z",
-      backend: "go-owner-v2" as const,
-      profileId: "33333333-3333-4333-8333-333333333333",
-      beforeSha256: "a".repeat(64),
-    };
-    const general = {
-      openAtLaunch: "activity",
-      sidebarDefault: "rail",
-      activityDetail: "technical",
-    } as const;
-
-    const adapter = service.attachSettingsDeliveryStore({
-      profileId: pendingEdit.profileId,
-      ownerId: "owner-desktop",
-    });
-    const read = await adapter.read();
-    expect(read.status).toBe("ok");
-    let release!: () => void;
-    gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const journal = adapter.replace({
-      expected: read.snapshot!,
-      next: {
-        backend: pendingEdit.backend,
-        operationId: pendingEdit.operationId,
-        profileId: pendingEdit.profileId,
-        workspaceId,
-        relativePath: pendingEdit.relativePath,
-        computerGeneration: String(pendingEdit.computerGeneration),
-        beforeSHA256: pendingEdit.beforeSha256,
-        submittedAt: pendingEdit.submittedAt,
-      },
-      invalidateVerification: false,
-    });
-    const preference = service.updateGeneral(general);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    release();
-    const [recorded, updated] = await Promise.all([journal, preference]);
-
-    expect(recorded.status).toBe("committed");
-    expect(updated.ok).toBe(true);
-    const restarted = new ProductConfigurationService(
-      new ProductSettingsStore({ root }),
-      dependencies(),
-    );
-    await restarted.initialize();
-    expect(restarted.snapshot()).toMatchObject({
-      status: "ready",
-      settings: { general, computer: { pendingEdit } },
-    });
-    expect(service.snapshot()).toEqual(restarted.snapshot());
-  });
 
   it("persists truthful ChatGPT readiness without credentials or page content", async () => {
     const root = await stateRoot();
@@ -4804,12 +4406,12 @@ describe("Farol product configuration", () => {
       const waiting = new Promise<void>((resolve) => {
         release = resolve;
       });
-      const save = store.save.bind(store);
-      vi.spyOn(store, "save").mockImplementationOnce(async (...args) => {
+      service.intercept = async (_kind, send) => {
+        service.intercept = undefined;
         entered();
         await waiting;
-        return save(...args);
-      });
+        return send();
+      };
       const original = service.recordChatGptObservation({
         state: "outcome_unknown",
       });
@@ -5343,7 +4945,7 @@ describe("owner-selected embedded app binding", () => {
     expect(independent.snapshot.settings.setup.connect.outcomeUnknown).toBe(
       true,
     );
-    await store.save({
+    await reloaded.seed({
       ...independent.snapshot.settings,
       connectors: {
         ...independent.snapshot.settings.connectors,
@@ -5408,7 +5010,7 @@ describe("owner-selected embedded app binding", () => {
     await seed.configureSecureMcpTunnel({ tunnelId: "new-fixture" });
     const snapshot = seed.snapshot();
     if (snapshot.status !== "ready") throw new Error("settings missing");
-    await store.save({
+    await seed.seed({
       ...snapshot.settings,
       setup: {
         ...snapshot.settings.setup,

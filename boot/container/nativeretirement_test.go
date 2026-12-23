@@ -1803,6 +1803,10 @@ func TestNativeRuntimeLateStartStepsRunInOrder(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			launch := emptyProfileLaunch(t, seed)
 			launch.SettingsMutations = row.settings
+			// Pending edits are delivered to the writer of the state directory.
+			if row.settings {
+				launch = statefulLaunch(t, launch)
+			}
 			launch.CodexRead = &NativeCodexReadSelection{HostID: "codex", TrustedTemp: filepath.Join(launch.Profile.Root, "tmp")}
 			if row.fresh {
 				launch.StartupMode = "fresh"
@@ -2082,27 +2086,32 @@ func requireSpentRetirement(t *testing.T, launch NativeLaunch, runtime *nativeRu
 	requireHandoffNames(t, launch, 0, "")
 }
 
-// settingsPollingQuiesced offers the exchange one command and one poll: only a
-// quiesced exchange answers the poll without it.
-func settingsPollingQuiesced(t *testing.T, runtime *nativeRuntime) bool {
+// statefulLaunch gives a launch its state directory, so that the runtime serves
+// the settings document.
+func statefulLaunch(t *testing.T, launch NativeLaunch) NativeLaunch {
 	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		_, _ = runtime.settingsStore.Load(ctx)
-	}()
-	defer func() { cancel(); <-done }()
-	started := time.Now()
-	out, err := settingsStoreNext(context.Background(), runtime)
-	if err != nil || out.Status != "ok" {
-		t.Fatal("poll", out, err)
+	directory, err := os.MkdirTemp(filepath.Dir(launch.Profile.Root), "retirement-state-")
+	if err != nil {
+		t.Fatal(err)
 	}
-	// A poll that expires after its five seconds answers the same as a quiesced one.
-	if waited := time.Since(started); waited > 4*time.Second {
-		t.Fatal("poll expired instead of answering", waited)
+	t.Cleanup(func() {
+		if !t.Failed() {
+			_ = os.RemoveAll(directory)
+		}
+	})
+	launch.StateDirectory = directory
+	return launch
+}
+
+// documentQuiesced asks for a state later than any: only a retired document
+// answers without one.
+func documentQuiesced(t *testing.T, runtime *nativeRuntime) bool {
+	t.Helper()
+	out, err := documentNext(context.Background(), runtime, 100*time.Millisecond)
+	if err != nil {
+		t.Fatal("poll", err)
 	}
-	return string(out.Data) == "{}"
+	return out.Status == "unavailable" && out.Code == "settings_document_quiet"
 }
 
 // A failure at each position of the freeze sequence ends it there: the steps
@@ -2214,24 +2223,10 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 				time.Sleep(time.Millisecond)
 			}
 		}},
-		"settings-polling": {failed: 10, fault: func(t *testing.T, o *owners) {
-			ctx, cancel := context.WithCancel(context.Background())
-			done := make(chan struct{})
-			t.Cleanup(func() { cancel(); <-done })
-			go func() {
-				defer close(done)
-				_, _ = o.runtime.settingsStore.Load(ctx)
-			}()
-			// A read the host took and has not answered is still live.
-			out, err := settingsStoreNext(context.Background(), o.runtime)
-			if err != nil || out.Status != "ok" || string(out.Data) == "{}" {
-				t.Fatal("host did not take the read", out, err)
-			}
-		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			// Composed here: an injected fault may also fail Close.
-			launch := emptyProfileLaunch(t, seed)
+			launch := statefulLaunch(t, emptyProfileLaunch(t, seed))
 			before := heldDescriptors()
 			runtime, err := NewNativeRuntime(context.Background(), launch, "generation-1", BuildID)
 			if err != nil {
@@ -2271,9 +2266,8 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			finishParent(ledger.selftest, false)
 			ran[8] = !bytes.Equal(journal, chatJournalBytes(t, launch))
 			ran[9] = runtime.browser.State().Quiesced
-			if row.failed != 10 {
-				ran[10] = settingsPollingQuiesced(t, runtime)
-			}
+			// The last step, the end of the document's waits, has no way to fail.
+			ran[10] = documentQuiesced(t, runtime)
 			if row.failed != 1 {
 				_, _ = runtime.ReadSelectedCodex(context.Background(), thread.Request{})
 				ran[1] = o.reader.opens.Load() == opened

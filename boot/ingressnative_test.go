@@ -17,6 +17,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/domain/document"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
@@ -72,12 +73,26 @@ func TestNativeCLIComputerPublicationAdmissionAndRead(t *testing.T) {
 	if err := unix.Lstat(workspace, &ws); err != nil {
 		t.Fatal(err)
 	}
+	// The owner's consent is the settings document: one folder, read only.
+	const computerID, workspaceID = "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"
+	first, err := document.Default(computerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	consented, err := document.Decode(fmt.Appendf(nil, `{"workspaceId":%q,"root":%q,"label":"Fixture","access":"read","excludedPaths":[],"rootIdentity":{"device":"%d","inode":"%d"}}`, workspaceID, workspace, ws.Dev, ws.Ino))
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := private("state")
+	if err := os.WriteFile(filepath.Join(state, "config.json"), document.Compact(first.With("computer.workspaces", []any{consented})), 0600); err != nil {
+		t.Fatal(err)
+	}
 	input, sender := io.Pipe()
 	receiver, output := io.Pipe()
 	var diagnostics bytes.Buffer
 	done := make(chan int, 1)
 	go func() {
-		done <- Run([]string{"serve", "--profile", "fixture", "--profile-root", profile, "--profile-device", fmt.Sprint(ps.Dev), "--profile-inode", fmt.Sprint(ps.Ino), "--owner", "owner", "--computer", "computer", "--home", home, "--store-mode", "create"}, input, output, &diagnostics)
+		done <- Run([]string{"serve", "--profile", "fixture", "--profile-root", profile, "--profile-device", fmt.Sprint(ps.Dev), "--profile-inode", fmt.Sprint(ps.Ino), "--owner", "owner-desktop", "--computer", computerID, "--home", home, "--store-mode", "create", "--state-directory", state}, input, output, &diagnostics)
 	}()
 	t.Cleanup(func() {
 		_ = sender.Close()
@@ -154,21 +169,19 @@ func TestNativeCLIComputerPublicationAdmissionAndRead(t *testing.T) {
 	}
 	hello := ok("core.handshake", wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: BuildID, ProfileId: "fixture"}, "")
 	peer = &hello.Context
-	r := ok("computer.authority.deactivate", map[string]any{}, "deactivate-1")
-	var fence wire.ComputerAuthorityDeactivateResponse
-	if err := json.Unmarshal(r.Data, &fence); err != nil {
-		t.Fatal(err)
+	document := func(method string, body any, operation string) wire.SettingsDocumentAnswer {
+		t.Helper()
+		var answer wire.SettingsDocumentAnswer
+		if err := json.Unmarshal(ok(method, body, operation).Data, &answer); err != nil || answer.Status != "done" {
+			t.Fatalf("%s: %v %+v", method, err, answer)
+		}
+		return answer
 	}
-	approval := map[string]any{"ownerId": "owner", "computerId": "computer", "generation": 1, "workspaces": []any{map[string]any{"workspaceId": "work", "root": workspace, "access": "read", "rootIdentity": map[string]string{"device": fmt.Sprint(ws.Dev), "inode": fmt.Sprint(ws.Ino)}}}, "excludedPaths": []any{}, "capabilities": []string{"workspace.list", "workspace.read"}, "network": "none", "commands": "none", "expiresAt": time.Now().Add(time.Hour).UnixMilli()}
-	encoded, err := json.Marshal(approval)
-	if err != nil {
-		t.Fatal(err)
+	answer := document("computer.settings.document.publish", wire.Empty{}, "publish-1")
+	if answer.State.Served != "granted" || answer.State.Publication == nil {
+		t.Fatalf("published: %+v", answer.State)
 	}
-	r = ok("computer.authority.publish", wire.ComputerAuthorityPublishRequest{Fence: fence.Fence, ExpectedStoreRevision: fence.StoreRevision, SettingsRevision: "1", Approval: encoded}, "publish-1")
-	var published wire.ComputerAuthorityPublication
-	if err := json.Unmarshal(r.Data, &published); err != nil {
-		t.Fatal(err)
-	}
+	published := *answer.State.Publication
 	// Settings uses the real native owner publication without a Chat/Task
 	// admission. Inspect the retained journals independently before/after IO.
 	beforeSettings := make(map[string][]byte)
@@ -179,8 +192,8 @@ func TestNativeCLIComputerPublicationAdmissionAndRead(t *testing.T) {
 		}
 		beforeSettings[relative] = raw
 	}
-	settingsRequest := wire.ComputerSettingsListRequest{Publication: published, WorkspaceId: "work", RelativePath: "."}
-	r = ok("computer.settings.list", settingsRequest, "")
+	settingsRequest := wire.ComputerSettingsListRequest{Publication: published, WorkspaceId: workspaceID, RelativePath: "."}
+	r := ok("computer.settings.list", settingsRequest, "")
 	var listed wire.ComputerSettingsListResponse
 	if err := json.Unmarshal(r.Data, &listed); err != nil || wire.Validate("ComputerSettingsListResponse", r.Data) != nil ||
 		listed.Publication != published || listed.Root.Path != workspace || listed.Root.Device != fmt.Sprint(ws.Dev) ||
@@ -193,20 +206,24 @@ func TestNativeCLIComputerPublicationAdmissionAndRead(t *testing.T) {
 			t.Fatalf("Settings changed %s: %v", relative, err)
 		}
 	}
-	r = ok("chat.turn", wire.ChatComputerAdmissionRequest{Publication: published, SessionId: "session-1", TaskId: "task-1", TurnId: "turn-1", WorkspaceIds: []string{"work"}}, "admit-1")
+	r = ok("chat.turn", wire.ChatComputerAdmissionRequest{Publication: published, SessionId: "session-1", TaskId: "task-1", TurnId: "turn-1", WorkspaceIds: []string{workspaceID}}, "admit-1")
 	var admitted wire.ChatComputerAdmissionResponse
 	if err := json.Unmarshal(r.Data, &admitted); err != nil {
 		t.Fatal(err)
 	}
-	read := wire.ComputerReadRequest{OwnerId: admitted.OwnerId, SessionId: admitted.SessionId, TaskId: admitted.TaskId, TaskEpoch: admitted.TaskEpoch, ParticipantId: admitted.ParticipantId, TurnId: admitted.TurnId, Generation: admitted.Generation, CallId: "read-1", WorkspaceId: "work", RelativePath: "note.md"}
+	read := wire.ComputerReadRequest{OwnerId: admitted.OwnerId, SessionId: admitted.SessionId, TaskId: admitted.TaskId, TaskEpoch: admitted.TaskEpoch, ParticipantId: admitted.ParticipantId, TurnId: admitted.TurnId, Generation: admitted.Generation, CallId: "read-1", WorkspaceId: workspaceID, RelativePath: "note.md"}
 	ok("computer.workspace.catalogue", wire.ComputerCatalogueRequest{OwnerId: read.OwnerId, SessionId: read.SessionId, TaskId: read.TaskId, TaskEpoch: read.TaskEpoch, ParticipantId: read.ParticipantId, TurnId: read.TurnId, Generation: read.Generation, CallId: "catalogue-1"}, "")
-	ok("computer.workspace.bootstrap", wire.ComputerBootstrapRequest{OwnerId: read.OwnerId, SessionId: read.SessionId, TaskId: read.TaskId, TaskEpoch: read.TaskEpoch, ParticipantId: read.ParticipantId, TurnId: read.TurnId, Generation: read.Generation, CallId: "bootstrap-1", WorkspaceId: "work", RelativeDirectory: "."}, "")
+	ok("computer.workspace.bootstrap", wire.ComputerBootstrapRequest{OwnerId: read.OwnerId, SessionId: read.SessionId, TaskId: read.TaskId, TaskEpoch: read.TaskEpoch, ParticipantId: read.ParticipantId, TurnId: read.TurnId, Generation: read.Generation, CallId: "bootstrap-1", WorkspaceId: workspaceID, RelativeDirectory: "."}, "")
 	r = ok("computer.workspace.read", read, "")
 	var result wire.ComputerReadResponse
 	if err := json.Unmarshal(r.Data, &result); err != nil || result.Text != contents {
 		t.Fatalf("native content mismatch: %v %s", err, r.Data)
 	}
-	ok("computer.authority.deactivate", map[string]any{}, "deactivate-2")
+	// Removing the folder withdraws what was published; an empty selection is
+	// published in its place.
+	if removed := document("computer.settings.document.change", wire.SettingsDocumentChange{Kind: "remove", Now: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), Input: fmt.Sprintf(`{"workspaceId":%q}`, workspaceID)}, "remove-1"); removed.State.Publication == nil || removed.State.Publication.Fence == published.Fence {
+		t.Fatalf("removed: %s %+v", removed.State.Served, removed.State.Publication)
+	}
 	if r := invoke("computer.settings.list", settingsRequest, ""); r.Status == "ok" {
 		t.Fatal("withdrawn owner Settings authority disclosed entries")
 	}

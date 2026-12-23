@@ -286,6 +286,22 @@ func savedChat(state func(func(string) error) error, ledger *chatoperation.Servi
 	return owned, err
 }
 
+// openOperations wires the ledger of one-shot ChatGPT operations and, beside it,
+// the owners of the saved conversation and of the prepared task. All act when
+// asked.
+func (r *owners) openOperations(state func(func(string) error) error, buildID string) (err error) {
+	r.operations, err = chatOperations(state, buildID)
+	if err != nil {
+		return err
+	}
+	r.savedChat, err = savedChat(state, r.operations)
+	if err != nil {
+		return err
+	}
+	r.prepared, err = preparedTask(state, r.operations)
+	return err
+}
+
 // taskLedger is the ledger's owner as the prepared task records an attachment
 // operation in the shared journal.
 type taskLedger struct{ ledger *chatoperation.Service }

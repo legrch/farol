@@ -27,36 +27,37 @@ async function fixture(resolve?: TaskModelPolicyResolver) {
   const initial = owner.snapshot();
   if (initial.status !== "ready")
     throw new Error("settings fixture unavailable");
-  await store.save({
+  await owner.seed({
     ...initial.settings,
     tasks: taskPolicy(),
     revision: initial.settings.revision + 1,
   });
-  await owner.initialize();
-  return { owner, store };
+  const saved = () =>
+    fs.readFile(path.join(root, "state", "config.json"), "utf8");
+  return { owner, saved };
 }
 
 describe("selected Task policy settings boundary", () => {
   it("refuses valid config when the Go policy port is absent", async () => {
-    const { owner, store } = await fixture();
-    const save = vi.spyOn(store, "save");
+    const { owner, saved } = await fixture();
+    const before = await saved();
     await expect(owner.resolveTaskModel({ harness: "codex" })).resolves.toEqual(
       { status: "unavailable" },
     );
-    expect(save).not.toHaveBeenCalled();
+    await expect(saved()).resolves.toBe(before);
   });
 
   it("keeps the original Go loss unavailable and never retries or writes", async () => {
     const resolve = vi.fn(async () => {
       throw new Error("original reply lost");
     });
-    const { owner, store } = await fixture(resolve);
-    const save = vi.spyOn(store, "save");
+    const { owner, saved } = await fixture(resolve);
+    const before = await saved();
     await expect(owner.resolveTaskModel({})).resolves.toEqual({
       status: "unavailable",
     });
     expect(resolve).toHaveBeenCalledOnce();
-    expect(save).not.toHaveBeenCalled();
+    await expect(saved()).resolves.toBe(before);
   });
 
   it("captures requests before joining the queue and excludes settings writes during Go resolution", async () => {
@@ -75,8 +76,12 @@ describe("selected Task policy settings boundary", () => {
         return fixtureTaskModelPolicy(revision, config, request);
       },
     );
-    const { owner, store } = await fixture(resolve);
-    const save = vi.spyOn(store, "save");
+    const { owner } = await fixture(resolve);
+    const sent = vi.fn();
+    owner.intercept = (kind, send) => {
+      sent(kind);
+      return send();
+    };
     const before = owner.snapshot();
     if (before.status !== "ready") throw new Error("settings missing");
     const requested = { effort: "high" };
@@ -88,7 +93,7 @@ describe("selected Task policy settings boundary", () => {
       openAtLaunch: "settings",
     });
     await Promise.resolve();
-    expect(save).not.toHaveBeenCalled();
+    expect(sent).not.toHaveBeenCalled();
     release();
     await expect(selection).resolves.toMatchObject({
       status: "ready",
@@ -100,10 +105,10 @@ describe("selected Task policy settings boundary", () => {
       before.settings.tasks,
       { effort: "high" },
     );
-    expect(save).toHaveBeenCalledOnce();
+    expect(sent).toHaveBeenCalledExactlyOnceWith("general");
   });
 
-  it("rejects an old Go reply after settings are reloaded at a newer revision", async () => {
+  it("rejects an old Go reply once a newer document is shown", async () => {
     let release!: () => void;
     let enter!: () => void;
     const entered = new Promise<void>((resolve) => {
@@ -117,16 +122,15 @@ describe("selected Task policy settings boundary", () => {
       await wait;
       return fixtureTaskModelPolicy(...args);
     };
-    const { owner, store } = await fixture(resolve);
-    const before = owner.snapshot();
-    if (before.status !== "ready") throw new Error("settings missing");
+    const { owner } = await fixture(resolve);
     const selection = owner.resolveTaskModel({});
     await entered;
-    await store.save({
-      ...before.settings,
-      revision: before.settings.revision + 1,
-    });
-    await owner.initialize();
+    // A write outside this service's queue, as Go's own writes are.
+    await owner.core!.documents.change(
+      "rename",
+      new Date().toISOString(),
+      JSON.stringify({ name: "Renamed meanwhile" }),
+    );
     release();
     await expect(selection).resolves.toEqual({ status: "unavailable" });
   });

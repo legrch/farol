@@ -2,6 +2,7 @@ package document
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -321,6 +322,26 @@ func consistentSource(source *Object) bool {
 		followup.Text("contract.schemaSha256") != handoff.Text("baseSchemaSha256")
 }
 
+var generalFields = []field{
+	{"openAtLaunch", oneOf("home", "browser", "computer", "activity", "settings")},
+	{"sidebarDefault", oneOf("full", "rail")},
+	{"activityDetail", oneOf("summary", "technical")},
+}
+
+// agentFields are what a check of a native agent reports.
+var agentFields = []field{
+	{"model", exactly("gpt-6-astra")}, {"executableSha256", digest}, {"schemaSha256", digest},
+	{"buildId", digest}, {"workspaceId", identifier}, {"computerGeneration", positive()},
+	{"transport", exactly("codex-native-agent/spawn-prompt-sha256-v1")},
+	{"authorityRole", oneOf("agent", "critic")}, {"hostRole", nullable(sized(1, 160))},
+	{"delegationDigest", digest}, {"parentThreadSha256", digest}, {"childThreadSha256", digest},
+	{"boundedRunning", exactly(true)}, {"modelTurnsSubmitted", exactly(1.0)},
+	{"fallbackAllowed", exactly(false)}, {"descendantCount", exactly(0.0)},
+	{"resultRefProtocol", exactly("codex-app-server")}, {"resultRetention", exactly("durable")},
+	{"parentDelivery", exactly("acknowledged")},
+	{"workspaceEnforcement", oneOf("not_verified", "verified")},
+}
+
 var localVerification = strict(nil,
 	field{"executableSha256", digest}, field{"schemaSha256", digest},
 	field{"buildId", digest}, field{"verifiedAt", timestamp},
@@ -344,18 +365,7 @@ var codex = strict(nil,
 		field{"buildId", digest}, field{"dynamicTool", exactly("farol_ping")}, field{"verifiedAt", timestamp},
 	)))},
 	field{"agentVerification", otherwise(null, nullable(strict(nil,
-		field{"model", exactly("gpt-6-astra")}, field{"executableSha256", digest}, field{"schemaSha256", digest},
-		field{"buildId", digest}, field{"workspaceId", identifier}, field{"computerGeneration", positive()},
-		field{"transport", exactly("codex-native-agent/spawn-prompt-sha256-v1")},
-		field{"authorityRole", oneOf("agent", "critic")}, field{"hostRole", nullable(sized(1, 160))},
-		field{"delegationDigest", digest}, field{"parentThreadSha256", digest}, field{"childThreadSha256", digest},
-		field{"boundedRunning", exactly(true)}, field{"modelTurnsSubmitted", exactly(1.0)},
-		field{"fallbackAllowed", exactly(false)}, field{"descendantCount", exactly(0.0)},
-		field{"resultRefProtocol", exactly("codex-app-server")}, field{"resultRetention", exactly("durable")},
-		field{"parentDelivery", exactly("acknowledged")},
-		field{"workspaceEnforcement", oneOf("not_verified", "verified")},
-		field{"verifiedAt", timestamp},
-	)))},
+		append(slices.Clone(agentFields), field{"verifiedAt", timestamp})...)))},
 )
 
 var taskRoute = strict(func(route *Object) bool {
@@ -439,10 +449,7 @@ var stepID = oneOf("chatgpt", "computer", "connect", "hosts", "verify")
 var settings = strict(nil,
 	field{"schema", exactly(1.0)},
 	field{"revision", positive()},
-	field{"general", strict(nil,
-		field{"openAtLaunch", oneOf("home", "browser", "computer", "activity", "settings")},
-		field{"sidebarDefault", oneOf("full", "rail")},
-		field{"activityDetail", oneOf("summary", "technical")})},
+	field{"general", strict(nil, generalFields...)},
 	// The model policy is checked where it is resolved, so that a malformed one
 	// cannot disable Computer.
 	field{"tasks", anything},

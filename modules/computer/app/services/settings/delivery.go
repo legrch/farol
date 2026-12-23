@@ -28,6 +28,9 @@ func (s *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 	s.turn.lock()
 	defer s.turn.unlock()
 	unavailable := &ReadResult{Status: "unavailable"}
+	if !s.readable() {
+		return unavailable, nil
+	}
 	current := s.current()
 	if s.lost() || current == nil || ctx.Err() != nil {
 		return unavailable, nil
@@ -76,6 +79,9 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 	if s.lost() {
 		return publication(repo.DocumentUnknown)
 	}
+	if !s.readable() {
+		return publication(repo.DocumentNotWritten)
+	}
 	original := s.current()
 	if original == nil || ctx.Err() != nil {
 		return publication(repo.DocumentNotWritten)
@@ -116,7 +122,7 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 		}
 		var publisher peer.DocumentPublisher
 		if changed && s.authority != nil {
-			if publisher, err = s.authority.Withdraw(ctx); err != nil {
+			if publisher, err = s.withdraw(ctx); err != nil {
 				// The call may have completed: the uncertainty is kept, not retried.
 				s.distrust(err)
 				return publication(repo.DocumentUnknown), nil
@@ -210,7 +216,7 @@ func (s *Service) fence(ctx context.Context) error {
 	}
 	owed, done := s.deps.WithTimeout(context.WithoutCancel(ctx), withdrawalLimit)
 	defer done()
-	if _, err := s.authority.Withdraw(owed); err != nil {
+	if _, err := s.withdraw(owed); err != nil {
 		s.cut.err = err
 		return err
 	}

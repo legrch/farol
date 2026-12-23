@@ -4,7 +4,6 @@ import { runDesktopStartupBoundary } from "../host/reason";
 import { waitForInstalledUpdateRelaunch } from "../update/runtime";
 import type { GracefulQuitSignals } from "../quit/signal";
 import { createConfigurationService } from "../configuration/service";
-import { admissionLease } from "../host/lease";
 import { createSequence } from "../host/sequence";
 import { createStartup } from "../host/startup";
 import { traceStartupQuit } from "../quit/listen";
@@ -64,14 +63,10 @@ async function admitStartup(
 
 async function openConfiguration(base: DesktopBase) {
   const { cells } = base;
-  const { buildIdentity, statePaths } = base.environment;
+  const { statePaths } = base.environment;
   const configuration = createConfigurationService({
     root: statePaths().state,
     desktopGoCore: cells.desk.goCore.get,
-    promotionLease: admissionLease(
-      () => app.getPath("userData"),
-      buildIdentity.buildId,
-    ),
   });
   cells.desk.configuration.set(configuration);
   await runDesktopStartupBoundary("configuration", () =>

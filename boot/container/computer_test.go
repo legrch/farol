@@ -21,6 +21,7 @@ import (
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	executionsvc "github.com/legrch/farol/modules/computer/app/services/execution"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
+	settingssvc "github.com/legrch/farol/modules/computer/app/services/settings"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -467,7 +468,7 @@ func TestServeAreaGettersKeepOneComponent(t *testing.T) {
 	keptOnce(t, "check owner", func() (*connectorsvc.ConnectionCheckOwner, error) { return computers.checkOwner(), nil })
 	keptOnce(t, "stage owner", stores.stage)
 	owned.mutations = keptOnce(t, "mutations", settings.mutations)
-	keptOnce(t, "settings exchange", settings.exchange)
+	settings.writer = settingssvc.New(settingssvc.Dependencies{})
 	keptOnce(t, "delivery", settings.delivery)
 	keptOnce(t, "codex read", func() (*selection.Service, error) { return tasks.codexRead(), nil })
 	releases := new(releaseArea)

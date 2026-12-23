@@ -150,7 +150,7 @@ func starts(t *testing.T) (Connector, *outside, start.Records) {
 			file.saved, _ = value.(*document.Object)
 		}
 	}
-	owner := app.New(app.Dependencies{Documents: file, NewID: func() string { return workspace }})
+	owner := app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return workspace }})
 	if _, err := owner.Initialize(context.Background(), app.InitializeCommand{}); err != nil {
 		t.Fatal(err)
 	}

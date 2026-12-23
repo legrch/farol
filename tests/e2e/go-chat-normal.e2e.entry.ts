@@ -14,6 +14,10 @@ import { BuildIdentitySchema } from "../../src/pkg/build-info/identity.ts";
 import { createDesktopChatBrowser } from "../../apps/desktop/chat/host.ts";
 import { GoChatBrowserDriver } from "../../apps/desktop/browser/chat.ts";
 import {
+  ProductConfigurationService,
+  ProductSettingsStore,
+} from "../../apps/desktop/configuration/product.ts";
+import {
   startDesktopGoCore,
   type DesktopGoCore,
 } from "../../apps/desktop/core/host.ts";
@@ -55,7 +59,8 @@ assert.equal(origin.protocol, "http:");
 assert.equal(origin.hostname, "127.0.0.1");
 assert.equal(origin.origin, config.origin);
 assert.equal(config.homeUrl, `${config.origin}/chatgpt`);
-const settingsFile = path.join(config.stateRoot, "settings.json");
+// The settings document Go opens and, from then on, alone writes.
+const settingsFile = path.join(config.stateRoot, "config.json");
 const partition = harnessDesktopIdentity("dev", "/").chatGptPartition;
 const routes: ChatGptRoute[] = [];
 let host: DesktopGoCore | undefined;
@@ -414,36 +419,28 @@ async function dispatch(command: Command): Promise<unknown> {
       assert.equal(computerAttempts.has(command.kind), false, "NO_READ_REPLAY");
       computerAttempts.add(command.kind);
       if (command.kind === "computer-revoke-read") {
-        // Withdraw before saving narrowed disposable settings, then publish
-        // their exact readback. The next public readForIntent republishes and
-        // admits a NEW intent; this does not probe the prior admission's fence.
-        const publication = await host.withdraw();
+        // Narrow the saved folder: Go withdraws, writes and publishes again.
+        // The next public readForIntent republishes and admits a NEW intent;
+        // this does not probe the prior admission's fence.
         const before = currentSettings();
         assert.equal(before.computer.workspaces.length, 1);
-        assert.equal(before.computer.workspaces[0]?.root, config.workspaceRoot);
-        const after = ProductSettingsSchema.parse({
-          ...before,
-          revision: before.revision + 1,
-          computer: {
-            ...before.computer,
-            generation: before.computer.generation + 1,
-            workspaces: before.computer.workspaces.map((workspace) => ({
-              ...workspace,
-              excludedPaths: [
-                ...workspace.excludedPaths,
-                path.join(workspace.root, "note.md"),
-              ],
-            })),
-          },
-        });
-        fs.writeFileSync(`${settingsFile}.revoked`, JSON.stringify(after), {
-          flag: "wx",
-          mode: 0o600,
-        });
-        fs.renameSync(`${settingsFile}.revoked`, settingsFile);
-        const saved = currentSettings();
-        assert.deepEqual(saved, after);
-        await publication.publish(saved);
+        const folder = before.computer.workspaces[0]!;
+        assert.equal(folder.root, config.workspaceRoot);
+        const configuration = new ProductConfigurationService(
+          new ProductSettingsStore({ root: config.stateRoot }),
+        );
+        await configuration.initialize();
+        configuration.attachDocuments(host.documents);
+        await host.publishCurrent();
+        assert.equal(
+          (
+            await configuration.updateWorkspaceExclusions(folder.workspaceId, [
+              ...folder.excludedPaths,
+              path.join(folder.root, "note.md"),
+            ])
+          ).ok,
+          true,
+        );
       }
       const document = currentSettings();
       const read = await host.readForIntent(

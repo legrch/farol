@@ -61,8 +61,14 @@ vi.mock("node:fs/promises", async (original) => {
 const issued = vi.hoisted(() => ({ count: 0 }));
 vi.mock("node:crypto", async (original) => {
   const real = await original<typeof import("node:crypto")>();
+  // Only the desktop's own ids are recorded: the core the settings are read
+  // from, and the bridge to it, name their requests with real ones.
   const randomUUID = () =>
-    `00000000-0000-4000-9000-${String(++issued.count).padStart(12, "0")}`;
+    /[\\/](apps[\\/]desktop[\\/]bridge|tests[\\/]support)[\\/]/.test(
+      new Error().stack!.split("\n")[2]!,
+    )
+      ? real.randomUUID()
+      : `00000000-0000-4000-9000-${String(++issued.count).padStart(12, "0")}`;
   return { ...real, randomUUID, default: { ...real, randomUUID } };
 });
 
@@ -81,6 +87,7 @@ import {
   guidedSettingsFixture,
 } from "../fixtures/guided-onboarding";
 import { expectGoldenTable } from "../support/golden";
+import { SettingsFaults } from "../support/recorders";
 import { RuledConfigurationService } from "../support/rules";
 
 const NOW = Date.parse("2026-10-04T09:00:00.000Z");
@@ -279,6 +286,15 @@ afterAll(async () => {
     await fs.rm(root, { recursive: true, force: true });
 });
 
+// Frozen: the rows of these two `add` steps hold no id. The removed writer drew
+// one only after its own checks of the input and of the document; both are Go's
+// now, so the service draws the id with the request Go then refuses. The Go
+// replay reads the rows as they are.
+const FROZEN: readonly string[] = [
+  "a label over the limit",
+  "unreadable settings",
+];
+
 const recorded: Record<string, string> = {
   addWorkspace: "add",
   recordFolderAccessCheck: "check",
@@ -298,9 +314,7 @@ class Desktop {
   private faults: readonly Fault[] = [];
   private core: Core = {};
   private during: During | undefined;
-  private saveFails = false;
-  private readback = false;
-  private unreadable = false;
+  private written!: SettingsFaults;
   private picking = false;
   private dialog: { canceled: boolean; filePaths: string[] } | undefined;
   private pick: any = null;
@@ -311,9 +325,15 @@ class Desktop {
   private made: string[] = [];
   private issued = 0;
 
-  private constructor(private readonly root: string) {}
+  private constructor(
+    private readonly root: string,
+    private readonly name: string,
+  ) {}
 
-  static async open(name: keyof typeof documents): Promise<Desktop> {
+  static async open(
+    name: keyof typeof documents,
+    script = "",
+  ): Promise<Desktop> {
     issued.count = 0;
     const root = await fs.realpath(
       await fs.mkdtemp(path.join(os.tmpdir(), "farol-folders-")),
@@ -330,42 +350,23 @@ class Desktop {
       disk.folders.set(file, value);
     now = NOW;
     vi.setSystemTime(new Date(now));
-    const desktop = new Desktop(root);
+    const desktop = new Desktop(root, script);
     await desktop.start();
     return desktop;
+  }
+
+  /** Ends the core of this state folder. */
+  async end(): Promise<void> {
+    await this.service.stopCore();
   }
 
   private async start(): Promise<void> {
     disk.note = (event) => {
       if (!this.picking) this.events.push(event);
     };
-    const store = new ProductSettingsStore(
-      { root: path.join(this.root, "state") },
-      {
-        beforeCommit: async () => {
-          if (this.saveFails) {
-            this.saveFails = false;
-            throw new Error("SYNTHETIC_SAVE_FAILURE");
-          }
-        },
-      },
-    );
-    const load = store.load.bind(store);
-    store.load = async () => {
-      if (this.unreadable) {
-        this.unreadable = false;
-        throw new Error("SYNTHETIC_READBACK_FAILURE");
-      }
-      return load();
-    };
-    const save = store.save.bind(store);
-    store.save = async (...args: Parameters<typeof save>) => {
-      await save(...args);
-      if (this.readback) {
-        this.readback = false;
-        this.unreadable = true;
-      }
-    };
+    const state = path.join(this.root, "state");
+    const store = new ProductSettingsStore({ root: state });
+    this.written = new SettingsFaults(path.join(state, "config.json"));
     this.service = new RuledConfigurationService(store, {
       now: () => new Date(now).toISOString(),
       homeDirectory: HOME,
@@ -375,6 +376,7 @@ class Desktop {
         return id;
       },
     });
+    this.service.around = this.written.around;
     for (const [method, event] of Object.entries(recorded)) {
       const target = this.service as unknown as Record<
         string,
@@ -385,10 +387,17 @@ class Desktop {
         this.events.push(event);
         for (const fault of this.faults)
           if (fault.on === event) {
-            if (fault.kind === "save") this.saveFails = true;
-            else this.readback = true;
+            if (fault.kind === "save") this.written.save = true;
+            else this.written.readback = true;
           }
-        return original(...args);
+        const answer = original(...args);
+        if (event !== "clear") return answer;
+        // Go's clear gives up the hold itself; the rows hold that it was.
+        return (answer as Promise<{ ok: boolean }>).then(async (result) => {
+          if (result.ok)
+            await this.service.releaseWorkspaceEditLease(args[0] as string);
+          return result;
+        });
       };
     }
     await this.service.initialize().catch(() => undefined);
@@ -558,7 +567,7 @@ class Desktop {
     this.faults = options.faults ?? [];
     this.core = options.core ?? {};
     this.during = options.during ? structuredClone(options.during) : undefined;
-    this.saveFails = this.readback = this.unreadable = false;
+    this.written.clear();
     for (const [file, value] of Object.entries(options.disk ?? {}))
       disk.folders.set(file, value);
     now += options.later ?? 0;
@@ -591,7 +600,11 @@ class Desktop {
     r: string,
     ev: unknown,
   ): Promise<void> {
-    this.saveFails = this.readback = this.unreadable = false;
+    this.written.clear();
+    if (op === "add" && FROZEN.includes(this.name)) {
+      expect(this.made).toHaveLength(1);
+      this.made = [];
+    }
     this.steps.push({
       op,
       a,
@@ -1572,8 +1585,9 @@ describe("folder golden rows", () => {
       steps: [],
     }));
     for (const [name, document, run] of scripts) {
-      const desktop = await Desktop.open(document);
+      const desktop = await Desktop.open(document, name);
       await run(desktop);
+      await desktop.end();
       cases.push({ name, document, steps: desktop.steps });
     }
     expectGoldenTable("folder-cases", "farol.folder-cases.v1", cases);

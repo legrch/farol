@@ -1,48 +1,42 @@
-import { describe, expect, it, vi } from "vitest";
-import { fixtureTaskSettingsCompare } from "../fixtures/task-settings-projection.ts";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
-import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
-import type { ProductSettings } from "../../src/pkg/product-settings/contract";
+import { RuledConfigurationService, stopSettingsCore } from "../support/rules";
 import {
   ProductConfigurationCommandSchema,
   ProductSettingsSchema,
 } from "../../src/pkg/product-settings/contract";
 import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/settings";
 
-// In-memory storage and bridge doubles prove ordering only. No actual Go
-// publication, native persistence or owner approval is established here.
+// The file policy and folder choices over the real Go writer. The order around
+// a write (withdraw, save, readback, publish) is Go's own and tested there.
+const roots: string[] = [];
+const services: RuledConfigurationService[] = [];
+afterEach(async () => {
+  for (const service of services.splice(0))
+    if (service.core) await stopSettingsCore(service.core);
+  for (const root of roots.splice(0))
+    await rm(root, { recursive: true, force: true });
+});
+
 async function fixture() {
-  let stored: ProductSettings | null = null;
-  let sequence = 0;
-  const events: string[] = [];
-  const store = new ProductSettingsStore({ root: "/unused/synthetic" });
-  const save = vi.spyOn(store, "save").mockImplementation(async (value) => {
-    events.push("save");
-    stored = structuredClone(value);
-  });
-  const load = vi.spyOn(store, "load").mockImplementation(async () => {
-    events.push("readback");
-    return structuredClone(stored);
-  });
-  const publish = vi.fn(async (_settings: ProductSettings) => {
-    events.push("publish");
-  });
-  const withdraw = vi.fn(async () => {
-    events.push("withdraw");
-    return { publish };
-  });
-  const service = new ProductConfigurationService(store, {
-    id: () => `00000000-0000-4000-8000-${String(++sequence).padStart(12, "0")}`,
-    homeDirectory: "/synthetic/home",
-    withdrawComputerAuthority: withdraw,
-    taskSettingsCompare: fixtureTaskSettingsCompare,
-  });
+  const root = await mkdtemp(path.join(tmpdir(), "farol-publication-"));
+  roots.push(root);
+  const service = new RuledConfigurationService(
+    new ProductSettingsStore({ root }),
+    { homeDirectory: "/synthetic/home" },
+  );
+  services.push(service);
   await service.initialize();
-  expect(service.snapshot().status).toBe("ready");
-  events.length = 0;
-  save.mockClear();
-  load.mockClear();
-  return { service, save, load, publish, withdraw, events };
+  const settings = () => {
+    const snapshot = service.snapshot();
+    if (snapshot.status !== "ready") throw new Error("fixture");
+    return snapshot.settings;
+  };
+  const bytes = () => readFile(path.join(root, "config.json"), "utf8");
+  return { service, settings, bytes };
 }
 const workspace = {
   root: "/synthetic/work",
@@ -50,19 +44,19 @@ const workspace = {
   rootIdentity: { device: "1", inode: "2" },
 };
 
-describe("settings to Go publication ordering", () => {
+describe("settings changes that move the Computer approval", () => {
   it("keeps missing file policy legacy and rejects unknown caller choices", async () => {
     const f = await fixture();
     const before = f.service.snapshot();
-    if (before.status !== "ready") throw new Error("fixture");
-    expect(before.settings.computer.filePolicy ?? "").toBe("");
-    expect(
-      ownerSettingsComputerApproval(before.settings, 0),
-    ).not.toHaveProperty("filePolicy");
+    const saved = await f.bytes();
+    expect(f.settings().computer.filePolicy ?? "").toBe("");
+    expect(ownerSettingsComputerApproval(f.settings(), 0)).not.toHaveProperty(
+      "filePolicy",
+    );
     expect(
       ProductSettingsSchema.safeParse({
-        ...before.settings,
-        computer: { ...before.settings.computer, filePolicy: "full-access" },
+        ...f.settings(),
+        computer: { ...f.settings().computer, filePolicy: "full-access" },
       }).success,
     ).toBe(false);
     expect(
@@ -71,125 +65,69 @@ describe("settings to Go publication ordering", () => {
         filePolicy: "full-access",
       }).success,
     ).toBe(false);
-    expect((await f.service.updateComputerFilePolicy("full-access")).ok).toBe(
-      false,
-    );
+    expect(
+      (await f.service.updateComputerFilePolicy("full-access" as never)).ok,
+    ).toBe(false);
     expect((await f.service.updateComputerFilePolicy("")).ok).toBe(true);
     expect(f.service.snapshot()).toEqual(before);
-    expect(f.events).toEqual([]);
+    await expect(f.bytes()).resolves.toBe(saved);
   });
-  it("publishes an explicit file-policy generation through the existing owner without clearing grants or credentials", async () => {
+
+  it("moves the file-policy generation without clearing grants or credentials", async () => {
     const f = await fixture();
     await f.service.addReadonlyWorkspace(workspace);
-    const before = f.service.snapshot();
-    if (before.status !== "ready") throw new Error("fixture");
-    f.events.length = 0;
+    const before = f.settings();
     const result =
       await f.service.updateComputerFilePolicy("approved-roots-v1");
     expect(result.ok).toBe(true);
-    if (result.snapshot.status !== "ready") throw new Error("fixture");
-    const next = result.snapshot.settings;
-    expect(f.events).toEqual(["withdraw", "save", "readback", "publish"]);
-    expect(next.computer.generation).toBe(
-      before.settings.computer.generation + 1,
-    );
-    expect(next.computer.workspaces).toEqual(
-      before.settings.computer.workspaces,
-    );
-    expect(next.computer.commands).toBe(before.settings.computer.commands);
+    const next = f.settings();
+    expect(next.computer.generation).toBe(before.computer.generation + 1);
+    expect(next.computer.workspaces).toEqual(before.computer.workspaces);
+    expect(next.computer.commands).toBe(before.computer.commands);
     expect(next.connectors.secureMcp.credential).toBe(
-      before.settings.connectors.secureMcp.credential,
+      before.connectors.secureMcp.credential,
     );
     expect(next.connectors.secureMcp.tunnelId).toBe(
-      before.settings.connectors.secureMcp.tunnelId,
+      before.connectors.secureMcp.tunnelId,
     );
     expect(next.setup.computer.verified).toBeNull();
     expect(next.setup.computer.reachable).toBe("unknown");
     expect(ownerSettingsComputerApproval(next, 0).filePolicy).toBe(
       "approved-roots-v1",
     );
-    f.events.length = 0;
+    const saved = await f.bytes();
     expect(
       (await f.service.updateComputerFilePolicy("approved-roots-v1")).ok,
     ).toBe(true);
-    expect(f.events).toEqual([]);
+    await expect(f.bytes()).resolves.toBe(saved);
   });
-  it("does not publish or repeat a file-policy transition after failed durable readback", async () => {
+
+  it("writes one of two identical concurrent choices", async () => {
     const f = await fixture();
-    f.load.mockResolvedValueOnce(null);
-    expect(
-      (await f.service.updateComputerFilePolicy("approved-roots-v1")).ok,
-    ).toBe(false);
-    expect(f.save).toHaveBeenCalledTimes(1);
-    expect(f.withdraw).toHaveBeenCalledTimes(1);
-    expect(f.publish).not.toHaveBeenCalled();
-  });
-  it("coalesces concurrent identical file-policy choices under the existing settings queue", async () => {
-    const f = await fixture();
+    const before = f.settings().revision;
     const result = await Promise.all([
       f.service.updateComputerFilePolicy("approved-roots-v1"),
       f.service.updateComputerFilePolicy("approved-roots-v1"),
     ]);
     expect(result.every((r) => r.ok)).toBe(true);
-    expect(f.save).toHaveBeenCalledTimes(1);
-    expect(f.withdraw).toHaveBeenCalledTimes(1);
-    expect(f.publish).toHaveBeenCalledTimes(1);
+    expect(f.settings().revision).toBe(before + 1);
   });
-  it("withdraws before save and publishes only its exact readback", async () => {
-    const f = await fixture();
-    const result = await f.service.addReadonlyWorkspace(workspace);
-    expect(result.ok).toBe(true);
-    expect(f.events).toEqual(["withdraw", "save", "readback", "publish"]);
-    expect(result.snapshot.status).toBe("ready");
-    if (result.snapshot.status !== "ready") throw new Error("fixture");
-    expect(f.publish).toHaveBeenCalledExactlyOnceWith(result.snapshot.settings);
-  });
-  it("does not publish a failed or mismatched settings readback", async () => {
-    const f = await fixture();
-    f.load.mockResolvedValueOnce(null);
-    expect((await f.service.addReadonlyWorkspace(workspace)).ok).toBe(false);
-    expect(f.withdraw).toHaveBeenCalledTimes(1);
-    expect(f.publish).not.toHaveBeenCalled();
-  });
-  it("does not write when the withdrawal is unconfirmed", async () => {
-    const f = await fixture();
-    f.withdraw.mockRejectedValueOnce(new Error("unknown withdrawal"));
-    expect((await f.service.addReadonlyWorkspace(workspace)).ok).toBe(false);
-    expect(f.save).not.toHaveBeenCalled();
-    expect(f.publish).not.toHaveBeenCalled();
-  });
-  it("reports a publication failure once without replaying save or publication", async () => {
-    const f = await fixture();
-    f.publish.mockRejectedValueOnce(new Error("publication unknown"));
-    expect((await f.service.addReadonlyWorkspace(workspace)).ok).toBe(false);
-    expect(f.save).toHaveBeenCalledTimes(1);
-    expect(f.publish).toHaveBeenCalledTimes(1);
-  });
-  it("does not withdraw for a no-op Computer projection", async () => {
+
+  it("writes nothing for an approval that does not move or a folder that is not one", async () => {
     const f = await fixture();
     await f.service.addReadonlyWorkspace(workspace);
-    f.withdraw.mockClear();
-    f.publish.mockClear();
+    const saved = await f.bytes();
     expect((await f.service.addReadonlyWorkspace(workspace)).ok).toBe(true);
-    expect(f.withdraw).not.toHaveBeenCalled();
-    expect(f.publish).not.toHaveBeenCalled();
-  });
-  it("does not replace a bound Computer publication owner", async () => {
-    const f = await fixture();
-    expect(() =>
-      f.service.attachComputerAuthority(async () => ({
-        publish: async () => {},
-      })),
-    ).toThrow("COMPUTER_AUTHORITY_ALREADY_BOUND");
-    expect((await f.service.addReadonlyWorkspace(workspace)).ok).toBe(true);
-    expect(f.withdraw).toHaveBeenCalledTimes(1);
-  });
-  it("does not call the bridge for invalid settings", async () => {
-    const f = await fixture();
     expect(
-      (await f.service.addReadonlyWorkspace({ root: "relative" })).ok,
+      (await f.service.addReadonlyWorkspace({ root: "relative" } as never)).ok,
     ).toBe(false);
-    expect(f.withdraw).not.toHaveBeenCalled();
-    expect(f.save).not.toHaveBeenCalled();
+    await expect(f.bytes()).resolves.toBe(saved);
+  });
+
+  it("does not replace the attached writer", async () => {
+    const f = await fixture();
+    expect(() => f.service.attachDocuments(undefined as never)).toThrow(
+      "COMPUTER_AUTHORITY_ALREADY_BOUND",
+    );
   });
 });

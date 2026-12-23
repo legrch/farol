@@ -99,8 +99,8 @@ describe("installed update launcher", () => {
     "B06 refuses app-only rollback to %s after a real incompatible settings save",
     async (sourceVersion, targetVersion) => {
       // Real module/file publication, not the later assembled app journey.
-      const root = await fs.mkdtemp(
-        path.join(os.tmpdir(), "farol-rollback-settings-"),
+      const root = await fs.realpath(
+        await fs.mkdtemp(path.join(os.tmpdir(), "farol-rollback-settings-")),
       );
       roots.push(root);
       const store = new ProductSettingsStore({ root });
@@ -112,13 +112,13 @@ describe("installed update launcher", () => {
       expect(
         (
           await service.updateGeneral({
-            ...(await store.load())!.general,
+            ...(await store.loadExisting())!.general,
             openAtLaunch: "home",
           })
         ).ok,
       ).toBe(true);
       if (sourceVersion === "0.2.0-owner.beta.9") {
-        const current = (await store.load())!;
+        const current = (await store.loadExisting())!;
         const proof = {
           tunnelId: "synthetic-catalogue",
           workspaceId: null,
@@ -130,7 +130,7 @@ describe("installed update launcher", () => {
           receiptSha256: "d".repeat(64),
           verifiedAt: "2026-10-11T10:00:00.000Z",
         };
-        await store.save({
+        await service.seed({
           ...current,
           revision: current.revision + 1,
           connectors: {
@@ -143,16 +143,16 @@ describe("installed update launcher", () => {
           },
         });
         expect(
-          (await store.load())!.connectors.secureMcp.lastVerifiedAttachment
-            ?.workspaceId,
+          (await store.loadExisting())!.connectors.secureMcp
+            .lastVerifiedAttachment?.workspaceId,
         ).toBeNull();
       }
       const file = path.join(root, "config.json");
       const saved = await fs.readFile(file);
-      expect((await store.load())!.computer.filePolicy).toBe(
+      expect((await store.loadExisting())!.computer.filePolicy).toBe(
         "approved-roots-v1",
       );
-      expect((await store.load())!.general.openAtLaunch).toBe("home");
+      expect((await store.loadExisting())!.general.openAtLaunch).toBe("home");
       for (const closed of [false, true]) {
         const input = {
           ...accepted,

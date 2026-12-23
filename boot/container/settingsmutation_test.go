@@ -291,9 +291,9 @@ func (n *settingsHeldMutation) Mutate(ctx context.Context, r computerstore.Mutat
 	return nil, errors.New("fixture must be withdrawn before effect")
 }
 
-// Withdrawal is served on the connection whose delivery edit is held in the
+// A withdrawal ends while a delivery edit of the connection is held in the
 // native guard, and the held edit neither publishes nor discloses success.
-func TestSettingsMutationWireWithdrawsWhileNativeGuardWaits(t *testing.T) {
+func TestSettingsMutationWithdrawalWhileNativeGuardWaits(t *testing.T) {
 	root, _, j, _, in := deliveryFixture(t)
 	s := root.mutations
 	held := &settingsHeldMutation{entered: make(chan struct{}), release: make(chan struct{})}
@@ -348,8 +348,8 @@ func TestSettingsMutationWireWithdrawsWhileNativeGuardWaits(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("mutation never reached controlled native")
 	}
-	if out := receive(send("computer.authority.deactivate", "withdraw", wire.Empty{})); out.Status != "ok" {
-		t.Fatalf("withdrawal %+v", out)
+	if _, err := s.computer.Deactivate(context.Background(), "withdraw"); err != nil {
+		t.Fatal("withdrawal", err)
 	}
 	release()
 	late := receive(edit)

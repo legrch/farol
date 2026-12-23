@@ -2,9 +2,9 @@
 // recorded as golden rows that Go replays (`tests/integration/custody`):
 // every command must answer the same code, call the settings, the key file, the
 // claims and the proof in the same order, and leave the same bytes. The real
-// connector coordinator, verification, check, settings service (with Go's
-// rules), settings store, key file and claim run over temporary folders. No
-// process, tunnel, browser or account is involved.
+// connector coordinator, verification, check, settings service, key file and
+// claim run over temporary folders, with Go's core as the settings writer. No
+// tunnel, browser or account is involved.
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -12,6 +12,10 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, it, vi } from "vitest";
 
 import { createConfigurationConnector } from "../../apps/desktop/configuration/connector";
+import {
+  settingsCommand,
+  type SettingsChange,
+} from "../../apps/desktop/configuration/policy";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 import {
   confirmSeparateAppVerificationAttempt,
@@ -34,7 +38,7 @@ import {
   guidedSettingsFixture,
 } from "../fixtures/guided-onboarding";
 import { expectGoldenTable } from "../support/golden";
-import { goSettingsRules, RuledConfigurationService } from "../support/rules";
+import { RuledConfigurationService, type ChangeFault } from "../support/rules";
 
 const NOW = "2026-10-04T09:00:00.000Z";
 const ATTEMPT = "00000000-0000-4000-8000-0000000000aa";
@@ -151,10 +155,6 @@ beforeAll(() => {
     await rename(from, to);
     const desktop = running;
     if (!desktop) return;
-    if (String(to).endsWith("config.json") && desktop.readback) {
-      desktop.readback = false;
-      desktop.unreadable = true;
-    }
     if (String(to).endsWith("control-plane-api-key") && desktop.afterRename) {
       desktop.afterRename = false;
       throw new Error("SYNTHETIC_AFTER_RENAME");
@@ -180,6 +180,9 @@ const recorded: Record<string, string> = {
   recordSecureMcpAttachment: "attach",
 };
 
+// The writes Go settles a credential with.
+const settlements = new Set(["completeCredential", "releaseCredential"]);
+
 /** One desktop process over one state folder, restarted by `restart`. */
 class Desktop {
   service!: RuledConfigurationService;
@@ -192,8 +195,7 @@ class Desktop {
   private saveFails = false;
   private writes: unknown[] = [];
   private capturing = false;
-  readback = false;
-  unreadable = false;
+  private readback = false;
   afterRename = false;
 
   private constructor(
@@ -240,33 +242,41 @@ class Desktop {
     return desktop;
   }
 
+  // The writer's answer to one change: not written, or written with its first
+  // readback lost. A settlement takes the second reading as its proof; any
+  // other such write is unknown.
+  private readonly answered: ChangeFault = async (kind, send, asked) => {
+    if (this.capturing && kind !== "general")
+      this.writes.push({
+        c: settingsCommand({
+          kind,
+          // The rows name a time only for the rule that reads one.
+          now: kind === "prepareChallenge" ? asked.now : "",
+          input: JSON.parse(asked.input),
+        } as SettingsChange),
+      });
+    if (this.saveFails) {
+      this.saveFails = false;
+      return { status: "refused", code: "SETTINGS_WRITE_FAILED" };
+    }
+    const lost = this.readback && !settlements.has(kind);
+    this.readback = false;
+    const reply = await send();
+    return lost ? { status: "unknown", code: "SETTINGS_WRITE_FAILED" } : reply;
+  };
+
+  /** Ends the core of this process. */
+  async close(): Promise<void> {
+    await this.service?.stopCore();
+  }
+
   private async start(): Promise<void> {
-    const store = new ProductSettingsStore(
-      { root: path.join(this.root, "state") },
-      {
-        beforeCommit: async () => {
-          if (this.saveFails) {
-            this.saveFails = false;
-            throw new Error("SYNTHETIC_SAVE_FAILURE");
-          }
-        },
-      },
+    await this.close();
+    this.service = new RuledConfigurationService(
+      new ProductSettingsStore({ root: path.join(this.root, "state") }),
+      { now: () => NOW },
     );
-    const load = store.load.bind(store);
-    store.load = async () => {
-      if (this.unreadable) {
-        this.unreadable = false;
-        throw new Error("SYNTHETIC_READBACK_FAILURE");
-      }
-      return load();
-    };
-    this.service = new RuledConfigurationService(store, {
-      now: () => NOW,
-      settingsRules: (revision, facts, command) => {
-        if (this.capturing) this.writes.push({ c: command });
-        return goSettingsRules(revision, facts, command);
-      },
-    });
+    this.service.intercept = this.answered;
     for (const [method, event] of Object.entries(recorded)) {
       const target = this.service as unknown as Record<
         string,
@@ -437,7 +447,7 @@ class Desktop {
   private disarm() {
     this.faults = [];
     this.during = undefined;
-    this.saveFails = this.readback = this.unreadable = this.afterRename = false;
+    this.saveFails = this.readback = this.afterRename = false;
   }
 
   async configure(
@@ -1044,6 +1054,7 @@ describe("connector credential and verification golden rows", () => {
       const desktop = await Desktop.open(setup);
       await run(desktop);
       running = undefined;
+      await desktop.close();
       cases.push({ name, setup, steps: desktop.steps });
     }
     expectGoldenTable(

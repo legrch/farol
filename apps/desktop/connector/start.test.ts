@@ -6,11 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthorityTransitionReservation } from "../host/transition";
 import { ConnectorRuntimeEffectUnknown } from "./remote";
 import { ConnectorHostError } from "../bridge/connector-host";
-import { BridgeError } from "../bridge/client";
-import {
-  ProductConfigurationService,
-  ProductSettingsStore,
-} from "../configuration/product";
+import { ProductSettingsStore } from "../configuration/product";
+import { RuledConfigurationService as ProductConfigurationService } from "../../../tests/support/rules";
 import { guidedSettingsFixture } from "../../../tests/fixtures/guided-onboarding";
 import { DesktopAdmission } from "../host/admission";
 import { TUNNEL_CLIENT } from "../tunnel-client-contract";
@@ -1443,39 +1440,26 @@ describe("Connect over lost settings rules", () => {
   });
 });
 
-// The limit: with the core itself gone, the write's authority comparison and
-// delivery fence cannot run either. Nothing is saved and the caller still hears
-// unknown.
+// The limit: with the core itself gone no change can be asked. Nothing is
+// saved and the caller still hears unknown.
 describe("Connect over a lost core", () => {
   it("writes nothing and answers unknown", async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "farol-lost-core-"));
-    const lost = () =>
-      Promise.reject(new BridgeError("unavailable", "host_lost"));
-    const seeded = guidedSettingsFixture();
-    const store = new ProductSettingsStore({ root });
-    await store.save(seeded);
-    const service = new ProductConfigurationService(store, {
-      settingsRules: lost,
-      taskSettingsCompare: lost,
-    });
+    const service = new ProductConfigurationService(
+      new ProductSettingsStore({ root }),
+    );
     await service.initialize();
-    service.attachComputerAuthority(lost);
-    service.attachSettingsDeliveryStore({
-      profileId: "00000000-0000-4000-8000-00000000000a",
-      ownerId: "owner-desktop",
-    });
-    const save = vi.spyOn(store, "save");
-    const conditional = vi.spyOn(store, "saveConditional");
-    const before = await store.load();
+    await service.seed(guidedSettingsFixture());
+    await service.stopCore();
+    const file = path.join(root, "config.json");
+    const before = await fs.readFile(file, "utf8");
     const f = build({ openError: unknownOpen() });
     f.state.configuration = service;
 
     const result = await f.direct();
 
     expect(result.error).toBe("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
-    expect(save).not.toHaveBeenCalled();
-    expect(conditional).not.toHaveBeenCalled();
-    expect(await store.load()).toEqual(before);
+    await expect(fs.readFile(file, "utf8")).resolves.toBe(before);
     await fs.rm(root, { recursive: true, force: true });
   });
 });

@@ -16,14 +16,8 @@ import {
   spawnCore,
 } from "../../apps/desktop/bridge/client.ts";
 import { Decoder, frame, parseJSON } from "../../apps/desktop/bridge/frame.ts";
-import { SettingsStorePump } from "../../apps/desktop/bridge/settings.ts";
+import { SettingsDocuments } from "../../apps/desktop/bridge/settings.ts";
 import { TaskModelPolicyBridge } from "../../apps/desktop/bridge/policy.ts";
-import { TaskCurrentSettingsBridge } from "../../apps/desktop/bridge/current.ts";
-import { taskSettingsProjection } from "../fixtures/task-settings-projection.ts";
-import {
-  currentTaskSettingsFixture,
-  taskSettingsChanges,
-} from "../fixtures/task-settings-cases.ts";
 import { resolveOwnerTaskModel } from "../../apps/desktop/configuration/owner.ts";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
 import { RuledConfigurationService as ProductConfigurationService } from "../support/rules.ts";
@@ -58,77 +52,6 @@ beforeAll(() => {
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 describe("K0 real inherited-pipe process", () => {
-  it("selects Go Task comparison with all retained projection change vectors", async () => {
-    const client = await spawnCore(
-      executable,
-      "task-settings-profile",
-      "k0-test",
-      15_000,
-    );
-    try {
-      const bridge = new TaskCurrentSettingsBridge(client);
-      for (const [name, change] of taskSettingsChanges) {
-        const before = currentTaskSettingsFixture();
-        const candidate = structuredClone(before);
-        change(candidate);
-        const expected =
-          JSON.stringify(taskSettingsProjection(before)) !==
-          JSON.stringify(taskSettingsProjection(candidate));
-        expect(expected, name).toBe(true);
-        expect(await bridge.compare(before, candidate), name).toBe(expected);
-      }
-      const before = currentTaskSettingsFixture();
-      const candidate = structuredClone(before);
-      candidate.revision++;
-      candidate.general.activityDetail = "technical";
-      candidate.computer.name = "Changed UI label";
-      candidate.computer.workspaces[0]!.label = "Changed workspace label";
-      candidate.setup.computer.needsAction = "Changed UI wording";
-      expect(await bridge.compare(before, candidate)).toBe(false);
-
-      const unavailable = currentTaskSettingsFixture();
-      unavailable.nativeHosts.codex!.taskSource = null;
-      const changed = structuredClone(unavailable);
-      changed.nativeHosts.taskRoute!.socketPath = "/fixture/changed.sock";
-      expect(await bridge.compare(unavailable, changed)).toBe(true);
-
-      const noCodex = currentTaskSettingsFixture();
-      noCodex.tasks = {
-        defaultHarness: "other",
-        harnesses: {
-          other: {
-            defaultModel: "small",
-            models: { small: { model: "fixture-model" } },
-          },
-        },
-      };
-      const changedOther = structuredClone(noCodex);
-      changedOther.tasks = {
-        defaultHarness: "other",
-        harnesses: {
-          other: {
-            defaultModel: "small",
-            models: { small: { model: "changed-model" } },
-          },
-        },
-      };
-      expect(await bridge.compare(noCodex, changedOther)).toBe(true);
-
-      const invalid = currentTaskSettingsFixture();
-      invalid.tasks = { invalid: true };
-      const otherInvalid = structuredClone(invalid);
-      otherInvalid.tasks = { otherInvalid: true };
-      expect(await bridge.compare(invalid, otherInvalid)).toBe(false);
-      const missing = structuredClone(invalid);
-      delete missing.tasks;
-      expect(await bridge.compare(invalid, missing)).toBe(true);
-      expect((await client.request("task.resolve", {})).status).toBe(
-        "unavailable",
-      );
-    } finally {
-      await client.close();
-    }
-  });
   it("selects Go Task model policy over the real pipe with legacy semantic parity", async () => {
     const client = await spawnCore(
       executable,
@@ -185,12 +108,11 @@ describe("K0 real inherited-pipe process", () => {
       const initial = owner.snapshot();
       if (initial.status !== "ready")
         throw new Error("settings fixture unavailable");
-      await store.save({
+      await owner.seed({
         ...initial.settings,
         revision: initial.settings.revision + 1,
         tasks: taskPolicy(),
       });
-      await owner.initialize();
       await expect(
         owner.resolveTaskModel({ harness: "codex" }),
       ).resolves.toMatchObject({
@@ -201,72 +123,6 @@ describe("K0 real inherited-pipe process", () => {
       expect((await client.request("task.resolve", {})).status).toBe(
         "unavailable",
       );
-    } finally {
-      await client.closeAndObserve();
-    }
-  });
-  it("uses the Go comparison in the actual settings writer before native publication callbacks", async () => {
-    const client = await spawnCore(
-      executable,
-      "task-settings-writer",
-      "k0-test",
-      15_000,
-    );
-    try {
-      const bridge = new TaskCurrentSettingsBridge(client);
-      const events: string[] = [];
-      const compare = vi.fn(
-        async (...args: Parameters<TaskCurrentSettingsBridge["compare"]>) => {
-          events.push("compare:requested");
-          const changed = await bridge.compare(...args);
-          events.push("compare:returned");
-          return changed;
-        },
-      );
-      const store = new ProductSettingsStore({
-        root: join(directory, "task-comparison-settings"),
-      });
-      const owner = new ProductConfigurationService(store, {
-        taskSettingsCompare: compare,
-      });
-      await owner.initialize();
-      const save = store.save.bind(store);
-      vi.spyOn(store, "save").mockImplementation(async (...args) => {
-        events.push("save");
-        await save(...args);
-      });
-      owner.attachComputerAuthority(async () => {
-        events.push("withdraw");
-        return {
-          publish: async () => {
-            events.push("publish");
-          },
-        };
-      });
-      expect(
-        (
-          await owner.recordCodexHost({
-            executablePath: "/fixture/bin/codex",
-            executableSha256: "a".repeat(64),
-            version: "0.153.4",
-            protocol: "codex-app-server/v2",
-            schemaSha256: "b".repeat(64),
-            buildId: "c".repeat(64),
-          })
-        ).ok,
-      ).toBe(true);
-      expect(compare).toHaveBeenCalledOnce();
-      expect(events).toEqual([
-        "compare:requested",
-        "compare:returned",
-        "withdraw",
-        "save",
-        "publish",
-      ]);
-      const snapshot = owner.snapshot();
-      if (snapshot.status !== "ready")
-        throw new Error("Fixture settings unavailable");
-      expect(await store.load()).toEqual(snapshot.settings);
     } finally {
       await client.closeAndObserve();
     }
@@ -315,7 +171,7 @@ describe("K0 real inherited-pipe process", () => {
       expect(capabilities).toContain("core.status");
       expect(Object.isFrozen(capabilities)).toBe(true);
       expect(() =>
-        (capabilities as string[]).push("computer.authority.publish"),
+        (capabilities as string[]).push("computer.settings.document.publish"),
       ).toThrow();
       expect(client.verifiedCapabilities).toBe(capabilities);
       expect((await client.request("computer.workspace.read", {})).status).toBe(
@@ -439,17 +295,18 @@ async function fixture(
   return { client, child };
 }
 
-it("preserves settings delivery after a native pipe reply waits through an event-loop stall", async () => {
-  // Real child/stdout and blocked Node event loop; the peer's empty Go-style
-  // reply is controlled. This is not Electron dialog or live Go acceptance.
+it("preserves the document wait after a native pipe reply waits through an event-loop stall", async () => {
+  // Real child/stdout and blocked Node event loop; the peer's Go-style reply
+  // is controlled. This is not Electron dialog or live Go acceptance.
   const { client, child } = await fixture(`
 const context={profileId:'test',backendGeneration:'verified'};
-function send(req,data){const body=Buffer.from(JSON.stringify({jsonrpc:'2.0',id:req.id,result:{status:'ok',requestId:req.id,context,data}}));const h=Buffer.alloc(4);h.writeUInt32BE(body.length);process.stdout.write(Buffer.concat([h,body]));}
+function answer(req,result){const body=Buffer.from(JSON.stringify({jsonrpc:'2.0',id:req.id,result:{requestId:req.id,context,...result}}));const h=Buffer.alloc(4);h.writeUInt32BE(body.length);process.stdout.write(Buffer.concat([h,body]));}
+function send(req,data){answer(req,{status:'ok',data});}
 let input=Buffer.alloc(0),polls=0,held;
 process.stdin.on('data',chunk=>{input=Buffer.concat([input,chunk]);while(input.length>=4){const n=input.readUInt32BE();if(input.length<4+n)return;const req=JSON.parse(input.subarray(4,4+n));input=input.subarray(4+n);
 if(req.method==='core.handshake')send(req,{protocolMajor:1,protocolMinor:0,buildId:'k0-test',profileId:'test',backendGeneration:'verified',capabilities:[],maxFrameBytes:1048576});
-else if(req.method==='computer.settings.store.next'){if(++polls===1)send(req,{});else {held=req;process.stderr.write('second-poll-held\\n');}}
-else if(req.method==='core.status'){if(held){send(held,{});held=undefined;}send(req,{polls});}
+else if(req.method==='computer.settings.document.next'){if(++polls===1)send(req,{sequence:'1',served:'none'});else {held=req;process.stderr.write('second-poll-held\\n');}}
+else if(req.method==='core.status'){if(held){answer(held,{status:'unavailable',code:'settings_document_quiet'});held=undefined;}send(req,{polls});}
 }});
 `);
   let secondPollHeld = false;
@@ -459,21 +316,10 @@ else if(req.method==='core.status'){if(held){send(held,{});held=undefined;}send(
     secondPollHeld = diagnostic.includes("second-poll-held\n");
   };
   child.stderr?.on("data", observePoll);
-  let fences = 0;
-  let physicalCalls = 0;
-  const pump = new SettingsStorePump(client, {
-    read: async () => {
-      physicalCalls++;
-      return { status: "unavailable" };
-    },
-    replace: async () => {
-      physicalCalls++;
-      return { status: "unknown" };
-    },
-    fence: async () => {
-      fences++;
-    },
-  });
+  const shown: string[] = [];
+  const documents = new SettingsDocuments(client, (state) =>
+    shown.push(state.sequence),
+  );
   try {
     await client.handshake(
       {
@@ -484,7 +330,7 @@ else if(req.method==='core.status'){if(held){send(held,{});held=undefined;}send(
       },
       1000,
     );
-    pump.start();
+    documents.follow(() => {});
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 16000);
     // Wait for the actual original peer to receive the second poll. A fixed
     // 20 ms delay also raced the parent's pending pipe IO under host load.
@@ -492,19 +338,17 @@ else if(req.method==='core.status'){if(held){send(held,{});held=undefined;}send(
       timeout: 3000,
       interval: 10,
     });
-    expect(pump.state).toBe("running");
-    expect(fences).toBe(0);
-    expect(physicalCalls).toBe(0);
-    const stopped = pump.stop();
+    expect(documents.state).toBe("running");
+    expect(shown).toEqual(["1"]);
+    const stopped = documents.stop();
     const status = await client.request("core.status", {});
     expect(status.data).toEqual({ polls: 2 });
     await stopped;
-    expect(pump.state).toBe("stopped");
-    expect(fences).toBe(1);
+    expect(documents.state).toBe("stopped");
   } finally {
     child.stderr?.off("data", observePoll);
     await client.close();
-    await pump.stop();
+    await documents.stop();
   }
 }, 25000);
 

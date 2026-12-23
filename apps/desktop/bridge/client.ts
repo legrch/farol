@@ -76,7 +76,7 @@ type Pending = {
   timeoutCheck?: ReturnType<typeof setImmediate>;
   poll?: Readonly<{
     deadlineMillis: number;
-    shape: "BrowserNextResult" | "SettingsStoreNextResult";
+    shape: "BrowserNextResult" | "SettingsDocumentState";
   }>;
   observation?: PollingObservation;
   healthObservation?: HealthObservation;
@@ -498,7 +498,7 @@ export class Client {
                 shape:
                   readLane === "browser"
                     ? ("BrowserNextResult" as const)
-                    : ("SettingsStoreNextResult" as const),
+                    : ("SettingsDocumentState" as const),
               },
             }),
         ...(pollingObservation

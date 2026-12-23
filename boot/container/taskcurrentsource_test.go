@@ -78,12 +78,11 @@ func sourcePublicationRequest(t *testing.T, p *taskPublicationFixture, facts *wi
 func TestTaskCurrentSourceRealOwnerInOriginalFramedPublication(t *testing.T) {
 	p, facts := currentSourcePublicationFixture(t)
 	request := sourcePublicationRequest(t, p, facts)
-	peer := taskWireTestConnectMethods(t, p.ingress.Methods(), p.f.profile.peer)
-	raw, err := json.Marshal(request)
+	published, err := p.ingress.Publish(context.Background(), "source-publish", request)
 	if err != nil {
 		t.Fatal(err)
 	}
-	receipt := taskWireTestData[wire.ComputerAuthorityPublication](t, peer.call("computer.authority.publish", "source-publish", string(raw)), "ComputerAuthorityPublication")
+	receipt := *published
 	if receipt.Fence != request.Fence || receipt.SettingsRevision != request.SettingsRevision || receipt.PublishOperationId != "source-publish" || p.store.updates != 1 {
 		t.Fatal("original publication correlation lost", receipt)
 	}
@@ -200,19 +199,21 @@ func TestTaskCurrentSourceAbsenceClearsPreviousPair(t *testing.T) {
 	}
 }
 
-func TestTaskCurrentSourceClosedIngressRejectsPositiveLegacySelection(t *testing.T) {
+// The publication request has no field a caller could name a Task selection in.
+func TestTaskCurrentSourcePublicationRequestRejectsLegacySelection(t *testing.T) {
 	for _, field := range []string{"taskCodex", "taskCodexRead"} {
 		p, facts := currentSourcePublicationFixture(t)
 		request := sourcePublicationRequest(t, p, facts)
 		raw, _ := json.Marshal(request)
 		var body map[string]any
 		_ = json.Unmarshal(raw, &body)
+		if wire.Validate("ComputerAuthorityPublishRequest", raw) != nil {
+			t.Fatal("the request without it is refused", field)
+		}
 		body[field] = map[string]any{}
 		raw, _ = json.Marshal(body)
-		peer := taskWireTestConnectMethods(t, p.ingress.Methods(), p.f.profile.peer)
-		response := peer.call("computer.authority.publish", "legacy-source-publish", string(raw))
-		if response.Result == nil || response.Result.Status == "ok" || p.store.updates != 0 || p.ingress.known() != nil {
-			t.Fatal("legacy positive source route admitted", field, response)
+		if wire.Validate("ComputerAuthorityPublishRequest", raw) == nil {
+			t.Fatal("legacy positive source field admitted", field)
 		}
 	}
 }

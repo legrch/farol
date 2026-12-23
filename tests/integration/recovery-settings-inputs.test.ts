@@ -45,7 +45,7 @@ async function fingerprint(file: string) {
 describe("existing-only Settings input for recovery", () => {
   it("reads saved Settings while preserving configuration and interrupted-session evidence", async () => {
     const f = await fixture();
-    const expected = await f.store.load();
+    const expected = JSON.parse(await fs.readFile(f.file, "utf8")) as unknown;
     const marker = path.join(f.root, "running.json");
     await fs.writeFile(
       marker,

@@ -36,8 +36,8 @@ describe("settings edit to the resolved task model", () => {
   it.each(["luna", "simple", "luna.v2"])(
     "reloads model data without changing the exact issued %s binding",
     async (initialAlias) => {
-      const root = await fs.mkdtemp(
-        path.join(os.tmpdir(), "farol-model-dispatch-"),
+      const root = await fs.realpath(
+        await fs.mkdtemp(path.join(os.tmpdir(), "farol-model-dispatch-")),
       );
       try {
         const store = new ProductSettingsStore({
@@ -58,7 +58,7 @@ describe("settings edit to the resolved task model", () => {
           tasks.harnesses.codex!.models[initialAlias]!.model;
         const originalEffort =
           tasks.harnesses.codex!.models[initialAlias]!.defaultEffort;
-        await store.save({ ...snapshot.settings, tasks });
+        await configuration.seed({ ...snapshot.settings, tasks });
         const journal = new PrivateCodexHandoffJournal(
           path.join(root, "handoffs"),
         );
@@ -152,7 +152,7 @@ describe("settings edit to the resolved task model", () => {
           now,
         );
         async function connect() {
-          const loaded = (await store.load())!;
+          const loaded = (await store.loadExisting())!;
           const resolved = resolveOwnerTaskModel(loaded, { harness: "codex" });
           if (resolved.status !== "ready")
             throw new Error("model selection unavailable");
@@ -196,7 +196,7 @@ describe("settings edit to the resolved task model", () => {
           model: "replacement-from-json",
           defaultEffort: "xhigh",
         };
-        await store.save({ ...snapshot.settings, tasks });
+        await configuration.seed({ ...snapshot.settings, tasks });
         const edited = await connect();
         const secondKey = randomUUID();
         expect(
