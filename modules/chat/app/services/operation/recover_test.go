@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -92,6 +93,76 @@ func TestAFreshStartKeepsAnEarlierHistoryAsItIs(t *testing.T) {
 	_, err = s.Recover(background, service.RecoverCommand{Fresh: true})
 	must(t, err)
 	must(t, prepare(s, shared, one))
+}
+
+// A message may have left, or its result was not delivered: however often the
+// app starts over it, the shared journal takes nothing and the file stays.
+func TestAFreshStartStaysClosedOverWhatIsNotSettled(t *testing.T) {
+	result := func(state operation.State, before bool) func(*testing.T, *service.Service) {
+		return func(t *testing.T, s *service.Service) {
+			t.Helper()
+			if !before {
+				must(t, intent(s, shared, one))
+			}
+			_, err := s.Retain(background, service.RetainCommand{
+				ID: one, Result: operation.Result{State: state}, BeforeDispatch: before,
+			})
+			must(t, err)
+		}
+	}
+	for name, reach := range map[string]func(*testing.T, *service.Service){
+		"intended":                   func(t *testing.T, s *service.Service) { must(t, intent(s, shared, one)) },
+		"completed":                  result(operation.Completed, false),
+		"unknown":                    result(operation.OutcomeUnknown, false),
+		"failed after the intent":    result(operation.FailedBeforeSubmit, false),
+		"signed out after it":        result(operation.NotAuthenticated, false),
+		"refused before the intent":  result(operation.FailedBeforeSubmit, true),
+		"signed out before the Send": result(operation.NotAuthenticated, true),
+	} {
+		d := profile(t)
+		first, _ := d.opened()
+		must(t, prepare(first, shared, one))
+		reach(t, first)
+		before := d.file(shared)
+		for range 2 {
+			s, _ := d.process()
+			got, err := s.Recover(background, service.RecoverCommand{Fresh: true})
+			must(t, err)
+			if got.Outstanding {
+				t.Error(name, "delivered", got.Record)
+			}
+			for _, run := range []func() error{
+				func() error { return prepare(s, shared, other) },
+				func() error { return intent(s, shared, one) },
+				func() error { return acknowledge(s, shared, one) },
+			} {
+				if err := run(); !errors.Is(err, service.ErrUnavailable) {
+					t.Error(name, "open", err)
+				}
+			}
+			if d.file(shared) != before {
+				t.Error(name, "changed", d.file(shared))
+			}
+		}
+	}
+}
+
+// What cannot be read is never taken for nothing.
+func TestAFreshStartOverAnUnreadRecordLeavesTheJournalClosed(t *testing.T) {
+	newer := `{"schema":2,"operationId":"` + one + `","kind":"readonly","phase":"delivery_acknowledged",` +
+		`"createdAt":"2026-12-01T10:00:00.000Z","updatedAt":"2026-12-01T10:00:00.000Z","result":null}`
+	for name, text := range map[string]string{"cut short": "{", "newer": newer} {
+		d := profile(t)
+		must(t, os.MkdirAll(filepath.Dir(d.path(shared)), 0o700))
+		must(t, os.WriteFile(d.path(shared), []byte(text), 0o600))
+		s, _ := d.process()
+		if _, err := s.Recover(background, service.RecoverCommand{Fresh: true}); !errors.Is(err, service.ErrCorrupt) {
+			t.Error(name, err)
+		}
+		if err := prepare(s, shared, other); !errors.Is(err, service.ErrUnavailable) || d.file(shared) != text {
+			t.Error(name, "open", err)
+		}
+	}
 }
 
 func TestARecoveryThatFailsLeavesTheJournalClosed(t *testing.T) {
