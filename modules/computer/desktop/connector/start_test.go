@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
@@ -313,4 +314,69 @@ func TestTheSessionIsClosedWhereWhatItServesDoesNot(t *testing.T) {
 	if !errors.Is(err, p.served) || !closure.Closed || p.count("session closed") != 1 {
 		t.Fatal(closure, err, p.log)
 	}
+}
+
+// timed records what was left of each close's own bound.
+type timed struct {
+	Sessions
+	left []time.Duration
+}
+
+func (s *timed) Close(ctx context.Context, command session.CloseCommand) (*session.CloseResult, error) {
+	deadline, bounded := ctx.Deadline()
+	if !bounded || ctx.Err() != nil {
+		return nil, errors.New("closed under no bound of its own")
+	}
+	s.left = append(s.left, time.Until(deadline))
+	return s.Sessions.Close(ctx, command)
+}
+
+// unending waits for its context to end, as a chat or a publication which does
+// not answer.
+func unending(ctx context.Context) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestWhatIsServedDoesNotHoldTheCloseWithoutALimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := context.Background()
+		s, p := started(t)
+		if _, err := s.Open(ctx, startRequest("open", "first")); err != nil {
+			t.Fatal(err)
+		}
+		watched := &timed{Sessions: s.Host.Sessions}
+		s.Host.Sessions, s.Served = watched, unending
+		began := time.Now()
+		closure, err := s.Close(ctx)
+		if !errors.Is(err, context.DeadlineExceeded) || !closure.Closed || p.count("session closed") != 1 {
+			t.Fatal(closure, err, p.log)
+		}
+		if waited := time.Since(began); waited != servedBound || !slices.Equal(watched.left, []time.Duration{closeBound}) {
+			t.Fatal(waited, watched.left)
+		}
+	})
+}
+
+func TestAPublicationThatDoesNotAnswerSendsNoOpen(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := context.Background()
+		s, p := started(t)
+		published := s.Publication
+		s.Publication = func(ctx context.Context, _ uint64) (domain.Publication, error) {
+			return domain.Publication{}, unending(ctx)
+		}
+		began := time.Now()
+		_, err := s.Open(ctx, startRequest("open", "first"))
+		if failed := openFailure(t, err); failed.Unknown || failed.Classified || p.count("publish") != 0 {
+			t.Fatal(failed, p.log)
+		}
+		if waited := time.Since(began); waited != publishBound {
+			t.Fatal(waited)
+		}
+		s.Publication = published
+		if _, err := s.Open(ctx, startRequest("next", "second")); err != nil {
+			t.Fatal("nothing was sent and the next open is refused", err)
+		}
+	})
 }

@@ -332,7 +332,10 @@ the key port over `app/services/custody`.
 `StartSession`, which stands where the desktop's host bridge stands: every open
 and close of the backend goes through it, and only the session's own refusal
 before publication is classified. The composer gives it the publication of a
-Computer generation, the launch folder and the closing of the saved chat.
+Computer generation, the launch folder and the closing of the saved chat. Each
+call has its own bound, the publication and the closing included, and what is
+composed returns when its context ends. The one exception is the publication
+effects gate, whose wait no context ends.
 `desktop/tunnel` answers the tunnel and sample ports: `Owner` is the one tunnel
 owner its desktop calls reach, and `Sample` judges one probe as its observation
 does, taking none for a caller that stopped waiting. The receipt store of

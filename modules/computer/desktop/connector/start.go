@@ -14,11 +14,16 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// The bounds of the desktop's own requests. A start waits with a context that
-// no cancellation ends, so each call bounds itself.
+// The bounds of the desktop's own requests, and of what is composed beside
+// them. A start waits with a context that no cancellation ends, so each call
+// bounds itself and has to return when its context ends. The one exception is
+// the publication effects gate: no context ends the wait for it, whether
+// Publication takes it or the open does.
 const (
-	openBound  = 5 * time.Second
-	closeBound = 6 * time.Second
+	publishBound = 5 * time.Second
+	openBound    = 5 * time.Second
+	servedBound  = 6 * time.Second
+	closeBound   = 6 * time.Second
 )
 
 // The codes of what was refused before the session was asked, as the desktop's
@@ -127,7 +132,9 @@ func (s *StartSession) Open(ctx context.Context, in capability.OpenRequest) (cap
 // needs settled, unused and exactly its own.
 func (s *StartSession) request(ctx context.Context, in capability.OpenRequest) (wire.ComputerConnectorOpen, error) {
 	none := wire.ComputerConnectorOpen{}
-	publication, err := s.Publication(ctx, in.ComputerGeneration)
+	publishing, cancel := context.WithTimeout(ctx, publishBound)
+	defer cancel()
+	publication, err := s.Publication(publishing, in.ComputerGeneration)
 	if err != nil {
 		var classified interface{ Code() string }
 		if errors.As(err, &classified) {
@@ -171,11 +178,14 @@ func (s *StartSession) Binding() (domain.Binding, bool) {
 }
 
 // Close closes what the session serves and then the session, which is closed
-// even where the first failed.
+// even where the first failed. Each has its own bound, so that a second close
+// does not wait for this one without a limit.
 func (s *StartSession) Close(ctx context.Context) (capability.SessionClosure, error) {
 	s.closes.Lock()
 	defer s.closes.Unlock()
-	served := s.Served(ctx)
+	serving, cancel := context.WithTimeout(ctx, servedBound)
+	served := s.Served(serving)
+	cancel()
 	closure, err := s.close(ctx)
 	return closure, errors.Join(served, err)
 }
