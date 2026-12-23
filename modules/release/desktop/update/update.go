@@ -1,8 +1,7 @@
 // Package update is the desktop adapter of the installed updater: the
 // release.update.* methods over the one updater service of a core lifetime.
 // The desktop opens it with the ports it has, takes the service's effects with
-// next, performs them and answers them. Nothing runs before open. The desktop
-// app does not call it yet.
+// next, performs them and answers them. Nothing runs before open.
 package update
 
 import (

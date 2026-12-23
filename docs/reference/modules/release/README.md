@@ -12,15 +12,16 @@ Native capabilities of this module are selected by Go-aware desktop builds:
   update, rollback, journal or promotion-lease authority. Electron remains the
   predecessor; private metadata/ACK fd7/8 do not replace helper fd3/4/5/6.
 
-The updater policy and controller are not cut over. The active updater remains
-the TypeScript `app/installed.ts` and `update/runtime.ts`, which
-decide when to check, download, apply, recover or roll back and then start the
-selected Go helper. The Go [state machine](#updater-state-machine) in
-`domain/update` and its owner, [the updater service](#updater-service), are
-served to the desktop as [`release.update.*` methods](#desktop-methods). The
-[desktop driver](#desktop-driver) of those methods exists, and nothing in the
-desktop app constructs it yet. Package, installation and release acceptance of
-the helper switch are still open.
+Where the Go core of a run started, the Go
+[state machine](#updater-state-machine) in `domain/update` and its owner,
+[the updater service](#updater-service), decide when to check, download, apply,
+recover or roll back. The desktop asks through the
+[`release.update.*` methods](#desktop-methods) and its
+[driver](#desktop-driver) performs the effects through the same ports, records,
+verifier, helper and lease as before. Where no core started, and in the
+supervised route, the TypeScript `app/installed.ts` still decides
+([who decides](#who-decides)). Package, installation and release acceptance of
+this switch and of the helper switch are still open.
 
 The module began as additive preparation from accepted base
 `1eb30bd23df22c9581d277280f8e0699612786b5`, without changes to the installed
@@ -237,6 +238,27 @@ a successor reads.
 
 ## Desktop driver
 
+### Who decides
+
+`createInstalledUpdateRuntime` (`apps/desktop/update/runtime.ts`) chooses once,
+when the updater is made, which is after startup launched the core: a started
+core gets the driver, and a run without one (none built, or startup did not
+reach it) gets the class, so that such a build can still update itself. The
+choice is never a fallback from a Go operation: a core lost later leaves updates
+unavailable until a restart, and what was already sent stays unknown. The two
+never run in one process. Records, verifier, helper, lease and packaged entries
+are shared, so a rollback is an older build. The supervised route runs with the
+app closed and keeps the class.
+
+**Quit.** Preparation asks the owner while the core lives. In Quit's collection
+the core closes only after the updater's close, awaited for at most eight
+seconds more, and the core's own close first waits for every updater request
+that is out (`apps/desktop/bridge/channel.ts`). The core is killed one second
+after its input closes: by then Go has answered and the desktop has written what
+Go asked it to.
+
+### Driver
+
 `apps/desktop/bridge/update.ts` is the client of those methods. It offers the
 public methods of `InstalledUpdater` and performs the effects through the same
 ports, declared in `contract/updater.ts` and held equal to the ones of
@@ -274,7 +296,8 @@ confirmed one.
 Where it differs from `InstalledUpdater`, besides the rules' own differences:
 
 - the reads show what Go last published or answered, so they follow a command by
-  a round trip; only the hand-off is unsafe at once;
+  a round trip; only the hand-off is unsafe at once. The host therefore answers
+  `notice-seen` with the owner's view rather than the last published one;
 - a command behind an ordered one waits for that reply, at most the fifteen
   seconds of its deadline, before it reaches Go;
 - a Quit past its deadline, or without a clock, is answered before consent and
@@ -347,7 +370,7 @@ See the [native boundary](native.md) and [first-install/adoption contract](adopt
 
 | Current owner/source                                                | Prepared destination and remaining deletion exit                                                                                                                                                                                                                                                                                                                                                                              |
 | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/modules/release/app/installed.ts`                              | `domain/update` + `app/services/update`; preserve status/check/later/restart/recover/rollback and Close cases. The generated bridge carries the service's commands and effects and `apps/desktop/bridge/update.ts` drives them; the runtime has to construct it before the TS controller leaves the active route.                                                                                                             |
+| `src/modules/release/app/installed.ts`                              | `domain/update` + `app/services/update` decide wherever a core started. The class leaves only when no build without a core, and no supervised route, needs to update itself.                                                                                                                                                                                                                                                  |
 | `apps/desktop/update/runtime.ts`                                    | Native journal/retention, work-admission and crash adapters remain pending. Current ready/download/restore/receipt schemas, durable write windows and same-child evidence must pass physical disposable parity before removing this slice.                                                                                                                                                                                    |
 | `resources/native/update_helper.py`                                 | Go install/exchange/restore implementation is selected by the desktop (no Python fallback); this file is no longer dispatched and leaves the package only under the [bridge rule](../../../installed-update-helper.md#retiring-the-python-helper-bridge-rule). Preserve no-follow descriptors, exact accepted pair, lease, normal Quit ACK, atomic swap and one-shot launch journal; native/package parity precedes deletion. |
 | `src/modules/release/app/github-release.ts` + domain release policy | Discovery/eligibility/manifest compatibility remain pending. Keep the current alpha version/build ordering, provenance, bounded download and reverified-package cases.                                                                                                                                                                                                                                                        |
