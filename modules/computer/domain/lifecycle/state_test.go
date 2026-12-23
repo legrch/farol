@@ -1,0 +1,74 @@
+package lifecycle
+
+import (
+	"errors"
+	"testing"
+)
+
+func TestOnlyTheNewestStopOfThisOwnerIsConfirmed(t *testing.T) {
+	var state State
+	// A marker left by another owner: confirmed here, but no proof of a Stop.
+	if !state.Unconfirmed(true) || state.Unconfirmed(false) {
+		t.Fatal("inherited stop")
+	}
+	if err := state.Confirm(state.Observed()); err != nil || state.Unconfirmed(true) {
+		t.Fatal(err)
+	}
+	if _, ok := state.Proof(); ok {
+		t.Fatal("proof without a stop")
+	}
+	state.Stop()
+	seen := state.Observed()
+	state.Stop()
+	if err := state.Confirm(seen); !errors.Is(err, ErrStop) || !state.Unconfirmed(true) {
+		t.Fatal("an older stop confirmed", err)
+	}
+	seen = state.Observed()
+	state.Prepare()
+	if err := state.Confirm(seen); !errors.Is(err, ErrStop) {
+		t.Fatal("confirmed over a preparation", err)
+	}
+	if err := state.Confirm(state.Observed()); err != nil {
+		t.Fatal(err)
+	}
+	if proof, ok := state.Proof(); !ok || proof != (Confirmed{Stop: 2, Preparation: 1}) {
+		t.Fatal(proof, ok)
+	}
+	state.Prepare()
+	if _, ok := state.Proof(); ok || !state.Unconfirmed(true) {
+		t.Fatal("a preparation keeps no acknowledgement")
+	}
+}
+
+func TestAFreshStartPassesAStopAndAcknowledgesNothing(t *testing.T) {
+	var state State
+	state.Stop()
+	if err := state.Confirm(state.Observed()); err != nil {
+		t.Fatal(err)
+	}
+	state.Fresh()
+	if _, ok := state.Proof(); ok || state.Unconfirmed(true) {
+		t.Fatal("fresh")
+	}
+	state.Stop()
+	if !state.Unconfirmed(true) {
+		t.Fatal("a newer stop was passed")
+	}
+	state.Fresh()
+	state.Stale()
+	if !state.Unconfirmed(true) {
+		t.Fatal("a failed start passed the stop")
+	}
+}
+
+func TestSuperseded(t *testing.T) {
+	var state State
+	admitted := state.Prepare()
+	if state.Superseded(admitted) {
+		t.Fatal("no stop arrived")
+	}
+	state.Stop()
+	if !state.Superseded(admitted) {
+		t.Fatal("the stop did not win")
+	}
+}

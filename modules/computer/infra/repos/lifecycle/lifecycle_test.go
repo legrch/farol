@@ -1,0 +1,93 @@
+//go:build darwin || linux
+
+package lifecycle
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"testing"
+
+	domain "github.com/legrch/farol/modules/computer/domain/lifecycle"
+)
+
+func fixture(t *testing.T) *Repo {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err == nil {
+		err = os.Chmod(root, 0o700)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, err := New(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return repo
+}
+
+func TestNewTakesAnAbsoluteRoot(t *testing.T) {
+	for _, root := range []string{"", "relative", "/a\x00b"} {
+		if _, err := New(root); !errors.Is(err, domain.ErrRoot) {
+			t.Errorf("%q: %v", root, err)
+		}
+	}
+}
+
+func TestEnsureRefusesARootOthersReachOrReachedThroughALink(t *testing.T) {
+	repo := fixture(t)
+	if err := repo.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(repo.root, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Ensure(); !errors.Is(err, domain.ErrUnsafe) {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(repo.root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	linked := filepath.Join(fixture(t).root, "link")
+	if err := os.Symlink(repo.root, linked); err != nil {
+		t.Fatal(err)
+	}
+	through, err := New(linked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := through.Ensure(); !errors.Is(err, domain.ErrUnsafe) {
+		t.Fatal(err)
+	}
+}
+
+func TestListingsAndIdentity(t *testing.T) {
+	repo := fixture(t)
+	if fenced, err := repo.Fenced(); err != nil || len(fenced) != 0 {
+		t.Fatal(fenced, err)
+	}
+	if _, err := repo.Entries(); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(err)
+	}
+	if err := repo.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"b", "a"} {
+		if _, err := repo.Mark(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if names, err := repo.Entries(); err != nil || !slices.Equal(names, []string{"a", "b"}) {
+		t.Fatal(names, err)
+	}
+	first, err := repo.Identity()
+	second, again := repo.Identity()
+	v4 := regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+	if err != nil || again != nil || first == second || !v4.MatchString(first) {
+		t.Fatal(first, second, err, again)
+	}
+}

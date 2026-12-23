@@ -22,8 +22,10 @@ import (
 	"time"
 
 	service "github.com/legrch/farol/modules/computer/app/services/fence"
+	lifetimes "github.com/legrch/farol/modules/computer/app/services/lifecycle"
 	domain "github.com/legrch/farol/modules/computer/domain/fence"
 	files "github.com/legrch/farol/modules/computer/infra/repos/fence"
+	markers "github.com/legrch/farol/modules/computer/infra/repos/lifecycle"
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
@@ -239,9 +241,96 @@ func fence(t *testing.T, root string) owner {
 	}
 }
 
+var errAdmission = errors.New("FRESH_ADMISSION_FAILED")
+
+func lifecycle(t *testing.T, root string) owner {
+	ctx := context.Background()
+	open := func() *lifetimes.Service {
+		history, err := files.New(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		repo, err := markers.New(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		current, err := lifetimes.New(repo, service.New(history, time.Now))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return current
+	}
+	current := open()
+	var member *lifetimes.Member
+	// The waits the TypeScript side bounds with a millisecond.
+	const short = time.Millisecond
+	return func(method string, args []string) string {
+		first := argument(args, 0)
+		switch method {
+		case "prepare":
+			_, err := current.Prepare(ctx, lifetimes.PrepareCommand{Digest: first})
+			return said(err, "done")
+		case "join":
+			result, err := current.Join(ctx, lifetimes.JoinCommand{Digest: first})
+			if err == nil {
+				member = result.Member
+			}
+			return said(err, "done")
+		case "leave":
+			if member == nil {
+				return "done"
+			}
+			_, err := current.Leave(ctx, lifetimes.LeaveCommand{Member: member, EffectsUnresolved: first == "unresolved"})
+			return said(err, "done")
+		case "stop":
+			_, err := current.Stop(ctx, lifetimes.StopCommand{})
+			return said(err, "done")
+		case "wait":
+			_, err := current.Wait(ctx, lifetimes.WaitCommand{Patience: short})
+			return said(err, "done")
+		case "confirm":
+			_, err := current.Confirm(ctx, lifetimes.ConfirmCommand{Patience: short})
+			return said(err, "done")
+		case "observe":
+			result, err := current.Observe(ctx, lifetimes.ObserveQuery{})
+			if err != nil {
+				return code(err)
+			}
+			return "stopping=" + strconv.FormatBool(result.Stopping) + " unconfirmed=" + strconv.FormatBool(result.Unconfirmed)
+		case "proof":
+			result, err := current.Proof(ctx, lifetimes.ProofQuery{})
+			if err != nil || result.Proof == nil {
+				return said(err, "none")
+			}
+			return "stop=" + strconv.Itoa(result.Proof.Stop) + " preparation=" + strconv.Itoa(result.Proof.Preparation)
+		case "fresh":
+			_, err := current.Fresh(ctx, lifetimes.FreshCommand{Admit: func(context.Context) error {
+				if first == "fail" {
+					return errAdmission
+				}
+				return nil
+			}})
+			// A failure after a revocation is classified, never renamed.
+			if errors.Is(err, errAdmission) {
+				return errAdmission.Error()
+			}
+			return said(err, "done")
+		case "notice":
+			result, err := current.Observe(ctx, lifetimes.ObserveQuery{})
+			return said(err, strconv.FormatBool(err == nil && result.Interrupted))
+		case "restart":
+			current = open()
+			return "done"
+		}
+		t.Fatalf("unknown call %s", method)
+		return ""
+	}
+}
+
 func TestGoOwnersAnswerAsTheTypeScriptRecorded(t *testing.T) {
 	for name, open := range map[string]func(*testing.T, string) owner{
-		"fence": fence,
+		"fence":     fence,
+		"lifecycle": lifecycle,
 	} {
 		raw, err := os.ReadFile(filepath.Join("testdata", name+".json"))
 		if err != nil {
