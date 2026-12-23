@@ -523,7 +523,8 @@ class Desktop {
       selectedWorkspaceFile: async (workspace, labels) => {
         self.events.push("picker");
         const chosen = await commands.selectedWorkspaceFile(workspace, labels);
-        self.meanwhile();
+        // A scripted write belongs to the read, not to the open picker.
+        if (!self.during?.write) self.meanwhile();
         return chosen;
       },
       goWorkspaceEditResult: commands.goWorkspaceEditResult,

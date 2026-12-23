@@ -1,0 +1,156 @@
+package capability
+
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/computer/domain/document"
+	"github.com/legrch/farol/modules/computer/domain/settings"
+)
+
+// FolderRecords is the settings document's owner as the folder commands use it.
+// Every change is one turn of that owner.
+type FolderRecords interface {
+	// Current is the document, nil where the settings cannot be shown. It waits
+	// for no turn.
+	Current(context.Context) *document.Object
+	Add(context.Context, settings.AddCommand) Recorded
+	Check(context.Context, settings.CheckCommand) Recorded
+	Bind(context.Context, settings.BindCommand) Recorded
+	Verify(context.Context, FolderVerification) Recorded
+	// Withdraw withdraws folders found gone or changed. closed is the
+	// desktop's admission: once it is closed nothing is written.
+	Withdraw(ctx context.Context, observations []settings.Observation, closed bool) Recorded
+	// ClearEdit acknowledges an undelivered edit of the historical journal.
+	ClearEdit(ctx context.Context, operationID string) Recorded
+	// ReleaseEdit ends the writer's hold of one admitted edit; without a hold
+	// it does nothing.
+	ReleaseEdit(ctx context.Context, operationID string)
+}
+
+// FolderVerification is one verification to record. A Revision narrows it: it
+// is written over exactly that document or not at all.
+type FolderVerification struct {
+	Revision *uint64
+	Command  settings.VerifyCommand
+}
+
+// FolderConnector says whether the connector process is running.
+type FolderConnector interface {
+	Running() bool
+}
+
+// FolderBrowser reads an approved folder under the exact approval published at
+// the asked generation. A refusal of a lower owner is a *folder.Failure.
+type FolderBrowser interface {
+	Inspect(context.Context, FolderScope) (*FolderInspection, error)
+	List(context.Context, FolderScope) (*FolderListing, error)
+	Search(context.Context, FolderScope) (*FolderMatches, error)
+	Snapshot(context.Context, FolderScope) (*FolderContent, error)
+}
+
+// FolderScope names what one read is of. Pattern is a search's.
+type FolderScope struct {
+	Generation                uint64
+	WorkspaceID, RelativePath string
+	Pattern                   string
+}
+
+// FolderRoot is the root a read found, as it measured it.
+type FolderRoot struct{ Path, Device, Inode string }
+
+// FolderInspection is the physical access of an approved root. Git is nil where
+// there is nothing to approve.
+type FolderInspection struct {
+	Root             FolderRoot
+	WritableByOthers bool
+	Git              *authority.GitMetadata
+}
+
+// FolderListing is one bounded directory listing.
+type FolderListing struct {
+	Root      FolderRoot
+	Entries   []string
+	Truncated bool
+}
+
+// FolderMatch is one matching line.
+type FolderMatch struct {
+	Path      string
+	Line      uint64
+	Text      string
+	Truncated bool
+}
+
+// FolderMatches are the bounded matches of one search.
+type FolderMatches struct {
+	Root                       FolderRoot
+	Matches                    []FolderMatch
+	ResultLimited, ScanLimited bool
+}
+
+// FolderContent identifies the raw bytes of one file and carries none.
+type FolderContent struct {
+	Root                      FolderRoot
+	WorkspaceID, RelativePath string
+	Bytes                     uint64
+	SHA256                    string
+}
+
+// FolderEdits is the owner of the one guarded edit: it saves the pending
+// publication, sends the edit once and offers what became of it. No method
+// repeats an edit.
+type FolderEdits interface {
+	// Ready reports an owner that can take an edit.
+	Ready(context.Context) error
+	Apply(context.Context, FolderEdit) (*FolderOffer, error)
+	Observe(context.Context, FolderPending) (*FolderOffer, error)
+	Acknowledge(context.Context, FolderReceipt) error
+}
+
+// FolderEdit is one previewed edit with the owner's text.
+type FolderEdit struct {
+	OperationID               string
+	Generation                uint64
+	WorkspaceID, RelativePath string
+	BeforeSHA256              string
+	OldText, NewText          string
+}
+
+// FolderPending is the edit the document says is still undelivered. An empty
+// Backend is the historical journal, which this owner does not read.
+type FolderPending struct {
+	Backend, OperationID, ProfileID string
+	WorkspaceID, RelativePath       string
+	BeforeSHA256, SubmittedAt       string
+	ComputerGeneration              uint64
+}
+
+// FolderReceipt names one offered outcome for its acknowledgement.
+type FolderReceipt struct {
+	ID      string
+	Pending FolderPending
+}
+
+// FolderWritten is what a completed edit wrote.
+type FolderWritten struct {
+	RelativePath, Operation string
+	Bytes                   uint64
+	Replacements            uint32
+	BeforeSHA256            *string
+	AfterSHA256             string
+}
+
+// FolderOffer is an outcome offered for delivery. An empty Phase is an edit
+// that has no outcome yet. Written is set where the phase is completed and
+// Failure where it is not.
+type FolderOffer struct {
+	Receipt     FolderReceipt
+	OperationID string
+	WorkspaceID string
+	Phase       string
+	Failure     string
+	Written     *FolderWritten
+	// Retention is durable or memory_only.
+	Retention string
+}

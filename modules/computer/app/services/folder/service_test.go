@@ -1,0 +1,264 @@
+package folder
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/computer/domain/document"
+	rules "github.com/legrch/farol/modules/computer/domain/folder"
+	"github.com/legrch/farol/modules/computer/domain/settings"
+)
+
+const (
+	folderA = "00000000-0000-4000-8000-000000000001"
+	folderB = "00000000-0000-4000-8000-00000000000b"
+	folderC = "00000000-0000-4000-8000-00000000000c"
+	pendedA = "00000000-0000-4000-8000-0000000000ee"
+)
+
+// world is every port of the service over one document held in memory, which
+// the real domain rules change.
+type world struct {
+	t       *testing.T
+	doc     *document.Object
+	disk    map[string]authority.RootIdentity
+	linked  map[string]bool
+	running bool
+	now     time.Time
+	ids     int
+	calls   []string
+	// during runs while a folder is read.
+	during func()
+	// answers replace what the owners would say.
+	recorded  map[string]capability.Recorded
+	failed    error
+	found     capability.FolderRoot
+	offered   *capability.FolderOffer
+	notReady  error
+	ackFailed error
+}
+
+// opened is one saved document of the recorded rows: ready, write, twin,
+// pending or legacy.
+func opened(t *testing.T, name string) (*world, *Service) {
+	t.Helper()
+	raw, err := os.ReadFile("../../../../../tests/fixtures/folder-cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var table struct {
+		Cases []struct{ Name, Document string }
+	}
+	if err := json.Unmarshal(raw, &table); err != nil {
+		t.Fatal(err)
+	}
+	w := &world{t: t, linked: map[string]bool{}, recorded: map[string]capability.Recorded{},
+		now: time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC),
+		disk: map[string]authority.RootIdentity{
+			"/farol-folders/a": {Device: "1", Inode: "2"}, "/farol-folders/b": {Device: "1", Inode: "20"},
+			"/farol-folders/c": {Device: "1", Inode: "30"},
+		}}
+	for _, one := range table.Cases {
+		if one.Name == "document:"+name {
+			value, err := document.Decode([]byte(one.Document))
+			if err != nil {
+				t.Fatal(err)
+			}
+			w.doc, _ = value.(*document.Object)
+		}
+	}
+	if w.doc == nil {
+		t.Fatal("no document", name)
+	}
+	return w, New(Dependencies{Records: w, Roots: w, Browser: w, Edits: w, Connector: w,
+		BuildID: strings.Repeat("a", 64), Home: "/farol-folders/home",
+		Now: func() time.Time { return w.now },
+		NewID: func() string {
+			w.ids++
+			return "00000000-0000-4000-9000-" + strconv.Itoa(100000000000+w.ids)
+		}})
+}
+
+func (w *world) note(call string) { w.calls = append(w.calls, call) }
+
+// called counts one kind of call.
+func (w *world) called(kind string) int {
+	count := 0
+	for _, call := range w.calls {
+		if call == kind {
+			count++
+		}
+	}
+	return count
+}
+
+func (w *world) Current(context.Context) *document.Object { return w.doc }
+
+func (w *world) write(kind string, change settings.Change) capability.Recorded {
+	w.note(kind)
+	if answer, scripted := w.recorded[kind]; scripted {
+		return answer
+	}
+	next, err := change(w.doc)
+	if err != nil {
+		return capability.Recorded{Status: Refused, Code: err.Error(), Document: w.doc}
+	}
+	w.doc = next
+	return capability.Recorded{Status: Done, Document: next}
+}
+
+func (w *world) Add(_ context.Context, c settings.AddCommand) capability.Recorded {
+	return w.write("add", settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.Add(s, c) }))
+}
+func (w *world) Check(_ context.Context, c settings.CheckCommand) capability.Recorded {
+	return w.write("check", settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.Check(s, c) }))
+}
+func (w *world) Bind(_ context.Context, c settings.BindCommand) capability.Recorded {
+	return w.write("bind", settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.Bind(s, c) }))
+}
+func (w *world) Verify(_ context.Context, c capability.FolderVerification) capability.Recorded {
+	if c.Revision != nil && *c.Revision != w.doc.Count("revision") {
+		w.note("verify")
+		return capability.Recorded{Status: Refused, Code: "AUTHORITY_CHANGE_IN_PROGRESS", Document: w.doc}
+	}
+	return w.write("verify", settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.Verify(s, c.Command) }))
+}
+func (w *world) Withdraw(_ context.Context, o []settings.Observation, closed bool) capability.Recorded {
+	if closed {
+		w.note("withdraw")
+		return capability.Recorded{Status: Refused, Code: "AUTHORITY_CHANGE_IN_PROGRESS", Document: w.doc}
+	}
+	return w.write("withdraw", settings.Withdrawal(o))
+}
+func (w *world) ClearEdit(context.Context, string) capability.Recorded {
+	return w.write("clear", settings.ClearEdit)
+}
+func (w *world) ReleaseEdit(context.Context, string) { w.note("release") }
+
+func (w *world) Identity(root string) (authority.RootIdentity, bool) {
+	identity, found := w.disk[root]
+	return identity, found
+}
+func (w *world) Reachable(root string) bool { return !w.linked[root] }
+func (w *world) Running() bool              { return w.running }
+
+// root is what a read finds: the disk's own answer unless the test says other.
+func (w *world) root(workspaceID string) capability.FolderRoot {
+	if w.found != (capability.FolderRoot{}) {
+		return w.found
+	}
+	state, err := settings.Read(w.doc)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	saved := find(state, workspaceID)
+	identity := w.disk[saved.Root]
+	return capability.FolderRoot{Path: saved.Root, Device: identity.Device, Inode: identity.Inode}
+}
+
+func (w *world) read(kind string) error {
+	w.note(kind)
+	if w.during != nil {
+		w.during()
+		w.during = nil
+	}
+	return w.failed
+}
+
+func (w *world) Inspect(_ context.Context, s capability.FolderScope) (*capability.FolderInspection, error) {
+	root := w.root(s.WorkspaceID)
+	if err := w.read("inspect"); err != nil {
+		return nil, err
+	}
+	return &capability.FolderInspection{Root: root}, nil
+}
+func (w *world) List(_ context.Context, s capability.FolderScope) (*capability.FolderListing, error) {
+	root := w.root(s.WorkspaceID)
+	if err := w.read("list"); err != nil {
+		return nil, err
+	}
+	return &capability.FolderListing{Root: root, Entries: []string{"a.txt"}}, nil
+}
+func (w *world) Search(_ context.Context, s capability.FolderScope) (*capability.FolderMatches, error) {
+	root := w.root(s.WorkspaceID)
+	if err := w.read("search"); err != nil {
+		return nil, err
+	}
+	return &capability.FolderMatches{Root: root, Matches: []capability.FolderMatch{{Path: "a.txt", Line: 3}}}, nil
+}
+func (w *world) Snapshot(_ context.Context, s capability.FolderScope) (*capability.FolderContent, error) {
+	root := w.root(s.WorkspaceID)
+	if err := w.read("snapshot"); err != nil {
+		return nil, err
+	}
+	return &capability.FolderContent{Root: root, WorkspaceID: s.WorkspaceID, RelativePath: s.RelativePath, Bytes: 4,
+		SHA256: strings.Repeat("f", 64)}, nil
+}
+
+func (w *world) Ready(context.Context) error { return w.notReady }
+
+func (w *world) offer(kind string) (*capability.FolderOffer, error) {
+	w.note(kind)
+	if w.offered == nil {
+		return nil, errors.New("SYNTHETIC_LOST_ANSWER")
+	}
+	out := *w.offered
+	return &out, nil
+}
+func (w *world) Apply(context.Context, capability.FolderEdit) (*capability.FolderOffer, error) {
+	return w.offer("edit")
+}
+func (w *world) Observe(context.Context, capability.FolderPending) (*capability.FolderOffer, error) {
+	return w.offer("observe")
+}
+func (w *world) Acknowledge(context.Context, capability.FolderReceipt) error {
+	w.note("ack")
+	return w.ackFailed
+}
+
+// completed is an edit that wrote.
+var completed = &capability.FolderOffer{Receipt: capability.FolderReceipt{ID: "1"}, OperationID: pendedA, WorkspaceID: folderA,
+	Phase: "completed", Written: &capability.FolderWritten{RelativePath: "a.txt"}, Retention: "durable"}
+
+func must[T any](t *testing.T) func(T, error) T {
+	return func(value T, err error) T {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+}
+
+func expect(t *testing.T, got Outcome, status Status, code string) {
+	t.Helper()
+	if got.Status != status || got.Code != code {
+		t.Fatalf("answered %d %q, want %d %q", got.Status, got.Code, status, code)
+	}
+}
+
+func TestOnlyARefusalNamesItsOwnCode(t *testing.T) {
+	refusal, lost := &rules.Failure{Code: "WORKSPACE_NOT_TEXT"}, &rules.Failure{Code: "WORKSPACE_NOT_TEXT", Unknown: true}
+	if disclosed(refusal) != "WORKSPACE_NOT_TEXT" || disclosed(lost) != rules.CodeReadFailed || disclosed(errors.New("x")) != rules.CodeReadFailed {
+		t.Fatal("disclosed")
+	}
+	// A list and an inspection keep only the known causes, refused or not.
+	if cause(refusal) != rules.CodeReadFailed || cause(&rules.Failure{Code: "AUTHORITY_EXPIRED", Unknown: true}) != "AUTHORITY_EXPIRED" {
+		t.Fatal("cause")
+	}
+}
+
+func TestATimeIsSpelledAsTheFileSpellsIt(t *testing.T) {
+	at := time.Date(2026, 10, 4, 12, 0, 0, 5_000_000, time.FixedZone("x", 3*3600))
+	if moment(at) != "2026-10-04T09:00:00.005Z" {
+		t.Fatal(moment(at))
+	}
+}

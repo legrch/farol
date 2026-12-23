@@ -164,3 +164,58 @@ func TestARecordedRuleChangesOnlyWhatItAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestReadAnswersWhatTheRulesSee(t *testing.T) {
+	state, err := Read(rich(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Revision != 10 || state.Computer.Generation != 4 || len(state.Computer.Workspaces) != 1 {
+		t.Fatalf("%+v", state)
+	}
+	w := state.Computer.Workspaces[0]
+	if w.Root != docRoot || w.RootIdentity == nil || w.RootIdentity.Inode != "11" || w.AccessCheck == nil || w.GitMetadata == nil {
+		t.Fatalf("%+v", w)
+	}
+}
+
+func TestARuledChangeIsWrittenIntoTheDocument(t *testing.T) {
+	before := rich(t)
+	next, err := Ruled(func(s State) (Delta, error) { return Remove(s, docFolder) })(before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(next.List("computer.workspaces")) != 0 || next.Count("computer.generation") != 5 || next.Count("revision") != 11 {
+		t.Fatal(string(document.Compact(next)))
+	}
+	same, err := Ruled(func(State) (Delta, error) { return Delta{}, nil })(before)
+	if err != nil || same != before {
+		t.Fatal("an empty delta changed the document", err)
+	}
+	if _, err := Ruled(func(s State) (Delta, error) { return Remove(s, "absent") })(before); !errors.Is(err, FolderMissing) {
+		t.Fatal(err)
+	}
+}
+
+func TestAWithdrawalReadsTheConnectorOfTheDocumentItChanges(t *testing.T) {
+	before := rich(t)
+	state, err := Read(before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := state.Computer.Workspaces[0]
+	gone := []Observation{{WorkspaceID: w.WorkspaceID, Root: w.Root, RootIdentity: *w.RootIdentity,
+		AccessCheck: w.AccessCheck, Verified: state.Step.Verified}}
+	next, err := Withdrawal(gone)(before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, _ := next.List("computer.workspaces")[0].(*document.Object)
+	if next.Get("connectors.secureMcp.runtime") != nil || kept.Get("accessCheck") != nil || next.Get("setup.computer.verified") != nil {
+		t.Fatal("the authority of a gone folder was kept", string(document.Compact(next)))
+	}
+	unknown := before.With("connectors.secureMcp.runtime.state", "outcome_unknown")
+	if _, err := Withdrawal(gone)(unknown); !errors.Is(err, ConnectorUnknown) {
+		t.Fatal(err)
+	}
+}
