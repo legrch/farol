@@ -590,6 +590,53 @@ async function enrich(desktop: Desktop): Promise<void> {
   await call("recordCodexTaskRoute", route(view(), desktop.now()));
 }
 
+// ---- the paths that write ----
+
+const WRITES: Record<string, (d: Desktop, fault: Fault) => Promise<unknown>> = {
+  approval: (d, fault) => d.call("updateComputerCommands", ["none"], { fault }),
+  quiet: (d, fault) =>
+    d.call(
+      "updateGeneral",
+      [
+        {
+          openAtLaunch: "computer",
+          sidebarDefault: "rail",
+          activityDetail: "summary",
+        },
+      ],
+      { fault },
+    ),
+  host: async (d, fault) => {
+    const changed = [host({ buildId: hex("d"), taskSource: taskSource() })];
+    await d.call("recordCodexHost", changed, { fault });
+    if (d.settings) await d.call("recordCodexHost", changed);
+  },
+  credential: async (d, fault) => {
+    await d.call("beginSecureMcpCredentialChange");
+    const connector = d.settings!.connectors.secureMcp;
+    await d.call(
+      "completeSecureMcpCredentialChange",
+      [{ tunnelId: connector.tunnelId }, connector.generation],
+      { fault },
+    );
+  },
+  delivery: async (d, fault) => {
+    await d.call(
+      "deliveryReplace",
+      [await deliveryChange(d, "prepare", true)],
+      { fault },
+    );
+    if (d.settings)
+      await d.call("deliveryReplace", [
+        await deliveryChange(d, "clear", false),
+      ]);
+  },
+  stop: async (d, fault) => {
+    await d.call("originalStop", [selection(d.settings!, 670)], { fault });
+    if (d.settings) await d.call("originalStop", [selection(d.settings, 671)]);
+  },
+};
+
 // ---- walk ----
 
 function random(seed: number) {
@@ -1447,6 +1494,24 @@ describe("the Settings document as golden rows", () => {
         const name = `stale/${names.join("+")}/${move}`;
         add(name, first === undefined ? { text } : { from: first }, desktop);
         first ??= name;
+      }
+    }
+
+    // Every failure of the writer on every path that writes, each followed by
+    // the calls that show what stays fenced.
+    for (const fault of ["save", "readback", "publish", "withdraw"] as const) {
+      for (const [name, run] of Object.entries(WRITES)) {
+        const setup: Setup = { from: "rich" };
+        const desktop = await Desktop.open(setup);
+        await desktop.call("initialize");
+        await run(desktop, fault);
+        if (desktop.settings)
+          await desktop.call("markSetupVisited", ["connect"]);
+        await desktop.call("deliveryRead");
+        await desktop.call("deliveryFence");
+        await desktop.call("markSetupVisited", ["verify"]);
+        await desktop.call("initialize");
+        add(`fault/${fault}/${name}`, setup, desktop);
       }
     }
 

@@ -414,6 +414,11 @@ func (d *desktop) run(ctx context.Context) (string, service.Status) {
 		return "ok", 0
 	case "deliveryRead":
 		return answered(d.service.Read(ctx, service.ReadQuery{Scope: scope})).Status, 0
+	case "deliveryFence":
+		if answered(d.service.Cut(ctx, service.CutCommand{})).Status == service.Done {
+			return "ok", 0
+		}
+		return "failed", 0
 	case "deliveryReplace":
 		return d.replace(ctx), 0
 	case "originalStop":
