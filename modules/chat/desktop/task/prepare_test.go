@@ -62,3 +62,12 @@ func TestALongMultibytePathIsCopied(t *testing.T) {
 		t.Fatal(answer)
 	}
 }
+
+// Only a preparation may wait for a disk, and it keeps no other method waiting.
+func TestOnlyAPreparationIsConcurrent(t *testing.T) {
+	for name, method := range started(t, private(t)).methods {
+		if method.Concurrent != (name == "chat.task.prepare") {
+			t.Fatal(name, method.Concurrent)
+		}
+	}
+}

@@ -14,7 +14,8 @@ type CancelCommand struct {
 	KeepRecord bool
 }
 
-// CancelResult says whether the private copies are gone.
+// CancelResult says whether the private copies are gone, or will be as soon as
+// their copy ends.
 type CancelResult struct{ Removed bool }
 
 // Cancel removes the copies and, of a preview that was never sent, discards the
@@ -28,6 +29,12 @@ func (s *Service) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 	defer unlock()
 	if !operation.Identifier(cmd.ID) {
 		return nil, ErrUnavailable
+	}
+	// A copy under way cannot be deleted from under its own writing: nothing of
+	// it is held or recorded, and its files go when it ends.
+	if s.pending != nil && s.pending.id == cmd.ID {
+		s.pending.abandoned = true
+		return &CancelResult{Removed: true}, nil
 	}
 	if s.held == nil || s.held.ID != cmd.ID {
 		return &CancelResult{Removed: s.removed(ctx, cmd.ID)}, nil

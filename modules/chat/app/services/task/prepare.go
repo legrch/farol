@@ -27,7 +27,8 @@ type PrepareResult struct {
 
 // Prepare holds one task. Of two that race, one is held and the other copies
 // nothing. An attachment task is recorded in the ledger before it is held; a
-// read-only one has its record with the Computer's read intent.
+// read-only one has its record with the Computer's read intent. While the files
+// are copied every other command answers: see stage.
 func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResult, error) {
 	unlock, err := s.lock(ctx)
 	if err != nil {
@@ -65,12 +66,12 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 }
 
 // stage copies the files and records the operation; a record that was not
-// confirmed keeps no copy.
+// confirmed keeps no copy. The gate is held.
 func (s *Service) stage(ctx context.Context, id string, paths []string) ([]task.File, error) {
 	if err := task.Selection(paths); err != nil {
 		return nil, err
 	}
-	files, err := s.parts.Files.Stage(ctx, id, paths)
+	files, err := s.copied(ctx, id, paths)
 	if err != nil {
 		return nil, err
 	}

@@ -1,7 +1,7 @@
 // Package task is the desktop adapter of the prepared ChatGPT task: the
-// chat.task.* methods over its one owner. None of them is concurrent, so the
-// answers leave in the order of the changes. The desktop app's previews are
-// their caller.
+// chat.task.* methods over its one owner. Only prepare is concurrent: it may
+// wait for the files to be copied, and the others are answered meanwhile. The
+// desktop app's previews are their caller.
 //
 // An "ok" answer is done, a "refused" one wrote and sent nothing and an
 // "unknown" one may have written. A done submit permits the one Send only where

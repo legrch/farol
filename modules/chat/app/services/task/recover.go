@@ -12,7 +12,7 @@ type RecoverCommand struct{}
 
 type RecoverResult struct{}
 
-// Recover leaves the copies of a task that is already held. One that cannot be
+// Recover leaves the copies of a task that is already held or being copied. One that cannot be
 // done ends the taking in of files for this run.
 func (s *Service) Recover(ctx context.Context, _ RecoverCommand) (*RecoverResult, error) {
 	unlock, err := s.lock(ctx)
@@ -20,7 +20,7 @@ func (s *Service) Recover(ctx context.Context, _ RecoverCommand) (*RecoverResult
 		return nil, err
 	}
 	defer unlock()
-	if s.held != nil {
+	if s.held != nil || s.pending != nil {
 		return nil, ErrUnavailable
 	}
 	if err := s.parts.Files.Sweep(ctx); err != nil {

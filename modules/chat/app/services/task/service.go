@@ -29,8 +29,8 @@ var (
 
 // Dependencies are a Service's ports; all are required.
 type Dependencies struct {
-	// Gate is held for one whole command, its copying and its ledger step
-	// included.
+	// Gate is held for one whole command, its ledger step included, and let go
+	// while files are copied: see Prepare.
 	Gate   domainowner.Gate
 	Ledger client.Ledger
 	Files  repo.Staging
@@ -43,6 +43,8 @@ type Service struct {
 	parts Dependencies
 	// The gate guards the fields below.
 	held *task.Task
+	// pending is the one copy under way.
+	pending *reservation
 	// broken: a copy could not be removed, so no further file is taken in.
 	broken bool
 }

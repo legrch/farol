@@ -50,7 +50,16 @@ func (s *Service) Current(ctx context.Context, query CurrentQuery) (*CurrentResu
 // admit is why no preview of this kind may be made now. The gate is held.
 func (s *Service) admit(kind operation.Kind, workspace string, facts task.Facts) error {
 	attachment := kind == operation.Attachment
-	if attachment && s.broken {
+	// While files are being copied no other preview is made.
+	if s.preparing() {
+		if attachment {
+			return task.ErrAttachmentPending
+		}
+		return task.ErrReadPending
+	}
+	// A copy that is still out after its preparation was answered takes in no
+	// other one.
+	if attachment && (s.broken || s.pending != nil) {
 		return task.ErrStaging
 	}
 	if s.held != nil && s.held.Kind != kind && !s.held.Expired(s.parts.Clock.Now()) {
@@ -65,6 +74,9 @@ func (s *Service) admit(kind operation.Kind, workspace string, facts task.Facts)
 // verdict judges the named task and, of one that may be sent, its copies. The
 // gate is held.
 func (s *Service) verdict(ctx context.Context, kind operation.Kind, id string, facts task.Facts) task.Verdict {
+	if kind == operation.Attachment && s.preparing() && s.pending.id == id {
+		return task.Refused(task.ErrAttachmentPending, false)
+	}
 	if s.held == nil || s.held.ID != id || s.held.Kind != kind {
 		if kind == operation.Attachment {
 			return task.Refused(task.ErrAttachmentAbsent, true)

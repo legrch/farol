@@ -10,9 +10,10 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// prepare is chat.task.prepare: the one call that takes the selected paths.
+// prepare is chat.task.prepare: the one call that takes the selected paths. It
+// runs beside the other methods, so that none of them waits for a disk.
 func prepare(owner *service.Service) desktop.Method {
-	return effect("ChatTaskPrepare", func(ctx context.Context, body wire.ChatTaskPrepare) (*desktop.Outcome, error) {
+	method := effect("ChatTaskPrepare", func(ctx context.Context, body wire.ChatTaskPrepare) (*desktop.Outcome, error) {
 		command := service.PrepareCommand{
 			ID: body.OperationId, Kind: operation.Kind(body.Kind),
 			Workspace: value(body.WorkspaceId), Facts: taken(body.Facts),
@@ -29,4 +30,6 @@ func prepare(owner *service.Service) desktop.Method {
 		expires, _ := clock.Stamp(answer.Until)
 		return done(wire.ChatTaskPrepared{ExpiresAt: expires, Files: files(answer.Files)})
 	})
+	method.Concurrent = true
+	return method
 }

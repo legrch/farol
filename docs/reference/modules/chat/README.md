@@ -701,6 +701,12 @@ A read-only task has no record and no copy: its one Send is the Go read intent
 
 - `prepare` copies the picked files, then records the operation; a record that
   was not stored keeps no copy. Of two preparations one is held;
+- the files are copied with no other command waiting: `chat.task.prepare` alone
+  is served concurrently. Meanwhile `prepare` and `current` refuse as pending,
+  and a `cancel` of that operation is answered at once: nothing of it is held or
+  recorded. A copy that takes more than 4 seconds is refused; what it brings is
+  removed when the read returns, and no other file is taken in until then. A
+  core that is shut down does not wait for it;
 - `submit` judges the task again, reads its copies again and records the intent.
   The permit is of the moment it was asked. A refused intent leaves the preview;
   an intent that may be stored is answered unknown, its copies are removed and no

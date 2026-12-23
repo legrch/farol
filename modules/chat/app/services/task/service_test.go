@@ -21,6 +21,11 @@ const (
 
 var ctx = context.Background()
 
+// unarmed is an alarm that never rings.
+type unarmed struct{}
+
+func (unarmed) Stop() bool { return true }
+
 // effects records what the service did, in order, and fails where it is told to.
 type effects struct {
 	done []string
@@ -55,7 +60,7 @@ func (e *effects) Remove(context.Context, string) error      { return e.step("re
 func (e *effects) Sweep(context.Context) error               { return e.step("sweep") }
 
 func (e *effects) Now() time.Time                           { return e.now }
-func (e *effects) After(time.Duration, func()) client.Alarm { return nil }
+func (e *effects) After(time.Duration, func()) client.Alarm { return unarmed{} }
 func (e *effects) Println(...any)                           {}
 
 func started(t *testing.T) (*Service, *effects) {
