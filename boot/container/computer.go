@@ -363,12 +363,12 @@ func newComputerConnector(ctx context.Context, root *ComputerIngress, buildID st
 	return connector, err
 }
 
-// ownerMethods is the closed owner-publication and Settings-read surface.
+// ownerMethods is the closed Settings-read and continuity surface. An approval
+// is published and withdrawn in process only, by the settings' writer.
 // It creates no Chat, mutation, process, connector or Task capability.
 func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
 	methods := s.settingsReads().Methods()
 	maps.Copy(methods, continuity.ForOwner(s.continuityOwner).Methods())
-	maps.Copy(methods, settingsdesktop.Authority{OwnerID: s.ownerID, ComputerID: s.computerID, Deactivate: s.Deactivate, Publish: s.Publish}.Methods())
 	return methods
 }
 

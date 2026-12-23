@@ -147,12 +147,6 @@ type StartKeys interface {
 	Reference(context.Context) (reference string, stored bool, err error)
 }
 
-// StartReceipts is the private verification receipt of the connector.
-type StartReceipts interface {
-	// Clear removes it; an absent one is no error.
-	Clear(context.Context) error
-}
-
 // StartDesktop is what only the desktop knows. All but Resources answer from
 // memory.
 type StartDesktop interface {

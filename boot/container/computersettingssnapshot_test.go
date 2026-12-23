@@ -172,25 +172,16 @@ func TestSettingsSnapshotWireWithdrawalWhileNativeWaits(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("Settings never reached native Read")
 	}
-	type observed struct {
-		raw []byte
-		err error
-	}
-	ack := make(chan observed, 1)
-	deactivation := requestFrame("withdraw-owner", "computer.authority.deactivate", "withdraw", map[string]any{})
+	// The writer withdraws in process, past the Settings read still in native.
+	ack := make(chan error, 1)
 	go func() {
-		if err := ipc.WriteFrame(p.in, deactivation); err != nil {
-			ack <- observed{err: err}
-			return
-		}
-		raw, err := ipc.ReadFrame(p.out)
-		ack <- observed{raw, err}
+		_, err := root.Deactivate(context.Background(), "withdraw-owner")
+		ack <- err
 	}()
 	select {
-	case got := <-ack:
-		var response wire.Response
-		if got.err != nil || json.Unmarshal(got.raw, &response) != nil || response.Id == nil || *response.Id != wireTestID(3) || response.Result == nil || response.Result.Status != "ok" {
-			t.Fatalf("withdrawal did not ACK while native waited: %s %v", got.raw, got.err)
+	case err := <-ack:
+		if err != nil {
+			t.Fatal("withdrawal did not end while native waited", err)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("serial Settings handler blocked withdrawal")

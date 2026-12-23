@@ -2,61 +2,35 @@ import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import {
   startDesktopGoCore,
   type DesktopGoCore,
 } from "../../apps/desktop/core/host";
+import type { GoComputerAuthority } from "../../apps/desktop/core/authority";
 import type { SettingsStorePending } from "../../apps/desktop/bridge/wire";
 import type { BrowserDriver } from "../../apps/desktop/bridge/browser";
 import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/settings";
-import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
-import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
+import {
+  ProductConfigurationService,
+  ProductSettingsStore,
+} from "../../apps/desktop/configuration/product";
 import type { BuildIdentity } from "../../src/pkg/build-info/identity";
 
 // Real host composition, serialized pipes, Go process and disposable stores.
 // The build declaration is synthetic test input, not package attestation. No
 // Electron window, provider or owner profile is exercised. Empty-owner reopen
 // uses actual origin retirement and child terminal observation through the host.
-const comparisonHosts = new WeakMap<
-  ProductConfigurationService,
-  DesktopGoCore
->();
-function settingsOwner(
-  stateRoot: string,
-  home: string,
-): ProductConfigurationService {
-  const owner = new ProductConfigurationService(
+const settingsOwner = (stateRoot: string, home: string) =>
+  new ProductConfigurationService(
     new ProductSettingsStore({ root: stateRoot }),
-    {
-      homeDirectory: home,
-      taskSettingsCompare: (before, candidate) => {
-        const host = comparisonHosts.get(owner);
-        if (!host) throw new Error("TASK_CURRENT_SETTINGS_UNAVAILABLE");
-        return host.compareTaskSettings(before, candidate);
-      },
-    },
+    { homeDirectory: home },
   );
-  return owner;
-}
-function connectSettings(
+// The host's core is the only writer of the settings the desktop shows.
+const connectSettings = (
   host: DesktopGoCore,
   configuration: ProductConfigurationService,
-) {
-  configuration.attachComputerAuthority(() => host.withdraw());
-  comparisonHosts.set(configuration, host);
-  host.connectSettingsStore((profileId) => {
-    const store = configuration.attachSettingsDeliveryStore({
-      profileId,
-      ownerId: "owner-desktop",
-    });
-    return {
-      read: (input) => store.read(input.deadlineMillis),
-      replace: (input) => store.replace(input.change, input.deadlineMillis),
-      fence: () => store.fence(),
-    };
-  });
-}
+) => configuration.attachDocuments(host.documents);
 let root: string;
 let artifactRoot: string;
 let artifact: unknown;
@@ -193,6 +167,50 @@ it("starts the normal host with fresh default settings before any workspace is c
       status: "ok",
       data: { text: "Configured Go read.\n" },
     });
+    // A settings change reaches Go between the publication and the admission,
+    // and the desktop has not heard of it: Go refuses the admission, which
+    // changed nothing, so the next read is served.
+    const second = path.join(root, "second");
+    fs.mkdirSync(second, { mode: 0o700 });
+    const other = fs.lstatSync(second, { bigint: true });
+    const { authority } = host as unknown as { authority: GoComputerAuthority };
+    const publishCurrent = host.publishCurrent.bind(host);
+    const crossed = vi
+      .spyOn(host, "publishCurrent")
+      .mockImplementationOnce(async () => {
+        await publishCurrent();
+        const unheard = vi
+          .spyOn(authority, "serve")
+          .mockImplementation(() => {});
+        try {
+          const changed = await configuration.addReadonlyWorkspace({
+            root: second,
+            label: "Second workspace",
+            rootIdentity: {
+              device: String(other.dev),
+              inode: String(other.ino),
+            },
+          });
+          expect(changed.ok).toBe(true);
+        } finally {
+          unheard.mockRestore();
+        }
+      });
+    await expect(
+      host.readForIntent("crossed-change", workspaceId, "note.md"),
+    ).rejects.toMatchObject({
+      state: "refused",
+      code: "COMPUTER_ADMISSION_REFUSED",
+    });
+    crossed.mockRestore();
+    expect(
+      (await host.readForIntent("after-change", workspaceId, "note.md")).result,
+    ).toMatchObject({
+      status: "ok",
+      data: { text: "Configured Go read.\n" },
+    });
+    const secondId = settings().computer.workspaces[1]!.workspaceId;
+    expect((await configuration.removeWorkspace(secondId)).ok).toBe(true);
     expect((await configuration.removeWorkspace(workspaceId)).ok).toBe(true);
     await expect(
       host.readForIntent("after-removal", workspaceId, "note.md"),
@@ -344,20 +362,6 @@ it("saves Go pending before one native edit and reopens to exact Go result ACK",
     if (v.status !== "ready") throw new Error("SETTINGS_UNAVAILABLE");
     return v.settings;
   };
-  const stat = fs.lstatSync(workspace, { bigint: true });
-  expect(
-    (
-      await configuration.addReadonlyWorkspace({
-        root: workspace,
-        label: "Disposable edit",
-        rootIdentity: { device: String(stat.dev), inode: String(stat.ino) },
-      })
-    ).ok,
-  ).toBe(true);
-  const workspaceId = settings().computer.workspaces[0]!.workspaceId;
-  expect(
-    (await configuration.updateWorkspaceAccess(workspaceId, "write")).ok,
-  ).toBe(true);
   let providerCalls = 0;
   const forbidden = async (): Promise<never> => {
     providerCalls++;
@@ -383,6 +387,20 @@ it("saves Go pending before one native edit and reopens to exact Go result ACK",
   };
   const host = await startDesktopGoCore(selected);
   connectSettings(host, configuration);
+  const stat = fs.lstatSync(workspace, { bigint: true });
+  expect(
+    (
+      await configuration.addReadonlyWorkspace({
+        root: workspace,
+        label: "Disposable edit",
+        rootIdentity: { device: String(stat.dev), inode: String(stat.ino) },
+      })
+    ).ok,
+  ).toBe(true);
+  const workspaceId = settings().computer.workspaces[0]!.workspaceId;
+  expect(
+    (await configuration.updateWorkspaceAccess(workspaceId, "write")).ok,
+  ).toBe(true);
   const operationId = randomUUID(),
     generation = settings().computer.generation;
   const { offered, journal, entries, saved } = await (async () => {

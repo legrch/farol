@@ -25,15 +25,19 @@ still does all of this (`configuration/{admission,pipeline,quiesce,drain}.ts`).
   verification receipt and read it back, `cleanup_ack`,
   `prerequisite_complete`, then the change. Whether the drain is still current is
   asked at the desktop's places.
-- `infra/repos/receipt` removes the receipt, `desktop/authority` answers the
-  settings and continuity ports, and the package comment of the service states
-  the lock order.
+- The launch root's one store in `infra/repos/receipt` removes the receipt,
+  `desktop/authority` answers the settings and continuity ports, and the package
+  comment of the service states the lock order.
 
 `tests/integration/authority-change-cases.test.ts` records each path of the
 desktop with its answer, the order of its calls, what the stop journal was handed
 and the digest of the settings; `tests/integration/authority` replays them, and
 kills a drain after every step over the real stop journal. The rows are recorded
-again while the desktop still does this, and are frozen at the switch.
+again while the desktop still does this, over the core that writes the settings,
+and are frozen at the switch. `tests/support/recorders.ts` stands in for the
+core's write of a stop, and asks whether the drain is current where the removed
+desktop writer asked. The receipt rows of `authority-change-digests.json` are
+frozen already: the TypeScript cleanup they were recorded from is deleted.
 
 Where Go differs, on purpose:
 
@@ -63,8 +67,8 @@ left to change the folders.
 
 ## The switch
 
-It needs the [settings switch](settings.md#the-switch) first or in the same
-change: `Apply` is a change of the Go settings owner.
+`Apply` is a change of the Go settings owner, which is already the only writer
+of the document ([how the desktop asks](settings.md#how-the-desktop-asks)).
 
 | Desktop today                                                                       | Becomes                                                      |
 | ----------------------------------------------------------------------------------- | ------------------------------------------------------------ |

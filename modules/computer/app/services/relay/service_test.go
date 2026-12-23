@@ -46,6 +46,7 @@ type world struct {
 	publication repo.PublicationIdentity
 
 	retiring, unknown, unpublished bool
+	withdrawing                    bool
 	inactive                       []bool
 	activateErr                    error
 	poisoned                       int
@@ -135,8 +136,9 @@ func (w *world) Known() (p connector.Publication, a authority.Approval, ok bool)
 	w.step("known")
 	return connector.Publication{Fence: "7", StoreRevision: "1"}, w.approval.Clone(), !w.unpublished
 }
-func (w *world) Unknown() bool  { return w.unknown }
-func (w *world) Retiring() bool { w.step("retiring"); return w.retiring }
+func (w *world) Unknown() bool     { return w.unknown }
+func (w *world) Withdrawing() bool { return w.withdrawing }
+func (w *world) Retiring() bool    { w.step("retiring"); return w.retiring }
 func (w *world) Inactive(fence uint64) bool {
 	w.step("inactive")
 	if len(w.inactive) == 0 {

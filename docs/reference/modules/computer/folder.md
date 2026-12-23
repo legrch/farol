@@ -30,7 +30,8 @@ can begin meanwhile. The connector process is still asked again right before the
 write.
 
 `tests/integration/folder-cases.test.ts` records every path of these commands
-from TypeScript, with the calls in order and the digest of the settings file;
+from TypeScript, over the core that writes the settings, with the calls in order
+and the digest of the settings file;
 `tests/integration/folder` replays the rows against the Go owner.
 
 Kept as the desktop has it:

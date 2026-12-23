@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
 )
 
@@ -34,11 +36,22 @@ type world struct {
 	ready   bool
 	held    bool
 	invalid bool
+	// approved says the access store ever held an approval; history fails that
+	// question.
+	approved bool
+	history  error
 	// fenced is set from whichever call marks a loss.
 	fenced atomic.Bool
 	// on runs inside the named port call, before it answers.
 	on      map[string]func()
 	onFence func()
+	// served says an approval is served: a withdrawal ends it, also a failed one.
+	served       bool
+	publications int
+	// published is the document of the last publication, judged the revision
+	// the model policy was last asked about.
+	published *document.Object
+	judged    uint64
 	// bounded says the last withdrawal had a deadline of its own.
 	bounded bool
 }
@@ -66,6 +79,8 @@ func (w *world) Load() (*document.Object, error) {
 	}
 	return w.file, nil
 }
+
+func (w *world) Approved(context.Context) (bool, error) { return w.approved, w.history }
 
 func (w *world) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
 	defer w.reached("saved")
@@ -112,6 +127,8 @@ func (w *world) Withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
 		return nil, err
 	}
 	_, w.bounded = ctx.Deadline()
+	w.reached("withdraw")
+	w.served = false
 	w.asked = append(w.asked, "withdraw")
 	if w.withdraw != nil {
 		return nil, w.withdraw
@@ -119,8 +136,19 @@ func (w *world) Withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
 	return w, nil
 }
 
-func (w *world) Publish(context.Context, *document.Object) error {
+// Served names each publication by the order it was made in.
+func (w *world) Served() peer.Served {
+	if !w.served {
+		return peer.Served{Kind: peer.ServedNone}
+	}
+	return peer.Served{Kind: peer.ServedGranted, Publication: &connector.Publication{Fence: strconv.Itoa(w.publications)}}
+}
+
+func (w *world) Publish(_ context.Context, d *document.Object) error {
+	w.publications++
 	w.asked = append(w.asked, "publish")
+	w.published = d
+	w.served = w.publish == nil
 	return w.publish
 }
 
@@ -128,7 +156,10 @@ func (w *world) Changed(context.Context, *document.Object, *document.Object) (bo
 	return w.moved, w.tasks
 }
 
-func (w *world) Ready(context.Context, uint64, any) bool { return w.ready }
+func (w *world) Ready(_ context.Context, revision uint64, _ any) bool {
+	w.judged = revision
+	return w.ready
+}
 
 func (w *world) Acquire(context.Context) (peer.DocumentLease, error) {
 	if w.held {
@@ -184,7 +215,7 @@ func verified(t *testing.T) *document.Object {
 func open(t *testing.T, saved *document.Object) (*Service, *world) {
 	t.Helper()
 	w := &world{t: t, file: saved}
-	s := New(Dependencies{Documents: w, Tasks: w, Models: w, Leases: w, Delivery: true, NewID: func() string { return computerID },
+	s := New(Dependencies{Documents: w, History: w, Tasks: w, Models: w, Leases: w, Delivery: true, NewID: func() string { return computerID },
 		WithTimeout: context.WithTimeout})
 	answer(t)(s.Initialize(context.Background(), InitializeCommand{}))
 	if result, err := s.Attach(context.Background(), AttachCommand{Authority: w}); err != nil || result.Status != Done {
@@ -227,7 +258,7 @@ func outcome(t *testing.T, got Outcome, status Status, code string) {
 }
 
 func TestAttachOnceAndShowWhyNothingIsShown(t *testing.T) {
-	s := New(Dependencies{Documents: &world{}})
+	s := New(Dependencies{Documents: &world{}, History: &world{}})
 	shown, err := s.Snapshot(context.Background(), SnapshotQuery{})
 	if err != nil || shown.Document != nil || shown.Error != "SETTINGS_READ_FAILED" {
 		t.Fatal(shown, err)

@@ -222,7 +222,8 @@ challenge and attachment, the pending app check, the stopped publication, the
 withdrawal of stale live records, the kept attachment proof and the commit fence
 that never erases an unknown outcome. Each rule takes values, the caller's time
 included, and returns the changed fields, null for a removed one, or a classified
-refusal. It writes nothing: the desktop stays the only writer of `config.json`.
+refusal. It writes nothing itself: the settings owner, the only writer of
+`config.json`, applies it ([settings](settings.md)).
 
 The same package states the connector's decisions: the transport verdict, the
 close acknowledgement and the refusal of an unsettled recovery, what a start
@@ -231,8 +232,8 @@ records, and what may be resumed after a launch or an abandoned update. An
 effect that may have happened stays unknown: it is never read or recorded as
 unreachable.
 
-The record rules decide every connector change of the desktop, through
-`computer.settings.policy` ([settings](settings.md#how-the-desktop-asks)). Of the
+The record rules decide every connector change the desktop asks for
+([how the desktop asks](settings.md#how-the-desktop-asks)). Of the
 connector's decisions, Go makes two: the transport verdict of a tunnel sample
 (below) and what may be resumed after a launch. TypeScript still makes the
 others.
@@ -278,7 +279,8 @@ verification. Nothing composes it yet: the desktop still does both.
 desktop with its answer, the order of its calls, the digests of the settings and
 the key, the claim bytes and the retained recovery;
 `tests/integration/custody` replays them. The rows are recorded again while the
-desktop still does this, and are frozen at the switch.
+desktop still does this, with Go's core writing the settings, and are frozen at
+the switch.
 
 Where Go differs, on purpose:
 
@@ -301,7 +303,8 @@ Where Go differs, on purpose:
 
 ### The switch
 
-It follows the [settings switch](settings.md#the-switch).
+It follows the settings switch: [Go is the only writer of the settings
+document](settings.md#how-the-desktop-asks).
 
 | Desktop today                                                        | Becomes                       |
 | -------------------------------------------------------------------- | ----------------------------- |
@@ -342,8 +345,8 @@ effects gate, whose wait no context ends.
 `desktop/tunnel` answers the tunnel and sample ports: `Owner` is the one tunnel
 owner its desktop calls reach, and `Sample` judges one probe as its observation
 does, taking none for a caller that stopped waiting. `desktop/lifecycle` answers
-the lifecycle port over `app/services/lifecycle` with `Owner`. The receipt store of
-`infra/repos/receipt` answers the receipt port with `Clear`. The
+the lifecycle port over `app/services/lifecycle` with `Owner`. The launch root's
+one [receipt store](#launch-root-owners) is the receipt port. The
 original Stop owner of `app/services/connector` is the record of stops, and
 `Slot` of `infra/admission` is the task slot.
 
@@ -571,6 +574,12 @@ launch or receipt method.
 | `mcp-lifecycle/`                                        | `lifecycle`            | `lifecycle`           |
 | `execution-fence/` and `execution-fence-mutation.lock/` | `fence`                | `fence`               |
 | `connector-verification-receipt.json`                   | `receipt`              | `receipt`             |
+
+The receipt has one port, `repo.VerificationReceipt`, and one store with one
+lock, which boot composes once for the launch root. `computer.receipt.clear` and
+a start clear it. `computer.receipt.confirm` and a drain of the
+[authority](authority.md) remove it under one certificate with one digest. A
+failure is refused before the unlink and unknown from it on.
 
 The execution fence covers a member's call for as long as the core runs it: a
 summary phase and such a call never overlap. It does not cover a command that

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
@@ -54,6 +55,8 @@ func ready(t *testing.T) *document.Object {
 // world is every port: what each answers, the failure a test gives it and the
 // order they were asked in.
 type world struct {
+	// The receipt calls this case never makes.
+	repo.VerificationReceipt
 	saved *document.Object
 	asked []string
 	// failures name the calls that fail; on runs inside the named call.

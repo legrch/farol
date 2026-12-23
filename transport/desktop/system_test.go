@@ -446,7 +446,7 @@ func TestNativeConnectorSocketSameUserAuthCanonicalHandshakeAndRoutes(t *testing
 	case <-time.After(nativeConnectorWait):
 		t.Fatal("native owner request was not observed")
 	}
-	reply = nativeConnectorRequest(t, client, seq(4), "computer.authority.publish", bound, optional("not-owned"))
+	reply = nativeConnectorRequest(t, client, seq(4), "computer.settings.document.publish", bound, optional("not-owned"))
 	if reply.Error != nil || reply.Result == nil || reply.Result.Status != "unavailable" || reply.Result.Code == nil || *reply.Result.Code != "capability_unavailable" {
 		t.Fatal("connector exposed an authority issuer")
 	}

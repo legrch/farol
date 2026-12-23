@@ -83,7 +83,6 @@ describe("Route B and context host wiring in main", () => {
   it("shares each const owner, main helper and constructor by reference, assigning nothing back", async () => {
     const { thread, block } = await read();
     for (const name of [
-      "statePaths",
       "contextOwnerId",
       "contextProviderProfileId",
       "contextModel",

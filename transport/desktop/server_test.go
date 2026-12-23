@@ -752,7 +752,7 @@ func idleServer(t *testing.T) *Server {
 		"chat.browser.next": {Handle: func(context.Context, Request) (*Outcome, error) {
 			return &Outcome{Status: "ok", Data: json.RawMessage(`{"command":null}`)}, nil
 		}},
-		"computer.settings.store.next": {Handle: func(context.Context, Request) (*Outcome, error) {
+		"computer.settings.document.next": {Handle: func(context.Context, Request) (*Outcome, error) {
 			return &Outcome{Status: "ok", Data: json.RawMessage(`{"command":null}`)}, nil
 		}},
 		"computer.connector.health": {Handle: func(_ context.Context, request Request) (*Outcome, error) {
@@ -832,8 +832,8 @@ func TestIdlePollLifetimeRetainsBoundedHistoryAndRetirement(t *testing.T) {
 	}
 	appendFrame(request(seq(1), "core.handshake", helloBody, nil))
 	for i := 1; i <= 6000; i++ {
-		for _, poll := range []struct{ lane, method string }{{"browser", "chat.browser.next"}, {"settings", "computer.settings.store.next"}} {
-			appendFrame(request(fmt.Sprintf("desktop-poll-%s:%s:%d", poll.lane, idleNonce, i), poll.method, `{"deadlineMillis":"1"}`, &ctx))
+		for _, poll := range []struct{ lane, method, body string }{{"browser", "chat.browser.next", `{"deadlineMillis":"1"}`}, {"settings", "computer.settings.document.next", `{"after":"0","deadlineMillis":"1"}`}} {
+			appendFrame(request(fmt.Sprintf("desktop-poll-%s:%s:%d", poll.lane, idleNonce, i), poll.method, poll.body, &ctx))
 		}
 	}
 	// An effect still gets its unchanged operation ID; its replayed sequence is refused.
@@ -1031,7 +1031,7 @@ func TestOrderedHealthReadRequiresExactLaneAndOriginalContext(t *testing.T) {
 			case "browser-method":
 				invalid.Method = "chat.browser.next"
 			case "settings-method":
-				invalid.Method = "computer.settings.store.next"
+				invalid.Method = "computer.settings.document.next"
 			case "browser-lane":
 				invalid.Id = "desktop-poll-browser:" + idleNonce + ":1"
 			case "settings-lane":

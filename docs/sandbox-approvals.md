@@ -180,8 +180,8 @@ the corrected bytes in the authorized host lane. Do not replay any old unknown
 operation, query its historic PID/PGID or erase its evidence.
 
 The current source now persists the owner-selected File policy through the
-existing configuration owner and generation transition in
-[`configuration/product.ts`](../apps/desktop/configuration/product.ts).
+Go settings owner and its generation transition
+([settings](reference/modules/computer/settings.md)).
 The Computer filesystem adapter selects matching legacy or root-scoped read and
 mutation owners in [`policy.go`](../modules/computer/infra/filesystem/policy.go),
 assembled by [`computer.go`](../boot/container/computer.go). The selected policy

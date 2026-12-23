@@ -101,7 +101,7 @@ func (s *Service) Publish(ctx context.Context, cmd PublishCommand) (*PublishResu
 	identity := connector.Publication{Fence: in.Fence, StoreRevision: strconv.FormatUint(status.Revision, 10), SettingsRevision: in.SettingsRevision,
 		Generation: strconv.FormatUint(approval.Generation, 10), ApprovalDigest: digest, PublishOperationID: cmd.OperationID}
 	known := &Known{Publication: identity, Approval: approval.Clone(), Task: in.Task, Renewable: in.Renewable}
-	if _, err := s.Commit(ctx, CommitCommand{Fence: fence, Install: func() { s.known = known }}); err != nil {
+	if _, err := s.Commit(ctx, CommitCommand{Fence: fence, Install: func() { s.known = known; s.published(fence) }}); err != nil {
 		return nil, s.publicationUnknown()
 	}
 	return &PublishResult{Publication: identity}, nil

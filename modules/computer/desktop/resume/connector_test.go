@@ -11,6 +11,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	authorityapp "github.com/legrch/farol/modules/computer/app/services/authority"
 	app "github.com/legrch/farol/modules/computer/app/services/settings"
 	startapp "github.com/legrch/farol/modules/computer/app/services/start"
@@ -25,6 +26,8 @@ import (
 // the tunnel and the desktop, all answering at once unless a test says
 // otherwise; and the two real holds it is given.
 type outside struct {
+	// The receipt calls this case never makes.
+	repo.VerificationReceipt
 	reservation start.Reservation
 	slot        *admission.Slot
 
@@ -151,7 +154,7 @@ func starts(t *testing.T) (Connector, *outside, start.Records) {
 			file.saved, _ = value.(*document.Object)
 		}
 	}
-	owner := app.New(app.Dependencies{Documents: file, NewID: func() string { return workspace }})
+	owner := app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return workspace }})
 	if _, err := owner.Initialize(context.Background(), app.InitializeCommand{}); err != nil {
 		t.Fatal(err)
 	}

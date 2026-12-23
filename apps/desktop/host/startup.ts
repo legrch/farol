@@ -14,12 +14,12 @@ import type { DesktopAdmission } from "./admission";
 
 // Startup admission: what happens inside the installed-update startup fence,
 // between Electron readiness and the run marker. With a compiled Go core every
-// start is a fresh start: after an unclean predecessor it requires saved
-// Settings and moves the old history aside before any new work. It writes the
-// run marker last. Main keeps every owner; each of its `let`s is a late getter
-// here, so a Quit, a second launch or an update that arrives while startup
-// waits is seen at the next check. Nothing here retries: a lost lease or a
-// refused history move ends this attempt.
+// start is a fresh start: after an unclean predecessor it refuses an unsound
+// Settings document and moves the old history aside before any new work. It
+// writes the run marker last. Main keeps every owner; each of its `let`s is a
+// late getter here, so a Quit, a second launch or an update that arrives while
+// startup waits is seen at the next check. Nothing here retries: a lost lease
+// or a refused history move ends this attempt.
 
 type UpdateRelaunch = Awaited<
   ReturnType<typeof waitForInstalledUpdateRelaunch>
@@ -81,26 +81,21 @@ export function createStartup(ports: StartupPorts) {
     // Ordinary Go startup creates current work independently of old sessions.
     // Permanent lock files exclude owners; their presence selects no mode.
     fresh = compiledGoCore !== null;
-    if (fresh) {
-      if (!clean) {
-        // Current Settings integrity remains mandatory; no default/repair path.
-        const saved = await new ProductSettingsStore({
-          root: stateRoot,
-        }).loadExisting();
-        if (!saved) throw Error("FRESH_START_SETTINGS_UNAVAILABLE");
-      }
-      if (!clean)
-        await preserveFreshStartHistory(stateRoot, async () => {
-          await updateRelaunch?.recheck();
-          if (
-            !primaryInstanceLock() ||
-            !app.hasSingleInstanceLock() ||
-            desktopAdmission.quitInProgress ||
-            runtimeStopping() ||
-            !(await verify())
-          )
-            throw Error("FRESH_START_CURRENT_OWNER_UNCONFIRMED");
-        });
+    if (fresh && !clean) {
+      // A saved document must be sound: there is no default or repair over one.
+      // None at all is a first run that ended before Go wrote it.
+      await new ProductSettingsStore({ root: stateRoot }).loadExisting();
+      await preserveFreshStartHistory(stateRoot, async () => {
+        await updateRelaunch?.recheck();
+        if (
+          !primaryInstanceLock() ||
+          !app.hasSingleInstanceLock() ||
+          desktopAdmission.quitInProgress ||
+          runtimeStopping() ||
+          !(await verify())
+        )
+          throw Error("FRESH_START_CURRENT_OWNER_UNCONFIRMED");
+      });
     }
     await updateRelaunch?.recheck();
     if (!(await verify())) {

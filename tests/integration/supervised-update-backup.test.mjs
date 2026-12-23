@@ -12,6 +12,7 @@ import {
 } from "../../apps/desktop/update/lease.ts";
 import { preserveClosedInstalledPair } from "../../tooling/supervised-update-backup.mjs";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
+import { writeSettings } from "../support/settings.ts";
 
 // Real disposable filesystem copies, with fixed installed roots redirected only
 // through os.userInfo. The slot observer, lease and predecessor are mocked: no
@@ -272,14 +273,16 @@ describe("closed installed pair preservation (disposable FS, mocked authority)",
   });
 
   it.each(["Computer.filePolicy", "Home startup"])(
-    "retains exact original Settings after the source Store saves %s",
+    "retains exact original Settings after the source is saved with %s",
     async (change) => {
       const f = await fixture();
       // Use the desktop's owning state root, not the enclosing profile root.
       // Original values stay within the already-audited beta3 Settings surface;
-      // this case composes real storage and backup, without an old parser/app.
-      const store = new ProductSettingsStore({ root: f.state });
-      await store.save({
+      // this case composes a saved file and backup, without an old parser/app.
+      const store = new ProductSettingsStore({
+        root: await fs.realpath(f.state),
+      });
+      writeSettings(f.state, {
         schema: 1,
         revision: 7,
         general: {
@@ -311,7 +314,7 @@ describe("closed installed pair preservation (disposable FS, mocked authority)",
           ]),
         ),
       });
-      const original = await store.load();
+      const original = await store.loadExisting();
       expect(original.computer).not.toHaveProperty("filePolicy");
       expect(original.general.openAtLaunch).toBe("browser");
       const sourceFile = path.join(f.state, "config.json");
@@ -322,9 +325,11 @@ describe("closed installed pair preservation (disposable FS, mocked authority)",
       );
       const preservedState = path.join(backup.profile, "farol-next-state");
       const preservedFile = path.join(preservedState, "config.json");
-      const preservedStore = new ProductSettingsStore({ root: preservedState });
+      const preservedStore = new ProductSettingsStore({
+        root: await fs.realpath(preservedState),
+      });
       const preservedIdentity = await fs.lstat(preservedFile, { bigint: true });
-      expect(await preservedStore.load()).toEqual(original);
+      expect(await preservedStore.loadExisting()).toEqual(original);
       expect(await fs.readFile(preservedFile)).toEqual(originalBytes);
       expect(await backup.verify()).toBe(true);
 
@@ -333,10 +338,10 @@ describe("closed installed pair preservation (disposable FS, mocked authority)",
       if (change === "Computer.filePolicy")
         next.computer.filePolicy = "approved-roots-v1";
       else next.general.openAtLaunch = "home";
-      await store.save(next);
-      expect(await store.load()).toEqual(next);
+      writeSettings(f.state, next);
+      expect(await store.loadExisting()).toEqual(next);
       expect(await fs.readFile(sourceFile)).not.toEqual(originalBytes);
-      expect(await preservedStore.load()).toEqual(original);
+      expect(await preservedStore.loadExisting()).toEqual(original);
       expect(await fs.readFile(preservedFile)).toEqual(originalBytes);
       expect(await fs.lstat(preservedFile, { bigint: true })).toMatchObject({
         dev: preservedIdentity.dev,

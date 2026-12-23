@@ -1,9 +1,13 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { ConnectorHostError } from "../../apps/desktop/bridge/connector-host";
-import { type ProductSettingsStore } from "../../apps/desktop/configuration/product";
+import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
+import { writeSettings } from "../support/settings";
 import {
   goSettingsRules,
   RuledConfigurationService as ProductConfigurationService,
@@ -30,7 +34,6 @@ import {
   selectedConnectorApp,
 } from "../../src/pkg/product-settings/connector-app-selection";
 import {
-  ProductSettingsSchema,
   type ProductConfigurationSnapshot,
   type ProductSettings,
 } from "../../src/pkg/product-settings/contract";
@@ -105,25 +108,17 @@ type Script = Readonly<{
 async function run(settings: Facts, script: Script) {
   const gate = script.gate ?? open;
   const fault = script.fault;
-  let written: ProductSettings | null = null;
-  const before = product(settings);
-  const store = {
-    load: () => Promise.resolve(structuredClone(written ?? before)),
-    save: async (
-      next: ProductSettings,
-      fence: { beforeWrite?: () => Promise<void> } = {},
-    ) => {
-      await fence.beforeWrite?.();
-      written = structuredClone(ProductSettingsSchema.parse(next));
-    },
-  } as unknown as ProductSettingsStore;
-  const service = new ProductConfigurationService(store, {
-    now: () => NOW,
-    id: () => uuid,
-  });
-  (service as unknown as { current: ProductSettings }).current =
-    structuredClone(before);
-
+  // The real writer over a disposable state directory, started on the row's
+  // saved document.
+  const root = await realpath(
+    await mkdtemp(path.join(tmpdir(), "farol-verdict-")),
+  );
+  writeSettings(root, product(settings));
+  const service = new ProductConfigurationService(
+    new ProductSettingsStore({ root }),
+    { now: () => NOW, id: () => uuid },
+  );
+  await service.initialize();
   const at = (stage: string) => fault?.stage === stage;
   const failure = () => new Error(fault?.code ?? "FIXTURE_FAILURE");
   const state = {
@@ -243,6 +238,8 @@ async function run(settings: Facts, script: Script) {
   )) as { ok: boolean; error?: string };
   const snapshot = service.snapshot();
   if (snapshot.status !== "ready") throw new Error("not ready");
+  await service.stopCore();
+  await rm(root, { recursive: true, force: true });
   return {
     refusal: result.ok ? undefined : result.error!,
     opened: state.opened,

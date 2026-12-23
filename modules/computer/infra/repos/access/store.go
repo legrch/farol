@@ -177,6 +177,18 @@ func (s *Store) Status(ctx context.Context) (Status, error) {
 	}
 	return Status{s.current.Revision, s.current.Generation, s.current.Approval != nil}, nil
 }
+
+// Approved says whether this Store ever held an approval. A revocation keeps
+// the answer, and so does a pending continuity transition, which fences grants
+// and not this history.
+func (s *Store) Approved(ctx context.Context) (bool, error) {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	if err := s.checkStorage(ctx); err != nil {
+		return false, err
+	}
+	return s.current.SeenApproval, nil
+}
 func (s *Store) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()

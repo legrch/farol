@@ -2,7 +2,6 @@ package settings
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"strconv"
@@ -15,48 +14,10 @@ import (
 	browsect "github.com/legrch/farol/modules/computer/contracts/browse"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
-	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
 
 var errPublicationUnknown = errors.New("COMPUTER_PUBLICATION_UNKNOWN")
-
-// Authority is the desktop route of the owner's authority publication and its
-// deactivation. It creates no Chat, mutation, process, connector or Task
-// capability.
-type Authority struct {
-	OwnerID, ComputerID string
-	Deactivate          func(context.Context, string) (*wire.ComputerAuthorityDeactivateResponse, error)
-	Publish             func(context.Context, string, wire.ComputerAuthorityPublishRequest) (*wire.ComputerAuthorityPublication, error)
-}
-
-// Methods names the two publication methods. Neither is concurrent.
-func (a Authority) Methods() map[string]desktop.Method {
-	return map[string]desktop.Method{
-		"computer.authority.deactivate": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
-			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerAuthorityDeactivateRequest", r.Body) != nil {
-				return desktop.InvalidRequest()
-			}
-			value, err := a.Deactivate(ctx, r.OperationID)
-			return desktop.Result(value, err)
-		}},
-		"computer.authority.publish": {Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
-			if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerAuthorityPublishRequest", r.Body) != nil {
-				return desktop.InvalidRequest()
-			}
-			var body wire.ComputerAuthorityPublishRequest
-			if json.Unmarshal(r.Body, &body) != nil {
-				return desktop.InvalidRequest()
-			}
-			// Reject the closed existing projection before either root claim or native IO.
-			if _, err := ParseApproval(body.Approval, a.OwnerID, a.ComputerID); err != nil {
-				return desktop.InvalidRequest()
-			}
-			value, err := a.Publish(ctx, r.OperationID, body)
-			return desktop.Result(value, err)
-		}},
-	}
-}
 
 // Publisher publishes and deactivates the owner's authority over one root.
 type Publisher struct {
@@ -70,7 +31,20 @@ type Publisher struct {
 
 // Deactivate withdraws the fence under operation.
 func (p Publisher) Deactivate(ctx context.Context, operation string) (*wire.ComputerAuthorityDeactivateResponse, error) {
-	out, err := p.Root.Deactivate(ctx, publicationsvc.DeactivateCommand{OperationID: operation})
+	return deactivated(p.Root.Deactivate(ctx, publicationsvc.DeactivateCommand{OperationID: operation}))
+}
+
+// DeactivateAfterAdmission withdraws for the settings' writer, once the
+// admission under way has ended or has taken too long.
+func (p Publisher) DeactivateAfterAdmission(ctx context.Context, operation string) (*wire.ComputerAuthorityDeactivateResponse, error) {
+	out, err := p.Root.DeactivateAfterAdmission(ctx, publicationsvc.DeactivateAfterAdmissionCommand{OperationID: operation})
+	if err != nil {
+		return nil, err
+	}
+	return deactivated(&publicationsvc.DeactivateResult{Fence: out.Fence, StoreRevision: out.StoreRevision}, nil)
+}
+
+func deactivated(out *publicationsvc.DeactivateResult, err error) (*wire.ComputerAuthorityDeactivateResponse, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -89,6 +63,34 @@ func (p Publisher) Publish(ctx context.Context, operation string, in wire.Comput
 	return &receipt, nil
 }
 
+// Approved publishes an approval the settings' writer derived from the saved
+// document itself, so that no request has to be parsed back into it. The other
+// owner's selection is made from the request's saved facts, as for a desktop.
+func (p Publisher) Approved(ctx context.Context, operation string, approval authority.Approval, in wire.ComputerAuthorityPublishRequest) (*wire.ComputerAuthorityPublication, error) {
+	out, err := p.Root.Publish(ctx, publicationsvc.PublishCommand{OperationID: operation, Prepare: func(ctx context.Context) (*publicationsvc.Prepared, error) {
+		if approval.OwnerID != p.OwnerID || approval.ComputerID != p.ComputerID {
+			return nil, invalidApproval()
+		}
+		return p.selected(ctx, in, approval)
+	}})
+	if err != nil {
+		return nil, err
+	}
+	receipt := publicationToWire(out.Publication)
+	return &receipt, nil
+}
+
+// selected joins an approval with what the publication carries for Task.
+func (p Publisher) selected(ctx context.Context, in wire.ComputerAuthorityPublishRequest, approval authority.Approval) (*publicationsvc.Prepared, error) {
+	selected, err := p.Select(ctx, in, approval)
+	if err != nil {
+		return nil, err
+	}
+	return &publicationsvc.Prepared{Approval: approval, Task: selected, Fence: in.Fence,
+		ExpectedRevision: in.ExpectedStoreRevision, SettingsRevision: in.SettingsRevision,
+		Renewable: in.RenewableOwnerConsent != nil && *in.RenewableOwnerConsent}, nil
+}
+
 // prepare validates and parses one publication request under the effects
 // gate, in its original order: the wire value, the approval, then the other
 // owner's selection.
@@ -100,13 +102,7 @@ func (p Publisher) prepare(ctx context.Context, in wire.ComputerAuthorityPublish
 	if err != nil {
 		return nil, err
 	}
-	selected, err := p.Select(ctx, in, approval)
-	if err != nil {
-		return nil, err
-	}
-	return &publicationsvc.Prepared{Approval: approval, Task: selected, Fence: in.Fence,
-		ExpectedRevision: in.ExpectedStoreRevision, SettingsRevision: in.SettingsRevision,
-		Renewable: in.RenewableOwnerConsent != nil && *in.RenewableOwnerConsent}, nil
+	return p.selected(ctx, in, approval)
 }
 
 // PublicationUnknown is the outcome of a publication whose Store effect may

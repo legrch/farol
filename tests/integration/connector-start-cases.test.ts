@@ -32,6 +32,7 @@ import {
   guidedSettingsFixture,
 } from "../fixtures/guided-onboarding";
 import { expectGoldenTable } from "../support/golden";
+import { SettingsFaults } from "../support/recorders";
 import { RuledConfigurationService } from "../support/rules";
 
 const NOW = "2026-10-04T09:00:00.000Z";
@@ -168,19 +169,10 @@ type Case = Script &
   };
 
 const roots: string[] = [];
-let running: Desktop | undefined;
-const rename = fs.rename.bind(fs);
 beforeAll(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(NOW));
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
-    await rename(from, to);
-    if (running?.readback && String(to).endsWith("config.json")) {
-      running.readback = false;
-      running.unreadable = true;
-    }
-  });
 });
 afterAll(async () => {
   vi.useRealTimers();
@@ -210,9 +202,7 @@ type Binding = Record<
 class Desktop {
   readonly events: string[] = [];
   private service!: RuledConfigurationService;
-  private saveFails = false;
-  readback = false;
-  unreadable = false;
+  private faults!: SettingsFaults;
   private closed: boolean;
   private isRunning: boolean;
   private binding: Binding | undefined;
@@ -243,8 +233,14 @@ class Desktop {
     };
   }
 
+  /** Ends the core: one serves a state directory at a time. */
+  async end(): Promise<void> {
+    await this.service.stopCore();
+  }
+
   /** The next process over the folder a dead one left. */
   async restart(): Promise<Desktop> {
+    await this.end();
     const text = await fs.readFile(path.join(this.root, "config.json"), "utf8");
     const next = new Desktop(
       this.root,
@@ -276,26 +272,10 @@ class Desktop {
   }
 
   private async compose(): Promise<void> {
-    const store = new ProductSettingsStore(
-      { root: this.root },
-      {
-        beforeCommit: async () => {
-          if (this.saveFails) {
-            this.saveFails = false;
-            throw new Error("SYNTHETIC_SAVE_FAILURE");
-          }
-        },
-      },
-    );
-    const load = store.load.bind(store);
-    store.load = async () => {
-      if (this.unreadable) {
-        this.unreadable = false;
-        throw new Error("SYNTHETIC_READBACK_FAILURE");
-      }
-      return load();
-    };
+    const store = new ProductSettingsStore({ root: this.root });
+    this.faults = new SettingsFaults(path.join(this.root, "config.json"));
     this.service = new RuledConfigurationService(store, { now: () => NOW });
+    this.service.around = this.faults.around;
     for (const [method, event] of Object.entries(records)) {
       const target = this.service as unknown as Record<
         string,
@@ -311,8 +291,8 @@ class Desktop {
               : "";
         this.events.push(`${event}${detail}`);
         const fault = this.script.fail?.[event];
-        if (fault === "save") this.saveFails = true;
-        if (fault === "readback") this.readback = true;
+        if (fault === "save") this.faults.save = true;
+        if (fault === "readback") this.faults.readback = true;
         const result = await original(...args);
         await this.meanwhile(event);
         return result;
@@ -952,14 +932,11 @@ describe("connector start cases", () => {
     }));
     for (const script of cases()) {
       const desktop = await Desktop.open(script.setup!, script);
-      running = desktop;
       if (script.crash) {
         await Promise.race([desktop.run(script.op), desktop.died]);
         const left = { e: [...desktop.events], d: await desktop.digest() };
         const second = await desktop.restart();
-        running = second;
         const after = await second.run("start");
-        running = undefined;
         rows.push({
           ...script,
           ...left,
@@ -968,10 +945,10 @@ describe("connector start cases", () => {
             d: await second.digest(),
           },
         });
+        await second.end();
         continue;
       }
       const result = await desktop.run(script.op);
-      running = undefined;
       rows.push({
         ...script,
         r: result.ok ? "ok" : result.error,
@@ -984,6 +961,7 @@ describe("connector start cases", () => {
           ? { v: result.evidence.runtimeGeneration }
           : {}),
       });
+      await desktop.end();
     }
     expectGoldenTable("connector-start-cases", "connector-start-cases/1", rows);
   }, 180_000);

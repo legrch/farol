@@ -100,6 +100,8 @@ func must(t *testing.T, err error) {
 
 // desktop is one process over one folder, scripted by one row.
 type desktop struct {
+	// The receipt calls this case never makes.
+	repo.VerificationReceipt
 	recovering bool
 	t          *testing.T
 	root       string

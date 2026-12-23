@@ -31,7 +31,7 @@ const operation = "00000000-0000-4000-8000-000000000001"
 // pipe is the desktop's side of one composed launch root.
 func (p *product) pipe(t *testing.T) (*Pipe, func(name string, body any) (string, string)) {
 	t.Helper()
-	receipts, err := files.New(p.root)
+	receipts, err := files.Open(p.root)
 	if err != nil {
 		t.Fatal(err)
 	}

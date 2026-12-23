@@ -17,45 +17,7 @@ import (
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	systemclock "github.com/legrch/farol/pkg/clock"
-	"github.com/legrch/farol/transport/desktop"
 )
-
-// Both publication methods refuse before either root effect, and a valid
-// request reaches it once with the caller's operation.
-func TestAuthorityRefusesBeforeAnyRootEffect(t *testing.T) {
-	var reached []string
-	methods := Authority{OwnerID: "owner", ComputerID: "computer",
-		Deactivate: func(_ context.Context, operation string) (*wire.ComputerAuthorityDeactivateResponse, error) {
-			reached = append(reached, "deactivate "+operation)
-			return &wire.ComputerAuthorityDeactivateResponse{Fence: "1", StoreRevision: "1"}, nil
-		},
-		Publish: func(_ context.Context, operation string, _ wire.ComputerAuthorityPublishRequest) (*wire.ComputerAuthorityPublication, error) {
-			reached = append(reached, "publish "+operation)
-			return nil, context.Canceled
-		}}.Methods()
-	publish := func(approval string) []byte {
-		raw, err := json.Marshal(wire.ComputerAuthorityPublishRequest{Fence: "1", ExpectedStoreRevision: "1", SettingsRevision: "1", Approval: json.RawMessage(approval)})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return raw
-	}
-	for name, method := range methods {
-		for _, request := range []desktop.Request{{OperationID: "operation", Body: []byte("{")}, {Body: []byte("{}")}, {OperationID: "operation", Body: publish(`{}`)}} {
-			out, err := method.Handle(context.Background(), request)
-			if err != nil || method.Concurrent || out.Status != "refused" || out.Code != "invalid_ingress_request" {
-				t.Fatal(name, out, err)
-			}
-		}
-	}
-	if len(methods) != 2 || len(reached) != 0 {
-		t.Fatal("refused request reached the root", reached)
-	}
-	out, err := methods["computer.authority.deactivate"].Handle(context.Background(), desktop.Request{OperationID: "first", Body: []byte("{}")})
-	if err != nil || out.Status != "ok" || len(reached) != 1 || reached[0] != "deactivate first" {
-		t.Fatal(out, err, reached)
-	}
-}
 
 // publisherStore is the access Store a publication writes, with its revision.
 type publisherStore struct {
@@ -154,6 +116,37 @@ func TestPublisherPreparesInOrderAndPublishesTheSelection(t *testing.T) {
 	}
 	if err := PublicationUnknown(); err.Error() != "COMPUTER_PUBLICATION_UNKNOWN" {
 		t.Fatal(err)
+	}
+}
+
+// An approval derived from the saved document is published without a request to
+// parse it from, for the same owner and Computer only.
+func TestPublisherPublishesADerivedApproval(t *testing.T) {
+	ctx := context.Background()
+	store := &publisherStore{revision: 4}
+	root := publisherRoot(t, store)
+	calls := 0
+	p := Publisher{OwnerID: "owner", ComputerID: "computer", Root: root,
+		Select: func(context.Context, wire.ComputerAuthorityPublishRequest, authority.Approval) (any, error) {
+			calls++
+			return nil, nil
+		}}
+	if _, err := p.Deactivate(ctx, "withdraw"); err != nil {
+		t.Fatal(err)
+	}
+	approval, err := ParseApproval(json.RawMessage(approvalFixture), "owner", "computer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := wire.ComputerAuthorityPublishRequest{Fence: "1", ExpectedStoreRevision: "4", SettingsRevision: "8"}
+	foreign := approval
+	foreign.ComputerID = "other"
+	if out, err := p.Approved(ctx, "foreign", foreign, request); out != nil || err == nil || calls != 0 {
+		t.Fatal("another Computer's approval reached the selection", out, err, calls)
+	}
+	out, err := p.Approved(ctx, "publish", approval, request)
+	if err != nil || out.StoreRevision != "5" || out.SettingsRevision != "8" || calls != 1 || store.updates != 1 {
+		t.Fatal(out, err, calls, store.updates)
 	}
 }
 

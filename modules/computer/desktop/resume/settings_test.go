@@ -43,10 +43,13 @@ func (m *memory) SaveConditional(_, _ *document.Object, _ repo.DocumentFence) re
 
 func (m *memory) Fence() {}
 
+// Approved says no approval was ever held: a first run.
+func (m *memory) Approved(context.Context) (bool, error) { return false, nil }
+
 func TestTheDrainedRecordIsOneChangeOfTheSettingsOwner(t *testing.T) {
 	ctx := context.Background()
 	file := &memory{}
-	owner := app.New(app.Dependencies{Documents: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
+	owner := app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
 	out := Records{Settings: owner, Now: func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) }}
 	if out.Current(ctx) != nil {
 		t.Fatal("nothing is shown before the owner read the file")

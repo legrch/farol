@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"testing"
 
+	modelct "github.com/legrch/farol/modules/task/contracts/policy"
+
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -169,5 +171,19 @@ func TestTaskModelPolicyMethodSetIsClosedAndConcurrent(t *testing.T) {
 	}
 	if !method.Concurrent || method.Handle == nil || method.AfterReply != nil {
 		t.Fatalf("method = concurrent %v handle %v afterReply %v", method.Concurrent, method.Handle != nil, method.AfterReply != nil)
+	}
+}
+
+func TestReadyAnswersInProcess(t *testing.T) {
+	service, _ := composeService()
+	ready := Ready(modelct.New(service))
+	for _, row := range []struct {
+		config string
+		want   bool
+	}{{modelPolicyFixture, true}, {`null`, false}} {
+		got, err := ready(t.Context(), []byte(row.config), []byte(`{"harness":"codex"}`))
+		if err != nil || got != row.want {
+			t.Errorf("%s: %v %v", row.config, got, err)
+		}
 	}
 }

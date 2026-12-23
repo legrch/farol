@@ -94,6 +94,35 @@ export function refuseProfileNewerThanBuild(stateRoot: string): void {
   if (schemaIsNewer(schema)) newerThanBuild();
 }
 
+// The Computer identity an earlier start recorded for this native profile, read
+// before the core runs: a first run that stopped between the profile and the
+// settings must name the same Computer again. Anything unreadable is left to
+// the full check, which refuses it.
+export function recordedComputerId(stateRoot: string): string | null {
+  let fd: number | undefined;
+  try {
+    plainDirectory(stateRoot);
+    plainDirectory(path.join(stateRoot, "go-core"));
+    fd = fs.openSync(
+      path.join(stateRoot, "go-core", "profile.json"),
+      fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK,
+    );
+    if (!fs.fstatSync(fd, { bigint: true }).isFile()) return null;
+    const bytes = Buffer.alloc(PROFILE_MARKER_MAX + 1);
+    const count = fs.readSync(fd, bytes, 0, bytes.length, 0);
+    const recorded = (
+      JSON.parse(bytes.subarray(0, count).toString("utf8")) as {
+        computerId?: unknown;
+      } | null
+    )?.computerId;
+    return typeof recorded === "string" && ID.test(recorded) ? recorded : null;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
 // Host resource provisioning only, below the already selected private desktop
 // state root. It creates no approval, task or journal and never retries create
 // after a failed open. Partial initialization is retained and refuses next launch.

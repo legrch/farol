@@ -36,6 +36,7 @@ import (
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	hostdesktop "github.com/legrch/farol/modules/computer/desktop/host"
 	memberdesktop "github.com/legrch/farol/modules/computer/desktop/lifecycle"
+	policydesktop "github.com/legrch/farol/modules/computer/desktop/policy"
 	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
@@ -76,7 +77,7 @@ type owners struct {
 	connector                *connectordesktop.Connector
 	mutations                *settingsdesktop.Owner
 	settingsDelivery         *delivery.Delivery
-	settingsStore            *settingsdesktop.Exchange
+	document                 *policydesktop.Document
 	mutationStore            *mutationrepo.Repository
 	stageOwner               *stageinfra.Owner
 	handoffRepo              *handoffrepo.Repository
@@ -220,6 +221,11 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 		if err != nil {
 			return err
 		}
+		// open: the settings document, when this start serves a state directory.
+		err = launch.State(func(directory string) error { return r.startDocument(ctx, settings, directory) })
+		if err != nil {
+			return err
+		}
 		// open: the Settings mutation route, when the launch qualified one.
 		err = launch.Settings(func() error { return r.startSettings(ctx, settings) })
 		if err != nil {
@@ -243,13 +249,8 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 		if err != nil {
 			return err
 		}
-		// wire: the ledger of one-shot ChatGPT operations and, beside it, the owner of
-		// the saved conversation. Both read when asked.
-		r.operations, err = chatOperations(launch.State, r.buildID)
-		if err != nil {
-			return err
-		}
-		r.savedChat, err = savedChat(launch.State, r.operations)
+		// wire: the ledger of one-shot ChatGPT operations and the owners beside it.
+		err = r.openOperations(launch.State, r.buildID)
 		if err != nil {
 			return err
 		}
@@ -272,6 +273,7 @@ func (r *nativeRuntime) release() error {
 	closed := r.lifetime.Close(
 		func() error { r.historyAuthority.Close(); return nil },
 		r.lifetime.Cancel,
+		desktop.Owned(r.document, (*policydesktop.Document).Retire),
 		// The updater ends its channel to the desktop and drains, so no effect
 		// of it leaves a closing core. An abandoned write makes this close fail.
 		desktop.Owned(r.updates, (*updatedesktop.Adapter).Shutdown),
@@ -353,8 +355,8 @@ func (r *nativeRuntime) freezeForRetirement(ctx context.Context) (repo.CleanReti
 	if err := r.browser.QuiescePolling(); err != nil {
 		return nil, err
 	}
-	quiesceSettings := desktop.Owned(r.settingsStore, (*settingsdesktop.Exchange).QuiescePolling)
-	if err := quiesceSettings(); err != nil {
+	retireDocument := desktop.Owned(r.document, (*policydesktop.Document).Retire)
+	if err := retireDocument(); err != nil {
 		return nil, err
 	}
 	return retired.Retirement, nil
@@ -385,7 +387,7 @@ func (r *nativeRuntime) methods() (map[string]desktop.Method, error) {
 		desktop.When(r.retirement != nil, r.retirementMethods),
 		desktop.When(r.fresh != nil, r.freshSessionMethods),
 		desktop.When(r.settingsDelivery != nil, func() map[string]desktop.Method { return settingsdesktop.Delivery{Owner: r.settingsDelivery}.Methods() }),
-		desktop.When(r.settingsDelivery != nil, func() map[string]desktop.Method { return r.settingsStore.Methods() }),
+		desktop.When(r.document != nil, func() map[string]desktop.Method { return r.document.Methods() }),
 		desktop.When(r.updates != nil, func() map[string]desktop.Method { return r.updates.Methods() }),
 		desktop.When(r.desktopFacts != nil, func() map[string]desktop.Method { return hostdesktop.Methods(r.desktopFacts) }),
 	)

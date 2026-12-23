@@ -2,10 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { expect, it } from "vitest";
-import {
-  ProductConfigurationService,
-  ProductSettingsStore,
-} from "../../apps/desktop/configuration/product";
+import { writeSettings } from "../support/settings";
 import { activationObligations } from "../../tooling/promotion-obligations.mjs";
 
 it("promotion cannot ignore an older filename and its pending obligations", async () => {
@@ -14,9 +11,8 @@ it("promotion cannot ignore an older filename and its pending obligations", asyn
   );
   try {
     const root = path.join(userData, "farol-state");
-    await new ProductConfigurationService(
-      new ProductSettingsStore({ root }),
-    ).initialize();
+    // The name alone decides: nothing reads what an older preview left.
+    writeSettings(root, {});
     await fs.rename(
       path.join(root, "config.json"),
       path.join(root, "product-settings.json"),

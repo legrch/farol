@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
+import { writeSettings } from "../support/settings";
 import {
   ApprovedProductWorkspaceSchema,
   ProductSettingsSchema,
@@ -85,7 +86,7 @@ describe("optional workspace continuity reader (non-authorizing)", () => {
     const f = await fixture();
     const legacy = withWorkspace(f.settings, false);
     expect("continuity" in legacy.computer.workspaces[0]!).toBe(false);
-    await f.store.save(legacy); // Synthetic fixture seed, not a new product writer.
+    writeSettings(f.root, legacy); // Synthetic fixture seed.
     const recovered = await f.store.loadExisting();
     expect(recovered).toEqual(legacy);
     expect("continuity" in recovered!.computer.workspaces[0]!).toBe(false);
@@ -102,7 +103,7 @@ describe("optional workspace continuity reader (non-authorizing)", () => {
     expect(
       ProductSettingsSchema.parse(JSON.parse(JSON.stringify(valid))),
     ).toEqual(valid);
-    await f.store.save(valid); // Test-owned disposable config only.
+    writeSettings(f.root, valid); // Test-owned disposable config only.
     const before = await fs.readFile(f.file);
     expect(await f.store.loadExisting()).toEqual(valid);
     expect(await fs.readFile(f.file)).toEqual(before);
@@ -111,7 +112,7 @@ describe("optional workspace continuity reader (non-authorizing)", () => {
   it("keeps continuity unchanged through an unrelated existing Settings edit", async () => {
     const f = await fixture();
     const valid = withWorkspace(f.settings, true);
-    await f.store.save(valid);
+    writeSettings(f.root, valid);
     const service = new ProductConfigurationService(f.store);
     await service.initialize();
     const nextGeneral = {
@@ -332,7 +333,7 @@ describe("optional workspace continuity reader (non-authorizing)", () => {
   it("refuses corrupt continuity without rewriting or silently removing its bytes", async () => {
     const f = await fixture();
     const valid = withWorkspace(f.settings, true);
-    await f.store.save(valid);
+    writeSettings(f.root, valid);
     const broken = corrupted(valid, (w) => {
       Reflect.set(w.continuity!, "fileId", "18446744073709551616");
     });
@@ -364,7 +365,7 @@ describe("optional workspace continuity reader (non-authorizing)", () => {
     );
     expect(valid.computer.workspaces[0]!.accessCheck).toBeUndefined();
     expect(valid.connectors.secureMcp.attachment).toBeNull();
-    await f.store.save(valid);
+    writeSettings(f.root, valid);
     const service = new ProductConfigurationService(f.store);
     await service.initialize();
     const mismatch = await service.recordFolderAccessCheck(

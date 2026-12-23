@@ -37,6 +37,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	"github.com/legrch/farol/modules/computer/domain/settings"
@@ -99,7 +100,7 @@ type Dependencies struct {
 	Tunnel      capability.StartTunnel
 	Samples     capability.StartSamples
 	Keys        capability.StartKeys
-	Receipts    capability.StartReceipts
+	Receipts    repo.VerificationReceipt
 	Desktop     capability.StartDesktop
 	// Log takes the rows of the operations log about the connector.
 	Log capability.ConnectorLog
