@@ -162,6 +162,11 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
     events.push("tasks");
     return { tasks: state.tasks };
   });
+  // The log takes nothing here: the report goes out all the same.
+  const flush = vi.fn(async (_deadlineMs?: number) => {
+    events.push("flush");
+    return false;
+  });
   const own = vi.fn(() => {
     events.push("own");
     return ownLog;
@@ -214,7 +219,7 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
     openExternal,
     selectedSupportExportTarget,
     productTasksState,
-    operationsStore: () => ({ own }) as never,
+    operationsStore: () => ({ flush, own }) as never,
     desktopGoCore: () => ({ exportSupport }) as never,
     supportWithoutCore,
     buildIdentity,
@@ -559,7 +564,14 @@ describe("support.export", () => {
   it("sends once only what Go does not know", async () => {
     const s = scene();
     const result = await s.run(exportCommand);
-    expect(s.events).toEqual(["target", "own", "tasks", "export", "snapshot"]);
+    expect(s.events).toEqual([
+      "target",
+      "flush",
+      "own",
+      "tasks",
+      "export",
+      "snapshot",
+    ]);
     expect(result).toMatchObject({
       ok: true,
       evidence: {
