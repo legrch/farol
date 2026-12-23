@@ -114,11 +114,31 @@ export const goSettingsRules: SettingsRules = async (
     )),
   ).decide(revision, facts, command);
 
+type Engine = Readonly<{ executable: string; buildId: string }>;
+
+/** The engine built as one build of the product, under a hex build id. */
+export function buildEngine(directory: string, buildId: string): Engine {
+  const built = path.join(directory, "farol");
+  execFileSync(
+    "go",
+    [
+      "build",
+      "-ldflags",
+      `-X github.com/legrch/farol/boot.BuildID=${buildId}`,
+      "-o",
+      built,
+      "./cmd/farol",
+    ],
+    { cwd: path.resolve(import.meta.dirname, "../..") },
+  );
+  return { executable: built, buildId };
+}
+
 /** One core serving the settings document of a state directory. */
 export async function startSettingsCore(
   stateDirectory: string,
   computerId?: string,
-  options: Readonly<{ mutations?: boolean }> = {},
+  options: Readonly<{ mutations?: boolean }> & Partial<Engine> = {},
 ): Promise<SettingsCore> {
   const core = await openSettingsCore({
     executable: executable(),
@@ -151,6 +171,8 @@ export class RuledConfigurationService extends ProductConfigurationService {
   private readonly stateRoot: string;
   private follower: Follower | undefined;
   core: SettingsCore | undefined;
+  /** Another build of the engine than the one of this file. */
+  engine: Engine | undefined;
   /** Stands in for the core's write of a stop's record. */
   stop: SettingsLink["stopped"] | undefined;
   /** Set to lose or spoil the answers of chosen changes. */
@@ -253,6 +275,7 @@ export class RuledConfigurationService extends ProductConfigurationService {
       snapshot.status === "ready"
         ? snapshot.settings.computer.computerId
         : undefined,
+      this.engine,
     );
     if (this.follower) this.core.documents.follow(...this.follower);
     await this.core.documents.publish();
