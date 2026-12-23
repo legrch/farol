@@ -288,12 +288,12 @@ describe("the connection client", () => {
     expect(h.calls).toHaveLength(4);
   });
 
-  it("shows nothing once the core is gone", async () => {
+  it("keeps what Go last showed once the core is gone", async () => {
     const h = harness();
     const read = h.connection.read();
     h.calls[0]!.answer(seen("1", { running: true }));
     await expect(read).resolves.toMatchObject({ running: true });
     h.end();
-    expect(h.connection.seen).toBeUndefined();
+    expect(h.connection.seen).toMatchObject({ running: true });
   });
 });

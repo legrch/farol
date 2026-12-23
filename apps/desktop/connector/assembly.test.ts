@@ -1,10 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { AuthorityTransitionReservation } from "../host/transition";
 import { DesktopAdmission } from "../host/admission";
 import { connectorCells } from "../host/state";
 import { assembleConnector, type ConnectorAssemblyPorts } from "./assembly";
 import { createConnectorCheck } from "./check";
-import { createConnectorStart } from "./start";
+import { createConnectorCommands } from "./command";
 import { createConnectorStop } from "./stop";
 import { createConnectorVerify } from "./verify";
 
@@ -14,9 +13,12 @@ vi.mock("./check", async (original) => {
   const real = await original<typeof import("./check")>();
   return { ...real, createConnectorCheck: vi.fn(real.createConnectorCheck) };
 });
-vi.mock("./start", async (original) => {
-  const real = await original<typeof import("./start")>();
-  return { ...real, createConnectorStart: vi.fn(real.createConnectorStart) };
+vi.mock("./command", async (original) => {
+  const real = await original<typeof import("./command")>();
+  return {
+    ...real,
+    createConnectorCommands: vi.fn(real.createConnectorCommands),
+  };
 });
 vi.mock("./stop", async (original) => {
   const real = await original<typeof import("./stop")>();
@@ -38,6 +40,7 @@ function fixture() {
     hostCheck: () => false,
     connectorStart: () => state.startInFlight.get() !== null,
   });
+  const core: { connection?: object; backendAvailable?: boolean } = {};
   const lifecycle = {
     untouched: () => false,
     prepare: async () => {},
@@ -57,35 +60,23 @@ function fixture() {
     confirmStop: async () => {},
   };
   const createLifecycle = vi.fn(() => lifecycle);
-  const installedUpdates = vi.fn(() => ({ resources: vi.fn() }) as never);
   const liveTaskRoutes = vi.fn(() => new Map());
-  const authorityTransitions = new AuthorityTransitionReservation();
   const ports: ConnectorAssemblyPorts<typeof lifecycle> = {
     state,
     configuration: () => null,
-    desktopGoCore: () => null,
+    desktopGoCore: () => (core.connection ? (core as never) : null),
     window: () => null,
     selectedTaskId: () => "",
     chatGptRoute: () => null,
     liveTaskRoutes,
-    summaryFenceRecovery: () => null,
-    installedUpdates,
     powerMonitor: () => ({ on: vi.fn(), removeListener: vi.fn() }),
     desktopAdmission,
-    authorityTransitions,
     buildIdentity: { buildId: "build" },
-    directory: "/farol/app",
     runtimeEnvironment: "preview",
     isolatedE2EHome: undefined,
-    statePaths: () => ({ secureMcpLaunch: "/farol/launch" }),
     operationsStore: () =>
       ({ begin: async () => null, finish: async () => {} }) as never,
-    codexAgentOperationActive: () => false,
     configurationFailure: (error) => ({ ok: false, error }) as never,
-    transitionRefusal: () =>
-      ({ ok: false, error: "AUTHORITY_CHANGE_IN_PROGRESS" }) as never,
-    e2eTunnelClientExecutable: () => undefined,
-    verifyTunnelClientExecutable: vi.fn(),
     embeddedBrowserEnabled: () => false,
     chatGptTaskAdmissionReady: () => false,
     showMessageBox: vi.fn(),
@@ -94,10 +85,9 @@ function fixture() {
   return {
     state,
     desktopAdmission,
-    authorityTransitions,
+    core,
     lifecycle,
     createLifecycle,
-    installedUpdates,
     liveTaskRoutes,
     connector: assembleConnector(ports),
   };
@@ -106,50 +96,49 @@ function fixture() {
 describe("connector assembly", () => {
   it("builds supervision only and reads no later owner", () => {
     const made = fixture();
-    expect(made.connector.connectorTransportWatch.current).toBeDefined();
+    expect(made.connector.connectorTransportWatch.current).toBeNull();
     for (const build of [
-      createConnectorStart,
+      createConnectorCommands,
       createConnectorStop,
       createConnectorCheck,
       createConnectorVerify,
     ])
       expect(build).not.toHaveBeenCalled();
-    expect(made.installedUpdates).not.toHaveBeenCalled();
     expect(made.liveTaskRoutes).not.toHaveBeenCalled();
     expect(made.createLifecycle).not.toHaveBeenCalled();
   });
 
-  it("builds start, check and stop once, on first use", () => {
-    vi.mocked(createConnectorStart).mockClear();
+  it("builds the commands, check and stop once, on first use", () => {
+    vi.mocked(createConnectorCommands).mockClear();
     vi.mocked(createConnectorCheck).mockClear();
     vi.mocked(createConnectorStop).mockClear();
     const made = fixture();
-    expect(made.connector.start()).toBe(made.connector.start());
+    expect(made.connector.commands()).toBe(made.connector.commands());
     expect(made.connector.check()).toBe(made.connector.check());
     expect(made.connector.computerMcpLifecycle()).toBe(made.lifecycle);
     expect(made.connector.computerMcpLifecycle()).toBe(made.lifecycle);
-    expect(createConnectorStart).toHaveBeenCalledTimes(1);
+    expect(createConnectorCommands).toHaveBeenCalledTimes(1);
     expect(createConnectorCheck).toHaveBeenCalledTimes(1);
     expect(createConnectorStop).toHaveBeenCalledTimes(1);
     expect(made.createLifecycle).toHaveBeenCalledExactlyOnceWith();
-    expect(made.installedUpdates).toHaveBeenCalledTimes(1);
   });
 
-  it("publishes the start in flight and its cancellation in the lent cells", async () => {
+  it("publishes the start in flight in the lent cell", async () => {
     const made = fixture();
     let release!: () => void;
-    const started = made.connector.start().observeConnectorStart(
-      () =>
+    made.core.connection = {
+      start: () =>
         new Promise((resolve) => {
-          release = () => resolve({ ok: true } as never);
+          release = () => resolve({ status: "refused" });
         }),
+    };
+    const started = made.connector.commands().start(false);
+    await vi.waitFor(() =>
+      expect(made.state.startInFlight.get()).not.toBeNull(),
     );
-    expect(made.state.startInFlight.get()).toBeInstanceOf(Promise);
-    expect(made.state.startCancellation.get()).toBeInstanceOf(AbortController);
     release();
     await started;
     expect(made.state.startInFlight.get()).toBeNull();
-    expect(made.state.startCancellation.get()).toBeNull();
   });
 
   it("reads admission at the call, not at assembly", () => {

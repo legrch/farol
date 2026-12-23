@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -22,6 +23,8 @@ import {
   createConfigurationConnector,
   type ConfigurationConnectorPorts,
 } from "./connector";
+import { ConnectionBridge } from "../bridge/connection";
+import { createConnectorCommands } from "../connector/command";
 import { commandAllowed } from "../../../src/ui/renderer/command-eligibility";
 import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
 import { initial } from "../renderer/snapshot";
@@ -32,13 +35,14 @@ function fixture() {
   const snapshot = { status: "error", error: "SETTINGS_READ_FAILED" } as const;
   const result = ProductConfigurationResultSchema.parse({ ok: true, snapshot });
   const start = vi.fn(async () => result);
+  const stop = vi.fn(async () => result);
   const verifyClient = vi.fn(async () => result);
   const selected = vi.fn(async () => "cancelled");
   const boundary = {
     configuration: () => ({ snapshot: () => snapshot }),
     configurationFailure: (error: string) =>
       ProductConfigurationResultSchema.parse({ ok: false, error, snapshot }),
-    startSecureMcpConnector: start,
+    connectorCommands: () => ({ start, stop }),
     selectedTunnelClientExecutable: selected,
     verifyTunnelClientExecutable: verifyClient,
   };
@@ -47,24 +51,28 @@ function fixture() {
   const handler = createConfigurationConnector(
     boundary as unknown as ConfigurationConnectorPorts,
   );
-  return { handler, result, start, verifyClient, selected };
+  return { handler, result, start, stop, verifyClient, selected };
 }
 
 describe("connector configuration command routing", () => {
   it.each([
     ["connector.start", false],
     ["connector.repair", true],
-  ] as const)(
-    "keeps %s on its existing single start path",
-    async (kind, repair) => {
-      const f = fixture();
-      expect(await f.handler.configureAdmittedConnector({ kind })).toBe(
-        f.result,
-      );
-      expect(f.start).toHaveBeenCalledExactlyOnceWith(repair);
-      expect(f.verifyClient).not.toHaveBeenCalled();
-    },
-  );
+  ] as const)("asks %s of the one commands owner", async (kind, repair) => {
+    const f = fixture();
+    expect(await f.handler.configureAdmittedConnector({ kind })).toBe(f.result);
+    expect(f.start).toHaveBeenCalledExactlyOnceWith(repair);
+    expect(f.verifyClient).not.toHaveBeenCalled();
+  });
+
+  it("asks connector.stop of the one commands owner", async () => {
+    const f = fixture();
+    expect(
+      await f.handler.configureAdmittedConnector({ kind: "connector.stop" }),
+    ).toBe(f.result);
+    expect(f.stop).toHaveBeenCalledOnce();
+    expect(f.start).not.toHaveBeenCalled();
+  });
 
   it("refuses retained save-and-connect without entering the ordinary start path", async () => {
     const f = fixture();
@@ -104,70 +112,35 @@ function setupFixture() {
     runtimeKey: "fixture-runtime-key-000000000000",
   } as const;
   const desktopAdmission = admissionFixture({}).desktopAdmission;
-  const authorityTransitions = new AuthorityTransitionReservation();
   const active: (string | null)[] = [];
-  const events: string[] = [];
   const result = ProductConfigurationResultSchema.parse({ ok: true, snapshot });
-  const custody = vi.fn(async () => {
-    events.push("custody");
-    return { restricted: false };
-  });
-  // The key's owner, asked through the settings service.
-  const save = vi.fn(
+  const saveAndConnect = vi.fn(
     async (
-      _call: string,
-      _body: unknown,
-    ): Promise<{ result: unknown; answer: CustodyReply }> => {
-      expect(desktopAdmission.occupied("connector-task")).toBe(true);
-      expect(authorityTransitions.current()).toBe("authority-change");
-      events.push("save");
-      return { result, answer: { status: "done", recovery: null } };
+      _command: unknown,
+      recovered: (recovery: null) => void,
+    ): Promise<ProductConfigurationResult> => {
+      expect(desktopAdmission.configurationRequests).toBe(1);
+      expect(active).toEqual(["connector.save-and-connect"]);
+      recovered(null);
+      return result;
     },
   );
-  const start = vi.fn(async () => {
-    expect(desktopAdmission.occupied("connector-task")).toBe(true);
-    expect(authorityTransitions.current()).toBe("authority-change");
-    events.push("start");
-    return ProductConfigurationResultSchema.parse({
-      ok: true,
-      snapshot,
-      evidence: {
-        kind: "connector.runtime",
-        state: "ready",
-        runtimeGeneration:
-          settings.connectors.secureMcp.runtime!.runtimeGeneration,
-        computerGeneration: settings.computer.generation,
-        buildId: fixtureBuildId,
-      },
-    });
-  });
+  const setupRefusal = vi.fn((_identity: unknown, error: string) =>
+    ProductConfigurationResultSchema.parse({ ok: false, error, snapshot }),
+  );
+  const delivered = vi.fn(
+    (_kind: string, value: ProductConfigurationResult) => value,
+  );
   const boundary = {
     desktopAdmission,
-    authorityTransitions,
     setActiveAuthorityChangeKind: (kind: string | null) => active.push(kind),
-    desktopGoCore: () => ({ observeOriginalStop: custody }),
-    configuration: () => ({ snapshot: () => snapshot, custody: save }),
-    secureMcpConnectorRuntime: () => ({
-      hasUnresolvedEffect: () => false,
-      isRunning: () => false,
-    }),
+    configuration: () => ({ snapshot: () => snapshot }),
     buildIdentity: () => ({ buildId: fixtureBuildId }),
-    configurationFailure: (error: string) =>
-      ProductConfigurationResultSchema.parse({ ok: false, error, snapshot }),
-    observeConnectorStart: async (
-      work: () => Promise<ProductConfigurationResult>,
-    ) => {
-      events.push("observed-start");
-      return work();
-    },
-    startAdmittedSecureMcpConnector: start,
-    deliverConfigurationReply: (
-      _kind: string,
-      value: ProductConfigurationResult,
-    ) => value,
+    connectorCommands: () => ({ saveAndConnect, setupRefusal }),
+    deliverConfigurationReply: delivered,
   };
   // Identity-bearing owner objects are partial scripted doubles at this one
-  // test-only boundary. The real coordinator, result parser and admissions run.
+  // test-only boundary.
   const handler = createConfigurationConnector(
     boundary as unknown as ConfigurationConnectorPorts,
   );
@@ -175,87 +148,48 @@ function setupFixture() {
     command,
     handler,
     desktopAdmission,
-    authorityTransitions,
     active,
-    events,
-    custody,
-    save,
-    start,
-    snapshot,
+    result,
+    saveAndConnect,
+    setupRefusal,
+    delivered,
   };
 }
 
 describe("connector Setup composition", () => {
-  it("holds both reservations from original Stop custody through Save and Start", async () => {
+  it("asks one command while it holds the configuration request", async () => {
     const f = setupFixture();
-    const result = await f.handler.configureSaveAndConnect(f.command);
-    expect(result).toMatchObject({
-      ok: true,
-      connectorSetup: {
-        state: "completed",
-        credentials: "saved",
-        connection: "connected",
-        externalVerification: "not-proven",
-      },
-    });
-    expect(f.events).toEqual(["custody", "observed-start", "save", "start"]);
-    // What Go cannot see travels with the request.
-    expect(f.save).toHaveBeenCalledExactlyOnceWith("configure", {
-      tunnelId: f.command.tunnelId,
-      key: f.command.runtimeKey,
-      setup: {},
-      reserved: true,
-      running: false,
-      unresolved: false,
-    });
-    expect(f.start).toHaveBeenCalledExactlyOnceWith(false);
-    expect(f.active).toEqual(["connector.save-and-connect", null]);
-    expect(f.desktopAdmission.occupied("connector-task")).toBe(false);
-    expect(f.desktopAdmission.configurationRequests).toBe(0);
-    expect(f.authorityTransitions.current()).toBeNull();
-  });
-
-  it("keeps unresolved original Stop custody ahead of both effects", async () => {
-    const f = setupFixture();
-    f.custody.mockResolvedValue({ restricted: true });
-    expect(await f.handler.configureSaveAndConnect(f.command)).toMatchObject({
-      ok: false,
-      error: "AUTHORITY_CHANGE_IN_PROGRESS",
-      connectorSetup: {
-        state: "refused",
-        credentials: "not-started",
-        connection: "not-started",
-      },
-    });
-    expect(f.events).toEqual([]);
-    expect(f.save).not.toHaveBeenCalled();
-    expect(f.start).not.toHaveBeenCalled();
+    expect(await f.handler.configureSaveAndConnect(f.command)).toBe(f.result);
+    expect(f.saveAndConnect).toHaveBeenCalledOnce();
+    expect(f.delivered).toHaveBeenCalledExactlyOnceWith(
+      "connector.save-and-connect",
+      f.result,
+    );
     expect(f.active).toEqual(["connector.save-and-connect", null]);
     expect(f.desktopAdmission.configurationRequests).toBe(0);
-    expect(f.desktopAdmission.occupied("connector-task")).toBe(false);
-    expect(f.authorityTransitions.current()).toBeNull();
   });
 
-  it("retains credential UNKNOWN without issuing Start or retrying Save", async () => {
+  it("asks nothing for what another build's window entered", async () => {
     const f = setupFixture();
-    f.save.mockResolvedValue({
-      result: {
-        ok: false,
-        error: "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
-        snapshot: f.snapshot,
-      },
-      answer: { status: "unknown" },
-    });
-    expect(await f.handler.configureSaveAndConnect(f.command)).toMatchObject({
-      ok: false,
-      error: "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
-      connectorSetup: { state: "unknown", connection: "not-started" },
-    });
-    expect(f.save).toHaveBeenCalledOnce();
-    expect(f.start).not.toHaveBeenCalled();
+    expect(
+      await f.handler.configureSaveAndConnect({
+        ...f.command,
+        buildId: "b".repeat(64),
+      }),
+    ).toMatchObject({ ok: false, error: "CONNECTOR_SETUP_BINDING_CHANGED" });
+    expect(f.saveAndConnect).not.toHaveBeenCalled();
+    expect(f.active).toEqual([]);
     expect(f.desktopAdmission.configurationRequests).toBe(0);
-    expect(f.desktopAdmission.occupied("connector-task")).toBe(false);
-    expect(f.authorityTransitions.current()).toBeNull();
+  });
+
+  it("frees the request and the named change when the command throws", async () => {
+    const f = setupFixture();
+    f.saveAndConnect.mockRejectedValueOnce(new Error("lost"));
+    await expect(f.handler.configureSaveAndConnect(f.command)).rejects.toThrow(
+      "lost",
+    );
+    expect(f.active).toEqual(["connector.save-and-connect", null]);
+    expect(f.desktopAdmission.configurationRequests).toBe(0);
   });
 });
 
@@ -310,7 +244,59 @@ async function harness() {
       error,
       snapshot: service.snapshot(),
     });
-  const start = vi.fn(async () => failure("CONNECTOR_START_FAILED"));
+  // Go's connection owner over the same core, told the desktop facts once.
+  let linked: { core: unknown; bridge: ConnectionBridge } | undefined;
+  const connection = () => linked?.bridge ?? null;
+  const link = async () => {
+    const core = service.core!;
+    if (linked?.core === core) return;
+    linked = {
+      core,
+      bridge: new ConnectionBridge(core.client, {
+        refresh: () => core.documents.refresh(),
+      }),
+    };
+    await core.client.request(
+      "computer.desktop.facts",
+      {
+        counter: "1",
+        quit: false,
+        update: false,
+        agent: false,
+        configuring: false,
+        fresh: true,
+        resources: {
+          executable: process.execPath,
+          directory: base,
+          pinned: false,
+          home: base,
+          temp: base,
+        },
+      },
+      { operationId: randomUUID() },
+    );
+  };
+  const connect = vi.fn();
+  const commands = createConnectorCommands({
+    connection: () => {
+      const bridge = connection();
+      return (
+        bridge && {
+          start: bridge.start.bind(bridge),
+          stop: bridge.stop.bind(bridge),
+          connect: (input) => {
+            connect(input);
+            return bridge.connect(input);
+          },
+        }
+      );
+    },
+    desktopAdmission: admission,
+    setStartInFlight: () => {},
+    operationsStore: () => ({ record() {} }) as never,
+    configurationFailure: failure,
+    observeStatus: () => {},
+  });
   // Every publication of the recovery statement to the window.
   const recoveryChanged = vi.fn();
   const handler = createConfigurationConnector({
@@ -328,9 +314,7 @@ async function harness() {
       observeOriginalStop: async () => ({ restricted: false }),
     }),
     buildIdentity: () => ({ buildId }),
-    observeConnectorStart: (work: () => Promise<ProductConfigurationResult>) =>
-      work(),
-    startAdmittedSecureMcpConnector: start,
+    connectorCommands: () => commands,
     deliverConfigurationReply: (
       _kind: string,
       value: ProductConfigurationResult,
@@ -349,7 +333,7 @@ async function harness() {
     handler,
     facts,
     asked,
-    start,
+    connect,
     recoveryChanged,
     keyFile,
     configure,
@@ -371,14 +355,16 @@ async function harness() {
         tunnelId: string | null;
       } | null,
     ) =>
-      handler.configureSaveAndConnect({
-        kind: "connector.save-and-connect",
-        operationId: "11111111-1111-4111-8111-111111111111",
-        buildId,
-        tunnelId: "replacement",
-        runtimeKey,
-        ...(recovery ? { recovery } : {}),
-      }),
+      link().then(() =>
+        handler.configureSaveAndConnect({
+          kind: "connector.save-and-connect",
+          operationId: "11111111-1111-4111-8111-111111111111",
+          buildId,
+          tunnelId: "replacement",
+          runtimeKey,
+          ...(recovery ? { recovery } : {}),
+        }),
+      ),
   };
 }
 
@@ -427,14 +413,23 @@ describe("a connector key change over the real core", () => {
     expect(h.service.snapshot()).toEqual(before);
   });
 
-  it("saves through the Setup form and starts over the saved key", async () => {
+  it("saves through the Setup form and asks Go to start over the saved key", async () => {
     const h = await harness();
 
     const reply = await h.saveAndConnect(NEW_KEY);
 
     expect(await fs.readFile(h.keyFile, "utf8")).toBe(NEW_KEY);
-    expect(h.start).toHaveBeenCalledOnce();
-    expect(reply.connectorSetup).toMatchObject({ credentials: "saved" });
+    // No tunnel client is verified here: the key is kept, the start is not.
+    expect(reply.connectorSetup).toMatchObject({
+      state: "refused",
+      credentials: "saved",
+      connection: "refused",
+    });
+    expect(h.connect).toHaveBeenCalledOnce();
+    expect(connected(reply.snapshot)).toMatchObject({
+      tunnelId: "replacement",
+      credential: "stored",
+    });
     expect(JSON.stringify(reply)).not.toContain(NEW_KEY);
   });
 
@@ -452,7 +447,6 @@ describe("a connector key change over the real core", () => {
       error: "CONNECTOR_RECOVERY_STALE",
       connectorSetup: { state: "refused", code: "CONNECTOR_RECOVERY_STALE" },
     });
-    expect(h.start).not.toHaveBeenCalled();
     await expect(fs.stat(h.keyFile)).rejects.toMatchObject({ code: "ENOENT" });
   });
 });
@@ -576,7 +570,7 @@ describe("credential recovery publication", () => {
   });
 
   it.each([["replacement"], [null]])(
-    "lets the window's one retry name the fence it was told about (tunnel %s)",
+    "offers the window one retry over the fence it was told about (tunnel %s)",
     async (tunnelId) => {
       const h = await fenced();
       const recovery = { ...h.recovery, tunnelId };
@@ -601,84 +595,28 @@ describe("credential recovery publication", () => {
       expect(commandAllowed(window(null), "connector.save-and-connect")).toBe(
         false,
       );
-      h.asked.mockClear();
-      // Go settles the fence: the document it answers with is unfenced.
-      const fencedSettings = h.service.snapshot();
-      if (fencedSettings.status !== "ready")
-        throw new Error("settings missing");
-      h.asked.mockImplementationOnce(async () => {
-        const { settings } = fencedSettings;
-        await h.service.seed({
-          ...settings,
-          setup: {
-            ...settings.setup,
-            connect: { ...settings.setup.connect, outcomeUnknown: false },
-          },
-          connectors: {
-            ...settings.connectors,
-            secureMcp: {
-              ...settings.connectors.secureMcp,
-              tunnelId: "replacement",
-              credential: "stored",
-            },
-          },
-        });
-        return {
-          result: { ok: true, snapshot: h.service.snapshot() },
-          answer: { status: "done", recovery: null },
-        };
-      });
 
       await h.saveAndConnect(NEW_KEY, shown);
 
-      expect(h.asked).toHaveBeenCalledExactlyOnceWith("configure", {
+      expect(h.connect).toHaveBeenCalledExactlyOnceWith({
         tunnelId: "replacement",
         key: NEW_KEY,
-        setup: {
-          recovery: {
-            generation: String(recovery.generation),
-            revision: String(recovery.revision),
-            ...(tunnelId === null ? {} : { tunnelId }),
-          },
+        recovery: {
+          generation: String(recovery.generation),
+          revision: String(recovery.revision),
+          ...(tunnelId === null ? {} : { tunnelId }),
         },
-        reserved: true,
-        running: false,
-        unresolved: false,
       });
-      expect(h.start).toHaveBeenCalledOnce();
-      expect(h.handler.credentialRecovery()).toBeNull();
     },
   );
 
-  it("asks nothing over a fenced document when neither side names a recovery", async () => {
+  it("keeps a fenced document unknown when neither side names a recovery", async () => {
     const h = await fenced();
 
     const reply = await h.saveAndConnect(NEW_KEY);
 
-    expect(reply).toMatchObject({
-      ok: false,
-      error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-    });
-    expect(h.asked).not.toHaveBeenCalled();
-    expect(h.start).not.toHaveBeenCalled();
-  });
-
-  it("reads a lost answer of the Setup form's save as unknown", async () => {
-    const h = await harness();
-    h.asked.mockResolvedValueOnce({
-      result: {
-        ok: false,
-        error: "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
-        snapshot: h.service.snapshot(),
-      },
-      answer: { status: "unknown" },
-    });
-
-    const reply = await h.saveAndConnect(NEW_KEY);
-
-    expect(reply).toMatchObject({
-      connectorSetup: { state: "unknown", credentials: "unknown" },
-    });
-    expect(h.start).not.toHaveBeenCalled();
+    expect(reply).toMatchObject({ ok: false });
+    await expect(fs.stat(h.keyFile)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(connected(h.service.snapshot()).connect.outcomeUnknown).toBe(true);
   });
 });

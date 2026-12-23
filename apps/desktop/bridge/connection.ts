@@ -87,9 +87,12 @@ export class ConnectionBridge {
     private readonly documents: Documents,
   ) {}
 
-  /** Nothing before the first observation, and nothing once the core is gone. */
+  /**
+   * The newest state Go showed, nothing before the first observation. A core
+   * that is gone leaves it: what it ran is not known to have ended.
+   */
   get seen(): ConnectionSeen | undefined {
-    return this.gone() ? undefined : this.shown;
+    return this.shown;
   }
 
   // Shows every newer state and each recovery report once, from now on.
@@ -116,7 +119,7 @@ export class ConnectionBridge {
     } catch {
       return undefined;
     }
-    return this.seen;
+    return this.shown;
   }
 
   start(

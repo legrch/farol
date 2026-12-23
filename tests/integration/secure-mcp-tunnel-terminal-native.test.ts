@@ -15,8 +15,8 @@ it("observes the exited tunnel from Go before stopping what it still owns", asyn
         `setInterval(() => { if (fs.existsSync(${JSON.stringify(release)})) process.exit(0); }, 20);\n` +
         "setTimeout(() => process.exit(0), 20000);\n",
     );
-    const started = await runtime.start(input);
-    expect(started.state).toBe("ready");
+    const started = await fixture.start(input);
+    expect(started.outcome).toBe("ready");
     expect(runtime.getTunnelObservation()).toBeNull();
     expect(await runtime.checkHealth()).toBe(true);
     await fs.writeFile(release, "exit\n", { mode: 0o600 });
@@ -44,11 +44,8 @@ it("observes the exited tunnel from Go before stopping what it still owns", asyn
     expect(runtime.isRunning()).toBe(true);
     expect(await runtime.checkHealth()).toBe(false);
     expect(
-      await runtime.observeTransport(started.runtimeGeneration),
+      await runtime.observeTransport(started.runtimeGeneration!),
     ).toMatchObject({ verdict: "exited" });
-    await expect(runtime.start(input)).rejects.toThrow(
-      "CONNECTOR_ALREADY_RUNNING",
-    );
     await runtime.stop();
     expect(runtime.isRunning()).toBe(false);
     expect(runtime.getTunnelObservation()).toBeNull();
