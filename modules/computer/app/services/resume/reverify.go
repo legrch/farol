@@ -1,0 +1,215 @@
+package resume
+
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/domain/document"
+	"github.com/legrch/farol/modules/computer/domain/settings"
+)
+
+// Farol settles an unknown file outcome itself, as the first step of a run:
+// wait until nothing is busy, stop a running connector through the confirmed
+// drain and save that, then run the ordinary access check of the folder. The
+// saved drained runtime is what is owed, so it outlives the mark and the
+// process. The write is never repeated, and no one is asked to confirm anything.
+
+// mark is the present unknown file mark.
+type mark struct {
+	connector.Reverify
+	// pause is the pending wait.
+	pause *pause
+}
+
+// pause is one wait. A delay after a failed check is not cut short.
+type pause struct{ delay bool }
+
+// reverified is what the step over the mark left to the run. The zero value: no
+// mark. An outcome ends the run. Otherwise the marked folder passed its check,
+// and restore says that a running connector was stopped for it.
+type reverified struct {
+	outcome         Outcome
+	passed, restore bool
+}
+
+// marked is the document while it carries an unknown file mark, nil otherwise.
+func (s *Service) marked() *document.Object {
+	if held := s.current(); held != nil && held.Flag("setup.computer.outcomeUnknown") {
+		return held
+	}
+	return nil
+}
+
+func (s *Service) remember(check connector.FolderCheck) {
+	s.mu.lock()
+	defer s.mu.unlock()
+	s.shown = check
+}
+
+func (s *Service) show(check connector.FolderCheck) {
+	if s.mark.Check == check {
+		return
+	}
+	s.mark.Check = check
+	s.remember(check)
+	s.deps.Desktop.Changed()
+}
+
+// drop forgets the mark and its wait.
+func (s *Service) drop() {
+	s.disarm()
+	s.mark = nil
+	s.remember("")
+}
+
+func (s *Service) pause(delay bool) {
+	s.disarm()
+	s.mark.pause = &pause{delay}
+	s.arm()
+}
+
+// wait costs no attempt: look again after the delay or the next command.
+func (s *Service) wait() reverified {
+	s.pause(false)
+	s.show(connector.WaitingFolder)
+	return reverified{outcome: Waiting}
+}
+
+// unconfirmed: a stop whose end is unknown is never tried again.
+func (s *Service) unconfirmed() reverified {
+	s.show(connector.StopUnconfirmed)
+	return reverified{outcome: CheckFailed}
+}
+
+func (s *Service) reverify() reverified {
+	first := s.marked()
+	if first == nil {
+		// The owner's own check or choice ends a mark, and its wait with it. A
+		// connector stopped for Farol's check is given back even so, while the
+		// saved runtime still says that it is owed.
+		if s.mark == nil || s.current() == nil {
+			return reverified{}
+		}
+		restore := s.mark.Restore
+		s.drop()
+		return reverified{passed: true, restore: restore}
+	}
+	if s.mark == nil {
+		s.mark = &mark{Reverify: connector.Reverify{Check: connector.CheckingFolder}}
+		s.remember(connector.CheckingFolder)
+	}
+	if first.Get("computer.pendingEdit") != nil {
+		s.mark.Folder = first.Text("computer.pendingEdit.workspaceId")
+	}
+	if s.mark.Over() || s.mark.pause != nil && s.mark.pause.delay {
+		return reverified{outcome: CheckFailed}
+	}
+	s.disarm()
+	s.mark.pause = nil
+	if s.deps.Desktop.Facts().Closed || s.ctx.Err() != nil {
+		return reverified{outcome: Skipped}
+	}
+	if s.deps.Connector.State().Unresolved || settings.Uncertain(first) {
+		return s.unconfirmed()
+	}
+	if s.busy(first) {
+		return s.wait()
+	}
+	if s.mark.Spent() {
+		return s.giveUp()
+	}
+	s.show(connector.CheckingFolder)
+	computer, err := settings.Folders(first)
+	folder, chosen := settings.Reverified(computer.Workspaces, s.mark.Folder)
+	if err != nil || !chosen {
+		return s.giveUp()
+	}
+	// Another directory at the path is the owner's to judge. A device number
+	// alone moves at every reboot, and the check's path-bound rule ignores it.
+	measured, err := s.deps.Roots.Identity(folder.Root)
+	if err != nil || measured.Inode != folder.RootIdentity.Inode {
+		return s.giveUp()
+	}
+	held := s.marked()
+	if held == nil || s.busy(held) {
+		return s.wait()
+	}
+	// A connection that could not be given back is left running.
+	if s.deps.Connector.State().Running {
+		saved, err := settings.Restorable(held)
+		returns := err == nil && connector.Resumable(saved)
+		if now := s.marked(); !returns || now == nil || now.Count("revision") != held.Count("revision") || s.busy(now) {
+			return s.wait()
+		}
+	}
+	stopped := s.drain()
+	if stopped == drainUnconfirmed {
+		return s.unconfirmed()
+	}
+	before := s.marked()
+	if stopped == drainBusy || before == nil || s.busy(before) {
+		return s.wait()
+	}
+	// Nothing is sent after Quit or Close took over while the drain ran.
+	if s.ctx.Err() != nil || s.deps.Desktop.Facts().Closed {
+		return reverified{outcome: Skipped}
+	}
+	// A drain that was not saved is a failed attempt without a check.
+	answer := capability.ResumeAnswer{Status: capability.RecordRefused}
+	revision := before.Count("revision")
+	if stopped == drainDone {
+		answer = s.deps.Folders.Verify(s.ctx, capability.ResumeVerification{
+			WorkspaceID: folder.WorkspaceID, Revision: &revision, Confirms: &measured})
+	}
+	if succeeded(answer) {
+		restore := s.mark.Restore
+		s.drop()
+		s.deps.Desktop.Changed()
+		return reverified{passed: true, restore: restore}
+	}
+	after := s.current()
+	s.mark.Failed(answer.Code, after == nil || after.Count("revision") != revision)
+	if s.mark.Spent() {
+		return s.giveUp()
+	}
+	s.pause(true)
+	return reverified{outcome: CheckFailed}
+}
+
+// giveUp: the last answer is a failure, so the folders lose their checks and
+// the window shows the ordinary access problem and its ordinary check action.
+// The withdrawals are owed until every one is recorded; the mark stays.
+func (s *Service) giveUp() reverified {
+	s.mark.Spend()
+	held := s.marked()
+	if held == nil || s.busy(held) {
+		return s.wait()
+	}
+	// No check is withdrawn while a connector still holds the grant.
+	switch s.drain() {
+	case drainUnconfirmed:
+		return s.unconfirmed()
+	case drainBusy, drainUnsaved:
+		return s.wait()
+	}
+	computer, err := settings.Folders(held)
+	if err != nil {
+		return s.wait()
+	}
+	for _, folder := range computer.Workspaces {
+		now := s.marked()
+		if now == nil || folder.RootIdentity == nil || folder.AccessCheck == nil {
+			continue
+		}
+		recorded := s.deps.Checks.Check(context.WithoutCancel(s.ctx), settings.CheckCommand{
+			WorkspaceID: folder.WorkspaceID, ExpectedGeneration: now.Count("computer.generation"),
+			BuildID: s.deps.BuildID, RootIdentity: *folder.RootIdentity,
+		})
+		if recorded.Status != capability.RecordDone {
+			return s.wait()
+		}
+	}
+	s.show(connector.FailedFolder)
+	return reverified{outcome: CheckFailed}
+}

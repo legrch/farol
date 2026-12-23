@@ -1,0 +1,311 @@
+// Package resume is what Farol does by itself with the saved connection: at
+// launch, after a command, after a delay over an unknown file mark and after an
+// update that was called off. The desktop keeps the click, the display and the
+// facts only it knows. Nothing is ever sent to ChatGPT.
+//
+// Runs happen one at a time, in order, on the service's one goroutine, which
+// Close ends and joins. The owner's Stop does not wait its turn: it cancels the
+// start of the run under way, and waits only while that run drains or starts.
+//
+// Lock order: mu guards what a run shares with the callers and is held over no
+// port call. A run holds nothing of this service while it asks another owner; a
+// quiet drain holds the authority reservation, then the connector's slot, and
+// gives them back in the other order.
+package resume
+
+import (
+	"context"
+	"time"
+
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/domain/document"
+)
+
+// Outcome is what one run came to.
+type Outcome string
+
+const (
+	// Started: the connector was given back.
+	Started Outcome = "started"
+	// Passed: the folder of an unknown file mark passed, and nothing was to
+	// start.
+	Passed Outcome = "passed"
+	// Skipped: this run had nothing to do.
+	Skipped Outcome = "skipped"
+	// Waiting: something is busy; Farol looks again.
+	Waiting Outcome = "waiting"
+	// CheckFailed: the folder of the mark did not pass, or could not be stopped
+	// for.
+	CheckFailed Outcome = "check-failed"
+	// VerificationRefused: a folder check before the start did not leave exactly
+	// its own write.
+	VerificationRefused Outcome = "verification-refused"
+	// StartRefused: nothing was started.
+	StartRefused Outcome = "start-refused"
+	// Unknown: a check or a start may have happened. It is not repeated.
+	Unknown Outcome = "unknown"
+)
+
+// Dependencies are the owners around the resume.
+type Dependencies struct {
+	Records   capability.ResumeRecords
+	Checks    capability.ResumeChecks
+	Connector capability.ResumeConnector
+	Folders   capability.ResumeFolders
+	Roots     capability.ResumeRoots
+	Desktop   capability.ResumeDesktop
+	// Authority is the authority reservation as a connector start takes it, and
+	// Slot the connector's one operation.
+	Authority, Slot capability.ResumeHold
+	Timers          client.Timers
+	// BuildID is the build this process is.
+	BuildID string
+}
+
+// gate is a lock held by filling it.
+type gate chan struct{}
+
+func (g gate) lock()   { g <- struct{}{} }
+func (g gate) unlock() { <-g }
+
+// run is one turn of the queue. outcome is read once done is closed.
+type run struct {
+	work    func() Outcome
+	outcome Outcome
+	done    chan struct{}
+}
+
+// Service is the one owner of what Farol does by itself with the connection.
+type Service struct {
+	deps Dependencies
+	// ctx ends at Close and bounds every check and start.
+	ctx    context.Context
+	cancel context.CancelFunc
+	wake   chan struct{}
+	ended  chan struct{}
+
+	// mu guards the fields to the next blank line.
+	mu    gate
+	queue []*run
+	// observing: a look after a command is queued and not yet begun.
+	observing bool
+	// launch is what the launch fixed; nil before it.
+	launch *LaunchCommand
+	// part is the drain or start under way.
+	part *part
+	// stopping counts the owner's Stops under way, stops every one taken.
+	stopping int
+	stops    uint64
+	// superseded: the owner took the connector over before the launch resume.
+	superseded        bool
+	suspended, closed bool
+	// shown is what the window says about the mark.
+	shown connector.FolderCheck
+
+	// The rest belongs to the service's goroutine.
+	mark    *mark
+	due     <-chan time.Time
+	stopDue func() bool
+	// given is the revision of the called-off drain already answered.
+	given uint64
+}
+
+// New composes the owner and begins its goroutine, which Close ends.
+func New(deps Dependencies) *Service {
+	ctx, cancel := context.WithCancel(context.Background())
+	s := &Service{deps: deps, ctx: ctx, cancel: cancel, mu: make(gate, 1),
+		wake: make(chan struct{}, 1), ended: make(chan struct{})}
+	go s.serve()
+	return s
+}
+
+func (s *Service) serve() {
+	defer close(s.ended)
+	for {
+		s.mu.lock()
+		if s.closed {
+			queued := s.queue
+			s.queue = nil
+			s.mu.unlock()
+			s.disarm()
+			for _, left := range queued {
+				left.outcome = Skipped
+				close(left.done)
+			}
+			return
+		}
+		suspended := s.suspended
+		var next *run
+		if !suspended && len(s.queue) > 0 {
+			next, s.queue = s.queue[0], s.queue[1:]
+		}
+		s.mu.unlock()
+		if next != nil {
+			next.outcome = next.work()
+			close(next.done)
+			continue
+		}
+		// A wait that a sleep interrupted begins again in full.
+		switch {
+		case suspended:
+			s.disarm()
+		case s.due == nil && s.mark != nil && s.mark.pause != nil:
+			s.arm()
+		}
+		select {
+		case <-s.wake:
+		case <-s.due:
+			s.due, s.stopDue = nil, nil
+			s.mu.lock()
+			held := s.suspended || s.closed
+			s.mu.unlock()
+			if !held {
+				s.mark.pause = nil
+				s.again()
+			}
+		}
+	}
+}
+
+func (s *Service) arm() {
+	s.due, s.stopDue = s.deps.Timers.Timer(connector.ReverifyDelay)
+}
+
+func (s *Service) disarm() {
+	if s.stopDue != nil {
+		s.stopDue()
+	}
+	s.due, s.stopDue = nil, nil
+}
+
+func (s *Service) poke() {
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
+// enqueue takes a turn for work, or answers nil once Close was taken. The
+// caller holds mu.
+func (s *Service) enqueue(work func() Outcome) *run {
+	if s.closed {
+		return nil
+	}
+	next := &run{work: work, done: make(chan struct{})}
+	s.queue = append(s.queue, next)
+	s.poke()
+	return next
+}
+
+// await waits for one turn. Ending ctx ends the waiting, not the run.
+func await(ctx context.Context, turn *run) (Outcome, error) {
+	if turn == nil {
+		return Skipped, nil
+	}
+	select {
+	case <-turn.done:
+		return turn.outcome, nil
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
+func (s *Service) current() *document.Object { return s.deps.Records.Current(s.ctx) }
+
+// succeeded reports a command that did what it was asked.
+func succeeded(answer capability.ResumeAnswer) bool {
+	return answer.Status == capability.RecordDone && answer.Code == ""
+}
+
+// ViewQuery asks what the window says about an unknown file mark.
+type ViewQuery struct{}
+
+// ViewResult is its answer: empty where no mark is saved.
+type ViewResult struct{ Check connector.FolderCheck }
+
+// View answers from the saved document and the present mark, and waits for no
+// run.
+func (s *Service) View(ctx context.Context, _ ViewQuery) (*ViewResult, error) {
+	held := s.deps.Records.Current(ctx)
+	if held == nil || !held.Flag("setup.computer.outcomeUnknown") {
+		return &ViewResult{}, nil
+	}
+	s.mu.lock()
+	defer s.mu.unlock()
+	if s.shown == "" {
+		return &ViewResult{connector.CheckingFolder}, nil
+	}
+	return &ViewResult{s.shown}, nil
+}
+
+// IdleQuery asks to wait for the runs queued so far.
+type IdleQuery struct{}
+
+// IdleResult says that they ended, or that the service closed.
+type IdleResult struct{}
+
+// Idle returns once every run queued before it has ended.
+func (s *Service) Idle(ctx context.Context, _ IdleQuery) (*IdleResult, error) {
+	s.mu.lock()
+	turn := s.enqueue(func() Outcome { return Skipped })
+	s.mu.unlock()
+	if _, err := await(ctx, turn); err != nil {
+		return nil, err
+	}
+	return &IdleResult{}, nil
+}
+
+// SuspendCommand says the machine goes to sleep.
+type SuspendCommand struct{}
+
+// SuspendResult is its answer.
+type SuspendResult struct{}
+
+// Suspend holds every run and wait until Wake. A run under way goes on.
+func (s *Service) Suspend(context.Context, SuspendCommand) (*SuspendResult, error) {
+	s.mu.lock()
+	s.suspended = true
+	s.mu.unlock()
+	s.poke()
+	return &SuspendResult{}, nil
+}
+
+// WakeCommand says the machine woke.
+type WakeCommand struct{}
+
+// WakeResult is its answer.
+type WakeResult struct{}
+
+// Wake lets the held runs and waits go on.
+func (s *Service) Wake(context.Context, WakeCommand) (*WakeResult, error) {
+	s.mu.lock()
+	s.suspended = false
+	s.mu.unlock()
+	s.poke()
+	return &WakeResult{}, nil
+}
+
+// CloseCommand ends the service.
+type CloseCommand struct{}
+
+// CloseResult says that nothing of it is left running.
+type CloseResult struct{}
+
+// Close ends every wait, cancels the check or start under way and joins the
+// goroutine; a drain under way is finished first. No run starts after it. It may
+// be called again. Ending ctx ends the waiting, not the close.
+func (s *Service) Close(ctx context.Context, _ CloseCommand) (*CloseResult, error) {
+	s.mu.lock()
+	s.closed = true
+	s.mu.unlock()
+	s.cancel()
+	s.poke()
+	select {
+	case <-s.ended:
+		return &CloseResult{}, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
