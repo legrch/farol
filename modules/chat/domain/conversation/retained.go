@@ -30,9 +30,6 @@ const (
 var (
 	operationShape = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 	schemeShape    = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.\-]*:`)
-	webShape       = regexp.MustCompile(`^(?i:https?):`)
-	// A web address also needs something that can name a host.
-	hostShape = regexp.MustCompile(`^(?i:https?):[/\\]*[^/\\?#]`)
 )
 
 // Record is the saved conversation. It holds no prompt, answer or credential.
@@ -82,8 +79,8 @@ func (r Record) Valid() bool {
 
 // Address is the address a record keeps for the given text: without the blanks
 // around it and without tabs and line breaks, as the TypeScript store writes
-// it. It asks for a scheme and does not reproduce a browser's URL parser; which
-// address is ever opened is decided by Canonical.
+// it. It asks for a scheme, and for a host and port that TypeScript's schema
+// would accept on load; which address is ever opened is decided by Canonical.
 func Address(text string) (string, bool) {
 	kept := strings.Map(func(r rune) rune {
 		if r == '\t' || r == '\n' || r == '\r' {
@@ -91,7 +88,7 @@ func Address(text string) (string, bool) {
 		}
 		return r
 	}, strings.TrimFunc(text, blank))
-	if !schemeShape.MatchString(kept) || webShape.MatchString(kept) && !hostShape.MatchString(kept) ||
+	if !schemeShape.MatchString(kept) || !authorityParses(kept) ||
 		len(utf16.Encode([]rune(kept))) > maxAddress {
 		return "", false
 	}

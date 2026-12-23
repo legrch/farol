@@ -85,6 +85,22 @@ const SAVES: readonly Readonly<{
   },
   { name: "not an address", address: "not a url" },
   { name: "empty address", address: "" },
+  { name: "highest port", address: "https://chatgpt.com:65535/c/12345678" },
+  { name: "address in brackets", address: "https://[::1]:8080/c/12345678" },
+  { name: "escaped host", address: "https://chat%67pt.com/c/12345678" },
+  { name: "address without a host part", address: "mailto:a b" },
+  { name: "port beyond 65535", address: "https://chatgpt.com:65536/c/1" },
+  { name: "port that is no number", address: "https://chatgpt.com:44a/c/1" },
+  { name: "port without a host", address: "https://:443/c/1" },
+  { name: "credentials without a host", address: "https://user@/c/1" },
+  { name: "host with a blank", address: "https://chat gpt.com/c/1" },
+  { name: "host with a bare percent", address: "https://chat%gpt.com/c/1" },
+  { name: "host with a less-than sign", address: "https://chat<gpt.com/c/1" },
+  { name: "unclosed bracket", address: "https://[::1/c/1" },
+  { name: "brackets around a name", address: "https://[chatgpt.com]/c/1" },
+  { name: "IPv4 out of range", address: "https://256.0.0.1/c/1" },
+  { name: "bad port on another scheme", address: "foo://host:99999/x" },
+  { name: "colon in a file host", address: "file://a:1/x" },
 ];
 
 async function saved(row: (typeof SAVES)[number]) {
@@ -225,6 +241,17 @@ const LOADS: readonly Load[] = [
   { name: "address empty", text: text({ conversationUrl: "" }) },
   { name: "address relative", text: text({ conversationUrl: "/c/12345678" }) },
   { name: "address without host", text: text({ conversationUrl: "https://" }) },
+  ...[
+    ["address with the highest port", "https://chatgpt.com:65535/c/12345678"],
+    ["address with a port too high", "https://chatgpt.com:65536/c/12345678"],
+    ["address with a blank in the host", "https://chat gpt.com/c/12345678"],
+    ["address with an unclosed bracket", "https://[::1/c/12345678"],
+    ["address with a number too high", "https://256.0.0.1/c/12345678"],
+    ["address of another scheme, bad port", "foo://host:99999/x"],
+  ].map(([name, conversationUrl]) => ({
+    name: name!,
+    text: text({ conversationUrl }),
+  })),
 ];
 
 async function loaded(row: Load) {
