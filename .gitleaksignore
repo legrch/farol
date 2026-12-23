@@ -66,3 +66,9 @@ af7a64fa7c3985c31c3614cb54817737cf60dc64:src/modules/chat/app/service/handoffval
 # (fix/model-config-redaction): a low-entropy test marker named SECRET in an
 # intermediate commit, renamed to MARK in a later commit on the same branch.
 0f97881a6eb57d80dd82b79cfaade64d7c572fca:apps/desktop/model/redact.test.ts:generic-api-key:192
+# Exact generic-api-key false positives in the recorded chat context rows: SHA-256
+# digests of a synthetic binding in a field named key (tests/unit/context-record-rows.test.ts).
+9d8868cc15879876b8f186cde3a66cf35c88defb:tests/fixtures/context-record-rows.json:generic-api-key:40
+9d8868cc15879876b8f186cde3a66cf35c88defb:tests/fixtures/context-record-rows.json:generic-api-key:42
+9d8868cc15879876b8f186cde3a66cf35c88defb:tests/fixtures/context-record-rows.json:generic-api-key:43
+9d8868cc15879876b8f186cde3a66cf35c88defb:tests/fixtures/context-record-rows.json:generic-api-key:44

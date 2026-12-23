@@ -7,7 +7,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
-import { createSecureMcpLaunchContract } from "../../apps/desktop/connector/contract";
+import { computerLaunch } from "../fixtures/computer-launch";
 import {
   ProductSettingsSchema,
   type ProductSettings,
@@ -101,10 +101,9 @@ async function save() {
   });
 }
 function launch() {
-  return createSecureMcpLaunchContract(settings, {
+  return computerLaunch(settings, {
     now,
     runtimeId: "renewal-fixture",
-    challengeSha256: "a".repeat(64),
     ownerSettingsRoot: root,
   });
 }

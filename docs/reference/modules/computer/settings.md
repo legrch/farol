@@ -38,6 +38,20 @@ the Go tests replay them.
 - Task and host evidence that a change makes stale, and admission while an
   agent or connector is running.
 
-A new owner choice (rename, folders, access, commands, file policy) clears the
-Computer step's unknown file effect, as the desktop does today. That is carried
-over unchanged, not endorsed.
+## Unknown outcome
+
+`MarkUnknown` records that a write in a folder may have happened. Verification of
+access and confirmation of that write are separate operations, so only
+`Confirm` clears the mark. Verify, check, folder and machine choices, drift
+withdrawal and a reload keep it, for any folder, and Shell stays unavailable
+while it stands. `Confirm` takes the original operation's final record,
+completed or failed, and refuses without a mark. No rule runs or repeats an
+operation.
+
+This differs from the desktop on purpose: there a new owner choice or a
+verification clears the mark. The shared rows name each such difference.
+
+The saved mark is one flag that names neither a folder nor an operation, and
+`config.json` keeps that shape. Whoever calls `Confirm` has to know that the
+record is the original one, and one confirmation clears the flag even if a
+second unknown write raised it again.

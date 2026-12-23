@@ -1,4 +1,12 @@
+import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import fixture from "../../../tests/fixtures/tunnel-command.json" with { type: "json" };
+import {
+  deriveGeneration,
+  validateCredentialReference,
+  validateTunnelId,
+} from "./input";
+import { healthUrlFile, pidFile, profileRoot, stateRoot } from "./layout";
 import {
   absolutePath,
   commandBase,
@@ -180,5 +188,160 @@ describe("argument vectors", () => {
       "--log.level",
       "info",
     ]);
+  });
+});
+
+// The rows modules/computer/infra/tunnel replays. Regenerate the file from
+// these functions with FAROL_WRITE_FIXTURES=1, never by hand.
+describe("shared golden rows", () => {
+  const roots = [
+    "/private/state/secure-mcp-connector",
+    "/a//b/",
+    "/Users/o/Library/Application Support/it's",
+  ];
+  const run = roots.map((root) => ({
+    root,
+    executablePath: "/opt/farol resources/tunnel-client",
+    homePath: "/Users/owner",
+    tempPath: "/private/tmp/t",
+  }));
+  const generations = [
+    { nonce: "nonce-1", connectorGeneration: 1, computerGeneration: 1 },
+    {
+      nonce: "",
+      connectorGeneration: 42,
+      computerGeneration: Number.MAX_SAFE_INTEGER,
+    },
+  ];
+
+  // Not `mcp` above: the fixture may not carry the product's name.
+  const selected = {
+    electronPath: "/opt/host app/electron",
+    entryPath: "/opt/host app/computer-mcp.cjs",
+    launchContractPath: "/private/state/launch-contract.json",
+  };
+  const quoted = {
+    electronPath: "/Applications/Host App.app/Contents/MacOS/Host App",
+    entryPath: "/a/it's/computer-mcp.cjs",
+    launchContractPath: '/private/state/$HOME `x` "y"/launch.json',
+  };
+  const configurations = [
+    {
+      profileRoot: "/private/state/connector/profiles",
+      tunnelId: "tun_1",
+      credentialReference:
+        "file:/private/state/connector/control-plane-api-key",
+      mcp: selected,
+    },
+    {
+      profileRoot: "/r/profiles",
+      tunnelId: "A.b:c-9_",
+      credentialReference: "file:/it's/key",
+      mcp: quoted,
+    },
+  ];
+  const refusedCommands = [
+    { ...selected, electronPath: "electron" },
+    { ...selected, entryPath: "" },
+    { ...selected, launchContractPath: "./launch.json" },
+    { ...selected, electronPath: "/a\0b" },
+    { ...selected, entryPath: "/a\nb" },
+    { ...selected, launchContractPath: "/a\rb" },
+  ];
+  const tunnelIds = [
+    "t",
+    "tun_1.x:y-z",
+    "x".repeat(160),
+    "x".repeat(161),
+    "",
+    "a b",
+    "a/b",
+    "a\n",
+    "\u00e9",
+  ];
+  const references = [
+    "file:/key",
+    "file:/a b/key",
+    "file:key",
+    "file:",
+    "/key",
+    "env:KEY",
+    "FILE:/key",
+    "file:/a\0b",
+    "sk-not-a-reference",
+  ];
+  const refusal = (check: () => unknown): string | null => {
+    try {
+      check();
+      return null;
+    } catch (error) {
+      return (error as Error).message;
+    }
+  };
+
+  it("matches what the current functions build", () => {
+    const rows = {
+      configure: configurations.map((input) => ({
+        ...input,
+        arguments: configureArguments(input),
+        doctor: doctorArguments(input.profileRoot),
+      })),
+      refusedCommand: refusedCommands.map((selected) => ({
+        mcp: selected,
+        code: refusal(() => mcpCommand(selected)),
+      })),
+      tunnelId: tunnelIds.map((value) => ({
+        value,
+        code: refusal(() => validateTunnelId(value)),
+      })),
+      credentialReference: references.map((value) => ({
+        value,
+        code: refusal(() => validateCredentialReference(value)),
+      })),
+      run: run.map((selected) => {
+        const base = commandBase(
+          {
+            root: selected.root,
+            homePath: selected.homePath,
+            tempPath: selected.tempPath,
+            stateRoot: stateRoot(selected.root),
+          },
+          selected.executablePath,
+        );
+        return {
+          ...selected,
+          arguments: runArguments({
+            profileRoot: profileRoot(selected.root),
+            healthUrlFile: healthUrlFile(selected.root),
+            pidFile: pidFile(selected.root),
+          }),
+          environment: base.environment,
+          maxBufferBytes: base.maxBufferBytes,
+        };
+      }),
+      generation: generations.map(({ nonce, ...numbers }) => {
+        const input = {
+          executablePath: "/opt/tunnel-client",
+          executableSha256: "a".repeat(64),
+          buildId: "b".repeat(64),
+          launchContractSha256: "c".repeat(64),
+          ...numbers,
+        };
+        return {
+          nonce,
+          ...numbers,
+          executableSha256: input.executableSha256,
+          buildId: input.buildId,
+          launchContractSha256: input.launchContractSha256,
+          generation: deriveGeneration(nonce, input),
+        };
+      }),
+    };
+    if (process.env.FAROL_WRITE_FIXTURES === "1")
+      writeFileSync(
+        "tests/fixtures/tunnel-command.json",
+        `${JSON.stringify(rows, null, 2)}\n`,
+      );
+    else expect(rows).toEqual(fixture);
   });
 });

@@ -206,11 +206,6 @@
     {
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/connector/contract.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/dev-mcp-proof.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/connector/contract.ts",
       "detail": "Imports module internals: src/modules/computer/infra/mcp/launch-contract.ts"
     },
     {
@@ -1055,18 +1050,8 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/app/port/codex-project-ensure.ts",
-      "detail": "File name is not one lowercase word: codex-project-ensure"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/modules/chat/app/service/compact-context.ts",
       "detail": "File name is not one lowercase word: compact-context"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/app/service/ensure-codex-project.ts",
-      "detail": "File name is not one lowercase word: ensure-codex-project"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1172,11 +1157,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/modules/chat/infra/repo/private-claude-handoff-journal.ts",
       "detail": "File name is not one lowercase word: private-claude-handoff-journal"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/infra/repo/private-project-ensure-journal.ts",
-      "detail": "File name is not one lowercase word: private-project-ensure-journal"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1940,11 +1920,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/app/service/ensure-codex-project.ts",
-      "detail": "File with behavior has no co-located test: ensure-codex-project.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/modules/chat/app/service/persistent-chatgpt-handoff.ts",
       "detail": "File with behavior has no co-located test: persistent-chatgpt-handoff.test.ts"
     },
@@ -2052,11 +2027,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/modules/chat/infra/repo/private-claude-handoff-journal.ts",
       "detail": "File with behavior has no co-located test: private-claude-handoff-journal.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/infra/repo/private-project-ensure-journal.ts",
-      "detail": "File with behavior has no co-located test: private-project-ensure-journal.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
