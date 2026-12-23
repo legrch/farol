@@ -198,6 +198,9 @@ func (a *attempt) start(repair, resume bool) Outcome {
 		return a.end(connector.Refusal(refusal.Error()))
 	}
 	if repair {
+		if !a.permitted() {
+			return a.withdrawn()
+		}
 		a.effected = true
 		if _, stopped := s.halt(a.kept, &a.seen); !stopped {
 			return a.unknown(connector.RefusedStopUnconfirmed)
@@ -263,6 +266,9 @@ func (a *attempt) rebind(shipped client.TunnelExecutable) (Outcome, bool) {
 	if deps.Tunnel.State().Running {
 		return a.end(codeStopRequired), false
 	}
+	if !a.permitted() {
+		return a.withdrawn(), false
+	}
 	recorded := a.note(deps.Records.Client(a.kept, connector.ClientSelection{
 		ExecutablePath: probed.Executable.Path, ExecutableSHA256: probed.Executable.SHA256,
 		Version: probed.Version, Protocol: "openai-tunnel-client/v1",
@@ -283,6 +289,9 @@ func (a *attempt) launch(held connector.Settings, resume bool) Outcome {
 	if err := deps.Tunnel.Verify(a.kept, selected); err != nil {
 		refusal := connector.ClassifyStart(connector.StartFault{Stage: connector.StageVerify, Code: code(err)}).Refusal
 		if resume {
+			if !a.permitted() {
+				return a.withdrawn()
+			}
 			recorded := a.note(deps.Records.Stopped(a.kept,
 				connector.Stop{Refusal: refusal, Purpose: connector.StopRequested}, deps.Now()))
 			if recorded.Status != capability.RecordDone {
@@ -302,6 +311,9 @@ func (a *attempt) launch(held connector.Settings, resume bool) Outcome {
 		}
 		outcome := connector.ClassifyStart(fault)
 		if outcome.Credential == connector.CredentialMissing {
+			if !a.permitted() {
+				return a.withdrawn()
+			}
 			// The start is refused whether or not the absence can be noted.
 			a.note(deps.Records.CredentialMissing(a.kept))
 		}

@@ -389,7 +389,13 @@ func (w *world) Sample(context.Context, string) (connector.Verdict, bool) {
 }
 
 func (w *world) Reference(context.Context) (string, bool, error) {
-	return "file:/key", true, w.port("key")
+	switch w.call("key") {
+	case "":
+		return "file:/key", true, nil
+	case "missing":
+		return "", false, nil
+	}
+	return "", false, errors.New("synthetic")
 }
 func (w *world) Clear(context.Context) error { return w.port("receipt-clear") }
 func (w *world) Closed() bool                { w.mu.Lock(); defer w.mu.Unlock(); return w.closed }

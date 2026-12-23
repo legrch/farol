@@ -2,6 +2,7 @@ package start
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"testing"
 
@@ -121,6 +122,72 @@ func TestAStepRefusedByAWithdrawalRecordsNothing(t *testing.T) {
 		if outcome.Code != string(connector.RefusedStart) || w.runtime(t) != nil || w.called(never) {
 			t.Fatal(step, outcome.Status, outcome.Code, w.calls())
 		}
+	}
+}
+
+// Each effect of a start with the call during which a withdrawal still holds it
+// back. An effect of a run that has no line fails the test: a new one needs its
+// question before it and its line here. The rest are reads, the steps of one
+// Stop after it began and the records of how something sent ended.
+func TestEveryEffectIsAskedAbout(t *testing.T) {
+	unasked := []string{"original-stop", "probe", "verify", "key", "resources",
+		"wait-stop", "tunnel-stop", "close-session", "confirm-stop", "runtime:ready"}
+	launch := [][2]string{
+		{"receipt-clear", "key"}, {"open", "receipt-clear"}, {"prepare", "open"}, {"configure", "resources"},
+		{"profile-write", "writing"}, {"doctor", "diagnosing"}, {"start", "preparing"}, {"challenge", "runtime:ready"},
+	}
+	for name, c := range map[string]struct {
+		document string
+		command  StartCommand
+		answers  map[string]string
+		effects  [][2]string
+	}{
+		"a start":  {"stopped", StartCommand{}, nil, append([][2]string{{"client", "probe"}}, launch...)},
+		"a repair": {"ready", StartCommand{Repair: true}, nil, append([][2]string{{"begin-stop", "revision"}, {"stopped", "confirm-stop"}, {"client", "probe"}, {"app", "challenge"}}, launch...)},
+		"a resume of an unfit client": {"stopped", StartCommand{Resume: true}, map[string]string{"verify": "fail"},
+			[][2]string{{"stopped", "revision"}, {"client", "probe"}, {"stopped", "verify"}}},
+		"a start without its key": {"stopped", StartCommand{}, map[string]string{"key": "missing"},
+			[][2]string{{"client", "probe"}, {"credential", "key"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			world := func() (*world, *Service) {
+				w, s := newWorld(t, c.document)
+				w.running = c.command.Repair
+				maps.Copy(w.answers, c.answers)
+				s.deps.Shipped = &client.TunnelExecutable{Path: "/shipped", SHA256: build}
+				return w, s
+			}
+			w, s := world()
+			run(t, s, c.command)
+			made := map[string]int{}
+			for _, event := range w.calls() {
+				if !slices.Contains(unasked, event) {
+					made[event]++
+				}
+			}
+			listed := map[string]int{}
+			for _, line := range c.effects {
+				listed[line[0]]++
+			}
+			if !maps.Equal(made, listed) {
+				t.Fatal("effects without a line, or lines without an effect", made, listed, w.calls())
+			}
+			for _, line := range c.effects {
+				effect, during := line[0], line[1]
+				w, s := world()
+				at := -1
+				w.hooks[during] = func() {
+					if at < 0 {
+						at = len(w.calls())
+						withdraw(t, w, s)
+					}
+				}
+				run(t, s, c.command)
+				if at < 0 || slices.Contains(w.calls()[at:], effect) {
+					t.Error(effect, "after a withdrawal during", during, w.calls())
+				}
+			}
+		})
 	}
 }
 
