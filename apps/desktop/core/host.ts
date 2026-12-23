@@ -30,6 +30,7 @@ import { TaskModelPolicyBridge } from "../bridge/policy.ts";
 import { TaskModelCatalogueBridge } from "../bridge/catalogue.ts";
 import { TaskCurrentSettingsBridge } from "../bridge/current.ts";
 import { TaskRegistryBridge } from "../bridge/registry.ts";
+import { RouteTurnBridge, type RouteTurnCallbacks } from "../bridge/route.ts";
 import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contract";
 import {
   SettingsStorePump,
@@ -144,6 +145,7 @@ export class DesktopGoCore {
   private readonly taskCurrentSettings: TaskCurrentSettingsBridge;
   // The live tasks' owner; nothing is touched until it is asked to open.
   readonly liveTasks: TaskRegistryBridge;
+  private routeTurns: RouteTurnBridge | undefined;
   private selfTests: SelfTestManager | undefined;
   private selfTestBinding: Readonly<ComputerConnectorBinding> | undefined;
   private settingsStorePump: SettingsStorePump | undefined;
@@ -200,6 +202,14 @@ export class DesktopGoCore {
       driver(this.client.verifiedContext.profileId),
     );
     this.settingsStorePump.start();
+  }
+  // The one bridge of this client to Go's Route B turns: a second consumer
+  // would take items of the first. Closing the core ends its polling.
+  connectRouteTurns(callbacks: RouteTurnCallbacks): RouteTurnBridge {
+    if (this.routeTurns) throw new Error("ROUTE_TURNS_ALREADY_CONNECTED");
+    this.routeTurns = new RouteTurnBridge(this.client, callbacks);
+    if (this.closeResult) void this.routeTurns.close();
+    return this.routeTurns;
   }
   connectBrowser(connection: DesktopBrowserConnection): void {
     if (this.browser || this.closeResult)
@@ -701,6 +711,9 @@ export class DesktopGoCore {
   }
   private async closeOnce(retire: boolean): Promise<void> {
     let retirementError: unknown;
+    // No further poll leaves. The one that is out returns when Go seals its
+    // turns, and is joined before EOF wherever the other polls are.
+    const turnsPolled = this.routeTurns?.close();
     try {
       await this.connector?.close();
     } catch (error) {
@@ -723,6 +736,7 @@ export class DesktopGoCore {
         const publication = acceptRetirementPrepared(handoffId, prepared);
         // Go has stopped idle polls after actual owner retirement. Preserve the
         // pipe for explicit ACK; do not use transport loss to stop this pump.
+        await turnsPolled;
         await this.pump?.stop();
         if (this.pump && this.pump.state !== "stopped")
           throw new BridgeError(
@@ -761,8 +775,12 @@ export class DesktopGoCore {
         );
         confirmFreshDrained(result);
         // Native quiescence wakes reciprocal reads without losing their replies.
-        // Join both pumps before EOF can cancel a still-writing Go poll worker.
-        await Promise.all([this.pump?.stop(), this.settingsStorePump?.stop()]);
+        // Join every poll before EOF can cancel a still-writing Go poll worker.
+        await Promise.all([
+          turnsPolled,
+          this.pump?.stop(),
+          this.settingsStorePump?.stop(),
+        ]);
         if (
           (this.pump && this.pump.state !== "stopped") ||
           (this.settingsStorePump && this.settingsStorePump.state !== "stopped")

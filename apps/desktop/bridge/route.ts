@@ -14,6 +14,7 @@ import {
   type ChatRouteCalled,
   type ChatRouteGranted,
   type ChatRouteHost,
+  type ChatRouteDrained,
   type ChatRouteInspected,
   type ChatRouteLost,
   type ChatRouteNext,
@@ -70,6 +71,11 @@ type Host = Settlement["host"];
 // The client ends itself on a missed answer, so nothing shorter is safe.
 const ANSWER_MS = 30_000;
 
+// The codes of a poll that Go or the client had no room to run, and the pauses
+// before it is asked again: five tries in under two seconds.
+const BUSY: readonly string[] = ["backpressure", "handler_backpressure"];
+const PAUSES_MS = [100, 200, 400, 800];
+
 const LOST = "route_turn_channel_lost";
 const UNREADABLE = "route_turn_answer_unreadable";
 
@@ -110,12 +116,15 @@ function host(value: ChatRouteHost | ChatRouteSettled): Host {
 /**
  * The desktop's side of the Route B turns Go decides: one method for each
  * chat.route method, exactly one request for each call, and one poll that hands
- * Go's questions to the callbacks. The desktop does not use it yet.
+ * Go's questions to the callbacks.
  */
 export class RouteTurnBridge {
   private dead = false;
   private stopped = false;
   private polling = false;
+  // Ends the pause the poll is in, if it is in one.
+  private wake = (): void => {};
+  private loop: Promise<void> = Promise.resolve();
   // Go numbers its Stops in order and hands them out in that order, so the
   // highest one answered for says which are not new.
   private asked = 0;
@@ -127,10 +136,18 @@ export class RouteTurnBridge {
     private readonly callbacks: RouteTurnCallbacks,
   ) {}
 
-  /** Polls Go until `close` or a failed poll. A second call does nothing. */
-  async poll(): Promise<void> {
-    if (this.polling) return;
+  /**
+   * Polls Go until `close` or a failed poll. A poll that provably did not run is
+   * asked again a few times. A second call does nothing.
+   */
+  poll(): Promise<void> {
+    if (this.polling) return Promise.resolve();
     this.polling = true;
+    return (this.loop = this.run());
+  }
+
+  private async run(): Promise<void> {
+    let refused = 0;
     while (!this.stopped && !this.dead) {
       const answer = await this.send(
         "chat.route.next",
@@ -144,9 +161,16 @@ export class RouteTurnBridge {
       if (answer.status === "done") {
         try {
           this.take(answer.value);
+          refused = 0;
           continue;
         } catch {
           // An item that cannot be read ends the channel like any other.
+        }
+      } else if (answer.status === "refused" && BUSY.includes(answer.code)) {
+        const pause = PAUSES_MS[refused++];
+        if (pause !== undefined) {
+          if (!this.stopped) await this.pause(pause);
+          continue;
         }
       }
       if (!this.stopped) this.end();
@@ -155,9 +179,21 @@ export class RouteTurnBridge {
     this.polling = false;
   }
 
-  /** Ends the polling after the poll that is out. */
-  close(): void {
+  /** Ends the polling after the poll that is out, and resolves then. */
+  close(): Promise<void> {
     this.stopped = true;
+    this.wake();
+    return this.loop;
+  }
+
+  private pause(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(resolve, ms);
+      this.wake = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
   }
 
   receive(
@@ -460,8 +496,15 @@ export class RouteTurnBridge {
     );
   }
 
-  drain(): Promise<RouteAnswer<null>> {
-    return this.done("chat.route.drain", "Empty", {});
+  // `owing`: a write of a turn to the task registry is still to come.
+  drain(): Promise<RouteAnswer<Readonly<{ owing: boolean }>>> {
+    return this.send(
+      "chat.route.drain",
+      "Empty",
+      {},
+      "ChatRouteDrained",
+      (data) => ({ owing: (data as ChatRouteDrained).owing }),
+    );
   }
 
   private done(

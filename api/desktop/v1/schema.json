@@ -6828,6 +6828,12 @@
         "active": { "type": "uint32" }
       }
     },
+    "ChatRouteDrained": {
+      "type": "object",
+      "fields": {
+        "owing": { "type": "boolean" }
+      }
+    },
     "ChatRouteNext": {
       "type": "object",
       "fields": {

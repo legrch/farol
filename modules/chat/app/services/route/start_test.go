@@ -82,7 +82,8 @@ func TestARefusedLaunchIsUnprovenWhenItsEndIs(t *testing.T) {
 	}
 }
 
-func TestRefuseEndsABegunTurnAndWritesNoTask(t *testing.T) {
+// The record is released and the task Begin admitted is left idle.
+func TestRefuseEndsABegunTurnAndSettlesItsTaskIdle(t *testing.T) {
 	w := newWorld(t)
 	got := w.begun("t", "a")
 	if _, err := w.service.Refuse(ctx, RefuseCommand{got.Turn, ""}); !errors.Is(err, turn.TurnState) {
@@ -92,7 +93,7 @@ func TestRefuseEndsABegunTurnAndWritesNoTask(t *testing.T) {
 	if err != nil || *refused != (RefuseResult{turn.HostFailed, "TASK_SURFACE_UNREACHABLE"}) {
 		t.Fatal(refused, err)
 	}
-	if !slices.Equal(w.tasks.seen(), []string{"begin t 1"}) || w.records.has(keyOf("t", "a")) || w.active() != 0 || w.clock.armed() != 0 {
+	if !slices.Equal(w.tasks.seen(), []string{"begin t 1", "settle t 1 idle"}) || w.records.has(keyOf("t", "a")) || w.active() != 0 || w.clock.armed() != 0 {
 		t.Fatal(w.tasks.seen(), w.active())
 	}
 	if _, err := w.service.Refuse(ctx, RefuseCommand{got.Turn, "TASK_SURFACE_UNREACHABLE"}); !errors.Is(err, turn.TurnState) {
@@ -101,6 +102,24 @@ func TestRefuseEndsABegunTurnAndWritesNoTask(t *testing.T) {
 	other := w.started("u", "a")
 	if _, err := w.service.Refuse(ctx, RefuseCommand{other.id, "X"}); !errors.Is(err, turn.TurnState) || !w.records.has(keyOf("u", "a")) {
 		t.Fatal("refused a running page", err)
+	}
+}
+
+// The host's answer does not wait for a proven write: a settlement the registry
+// did not save is owed, and the next turn sends it first.
+func TestRefuseOwesASettlementThatWasNotSaved(t *testing.T) {
+	w := newWorld(t)
+	w.tasks.answers["settle"] = unstored
+	got := w.begun("t", "a")
+	refused, err := w.service.Refuse(ctx, RefuseCommand{got.Turn, "TASK_ROUTE_BUSY"})
+	if err != nil || *refused != (RefuseResult{turn.HostFailed, "TASK_ROUTE_BUSY"}) || w.tasks.wrote("t") != "" {
+		t.Fatal(refused, err, w.tasks.wrote("t"))
+	}
+	delete(w.tasks.answers, "settle")
+	w.begun("t", "b")
+	want := []string{"begin t 1", "settle t 1 idle", "settle t 1 idle", "begin t 2"}
+	if !slices.Equal(w.tasks.seen(), want) || w.tasks.wrote("t") != "idle" {
+		t.Fatal(w.tasks.seen(), w.tasks.wrote("t"))
 	}
 }
 

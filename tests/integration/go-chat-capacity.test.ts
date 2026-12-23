@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, it, vi } from "vitest";
+import { claimedSurfaces } from "../support/owner.ts";
 import { createGoChatResponses } from "../../apps/desktop/chat/responses.ts";
 import { startRouteBRuntime } from "../../apps/desktop/runtime/route.ts";
 import { startGoChatResponsesFixture } from "./fixtures/go-chat-responses-process.ts";
@@ -29,7 +30,7 @@ it("keeps a sixth HTTP request queued behind five unacknowledged Go slots", asyn
   const runtime = await startRouteBRuntime({
     ready: () => true,
     stateRoot: root,
-    surfaces: { surfaceFor: legacy },
+    surfaces: claimedSurfaces(legacy),
     goResponses: transport,
     compaction: {
       compact: async () => {

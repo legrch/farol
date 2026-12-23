@@ -2,15 +2,17 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import type { RouteTurnOwner } from "../provider/owner";
 import type {
   CodexContextController,
   createCodexContextController,
 } from "../provider/context";
 import { reconcileTaskContexts, toProductTaskContext } from "./state";
-import { FIRST_TURN_EPOCH, taskOf, tasksOf, type TaskOwner } from "./owner";
+import { taskOf, tasksOf, type TaskOwner } from "./owner";
 import type {
   RouteBRuntime,
   RouteBSurfaceAdmission,
+  RouteBTaskClaim,
   RouteBTaskSurfaces,
   RouteBToolRelay,
   startRouteBRuntime,
@@ -26,11 +28,10 @@ import {
   type deleteTaskContext,
   type TaskExecutionFence,
 } from "./cleanup";
-import { underTaskMutation, type TaskMutationGate } from "./gate";
 import { createCell } from "../host/cell";
 
-// The Route B and context-controller host: the first-turn admission of a Codex
-// host thread, the private context controller with the connector's execution
+// The Route B and context-controller host: the page of a Codex host thread's
+// first turn, the private context controller with the connector's execution
 // fence, the Route B runtime and the restart reconciliation that brings the
 // fence in line with the private context store before any work is admitted.
 // The controller, the fence, the last fence recovery and the runtime are read
@@ -61,14 +62,15 @@ export type ContextHostPorts = Readonly<{
   contextOwnerId: string;
   contextProviderProfileId: string;
   contextModel: ContextBinding["modelId"];
-  taskMutations: TaskMutationGate;
-  owner: Pick<TaskOwner, "state" | "ref" | "admit" | "observe">;
+  owner: Pick<TaskOwner, "state" | "ref" | "read" | "observe">;
   // The stored tasks were read, so a task that is not held is gone.
   tasksLoaded: () => boolean;
   // The tasks are open, so a turn's task could be stored.
   writable: () => boolean;
   liveTaskRoutes: Map<string, ChatGptRoute>;
   routeBTaskSurfaces: RouteBTaskSurfaces;
+  // The owner of the runtime's turns, asked for as the runtime starts.
+  routeTurnOwner: () => RouteTurnOwner;
   callerRelay: () => RouteBToolRelay | null;
   publishTasksState: () => void;
   openLiveTaskSurface: (taskId: string) => Promise<boolean>;
@@ -92,12 +94,12 @@ export function createContextHost(ports: ContextHostPorts) {
     contextOwnerId,
     contextProviderProfileId,
     contextModel,
-    taskMutations,
     owner,
     tasksLoaded,
     writable,
     liveTaskRoutes,
     routeBTaskSurfaces,
+    routeTurnOwner,
     callerRelay,
     publishTasksState,
     openLiveTaskSurface,
@@ -129,49 +131,30 @@ export function createContextHost(ports: ContextHostPorts) {
     };
   }
 
-  // The first turn of a Codex host thread admits its task like a new Browser
-  // task: a route, a saved task and an opened surface. The lifecycle above it
-  // decides when a thread reaches this path.
-  async function admitRouteBTask(
+  // The claim of a Codex host thread's first turn admitted its task in Go; here
+  // it gets what a new Browser task gets: a route and an opened surface.
+  async function openRouteBTask(
     threadId: string,
+    claim: RouteBTaskClaim,
   ): Promise<RouteBSurfaceAdmission> {
-    // `surfaceFor` read the gate free before it removed this thread's private
-    // residue; another task mutation may have claimed it in that gap.
-    return underTaskMutation(
-      taskMutations,
-      () => ({ ok: false, code: "TASK_ROUTE_BUSY" }),
-      async () => {
-        const admitted = await owner.admit({
-          origin: "thread",
-          threadId,
-          epoch: FIRST_TURN_EPOCH,
-        });
-        if (admitted.status !== "done") {
-          const { code } = admitted;
-          return {
-            ok: false,
-            code:
-              admitted.status === "refused" &&
-              (code === "TASK_CAPACITY_REACHED" ||
-                code === "TASK_ROUTE_UNAVAILABLE")
-                ? code
-                : "TASK_STATE_UNAVAILABLE",
-          };
-        }
-        const task = admitted.value;
-        const route = createLiveChatGptRoute(task.taskId, task.label);
-        // Farol submits this thread's turns, so a Cancel binds the turn. The
-        // route is Route B, and its epoch advanced, from this admission and
-        // before anything opens a page: not from its creation.
-        route.admitRouteBTurn();
-        liveTaskRoutes.set(task.taskId, route);
-        publishTasksState();
-        if (!(await openLiveTaskSurface(task.taskId))) {
-          return { ok: false, code: "TASK_SURFACE_UNREACHABLE" };
-        }
-        return { ok: true, surface: route };
-      },
-    );
+    await owner.read();
+    const task = taskOf(owner, threadId);
+    // Nothing is built for a task that cannot be read, or for one that another
+    // admission made.
+    if (!task || owner.ref(threadId)?.turnId !== claim.admission) {
+      return { ok: false, code: "TASK_STATE_UNAVAILABLE" };
+    }
+    const route = createLiveChatGptRoute(task.taskId, task.label);
+    // Farol submits this thread's turns, so a Cancel binds the turn. The route
+    // is Route B, and its epoch advanced, before anything opens a page: not
+    // from its creation.
+    route.admitRouteBTurn(claim.epoch);
+    liveTaskRoutes.set(task.taskId, route);
+    publishTasksState();
+    if (!(await openLiveTaskSurface(task.taskId))) {
+      return { ok: false, code: "TASK_SURFACE_UNREACHABLE" };
+    }
+    return { ok: true, surface: route };
   }
 
   // What the start did with the connector's execution fence, kept privately
@@ -197,6 +180,7 @@ export function createContextHost(ports: ContextHostPorts) {
       routeBRuntime.set(
         await startRouteBRuntime({
           stateRoot: statePaths().state,
+          owner: routeTurnOwner(),
           surfaces: routeBTaskSurfaces,
           ready: writable,
           compaction: controller.continuity,
@@ -321,7 +305,7 @@ export function createContextHost(ports: ContextHostPorts) {
     recovery: summaryFenceRecovery,
     routeB: routeBRuntime,
     binding: contextBinding,
-    admitRouteBTask,
+    openRouteBTask,
     initializeCodexContextController,
     reconcileContextAfterRestart,
     initializeRouteBRuntime,

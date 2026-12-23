@@ -1,9 +1,6 @@
 package turn
 
-import (
-	"slices"
-	"testing"
-)
+import "testing"
 
 func sentTurn(t *testing.T) (Route, ID, uint64) {
 	t.Helper()
@@ -71,47 +68,43 @@ func TestCancelRefusalsHaveNoEffect(t *testing.T) {
 	}
 }
 
-// A Send that is found to have pressed nothing does not undo a click the Stop
-// may have made: every write up to Settle, for each way the page can answer.
-func TestAnUnknownStopIsUndoneOnlyByThePage(t *testing.T) {
+// A click that may have run is the turn's only one, and a Send found to have
+// pressed nothing does not undo it. A Stop that provably clicked nothing leaves
+// the next one to be asked.
+func TestAStopThatMayHaveClickedIsTheOnlyOne(t *testing.T) {
 	for name, test := range map[string]struct {
-		second, answer Stop
-		write          Write
-		writes         []Write
+		evidence, answer Stop
+		write            Write
+		again            Stop
 	}{
-		"changed": {StopChanged, StopChanged, TaskUntouched, []Write{TaskUnknown, TaskUnknown}},
-		"unbound": {StopUnbound, StopUnbound, TaskUntouched, []Write{TaskUnknown, TaskUnknown}},
-		"idle":    {StopIdle, StopIdle, TaskUntouched, []Write{TaskUnknown, TaskUnknown}},
-		"unknown": {StopUnknown, StopUnknown, TaskUnknown, []Write{TaskUnknown, TaskUnknown, TaskUnknown}},
-		"proven":  {StopCancelled, StopCancelled, TaskCancelled, []Write{TaskUnknown, TaskCancelled}},
+		"unknown": {StopUnknown, StopUnknown, TaskUnknown, StopUnknown},
+		"proven":  {StopCancelled, StopCancelled, TaskCancelled, StopIdle},
+		"changed": {StopChanged, StopChanged, TaskUntouched, StopAsk},
+		"unbound": {StopUnbound, StopUnbound, TaskUntouched, StopAsk},
+		"idle":    {StopIdle, StopIdle, TaskUntouched, StopAsk},
 	} {
 		t.Run(name, func(t *testing.T) {
-			var writes []Write
-			record := func(write Write) {
-				if write != TaskUntouched {
-					writes = append(writes, write)
-				}
-			}
 			route, id, epoch := runningTurn(t, "t", "a")
 			route, _, grant := route.Grant(id, epoch)
 			route, first := cancel(t, route, epoch, StopAsk, TaskUntouched)
+			route = stopped(t, route, first, test.evidence, test.answer, test.write)
 			route, report := route.Report(id, epoch, grant, SendNothing)
 			if !report.Accepted {
 				t.Fatal("the report was refused")
 			}
-			denied(t, route, id, epoch)
-			route = stopped(t, route, first, StopUnknown, StopUnknown, TaskUnknown)
-			record(TaskUnknown)
-			// Nothing may have been sent, and still only the page can say so.
-			route, second := cancel(t, route, epoch, StopAsk, TaskUntouched)
-			denied(t, route, id, epoch)
-			route = stopped(t, route, second, test.second, test.answer, test.write)
-			record(test.write)
-			denied(t, route, id, epoch)
+			// After a refusal the Send that pressed nothing left nothing to stop
+			// on the page.
+			if test.again == StopAsk {
+				route, _, grant = route.Grant(id, epoch)
+				route, _ = route.Report(id, epoch, grant, SendPressed)
+			}
+			_, second := route.Cancel("t", epoch)
+			if second.Stop != test.again || (second.Request != 0) != (test.again == StopAsk) {
+				t.Fatal("the next Cancel", second)
+			}
 			_, settlement := route.Settle(id, Page{State: PageNotSubmitted})
-			record(settlement.Task)
-			if !slices.Equal(writes, test.writes) || !settlement.Release {
-				t.Fatalf("writes %v release %v, want %v", writes, settlement.Release, test.writes)
+			if test.evidence == StopUnknown && (settlement.Task != TaskUnknown || !settlement.Release) {
+				t.Fatal(settlement)
 			}
 		})
 	}
@@ -177,7 +170,7 @@ func TestAStopOutAtSettleStaysUntilTheNextTurn(t *testing.T) {
 	cancel(t, settled, epoch, StopJoin, TaskUntouched)
 	stopped(t, settled, request, StopCancelled, StopCancelled, TaskCancelled)
 	over := stopped(t, settled, request, StopUnknown, StopUnknown, TaskUntouched)
-	cancel(t, over, epoch, StopChanged, TaskUntouched)
+	cancel(t, over, epoch, StopUnknown, TaskUntouched)
 	// The next turn claimed but not numbered has not replaced it yet.
 	claimed, next := admittedTurn(t, settled, "t", "b")
 	claimed, _ = claimed.Claim(next)

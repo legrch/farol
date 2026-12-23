@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { claimedSurfaces, testOwner } from "../support/owner";
 
 import type { ChatGptContextSummaryRoute } from "../../src/apps/desktop/chatgpt/summary";
 import type {
@@ -217,12 +218,11 @@ describe("summary-only phase fences the Computer connector as the product compos
     runtime = await startRouteBRuntime({
       ready: () => true,
       stateRoot: root,
-      surfaces: {
-        surfaceFor: async (id) => ({
-          ok: true,
-          surface: id === threadId ? taskA : neighbour,
-        }),
-      },
+      surfaces: claimedSurfaces(async (id) => ({
+        ok: true,
+        surface: id === threadId ? taskA : neighbour,
+      })),
+      owner: testOwner(root),
       compaction: controller.continuity,
     });
     const route = runtime;

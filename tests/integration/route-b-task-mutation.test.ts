@@ -1,14 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type {
-  RouteBConversationSurface,
-  RouteBSurfaceAdmission,
-} from "../../apps/desktop/runtime/route";
+import type { RouteBConversationSurface } from "../../apps/desktop/runtime/route";
 import { createRouteBTaskLifecycle } from "../../apps/desktop/runtime/lifecycle";
-import {
-  TaskMutationGate,
-  underTaskMutation,
-} from "../../apps/desktop/task/gate";
+import { TaskMutationGate } from "../../apps/desktop/task/gate";
 
 // A promise the test settles by hand, so one mutation can be held open across
 // another the way two real ones interleave in the main process.
@@ -27,74 +21,88 @@ const surface = {
 const threadA = "0199c0de-0000-7000-8000-00000000d001";
 
 /**
- * The lifecycle, wired to the real gate exactly as `main.ts` wires it: its
- * `mutationInFlight` port reads the gate, and its `admitTask` port is
- * `admitRouteBTask`, which is `underTaskMutation` around the admission body.
+ * The lifecycle, wired to the real gate exactly as the thread assembly wires
+ * it: a first turn's checks take the gate and hold it until the claimed turn's
+ * page opened.
  *
- * `residue` is the await `surfaceFor` performs between reading
- * `mutationInFlight` and calling `admitTask` — for a thread that is not yet a
- * live task it removes any Agent-input residue and then deletes any retained
- * context, so there are two real filesystem round trips in that gap.
+ * `residue` is what those checks await: for a thread that is not yet a live
+ * task they remove any Agent-input residue and then delete any retained
+ * context, so there are two real filesystem round trips under the held gate.
  */
-function compose(gate: TaskMutationGate) {
-  const admitted: string[] = [];
+function compose(
+  gate: TaskMutationGate,
+  deleteContext = async () => "none" as const,
+) {
+  const opened: string[] = [];
   const residue = deferred();
   const lifecycle = createRouteBTaskLifecycle({
     owns: () => false,
     existingSurface: () => null,
     beginTurn: () => undefined,
+    endTurn: () => undefined,
     writable: () => true,
     liveTask: () => false,
-    markRunning: async () => true,
-    mutationInFlight: () => gate.inFlight(),
+    holdMutations: () => gate.tryEnter(),
     admissionReady: () => true,
-    admitTask: (threadId): Promise<RouteBSurfaceAdmission> =>
-      underTaskMutation<RouteBSurfaceAdmission>(
-        gate,
-        () => ({ ok: false as const, code: "TASK_ROUTE_BUSY" }),
-        async () => {
-          admitted.push(threadId);
-          return { ok: true as const, surface };
-        },
-      ),
+    openTask: async (threadId) => {
+      opened.push(threadId);
+      return { ok: true as const, surface };
+    },
     removeAgentInput: async () => {
       await residue.promise;
     },
     removeTask: async () => ({ status: "done", value: null }),
-    deleteContext: async () => "none" as const,
+    deleteContext,
     disposeRoute: () => undefined,
   });
-  return { admitted, residue, lifecycle };
+  return { opened, residue, lifecycle };
 }
 
 describe("S35-Q1 route B admission and the task mutation gate", () => {
-  it("admits a thread that arrives while no task mutation is running", async () => {
+  it("holds the gate from a thread's checks until its claimed page opened", async () => {
     const gate = new TaskMutationGate();
-    const { admitted, residue, lifecycle } = compose(gate);
+    const { opened, residue, lifecycle } = compose(gate);
 
-    const pending = lifecycle.surfaceFor(threadA);
+    const pending = lifecycle.admit(threadA);
+    // A task command — `task.start-agent`, say — finds the gate held while the
+    // thread is parked in the residue removal.
+    expect(gate.tryEnter()).toBeNull();
     residue.settle();
-
-    await expect(pending).resolves.toEqual({ ok: true, surface });
-    expect(admitted).toEqual([threadA]);
+    const admission = await pending;
+    expect(admission.ok).toBe(true);
+    expect(gate.tryEnter()).toBeNull();
+    if (!admission.ok) return;
+    await expect(admission.open({})).resolves.toMatchObject({
+      ok: true,
+      surface,
+    });
+    expect(opened).toEqual([threadA]);
+    admission.release();
     expect(gate.inFlight()).toBe(false);
   });
 
-  it("refuses a thread whose free-gate reading went stale in the residue gap", async () => {
+  it("frees the gate when a thread's checks fail", async () => {
     const gate = new TaskMutationGate();
-    const { admitted, residue, lifecycle } = compose(gate);
+    const { residue, lifecycle } = compose(gate, async () => {
+      throw new Error("CONTEXT_STORE_UNREADABLE");
+    });
+    const pending = lifecycle.admit(threadA);
+    residue.settle();
+    await expect(pending).rejects.toThrow("CONTEXT_STORE_UNREADABLE");
+    expect(gate.inFlight()).toBe(false);
+  });
 
-    // The thread passes `mutationInFlight` while the gate is free, then parks
-    // in the residue removal.
-    const pending = lifecycle.surfaceFor(threadA);
-    // A task command — `task.start-agent`, say — claims the gate meanwhile.
+  it("refuses a thread that arrives while a task command holds the gate, before anything", async () => {
+    const gate = new TaskMutationGate();
+    const { opened, lifecycle } = compose(gate);
     const command = gate.tryEnter();
     expect(command).not.toBeNull();
-    residue.settle();
-    const result = await pending;
 
-    expect(result).toEqual({ ok: false, code: "TASK_ROUTE_BUSY" });
-    expect(admitted).toEqual([]);
+    await expect(lifecycle.admit(threadA)).resolves.toEqual({
+      ok: false,
+      code: "TASK_ROUTE_BUSY",
+    });
+    expect(opened).toEqual([]);
     // The task command is still running: nothing but its own handle may free
     // the gate it holds.
     expect(gate.inFlight()).toBe(true);
@@ -108,51 +116,45 @@ describe("a later turn's admission advances the route's page-turn epoch", () => 
   // it Route B at creation, so its admission is the first the route hears.
   function existing() {
     const events: string[] = [];
-    const running = deferred();
     const lifecycle = createRouteBTaskLifecycle({
       owns: () => false,
       existingSurface: () => surface,
-      beginTurn: (taskId) => events.push(`begin:${taskId}`),
+      beginTurn: (taskId, epoch) =>
+        events.push(`begin:${taskId}:${String(epoch)}`),
+      endTurn: (taskId) => events.push(`end:${taskId}`),
       writable: () => true,
       liveTask: () => true,
-      markRunning: async (taskId) => {
-        events.push(`running-started:${taskId}`);
-        await running.promise;
-        events.push(`running-done:${taskId}`);
-        return true;
-      },
-      mutationInFlight: () => false,
+      holdMutations: () => null,
       admissionReady: () => true,
-      admitTask: async () => ({ ok: false as const, code: "UNUSED" }),
+      openTask: async () => ({ ok: false as const, code: "UNUSED" }),
       removeAgentInput: async () => undefined,
       removeTask: async () => ({ status: "done", value: null }),
       deleteContext: async () => "none" as const,
       disposeRoute: () => undefined,
     });
-    return { events, running, lifecycle };
+    return { events, lifecycle };
   }
 
-  it("advances before the running mark is made durable, not when the admission ends", async () => {
-    const { events, running, lifecycle } = existing();
-    const pending = lifecycle.surfaceFor(threadA);
-    await Promise.resolve();
-    // A Cancel that starts now already holds this turn's epoch.
-    expect(events).toEqual([`begin:${threadA}`, `running-started:${threadA}`]);
-    running.settle();
-    await expect(pending).resolves.toEqual({ ok: true, surface });
-    expect(events).toEqual([
-      `begin:${threadA}`,
-      `running-started:${threadA}`,
-      `running-done:${threadA}`,
-    ]);
+  it("advances under the claimed turn's number, not at the checks, and ends with the turn", async () => {
+    const { events, lifecycle } = existing();
+    const admission = await lifecycle.admit(threadA);
+    expect(events).toEqual([]);
+    if (!admission.ok) throw new Error(admission.code);
+    const opened = await admission.open({ epoch: 7 });
+    expect(events).toEqual([`begin:${threadA}:7`]);
+    admission.release();
+    if (opened.ok) opened.ended?.();
+    expect(events).toEqual([`begin:${threadA}:7`, `end:${threadA}`]);
   });
 
   it("does not advance for a thread whose task is closing", async () => {
     const { events, lifecycle } = existing();
     // The close claims the thread first; the admission is refused untouched.
     const closing = lifecycle.close(threadA);
-    const refused = await lifecycle.surfaceFor(threadA);
-    expect(refused).toEqual({ ok: false, code: "TASK_CLOSING" });
+    await expect(lifecycle.admit(threadA)).resolves.toEqual({
+      ok: false,
+      code: "TASK_CLOSING",
+    });
     expect(events).toEqual([]);
     await closing;
   });

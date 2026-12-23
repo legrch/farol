@@ -187,7 +187,10 @@ func TestAPressReportedAfterAProvenStopBreaksTheProof(t *testing.T) {
 			if report != (Reported{Accepted: true, Code: SendAfterStop}) || !broken.MayHaveSent(id) {
 				t.Fatal(name, outcome, report)
 			}
-			if _, answer := broken.Cancel("t", epoch); answer.Stop != StopAsk {
+			// The page that answered may have clicked, so it gets no other; one
+			// that was never asked can still be.
+			want := map[string]Stop{"outstanding": StopUnknown, "reported unused": StopAsk}[name]
+			if _, answer := broken.Cancel("t", epoch); answer.Stop != want {
 				t.Fatal(name, "only the page can say it now", answer.Stop)
 			}
 			_, settlement := broken.Settle(id, Page{State: PageNotSubmitted})

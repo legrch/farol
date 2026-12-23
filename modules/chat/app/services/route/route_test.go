@@ -291,17 +291,24 @@ func (r *replayed) admit() any {
 		return refused(err)
 	}
 	atAdmission := slices.Clone(r.synced)
-	if _, err := r.w.service.Begin(ctx, BeginCommand{held.id}); err != nil {
-		return map[string]any{"failed": err}
+	// A refused task admission is a refused Begin: no task is made, so the
+	// refusal writes none.
+	code := r.refusal
+	if code != "" {
+		r.refusal = ""
+		r.w.tasks.answers["begin"] = peer.TaskAnswer{Outcome: peer.TaskRefused, Code: code}
 	}
-	if r.refusal != "" {
-		result, err := r.w.service.Refuse(ctx, RefuseCommand{held.id, r.refusal})
-		if err != nil {
+	_, err = r.w.service.Begin(ctx, BeginCommand{held.id})
+	if code != "" {
+		delete(r.w.tasks.answers, "begin")
+		if !errors.Is(err, code) {
 			r.t.Fatal(err)
 		}
-		r.refusal = ""
-		r.hear(held, result.Host, result.Code)
-		return map[string]any{"failed": result.Code}
+		r.hear(held, turn.HostFailed, code)
+		return map[string]any{"failed": code}
+	}
+	if err != nil {
+		return map[string]any{"failed": err}
 	}
 	launched, err := r.w.service.Start(ctx, StartCommand{held.id})
 	if err != nil {

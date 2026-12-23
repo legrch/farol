@@ -22,7 +22,7 @@ import {
 } from "../../apps/desktop/bridge/route.ts";
 import type { Json } from "../../apps/desktop/bridge/wire.ts";
 import type { RouteTurnOwner } from "../../apps/desktop/provider/owner.ts";
-import { startRouteBRuntime } from "../../apps/desktop/runtime/route.ts";
+import { testOwner } from "../support/owner.ts";
 
 // The desktop's turn bridge against the real Go turn service, its records, the
 // real task registry and their close, over the real frames. The peer is the
@@ -322,27 +322,14 @@ describe("desktop turn bridge over the Go service", () => {
     expect(existsSync(go.record(sixth.key))).toBe(false);
   });
 
-  // The record the desktop app's provider writes today and the one Go writes
-  // have one name below one state directory.
+  // The record an earlier version's provider wrote and the one Go writes have
+  // one name below one state directory.
   it("reads the records of today's journal and writes where it reads", async () => {
     const root = state();
     const identity = '{"threadId":"thread-1","turnId":"turn-1"}';
-    let owner: RouteTurnOwner | undefined;
-    const runtime = await startRouteBRuntime({
-      ready: () => true,
-      stateRoot: root,
-      surfaces: {
-        surfaceFor: async () => ({ ok: false, code: "UNUSED" }),
-      },
-      compaction: {
-        compact: async () => {
-          throw new Error("unused");
-        },
-      },
-      wrapOwner: (local) => (owner = local),
-    });
+    const owner: RouteTurnOwner = testOwner(root);
     const today = async (of: string) => {
-      const receipt = await owner!.receive({
+      const receipt = await owner.receive({
         thread: "thread-1",
         identity: of,
         key: sha256(of),
@@ -350,8 +337,8 @@ describe("desktop turn bridge over the Go service", () => {
         mentions: [],
       });
       if (receipt.kind !== "new") throw new Error(receipt.kind);
-      const answer = await owner!.admit(receipt.turn, sha256("intent"));
-      await owner!.abandon(receipt.turn);
+      const answer = await owner.admit(receipt.turn, sha256("intent"));
+      await owner.abandon(receipt.turn);
       return answer;
     };
     expect(await today(identity)).toEqual({ kind: "admitted" });
@@ -384,7 +371,6 @@ describe("desktop turn bridge over the Go service", () => {
       kind: "refused",
       code: "FAROL_TURN_ALREADY_SUBMITTED",
     });
-    await runtime.close();
   });
 });
 
@@ -417,7 +403,7 @@ describe("a lost answer of the Go turn service", () => {
     expect(await go.held("t")).toBe(false);
   });
 
-  it("begin leaves a claimed turn and a running task that refuse ends", async () => {
+  it("begin leaves a claimed turn and a running task that refuse ends and leaves idle", async () => {
     const go = await launch(state());
     const turn = await go.admitted("t");
     go.lose.add("chat.route.begin");
@@ -425,8 +411,8 @@ describe("a lost answer of the Go turn service", () => {
     expect(await go.task("t")).toMatchObject({ lifecycle: "running" });
     done(await go.bridge.refuse(turn.turn, "ROUTE_B_REFUSED"));
     expect(await go.held("t")).toBe(false);
-    // As after any refusal: running, with nothing in flight.
-    expect(await go.task("t")).toMatchObject({ lifecycle: "running" });
+    // Nothing was sent, so the refusal leaves the task idle.
+    expect(await go.task("t")).toMatchObject({ lifecycle: "idle" });
     expect(await go.inFlight("t")).toBe(false);
   });
 

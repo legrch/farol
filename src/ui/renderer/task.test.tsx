@@ -197,6 +197,7 @@ it.each([
   ["failed", true],
   ["cancelled", true],
   ["outcome_unknown", false],
+  ["outcome_unknown", true],
 ] as const)(
   "keeps Cancel disabled for a %s task whose turn in flight is %s",
   async (lifecycle, inFlight) => {
@@ -209,16 +210,7 @@ it.each([
     expect(h.f.api.task).toHaveBeenCalledTimes(lifecycle === "running" ? 1 : 0);
   },
 );
-it("offers Cancel again for an unknown task whose turn is still in flight", async () => {
-  const h = await mount({ lifecycle: "outcome_unknown", turnInFlight: true });
-  expect(h.button("Cancel work").disabled).toBe(false);
-  await h.click("Cancel work");
-  expect(h.f.api.task).toHaveBeenCalledWith({
-    kind: "task.cancel",
-    taskId: "task-1",
-  });
-});
-it("retries an unconfirmed Cancel while the turn runs, and confirms it", async () => {
+it("offers no second Cancel after an unconfirmed one, also while its turn runs", async () => {
   const h = await mount();
   vi.mocked(h.f.api.task).mockResolvedValueOnce({
     ok: false,
@@ -227,63 +219,10 @@ it("retries an unconfirmed Cancel while the turn runs, and confirms it", async (
   });
   await h.click("Cancel work");
   expect(h.result()).toContain("Cancel work: Outcome unknown");
-  // The unknown result stays retained, and the retry is still offered.
   expect(h.c.getSnapshot().intents["cancel:task-1"]?.state).toBe("unknown");
-  expect(h.button("Cancel work").disabled).toBe(false);
-
-  vi.mocked(h.f.api.task).mockResolvedValueOnce({
-    ok: true,
-    state: {
-      revision: 3,
-      tasks: [{ ...task(), lifecycle: "cancelled" }],
-    },
-    selectedTaskId: null,
-  });
-  await h.click("Cancel work");
-  expect(h.f.api.task).toHaveBeenCalledTimes(2);
-  expect(h.result()).toContain("Cancel work: Confirmed.");
-  expect(h.button("Cancel work").disabled).toBe(true);
-});
-it("keeps a second unconfirmed Cancel unknown and retryable", async () => {
-  const h = await mount();
-  for (const revision of [2, 3]) {
-    vi.mocked(h.f.api.task).mockResolvedValueOnce({
-      ok: false,
-      error: "TASK_CANCEL_FAILED",
-      state: unknownTask(revision, true),
-    });
-    expect(h.button("Cancel work").disabled).toBe(false);
-    await h.click("Cancel work");
-    expect(h.result()).toContain("Cancel work: Outcome unknown");
-  }
-  expect(h.f.api.task).toHaveBeenCalledTimes(2);
-  expect(h.button("Cancel work").disabled).toBe(false);
-});
-it("does not downgrade the unknown result when the retry is refused", async () => {
-  const h = await mount();
-  vi.mocked(h.f.api.task).mockResolvedValueOnce({
-    ok: false,
-    error: "TASK_CANCEL_FAILED",
-    state: unknownTask(2, true),
-  });
-  await h.click("Cancel work");
-  // The turn settled before the retry reached the main process.
-  vi.mocked(h.f.api.task).mockResolvedValueOnce({
-    ok: false,
-    error: "TASK_NOT_RUNNING",
-    state: unknownTask(3, false),
-  });
-  await h.click("Cancel work");
-  expect(h.f.api.task).toHaveBeenCalledTimes(2);
-  expect(h.result()).toContain("Cancel work: Outcome unknown");
-  expect(h.c.getSnapshot().intents["cancel:task-1"]).toMatchObject({
-    state: "unknown",
-    code: "TASK_CANCEL_FAILED",
-  });
-  // Nothing is in flight now: the retry is gone.
   expect(h.button("Cancel work").disabled).toBe(true);
   await h.click("Cancel work");
-  expect(h.f.api.task).toHaveBeenCalledTimes(2);
+  expect(h.f.api.task).toHaveBeenCalledTimes(1);
 });
 // The refusals dispatch itself settles, without ever running the command, must
 // not replace the retained unknown result of an unconfirmed Cancel either.
@@ -355,14 +294,21 @@ it("keeps an unconfirmed Cancel unknown when its payload cannot be bound", async
     binding.mockRestore();
   }
 });
-it("resolves the unknown result when the repeat confirms the stop, even if its save failed", async () => {
-  const h = await mount();
+// The window offers no repeat; one dispatched all the same is settled here.
+it("does not downgrade the unknown result when a repeat is refused", async () => {
+  const { h, cancel, kept } = await unconfirmedCancel();
   vi.mocked(h.f.api.task).mockResolvedValueOnce({
     ok: false,
-    error: "TASK_CANCEL_FAILED",
-    state: unknownTask(2, true),
+    error: "TASK_NOT_RUNNING",
+    state: unknownTask(3, false),
   });
-  await h.click("Cancel work");
+  await act(async () => void (await cancel()));
+  expect(h.f.api.task).toHaveBeenCalledTimes(2);
+  expect(h.result()).toContain("Cancel work: Outcome unknown");
+  kept();
+});
+it("resolves the unknown result when a repeat confirms the stop, even if its save failed", async () => {
+  const { h, cancel } = await unconfirmedCancel();
   // The main process answers a click it ran with its own receipt, and surfaces
   // a failed save on the task instead of refusing the command.
   vi.mocked(h.f.api.task).mockResolvedValueOnce({
@@ -370,52 +316,30 @@ it("resolves the unknown result when the repeat confirms the stop, even if its s
     state: unknownTask(3, true),
     selectedTaskId: null,
   });
-  await h.click("Cancel work");
+  await act(async () => void (await cancel()));
   expect(h.c.getSnapshot().intents["cancel:task-1"]).toMatchObject({
     state: "applied",
   });
-  expect(h.result()).toContain("Cancel work: Confirmed.");
 });
 it.each([
   "TASK_STATE_UNAVAILABLE",
   "TASK_NOT_FOUND",
   "AGENT_ALREADY_RUNNING",
 ] as const)(
-  "keeps the unknown result when the repeat is refused with %s",
+  "keeps the unknown result when a repeat is refused with %s",
   async (error) => {
-    const h = await mount();
-    vi.mocked(h.f.api.task).mockResolvedValueOnce({
-      ok: false,
-      error: "TASK_CANCEL_FAILED",
-      state: unknownTask(2, true),
-    });
-    await h.click("Cancel work");
+    const { h, cancel, kept } = await unconfirmedCancel();
     vi.mocked(h.f.api.task).mockResolvedValueOnce({
       ok: false,
       error,
       state: unknownTask(3, true),
     });
-    await h.click("Cancel work");
+    await act(async () => void (await cancel()));
     expect(h.f.api.task).toHaveBeenCalledTimes(2);
-    expect(h.c.getSnapshot().intents["cancel:task-1"]).toMatchObject({
-      state: "unknown",
-      code: "TASK_CANCEL_FAILED",
-    });
+    kept();
     expect(h.result()).toContain("Cancel work: Outcome unknown");
   },
 );
-it("closes the retry when the turn settles after an unknown Cancel", async () => {
-  const h = await mount();
-  vi.mocked(h.f.api.task).mockResolvedValueOnce({
-    ok: false,
-    error: "TASK_CANCEL_FAILED",
-    state: unknownTask(2, true),
-  });
-  await h.click("Cancel work");
-  expect(h.button("Cancel work").disabled).toBe(false);
-  await act(async () => h.f.emit("tasks", unknownTask(3, false)));
-  expect(h.button("Cancel work").disabled).toBe(true);
-});
 it("keeps Cancel disabled after any other unknown outcome, even with the turn in flight", async () => {
   const h = await mount();
   vi.mocked(h.f.api.task).mockResolvedValueOnce({
@@ -436,7 +360,7 @@ it("never lifts the lock of another action's unknown result", async () => {
   const h = await mount();
   vi.mocked(h.f.api.task).mockResolvedValueOnce({
     ok: false,
-    // The one code that lifts a Cancel's lock, on an action it must not lift.
+    // The one code that releases a Cancel's latch, on an action it must not.
     error: "TASK_CANCEL_FAILED",
     state: unknownTask(2, true),
   });

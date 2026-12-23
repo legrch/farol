@@ -10,6 +10,11 @@ package registry
 //   - an unconfirmed Cancel of a turn in flight (its click may have run) keeps
 //     the task unknown, and that turn's end writes unknown, never idle;
 //   - a Cancel whose epoch another turn replaced writes nothing.
+//
+// A Cancel of epoch 0 is of no turn: of work on a task page that has no number
+// here. An open turn refuses it, since that turn has its own Cancel, and a turn
+// opened since it was issued makes its result stale. It records nothing of a
+// turn.
 
 // turn is what this run knows of the task's latest page turn. It is never
 // stored.
@@ -54,7 +59,13 @@ type Ticket struct {
 	InFlight bool
 	// Settled: it had, and its result stands.
 	Settled bool
+	// After: for a Cancel of epoch 0, the latest turn's epoch when it was
+	// issued.
+	After uint64
 }
+
+// open says that a turn Open took has not ended.
+func (t turn) open() bool { return t.opened && !t.settled }
 
 // A turn is admitted in two transitions, in today's order. Open marks the task
 // running before the admission is awaited, so that a turn an update must wait
@@ -156,15 +167,31 @@ func (r Registry) ticket(id string, epoch uint64) (Ticket, error) {
 		return Ticket{}, ErrMissing
 	}
 	e := r.entries[i]
+	ticket := Ticket{TaskID: id, TurnID: e.task.TurnID, Epoch: epoch}
+	if epoch == 0 {
+		if e.turn.open() {
+			return Ticket{}, ErrStale
+		}
+		ticket.After = e.turn.epoch
+		return ticket, nil
+	}
 	if epoch < e.turn.epoch {
 		return Ticket{}, ErrStale
 	}
-	ticket := Ticket{TaskID: id, TurnID: e.task.TurnID, Epoch: epoch}
-	if epoch != 0 {
-		ticket.Settled = e.turn.at(epoch).settled
-		ticket.InFlight = !ticket.Settled
-	}
+	ticket.Settled = e.turn.at(epoch).settled
+	ticket.InFlight = !ticket.Settled
 	return ticket, nil
+}
+
+// stale says that the result of this ticket is not the current turn's.
+func (e *entry) stale(ticket Ticket, epoch uint64) bool {
+	if e.task.TurnID != ticket.TurnID || epoch != ticket.Epoch || ticket.Settled {
+		return true
+	}
+	if epoch == 0 {
+		return e.turn.open() || e.turn.epoch != ticket.After
+	}
+	return epoch < e.turn.epoch
 }
 
 // FinishCancel writes a Cancel's result, if the route's epoch is still the
@@ -175,10 +202,10 @@ func (r Registry) FinishCancel(ticket Ticket, epoch uint64, result CancelResult)
 		return r, ErrValue
 	}
 	return r.change(ticket.TaskID, func(e *entry) (uint64, error) {
-		if e.task.TurnID != ticket.TurnID || epoch != ticket.Epoch || epoch < e.turn.epoch || ticket.Settled {
+		if e.stale(ticket, epoch) {
 			return 0, ErrStale
 		}
-		if ticket.InFlight && epoch != 0 {
+		if ticket.InFlight {
 			e.turn = e.turn.at(epoch)
 			switch {
 			case result == CancelConfirmed:

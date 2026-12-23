@@ -21,7 +21,7 @@ import {
 } from "../provider/journal";
 import { ask } from "../provider/ask";
 import { localOwner } from "../provider/local";
-import type { RouteTurnOwner } from "../provider/owner";
+import type { RouteTurnOwner, Started } from "../provider/owner";
 import { RouteBAdmission } from "../provider/threads";
 import { failure } from "../../../src/pkg/kernel/domain/result";
 
@@ -35,7 +35,29 @@ export type RouteBConversationSurface = Readonly<{
 }>;
 
 export type RouteBSurfaceAdmission =
-  | Readonly<{ ok: true; surface: RouteBConversationSurface }>
+  | Readonly<{
+      ok: true;
+      surface: RouteBConversationSurface;
+      // The turn is over, also one whose page was never asked to run.
+      ended?(): void;
+    }>
+  | Readonly<{ ok: false; code: string }>;
+
+// What the claim of a turn answered: the turn's number, which a Cancel of its
+// page names, and the admission of the task it took.
+export type RouteBTaskClaim = Readonly<{
+  epoch?: number | undefined;
+  admission?: string | undefined;
+}>;
+
+export type RouteBTaskAdmission =
+  | Readonly<{
+      ok: true;
+      // After the claim: the task's page for that turn.
+      open(claim: RouteBTaskClaim): Promise<RouteBSurfaceAdmission>;
+      // Frees what the admission held. Called once, after `open` or without it.
+      release(): void;
+    }>
   | Readonly<{ ok: false; code: string }>;
 
 // A Codex host thread runs in the Farol task with the same identity: the
@@ -43,11 +65,9 @@ export type RouteBSurfaceAdmission =
 // before ChatGPT is verified) and later turns reuse its conversation, which is
 // also the retained source continuity summarizes.
 export type RouteBTaskSurfaces = Readonly<{
-  surfaceFor(threadId: string): Promise<RouteBSurfaceAdmission>;
-  settled?(
-    threadId: string,
-    state: CodexChatGptConversationResult["state"],
-  ): void | Promise<void>;
+  // Every check a turn can fail before it is claimed: the claim admits its
+  // task, so a turn refused here leaves none.
+  admit(threadId: string): Promise<RouteBTaskAdmission>;
 }>;
 
 // The caller relay the Farol connector reaches: each turn that offers
@@ -60,17 +80,25 @@ export type RouteBRuntimeOptions = Readonly<{
   surfaces: RouteBTaskSurfaces;
   // Farol's tasks are open, so a new initial request may be taken.
   ready: () => boolean;
-  // An explicit startup selection; never a fallback from a Go operation.
-  goResponses?: GoChatResponses;
   compaction: CodexChatGptCompaction;
   relay?: RouteBToolRelay;
-  // The durable journal of admitted initial requests: the private one under
-  // the state root unless a test supplies one that stops at an exact point.
-  journal?: ProviderTurnJournal;
-  // Stands between the provider and its turn owner; a test uses it to make the
-  // owner answer late.
-  wrapOwner?: (owner: RouteTurnOwner) => RouteTurnOwner;
-}>;
+}> &
+  (
+    | Readonly<{
+        // Every Route B turn decision of the run is this owner's.
+        owner: RouteTurnOwner;
+        goResponses?: undefined;
+        journal?: undefined;
+      }>
+    | Readonly<{
+        // An explicit startup selection; never a fallback from a Go operation.
+        // It decides with its own journal and holds, under the state root
+        // unless a test supplies one that stops at an exact point.
+        goResponses: GoChatResponses;
+        journal?: ProviderTurnJournal;
+        owner?: undefined;
+      }>
+  );
 
 export type RouteBRuntime = Readonly<{
   // What an isolated Codex host is launched with as its model provider.
@@ -206,42 +234,60 @@ export function chatGptTaskConversation(
 ): CodexChatGptConversation {
   return {
     run: async (input, observer) => {
-      const claim = await observer.turn.claim();
-      if (claim.kind === "refused") return refusedBeforeSubmit(claim.code);
-      return runClaimed(surfaces, relay, input, observer);
+      // Before anything is claimed: tools that cannot be relayed need no page.
+      if (input.tools.length > 0 && !relay) {
+        return refusedBeforeSubmit("ROUTE_B_TOOL_RELAY_UNAVAILABLE");
+      }
+      const admission = await surfaces.admit(input.identity.threadId);
+      // Not claimed: there is no task of the turn to end.
+      if (!admission.ok) return refusedBeforeSubmit(admission.code);
+      let opened: RouteBSurfaceAdmission;
+      try {
+        const claim = await observer.turn.claim();
+        if (claim.kind === "refused") return refusedBeforeSubmit(claim.code);
+        try {
+          opened = await admission.open(claim);
+        } catch {
+          opened = { ok: false, code: "TASK_STATE_UNAVAILABLE" };
+        }
+        if (!opened.ok) {
+          // The claim admitted the task: refused, the turn leaves it idle.
+          // Nothing is thrown on, or the run's end would start the turn.
+          await observer.turn.refuse(opened.code);
+          return refusedBeforeSubmit(opened.code);
+        }
+      } finally {
+        admission.release();
+      }
+      try {
+        const started = await observer.turn.start();
+        if (started.kind === "refused") {
+          return refusedBeforeSubmit(started.code);
+        }
+        return await runStarted(
+          opened.surface,
+          started.sends,
+          relay,
+          input,
+          observer,
+        );
+      } finally {
+        opened.ended?.();
+      }
     },
   };
 }
 
-async function runClaimed(
-  surfaces: RouteBTaskSurfaces,
+async function runStarted(
+  surface: RouteBConversationSurface,
+  sends: Extract<Started, { kind: "started" }>["sends"],
   relay: RouteBToolRelay | undefined,
   input: Parameters<CodexChatGptConversation["run"]>[0],
   observer: Parameters<CodexChatGptConversation["run"]>[1],
 ): Promise<CodexChatGptConversationResult> {
-  const threadId = input.identity.threadId;
-  const admitted = await surfaces.surfaceFor(threadId);
-  if (!admitted.ok) {
-    await observer.turn.refuse(admitted.code);
-    return refusedBeforeSubmit(admitted.code);
-  }
   let toolTurn: ReturnType<RouteBToolRelay["openTurn"]> | null = null;
-  // Every path after admission reports how the turn ended, so the task
-  // never stays running after a refusal.
-  const settle = async (result: CodexChatGptConversationResult) => {
-    toolTurn?.close();
-    await surfaces.settled?.(threadId, result.state);
-    return result;
-  };
-  const started = await observer.turn.start();
-  if (started.kind === "refused") {
-    return settle(refusedBeforeSubmit(started.code));
-  }
   let prompt = input.prompt;
-  if (input.tools.length > 0) {
-    if (!relay) {
-      return settle(refusedBeforeSubmit("ROUTE_B_TOOL_RELAY_UNAVAILABLE"));
-    }
+  if (input.tools.length > 0 && relay) {
     try {
       toolTurn = relay.openTurn({
         identity: input.identity,
@@ -256,14 +302,13 @@ async function runClaimed(
           }),
       });
     } catch {
-      return settle(refusedBeforeSubmit("ROUTE_B_TOOL_RELAY_REFUSED"));
+      return refusedBeforeSubmit("ROUTE_B_TOOL_RELAY_REFUSED");
     }
     prompt = `${prompt}\n\n${toolRelayInstruction(toolTurn.ticket, toolTurn.binding)}`;
   }
-  let result: CodexChatGptConversationResult;
   try {
-    result = conversationResult(
-      await admitted.surface.runReadonlyTask(prompt, [], {
+    return conversationResult(
+      await surface.runReadonlyTask(prompt, [], {
         onTextDelta: (delta) => observer.onTextDelta(delta),
         onVisibleItem: async (item) => {
           if (!observer.onVisibleItem) {
@@ -271,10 +316,13 @@ async function runClaimed(
           }
           await observer.onVisibleItem(item);
         },
+        ...(sends
+          ? { grant: sends, beforeSend: () => sends.open?.() !== false }
+          : {}),
       }),
     );
   } catch {
-    result = {
+    return {
       state: "outcome_unknown",
       code: "CHATGPT_TASK_ERROR",
       outputText: "",
@@ -282,8 +330,9 @@ async function runClaimed(
       observedModel: null,
       observedMode: null,
     };
+  } finally {
+    toolTurn?.close();
   }
-  return settle(result);
 }
 
 export async function startRouteBRuntime(
@@ -294,15 +343,6 @@ export async function startRouteBRuntime(
   }
   // A fresh token per start: only a host this process launched knows it.
   const token = randomBytes(32).toString("base64url");
-  const journal =
-    options.journal ??
-    new PrivateProviderTurnJournal({
-      root: path.join(options.stateRoot, "provider-turns"),
-    });
-  const admission = new RouteBAdmission();
-  const local = localOwner({ journal, threads: admission });
-  // Every Route B turn decision of this process is this owner's.
-  const owner = options.wrapOwner?.(local) ?? local;
   // A summary writes the thread's private context too, so while Farol's tasks
   // are not open none is started.
   const inner = options.compaction;
@@ -317,6 +357,13 @@ export async function startRouteBRuntime(
   };
   if (options.goResponses) {
     const transport = options.goResponses;
+    const journal =
+      options.journal ??
+      new PrivateProviderTurnJournal({
+        root: path.join(options.stateRoot, "provider-turns"),
+      });
+    const admission = new RouteBAdmission();
+    const owner = localOwner({ journal, threads: admission });
     const provider = await startCodexChatGptProvider({
       model: ROUTE_B_MODEL,
       token,
@@ -345,6 +392,7 @@ export async function startRouteBRuntime(
       close: () => provider.close(),
     };
   }
+  const { owner } = options;
   const provider = await startCodexChatGptProvider({
     model: ROUTE_B_MODEL,
     token,

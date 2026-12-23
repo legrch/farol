@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { claimedSurfaces, testOwner } from "../support/owner";
 
 import type { ChatGptContextSummaryRoute } from "../../src/apps/desktop/chatgpt/summary";
 import type { ChatGptReadonlyTaskResult } from "../../src/apps/desktop/chatgpt/route";
@@ -241,9 +242,11 @@ describe("CC-20 a checkpoint cannot resurrect revoked authority", () => {
       return startRouteBRuntime({
         ready: () => true,
         stateRoot: root,
-        surfaces: {
-          surfaceFor: async () => ({ ok: true, surface: conversation }),
-        },
+        surfaces: claimedSurfaces(async () => ({
+          ok: true,
+          surface: conversation,
+        })),
+        owner: testOwner(root),
         compaction: controller.continuity,
       });
     };

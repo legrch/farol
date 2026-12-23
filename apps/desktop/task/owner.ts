@@ -9,7 +9,8 @@ import type {
 // the Go registry, behind `remote.ts`, which orders the commands to its client
 // (`bridge/registry.ts`). The owner is in another process: every command answers
 // later, so each one decides and changes in one step, and nothing the caller read
-// before an answer is still true after it.
+// before an answer is still true after it. Go writes the tasks of the Route B
+// turns it decides in its own process (`turns.ts`); here they are only read.
 
 /**
  * One command's answer. `refused` and `unavailable` certainly wrote nothing.
@@ -29,9 +30,8 @@ export type RegistryAnswer<T> =
 /** The task a command is about and the admission that made it. */
 export type TaskRef = Readonly<Pick<ProductTask, "taskId" | "turnId">>;
 
-export type TaskAdmission =
-  | Readonly<{ origin: "owner" }>
-  | Readonly<{ origin: "thread"; threadId: string; epoch: number }>;
+// A thread's task is admitted by Go with its turn.
+export type TaskAdmission = Readonly<{ origin: "owner" }>;
 
 /** One observed fact; `null` clears what the task holds. */
 export type TaskFact =
@@ -61,13 +61,6 @@ export interface TaskOwner {
   open(): Promise<RegistryAnswer<ProductTasksState>>;
   read(): Promise<RegistryAnswer<ProductTasksState>>;
   admit(request: TaskAdmission): Promise<RegistryAnswer<ProductTask>>;
-  begin(task: TaskRef, epoch: number): Promise<RegistryAnswer<ProductTask>>;
-  launch(task: TaskRef, epoch: number): Promise<RegistryAnswer<ProductTask>>;
-  settle(
-    task: TaskRef,
-    epoch: number,
-    result: "completed" | "outcome_unknown",
-  ): Promise<RegistryAnswer<ProductTask>>;
   cancel(task: TaskRef, epoch: number): Promise<RegistryAnswer<TaskTicket>>;
   cancelled(
     ticket: string,
@@ -79,10 +72,6 @@ export interface TaskOwner {
   close(task: TaskRef): Promise<RegistryAnswer<null>>;
   drain(): Promise<RegistryAnswer<TaskDrained>>;
 }
-
-// A thread's first turn: its route is built after the task is admitted, and the
-// first admission of a new route is epoch 1.
-export const FIRST_TURN_EPOCH = 1;
 
 /** The published tasks, none while the owner holds none. */
 export function tasksOf(

@@ -10,8 +10,6 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
-import { createPromotionFence, type PromotionLeaseGuard } from "../host/fence";
-import { TaskMutationGate } from "./gate";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 import {
   createContextHost,
@@ -74,7 +72,6 @@ function build(
 ) {
   const events: string[] = [];
   const registry = options.registry ?? new TestRegistry(5);
-  const taskMutations = new TaskMutationGate();
   const liveTaskRoutes = new Map<string, ChatGptRoute>();
   const state = {
     registryRestored: options.registryRestored ?? true,
@@ -168,7 +165,8 @@ function build(
     return fake<never>(runtime);
   });
   const relayHandle = { openTurn: vi.fn() };
-  const routeBTaskSurfaces = { surfaceFor: vi.fn() };
+  const routeBTaskSurfaces = { admit: vi.fn() };
+  const turnOwner = { id: "turn-owner" };
 
   const writable = () => true;
   const ports: ContextHostPorts = {
@@ -183,9 +181,9 @@ function build(
     contextOwnerId: "owner-desktop",
     contextProviderProfileId: "profile-isolated-farol",
     contextModel: "chatgpt",
-    taskMutations,
     owner,
     liveTaskRoutes,
+    routeTurnOwner: () => fake<never>(turnOwner),
     tasksLoaded: () => state.storeLoaded && state.registryRestored,
     writable,
     routeBTaskSurfaces:
@@ -206,7 +204,6 @@ function build(
     ports,
     events,
     registry,
-    taskMutations,
     liveTaskRoutes,
     owner,
     state,
@@ -223,6 +220,7 @@ function build(
     startRouteBRuntime,
     relayHandle,
     routeBTaskSurfaces,
+    turnOwner,
     createLiveChatGptRoute,
     createContextSummaryFallbackRoute,
     fallbackRoutes,
@@ -264,151 +262,67 @@ describe("context binding", () => {
   });
 });
 
-describe("Route B task admission", () => {
-  it("admits a thread as a running task, then opens its surface", async () => {
-    const h = build({ root: await privateTemp() });
-    const result = await h.host.admitRouteBTask(threadA);
-    expect(result).toEqual({ ok: true, surface: h.surface });
-    expect(h.registry.get(threadA)).toMatchObject({
-      taskId: threadA,
-      sessionId: threadA,
-      label: "Codex task 1",
-      provider: "chatgpt",
-      requestedModel: "Account default",
-      requestedMode: "Account default",
-      hasComputer: false,
-      pinned: false,
-      lifecycle: "running",
+// Go's claim admits the task; what is left here is the task's page.
+describe("Route B task surface", () => {
+  const claim = { epoch: 7, admission: `turn-${threadA}` };
+  // The task as Go's claim of a first turn leaves it.
+  function claimed(registry = new TestRegistry(5)) {
+    registry.admit({
+      ...task(threadA, "Codex task 3"),
+      lifecycle: "running" as const,
+    });
+    return registry;
+  }
+
+  it("builds the route of the claimed turn, then opens its surface, and writes nothing", async () => {
+    const h = build({ root: await privateTemp(), registry: claimed() });
+    await expect(h.host.openRouteBTask(threadA, claim)).resolves.toEqual({
+      ok: true,
+      surface: h.surface,
     });
     expect(h.liveTaskRoutes.get(threadA)).toBe(h.surface);
     expect(h.owner.conversationUrl(threadA)).toBeNull();
-    // The durable write comes before the route, the publication and the open.
-    expect(h.events).toEqual([
-      "persist",
-      // The owner publishes what it stored, then the host its route.
-      "publish",
-      `route:${threadA}:Codex task 1`,
+    // The route is Route B, and its epoch advanced, before anything opens a
+    // page.
+    expect(h.events.filter((event) => event !== "publish")).toEqual([
+      `route:${threadA}:Codex task 3`,
       "admit-turn",
-      "publish",
       `open:${threadA}`,
     ]);
-    expect(h.taskMutations.inFlight()).toBe(false);
+    expect(h.surface.admitRouteBTurn).toHaveBeenCalledExactlyOnceWith(7);
+    expect(h.persistLiveTaskState).not.toHaveBeenCalled();
   });
 
-  it("makes the route Route B, and advances its epoch, at admission and before anything opens a page", async () => {
-    const h = build({ root: await privateTemp() });
-    await h.host.admitRouteBTask(threadA);
-    expect(h.surface.admitRouteBTurn).toHaveBeenCalledTimes(1);
-    const admitted = h.events.indexOf("admit-turn");
-    expect(admitted).toBeGreaterThan(
-      h.events.indexOf(`route:${threadA}:Codex task 1`),
-    );
-    expect(admitted).toBeLessThan(h.events.indexOf(`open:${threadA}`));
-  });
-
-  it("numbers the label past every Codex task label already in use", async () => {
-    const registry = new TestRegistry(5);
-    registry.admit(task("a", "Codex task 1"));
-    registry.admit(task("b", "Codex task 2"));
-    registry.admit(task("c", "Codex task 4"));
-    const h = build({ root: await privateTemp(), registry });
-    await h.host.admitRouteBTask(threadA);
-    expect(h.registry.get(threadA)?.label).toBe("Codex task 3");
-  });
-
-  it("refuses as busy while another task mutation holds the gate, and touches nothing", async () => {
-    const h = build({ root: await privateTemp() });
-    const claim = h.taskMutations.tryEnter();
-    expect(claim).not.toBeNull();
-    await expect(h.host.admitRouteBTask(threadA)).resolves.toEqual({
-      ok: false,
-      code: "TASK_ROUTE_BUSY",
-    });
-    expect(h.registry.snapshot().tasks).toEqual([]);
-    expect(h.events).toEqual([]);
-    // The refused admission leaves the other mutation's claim alone.
-    expect(h.taskMutations.inFlight()).toBe(true);
-    claim?.release();
-    expect(h.taskMutations.inFlight()).toBe(false);
-  });
-
-  it("holds the gate for the whole admission", async () => {
-    let seen: boolean | null = null;
-    const h = build({
-      root: await privateTemp(),
-      persist: async () => {
-        seen = h.taskMutations.inFlight();
-      },
-    });
-    await h.host.admitRouteBTask(threadA);
-    expect(seen).toBe(true);
-  });
-
-  it("refuses with TASK_STATE_UNAVAILABLE and rolls back when the save fails", async () => {
-    const h = build({
-      root: await privateTemp(),
-      persist: async () => {
-        throw new Error("disk");
-      },
-    });
-    await expect(h.host.admitRouteBTask(threadA)).resolves.toEqual({
+  it.each([
+    ["that cannot be read", () => new TestRegistry(5), claim],
+    [
+      "that another admission made",
+      () => claimed(),
+      { epoch: 7, admission: "turn-another" },
+    ],
+  ])("builds nothing for a task %s", async (_name, registry, given) => {
+    const h = build({ root: await privateTemp(), registry: registry() });
+    await expect(h.host.openRouteBTask(threadA, given)).resolves.toEqual({
       ok: false,
       code: "TASK_STATE_UNAVAILABLE",
     });
-    expect(h.registry.snapshot().tasks).toEqual([]);
+    expect(h.createLiveChatGptRoute).not.toHaveBeenCalled();
     expect(h.liveTaskRoutes.size).toBe(0);
     expect(h.openLiveTaskSurface).not.toHaveBeenCalled();
-    expect(h.taskMutations.inFlight()).toBe(false);
-  });
-
-  it("refuses with TASK_CAPACITY_REACHED when the registry is full", async () => {
-    const registry = new TestRegistry(1);
-    registry.admit(task("a", "Existing"));
-    const h = build({ root: await privateTemp(), registry });
-    await expect(h.host.admitRouteBTask(threadA)).resolves.toEqual({
-      ok: false,
-      code: "TASK_CAPACITY_REACHED",
-    });
-    expect(h.persistLiveTaskState).not.toHaveBeenCalled();
-    expect(h.createLiveChatGptRoute).not.toHaveBeenCalled();
-  });
-
-  it("refuses with TASK_ROUTE_UNAVAILABLE for a pending promotion", async () => {
-    const guard: PromotionLeaseGuard = {
-      acquireForAdmission: async () => null,
-    };
-    const h = build({
-      root: await privateTemp(),
-      registry: new TestRegistry(5, createPromotionFence(guard)),
-    });
-    await expect(h.host.admitRouteBTask(threadA)).resolves.toEqual({
-      ok: false,
-      code: "TASK_ROUTE_UNAVAILABLE",
-    });
-    expect(h.registry.snapshot().tasks).toEqual([]);
-    expect(h.createLiveChatGptRoute).not.toHaveBeenCalled();
-  });
-
-  it("refuses with TASK_ROUTE_UNAVAILABLE for a thread that is already a task", async () => {
-    const registry = new TestRegistry(5);
-    registry.admit(task(threadA, "Existing"));
-    const h = build({ root: await privateTemp(), registry });
-    await expect(h.host.admitRouteBTask(threadA)).resolves.toEqual({
-      ok: false,
-      code: "TASK_ROUTE_UNAVAILABLE",
-    });
-    expect(h.createLiveChatGptRoute).not.toHaveBeenCalled();
   });
 
   it("refuses with TASK_SURFACE_UNREACHABLE when the surface does not open, keeping the admitted task", async () => {
-    const h = build({ root: await privateTemp(), open: async () => false });
-    await expect(h.host.admitRouteBTask(threadA)).resolves.toEqual({
+    const h = build({
+      root: await privateTemp(),
+      registry: claimed(),
+      open: async () => false,
+    });
+    await expect(h.host.openRouteBTask(threadA, claim)).resolves.toEqual({
       ok: false,
       code: "TASK_SURFACE_UNREACHABLE",
     });
     expect(h.registry.get(threadA)).not.toBeNull();
     expect(h.liveTaskRoutes.get(threadA)).toBe(h.surface);
-    expect(h.taskMutations.inFlight()).toBe(false);
   });
 });
 
@@ -528,6 +442,7 @@ describe("Route B runtime start", () => {
     expect(h.runtimeStarts[0]).toEqual({
       stateRoot: path.join(root, "state"),
       surfaces: h.routeBTaskSurfaces,
+      owner: h.turnOwner,
       ready: h.writable,
       compaction: h.controller.continuity,
     });

@@ -21,8 +21,9 @@ var ErrOpen = errors.New("route_turn_close_unconfirmed")
 
 // Seal refuses further mutations, closes the turn service and waits for the
 // handlers admitted before and for every task call, also one past its bound. It
-// is nil only when nothing of the turns can write any more. A launch without a
-// service has nothing to close. It is safe to repeat.
+// is nil only when nothing of the turns can write any more, and then the
+// desktop's poll no longer waits. A launch without a service has nothing to
+// close. It is safe to repeat.
 func (t *Turns) Seal(ctx context.Context) error {
 	if t == nil || t.service == nil {
 		return nil
@@ -45,6 +46,7 @@ func (t *Turns) Seal(ctx context.Context) error {
 	if t.tasks.Wait(ctx) != nil {
 		return ErrOpen
 	}
+	t.queue.quiesce()
 	return nil
 }
 

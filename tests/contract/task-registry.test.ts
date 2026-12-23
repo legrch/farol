@@ -8,7 +8,7 @@ import {
   TaskRegistryBridge,
   type RegistryAnswer,
 } from "../../apps/desktop/bridge/registry.ts";
-import type { TaskOwner } from "../../apps/desktop/task/owner.ts";
+
 import {
   createRemoteTaskOwner,
   type TaskRegistryClient,
@@ -16,7 +16,7 @@ import {
 import { liveTaskRecordSchemas } from "../../apps/desktop/task/record.ts";
 import { activationObligations } from "../../apps/desktop/update/obligations.ts";
 import { ProductTaskSchema } from "../../src/modules/chat/contract/product-task.ts";
-import { fakeRegistry } from "../support/tasks.ts";
+import { fakeRegistry, type WireTurns } from "../support/tasks.ts";
 
 // The desktop's registry client against the real Go service, its file and its
 // lease, over the real frames and launch arguments. The peer is the
@@ -262,9 +262,12 @@ describe("desktop task registry client over the Go service", () => {
   }, 60_000);
 });
 
-// One script over the desktop's owner: what each command answered and what is
-// published after it, with each identity named by its first appearance.
-async function script(owner: TaskOwner): Promise<unknown[]> {
+// One script over the desktop's owner and, for the thread admission and the turn
+// calls it does not make, over the client it speaks through: what each command
+// answered and what is published after it, with each identity named by its first
+// appearance.
+async function script(registry: TaskRegistryClient & WireTurns) {
+  const owner = overRegistry(registry);
   const names = new Map<string, string>();
   const trace: unknown[] = [];
   const named = (value: unknown) =>
@@ -295,26 +298,36 @@ async function script(owner: TaskOwner): Promise<unknown[]> {
     await step(`admit ${index}`, owner.admit({ origin: "owner" }));
   }
   const thread = { origin: "thread", threadId: "thread", epoch: 1 } as const;
-  await step("admit thread", owner.admit(thread));
+  await step("admit thread", registry.admit(thread));
   await step("sixth", owner.admit({ origin: "owner" }));
   const [first, second] = owner.state!.tasks;
   const mine = owner.ref(first!.taskId)!;
   const other = owner.ref(second!.taskId)!;
-  await step("begin", owner.begin(mine, 1));
+  await step("begin", registry.begin(mine, 1));
   await step("idle admitted", owner.observe(mine, { activity: "idle" }));
-  await step("launch", owner.launch(mine, 1));
+  await step("launch", registry.launch(mine, 1));
   await step("idle in flight", owner.observe(mine, { activity: "idle" }));
-  await step("settle", owner.settle(mine, 1, "completed"));
-  await step("begin again", owner.begin(mine, 2));
-  await step("launch again", owner.launch(mine, 2));
-  await step("stale settle", owner.settle(mine, 1, "outcome_unknown"));
-  await step("stale launch", owner.launch(mine, 1));
+  await step("settle", registry.settle(mine, 1, "completed"));
+  await step("begin again", registry.begin(mine, 2));
+  await step("launch again", registry.launch(mine, 2));
+  await step("stale settle", registry.settle(mine, 1, "outcome_unknown"));
+  await step("stale launch", registry.launch(mine, 1));
   const ticket = done(await step("cancel", owner.cancel(mine, 2))).ticket;
   await step("cancelled", owner.cancelled(ticket, 2, "cancelled"));
   await step("late cancelled", owner.cancelled(ticket, 2, "cancelled"));
-  await step("settle cancelled", owner.settle(mine, 2, "outcome_unknown"));
+  await step("settle cancelled", registry.settle(mine, 2, "outcome_unknown"));
   await step("late cancel", owner.cancel(mine, 2));
   await step("running", owner.observe(mine, { activity: "running" }));
+  // A Cancel of no turn: taken after the turn ended, not while one is open, and
+  // stale once one was opened since.
+  const none = done(await step("cancel no turn", owner.cancel(mine, 0))).ticket;
+  await step("begin third", registry.begin(mine, 3));
+  await step("cancel no turn open", owner.cancel(mine, 0));
+  await step("cancelled no turn late", owner.cancelled(none, 0, "cancelled"));
+  await step("settle third", registry.settle(mine, 3, "completed"));
+  await step("running again", owner.observe(mine, { activity: "running" }));
+  const taken = done(await step("cancel none", owner.cancel(mine, 0))).ticket;
+  await step("cancelled none", owner.cancelled(taken, 0, "cancelled"));
   await step("idle", owner.observe(mine, { activity: "idle" }));
   await step("window", owner.observe(other, { window: "failed" }));
   await step("opened", owner.observe(other, { window: "opened" }));
@@ -332,7 +345,7 @@ async function script(owner: TaskOwner): Promise<unknown[]> {
   await step("agent start", owner.observe(mine, { agentStart: agent }));
   await step("second agent", owner.observe(other, { agentStart: agent }));
   await step("close agent", owner.close(mine));
-  await step("cancel agent", owner.cancel(mine, 2));
+  await step("cancel agent", owner.cancel(mine, 3));
   await step("agent gone", owner.observe(mine, { agent: null }));
   await step("rename", owner.edit(mine, { label: "  Renamed  " }));
   await step("pin", owner.edit(other, { pinned: true }));
@@ -341,7 +354,7 @@ async function script(owner: TaskOwner): Promise<unknown[]> {
   await step("drain", owner.drain());
   await step("admit drained", owner.admit({ origin: "owner" }));
   await step("edit drained", owner.edit(mine, { pinned: true }));
-  await step("settle drained", owner.settle(mine, 2, "completed"));
+  await step("settle drained", registry.settle(mine, 3, "completed"));
   return trace;
 }
 
@@ -353,6 +366,7 @@ const overRegistry = (registry: TaskRegistryClient) =>
     chatGptHomeUrl: () => "https://chatgpt.com/",
     setSelectedTaskId: () => undefined,
     publishTasksState: () => undefined,
+    turnMark: () => 0,
     agentStartRolledBack: async () => undefined,
   });
 
@@ -365,13 +379,11 @@ describe("the desktop tests' fake registry", () => {
     const client = await launch(state);
     let real: unknown[];
     try {
-      real = await script(overRegistry(new TaskRegistryBridge(client)));
+      real = await script(new TaskRegistryBridge(client));
     } finally {
       await client.close();
     }
-    expect(await script(overRegistry(fakeRegistry({ closed: true })))).toEqual(
-      real,
-    );
+    expect(await script(fakeRegistry({ closed: true }))).toEqual(real);
     // An old reader takes the file Go wrote for what it holds: the thread's
     // turn never ended.
     const report = await activationObligations(userData);

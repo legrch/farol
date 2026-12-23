@@ -1,6 +1,8 @@
 import type {
   RouteBConversationSurface,
   RouteBSurfaceAdmission,
+  RouteBTaskAdmission,
+  RouteBTaskClaim,
 } from "./route";
 import type { RegistryAnswer } from "../task/owner";
 
@@ -38,24 +40,25 @@ export type RouteBTaskLifecyclePorts = Readonly<{
   // disk, so nothing of a thread is taken for a closed one's residue.
   writable(): boolean;
   existingSurface(taskId: string): RouteBConversationSurface | null;
-  // Admits a turn on the task's existing route: the route is Route B from
-  // here, a restored route included, and its page-turn epoch advances before
-  // any effect of the turn on a page.
-  beginTurn(taskId: string): void;
+  // Admits a claimed turn on the task's existing route: the route is Route B
+  // from here, a restored route included, and its page-turn epoch advances,
+  // under the turn's number, before any effect of the turn on a page.
+  beginTurn(taskId: string, epoch: number | undefined): void;
+  // The route stops waiting for the turn `beginTurn` or `openTask` advanced it
+  // for.
+  endTurn(taskId: string): void;
   // True while the task is in the live registry, whether or not its route
   // exists yet; a thread that is not a live task starts from nothing.
   liveTask(taskId: string): boolean;
-  // Marks a later turn of an existing task as running and makes that durable
-  // under the same cross-process promotion lease a first turn's admission
-  // takes: a running turn is a promotion obligation, so it must not land in
-  // the gap after a promotion's drain check. `false` means a live promotion
-  // holds the lease and the turn is refused before submission.
-  markRunning(taskId: string): Promise<boolean>;
-  mutationInFlight(): boolean;
+  // The process's one task mutation, or null while another holds it.
+  holdMutations(): Readonly<{ release: () => void }> | null;
   admissionReady(): boolean;
-  // Admits the first turn of a thread as a new task: creates its route, saves
-  // the task and opens its surface.
-  admitTask(threadId: string): Promise<RouteBSurfaceAdmission>;
+  // A thread's first turn: the claim admitted its task, so its route is made
+  // and its surface opened.
+  openTask(
+    threadId: string,
+    claim: RouteBTaskClaim,
+  ): Promise<RouteBSurfaceAdmission>;
   removeAgentInput(taskId: string): Promise<void>;
   // Removes the task and saves that; anything but `done` keeps it.
   removeTask(taskId: string): Promise<RegistryAnswer<null>>;
@@ -64,7 +67,7 @@ export type RouteBTaskLifecyclePorts = Readonly<{
 }>;
 
 export type RouteBTaskLifecycle = Readonly<{
-  surfaceFor(threadId: string): Promise<RouteBSurfaceAdmission>;
+  admit(threadId: string): Promise<RouteBTaskAdmission>;
   close(taskId: string): Promise<TaskCloseResult>;
   closing(taskId: string): boolean;
 }>;
@@ -90,51 +93,82 @@ export function createRouteBTaskLifecycle(
   ports: RouteBTaskLifecyclePorts,
 ): RouteBTaskLifecycle {
   const closing = new Set<string>();
+  // The turn's page, told when the turn is over; one that did not open is over.
+  const opening = (
+    threadId: string,
+    opened: RouteBSurfaceAdmission,
+  ): RouteBSurfaceAdmission => {
+    if (opened.ok) return { ...opened, ended: () => ports.endTurn(threadId) };
+    ports.endTurn(threadId);
+    return opened;
+  };
+  // The checks of a thread's first turn, under the mutation it holds.
+  const refusedThread = async (threadId: string): Promise<string | null> => {
+    if (!ports.admissionReady()) return "CHATGPT_CONNECTION_NOT_VERIFIED";
+    if (threadId.length < 1 || threadId.length > 120) {
+      return "TASK_IDENTITY_INVALID";
+    }
+    if (ports.liveTask(threadId)) return null;
+    // A thread that is not a live task may only start on a clean private
+    // state. The residue of a closed task whose removal failed — its Agent
+    // input, its private context — is removed first; while it cannot be,
+    // admission is refused rather than attached to the state the owner closed.
+    try {
+      await ports.removeAgentInput(threadId);
+    } catch {
+      return "TASK_CONTEXT_RESIDUE";
+    }
+    return (await ports.deleteContext(threadId)) === "failed"
+      ? "TASK_CONTEXT_RESIDUE"
+      : null;
+  };
   return {
     closing: (taskId) => closing.has(taskId),
-    surfaceFor: async (threadId) => {
+    admit: async (threadId) => {
       if (closing.has(threadId)) return { ok: false, code: "TASK_CLOSING" };
       if (!ports.writable()) {
         return { ok: false, code: "TASK_STATE_UNAVAILABLE" };
       }
       const existing = ports.existingSurface(threadId);
       if (existing) {
-        // The epoch advances at admission, not when the turn is marked
-        // running or reaches its page: a Cancel that started before this has
-        // another epoch, and one that starts while the admission is still
-        // being made is for this turn.
-        ports.beginTurn(threadId);
-        if (!(await ports.markRunning(threadId))) {
-          return { ok: false, code: "TASK_ROUTE_UNAVAILABLE" };
-        }
-        return { ok: true, surface: existing };
+        return {
+          ok: true,
+          open: async (claim) => {
+            // The epoch advances once the turn has its number and before its
+            // page is asked: a Cancel that started before this has another one.
+            ports.beginTurn(threadId, claim.epoch);
+            return opening(threadId, { ok: true, surface: existing });
+          },
+          release: () => undefined,
+        };
       }
-      if (ports.mutationInFlight()) {
-        return { ok: false, code: "TASK_ROUTE_BUSY" };
+      const held = ports.holdMutations();
+      if (!held) return { ok: false, code: "TASK_ROUTE_BUSY" };
+      let code: string | null;
+      try {
+        code = await refusedThread(threadId);
+      } catch (error) {
+        held.release();
+        throw error;
       }
-      if (!ports.admissionReady()) {
-        return { ok: false, code: "CHATGPT_CONNECTION_NOT_VERIFIED" };
+      if (code !== null) {
+        held.release();
+        return { ok: false, code };
       }
-      if (threadId.length < 1 || threadId.length > 120) {
-        return { ok: false, code: "TASK_IDENTITY_INVALID" };
-      }
-      if (!ports.liveTask(threadId)) {
-        // A thread that is not a live task may only start on a clean private
-        // state. The residue of a closed task whose removal failed — its
-        // Agent input, its private context — is removed first; while it
-        // cannot be, admission is refused rather than attached to the state
-        // the owner closed.
-        try {
-          await ports.removeAgentInput(threadId);
-        } catch {
-          return { ok: false, code: "TASK_CONTEXT_RESIDUE" };
-        }
-        const residue = await ports.deleteContext(threadId);
-        if (residue === "failed") {
-          return { ok: false, code: "TASK_CONTEXT_RESIDUE" };
-        }
-      }
-      return ports.admitTask(threadId);
+      return {
+        ok: true,
+        open: async (claim) => {
+          try {
+            return opening(threadId, await ports.openTask(threadId, claim));
+          } catch (error) {
+            // The epoch may have advanced: the route must not wait for a turn
+            // whose page will not open.
+            ports.endTurn(threadId);
+            throw error;
+          }
+        },
+        release: () => held.release(),
+      };
     },
     close: async (taskId) => {
       // A turn, summary or held initial request of this task's thread is

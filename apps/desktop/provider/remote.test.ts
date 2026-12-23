@@ -166,7 +166,8 @@ function scriptedBridge() {
       await rules.summarized(thread);
       return done(null);
     },
-    drain: async () => done(null),
+    cancel: async () => done({ stop: "cancelled" as const }),
+    drain: async () => done({ owing: false }),
   };
 
   const link = Object.fromEntries(
@@ -1283,6 +1284,18 @@ describe("the provider over either owner", () => {
     expect(owner.held("thread")).toBe(true);
   });
 
+  it("answers a request that finds no tasks as not open, and holds no thread", async () => {
+    const { owner, bridge } = remote();
+    bridge.scripted.set("receive", refused("TASK_STATE_UNAVAILABLE"));
+    const post = await serve(owner, vi.fn());
+
+    const answer = await post("turn");
+
+    expect(answer.status).toBe(503);
+    expect(answer.text).toContain("TASK_STATE_UNAVAILABLE");
+    expect(owner.held("thread")).toBe(false);
+  });
+
   it("leaves a running page running when the channel is lost, and ends it unknown", async () => {
     const { owner, bridge } = remote();
     let release!: () => void;
@@ -1318,4 +1331,123 @@ describe("the provider over either owner", () => {
     expect(bridge.sent).toHaveLength(sent);
     expect(owner.held("thread")).toBe(true);
   });
+});
+
+describe("a turn refused before its claim", () => {
+  it.each(["end", "close"] as const)(
+    "has its lost host sent once with %s beside it, and stays held if unheard",
+    async (other) => {
+      const { bridge, owner } = remote();
+      const { turn, round } = await admitted(owner);
+      let answer!: (value: ReturnType<typeof lost>) => void;
+      bridge.scripted.set("lost", new Promise((resolve) => (answer = resolve)));
+
+      const settled = owner.settle(turn, unsent);
+      const beside =
+        other === "end" ? owner.end(turn, "lost", round) : owner.close();
+      answer(lost("response_timeout"));
+
+      await expect(settled).rejects.toThrow("FAROL_TURN_STATE_UNKNOWN");
+      await beside;
+      expect(bridge.methods().filter((method) => method === "lost")).toEqual([
+        "lost",
+      ]);
+      expect(owner.held("thread")).toBe(true);
+    },
+  );
+});
+
+describe("the Start of a turn", () => {
+  it("is not sent for a turn that was not claimed or is being refused", async () => {
+    const { bridge, owner } = remote();
+    const { turn } = await admitted(owner);
+    const refusal = { kind: "refused", code: "FAROL_TURN_STATE_INVALID" };
+    await expect(owner.start(turn)).resolves.toEqual(refusal);
+    await owner.claim(turn);
+    bridge.scripted.set("refuse", lost("response_timeout"));
+    await expect(owner.refuse(turn, "TASK_STATE_UNAVAILABLE")).rejects.toThrow(
+      "FAROL_TURN_STATE_UNKNOWN",
+    );
+    await expect(owner.start(turn)).resolves.toEqual(refusal);
+    expect(bridge.methods()).not.toContain("start");
+  });
+});
+
+describe("the Cancel of a started turn", () => {
+  it.each([
+    [done({ stop: "page_changed" }), "page_changed"],
+    [lost("request_timeout"), "outcome_unknown"],
+    [refused("backpressure"), "unavailable"],
+  ] as const)("answers %o as %s, and asks once", async (answer, result) => {
+    const { bridge, owner } = remote();
+    await started(owner);
+    bridge.scripted.set("cancel", answer);
+
+    await expect(owner.cancel("thread", 1)).resolves.toBe(result);
+
+    expect(bridge.sent.filter(([method]) => method === "cancel")).toEqual([
+      ["cancel", "thread", 1],
+    ]);
+  });
+
+  it("sends no second Cancel for a turn whose answer was lost", async () => {
+    const { bridge, owner } = remote();
+    await started(owner);
+    bridge.scripted.set("cancel", lost("request_timeout"));
+
+    await expect(owner.cancel("thread", 1)).resolves.toBe("outcome_unknown");
+    await expect(owner.cancel("thread", 1)).resolves.toBe("outcome_unknown");
+    // A later turn's Cancel is its own.
+    await owner.cancel("thread", 2);
+
+    expect(bridge.sent.filter(([method]) => method === "cancel")).toEqual([
+      ["cancel", "thread", 1],
+      ["cancel", "thread", 2],
+    ]);
+  });
+
+  it("names no turn, then an admitting one, then its epoch, then none", async () => {
+    const { owner } = remote();
+    const { turn } = await admitted(owner);
+    expect(owner.turn("thread")).toBe("none");
+    const claim = owner.claim(turn);
+    expect(owner.turn("thread")).toBe("admitting");
+    await claim;
+    expect(owner.turn("thread")).toBe("admitting");
+    await owner.start(turn);
+    expect(owner.turn("thread")).toBe(1);
+    expect(owner.turn("another")).toBe("none");
+    await owner.settle(turn, completed);
+    expect(owner.turn("thread")).toBe("none");
+  });
+
+  it.each(["begin", "start"] as const)(
+    "keeps a turn whose %s was lost as one Go may run",
+    async (method) => {
+      const { bridge, owner } = remote();
+      const { turn } = await admitted(owner);
+      if (method === "start") await owner.claim(turn);
+      bridge.scripted.set(method, lost("request_timeout"));
+      await expect(
+        method === "begin" ? owner.claim(turn) : owner.start(turn),
+      ).rejects.toThrow("FAROL_TURN_STATE_UNKNOWN");
+      // A claim not answered names no turn; a start not answered was claimed
+      // under its number.
+      expect(owner.turn("thread")).toBe(method === "begin" ? "admitting" : 1);
+    },
+  );
+
+  it.each(["begin", "start"] as const)(
+    "names no turn Go proved it does not hold at %s",
+    async (method) => {
+      const { bridge, owner } = remote();
+      const { turn } = await admitted(owner);
+      if (method === "start") await owner.claim(turn);
+      bridge.scripted.set(method, lost("FAROL_TURN_STATE_UNKNOWN"));
+      await expect(
+        method === "begin" ? owner.claim(turn) : owner.start(turn),
+      ).rejects.toThrow("FAROL_TURN_STATE_UNKNOWN");
+      expect(owner.turn("thread")).toBe("none");
+    },
+  );
 });

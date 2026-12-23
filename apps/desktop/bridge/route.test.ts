@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Client } from "./client.ts";
 import { BridgeError, RequestNotSentError } from "./errors.ts";
 import {
@@ -206,7 +206,7 @@ const methods: readonly [
     { held: true, epoch: "4", active: 1 },
     { held: true, epoch: 4, active: 1 },
   ],
-  ["drain", (b) => b.drain(), {}, {}, null],
+  ["drain", (b) => b.drain(), {}, { owing: true }, { owing: true }],
 ];
 
 const changes = ["begin", "start", "refuse", "settle", "lost", "cancel"];
@@ -448,6 +448,54 @@ describe("route turn bridge polling", () => {
     ]);
   });
 
+  const busy = { status: "unavailable", code: "handler_backpressure" };
+
+  it("asks again for a poll that was not run, and keeps the channel", async () => {
+    const replies: Reply[] = [
+      busy,
+      { data: { ended: { turn: "1", round: "2", code: "X" } } },
+    ];
+    const { client, sent } = channel(
+      () => replies.shift() ?? new Promise<Reply>(() => {}),
+    );
+    const { set, seen } = callbacks();
+    void new RouteTurnBridge(client, set).poll();
+
+    await vi.waitFor(() => expect(sent).toHaveLength(3));
+    expect(seen).toContain("ended 1 2 X");
+    expect(seen).not.toContain("lost");
+  });
+
+  it("gives the channel up after a few polls that were not run", async () => {
+    vi.useFakeTimers();
+    try {
+      const { client, sent } = channel(() => busy);
+      const { set, seen } = callbacks();
+      const polling = new RouteTurnBridge(client, set).poll();
+      await vi.advanceTimersByTimeAsync(2_000);
+      await polling;
+      expect([sent.length, seen]).toEqual([5, ["lost"]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ends a pause between polls at close, without calling the channel lost", async () => {
+    vi.useFakeTimers();
+    try {
+      const { client, sent } = channel(() => busy);
+      const { set, seen } = callbacks();
+      const bridge = new RouteTurnBridge(client, set);
+      void bridge.poll();
+      await vi.advanceTimersByTimeAsync(0);
+      // No timer is advanced: close itself ends the wait.
+      await bridge.close();
+      expect([sent.length, seen]).toEqual([1, []]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("stops after the poll that is out, without calling the channel lost", async () => {
     let release = (): void => {};
     const first = new Promise<Reply>((resolve) => {
@@ -462,9 +510,15 @@ describe("route turn bridge polling", () => {
     const { set, seen } = callbacks();
     const bridge = new RouteTurnBridge(client, set);
     const polling = bridge.poll();
-    bridge.close();
+    let closed = false;
+    void bridge.close().then(() => (closed = true));
+    await settled();
+    // Closing is over only with the poll that is out.
+    expect(closed).toBe(false);
     release();
     await polling;
+    await settled();
+    expect(closed).toBe(true);
     // The item had been handed out, so it is still taken.
     expect(seen).toEqual(["ended 1 2 FAROL_TURN_EXPIRED", "tasksChanged"]);
     expect(sent).toHaveLength(1);

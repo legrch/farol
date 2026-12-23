@@ -21,21 +21,19 @@ vi.mock("../host/lease", () => ({
   },
 }));
 
-// The turns' end, held by a test; otherwise the real turn lifecycle.
+// The turns' end, held by a test; otherwise the real tracker.
 const turnsEnded = vi.hoisted(() => ({
-  close: null as null | (() => Promise<void>),
+  close: null as null | (() => Promise<import("./remote").WritersEnded>),
 }));
 vi.mock("./turns", async (original) => {
   const real = await original<typeof import("./turns")>();
   return {
     ...real,
-    createTurnLifecycle: (
-      ...args: Parameters<typeof real.createTurnLifecycle>
-    ) => {
-      const lifecycle = real.createTurnLifecycle(...args);
+    createRouteTurns: (...args: Parameters<typeof real.createRouteTurns>) => {
+      const turns = real.createRouteTurns(...args);
       return {
-        ...lifecycle,
-        close: () => turnsEnded.close?.() ?? lifecycle.close(),
+        ...turns,
+        close: () => turnsEnded.close?.() ?? turns.close(),
       };
     },
   };
@@ -142,8 +140,8 @@ describe("task assembly", () => {
 
   it("stops the turns' admission for Quit and closes the saves behind their end", async () => {
     let end!: () => void;
-    const ended = new Promise<void>((resolve) => {
-      end = resolve;
+    const ended = new Promise<import("./remote").WritersEnded>((resolve) => {
+      end = () => resolve({ tasks: new Set(), unconfirmed: false });
     });
     const close = vi.fn(() => ended);
     turnsEnded.close = close;

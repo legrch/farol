@@ -95,12 +95,12 @@ finishes the compaction in another.
 
 `infra/repos/admission` implements the passive `TurnAdmissionStore` port
 (`app/ports/repo/admission.go`): the durable guard against submitting one Route B
-turn twice. Only the `chat.route` methods open it and the desktop app calls none
-of them yet: the TypeScript provider (`apps/desktop/provider/journal.ts`) still
-admits every turn. It keeps the same
-directory, file names, bytes and modes, so each side reads the other's records
-and a rollback keeps every one of them.
-`tests/fixtures/provider-turn-records.json` states that format.
+turn twice. Only the `chat.route` methods open it, so in the product Go admits
+every turn. It keeps the directory, file names, bytes and modes of the
+TypeScript journal (`apps/desktop/provider/journal.ts`), which earlier versions
+wrote and which the provider still uses where the Go host's unused Responses path
+is composed: each side reads the other's records and a rollback keeps every one
+of them. `tests/fixtures/provider-turn-records.json` states that format.
 
 The caller canonicalizes and hashes the turn identity and its intent; the store
 takes the two digests only. `Admit` answers exactly one of `admitted`,
@@ -161,12 +161,14 @@ refused. An address that is not canonical is never opened.
 A Codex host's turns on the Farol model route (Route B) are a second product
 with its own rules, kept as the pure value `turn.Route` in `domain/turn` and
 owned by `route.Service` in `app/services/route`. The service is served as the
-`chat.route` methods, which the desktop app does not call yet: the TypeScript
-provider and runtime still decide every Route B turn, and
-`tests/fixtures/route-turn-cases.json` is the behaviour both are held to.
-Switching to it is one later change that also removes the TypeScript rules.
+`chat.route` methods and is the one owner of those turns: it decides each and
+writes its task, and the provider and runtime in TypeScript ask it (see
+[The desktop side](#the-desktop-side)).
+`tests/fixtures/route-turn-cases.json` is the behaviour it is held to, as are the
+TypeScript rules (`provider/local.ts`) that the Go host's unused Responses path
+and the tests still run; removing those is one later change.
 
-Until then the provider takes no new initial request while Farol's tasks are not
+The provider takes no new initial request while Farol's tasks are not
 open. It answers 503 `TASK_STATE_UNAVAILABLE` and gives the turn up before the
 turn record or the thread's private context is touched; the Farol model
 provider of a Codex host retries no request, so that turn ends there. A repeat
@@ -212,8 +214,11 @@ it answers, and any other one changes nothing:
 
 At most one Stop of a turn is out. A `Cancel` meanwhile answers `join`, and no
 Send is granted until the answer. A Stop stays out when its turn settles and is
-dropped when the thread's next turn is numbered. After an unknown Stop only the
-page can say the turn was cancelled: a later `Cancel` asks it again.
+dropped when the thread's next turn is numbered. A Stop whose click may have run
+is the turn's only one: a later `Cancel` of the same epoch answers
+`outcome_unknown` and asks the page nothing, also after the turn settled. A new
+Stop is asked only when the last one provably clicked nothing (`not_yet_bound`,
+`page_changed`, `not_running`).
 
 `Settle` believes a page only as far as the turn supports it. A claim it does not
 support is unknown for the host, the record and the task. A record is released
@@ -271,6 +276,10 @@ the adapter can do its own work between the steps:
 - A lost host, an expiry or a `Close` once `Begin` was called ends the host side
   and denies every grant, but does not undo the admission: `Start` still
   launches. The caller, which hears of all three, can `Refuse` instead.
+- `Refuse` is for a claimed turn that is not run, because its page did not open
+  or for the reason the caller names. Its task was admitted by `Begin`, so the
+  registry is asked to settle that epoch as idle, owed like any settlement, and
+  a Cancel's result already recorded stands.
 
 A grant to press Send cannot be revoked from the owner's process. Only the page
 can fence its own dispatch, so `client.Page.Stop` answers `cancelled` only as a
@@ -317,7 +326,9 @@ as unknown at a later start.
 nothing. An admitted turn is published with its deadline before its alarm is
 armed, and one already due expires at once.
 
-`Drain` refuses new work. `Close` drains, ends the open host sides, ends the page
+`Drain` refuses new work and answers whether a write to the task registry is
+still to come: one owed, one in its thread's line or one behind a Stop that is
+out. `Close` drains, ends the open host sides, ends the page
 attempts, which then count as unknown, disarms the alarms and sends once what is
 owed. It returns once
 that is done or its context has ended, and says which: a registry call that is
@@ -401,21 +412,62 @@ in `provider-turns` below the launch's state directory, where the desktop app's
 journal has them; without that launch argument every method is refused as
 unavailable.
 
+After a confirmed seal the queue hands out what it still holds and then answers
+every `next` empty at once, so that a close that follows can join the one poll
+the desktop keeps out.
+
 The turns close before the live tasks are given up, and at retirement before
 Chat is frozen. The close refuses further mutations, closes the service, and
 waits for the handlers it admitted and for every registry call, also one past its
 five seconds, for at most 30 seconds. Something left then fails the step: nothing
 is retired cleanly. Giving up the live tasks is bounded the same way.
 
-### The desktop side, not used yet
+### The desktop side
 
-The product still runs `localOwner`. What a switch needs exists beside it:
-`apps/desktop/provider/remote.ts` is a `RouteTurnOwner` over the bridge, and the
-provider adapter serves either owner without asking which one it has.
+The product builds one owner of this process (`apps/desktop/task/turns.ts`) over
+the one bridge of its Go core (`DesktopGoCore.connectRouteTurns`) and gives it
+to the Route B runtime. With no Go core every call of it is a lost answer; no
+request reaches one, since Farol's tasks are not open then.
+`apps/desktop/provider/remote.ts` is that `RouteTurnOwner` over the bridge, and
+the provider adapter serves it or the TypeScript one without asking which it has.
+
+The task of a thread's turn is Go's to write, and `Begin` writes it, so the
+runtime runs a turn in this order (`apps/desktop/runtime/route.ts`,
+`runtime/lifecycle.ts`):
+
+1. Every check that can refuse the thread comes before the claim: closing, the
+   tasks writable and, for a thread with no route yet, the task mutation, which
+   is then held, the admission readiness, the length of the identity and the
+   removal of a closed task's residue. A refusal claims nothing, and the turn
+   ends as not submitted, which releases its record.
+2. The claim is `Begin`. Then the page's surface is opened under the claim's
+   epoch; a first turn reads the registry for the task `Begin` admitted and
+   takes it only under the claim's admission. A surface that does not open
+   refuses the claim.
+3. The mutation is released, `Start` is asked, the page runs under `Start`'s Send
+   grant, and `Settle` ends the turn.
+
+The owner says that the tasks may have changed, and the desktop then reads them
+again and publishes, so that a turn that starts, ends or is cancelled is shown
+without a command.
+
+A task's Cancel asks which turn the thread is on and holds the page's Send while
+its answer is out. A turn whose claim or start is not answered is
+`TASK_CANCEL_NOT_YET_BOUND`. A started turn is one `chat.route.cancel`; Go takes
+the ticket, asks the page through the `stop` item and writes the result. With no
+turn, the Cancel is of the page's own work (a Browser task, a summary, a manual
+or restored page): the desktop takes a registry ticket of epoch 0 and writes the
+result only while the page is still at the page-turn epoch it was asked at.
+
+Quit claims and starts no further turn and waits, within its deadline, for Go to
+answer the `Settle` or `Refuse` of every claimed one, which is when its task is
+written. The saves count as unconfirmed where one of those answers was lost,
+where Go's drain says that it is still `owing` a task a write, or where the
+registry's drain still names the task of a claimed turn as running.
 
 The remote owner keeps only what has to be answered at once or what Go cannot
-see: the held threads, the response each turn is on, the epoch a Stop names and
-the codes the wire takes.
+see: the held threads, the response each turn is on, the epoch a Stop and a
+Cancel name and the codes the wire takes.
 
 - A lost answer is thrown, never turned into a refusal, and its call is not sent
   again. A thread stays held unless an answer proves the hold gone, so it can
@@ -451,41 +503,6 @@ The page numbers every page turn with its own epoch, which never leaves the
 desktop. An admitted turn may also carry the owner's epoch;
 `cancelActiveTask({ owner })` compares only with that one, and a plain number
 only with the page's.
-
-## Route B turn records
-
-`infra/repos/admission` implements the passive `TurnAdmissionStore` port
-(`app/ports/repo/admission.go`): the durable guard against submitting one Route B
-turn twice. Only the `chat.route` methods open it and the desktop app calls none
-of them yet: the TypeScript provider (`apps/desktop/provider/journal.ts`) still
-admits every turn. It keeps the same
-directory, file names, bytes and modes, so each side reads the other's records
-and a rollback keeps every one of them.
-`tests/fixtures/provider-turn-records.json` states that format.
-
-The caller canonicalizes and hashes the turn identity and its intent; the store
-takes the two digests only. `Admit` answers exactly one of `admitted`,
-`replayed`, `conflict`, `unknown` (a record exists but cannot be read back, or
-this call may have created one and could not make it durable) and `unavailable`
-(this call certainly created nothing). Only `admitted` permits submission, and a
-record is never removed because a sync failed. `Release` answers `released`,
-`unknown` or `unavailable`, and is called only for a turn that provably never
-reached the provider.
-
-The record directory must be an absolute path to a private directory of the
-current user; another mode is repaired, and a directory swapped during a call is
-noticed. At its first admission a repository removes regular record files whose
-modification time is strictly older than 30 days.
-
-Every `Admit` and `Release` holds an exclusive kernel lock (`flock`) on the
-opened directory, the sweep included, so that repositories in one process or in
-several cannot remove each other's new records. A call waits for it for at most
-two seconds, or until its context ends, and then answers `unavailable`; there is
-no lock file. The TypeScript provider does not take the lock, so only one of the
-two owners runs at a time. Darwin and Linux have the adapter; other systems admit
-nothing. As in the TypeScript journal, the entry of a newly created record
-directory in its parent is not synced. The tests inject faults and kill
-processes; they are no power-loss or installed evidence.
 
 ## ChatGPT operation ledger
 

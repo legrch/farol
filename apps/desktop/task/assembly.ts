@@ -58,8 +58,12 @@ export type TaskAssemblyPorts = Pick<
   Readonly<{
     statePaths: () => ReturnType<NativeAssemblyPorts["statePaths"]> &
       ReturnType<ThreadAssemblyPorts["statePaths"]>;
-    // The Go core, which owns the live tasks; null while there is none.
-    desktopGoCore: () => Pick<DesktopGoCore, "liveTasks"> | null;
+    // The Go core, which owns the live tasks and the Route B turns; null while
+    // there is none.
+    desktopGoCore: () => Pick<
+      DesktopGoCore,
+      "liveTasks" | "connectRouteTurns"
+    > | null;
     agent: ReturnType<typeof agentCells>;
     userData: () => string;
     env: Readonly<Record<string, string | undefined>>;
@@ -124,6 +128,7 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     chatGptHomeUrl,
     setSelectedTaskId: ports.setSelectedTaskId,
     publishTasksState,
+    turnMark: (taskId) => thread.routeTurns.mark(taskId),
     agentStartRolledBack: async (taskId) => {
       await agent.store.get()?.remove(taskId);
     },
@@ -191,14 +196,14 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     await taskOwner.open();
   }
 
-  // Quit: no Route B turn is admitted from here on, and the saves close behind
-  // the ends of those admitted before.
+  // Quit: no Route B turn is claimed from here on, and the saves close behind
+  // the ends of those claimed before.
   function stopTaskAdmission(): void {
-    void thread.routeBTurns.close();
+    void thread.routeTurns.close();
   }
 
   function closeLiveTaskSaves(deadlineAt: number): Promise<void> {
-    return taskOwner.seal(deadlineAt, thread.routeBTurns.close());
+    return taskOwner.seal(deadlineAt, thread.routeTurns.close());
   }
 
   function createManagedChatGptRoute(
@@ -272,6 +277,9 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     contextModel: ports.contextModel,
     taskMutations,
     owner: taskOwner,
+    connectRouteTurns: (callbacks) =>
+      ports.desktopGoCore()?.connectRouteTurns(callbacks) ?? null,
+    tasksChanged: taskOwner.refresh,
     tasksLoaded: taskOwner.loaded,
     writable: taskOwner.writable,
     liveTaskRoutes,
@@ -303,6 +311,7 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     configuration: ports.configuration,
     chatGptRoute: ports.chatGptRoute,
     routeBTaskLifecycle: thread.routeBTaskLifecycle,
+    routeTurns: thread.routeTurns,
     buildIdentity,
     applyLayout: ports.applyLayout,
     publishLayout: ports.publishLayout,

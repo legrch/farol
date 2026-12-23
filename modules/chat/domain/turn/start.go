@@ -36,7 +36,7 @@ func (r Route) Advance(id ID) (Route, Step) {
 	l.epoch++
 	// A Stop still out was asked of the turn this one replaces: its answer no
 	// longer counts.
-	l.asked, l.stop = 0, ""
+	l.asked, l.stop, l.clicked = 0, "", false
 	e.epoch = l.epoch
 	next.threads[e.thread], next.turns[id] = l, e
 	return next, Step{Epoch: l.epoch}
@@ -54,8 +54,9 @@ func (r Route) Start(id ID) (Route, Step) {
 	return next, Step{Epoch: e.epoch}
 }
 
-// Refuse ends a turn the task did not admit, with the admission's own code.
-// Nothing reached a page, and the task lifecycle receives nothing.
+// Refuse ends a claimed turn whose task or page was not admitted, with the
+// admission's own code. Nothing reached a page; what a task that was admitted
+// receives is its owner's to write.
 func (r Route) Refuse(id ID, code Code) (Route, Settlement) {
 	e := r.turns[id]
 	if e.stage != claimed {
