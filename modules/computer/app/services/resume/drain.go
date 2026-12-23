@@ -25,27 +25,49 @@ const (
 	drainUnsaved
 )
 
-// busy reports that something is running or pending over this document.
-func (s *Service) busy(held *document.Object) bool {
-	state, facts := s.deps.Connector.State(), s.deps.Desktop.Facts()
-	quiet := connector.Work{
+// work is what runs or is pending over this document, the holds aside.
+func work(held *document.Object, state capability.ResumeState, facts capability.ResumeFacts) connector.Work {
+	return connector.Work{
 		PendingEdit: held.Get("computer.pendingEdit") != nil,
-		Slot:        s.deps.Slot.Held(), Authority: s.deps.Authority.Held(),
-		Editing: facts.Editing, Agent: facts.Agent, Task: facts.Task,
+		Editing:     facts.Editing, Agent: facts.Agent, Task: facts.Task,
 		Starting: state.Starting, Running: state.Running,
-	}.Quiet()
+	}
+}
+
+// busy is the look before a drain: something is running or pending over this
+// document, or a hold is taken.
+func (s *Service) busy(held *document.Object) bool {
+	now := work(held, s.deps.Connector.State(), s.deps.Desktop.Facts())
+	now.Slot, now.Authority = s.deps.Slot.Held(), s.deps.Authority.Held()
 	s.mu.lock()
 	defer s.mu.unlock()
-	return !quiet || s.stopping > 0
+	return !now.Quiet() || s.stopping > 0
+}
+
+// present is the document while it is still the one the caller decided on, nil
+// otherwise.
+func (s *Service) present(decided *document.Object) *document.Object {
+	if held := s.current(); held != nil && held.Count("revision") == decided.Count("revision") {
+		return held
+	}
+	return nil
 }
 
 // drain stops a running connector and saves that it is owed back; so is a saved
-// ready one that is not running.
-func (s *Service) drain() drain {
-	state := s.deps.Connector.State()
-	held := s.current()
-	ready := held != nil && held.Text("connectors.secureMcp.runtime.state") == string(connector.RuntimeReady)
-	if !state.Running && !ready {
+// ready one that is not running. decided is the document the caller's checks
+// were made over, and returns says that a running connector may be stopped for
+// them.
+func (s *Service) drain(decided *document.Object, returns bool) drain {
+	ready := func(held *document.Object) bool {
+		return held.Text("connectors.secureMcp.runtime.state") == string(connector.RuntimeReady)
+	}
+	// One look before the holds: nothing to stop takes none, and a connector
+	// that may not be stopped is left alone.
+	state, held := s.deps.Connector.State(), s.present(decided)
+	switch {
+	case held == nil || state.Running && !returns:
+		return drainBusy
+	case !state.Running && !state.Unresolved && !ready(held):
 		return drainDone
 	}
 	// An owner's Stop waits until the holds are given back again, so the part is
@@ -68,10 +90,21 @@ func (s *Service) drain() drain {
 		return drainBusy
 	}
 	defer slot()
-	// A process that is gone with an effect still open was not confirmed
-	// stopped.
-	if !state.Running && s.deps.Connector.State().Unresolved {
+	// Everything is decided on what is read under the holds: a start may have
+	// finished, work begun or the settings moved since any look before them.
+	state, held = s.deps.Connector.State(), s.present(decided)
+	facts := s.deps.Desktop.Facts()
+	s.mu.lock()
+	overtaken := s.closed || s.stopping > 0
+	s.mu.unlock()
+	switch {
+	case overtaken || facts.Closed || held == nil || !work(held, state, facts).Quiet() || state.Running && !returns:
+		return drainBusy
+	// An effect without a confirmed end: nothing says that the connector stopped.
+	case state.Unresolved:
 		return drainUnconfirmed
+	case !state.Running && !ready(held):
+		return drainDone
 	}
 	// Neither Close nor the owner's Stop interrupts a stop or its record.
 	kept := context.WithoutCancel(s.ctx)

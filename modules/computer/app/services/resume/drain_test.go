@@ -1,12 +1,14 @@
 package resume
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/domain/document"
 )
 
 func TestARunningConnectorIsStoppedUnderBothHoldsAndRecorded(t *testing.T) {
@@ -52,7 +54,11 @@ func TestAGoneConnectorWithAnOpenEffectIsNotRecordedDrained(t *testing.T) {
 	w := compose(t, marked(ready()))
 	w.inode = "99"
 	// The effect turns out open only once the run holds the slot.
-	w.service.deps.Slot = after{w}
+	w.taking = func(name string) {
+		if name == "slot" {
+			w.set(func() { w.state.Unresolved = true })
+		}
+	}
 	if got := w.launch(); got != CheckFailed || w.view() != connector.StopUnconfirmed {
 		t.Fatal(got, w.view())
 	}
@@ -61,14 +67,112 @@ func TestAGoneConnectorWithAnOpenEffectIsNotRecordedDrained(t *testing.T) {
 	}
 }
 
-// after takes the slot and leaves the effect open.
-type after struct{ w *world }
+// Whatever came between the look and a hold is decided under the holds, both
+// before the check of a folder and before its checks are withdrawn.
+func TestWhatBeganWhileTheHoldsWereTakenIsNotStoppedUnder(t *testing.T) {
+	for name, row := range map[string]struct {
+		stopped bool
+		begins  func(*world)
+	}{
+		"a start that finished": {true, func(w *world) {
+			w.write(revised)
+			w.set(func() { w.state.Running = true })
+		}},
+		"a start under way": {true, func(w *world) { w.set(func() { w.state.Starting = true }) }},
+		"a task":            {false, func(w *world) { w.set(func() { w.facts.Task = true }) }},
+		"an Agent":          {false, func(w *world) { w.set(func() { w.facts.Agent = true }) }},
+		"a folder edit":     {false, func(w *world) { w.set(func() { w.facts.Editing = true }) }},
+		"a pending edit": {false, func(w *world) {
+			w.write(func(d *document.Object) *document.Object {
+				return revised(d).With("computer.pendingEdit", document.New(document.Pair{Key: "workspaceId", Value: "written"}))
+			})
+		}},
+		"a write of the settings": {false, func(w *world) { w.write(revised) }},
+		"Quit":                    {false, func(w *world) { w.set(func() { w.facts.Closed = true }) }},
+		"an owner's Stop": {false, func(w *world) {
+			gone, cancel := context.WithCancel(context.Background())
+			cancel()
+			_, _ = w.service.Stop(gone, StopCommand{})
+		}},
+	} {
+		for _, at := range []string{"authority", "slot"} {
+			for before, inode := range map[string]string{"the check": "98", "the withdrawal": "99"} {
+				t.Run(name+" at the "+at+" before "+before, func(t *testing.T) {
+					w := compose(t, marked(ready()))
+					// A start is told on a connector that was not running.
+					w.state.Running, w.inode = !row.stopped, inode
+					w.taking = func(taken string) {
+						if taken == at {
+							w.taking = nil
+							row.begins(w)
+						}
+					}
+					if got := w.launch(); got != Waiting {
+						t.Fatal(got)
+					}
+					events := w.events()
+					for _, never := range []string{"stop", "record", "verify", "withdraw"} {
+						if strings.Contains(events, never) {
+							t.Fatal(events)
+						}
+					}
+				})
+			}
+		}
+	}
+}
 
-func (a after) Held() bool { return false }
+// A connector that came up while the holds were taken runs, whatever was seen
+// before: it is stopped, and only then recorded as drained.
+func TestAConnectorThatCameUpIsStoppedBeforeItIsRecorded(t *testing.T) {
+	w := compose(t, marked(ready()))
+	w.taking = func(name string) {
+		if name == "slot" {
+			w.set(func() { w.state.Running = true })
+		}
+	}
+	if got := w.launch(); got != Started {
+		t.Fatal(got)
+	}
+	w.expect("measure hold:authority hold:slot stop record release:slot release:authority verify:other/own changed start")
+}
 
-func (a after) Hold() (func(), bool) {
-	a.w.set(func() { a.w.state.Unresolved = true })
-	return func() {}, true
+// The resume that could not give it back leaves a connector that came up alone.
+func TestAConnectorThatCameUpAndCouldNotComeBackIsLeftRunning(t *testing.T) {
+	w := compose(t, marked(ready()).With("connectors.secureMcp.tunnelId", nil))
+	w.taking = func(name string) {
+		if name == "slot" {
+			w.set(func() { w.state.Running = true })
+		}
+	}
+	if got := w.launch(); got != Waiting {
+		t.Fatal(got)
+	}
+	if events := w.events(); strings.Contains(events, "stop") || strings.Contains(events, "record") {
+		t.Fatal(events)
+	}
+}
+
+// The folder was chosen and measured over one document: a write since then is
+// not stopped for.
+func TestAWriteBehindTheChoiceOfTheFolderStopsNothing(t *testing.T) {
+	w := compose(t, marked(ready()))
+	w.state.Running = true
+	reads := 0
+	// The second read is the first one after the folder was chosen.
+	w.reading = func() {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		if reads++; reads == 2 {
+			w.held = revised(w.held)
+		}
+	}
+	if got := w.launch(); got != Waiting {
+		t.Fatalf("%s after %d reads", got, reads)
+	}
+	if events := w.events(); strings.Contains(events, "stop") || strings.Contains(events, "record") {
+		t.Fatal(events)
+	}
 }
 
 func TestAHoldThatIsRefusedStopsNothing(t *testing.T) {

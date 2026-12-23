@@ -9,8 +9,13 @@
 //
 // Lock order: mu guards what a run shares with the callers and is held over no
 // port call. A run holds nothing of this service while it asks another owner; a
-// quiet drain holds the authority reservation, then the connector's slot, and
-// gives them back in the other order.
+// quiet drain holds the authority reservation, then the connector's slot, gives
+// them back in the other order, and decides on what it reads under both.
+//
+// A start takes no hold here. It decides over the document as it then is, under
+// its own admissions, and does not know the one the resume read: a write between
+// the last read and the start is not seen. The owner's Stop and takeover, which
+// must win, are told to this service and decided under mu with the start.
 package resume
 
 import (

@@ -26,12 +26,12 @@ func (s *Service) begin(cancel context.CancelFunc) func() {
 }
 
 // start gives the connector back, unless an owner's Stop came after the run
-// began.
-func (s *Service) start(stops uint64) Outcome {
+// began, or the owner took the connector over before the launch's start.
+func (s *Service) start(stops uint64, atLaunch bool) Outcome {
 	ctx, cancel := context.WithCancel(s.ctx)
 	defer cancel()
 	s.mu.lock()
-	if s.closed || s.stopping > 0 || s.stops != stops {
+	if s.closed || s.stopping > 0 || s.stops != stops || atLaunch && s.superseded {
 		s.mu.unlock()
 		return StartRefused
 	}

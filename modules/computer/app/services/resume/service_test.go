@@ -102,6 +102,9 @@ type world struct {
 	withdraw capability.RecordStatus
 	// reading runs before a document is answered.
 	reading func()
+	// taking runs while a hold is being taken: after every look that came before
+	// it, before every look under it.
+	taking func(name string)
 
 	waits []*waiting
 }
@@ -297,6 +300,9 @@ func (h *hold) Held() bool {
 }
 
 func (h *hold) Hold() (func(), bool) {
+	if h.w.taking != nil {
+		h.w.taking(h.name)
+	}
 	h.w.mu.Lock()
 	defer h.w.mu.Unlock()
 	if h.w.taken[h.name] || h.w.facts.Closed {

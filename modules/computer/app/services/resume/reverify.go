@@ -135,15 +135,10 @@ func (s *Service) reverify() reverified {
 	if held == nil || s.busy(held) {
 		return s.wait()
 	}
-	// A connection that could not be given back is left running.
-	if s.deps.Connector.State().Running {
-		saved, err := settings.Restorable(held)
-		returns := err == nil && connector.Resumable(saved)
-		if now := s.marked(); !returns || now == nil || now.Count("revision") != held.Count("revision") || s.busy(now) {
-			return s.wait()
-		}
-	}
-	stopped := s.drain()
+	// A connection that could not be given back is left running, and nothing is
+	// stopped once the document that chose the folder has moved.
+	saved, err := settings.Restorable(first)
+	stopped := s.drain(first, err == nil && connector.Resumable(saved))
 	if stopped == drainUnconfirmed {
 		return s.unconfirmed()
 	}
@@ -187,7 +182,7 @@ func (s *Service) giveUp() reverified {
 		return s.wait()
 	}
 	// No check is withdrawn while a connector still holds the grant.
-	switch s.drain() {
+	switch s.drain(held, true) {
 	case drainUnconfirmed:
 		return s.unconfirmed()
 	case drainBusy, drainUnsaved:

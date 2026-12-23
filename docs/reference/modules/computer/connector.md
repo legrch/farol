@@ -333,8 +333,9 @@ of it (`connector/{resumption,resume,automatic,quiet}.ts`,
   The caller runs the ordinary Stop and then says `Stopped`.
 - After each folder check the settings must be exactly that check's one write
   (`settings.OwnRefresh`); any other write wins over the resume.
-- A quiet drain needs nothing running or pending, both holds and a confirmed
-  stop. Only then is the drained record written.
+- A quiet drain needs both holds, nothing running or pending as read under them,
+  the document its checks were made over and a confirmed stop. Only then is the
+  drained record written.
 - `CalledOff` gives the connection back for exactly the record the update's drain
   published, once.
 - The ports are in `app/ports/capability/resume.go`; `desktop/resume` answers the
@@ -356,14 +357,15 @@ Where Go differs, on purpose:
 
 ### The switch
 
-| Desktop today                                                  | Becomes                               |
-| -------------------------------------------------------------- | ------------------------------------- |
-| `startConnectorResume` (`boot/quit.ts`)                        | `Launch`, last in startup             |
-| `around` of each product command (`configuration/assembly.ts`) | `Answered`, `View`, `Stop`, `Stopped` |
-| `cancelStartupConnectorResume` (`configuration/observed.ts`)   | `Supersede`                           |
-| `createUpdateAbortConnectorRecovery` (`update/host.ts`)        | `CalledOff`                           |
-| The power events                                               | `Suspend` and `Wake`                  |
-| Quit                                                           | `Close`                               |
+| Desktop today                                                  | Becomes                                                                                                                                                               |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `startConnectorResume` (`boot/quit.ts`)                        | `Launch`, last in startup                                                                                                                                             |
+| `around` of each product command (`configuration/assembly.ts`) | `Answered`, `View`, `Stop`, `Stopped`                                                                                                                                 |
+| `cancelStartupConnectorResume` (`configuration/observed.ts`)   | `Supersede`                                                                                                                                                           |
+| `createUpdateAbortConnectorRecovery` (`update/host.ts`)        | `CalledOff`                                                                                                                                                           |
+| The power events                                               | `Suspend` and `Wake`                                                                                                                                                  |
+| Quit                                                           | `Close`                                                                                                                                                               |
+| The admissions `quiet.busy` reads in the turn of the stop      | Pushed facts can lag: a desktop task that begins and the drain are decided in one place, so the desktop's admission asks, or is told, before the drain sends its Stop |
 
 It needs wire methods for those calls; adapters for the connector (`State`,
 `Start`, `Stop`), the folder check and its withdrawal, the two holds, the

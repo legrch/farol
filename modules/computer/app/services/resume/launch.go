@@ -138,5 +138,5 @@ func (s *Service) look(atLaunch bool) Outcome {
 	if !may() {
 		return StartRefused
 	}
-	return s.start(stops)
+	return s.start(stops, atLaunch)
 }

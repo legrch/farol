@@ -51,5 +51,5 @@ func (s *Service) restore(command CalledOffCommand) Outcome {
 		return Skipped
 	}
 	s.given = stopped.Settings.Revision
-	return s.start(stops)
+	return s.start(stops, false)
 }
