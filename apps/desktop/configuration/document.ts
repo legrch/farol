@@ -8,7 +8,6 @@ import {
   carriedConnectorRuntime,
 } from "../../../src/apps/desktop/settings/rules";
 import { withLastVerifiedAttachmentKept } from "./legacy";
-import { standingApproval } from "../core/authority";
 import {
   validate,
   type SettingsStoreChange,
@@ -120,6 +119,8 @@ export function settingsStoreReplacement(
   before: ProductSettings,
   scope: SettingsStoreScope,
   input: unknown,
+  // What these settings approve: it says whether a mark moves the generation.
+  approval: (settings: ProductSettings) => unknown,
 ): ProductSettings | undefined {
   if (!validate("SettingsStoreChange", input)) return undefined;
   const change = input as SettingsStoreChange;
@@ -164,7 +165,7 @@ export function settingsStoreReplacement(
     };
     const marked = carriedConnectorRuntime(
       before,
-      advanceMarkedGeneration(before, candidate, standingApproval),
+      advanceMarkedGeneration(before, candidate, approval),
     );
     return ProductSettingsSchema.parse(
       withLastVerifiedAttachmentKept(before, marked),

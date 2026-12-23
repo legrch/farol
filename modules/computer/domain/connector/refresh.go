@@ -3,7 +3,6 @@ package connector
 import (
 	"bytes"
 	"encoding/json"
-	"reflect"
 	"slices"
 )
 
@@ -55,7 +54,7 @@ func (r Refresh) Own() bool {
 		owed := *prior.Runtime
 		owed.ComputerGeneration = after.Computer.Generation
 		return current.Generation == prior.Generation && same(current.Runtime, &owed) &&
-			current.Challenge == nil && current.Attachment == nil && reflect.DeepEqual(connect, before.Connect)
+			current.Challenge == nil && current.Attachment == nil && sameReadiness(connect, before.Connect)
 	}
 	return current.Generation == prior.Generation+moved && current.Runtime == nil &&
 		current.Challenge == nil && current.Attachment == nil && connect.Configured &&

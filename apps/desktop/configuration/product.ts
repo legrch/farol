@@ -31,7 +31,6 @@ import {
 } from "../../../src/pkg/product-settings/contract";
 import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import { ownerSettingsComputerApproval } from "../../../src/modules/computer/infra/repo/settings";
-import { standingApproval } from "../core/authority";
 import type { TaskSettingsComparator } from "../bridge/current";
 import type { SettingsStoreScope } from "./document";
 
@@ -167,6 +166,10 @@ class SettingsDurableSourceChanged extends Error {
 export type CredentialSettlementResult = MutationResult &
   Readonly<{ durableSourceChanged?: true }>;
 
+// What the owner approves in these settings, apart from when it is read.
+const standingApproval = (settings: ProductSettings) =>
+  ownerSettingsComputerApproval(settings, 0);
+
 export class ProductConfigurationService {
   private readonly now: () => string;
   private readonly id: () => string;
@@ -226,6 +229,7 @@ export class ProductConfigurationService {
       },
       exclusive: (work) => this.exclusive(work),
       authority: {
+        approval: standingApproval,
         withdrawal: () => this.withdrawComputerAuthority?.bind(this),
         changed: (before, candidate, original) =>
           this.computerAuthorityChanged(before, candidate, original),
