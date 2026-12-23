@@ -930,3 +930,103 @@ it("withholds a pending health result after original close without replay", asyn
     "computer.connector.close",
   ]);
 });
+
+// Go opens the session itself; the desktop holds only what Go shows of it.
+function observing(shown: {
+  session: { binding: typeof binding; open: boolean } | undefined;
+}) {
+  const request = vi.fn(
+    async (
+      method: string,
+      _body: Json,
+      options: { id?: string } = {},
+    ): Promise<Outcome> => ({
+      status: "ok",
+      requestId: options.id!,
+      context,
+      data: method.endsWith("health")
+        ? healthResult()
+        : method.endsWith("polling")
+          ? {
+              binding,
+              state: "recent",
+              observedAtMillis: "1700000000000",
+              cycles: "10",
+              ageSeconds: "1",
+            }
+          : { binding },
+    }),
+  );
+  return {
+    request,
+    host: new ConnectorHostBridge(
+      { request },
+      context,
+      "build",
+      () => shown.session,
+    ),
+  };
+}
+it("reads health, polling and verification over the session Go shows open", async () => {
+  const shown = { session: { binding, open: true } };
+  const { host, request } = observing(shown);
+  expect(host.currentBinding).toBe(binding);
+  expect(host.availableBinding).toBe(binding);
+  await host.observeHealth("instance-A", healthSample());
+  await host.observePolling({
+    cycles: "10",
+    lastSuccessMillis: "1699999999000",
+  });
+  await expect(host.verification()).resolves.toEqual({ binding });
+  expect(
+    request.mock.calls.map(([method, body]) => [
+      method,
+      (body as { binding: unknown }).binding,
+    ]),
+  ).toEqual([
+    ["computer.connector.health", binding],
+    ["computer.connector.polling", binding],
+    ["computer.connector.verification", binding],
+  ]);
+});
+it.each([
+  ["no session", undefined],
+  ["a closed session", { binding, open: false }],
+  ["another build", { binding: { ...binding, buildId: "other" }, open: true }],
+])("refuses every read over %s before any request", async (_name, session) => {
+  const { host, request } = observing({ session });
+  expect(host.currentBinding).toBeUndefined();
+  await expect(host.observeHealth("instance-A")).rejects.toMatchObject({
+    code: "connector_health_unavailable",
+  });
+  await expect(host.observePolling({})).rejects.toMatchObject({
+    code: "connector_polling_unavailable",
+  });
+  await expect(host.verification()).rejects.toMatchObject({
+    code: "connector_verification_unavailable",
+  });
+  expect(request).not.toHaveBeenCalled();
+});
+it.each(["health", "polling", "verification"] as const)(
+  "drops a %s answer of a session that ended while it was read",
+  async (kind) => {
+    const shown: { session: { binding: typeof binding; open: boolean } } = {
+      session: { binding, open: true },
+    };
+    const { host, request } = observing(shown);
+    const answer = request.getMockImplementation()!;
+    request.mockImplementationOnce(async (...args) => {
+      shown.session = { binding, open: false };
+      return answer(...args);
+    });
+    const read =
+      kind === "health"
+        ? host.observeHealth("instance-A", healthSample())
+        : kind === "polling"
+          ? host.observePolling({ cycles: "10" })
+          : host.verification();
+    await expect(read).rejects.toMatchObject({
+      code: `connector_${kind}_unavailable`,
+    });
+  },
+);

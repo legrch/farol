@@ -152,11 +152,13 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
   }
 
   /** The owner's Stop. Go stops, records and clears its receipt. */
-  function stop(): Promise<ProductConfigurationResult> {
-    return admitted(async () => {
-      ports.observeStatus("stopping");
-      try {
-        return await observeOperation(
+  async function stop(): Promise<ProductConfigurationResult> {
+    let asked = false;
+    try {
+      return await admitted(async () => {
+        asked = true;
+        ports.observeStatus("stopping");
+        return observeOperation(
           ports.operationsStore(),
           { source: "You", kind: "connection.stop", target: {} },
           async () => {
@@ -174,10 +176,12 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
             );
           },
         );
-      } finally {
-        ports.observeStatus("stopped");
-      }
-    });
+      });
+    } finally {
+      // Looked at once the lane is free: the passive status reads nothing
+      // while a command of this window holds it.
+      if (asked) ports.observeStatus("stopped");
+    }
   }
 
   // The receipt of the two steps, from the one step Go's answer names.
@@ -254,6 +258,17 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     );
   }
 
+  // The shown document holds a key and names this tunnel.
+  function keyHeld(tunnelId?: string): boolean {
+    const shown = ports.configurationFailure("SETTINGS_UNAVAILABLE").snapshot;
+    if (shown.status !== "ready") return false;
+    const held = shown.settings.connectors.secureMcp;
+    return (
+      held.credential === "stored" &&
+      (tunnelId === undefined || held.tunnelId === tunnelId)
+    );
+  }
+
   /** Saves what was entered and connects, as one command of Go. */
   function saveAndConnect(
     command: SaveAndConnectCommand,
@@ -273,6 +288,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
         const link = ports.connection();
         if (!link) return setupRefusal(identity, "SETTINGS_UNAVAILABLE");
         const named = command.recovery;
+        const keptBefore = keyHeld();
         const reply = await link.connect({
           tunnelId: command.tunnelId,
           key: command.runtimeKey,
@@ -292,14 +308,18 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
         if (answer && answer.step !== "credential-admission")
           recovered(answer.recovery ?? null);
         if (!answer)
-          // Where it ended is not known; a command that never left ended
-          // before its first step.
+          // A command that never left ended before its first step. Of one
+          // whose answer was lost, only a key that was not there before and is
+          // shown for this tunnel now says the save is done. A replaced key
+          // looks the same either way, and a missing one may still be written.
           return reply.status === "refused"
             ? setupRefusal(identity, "SETTINGS_UNAVAILABLE")
             : receipted(
                 identity,
                 ports.configurationFailure("CONNECTOR_SETUP_STEP_UNCONFIRMED"),
-                "credentials",
+                !keptBefore && keyHeld(command.tunnelId)
+                  ? "connection"
+                  : "credentials",
                 true,
               );
         if (answer.status === "done" && answer.step === "complete")

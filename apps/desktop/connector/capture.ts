@@ -13,10 +13,14 @@ export type ConnectorHealthCapture = Readonly<{
   connectorGeneration: number;
 }>;
 
-export type ConnectionStatusCapture = Readonly<{
-  kind: "running";
-  original: ConnectorHealthCapture;
-}>;
+/** The session the owner's Stop closed, while its view still holds. */
+export type OwnerStoppedCapture = Omit<
+  ConnectorHealthCapture,
+  "runtimeGeneration"
+>;
+export type ConnectionStatusCapture =
+  | Readonly<{ kind: "running"; original: ConnectorHealthCapture }>
+  | Readonly<{ kind: "owner-stopped"; original: OwnerStoppedCapture }>;
 
 /** Whether every field of the original binding still holds in the current one. */
 export function bindingMatches(

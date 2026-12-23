@@ -295,3 +295,28 @@ it("refuses invalid or stale catalogue challenges before IO", async () => {
   });
   expect(f.request).not.toHaveBeenCalled();
 });
+it("of a session Go opened compares the binding and leaves the rest to Go", async () => {
+  const f = fixture();
+  const bridge = new ConnectorVerificationBridge(
+    { request: f.request },
+    { binding },
+  );
+  expect(await bridge.observe()).toEqual(f.state);
+  await expect(
+    bridge.verify("challenge", "workspace", "call"),
+  ).rejects.toMatchObject({
+    code: "CONNECTOR_VERIFICATION_CHALLENGE_MISMATCH",
+  });
+  const other = { ...binding, runtimeId: "other" };
+  f.state.receipt = { ...f.receipt, binding: other };
+  f.state.receiptSha256 = hash(JSON.stringify(f.state.receipt));
+  await expect(bridge.observe()).rejects.toMatchObject({ state: "unknown" });
+  expect(
+    () =>
+      new ConnectorVerificationBridge(
+        { request: f.request },
+        { binding },
+        hash("challenge"),
+      ),
+  ).toThrow("invalid_connector_verification");
+});

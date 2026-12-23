@@ -2,6 +2,7 @@ import { channels } from "../../../src/pkg/ipc/channels";
 import { ConnectionStatusTracker } from "./status";
 import type { SecureMcpConnectorRuntime } from "./remote";
 import { observeOperation } from "../operations/observe";
+import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import {
   unavailableConnectionStatus,
   type ConnectionStatusView,
@@ -10,6 +11,7 @@ import {
   bindingMatches,
   type ConnectionStatusCapture,
   type ConnectorHealthCapture,
+  type OwnerStoppedCapture,
 } from "./capture";
 import type { ConnectorSupervisorPorts } from "./ports";
 import { statusBody } from "./projection";
@@ -89,6 +91,64 @@ export function connectorHealth(host: ConnectorSupervisorPorts) {
     );
   }
 
+  // Go's newest observation says the owner closed the last session. Its
+  // presentation holds only while nothing else of this desktop is under way;
+  // it cannot restore a binding, start anything or replay a close.
+  function captureOwnerStopped(): OwnerStoppedCapture | null {
+    const owner = host.configuration(),
+      connector = host.secureMcpConnectorRuntime(),
+      core = host.desktopGoCore();
+    const state = owner?.snapshot(),
+      binding = core?.computerConnectorOwnerStoppedBinding();
+    if (
+      !owner ||
+      !connector ||
+      !core ||
+      !binding ||
+      state?.status !== "ready" ||
+      host.quitInProgress() ||
+      host.installedUpdateAdmission() ||
+      host.connectorTaskAdmission() ||
+      host.workspaceMutationAdmission()
+    )
+      return null;
+    const settings = state.settings,
+      selected = settings.connectors.secureMcp;
+    if (
+      selected.runtime !== null ||
+      connectorRuntimeUncertain(settings) ||
+      settings.computer.pendingEdit !== null ||
+      settings.setup.computer.outcomeUnknown ||
+      connector.isRunning() ||
+      connector.hasUnresolvedEffect() ||
+      connector.getTunnelObservation() !== null ||
+      binding.buildId !== host.buildId ||
+      binding.connectorGeneration !== String(selected.generation)
+    )
+      return null;
+    return {
+      owner,
+      connector,
+      core,
+      binding,
+      computerGeneration: settings.computer.generation,
+      connectorGeneration: selected.generation,
+    };
+  }
+
+  function ownerStoppedCurrent(original: OwnerStoppedCapture): boolean {
+    const current = captureOwnerStopped();
+    return (
+      current !== null &&
+      current.owner === original.owner &&
+      current.connector === original.connector &&
+      current.core === original.core &&
+      current.binding === original.binding &&
+      current.computerGeneration === original.computerGeneration &&
+      current.connectorGeneration === original.connectorGeneration
+    );
+  }
+
   function observedConnectorHealth(
     connector: SecureMcpConnectorRuntime,
   ): Promise<boolean | null> {
@@ -102,6 +162,8 @@ export function connectorHealth(host: ConnectorSupervisorPorts) {
   return {
     captureConnectorHealth,
     connectorHealthCurrent,
+    captureOwnerStopped,
+    ownerStoppedCurrent,
     observedConnectorHealth,
   };
 }
@@ -112,10 +174,18 @@ export function connectorStatus(
   host: ConnectorSupervisorPorts,
   health: Pick<
     ConnectorHealth,
-    "captureConnectorHealth" | "connectorHealthCurrent"
+    | "captureConnectorHealth"
+    | "connectorHealthCurrent"
+    | "captureOwnerStopped"
+    | "ownerStoppedCurrent"
   >,
 ) {
-  const { captureConnectorHealth, connectorHealthCurrent } = health;
+  const {
+    captureConnectorHealth,
+    connectorHealthCurrent,
+    captureOwnerStopped,
+    ownerStoppedCurrent,
+  } = health;
   let connectionStatusRevision = 0;
   let connectionStatusBody = "";
   let retainedConnectionView: ConnectionStatusView =
@@ -138,6 +208,12 @@ export function connectorStatus(
       capture: captureConnectionStatus,
       current: connectionStatusCurrent,
       observe: async (capture) => {
+        if (capture.kind === "owner-stopped") {
+          const { core, binding } = capture.original;
+          const result =
+            await core.observeComputerConnectorOwnerStoppedHealth(binding);
+          return connectionStatusCurrent(capture) ? result : null;
+        }
         const original = capture.original;
         const health = await original.connector.observeHealth();
         if (
@@ -159,12 +235,16 @@ export function connectorStatus(
   function captureConnectionStatus(): ConnectionStatusCapture | null {
     if (connectionAdmissionInProgress()) return null;
     const running = captureConnectorHealth();
-    return running ? { kind: "running", original: running } : null;
+    if (running) return { kind: "running", original: running };
+    const stopped = captureOwnerStopped();
+    return stopped ? { kind: "owner-stopped", original: stopped } : null;
   }
 
   function connectionStatusCurrent(capture: ConnectionStatusCapture): boolean {
     if (connectionAdmissionInProgress()) return false;
-    return connectorHealthCurrent(capture.original);
+    return capture.kind === "running"
+      ? connectorHealthCurrent(capture.original)
+      : ownerStoppedCurrent(capture.original);
   }
 
   function currentConnectionStatus(): ConnectionStatusView {
