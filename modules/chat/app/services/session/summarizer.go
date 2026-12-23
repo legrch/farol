@@ -264,7 +264,8 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 		release()
 		return receipt, nil
 	}
-	if s.deps.Fence.Raise(record, operation, binding.TaskID) != nil {
+	// The raise keeps the caller's context too: it may wait for another raise.
+	if s.deps.Fence.Raise(ctx, operation, binding.TaskID) != nil {
 		// A raise whose reply was lost may stand.
 		s.lower(ctx, operation)
 		receipt, _ := unsent(summaryFenceAbsent)
@@ -425,7 +426,11 @@ func (s *SummaryTurns) observe(ctx context.Context, original session.Original) (
 		return unsettled(unresolved)
 	}
 	// A summary that may still be running on its page keeps its fence.
-	if s.deps.Fence.Raise(record, operation, binding.TaskID) != nil {
+	if s.deps.Fence.Raise(ctx, operation, binding.TaskID) != nil {
+		// A wait that a close ended says nothing about the summary.
+		if ctx.Err() != nil {
+			return unsettled(unresolved)
+		}
 		return blocked(summaryFenceAbsent)
 	}
 	answer, err := s.deps.Pages.Observe(ctx, held.ref, original, turn)

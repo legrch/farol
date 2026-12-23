@@ -85,7 +85,9 @@ type RaiseCommand struct{ Operation domain.Operation }
 type RaiseResult struct{}
 
 // Raise fences execution for one operation. An unknown outcome counts as
-// raised.
+// raised. The wait for the right to raise ends with the caller's context, as
+// nothing is written yet; from then on the work is finished whatever the caller
+// does.
 func (s *Service) Raise(ctx context.Context, cmd RaiseCommand) (*RaiseResult, error) {
 	if err := s.raise(ctx, cmd.Operation); err != nil {
 		return nil, err
@@ -99,6 +101,7 @@ func (s *Service) raise(ctx context.Context, operation domain.Operation) (err er
 		return domain.Refused(err)
 	}
 	defer func() { err = released(err, mutation) }()
+	ctx = context.WithoutCancel(ctx)
 	record := domain.Record{Operation: operation, RaisedAt: s.now().UTC().Format("2006-01-02T15:04:05.000Z")}
 	if !record.Valid() {
 		return domain.ErrRecord
