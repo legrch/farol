@@ -152,17 +152,21 @@ export async function runGoComputerMcp(file: string): Promise<void> {
         (client.terminal?.submittedEffectCount ?? 0) !== 0;
       // A process that cannot leave, its connection gone or its drain
       // unconfirmed, is one that crashed: Go keeps its marker.
-      let left = true;
-      if (drained && !client.terminal)
-        left = await member.leave({ effectsUnresolved }).then(
+      const connected = !client.terminal;
+      const left =
+        drained &&
+        connected &&
+        (await member.leave({ effectsUnresolved }).then(
           () => true,
           () => false,
-        );
+        ));
       await client.close();
       if (client.terminal && client.terminal.reason !== "closed")
         transportFailed = true;
-      if (!drained || !left)
+      if (!drained || (connected && !left))
         throw new Error("COMPUTER_MCP_GO_DRAIN_UNCONFIRMED");
+      // Only a member that left says that it drained.
+      if (!left) return;
       // This settles this adapter, not native Go handlers. The desktop then
       // closes its exact Go owner before confirming the overall connector drain.
       process.stderr.write(

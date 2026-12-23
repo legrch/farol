@@ -157,7 +157,8 @@ async function member(method: string, body: Json): Promise<Outcome> {
 }
 let closeHandlers: ReturnType<typeof spy<"closeHandlers">>;
 let waitForHandlers: ReturnType<typeof spy<"waitForHandlers">>;
-function spy<K extends "closeHandlers" | "waitForHandlers">(name: K) {
+let leave: ReturnType<typeof spy<"leave">>;
+function spy<K extends "closeHandlers" | "waitForHandlers" | "leave">(name: K) {
   return vi.spyOn(ConnectorMember.prototype, name);
 }
 function terminal(
@@ -283,6 +284,7 @@ beforeEach(() => {
   vi.spyOn(process.stderr, "write").mockReturnValue(true);
   closeHandlers = spy("closeHandlers");
   waitForHandlers = spy("waitForHandlers");
+  leave = spy("leave");
 });
 afterEach(async () => {
   for (const server of ports.servers.splice(0)) await server.close();
@@ -424,6 +426,19 @@ it("reports a transport fault during an already requested lifecycle drain as non
   expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
 });
 
+const drainLine = expect.stringContaining("FAROL_MCP_GO_DRAIN:");
+
+it("does not say that a member drained when it could not leave", async () => {
+  await runGoComputerMcp("fixture");
+  leave.mockRejectedValueOnce(
+    new BridgeError("refused", "COMPUTER_MCP_LIFECYCLE_UNAVAILABLE"),
+  );
+  signal();
+  await flush();
+  expect(process.stderr.write).not.toHaveBeenCalledWith(drainLine);
+  expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+});
+
 it("does not release the original lease or claim success when adapter drain is unconfirmed", async () => {
   await runGoComputerMcp("fixture");
   waitForHandlers.mockRejectedValueOnce(Error("private fixture detail"));
@@ -513,15 +528,8 @@ it("retains a submitted effect as unknown through terminal drain and refuses new
     expect(ports.close).toHaveBeenCalledTimes(1);
     expect(ports.hasUnresolvedEffect).toBe(true);
     expect(ports.release).not.toHaveBeenCalled();
-    expect(process.stderr.write).toHaveBeenCalledWith(
-      "FAROL_MCP_GO_DRAIN:" +
-        JSON.stringify({
-          schema: 1,
-          drained: true,
-          effectsUnresolved: true,
-        }) +
-        "\n",
-    );
+    // It could not leave, so it says of nothing that it drained.
+    expect(process.stderr.write).not.toHaveBeenCalledWith(drainLine);
     expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
   } finally {
     await client.close();
@@ -684,7 +692,7 @@ it.each([
 );
 
 it.each([0, 1])(
-  "reports by effect count, not read-only pending count, after a terminal drain: %s",
+  "counts effects, not pending reads, and reports no drain for a connection that ended: %s",
   async (effects) => {
     await runGoComputerMcp("fixture");
     terminate(terminal("transport_ended", 1, effects));
@@ -693,15 +701,7 @@ it.each([0, 1])(
     expect(waitForHandlers).toHaveBeenCalledTimes(1);
     expect(ports.close).toHaveBeenCalledTimes(1);
     expect(ports.release).not.toHaveBeenCalled();
-    expect(process.stderr.write).toHaveBeenCalledWith(
-      "FAROL_MCP_GO_DRAIN:" +
-        JSON.stringify({
-          schema: 1,
-          drained: true,
-          effectsUnresolved: effects > 0,
-        }) +
-        "\n",
-    );
+    expect(process.stderr.write).not.toHaveBeenCalledWith(drainLine);
     expect(ports.join).toHaveBeenCalledTimes(1);
     expect(ports.request).not.toHaveBeenCalled();
     expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);

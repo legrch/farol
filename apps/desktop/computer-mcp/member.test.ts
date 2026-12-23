@@ -74,6 +74,36 @@ describe("a connector member", () => {
     ).rejects.toMatchObject({ state: "refused" });
   });
 
+  const busy: Outcome = { ...refused, code: "COMPUTER_MCP_MEMBER_BUSY" };
+
+  it("asks to leave again while its own call is still under way there", async () => {
+    const f = await joined();
+    f.request.mockResolvedValueOnce(busy).mockResolvedValueOnce(busy);
+    const leaving = f.member.leave({ effectsUnresolved: true });
+    await vi.advanceTimersByTimeAsync(249);
+    expect(f.request).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(251);
+    await leaving;
+    expect(f.request.mock.calls.slice(1)).toEqual(
+      Array(3).fill([
+        "computer.member.leave",
+        { effectsUnresolved: true },
+        { timeoutMs: 10_000 },
+      ]),
+    );
+  });
+
+  it("gives up on a leave that stays busy", async () => {
+    const f = await joined();
+    f.request.mockResolvedValue(busy);
+    const leaving = expect(
+      f.member.leave({ effectsUnresolved: false }),
+    ).rejects.toMatchObject({ code: "COMPUTER_MCP_MEMBER_BUSY" });
+    await vi.advanceTimersByTimeAsync(2_000);
+    await leaving;
+    expect(f.request).toHaveBeenCalledTimes(10);
+  });
+
   it("asks again while there is no Stop, and waits longer than Go holds the read", async () => {
     const f = await joined();
     const stopped = vi.fn();

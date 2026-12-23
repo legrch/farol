@@ -7,6 +7,10 @@ import { validate, type ComputerMemberState, type Json } from "../bridge/wire";
 const observeTimeoutMs = 30_000;
 // A read that nobody was asked is asked again after this long.
 const unaskedRetryMs = 250;
+// Go refuses a leave while a call of this member is still under way there, and
+// one the process has given up on may be. It is asked again this often.
+const busyRetries = 8;
+const busyRetryMs = 250;
 
 // The read never left this process, or the core did not take it.
 const unasked = (error: unknown) =>
@@ -82,9 +86,22 @@ export class ConnectorMember {
 
   /** The last call of the connection, after every handler returned. */
   async leave(state: Readonly<{ effectsUnresolved: boolean }>): Promise<void> {
-    await this.call("computer.member.leave", {
-      effectsUnresolved: state.effectsUnresolved,
-    });
+    for (let left = busyRetries; ; left -= 1) {
+      try {
+        await this.call("computer.member.leave", {
+          effectsUnresolved: state.effectsUnresolved,
+        });
+        return;
+      } catch (error) {
+        if (
+          left === 0 ||
+          !(error instanceof BridgeError) ||
+          error.code !== "COMPUTER_MCP_MEMBER_BUSY"
+        )
+          throw error;
+        await new Promise((resolve) => setTimeout(resolve, busyRetryMs));
+      }
+    }
   }
 
   enterHandler(): (() => void) | null {

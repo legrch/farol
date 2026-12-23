@@ -300,7 +300,9 @@ states what it may call:
 - `computer.member.observe` is the one waiting read by which a Stop reaches the
   process. It is bounded and asked again; when it fails the process closes.
 - `computer.member.leave` ends the membership and is refused while calls are
-  under way. A connection that ends without it is a member that crashed: its
+  under way; the process asks again for two seconds, and only one that left says
+  on its stderr that it drained. A connection that ends without it is a member
+  that crashed: its
   marker stays and its lock goes, after the core has ended or classified every
   call that connection started. A departure that could not be recorded answers
   its failure and keeps the lock only until the connection ends; the marker stays
