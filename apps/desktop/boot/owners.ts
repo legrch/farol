@@ -110,9 +110,7 @@ export async function startOwners(
         core: cells.desk.goCore.get,
         operationsStore: done.operationsStore,
         archivedShell: () =>
-          done.connectorHost
-            .computerMcpLifecycle()
-            .hasInterruptedShellHistory(),
+          done.connectorHost.lifetime.hasInterruptedShellHistory(),
         warn: (message) => console.warn(message),
       }),
     proceed,

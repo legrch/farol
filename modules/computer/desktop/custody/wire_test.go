@@ -137,10 +137,8 @@ func (r routed) call(method, operation string, body any) (*desktop.Outcome, wire
 	return outcome, answer
 }
 
-// change claims, or not, the facts of a request, which nobody reads.
-func change(key *string, claims bool) wire.ComputerCustodyConfigure {
-	return wire.ComputerCustodyConfigure{TunnelId: "tunnel_fixture0000000000000000000000000", Key: key,
-		Reserved: claims, Running: !claims, Unresolved: !claims}
+func change(key *string) wire.ComputerCustodyConfigure {
+	return wire.ComputerCustodyConfigure{TunnelId: "tunnel_fixture0000000000000000000000000", Key: key}
 }
 
 func said(code *string) string {
@@ -155,15 +153,15 @@ func TestAKeyIsSavedOnceUnderItsOperation(t *testing.T) {
 	key := marker
 	// Another change holds the authority, whatever the request says of it.
 	r.owned.taken = true
-	_, answer := r.call("computer.custody.configure", "operation-1", change(&key, true))
+	_, answer := r.call("computer.custody.configure", "operation-1", change(&key))
 	if answer.Status != "refused" || said(answer.Code) != "AUTHORITY_CHANGE_IN_PROGRESS" || len(r.keys.saved) != 0 {
 		t.Fatal("unreserved", answer.Status, said(answer.Code))
 	}
-	if outcome, _ := r.call("computer.custody.configure", "operation-1", change(&key, true)); outcome.Status != "refused" || outcome.Code != codeRepeated || len(r.keys.saved) != 0 {
+	if outcome, _ := r.call("computer.custody.configure", "operation-1", change(&key)); outcome.Status != "refused" || outcome.Code != codeRepeated || len(r.keys.saved) != 0 {
 		t.Fatal("repeated", outcome.Status, outcome.Code)
 	}
 	r.owned.taken = false
-	_, answer = r.call("computer.custody.configure", "operation-2", change(&key, false))
+	_, answer = r.call("computer.custody.configure", "operation-2", change(&key))
 	if r.owned.taken || answer.Status != "done" || answer.Code != nil || answer.State.Sequence != "1" {
 		t.Fatal(answer.Status, said(answer.Code))
 	}
@@ -179,8 +177,9 @@ func TestAKeyIsSavedOnceUnderItsOperation(t *testing.T) {
 func TestAnInvalidBodyIsRefusedWithoutItsText(t *testing.T) {
 	r := route(t)
 	for name, body := range map[string][]byte{
-		"an unknown member": []byte(`{"tunnelId":"t","key":"` + marker + `","reserved":true,"running":false,"unresolved":false,"more":1}`),
-		"a missing fact":    []byte(`{"tunnelId":"t","key":"` + marker + `"}`),
+		"an unknown member": []byte(`{"tunnelId":"t","key":"` + marker + `","more":1}`),
+		"no tunnel":         []byte(`{"key":"` + marker + `"}`),
+		"a claimed fact":    []byte(`{"tunnelId":"t","key":"` + marker + `","reserved":true}`),
 		"no JSON":           []byte(`{"key":"` + marker),
 	} {
 		outcome, _ := r.call("computer.custody.configure", "operation-"+name[:4], body)
@@ -220,7 +219,7 @@ func TestTheChecksOfAChallengeAnswerOverTheWire(t *testing.T) {
 	if answer.Status == "unknown" || answer.Status == "" {
 		t.Fatal("clear", answer.Status, said(answer.Code))
 	}
-	_, answer = r.call("computer.custody.attach", "operation-3", wire.ComputerCustodyAttach{Scope: &scope, Running: true})
+	_, answer = r.call("computer.custody.attach", "operation-3", wire.ComputerCustodyAttach{Scope: &scope})
 	if answer.Status != "refused" || answer.Evidence != nil {
 		t.Fatal("attach", answer.Status, said(answer.Code))
 	}
@@ -357,7 +356,7 @@ func TestARecordedAttachmentAnswersItsEvidence(t *testing.T) {
 	scope := waitingScope()
 	wanted := &wire.ComputerCustodyWanted{WorkspaceId: &folder}
 	// The request says that a client runs, and this process has none.
-	_, answer := r.call("computer.custody.attach", "attach-0", wire.ComputerCustodyAttach{Scope: &scope, Wanted: wanted, Running: true})
+	_, answer := r.call("computer.custody.attach", "attach-0", wire.ComputerCustodyAttach{Scope: &scope, Wanted: wanted})
 	if answer.Status != "refused" || answer.Evidence != nil {
 		t.Fatal("attached without a client", answer.Status, said(answer.Code))
 	}
@@ -379,7 +378,7 @@ func TestOnlyTheNamedRecoverySettlesAFailedSettlement(t *testing.T) {
 	// The key is saved and the write after it fails.
 	r.keys.stored = func() { file.refuses = true }
 	key := marker
-	change := wire.ComputerCustodyConfigure{TunnelId: waitingTunnel, Key: &key, Reserved: true}
+	change := wire.ComputerCustodyConfigure{TunnelId: waitingTunnel, Key: &key}
 	_, answer := r.call("computer.custody.configure", "configure-1", change)
 	held := answer.Recovery
 	if answer.Status != "unknown" || held == nil || held.TunnelId == nil || *held.TunnelId != waitingTunnel ||
@@ -392,7 +391,7 @@ func TestOnlyTheNamedRecoverySettlesAFailedSettlement(t *testing.T) {
 	named := func(change func(*wire.ComputerCustodyRecovery)) wire.ComputerCustodyConfigure {
 		recovery := *held
 		change(&recovery)
-		return wire.ComputerCustodyConfigure{TunnelId: waitingTunnel, Key: &key, Reserved: true,
+		return wire.ComputerCustodyConfigure{TunnelId: waitingTunnel, Key: &key,
 			Setup: &wire.ComputerCustodySetup{Recovery: &recovery}}
 	}
 	for label, change := range map[string]func(*wire.ComputerCustodyRecovery){

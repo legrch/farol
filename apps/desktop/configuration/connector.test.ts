@@ -8,7 +8,6 @@ import { RuledConfigurationService as ProductConfigurationService } from "../../
 import type { CustodyReply } from "../bridge/settings";
 import { mappedOperationOutcome } from "../renderer/operation-outcomes";
 import { fixtureTaskModelPolicy } from "../../../tests/fixtures/task-policy";
-import { AuthorityTransitionReservation } from "../host/transition";
 import { admissionFixture } from "../../../tests/support/desktop-admission";
 import {
   fixtureBuildId,
@@ -112,7 +111,6 @@ function setupFixture() {
     runtimeKey: "fixture-runtime-key-000000000000",
   } as const;
   const desktopAdmission = admissionFixture({}).desktopAdmission;
-  const active: (string | null)[] = [];
   const result = ProductConfigurationResultSchema.parse({ ok: true, snapshot });
   const saveAndConnect = vi.fn(
     async (
@@ -120,7 +118,6 @@ function setupFixture() {
       recovered: (recovery: null) => void,
     ): Promise<ProductConfigurationResult> => {
       expect(desktopAdmission.configurationRequests).toBe(1);
-      expect(active).toEqual(["connector.save-and-connect"]);
       recovered(null);
       return result;
     },
@@ -133,7 +130,6 @@ function setupFixture() {
   );
   const boundary = {
     desktopAdmission,
-    setActiveAuthorityChangeKind: (kind: string | null) => active.push(kind),
     configuration: () => ({ snapshot: () => snapshot }),
     buildIdentity: () => ({ buildId: fixtureBuildId }),
     connectorCommands: () => ({ saveAndConnect, setupRefusal }),
@@ -148,7 +144,6 @@ function setupFixture() {
     command,
     handler,
     desktopAdmission,
-    active,
     result,
     saveAndConnect,
     setupRefusal,
@@ -165,7 +160,6 @@ describe("connector Setup composition", () => {
       "connector.save-and-connect",
       f.result,
     );
-    expect(f.active).toEqual(["connector.save-and-connect", null]);
     expect(f.desktopAdmission.configurationRequests).toBe(0);
   });
 
@@ -178,17 +172,15 @@ describe("connector Setup composition", () => {
       }),
     ).toMatchObject({ ok: false, error: "CONNECTOR_SETUP_BINDING_CHANGED" });
     expect(f.saveAndConnect).not.toHaveBeenCalled();
-    expect(f.active).toEqual([]);
     expect(f.desktopAdmission.configurationRequests).toBe(0);
   });
 
-  it("frees the request and the named change when the command throws", async () => {
+  it("frees the request when the command throws", async () => {
     const f = setupFixture();
     f.saveAndConnect.mockRejectedValueOnce(new Error("lost"));
     await expect(f.handler.configureSaveAndConnect(f.command)).rejects.toThrow(
       "lost",
     );
-    expect(f.active).toEqual(["connector.save-and-connect", null]);
     expect(f.desktopAdmission.configurationRequests).toBe(0);
   });
 });
@@ -234,9 +226,7 @@ async function harness() {
   services.push(service);
   await service.initialize();
   const asked = vi.spyOn(service, "custody");
-  const facts = { running: false, unresolved: false };
   const admission = admissionFixture({}).desktopAdmission;
-  const authorityTransitions = new AuthorityTransitionReservation();
   const buildId = "a".repeat(64);
   const failure = (error: string) =>
     ProductConfigurationResultSchema.parse({
@@ -256,7 +246,10 @@ async function harness() {
         refresh: () => core.documents.refresh(),
       }),
     };
-    await core.client.request(
+    await tell();
+  };
+  const tell = () =>
+    service.core!.client.request(
       "computer.desktop.facts",
       {
         counter: "1",
@@ -275,7 +268,6 @@ async function harness() {
       },
       { operationId: randomUUID() },
     );
-  };
   const connect = vi.fn();
   const commands = createConnectorCommands({
     connection: () => {
@@ -302,17 +294,8 @@ async function harness() {
   const handler = createConfigurationConnector({
     credentialRecoveryChanged: recoveryChanged,
     configuration: () => service,
-    secureMcpConnectorRuntime: () => ({
-      hasUnresolvedEffect: () => facts.unresolved,
-      isRunning: () => facts.running,
-    }),
     configurationFailure: failure,
     desktopAdmission: admission,
-    authorityTransitions,
-    setActiveAuthorityChangeKind: () => undefined,
-    desktopGoCore: () => ({
-      observeOriginalStop: async () => ({ restricted: false }),
-    }),
     buildIdentity: () => ({ buildId }),
     connectorCommands: () => commands,
     deliverConfigurationReply: (
@@ -331,7 +314,7 @@ async function harness() {
   return {
     service,
     handler,
-    facts,
+    admission,
     asked,
     connect,
     commands,
@@ -340,14 +323,10 @@ async function harness() {
     recoveryChanged,
     keyFile,
     configure,
-    // As the pipeline admits it: under the desktop's one reservation.
-    reserved: async (runtimeKey: string | null, tunnelId?: string) => {
-      const admitted = await authorityTransitions.withReservation(
-        "authority-change",
-        () => configure(runtimeKey, tunnelId),
-      );
-      if (!admitted.admitted) throw new Error("not admitted");
-      return admitted.value;
+    // Over a core that was told of the desktop.
+    keyed: async (runtimeKey: string | null, tunnelId?: string) => {
+      await link();
+      return configure(runtimeKey, tunnelId);
     },
     // `recovery` is the fence a retry claims; absent for a fresh save.
     saveAndConnect: (
@@ -381,7 +360,7 @@ describe("a connector key change over the real core", () => {
   it("saves the key and the tunnel in Go", async () => {
     const h = await harness();
 
-    expect(await h.reserved(NEW_KEY)).toMatchObject({ ok: true });
+    expect(await h.keyed(NEW_KEY)).toMatchObject({ ok: true });
 
     expect(await fs.readFile(h.keyFile, "utf8")).toBe(NEW_KEY);
     expect((await fs.stat(h.keyFile)).mode & 0o777).toBe(0o600);
@@ -394,26 +373,30 @@ describe("a connector key change over the real core", () => {
     expect(h.recoveryChanged).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["without the desktop's reservation", {}, "AUTHORITY_CHANGE_IN_PROGRESS"],
-    ["while the desktop runs it", { running: true }, "CONNECTOR_STOP_REQUIRED"],
-    [
-      "over a lost answer of the process",
-      { unresolved: true },
-      "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-    ],
-  ] as const)("is refused %s and writes no key", async (name, facts, error) => {
+  it("asks nothing where Go cannot be told of the desktop", async () => {
     const h = await harness();
-    Object.assign(h.facts, facts);
-    const before = h.service.snapshot();
+    vi.spyOn(h.admission, "told").mockResolvedValue(false);
 
-    const reply = name.startsWith("without")
-      ? await h.configure(NEW_KEY)
-      : await h.reserved(NEW_KEY);
+    expect(await h.keyed(NEW_KEY)).toMatchObject({
+      ok: false,
+      error: "SETTINGS_UNAVAILABLE",
+    });
 
-    expect(reply).toMatchObject({ ok: false, error });
-    await expect(fs.stat(h.keyFile)).rejects.toMatchObject({ code: "ENOENT" });
-    expect(h.service.snapshot()).toEqual(before);
+    expect(h.asked).not.toHaveBeenCalled();
+    expect(h.admission.occupied("connector-task")).toBe(false);
+  });
+
+  it("asks nothing beside another connector command of this window", async () => {
+    const h = await harness();
+    const other = h.admission.reserveAdmitted("connector-task");
+
+    expect(await h.keyed(NEW_KEY)).toMatchObject({
+      ok: false,
+      error: "CONNECTOR_ALREADY_RUNNING",
+    });
+
+    expect(h.asked).not.toHaveBeenCalled();
+    other.release();
   });
 
   it("saves through the Setup form and asks Go to start over the saved key", async () => {
@@ -524,22 +507,22 @@ describe("credential recovery publication", () => {
     expect(h.handler.credentialRecovery()).toBeNull();
     h.answers(h.stated(h.recovery));
 
-    await h.reserved(NEW_KEY);
+    await h.keyed(NEW_KEY);
 
     expect(h.handler.credentialRecovery()).toEqual(h.recovery);
     h.handler.credentialRecovery();
     h.answers(h.stated(h.recovery));
-    await h.reserved(NEW_KEY);
+    await h.keyed(NEW_KEY);
     expect(h.recoveryChanged).toHaveBeenCalledOnce();
   });
 
   it("keeps the statement over a lost answer and drops it when Go says none", async () => {
     const h = await fenced();
     h.answers(h.stated(h.recovery));
-    await h.reserved(NEW_KEY);
+    await h.keyed(NEW_KEY);
     h.answers({ status: "unknown" });
 
-    const lost = await h.reserved(NEW_KEY);
+    const lost = await h.keyed(NEW_KEY);
 
     expect(lost).toMatchObject({
       ok: false,
@@ -549,7 +532,7 @@ describe("credential recovery publication", () => {
     expect(h.handler.credentialRecovery()).toEqual(h.recovery);
 
     h.answers(h.stated(null));
-    await h.reserved(NEW_KEY);
+    await h.keyed(NEW_KEY);
     expect(h.handler.credentialRecovery()).toBeNull();
     expect(h.recoveryChanged).toHaveBeenCalledTimes(2);
   });
@@ -557,7 +540,7 @@ describe("credential recovery publication", () => {
   it("drops the statement once another Settings write moves the revision", async () => {
     const h = await fenced();
     h.answers(h.stated(h.recovery));
-    await h.reserved(NEW_KEY);
+    await h.keyed(NEW_KEY);
     const before = h.service.snapshot();
     if (before.status !== "ready") throw new Error("settings missing");
     expect(
@@ -584,7 +567,7 @@ describe("credential recovery publication", () => {
     });
     h.answers(h.stated(h.recovery));
 
-    await h.reserved(NEW_KEY);
+    await h.keyed(NEW_KEY);
 
     expect(h.handler.credentialRecovery()).toBeNull();
   });
@@ -595,7 +578,7 @@ describe("credential recovery publication", () => {
       const h = await fenced();
       const recovery = { ...h.recovery, tunnelId };
       h.answers(h.stated(recovery));
-      await h.reserved(NEW_KEY);
+      await h.keyed(NEW_KEY);
       // What the window holds: the fenced document and the statement about it.
       const window = (
         credentialRecovery: typeof recovery | null,

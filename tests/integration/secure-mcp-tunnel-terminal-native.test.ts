@@ -46,7 +46,7 @@ it("observes the exited tunnel from Go before stopping what it still owns", asyn
     expect(
       await runtime.observeTransport(started.runtimeGeneration!),
     ).toMatchObject({ verdict: "exited" });
-    await runtime.stop();
+    await fixture.stop();
     expect(runtime.isRunning()).toBe(false);
     expect(runtime.getTunnelObservation()).toBeNull();
   } finally {

@@ -17,12 +17,9 @@ import {
   untrustedCandidateDialogDecision,
   type ConfirmUntrustedCandidate,
 } from "../update/reverify";
-import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import type { WorkspaceRootIdentity } from "../../../src/pkg/product-settings/contract";
-import type { DesktopAdmission } from "../host/admission";
 import {
   askFolderWithdrawal,
-  folderFacts,
   type FolderLink,
   type SelectedWorkspace,
 } from "./folder";
@@ -38,12 +35,6 @@ import {
 export type WorkspaceHostPorts = Readonly<{
   folderLink: () => FolderLink | null;
   authority: Pick<DesktopAuthority, "hold">;
-  desktopAdmission: Pick<DesktopAdmission, "occupied" | "closed">;
-  codexAgentOperationActive: () => boolean;
-  secureMcpConnectorRuntime: () => Pick<
-    SecureMcpConnectorRuntime,
-    "isRunning"
-  > | null;
   window: () => BrowserWindow | null;
   showOpenDialog: (
     window: BrowserWindow,
@@ -98,9 +89,7 @@ export function createWorkspaceHost(ports: WorkspaceHostPorts) {
     const held = await authority.hold("scan");
     if (held.held) {
       try {
-        const reply = await askFolderWithdrawal(folderLink, () =>
-          folderFacts(ports),
-        );
+        const reply = await askFolderWithdrawal(folderLink);
         const answer = reply.answer;
         if (answer) {
           for (const drift of answer.drifts)

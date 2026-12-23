@@ -43,16 +43,9 @@ type DrainOptions = Parameters<typeof createQuitDrain>[0];
 type Claimed<T> = Readonly<{ get: () => T; set: (value: null) => void }>;
 
 export type QuitPorts = Readonly<
-  Omit<
-    ClaimPorts,
-    | "connectorStartCancellation"
-    | "desktopAdmission"
-    | "installedUpdates"
-    | "process"
-  > &
+  Omit<ClaimPorts, "desktopAdmission" | "installedUpdates" | "process"> &
     Omit<
       CollectPorts,
-      | "connectorStartCancellation"
       | "connectorStartQuitBudgetMs"
       | "flushOperationsLog"
       | "installedUpdates"
@@ -102,7 +95,6 @@ export type QuitPorts = Readonly<
       previousHostAdmissionReady: boolean;
       /** Null only in a build that carries no Go core. */
       compiledGoCore: unknown;
-      connectorStartCancellation: () => { abort(): void } | null;
       installedUpdates: Readonly<{
         close: () => Promise<void>;
         stopTimer: () => void;
@@ -218,7 +210,6 @@ export function assembleQuit(ports: QuitPorts): void {
       desktopAdmission: ports.desktopAdmission,
       stopTaskAdmission: ports.stopTaskAdmission,
       cancelConnectorResume: ports.cancelConnectorResume,
-      connectorStartCancellation: ports.connectorStartCancellation,
       connectorTransportWatch: ports.connectorTransportWatch,
       connectorTransportTimer: ports.connectorTransportTimer,
       connectorConnection: ports.connectorConnection,
@@ -280,16 +271,13 @@ export function assembleQuit(ports: QuitPorts): void {
       hostCheckClients: ports.hostCheckClients,
       told: () => ports.desktopAdmission.told(),
       toldQuitBudgetMs: FACTS_QUIT_BUDGET_MS,
-      secureMcpConnectorRuntime: ports.secureMcpConnectorRuntime,
       desktopGoCore: ports.desktopGoCore,
       closeTaskSaves: ports.closeTaskSaves,
       commandsEnded: ports.commandsEnded,
       taskSaveQuitBudgetMs: TASK_SAVE_QUIT_BUDGET_MS,
       connectorStartInFlight: ports.connectorStartInFlight,
       startupConnectionChecking: ports.startupConnectionChecking,
-      connectorStartCancellation: ports.connectorStartCancellation,
       connectorStartQuitBudgetMs: CONNECTOR_START_QUIT_BUDGET_MS,
-      stopAndConfirmComputerMcp: ports.stopAndConfirmComputerMcp,
       // The log's last flush needs the core, so it precedes its close. The
       // record step reports the same answer.
       flushOperationsLog: async () => {

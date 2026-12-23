@@ -2,8 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { AuthorityLink } from "../bridge/authority";
 import type { ProductConfigurationCommand } from "../../../src/pkg/product-settings/contract";
 import { createDesktopAuthority } from "./authority";
-import { createCell } from "./cell";
-import { AuthorityTransitionReservation } from "./transition";
 
 const rename = {
   kind: "computer.rename",
@@ -18,10 +16,6 @@ function harness(answer: object = { status: "done", answer: {} }) {
     order.push(method);
     return answer;
   });
-  const transitions = new AuthorityTransitionReservation();
-  const activeKind = createCell<ProductConfigurationCommand["kind"] | null>(
-    null,
-  );
   const warn = vi.fn();
   const authority = createDesktopAuthority({
     link: () => ({ ask }) as unknown as AuthorityLink,
@@ -35,22 +29,20 @@ function harness(answer: object = { status: "done", answer: {} }) {
         return true;
       },
     },
-    activeKind,
     agentRunning: () => state.agent,
-    transitions,
     connectorTask: () => state.connectorTask,
     warn,
   });
-  return { authority, ask, order, state, transitions, activeKind, warn };
+  return { authority, ask, order, state, warn };
 }
 
 describe("the desktop's change of the authority", () => {
-  it("is asked once, after Go holds the facts, under its own command", async () => {
+  it("is asked once, after Go holds the facts, and is changing until answered", async () => {
     const h = harness();
     const seen: unknown[] = [];
     h.ask.mockImplementation(async (method: string) => {
       h.order.push(method);
-      seen.push(h.activeKind.get(), h.transitions.current());
+      seen.push(h.authority.changing());
       return { status: "done", answer: {} };
     });
     await expect(h.authority.change(rename, effect)).resolves.toMatchObject({
@@ -61,9 +53,8 @@ describe("the desktop's change of the authority", () => {
       "computer.authority.change",
       { command: JSON.stringify(rename), ...effect },
     ]);
-    expect(seen).toEqual(["computer.rename", "authority-change"]);
-    expect(h.activeKind.get()).toBeNull();
-    expect(h.transitions.current()).toBeNull();
+    expect(seen).toEqual([true]);
+    expect(h.authority.changing()).toBe(false);
   });
 
   it("asks nothing over facts Go does not hold", async () => {
@@ -78,48 +69,66 @@ describe("the desktop's change of the authority", () => {
       status: "refused",
     });
     expect(h.ask).not.toHaveBeenCalled();
-    expect(h.transitions.current()).toBeNull();
   });
 
-  it("is refused at once under another transition or a connector task", async () => {
+  it("asks nothing beside a connector command of this window", async () => {
     const h = harness();
-    const start = h.transitions.tryReserve("connector-start")!;
-    await expect(h.authority.change(rename, effect)).resolves.toEqual({
-      status: "refused",
-      code: "AUTHORITY_CHANGE_IN_PROGRESS",
-    });
-    expect(JSON.parse(h.warn.mock.calls[0]![1])).toEqual({
-      requested: "computer.rename",
-      heldBy: "connector-start",
-      activeCommand: null,
-    });
-    start.release();
     h.state.connectorTask = true;
     await expect(h.authority.change(rename, effect)).resolves.toEqual({
       status: "refused",
       code: "CONNECTOR_STOP_REQUIRED",
     });
     expect(h.ask).not.toHaveBeenCalled();
-    expect(h.transitions.current()).toBeNull();
+    expect(h.authority.changing()).toBe(false);
   });
 
-  it("frees its reservation when the call throws", async () => {
+  it("leaves it to Go which of two changes goes on", async () => {
+    const h = harness();
+    let finish!: () => void;
+    h.ask.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ status: "done", answer: {} });
+        }),
+    );
+    const first = h.authority.change(rename, effect);
+    await vi.waitFor(() => expect(h.ask).toHaveBeenCalledOnce());
+    h.ask.mockResolvedValueOnce({
+      status: "refused",
+      code: "AUTHORITY_CHANGE_IN_PROGRESS",
+      answer: { heldBy: "authority-change", running: "computer.rename" },
+    });
+    await expect(h.authority.change(rename, effect)).resolves.toMatchObject({
+      status: "refused",
+      code: "AUTHORITY_CHANGE_IN_PROGRESS",
+    });
+    expect(JSON.parse(h.warn.mock.calls[0]![1])).toEqual({
+      requested: "computer.rename",
+      heldBy: "authority-change",
+      activeCommand: "computer.rename",
+    });
+    // The first one is still unanswered.
+    expect(h.authority.changing()).toBe(true);
+    finish();
+    await first;
+    expect(h.authority.changing()).toBe(false);
+  });
+
+  it("is over when the call throws", async () => {
     const h = harness();
     h.ask.mockRejectedValue(new Error("x"));
     await expect(h.authority.change(rename, effect)).rejects.toThrow("x");
-    expect(h.activeKind.get()).toBeNull();
-    expect(h.transitions.current()).toBeNull();
+    expect(h.authority.changing()).toBe(false);
   });
 });
 
 describe("the desktop's hold of the authority", () => {
   const granted = { status: "done", answer: { id: "hold-1" } };
 
-  it("excludes the desktop's own start until the release was answered", async () => {
+  it("is released once, and Go is told of the Agent as it is then", async () => {
     const h = harness(granted);
     const held = await h.authority.hold("agent");
     if (!held.held) throw new Error("not held");
-    expect(h.transitions.tryReserve("connector-start")).toBeNull();
     h.state.agent = true;
     await Promise.all([held.release(), held.release()]);
     expect(h.order).toEqual([
@@ -132,16 +141,9 @@ describe("the desktop's hold of the authority", () => {
       "computer.authority.release",
       { id: "hold-1", agentRunning: true },
     ]);
-    expect(h.transitions.current()).toBeNull();
   });
 
-  it("of a check takes no reservation of the desktop's", async () => {
-    const h = harness(granted);
-    await h.authority.hold("check");
-    expect(h.transitions.current()).toBeNull();
-  });
-
-  it("leaves nothing held where Go refused, and says who holds it", async () => {
+  it("says who holds it where Go refused", async () => {
     const h = harness({
       status: "refused",
       code: "AUTHORITY_CHANGE_IN_PROGRESS",
@@ -151,7 +153,6 @@ describe("the desktop's hold of the authority", () => {
       held: false,
       code: "AUTHORITY_CHANGE_IN_PROGRESS",
     });
-    expect(h.transitions.current()).toBeNull();
     expect(JSON.parse(h.warn.mock.calls[0]![1])).toEqual({
       requested: "scan",
       heldBy: "authority-change",

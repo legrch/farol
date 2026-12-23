@@ -120,7 +120,6 @@ function fixture(replies: Record<string, Reply | Reply[]> = {}) {
     },
     codexAgentOperationActive: () => state.agent,
     desktopAdmission: {
-      closed: () => false,
       occupied: (kind) => kind === "workspace-mutation" && state.editing,
       reserveAdmitted: (kind) => {
         log.push(`reserve:${kind}`);
@@ -134,7 +133,6 @@ function fixture(replies: Record<string, Reply | Reply[]> = {}) {
         };
       },
     },
-    secureMcpConnectorRuntime: () => null,
     runtime: () => ({ identity: "runtime:build" }),
     selectedWorkspace,
     pickedWorkspaceFile,
@@ -156,13 +154,6 @@ function fixture(replies: Record<string, Reply | Reply[]> = {}) {
     run: (command: FolderCommand) => commands.configureAdmittedFolder(command),
   };
 }
-
-const facts = {
-  agent: false,
-  connecting: false,
-  closed: false,
-  editing: false,
-};
 
 const apply: FolderCommand = {
   kind: "computer.apply-workspace-edit",
@@ -299,11 +290,10 @@ describe("choosing a folder", () => {
       },
     });
     expect(f.asked).toEqual([
-      { name: "discard", body: { facts } },
+      { name: "discard", body: {} },
       {
         name: "pick",
         body: {
-          facts,
           picked: {
             answer: "chosen",
             root: "/work",
@@ -498,24 +488,19 @@ describe("a guarded edit", () => {
       f.state.previewed = { operationId };
       await f.run(apply);
       expect(f.log).toEqual(["reserve:workspace-mutation", "apply", "release"]);
-      // Its own reservation is not another edit under way.
-      expect(f.asked[0]!.body.facts).toEqual(facts);
       expect(f.state.previewed).toBeNull();
       expect(f.shapes).toEqual([]);
     },
   );
 
-  it("reserves nothing beside another edit, and keeps the preview Go keeps", async () => {
-    const f = fixture({
-      apply: { status: "refused", code: "WORKSPACE_MUTATION_IN_PROGRESS" },
-    });
+  it("asks nothing beside another edit of this window, and keeps the preview", async () => {
+    const f = fixture();
     f.state.editing = true;
     f.state.previewed = { operationId };
     await expect(f.run(apply)).resolves.toMatchObject({
       error: "WORKSPACE_MUTATION_IN_PROGRESS",
     });
-    expect(f.log).toEqual(["apply"]);
-    expect(f.asked[0]!.body.facts).toEqual({ ...facts, editing: true });
+    expect(f.log).toEqual([]);
     expect(f.state.previewed).toEqual({ operationId });
   });
 
@@ -624,24 +609,16 @@ describe("asking the launch check", () => {
     vi.useFakeTimers();
     const ask = vi.fn(async () => replies.shift() ?? unrun);
     const link = { ask } as never;
-    let measured = 0;
-    const reply = askFolderWithdrawal(
-      () => (linked() ? link : null),
-      () => {
-        measured += 1;
-        return facts;
-      },
-    );
+    const reply = askFolderWithdrawal(() => (linked() ? link : null));
     await vi.runAllTimersAsync();
     vi.useRealTimers();
-    return { reply: await reply, ask, measured };
+    return { reply: await reply, ask };
   }
 
-  it("asks again, with fresh facts, where the call never reached Go", async () => {
+  it("asks again where the call never reached Go", async () => {
     const got = await launch([unrun, unrun, settled]);
     expect(got.reply).toEqual(settled);
     expect(got.ask).toHaveBeenCalledTimes(3);
-    expect(got.measured).toBe(3);
   });
 
   it("gives up after five tries", async () => {

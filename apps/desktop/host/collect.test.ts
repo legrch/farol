@@ -34,6 +34,20 @@ function dropping(go: ReturnType<typeof preparedBridge>) {
   };
 }
 
+type Stopped = Readonly<{ status: string; code?: string }>;
+
+/** A core whose connector's owner answers a Stop as scripted. */
+function serving(
+  stop: (kind: string, deadlineAt: number) => Promise<Stopped>,
+  log: string[] = [],
+  seen: object | undefined = undefined,
+) {
+  return (() => ({
+    connection: { seen, stop },
+    close: async () => void log.push("core-close"),
+  })) as unknown as CollectPorts["desktopGoCore"];
+}
+
 function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
   const owners: CollectPorts = {
     startupConfirmed: () => true,
@@ -47,13 +61,10 @@ function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
     hostCheckClients: [],
     told: async () => true,
     toldQuitBudgetMs: 50,
-    secureMcpConnectorRuntime: () => null,
     desktopGoCore: () => null,
     connectorStartInFlight: () => null,
     startupConnectionChecking: () => false,
-    connectorStartCancellation: () => null,
     connectorStartQuitBudgetMs: 8_000,
-    stopAndConfirmComputerMcp: () => Promise.resolve(),
     flushOperationsLog: () => Promise.resolve(),
     takeModelLifecycle: () => null,
     takeRouteB: () => null,
@@ -228,10 +239,11 @@ describe("quitCollect", () => {
       ),
     );
     const close = vi.fn(async () => undefined);
+    const connection = { stop: async () => ({ status: "done" }) };
     const closers = quitCollect(
       ports([], {
         ...dropping(go),
-        desktopGoCore: () => ({ close }) as never,
+        desktopGoCore: () => ({ connection, close }) as never,
       }),
     )({ deadlineAt: 5_000 });
     const closing = closers
@@ -262,12 +274,13 @@ describe("quitCollect", () => {
       () => undefined,
     );
     const close = vi.fn(async () => undefined);
+    const connection = { stop: async () => ({ status: "done" }) };
     const closers = quitCollect(
       ports([], {
         stagingCleanups,
         closeTaskSaves: ended,
         commandsEnded: ended,
-        desktopGoCore: () => ({ close }) as never,
+        desktopGoCore: () => ({ connection, close }) as never,
         now: () => Date.now(),
       }),
     )({ deadlineAt: Date.now() + 5_000 });
@@ -280,6 +293,7 @@ describe("quitCollect", () => {
     ).toEqual([
       ["installed-updater", "fulfilled"],
       ["attachment-staging", "rejected"],
+      ["connector", "fulfilled"],
       ["live-task-saves", "fulfilled"],
       ["go-core", "fulfilled"],
     ]);
@@ -351,35 +365,63 @@ describe("quitCollect", () => {
     ]);
   });
 
-  it("bounds a connector stop by the quit budget and aborts the start", async () => {
-    const log: string[] = [];
-    const stop = vi.fn((..._args: unknown[]) =>
-      Promise.reject(new Error("unconfirmed")),
-    );
+  it.each([
+    ["the launch may still start", { startupConnectionChecking: () => true }],
+    [
+      "this window's start runs",
+      { connectorStartInFlight: () => Promise.resolve() },
+    ],
+    ["Go shows a start", {}],
+  ])("bounds the stop by its own budget where %s", async (name, held) => {
+    const stop = vi.fn(async () => ({ status: "done" }));
     const closers = quitCollect(
-      ports(log, {
-        secureMcpConnectorRuntime: () => ({}) as never,
-        startupConnectionChecking: () => true,
-        connectorStartCancellation: () => ({
-          abort: () => void log.push("abort"),
+      ports([], {
+        ...held,
+        connectorStartQuitBudgetMs: 700,
+        desktopGoCore: serving(stop, [], {
+          starting: name === "Go shows a start",
         }),
-        stopAndConfirmComputerMcp: stop as never,
       }),
     )({ deadlineAt: 5_000 });
-    expect(log).toEqual([
-      "abort",
-      "dispose-routes",
-      "dispose-views",
-      "stop-runtime",
-    ]);
+    // The closer is bounded on the real clock, which the scripted one precedes.
+    await closers
+      .find((closer) => closer.name === "connector")!
+      .close()
+      .catch(() => undefined);
+    expect(stop).toHaveBeenCalledExactlyOnceWith("quit", 1_700);
+  });
+
+  it("gives a stop with no start under way the whole Quit", async () => {
+    const stop = vi.fn(async () => ({ status: "done" }));
+    const closers = quitCollect(ports([], { desktopGoCore: serving(stop) }))({
+      deadlineAt: 5_000,
+    });
     expect(closers.map((closer) => closer.name)).toEqual([
       "installed-updater",
       "attachment-staging",
       "connector",
       "live-task-saves",
+      "go-core",
     ]);
-    await expect(closers[2]!.close()).rejects.toThrow("unconfirmed");
-    expect(stop.mock.calls[0]?.[5]).toBe(5_000);
+    await closers[2]!.close();
+    expect(stop).toHaveBeenCalledExactlyOnceWith("quit", 5_000);
+  });
+
+  it.each([
+    { status: "refused", code: "CONNECTOR_STOP_UNCONFIRMED" },
+    { status: "refused", code: "SETTINGS_UNAVAILABLE" },
+    { status: "unknown" },
+  ])("confirms no stop that Go answers $status $code", async (answer) => {
+    const stop = vi.fn(async () => answer);
+    const closers = quitCollect(ports([], { desktopGoCore: serving(stop) }))({
+      deadlineAt: 5_000,
+    });
+    await expect(closers[2]!.close()).rejects.toThrow(
+      "CONNECTOR_STOP_UNCONFIRMED",
+    );
+    // Whatever became of it, it is not asked again.
+    await closers[2]!.close().catch(() => undefined);
+    expect(stop).toHaveBeenCalledOnce();
   });
 });
 
@@ -390,8 +432,10 @@ describe("quitCollect and what Go is told", () => {
       ports(log, {
         now: () => Date.now(),
         told,
-        secureMcpConnectorRuntime: () => ({}) as never,
-        stopAndConfirmComputerMcp: async () => void log.push("stop"),
+        desktopGoCore: serving(async () => {
+          log.push("stop");
+          return { status: "done" };
+        }),
       }),
     )({ deadlineAt: Date.now() + 5_000 });
     const close = closers.find((closer) => closer.name === "connector")!;
@@ -508,22 +552,19 @@ describe("quitCollect and the live task saves", () => {
             log.push("log-flush");
             if (options.flushFails) throw new Error("flush");
           },
-          desktopGoCore: () =>
-            ({
-              close: async () => void log.push("core-close"),
-            }) as never,
           disposeChatGptRoutes: () => {
             log.push("dispose-routes");
             if (options.routesSave) save();
           },
           // The connector's stop is what closes ahead of the core.
-          secureMcpConnectorRuntime: () =>
-            (options.dependentSaves ? {} : null) as never,
-          stopAndConfirmComputerMcp: async () => {
-            await new Promise((resolve) => setImmediate(resolve));
-            log.push("dependent-closed");
-            save();
-          },
+          desktopGoCore: serving(async () => {
+            if (options.dependentSaves) {
+              await new Promise((resolve) => setImmediate(resolve));
+              log.push("dependent-closed");
+              save();
+            }
+            return { status: "done" };
+          }, log),
         }),
       ),
       record: async (value) => {

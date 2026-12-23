@@ -9,13 +9,11 @@ import {
   createDesktopAuthority,
   type DesktopAuthority,
 } from "../../apps/desktop/host/authority";
-import { createCell } from "../../apps/desktop/host/cell";
 import {
   createDesktopFacts,
   type DesktopFactsOwner,
   type FactsLink,
 } from "../../apps/desktop/host/facts";
-import { AuthorityTransitionReservation } from "../../apps/desktop/host/transition";
 
 /** A Go that takes every push and admits every entry. */
 export function openFacts(): DesktopFactsOwner {
@@ -54,19 +52,39 @@ export function coreAuthority(
         fresh: true,
       }),
     }),
-    activeKind: createCell<null>(null) as never,
     agentRunning: () => false,
-    transitions: new AuthorityTransitionReservation(),
     connectorTask: () => false,
     warn: () => undefined,
   });
 }
 
+/** The one reservation of a scripted Go, held by one kind at a time. */
+export class ScriptedReservation {
+  private holder: string | null = null;
+
+  current(): string | null {
+    return this.holder;
+  }
+
+  tryReserve(kind: string): Readonly<{ release: () => void }> | null {
+    if (this.holder !== null) return null;
+    this.holder = kind;
+    let held = true;
+    return {
+      release: () => {
+        if (held) this.holder = null;
+        held = false;
+      },
+    };
+  }
+}
+
 /** A Go that is asked for no change and grants every hold its reservation admits. */
 export function openAuthority(
-  transitions = new AuthorityTransitionReservation(),
+  reservation = new ScriptedReservation(),
 ): DesktopAuthority {
   return {
+    changing: () => false,
     change: async () => {
       throw new Error("no change of the authority was expected");
     },
@@ -74,7 +92,7 @@ export function openAuthority(
       const own =
         kind === "check"
           ? { release: () => undefined }
-          : transitions.tryReserve(
+          : reservation.tryReserve(
               kind === "agent" ? "agent-admission" : "authority-change",
             );
       return own

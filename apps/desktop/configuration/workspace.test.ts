@@ -75,11 +75,6 @@ function fixture(log: string[] = []) {
   const state = {
     reply: answered("done"),
     served: true,
-    closed: false,
-    occupiedConnector: false,
-    editing: false,
-    agentActive: false,
-    connectorRunning: false,
     admitted: true,
     env: {} as Record<string, string | undefined>,
     window: { isDestroyed: () => false } as {
@@ -122,16 +117,6 @@ function fixture(log: string[] = []) {
     desktopGoCore: () => core,
     folderLink: () => (state.served ? link : null),
     authority: { hold },
-    desktopAdmission: {
-      closed: () => state.closed,
-      occupied: (kind: string) =>
-        (kind === "connector-task" && state.occupiedConnector) ||
-        (kind === "workspace-mutation" && state.editing),
-    },
-    codexAgentOperationActive: () => state.agentActive,
-    secureMcpConnectorRuntime: () => ({
-      isRunning: () => state.connectorRunning,
-    }),
     window: () => state.window,
     showOpenDialog,
     showMessageBox,
@@ -195,20 +180,6 @@ describe("withdrawDriftedWorkspaceChecksAtLaunch", () => {
     expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(true);
     expect(s.log).toEqual(["hold:scan", "computer.folder.withdraw", "release"]);
     expect(warn).not.toHaveBeenCalled();
-  });
-
-  it("passes what only the desktop knows", async () => {
-    const s = fixture();
-    Object.assign(s.state, {
-      closed: true,
-      agentActive: true,
-      editing: true,
-      connectorRunning: true,
-    });
-    await s.subject.withdrawDriftedWorkspaceChecksAtLaunch();
-    expect(s.link.ask.mock.calls[0]![1]).toEqual({
-      facts: { agent: true, connecting: true, closed: true, editing: true },
-    });
   });
 
   it("names each drift and the vanished folders Go withdrew", async () => {

@@ -3,7 +3,6 @@ import { connectorCells } from "../host/state";
 import { assembleConnector, type ConnectorAssemblyPorts } from "./assembly";
 import { createConnectorCheck } from "./check";
 import { createConnectorCommands } from "./command";
-import { createConnectorStop } from "./stop";
 import { createConnectorVerify } from "./verify";
 import { openAdmission } from "../../../tests/support/desktop-admission";
 
@@ -19,10 +18,6 @@ vi.mock("./command", async (original) => {
     ...real,
     createConnectorCommands: vi.fn(real.createConnectorCommands),
   };
-});
-vi.mock("./stop", async (original) => {
-  const real = await original<typeof import("./stop")>();
-  return { ...real, createConnectorStop: vi.fn(real.createConnectorStop) };
 });
 vi.mock("./verify", async (original) => {
   const real = await original<typeof import("./verify")>();
@@ -41,27 +36,8 @@ function fixture() {
     connectorStart: () => state.startInFlight.get() !== null,
   });
   const core: { connection?: object; backendAvailable?: boolean } = {};
-  const lifecycle = {
-    untouched: () => false,
-    prepare: async () => {},
-    hasUnconfirmedStop: async () => false,
-    confirmedOriginalStop: async () => null,
-    hasInterruptedShellHistory: async () => false,
-    drained: <T>(work: () => Promise<T>) => work(),
-    clearReceipt: async () => {},
-    confirmReceipt: async (parentOperationId: string, effectId: string) => ({
-      parentOperationId,
-      effectId,
-      readback: "verified-absent",
-      digest: "d".repeat(64),
-    }),
-    beginStop: async () => {},
-    waitForStop: async () => {},
-    confirmStop: async () => {},
-  };
-  const createLifecycle = vi.fn(() => lifecycle);
   const liveTaskRoutes = vi.fn(() => new Map());
-  const ports: ConnectorAssemblyPorts<typeof lifecycle> = {
+  const ports: ConnectorAssemblyPorts = {
     state,
     configuration: () => null,
     desktopGoCore: () => (core.connection ? (core as never) : null),
@@ -80,14 +56,11 @@ function fixture() {
     embeddedBrowserEnabled: () => false,
     chatGptTaskAdmissionReady: () => false,
     showMessageBox: vi.fn(),
-    createLifecycle,
   };
   return {
     state,
     desktopAdmission,
     core,
-    lifecycle,
-    createLifecycle,
     liveTaskRoutes,
     connector: assembleConnector(ports),
   };
@@ -99,28 +72,21 @@ describe("connector assembly", () => {
     expect(made.connector.connectorTransportWatch.current).toBeNull();
     for (const build of [
       createConnectorCommands,
-      createConnectorStop,
       createConnectorCheck,
       createConnectorVerify,
     ])
       expect(build).not.toHaveBeenCalled();
     expect(made.liveTaskRoutes).not.toHaveBeenCalled();
-    expect(made.createLifecycle).not.toHaveBeenCalled();
   });
 
-  it("builds the commands, check and stop once, on first use", () => {
+  it("builds the commands and the check once, on first use", () => {
     vi.mocked(createConnectorCommands).mockClear();
     vi.mocked(createConnectorCheck).mockClear();
-    vi.mocked(createConnectorStop).mockClear();
     const made = fixture();
     expect(made.connector.commands()).toBe(made.connector.commands());
     expect(made.connector.check()).toBe(made.connector.check());
-    expect(made.connector.computerMcpLifecycle()).toBe(made.lifecycle);
-    expect(made.connector.computerMcpLifecycle()).toBe(made.lifecycle);
     expect(createConnectorCommands).toHaveBeenCalledTimes(1);
     expect(createConnectorCheck).toHaveBeenCalledTimes(1);
-    expect(createConnectorStop).toHaveBeenCalledTimes(1);
-    expect(made.createLifecycle).toHaveBeenCalledExactlyOnceWith();
   });
 
   it("publishes the start in flight in the lent cell", async () => {
@@ -149,11 +115,17 @@ describe("connector assembly", () => {
     admission.release();
   });
 
-  it("stops through the live connector owner and refuses without one", async () => {
+  it("holds the execution fence of the live core, and nothing without one", async () => {
     const made = fixture();
-    await expect(made.connector.stopAndConfirmComputerMcp()).rejects.toThrow(
-      "CONNECTOR_STOP_UNCONFIRMED",
+    const work = vi.fn(async () => "done");
+    await expect(made.connector.lifetime.drained(work)).rejects.toThrow(
+      "COMPUTER_MCP_LIFECYCLE_UNAVAILABLE",
     );
+    expect(work).not.toHaveBeenCalled();
+    const lifetime = { drain: vi.fn(), release: vi.fn() };
+    Object.assign(made.core, { connection: {}, lifetime });
+    await expect(made.connector.lifetime.drained(work)).resolves.toBe("done");
+    expect(lifetime.release).toHaveBeenCalledOnce();
   });
 
   it("answers an app verification through the one verification", async () => {

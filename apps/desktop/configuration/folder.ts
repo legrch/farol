@@ -11,7 +11,6 @@ import type {
 } from "../bridge/settings";
 import type {
   ComputerAuthorityChanged,
-  FolderFacts,
   FolderListAnswer,
   FolderMutation,
   FolderMutationAnswer,
@@ -23,15 +22,13 @@ import type {
   FolderWithdrawAnswer,
   Json,
 } from "../bridge/wire";
-import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import type { DesktopAdmission } from "../host/admission";
 import type { AuthorityEffect, DesktopAuthority } from "../host/authority";
 import { authorityFailure } from "./authority";
 import type { ProductConfigurationService } from "./product";
 
 // The desktop's side of the folder commands. Go alone judges and records them;
-// this opens the native pickers, passes what only the desktop knows, keeps its
-// reservation around an edit and shows the answer. A command is asked once and
+// this opens the native pickers, holds one edit at a time and shows the answer. A command is asked once and
 // never again.
 
 export type FolderCommand = Extract<
@@ -64,48 +61,22 @@ export type PreviewedEdit = Readonly<{ operationId: string }>;
 /** The one channel to Go's owners over the settings document. */
 export type FolderLink = Pick<SettingsDocuments, "ask">;
 
-export type FolderFactPorts = Readonly<{
+export type FolderCommandPorts = Readonly<{
   codexAgentOperationActive: () => boolean;
-  desktopAdmission: Pick<DesktopAdmission, "occupied" | "closed">;
-  secureMcpConnectorRuntime: () => Pick<
-    SecureMcpConnectorRuntime,
-    "isRunning"
-  > | null;
+  configuration: () => Pick<ProductConfigurationService, "snapshot"> | null;
+  configurationFailure: (error: Refused) => ProductConfigurationResult;
+  folderLink: () => FolderLink | null;
+  authority: Pick<DesktopAuthority, "change">;
+  desktopAdmission: Pick<DesktopAdmission, "occupied" | "reserveAdmitted">;
+  runtime: () => { identity: string | null } | null;
+  selectedWorkspace: () => Promise<SelectedWorkspace | "cancelled" | "invalid">;
+  pickedWorkspaceFile: (
+    root: string,
+    labels: Readonly<{ title: string; buttonLabel: string }>,
+  ) => Promise<Readonly<{ path: string }> | "cancelled" | "invalid">;
+  getPreviewedEdit: () => PreviewedEdit | null;
+  setPreviewedEdit: (value: PreviewedEdit | null) => void;
 }>;
-
-/** What only the desktop knows, measured for one call. */
-export function folderFacts(ports: FolderFactPorts): FolderFacts {
-  return {
-    agent: ports.codexAgentOperationActive(),
-    connecting:
-      ports.desktopAdmission.occupied("connector-task") ||
-      ports.secureMcpConnectorRuntime()?.isRunning() === true,
-    closed: ports.desktopAdmission.closed(),
-    editing: ports.desktopAdmission.occupied("workspace-mutation"),
-  };
-}
-
-export type FolderCommandPorts = FolderFactPorts &
-  Readonly<{
-    configuration: () => Pick<ProductConfigurationService, "snapshot"> | null;
-    configurationFailure: (error: Refused) => ProductConfigurationResult;
-    folderLink: () => FolderLink | null;
-    authority: Pick<DesktopAuthority, "change">;
-    desktopAdmission: Pick<
-      DesktopAdmission,
-      "occupied" | "closed" | "reserveAdmitted"
-    >;
-    runtime: () => { identity: string | null } | null;
-    selectedWorkspace: () => Promise<
-      SelectedWorkspace | "cancelled" | "invalid"
-    >;
-    pickedWorkspaceFile: (
-      root: string,
-      labels: Readonly<{ title: string; buttonLabel: string }>,
-    ) => Promise<Readonly<{ path: string }> | "cancelled" | "invalid">;
-    getPreviewedEdit: () => PreviewedEdit | null;
-    setPreviewedEdit: (value: PreviewedEdit | null) => void;
-  }>;
 
 type Refused = Extract<ProductConfigurationResult, { ok: false }>["error"];
 type Evidence = Extract<ProductConfigurationResult, { ok: true }>["evidence"];
@@ -148,10 +119,10 @@ export type FolderName =
 const shapes: Readonly<
   Record<FolderName, Readonly<{ body: string; answer: string }>>
 > = {
-  discard: { body: "FolderRequest", answer: "FolderAnswer" },
+  discard: { body: "Empty", answer: "FolderAnswer" },
   pick: { body: "FolderPickRequest", answer: "FolderPickAnswer" },
   check: { body: "FolderCheckRequest", answer: "FolderAnswer" },
-  withdraw: { body: "FolderRequest", answer: "FolderWithdrawAnswer" },
+  withdraw: { body: "Empty", answer: "FolderWithdrawAnswer" },
   list: { body: "FolderListRequest", answer: "FolderListAnswer" },
   search: { body: "FolderSearchRequest", answer: "FolderSearchAnswer" },
   prepare: { body: "FolderPrepareRequest", answer: "FolderPreviewAnswer" },
@@ -194,7 +165,6 @@ export type FolderWithdrawal = Asked<FolderWithdrawAnswer>;
 /** The launch check of the saved folders. */
 export async function askFolderWithdrawal(
   folderLink: () => FolderLink | null,
-  facts: () => FolderFacts,
 ): Promise<FolderWithdrawal> {
   for (let tries = 1; ; tries += 1) {
     const link = folderLink();
@@ -202,7 +172,7 @@ export async function askFolderWithdrawal(
       ? await askFolder<FolderWithdrawAnswer>(
           link,
           "withdraw",
-          { facts: facts() },
+          {},
           recordMillis,
         )
       : noCore;
@@ -256,8 +226,6 @@ function mutation(found: FolderMutation): Evidence {
 }
 
 export function createFolderCommands(ports: FolderCommandPorts) {
-  const facts = () => folderFacts(ports);
-
   function ok(evidence?: Evidence): ProductConfigurationResult {
     return ProductConfigurationResultSchema.parse({
       ok: true,
@@ -332,12 +300,12 @@ export function createFolderCommands(ports: FolderCommandPorts) {
   }
 
   async function choose(): Promise<ProductConfigurationResult> {
-    const dropped = await ask("discard", { facts: facts() }, lost.held);
+    const dropped = await ask("discard", {}, lost.held);
     if (dropped.failure) return dropped.failure;
     const selected = await ports.selectedWorkspace();
     const kept = await ask<FolderPickAnswer>(
       "pick",
-      { facts: facts(), picked: picked(selected) },
+      { picked: picked(selected) },
       lost.held,
     );
     if (kept.failure) return kept.failure;
@@ -412,7 +380,7 @@ export function createFolderCommands(ports: FolderCommandPorts) {
   ): Promise<ProductConfigurationResult> {
     const prepared = await ask<FolderPreviewAnswer>(
       "prepare",
-      { facts: facts(), workspaceId },
+      { workspaceId },
       lost.held,
     );
     if (prepared.failure) return prepared.failure;
@@ -453,20 +421,19 @@ export function createFolderCommands(ports: FolderCommandPorts) {
   async function apply(
     command: Extract<FolderCommand, { kind: "computer.apply-workspace-edit" }>,
   ): Promise<ProductConfigurationResult> {
-    // Measured before this call reserves, so Go sees only another one's edit.
-    const known = facts();
-    const reservation = known.editing
-      ? null
-      : ports.desktopAdmission.reserveAdmitted("workspace-mutation");
+    // One edit of this window at a time; its preview stays.
+    if (ports.desktopAdmission.occupied("workspace-mutation"))
+      return ports.configurationFailure("WORKSPACE_MUTATION_IN_PROGRESS");
+    const reservation =
+      ports.desktopAdmission.reserveAdmitted("workspace-mutation");
     let applied;
     try {
       // The edit did not run, so its preview stays.
-      const refused = await reservation?.refusal();
+      const refused = await reservation.refusal();
       if (refused) return ports.configurationFailure(refused);
       applied = await ask<FolderMutationAnswer>(
         "apply",
         {
-          facts: known,
           operationId: command.operationId,
           oldText: command.oldText,
           newText: command.newText,
@@ -476,7 +443,7 @@ export function createFolderCommands(ports: FolderCommandPorts) {
         recordMillis,
       );
     } finally {
-      reservation?.release();
+      reservation.release();
     }
     // Go drops the preview it was asked for, but for one asked during an edit;
     // a call that never reached it dropped none.
@@ -569,7 +536,6 @@ export function createFolderCommands(ports: FolderCommandPorts) {
         const observed = await ask<FolderMutationAnswer>(
           "observe",
           {
-            facts: facts(),
             operationId: command.operationId,
             deadlineMillis: String(Date.now() + editMillis - 1000),
           },
@@ -582,7 +548,6 @@ export function createFolderCommands(ports: FolderCommandPorts) {
         const acknowledged = await ask(
           "acknowledge",
           {
-            facts: facts(),
             operationId: command.operationId,
             deadlineMillis: String(Date.now() + editMillis - 1000),
           },

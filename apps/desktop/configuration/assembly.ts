@@ -15,7 +15,7 @@ import { ReadConversationClient } from "../bridge/conversation";
 import { connectorAppBindingCurrent } from "../connector/check";
 import type { ConnectorHost } from "../connector/assembly";
 import { ConnectorSetupReplies } from "../connector/setup";
-import type { authorityCells, connectorCells } from "../host/state";
+import type { connectorCells } from "../host/state";
 import type { recoveryCells, signInCells } from "../host/state";
 import { runCodexChatGptHostRoute } from "../provider/route";
 import { probeCodexHost } from "../provider/probe";
@@ -178,7 +178,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       /** The connector host this one drives; see connector/assembly. */
       connector: ConnectorHost;
       connectorState: ReturnType<typeof connectorCells>;
-      authority: ReturnType<typeof authorityCells>;
       desktopAuthority: DesktopAuthority;
       authorityCommands: AuthorityCommands;
       recovery: ReturnType<typeof recoveryCells>;
@@ -220,7 +219,6 @@ export type ConfigurationAssemblyPorts = Readonly<
           { ok: false }
         >["connectorAttempt"],
       ) => ProductConfigurationResult;
-      transitionRefusal: () => ProductConfigurationResult;
       codexAgentOperationActive: () => boolean;
       chatGptTaskAdmissionReady: () => boolean;
       embeddedBrowserEnabled: () => boolean;
@@ -229,14 +227,11 @@ export type ConfigurationAssemblyPorts = Readonly<
 >;
 
 export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
-  const { connector, connectorState, authority, recovery, signIn } = ports;
+  const { connector, connectorState, recovery, signIn } = ports;
   const { configuration, desktopGoCore, configurationFailure } = ports;
   const { desktopAdmission, operationsStore, statePaths } = ports;
   const secureMcpConnectorRuntime = connectorState.runtime.get;
   const connectorStartInFlight = connectorState.startInFlight.get;
-  const activeAuthorityChangeKind = authority.activeKind.get;
-  const setActiveAuthorityChangeKind = authority.activeKind.set;
-  const authorityTransitions = authority.transitions;
   const buildIdentity = () => ports.buildIdentity;
 
   // The E2E reply fault: one process-wide budget of dropped replies, built once
@@ -274,7 +269,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       authority: ports.desktopAuthority,
       codexAgentOperationActive: ports.codexAgentOperationActive,
       desktopAdmission,
-      secureMcpConnectorRuntime,
       runtime: ports.runtime,
       selectedWorkspace: ports.selectedWorkspace,
       pickedWorkspaceFile: ports.pickedWorkspaceFile,
@@ -304,8 +298,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
   function configurationConnector() {
     return (configurationConnectorCache ??= createConfigurationConnector({
       authority: ports.desktopAuthority,
-      authorityTransitions,
-      setActiveAuthorityChangeKind,
       connectorCommands: connector.commands,
       deliverConfigurationReply,
       configuration,
@@ -423,7 +415,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       chatGptRoute: ports.chatGptRoute,
       setupSignInCheck: signIn.check.get,
       desktopAdmission,
-      activeAuthorityChangeKind,
+      authorityChanging: ports.desktopAuthority.changing,
     }));
   }
   let configurationSupportCache: ReturnType<

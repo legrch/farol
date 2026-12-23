@@ -206,12 +206,6 @@ export class ProductConfigurationService {
     return this.ask("prepareChallenge", input);
   }
 
-  // A confirmed stop Farol made itself: the runtime stays saved, unreachable
-  // and owed back.
-  async recordSecureMcpDrained(): Promise<MutationResult> {
-    return this.recordSecureMcpStopped(undefined, "update");
-  }
-
   async recordSecureMcpStopped(
     resumeRefusal?:
       | "TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE"

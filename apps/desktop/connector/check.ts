@@ -203,7 +203,6 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
                 : { workspaceId: expectedWorkspaceId },
           }),
       ...(expectedBinding ? { scope: connectorAppScope(expectedBinding) } : {}),
-      running: runtime.isRunning(),
     });
     if (!result.ok) return ProductConfigurationResultSchema.parse(result);
     const attached = answer.evidence;

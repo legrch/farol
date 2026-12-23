@@ -222,9 +222,6 @@ describe("the settings document bridge", () => {
       h.calls.filter((item) => item.method === `computer.custody.${name}`);
     const saved = h.documents.custody("configure", {
       tunnelId: "t",
-      reserved: true,
-      running: false,
-      unresolved: false,
     });
     expect(custody("configure")[0]!.operationId).toEqual(expect.any(String));
     custody("configure")[0]!.answer(done("2"));

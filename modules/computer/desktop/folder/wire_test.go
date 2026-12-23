@@ -136,12 +136,7 @@ func decoded[T any](t *testing.T, shape string, out *desktop.Outcome) T {
 	return value
 }
 
-const (
-	quiet = `{"agent":false,"connecting":false,"closed":false,"editing":false}`
-	busy  = `{"agent":true,"connecting":true,"closed":true,"editing":true}`
-)
-
-// told is what this process holds, whatever a request says.
+// told is what this process holds.
 var told = service.Facts{Agent: true, Connecting: true}
 
 // An effect consumes its operation ID before the command and a repeated one runs
@@ -149,21 +144,21 @@ var told = service.Facts{Agent: true, Connecting: true}
 func TestWireEffectsAreConsumedOnce(t *testing.T) {
 	owner := &recorder{outcome: service.Outcome{Status: service.Done}, facts: told}
 	methods := served(owner)
-	answer := decoded[wire.FolderAnswer](t, "FolderAnswer", call(t, methods, "computer.folder.discard", "one", `{"facts":`+busy+`}`))
+	answer := decoded[wire.FolderAnswer](t, "FolderAnswer", call(t, methods, "computer.folder.discard", "one", `{}`))
 	if answer.Status != "done" || answer.Code != nil || answer.State.Sequence != "4" ||
 		!reflect.DeepEqual(owner.calls, []any{service.DiscardCommand{Facts: told}}) {
 		t.Fatalf("%+v %+v", answer, owner.calls)
 	}
 	// The same ID on any effect is unknown to its caller, and nothing runs.
 	for _, method := range []string{"computer.folder.discard", "computer.folder.withdraw"} {
-		if out := call(t, methods, method, "one", `{"facts":`+quiet+`}`); out.Status != "refused" || out.Code != codeRepeated {
+		if out := call(t, methods, method, "one", `{}`); out.Status != "refused" || out.Code != codeRepeated {
 			t.Fatal(method, out.Status, out.Code)
 		}
 	}
 	// No ID, a malformed body or an ID on a query never reaches the owner.
 	for method, request := range map[string][2]string{
 		"computer.folder.check":    {"", `{"workspaceId":"w"}`},
-		"computer.folder.withdraw": {"two", `{"facts":` + quiet + `,"extra":1}`},
+		"computer.folder.withdraw": {"two", `{"extra":1}`},
 		"computer.folder.list":     {"three", `{"workspaceId":"w","relativePath":"."}`},
 		"computer.folder.search":   {"", `{"workspaceId":"w","relativePath":"."}`},
 	} {
@@ -200,21 +195,21 @@ func TestWireMapsCommandsAndAnswers(t *testing.T) {
 		return call(t, methods, method, operation, body)
 	}
 
-	if got := decoded[wire.FolderPickAnswer](t, "FolderPickAnswer", send("computer.folder.pick", `{"facts":`+quiet+`,"picked":`+picked+`}`)); got.Status != "unknown" ||
+	if got := decoded[wire.FolderPickAnswer](t, "FolderPickAnswer", send("computer.folder.pick", `{"picked":`+picked+`}`)); got.Status != "unknown" ||
 		*got.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || *got.DisplayPath != "/root" || *got.SelectionId != "selection" {
 		t.Fatalf("%+v", got)
 	}
-	if got := decoded[wire.FolderAddAnswer](t, "FolderAddAnswer", send("computer.folder.add", `{"facts":`+quiet+`,"picked":`+picked+`,"access":"write"}`)); *got.WorkspaceId != "workspace" {
+	if got := decoded[wire.FolderAddAnswer](t, "FolderAddAnswer", send("computer.folder.add", `{"picked":`+picked+`,"access":"write"}`)); *got.WorkspaceId != "workspace" {
 		t.Fatalf("%+v", got)
 	}
-	send("computer.folder.add", `{"facts":`+quiet+`,"selectionId":"selection"}`)
+	send("computer.folder.add", `{"selectionId":"selection"}`)
 	decoded[wire.FolderAnswer](t, "FolderAnswer", send("computer.folder.check", `{"workspaceId":"w","checkId":"c"}`))
 	verified := decoded[wire.FolderVerifyAnswer](t, "FolderVerifyAnswer", send("computer.folder.verify",
-		`{"facts":`+busy+`,"workspaceId":"w","expectedRevision":"9","confirms":{"device":"1","inode":"2"},"runtime":"runtime"}`))
+		`{"workspaceId":"w","expectedRevision":"9","confirms":{"device":"1","inode":"2"},"runtime":"runtime"}`))
 	if !verified.WritableByOthers || *verified.Drift != "device-renumbered" {
 		t.Fatalf("%+v", verified)
 	}
-	withdrawn := decoded[wire.FolderWithdrawAnswer](t, "FolderWithdrawAnswer", send("computer.folder.withdraw", `{"facts":`+quiet+`}`))
+	withdrawn := decoded[wire.FolderWithdrawAnswer](t, "FolderWithdrawAnswer", send("computer.folder.withdraw", `{}`))
 	if !withdrawn.Settled || !withdrawn.Withdrawn || withdrawn.Vanished != 1 || !reflect.DeepEqual(withdrawn.Drifts, []string{"different-object"}) || withdrawn.Unmeasured == nil {
 		t.Fatalf("%+v", withdrawn)
 	}
@@ -226,17 +221,17 @@ func TestWireMapsCommandsAndAnswers(t *testing.T) {
 	if !found.ScanLimited || !reflect.DeepEqual(found.Matches, []wire.ComputerSearchMatch{{Path: "a", Line: "3", Text: "x", Truncated: true}}) {
 		t.Fatalf("%+v", found)
 	}
-	if got := decoded[wire.FolderPreviewAnswer](t, "FolderPreviewAnswer", send("computer.folder.prepare", `{"facts":`+quiet+`,"workspaceId":"w"}`)); got.Preview == nil || got.Preview.Bytes != "7" {
+	if got := decoded[wire.FolderPreviewAnswer](t, "FolderPreviewAnswer", send("computer.folder.prepare", `{"workspaceId":"w"}`)); got.Preview == nil || got.Preview.Bytes != "7" {
 		t.Fatalf("%+v", got)
 	}
 	send("computer.folder.preview", `{"workspaceId":"w","answer":"chosen","path":"/root/a.txt"}`)
 	decoded[wire.FolderAnswer](t, "FolderAnswer", send("computer.folder.cancel", `{"operationId":"operation"}`))
 	applied := decoded[wire.FolderMutationAnswer](t, "FolderMutationAnswer", send("computer.folder.apply",
-		`{"facts":`+quiet+`,"operationId":"operation","oldText":"a","newText":"","deadlineMillis":"`+deadline()+`"}`))
+		`{"operationId":"operation","oldText":"a","newText":"","deadlineMillis":"`+deadline()+`"}`))
 	if applied.Mutation == nil || applied.Mutation.Bytes != "7" || applied.Mutation.BeforeSHA256 != nil || !applied.Mutation.Redelivered || !owner.bounded {
 		t.Fatalf("%+v", applied)
 	}
-	result := `{"facts":` + quiet + `,"operationId":"operation","deadlineMillis":"` + deadline() + `"}`
+	result := `{"operationId":"operation","deadlineMillis":"` + deadline() + `"}`
 	decoded[wire.FolderMutationAnswer](t, "FolderMutationAnswer", send("computer.folder.observe", result))
 	decoded[wire.FolderAnswer](t, "FolderAnswer", send("computer.folder.acknowledge", result))
 
@@ -266,7 +261,7 @@ func TestWireRefusesAnEditWithoutADeadline(t *testing.T) {
 	owner := &recorder{}
 	methods := served(owner)
 	for i, deadline := range []time.Time{time.Now().Add(-time.Second), time.Now().Add(20 * time.Second)} {
-		body := `{"facts":` + quiet + `,"operationId":"operation","deadlineMillis":"` + strconv.FormatInt(deadline.UnixMilli(), 10) + `"}`
+		body := `{"operationId":"operation","deadlineMillis":"` + strconv.FormatInt(deadline.UnixMilli(), 10) + `"}`
 		for _, method := range []string{"computer.folder.observe", "computer.folder.acknowledge"} {
 			if out := call(t, methods, method, method+strconv.Itoa(i), body); out.Code != "invalid_ingress_request" {
 				t.Fatal(method, out.Status, out.Code)
@@ -296,13 +291,12 @@ func digestOf(hex byte) string {
 // A command that changes what is approved runs under the one reservation, and an
 // edit as one entry; where either is refused the owner is not asked.
 func TestACommandRunsUnderWhatItHolds(t *testing.T) {
-	facts := `{"facts":` + quiet
 	deadline := strconv.FormatInt(time.Now().Add(10*time.Second).UnixMilli(), 10)
 	rows := map[string]struct{ body, shape, code string }{
-		"computer.folder.add":      {facts + `,"selectionId":"selection"}`, "FolderAddAnswer", "AUTHORITY_CHANGE_IN_PROGRESS"},
-		"computer.folder.verify":   {facts + `,"workspaceId":"w"}`, "FolderVerifyAnswer", "AUTHORITY_CHANGE_IN_PROGRESS"},
-		"computer.folder.withdraw": {facts + `}`, "FolderWithdrawAnswer", "AUTHORITY_CHANGE_IN_PROGRESS"},
-		"computer.folder.apply": {facts + `,"operationId":"operation","oldText":"a","newText":"b","deadlineMillis":"` + deadline + `"}`,
+		"computer.folder.add":      {`{"selectionId":"selection"}`, "FolderAddAnswer", "AUTHORITY_CHANGE_IN_PROGRESS"},
+		"computer.folder.verify":   {`{"workspaceId":"w"}`, "FolderVerifyAnswer", "AUTHORITY_CHANGE_IN_PROGRESS"},
+		"computer.folder.withdraw": {`{}`, "FolderWithdrawAnswer", "AUTHORITY_CHANGE_IN_PROGRESS"},
+		"computer.folder.apply": {`{"operationId":"operation","oldText":"a","newText":"b","deadlineMillis":"` + deadline + `"}`,
 			"FolderMutationAnswer", "WORKSPACE_MUTATION_IN_PROGRESS"},
 	}
 	for method, row := range rows {

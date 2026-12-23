@@ -1,8 +1,8 @@
-// A tunnel Go owns, read and stopped by the desktop, over disposable parts: the
+// A tunnel Go owns, read by the desktop, over disposable parts: the
 // real `farol serve` built from this tree, the desktop's runtime over the real
 // frames, and a local Node script for tunnel-client. It listens on loopback
-// only and takes no tunnel, account or key. The desktop starts no tunnel: the
-// fixture asks the core for one as its connector owner does.
+// only and takes no tunnel, account or key. The desktop starts and stops no
+// tunnel: the fixture asks the core as its connector owner does.
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
@@ -61,7 +61,7 @@ async function parts(root: string, spawned: (client: Client) => void) {
   const link = {
     tunnel,
     // Go's connector owner shows nothing here: the tunnel's own reads stand.
-    connection: { seen: undefined, read: async () => undefined },
+    connection: { seen: undefined },
     get backendAvailable() {
       try {
         void client.verifiedContext;
@@ -147,6 +147,18 @@ async function parts(root: string, spawned: (client: Client) => void) {
       if (done.runtimeGeneration !== undefined)
         await runtime.observeTransport(done.runtimeGeneration);
       return done;
+    },
+    /** Stops it, and returns once the core shows it ended and proven gone. */
+    async stop(): Promise<void> {
+      await call("computer.tunnel.stop", {});
+      // Read apart from the queue, whose results the runtime takes.
+      for (;;) {
+        const { state } = await tunnel.observe({});
+        if (state.unresolved) throw new Error("CONNECTOR_STOP_UNCONFIRMED");
+        if (!state.running) break;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      await runtime.observeTransport("");
     },
   };
 }

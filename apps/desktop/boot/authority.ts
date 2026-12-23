@@ -74,9 +74,7 @@ export function composeAuthority(
   const desktopAuthority = createDesktopAuthority({
     link: () => cells.desk.goCore.get()?.documents ?? null,
     facts: desktopFacts,
-    activeKind: cells.authority.activeKind,
     agentRunning: later.codexAgentOperationActive,
-    transitions: cells.authority.transitions,
     connectorTask: () => later.desktopAdmission().occupied("connector-task"),
     warn: (event, detail) => console.warn(event, detail),
   });

@@ -591,7 +591,9 @@ describe("unknown file mark and the saved connector", () => {
     const { service, workspaceId, rootIdentity, verification } =
       await running("ready");
     await service.recordComputerMutationOutcomeUnknown(workspaceId);
-    expect(await service.recordSecureMcpDrained()).toMatchObject({ ok: true });
+    expect(
+      await service.recordSecureMcpStopped(undefined, "update"),
+    ).toMatchObject({ ok: true });
     const checked = await service.recordComputerVerification(
       workspaceId,
       verification,
@@ -1065,7 +1067,9 @@ describe("Computer evidence approval generations", () => {
         ).ok,
       ).toBe(true);
       if (mode === "update-drained")
-        expect((await service.recordSecureMcpDrained()).ok).toBe(true);
+        expect(
+          (await service.recordSecureMcpStopped(undefined, "update")).ok,
+        ).toBe(true);
       const before = service.snapshot();
       expect(approval(before).workspaces.map((w) => w.shellVerified)).toEqual([
         true,
@@ -2877,7 +2881,10 @@ describe("Farol product configuration", () => {
       });
 
       if (refusal === undefined) {
-        const updateDrain = await service.recordSecureMcpDrained();
+        const updateDrain = await service.recordSecureMcpStopped(
+          undefined,
+          "update",
+        );
         expect(updateDrain).toMatchObject({
           ok: true,
           snapshot: {
@@ -4043,12 +4050,6 @@ describe("Farol product configuration", () => {
       expect(restarted.snapshot()).toEqual(recorded);
       const acknowledge = (operationId: string) =>
         restarted.folder("acknowledge", {
-          facts: {
-            agent: false,
-            connecting: false,
-            closed: false,
-            editing: false,
-          },
           operationId,
           deadlineMillis: String(Date.now() + 10_000),
         });

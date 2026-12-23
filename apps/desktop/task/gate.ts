@@ -23,8 +23,7 @@
 // live Agent session mid-mutation, the race
 // `productAgentSessionExpiryVerdict` documents as must-reschedule.
 //
-// So a claim is a handle, as in `AuthorityTransitionReservation`: `tryEnter`
-// refuses rather than overwriting a live claim, and a handle frees only the
+// So a claim is a handle: `tryEnter` refuses rather than overwriting a live claim, and a handle frees only the
 // claim it is still holding.
 
 /** A claim on the gate. Freeing it twice, or after it was lost, does nothing. */

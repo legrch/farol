@@ -24,7 +24,6 @@ export type ShellWorkspacePorts = Readonly<
   Omit<
     WorkspaceHostPorts,
     | "authority"
-    | "desktopAdmission"
     | "folderLink"
     | "showOpenDialog"
     | "showMessageBox"
@@ -33,7 +32,6 @@ export type ShellWorkspacePorts = Readonly<
     Omit<WorkspaceCommandPorts, "showOpenDialog" | "desktopGoCore"> & {
       desktopGoCore: () => DesktopGoCore | null;
       authority: () => WorkspaceHostPorts["authority"];
-      desktopAdmission: () => WorkspaceHostPorts["desktopAdmission"];
       dialog: Readonly<{
         showOpenDialog: (
           window: BrowserWindow,
@@ -63,7 +61,6 @@ export function createShellWorkspace(ports: ShellWorkspacePorts) {
       ...ports,
       folderLink: () => desktopGoCore()?.documents ?? null,
       authority: ports.authority(),
-      desktopAdmission: ports.desktopAdmission(),
       showOpenDialog,
       showMessageBox: (owner, options) => dialog.showMessageBox(owner, options),
     }));

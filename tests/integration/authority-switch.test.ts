@@ -15,13 +15,8 @@ import {
 } from "../../apps/desktop/configuration/product";
 import { DesktopAdmission } from "../../apps/desktop/host/admission";
 import { createDesktopAuthority } from "../../apps/desktop/host/authority";
-import { createCell } from "../../apps/desktop/host/cell";
 import { createDesktopFacts } from "../../apps/desktop/host/facts";
-import { AuthorityTransitionReservation } from "../../apps/desktop/host/transition";
-import type {
-  ProductConfigurationCommand,
-  ProductConfigurationResult,
-} from "../../src/pkg/product-settings/contract";
+import type { ProductConfigurationResult } from "../../src/pkg/product-settings/contract";
 import { startSettingsCore, stopSettingsCore } from "../support/rules";
 import type { SettingsCore } from "../support/settings";
 
@@ -100,9 +95,7 @@ async function desktop() {
     const authority = createDesktopAuthority({
       link: () => core?.documents ?? null,
       facts,
-      activeKind: createCell<ProductConfigurationCommand["kind"] | null>(null),
       agentRunning: () => state.agent,
-      transitions: new AuthorityTransitionReservation(),
       connectorTask: no,
       warn: () => undefined,
     });

@@ -44,15 +44,11 @@ export class TunnelBridge {
       new Promise<void>((resolve) => setTimeout(resolve, millis)),
   ) {}
 
-  stop() {
-    return this.submit("computer.tunnel.stop", "Empty", {}, true);
-  }
   probe(body: ComputerTunnelProbe) {
     return this.submit(
       "computer.tunnel.probe",
       "ComputerTunnelProbe",
       body as unknown as Json,
-      false,
     );
   }
 
@@ -101,14 +97,11 @@ export class TunnelBridge {
     method: string,
     shape: string,
     body: Json,
-    effect: boolean,
   ): Promise<TunnelSubmission> {
     if (!validate(shape, body))
       return { status: "refused", code: "invalid_request" };
-    // Every try is the same operation: a refused one ran nothing.
-    const operationId = effect ? randomUUID() : undefined;
     for (let attempt = 0; ; attempt++) {
-      const answer = await this.once(method, body, operationId);
+      const answer = await this.once(method, body);
       const wait = pausesMillis[attempt];
       if (
         answer.status !== "refused" ||
@@ -120,11 +113,7 @@ export class TunnelBridge {
     }
   }
 
-  private async once(
-    method: string,
-    body: Json,
-    operationId: string | undefined,
-  ): Promise<TunnelSubmission> {
+  private async once(method: string, body: Json): Promise<TunnelSubmission> {
     const id = randomUUID();
     let outcome;
     try {
@@ -139,7 +128,6 @@ export class TunnelBridge {
     try {
       outcome = await this.client.request(method, body, {
         id,
-        ...(operationId === undefined ? {} : { operationId }),
         timeoutMs: timeoutMillis,
       });
     } catch (error) {
@@ -151,11 +139,7 @@ export class TunnelBridge {
         ? { status: "refused", code: error.code }
         : { status: "unknown", code: error.code };
     }
-    if (
-      !validate("Outcome", outcome) ||
-      outcome.requestId !== id ||
-      outcome.operationId !== operationId
-    )
+    if (!validate("Outcome", outcome) || outcome.requestId !== id)
       return { status: "unknown", code: "tunnel_response_invalid" };
     if (outcome.status === "refused" || outcome.status === "unavailable")
       return {

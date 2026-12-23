@@ -60,7 +60,8 @@ export type ConfigurationSupportPorts = Readonly<{
   chatGptRoute: () => SetupRoute | null;
   setupSignInCheck: () => SetupCompletionContext["signInCheck"];
   desktopAdmission: Pick<DesktopAdmission, "closed" | "occupied">;
-  activeAuthorityChangeKind: () => ProductConfigurationCommand["kind"] | null;
+  /** Whether this window asked for a change that is not answered yet. */
+  authorityChanging: () => boolean;
 }>;
 
 export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
@@ -81,7 +82,7 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
     chatGptRoute,
     setupSignInCheck,
     desktopAdmission,
-    activeAuthorityChangeKind,
+    authorityChanging,
   } = ports;
 
   // Main retains parsed-command admission and its settings-availability guard,
@@ -183,7 +184,7 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
                   !desktopAdmission.closed() &&
                   !desktopAdmission.occupied("connector-task") &&
                   !desktopAdmission.occupied("workspace-mutation") &&
-                  activeAuthorityChangeKind() === null &&
+                  !authorityChanging() &&
                   chatGptRoute() === route &&
                   setupSignInCheck() === check &&
                   observation != null &&

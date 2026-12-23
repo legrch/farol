@@ -42,11 +42,19 @@ function bridge(...replies: Reply[]) {
   };
 }
 
+const selected = {
+  host: { root: "/r", home: "/h", temp: "/t" },
+  executablePath: "/c",
+};
+
 describe("tunnel transport", () => {
   it("answers the job of a call that was taken", async () => {
     const h = bridge();
-    expect(await h.tunnel.stop()).toEqual({ status: "done", job: "1" });
-    expect(h.sent[0]!.operationId).toBeDefined();
+    expect(await h.tunnel.probe(selected)).toEqual({
+      status: "done",
+      job: "1",
+    });
+    expect(h.sent[0]!.operationId).toBeUndefined();
   });
 
   it.each<[string, Reply]>([
@@ -58,7 +66,7 @@ describe("tunnel transport", () => {
     ["a caller error", new BridgeError("refused", "oversized_request")],
     ["a core that never ran", new BridgeError("unavailable", "no_core")],
   ])("calls %s refused", async (_name, reply) => {
-    expect((await bridge(reply).tunnel.stop()).status).toBe("refused");
+    expect((await bridge(reply).tunnel.probe(selected)).status).toBe("refused");
   });
 
   it.each<[string, Reply]>([
@@ -69,21 +77,20 @@ describe("tunnel transport", () => {
     ["another call's answer", { requestId: "other", status: "ok" }],
   ])("calls %s unknown and asks once", async (_name, reply) => {
     const h = bridge(reply);
-    expect((await h.tunnel.stop()).status).toBe("unknown");
+    expect((await h.tunnel.probe(selected)).status).toBe("unknown");
     expect(h.sent).toHaveLength(1);
   });
 
-  it("asks a call with no room again, as the same operation, then stops", async () => {
+  it("asks a call with no room again, a bounded number of times", async () => {
     const full = {
       status: "unavailable",
       code: "handler_backpressure",
     } as const;
     const h = bridge(full, full);
-    expect((await h.tunnel.stop()).status).toBe("done");
+    expect((await h.tunnel.probe(selected)).status).toBe("done");
     expect(h.pauses).toEqual([100, 200]);
-    expect(new Set(h.sent.map((call) => call.operationId)).size).toBe(1);
     const busy = bridge(full, full, full, full, full, full);
-    expect(await busy.tunnel.stop()).toEqual({
+    expect(await busy.tunnel.probe(selected)).toEqual({
       status: "refused",
       code: "handler_backpressure",
     });

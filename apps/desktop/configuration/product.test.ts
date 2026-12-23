@@ -277,7 +277,11 @@ describe("the requests", () => {
     ["selectApp", (s) => s.selectSecureMcpChatGptApp({ a: 1 }), { a: 1 }],
     ["observeRuntime", (s) => s.recordSecureMcpRuntime({ a: 1 }), { a: 1 }],
     ["prepareChallenge", (s) => s.recordSecureMcpChallenge({ a: 1 }), { a: 1 }],
-    ["publishStop", (s) => s.recordSecureMcpDrained(), { purpose: "update" }],
+    [
+      "publishStop",
+      (s) => s.recordSecureMcpStopped(undefined, "update"),
+      { purpose: "update" },
+    ],
     [
       "add",
       (s) => s.addReadonlyWorkspace({ root: "/r" }),

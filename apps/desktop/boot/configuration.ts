@@ -32,7 +32,6 @@ export function composeConfiguration(
   const configurationHosts = assembleConfiguration({
     connector: done.connectorHost,
     connectorState: cells.connector,
-    authority: cells.authority,
     desktopAuthority: done.desktopAuthority,
     authorityCommands: done.authorityCommands,
     recovery: cells.recovery,
@@ -97,7 +96,6 @@ export function composeConfiguration(
     deepTestAcknowledgements: done.deepTestAcknowledgements,
     deepTestRequests: done.deepTestRequests,
     configurationFailure: base.configurationFailure,
-    transitionRefusal: base.transitionRefusal,
     codexAgentOperationActive: done.codexAgentOperationActive,
     pendingProductAgentTaskId: done.pendingProductAgentTaskId,
     productAgentCapabilityAvailable: done.productAgentCapabilityAvailable,

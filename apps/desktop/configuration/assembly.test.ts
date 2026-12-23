@@ -1,11 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createCleanups } from "../host/cleanups";
-import {
-  authorityCells,
-  connectorCells,
-  recoveryCells,
-  signInCells,
-} from "../host/state";
+import { connectorCells, recoveryCells, signInCells } from "../host/state";
 import {
   assembleConfiguration,
   type ConfigurationAssemblyPorts,
@@ -46,7 +41,6 @@ function fixture(
 ) {
   const stagingCleanups = createCleanups();
   const connectorState = connectorCells();
-  const authority = authorityCells();
   const desktopAdmission = openAdmission({
     chatGptReadonlyTask: () => false,
     directChatStart: () => false,
@@ -71,16 +65,8 @@ function fixture(
   }));
   const unused = vi.fn() as never;
   const ports = {
-    connector: {
-      computerMcpLifecycle: () => ({
-        hasUnconfirmedStop: async () => false,
-        beginStop: async () => {},
-        confirmStop: async () => {},
-      }),
-      stopAndConfirmComputerMcp: unused,
-    },
+    connector: {},
     connectorState,
-    authority,
     recovery: recoveryCells(),
     signIn: signInCells(),
     env: {},
@@ -90,7 +76,7 @@ function fixture(
       configurationFailure: failure as never,
       authority: { change },
     }),
-    desktopAuthority: { change },
+    desktopAuthority: { change, changing: () => false },
     desktopGoCore: () => null,
     desktopAdmission,
     operationsStore: () =>
@@ -111,11 +97,6 @@ function fixture(
         : { operationId: options.attachment },
     setPendingChatGptAttachmentTask: () => {},
     configurationFailure: failure,
-    transitionRefusal: () => ({
-      ok: false,
-      error: "AUTHORITY_CHANGE_IN_PROGRESS",
-      snapshot: { status: "error" },
-    }),
     codexAgentOperationActive: () => false,
     directChatStart: () => null,
     goReadonlyConversation: () => null,
@@ -126,7 +107,6 @@ function fixture(
   } as unknown as ConfigurationAssemblyPorts;
   return {
     connectorState,
-    authority,
     desktopAdmission,
     change,
     stagingCleanups,

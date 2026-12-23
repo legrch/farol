@@ -27,7 +27,6 @@ function fixture() {
   const authority = {
     hold: vi.fn(async () => ({ held: true, release: async () => undefined })),
   };
-  const admission = { occupied: () => false, closed: () => false };
   const nativeWorkspace = { execute: vi.fn() };
   const dialog = {
     showOpenDialog: vi.fn(async () => ({
@@ -41,9 +40,6 @@ function fixture() {
     configuration,
     configurationFailure: (error: string) => ({ ok: false, error }),
     authority: vi.fn(() => authority),
-    desktopAdmission: vi.fn(() => admission),
-    codexAgentOperationActive: () => false,
-    secureMcpConnectorRuntime: () => null,
     desktopGoCore: () => state.core,
     compiledGoCore: () => state.compiled,
     nativeWorkspace,
@@ -66,7 +62,6 @@ describe("shell workspace owners", () => {
   it("reads nothing main declares later until the first call", () => {
     const { ports } = fixture();
     expect(ports.authority).not.toHaveBeenCalled();
-    expect(ports.desktopAdmission).not.toHaveBeenCalled();
     expect(ports.configuration).not.toHaveBeenCalled();
   });
 
@@ -75,7 +70,6 @@ describe("shell workspace owners", () => {
     await shell.measuredRootIdentity("/missing-farol-root");
     await shell.measuredRootIdentity("/missing-farol-root");
     expect(ports.authority).toHaveBeenCalledOnce();
-    expect(ports.desktopAdmission).toHaveBeenCalledOnce();
   });
 
   it("reads the window at the call, not at construction", async () => {

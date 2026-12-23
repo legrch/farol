@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { AuthorityTransitionReservation } from "../host/transition";
 import { codexTaskRouteFailureCode } from "../../../src/apps/desktop/codex-task-route-error";
 import {
   admissionFixture,
   openAuthority,
+  ScriptedReservation,
 } from "../../../tests/support/desktop-admission";
 import {
   fixtureBuildId,
@@ -262,7 +262,7 @@ function scene() {
     }),
   };
   const desktopAdmission = admissionFixture({}).desktopAdmission;
-  const authorityTransitions = new AuthorityTransitionReservation();
+  const authorityTransitions = new ScriptedReservation();
   const hostCheckClients = new Set<unknown>();
   const dispose = vi.fn();
   const stderr: string[] = [];

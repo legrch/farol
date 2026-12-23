@@ -16,48 +16,20 @@ import type { connectorCells } from "../host/state";
 import type { OperationsStore } from "../operations/store";
 import { createConnectorCheck } from "./check";
 import { createConnectorCommands } from "./command";
-import { createConnectorStop, type StopLifecycle } from "./stop";
+import { ComputerLifetime } from "./lifetime";
 import { connectorSupervisor } from "./supervisor";
 import { createConnectorVerify } from "./verify";
 
 // The connector host: what the window shows of the one Secure MCP connector,
-// the owner's commands over it, the stop of Quit and of the update, the
-// attachment check and the app verification. Supervision is built with the
-// assembly; each of the others is built once, on first use. Main keeps every
-// owner; what it declares after this call arrives as a function.
-
-/** What this host and its consumers call on the launch root the core owns. */
-type ConnectorLifecycle = StopLifecycle &
-  Readonly<{
-    prepare: (launchContractSha256: string) => Promise<void>;
-    hasUnconfirmedStop: () => Promise<boolean>;
-    confirmedOriginalStop: () => Promise<Readonly<{
-      lifecycleId: string;
-      stopRevision: string;
-      preparationRevision: string;
-    }> | null>;
-    hasInterruptedShellHistory: () => Promise<boolean>;
-    drained: <T>(work: () => Promise<T>) => Promise<T>;
-    clearReceipt: () => Promise<void>;
-    confirmReceipt: (
-      parentOperationId: string,
-      effectId: string,
-    ) => Promise<
-      Readonly<{
-        parentOperationId: string;
-        effectId: string;
-        readback: string;
-        digest: string;
-      }>
-    >;
-  }>;
+// the owner's commands over it, the attachment check and the app verification.
+// Supervision is built with the assembly; each of the others is built once, on
+// first use. Main keeps every owner; what it declares after this call arrives
+// as a function.
 
 /** The assembled host, as the configuration assembly takes it. */
-export type ConnectorHost = ReturnType<
-  typeof assembleConnector<ConnectorLifecycle>
->;
+export type ConnectorHost = ReturnType<typeof assembleConnector>;
 
-export type ConnectorAssemblyPorts<L extends ConnectorLifecycle> = Readonly<{
+export type ConnectorAssemblyPorts = Readonly<{
   state: ReturnType<typeof connectorCells>;
   configuration: () => ProductConfigurationService | null;
   desktopGoCore: () => DesktopGoCore | null;
@@ -84,12 +56,9 @@ export type ConnectorAssemblyPorts<L extends ConnectorLifecycle> = Readonly<{
     window: BrowserWindow,
     options: MessageBoxOptions,
   ) => Promise<Readonly<{ response: number }>>;
-  createLifecycle: () => L;
 }>;
 
-export function assembleConnector<L extends ConnectorLifecycle>(
-  ports: ConnectorAssemblyPorts<L>,
-) {
+export function assembleConnector(ports: ConnectorAssemblyPorts) {
   const { state, desktopAdmission, buildIdentity } = ports;
   const { configurationFailure } = ports;
   const { operationsStore, embeddedBrowserEnabled } = ports;
@@ -112,17 +81,10 @@ export function assembleConnector<L extends ConnectorLifecycle>(
     powerMonitor: ports.powerMonitor,
   });
 
-  function computerMcpLifecycle(): L {
-    return connectorStop().computerMcpLifecycle();
-  }
-
-  async function stopAndConfirmComputerMcp(
-    ...args: Parameters<
-      ReturnType<typeof connectorStop>["stopAndConfirmComputerMcp"]
-    >
-  ): Promise<void> {
-    return connectorStop().stopAndConfirmComputerMcp(...args);
-  }
+  // The execution fence of the launch root, which an update holds alone.
+  const lifetime = new ComputerLifetime(
+    () => ports.desktopGoCore()?.lifetime ?? null,
+  );
 
   function verifySecureMcpApp(
     separate?: SeparateAppVerificationScope,
@@ -152,17 +114,6 @@ export function assembleConnector<L extends ConnectorLifecycle>(
   let connectorCommandsCache: ReturnType<
     typeof createConnectorCommands
   > | null = null;
-
-  function connectorStop() {
-    return (connectorStopCache ??= createConnectorStop({
-      secureMcpConnectorRuntime: state.runtime.get,
-      desktopGoCore: ports.desktopGoCore,
-      operationsStore,
-      createLifecycle: ports.createLifecycle,
-    }));
-  }
-  let connectorStopCache: ReturnType<typeof createConnectorStop<L>> | null =
-    null;
 
   function connectorCheck() {
     return (connectorCheckCache ??= createConnectorCheck({
@@ -216,8 +167,7 @@ export function assembleConnector<L extends ConnectorLifecycle>(
 
   return {
     ...supervisor,
-    computerMcpLifecycle,
-    stopAndConfirmComputerMcp,
+    lifetime,
     verifySecureMcpApp,
     commands: connectorCommands,
     check: connectorCheck,

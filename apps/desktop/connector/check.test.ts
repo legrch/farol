@@ -407,7 +407,6 @@ describe("checkSecureMcpAttachment", () => {
     const result = await f.check.checkSecureMcpAttachment(fixtureWorkspaceId);
     expect(f.owner.custody).toHaveBeenCalledExactlyOnceWith("attach", {
       wanted: { workspaceId: fixtureWorkspaceId },
-      running: true,
     });
     expect(result).toMatchObject({
       ok: true,
@@ -447,7 +446,6 @@ describe("checkSecureMcpAttachment", () => {
         buildId: fixtureBuildId,
         appName: "Farol Dev",
       },
-      running: false,
     });
   });
 

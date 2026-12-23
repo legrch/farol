@@ -97,9 +97,7 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
     routeB: object | null;
     route: Route | null;
     signInCheck: ReturnType<ConfigurationSupportPorts["setupSignInCheck"]>;
-    authorityKind: ReturnType<
-      ConfigurationSupportPorts["activeAuthorityChangeKind"]
-    >;
+    authorityChanging: boolean;
     target: string | null | Error;
     tasks: readonly unknown[];
   } = {
@@ -110,7 +108,7 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
     routeB: {},
     route: null,
     signInCheck: null,
-    authorityKind: null,
+    authorityChanging: false,
     target: "/fixture/support.json",
     tasks: [{}, {}, {}],
   };
@@ -212,7 +210,7 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
     chatGptRoute: () => state.route,
     setupSignInCheck: () => state.signInCheck,
     desktopAdmission: admission,
-    activeAuthorityChangeKind: () => state.authorityKind,
+    authorityChanging: () => state.authorityChanging,
     ...overrides,
   });
   const handler = createConfigurationSupport(ports);
@@ -490,7 +488,7 @@ describe("setup.progress", () => {
     [
       "an authority change is active",
       (s: ReturnType<typeof scene>) => {
-        s.state.authorityKind = "connector.start";
+        s.state.authorityChanging = true;
       },
     ],
   ])("is not current when %s", async (_label, disturb) => {

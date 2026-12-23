@@ -4197,10 +4197,7 @@
       "fields": {
         "tunnelId": { "type": "string", "maxBytes": 1024 },
         "key": { "type": "string", "maxBytes": 512, "optional": true },
-        "setup": { "type": "ComputerCustodySetup", "optional": true },
-        "reserved": { "type": "boolean" },
-        "running": { "type": "boolean" },
-        "unresolved": { "type": "boolean" }
+        "setup": { "type": "ComputerCustodySetup", "optional": true }
       }
     },
     "ComputerCustodyScope": {
@@ -4266,8 +4263,7 @@
       "type": "object",
       "fields": {
         "wanted": { "type": "ComputerCustodyWanted", "optional": true },
-        "scope": { "type": "ComputerCustodyScope", "optional": true },
-        "running": { "type": "boolean" }
+        "scope": { "type": "ComputerCustodyScope", "optional": true }
       }
     },
     "ComputerCustodyEvidence": {
@@ -4302,15 +4298,6 @@
         "state": { "type": "SettingsDocumentState" }
       }
     },
-    "FolderFacts": {
-      "type": "object",
-      "fields": {
-        "agent": { "type": "boolean" },
-        "connecting": { "type": "boolean" },
-        "closed": { "type": "boolean" },
-        "editing": { "type": "boolean" }
-      }
-    },
     "FolderRootIdentity": {
       "type": "object",
       "fields": {
@@ -4340,23 +4327,15 @@
         "identity": { "type": "FolderRootIdentity", "optional": true }
       }
     },
-    "FolderRequest": {
-      "type": "object",
-      "fields": {
-        "facts": { "type": "FolderFacts" }
-      }
-    },
     "FolderPickRequest": {
       "type": "object",
       "fields": {
-        "facts": { "type": "FolderFacts" },
         "picked": { "type": "FolderPicked" }
       }
     },
     "FolderAddRequest": {
       "type": "object",
       "fields": {
-        "facts": { "type": "FolderFacts" },
         "selectionId": { "type": "id", "optional": true },
         "picked": { "type": "FolderPicked", "optional": true },
         "access": {
@@ -4376,7 +4355,6 @@
     "FolderVerifyRequest": {
       "type": "object",
       "fields": {
-        "facts": { "type": "FolderFacts" },
         "workspaceId": { "type": "id" },
         "checkId": { "type": "id", "optional": true },
         "expectedRevision": { "type": "decimal", "optional": true },
@@ -4402,7 +4380,6 @@
     "FolderPrepareRequest": {
       "type": "object",
       "fields": {
-        "facts": { "type": "FolderFacts" },
         "workspaceId": { "type": "id" }
       }
     },
@@ -4431,7 +4408,6 @@
     "FolderApplyRequest": {
       "type": "object",
       "fields": {
-        "facts": { "type": "FolderFacts" },
         "operationId": { "type": "id" },
         "oldText": { "type": "string", "minBytes": 1, "maxBytes": 262144 },
         "newText": { "type": "string", "maxBytes": 262144 },
@@ -4441,7 +4417,6 @@
     "FolderResultRequest": {
       "type": "object",
       "fields": {
-        "facts": { "type": "FolderFacts" },
         "operationId": { "type": "id" },
         "deadlineMillis": { "type": "decimal" }
       }

@@ -366,16 +366,7 @@ describe("Quit and an installed update around a change", () => {
     gate.beginQuit();
     await tellCore(service.core!.client, 2, gate.closed());
 
-    await expect(
-      service.folder("withdraw", {
-        facts: {
-          agent: false,
-          connecting: false,
-          closed: gate.closed(),
-          editing: false,
-        },
-      }),
-    ).resolves.toMatchObject({
+    await expect(service.folder("withdraw", {})).resolves.toMatchObject({
       status: "refused",
       code: "AUTHORITY_CHANGE_IN_PROGRESS",
       answer: { vanished: 1, settled: false },
@@ -478,7 +469,6 @@ describe("a guarded edit and an installed update", () => {
         codexAgentOperationActive: idle,
         authority: openAuthority(),
         desktopAdmission: admission(),
-        secureMcpConnectorRuntime: () => null,
         runtime: () => null,
         selectedWorkspace: async () => "cancelled",
         pickedWorkspaceFile: async () => ({ path: note }),

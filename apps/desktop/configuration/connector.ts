@@ -1,4 +1,3 @@
-import type { AuthorityTransitionReservation } from "../host/transition";
 import path from "node:path";
 import type { ProductConfigurationService } from "./product";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
@@ -41,13 +40,13 @@ export type ConfigurationConnectorPorts = Pick<
     buildIdentity: () => Readonly<{ buildId: string }>;
     desktopAdmission: Pick<
       DesktopAdmission,
-      "occupied" | "reserveAdmitted" | "closed" | "withConfigurationRequest"
+      | "occupied"
+      | "reserveAdmitted"
+      | "closed"
+      | "told"
+      | "withConfigurationRequest"
     >;
-    authorityTransitions: AuthorityTransitionReservation;
     authority: Pick<DesktopAuthority, "hold">;
-    setActiveAuthorityChangeKind: (
-      value: ProductConfigurationCommand["kind"] | null,
-    ) => void;
     connectorCommands: () => ConnectorCommands;
     deliverConfigurationReply: (
       kind: string,
@@ -80,9 +79,7 @@ export function createConfigurationConnector(
   ports: ConfigurationConnectorPorts,
 ) {
   const {
-    authorityTransitions,
     authority,
-    setActiveAuthorityChangeKind,
     connectorCommands,
     deliverConfigurationReply,
     configuration,
@@ -150,20 +147,15 @@ export function createConfigurationConnector(
     return held?.recovery ?? null;
   }
 
-  // One key change, asked of Go once. The request says what Go cannot see: that
-  // this process holds its authority reservation for the whole call, and what
-  // it knows of the connector process, a lost answer included.
+  // One key change, asked of Go once. Go holds the authority and the connector's
+  // slot for the whole call and looks at the process and the stops itself.
   async function changeConnectorKey(
     command: Readonly<{ tunnelId: string; runtimeKey: string | null }>,
   ): Promise<ProductConfigurationResult> {
     const owner = configuration()!;
-    const runtime = secureMcpConnectorRuntime();
     const { result, answer } = await owner.custody("configure", {
       tunnelId: command.tunnelId,
       ...(command.runtimeKey === null ? {} : { key: command.runtimeKey }),
-      reserved: authorityTransitions.current() === "authority-change",
-      running: runtime?.isRunning() ?? false,
-      unresolved: runtime?.hasUnresolvedEffect() ?? false,
     });
     // An answer that never came leaves the last statement in place.
     const recovery = answer.recovery;
@@ -181,42 +173,25 @@ export function createConfigurationConnector(
     return ProductConfigurationResultSchema.parse(result);
   }
 
-  // Credential replacement crosses the Settings and private-file writers.
-  // Serialize it with connector start and authority changes from admission
-  // through the terminal Settings result, without starting a second drain. It
-  // never bypasses an unfinished original Stop.
+  // The key change is one connector command of this window at a time, and Go
+  // judges it by what it was told of the desktop.
   async function replaceConnectorKey(
     command: Extract<
       ConnectorConfigurationCommand,
       { kind: "connector.configure" }
     >,
   ): Promise<ProductConfigurationResult> {
-    const reserved = await authorityTransitions.withReservation(
-      "authority-change",
-      async () => {
-        if (desktopAdmission.occupied("connector-task"))
-          return configurationFailure("CONNECTOR_ALREADY_RUNNING");
-        const connectorAdmission =
-          desktopAdmission.reserveAdmitted("connector-task");
-        setActiveAuthorityChangeKind(command.kind);
-        try {
-          try {
-            const custody = await desktopGoCore()?.observeOriginalStop();
-            if (!custody || custody.restricted)
-              return configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS");
-          } catch {
-            return configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS");
-          }
-          return await changeConnectorKey(command);
-        } finally {
-          connectorAdmission.release();
-          setActiveAuthorityChangeKind(null);
-        }
-      },
-    );
-    return reserved.admitted
-      ? reserved.value
-      : configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS");
+    if (desktopAdmission.occupied("connector-task"))
+      return configurationFailure("CONNECTOR_ALREADY_RUNNING");
+    const connectorAdmission =
+      desktopAdmission.reserveAdmitted("connector-task");
+    try {
+      if (!(await desktopAdmission.told()))
+        return configurationFailure("SETTINGS_UNAVAILABLE");
+      return await changeConnectorKey(command);
+    } finally {
+      connectorAdmission.release();
+    }
   }
 
   // Main retains parsed-command admission and its settings-availability guard.
@@ -478,25 +453,18 @@ export function createConfigurationConnector(
           const owner = configuration();
           if (!owner)
             return connectorSetupRefusal(command, "SETTINGS_UNAVAILABLE");
-          setActiveAuthorityChangeKind(command.kind);
-          try {
-            return await connectorCommands().saveAndConnect(
-              command,
-              (recovery) =>
-                retain(
-                  recovery && {
-                    owner,
-                    recovery: {
-                      generation: Number(recovery.generation),
-                      revision: Number(recovery.revision),
-                      tunnelId: recovery.tunnelId ?? null,
-                    },
-                  },
-                ),
-            );
-          } finally {
-            setActiveAuthorityChangeKind(null);
-          }
+          return connectorCommands().saveAndConnect(command, (recovery) =>
+            retain(
+              recovery && {
+                owner,
+                recovery: {
+                  generation: Number(recovery.generation),
+                  revision: Number(recovery.revision),
+                  tunnelId: recovery.tunnelId ?? null,
+                },
+              },
+            ),
+          );
         };
         const saved = await save();
         // A deliberately dropped IPC reply must not retain configuration admission.

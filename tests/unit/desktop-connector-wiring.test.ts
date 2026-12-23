@@ -212,12 +212,10 @@ describe("connector supervisor wiring in main", () => {
 describe("connector owners lent to the launch resume and Quit", () => {
   const flat = () => composition("quit").replace(/\s+/g, " ");
 
-  it("lends Quit the live start, its cancellation and the launch check", () => {
+  it("lends Quit the live start and the launch check", () => {
     const source = flat();
     for (const port of [
       "cancelConnectorResume: () => { cells.connector.startupResumeCancelled.set(true); },",
-      "connectorStartCancellation: cells.connector.startCancellation.get,",
-      "secureMcpConnectorRuntime: cells.connector.runtime.get,",
       "connectorStartInFlight: cells.connector.startInFlight.get,",
       "startupConnectionChecking: cells.connector.startupChecking.get,",
     ])
@@ -234,14 +232,9 @@ describe("connector owners lent to the launch resume and Quit", () => {
     );
   });
 
-  it("holds one authority reservation for the whole process", async () => {
+  it("keeps no reservation of the authority beside Go's", async () => {
     const state = await readFile(stateSource, "utf8");
-    // The host builds the one group and every owner takes its member.
-    expect(state.match(/authority: authorityCells\(\),/g)).toHaveLength(1);
-    expect(state.match(/new AuthorityTransitionReservation\(/g)).toHaveLength(
-      1,
-    );
-    expect(everyStep()).not.toContain("authorityCells()");
-    expect(everyStep()).not.toContain("new AuthorityTransitionReservation(");
+    for (const source of [state, everyStep()])
+      expect(source).not.toMatch(/authorityCells|TransitionReservation/);
   });
 });

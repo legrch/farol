@@ -65,7 +65,6 @@ function folderCommands(
       hostCheck: idle,
       connectorStart: idle,
     }),
-    secureMcpConnectorRuntime: () => null,
     runtime: () => null,
     selectedWorkspace: async () => "cancelled",
     pickedWorkspaceFile: async () => ({ path: file }),

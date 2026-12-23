@@ -230,7 +230,14 @@ function fixture(
     historyContext: null,
     shellAvailable: false,
     documents: {},
-    observeOriginalStop: async () => ({ restricted: false }),
+    connection: {
+      seen: undefined,
+      resume: async () => ({ status: "done", answer: { outcome: "skipped" } }),
+      stop: async () => {
+        log.push("connector-stop");
+        return { status: "done" };
+      },
+    },
   };
   host.state.core = options.core ?? Promise.resolve(core);
   const cells = hostCells("");
@@ -275,12 +282,11 @@ function fixture(
       await work;
     };
   const connector = {
-    computerMcpLifecycle: () => ({}),
+    lifetime: { hasInterruptedShellHistory: async () => false },
     connectorTransportWatch: { current: null },
     connectorTransportTimer: { current: null },
     connectorConnection: { close: () => {} },
     connectorStatusTimer: { current: null },
-    stopAndConfirmComputerMcp: async () => void log.push("connector-stop"),
     currentConnectionStatus: () => ({ state: "off", label: "Off" }),
     startConnectorTransportWatch: () => void log.push("transport-watch"),
     followConnection: () => {},
