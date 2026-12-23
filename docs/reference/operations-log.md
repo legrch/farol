@@ -73,7 +73,8 @@ readable history and never push any of it out. A segment too large to read count
 its real bytes and no records. An earlier TypeScript writer counted it as a full
 log and deleted every readable segment while it stayed; the core does not. A
 segment already at its size when the next record arrives is left, and a new one
-is begun. Whole-segment deletion can retain fewer than the maximum. Readers skip
+is begun. A segment that only fails to read is not such a segment: that retention
+pass deletes nothing and the next one reads it again. Whole-segment deletion can retain fewer than the maximum. Readers skip
 and count invalid lines, unsafe files and oversized segments. Logging failures
 are counted and shown once as aggregate diagnostics in Activity and support export,
 without changing the original operation's result. No raw filesystem error text is

@@ -158,3 +158,52 @@ func TestASegmentAlreadyTooLargeIsLeftAndANewOneBegun(t *testing.T) {
 		t.Fatal(ids, corrupt)
 	}
 }
+
+// A read that fails now says nothing about what the segment holds, so the pass
+// deletes nothing: the newest segment is not the one with no readable record.
+func TestAFailedReadOfASegmentDeletesNothing(t *testing.T) {
+	directory := private(t)
+	limits := audit.Kept
+	limits.SegmentBytes = 1
+	r := New(directory, limits, clockAt(start))
+	for n := 1; n < 3; n++ {
+		if err := errors.Join(r.Append([]audit.Entry{entryAt(n, start+int64(n))}), r.Prune()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The budget holds two segments and their indexes exactly.
+	files, err := filepath.Glob(filepath.Join(directory, "*.jsonl*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.limits.Bytes = 0
+	for _, name := range files {
+		info, err := os.Stat(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.limits.Bytes += info.Size()
+	}
+	if err := r.Append([]audit.Entry{entryAt(3, start+3)}); err != nil {
+		t.Fatal(err)
+	}
+	broken := errors.New("input/output error")
+	load := r.load
+	r.load = func(*os.File, int64) ([]byte, error) {
+		r.load = load
+		return nil, broken
+	}
+	if err := r.Prune(); !errors.Is(err, broken) || len(segments(t, directory)) != 3 {
+		t.Fatal(err, segments(t, directory))
+	}
+	if err := r.Prune(); err != nil {
+		t.Fatal(err)
+	}
+	if ids, corrupt := kept(r); !slices.Equal(ids, []string{"2", "3"}) || corrupt != 0 {
+		t.Fatal(ids, corrupt)
+	}
+	newest := segments(t, directory)[1]
+	if index, err := os.ReadFile(newest + ".index.json"); err != nil || !bytes.Contains(index, []byte(`"count":1`)) {
+		t.Fatal(string(index), err)
+	}
+}

@@ -45,10 +45,11 @@ func (r *Repository) index(name string) (audit.Retained, error) {
 	}
 	known, ok := r.indexes[name]
 	if !ok || known.stamp != stampOf(info) {
-		data, err := content(file, info.Size())
+		data, err := r.load(file, info.Size())
 		if err != nil {
-			// Damaged: only its bytes are known, and it is read again next time.
-			return kept, nil
+			// It may read well another time, so it is not ordered as holding
+			// nothing: this pass deletes nothing.
+			return audit.Retained{}, err
 		}
 		known = indexed{stamp: stampOf(info)}
 		for _, line := range lines(data) {
