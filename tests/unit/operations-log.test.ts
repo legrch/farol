@@ -2619,6 +2619,40 @@ it("sends counts the log did not save again", async () => {
   ).toMatchObject({ droppedEntries: 1, writeFailures: 1 });
 });
 
+it("keeps a name change until the log accepts it, with what follows it behind", async () => {
+  const { store, log } = setup();
+  store.setWorkspaceLabels([{ workspaceId: "ws", label: "Docs" }]);
+  expect(await store.flush(5000)).toBe(true);
+  // The removal's first answer is unknown, its next one not taken.
+  const answers = [
+    { status: "unknown", code: "OPERATION_LOG_STALLED" },
+    { status: "unavailable", code: "handler_backpressure" },
+  ];
+  log.intercept = (method) => {
+    if (method !== "operation.log.labels") return undefined;
+    const answer = answers.shift();
+    return answer && Promise.resolve(answer as never);
+  };
+  store.setWorkspaceLabels([]);
+  store.record(
+    { ...metadata, target: { workspace: "ws", relativePath: "private.md" } },
+    "done",
+    null,
+    1,
+  );
+  expect(await store.flush(5000)).toBe(true);
+  expect(log.calls.slice(-5).map(({ method }) => method)).toEqual([
+    "operation.log.labels",
+    "operation.log.labels",
+    "operation.log.labels",
+    "operation.log.append",
+    "operation.log.flush",
+  ]);
+  expect(log.entries.at(-1)!.target).toEqual({
+    workspace: "[unknown workspace]",
+  });
+});
+
 it("answers a failed read with the last good rows and no running operation", async () => {
   const { store, log } = setup();
   store.begin(metadata);

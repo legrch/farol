@@ -49,8 +49,10 @@ go, they are stored as `[unknown workspace]` and counted as rejected metadata;
 no entry is ever named by a change it did not follow.
 
 The core answers a log call within ten seconds. Work that takes longer is
-answered `unknown` with `OPERATION_LOG_STALLED`; while it lasts later calls get
-that answer at once. A write goes on, holding the log. A lookup or snapshot is
+answered `unknown` with `OPERATION_LOG_STALLED`; while it lasts later calls are
+not run and are answered `unavailable`/`handler_backpressure`, which a writer
+keeps and asks again. A name change stays queued until the core accepts it, and
+no entry recorded after it is sent before it. A write goes on, holding the log. A lookup or snapshot is
 cancelled when its answer is given up or its caller leaves, and a lookup begins
 no further authorization. Closing the core refuses new calls and waits, at most
 half a second, for the work under way before it releases what that work uses. A

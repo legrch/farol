@@ -455,10 +455,16 @@ export class OperationsStore implements OperationsRecorder {
     } catch (error) {
       if (neverSent(error)) return keep();
     }
-    if (outcome && untaken(outcome)) return keep();
-    // Telling the names again changes nothing, so there is nothing to keep.
+    // Telling the names again changes nothing, so they wait until the log
+    // accepts them, and what was recorded after them waits behind.
     if (
-      outcome?.status !== "ok" ||
+      !outcome ||
+      outcome.status === "unknown" ||
+      outcome.status === "unavailable"
+    )
+      return keep();
+    if (
+      outcome.status !== "ok" ||
       !(outcome.data as unknown as { saved: boolean }).saved
     ) {
       this.counters.writeFailures++;

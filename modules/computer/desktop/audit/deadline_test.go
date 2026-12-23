@@ -139,9 +139,10 @@ func TestAStalledLogAnswersUnknownAndNeverEndsThePipe(t *testing.T) {
 			// A call beside it is answered while the write is stuck.
 			client.answers(client.send("computer.workspace.list", map[string]any{}), "ok", "")
 			client.answers(first, "unknown", "OPERATION_LOG_STALLED")
-			// Nothing more waits on the stuck log.
-			client.answers(client.send("operation.log.append", batch), "unknown", "OPERATION_LOG_STALLED")
-			client.answers(client.send("operation.log.flush", json.RawMessage(`{"writer":"`+writer+`"}`)), "unknown", "OPERATION_LOG_STALLED")
+			// Nothing more waits on the stuck log: a later call is not run, and
+			// says so as a full pipe does, which a writer takes again.
+			client.answers(client.send("operation.log.append", batch), "unavailable", "handler_backpressure")
+			client.answers(client.send("operation.log.flush", json.RawMessage(`{"writer":"`+writer+`"}`)), "unavailable", "handler_backpressure")
 			if len(store.entered) != 0 {
 				t.Fatal("a second write was begun")
 			}
@@ -268,5 +269,41 @@ func TestACloseOverAStuckWriteIsBounded(t *testing.T) {
 	log.Close()
 	if waited := time.Since(began); waited < joinBound || waited > joinBound+time.Second {
 		t.Fatal(waited)
+	}
+}
+
+func TestAWorkspaceRemovedDuringAStalledWriteIsNotNamedAfterIt(t *testing.T) {
+	store := blocked{memory: &memory{}, entered: make(chan struct{}, 4), release: make(chan struct{})}
+	log := New(composed(store), nil)
+	log.calls.bound = 10 * time.Millisecond
+	host := log.Host()
+	call(t, host, "operation.log.labels", `{"workspaces":[{"id":"ws","label":"Docs"}]}`)
+	row := `{"writer":"` + writer + `","entries":[{"workspaceId":"ws","entry":{"id":"00000000-0000-4000-8000-000000000001","at":1790000000000,"source":"You","kind":"general.update","target":{"relativePath":"private.md"},"outcome":"done","code":null,"durationMs":1}}]}`
+	if status, _, _ := call(t, host, "operation.log.append", row); status != "unknown" {
+		t.Fatal(status)
+	}
+	// The removal is not run while the log is stalled, so its teller keeps it.
+	if status, code, _ := call(t, host, "operation.log.labels", `{"workspaces":[]}`); status != "unavailable" || code != "handler_backpressure" {
+		t.Fatal(status, code)
+	}
+	close(store.release)
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		status, _, _ := call(t, host, "operation.log.labels", `{"workspaces":[]}`)
+		if status == "ok" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("never accepted")
+		}
+	}
+	log.calls.bound = time.Minute
+	if status, code, _ := call(t, host, "operation.log.append", row); status != "ok" {
+		t.Fatal(status, code)
+	}
+	store.memory.mu.Lock()
+	defer store.memory.mu.Unlock()
+	target := store.entries[len(store.entries)-1].Target
+	if target.WorkspaceIdentity != nil || target.RelativePath != nil || target.Workspace == nil || *target.Workspace == "Docs" {
+		t.Fatalf("%+v", target)
 	}
 }

@@ -12,8 +12,8 @@ import (
 // pipe's client ends the whole pipe over a request it waits longer for.
 const callBound = 10 * time.Second
 
-// stalled answers a call whose work has not ended in time, and every call made
-// while such work lasts. Whether it takes effect is not known.
+// stalled answers a call whose work began and has not ended in time. Whether it
+// takes effect is not known.
 const stalled = "OPERATION_LOG_STALLED"
 
 // calls bounds the answers of one backend lifetime's log calls, on every pipe,
@@ -56,13 +56,9 @@ func (c *calls) read(ctx context.Context, serve work) (*desktop.Outcome, error) 
 // still takes.
 func (c *calls) begin(waiting, running context.Context, own bool, serve work) (*desktop.Outcome, error) {
 	c.mu.Lock()
-	if c.closed && !own {
+	if c.closed && !own || c.late > 0 {
 		c.mu.Unlock()
 		return notRun(), nil
-	}
-	if c.late > 0 {
-		c.mu.Unlock()
-		return &desktop.Outcome{Status: "unknown", Code: stalled}, nil
 	}
 	c.working++
 	c.mu.Unlock()
