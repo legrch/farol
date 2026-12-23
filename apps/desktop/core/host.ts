@@ -41,6 +41,7 @@ import { SettingsDocuments, SettingsPolicyBridge } from "../bridge/settings.ts";
 import { TunnelBridge } from "../bridge/tunnel.ts";
 import { LifetimeBridge } from "../bridge/lifetime.ts";
 import {
+  type SupportExportRequest,
   type Context,
   type CoreRetirementAcknowledged,
   type ChatComputerAdmissionResponse,
@@ -69,6 +70,7 @@ import { GoComputerAuthority } from "./authority.ts";
 import { ContinuityStatusBridge } from "../bridge/continuity.ts";
 import { OriginalStopBridge } from "../bridge/stop.ts";
 import { ConnectionCheckBridge } from "../bridge/check.ts";
+import { exportSupport } from "../bridge/evidence.ts";
 import { acceptRetirementAck, acceptRetirementPrepared } from "./retirement.ts";
 import {
   confirmFreshDrained,
@@ -262,6 +264,10 @@ export class DesktopGoCore {
   /** The pipe the operations log is written and read through. */
   get operationsLink(): OperationsLink {
     return this.client;
+  }
+  /** Has Go build the support report and write it to the chosen file. */
+  exportSupport(body: SupportExportRequest) {
+    return exportSupport(this.client, body);
   }
   get historyContext(): Readonly<Context> | null {
     if (this.closeResult) return null;

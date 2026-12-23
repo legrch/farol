@@ -8,13 +8,10 @@ import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { onboardingHelpUrl } from "../../../src/apps/desktop/onboarding-help";
 import type { ProductConfigurationService } from "./product";
 import {
-  createSupportExport,
-  type writeSupportExport,
-} from "../../../src/apps/desktop/support-export";
-import {
   setupCompletionAllowed,
   type SetupCompletionContext,
 } from "../../../src/ui/setup-completion";
+import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 import type { OperationsStore } from "../operations/store";
 
@@ -29,7 +26,6 @@ export type SupportConfigurationCommand = Extract<
   }
 >;
 
-type SupportExportInput = Parameters<typeof createSupportExport>[0];
 type SetupRoute = Pick<
   ChatGptRoute,
   "observeSignInStatus" | "isCurrentSignInStatus"
@@ -47,13 +43,12 @@ export type ConfigurationSupportPorts = Readonly<{
   openExternal: (url: string) => Promise<void>;
   selectedSupportExportTarget: () => Promise<string | null>;
   productTasksState: () => Readonly<{ tasks: readonly unknown[] }>;
-  operationsStore: () => Pick<OperationsStore, "snapshot">;
-  writeSupportExport: typeof writeSupportExport;
+  operationsStore: () => Pick<OperationsStore, "own">;
+  // Go's report writer; there is none without a core.
+  desktopGoCore: () => Pick<DesktopGoCore, "exportSupport"> | null;
   buildIdentity: BuildIdentity;
   runtimeState: () => "starting" | "ready";
-  runtime: () => Readonly<{
-    identity: SupportExportInput["runtime"]["identity"];
-  }> | null;
+  runtime: () => Readonly<{ identity: string | null }> | null;
   productAgentCapabilityAvailable: () => boolean;
   routeBRuntime: () => object | null;
   taskSurfaceFailures: Readonly<{ size: number }>;
@@ -71,7 +66,7 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
     selectedSupportExportTarget,
     productTasksState,
     operationsStore,
-    writeSupportExport,
+    desktopGoCore,
     buildIdentity,
     runtimeState,
     runtime,
@@ -107,42 +102,36 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
           if (target === null) {
             return configurationFailure("SUPPORT_EXPORT_CANCELLED");
           }
-          const tasks = productTasksState().tasks;
-          const supportConfiguration = configuration()!.snapshot();
-          const receipt = await writeSupportExport(
+          const core = desktopGoCore();
+          if (!core) return configurationFailure("SUPPORT_EXPORT_FAILED");
+          const own = operationsStore().own();
+          const identity = runtime()?.identity ?? null;
+          const { electron, chrome } = process.versions;
+          const { buildVersion, ...build } = buildIdentity;
+          // Only what Go does not know: it reads the log and the settings.
+          const receipt = await core.exportSupport({
             target,
-            createSupportExport({
-              operations: await operationsStore().snapshot(),
-              generatedAt: new Date().toISOString(),
-              build: buildIdentity,
-              configuration: supportConfiguration,
-              runtime: {
-                state: runtimeState(),
-                errorCode: null,
-                identity: runtime()?.identity ?? null,
-              },
-              capabilities: {
-                nativeFilesystem: true,
-                nativeAgent: productAgentCapabilityAvailable(),
-                liveProvider: routeBRuntime() !== null,
-              },
-              embedded: {
-                node: process.versions.node,
-                electron: process.versions.electron ?? null,
-                chrome: process.versions.chrome ?? null,
-              },
-              tasks: {
-                total: tasks.length,
-                running: 0,
-                waiting: 0,
-                failed: taskSurfaceFailures.size,
-                countsFrom: "current",
-              },
-            }),
-            supportConfiguration.status === "ready"
-              ? supportConfiguration.settings.computer.workspaces
-              : [],
-          );
+            generatedAt: new Date().toISOString(),
+            build: {
+              ...build,
+              ...(buildVersion === undefined ? {} : { buildVersion }),
+            },
+            runtimeState: runtimeState(),
+            ...(identity === null ? {} : { runtimeIdentity: identity }),
+            nativeFilesystem: true,
+            nativeAgent: productAgentCapabilityAvailable(),
+            liveProvider: routeBRuntime() !== null,
+            node: process.versions.node,
+            ...(electron === undefined ? {} : { electron }),
+            ...(chrome === undefined ? {} : { chrome }),
+            tasksTotal: productTasksState().tasks.length,
+            tasksRunning: 0,
+            tasksWaiting: 0,
+            tasksFailed: taskSurfaceFailures.size,
+            writer: own.writer,
+            ...own.counters,
+            activeLifecycles: own.activeLifecycleIds.map((id) => ({ id })),
+          });
           return ProductConfigurationResultSchema.parse({
             ok: true,
             snapshot: configuration()!.snapshot(),

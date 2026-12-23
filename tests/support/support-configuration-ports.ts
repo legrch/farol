@@ -23,7 +23,7 @@ const defaults: ConfigurationSupportPorts = {
   selectedSupportExportTarget: fn("selectedSupportExportTarget"),
   productTasksState: fn("productTasksState"),
   operationsStore: fn("operationsStore"),
-  writeSupportExport: fn("writeSupportExport"),
+  desktopGoCore: fn("desktopGoCore"),
   buildIdentity: trap("buildIdentity"),
   runtimeState: fn("runtimeState"),
   runtime: fn("runtime"),

@@ -66,15 +66,17 @@ const buildIdentity = {
   buildId: fixtureBuildId,
 } as const;
 
-const emptyOperations = {
-  entries: [],
-  corruptLines: 0,
-  writeFailures: 0,
-  unmappedCodes: 0,
-  droppedEntries: 0,
-  unrecordedUncertainEntries: 0,
-  rejectedMetadata: 0,
-  recentRejections: [],
+const ownLog = {
+  writer: "1795514400000-00000000-0000-4000-8000-000000000001",
+  counters: {
+    unmappedCodes: 1,
+    writeFailures: 2,
+    droppedEntries: 3,
+    unrecordedUncertainEntries: 4,
+    rejectedMetadata: 5,
+    recentRejections: [],
+  },
+  activeLifecycleIds: ["00000000-0000-4000-8000-000000000002"],
 };
 
 function command(value: object): SupportConfigurationCommand {
@@ -159,13 +161,13 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
     events.push("tasks");
     return { tasks: state.tasks };
   });
-  const operationsSnapshot = vi.fn(async () => {
-    events.push("operations");
-    return emptyOperations;
+  const own = vi.fn(() => {
+    events.push("own");
+    return ownLog;
   });
-  const writeSupportExport = vi.fn(
+  const exportSupport = vi.fn(
     async (..._arguments: unknown[]): Promise<unknown> => {
-      events.push("write");
+      events.push("export");
       return {
         fileName: "support.json",
         bytes: 123,
@@ -201,8 +203,8 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
     openExternal,
     selectedSupportExportTarget,
     productTasksState,
-    operationsStore: () => ({ snapshot: operationsSnapshot }) as never,
-    writeSupportExport: writeSupportExport as never,
+    operationsStore: () => ({ own }) as never,
+    desktopGoCore: () => ({ exportSupport }) as never,
     buildIdentity,
     runtimeState: () => state.runtimeState,
     runtime: () => state.runtime,
@@ -221,8 +223,8 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
     state,
     configuration,
     openExternal,
-    writeSupportExport,
-    operationsSnapshot,
+    exportSupport,
+    own,
     route,
     observeSignInStatus,
     isCurrentSignInStatus,
@@ -518,22 +520,14 @@ describe("setup.progress", () => {
   });
 });
 
-type Report = Readonly<{
-  operations: unknown;
-  runtime: unknown;
-  capabilities: unknown;
-  tasks: unknown;
-  configuration: unknown;
-}>;
-
 describe("support.export", () => {
   const exportCommand = { kind: "support.export" };
 
-  function writtenReport(s: ReturnType<typeof scene>) {
-    return s.writeSupportExport.mock.calls[0]![1] as Report;
+  function sentBody(s: ReturnType<typeof scene>) {
+    return s.exportSupport.mock.calls[0]![0] as Record<string, unknown>;
   }
 
-  it("refuses a cancelled save before reading tasks, settings or operations", async () => {
+  it("refuses a cancelled save before reading anything", async () => {
     const s = scene();
     s.state.target = null;
     const result = await s.run(exportCommand);
@@ -546,153 +540,108 @@ describe("support.export", () => {
     s.state.target = new Error("SUPPORT_EXPORT_E2E_TARGET_INVALID");
     const result = await s.run(exportCommand);
     expect(failureOf(result)).toBe("SUPPORT_EXPORT_FAILED");
-    expect(s.writeSupportExport).not.toHaveBeenCalled();
+    expect(s.exportSupport).not.toHaveBeenCalled();
   });
 
-  it("reads target, tasks, settings and operations in order, then writes once", async () => {
+  it("sends once only what Go does not know", async () => {
     const s = scene();
     const result = await s.run(exportCommand);
-    expect(s.events).toEqual([
-      "target",
-      "tasks",
-      "snapshot",
-      "operations",
-      "write",
-      "snapshot",
-    ]);
+    expect(s.events).toEqual(["target", "own", "tasks", "export", "snapshot"]);
     expect(result).toMatchObject({
       ok: true,
       evidence: {
         kind: "support.exported",
         fileName: "support.json",
         bytes: 123,
+        sha256: "c".repeat(64),
       },
     });
-    expect(s.writeSupportExport).toHaveBeenCalledTimes(1);
-    const [target, , workspaces] = s.writeSupportExport.mock.calls[0]!;
-    expect(target).toBe("/fixture/support.json");
-    expect(workspaces).toEqual(readySnapshot.settings.computer.workspaces);
-  });
-
-  it("assembles a content-free report from the live state", async () => {
-    const s = scene();
-    s.state.agentCapability = false;
-    s.state.routeB = null;
-    await s.run(exportCommand);
-    const report = writtenReport(s);
-    expect(report).toMatchObject({
-      schema: 2,
-      kind: "farol_support",
+    const { electron, chrome } = process.versions;
+    expect(s.exportSupport).toHaveBeenCalledTimes(1);
+    expect(sentBody(s)).toEqual({
+      target: "/fixture/support.json",
       generatedAt: "2026-11-24T10:00:00.000Z",
       build: buildIdentity,
-      runtime: { state: "ready", errorCode: null, identity: "runtime-1" },
-      capabilities: {
-        nativeFilesystem: true,
-        nativeAgent: false,
-        liveProvider: false,
-      },
-      embedded: {
-        node: process.versions.node,
-        electron: process.versions.electron ?? null,
-        chrome: process.versions.chrome ?? null,
-      },
-      tasks: {
-        total: 3,
-        running: 0,
-        waiting: 0,
-        failed: 0,
-        countsFrom: "current",
-      },
-    });
-    expect(report.operations).toBeDefined();
-  });
-
-  it("reports a live provider route and a native agent when both exist", async () => {
-    const s = scene();
-    await s.run(exportCommand);
-    expect(writtenReport(s).capabilities).toMatchObject({
+      runtimeState: "ready",
+      runtimeIdentity: "runtime-1",
+      nativeFilesystem: true,
       nativeAgent: true,
       liveProvider: true,
+      node: process.versions.node,
+      ...(electron === undefined ? {} : { electron }),
+      ...(chrome === undefined ? {} : { chrome }),
+      tasksTotal: 3,
+      tasksRunning: 0,
+      tasksWaiting: 0,
+      tasksFailed: 0,
+      writer: ownLog.writer,
+      ...ownLog.counters,
+      activeLifecycles: [{ id: ownLog.activeLifecycleIds[0] }],
     });
   });
 
-  it("reports a runtime that is still starting without an identity", async () => {
-    const s = scene();
-    s.state.runtimeState = "starting";
-    s.state.runtime = null;
-    await s.run(exportCommand);
-    expect(writtenReport(s).runtime).toEqual({
-      state: "starting",
-      errorCode: null,
-      identity: null,
-    });
-  });
-
-  it("counts the task surfaces that failed", async () => {
+  it("says what the runtime, the capabilities and the tasks are now", async () => {
     const s = scene({
       taskSurfaceFailures: new Map([["task-a", "TASK_SURFACE_FAILED"]]),
     });
+    s.state.agentCapability = false;
+    s.state.routeB = null;
+    s.state.runtimeState = "starting";
+    s.state.runtime = null;
     await s.run(exportCommand);
-    expect(writtenReport(s).tasks).toEqual({
-      total: 3,
-      running: 0,
-      waiting: 0,
-      failed: 1,
-      countsFrom: "current",
+    expect(sentBody(s)).toMatchObject({
+      runtimeState: "starting",
+      nativeAgent: false,
+      liveProvider: false,
+      tasksFailed: 1,
     });
+    expect(sentBody(s)).not.toHaveProperty("runtimeIdentity");
   });
 
-  it("writes no workspace labels when settings are unavailable", async () => {
+  it("asks for a report while the settings are unavailable", async () => {
     const s = scene();
     s.state.snapshot = errorSnapshot;
     await s.run(exportCommand);
-    expect(s.writeSupportExport.mock.calls[0]![2]).toEqual([]);
-    expect(writtenReport(s).configuration).toEqual({
-      status: "error",
-      error: "SETTINGS_READ_FAILED",
-    });
+    expect(s.exportSupport).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails without a core and writes nothing itself", async () => {
+    const s = scene({ desktopGoCore: () => null });
+    const result = await s.run(exportCommand);
+    expect(failureOf(result)).toBe("SUPPORT_EXPORT_FAILED");
+    expect(s.events).toEqual(["target", "failure:SUPPORT_EXPORT_FAILED"]);
   });
 
   it("names an oversized report and nothing else", async () => {
     const s = scene();
-    s.writeSupportExport.mockRejectedValueOnce(
+    s.exportSupport.mockRejectedValueOnce(
       new Error("SUPPORT_EXPORT_TOO_LARGE"),
     );
     const result = await s.run(exportCommand);
     expect(failureOf(result)).toBe("SUPPORT_EXPORT_TOO_LARGE");
-    expect(s.writeSupportExport).toHaveBeenCalledTimes(1);
+    expect(s.exportSupport).toHaveBeenCalledTimes(1);
   });
 
   it.each([
-    ["another error", new Error("SUPPORT_EXPORT_UNSAFE")],
+    ["an unsafe target", new Error("SUPPORT_EXPORT_UNSAFE")],
+    ["a lost answer", new Error("request_timeout")],
     ["a non-error value", "SUPPORT_EXPORT_TOO_LARGE"],
-  ])(
-    "reports %s from the write as a generic failure",
-    async (_label, thrown) => {
-      const s = scene();
-      s.writeSupportExport.mockRejectedValueOnce(thrown);
-      const result = await s.run(exportCommand);
-      expect(failureOf(result)).toBe("SUPPORT_EXPORT_FAILED");
-      expect(s.writeSupportExport).toHaveBeenCalledTimes(1);
-    },
-  );
-
-  it("reports a malformed write receipt as a failure instead of returning it", async () => {
+  ])("shows %s as a failure and does not ask again", async (_label, thrown) => {
     const s = scene();
-    s.writeSupportExport.mockResolvedValueOnce({
+    s.exportSupport.mockRejectedValueOnce(thrown);
+    const result = await s.run(exportCommand);
+    expect(failureOf(result)).toBe("SUPPORT_EXPORT_FAILED");
+    expect(s.exportSupport).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a malformed receipt as a failure instead of returning it", async () => {
+    const s = scene();
+    s.exportSupport.mockResolvedValueOnce({
       fileName: "nested/support.json",
       bytes: 123,
       sha256: "c".repeat(64),
     });
     const result = await s.run(exportCommand);
     expect(failureOf(result)).toBe("SUPPORT_EXPORT_FAILED");
-  });
-
-  it("reports an unreadable operations store without writing anything", async () => {
-    const s = scene();
-    s.operationsSnapshot.mockRejectedValueOnce(new Error("store"));
-    const result = await s.run(exportCommand);
-    expect(failureOf(result)).toBe("SUPPORT_EXPORT_FAILED");
-    expect(s.writeSupportExport).not.toHaveBeenCalled();
   });
 });

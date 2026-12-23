@@ -294,12 +294,11 @@ fallbacks, reapply identity resolution (`apps/desktop/operations/target.ts`). Le
 workspace becomes `[unknown workspace]` and their relative path is omitted while
 the operation and outcome remain visible. Historical segments are never rewritten.
 
-`createSupportExport` independently uses its full owner configuration; the final
-`writeSupportExport` uses an explicit names-only workspace argument. Both invoke
-the same resolver before their closed snapshot schema. A direct export without
-configuration drops workspace/path detail. The production export passes the same
-configuration snapshot to both boundaries. The renderer receives the sanitized
-store snapshot through the operations IPC; no renderer label map grants trust.
+The support report is built from the same stored lines: the core reads them under
+the workspace names of the saved settings, so a line whose identity no saved
+workspace proves leaves as `[unknown workspace]` without a path, and unread
+settings name nothing. The renderer receives the sanitized store snapshot through
+the operations IPC; no renderer label map grants trust.
 
 | Target producer / caller input                                                                                                                     | Projection and handling                                                                                                                                                                                                                                                                                             |
 | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -407,6 +406,31 @@ source/outcome filters, search and expandable details. Unknown/pending rows link
 to Unresolved actions, without granting replay. Support export includes the same
 validated metadata and diagnostics; its ordinary non-log fields retain a 64 KiB
 bound, with a separate 12 MiB bound for a report containing a validated log.
+
+## Support report
+
+`support.export` is one command to the core, `computer.support.export`. The
+desktop picks the file and sends only what the core cannot know: its build,
+runtime, capabilities, embedded versions and task counts, and its part of this
+log, which is the writer name it records under, the counts of what it could not
+record and the operations it still has under way. The core reads the log and the
+settings from their own owners, writes the file and answers its name, size and
+SHA-256. It does not flush the desktop's queue: what waits there is not in the
+report.
+
+`domain/evidence` is the allowlist: only the members named there leave, so a new
+field of an entry or of the settings does not appear by itself. The report without
+its operations is at most 64 KiB and the whole at most 12 MiB, or it is refused
+with `SUPPORT_EXPORT_TOO_LARGE`. A log that cannot be read leaves a report marked
+`readIncomplete`; unread settings are reported by their code.
+
+`infra/repos/evidence` writes the file with mode `0600`. The parent is resolved,
+must be a folder of this user and is held open; the target must be absent or one
+regular file of this user with one link. A staged sibling is synchronized and
+renamed over it relative to that descriptor. A failure before the rename changes
+nothing; from the rename on the outcome is unknown. Desktop shows either as
+`SUPPORT_EXPORT_FAILED` and does not ask again. No path or content of a report is
+logged. Without a core there is no export.
 
 ## Evidence limits
 
