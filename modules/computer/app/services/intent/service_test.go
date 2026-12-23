@@ -210,10 +210,6 @@ func (a *accountFake) Approve(_ context.Context, id string, revision uint64, see
 	a.id, a.approved = id, seen
 	return nil
 }
-func (a *accountFake) Revoke(_ context.Context, revision uint64) (uint64, error) {
-	err := a.w.at("revoke-" + strconv.FormatUint(revision, 10))
-	return revision + 1, err
-}
 func (a *accountFake) Guard(ctx context.Context, send peer.IntentSend) (peer.CurrentTaskAdmission, error) {
 	if _, err := send.AccountSnapshot(ctx); err != nil {
 		return nil, err

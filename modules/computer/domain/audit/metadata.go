@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -37,8 +38,9 @@ func hidden(r rune) bool {
 }
 
 // ownerText is untrusted text as it may be shown: a value that is not a short
-// string is not represented, control and format characters go, and a long value
-// is cut with an ellipsis inside the limit.
+// string is not represented, nor one that holds half of a UTF-16 pair, control
+// and format characters go, and a long value is cut with an ellipsis inside the
+// limit.
 func ownerText(raw json.RawMessage, limit int, relative bool) string {
 	value, ok := text(raw)
 	if !ok {
@@ -48,7 +50,9 @@ func ownerText(raw json.RawMessage, limit int, relative bool) string {
 }
 
 func clean(value string, limit int, relative bool) string {
-	if units(value) > textBound {
+	// A settings document holds an unpaired UTF-16 half as bytes that are not
+	// UTF-8.
+	if units(value) > textBound || !utf8.ValidString(value) {
 		return unrepresentable
 	}
 	value = strings.Map(func(r rune) rune {

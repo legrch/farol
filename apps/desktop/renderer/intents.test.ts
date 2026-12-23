@@ -92,6 +92,10 @@ describe("actionFeedback", () => {
     [intent("a", "pending"), "Saving or checking…"],
     [intent("a", "unknown"), /could not confirm/],
     [intent("a", "applied", "SETTINGS_WRITE_FAILED"), /could not confirm/],
+    [
+      intent("a", "unknown", "SUPPORT_EXPORT_OUTCOME_UNKNOWN"),
+      /may already be there.*before saving again/,
+    ],
     [intent("a", "refused"), /could not be completed/],
     [intent("a", "applied"), "Saved."],
   ] as const)("%j", (result, want) => {

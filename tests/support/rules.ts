@@ -106,6 +106,8 @@ function settingsOwner(): string {
   }
   return owner;
 }
+/** The built core of this tree, for a test that runs one of its commands. */
+export const goCoreExecutable = (): string => executable();
 
 // The first build may outlast a single test's time.
 beforeAll(() => {

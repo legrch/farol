@@ -31,7 +31,7 @@ func TestWithdrawFailuresStayUnknown(t *testing.T) {
 		want     string
 		poisoned bool
 	}{
-		"invalid": {func(_ *world, c *intentsvc.WithdrawCommand, _ context.CancelFunc) { c.Invalid = true }, "read_intent_invalid", false},
+		"cancelled": {func(_ *world, _ *intentsvc.WithdrawCommand, stop context.CancelFunc) { stop() }, "read_intent_invalid", false},
 		"claim": {func(w *world, _ *intentsvc.WithdrawCommand, _ context.CancelFunc) {
 			w.fail["claim"] = errors.New("claim")
 		}, "claim", false},

@@ -8,7 +8,6 @@ import type {
   ComputerConnectorProcessResult,
   Outcome,
 } from "../../apps/desktop/bridge/wire";
-import fs from "node:fs";
 import { createHash } from "node:crypto";
 import {
   ProductSettingsSchema,
@@ -21,16 +20,10 @@ import {
   unknownWorkspace,
   type OperationWorkspaceLabels,
 } from "../../apps/desktop/operations/target";
-import os from "node:os";
-import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { recordableOperationCodes } from "../../apps/desktop/renderer/operations-vocabulary";
 import { createTotalOperationsRecorder } from "../../apps/desktop/operations/recorder";
 import { type OperationMetadata } from "../../apps/desktop/renderer/operations-contract";
-import {
-  createSupportExport,
-  writeSupportExport,
-} from "../../src/apps/desktop/support-export";
 import { OperationsStore } from "../../apps/desktop/operations/store";
 import {
   BridgeError,
@@ -60,13 +53,9 @@ import { recordedUpdaterPorts } from "../../apps/desktop/operations/updater";
 import type { FarolModelSseEvent } from "../../src/apps/desktop/farol-model-endpoint";
 const identity = (id: string) =>
   createHash("sha256").update(id, "utf8").digest("hex");
-const roots: string[] = [];
 const stores: OperationsStore[] = [];
 afterEach(async () => {
   await Promise.all(stores.splice(0).map((store) => store.shutdown(5000)));
-  roots
-    .splice(0)
-    .forEach((root) => fs.rmSync(root, { recursive: true, force: true }));
 });
 function setup(
   queueLimit?: number,
@@ -590,11 +579,6 @@ const metadata = {
   kind: "connection.health",
   target: {},
 } as const;
-function exportPath() {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "farol-operations-"));
-  roots.push(directory);
-  return path.join(directory, "support.json");
-}
 function deferred() {
   let resolve!: () => void;
   const promise = new Promise<void>((done) => {
@@ -1116,8 +1100,8 @@ it("marks unrepresentable labels before serialization without delaying an operat
   ).toEqual({ workspaces: [{ id: "w", label: "[unrepresentable]" }] });
 });
 
-// Synthetic adversarial inputs exercise the recorder and real support projection,
-// not a live provider, filesystem operation, or installed application.
+// Synthetic adversarial inputs exercise the recorder, not a live provider,
+// filesystem operation, or installed application.
 const hostileText = [
   "PRIVATE_PROMPT",
   "/Users/private/PRIVATE_PATH",
@@ -1170,47 +1154,8 @@ function ownerConfiguration(
   }));
   return { status: "ready", settings };
 }
-function supportWith(
-  operations: Awaited<ReturnType<OperationsStore["snapshot"]>>,
-  configuration: ProductConfigurationSnapshot = {
-    status: "error",
-    error: "SETTINGS_READ_FAILED",
-  },
-) {
-  return createSupportExport({
-    operations,
-    generatedAt: "2026-10-22T12:00:00.000Z",
-    build: {
-      schema: 1,
-      product: "Farol",
-      version: "0.2.7",
-      bundleId: "io.github.legrch.farol",
-      updateChannel: "local-preview-only",
-      builtAt: "2026-10-22T12:00:00.000Z",
-      sourceCommit: "a".repeat(40),
-      sourceTreeDigest: "b".repeat(64),
-      sourceDirty: false,
-      buildId: "c".repeat(64),
-    },
-    configuration,
-    runtime: { state: "starting", errorCode: null, identity: null },
-    capabilities: {
-      nativeFilesystem: false,
-      nativeAgent: false,
-      liveProvider: false,
-    },
-    embedded: { node: "24.20.0", electron: null, chrome: null },
-    tasks: {
-      total: 0,
-      running: 0,
-      waiting: 0,
-      failed: 0,
-      countsFrom: "current",
-    },
-  });
-}
 it.each(hostileText)(
-  "closes every external text field and support export for hostile value %#",
+  "closes every external text field for hostile value %#",
   async (text) => {
     const { store, log } = setup();
     // Every write route, including a retained begin handle, uses the same code map.
@@ -1248,7 +1193,6 @@ it.each(hostileText)(
     ]);
     expect(snapshot.writeFailures).toBe(0);
     expect(snapshot.rejectedMetadata).toBe(5);
-    expect(JSON.stringify(supportWith(snapshot))).not.toContain("PRIVATE_");
     expect(JSON.stringify(snapshot.recentRejections)).not.toContain("PRIVATE_");
     expect(JSON.stringify(log.calls)).not.toContain("PRIVATE_");
     // Closed fields reject arbitrary text; legacy command names become "other".
@@ -1275,7 +1219,6 @@ it.each(hostileText)(
     expect(readback.corruptLines).toBe(variants.length - 1);
     expect(readback.entries).toHaveLength(snapshot.entries.length + 1);
     expect(readback.entries.at(-1)!.target).toEqual({ command: "other" });
-    expect(JSON.stringify(supportWith(readback))).not.toContain("PRIVATE_");
   },
 );
 
@@ -1437,7 +1380,7 @@ it.each(ownerTargets)(
       corruptLines: 0,
     });
     expect(snapshot.entries).toHaveLength(2);
-    // Identity-bound persisted fields go through the same normalization on disk and export.
+    // Identity-bound persisted fields go through the same normalization on disk.
     const raw = {
       ...snapshot.entries[0]!,
       target: {
@@ -1456,19 +1399,6 @@ it.each(ownerTargets)(
         .filter((entry) => entry.id === raw.id)
         .map((entry) => entry.target),
     ).toEqual([resolved, resolved]);
-    const rawSnapshot = { ...snapshot, entries: [raw] } as never;
-    const report = supportWith(
-      rawSnapshot,
-      ownerConfiguration([{ workspaceId: "owner", label: resolved.workspace }]),
-    );
-    expect(report.operations!.entries).toHaveLength(1);
-    expect(report.operations!.entries[0]!.target).toEqual(resolved);
-    const exported = exportPath();
-    await writeSupportExport(exported, { operations: rawSnapshot }, labels);
-    expect(
-      JSON.parse(fs.readFileSync(exported, "utf8")).operations.entries[0]
-        .target,
-    ).toEqual(resolved);
   },
 );
 
@@ -1646,7 +1576,7 @@ it("validates only names from full owner workspace metadata and enriches a begun
     workspaceIdentity: identity("w"),
     relativePath: "README.md",
   });
-  expect(JSON.stringify(supportWith(snapshot))).not.toContain("OWNER_ROOT");
+  expect(JSON.stringify(snapshot)).not.toContain("OWNER_ROOT");
 });
 
 it("records an opaque synchronous exception even when inspecting it would throw", async () => {
@@ -1735,9 +1665,6 @@ it.each([
     }
     const snapshot = await store.snapshot(5000);
     expect(JSON.stringify(snapshot)).not.toContain(privatePath);
-    expect(
-      JSON.stringify(supportWith(snapshot, ownerConfiguration(ownerLabels))),
-    ).not.toContain(privatePath);
   },
 );
 
@@ -1763,53 +1690,6 @@ it("tells a name change between the entries recorded before and after it", async
   expect(
     (await store.snapshot(5000)).entries.map((entry) => entry.target),
   ).toEqual([{ workspace: unknownWorkspace }, { workspace: unknownWorkspace }]);
-});
-it("sanitizes raw targets at both export boundaries", async () => {
-  const { store } = setup();
-  store.setWorkspaceLabels(ownerLabels);
-  store.record(metadata, "done", null, 1);
-  await store.flush(5000);
-  const snapshot = await store.snapshot(5000);
-  const rawEntries = [privateWorkspace, "Owner Docs\n", "w"].map(
-    (workspace) => ({
-      ...snapshot.entries[0]!,
-      target: { workspace, relativePath: privatePath, command: "git" as const },
-    }),
-  );
-  const rawSnapshot = { ...snapshot, entries: rawEntries };
-  const report = supportWith(rawSnapshot, ownerConfiguration(ownerLabels));
-  const exported = exportPath();
-  await writeSupportExport(exported, { operations: rawSnapshot }, ownerLabels);
-  for (const value of [
-    JSON.stringify(report),
-    fs.readFileSync(exported, "utf8"),
-  ]) {
-    expect(value).not.toContain(privateWorkspace);
-    expect(value).not.toContain(privatePath);
-    expect(value).toContain(unknownWorkspace);
-  }
-  const known = {
-    ...snapshot,
-    entries: [
-      {
-        ...snapshot.entries[0]!,
-        target: {
-          workspace: "Owner Docs",
-          relativePath: "README.md",
-          workspaceIdentity: identity("w"),
-        },
-      },
-    ],
-  };
-  expect(
-    supportWith(known, ownerConfiguration(ownerLabels)).operations!.entries[0]!
-      .target,
-  ).toEqual(known.entries[0]!.target);
-  // No configuration means no trusted workspace or path, even in a prebuilt report.
-  await writeSupportExport(exported, { operations: known });
-  expect(
-    JSON.parse(fs.readFileSync(exported, "utf8")).operations.entries[0].target,
-  ).toEqual({ workspace: unknownWorkspace });
 });
 it("reads the owner's names from the log for a process that does not tell them", async () => {
   const { store, log } = setup();
@@ -2122,6 +2002,31 @@ it("reports only exact current-writer live lifecycles without persisting livenes
   expect((await store.snapshot(5000)).activeLifecycleIds).toEqual([]);
   expect((await store.snapshot(5000)).entries[0]!.outcome).toBe("unknown");
   expect(JSON.stringify(log.sent())).not.toContain("activeLifecycleIds");
+});
+
+it("names for a report its writer, its counts and what is still under way", async () => {
+  const { store, log } = setup();
+  const finish = store.begin({
+    source: "You",
+    kind: "computer.choose-workspace",
+    target: {},
+  });
+  store.record({ ...metadata, kind: "not a kind" } as never, "done", null, 1);
+  await store.flush(5000);
+  const sent = log.calls.find(
+    ({ method }) => method === "operation.log.append",
+  )!.body as unknown as { writer: string };
+  const own = store.own();
+  expect(own.writer).toBe(sent.writer);
+  expect(own.counters).toMatchObject({ rejectedMetadata: 1 });
+  expect(own.activeLifecycleIds).toEqual([
+    log.entries.find((entry) => entry.lifecycle)!.lifecycle!.id,
+  ]);
+  finish("done", null, 1);
+  expect(store.own().activeLifecycleIds).toEqual([]);
+  store.begin(metadata);
+  await store.shutdown(5000);
+  expect(store.own().activeLifecycleIds).toEqual([]);
 });
 
 it("reports a slow snapshot as updating without inventing a failed write or trusting cached lifecycles", async () => {

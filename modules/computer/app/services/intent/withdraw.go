@@ -15,7 +15,6 @@ var (
 // WithdrawCommand discards a preview that was never promoted.
 type WithdrawCommand struct {
 	OperationID string
-	Invalid     bool
 	Receipt     peer.IntentReceipt
 }
 
@@ -27,7 +26,7 @@ type WithdrawResult struct{}
 func (s *Service) Withdraw(ctx context.Context, cmd WithdrawCommand) (*WithdrawResult, error) {
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
-	if ctx == nil || ctx.Err() != nil || cmd.Invalid {
+	if ctx == nil || ctx.Err() != nil {
 		return nil, errInvalid
 	}
 	c, err := s.lookup(cmd.Receipt)

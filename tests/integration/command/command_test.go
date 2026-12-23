@@ -60,6 +60,7 @@ var applicationCommands = []string{
 	"inspect-terminated-profile",
 	"record-native-terminal",
 	"run-install-release-swap",
+	"export-support",
 }
 
 // applicationUntouched fails the test run if a stream is used at all.
@@ -286,7 +287,7 @@ func TestApplicationRunKeepsFirstTokenExact(t *testing.T) {
 }
 
 func TestApplicationRunRecognisesEveryCommand(t *testing.T) {
-	// Each of the 15 names is dispatched to its command, never to the usage
+	// Each of the 16 names is dispatched to its command, never to the usage
 	// refusal of an unknown first token. One extra argument keeps every command
 	// on its pre-effect refusal path.
 	for _, name := range applicationCommands {
@@ -303,8 +304,8 @@ func TestApplicationRunRecognisesEveryCommand(t *testing.T) {
 		}
 		seen[name] = true
 	}
-	if len(applicationCommands) != 15 {
-		t.Errorf("commands = %d, want 15", len(applicationCommands))
+	if len(applicationCommands) != 16 {
+		t.Errorf("commands = %d, want 16", len(applicationCommands))
 	}
 }
 

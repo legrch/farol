@@ -44,6 +44,8 @@ const waitingNames = 64;
 // another request see backpressure.
 const batchBytes = 28 * 1024;
 const identifierBound = 16384;
+// How many operations under way a report names.
+const reportedLifecycles = 4096;
 // A request that times out ends the whole pipe, so a log call gets as long as
 // the pipe allows anything.
 const callMs = 30000;
@@ -533,6 +535,18 @@ export class OperationsStore implements OperationsRecorder {
       { unmappedCodes: 0, ...this.recorder.diagnostics() },
       this.counters,
     );
+  }
+  /** What only this process knows of the log, for a report Go reads it into:
+   * the name it records under, what it could not record and, until the last
+   * flush began, what it still has under way. */
+  own() {
+    return {
+      writer: this.writer,
+      counters: this.diagnostics(),
+      activeLifecycleIds: this.closed
+        ? []
+        : [...this.activeLifecycles].slice(0, reportedLifecycles),
+    };
   }
   /** The counts to send: none while the log holds them as they are. */
   private unsaved(): Counters | undefined {

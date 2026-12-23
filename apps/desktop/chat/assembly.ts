@@ -99,9 +99,6 @@ export function assembleChatTasks(ports: ChatAssemblyPorts) {
     chatGptJournalObservation(result: ChatGptTaskJournalResult) {
       return chatGptSession().journalObservation(result);
     },
-    withdrawGoReadonlyAdmission(operationId: string): Promise<ReadonlyDiscard> {
-      return readonlyHost().withdrawGoReadonlyAdmission(operationId);
-    },
     discardPreparedReadonlyTask(
       pending: PendingChatGptReadonlyTask,
     ): Promise<ReadonlyDiscard> {

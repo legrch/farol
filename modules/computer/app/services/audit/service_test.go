@@ -26,6 +26,7 @@ type memory struct {
 	labels     []audit.Label
 	counters   map[string]audit.Counters
 	excluded   []string
+	named      []audit.Label
 	incomplete bool
 	corrupt    int64
 	appends    int
@@ -59,8 +60,8 @@ func (m *memory) Prune() error {
 	return nil
 }
 
-func (m *memory) Read(_ []audit.Label, exclude ...string) repo.AuditRead {
-	m.excluded = exclude
+func (m *memory) Read(labels []audit.Label, exclude ...string) repo.AuditRead {
+	m.named, m.excluded = labels, exclude
 	read := repo.AuditRead{Entries: slices.Clone(m.entries), Corrupt: m.corrupt, Incomplete: m.incomplete}
 	for name, counters := range m.counters {
 		if !slices.Contains(exclude, name) {
@@ -164,7 +165,8 @@ func TestALaunchWithoutADirectoryRefusesEveryCall(t *testing.T) {
 	_, f := s.Observe(ctx, ObserveCommand{})
 	_, g := s.Stop(ctx, StopCommand{})
 	_, h := s.Stopped(ctx, StoppedCommand{})
-	for n, err := range []error{a, b, c, d, e, f, g, h} {
+	_, i := s.Retained(ctx, RetainedQuery{})
+	for n, err := range []error{a, b, c, d, e, f, g, h, i} {
 		if !errors.Is(err, ErrUnavailable) {
 			t.Error(n, err)
 		}

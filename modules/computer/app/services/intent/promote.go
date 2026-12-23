@@ -17,7 +17,6 @@ var (
 // PromoteCommand is the explicit Send of a preview.
 type PromoteCommand struct {
 	OperationID string
-	Invalid     bool
 	Receipt     peer.IntentReceipt
 	Promotion   peer.IntentPromotion
 }
@@ -35,7 +34,7 @@ type PromoteResult struct{ Handle peer.IntentHandle }
 func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResult, error) {
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
-	if ctx == nil || ctx.Err() != nil || cmd.Invalid {
+	if ctx == nil || ctx.Err() != nil {
 		return nil, errInvalid
 	}
 	c, err := s.lookup(cmd.Receipt)
@@ -52,7 +51,7 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 	if c.withdrawn {
 		return nil, intentdomain.Refusal("read_intent_withdrawn")
 	}
-	if c.account == nil || c.accountRevoked {
+	if c.account == nil {
 		return nil, intentdomain.Refusal("read_intent_account_not_approved")
 	}
 	if c.modelCapture == nil || c.modelCapture.Selection != in.Selection || c.modelCapture.Resolution != in.Resolution || c.modelCapture.Required != in.Required {

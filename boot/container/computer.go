@@ -29,7 +29,6 @@ import (
 	"github.com/legrch/farol/modules/computer/desktop/check"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/desktop/continuity"
-	intentdesktop "github.com/legrch/farol/modules/computer/desktop/intent"
 	policydesktop "github.com/legrch/farol/modules/computer/desktop/policy"
 	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
 	selftestdesktop "github.com/legrch/farol/modules/computer/desktop/selftest"
@@ -142,7 +141,7 @@ func (a *computerArea) connector() (*connectordesktop.Connector, error) {
 			return nil, err
 		}
 		a.owned.log = a.stores.operationsLog(a.lifetime, connector.ProcessEnd)
-		connector.Log = a.owned.log
+		connector.Log, a.owned.support = a.owned.log, a.owned.supportOver(a.owned.log.Service)
 		return connector, nil
 	})
 }
@@ -316,10 +315,6 @@ func (s *ComputerIngress) relayRoute(current computerpeer.CurrentTaskAdmission, 
 	return &relaydesktop.Route{Contract: route.Contract, Issuer: route.Issuer, Clock: route.Clock, Failure: connectordesktop.RouteFailure}, nil
 }
 
-func (s *ComputerIngress) intentDesktop() *intentdesktop.Adapter {
-	return intentdesktop.ForOwner(s.intents, connectordesktop.PublicationFromWire, intentCatalogue)
-}
-
 // selfTest is the self-test over the slots of connector. Everything is read
 // from the root when called.
 func (s *ComputerIngress) selfTest(connector *connectordesktop.Connector) selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort] {
@@ -380,7 +375,6 @@ func (s *ComputerIngress) Methods() map[string]desktop.Method {
 	methods := s.ownerMethods()
 	maps.Copy(methods, check.ForOwner(s.checkOwner).Methods())
 	maps.Copy(methods, connectordesktop.Selected(s.peer, s.route.Selected))
-	maps.Copy(methods, s.intentDesktop().Methods())
 	return methods
 }
 

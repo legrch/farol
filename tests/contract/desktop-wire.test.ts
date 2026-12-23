@@ -681,7 +681,7 @@ it("does not return a connected client after a coalesced invalid event", async (
 });
 
 it("generates one immutable method effect authority for both peers", () => {
-  for (const method of ["task.create", "chat.turn"]) {
+  for (const method of ["task.create", "chat.conversation.dispatch"]) {
     expect(knownMethod(method)).toBe(true);
     expect(requiresOperationID(method)).toBe(true);
   }

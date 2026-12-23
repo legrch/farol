@@ -87,3 +87,37 @@ func TestAnApprovedFolderGivesOnlyItsApprovedFiles(t *testing.T) {
 	e.stop(t)
 	fx.absent(t, "engine notes", "find the needle", base64.StdEncoding.EncodeToString([]byte(notes)))
 }
+
+// The owner takes away the folder that a connector reads. The change tells the
+// MCP process to leave, which it does, and from then on its socket gives nothing
+// of the folder; the client ends and the change is made. What was published for
+// the folder shows the owner nothing more either.
+func TestAFolderTakenAwayIsReadByNoConnector(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	fx.write(t, "workspace/status.txt", before)
+	e := fx.start(t)
+	publication := e.approve(fx.workspace, "read")
+	c := e.connect()
+	c.discover()
+	if got := c.read("status.txt"); got.Text != before {
+		t.Fatalf("read: %q", got.Text)
+	}
+	listing := wire.ComputerSettingsListRequest{Publication: publication, WorkspaceId: fx.folder, RelativePath: "."}
+	e.ok("computer.settings.list", listing, "")
+
+	watching := c.start("computer.member.observe", wire.Empty{}, "")
+	taking := e.start("computer.authority.change", fx.takeAway(), "take-away")
+	if seen := c.outcome(watching); seen.Status != "ok" {
+		t.Fatalf("the MCP process's watch: %s %s", seen.Status, value(seen.Code))
+	}
+	c.ok("computer.member.leave", wire.ComputerMemberLeave{}, "")
+	c.refused("computer.workspace.read", c.target(map[string]any{"workspaceId": fx.folder, "relativePath": "status.txt"}), "")
+	made := e.changed(e.outcome(taking))
+	if made.Status != "done" || !made.Stopped || made.State.Publication == nil || *made.State.Publication == publication {
+		t.Fatalf("the change: %s %s, stopped %t, %+v", made.Status, value(made.Code), made.Stopped, made.State.Publication)
+	}
+	gone(t, fx.runs(t)[0])
+	e.refused("computer.settings.list", listing, "")
+	e.end(t)
+}

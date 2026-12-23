@@ -20,6 +20,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
+	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
 	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
@@ -299,7 +300,7 @@ func TestTaskPublicationIsCurrentBeforeAndAfterActualComputerAdmission(t *testin
 	if err != nil || p.ingress.rootState().Active() {
 		t.Fatal(err)
 	}
-	_, err = p.ingress.Admit(context.Background(), "admit-computer", wire.ChatComputerAdmissionRequest{Publication: *receipt, SessionId: "second-session", TaskId: "second-task", TurnId: "second-turn", WorkspaceIds: []string{p.metadata.WorkspaceId}})
+	_, err = p.ingress.Admit(context.Background(), "admit-computer", readIntentAdmission{Publication: *receipt, SessionId: "second-session", TaskId: "second-task", TurnId: "second-turn", WorkspaceIds: []string{p.metadata.WorkspaceId}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -569,7 +570,7 @@ func TestRootPublicationPoisonAfterUnknownCommit(t *testing.T) {
 	}
 }
 
-// Publish and chat.turn admission share the effects gate. An admission that
+// Publish and a read-intent admission share the effects gate. An admission that
 // arrives while a Publish is inside its Store write waits for it, then sees
 // the new publication and refuses the old receipt before its claim. The new
 // receipt admits.
@@ -588,11 +589,11 @@ func TestRootPublicationSerializesAdmitBehindPublish(t *testing.T) {
 		published <- out
 	}()
 	<-store.entered
-	admit := func(operation, turn string, receipt wire.ComputerAuthorityPublication) (*wire.ChatComputerAdmissionResponse, error) {
-		return p.ingress.Admit(ctx, operation, wire.ChatComputerAdmissionRequest{Publication: receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{p.metadata.WorkspaceId}})
+	admit := func(operation, turn string, receipt wire.ComputerAuthorityPublication) (*computerpeer.IntentReceipt, error) {
+		return p.ingress.Admit(ctx, operation, readIntentAdmission{Publication: receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{p.metadata.WorkspaceId}})
 	}
 	type admitted struct {
-		out *wire.ChatComputerAdmissionResponse
+		out *computerpeer.IntentReceipt
 		err error
 	}
 	waiting := make(chan admitted, 1)
@@ -632,8 +633,8 @@ func TestRootAdmissionIsNotCrossedByTheDocumentsWithdrawal(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := newTaskPublicationFixture(t)
-			admit := func(turn string, receipt wire.ComputerAuthorityPublication) (*wire.ChatComputerAdmissionResponse, error) {
-				return p.ingress.Admit(ctx, "admit-"+turn, wire.ChatComputerAdmissionRequest{Publication: receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{p.metadata.WorkspaceId}})
+			admit := func(turn string, receipt wire.ComputerAuthorityPublication) (*computerpeer.IntentReceipt, error) {
+				return p.ingress.Admit(ctx, "admit-"+turn, readIntentAdmission{Publication: receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{p.metadata.WorkspaceId}})
 			}
 			receipt := p.publish(t, nil)
 			done := make(chan error, 1)
@@ -686,7 +687,7 @@ func TestRootEffectsGateMembership(t *testing.T) {
 			_, err := root.Publish(ctx, "gate-publish", wire.ComputerAuthorityPublishRequest{})
 			return err
 		},
-		"admit":   func() error { _, err := root.Admit(ctx, "gate-admit", wire.ChatComputerAdmissionRequest{}); return err },
+		"admit":   func() error { _, err := root.Admit(ctx, "gate-admit", readIntentAdmission{}); return err },
 		"refresh": func() error { return root.refreshCurrentApproval(ctx) },
 		"continuity": func() error {
 			_, err := root.withdrawForContinuity(ctx, "gate-original", journal.Receipt{EffectID: "e", Digest: "d"})
@@ -695,11 +696,11 @@ func TestRootEffectsGateMembership(t *testing.T) {
 		"hold": func() error { return (&computerConnector{root: root}).HoldPublication(func() error { return nil }) },
 		"bind": func() error { _, err := root.bindConversation(ctx, "gate-bind", binding, nil, nil); return err },
 		"promote": func() error {
-			_, err := root.promoteRead(ctx, "gate-promote", wire.ChatReadIntentPromote{})
+			_, err := root.promoteRead(ctx, "gate-promote", readPromotion{})
 			return err
 		},
 		"withdraw": func() error {
-			_, err := root.withdrawRead(ctx, "gate-withdraw", wire.ChatReadIntentWithdraw{})
+			_, err := root.withdrawRead(ctx, "gate-withdraw", readWithdrawal{})
 			return err
 		},
 		"freeze": func() error { return root.freezeForRetirement(ctx) },
@@ -808,7 +809,7 @@ func (g *rootClaimProbe) take() []rootClaimSite {
 
 // The lock order at each root claim. The claim gate is the root state lock,
 // last in the order, and no claim runs inside the activation fence. Publish,
-// chat.turn admission and the continuity withdrawal claim inside the effects
+// a read-intent admission and the continuity withdrawal claim inside the effects
 // gate; a renewal claims inside both the effects gate and the write-held
 // approval projection; Deactivate and a connector Open claim outside both.
 func TestRootClaimSitesKeepTheLockOrder(t *testing.T) {
@@ -821,7 +822,7 @@ func TestRootClaimSitesKeepTheLockOrder(t *testing.T) {
 		if got := probe.take(); !slices.Equal(got, []rootClaimSite{{}, effects}) {
 			t.Fatal("Deactivate and Publish claim sites", got)
 		}
-		if _, err := p.ingress.Admit(ctx, "admit-site", wire.ChatComputerAdmissionRequest{Publication: *receipt, SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{p.metadata.WorkspaceId}}); err != nil {
+		if _, err := p.ingress.Admit(ctx, "admit-site", readIntentAdmission{Publication: *receipt, SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{p.metadata.WorkspaceId}}); err != nil {
 			t.Fatal(err)
 		}
 		if got := probe.take(); !slices.Equal(got, []rootClaimSite{effects}) {
@@ -897,8 +898,8 @@ func TestRootAdmissionCrossedAfterTheParticipantIsUnknown(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	request := func(turn string) wire.ChatComputerAdmissionRequest {
-		return wire.ChatComputerAdmissionRequest{Publication: *receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{p.metadata.WorkspaceId}}
+	request := func(turn string) readIntentAdmission {
+		return readIntentAdmission{Publication: *receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{p.metadata.WorkspaceId}}
 	}
 	out, err := p.ingress.Admit(ctx, "admit-crossed", request("crossed"))
 	if err == nil || err.Error() != "COMPUTER_ADMISSION_UNKNOWN" || out != nil || withdrawals != 1 || p.store.admits != 1 {

@@ -24,7 +24,7 @@ func (s *Service) Notice(ctx context.Context, _ NoticeCommand) (*NoticeResult, e
 	}
 	s.Gate.Lock()
 	defer s.Gate.Unlock()
-	read := s.read()
+	read := s.read(s.current())
 	if read.Incomplete || audit.Noticed(read.Entries) {
 		return &NoticeResult{}, nil
 	}

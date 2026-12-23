@@ -26,7 +26,7 @@ func (s *Service) record(reference audit.Reference, fact audit.Fact) string {
 	if len(s.unknown) >= unknownLimit {
 		return Unavailable
 	}
-	read := s.read()
+	read := s.read(s.current())
 	of := func(kind string) func(audit.Entry) bool {
 		return func(entry audit.Entry) bool { return entry.Kind == kind && audit.About(entry, fact) }
 	}
@@ -46,7 +46,7 @@ func (s *Service) record(reference audit.Reference, fact audit.Fact) string {
 		return Unknown
 	}
 	s.prune()
-	if !slices.ContainsFunc(s.read().Entries, func(each audit.Entry) bool { return each.ID == entry.ID }) {
+	if !slices.ContainsFunc(s.read(s.current()).Entries, func(each audit.Entry) bool { return each.ID == entry.ID }) {
 		s.unknown[key] = true
 		return Unknown
 	}

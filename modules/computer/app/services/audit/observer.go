@@ -24,7 +24,7 @@ func (s *Service) next() (audit.Reference, bool) {
 	if s.Ends == nil {
 		return audit.Reference{}, false
 	}
-	read := s.read()
+	read := s.read(s.current())
 	if read.Incomplete || read.Corrupt > 0 {
 		return audit.Reference{}, false
 	}

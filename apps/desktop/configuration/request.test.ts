@@ -72,4 +72,23 @@ describe("one Settings request", () => {
     expect(h.run).toHaveBeenCalledTimes(1);
     expect(h.deliver).not.toHaveBeenCalled();
   });
+
+  it("runs a support export without settings and as no request anything waits for", async () => {
+    const h = harness();
+    h.state.ready = false;
+    h.run.mockImplementation(async () => {
+      expect(h.state.counted).toBe(0);
+      return { ok: true } as never;
+    });
+    await expect(h.ask({ kind: "support.export" })).resolves.toEqual({
+      ok: true,
+    });
+    expect(h.deliver).toHaveBeenCalledWith("support.export", { ok: true });
+
+    h.state.closed = true;
+    await expect(h.ask({ kind: "support.export" })).resolves.toMatchObject({
+      error: "AUTHORITY_CHANGE_IN_PROGRESS",
+    });
+    expect(h.run).toHaveBeenCalledTimes(1);
+  });
 });
