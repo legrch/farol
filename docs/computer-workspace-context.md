@@ -98,10 +98,8 @@ drain and restart reads; pre-admission store errors remain separately classified
 
 Clock-controlled regressions use disposable owner settings and real in-memory MCP
 framing; workspace ports in those tests are fixtures. The native shell regressions
-use disposable process groups. After `task ci:fast`, run
-`node tests/e2e/computer-task-grant-renewal.e2e.mjs` against built bytes for the
-expired-launch, native-read, same-connection, reconnect and generation-revocation
-witness. That runner changes no host clock, owner approval or installed runtime.
+use disposable process groups. The built-bytes renewal runner for the legacy
+server was removed with it on 2026-12-23.
 These checks do not establish live ChatGPT acceptance. Live qualification must
 record the candidate identity and Brain/code successes in the same ChatGPT chat
 before and after normal turn renewal and reconnect; installation/restart remains
