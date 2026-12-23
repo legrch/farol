@@ -11,19 +11,19 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/snapshot"
 )
 
-// PickState is what the native folder picker answered.
-type PickState string
+// PickAnswer is what the native folder picker answered.
+type PickAnswer string
 
 const (
-	PickChosen    PickState = "chosen"
-	PickCancelled PickState = "cancelled"
-	PickInvalid   PickState = "invalid"
+	PickChosen    PickAnswer = "chosen"
+	PickCancelled PickAnswer = "cancelled"
+	PickInvalid   PickAnswer = "invalid"
 )
 
 // Picked is what the desktop measured at the pick. Root is canonical; it, the
-// label and the identity are set where the state is chosen.
+// label and the identity are set where the answer is chosen.
 type Picked struct {
-	State       PickState
+	Answer      PickAnswer
 	Root, Label string
 	Identity    authority.RootIdentity
 }
@@ -31,9 +31,9 @@ type Picked struct {
 // refusal is why a pick names no folder, empty when it does.
 func (p *Picked) refusal() string {
 	switch {
-	case p != nil && p.State == PickCancelled:
+	case p != nil && p.Answer == PickCancelled:
 		return rules.CodeCancelled
-	case p == nil || p.State != PickChosen || !authority.CanonicalPath(p.Root) || !rules.Measured(p.Identity):
+	case p == nil || p.Answer != PickChosen || !authority.CanonicalPath(p.Root) || !rules.Measured(p.Identity):
 		return rules.CodeSelection
 	}
 	return ""

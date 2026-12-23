@@ -11,7 +11,7 @@ import (
 const added = "/farol-folders/new"
 
 func chosen() Picked {
-	return Picked{State: PickChosen, Root: added, Label: " new ", Identity: authority.RootIdentity{Device: "1", Inode: "40"}}
+	return Picked{Answer: PickChosen, Root: added, Label: " new ", Identity: authority.RootIdentity{Device: "1", Inode: "40"}}
 }
 
 func TestAPickIsUsedOnceAndMeasuredAgain(t *testing.T) {
@@ -65,8 +65,8 @@ func TestWhatIsNoPick(t *testing.T) {
 		picked Picked
 		code   string
 	}{
-		"cancelled": {Picked{State: PickCancelled}, rules.CodeCancelled},
-		"invalid":   {Picked{State: PickInvalid}, rules.CodeSelection},
+		"cancelled": {Picked{Answer: PickCancelled}, rules.CodeCancelled},
+		"invalid":   {Picked{Answer: PickInvalid}, rules.CodeSelection},
 		"relative":  {relative, rules.CodeSelection},
 		"identity":  {unmeasured, rules.CodeSelection},
 	} {

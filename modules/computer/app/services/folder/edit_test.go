@@ -15,7 +15,7 @@ func previewed(t *testing.T, s *Service) string {
 	ctx := context.Background()
 	admitted := must[*PrepareResult](t)(s.Prepare(ctx, PrepareCommand{WorkspaceID: folderA}))
 	expect(t, admitted.Outcome, Done, "")
-	result := must[*PreviewResult](t)(s.Preview(ctx, PreviewCommand{WorkspaceID: folderA, State: PickChosen, Path: admitted.Root + "/a.txt"}))
+	result := must[*PreviewResult](t)(s.Preview(ctx, PreviewCommand{WorkspaceID: folderA, Answer: PickChosen, Path: admitted.Root + "/a.txt"}))
 	expect(t, result.Outcome, Done, "")
 	return result.Preview.OperationID
 }
@@ -80,11 +80,11 @@ func TestWhatCannotBePreviewed(t *testing.T) {
 	}
 	w, s := opened(t, "write")
 	// A file that was not asked for is no preview.
-	expect(t, must[*PreviewResult](t)(s.Preview(ctx, PreviewCommand{WorkspaceID: folderA, State: PickChosen, Path: "/farol-folders/a/x"})).Outcome,
+	expect(t, must[*PreviewResult](t)(s.Preview(ctx, PreviewCommand{WorkspaceID: folderA, Answer: PickChosen, Path: "/farol-folders/a/x"})).Outcome,
 		Refused, rules.CodePreviewNotFound)
-	for state, code := range map[PickState]string{PickCancelled: rules.CodeFileCancelled, PickChosen: rules.CodeFileInvalid, PickInvalid: rules.CodeFileInvalid} {
+	for answer, code := range map[PickAnswer]string{PickCancelled: rules.CodeFileCancelled, PickChosen: rules.CodeFileInvalid, PickInvalid: rules.CodeFileInvalid} {
 		must[*PrepareResult](t)(s.Prepare(ctx, PrepareCommand{WorkspaceID: folderA}))
-		expect(t, must[*PreviewResult](t)(s.Preview(ctx, PreviewCommand{WorkspaceID: folderA, State: state, Path: "/farol-folders/b/x"})).Outcome, Refused, code)
+		expect(t, must[*PreviewResult](t)(s.Preview(ctx, PreviewCommand{WorkspaceID: folderA, Answer: answer, Path: "/farol-folders/b/x"})).Outcome, Refused, code)
 	}
 	if w.called("snapshot") != 0 {
 		t.Fatal(w.calls)

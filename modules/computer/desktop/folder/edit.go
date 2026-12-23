@@ -18,9 +18,6 @@ type Edits struct {
 
 var _ capability.FolderEdits = Edits{}
 
-// pendingBackend is the only record this owner observes.
-const pendingBackend = "go-owner-v2"
-
 var absent = errors.New("settings_delivery_unavailable")
 
 // Ready reports a composed delivery owner.
@@ -71,11 +68,7 @@ func (e Edits) Acknowledge(ctx context.Context, receipt capability.FolderReceipt
 }
 
 func pending(held capability.FolderPending) delivery.Pending {
-	backend := held.Backend
-	if backend == "" {
-		backend = pendingBackend
-	}
-	return delivery.Pending{Backend: backend, OperationID: held.OperationID, ProfileID: held.ProfileID, WorkspaceID: held.WorkspaceID,
+	return delivery.Pending{Backend: held.Backend, OperationID: held.OperationID, ProfileID: held.ProfileID, WorkspaceID: held.WorkspaceID,
 		RelativePath: held.RelativePath, ComputerGeneration: held.ComputerGeneration, BeforeSHA256: held.BeforeSHA256,
 		SubmittedAt: held.SubmittedAt}
 }

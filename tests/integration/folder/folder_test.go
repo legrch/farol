@@ -92,7 +92,7 @@ type arguments struct {
 }
 
 type picked struct {
-	State       service.PickState
+	State       service.PickAnswer
 	Root, Label string
 	Identity    authority.RootIdentity
 }
@@ -101,7 +101,7 @@ func (p *picked) value() *service.Picked {
 	if p == nil {
 		return nil
 	}
-	return &service.Picked{State: p.State, Root: p.Root, Label: p.Label, Identity: p.Identity}
+	return &service.Picked{Answer: p.State, Root: p.Root, Label: p.Label, Identity: p.Identity}
 }
 
 var errSynthetic = errors.New("SYNTHETIC_FAILURE")
@@ -565,9 +565,9 @@ func (d *desktop) run(ctx context.Context) answered {
 			return previewed(admitted.Outcome, admitted.Preview)
 		}
 		d.note("picker")
-		command := service.PreviewCommand{WorkspaceID: a.WorkspaceID, State: service.PickCancelled}
+		command := service.PreviewCommand{WorkspaceID: a.WorkspaceID, Answer: service.PickCancelled}
 		if a.File != nil {
-			command.State, command.Path = service.PickChosen, *a.File
+			command.Answer, command.Path = service.PickChosen, *a.File
 		}
 		if d.during != nil && !d.during.Write {
 			d.meanwhile()

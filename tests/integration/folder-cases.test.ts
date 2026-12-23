@@ -962,12 +962,12 @@ script("unreadable settings", "broken", async (d) => {
   await d.add({ picked: A });
   await d.launch();
 });
-script("Farol's own check confirms", "ready", async (d) => {
+script("an unattended check confirms", "ready", async (d) => {
   await d.verify(ID_A, { core: okA }, identityA);
 });
 for (const measured of [folder("3", A), folder("2", A, "9"), null])
   script(
-    `Farol's own check over ${measured ? `${measured.device}:${measured.inode}` : "nothing"}`,
+    `an unattended check over ${measured ? `${measured.device}:${measured.inode}` : "nothing"}`,
     "ready",
     (d) => d.verify(ID_A, { disk: { [A]: measured } }, identityA),
   );

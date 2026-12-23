@@ -101,10 +101,10 @@ func (s *Service) Prepare(ctx context.Context, command PrepareCommand) (*Prepare
 }
 
 // PreviewCommand is what the file picker answered. Path is the chosen file,
-// absolute, where the state is chosen.
+// absolute, where the answer is chosen.
 type PreviewCommand struct {
 	WorkspaceID string
-	State       PickState
+	Answer      PickAnswer
 	Path        string
 }
 
@@ -133,7 +133,7 @@ func (s *Service) Preview(ctx context.Context, command PreviewCommand) (*Preview
 	if asked == nil || asked.workspaceID != command.WorkspaceID {
 		return refuse(rules.CodePreviewNotFound)
 	}
-	switch command.State {
+	switch command.Answer {
 	case PickCancelled:
 		return refuse(rules.CodeFileCancelled)
 	case PickChosen:

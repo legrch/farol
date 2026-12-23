@@ -11,7 +11,7 @@
 //
 // mu guards the pick, the preview, the receipts and the one edit under way. It
 // is held over no write, no inspection, no read and no edit; under it only the
-// settings owner's snapshot is read.
+// settings owner's snapshot and the edit owner's readiness are asked.
 package folder
 
 import (
