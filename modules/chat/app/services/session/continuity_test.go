@@ -236,6 +236,14 @@ func TestContinuity(t *testing.T) {
 			other.engine.fail["build"] = failed
 			_, err = other.start().Replace(bg, compaction("turn-1"))
 			refused(t, err, Code("HOST_HANDOFF_PREFLIGHT_FAILED"))
+			// A codec that could not say decides nothing: the checkpoint stays
+			// stored and the next request, after a restart too, takes it up.
+			other.phase(session.DurablyStored, 1)
+			delete(other.engine.fail, "build")
+			other.replaces(other.start(), "turn-1")
+			if other.engine.count("request") != 1 {
+				t.Error(other.engine.effects)
+			}
 		},
 		"preserves an unknown summary outcome without a second submission after restart": func(t *testing.T, w *world) {
 			w.engine.summary = []session.SummaryReceipt{{Outcome: session.ReceiptUnknown, Code: "SUMMARY_SUBMISSION_UNRESOLVED"}}

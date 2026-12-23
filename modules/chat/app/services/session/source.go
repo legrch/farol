@@ -7,6 +7,7 @@ package session
 import (
 	"context"
 
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/session"
 )
 
@@ -66,6 +67,9 @@ func (a adapter) Preflight(_ context.Context, checkpoint session.Envelope) (sess
 	a.c.deps.Gate.Lock()
 	a.c.preflights[checkpoint.OperationID] = handoff
 	a.c.deps.Gate.Unlock()
+	if handoff.unheard {
+		return session.Receipt{}, client.ErrAskLost
+	}
 	if handoff.refusal != "" {
 		return session.Receipt{Outcome: session.ReceiptBlocked, Code: handoff.refusal}, nil
 	}

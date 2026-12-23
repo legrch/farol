@@ -2,9 +2,19 @@ package client
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/legrch/farol/modules/chat/domain/session"
+)
+
+// Why an ask of the desktop got no answer. A port that cannot say which
+// answers ErrAskLost.
+var (
+	// ErrAskUntaken: the desktop never took it, so it did not start.
+	ErrAskUntaken = errors.New("context_desktop_untaken")
+	// ErrAskLost: it may have happened.
+	ErrAskLost = errors.New("context_desktop_unanswered")
 )
 
 // ContextSummarizer asks for the summary of a compaction and observes one that

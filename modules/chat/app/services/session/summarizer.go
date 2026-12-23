@@ -10,6 +10,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 
 	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
@@ -204,9 +205,11 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 	if stored || recorded {
 		return s.observe(ctx, original)
 	}
+	// Until the send nothing was typed, so an ask that got no answer leaves
+	// the summary unsent and not refused.
 	switch refusal, err := s.deps.Pages.Check(ctx, original); {
 	case err != nil:
-		return blocked(summarySourceAbsent)
+		return unsent(summarySourceAbsent)
 	case refusal != "":
 		return blocked(refusal)
 	}
@@ -218,8 +221,11 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 			owned: original.Source == session.CanonicalHistory,
 		}
 	}
-	view, found := s.shown(ctx, held.ref)
-	if !found {
+	view, found, err := s.deps.Pages.Open(ctx, held.ref)
+	switch {
+	case err != nil:
+		return unsent(summarySourceAbsent)
+	case !found:
 		return blocked(summarySourceAbsent)
 	}
 	s.hold(key, held)
@@ -236,16 +242,18 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 		if s.deps.Traces.DeleteAttempt(record, binding, operation) != nil {
 			return blocked(summaryStoreFailed)
 		}
-		if !s.released(ctx, key) {
-			return blocked(summaryCleanupFailed)
-		}
+		// A page that cannot be disposed of stays with the desktop that holds
+		// it: that refuses nothing.
+		_ = s.released(ctx, key)
 		release := s.lock()
 		delete(s.dispatched, key)
 		release()
 		return receipt, nil
 	}
 	if s.deps.Fence.Raise(record, operation, binding.TaskID) != nil {
-		receipt, _ := blocked(summaryFenceAbsent)
+		// A raise whose reply was lost may stand.
+		s.lower(ctx, operation)
+		receipt, _ := unsent(summaryFenceAbsent)
 		return withdraw(receipt)
 	}
 	// A retained page is a live surface: a prompt never goes into another
@@ -270,7 +278,13 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 		return nil
 	})
 	if err != nil {
-		// The turn may still be running on the page: the fence stays up.
+		// A submit the desktop never took typed nothing. Anything else may
+		// still be running on the page: the fence stays up.
+		if errors.Is(err, client.ErrAskUntaken) && attempt.Phase == session.Prepared {
+			s.lower(ctx, operation)
+			receipt, _ := unsent(summaryNotSubmitted)
+			return withdraw(receipt)
+		}
 		return unsettled(unresolved)
 	}
 	switch answer.State {

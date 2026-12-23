@@ -90,6 +90,8 @@ type Continuity struct {
 type built struct {
 	replacement any
 	refusal     string
+	// unheard: the codec could not say, so refusal is no verdict.
+	unheard bool
 }
 
 func NewContinuity(deps ContinuityDependencies) (*Continuity, error) {
@@ -241,6 +243,9 @@ func (c *Continuity) Replace(ctx context.Context, cmd ReplaceCommand) (*ReplaceR
 	delete(c.preflights, operation)
 	c.deps.Gate.Unlock()
 	if err != nil {
+		if checked && preflight.unheard {
+			return nil, Code(preflight.refusal)
+		}
 		return nil, StateFailed
 	}
 	if code := classified(compacted.Session); code != "" {
@@ -261,9 +266,9 @@ func (c *Continuity) Replace(ctx context.Context, cmd ReplaceCommand) (*ReplaceR
 func (c *Continuity) build(request session.HostCompaction, checkpoint session.Envelope) built {
 	replacement, refusal, err := c.deps.Codec.Build(request, checkpoint, handoffLimits())
 	if err != nil {
-		return built{refusal: preflightFailed}
+		return built{refusal: preflightFailed, unheard: true}
 	}
-	return built{replacement, refusal}
+	return built{replacement: replacement, refusal: refusal}
 }
 
 func (b built) result() (*ReplaceResult, error) {

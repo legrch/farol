@@ -99,15 +99,28 @@ type pages struct {
 	unobserved bool
 	quit       context.CancelFunc // ends the call while its turn runs
 	after      string             // the conversation shown once the turn ended
+	// What an ask that got no answer says, and whether the page had noted the
+	// send before a submit failed.
+	checkErr, openErr, sendErr error
+	noted                      bool
 }
 
-func (p *pages) Check(context.Context, session.Original) (string, error) { return p.refusal, nil }
+func (p *pages) Check(context.Context, session.Original) (string, error) {
+	return p.refusal, p.checkErr
+}
 
-func (p *pages) Open(context.Context, client.PageRef) (client.PageView, bool, error) {
+// Open fails only for the page of an operation, not for the choice of a source.
+func (p *pages) Open(_ context.Context, ref client.PageRef) (client.PageView, bool, error) {
+	if ref.OperationID != "" && p.openErr != nil {
+		return client.PageView{}, false, p.openErr
+	}
 	return p.view, !p.gone, nil
 }
 
 func (p *pages) Send(ctx context.Context, _ client.PageRef, _ session.Original, note func(client.PageTurn) error) (client.PageAnswer, error) {
+	if p.sendErr != nil && !p.noted {
+		return client.PageAnswer{}, p.sendErr
+	}
 	if err := note(client.PageTurn{}); err != nil {
 		return client.PageAnswer{}, err
 	}
@@ -119,6 +132,9 @@ func (p *pages) Send(ctx context.Context, _ client.PageRef, _ session.Original, 
 		p.quit()
 		<-ctx.Done()
 		return client.PageAnswer{}, ctx.Err()
+	}
+	if p.sendErr != nil {
+		return client.PageAnswer{}, p.sendErr
 	}
 	if p.lost {
 		return client.PageAnswer{}, failed
@@ -151,6 +167,8 @@ type fence struct {
 	raised map[string]bool
 	pages  *pages
 	fail   bool
+	// unheard: the raise happens and its reply is lost.
+	unheard bool
 }
 
 func (f *fence) Raise(_ context.Context, op, _ string) error {
@@ -158,6 +176,9 @@ func (f *fence) Raise(_ context.Context, op, _ string) error {
 		return failed
 	}
 	f.raised[op] = true
+	if f.unheard {
+		return client.ErrAskLost
+	}
 	if f.pages.moved != "" {
 		f.pages.view = client.PageView{Current: f.pages.moved}
 	}
@@ -341,7 +362,6 @@ func TestSummaryTurns(t *testing.T) {
 				"HOST_CHECKPOINT_INVALID": func(w *turns) { w.pages.refusal = "HOST_CHECKPOINT_INVALID" },
 				summarySourceAbsent:       func(w *turns) { w.pages.gone = true },
 				summaryStoreFailed:        func(w *turns) { w.traces.fail = "put prepared" },
-				summaryFenceAbsent:        func(w *turns) { w.fence.fail = true },
 			} {
 				w := newTurns(t, session.RetainedAgent)
 				arrange(w)
@@ -433,6 +453,66 @@ func TestSummaryTurns(t *testing.T) {
 	}
 	for name, run := range cases {
 		t.Run(name, run)
+	}
+}
+
+// A lost reply is no refusal: through the host's request and a restart, an ask
+// that proves nothing was typed leaves the thread ready, and any other leaves
+// the summary unknown under its fence.
+func TestSummaryAsksWithoutAnAnswer(t *testing.T) {
+	type outcome struct {
+		code   Code
+		phase  session.Phase
+		raised int
+		sends  int // in all, after the restart compacted again
+	}
+	unsentThen := outcome{CheckpointNotFound, session.Active, 0, 1}
+	cases := map[string]struct {
+		arrange func(*turns)
+		want    outcome
+	}{
+		"the check":                 {func(w *turns) { w.pages.checkErr = client.ErrAskLost }, unsentThen},
+		"the page":                  {func(w *turns) { w.pages.openErr = client.ErrAskLost }, unsentThen},
+		"the raise of the fence":    {func(w *turns) { w.fence.unheard = true }, unsentThen},
+		"a submit never taken":      {func(w *turns) { w.pages.sendErr = client.ErrAskUntaken }, unsentThen},
+		"a submit taken and lost":   {func(w *turns) { w.pages.sendErr = client.ErrAskLost }, outcome{SummaryUnknown, session.OutcomeUnknown, 1, 0}},
+		"a submit lost once noted":  {func(w *turns) { w.pages.sendErr, w.pages.noted = client.ErrAskLost, true }, outcome{SummaryUnknown, session.OutcomeUnknown, 1, 1}},
+		"an untaken one once noted": {func(w *turns) { w.pages.sendErr, w.pages.noted = client.ErrAskUntaken, true }, outcome{SummaryUnknown, session.OutcomeUnknown, 1, 1}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			w, host := newTurns(t, session.RetainedAgent), build(t)
+			start := func() *Continuity {
+				w.restart()
+				product, err := NewContinuity(ContinuityDependencies{
+					Owner: "owner-1", Profile: "profile-1", Store: host.store, Engine: w.s,
+					Codec: host.engine, Clock: newOutside(), IDs: host.ids, Gate: &sync.Mutex{},
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return product
+			}
+			c.arrange(w)
+			_, err := start().Replace(bg, compaction("turn-1"))
+			refused(t, err, c.want.code)
+			if got := host.current(); got.Phase != c.want.phase || len(w.fence.raised) != c.want.raised {
+				t.Fatal(got.Phase, w.fence.raised)
+			}
+
+			w.pages.checkErr, w.pages.openErr, w.pages.sendErr, w.fence.unheard = nil, nil, nil, false
+			_, err = start().Replace(bg, compaction("turn-1"))
+			if c.want.code == CheckpointNotFound {
+				if err != nil || len(w.fence.raised) != 0 {
+					t.Fatal(err, w.fence.raised)
+				}
+			} else {
+				refused(t, err, SummaryUnknown)
+			}
+			if w.pages.sends != c.want.sends {
+				t.Fatal(w.pages.sends)
+			}
+		})
 	}
 }
 

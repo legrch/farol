@@ -6,7 +6,6 @@ package continuity
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strconv"
 	"sync"
@@ -28,9 +27,8 @@ const (
 	silenceWait = 60 * time.Second
 )
 
-// errLost: the desktop did not answer. What it was asked to do may have
-// happened.
-var errLost = errors.New("context_desktop_unanswered")
+// An ask without an answer either never left the queue or may have run.
+var errUntaken, errLost = client.ErrAskUntaken, client.ErrAskLost
 
 type question struct {
 	ask wire.ChatSessionAsk
@@ -93,13 +91,13 @@ func (q *queue) done(done wire.ChatSessionDone) {
 func (q *queue) put(ctx context.Context, out *question, bound time.Duration) (wire.ChatSessionAnswer, error) {
 	var none wire.ChatSessionAnswer
 	if ctx.Err() != nil {
-		return none, errLost
+		return none, errUntaken
 	}
 	out.taken, out.answer = make(chan struct{}), make(chan wire.ChatSessionAnswer, 1)
 	q.mu.Lock()
 	if q.quiet {
 		q.mu.Unlock()
-		return none, errLost
+		return none, errUntaken
 	}
 	q.last++
 	out.ask.Ask = strconv.FormatUint(q.last, 10)
@@ -141,10 +139,16 @@ func (q *queue) put(ctx context.Context, out *question, bound time.Duration) (wi
 	q.mu.Lock()
 	_, open := q.asks[ask.Ask]
 	delete(q.asks, ask.Ask)
+	waiting := len(q.items)
 	q.items = slices.DeleteFunc(q.items, func(item wire.ChatSessionNext) bool {
 		return item.Ask != nil && item.Ask.Ask == ask.Ask
 	})
+	// Still queued: no poll ever carried it.
+	queued := len(q.items) < waiting
 	q.mu.Unlock()
+	if queued {
+		return none, errUntaken
+	}
 	if !open {
 		// Answered while it gave up: the answer was taken, so it counts.
 		return <-out.answer, nil

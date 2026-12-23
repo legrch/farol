@@ -165,7 +165,13 @@ export function createContextSummaryPages(options: ContextSummaryPagesOptions) {
     ask: ChatSessionAsk,
     link: ContextLink,
   ): Promise<ContextReply> {
-    const history = await link.history();
+    let history: unknown[];
+    try {
+      history = await link.history();
+    } catch {
+      // Nothing is typed before the history is read.
+      return { state: "not_submitted", code: "SUMMARY_SOURCE_UNAVAILABLE" };
+    }
     const route = pages.get(ask.operation ?? "")?.route;
     if (!route) {
       return { state: "not_submitted", code: "SUMMARY_SOURCE_UNAVAILABLE" };

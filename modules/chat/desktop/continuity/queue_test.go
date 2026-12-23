@@ -78,12 +78,12 @@ func TestQueue(t *testing.T) {
 		t.Fatal("answered before it was taken")
 	}
 	cancel()
-	if got := <-done; got.err != errLost || len(q.items) != 0 || len(q.asks) != 0 {
+	if got := <-done; got.err != errUntaken || len(q.items) != 0 || len(q.asks) != 0 {
 		t.Fatal(got, q.items)
 	}
 
 	q.takeWait = time.Millisecond
-	if got := <-asked(q, context.Background(), &question{}, 0); got.err != errLost {
+	if got := <-asked(q, context.Background(), &question{}, 0); got.err != errUntaken {
 		t.Fatal("an ask nobody takes ends", got)
 	}
 	q.takeWait = time.Minute
@@ -116,7 +116,7 @@ func TestQueue(t *testing.T) {
 	q.polling = false
 	cancel()
 	q.quiesce()
-	if _, err := q.put(context.Background(), &question{}, 0); err != errLost {
+	if _, err := q.put(context.Background(), &question{}, 0); err != errUntaken {
 		t.Fatal("nothing is asked of a closing process")
 	}
 }

@@ -278,6 +278,23 @@ describe("submitting a summary", () => {
     expect(h.retained.fake.runReadonlyTask).not.toHaveBeenCalled();
   });
 
+  it("says nothing was submitted when the history cannot be read", async () => {
+    const h = pages();
+    await h.driver.ask(ask("open"), link().value);
+    await expect(
+      h.driver.ask(ask("submit"), {
+        ...link().value,
+        history: async () => {
+          throw new Error("context_session_answer_unreadable");
+        },
+      }),
+    ).resolves.toEqual({
+      state: "not_submitted",
+      code: "SUMMARY_SOURCE_UNAVAILABLE",
+    });
+    expect(h.retained.fake.runReadonlyTask).not.toHaveBeenCalled();
+  });
+
   it.each<[ChatGptReadonlyTaskResult, ContextReply]>([
     [
       ended("failed_before_submit", "COMPOSER_MISSING"),
