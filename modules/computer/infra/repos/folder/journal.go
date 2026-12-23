@@ -164,15 +164,19 @@ func (j Journal) file(path string) ([]byte, error) {
 		return err == nil && found.Mode&unix.S_IFMT == unix.S_IFREG && found.Nlink == 1 &&
 			found.Size >= 1 && found.Size <= recordBytes && j.owns(found)
 	}
+	// Each status is read on a line of its own: in one call with the struct it
+	// fills, the order of the two is not defined.
 	var before, after, named unix.Stat_t
-	if !private(before, unix.Fstat(fd, &before)) {
+	if err := unix.Fstat(fd, &before); !private(before, err) {
 		return nil, unreadable
 	}
 	raw, err := io.ReadAll(io.LimitReader(handle, recordBytes+1))
 	if err != nil {
 		return nil, err
 	}
-	if !private(after, unix.Fstat(fd, &after)) || !private(named, unix.Lstat(path, &named)) || int64(len(raw)) != before.Size {
+	held := unix.Fstat(fd, &after)
+	found := unix.Lstat(path, &named)
+	if !private(after, held) || !private(named, found) || int64(len(raw)) != before.Size {
 		return nil, unreadable
 	}
 	for _, now := range []unix.Stat_t{after, named} {
