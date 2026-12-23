@@ -1,0 +1,75 @@
+package settings
+
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/domain/journal"
+	"github.com/legrch/farol/modules/computer/domain/settings"
+)
+
+// noFence is a write with nothing of the caller's to ask.
+var noFence repo.DocumentFence
+
+// StopCommand publishes the stopped document of the original durable stop.
+type StopCommand struct {
+	Selection settings.Selection
+	// Rule is the stopped publication over the current document.
+	Rule settings.Change
+	// Admit records the intent in the journal before any save.
+	Admit func(context.Context, journal.StopSettingsPlan) error
+	// Current says the reservation of the stop still holds.
+	Current func() bool
+}
+
+// StopResult carries the receipt of a committed save.
+type StopResult struct {
+	Outcome
+	Receipt journal.StopSettingsReceipt
+}
+
+// Stop is one shot: a lost intent answer or a readback that does not match is
+// unknown, never recovered by matching bytes or by another save.
+func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, error) {
+	s.turn.lock()
+	defer s.turn.unlock()
+	refused := func() *StopResult { return &StopResult{Outcome: s.refused(codeWriteFailed)} }
+	lost := func() *StopResult { return &StopResult{Outcome: s.unknown(codeWriteFailed)} }
+	original := s.current()
+	if original == nil || s.lost() || settings.Uncertain(original) || command.Admit == nil ||
+		command.Current == nil || command.Rule == nil || !command.Current() || !command.Selection.Selects(original) {
+		return refused(), nil
+	}
+	next, err := command.Rule(original)
+	if err != nil {
+		return refused(), nil
+	}
+	candidate, ok := command.Selection.Stopped(original, next)
+	if !ok {
+		return refused(), nil
+	}
+	plan := command.Selection.Plan(original, candidate)
+	if !command.Current() || s.current() != original {
+		return refused(), nil
+	}
+	if err := command.Admit(ctx, plan); err != nil {
+		return lost(), nil
+	}
+	holds := func() error {
+		if !command.Current() {
+			return errFenced
+		}
+		return s.unmoved(original)
+	}
+	written := s.deps.Documents.SaveConditional(original, candidate, repo.DocumentFence{BeforeWrite: holds, BeforePublication: holds})
+	switch {
+	case written.Publication == repo.DocumentNotWritten:
+		return refused(), nil
+	case written.Publication != repo.DocumentCommitted || !command.Current() || s.current() != original ||
+		!command.Selection.Matches(written.Document, candidate, plan):
+		s.lose()
+		return lost(), nil
+	}
+	s.adopt(written.Document)
+	return &StopResult{Outcome: s.done(), Receipt: settings.Receipt(plan)}, nil
+}

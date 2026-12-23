@@ -1,0 +1,220 @@
+// Package settings is the owner of the settings document: it reads it, admits
+// one change at a time, runs every invalidation, stops serving an approval
+// before it is replaced, writes, reads back and publishes. A change is done,
+// refused (nothing was written) or unknown. All three are results, each with
+// the document as it then stands; no method answers one as an error.
+package settings
+
+import (
+	"context"
+	"errors"
+
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/domain/document"
+	"github.com/legrch/farol/modules/computer/domain/settings"
+)
+
+// Status is what became of one change.
+type Status uint8
+
+const (
+	// Done: the document holds the change.
+	Done Status = iota + 1
+	// Refused: provably nothing was written.
+	Refused
+	// Unknown: the change may be saved or served. It is never retried.
+	Unknown
+)
+
+// The codes of the answers, as the desktop has always spelled them.
+const (
+	codeUnavailable   = "SETTINGS_UNAVAILABLE"
+	codeInvalid       = "SETTINGS_INPUT_INVALID"
+	codeIncomplete    = "SETUP_INCOMPLETE"
+	codeAuthority     = "AUTHORITY_CHANGE_IN_PROGRESS"
+	codeWriteFailed   = "SETTINGS_WRITE_FAILED"
+	codeReadFailed    = "SETTINGS_READ_FAILED"
+	codeUncertain     = "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"
+	codeNotPending    = "WORKSPACE_MUTATION_NOT_PENDING"
+	codeLeaseLost     = "WORKSPACE_MUTATION_PROMOTION_PENDING"
+	codeAlreadyServed = "COMPUTER_AUTHORITY_ALREADY_BOUND"
+)
+
+// ruled are the refusals a rule may answer with. Another one means the rule
+// could not read the request: no rule ruled.
+var ruled = map[string]bool{
+	codeInvalid: true, codeAuthority: true, codeUncertain: true,
+	"WORKSPACE_SELECTION_PROTECTED": true, "WORKSPACE_NOT_FOUND": true, "WORKSPACE_ROOT_CHANGED": true,
+	"CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN": true, "CONNECTOR_APP_VERIFICATION_STATE_CHANGED": true,
+}
+
+var (
+	errFenced     = errors.New("TASK_SETTINGS_SOURCE_CHANGED")
+	errIncomplete = errors.New("SETUP_INCOMPLETE")
+	errLease      = errors.New("WORKSPACE_MUTATION_PROMOTION_PENDING")
+	errQuit       = errors.New("AUTHORITY_CHANGE_IN_PROGRESS")
+	errReadBack   = errors.New("SETTINGS_READ_BACK_FAILED")
+	errTasks      = errors.New("TASK_CURRENT_SETTINGS_UNAVAILABLE")
+)
+
+// gate is a lock held by filling it.
+type gate chan struct{}
+
+func (g gate) lock()   { g <- struct{}{} }
+func (g gate) unlock() { <-g }
+
+// Outcome is the answer to one change, with the document as it now stands.
+// Document is nil where the settings cannot be shown.
+type Outcome struct {
+	Status   Status
+	Code     string
+	Document *document.Object
+	// SourceChanged says a credential settlement found another durable document.
+	SourceChanged bool
+}
+
+// Dependencies are the owners around the document. Leases may be absent: then
+// nothing excludes a guarded edit from an update.
+type Dependencies struct {
+	Documents repo.Documents
+	Tasks     peer.DocumentTasks
+	Models    peer.DocumentModels
+	Leases    peer.DocumentLeases
+	// NewID names the computer of a first run.
+	NewID func() string
+	// Delivery says a guarded edit's delivery uses this writer, so that a lost
+	// serving answer fences it.
+	Delivery bool
+}
+
+// Service is the one writer of the settings document.
+type Service struct {
+	deps Dependencies
+	// turn admits one owner change at a time, with its checks, through to the
+	// write. It is taken before mu and never while mu is held.
+	turn gate
+	// mu guards what is read without a turn.
+	mu     gate
+	held   *document.Object
+	fault  string
+	floor  uint64
+	fenced bool
+	// The rest is read and written inside a turn.
+	authority peer.DocumentAuthority
+	// withdrawn says the approval is withdrawn and no publication used it.
+	withdrawn bool
+	cut       *cut
+	leases    map[string]peer.DocumentLease
+}
+
+// cut is the one withdrawal a fence makes, with its answer.
+type cut struct{ err error }
+
+// New composes the owner. Nothing is read until Initialize.
+func New(deps Dependencies) *Service {
+	return &Service{deps: deps, turn: make(gate, 1), mu: make(gate, 1), fault: codeReadFailed,
+		leases: map[string]peer.DocumentLease{}}
+}
+
+// AttachCommand hands over the one serving authority.
+type AttachCommand struct{ Authority peer.DocumentAuthority }
+
+// AttachResult is its answer.
+type AttachResult struct{ Outcome }
+
+// Attach binds the serving authority, once, before any change is admitted.
+func (s *Service) Attach(_ context.Context, command AttachCommand) (*AttachResult, error) {
+	s.turn.lock()
+	defer s.turn.unlock()
+	if s.authority != nil || command.Authority == nil {
+		return &AttachResult{s.refused(codeAlreadyServed)}, nil
+	}
+	s.authority = command.Authority
+	return &AttachResult{s.done()}, nil
+}
+
+// SnapshotQuery asks for the document.
+type SnapshotQuery struct{}
+
+// SnapshotResult is the document, or why it cannot be shown.
+type SnapshotResult struct {
+	Document *document.Object
+	Error    string
+}
+
+// Snapshot answers the current document without waiting for a turn.
+func (s *Service) Snapshot(context.Context, SnapshotQuery) (*SnapshotResult, error) {
+	if shown := s.shown(); shown != nil {
+		return &SnapshotResult{Document: shown}, nil
+	}
+	s.mu.lock()
+	defer s.mu.unlock()
+	return &SnapshotResult{Error: s.fault}, nil
+}
+
+// shown is the current document under the floor, or nil.
+func (s *Service) shown() *document.Object {
+	s.mu.lock()
+	defer s.mu.unlock()
+	if s.held == nil {
+		return nil
+	}
+	return settings.Floored(s.held, s.floor)
+}
+
+func (s *Service) done() Outcome { return Outcome{Status: Done, Document: s.shown()} }
+
+func (s *Service) refused(code string) Outcome {
+	return Outcome{Status: Refused, Code: code, Document: s.shown()}
+}
+
+func (s *Service) unknown(code string) Outcome {
+	return Outcome{Status: Unknown, Code: code, Document: s.shown()}
+}
+
+// current is the saved document, without the floor.
+func (s *Service) current() *document.Object {
+	s.mu.lock()
+	defer s.mu.unlock()
+	return s.held
+}
+
+func (s *Service) floored(d *document.Object) *document.Object {
+	s.mu.lock()
+	defer s.mu.unlock()
+	return settings.Floored(d, s.floor)
+}
+
+func (s *Service) lost() bool {
+	s.mu.lock()
+	defer s.mu.unlock()
+	return s.fenced
+}
+
+// adopt takes exactly this document as the current one.
+func (s *Service) adopt(d *document.Object) {
+	s.mu.lock()
+	defer s.mu.unlock()
+	s.held, s.fault = d, ""
+}
+
+// lose records a write whose outcome is unknown. It takes no turn: a fence
+// marks the loss while a write is still under way.
+func (s *Service) lose() {
+	s.mu.lock()
+	s.fenced, s.held, s.fault = true, nil, codeReadFailed
+	s.mu.unlock()
+	s.deps.Documents.Fence()
+}
+
+// unmoved refuses a document that is no longer the current one, or a fenced
+// writer.
+func (s *Service) unmoved(expected *document.Object) error {
+	s.mu.lock()
+	defer s.mu.unlock()
+	if s.held != expected || s.fenced {
+		return errFenced
+	}
+	return nil
+}

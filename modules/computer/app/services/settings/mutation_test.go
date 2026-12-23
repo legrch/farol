@@ -1,0 +1,89 @@
+package settings
+
+import (
+	"context"
+	"testing"
+
+	"github.com/legrch/farol/modules/computer/domain/document"
+	rules "github.com/legrch/farol/modules/computer/domain/settings"
+)
+
+func TestWhatAChangeIsRefusedFor(t *testing.T) {
+	s, w := open(t, verified(t))
+	stale := uint64(9)
+	ruling := func(err error) rules.Change {
+		return func(*document.Object) (*document.Object, error) { return nil, err }
+	}
+	same := func(d *document.Object) (*document.Object, error) { return d, nil }
+	for name, row := range map[string]struct {
+		command ChangeCommand
+		status  Status
+		code    string
+	}{
+		"revision moved":  {ChangeCommand{Revision: &stale, Edit: same}, Refused, "AUTHORITY_CHANGE_IN_PROGRESS"},
+		"not held":        {ChangeCommand{Require: func(*document.Object) bool { return false }, Edit: same}, Refused, "SETTINGS_INPUT_INVALID"},
+		"the rule":        {ChangeCommand{Rule: ruling(rules.FolderMissing)}, Refused, "WORKSPACE_NOT_FOUND"},
+		"no rule ruled":   {ChangeCommand{Rule: ruling(errPort)}, Refused, "SETTINGS_UNAVAILABLE"},
+		"quit":            {ChangeCommand{Rule: same, Admit: func() bool { return false }}, Refused, "AUTHORITY_CHANGE_IN_PROGRESS"},
+		"not the answer":  {ChangeCommand{Rule: same, Holds: func(_, _ *document.Object) bool { return false }}, Refused, "SETTINGS_UNAVAILABLE"},
+		"no proof":        {ChangeCommand{Edit: same, Finishing: true}, Refused, "SETUP_INCOMPLETE"},
+		"nothing to save": {ChangeCommand{Rule: same, SkipUnchanged: true}, Done, ""},
+	} {
+		got := change(t, s, row.command)
+		if got.Status != row.status || got.Code != row.code || w.order() != "" {
+			t.Error(name, got.Status, got.Code)
+		}
+	}
+	// A rule that changes nothing still writes, so that the invalidations run.
+	outcome(t, change(t, s, ChangeCommand{Rule: same}), Done, "")
+	if w.order() != "save" {
+		t.Fatal("not written")
+	}
+}
+
+func TestAHostCheckHoldsTheWithdrawnSourceUntilItIsSaved(t *testing.T) {
+	s, w := open(t, verified(t))
+	host := rules.Host{ExecutablePath: "/x/codex", ExecutableSHA256: hex("a"), Version: "1.2.3",
+		Protocol: "codex-app-server/v2", SchemaSHA256: hex("b"), BuildID: hex("c")}
+	got := change(t, s, ChangeCommand{Edit: rules.RecordHost(host, "2026-10-04T09:00:00.000Z"), Host: true})
+	outcome(t, got, Done, "")
+	if got.Document.Text("nativeHosts.codex.executablePath") != "/x/codex" || s.floor != 0 || w.order() != "save" {
+		t.Fatal("host")
+	}
+}
+
+func hex(c string) string {
+	out := ""
+	for range 64 {
+		out += c
+	}
+	return out
+}
+
+func TestRouteClearAndRelease(t *testing.T) {
+	s, w := open(t, verified(t))
+	ctx := context.Background()
+	routed, err := s.Route(ctx, RouteCommand{Route: document.New(), Now: "2026-10-04T09:00:00.000Z"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outcome(t, routed.Outcome, Refused, "SETTINGS_INPUT_INVALID")
+	w.ready = true
+	if routed, err = s.Route(ctx, RouteCommand{Route: document.New(), Now: "2026-10-04T09:00:00.000Z"}); err != nil {
+		t.Fatal(err)
+	}
+	outcome(t, routed.Outcome, Refused, "SETTINGS_INPUT_INVALID")
+	cleared, err := s.Clear(ctx, ClearCommand{OperationID: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outcome(t, cleared.Outcome, Refused, "WORKSPACE_MUTATION_NOT_PENDING")
+	released, err := s.Release(ctx, ReleaseCommand{OperationID: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outcome(t, released.Outcome, Done, "")
+	if w.order() != "" {
+		t.Fatal("nothing to do")
+	}
+}
