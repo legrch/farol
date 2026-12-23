@@ -464,22 +464,24 @@ func TestCloseEndsEveryWaitAndNoRunStartsAfterIt(t *testing.T) {
 	w.close()
 }
 
+// The queued run is one that would start the connector if it ran.
 func TestARunQueuedBehindAnotherIsDroppedByClose(t *testing.T) {
-	w := compose(t, older(ready()))
+	w := compose(t, ready())
+	command := drained(w)
 	entered, leave := make(chan struct{}), make(chan struct{})
-	w.verify = func(ctx context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
+	w.start = func(ctx context.Context) capability.ResumeAnswer {
 		close(entered)
 		<-leave
 		if ctx.Err() == nil {
-			t.Error("Close did not cancel the check")
+			t.Error("Close did not cancel the start")
 		}
-		return w.passes(check)
+		return capability.ResumeAnswer{Status: capability.RecordUnknown}
 	}
 	launched := make(chan Outcome)
 	go func() { launched <- w.launch() }()
 	<-entered
 	queued := make(chan Outcome)
-	go func() { queued <- w.calledOff(CalledOffCommand{}) }()
+	go func() { queued <- w.calledOff(command) }()
 	until(t, func() bool {
 		w.service.mu.lock()
 		defer w.service.mu.unlock()
@@ -498,10 +500,10 @@ func TestARunQueuedBehindAnotherIsDroppedByClose(t *testing.T) {
 	}
 	close(leave)
 	<-closed
-	if first, second := <-launched, <-queued; first != VerificationRefused || second != Skipped {
+	if first, second := <-launched, <-queued; first != Unknown || second != Skipped {
 		t.Fatalf("%s %s", first, second)
 	}
-	w.expect("verify:other")
+	w.expect("start")
 }
 
 func TestWaitingEndsWithItsCallerAndTheRunGoesOn(t *testing.T) {
