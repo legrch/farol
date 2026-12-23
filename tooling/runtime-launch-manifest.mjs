@@ -402,6 +402,26 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "selection.Executable.Path",
       "app-bundled-electron",
     ),
+    // The Go connector tunnel, not connected yet: this application's own
+    // binary as the group anchor, and the tunnel-client it runs.
+    launch(
+      "computer.go-tunnel-anchor",
+      "modules/computer/infra/tunnel/spawn.go",
+      "spawn",
+      "go.Command",
+      "anchor[0]",
+      "app-owned-go-executable",
+      ["farol-backend"],
+    ),
+    launch(
+      "computer.go-tunnel-client",
+      "modules/computer/infra/tunnel/anchor.go",
+      "Anchor",
+      "go.Command",
+      "arguments[0]",
+      "app-owned-go-executable",
+      ["tunnel-client"],
+    ),
     // `/usr/bin/flock` for the Linux stand-in of the macOS lock. Tests and a
     // development build only: the application bundle refuses its marker.
     launch(

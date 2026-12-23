@@ -1,0 +1,297 @@
+//go:build unix
+
+package tunnel
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+)
+
+// anchorMode turns this test binary into the anchor process.
+const anchorMode = "tunnel-anchor-test"
+
+func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == anchorMode {
+		os.Exit(Anchor(os.Args[2:]))
+	}
+	os.Exit(m.Run())
+}
+
+// fakeClient stands in for tunnel-client. It takes its behaviour from the mode
+// file in its working directory, records what it was given and never opens a
+// socket: the endpoint it publishes is a loopback server of the test.
+const fakeClient = `#!/bin/sh
+for argument do printf '%s\n' "$argument" >>arguments; done
+health=
+while [ $# -gt 0 ]; do
+  case $1 in --health.url-file) health=$2 ;; esac
+  shift
+done
+env >environment
+echo $$ >client.pid
+publish() { (umask 077; cat endpoint >"$health.tmp"); mv "$health.tmp" "$health"; }
+linger() { while :; do sleep 0.05; done; }
+leave() { while [ ! -f leave ]; do sleep 0.02; done; exit 7; }
+case $(cat mode) in
+  ready) publish; linger ;;
+  slow) sleep 0.2; publish; linger ;;
+  silent) linger ;;
+  exit) exit 3 ;;
+  leave) publish; leave ;;
+  stubborn) trap '' TERM; publish; linger ;;
+  grandchild) sleep 30 & echo $! >grandchild.pid; publish; leave ;;
+  orphan) (trap '' TERM; exec sleep 30) & echo $! >grandchild.pid; publish; leave ;;
+  unsafe) ln -s "$PWD/endpoint" "$health"; linger ;;
+  flood) publish; while :; do echo xxxxxxxxxxxxxxxxxxxxxxxx; echo xxxxxxxxxxxxxxxxxxxxxxxx >&2; done ;;
+esac
+`
+
+type harness struct {
+	t          *testing.T
+	supervisor *Supervisor
+	root       string
+	start      client.TunnelStart
+	// status is what the endpoint answers on /readyz.
+	status atomic.Int32
+	// probed counts readiness requests.
+	probed atomic.Int32
+
+	mutex  sync.Mutex
+	groups []int
+	runs   []*run
+}
+
+// newHarness builds a supervisor over real processes with shortened limits. Its
+// cleanup stops the tunnel and fails the test if any process of it remains.
+func newHarness(t *testing.T, mode string) *harness {
+	t.Helper()
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	root := filepath.Join(base, "connector")
+	must(t, os.Mkdir(root, 0o700))
+	executable := filepath.Join(base, "tunnel-client")
+	must(t, os.WriteFile(executable, []byte(fakeClient), 0o700))
+	self, err := os.Executable()
+	must(t, err)
+
+	h := &harness{t: t, root: root}
+	h.status.Store(http.StatusOK)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/readyz" {
+			h.probed.Add(1)
+			w.WriteHeader(int(h.status.Load()))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(server.Close)
+	h.write("endpoint", server.URL+"\n")
+	h.write("mode", mode)
+
+	h.supervisor, err = New(Config{Root: root, Home: base, Temp: base, Anchor: []string{self, anchorMode}})
+	must(t, err)
+	h.supervisor.limits = limits{grace: 100 * time.Millisecond, kill: 5 * time.Second, startup: 100 * time.Millisecond, poll: 10 * time.Millisecond, probe: 5 * time.Millisecond}
+	real := h.supervisor.system.spawn
+	h.supervisor.system.spawn = func(anchor []string, run command) (*process, error) {
+		started, err := real(anchor, run)
+		if started != nil {
+			h.mutex.Lock()
+			h.groups = append(h.groups, started.group)
+			h.mutex.Unlock()
+		}
+		return started, err
+	}
+	h.start = client.TunnelStart{
+		Executable:          client.TunnelExecutable{Path: executable, SHA256: strings.Repeat("a", 64)},
+		ConnectorGeneration: 1, ComputerGeneration: 2,
+		BuildID: strings.Repeat("b", 64), LaunchContractSHA256: strings.Repeat("c", 64),
+	}
+	t.Cleanup(h.clean)
+	return h
+}
+
+func (h *harness) clean() {
+	_ = h.supervisor.Stop()
+	h.mutex.Lock()
+	defer h.mutex.Unlock()
+	for _, group := range h.groups {
+		if !eventually(func() bool { return gone(-group) }) {
+			h.t.Errorf("group %d of the test remains", group)
+			_ = syscall.Kill(-group, syscall.SIGKILL)
+		}
+	}
+	for _, name := range []string{"client.pid", "grandchild.pid"} {
+		if pid, ok := h.pid(name); ok && !eventually(func() bool { return gone(pid) }) {
+			h.t.Errorf("%s %d remains", name, pid)
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+		}
+	}
+	for _, r := range h.runs {
+		<-r.watched
+	}
+}
+
+func (h *harness) write(name, content string) {
+	h.t.Helper()
+	must(h.t, os.WriteFile(filepath.Join(h.root, name), []byte(content), 0o600))
+}
+
+func (h *harness) read(name string) string {
+	h.t.Helper()
+	content, err := os.ReadFile(filepath.Join(h.root, name))
+	must(h.t, err)
+	return string(content)
+}
+
+func (h *harness) pid(name string) (int, bool) {
+	content, err := os.ReadFile(filepath.Join(h.root, name))
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, false
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(content)))
+	return pid, err == nil && pid > 1
+}
+
+// group is the last started group.
+func (h *harness) group() int {
+	h.t.Helper()
+	h.mutex.Lock()
+	defer h.mutex.Unlock()
+	if len(h.groups) == 0 {
+		h.t.Fatal("nothing was spawned")
+	}
+	return h.groups[len(h.groups)-1]
+}
+
+func (h *harness) spawned() int {
+	h.mutex.Lock()
+	defer h.mutex.Unlock()
+	return len(h.groups)
+}
+
+func (h *harness) run() (*client.TunnelStarted, error) {
+	result, err := h.supervisor.Start(context.Background(), h.start)
+	h.supervisor.mutex.Lock()
+	current := h.supervisor.current
+	h.supervisor.mutex.Unlock()
+	if current != nil {
+		h.mutex.Lock()
+		h.runs = append(h.runs, current)
+		h.mutex.Unlock()
+	}
+	return result, err
+}
+
+func (h *harness) ready() {
+	h.t.Helper()
+	result, err := h.run()
+	must(h.t, err)
+	if result.Outcome != client.TunnelReady {
+		h.t.Fatalf("start: %+v", result)
+	}
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// gone says that neither a process nor, for a negative id, a group exists.
+func gone(id int) bool { return errors.Is(syscall.Kill(id, 0), syscall.ESRCH) }
+
+func eventually(condition func() bool) bool {
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if condition() {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+	}
+}
+
+func TestNewAdmitsOnlyAbsolutePathsAndBoundedReadiness(t *testing.T) {
+	valid := Config{Root: "/r", Home: "/h", Temp: "/t", Anchor: []string{"/a", "anchor"}}
+	s, err := New(valid)
+	must(t, err)
+	if s.config.Readiness != 10*time.Second || s.limits.grace != 500*time.Millisecond || s.limits.kill != time.Second ||
+		s.limits.startup != time.Second || s.limits.poll != 50*time.Millisecond {
+		t.Fatalf("defaults: %+v %+v", s.config, s.limits)
+	}
+	for name, change := range map[string]func(*Config){
+		"root":            func(c *Config) { c.Root = "r" },
+		"home":            func(c *Config) { c.Home = "" },
+		"temp":            func(c *Config) { c.Temp = "/t\x00" },
+		"no anchor":       func(c *Config) { c.Anchor = nil },
+		"relative anchor": func(c *Config) { c.Anchor = []string{"anchor"} },
+		"short readiness": func(c *Config) { c.Readiness = 99 * time.Millisecond },
+		"long readiness":  func(c *Config) { c.Readiness = 30*time.Second + time.Millisecond },
+	} {
+		config := valid
+		change(&config)
+		if _, err := New(config); !errors.Is(err, errOptions) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestReadyProbesOnlyTheCurrentTunnel(t *testing.T) {
+	h := newHarness(t, "leave")
+	if h.supervisor.Ready(context.Background()) {
+		t.Fatal("ready without a tunnel")
+	}
+	h.ready()
+	if !h.supervisor.Ready(context.Background()) {
+		t.Fatal("the ready tunnel is not ready")
+	}
+	h.status.Store(http.StatusServiceUnavailable)
+	if h.supervisor.Ready(context.Background()) {
+		t.Fatal("ready on 503")
+	}
+	h.status.Store(http.StatusOK)
+	// The client ends while its group still answers as before.
+	h.write("leave", "")
+	if !eventually(func() bool { return h.supervisor.State().Exit != nil }) {
+		t.Fatal("no exit observed")
+	}
+	before := h.probed.Load()
+	if h.supervisor.Ready(context.Background()) || h.probed.Load() != before {
+		t.Fatal("an ended client was probed or reported ready")
+	}
+}
+
+func TestStateIsDetached(t *testing.T) {
+	code := 7
+	original := &client.TunnelExit{Exited: true, Code: &code}
+	copy := detached(original)
+	*copy.Code = 9
+	if *original.Code != 7 || detached(nil) != nil {
+		t.Fatal("observation shares storage")
+	}
+}
+
+func TestNonceIsFresh(t *testing.T) {
+	first, err := nonce()
+	must(t, err)
+	second, err := nonce()
+	must(t, err)
+	if first == second || len(first) != 32 {
+		t.Fatalf("nonce %q %q", first, second)
+	}
+}

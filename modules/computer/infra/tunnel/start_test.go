@@ -1,0 +1,336 @@
+//go:build unix
+
+package tunnel
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
+)
+
+func expect(t *testing.T, result *client.TunnelStarted, err error, outcome client.TunnelOutcome, code string) {
+	t.Helper()
+	must(t, err)
+	if result == nil || result.Outcome != outcome || result.Code != code || len(result.RuntimeGeneration) != 64 ||
+		(result.HealthURL == "") != (outcome != client.TunnelReady) {
+		t.Fatalf("start: %+v", result)
+	}
+}
+
+func TestStartRunsTheClientInTheAnchorGroupAndBecomesReady(t *testing.T) {
+	for _, mode := range []string{"ready", "slow", "flood"} {
+		t.Run(mode, func(t *testing.T) {
+			h := newHarness(t, mode)
+			result, err := h.run()
+			expect(t, result, err, client.TunnelReady, "")
+			if result.HealthURL+"\n" != h.read("endpoint") {
+				t.Fatalf("endpoint %q", result.HealthURL)
+			}
+			pid, ok := h.pid("client.pid")
+			if !ok {
+				t.Fatal("no client")
+			}
+			group, err := syscall.Getpgid(pid)
+			must(t, err)
+			if group != h.group() || group == syscall.Getpgrp() || group == pid {
+				t.Fatalf("client %d in group %d, anchor %d", pid, group, h.group())
+			}
+			state := h.supervisor.State()
+			if !state.Running || state.Unresolved || state.Exit != nil || state.RuntimeGeneration != result.RuntimeGeneration {
+				t.Fatalf("state: %+v", state)
+			}
+			info, err := os.Stat(healthURLFile(h.root))
+			must(t, err)
+			if info.Mode().Perm() != 0o600 {
+				t.Fatalf("health file mode %v", info.Mode())
+			}
+			must(t, h.supervisor.Stop())
+			if !gone(-group) || h.supervisor.State() != (client.TunnelState{}) {
+				t.Fatalf("after stop: %+v", h.supervisor.State())
+			}
+		})
+	}
+}
+
+func TestStartGivesTheClientTheClosedCommand(t *testing.T) {
+	t.Setenv("FAROL_TUNNEL_LEAK", "leaked")
+	h := newHarness(t, "ready")
+	h.ready()
+	want := runArguments(profileRoot(h.root), healthURLFile(h.root), pidFile(h.root))
+	if got := strings.Split(strings.TrimSuffix(h.read("arguments"), "\n"), "\n"); !slices.Equal(got, want) {
+		t.Fatalf("arguments %q", got)
+	}
+	environment := strings.Split(strings.TrimSuffix(h.read("environment"), "\n"), "\n")
+	closed := h.supervisor.command(h.start.Executable.Path, nil, 0).environment
+	for _, entry := range closed {
+		if !slices.Contains(environment, entry) {
+			t.Errorf("missing %q", entry)
+		}
+	}
+	// The shell of the fake client adds its own bookkeeping.
+	for _, entry := range environment {
+		name, _, _ := strings.Cut(entry, "=")
+		if !slices.Contains(closed, entry) && !slices.Contains([]string{"PWD", "OLDPWD", "SHLVL", "_"}, name) {
+			t.Errorf("inherited %q", entry)
+		}
+	}
+}
+
+// A second tunnel is never started while the first is owned.
+func TestStartRefusesWhileATunnelIsOwned(t *testing.T) {
+	h := newHarness(t, "ready")
+	h.ready()
+	if _, err := h.run(); !errors.Is(err, errAlreadyRunning) || h.spawned() != 1 {
+		t.Fatalf("second start: %v, %d spawns", err, h.spawned())
+	}
+	must(t, h.supervisor.Stop())
+	h.ready()
+}
+
+// The client that ends before readiness takes its group with it.
+func TestStartReportsAnEarlyExitAfterEndingTheGroup(t *testing.T) {
+	h := newHarness(t, "exit")
+	h.supervisor.config.Readiness = 30 * time.Second
+	result, err := h.run()
+	expect(t, result, err, client.TunnelUnreachable, client.TunnelExitedEarly)
+	if !gone(-h.group()) || h.supervisor.State() != (client.TunnelState{}) {
+		t.Fatalf("group or state remains: %+v", h.supervisor.State())
+	}
+	h.write("mode", "ready")
+	h.ready()
+}
+
+func TestStartEndsTheGroupWhenNoHealthIsPublished(t *testing.T) {
+	h := newHarness(t, "silent")
+	h.supervisor.config.Readiness = 200 * time.Millisecond
+	result, err := h.run()
+	expect(t, result, err, client.TunnelUnreachable, client.TunnelReadinessTimeout)
+	if !gone(-h.group()) || h.supervisor.State().Running {
+		t.Fatal("group remains")
+	}
+}
+
+// A client that published its health but is never ready may be at work: the
+// outcome is unknown, it keeps running and only its proven end admits a start.
+func TestStartLeavesAPublishedUnreadyTunnelRunning(t *testing.T) {
+	h := newHarness(t, "ready")
+	h.status.Store(http.StatusServiceUnavailable)
+	// The readiness time passes as soon as the endpoint has refused once.
+	h.supervisor.system.now = func() time.Time {
+		if h.probed.Load() > 0 {
+			return time.Now().Add(time.Hour)
+		}
+		return time.Now()
+	}
+	result, err := h.run()
+	expect(t, result, err, client.TunnelUnknown, client.TunnelReadinessTimeout)
+	if gone(-h.group()) || !h.supervisor.State().Running || h.probed.Load() == 0 {
+		t.Fatalf("state: %+v", h.supervisor.State())
+	}
+	if h.supervisor.Ready(context.Background()) {
+		t.Fatal("an unready start published its endpoint")
+	}
+	if _, err := h.run(); !errors.Is(err, errAlreadyRunning) || h.spawned() != 1 {
+		t.Fatalf("second start: %v", err)
+	}
+	must(t, h.supervisor.Stop())
+	h.status.Store(http.StatusOK)
+	h.ready()
+}
+
+func TestStartEndsTheGroupOnAnUnsafeHealthFile(t *testing.T) {
+	h := newHarness(t, "unsafe")
+	result, err := h.run()
+	expect(t, result, err, client.TunnelUnreachable, client.TunnelStartFailed)
+	if !gone(-h.group()) || h.supervisor.State().Running {
+		t.Fatal("group remains")
+	}
+}
+
+// The anchor cannot run the client: its end is unknown, though the group ends.
+func TestStartKeepsAnUnrunnableClientUnknown(t *testing.T) {
+	h := newHarness(t, "ready")
+	must(t, os.WriteFile(h.start.Executable.Path, []byte("#!/nonexistent\n"), 0o700))
+	result, err := h.run()
+	expect(t, result, err, client.TunnelUnknown, client.TunnelUnobserved)
+	if !eventually(func() bool { return gone(-h.group()) }) {
+		t.Fatal("group remains")
+	}
+}
+
+// Without the proof that the group ended, nothing is reported unreachable and
+// no other start is admitted.
+func TestStartReportsAnUnprovenEndAsUnknown(t *testing.T) {
+	h := newHarness(t, "unsafe")
+	h.supervisor.limits.kill = 200 * time.Millisecond
+	h.supervisor.system.signal = func(pid int, signal syscall.Signal) error {
+		if signal == 0 {
+			return syscall.EPERM
+		}
+		return syscall.Kill(pid, signal)
+	}
+	result, err := h.run()
+	expect(t, result, err, client.TunnelUnknown, client.TunnelStartFailed)
+	if !h.supervisor.State().Running {
+		t.Fatal("an unproven end released the tunnel")
+	}
+	if _, err := h.run(); !errors.Is(err, errAlreadyRunning) || h.spawned() != 1 {
+		t.Fatalf("second start: %v", err)
+	}
+	if err := h.supervisor.Stop(); !errors.Is(err, errStopUnconfirmed) {
+		t.Fatalf("stop: %v", err)
+	}
+	h.supervisor.system.signal = syscall.Kill
+	must(t, h.supervisor.Stop())
+}
+
+// A start whose own outcome is unknown latches for the life of the supervisor.
+func TestStartNeverRepeatsAfterAnUnknownSpawn(t *testing.T) {
+	h := newHarness(t, "ready")
+	attempts := 0
+	real := h.supervisor.system.spawn
+	h.supervisor.system.spawn = func([]string, command) (*process, error) {
+		attempts++
+		return nil, errors.New("the acknowledgement was lost")
+	}
+	first, err := h.run()
+	expect(t, first, err, client.TunnelUnknown, client.TunnelStartFailed)
+	h.supervisor.system.spawn = real
+	// The original identity, even for another and even for an invalid input.
+	h.start.ConnectorGeneration = 0
+	again, err := h.run()
+	must(t, err)
+	if *again != *first || attempts != 1 || h.spawned() != 0 {
+		t.Fatalf("second start: %+v after %+v, %d spawns", again, first, h.spawned())
+	}
+	state := h.supervisor.State()
+	if !state.Running || !state.Unresolved {
+		t.Fatalf("state: %+v", state)
+	}
+	if err := h.supervisor.Stop(); !errors.Is(err, errStopUnconfirmed) || failure.Of(err) != failure.Unknown {
+		t.Fatalf("stop: %v", err)
+	}
+}
+
+func TestStartReportsAKnownSpawnFailureAsUnreachable(t *testing.T) {
+	h := newHarness(t, "ready")
+	h.supervisor.config.Anchor = []string{filepath.Join(h.root, "no-such-anchor")}
+	result, err := h.run()
+	expect(t, result, err, client.TunnelUnreachable, client.TunnelStartFailed)
+	if h.supervisor.State() != (client.TunnelState{}) {
+		t.Fatalf("state: %+v", h.supervisor.State())
+	}
+}
+
+func TestStartRefusesBeforeAnyProcess(t *testing.T) {
+	h := newHarness(t, "ready")
+	valid := h.start
+	refused := func(want error) {
+		t.Helper()
+		if _, err := h.run(); !errors.Is(err, want) || failure.Of(err) != failure.Refused || h.spawned() != 0 {
+			t.Fatalf("%v: %v", want, err)
+		}
+		h.start = valid
+	}
+	h.start.Executable.Path = "tunnel-client"
+	refused(errExecutableInvalid)
+	for _, change := range []func(){
+		func() { h.start.Executable.SHA256 = strings.Repeat("A", 64) },
+		func() { h.start.ConnectorGeneration = 0 },
+		func() { h.start.ComputerGeneration = 0 },
+		func() { h.start.BuildID = "b" },
+		func() { h.start.LaunchContractSHA256 = strings.Repeat("c", 65) },
+	} {
+		change()
+		refused(errStartInput)
+	}
+	h.start.Check = func(context.Context) error { return errors.New("closed") }
+	refused(errWithdrawn)
+
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := h.supervisor.Start(cancelled, h.start); !errors.Is(err, errWithdrawn) {
+		t.Fatal(err)
+	}
+	must(t, os.MkdirAll(filepath.Dir(healthURLFile(h.root)), 0o700))
+	must(t, os.Symlink("elsewhere", pidFile(h.root)))
+	refused(errUnsafe)
+}
+
+// Withdrawn resources or admission at the last step start nothing.
+func TestStartIsUnreachableWhenWithdrawnAtDispatch(t *testing.T) {
+	h := newHarness(t, "ready")
+	h.supervisor.config.Recheck = func(context.Context) error { return errors.New("changed") }
+	result, err := h.run()
+	expect(t, result, err, client.TunnelUnreachable, client.TunnelStartFailed)
+
+	h.supervisor.config.Recheck = nil
+	checks := 0
+	h.start.Check = func(context.Context) error {
+		if checks++; checks == 3 {
+			return errors.New("closed")
+		}
+		return nil
+	}
+	result, err = h.run()
+	expect(t, result, err, client.TunnelUnreachable, client.TunnelStartFailed)
+	if h.spawned() != 0 {
+		t.Fatal("spawned after withdrawal")
+	}
+}
+
+// Cancellation ends the wait, not the tunnel, and is not a clean refusal.
+func TestStartInterruptedWhileWaitingLeavesTheTunnelForStop(t *testing.T) {
+	h := newHarness(t, "ready")
+	h.status.Store(http.StatusServiceUnavailable)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	real := h.supervisor.system.ready
+	h.supervisor.system.ready = func(probe context.Context, url string) bool {
+		cancel()
+		return real(probe, url)
+	}
+	result, err := h.supervisor.Start(ctx, h.start)
+	if result != nil || !errors.Is(err, errInterrupted) || failure.Of(err) != failure.Unknown || err.Error() != withdrawn {
+		t.Fatalf("start: %+v %v", result, err)
+	}
+	if gone(-h.group()) || !h.supervisor.State().Running {
+		t.Fatal("cancellation ended the tunnel")
+	}
+	must(t, h.supervisor.Stop())
+}
+
+func TestStartIsSupersededByStop(t *testing.T) {
+	h := newHarness(t, "silent")
+	finished := make(chan struct{})
+	var result *client.TunnelStarted
+	var err error
+	go func() {
+		defer close(finished)
+		result, err = h.run()
+	}()
+	if !eventually(func() bool { _, ok := h.pid("client.pid"); return ok }) {
+		t.Fatal("no client")
+	}
+	must(t, h.supervisor.Stop())
+	<-finished
+	expect(t, result, err, client.TunnelUnreachable, client.TunnelExitedEarly)
+}
+
+func TestDeriveGenerationSeparatesItsParts(t *testing.T) {
+	start := client.TunnelStart{ConnectorGeneration: 1, ComputerGeneration: 23}
+	other := client.TunnelStart{ConnectorGeneration: 12, ComputerGeneration: 3}
+	if deriveGeneration("n", start) == deriveGeneration("n", other) {
+		t.Fatal("parts run together")
+	}
+}
