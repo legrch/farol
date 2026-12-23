@@ -25,8 +25,11 @@ export function openFacts(): DesktopFactsOwner {
 }
 
 /** The real admission owner over that Go. */
-export function openAdmission(pending: DesktopPendingWork): DesktopAdmission {
-  return new DesktopAdmission(pending, openFacts());
+export function openAdmission(
+  pending: DesktopPendingWork,
+  facts = openFacts(),
+): DesktopAdmission {
+  return new DesktopAdmission(pending, facts);
 }
 
 /** The desktop's authority over a real core, with nothing under way. */

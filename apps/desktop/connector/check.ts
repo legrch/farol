@@ -254,6 +254,9 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
       turn.settle = resolve;
     });
     try {
+      // Go holds tasks off while it stops the connector: then nothing is claimed.
+      const refused = await chatAdmission.refusal();
+      if (refused) return configurationFailure(refused);
       return await runReservedCheck(command, origin, core, config, turn);
     } finally {
       const release = () => {
