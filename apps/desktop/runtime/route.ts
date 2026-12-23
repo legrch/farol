@@ -321,6 +321,7 @@ export async function startRouteBRuntime(
       model: ROUTE_B_MODEL,
       token,
       goResponses: transport,
+      ready: options.ready,
       compaction: admittedCompaction(
         {
           ...compaction,

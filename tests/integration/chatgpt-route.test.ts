@@ -1599,6 +1599,7 @@ function streamingTaskRoute(
     isDestroyed: () => false,
     webContents: {
       executeJavaScript: routedExecutor(executeJavaScript, activity),
+      isDestroyed: () => false,
       getURL: () => "https://chatgpt.com/",
     },
   });
@@ -11502,6 +11503,20 @@ describe("ChatGPT route cancellation binding", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("touches no page that replaced the one a waiting Cancel was asked on", async () => {
+    const execute = vi.fn();
+    const { candidate } = routeWith(execute, {});
+    const contents = Reflect.get(candidate, "routeWindow").webContents;
+    const release = candidate.holdSend(candidate.pageTurnEpoch());
+    contents.getURL = () => "https://chatgpt.com/c/another";
+    await expect(candidate.cancelActiveTask()).resolves.toBe("page_changed");
+    expect(execute).not.toHaveBeenCalled();
+    release();
+    // Asked again, it is for the page shown now.
+    await candidate.cancelActiveTask();
+    expect(execute).toHaveBeenCalled();
   });
 
   it("binds a Route B turn's cancel to the conversation the turn pinned", async () => {

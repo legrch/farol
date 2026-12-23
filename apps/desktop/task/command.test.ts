@@ -464,6 +464,7 @@ function sendingRoute() {
   Reflect.set(route, "routeWindow", {
     isDestroyed: () => false,
     webContents: {
+      isDestroyed: () => false,
       getURL: () => "https://chatgpt.com/",
       executeJavaScript: async (script: string) => {
         if (script.includes("return { composerVisible: composer,"))

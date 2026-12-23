@@ -22,7 +22,9 @@ import type {
 type Route = Readonly<{ dispose: () => void }>;
 
 // The Go registry's client. Once it is not usable what it holds is only shown.
-export type TaskRegistryClient = TaskOwner & Readonly<{ usable: boolean }>;
+// After giveUp it sends no request it could not send before.
+export type TaskRegistryClient = TaskOwner &
+  Readonly<{ usable: boolean; giveUp: () => void }>;
 
 export type RemoteTaskOwnerPorts = Readonly<{
   // The Go registry's client; null while there is no Go core.
@@ -250,6 +252,8 @@ export function createRemoteTaskOwner(
     for (;;) {
       const item = owed.get(taskId)?.[0];
       if (!item) return null;
+      // Quit's drain is the last request, also beside an update that waits.
+      if (sealed) return UNAVAILABLE;
       const answer = await sendNow(item.send);
       if (notStored(answer)) return answer;
       // Stored, or refused as no longer of the task, or unknown.
@@ -269,12 +273,17 @@ export function createRemoteTaskOwner(
     );
 
   // A page reports its address four times a second. One Go already holds, with
-  // none owed, is answered here.
+  // none owed or unknown, is answered here while Go is there.
   function heldAddress(
     task: TaskRef,
     fact: TaskFact,
   ): RegistryAnswer<ProductTask> | null {
-    if (!("conversation" in fact)) return null;
+    if (
+      !("conversation" in fact) ||
+      lost.has(task.taskId) ||
+      !ports.registry()?.usable
+    )
+      return null;
     const current = held()?.tasks.find(
       (item) => item.taskId === task.taskId && item.turnId === task.turnId,
     );
@@ -508,6 +517,7 @@ export function createRemoteTaskOwner(
       } finally {
         sealed = true;
         gaveUp = true;
+        ports.registry()?.giveUp();
       }
       if (unconfirmed) throw new Error("LIVE_TASK_SAVE_UNCONFIRMED");
       if ([...owed.values()].flat().some((item) => !item.late)) {

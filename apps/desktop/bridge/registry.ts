@@ -85,6 +85,8 @@ type Change = Readonly<{ revision: number; changed: Parsed | null }>;
  */
 export class TaskRegistryBridge {
   private held: Held | null = null;
+  // Quit gave up waiting: a request not sent yet stays unsent.
+  private givenUp = false;
   // The held state may lack a change: the next answer is not applied onto it.
   private behind = false;
 
@@ -103,6 +105,11 @@ export class TaskRegistryBridge {
     } catch {
       return false;
     }
+  }
+
+  /** From now on a request a full pipe did not take is not asked for again. */
+  giveUp(): void {
+    this.givenUp = true;
   }
 
   /** What a command about a held task is sent with. */
@@ -446,7 +453,7 @@ export class TaskRegistryBridge {
         await new Promise((resolve) =>
           setTimeout(resolve, Math.min(pipePollMs, left)),
         );
-        if (performance.now() >= until) throw error;
+        if (this.givenUp || performance.now() >= until) throw error;
       }
     }
   }

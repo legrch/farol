@@ -521,10 +521,11 @@ export class ChatGptRoute {
   // a Cancel in this window has no turn to bind and is refused.
   private admittedEpochUnused = false;
   private taskObservationGeneration = 0;
-  // The Sends held back (see `holdSend`): each release, with its epoch.
+  // The Sends held back (see `holdSend`): each release, with its epoch and
+  // whether the page still is the one shown when it was taken.
   private readonly heldSends = new Map<
     Promise<void>,
-    Readonly<{ epoch: number; open: () => void }>
+    Readonly<{ epoch: number; open: () => void; samePage: () => boolean }>
   >();
   private opening: Promise<ChatGptOpenResult> | null = null;
   private entryUrl: string;
@@ -706,6 +707,10 @@ export class ChatGptRoute {
         this.ownerTurn?.epoch === this.turnEpoch ? this.ownerTurn.owner : null,
       documentGeneration: () => this.chatPhysicalDocumentGeneration,
       admitting: () => this.admittedEpochUnused,
+      moved: () =>
+        [...this.heldSends.values()].some(
+          ({ epoch, samePage }) => epoch === this.turnEpoch && !samePage(),
+        ),
       turn: () => (this.activeTurn === null ? null : { ...this.activeTurn }),
       now: () => Date.now(),
       newToken: () => randomUUID(),
@@ -2896,12 +2901,15 @@ export class ChatGptRoute {
    * A Cancel that has to ask its owner takes it in the tick it reads the epoch,
    * so that the turn is not sent while the answer is out. Only a Send not yet
    * dispatched waits, and an epoch that is not the current one holds nothing.
+   * The Cancel is for the page shown in that tick too: where no turn names a
+   * conversation, one that changed before the click is not touched.
    */
   holdSend(epoch: number): () => void {
     if (epoch !== this.turnEpoch) return () => undefined;
     let open: () => void = () => undefined;
     const released = new Promise<void>((resolve) => (open = resolve));
-    this.heldSends.set(released, { epoch, open });
+    const samePage = this.manualTargets.captureTarget() ?? (() => true);
+    this.heldSends.set(released, { epoch, open, samePage });
     return () => {
       this.heldSends.delete(released);
       open();

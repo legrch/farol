@@ -208,7 +208,7 @@ const provider = await startCodexChatGptProvider({
   token,
   conversation,
   compaction: context.continuity,
-  // The probe has no Farol tasks.
+  // The probe has no tasks.
   ready: () => true,
   owner: localOwner({
     journal: new PrivateProviderTurnJournal({

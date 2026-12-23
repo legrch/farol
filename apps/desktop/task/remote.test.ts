@@ -204,6 +204,21 @@ describe("an address Go already holds", () => {
     expect(h.go.sent).toEqual(["observe", "observe"]);
   });
 
+  it("is not answered once the client ended or an answer was unknown", async () => {
+    const ended = await build();
+    value(await report(ended));
+    ended.go.loseNext();
+    await ended.owner.edit(ended.ref, { pinned: true });
+    await expect(report(ended)).resolves.toEqual(unavailable);
+    const unknown = await build();
+    value(await report(unknown));
+    unknown.go.loseNext({ keepClient: true });
+    await unknown.owner.observe(unknown.ref, { activity: "running" });
+    unknown.go.sent.length = 0;
+    await report(unknown);
+    expect(unknown.go.sent).toEqual(["observe"]);
+  });
+
   it("is still sent while an address is owed", async () => {
     const h = await build();
     value(await report(h));
@@ -812,6 +827,20 @@ describe("Quit", () => {
     expect(h.go.sent).toHaveLength(3);
   });
 
+  it("repays nothing for an update that waits beside its drain", async () => {
+    const h = await build();
+    const release = h.hold();
+    const sealing = seal(h);
+    await vi.waitFor(() => expect(h.go.sent).toEqual(["drain"]));
+    await h.owner.observe(h.ref, { activity: "running" });
+    const update = h.owner.saved();
+    await flush();
+    release();
+    await sealing;
+    await expect(update).resolves.toBe(false);
+    expect(h.go.sent).toEqual(["drain"]);
+  });
+
   it("gives up on a save that never answers, and sends nothing behind it", async () => {
     const h = await build();
     const release = h.hold();
@@ -937,6 +966,7 @@ describe("opening", () => {
       () =>
         ({
           state: null,
+          giveUp: () => undefined,
           open: async () => ({
             status: "unavailable",
             code: "TASK_STATE_UNAVAILABLE",

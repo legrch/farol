@@ -124,7 +124,8 @@ admitted turn to report its end and for the queued commands, sends
 `task.registry.drain` as the last one, and only then closes the core. A save that
 did not end, a lost answer and a report still owed are recorded as unconfirmed,
 `live-task-saves`. A Cancel names the page-turn epoch its ticket was taken for,
-and the route clicks nothing at another one. While the ticket is out, the route
+and the route clicks nothing at another one, nor, where no turn names the
+conversation, on a page that replaced the one it was asked on. While the ticket is out, the route
 holds that turn's Send if it has not left yet: a ticket stops the turn unsent,
 and a refused or unanswered one lets it go on.
 

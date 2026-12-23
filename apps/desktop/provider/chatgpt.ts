@@ -213,6 +213,9 @@ type ProviderOptions = Readonly<{
   model: string;
   token: string;
   compaction?: CodexChatGptCompaction;
+  // Farol's tasks are open. A new initial request is refused while they are
+  // not, before anything is written for it.
+  ready: () => boolean;
 }> &
   (
     | Readonly<{
@@ -221,9 +224,6 @@ type ProviderOptions = Readonly<{
         owner: RouteTurnOwner;
         // How long one answer of the owner is waited for.
         answerMs?: number;
-        // Farol's tasks are open. A new initial request is refused while they
-        // are not, before anything is written for it.
-        ready: () => boolean;
         goResponses?: never;
         turns?: never;
         threads?: never;
@@ -244,7 +244,6 @@ type ProviderOptions = Readonly<{
         conversation?: never;
         owner?: never;
         answerMs?: never;
-        ready?: never;
       }>
   );
 
@@ -880,6 +879,12 @@ async function handleResponses(
         request: parsed.data,
         response,
         prepareInitial: async () => {
+          if (!options.ready()) {
+            const code = "TASK_STATE_UNAVAILABLE";
+            onRefusal(code);
+            refusal(response, 503, code);
+            return null;
+          }
           const release = options.threads
             ? options.threads.hold(identity)
             : () => undefined;

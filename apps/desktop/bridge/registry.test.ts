@@ -453,6 +453,18 @@ describe("task registry bridge", () => {
     }
   });
 
+  it("asks no more once Quit gave up", async () => {
+    const o = await opened();
+    o.fake.on("settle", full(), settled);
+    const answer = settle(o);
+    o.bridge.giveUp();
+    await expect(answer).resolves.toEqual({
+      status: "unavailable",
+      code: "backpressure",
+    });
+    expect(o.fake.calls).toHaveLength(1);
+  });
+
   it("sends nothing without a verified backend", async () => {
     const o = await opened();
     o.fake.lose(new BridgeError("unavailable", "handshake_required"));
