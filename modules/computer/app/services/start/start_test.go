@@ -23,7 +23,7 @@ func TestAStartRunsInItsOrder(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	outcome := run(t, s, StartCommand{})
 	want := []string{"original-stop", "verify", "key", "receipt-clear", "open", "prepare", "resources",
-		"configure", "doctor", "start", "runtime:ready", "challenge"}
+		"configure", "profile-write", "doctor", "start", "runtime:ready", "challenge"}
 	if outcome.Status != Done || outcome.Evidence == nil || !slices.Equal(w.calls(), want) {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
@@ -90,7 +90,8 @@ func TestAWithdrawnStartWaitsForWhatItSent(t *testing.T) {
 // Every question before an effect is asked: a withdrawal that arrives during one
 // step sends nothing more.
 func TestNothingIsSentAfterAWithdrawal(t *testing.T) {
-	order := []string{"original-stop", "verify", "key", "receipt-clear", "open", "prepare", "resources", "configure", "doctor"}
+	order := []string{"original-stop", "verify", "key", "receipt-clear", "open", "prepare", "resources", "configure",
+		"profile-write", "doctor"}
 	for i, step := range order {
 		w, s := newWorld(t, "stopped")
 		w.hooks[step] = func() {
@@ -101,6 +102,24 @@ func TestNothingIsSentAfterAWithdrawal(t *testing.T) {
 		outcome := run(t, s, StartCommand{})
 		if outcome.Status == Done || !slices.Equal(w.calls(), order[:i+1]) {
 			t.Fatal(step, outcome.Code, w.calls())
+		}
+	}
+}
+
+// A step that a withdrawal refused did nothing: the start answers withdrawn and
+// records nothing.
+func TestAStepRefusedByAWithdrawalRecordsNothing(t *testing.T) {
+	for step, never := range map[string]string{
+		"resources": "configure", "writing": "profile-write", "diagnosing": "doctor",
+	} {
+		w, s := newWorld(t, "stopped")
+		if step == "resources" {
+			w.answers[step] = "fail"
+		}
+		w.hooks[step] = func() { withdraw(t, w, s) }
+		outcome := run(t, s, StartCommand{})
+		if outcome.Code != string(connector.RefusedStart) || w.runtime(t) != nil || w.called(never) {
+			t.Fatal(step, outcome.Status, outcome.Code, w.calls())
 		}
 	}
 }

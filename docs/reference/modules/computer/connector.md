@@ -334,7 +334,8 @@ the desktop still does all of it. Its ports are in
   (`Held`); a second is refused at once.
 - `Withdraw` ends the waiting of what is under way and keeps the ownership: what
   was dispatched is waited for. What it came to is recorded, save for a withdrawn
-  start that did not end ready. Whoever withdraws stops the connector afterwards:
+  start that did not end ready, and for a step that the withdrawal refused or that
+  failed beside it without an effect. Whoever withdraws stops the connector afterwards:
   a tunnel still running refuses the next plain start until then.
 - `Recover` proves the old session closed, records it stopped at the expected
   revision and starts from the old binding. Sleep may pause it only between that
@@ -359,6 +360,8 @@ Where Go differs, on purpose:
 - A start that was sent and then withdrawn answers
   `CONNECTOR_RUNTIME_OUTCOME_UNKNOWN`. The desktop answers
   `CONNECTOR_START_FAILED`, which reads as a start that may be repeated.
+- A Quit during a configuration records no runtime and answers
+  `CONNECTOR_START_FAILED`. The desktop records it unreachable.
 - A plain start is refused while a Stop of the lifecycle is unconfirmed, or
   cannot be read; a repair stops and confirms again, and a fresh session then
   stops the whole way. The desktop asks before a recovery only.

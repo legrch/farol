@@ -76,11 +76,8 @@ func (a *attempt) recovered() bool {
 // so that what was dispatched is waited for and recorded.
 func (a *attempt) alive() bool { return !a.s.deps.Desktop.Closed() }
 
-// reaches adds that no lost recovery overtook it either.
-func (a *attempt) reaches() bool { return a.alive() && a.recovered() }
-
 // permitted is asked right before each effect.
-func (a *attempt) permitted() bool { return a.ctx.Err() == nil && a.reaches() }
+func (a *attempt) permitted() bool { return a.ctx.Err() == nil && a.alive() && a.recovered() }
 
 func question(yes func() bool) func(context.Context) error {
 	return func(context.Context) error {
@@ -392,6 +389,11 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 	}
 	// unreachable records a step that failed in a known way.
 	unreachable := func(name string, refusal connector.Refusal) Outcome {
+		// A step that a withdrawal overtook and that did nothing says nothing
+		// about the runtime.
+		if !a.permitted() {
+			return a.withdrawn()
+		}
 		if recorded := a.record(connector.RuntimeUnreachable, phase(name), computer); recorded.Status != capability.RecordDone {
 			return a.unrecorded(recorded)
 		}
@@ -410,7 +412,7 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 	mcp.LaunchContract = opened.LaunchFile
 	if err := deps.Tunnel.Configure(a.kept, client.TunnelConfiguration{
 		Executable: selected, TunnelID: *held.Connector.TunnelID, CredentialReference: reference, MCP: mcp,
-		Check: question(a.reaches), Confirm: question(a.reaches),
+		Check: question(a.permitted), Confirm: question(a.permitted),
 	}); err != nil {
 		if failure.Of(err) == failure.Unknown {
 			// The effect is unknown whether or not it can be recorded.
@@ -424,7 +426,7 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 	if !a.permitted() {
 		return a.withdrawn()
 	}
-	if err := deps.Tunnel.Doctor(a.kept, client.TunnelDoctor{Executable: selected, Check: question(a.reaches)}); err != nil {
+	if err := deps.Tunnel.Doctor(a.kept, client.TunnelDoctor{Executable: selected, Check: question(a.permitted)}); err != nil {
 		return unreachable("doctor", connector.RefusedDoctor)
 	}
 	// Nothing is launched once the drain of a Quit or a Stop began.

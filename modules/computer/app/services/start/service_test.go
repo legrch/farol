@@ -326,9 +326,21 @@ func (c tunnels) Configure(ctx context.Context, configuration client.TunnelConfi
 	if answer := c.w.call("configure"); answer != "" {
 		return errors.New(answer)
 	}
-	return errors.Join(configuration.Check(ctx), configuration.Confirm(ctx))
+	// The owner prepares before it asks its last question, and writes after it.
+	c.w.asked("writing")
+	if err := errors.Join(configuration.Check(ctx), configuration.Confirm(ctx)); err != nil {
+		return err
+	}
+	c.w.call("profile-write")
+	return nil
 }
-func (c tunnels) Doctor(context.Context, client.TunnelDoctor) error { return c.w.port("doctor") }
+func (c tunnels) Doctor(ctx context.Context, doctor client.TunnelDoctor) error {
+	c.w.asked("diagnosing")
+	if err := doctor.Check(ctx); err != nil {
+		return err
+	}
+	return c.w.port("doctor")
+}
 func (c tunnels) Start(ctx context.Context, start client.TunnelStart) (*client.TunnelStarted, error) {
 	// The owner prepares before it asks its last question.
 	if hook := c.w.hooks["preparing"]; hook != nil {
