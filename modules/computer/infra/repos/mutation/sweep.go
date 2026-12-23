@@ -163,14 +163,12 @@ func (d *disk) aside() (int, error) {
 // setAside takes each leftover out of the journal. A file of one name moves to
 // the directory beside the journal. A second name of a published record is only
 // removed: moving it would keep the record's second link, and the bytes stay
-// where they were published. Every step leaves a store the next start settles.
+// where they were published. The directory is made for the first file that moves
+// into it. Every step leaves a store the next start settles.
 func (d *disk) setAside(found []leftover) (result error) {
-	aside, err := d.aside()
-	if err != nil {
-		return err
-	}
+	aside := -1
 	defer func() {
-		if unix.Close(aside) != nil && result == nil {
+		if aside >= 0 && unix.Close(aside) != nil && result == nil {
 			result = unknown()
 		}
 	}()
@@ -179,16 +177,22 @@ func (d *disk) setAside(found []leftover) (result error) {
 		if !ok || !descriptor.Same(now, l.found) || now.Nlink != l.found.Nlink || d.check() != nil {
 			return unavailable()
 		}
+		var err error
 		if now.Nlink == 2 {
 			err = unix.Unlinkat(d.dir, l.name, 0)
 		} else {
+			if aside < 0 {
+				if aside, err = d.aside(); err != nil {
+					return err
+				}
+			}
 			err = moveAside(d.dir, l.name, aside)
 		}
 		if err != nil {
 			return unknown()
 		}
 	}
-	if unix.Fsync(aside) != nil || unix.Fsync(d.dir) != nil || d.check() != nil {
+	if aside >= 0 && unix.Fsync(aside) != nil || unix.Fsync(d.dir) != nil || d.check() != nil {
 		return unknown()
 	}
 	return nil

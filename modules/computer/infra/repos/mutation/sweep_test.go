@@ -5,6 +5,7 @@ package mutation
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -161,6 +162,8 @@ func TestFreshStartDropsTheSecondNameOfAPublishedRecord(t *testing.T) {
 	gone(t, s.journal(s.stage()))
 	holds(t, s.journal(s.key), string(s.raw))
 	s.unrepeated(t, r)
+	// Nothing moved, so no directory was made for it.
+	gone(t, filepath.Join(s.root.Path, asideName))
 }
 
 // A kill before the first publication leaves no record at all. The half-written
@@ -376,4 +379,64 @@ func holdWriterLock(path string) {
 	_, _ = os.Stdout.WriteString("held\n")
 	_, _ = io.Copy(io.Discard, os.Stdin)
 	_ = lock.Close()
+}
+
+// A kill while a command's output is saved leaves the reservation, the chunks
+// that were published and at most one stage file: of a chunk or of the terminal
+// result that would name them. The next start runs, the command stays unknown
+// and what was saved of its output is never a result.
+func TestFreshStartRunsOverAKilledOutputPublication(t *testing.T) {
+	for _, kill := range []string{"before the terminal replaced the reservation", "inside a chunk publication"} {
+		for _, writes := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, write %t", kill, writes), func(t *testing.T) {
+				value := terminalValue([]byte("saved output"), []byte("saved error"))
+				value.Intent.Seal.Write = writes
+				id := processIdentity(value.Scope, value.Intent.OperationID)
+				key, err := recordKey(id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				reserved, err := encodeProcess(value.Scope, value.Intent)
+				if err != nil {
+					t.Fatal(err)
+				}
+				terminal, chunks, err := encodeProcessTerminal(value)
+				if err != nil || len(chunks) != 2 {
+					t.Fatal(len(chunks), err)
+				}
+				root, _, _, _ := settledNativeFixtureForRecords(t, SettledSelection{}, nil, nil)
+				s := &killedStore{root: root, selection: SettledSelection{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID}, key: key}
+				publish := func(name string, raw []byte) { write(t, s.journal(name), raw, 0600) }
+				publish(key, reserved)
+				publish(chunks[0].key, chunks[0].raw)
+				stage, staged := "."+key+leftoverSuffix, terminal
+				if kill == "inside a chunk publication" {
+					stage, staged = "."+chunks[1].key+leftoverSuffix, chunks[1].raw[:len(chunks[1].raw)/2]
+				} else {
+					publish(chunks[1].key, chunks[1].raw)
+				}
+				publish(stage, staged)
+
+				r := s.starts(t)
+				gone(t, s.journal(stage))
+				holds(t, s.aside(stage), string(staged))
+				holds(t, s.journal(key), string(reserved))
+				holds(t, s.journal(chunks[0].key), string(chunks[0].raw))
+				if unknown, err := r.InspectFreshProcesses(context.Background(), s.selection); err != nil || unknown != writes {
+					t.Fatalf("the earlier command reads %t %v", unknown, err)
+				}
+				if result, err := r.LoadProcessTerminal(context.Background(), id); err != nil || result != nil {
+					t.Fatalf("an unsaved result was read: %v %v", result, err)
+				}
+				// The reads of the running engine accept the same store. A write
+				// withholds staging as any reservation of one does.
+				if eligible, err := r.InspectStagingProcesses(context.Background(), s.selection); err != nil || eligible == writes {
+					t.Fatalf("staging reads %t %v", eligible, err)
+				}
+				if _, err := r.ListSelfTests(context.Background(), id.OwnerID, id.ProfileID, id.ComputerID); err != nil {
+					t.Fatalf("the self-test inventory refused: %v", err)
+				}
+			})
+		}
+	}
 }

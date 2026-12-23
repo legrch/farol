@@ -99,7 +99,8 @@ before, with every entry where it was.
 - **One name** (a replacement not yet renamed, or a first publication not yet
   linked): the file moves, under its own name and without replacing anything, to
   `mutations-leftovers/`, a private (0700) directory beside `mutations/`,
-  created on first use. Both directories are synced. Its bytes are kept.
+  created for the first file that moves into it. Both directories are synced.
+  Its bytes are kept.
 - **Two names** (linked, the stage name not yet removed): only the stage name is
   removed. Moving it would leave the record with two links, which no reader
   accepts; the bytes stay in the published record.
@@ -109,6 +110,16 @@ A move that is refused or not confirmed refuses the start with
 `COMPUTER_MUTATION_STORE_NOT_SETTLED`. A kill between any two steps leaves a
 store the next fresh start settles. Nothing reads or removes
 `mutations-leftovers/`.
+
+A kill while a command's output is saved also leaves published chunks that no
+terminal result names. The history qualifier admits such a chunk only under its
+own key and only while the record of its process is still the v4 reservation:
+the command stays unknown, a write keeps the earlier-write warning, and no read
+returns the chunk as a result. A chunk with no parent, or below a terminal that
+does not name it, still refuses. The fresh start, the staging baseline and the
+self-test inventory read through this one qualifier, so none of them refuses
+that store later; the preserved inspections and the retention planner (which
+nothing calls yet) are unchanged and refuse an unnamed chunk.
 
 No other reader moves anything. The staging baseline, the closed-store and
 preserved inspections and the self-test inventory still refuse over a stage file.

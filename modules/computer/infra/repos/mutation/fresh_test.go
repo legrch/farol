@@ -184,6 +184,43 @@ func TestFreshProcessHistorySeparatesReservationExitAndCleanup(t *testing.T) {
 	}
 }
 
+func TestFreshProcessHistoryAdmitsAnUnnamedChunkOnlyBelowItsReservation(t *testing.T) {
+	selection := SettledSelection{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
+	value := terminalValue([]byte("retained output"), nil)
+	key, err := recordKey(processIdentity(value.Scope, value.Intent.OperationID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reserved, err := encodeProcess(value.Scope, value.Intent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, chunks, err := encodeProcessTerminal(value)
+	if err != nil || len(chunks) != 1 {
+		t.Fatal(len(chunks), err)
+	}
+	// A terminal of the same process that names no output.
+	terminal, _, err := encodeProcessTerminal(terminalValue(nil, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	chunk := settledBytes{chunks[0].key, chunks[0].raw}
+	if _, err := qualifyFreshProcessHistory([]settledBytes{chunk, {key, reserved}}, selection); err != nil {
+		t.Fatalf("a chunk below its reservation refused: %v", err)
+	}
+	other := strings.Repeat("a", 64) + ".json"
+	for name, entries := range map[string][]settledBytes{
+		"no parent":                {chunk},
+		"a terminal not naming it": {{key, terminal}, chunk},
+		"another key":              {{key, reserved}, {other, chunks[0].raw}},
+		"corrupt":                  {{key, reserved}, {chunks[0].key, chunks[0].raw[:len(chunks[0].raw)-1]}},
+	} {
+		if _, err := qualifyFreshProcessHistory(entries, selection); err == nil {
+			t.Fatalf("%s was admitted", name)
+		}
+	}
+}
+
 func TestFreshProcessHistoryRefusesUnsupportedOrExcessInventory(t *testing.T) {
 	selection := SettledSelection{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
 	for _, entries := range [][]settledBytes{
