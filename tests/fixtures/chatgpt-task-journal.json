@@ -1,0 +1,1246 @@
+{
+  "note": "The ChatGPT one-shot operation journal as the TypeScript writer (src/apps/desktop/chatgpt/journal.ts) writes and reads it, which the Go owner (modules/chat) must match byte for byte. Each sequence is one file: at is the clock of the step, expect is ok, invalid (the schema refuses a value) or the code, and file is the whole file afterwards: null for none, absent when the step leaves it as it was. refuse is retainPreDispatchResult. A reading case gives the file and the spelling it is saved with again, null when it is refused as corrupt; padding is that many spaces after the content.",
+  "sequences": [
+    {
+      "name": "a readonly turn from its preview to its acknowledgement",
+      "journal": "shared",
+      "steps": [
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:01.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "kind": "readonly",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"prepared\",\n  \"createdAt\": \"2026-12-01T10:00:01.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:01.000Z\",\n  \"result\": null\n}\n"
+        },
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:02.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "kind": "readonly",
+          "expect": "ok"
+        },
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:03.000Z",
+          "id": "7c2e9d14-8b5f-4a36-a0d7-13f4c9e82b6a",
+          "kind": "readonly",
+          "expect": "CHATGPT_TASK_JOURNAL_ACTIVE"
+        },
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:04.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "kind": "attachment",
+          "expect": "CHATGPT_TASK_JOURNAL_ACTIVE"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:05.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "completed",
+            "code": null,
+            "deltaCount": 3,
+            "observedCharacters": 120
+          },
+          "expect": "CHATGPT_TASK_JOURNAL_TRANSITION"
+        },
+        {
+          "do": "acknowledge",
+          "at": "2026-12-01T10:00:06.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "CHATGPT_TASK_JOURNAL_TRANSITION"
+        },
+        {
+          "do": "intent",
+          "at": "2026-12-01T10:00:07.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"dispatch_intent\",\n  \"createdAt\": \"2026-12-01T10:00:01.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:07.000Z\",\n  \"result\": null\n}\n"
+        },
+        {
+          "do": "intent",
+          "at": "2026-12-01T10:00:08.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "ok"
+        },
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:09.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "kind": "readonly",
+          "expect": "CHATGPT_TASK_JOURNAL_ACTIVE"
+        },
+        {
+          "do": "discard",
+          "at": "2026-12-01T10:00:10.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "CHATGPT_TASK_JOURNAL_TRANSITION"
+        },
+        {
+          "do": "refuse",
+          "at": "2026-12-01T10:00:11.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "failed_before_submit",
+            "code": null,
+            "deltaCount": 0,
+            "observedCharacters": 0
+          },
+          "expect": "CHATGPT_TASK_JOURNAL_TRANSITION"
+        },
+        {
+          "do": "acknowledge",
+          "at": "2026-12-01T10:00:12.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "CHATGPT_TASK_JOURNAL_TRANSITION"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:13.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "send_requested",
+            "code": null,
+            "deltaCount": 0,
+            "observedCharacters": 0
+          },
+          "expect": "CHATGPT_TASK_JOURNAL_TRANSITION"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:14.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "completed",
+            "code": null,
+            "deltaCount": 3,
+            "observedCharacters": 120
+          },
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:01.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:14.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:15.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "completed",
+            "code": null,
+            "deltaCount": 3,
+            "observedCharacters": 120
+          },
+          "expect": "ok"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:16.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "completed",
+            "code": null,
+            "deltaCount": 4,
+            "observedCharacters": 120
+          },
+          "expect": "CHATGPT_TASK_JOURNAL_CONFLICT"
+        },
+        {
+          "do": "intent",
+          "at": "2026-12-01T10:00:17.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "CHATGPT_TASK_JOURNAL_TRANSITION"
+        },
+        {
+          "do": "discard",
+          "at": "2026-12-01T10:00:18.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "CHATGPT_TASK_JOURNAL_TRANSITION"
+        },
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:19.000Z",
+          "id": "7c2e9d14-8b5f-4a36-a0d7-13f4c9e82b6a",
+          "kind": "readonly",
+          "expect": "CHATGPT_TASK_JOURNAL_ACTIVE"
+        },
+        {
+          "do": "acknowledge",
+          "at": "2026-12-01T10:00:20.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"delivery_acknowledged\",\n  \"createdAt\": \"2026-12-01T10:00:01.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:20.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n"
+        },
+        {
+          "do": "acknowledge",
+          "at": "2026-12-01T10:00:21.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "ok"
+        },
+        {
+          "do": "discard",
+          "at": "2026-12-01T10:00:22.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "ok"
+        },
+        {
+          "do": "intent",
+          "at": "2026-12-01T10:00:23.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "CHATGPT_TASK_JOURNAL_TRANSITION"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:24.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "completed",
+            "code": null,
+            "deltaCount": 3,
+            "observedCharacters": 120
+          },
+          "expect": "CHATGPT_TASK_JOURNAL_TRANSITION"
+        },
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:25.000Z",
+          "id": "7c2e9d14-8b5f-4a36-a0d7-13f4c9e82b6a",
+          "kind": "attachment",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"7c2e9d14-8b5f-4a36-a0d7-13f4c9e82b6a\",\n  \"kind\": \"attachment\",\n  \"phase\": \"prepared\",\n  \"createdAt\": \"2026-12-01T10:00:25.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:25.000Z\",\n  \"result\": null\n}\n"
+        }
+      ]
+    },
+    {
+      "name": "an attachment turn keeps the facts of its attachments",
+      "journal": "shared",
+      "steps": [
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:01.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "kind": "attachment",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"prepared\",\n  \"createdAt\": \"2026-12-01T10:00:01.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:01.000Z\",\n  \"result\": null\n}\n"
+        },
+        {
+          "do": "intent",
+          "at": "2026-12-01T10:00:02.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"dispatch_intent\",\n  \"createdAt\": \"2026-12-01T10:00:01.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:02.000Z\",\n  \"result\": null\n}\n"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:03.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "outcome_unknown",
+            "code": "CHATGPT_TASK_TIMEOUT",
+            "deltaCount": 1,
+            "observedCharacters": 9007199254740991,
+            "attachmentCount": 4,
+            "totalBytes": 20971520,
+            "stagingCleanup": "pending_startup_cleanup"
+          },
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:01.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:03.000Z\",\n  \"result\": {\n    \"state\": \"outcome_unknown\",\n    \"code\": \"CHATGPT_TASK_TIMEOUT\",\n    \"deltaCount\": 1,\n    \"observedCharacters\": 9007199254740991,\n    \"attachmentCount\": 4,\n    \"totalBytes\": 20971520,\n    \"stagingCleanup\": \"pending_startup_cleanup\"\n  }\n}\n"
+        }
+      ]
+    },
+    {
+      "name": "a discarded preview",
+      "journal": "shared",
+      "steps": [
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:01.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "kind": "readonly",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"prepared\",\n  \"createdAt\": \"2026-12-01T10:00:01.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:01.000Z\",\n  \"result\": null\n}\n"
+        },
+        {
+          "do": "discard",
+          "at": "2026-12-01T10:00:02.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"delivery_acknowledged\",\n  \"createdAt\": \"2026-12-01T10:00:01.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:02.000Z\",\n  \"result\": null\n}\n"
+        },
+        {
+          "do": "discard",
+          "at": "2026-12-01T10:00:03.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "ok"
+        },
+        {
+          "do": "acknowledge",
+          "at": "2026-12-01T10:00:04.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "ok"
+        },
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:05.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "kind": "readonly",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"prepared\",\n  \"createdAt\": \"2026-12-01T10:00:05.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:05.000Z\",\n  \"result\": null\n}\n"
+        }
+      ]
+    },
+    {
+      "name": "a refusal before dispatch drops what it claims of attachments",
+      "journal": "shared",
+      "steps": [
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:01.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "kind": "attachment",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"prepared\",\n  \"createdAt\": \"2026-12-01T10:00:01.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:01.000Z\",\n  \"result\": null\n}\n"
+        },
+        {
+          "do": "refuse",
+          "at": "2026-12-01T10:00:02.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "completed",
+            "code": null,
+            "deltaCount": 0,
+            "observedCharacters": 0
+          },
+          "expect": "CHATGPT_TASK_JOURNAL_TRANSITION"
+        },
+        {
+          "do": "refuse",
+          "at": "2026-12-01T10:00:03.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "outcome_unknown",
+            "code": null,
+            "deltaCount": 0,
+            "observedCharacters": 0
+          },
+          "expect": "CHATGPT_TASK_JOURNAL_TRANSITION"
+        },
+        {
+          "do": "refuse",
+          "at": "2026-12-01T10:00:04.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "not_authenticated",
+            "code": "CHATGPT_SIGNED_OUT",
+            "deltaCount": 0,
+            "observedCharacters": 0,
+            "attachmentCount": 2,
+            "totalBytes": 10,
+            "stagingCleanup": "removed"
+          },
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:01.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:04.000Z\",\n  \"result\": {\n    \"state\": \"not_authenticated\",\n    \"code\": \"CHATGPT_SIGNED_OUT\",\n    \"deltaCount\": 0,\n    \"observedCharacters\": 0,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n"
+        },
+        {
+          "do": "refuse",
+          "at": "2026-12-01T10:00:05.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "not_authenticated",
+            "code": null,
+            "deltaCount": 0,
+            "observedCharacters": 0
+          },
+          "expect": "CHATGPT_TASK_JOURNAL_TRANSITION"
+        },
+        {
+          "do": "acknowledge",
+          "at": "2026-12-01T10:00:06.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"delivery_acknowledged\",\n  \"createdAt\": \"2026-12-01T10:00:01.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:06.000Z\",\n  \"result\": {\n    \"state\": \"not_authenticated\",\n    \"code\": \"CHATGPT_SIGNED_OUT\",\n    \"deltaCount\": 0,\n    \"observedCharacters\": 0,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n"
+        }
+      ]
+    },
+    {
+      "name": "a restart of a preview discards it",
+      "journal": "shared",
+      "steps": [
+        {
+          "do": "recover",
+          "at": "2026-12-01T10:00:01.000Z",
+          "outstanding": null,
+          "expect": "ok",
+          "file": null
+        },
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:02.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "kind": "readonly",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"prepared\",\n  \"createdAt\": \"2026-12-01T10:00:02.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:02.000Z\",\n  \"result\": null\n}\n"
+        },
+        {
+          "do": "recover",
+          "at": "2026-12-01T10:00:03.000Z",
+          "outstanding": null,
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"delivery_acknowledged\",\n  \"createdAt\": \"2026-12-01T10:00:02.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:03.000Z\",\n  \"result\": null\n}\n"
+        },
+        {
+          "do": "intent",
+          "at": "2026-12-01T10:00:04.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "CHATGPT_TASK_JOURNAL_TRANSITION"
+        },
+        {
+          "do": "recover",
+          "at": "2026-12-01T10:00:05.000Z",
+          "outstanding": null,
+          "expect": "ok"
+        }
+      ]
+    },
+    {
+      "name": "a restart after the intent retains an unknown outcome",
+      "journal": "shared",
+      "steps": [
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:01.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "kind": "attachment",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"prepared\",\n  \"createdAt\": \"2026-12-01T10:00:01.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:01.000Z\",\n  \"result\": null\n}\n"
+        },
+        {
+          "do": "intent",
+          "at": "2026-12-01T10:00:02.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"dispatch_intent\",\n  \"createdAt\": \"2026-12-01T10:00:01.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:02.000Z\",\n  \"result\": null\n}\n"
+        },
+        {
+          "do": "recover",
+          "at": "2026-12-01T10:00:03.000Z",
+          "outstanding": "result_retained",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:01.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:03.000Z\",\n  \"result\": {\n    \"state\": \"outcome_unknown\",\n    \"code\": \"CHATGPT_TASK_INTERRUPTED_AFTER_INTENT\",\n    \"deltaCount\": 0,\n    \"observedCharacters\": 0,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n"
+        },
+        {
+          "do": "intent",
+          "at": "2026-12-01T10:00:04.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "CHATGPT_TASK_JOURNAL_TRANSITION"
+        },
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:05.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "kind": "attachment",
+          "expect": "CHATGPT_TASK_JOURNAL_ACTIVE"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:06.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "completed",
+            "code": null,
+            "deltaCount": 0,
+            "observedCharacters": 0
+          },
+          "expect": "CHATGPT_TASK_JOURNAL_CONFLICT"
+        },
+        {
+          "do": "recover",
+          "at": "2026-12-01T10:00:07.000Z",
+          "outstanding": "result_retained",
+          "expect": "ok"
+        },
+        {
+          "do": "acknowledge",
+          "at": "2026-12-01T10:00:08.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"delivery_acknowledged\",\n  \"createdAt\": \"2026-12-01T10:00:01.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:08.000Z\",\n  \"result\": {\n    \"state\": \"outcome_unknown\",\n    \"code\": \"CHATGPT_TASK_INTERRUPTED_AFTER_INTENT\",\n    \"deltaCount\": 0,\n    \"observedCharacters\": 0,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n"
+        },
+        {
+          "do": "recover",
+          "at": "2026-12-01T10:00:09.000Z",
+          "outstanding": null,
+          "expect": "ok"
+        }
+      ]
+    },
+    {
+      "name": "another operation and no operation",
+      "journal": "shared",
+      "steps": [
+        {
+          "do": "intent",
+          "at": "2026-12-01T10:00:01.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "CHATGPT_TASK_JOURNAL_NOT_FOUND",
+          "file": null
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:02.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "completed",
+            "code": null,
+            "deltaCount": 0,
+            "observedCharacters": 0
+          },
+          "expect": "CHATGPT_TASK_JOURNAL_NOT_FOUND"
+        },
+        {
+          "do": "acknowledge",
+          "at": "2026-12-01T10:00:03.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "CHATGPT_TASK_JOURNAL_NOT_FOUND"
+        },
+        {
+          "do": "discard",
+          "at": "2026-12-01T10:00:04.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "CHATGPT_TASK_JOURNAL_NOT_FOUND"
+        },
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:05.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "kind": "readonly",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"prepared\",\n  \"createdAt\": \"2026-12-01T10:00:05.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:05.000Z\",\n  \"result\": null\n}\n"
+        },
+        {
+          "do": "intent",
+          "at": "2026-12-01T10:00:06.000Z",
+          "id": "7c2e9d14-8b5f-4a36-a0d7-13f4c9e82b6a",
+          "expect": "CHATGPT_TASK_JOURNAL_NOT_FOUND"
+        },
+        {
+          "do": "refuse",
+          "at": "2026-12-01T10:00:07.000Z",
+          "id": "7c2e9d14-8b5f-4a36-a0d7-13f4c9e82b6a",
+          "result": {
+            "state": "failed_before_submit",
+            "code": null,
+            "deltaCount": 0,
+            "observedCharacters": 0
+          },
+          "expect": "CHATGPT_TASK_JOURNAL_NOT_FOUND"
+        },
+        {
+          "do": "discard",
+          "at": "2026-12-01T10:00:08.000Z",
+          "id": "7c2e9d14-8b5f-4a36-a0d7-13f4c9e82b6a",
+          "expect": "CHATGPT_TASK_JOURNAL_NOT_FOUND"
+        }
+      ]
+    },
+    {
+      "name": "values the schema refuses write nothing",
+      "journal": "shared",
+      "steps": [
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:01.000Z",
+          "id": "not-an-operation",
+          "kind": "readonly",
+          "expect": "invalid",
+          "file": null
+        },
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:02.000Z",
+          "id": "0F8B6C52-3A1D-4E7B-9C14-2D5A8F6B1E90",
+          "kind": "readonly",
+          "expect": "invalid"
+        },
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:03.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "kind": "connector",
+          "expect": "invalid"
+        },
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:04.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "kind": "attachment",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"prepared\",\n  \"createdAt\": \"2026-12-01T10:00:04.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:04.000Z\",\n  \"result\": null\n}\n"
+        },
+        {
+          "do": "intent",
+          "at": "2026-12-01T10:00:05.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"dispatch_intent\",\n  \"createdAt\": \"2026-12-01T10:00:04.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:05.000Z\",\n  \"result\": null\n}\n"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:06.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "completed",
+            "code": "lower_case",
+            "deltaCount": 0,
+            "observedCharacters": 0
+          },
+          "expect": "invalid"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:07.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "completed",
+            "code": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "deltaCount": 0,
+            "observedCharacters": 0
+          },
+          "expect": "invalid"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:08.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "completed",
+            "code": null,
+            "deltaCount": 0,
+            "observedCharacters": 0,
+            "attachmentCount": 5
+          },
+          "expect": "invalid"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:09.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "completed",
+            "code": null,
+            "deltaCount": 0,
+            "observedCharacters": 0,
+            "totalBytes": 20971521
+          },
+          "expect": "invalid"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:10.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "completed",
+            "code": null,
+            "deltaCount": -1,
+            "observedCharacters": 0
+          },
+          "expect": "invalid"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:11.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "completed",
+            "code": null,
+            "deltaCount": 0,
+            "observedCharacters": 9007199254740992
+          },
+          "expect": "invalid"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:12.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "finished",
+            "code": null,
+            "deltaCount": 0,
+            "observedCharacters": 0
+          },
+          "expect": "invalid"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:13.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "completed",
+            "code": null,
+            "deltaCount": 0,
+            "observedCharacters": 0,
+            "stagingCleanup": "kept"
+          },
+          "expect": "invalid"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:14.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "completed",
+            "code": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "deltaCount": 0,
+            "observedCharacters": 0
+          },
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:04.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:14.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\n    \"deltaCount\": 0,\n    \"observedCharacters\": 0,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n"
+        }
+      ]
+    },
+    {
+      "name": "a record another writer spelled is rewritten in this order",
+      "journal": "shared",
+      "seed": "{\"result\": null, \"updatedAt\": \"2026-12-01T10:00:00.000Z\", \"createdAt\": \"+010000-01-01T00:00:00.000Z\", \"phase\": \"prepared\", \"kind\": \"readonly\", \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\", \"schema\": 1}",
+      "steps": [
+        {
+          "do": "intent",
+          "at": "2026-12-01T10:00:01.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"dispatch_intent\",\n  \"createdAt\": \"+010000-01-01T00:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:01.000Z\",\n  \"result\": null\n}\n"
+        }
+      ]
+    },
+    {
+      "name": "a newer record is never overwritten",
+      "journal": "shared",
+      "seed": "{\n  \"schema\": 2,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"prepared\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": null\n}\n",
+      "steps": [
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:01.000Z",
+          "id": "7c2e9d14-8b5f-4a36-a0d7-13f4c9e82b6a",
+          "kind": "readonly",
+          "expect": "CHATGPT_TASK_JOURNAL_CORRUPT"
+        },
+        {
+          "do": "intent",
+          "at": "2026-12-01T10:00:02.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "CHATGPT_TASK_JOURNAL_CORRUPT"
+        },
+        {
+          "do": "acknowledge",
+          "at": "2026-12-01T10:00:03.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "CHATGPT_TASK_JOURNAL_CORRUPT"
+        }
+      ]
+    },
+    {
+      "name": "a deep test sends a request and is acknowledged once",
+      "journal": "deep",
+      "attempt": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+      "steps": [
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:01.000Z",
+          "id": "7c2e9d14-8b5f-4a36-a0d7-13f4c9e82b6a",
+          "kind": "readonly",
+          "expect": "CHATGPT_TASK_JOURNAL_CONFLICT",
+          "file": null
+        },
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:02.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "kind": "attachment",
+          "expect": "CHATGPT_TASK_JOURNAL_CONFLICT"
+        },
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:03.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "kind": "readonly",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"prepared\",\n  \"createdAt\": \"2026-12-01T10:00:03.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:03.000Z\",\n  \"result\": null\n}\n"
+        },
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:04.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "kind": "readonly",
+          "expect": "CHATGPT_TASK_JOURNAL_ACTIVE"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:05.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "send_requested",
+            "code": null,
+            "deltaCount": 0,
+            "observedCharacters": 0
+          },
+          "expect": "CHATGPT_TASK_JOURNAL_TRANSITION"
+        },
+        {
+          "do": "intent",
+          "at": "2026-12-01T10:00:06.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"dispatch_intent\",\n  \"createdAt\": \"2026-12-01T10:00:03.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:06.000Z\",\n  \"result\": null\n}\n"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:07.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "send_requested",
+            "code": "CHATGPT_TASK_ERROR",
+            "deltaCount": 0,
+            "observedCharacters": 0
+          },
+          "expect": "CHATGPT_TASK_JOURNAL_TRANSITION"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:08.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "send_requested",
+            "code": null,
+            "deltaCount": 1,
+            "observedCharacters": 0
+          },
+          "expect": "CHATGPT_TASK_JOURNAL_TRANSITION"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:09.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "send_requested",
+            "code": null,
+            "deltaCount": 0,
+            "observedCharacters": 1
+          },
+          "expect": "CHATGPT_TASK_JOURNAL_TRANSITION"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:10.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "send_requested",
+            "code": null,
+            "deltaCount": 0,
+            "observedCharacters": 0,
+            "attachmentCount": 1
+          },
+          "expect": "CHATGPT_TASK_JOURNAL_TRANSITION"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:11.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "send_requested",
+            "code": null,
+            "deltaCount": 0,
+            "observedCharacters": 0,
+            "totalBytes": 1
+          },
+          "expect": "CHATGPT_TASK_JOURNAL_TRANSITION"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:12.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "send_requested",
+            "code": null,
+            "deltaCount": 0,
+            "observedCharacters": 0,
+            "stagingCleanup": "removed"
+          },
+          "expect": "CHATGPT_TASK_JOURNAL_TRANSITION"
+        },
+        {
+          "do": "retain",
+          "at": "2026-12-01T10:00:13.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "result": {
+            "state": "send_requested",
+            "code": null,
+            "deltaCount": 0,
+            "observedCharacters": 0
+          },
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:03.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:13.000Z\",\n  \"result\": {\n    \"state\": \"send_requested\",\n    \"code\": null,\n    \"deltaCount\": 0,\n    \"observedCharacters\": 0,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n"
+        },
+        {
+          "do": "acknowledge",
+          "at": "2026-12-01T10:00:14.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"delivery_acknowledged\",\n  \"createdAt\": \"2026-12-01T10:00:03.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:14.000Z\",\n  \"result\": {\n    \"state\": \"send_requested\",\n    \"code\": null,\n    \"deltaCount\": 0,\n    \"observedCharacters\": 0,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n"
+        },
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:15.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "kind": "readonly",
+          "expect": "CHATGPT_TASK_JOURNAL_ACTIVE"
+        }
+      ]
+    },
+    {
+      "name": "a restart of a deep test after the intent",
+      "journal": "deep",
+      "attempt": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+      "steps": [
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:01.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "kind": "readonly",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"prepared\",\n  \"createdAt\": \"2026-12-01T10:00:01.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:01.000Z\",\n  \"result\": null\n}\n"
+        },
+        {
+          "do": "intent",
+          "at": "2026-12-01T10:00:02.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"dispatch_intent\",\n  \"createdAt\": \"2026-12-01T10:00:01.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:02.000Z\",\n  \"result\": null\n}\n"
+        },
+        {
+          "do": "recover",
+          "at": "2026-12-01T10:00:03.000Z",
+          "outstanding": "result_retained",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:01.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:03.000Z\",\n  \"result\": {\n    \"state\": \"outcome_unknown\",\n    \"code\": \"CHATGPT_TASK_INTERRUPTED_AFTER_INTENT\",\n    \"deltaCount\": 0,\n    \"observedCharacters\": 0,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n"
+        },
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:04.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "kind": "readonly",
+          "expect": "CHATGPT_TASK_JOURNAL_ACTIVE"
+        }
+      ]
+    },
+    {
+      "name": "a restart of a deep test that never sent",
+      "journal": "deep",
+      "attempt": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+      "steps": [
+        {
+          "do": "prepare",
+          "at": "2026-12-01T10:00:01.000Z",
+          "id": "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+          "kind": "readonly",
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"prepared\",\n  \"createdAt\": \"2026-12-01T10:00:01.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:01.000Z\",\n  \"result\": null\n}\n"
+        },
+        {
+          "do": "recover",
+          "at": "2026-12-01T10:00:02.000Z",
+          "outstanding": null,
+          "expect": "ok",
+          "file": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"delivery_acknowledged\",\n  \"createdAt\": \"2026-12-01T10:00:01.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:02.000Z\",\n  \"result\": null\n}\n"
+        }
+      ]
+    }
+  ],
+  "reading": [
+    {
+      "name": "its own spelling",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n"
+    },
+    {
+      "name": "no spaces and another key order",
+      "content": "{\"result\": {\"state\": \"completed\", \"code\": null, \"deltaCount\": 3, \"observedCharacters\": 120, \"attachmentCount\": 0, \"totalBytes\": 0, \"stagingCleanup\": null}, \"updatedAt\": \"2026-12-01T10:00:00.000Z\", \"createdAt\": \"2026-12-01T10:00:00.000Z\", \"phase\": \"result_retained\", \"kind\": \"attachment\", \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\", \"schema\": 1}",
+      "canonical": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n"
+    },
+    {
+      "name": "a phase and a result that do not belong together",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"prepared\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"prepared\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n"
+    },
+    {
+      "name": "a retained phase with no result",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": null\n}\n",
+      "canonical": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": null\n}\n"
+    },
+    {
+      "name": "the last of two equal keys",
+      "content": "{\n  \"schema\": 9, \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n"
+    },
+    {
+      "name": "numbers spelled another way",
+      "content": "{\n  \"schema\": 1.0,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 30e-1,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": -0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n"
+    },
+    {
+      "name": "a year before the first",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"prepared\",\n  \"createdAt\": \"-000001-12-31T23:59:59.999Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": null\n}\n",
+      "canonical": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"readonly\",\n  \"phase\": \"prepared\",\n  \"createdAt\": \"-000001-12-31T23:59:59.999Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": null\n}\n"
+    },
+    {
+      "name": "empty",
+      "content": "",
+      "canonical": null
+    },
+    {
+      "name": "cut short",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }",
+      "canonical": null
+    },
+    {
+      "name": "two documents",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "a byte order mark",
+      "content": "\ufeff{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "an array",
+      "content": "[{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n]",
+      "canonical": null
+    },
+    {
+      "name": "null",
+      "content": "null\n",
+      "canonical": null
+    },
+    {
+      "name": "a newer schema",
+      "content": "{\n  \"schema\": 2,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "a schema in words",
+      "content": "{\n  \"schema\": \"1\",\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "an added key",
+      "content": "{\n  \"schema\": 1, \"extra\": null,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "an added prototype key",
+      "content": "{\n  \"schema\": 1, \"__proto__\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "a key in another case",
+      "content": "{\n  \"schema\": 1,\n  \"operationID\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "no schema",
+      "content": "{\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "no operationId",
+      "content": "{\n  \"schema\": 1,\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "no kind",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "no phase",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "no createdAt",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "no updatedAt",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "no result",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "no result state",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "no result code",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "no result deltaCount",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "no result observedCharacters",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "no result attachmentCount",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "no result totalBytes",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "no result stagingCleanup",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "an added result key",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null,\n    \"extra\": 1\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "a result that is a list",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": []\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "an operation in capitals",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0F8B6C52-3A1D-4E7B-9C14-2D5A8F6B1E90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "an operation of another version",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-1e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "an operation of another variant",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-cc14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "an operation and a newline",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\\n\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "another kind",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"connector\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "another phase",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"sent\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "a time without milliseconds",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "a time with an offset",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000+00:00\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "a day the month lacks",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-02-30T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "another result state",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"finished\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "an empty code",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": \"\",\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "a lower case code",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": \"x\",\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "a code that begins with a digit",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": \"1A\",\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "a long code",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "a fraction",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 1.5,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "a negative count",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": -1,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "a count past the safe integers",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 9007199254740992,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "a count in words",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": \"3\",\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "a count past every number",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 1e400,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "five attachments",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 5,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "too many bytes",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 20971521,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "another cleanup",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": \"\"\n  }\n}\n",
+      "canonical": null
+    },
+    {
+      "name": "too large to decode",
+      "content": "{\n  \"schema\": 1,\n  \"operationId\": \"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\n  \"kind\": \"attachment\",\n  \"phase\": \"result_retained\",\n  \"createdAt\": \"2026-12-01T10:00:00.000Z\",\n  \"updatedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"result\": {\n    \"state\": \"completed\",\n    \"code\": null,\n    \"deltaCount\": 3,\n    \"observedCharacters\": 120,\n    \"attachmentCount\": 0,\n    \"totalBytes\": 0,\n    \"stagingCleanup\": null\n  }\n}\n",
+      "canonical": null,
+      "padding": 65536
+    }
+  ]
+}
