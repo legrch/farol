@@ -430,6 +430,64 @@ describe("Go Computer host authority mapping", () => {
     });
   });
 
+  // Go refuses an admission before it claims anything: only that admission ends.
+  it.each(["before", "during"] as const)(
+    "admits under a newer publication served %s a refused admission",
+    async (served) => {
+      const f = await fixture();
+      const publication = f.serve();
+      f.request.mockImplementationOnce(async (_method, _body, options = {}) => {
+        if (served === "during") f.serve();
+        return {
+          status: "refused",
+          code: "AUTHORITY_EXPIRED",
+          requestId: options.id!,
+          operationId: options.operationId!,
+          context: { profileId: "profile", backendGeneration: "backend" },
+        };
+      });
+      await expect(f.bridge.admitRead(intent)).rejects.toMatchObject({
+        state: "refused",
+        code: "AUTHORITY_EXPIRED",
+      });
+      if (served === "before") {
+        // The refused publication is spent, also when a later state names it.
+        f.serve("granted", publication);
+        await expect(f.bridge.admitRead(intent)).rejects.toMatchObject({
+          code: "computer_publication_unavailable",
+        });
+        expect(f.request).toHaveBeenCalledTimes(1);
+        f.serve();
+      }
+      await expect(f.bridge.admitRead(intent)).resolves.toMatchObject({
+        participantId: "minted-by-go",
+      });
+    },
+  );
+
+  it.each(["unknown", "unavailable", "crossed", "invalid", "lost"] as const)(
+    "keeps blocking after an %s admission",
+    async (answer) => {
+      const f = await fixture((_method, result) => {
+        const { data, ...outcome } = result;
+        if (answer === "crossed")
+          return { ...outcome, status: "refused", requestId: "other" };
+        if (answer === "invalid") return { ...outcome, status: "ok" };
+        if (answer === "lost") throw new BridgeError("refused", "lost");
+        return { ...outcome, status: answer, code: "owner_outcome_unknown" };
+      });
+      f.serve();
+      await expect(f.bridge.admitRead(intent)).rejects.toBeInstanceOf(
+        BridgeError,
+      );
+      f.serve();
+      await expect(f.bridge.admitRead(intent)).rejects.toMatchObject({
+        code: "computer_publication_unavailable",
+      });
+      expect(f.request).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("serves an empty approval to the owner and admits no file read", async () => {
     const f = await fixture();
     f.serve("empty");

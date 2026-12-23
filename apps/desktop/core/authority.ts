@@ -34,6 +34,9 @@ function settingsEntry(value: unknown): value is string {
   );
 }
 
+// Go's refusal of exactly the admission sent: it claimed and admitted nothing.
+class AdmissionRefused extends BridgeError {}
+
 export type SettingsSearchResult = Omit<
   ComputerSettingsSearchResponse,
   "matches"
@@ -120,7 +123,14 @@ export class GoComputerAuthority {
       if (this.publication === publication) this.publication = undefined;
       return Object.freeze({ ...admitted });
     } catch (error) {
-      this.blocked = true;
+      if (!(error instanceof AdmissionRefused)) {
+        this.blocked = true;
+        throw error;
+      }
+      // Only this admission ends. The publication it used is spent; a newer one
+      // served meanwhile stays usable.
+      this.pending = false;
+      if (this.publication === publication) this.publication = undefined;
       throw error;
     }
   }
@@ -385,16 +395,19 @@ export class GoComputerAuthority {
         outcome.context.backendGeneration !== this.context.backendGeneration
       )
         throw new BridgeError("unknown", "crossed_computer_acknowledgement");
-      if (outcome.status !== "ok")
-        throw new BridgeError(
+      if (outcome.status !== "ok") {
+        const Failure =
+          outcome.status === "refused" ? AdmissionRefused : BridgeError;
+        throw new Failure(
           outcome.status,
           outcome.code ?? "computer_publication_failed",
         );
+      }
       if (outcome.code !== undefined || !validate(schema, outcome.data))
         throw new BridgeError("unknown", "invalid_computer_acknowledgement");
       return outcome.data as T;
     } catch (error) {
-      this.blocked = true;
+      if (!(error instanceof AdmissionRefused)) this.blocked = true;
       throw error;
     }
   }
