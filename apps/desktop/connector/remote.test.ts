@@ -720,8 +720,12 @@ describe("the desktop's side of Go's tunnel", () => {
       await tunnel.doctor(configuration);
       Object.assign(host.answers, { ready: true, verdict: "healthy" });
       host.busy(busy);
-      const sample = tunnel.observeTransport(sha("d"));
-      await vi.runAllTimersAsync();
+      let settled = false;
+      const sample = tunnel
+        .observeTransport(sha("d"))
+        .finally(() => (settled = true));
+      // A pause may be set only after the timers so far have run.
+      while (!settled) await vi.advanceTimersByTimeAsync(1_000);
       expect(await sample).toEqual(answer);
     } finally {
       vi.useRealTimers();

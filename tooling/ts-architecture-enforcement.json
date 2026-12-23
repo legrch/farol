@@ -705,11 +705,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/chatgpt-model-observation.ts",
-      "detail": "File name is not one lowercase word: chatgpt-model-observation"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/codex-agent-check-admission.ts",
       "detail": "File name is not one lowercase word: codex-agent-check-admission"
     },
@@ -1522,11 +1517,6 @@
       "code": "TS_TEST_MISSING",
       "file": "apps/desktop/updates-panel.ts",
       "detail": "File with behavior has no co-located test: updates-panel.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/chatgpt-model-observation.ts",
-      "detail": "File with behavior has no co-located test: chatgpt-model-observation.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
