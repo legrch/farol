@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { canonicalJson } from "./registry";
 import { callDigest, outputOf, replayOf } from "./continuation";
 import { currentCallPrefix, digest, turnKey, turnTag } from "./identity";
-import { localOwner } from "./local";
+import { localOwner } from "../../../tests/support/turns";
 import { bindingFingerprint, responseRequestSchema } from "./request";
 
 const identity = {

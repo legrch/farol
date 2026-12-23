@@ -16,9 +16,8 @@ import {
   type CodexChatGptProviderRuntime,
 } from "./chatgpt";
 import { ANSWER_MS } from "./ask";
-import { localOwner } from "./local";
+import { localOwner, RouteBAdmission } from "../../../tests/support/turns";
 import type { RouteTurnOwner } from "./owner";
-import { RouteBAdmission } from "./threads";
 
 const DEADLINE_MS = 60;
 const LIFETIME_MS = 15 * 60 * 1_000;

@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { localOwner } from "../../apps/desktop/provider/local";
-import { RouteBAdmission } from "../../apps/desktop/provider/threads";
+import { localOwner, RouteBAdmission } from "../support/turns";
 import { admittedCompaction } from "../../apps/desktop/runtime/route";
 import { failure } from "../../src/pkg/kernel/domain/result";
 
