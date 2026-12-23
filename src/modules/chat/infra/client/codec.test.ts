@@ -11,6 +11,7 @@ import type {
   CheckpointEnvelopeV1,
   ContextBinding,
 } from "../../domain/checkpoint";
+import historyFacts from "../../../../../tests/fixtures/history-facts.json";
 
 const metadata = JSON.stringify({
   thread_id: "thread-atlantic",
@@ -95,6 +96,13 @@ function checkpointFor(request: ParsedHostCompaction) {
     content: structuredClone(content),
   } satisfies CheckpointEnvelopeV1;
 }
+
+// Go answers the same rows from the history it stores.
+describe("what a host history proves", () => {
+  it.each(historyFacts)("$name", ({ history, facts }) => {
+    expect(authoritativeHistoryFacts(history, 262_144)).toEqual(facts);
+  });
+});
 
 describe("native host compaction codec", () => {
   it("accepts public semantic status history without treating display text as an effect", () => {
