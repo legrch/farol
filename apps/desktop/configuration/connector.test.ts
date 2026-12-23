@@ -334,6 +334,9 @@ async function harness() {
     facts,
     asked,
     connect,
+    commands,
+    link,
+    connection,
     recoveryChanged,
     keyFile,
     configure,
@@ -431,6 +434,23 @@ describe("a connector key change over the real core", () => {
       credential: "stored",
     });
     expect(JSON.stringify(reply)).not.toContain(NEW_KEY);
+  });
+
+  it("asks Go's start and stop and reads what Go shows", async () => {
+    const h = await harness();
+    await h.link();
+
+    // Nothing is configured: Go refuses and the window is told so.
+    const started = await h.commands.start(false);
+    expect(started).toMatchObject({ ok: false });
+    if (!started.ok)
+      expect(mappedOperationOutcome(started.error)).toBe("refused");
+    expect(await h.commands.stop()).toMatchObject({ ok: true });
+    expect(await h.connection()!.read()).toMatchObject({
+      running: false,
+      unresolved: false,
+      starting: false,
+    });
   });
 
   it("refuses a claim of a recovery Go does not hold, and writes no key", async () => {
