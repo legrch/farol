@@ -198,14 +198,14 @@ func TestReplaceFailsAtEachStep(t *testing.T) {
 				return nil
 			}}
 			_, err := file.Replace(context.Background(), target, []byte(report), yes)
-			kind, want := failure.Refused, old
+			kind, code, want := failure.Refused, codeFailed, old
 			switch step {
 			case "rename":
-				kind = failure.Unknown
+				kind, code = failure.Unknown, codeUnknown
 			case "settle":
-				kind, want = failure.Unknown, report
+				kind, code, want = failure.Unknown, codeUnknown, report
 			}
-			refused(t, err, kind, codeFailed, root)
+			refused(t, err, kind, code, root)
 			// The injected rename failure is joined with a real rename, so the
 			// report may already be there: that is why it is unknown.
 			if step == "rename" {

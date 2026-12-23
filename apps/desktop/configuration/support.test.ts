@@ -622,9 +622,19 @@ describe("support.export", () => {
     expect(s.exportSupport).toHaveBeenCalledTimes(1);
   });
 
+  it("tells a write that may have happened as unknown and does not ask again", async () => {
+    const s = scene();
+    s.exportSupport.mockRejectedValueOnce(
+      new Error("SUPPORT_EXPORT_OUTCOME_UNKNOWN"),
+    );
+    const result = await s.run(exportCommand);
+    expect(failureOf(result)).toBe("SUPPORT_EXPORT_OUTCOME_UNKNOWN");
+    expect(s.exportSupport).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ["an unsafe target", new Error("SUPPORT_EXPORT_UNSAFE")],
-    ["a lost answer", new Error("request_timeout")],
+    ["a failure without a code", new Error("request_timeout")],
     ["a non-error value", "SUPPORT_EXPORT_TOO_LARGE"],
   ])("shows %s as a failure and does not ask again", async (_label, thrown) => {
     const s = scene();
@@ -634,7 +644,7 @@ describe("support.export", () => {
     expect(s.exportSupport).toHaveBeenCalledTimes(1);
   });
 
-  it("reports a malformed receipt as a failure instead of returning it", async () => {
+  it("takes a malformed receipt for a file that may be there", async () => {
     const s = scene();
     s.exportSupport.mockResolvedValueOnce({
       fileName: "nested/support.json",
@@ -642,6 +652,6 @@ describe("support.export", () => {
       sha256: "c".repeat(64),
     });
     const result = await s.run(exportCommand);
-    expect(failureOf(result)).toBe("SUPPORT_EXPORT_FAILED");
+    expect(failureOf(result)).toBe("SUPPORT_EXPORT_OUTCOME_UNKNOWN");
   });
 });

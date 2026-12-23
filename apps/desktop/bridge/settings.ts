@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { BridgeError, RequestNotSentError, type Client } from "./client.ts";
+import { notSent } from "./errors.ts";
 import {
   validate,
   type ComputerCustodyAnswer,
@@ -97,14 +98,6 @@ const refusedReply = (code: string): SettingsReply => ({
   code,
 });
 const unknownReply: SettingsReply = { status: "unknown" };
-
-// Only a request that provably never left is a refusal.
-const notSent = (error: unknown): boolean =>
-  error instanceof RequestNotSentError ||
-  (error instanceof BridgeError &&
-    (error.state === "refused" ||
-      error.code === "handshake_required" ||
-      (error.state === "unavailable" && error.code === "backend_unavailable")));
 
 export class SettingsDocuments {
   private sequence = 0n;

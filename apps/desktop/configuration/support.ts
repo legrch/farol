@@ -79,6 +79,20 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
     activeAuthorityChangeKind,
   } = ports;
 
+  // The file is written by now: an answer that cannot be shown leaves the owner
+  // to look at it, not to take it for unsaved.
+  function exported(receipt: unknown): ProductConfigurationResult {
+    try {
+      return ProductConfigurationResultSchema.parse({
+        ok: true,
+        snapshot: configuration()!.snapshot(),
+        evidence: { kind: "support.exported", ...(receipt as object) },
+      });
+    } catch {
+      return configurationFailure("SUPPORT_EXPORT_OUTCOME_UNKNOWN");
+    }
+  }
+
   // Main retains parsed-command admission and its settings-availability guard,
   // so `configuration()` is present for every command that reaches here.
   async function configureAdmittedSupport(
@@ -132,16 +146,13 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
             ...own.counters,
             activeLifecycles: own.activeLifecycleIds.map((id) => ({ id })),
           });
-          return ProductConfigurationResultSchema.parse({
-            ok: true,
-            snapshot: configuration()!.snapshot(),
-            evidence: { kind: "support.exported", ...receipt },
-          });
+          return exported(receipt);
         } catch (error) {
+          const code = error instanceof Error ? error.message : null;
           return configurationFailure(
-            error instanceof Error &&
-              error.message === "SUPPORT_EXPORT_TOO_LARGE"
-              ? "SUPPORT_EXPORT_TOO_LARGE"
+            code === "SUPPORT_EXPORT_TOO_LARGE" ||
+              code === "SUPPORT_EXPORT_OUTCOME_UNKNOWN"
+              ? code
               : "SUPPORT_EXPORT_FAILED",
           );
         }

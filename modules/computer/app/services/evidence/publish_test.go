@@ -188,9 +188,9 @@ func TestPublishAnswersForAFolderThatDoesNot(t *testing.T) {
 		code          string
 	}{
 		"limit before the decision": {false, false, failure.Refused, codeFailed},
-		"limit after the decision":  {true, false, failure.Unknown, codeFailed},
+		"limit after the decision":  {true, false, failure.Unknown, codeUnknown},
 		"caller left before it":     {false, true, failure.Refused, codeFailed},
-		"caller left after it":      {true, true, failure.Unknown, codeFailed},
+		"caller left after it":      {true, true, failure.Unknown, codeUnknown},
 	} {
 		t.Run(name, func(t *testing.T) {
 			o, files, timers := &owners{}, hangs(c.after), &fake.Timers{}
@@ -226,7 +226,7 @@ func TestPublishHoldsAtMostFourStalledWrites(t *testing.T) {
 		answer := start(service, context.Background())
 		<-files.entered
 		timers.Fire(i, time.Time{})
-		kindOf(t, <-answer, failure.Unknown, codeFailed)
+		kindOf(t, <-answer, failure.Unknown, codeUnknown)
 	}
 	kindOf(t, <-start(service, context.Background()), failure.Refused, codeFailed)
 	if len(files.entered) != 0 || len(timers.Durations()) != 4 {

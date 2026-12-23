@@ -114,6 +114,8 @@ export function useSettingsAttention(
 }
 export function actionFeedback(result: Intent): string {
   if (result.state === "pending") return "Saving or checking…";
+  if (result.code === "SUPPORT_EXPORT_OUTCOME_UNKNOWN")
+    return "Farol could not confirm that the support file was saved. It may already be there: look in the folder you chose before saving again.";
   if (result.state === "unknown" || result.code === "SETTINGS_WRITE_FAILED")
     return "Farol could not confirm the last action. Refresh its saved result before continuing; do not repeat it.";
   if (result.state === "refused")

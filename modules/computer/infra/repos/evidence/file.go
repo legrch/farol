@@ -24,6 +24,8 @@ import (
 const (
 	codeUnsafe = "SUPPORT_EXPORT_UNSAFE"
 	codeFailed = "SUPPORT_EXPORT_FAILED"
+	// codeUnknown says that the report may be there.
+	codeUnknown = "SUPPORT_EXPORT_OUTCOME_UNKNOWN"
 )
 
 // File writes the chosen file. The zero value is ready.
@@ -41,7 +43,7 @@ func unsafe() error { return failure.New(failure.Refused, codeUnsafe) }
 func unchanged() error { return failure.New(failure.Refused, codeFailed) }
 
 // uncertain is a failure from the rename on.
-func uncertain() error { return failure.New(failure.Unknown, codeFailed) }
+func uncertain() error { return failure.New(failure.Unknown, codeUnknown) }
 
 func (f File) at(name string) error {
 	if f.step == nil {

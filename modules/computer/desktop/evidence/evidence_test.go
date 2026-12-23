@@ -113,7 +113,7 @@ func TestARepeatedOperationWritesNothing(t *testing.T) {
 	p := &publisher{}
 	methods := Methods(p, once())
 	call(t, methods, "operation-1", body(nil))
-	if status, code, _ := call(t, methods, "operation-1", body(nil)); status != "unknown" || code != codeFailed || len(p.seen) != 1 {
+	if status, code, _ := call(t, methods, "operation-1", body(nil)); status != "unknown" || code != codeUnknown || len(p.seen) != 1 {
 		t.Fatal(status, code, len(p.seen))
 	}
 }
@@ -125,8 +125,8 @@ func TestAFailureKeepsItsClass(t *testing.T) {
 	}{
 		{failure.New(failure.Refused, "SUPPORT_EXPORT_TOO_LARGE"), "refused", "SUPPORT_EXPORT_TOO_LARGE"},
 		{failure.New(failure.Refused, "SUPPORT_EXPORT_UNSAFE"), "refused", "SUPPORT_EXPORT_UNSAFE"},
-		{failure.New(failure.Unknown, codeFailed), "unknown", codeFailed},
-		{errors.New("/private/path"), "unknown", codeFailed},
+		{failure.New(failure.Unknown, codeUnknown), "unknown", codeUnknown},
+		{errors.New("/private/path"), "unknown", codeUnknown},
 	} {
 		status, code, data := call(t, Methods(&publisher{err: each.err}, once()), "operation-1", body(nil))
 		if status != each.status || code != each.code || data != "" {

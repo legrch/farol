@@ -428,9 +428,12 @@ with `SUPPORT_EXPORT_TOO_LARGE`. A log that cannot be read leaves a report marke
 must be a folder of this user and is held open; the target must be absent or one
 regular file of this user with one link. A staged sibling is synchronized and
 renamed over it relative to that descriptor. A failure before the rename changes
-nothing; from the rename on the outcome is unknown. Desktop shows either as
-`SUPPORT_EXPORT_FAILED` and does not ask again. No path or content of a report is
-logged. Without a core there is no export.
+nothing and is `SUPPORT_EXPORT_FAILED`; from the rename on the outcome is unknown
+and is `SUPPORT_EXPORT_OUTCOME_UNKNOWN`, as is an answer to a sent command that
+is lost or does not fit it. Desktop says then that the file may already be there
+and to look in the chosen folder before saving again, and never sends the command
+again. No path or content of a report is logged. Without a core there is no
+export.
 
 A chosen folder may stop answering, and the desktop's request would end after 30
 seconds and take the whole connection with it. So the report is built and written

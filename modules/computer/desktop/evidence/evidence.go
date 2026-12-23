@@ -61,8 +61,9 @@ type Publisher interface {
 	Publish(context.Context, service.PublishCommand) (*service.PublishResult, error)
 }
 
-// codeFailed answers a command about which nothing can be said.
-const codeFailed = "SUPPORT_EXPORT_FAILED"
+// codeUnknown answers a command about which nothing can be said: the file may
+// be there.
+const codeUnknown = "SUPPORT_EXPORT_OUTCOME_UNKNOWN"
 
 // Methods serves the command to the desktop's own pipe. claim consumes its
 // operation ID before anything is read, and a repeated one writes nothing.
@@ -76,7 +77,7 @@ func Methods(publisher Publisher, claim func(string) error) map[string]desktop.M
 			switch err := claim(request.OperationID); {
 			case errors.Is(err, fence.ErrReused):
 				// Nothing is known here about what that operation did.
-				return &desktop.Outcome{Status: "unknown", Code: codeFailed}, nil
+				return &desktop.Outcome{Status: "unknown", Code: codeUnknown}, nil
 			case err != nil:
 				return desktop.InvalidRequest()
 			}
@@ -91,7 +92,7 @@ func publish(ctx context.Context, publisher Publisher, body wire.SupportExportRe
 		if failure.Of(err) == failure.Refused {
 			return desktop.Result(nil, err)
 		}
-		return &desktop.Outcome{Status: "unknown", Code: codeFailed}, nil
+		return &desktop.Outcome{Status: "unknown", Code: codeUnknown}, nil
 	}
 	return desktop.ShapedResult("SupportExportResponse",
 		wire.SupportExportResponse{FileName: result.FileName, Bytes: result.Bytes, Sha256: result.SHA256}, nil)

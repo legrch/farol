@@ -100,6 +100,7 @@ export const unknownCodes = [
   "SUMMARY_OBSERVATION_FAILED",
   "SUMMARY_CHECKPOINT_REFUSED",
   "SUMMARY_CHECK_REFUSED",
+  "SUPPORT_EXPORT_OUTCOME_UNKNOWN",
   "awaiting_confirmation",
   "not_offered",
   "retired",

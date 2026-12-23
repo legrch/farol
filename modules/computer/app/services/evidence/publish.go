@@ -12,8 +12,12 @@ import (
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
-// codeFailed is the one code of a report that did not reach its file.
-const codeFailed = "SUPPORT_EXPORT_FAILED"
+// codeFailed is the code of a report that did not reach its file, codeUnknown
+// that of one which may have.
+const (
+	codeFailed  = "SUPPORT_EXPORT_FAILED"
+	codeUnknown = "SUPPORT_EXPORT_OUTCOME_UNKNOWN"
+)
 
 // answerLimit is how long a publication is waited for. The desktop's request
 // ends after 30 seconds and takes the whole connection with it.
@@ -84,7 +88,7 @@ func (s *Service) Publish(ctx context.Context, cmd PublishCommand) (*PublishResu
 	case got := <-done:
 		return got.result, got.err
 	default:
-		return nil, failure.New(failure.Unknown, codeFailed)
+		return nil, failure.New(failure.Unknown, codeUnknown)
 	}
 }
 

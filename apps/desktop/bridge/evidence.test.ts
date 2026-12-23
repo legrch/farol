@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { BridgeError, RequestNotSentError } from "./errors.ts";
 import { exportSupport } from "./evidence.ts";
 import type { SupportExportRequest } from "./wire.ts";
 
@@ -83,19 +84,40 @@ describe("support report request", () => {
     ],
     [
       "an unknown outcome",
-      { status: "unknown", code: "SUPPORT_EXPORT_FAILED", data: undefined },
-      "SUPPORT_EXPORT_FAILED",
+      {
+        status: "unknown",
+        code: "SUPPORT_EXPORT_OUTCOME_UNKNOWN",
+        data: undefined,
+      },
+      "SUPPORT_EXPORT_OUTCOME_UNKNOWN",
     ],
-    ["another request", { requestId: "other" }, "SUPPORT_EXPORT_FAILED"],
-    ["another operation", { operationId: "other" }, "SUPPORT_EXPORT_FAILED"],
+    [
+      "another request",
+      { requestId: "other" },
+      "SUPPORT_EXPORT_OUTCOME_UNKNOWN",
+    ],
+    [
+      "another operation",
+      { operationId: "other" },
+      "SUPPORT_EXPORT_OUTCOME_UNKNOWN",
+    ],
     [
       "another core",
       { context: { ...context, backendGeneration: "later" } },
-      "SUPPORT_EXPORT_FAILED",
+      "SUPPORT_EXPORT_OUTCOME_UNKNOWN",
     ],
     [
       "a receipt with more than it",
       { data: { ...receipt, target: "/fixture" } },
+      "SUPPORT_EXPORT_OUTCOME_UNKNOWN",
+    ],
+    [
+      "a command the core does not serve",
+      {
+        status: "unavailable",
+        code: "capability_unavailable",
+        data: undefined,
+      },
       "SUPPORT_EXPORT_FAILED",
     ],
   ])("is no receipt after %s", async (_label, change, code) => {
@@ -108,12 +130,45 @@ describe("support report request", () => {
     expect(core.request).toHaveBeenCalledTimes(1);
   });
 
-  it("does not send a lost request again", async () => {
+  it.each([
+    ["timed out", new BridgeError("unknown", "response_timeout")],
+    ["lost with the core", new BridgeError("unknown", "backend_unavailable")],
+    ["failed in an unforeseen way", new Error("closed")],
+  ])("is unknown, and not sent again, once %s", async (_label, error) => {
     const core = client(() => {
-      throw new Error("request_timeout");
+      throw error;
     });
-    await expect(exportSupport(core, body)).rejects.toThrow("request_timeout");
+    await expect(exportSupport(core, body)).rejects.toThrow(
+      "SUPPORT_EXPORT_OUTCOME_UNKNOWN",
+    );
     expect(core.request).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["the pipe was full", new RequestNotSentError()],
+    ["the core is gone", new BridgeError("unavailable", "backend_unavailable")],
+    ["it was refused", new BridgeError("refused", "oversized_request")],
+  ])("has failed where %s", async (_label, error) => {
+    const core = client(() => {
+      throw error;
+    });
+    await expect(exportSupport(core, body)).rejects.toThrow(
+      "SUPPORT_EXPORT_FAILED",
+    );
+  });
+
+  it("sends nothing to a core that never answered its handshake", async () => {
+    const core = client((sent) => ok(sent));
+    const unready = {
+      request: core.request,
+      get verifiedContext(): never {
+        throw new BridgeError("unavailable", "handshake_required");
+      },
+    };
+    await expect(exportSupport(unready, body)).rejects.toThrow(
+      "SUPPORT_EXPORT_FAILED",
+    );
+    expect(core.request).not.toHaveBeenCalled();
   });
 
   it("sends nothing the wire does not carry", async () => {

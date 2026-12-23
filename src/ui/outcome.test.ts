@@ -93,6 +93,7 @@ it("distinguishes a settings write with failed readback from a refusal without e
     "CONNECTOR_SETUP_STEP_UNCONFIRMED",
     "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
     "CHATGPT_ACCOUNT_APPROVAL_UNCONFIRMED",
+    "SUPPORT_EXPORT_OUTCOME_UNKNOWN",
   ]) {
     const result = classifyConfigurationResponse({
       settled: "fulfilled",
