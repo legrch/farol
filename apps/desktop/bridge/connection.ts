@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   BridgeError,
   ReadExpiredError,
@@ -12,6 +13,7 @@ import {
   type ComputerConnectorConnected,
   type ComputerConnectorObserved,
   type ComputerConnectorReport,
+  type ComputerConnectorSession,
   type ComputerConnectorSignal,
   type ComputerConnectorStarted,
   type ComputerConnectorStopped,
@@ -81,6 +83,7 @@ export class ConnectionBridge {
   private stopRequested = false;
   private wake: (() => void) | undefined;
   private signals: Promise<unknown> = Promise.resolve();
+  private held: Readonly<ComputerConnectorSession> | undefined;
 
   constructor(
     private readonly client: Pick<Client, "request" | "verifiedContext">,
@@ -93,6 +96,32 @@ export class ConnectionBridge {
    */
   get seen(): ConnectionSeen | undefined {
     return this.shown;
+  }
+
+  /**
+   * The session of the newest observation: of the running connector, or the
+   * last one of this run once it closed. An open one that does not run, as
+   * while it starts or after a close of unknown outcome, is not one to read.
+   * Nothing once the core is gone, and nothing outlives the observation that
+   * carried it. Equal answers are one object, so a holder can ask whether it
+   * is still the one.
+   */
+  get session(): Readonly<ComputerConnectorSession> | undefined {
+    const said = this.shown?.session;
+    if (!said || (said.open && !this.shown?.running) || this.gone())
+      return (this.held = undefined);
+    const context = this.client.verifiedContext;
+    if (
+      said.binding.profileId !== context.profileId ||
+      said.binding.backendGeneration !== context.backendGeneration
+    )
+      return (this.held = undefined);
+    if (!isDeepStrictEqual(this.held, said))
+      this.held = Object.freeze({
+        ...said,
+        binding: Object.freeze({ ...said.binding }),
+      });
+    return this.held;
   }
 
   // Shows every newer state and each recovery report once, from now on.

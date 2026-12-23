@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { BridgeError, type Client } from "./client.ts";
 import {
   validate,
+  type ComputerConnectorBinding,
   type ComputerConnectorOpened,
   type ComputerConnectorVerificationState,
   type Json,
@@ -9,21 +10,34 @@ import {
 
 // Wire codec only. Go owns challenge admission, List/empty Catalogue and retained
 // observation. This adapter cannot synthesize a successful receipt from IDs.
+// Of a session Go opened by itself it knows the binding alone: the execution and
+// the challenge a receipt names are then Go's to check.
 export class ConnectorVerificationBridge {
   private readonly binding;
   private readonly execution;
+  private readonly challengeSha256: string | undefined;
   constructor(
     private readonly client: Pick<Client, "request">,
-    opened: ComputerConnectorOpened,
-    private readonly challengeSha256: string,
+    session:
+      ComputerConnectorOpened | Readonly<{ binding: ComputerConnectorBinding }>,
+    challengeSha256?: string,
   ) {
+    const opened = "endpoint" in session ? session : undefined;
     if (
-      !validate("ComputerConnectorOpened", opened) ||
-      !/^[a-f0-9]{64}$/u.test(challengeSha256)
+      opened
+        ? !validate("ComputerConnectorOpened", opened) ||
+          !/^[a-f0-9]{64}$/u.test(challengeSha256 ?? "")
+        : !validate(
+            "ComputerConnectorBinding",
+            (session as { binding: unknown }).binding,
+          ) || challengeSha256 !== undefined
     )
       throw new BridgeError("refused", "invalid_connector_verification");
-    this.binding = Object.freeze({ ...opened.endpoint.binding });
-    this.execution = Object.freeze({ ...opened.execution });
+    this.binding = Object.freeze({
+      ...("endpoint" in session ? session.endpoint.binding : session.binding),
+    });
+    this.execution = opened && Object.freeze({ ...opened.execution });
+    this.challengeSha256 = challengeSha256;
   }
   async observe(checkId?: string): Promise<ComputerConnectorVerificationState> {
     if (
@@ -155,8 +169,9 @@ export class ConnectorVerificationBridge {
     if (
       receipt &&
       (!same(this.binding, receipt.binding) ||
-        !same(this.execution, receipt.execution) ||
-        receipt.challengeSha256 !== this.challengeSha256 ||
+        !same(this.execution ?? {}, receipt.execution) ||
+        (this.challengeSha256 !== undefined &&
+          receipt.challengeSha256 !== this.challengeSha256) ||
         receipt.entryCount > 500 ||
         createHash("sha256").update(JSON.stringify(receipt)).digest("hex") !==
           state.receiptSha256)
@@ -166,8 +181,9 @@ export class ConnectorVerificationBridge {
     if (
       catalogueReceipt &&
       (!same(this.binding, catalogueReceipt.binding) ||
-        !same(this.execution, catalogueReceipt.execution) ||
-        catalogueReceipt.challengeSha256 !== this.challengeSha256 ||
+        !same(this.execution ?? {}, catalogueReceipt.execution) ||
+        (this.challengeSha256 !== undefined &&
+          catalogueReceipt.challengeSha256 !== this.challengeSha256) ||
         catalogueReceipt.workspaceCount !== 0 ||
         createHash("sha256")
           .update(JSON.stringify(catalogueReceipt))

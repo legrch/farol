@@ -1,7 +1,9 @@
 import type {
+  ComputerConnectorBinding,
   ComputerConnectorHealthRequest,
   ComputerConnectorHealthSnapshot,
   ComputerConnectorHealthState,
+  ComputerConnectorSession,
 } from "./wire.ts";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -103,6 +105,9 @@ export class ConnectorHostBridge {
     private readonly client: Pick<Client, "request">,
     private readonly context: Context,
     private readonly buildId: string,
+    // The session Go opened itself, as its newest observation shows it.
+    private readonly session: () =>
+      Readonly<ComputerConnectorSession> | undefined = () => undefined,
   ) {
     if (!validate("Context", context) || !validate("text", buildId))
       throw new BridgeError("refused", "invalid_connector_host");
@@ -223,13 +228,13 @@ export class ConnectorHostBridge {
     expectedInstanceId: string,
     snapshot?: ComputerConnectorHealthSnapshot,
   ): Promise<ComputerConnectorHealthState> {
-    const original = this.current;
+    const original = this.currentBinding;
     if (!original || this.blocked || this.pending || this.closeInFlight)
       throw new BridgeError("unavailable", "connector_health_unavailable");
     // A detached validated copy prevents caller mutation during the request.
     const body: unknown = JSON.parse(
       JSON.stringify({
-        binding: original.endpoint.binding,
+        binding: original,
         expectedInstanceId,
         ...(snapshot === undefined ? {} : { snapshot }),
       }),
@@ -244,7 +249,7 @@ export class ConnectorHostBridge {
       { id, timeoutMs: 5000 },
     );
     if (
-      this.current !== original ||
+      this.currentBinding !== original ||
       this.blocked ||
       this.pending ||
       this.closeInFlight
@@ -267,7 +272,7 @@ export class ConnectorHostBridge {
       throw new BridgeError("unknown", "invalid_connector_health");
     const value = outcome.data as unknown as ComputerConnectorHealthState;
     if (
-      Object.entries(original.endpoint.binding).some(
+      Object.entries(original).some(
         ([key, field]) =>
           value.binding[key as keyof typeof value.binding] !== field,
       ) ||
@@ -284,7 +289,7 @@ export class ConnectorHostBridge {
   async observePolling(
     samples: ComputerConnectorPollingSamples,
   ): Promise<ComputerConnectorPollingState> {
-    const original = this.current;
+    const original = this.currentBinding;
     if (
       !original ||
       this.blocked ||
@@ -295,7 +300,7 @@ export class ConnectorHostBridge {
       throw new BridgeError("unavailable", "connector_polling_unavailable");
     const id = randomUUID();
     const body = {
-      binding: original.endpoint.binding,
+      binding: original,
       samples: { ...samples },
     };
     const outcome = await this.client.request(
@@ -303,7 +308,7 @@ export class ConnectorHostBridge {
       body as unknown as Json,
       { id, timeoutMs: 5000 },
     );
-    if (this.current !== original || this.blocked || this.closeInFlight)
+    if (this.currentBinding !== original || this.blocked || this.closeInFlight)
       throw new BridgeError("unavailable", "connector_polling_unavailable");
     if (
       !validate("Outcome", outcome) ||
@@ -322,7 +327,7 @@ export class ConnectorHostBridge {
       throw new BridgeError("unknown", "invalid_connector_polling");
     const value = outcome.data as unknown as ComputerConnectorPollingState;
     if (
-      Object.entries(original.endpoint.binding).some(
+      Object.entries(original).some(
         ([key, field]) =>
           value.binding[key as keyof typeof value.binding] !== field,
       )
@@ -342,14 +347,14 @@ export class ConnectorHostBridge {
   }
 
   async verification() {
-    const current = this.current;
-    if (!current || !this.proof || this.pending || this.blocked)
+    const held = this.verifier();
+    if (!held || this.pending || this.blocked)
       throw new BridgeError(
         "unavailable",
         "connector_verification_unavailable",
       );
-    const result = await this.proof.observe();
-    if (this.current !== current || this.pending || this.blocked)
+    const result = await held.proof.observe();
+    if (this.currentBinding !== held.binding || this.pending || this.blocked)
       throw new BridgeError(
         "unavailable",
         "connector_verification_unavailable",
@@ -357,52 +362,69 @@ export class ConnectorHostBridge {
     return result;
   }
   async expectStatusCheck(checkId: string) {
-    const current = this.current;
-    if (!current || !this.proof || this.pending || this.blocked)
+    const held = this.verifier();
+    if (!held || this.pending || this.blocked)
       throw new BridgeError(
         "unavailable",
         "connector_verification_unavailable",
       );
-    await this.proof.expectStatusCheck(checkId);
-    if (this.current !== current || this.pending || this.blocked)
+    await held.proof.expectStatusCheck(checkId);
+    if (this.currentBinding !== held.binding || this.pending || this.blocked)
       throw new BridgeError(
         "unavailable",
         "connector_verification_unavailable",
       );
   }
+  private verifier() {
+    if (this.current)
+      return (
+        this.proof && {
+          binding: this.current.endpoint.binding,
+          proof: this.proof,
+        }
+      );
+    const binding = this.observed(true)?.binding;
+    return (
+      binding && {
+        binding,
+        proof: new ConnectorVerificationBridge(this.client, { binding }),
+      }
+    );
+  }
+  private observed(open: boolean) {
+    const session = this.session();
+    return session &&
+      session.open === open &&
+      session.binding.buildId === this.buildId
+      ? session
+      : undefined;
+  }
   get currentBinding() {
-    return this.current?.endpoint.binding;
+    return this.current?.endpoint.binding ?? this.observed(true)?.binding;
   }
   // A retained binding is evidence, not a live admission while closing or
   // after an unknown lifecycle outcome.
   get availableBinding() {
     return this.pending || this.blocked || this.closeInFlight
       ? undefined
-      : this.current?.endpoint.binding;
+      : this.currentBinding;
   }
   get closureReceipt(): ConnectorClosureReceipt | undefined {
     return this.closure;
   }
-  get ownerStoppedReceipt(): ConnectorClosureReceipt | undefined {
-    if (
-      this.current ||
-      this.pending ||
-      this.blocked ||
-      this.closeInFlight ||
-      this.closureConsumed ||
-      this.closure?.reason !== "owner_stop" ||
-      this.closure.result.recovery !== "settled"
-    )
+  /** The session the owner's Stop closed, for its negative observation only. */
+  get ownerStoppedBinding() {
+    if (this.current || this.pending || this.blocked || this.closeInFlight)
       return undefined;
-    return this.closure;
+    const closed = this.observed(false);
+    return closed?.ended === "owner" ? closed.binding : undefined;
   }
 
   async observeOwnerStoppedHealth(
-    original: ConnectorClosureReceipt,
+    binding: Readonly<ComputerConnectorBinding>,
   ): Promise<ComputerConnectorHealthState> {
-    if (this.ownerStoppedReceipt !== original)
+    if (this.ownerStoppedBinding !== binding)
       throw new BridgeError("unavailable", "connector_health_unavailable");
-    const binding = original.result.binding;
     const query: ComputerConnectorHealthRequest = {
       binding,
       expectedInstanceId: binding.runtimeId,
@@ -413,7 +435,7 @@ export class ConnectorHostBridge {
       query as unknown as Json,
       { id, timeoutMs: 5000 },
     );
-    if (this.ownerStoppedReceipt !== original)
+    if (this.ownerStoppedBinding !== binding)
       throw new BridgeError("unavailable", "connector_health_unavailable");
     if (
       !validate("Outcome", outcome) ||

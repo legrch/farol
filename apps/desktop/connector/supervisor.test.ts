@@ -68,8 +68,19 @@ function fixture() {
   const core = {
     backendAvailable: true,
     connection,
-    currentComputerConnectorBinding: () => binding,
+    currentComputerConnectorBinding: (): typeof binding | undefined => binding,
+    computerConnectorOwnerStoppedBinding: (): typeof binding | undefined =>
+      undefined,
     observeComputerConnectorHealth: vi.fn(async () => observed),
+    observeComputerConnectorOwnerStoppedHealth: vi.fn(async () => ({
+      binding,
+      expectedInstanceId: "runtime",
+      state: "stopped",
+      reason: "owner_stopped",
+      localReady: false,
+      observedAtMillis: String(Date.now()),
+      validUntilMillis: String(Date.now() + 45_000),
+    })),
   };
   const sent: unknown[][] = [];
   const state = {
@@ -85,6 +96,7 @@ function fixture() {
     quitInProgress: false,
     connectorTaskAdmission: false,
     connectorTaskAdmissionPurpose: null as "manual-diagnostic" | null,
+    workspaceMutation: false,
     power: new EventEmitter(),
   };
   const ports = {
@@ -96,6 +108,7 @@ function fixture() {
     installedUpdateAdmission: () => false,
     connectorTaskAdmission: () => state.connectorTaskAdmission,
     connectorTaskAdmissionPurpose: () => state.connectorTaskAdmissionPurpose,
+    workspaceMutationAdmission: () => state.workspaceMutation,
     operationsStore: () => ({ record() {} }),
     buildId: "build",
     isolatedE2EHome: undefined,
@@ -169,6 +182,67 @@ describe("captures", () => {
     expect(f.supervisor.captureConnectorHealth()).toBeNull();
     f.state.quitInProgress = false;
     f.state.configuration = null;
+    expect(f.supervisor.captureConnectionStatus()).toBeNull();
+  });
+});
+
+// What Go shows once the owner's Stop closed the last session: no current
+// binding, the stopped one, no helper and no recorded runtime.
+function stoppedByOwner() {
+  const f = fixture();
+  f.core.currentComputerConnectorBinding = () => undefined;
+  f.core.computerConnectorOwnerStoppedBinding = () => f.binding;
+  f.connector.isRunning = () => false;
+  (f.settings.connectors.secureMcp as { runtime: unknown }).runtime = null;
+  return f;
+}
+
+describe("the owner's Stop", () => {
+  it("is shown in the words of Go's stopped observation", async () => {
+    const f = stoppedByOwner();
+    await f.supervisor.connectorConnection.sample();
+    expect(
+      f.core.observeComputerConnectorOwnerStoppedHealth,
+    ).toHaveBeenCalledWith(f.binding);
+    expect(f.core.observeComputerConnectorHealth).not.toHaveBeenCalled();
+    expect(f.supervisor.currentConnectionStatus()).toMatchObject({
+      state: "stopped",
+      label: "Stopped by owner",
+      attention: false,
+      detail:
+        "Connector stopped by owner. Polling history is not included in this stopped observation.",
+      delivery:
+        "Response upload history is not included in this stopped observation. External attachment has not been confirmed.",
+    });
+  });
+
+  it("is withdrawn with the session Go shows", async () => {
+    const f = stoppedByOwner();
+    await f.supervisor.connectorConnection.sample();
+    expect(f.supervisor.currentConnectionStatus().state).toBe("stopped");
+    f.core.computerConnectorOwnerStoppedBinding = () => undefined;
+    expect(f.supervisor.currentConnectionStatus().state).toBe("unobserved");
+  });
+
+  it.each<[string, (f: ReturnType<typeof fixture>) => void]>([
+    ["a workspace change", (f) => (f.state.workspaceMutation = true)],
+    ["a connector command", (f) => (f.state.connectorTaskAdmission = true)],
+    ["a quit", (f) => (f.state.quitInProgress = true)],
+    ["a new key", (f) => (f.settings.connectors.secureMcp.generation = 10)],
+    [
+      "an unsettled Computer change",
+      (f) => (f.settings.setup.computer.outcomeUnknown = true),
+    ],
+    ["a running helper", (f) => (f.connector.isRunning = () => true)],
+    [
+      "an unresolved effect",
+      (f) => (f.connector.hasUnresolvedEffect = () => true),
+    ],
+    ["settings that are gone", (f) => (f.state.configuration = null)],
+  ])("is not shown over %s", (_name, moved) => {
+    const f = stoppedByOwner();
+    expect(f.supervisor.captureConnectionStatus()?.kind).toBe("owner-stopped");
+    moved(f);
     expect(f.supervisor.captureConnectionStatus()).toBeNull();
   });
 });

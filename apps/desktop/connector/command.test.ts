@@ -28,7 +28,16 @@ const evidence = {
 const state = { sequence: "1", document: "e30=", served: "none" };
 const attempt = { requestId: "request", operationId: "operation" };
 
+// What the shown document holds of the key: read before the command and after.
+type Held = Readonly<{ credential: "stored" | "missing"; tunnelId: string }>;
+
 function harness() {
+  const shown: { held: Held | null } = { held: null };
+  const document = () => {
+    const value = settings();
+    if (shown.held) Object.assign(value.connectors.secureMcp, shown.held);
+    return value;
+  };
   const link = {
     start: vi.fn(),
     stop: vi.fn(),
@@ -55,7 +64,7 @@ function harness() {
     configurationFailure: (error, connectorAttempt) => ({
       ok: false,
       error,
-      snapshot: { status: "ready", settings: settings() },
+      snapshot: { status: "ready", settings: document() },
       ...(connectorAttempt ? { connectorAttempt } : {}),
     }),
     observeStatus: (moment) => observed.push(moment),
@@ -63,6 +72,7 @@ function harness() {
   return {
     commands,
     link,
+    shown,
     desktopAdmission,
     inFlight,
     observed,
@@ -267,6 +277,56 @@ describe("save and connect as one command of Go", () => {
     expect(recovered).not.toHaveBeenCalled();
     expect(h.link.connect).toHaveBeenCalledOnce();
   });
+
+  const missing: Held = { credential: "missing", tunnelId: "tunnel_fixture" };
+  const stored: Held = { credential: "stored", tunnelId: "tunnel_fixture" };
+  it.each<[string, Held, Held, string, string, string]>([
+    [
+      "a key that appeared for this tunnel",
+      missing,
+      stored,
+      "connection",
+      "saved",
+      "unknown",
+    ],
+    [
+      "a key still missing",
+      missing,
+      missing,
+      "credentials",
+      "unknown",
+      "not-started",
+    ],
+    ["a replaced key", stored, stored, "credentials", "unknown", "not-started"],
+    [
+      "a key of another tunnel",
+      missing,
+      { credential: "stored", tunnelId: "tunnel_other" },
+      "credentials",
+      "unknown",
+      "not-started",
+    ],
+  ])(
+    "shows of a lost answer what %s settles",
+    async (_name, before, after, stoppedAt, credentials, connection) => {
+      const h = harness();
+      h.shown.held = before;
+      h.link.connect.mockImplementation(async () => {
+        h.shown.held = after;
+        return { status: "unknown" };
+      });
+      expect(
+        (await h.commands.saveAndConnect(save, () => {})).connectorSetup,
+      ).toMatchObject({
+        state: "unknown",
+        stoppedAt,
+        credentials,
+        connection,
+        code: "CONNECTOR_SETUP_STEP_UNCONFIRMED",
+      });
+      expect(h.link.connect).toHaveBeenCalledOnce();
+    },
+  );
 
   it("asks nothing of Go while a command holds the window", async () => {
     const h = harness();

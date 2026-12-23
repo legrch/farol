@@ -32,7 +32,7 @@ it("keeps a healthy observation through manual admission but invalidates real lo
     connectorTaskAdmissionPurpose: null,
     running: true,
     generation: 1,
-    completedOwnerStop: { current: null },
+    captureOwnerStopped: () => null,
     captureConnectorHealth: () =>
       context.running ? { generation: context.generation } : null,
     connectorHealthCurrent: (original) =>
