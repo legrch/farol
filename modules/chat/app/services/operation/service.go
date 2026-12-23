@@ -69,6 +69,8 @@ type change struct {
 	// leased holds the admission lease from before the read to after the save:
 	// the steps that add to what an update waits for.
 	leased bool
+	// hold, if given, is that lease already taken for several steps.
+	hold client.Hold
 	// intent marks the step that a Send waits for, which a doubt holds back.
 	intent bool
 	// admit, if given, is asked under the lease before the record is read.
@@ -111,17 +113,13 @@ func (s *Service) apply(ctx context.Context, id string, c change) (answer operat
 // record was left as it is. The gate is held.
 func (s *Service) step(ctx context.Context, c change) (next operation.Record, wrote bool, err error) {
 	var none operation.Record
-	var hold client.Hold
-	if c.leased {
-		held, busy, err := s.parts.Lease.Acquire(ctx)
-		// A lease that cannot be used admits nothing, like one an update holds.
-		if err != nil || busy {
-			return none, false, ErrExcluded
+	hold := c.hold
+	if c.leased && hold == nil {
+		held, err := s.exclude(ctx)
+		if err != nil {
+			return none, false, err
 		}
 		defer s.release(held)
-		if held.Verify() != nil {
-			return none, false, ErrExcluded
-		}
 		hold = held
 	}
 	if c.admit != nil {
@@ -147,6 +145,20 @@ func (s *Service) step(ctx context.Context, c change) (next operation.Record, wr
 		return none, false, ErrUnconfirmed
 	}
 	return next, true, nil
+}
+
+// exclude takes the admission lease. A lease that cannot be used
+// admits nothing, like one an update holds.
+func (s *Service) exclude(ctx context.Context) (client.Hold, error) {
+	held, busy, err := s.parts.Lease.Acquire(ctx)
+	if err != nil || busy {
+		return nil, ErrExcluded
+	}
+	if held.Verify() != nil {
+		s.release(held)
+		return nil, ErrExcluded
+	}
+	return held, nil
 }
 
 // release gives the lease up. A failure here comes after the step was decided,
