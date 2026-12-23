@@ -326,7 +326,19 @@ ChatGPT page, its admissions and the 45 second app receipt wait
 a lost transport and the supervision that decides one. Nothing composes it yet:
 the desktop still does all of it. Its ports are in
 `app/ports/capability/start.go`; `desktop/start` answers the record port over
-`app/services/settings`.
+`app/services/settings`, the reservation port over `app/services/authority` and
+the key port over `app/services/custody`.
+`desktop/connector` answers the session port over `app/services/session` with
+`StartSession`, which stands where the desktop's host bridge stands: every open
+and close of the backend goes through it, and only the session's own refusal
+before publication is classified. The composer gives it the publication of a
+Computer generation, the launch folder and the closing of the saved chat.
+`desktop/tunnel` answers the tunnel and sample ports: `Owner` is the one tunnel
+owner its desktop calls reach, and `Sample` judges one probe as its observation
+does, taking none for a caller that stopped waiting. The receipt store of
+`infra/repos/receipt` answers the receipt port with `Clear`. The
+original Stop owner of `app/services/connector` is the record of stops, and
+`Slot` of `infra/admission` is the task slot.
 
 - `Start` runs the desktop's sequence in its order: the refusals, the stop of a
   repair, the withdrawal of the live proof, the shipped client, the executable,
@@ -400,17 +412,15 @@ recovery functions of `connector/supervisor.ts`, and their tests.
 `connector/unrecorded.ts` stays while the desktop's Stop uses it. The ports still
 without an owner in Go, or with one that lacks a call:
 
-- the authority reservation has no question whether it is held;
 - the lifecycle owner, with a revision of its Stops that a preparation and a
   confirmation name;
-- an in-process session: the publication and lifecycle root of an open, the
-  classification of its failure, and a close that closes the saved chat and
-  answers the closure;
-- the tunnel owner of `desktop/tunnel`, reached in process, and its sample;
-- a plain removal of the receipt;
 - the desktop's facts: closed, configuration requests, agent turn, fresh
   session, fence recovery and the recheck of the installed image;
-- the operation log rows of a start, a repair and a health change.
+- the operation log rows of a start, a repair, a health change and a drain's
+  stop;
+- the close under an original Stop, which closes the session beside
+  `StartSession`, so that it would keep a closed session as open;
+- the task slot in the checks and verifications, which do not claim it yet.
 
 ## The Go owner of the automatic resume (not yet called)
 
@@ -450,8 +460,8 @@ of it (`connector/{resumption,resume,automatic,quiet}.ts`,
   [authority's owner](authority.md) as every change that rebinds the authority,
   then made by `app/services/folder`. `desktop/folder` records the withdrawal of
   a check, `infra/repos/folder` measures the root and `pkg/clock` is the timer.
-  Its two holds are the start's reservation and slot ports; the start's list
-  above names what still has no owner behind them. Its connector is
+  Its two holds are the start's reservation and slot: `desktop/start` answers the
+  first over the authority's owner, `infra/admission` the second. Its connector is
   `app/services/start`: `State` from memory, a `Start` under its own admissions,
   and `Drain`, the confirmed stop under the holds the resume has, which is
   refused without them and records nothing of the runtime.
@@ -489,9 +499,10 @@ Where Go differs, on purpose:
 | The admissions `quiet.busy` reads in the turn of the stop      | Pushed facts can lag: a desktop task that begins and the drain are decided in one place, so the desktop's admission asks, or is told, before the drain sends its Stop |
 
 It needs wire methods for those calls; the operation log row of a drain's stop;
-and one port that answers from memory whether the desktop quits or installs, an
-Agent runs, or a workspace edit or ChatGPT task uses the connector. It deletes the
-five files above and their tests.
+for its folder check, the adapters the [authority's owner](authority.md) still
+lacks; and one port that answers from memory whether the desktop quits or
+installs, an Agent runs, or a workspace edit or ChatGPT task uses the connector.
+It deletes the five files above and their tests.
 
 ## Closed MCP reconciliation provenance
 

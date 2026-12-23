@@ -1,0 +1,220 @@
+package connector
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"sync"
+	"time"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/services/session"
+	domain "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+// The bounds of the desktop's own requests. A start waits with a context that
+// no cancellation ends, so each call bounds itself.
+const (
+	openBound  = 5 * time.Second
+	closeBound = 6 * time.Second
+)
+
+// The codes of what was refused before the session was asked, as the desktop's
+// host bridge spells them.
+const (
+	codeBusy        = "connector_host_unavailable"
+	codeInvalidOpen = "invalid_connector_open"
+	codeRecovery    = "connector_recovery_unavailable"
+	codeRefused     = "connector_open_refused_before_publication"
+)
+
+// errCloseUnconfirmed answers a close over an open or a close whose outcome is
+// unknown: nothing is asked of the session again.
+var errCloseUnconfirmed = errors.New("connector_close_unconfirmed")
+
+// StartSession is the connector session as an in-process start owns it. It
+// stands where the desktop's host bridge stands: it refuses before the session
+// what the bridge refuses and keeps what the bridge keeps, so that an open or a
+// close of unknown outcome is never asked again. It knows only the sessions it
+// opened itself: every open and close of this backend goes through it.
+type StartSession struct {
+	Host Host
+	// Publication is the acknowledged settings publication of one Computer
+	// generation.
+	Publication func(ctx context.Context, generation uint64) (domain.Publication, error)
+	// LifecycleRoot is the folder the launch contract is written for.
+	LifecycleRoot string
+	// NewID names one close.
+	NewID func() (string, error)
+	// Served closes what the session serves. It runs before the session's close,
+	// whether or not a session is open.
+	Served func(context.Context) error
+
+	// closes makes a second close wait for the one under way.
+	closes sync.Mutex
+
+	mutex sync.Mutex
+	// pending: an open or a close is being asked. blocked: one ended unknown.
+	// refused: an open was refused before any publication, which ends the opens
+	// of this backend.
+	pending, blocked, refused bool
+	current                   *wire.ComputerConnectorBinding
+	// closure is the last acknowledged close; one open after it consumes it.
+	closure  *wire.ComputerConnectorClosed
+	consumed bool
+}
+
+var _ capability.StartSession = (*StartSession)(nil)
+
+// unsent is an open that never reached the session: nothing was published, and
+// there is no attempt to name.
+func unsent(code string) error { return &domain.OpenError{Code: code} }
+
+// Open asks the session once. Only the session's refusal before publication is
+// classified; every other failure of an asked open is unknown, whatever class it
+// carries, since a slot may be left behind it.
+func (s *StartSession) Open(ctx context.Context, in capability.OpenRequest) (capability.Opened, error) {
+	s.mutex.Lock()
+	code := ""
+	switch {
+	case s.refused:
+		code = codeRefused
+	case s.pending || s.blocked || s.current != nil:
+		code = codeBusy
+	}
+	if code != "" {
+		s.mutex.Unlock()
+		return capability.Opened{}, unsent(code)
+	}
+	s.pending = true
+	s.mutex.Unlock()
+	defer func() {
+		s.mutex.Lock()
+		defer s.mutex.Unlock()
+		s.pending = false
+	}()
+
+	request, err := s.request(ctx, in)
+	if err != nil {
+		return capability.Opened{}, err
+	}
+	bounded, cancel := context.WithTimeout(ctx, openBound)
+	defer cancel()
+	opened, err := s.Host.Open(bounded, in.OperationID, request)
+
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	var before *session.BeforePublication
+	switch {
+	case errors.As(err, &before):
+		s.refused = true
+		return capability.Opened{}, &domain.OpenError{Code: codeRefused, Classified: true}
+	case err != nil:
+		s.blocked = true
+		return capability.Opened{}, &domain.OpenError{Code: "connector_open_unconfirmed", Unknown: true}
+	case opened.LaunchFile == nil || opened.LaunchSha256 == nil:
+		s.blocked = true
+		return capability.Opened{}, &domain.OpenError{Code: "connector_launch_unconfirmed", Unknown: true}
+	}
+	s.current = &opened.Endpoint.Binding
+	return capability.Opened{LaunchFile: *opened.LaunchFile, LaunchSHA256: *opened.LaunchSha256}, nil
+}
+
+// request is the open as the session takes it, or the refusal that sends
+// nothing. An open that is sent consumes the last closure, which a recovery
+// needs settled, unused and exactly its own.
+func (s *StartSession) request(ctx context.Context, in capability.OpenRequest) (wire.ComputerConnectorOpen, error) {
+	none := wire.ComputerConnectorOpen{}
+	publication, err := s.Publication(ctx, in.ComputerGeneration)
+	if err != nil {
+		var classified interface{ Code() string }
+		if errors.As(err, &classified) {
+			return none, unsent(classified.Code())
+		}
+		return none, unsent(err.Error())
+	}
+	root, challenge := s.LifecycleRoot, in.ChallengeSHA256
+	out := wire.ComputerConnectorOpen{Publication: PublicationToWire(publication), RuntimeId: in.RuntimeID,
+		ConnectorGeneration: strconv.FormatUint(in.ConnectorGeneration, 10), LaunchDigest: in.IntentDigest,
+		ChallengeSha256: &challenge, LifecycleRoot: &root}
+	if in.RecoveryFrom != nil {
+		from := BindingToWire(*in.RecoveryFrom)
+		out.RecoveryFrom = &from
+	}
+	// The session takes its request's shape as given.
+	if desktop.ValidateValue("ComputerConnectorOpen", out) != nil {
+		return none, unsent(codeInvalidOpen)
+	}
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	if out.RecoveryFrom != nil && (s.consumed || s.closure == nil || s.closure.Recovery == nil ||
+		*s.closure.Recovery != "settled" || s.closure.Binding != *out.RecoveryFrom) {
+		return none, unsent(codeRecovery)
+	}
+	if s.closure != nil {
+		s.consumed = true
+	}
+	return out, nil
+}
+
+// Binding is the open session's. A close that ended unknown leaves it: the
+// session is not known to be closed.
+func (s *StartSession) Binding() (domain.Binding, bool) {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	if s.current == nil {
+		return domain.Binding{}, false
+	}
+	return BindingFromWire(*s.current), true
+}
+
+// Close closes what the session serves and then the session, which is closed
+// even where the first failed.
+func (s *StartSession) Close(ctx context.Context) (capability.SessionClosure, error) {
+	s.closes.Lock()
+	defer s.closes.Unlock()
+	served := s.Served(ctx)
+	closure, err := s.close(ctx)
+	return closure, errors.Join(served, err)
+}
+
+// close asks the session for one ordinary close of what was opened here.
+func (s *StartSession) close(ctx context.Context) (capability.SessionClosure, error) {
+	none := capability.SessionClosure{}
+	s.mutex.Lock()
+	current, unknown := s.current, s.pending || s.blocked
+	if !unknown && current != nil {
+		s.pending = true
+	}
+	s.mutex.Unlock()
+	switch {
+	case unknown:
+		return none, errCloseUnconfirmed
+	case current == nil:
+		return none, nil
+	}
+	var closed *wire.ComputerConnectorClosed
+	operation, err := s.NewID()
+	sent := err == nil
+	if sent {
+		bounded, cancel := context.WithTimeout(ctx, closeBound)
+		defer cancel()
+		closed, err = s.Host.Close(bounded, operation, wire.ComputerConnectorClose{Binding: *current})
+	}
+
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	s.pending = false
+	if err != nil {
+		s.blocked = sent
+		return none, err
+	}
+	s.current, s.closure, s.consumed = nil, closed, false
+	out := capability.SessionClosure{Closed: true, Binding: BindingFromWire(closed.Binding)}
+	if closed.Recovery != nil {
+		out.Recovery = *closed.Recovery
+	}
+	return out, nil
+}
