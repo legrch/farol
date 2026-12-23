@@ -4,12 +4,11 @@ import {
   ProductSettingsSchema,
   type ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
-import { pendingConnectorReadiness } from "../../../src/apps/desktop/settings/rules";
-import { withLastVerifiedAttachmentKept } from "./legacy";
 import type {
   OriginalStopSettingsAck,
   OriginalStopSettingsPlan,
 } from "./input";
+import { withPatch } from "./policy";
 
 // The pure decisions behind the one-shot stopped publication of the ORIGINAL
 // durable C7 operation: whether the caller's selection still names the
@@ -100,51 +99,19 @@ export function originalStopSelectionRefusal(
   return null;
 }
 
-// The stopped settings the selection authorizes: the runtime, challenge and
-// attachment are dropped and the connect step returns to pending, but stopping
-// may invalidate verification evidence and must never widen, narrow, or
-// relabel the original owner-authorized limits.
+// The stopped settings the selection authorizes: Go's stopped publication of
+// this revision, applied to it. Stopping may invalidate verification evidence
+// and must never widen, narrow, or relabel the original owner-authorized limits.
 export function originalStopCandidate(
   original: ProductSettings,
   selection: OriginalStopSelection,
   consentDigest: OwnerConsentDigest,
+  patch: string,
 ): OriginalStopCandidate {
-  const before = structuredClone(original);
-  const connector = before.connectors.secureMcp;
-  if (
-    connector.runtime === null &&
-    connector.challenge === null &&
-    connector.attachment === null
-  )
-    return { kind: "refused", cause: "nothing_to_stop" };
-  const stopped = {
-    ...connector,
-    runtime: null,
-    challenge: null,
-    attachment: null,
-  };
+  if (patch === "{}") return { kind: "refused", cause: "nothing_to_stop" };
   let candidate: ProductSettings;
   try {
-    // Keep a legacy live-only proof before the digest and intent are
-    // computed, so the intent, digest and written document all agree.
-    candidate = ProductSettingsSchema.parse(
-      withLastVerifiedAttachmentKept(before, {
-        ...before,
-        revision: before.revision + 1,
-        connectors: { ...before.connectors, secureMcp: stopped },
-        setup: {
-          ...before.setup,
-          connect: {
-            ...pendingConnectorReadiness(
-              before.setup.connect,
-              stopped,
-              undefined,
-            ),
-            unavailable: null,
-          },
-        },
-      }),
-    );
+    candidate = ProductSettingsSchema.parse(withPatch(original, patch));
   } catch {
     return { kind: "refused", cause: "candidate_invalid" };
   }

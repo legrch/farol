@@ -555,10 +555,29 @@ export class ProductConfigurationService {
         ) !== null
       )
         return { status: "not_written" };
+      // Go rules the stopped document. Without its ruling nothing is admitted.
+      let patch: string;
+      try {
+        if (!this.settingsRules) return { status: "not_written" };
+        const ruling = await this.settingsRules(
+          original.revision,
+          settingsFacts(original),
+          settingsCommand({
+            kind: "publishStop",
+            now: this.now(),
+            input: { purpose: "stop", revision: selection.expectedRevision },
+          }),
+        );
+        if (ruling.status !== "answered") return { status: "not_written" };
+        patch = ruling.patch;
+      } catch {
+        return { status: "not_written" };
+      }
       const stop = originalStopCandidate(
         original,
         selection,
         ownerComputerConsentDigest,
+        patch,
       );
       if (stop.kind !== "candidate") return { status: "not_written" };
       const candidate = stop.settings;
