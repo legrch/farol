@@ -134,34 +134,66 @@ func TestAStartOfUnknownFateIsRecordedAsUnknown(t *testing.T) {
 	}
 }
 
-// What was sent and has no known end is recorded although the start was
-// withdrawn: a process that dies before a confirmed stop reads no clean
-// settings.
-func TestAWithdrawnEffectOfUnknownEndRestrictsTheNextProcess(t *testing.T) {
-	withdraw := func(t *testing.T, w *world, s *Service) {
-		if _, err := s.Withdraw(context.Background(), WithdrawCommand{}); err != nil {
-			t.Fatal(err)
-		}
+func withdraw(t *testing.T, _ *world, s *Service) {
+	t.Helper()
+	if _, err := s.Withdraw(context.Background(), WithdrawCommand{}); err != nil {
+		t.Fatal(err)
 	}
+}
+
+// A withdrawn start without a known end records nothing, which nothing could
+// clear: the Stop decides closure. Until it is confirmed the process refuses.
+func TestAWithdrawnStartOfUnknownEndIsSettledByTheStop(t *testing.T) {
 	quit := func(_ *testing.T, w *world, _ *Service) { w.closed = true }
 	for name, c := range map[string]struct {
-		step, answer string
-		during       func(*testing.T, *world, *Service)
+		answer string
+		during func(*testing.T, *world, *Service)
 	}{
-		"an open":                           {"open", "lost", withdraw},
-		"a configuration":                   {"configure", "lost", withdraw},
-		"a start":                           {"start", "lost", withdraw},
-		"a start a Quit no longer waits on": {"start", "", quit},
+		"withdrawn":                 {"lost", withdraw},
+		"a Quit no longer waits on": {"", quit},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w, s := newWorld(t, "stopped")
-			w.answers[c.step] = c.answer
-			w.hooks[c.step] = func() { c.during(t, w, s) }
+			w.answers["start"] = c.answer
+			w.hooks["start"] = func() { c.during(t, w, s) }
+			outcome := run(t, s, StartCommand{})
+			if outcome.Status != Unknown || outcome.Code != string(connector.RefusedUnknown) || w.runtime(t) != nil {
+				t.Fatal(outcome.Status, outcome.Code, w.calls())
+			}
+			w.closed = false
+			clear(w.answers)
+			clear(w.hooks)
+			if again := run(t, s, StartCommand{}); again.Code != string(connector.RefusedRunning) {
+				t.Fatal(again.Status, again.Code)
+			}
+			w.answers["wait-stop"] = "fail"
+			if repair := run(t, s, StartCommand{Repair: true}); repair.Code != string(connector.RefusedStopUnconfirmed) {
+				t.Fatal(repair.Status, repair.Code)
+			}
+			clear(w.answers)
+			if _, stopped := s.halt(context.Background()); !stopped {
+				t.Fatal("the stop was not confirmed", w.calls())
+			}
+			if next := run(t, w.service(), StartCommand{}); next.Status != Done {
+				t.Fatal(next.Status, next.Code)
+			}
+		})
+	}
+}
+
+// An unknown open or configuration is recorded whether or not it was withdrawn,
+// as the desktop records it.
+func TestAWithdrawnOpenOrConfigurationOfUnknownEndIsRecorded(t *testing.T) {
+	for _, step := range []string{"open", "configure"} {
+		t.Run(step, func(t *testing.T) {
+			w, s := newWorld(t, "stopped")
+			w.answers[step] = "lost"
+			w.hooks[step] = func() { withdraw(t, w, s) }
 			outcome := run(t, s, StartCommand{})
 			if outcome.Status != Unknown || outcome.Code != string(connector.RefusedUnknown) {
 				t.Fatal(outcome.Status, outcome.Code)
 			}
-			w.closed, w.running, w.events = false, false, nil
+			w.events = nil
 			clear(w.answers)
 			clear(w.hooks)
 			next := run(t, w.service(), StartCommand{})

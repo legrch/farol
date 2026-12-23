@@ -300,10 +300,10 @@ func (c tunnels) Start(ctx context.Context, start client.TunnelStart) (*client.T
 		return nil, err
 	}
 	answer := c.w.call("start")
+	c.w.running = true
 	if answer == "lost" {
 		return nil, errors.New("no answer")
 	}
-	c.w.running = true
 	if start.Check(ctx) != nil {
 		// The client runs: the wait ended and what came of it is not known.
 		return nil, failure.New(failure.Unknown, "CONNECTOR_ADMISSION_WITHDRAWN")

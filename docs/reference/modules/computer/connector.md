@@ -331,7 +331,8 @@ the desktop still does all of it. Its ports are in
   authority reservation and the connector's slot, which a key change passes in
   (`Held`); a second is refused at once.
 - `Withdraw` ends the waiting of what is under way and keeps the ownership: what
-  was dispatched is waited for and recorded.
+  was dispatched is waited for. What it came to is recorded, save for a withdrawn
+  start that ended unreachable or in an error.
 - `Recover` proves the old session closed, records it stopped at the expected
   revision and starts from the old binding. Sleep may pause it only between that
   record and the open.
@@ -353,10 +354,6 @@ Where Go differs, on purpose:
 - A start that was sent and then withdrawn answers
   `CONNECTOR_RUNTIME_OUTCOME_UNKNOWN`. The desktop answers
   `CONNECTOR_START_FAILED`, which reads as a start that may be repeated.
-- A sent start whose end is unknown is recorded as an unknown runtime although it
-  was withdrawn. A Quit that ends the wait makes it so; the desktop records
-  nothing then. No rule clears that record, a confirmed Stop included: the switch
-  has to decide this first.
 - An unknown runtime that could not be recorded restricts every later start of
   the process, whatever refused the record. The desktop keeps it only where the
   settings were unavailable.

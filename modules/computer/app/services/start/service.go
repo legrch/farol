@@ -5,8 +5,10 @@
 // had an effect: the code says how it ended. Nothing is retried by itself.
 //
 // Cancelling a command, or Withdraw, ends the waiting and not the ownership:
-// what was dispatched gets a context the cancellation does not end, is waited
-// for within its owner's bound and recorded.
+// what was dispatched gets a context the cancellation does not end and is waited
+// for within its owner's bound. What it came to is recorded, save for a
+// withdrawn start that ended unreachable or in an error: the Stop that withdrew
+// it decides closure.
 //
 // One start runs at a time, under the reservation of the authority owner and
 // the connector's one slot; a second is refused at once. The order is the

@@ -69,15 +69,10 @@ type row struct {
 	Next   *struct{ R, D string }
 }
 
-// endedAs are rows Go ends, on purpose, as the desktop ends another one. A Quit
-// ends the wait for a start that was sent, so its end is unknown: Go records it,
-// and a process that dies before a confirmed stop reads no clean settings. The
-// desktop records nothing.
-var endedAs = map[string]string{"is quit during start": "loses a start"}
-
 // narrowed are the rows Go answers differently on purpose: a start that was sent
 // is never told as one that may be repeated.
 var narrowed = map[string]string{
+	"is quit during start":        "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
 	"is cancelled during start":   "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
 	"is quit during runtime":      "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
 	"is cancelled during runtime": "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
@@ -111,8 +106,6 @@ type desktop struct {
 	slotHeld, reservationHeld  bool
 	binding                    *connector.Binding
 	stops                      uint64
-	// generation is the running tunnel's.
-	generation string
 }
 
 func (d *desktop) id() string {
@@ -396,9 +389,6 @@ func (c tunnel) Start(ctx context.Context, start client.TunnelStart) (*client.Tu
 		outcome = client.TunnelUnknown
 	}
 	d.running = outcome != client.TunnelUnreachable
-	if d.running {
-		d.generation = started
-	}
 	if start.Check(ctx) != nil {
 		return nil, errInterrupted
 	}
@@ -414,7 +404,7 @@ func (c tunnel) Stop() error {
 }
 
 func (c tunnel) State() client.TunnelState {
-	return client.TunnelState{Running: c.d.running, Unresolved: c.d.row.Setup.Unresolved, RuntimeGeneration: c.d.generation}
+	return client.TunnelState{Running: c.d.running, Unresolved: c.d.row.Setup.Unresolved}
 }
 
 // The key file, the receipt and the desktop's own facts.
@@ -577,14 +567,7 @@ func fixture(t *testing.T) (map[string]string, []row) {
 
 func TestConnectorStartRows(t *testing.T) {
 	texts, rows := fixture(t)
-	named := map[string]row{}
 	for _, c := range rows {
-		named[c.Name] = c
-	}
-	for _, c := range rows {
-		if other, ok := named[endedAs[c.Name]]; ok {
-			c.R, c.E, c.D = other.R, other.E, other.D
-		}
 		t.Run(c.Name, func(t *testing.T) {
 			d := open(t, c, texts[c.Setup.Document])
 			before := d.digest()
