@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -213,6 +214,14 @@ func (f *Factory) Select(ctx context.Context, lease capability.Execution, reques
 	scratch, err := f.scratch(preparation)
 	if err != nil {
 		return refuse(err)
+	}
+	if f.config.fenced {
+		// Nothing has run, so on this route a refusal keeps no empty directory.
+		keep := refuse
+		refuse = func(err error) (client.Prepared, client.ObservationWorkspace, error) {
+			_ = os.Remove(scratch.Path)
+			return keep(err)
+		}
 	}
 	if err := timingFailure(preparation); err != nil {
 		return refuse(err)

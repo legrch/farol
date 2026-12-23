@@ -115,7 +115,7 @@ func (p *policy) compile(snapshot port.AccessSnapshot, command nativeprocess.Com
 	participant, approval, system := snapshot.Participant, snapshot.Approval, p.config.System
 	if participant == nil || approval == nil || !validCommand(command) || !validState(s.ProtectedState) ||
 		command.Binding.RuntimeID != s.RuntimeID || command.Binding.AdmissionID != participant.Grant.AuthorityID || command.WorkspaceID != s.WorkspaceID ||
-		!plain(s.Home) || !plain(s.Scratch) || !strings.HasPrefix(filepath.Base(s.Scratch), "farol-") ||
+		!plain(s.Home) || !privateDirectory(s.Scratch) ||
 		s.FilePolicy != authority.RootScopedFiles || participant.Grant.FilePolicy != s.FilePolicy || approval.FilePolicy != s.FilePolicy ||
 		// The filter has no form with a network, so an approved one is not
 		// silently narrowed either.
@@ -238,6 +238,11 @@ func validCommand(c nativeprocess.Command) bool {
 func plain(path string) bool {
 	return path != "" && path != "/" && len(path) <= 4096 && utf8.ValidString(path) && filepath.IsAbs(path) && filepath.Clean(path) == path &&
 		!strings.ContainsFunc(path, func(r rune) bool { return r < 32 || r == 127 || r == '\\' })
+}
+
+// privateDirectory reports a path that can be the directory of one command.
+func privateDirectory(path string) bool {
+	return plain(path) && strings.HasPrefix(filepath.Base(path), "farol-")
 }
 
 func digest(value string) bool {

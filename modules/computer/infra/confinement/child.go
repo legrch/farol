@@ -91,7 +91,7 @@ func (c *child) watch(lifetime context.Context, clock port.Clock, request client
 		case <-tick.C:
 		}
 		c.mutex.Lock()
-		over := c.finished || c.stopping != nil
+		over := c.waited || c.finished || c.stopping != nil
 		c.mutex.Unlock()
 		if over {
 			return
@@ -113,7 +113,8 @@ func (c *child) stop(timeout bool) {
 	}
 }
 
-// request sends the one stop. It answers nil when the command has ended.
+// request sends the one stop. It answers nil when the end is told, and the end
+// itself when the command has ended and nothing is left to stop.
 func (c *child) request(timeout bool) <-chan struct{} {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
@@ -123,6 +124,9 @@ func (c *child) request(timeout bool) <-chan struct{} {
 	if c.finished {
 		return nil
 	}
+	if c.waited {
+		return c.done
+	}
 	c.stopping = make(chan struct{})
 	c.cancelRequested, c.timedOut = true, timeout
 	answered, running := c.stopping, c.process
@@ -131,7 +135,8 @@ func (c *child) request(timeout bool) <-chan struct{} {
 		c.mutex.Lock()
 		defer c.mutex.Unlock()
 		if errors.Is(err, os.ErrProcessDone) {
-			c.stopEnded = true
+			// The command had ended by itself, so nothing cancelled it.
+			c.stopEnded, c.cancelRequested, c.timedOut = true, false, false
 		} else if err != nil {
 			c.markUnknown()
 		}
@@ -152,11 +157,6 @@ func (c *child) wait() {
 	if err != nil {
 		result = fence.Result{}
 	}
-	if result.Clean {
-		// No process is left that could use it, so unlike on macOS the private
-		// directory does not outlive its command.
-		_ = c.remove(c.scratch)
-	}
 	c.mutex.Lock()
 	if result.Exited {
 		c.root, c.waited, c.drained, c.signal = process.RootExited, true, result.Drained, result.Signal
@@ -165,6 +165,13 @@ func (c *child) wait() {
 			c.code = &code
 		}
 	}
+	c.mutex.Unlock()
+	if result.Clean && c.scratch != "" {
+		// No process is left that could use it, so unlike on macOS the private
+		// directory does not outlive its command.
+		_ = c.remove(c.scratch)
+	}
+	c.mutex.Lock()
 	// The end is told only after the stop has answered.
 	if answered := c.stopping; answered != nil {
 		c.mutex.Unlock()
@@ -173,11 +180,10 @@ func (c *child) wait() {
 	}
 	defer c.mutex.Unlock()
 	c.group, c.descendants = process.CleanupUnverified, process.CleanupUnverified
-	if result.Exited && result.Drained && result.Supervised && !c.stopUnknown {
-		c.supervisor = process.SupervisorExited
-		if result.Clean {
-			c.group = process.CleanupConfirmed
-		}
+	// A supervisor ends with its tree. One that still has processes to end has
+	// not exited, however well the command's own end is known.
+	if result.Exited && result.Drained && result.Supervised && result.Clean && !c.stopUnknown {
+		c.supervisor, c.group = process.SupervisorExited, process.CleanupConfirmed
 	} else {
 		c.supervisor = process.SupervisorUnknown
 	}

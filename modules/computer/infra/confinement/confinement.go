@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"os"
 	"sync"
 	"time"
 
@@ -39,7 +40,22 @@ func New(ctx context.Context, config Config, command nativeprocess.Command, sele
 	return prepare(ctx, config, command, selection, invocation, nativeprocess.LiveRootIdentity)
 }
 
-func prepare(ctx context.Context, config Config, command nativeprocess.Command, selection nativeprocess.SeatbeltSelection, invocation process.Invocation, identity func(string) (authority.RootIdentity, error)) (client.Selected, error) {
+// discard removes the private directory of a start that ran nothing. A directory
+// that holds anything stays, and so does one whose start is unknown.
+func discard(scratch string, err error) {
+	var native *process.NativeFailure
+	if errors.As(err, &native) && native.Unknown || !privateDirectory(scratch) {
+		return
+	}
+	_ = os.Remove(scratch)
+}
+
+func prepare(ctx context.Context, config Config, command nativeprocess.Command, selection nativeprocess.SeatbeltSelection, invocation process.Invocation, identity func(string) (authority.RootIdentity, error)) (selected client.Selected, err error) {
+	defer func() {
+		if err != nil {
+			discard(selection.Scratch, err)
+		}
+	}()
 	if ctx == nil || ctx.Err() != nil || config.Lifetime == nil || config.Lifetime.Err() != nil || config.Clock == nil ||
 		invocation.RuntimeID != config.RuntimeID || selection.RuntimeID != config.RuntimeID || command.Environment != nil || command.Confinement != nil {
 		return nil, refused(fence.Admission)
@@ -116,6 +132,15 @@ func (p *prepared) Spawn(ctx context.Context, request client.Spawn) (client.Chil
 	if !p.attempt() {
 		return nil, unknown()
 	}
+	started, err := p.spawn(ctx, request)
+	if err != nil {
+		discard(p.policy.selection.Scratch, err)
+		return nil, err
+	}
+	return started, nil
+}
+
+func (p *prepared) spawn(ctx context.Context, request client.Spawn) (client.Child, error) {
 	clock, lifetime := p.policy.config.Clock, p.policy.config.Lifetime
 	left := request.Deadline.Sub(clock.Now())
 	if ctx == nil || ctx.Err() != nil || lifetime.Err() != nil || request.Check == nil || left <= 0 || left > authority.ProcessExecutionLifetime {
@@ -156,6 +181,9 @@ func (p *prepared) Spawn(ctx context.Context, request client.Spawn) (client.Chil
 			return nil, refused(refusal.Reason)
 		}
 		return nil, unknown()
+	}
+	if err != nil {
+		c.scratch = "" // What an unknown start did stays to be looked at.
 	}
 	c.own(running, lifetime, clock, request)
 	if err != nil {

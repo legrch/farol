@@ -3,9 +3,16 @@ package shell
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/infra/fence"
 )
 
@@ -52,6 +59,49 @@ func TestFencedFactoryPinsTheMeasuredHost(t *testing.T) {
 		change(&c, &r)
 		if f, err := newFenced(context.Background(), c, fixedClock{}, r, validID); f != nil || !errors.Is(err, ErrUnavailable) {
 			t.Error(name, err)
+		}
+	}
+}
+
+// admitted is a lease over one snapshot.
+type admitted struct {
+	capability.Execution
+	snapshot port.AccessSnapshot
+	deadline time.Time
+}
+
+func (a admitted) Deadline() time.Time { return a.deadline }
+func (a admitted) Binding() peer.TaskBinding {
+	return peer.TaskBinding{Identity: a.snapshot.Participant.Grant.Identity, ParticipantID: a.snapshot.Participant.ParticipantID}
+}
+func (a admitted) WithSnapshot(_ context.Context, _ string, inspect func(port.AccessSnapshot) error) error {
+	return inspect(a.snapshot)
+}
+
+func TestARefusedFencedSelectionKeepsNoDirectory(t *testing.T) {
+	now := time.Now()
+	participant := authority.Participant{ParticipantID: "participant", Role: authority.Agent, MutationOwnership: authority.TaskOwnership,
+		Grant: authority.Grant{Identity: authority.Identity{OwnerID: "owner", TaskID: "task", SessionID: "session"}, ComputerID: "computer", ComputerGeneration: 1, AuthorityID: "authority",
+			Policy: authority.Policy{ExpiresAt: now.Add(time.Hour), FilePolicy: authority.RootScopedFiles, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands,
+				Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/approved/work", Mode: authority.Subtree, Access: authority.WriteAccess}}}}}
+	approval := authority.Approval{ExpiresAt: now.Add(time.Hour), OwnerID: "owner", ComputerID: "computer", Generation: 1, FilePolicy: authority.RootScopedFiles, Commands: authority.WorkspaceCommands,
+		Capabilities: []authority.Capability{authority.Shell},
+		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/approved/work", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"},
+			Access: authority.WriteAccess, ShellVerified: true}}}
+	lease := admitted{snapshot: port.AccessSnapshot{Participant: &participant, Approval: &approval}, deadline: now.Add(time.Minute)}
+	for _, fenced := range []bool{true, false} {
+		path := filepath.Join(t.TempDir(), "farol-shell-1")
+		system := fence.System{Tools: []fence.Pin{{Path: fence.Shell}}}
+		f := fencedFactory(context.Background(), Config{RuntimeID: "child", Home: "/home/owner", fenced: fenced}, fixedClock{now: now},
+			port.Root{Path: "/home/owner/.farol/computer", Device: "1", Inode: "9"}, validID, system)
+		f.scratch = func(context.Context) (Scratch, error) { return Scratch{Path: path}, os.Mkdir(path, 0o700) }
+		gone := errors.New("the root is gone")
+		f.rootIdentity = func(string) (authority.RootIdentity, error) { return authority.RootIdentity{}, gone }
+		if prepared, _, err := f.Select(context.Background(), lease, client.ShellInput{WorkspaceID: "work", RelativeCwd: ".", Command: "true"}); prepared != nil || !errors.Is(err, gone) {
+			t.Fatal(err)
+		}
+		if _, err := os.Lstat(path); os.IsNotExist(err) != fenced {
+			t.Error(fenced, err)
 		}
 	}
 }
