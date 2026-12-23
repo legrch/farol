@@ -128,6 +128,7 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     chatGptHomeUrl,
     setSelectedTaskId: ports.setSelectedTaskId,
     publishTasksState,
+    turnMark: (taskId) => thread.routeTurns.mark(taskId),
     agentStartRolledBack: async (taskId) => {
       await agent.store.get()?.remove(taskId);
     },

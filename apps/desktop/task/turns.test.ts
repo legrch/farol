@@ -239,4 +239,32 @@ describe("Quit over Go's turns", () => {
       });
     },
   );
+
+  it("marks a thread as each call that writes its task leaves and ends", async () => {
+    const h = build();
+    const owner = h.turns.owner();
+    const turn = await admitted(owner);
+    expect(h.turns.mark("thread")).toBe(0);
+    let seen = 0;
+    // The mark moved since the last look.
+    const moved = () => {
+      const now = h.turns.mark("thread");
+      const before = seen;
+      seen = now;
+      return now > before;
+    };
+    for (const [method, call] of [
+      ["begin", () => owner.claim(turn)],
+      ["start", () => owner.start(turn)],
+      ["settle", () => owner.settle(turn, completed)],
+    ] as const) {
+      const give = h.go.hold(method);
+      const answer = call();
+      expect(moved(), method).toBe(true);
+      give();
+      await answer;
+      expect(moved(), method).toBe(true);
+    }
+    expect(h.turns.mark("other")).toBe(0);
+  });
 });

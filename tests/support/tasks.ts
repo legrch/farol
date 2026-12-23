@@ -735,6 +735,7 @@ export function remoteOwner(
     chatGptHomeUrl: () => "https://chatgpt.com/",
     setSelectedTaskId: () => undefined,
     publishTasksState: () => undefined,
+    turnMark: () => 0,
     agentStartRolledBack: async () => undefined,
     ...options.ports,
   });

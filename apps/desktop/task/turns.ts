@@ -24,6 +24,10 @@ export type RouteTurns = Readonly<{
   // What the Route B runtime is given. It connects on the first call.
   owner: () => RouteTurnOwner;
   turn: (threadId: string) => ReturnType<RemoteTurnOwner["turn"]>;
+  // Changes as a turn of the thread is claimed, started or ended and again when
+  // Go has answered: what a page showed at another mark says nothing of what Go
+  // wrote since.
+  mark: (threadId: string) => number;
   cancel: (threadId: string, epoch: number) => Promise<RouteCancellation>;
   // Quit. No turn is claimed or started from this call on; resolves once Go has
   // answered the end of every turn claimed before it, and says whether each of
@@ -72,6 +76,7 @@ export function createRouteTurns(ports: RouteTurnsPorts): RouteTurns {
   // run, since Quit may come long after.
   const threads = new Map<TurnRef, string>();
   const claimed = new Set<string>();
+  const marks = new Map<string, number>();
   let unconfirmed = false;
   let closing: Promise<WritersEnded> | null = null;
   let allEnded = (): void => {};
@@ -87,7 +92,17 @@ export function createRouteTurns(ports: RouteTurnsPorts): RouteTurns {
         unconfirmed = true;
         throw error;
       })
-      .finally(() => end(turn));
+      .finally(() => {
+        bump(turn);
+        end(turn);
+      });
+
+  // Called as a call that writes the turn's task leaves and as it ends. It adds
+  // no step of its own to the call, whose order with its publications stands.
+  const bump = (turn: TurnRef): void => {
+    const thread = threads.get(turn);
+    if (thread !== undefined) marks.set(thread, (marks.get(thread) ?? 0) + 1);
+  };
 
   const tracked = (owner: RouteTurnOwner): RouteTurnOwner => ({
     ...owner,
@@ -113,7 +128,13 @@ export function createRouteTurns(ports: RouteTurnsPorts): RouteTurns {
       const thread = threads.get(turn);
       if (thread !== undefined) claimed.add(thread);
       // A claim whose answer is lost stays until the run's end is reported.
-      const answer = await owner.claim(turn);
+      bump(turn);
+      let answer;
+      try {
+        answer = await owner.claim(turn);
+      } finally {
+        bump(turn);
+      }
       if (answer.kind === "refused") end(turn);
       return answer;
     },
@@ -121,7 +142,13 @@ export function createRouteTurns(ports: RouteTurnsPorts): RouteTurns {
     // run's end then refuses the claimed turn, or settles the started one.
     start: async (turn) => {
       if (closing) return { kind: "refused", code: CLOSED };
-      const answer = await owner.start(turn);
+      bump(turn);
+      let answer;
+      try {
+        answer = await owner.start(turn);
+      } finally {
+        bump(turn);
+      }
       if (answer.kind !== "started") return answer;
       if (closing) return { kind: "refused", code: CLOSED };
       const { sends } = answer;
@@ -131,8 +158,14 @@ export function createRouteTurns(ports: RouteTurnsPorts): RouteTurns {
         ? { ...answer, sends: { ...sends, open: () => closing === null } }
         : answer;
     },
-    refuse: (turn, code) => ending(turn, owner.refuse(turn, code)),
-    settle: (turn, page) => ending(turn, owner.settle(turn, page)),
+    refuse: (turn, code) => {
+      bump(turn);
+      return ending(turn, owner.refuse(turn, code));
+    },
+    settle: (turn, page) => {
+      bump(turn);
+      return ending(turn, owner.settle(turn, page));
+    },
   });
 
   return {
@@ -147,6 +180,7 @@ export function createRouteTurns(ports: RouteTurnsPorts): RouteTurns {
       return given;
     },
     turn: (threadId) => remote?.turn(threadId) ?? "none",
+    mark: (threadId) => marks.get(threadId) ?? 0,
     cancel: async (threadId, epoch) =>
       remote ? remote.cancel(threadId, epoch) : "unavailable",
     close: () =>

@@ -39,6 +39,8 @@ export type RemoteTaskOwnerPorts = Readonly<{
   chatGptHomeUrl: () => string;
   setSelectedTaskId: (value: string) => void;
   publishTasksState: () => void;
+  // Changes when a turn of Go's begins or ends on the task.
+  turnMark: (taskId: string) => number;
   // Go refused a native Agent's start: what the caller saved for it goes.
   agentStartRolledBack: (taskId: string) => Promise<void>;
 }>;
@@ -103,6 +105,12 @@ type About = Readonly<{
   report?: Report;
   value?: string | undefined;
 }>;
+
+// An observation a turn has passed: neither sent nor owed.
+const PASSED = {
+  status: "refused",
+  code: "TASK_OBSERVATION_PASSED",
+} as const;
 
 type NotSent = Extract<
   RegistryAnswer<never>,
@@ -447,9 +455,18 @@ export function createRemoteTaskOwner(
         },
       );
     },
-    observe: (task, fact: TaskFact) =>
-      command(
-        async (go) => heldAddress(task, fact) ?? go.observe(task, fact),
+    observe: (task, fact: TaskFact) => {
+      // What a page or a window showed may be sent late, queued or owed. Once a
+      // turn has begun or ended since, it would undo what Go wrote then.
+      const seen =
+        "activity" in fact || "window" in fact
+          ? ports.turnMark(task.taskId)
+          : null;
+      return command(
+        async (go) =>
+          seen !== null && seen !== ports.turnMark(task.taskId)
+            ? PASSED
+            : (heldAddress(task, fact) ?? go.observe(task, fact)),
         {
           taskId: task.taskId,
           ...("activity" in fact
@@ -469,7 +486,8 @@ export function createRemoteTaskOwner(
               .catch(() => undefined);
           }
         },
-      ),
+      );
+    },
     edit: (task, change: TaskEdit) =>
       command((go) => go.edit(task, change), { taskId: task.taskId }),
     close: (task) =>

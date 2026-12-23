@@ -126,6 +126,30 @@ const agent = {
 } as const;
 
 describe("order and publication", () => {
+  it("sends nothing a page showed before the turn settled, so unknown stays", async () => {
+    let mark = 0;
+    const h = await build({ turnMark: () => mark });
+    value(await h.go.begin(h.ref, 1));
+    value(await h.go.launch(h.ref, 1));
+    h.go.sent.length = 0;
+    const release = h.hold();
+    const pinned = h.owner.edit(h.ref, { pinned: true });
+    const running = h.owner.observe(h.ref, { activity: "running" });
+    const idle = h.owner.observe(h.ref, { activity: "idle" });
+    // Go settles the turn as unknown while they wait.
+    const settled = h.go.settle(h.ref, 1, "outcome_unknown");
+    mark += 1;
+    release();
+    await Promise.all([pinned, settled, running, idle]);
+    expect(h.go.sent).not.toContain("observe");
+    await expect(h.go.read()).resolves.toMatchObject({
+      value: { tasks: [{ lifecycle: "outcome_unknown" }] },
+    });
+    // What it shows from then on is written.
+    value(await h.owner.observe(h.ref, { activity: "running" }));
+    expect(h.go.sent).toContain("observe");
+  });
+
   it("reads the tasks again when Go may have changed them, once more for a change raised meanwhile", async () => {
     const h = await build();
     h.go.sent.length = 0;
@@ -1011,6 +1035,7 @@ describe("opening", () => {
         chatGptHomeUrl: () => "https://chatgpt.com/",
         setSelectedTaskId: () => undefined,
         publishTasksState: () => undefined,
+        turnMark: () => 0,
         agentStartRolledBack: async () => undefined,
       });
       await expect(owner.open()).resolves.toEqual(unavailable);

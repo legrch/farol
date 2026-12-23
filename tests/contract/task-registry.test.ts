@@ -366,6 +366,7 @@ const overRegistry = (registry: TaskRegistryClient) =>
     chatGptHomeUrl: () => "https://chatgpt.com/",
     setSelectedTaskId: () => undefined,
     publishTasksState: () => undefined,
+    turnMark: () => 0,
     agentStartRolledBack: async () => undefined,
   });
 
