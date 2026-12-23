@@ -106,12 +106,6 @@ function integerValue(value: unknown, field: string): number {
   return value;
 }
 
-function booleanValue(value: unknown, field: string): boolean {
-  if (typeof value !== "boolean")
-    throw new Error(`Invalid replay field: ${field}`);
-  return value;
-}
-
 function oneOf<T extends string>(
   value: unknown,
   values: readonly T[],
