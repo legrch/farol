@@ -96,7 +96,10 @@ func script(t *testing.T, anchorEnds bool, answers ...error) *scripted {
 	s, err := New(Config{Root: "/r", Home: "/h", Temp: "/t", Anchor: []string{"/a"}})
 	must(t, err)
 	f := &scripted{supervisor: s, ended: make(chan struct{}), now: time.Unix(1000, 0), answers: answers}
-	f.run = &run{process: &process{group: 4321, ended: f.ended, reap: func() { f.events = append(f.events, "reap") }}}
+	f.run = &run{process: &process{group: 4321, ended: f.ended, reap: func() client.TunnelExit {
+		f.events = append(f.events, "reap")
+		return client.TunnelExit{}
+	}}}
 	s.current = f.run
 	s.system.now = func() time.Time { return f.now }
 	s.system.after = func(d time.Duration) <-chan time.Time {

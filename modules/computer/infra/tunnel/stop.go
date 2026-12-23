@@ -93,9 +93,9 @@ func (s *Supervisor) end(r *run, grace, limit time.Duration) bool {
 		if !s.anchorEnded(r, limit) {
 			return false
 		}
-		r.process.reap()
+		ended := r.process.reap()
 		r.reaped = true
-		s.reportReaped(r)
+		s.reportReaped(r, ended)
 	}
 	for {
 		// Only "no such process group" is an end. A group of ended members that

@@ -5,6 +5,7 @@ package tunnel
 import (
 	"slices"
 	"sync"
+	"syscall"
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/ports/client"
@@ -103,5 +104,22 @@ func TestClosingAnnouncesAStop(t *testing.T) {
 	want := []string{"connector-anchor cleanup-unknown closing", "connector-tunnel exit closing"}
 	if got := said.said(); !slices.Equal(got, want) {
 		t.Fatal(got)
+	}
+}
+
+// The anchor's end is what was seen of it, never the KILL that was sent.
+func TestTheAnchorsCloseTellsWhatWasObserved(t *testing.T) {
+	code := 3
+	for _, ended := range []client.TunnelExit{{Exited: true, Signal: "SIGKILL"}, {Exited: true, Signal: "SIGTERM"}, {Exited: true, Code: &code}, {}} {
+		f := script(t, true, syscall.ESRCH)
+		var said []client.TunnelReport
+		f.supervisor.config.Report = func(report client.TunnelReport) { said = append(said, report) }
+		f.run.life = newLifetime()
+		f.run.process.reap = func() client.TunnelExit { return ended }
+		must(t, f.supervisor.Stop())
+		if len(said) != 1 || said[0].Event != "close" || said[0].Unknown == ended.Exited || said[0].Signal != ended.Signal ||
+			said[0].ExitCode != ended.Code || !said[0].Forced {
+			t.Fatalf("%+v: %+v", ended, said)
+		}
 	}
 }

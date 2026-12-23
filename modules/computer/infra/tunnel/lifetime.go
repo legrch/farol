@@ -52,13 +52,15 @@ func (s *Supervisor) reportClient(r *run, said bool, exit client.TunnelExit) {
 	}
 }
 
-// reportReaped says that the anchor of a tunnel being closed was collected.
-func (s *Supervisor) reportReaped(r *run) {
+// reportReaped says that the anchor of a tunnel being closed was collected,
+// and how it was seen to end. That a KILL was sent is Forced, not its end.
+func (s *Supervisor) reportReaped(r *run, ended client.TunnelExit) {
 	s.mutex.Lock()
 	closing := r.life.phase == client.TunnelClosing
 	s.mutex.Unlock()
 	if closing {
-		s.report(r, client.TunnelReport{Source: client.TunnelAnchorSource, Event: "close", Code: "CONNECTOR_ANCHOR_CLOSE", Signal: "SIGKILL"})
+		s.report(r, client.TunnelReport{Source: client.TunnelAnchorSource, Event: "close", Code: "CONNECTOR_ANCHOR_CLOSE",
+			Unknown: !ended.Exited, ExitCode: ended.Code, Signal: ended.Signal})
 	}
 }
 
