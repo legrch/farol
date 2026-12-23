@@ -645,7 +645,7 @@ describe("the refusal guards at the top", () => {
           return said(reply, lose) as Outcome;
         return {
           ...reply,
-          operationId: options.operationId,
+          operationId: options.operationId!,
           data: {
             revision: "1",
             tasks: [
