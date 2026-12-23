@@ -31,7 +31,9 @@ import {
   type TaskCommandsPorts,
 } from "./command";
 import { taskSteps } from "./owner";
+import { BridgeError } from "../bridge/client";
 import { TaskRegistryBridge } from "../bridge/registry";
+import type { Context, Outcome } from "../bridge/wire";
 import type { TaskCloseRefusal } from "../runtime/lifecycle";
 
 // Only the cases over the real route need it; no window is opened.
@@ -613,6 +615,89 @@ describe("the refusal guards at the top", () => {
     );
     held.release();
     expect(h.events.filter((event) => event !== "admission")).toEqual([]);
+  });
+
+  // Over the real bridge of the registry, whose core answers `steps` this way.
+  async function judgedBy(
+    said: (
+      reply: Readonly<{ status: "ok"; requestId: string; context: Context }>,
+      lose: () => never,
+    ) => object,
+  ) {
+    const context = { profileId: "profile", backendGeneration: "1" };
+    let gone = false;
+    const lose = (): never => {
+      gone = true;
+      throw new BridgeError("unknown", "backend_unavailable");
+    };
+    const bridge = new TaskRegistryBridge({
+      get verifiedContext() {
+        if (gone) throw new BridgeError("unavailable", "backend_unavailable");
+        return context;
+      },
+      request: async (method, _body, options = {}) => {
+        const reply = {
+          status: "ok",
+          requestId: options.id!,
+          context,
+        } as const;
+        if (method !== "task.registry.open")
+          return said(reply, lose) as Outcome;
+        return {
+          ...reply,
+          operationId: options.operationId,
+          data: {
+            revision: "1",
+            tasks: [
+              {
+                taskId: "held",
+                sessionId: "held",
+                turnId: "turn",
+                label: "Codex task 1",
+                hasComputer: false,
+                pinned: false,
+                lifecycle: "idle",
+                turnInFlight: false,
+              },
+            ],
+          },
+        };
+      },
+    });
+    const { owner } = remoteOwner({ ports: { registry: () => bridge } });
+    await expect(owner.open()).resolves.toMatchObject({ status: "done" });
+    const h = await build({ overrides: { owner, writable: owner.writable } });
+    return { h, activate: { kind: "task.activate", taskId: "held" } };
+  }
+
+  it.each([
+    [
+      "a plan the command has not",
+      (reply: object) => ({ ...reply, data: { steps: ["remove"] } }),
+    ],
+    [
+      "a reply to another request",
+      (reply: object) => ({
+        ...reply,
+        requestId: "another",
+        data: { steps: [] },
+      }),
+    ],
+  ])("shows no page over %s from a live core", async (_name, said) => {
+    const { h, activate } = await judgedBy(said);
+    await expect(h.run(activate)).resolves.toEqual(
+      h.failure("TASK_STATE_UNAVAILABLE"),
+    );
+    expect(h.events.filter((event) => event !== "admission")).toEqual([]);
+  });
+
+  it("shows a held task's page where the core is lost in the judgement", async () => {
+    const { h, activate } = await judgedBy((_reply, lose) => lose());
+    await expect(h.run(activate)).resolves.toEqual({
+      ok: true,
+      selectedTaskId: "held",
+    });
+    expect(h.events).toContain("open:held");
   });
 
   it("shows no page that Go refused", async () => {

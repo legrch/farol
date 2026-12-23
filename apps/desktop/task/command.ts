@@ -337,10 +337,13 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
             : {}),
         });
         // Showing a held task's page stores nothing, so an open desktop shows
-        // it also where the Go core that would judge it is gone.
+        // it also where the Go core that would judge it is gone, which is where
+        // the tasks can no longer be changed. A live core's answer that cannot
+        // be read permits nothing.
         const shown =
           !judged.ok &&
           judged.unanswered &&
+          !writable() &&
           data.kind === "task.activate" &&
           !desktop.closed &&
           !desktop.demo &&
