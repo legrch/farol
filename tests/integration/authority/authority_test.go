@@ -244,7 +244,7 @@ func (d *bench) Close(context.Context, string) (capability.Closure, error) {
 	if err := d.note("connector:close"); err != nil {
 		return capability.Closure{}, err
 	}
-	if d.plan.Closure == "none" || d.plan.Closure == "open" {
+	if d.plan.Closure == "none" {
 		return capability.Closure{}, nil
 	}
 	recovery := "recovery"
@@ -259,7 +259,8 @@ func (d *bench) Close(context.Context, string) (capability.Closure, error) {
 	raw, err := json.Marshal(reply)
 	must(d.t, err)
 	sum := sha256.Sum256(raw)
-	return capability.Closure{OperationID: id("c1"), Digest: hex.EncodeToString(sum[:]),
+	// "open" is a close that answered that it did not close.
+	return capability.Closure{Closed: d.plan.Closure != "open", OperationID: id("c1"), Digest: hex.EncodeToString(sum[:]),
 		BackendGeneration: reply.Binding.BackendGeneration, RuntimeID: reply.Binding.RuntimeId}, nil
 }
 
@@ -372,6 +373,23 @@ func TestAuthorityChangeRows(t *testing.T) {
 	}
 }
 
+// expected is the status the desktop's answer stands for, which it has no word
+// for: a lost write or an unconfirmed stop is unknown, and a drain that stops
+// being current is unknown once the journal was handed its stop.
+func expected(c row) service.Status {
+	switch c.R {
+	case "ok":
+		return service.Done
+	case "throws", "CONNECTOR_STOP_UNCONFIRMED", "SETTINGS_WRITE_FAILED":
+		return service.Unknown
+	case "AUTHORITY_CHANGE_IN_PROGRESS":
+		if len(c.Journal) != 0 {
+			return service.Unknown
+		}
+	}
+	return service.Refused
+}
+
 func replay(t *testing.T, c row, texts map[string]string) {
 	name := c.Plan.Document
 	if name == "" {
@@ -420,6 +438,9 @@ func replay(t *testing.T, c row, texts map[string]string) {
 	}
 	if answer != wanted {
 		t.Errorf("answered %s, the desktop %s", answer, wanted)
+	}
+	if status := expected(c); result.Status != status {
+		t.Errorf("status %d, the row's answer means %d", result.Status, status)
 	}
 	events := d.events
 	if events == nil {

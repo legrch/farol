@@ -67,7 +67,12 @@ type ExecutionLifecycle interface {
 }
 
 // Closure is the original acknowledgement of one close of the connector.
-type Closure struct{ OperationID, Digest, BackendGeneration, RuntimeID string }
+type Closure struct {
+	// Closed is false where the close answered that it did not close; the rest
+	// then says nothing of a stopped connector.
+	Closed                                            bool
+	OperationID, Digest, BackendGeneration, RuntimeID string
+}
 
 // ExecutionConnector is the connector as a change of the authority asks about
 // it and stops it.

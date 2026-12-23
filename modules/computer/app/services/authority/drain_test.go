@@ -86,6 +86,18 @@ func TestNoStepFollowsAFailedOne(t *testing.T) {
 	}
 }
 
+// A connector that answers that it did not close is not stopped, whatever else
+// its answer names.
+func TestACloseThatDidNotCloseStopsNothing(t *testing.T) {
+	s, w := drainable(t)
+	w.open = true
+	got := change(t, s, w, folders)
+	if got.Status != Unknown || got.Code != codeUnconfirmed || got.Applied || got.ConnectorStopped ||
+		slices.Contains(w.asked, "stop_ack") {
+		t.Fatal(got.Status, got.Code, w.asked)
+	}
+}
+
 func TestADrainThatIsNoLongerCurrentIsNotApplied(t *testing.T) {
 	withdrawals := map[string]func(*world){
 		"quit":              func(w *world) { w.closed = true },

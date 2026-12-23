@@ -176,7 +176,8 @@ func (d *drain) stop(ctx context.Context) step {
 		return unconfirmed
 	}
 	stopped, ok := deps.Lifecycle.ConfirmedStop()
-	if !ok || closure.RuntimeID != admitted.RuntimeID || closure.BackendGeneration != admitted.BackendGeneration {
+	if !ok || !closure.Closed || closure.RuntimeID != admitted.RuntimeID ||
+		closure.BackendGeneration != admitted.BackendGeneration {
 		return unconfirmed
 	}
 	d.result.ConnectorStopped = true

@@ -7,9 +7,12 @@ package authority_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"syscall"
 	"testing"
 	"time"
 
@@ -217,6 +220,46 @@ func run(t *testing.T, s *service.Service, f *fuse, text string) (result *servic
 	return result, false
 }
 
+// receipt is the desktop's recorded verification receipt: its bytes and the
+// digest the desktop took of it.
+func receipt(t *testing.T) (raw []byte, prior string) {
+	t.Helper()
+	text, err := os.ReadFile(fixtures + "authority-change-digests.json")
+	must(t, err)
+	var table struct {
+		Cases []struct {
+			Name               string
+			Raw                []byte
+			PriorReceiptDigest *string
+		}
+	}
+	must(t, json.Unmarshal(text, &table))
+	for _, c := range table.Cases {
+		if c.Name == "receipt:held" {
+			return c.Raw, *c.PriorReceiptDigest
+		}
+	}
+	t.Fatal("no receipt")
+	return nil, ""
+}
+
+const receiptFile = "connector-verification-receipt.json"
+
+// removalOf is what the journal holds of the removal of that receipt from the
+// profile's launch folder.
+func removalOf(t *testing.T, root, prior string) string {
+	t.Helper()
+	info, err := os.Stat(filepath.Join(root, "launch"))
+	must(t, err)
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		t.Fatal("no identity")
+	}
+	return journal.Removal{ParentOperationID: id("01"), EffectID: id("04"), Prior: prior,
+		RootDevice: strconv.FormatUint(uint64(stat.Dev), 10),
+		RootInode:  strconv.FormatUint(uint64(stat.Ino), 10)}.Digest()
+}
+
 func profile(t *testing.T) string {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
@@ -224,6 +267,8 @@ func profile(t *testing.T) string {
 	for _, name := range []string{"state", "custody", "launch"} {
 		must(t, os.Mkdir(filepath.Join(root, name), 0o700))
 	}
+	raw, _ := receipt(t)
+	must(t, os.WriteFile(filepath.Join(root, "launch", receiptFile), raw, 0o600))
 	for _, c := range load(t, "authority-change-cases.json") {
 		if c.Name == "document:ready" {
 			must(t, os.WriteFile(filepath.Join(root, "state", "config.json"), []byte(c.Text), 0o600))
@@ -294,6 +339,17 @@ func TestADeathAfterEveryStepLeavesAReadableJournal(t *testing.T) {
 			if moved := at >= slices.Index(points, "settings:write"); moved != (now != before) ||
 				moved && entry.SettingsIntent.NextDigest != now {
 				t.Fatal("settings", moved, now, before)
+			}
+			// The receipt is there until its removal, and the journal holds the
+			// digest of removing that one.
+			_, err = os.Lstat(filepath.Join(root, "launch", receiptFile))
+			if left := at < slices.Index(points, "receipt:remove"); left != (err == nil) ||
+				!left && !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("receipt", left, err)
+			}
+			_, prior := receipt(t)
+			if at >= slices.Index(points, "cleanup_ack") && entry.CleanupAck.Digest != removalOf(t, root, prior) {
+				t.Fatal("removal digest", entry.CleanupAck.Digest)
 			}
 			// Until the stop is complete no new change runs.
 			got, _ := run(t, again, next, `{"kind":"computer.rename","name":"Another"}`)

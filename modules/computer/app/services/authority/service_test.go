@@ -62,7 +62,7 @@ type world struct {
 
 	closed, agent, running, busy, starting, unresolved bool
 	pending, continuity, unconfirmed                   bool
-	claimed                                            bool
+	claimed, open                                      bool
 	generation                                         string
 	stopped                                            journal.StopRequest
 }
@@ -164,8 +164,8 @@ func (w *world) Binding() (connector.Binding, bool) {
 }
 
 func (w *world) Close(context.Context, string) (capability.Closure, error) {
-	return capability.Closure{OperationID: "closure", Digest: "digest", BackendGeneration: "backend", RuntimeID: "runtime"},
-		w.reached("close")
+	return capability.Closure{Closed: !w.open, OperationID: "closure", Digest: "digest", BackendGeneration: "backend",
+		RuntimeID: "runtime"}, w.reached("close")
 }
 
 // Closed is the question whether a drain is still current: each one is noted.
