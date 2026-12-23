@@ -137,8 +137,8 @@ func effected(request desktop.Request, shape string, into any) bool {
 
 // Applied reads one change of the settings for the owner of the authority, which
 // makes it once it is admitted. It reads only what a command of the authority
-// applies. Its error is an input that is no change: nothing
-// was asked of the owner.
+// applies. Its error is an input that is no change: nothing was asked of the
+// owner.
 func (d Document) Applied(body wire.SettingsDocumentChange) (func(context.Context) (capability.Recorded, error), error) {
 	asked := Asked{Kind: body.Kind, Now: body.Now, Input: []byte(body.Input)}
 	if body.Revision != nil {
