@@ -1,0 +1,182 @@
+package operation_test
+
+import (
+	"errors"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	service "github.com/legrch/farol/modules/chat/app/services/operation"
+	"github.com/legrch/farol/modules/chat/domain/operation"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
+)
+
+func TestNothingChangesBeforeItsRecovery(t *testing.T) {
+	d := profile(t)
+	s, kept := d.process()
+	for _, journal := range []operation.Journal{shared, deep} {
+		if err := prepare(s, journal, one); !errors.Is(err, service.ErrUnavailable) {
+			t.Fatal(err)
+		}
+	}
+	if len(kept.calls) != 0 {
+		t.Fatal(kept.calls)
+	}
+	// Each recovery opens its own journals only.
+	_, err := s.Recover(background, service.RecoverCommand{})
+	must(t, err)
+	must(t, prepare(s, shared, one))
+	if err := prepare(s, deep, one); !errors.Is(err, service.ErrUnavailable) {
+		t.Fatal(err)
+	}
+	_, err = s.RecoverDeep(background, service.RecoverDeepCommand{})
+	must(t, err)
+	must(t, prepare(s, deep, one))
+}
+
+// A second recovery would take an intent of this process for an interrupted one.
+func TestEachIsRecoveredOnce(t *testing.T) {
+	d := profile(t)
+	s, _ := d.opened()
+	must(t, prepare(s, shared, one))
+	must(t, intent(s, shared, one))
+	must(t, prepare(s, deep, one))
+	must(t, intent(s, deep, one))
+	if _, err := s.Recover(background, service.RecoverCommand{}); !errors.Is(err, service.ErrUnavailable) {
+		t.Fatal(err)
+	}
+	if _, err := s.RecoverDeep(background, service.RecoverDeepCommand{}); !errors.Is(err, service.ErrUnavailable) {
+		t.Fatal(err)
+	}
+	for _, journal := range []operation.Journal{shared, deep} {
+		if !strings.Contains(d.file(journal), `"phase": "dispatch_intent"`) {
+			t.Fatal(d.file(journal))
+		}
+		must(t, retain(s, journal, one))
+	}
+}
+
+func TestAFreshStartKeepsAnEarlierHistoryAsItIs(t *testing.T) {
+	d := profile(t)
+	first, _ := d.opened()
+	must(t, prepare(first, shared, one))
+	must(t, intent(first, shared, one))
+	before := d.file(shared)
+
+	s, kept := d.process()
+	result, err := s.Recover(background, service.RecoverCommand{Fresh: true})
+	must(t, err)
+	if result.Outstanding || result.Record != (operation.Record{}) || !slices.Equal(kept.calls, []string{"load"}) {
+		t.Fatal(result, kept.calls)
+	}
+	if err := retain(s, shared, one); !errors.Is(err, service.ErrUnavailable) || d.file(shared) != before {
+		t.Fatal(err)
+	}
+	read, err := s.Read(background, service.ReadQuery{})
+	must(t, err)
+	if !read.Found || read.Record.Phase != operation.Intended {
+		t.Fatal(read)
+	}
+
+	// A fresh start over nothing takes changes.
+	empty := profile(t)
+	s, _ = empty.process()
+	_, err = s.Recover(background, service.RecoverCommand{Fresh: true})
+	must(t, err)
+	must(t, prepare(s, shared, one))
+}
+
+func TestARecoveryThatFailsLeavesTheJournalClosed(t *testing.T) {
+	for name, c := range map[string]struct {
+		fresh bool
+		spoil func(*store)
+		want  error
+		kind  failure.Kind
+	}{
+		"unreadable": {false, func(s *store) { s.loaded = func() error { return repo.ErrOperationUnreadable } }, service.ErrUnavailable, failure.Refused},
+		"unsafe":     {true, func(s *store) { s.loaded = func() error { return repo.ErrOperationUnsafe } }, service.ErrUnsafe, failure.Refused},
+		"corrupt":    {false, func(s *store) { s.loaded = func() error { return repo.ErrOperationCorrupt } }, service.ErrCorrupt, failure.Refused},
+		"unsaved": {false, func(s *store) {
+			s.saved = func(func() error, repo.OperationHold) error { return repo.ErrOperationUnsaved }
+		}, service.ErrUnavailable, failure.Refused},
+		"unproven": {false, func(s *store) { s.saved = landsUnknown }, service.ErrUnconfirmed, failure.Unknown},
+	} {
+		d := profile(t)
+		first, _ := d.opened()
+		must(t, prepare(first, shared, one))
+		must(t, intent(first, shared, one))
+		s, kept := d.process()
+		c.spoil(kept)
+		result, err := s.Recover(background, service.RecoverCommand{Fresh: c.fresh})
+		if result != nil || !errors.Is(err, c.want) || failure.Of(err) != c.kind {
+			t.Error(name, result, err)
+		}
+		kept.loaded, kept.saved = nil, nil
+		if err := retain(s, shared, one); !errors.Is(err, service.ErrUnavailable) {
+			t.Error(name, "open", err)
+		}
+	}
+}
+
+func TestRecoverDeepLeavesTheAcknowledgedAndListsTheRest(t *testing.T) {
+	d := profile(t)
+	first, _ := d.opened()
+	ids := []string{
+		"00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002",
+		"00000000-0000-4000-8000-000000000003", "00000000-0000-4000-8000-000000000004",
+	}
+	journals := make([]operation.Journal, len(ids))
+	for i, id := range ids {
+		journals[i] = operation.Journal{Attempt: id}
+		must(t, prepare(first, journals[i], id))
+	}
+	// Prepared, intended, retained and acknowledged.
+	for i := 1; i < 4; i++ {
+		must(t, intent(first, journals[i], ids[i]))
+	}
+	for i := 2; i < 4; i++ {
+		must(t, retain(first, journals[i], ids[i]))
+	}
+	must(t, acknowledge(first, journals[3], ids[3]))
+
+	s, kept := d.process()
+	result, err := s.RecoverDeep(background, service.RecoverDeepCommand{})
+	must(t, err)
+	if len(result.Outstanding) != 2 || result.Outstanding[0].ID != ids[1] || result.Outstanding[1].ID != ids[2] ||
+		result.Outstanding[0].Result.State != operation.OutcomeUnknown || result.Outstanding[1].Result.State != operation.Completed {
+		t.Fatal(result.Outstanding)
+	}
+	if !slices.Equal(kept.calls, []string{"history", "load", "save", "load", "save", "load"}) {
+		t.Fatal(kept.calls)
+	}
+	if !strings.Contains(d.file(journals[0]), "delivery_acknowledged") {
+		t.Fatal(d.file(journals[0]))
+	}
+}
+
+func TestADeepRecoveryThatFailsLeavesTheJournalsClosed(t *testing.T) {
+	d := profile(t)
+	first, _ := d.opened()
+	must(t, prepare(first, deep, one))
+
+	s, _ := d.process()
+	hold := promotion(t, d)
+	if _, err := s.RecoverDeep(background, service.RecoverDeepCommand{}); !errors.Is(err, service.ErrExcluded) {
+		t.Fatal(err)
+	}
+	must(t, hold.Release())
+	if err := discard(s, deep, one); !errors.Is(err, service.ErrUnavailable) {
+		t.Fatal(err)
+	}
+
+	must(t, os.WriteFile(d.path(operation.Journal{Attempt: other}), []byte("{}"), 0o600))
+	s, _ = d.process()
+	if _, err := s.RecoverDeep(background, service.RecoverDeepCommand{}); !errors.Is(err, service.ErrRecovery) {
+		t.Fatal(err)
+	}
+	if err := discard(s, deep, one); !errors.Is(err, service.ErrUnavailable) {
+		t.Fatal(err)
+	}
+}

@@ -1,0 +1,89 @@
+package operation_test
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	service "github.com/legrch/farol/modules/chat/app/services/operation"
+	"github.com/legrch/farol/modules/chat/domain/operation"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
+)
+
+func TestIntentIsDoneAfterItsSave(t *testing.T) {
+	d := profile(t)
+	s, kept := d.opened()
+	must(t, prepare(s, shared, one))
+	kept.calls = nil
+	result, err := s.Intent(background, service.IntentCommand{ID: one})
+	must(t, err)
+	if result.Record.Phase != "dispatch_intent" || !strings.Contains(d.file(shared), `"phase": "dispatch_intent"`) {
+		t.Fatal(result, d.file(shared))
+	}
+	if !slices.Equal(kept.calls, []string{"load", "save"}) {
+		t.Fatal(kept.calls)
+	}
+}
+
+// An intent that is not proven allows no Send, though the file can be read and a
+// later sync would succeed.
+func TestAnUnprovenIntentNeverAllowsASend(t *testing.T) {
+	for _, at := range []operation.Journal{shared, deep} {
+		d := profile(t)
+		s, kept := d.opened()
+		must(t, prepare(s, at, one))
+		kept.saved = landsUnknown
+		result, err := s.Intent(background, service.IntentCommand{Journal: at, ID: one})
+		if result != nil || !errors.Is(err, service.ErrUnconfirmed) || failure.Of(err) != failure.Unknown {
+			t.Fatal(result, err)
+		}
+		if !strings.Contains(d.file(at), `"phase": "dispatch_intent"`) {
+			t.Fatal("the save did not land", d.file(at))
+		}
+		kept.saved = nil
+		for range 2 {
+			if err := intent(s, at, one); !errors.Is(err, service.ErrUnconfirmed) {
+				t.Fatal(err)
+			}
+		}
+		// A restart reads the intent and retains it as unknown.
+		restarted, _ := d.process()
+		if got := recovered(t, restarted, at); got != "result_retained" || !strings.Contains(d.file(at), "outcome_unknown") {
+			t.Fatal(got, d.file(at))
+		}
+		if err := intent(restarted, at, one); err == nil {
+			t.Fatal("sent again")
+		}
+	}
+}
+
+// A repeat that could not be synced is doubted too.
+func TestAnUnsyncedRepeatIsDoubted(t *testing.T) {
+	d := profile(t)
+	s, kept := d.opened()
+	must(t, prepare(s, shared, one))
+	must(t, intent(s, shared, one))
+	kept.persist = func() error { return repo.ErrOperationUnknown }
+	if err := intent(s, shared, one); !errors.Is(err, service.ErrUnconfirmed) {
+		t.Fatal(err)
+	}
+	kept.persist = nil
+	if err := intent(s, shared, one); !errors.Is(err, service.ErrUnconfirmed) {
+		t.Fatal(err)
+	}
+}
+
+// A refused intent leaves no doubt.
+func TestARefusedIntentCanBeAskedAgain(t *testing.T) {
+	d := profile(t)
+	s, kept := d.opened()
+	must(t, prepare(s, shared, one))
+	kept.saved = func(func() error, repo.OperationHold) error { return repo.ErrOperationUnsaved }
+	if err := intent(s, shared, one); !errors.Is(err, service.ErrUnavailable) {
+		t.Fatal(err)
+	}
+	kept.saved = nil
+	must(t, intent(s, shared, one))
+}

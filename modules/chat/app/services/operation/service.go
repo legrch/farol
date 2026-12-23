@@ -1,0 +1,150 @@
+// Package operation is the one owner of the ledger of one-shot ChatGPT
+// operations: what a preview, an attachment or a deep test of the chat window
+// has promised to send, sent and delivered. The desktop app does not call it
+// yet: the TypeScript journal still decides every operation.
+//
+// A command has three answers. A result is done: the record is stored and
+// durable. A failure of kind failure.Refused wrote nothing. One of kind
+// failure.Unknown may have written, and an Intent so answered allows no Send.
+package operation
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/domain/operation"
+	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
+)
+
+// Dependencies are a Service's ports; all are required.
+type Dependencies struct {
+	// Gate is held for one whole command, so that no other one of this process
+	// comes between reading a record and replacing it.
+	Gate    domainowner.Gate
+	Records repo.Operations
+	// Lease excludes an update of the product and other processes.
+	Lease client.Lease
+	Clock client.Clock
+	Log   client.Log
+}
+
+// Service owns the ledger of one profile. One Service lives as long as the
+// process: each journal is recovered once, before its first change.
+type Service struct {
+	parts Dependencies
+	// The gate guards the fields below.
+	shared, deep restart
+	// doubted has, by journal, the operation whose intent may or may not be
+	// stored. No Send is allowed for it in this process.
+	doubted map[operation.Journal]string
+}
+
+// restart is what recovery made of the shared journal or of the deep tests. One
+// that was not recovered takes no change.
+type restart struct{ ran, writable bool }
+
+// New is inert: it calls no port.
+func New(parts Dependencies) (*Service, error) {
+	if parts.Gate == nil || parts.Records == nil || parts.Lease == nil || parts.Clock == nil || parts.Log == nil {
+		return nil, ErrDependencies
+	}
+	return &Service{parts: parts, doubted: map[operation.Journal]string{}}, nil
+}
+
+// change is one step of one journal and what it needs to be made.
+type change struct {
+	journal operation.Journal
+	// leased holds the admission lease from before the read to after the save:
+	// the steps that add to what an update waits for.
+	leased bool
+	// allows says that the answer done permits a Send.
+	allows bool
+	// admit, if given, is asked under the lease before the record is read.
+	admit func(context.Context) error
+	rule  func(held operation.Record, found bool, at time.Time) (next operation.Record, write bool, err error)
+}
+
+// apply makes the change a command asks for. The answered record is durable.
+func (s *Service) apply(ctx context.Context, id string, c change) (operation.Record, error) {
+	var none operation.Record
+	s.parts.Gate.Lock()
+	defer s.parts.Gate.Unlock()
+	switch {
+	case ctx.Err() != nil:
+		return none, ErrUnavailable
+	case !c.journal.Valid() || !operation.Identifier(id):
+		return none, operation.ErrValue
+	case c.journal.Deep() && !s.deep.writable, !c.journal.Deep() && !s.shared.writable:
+		return none, ErrUnavailable
+	// In the same hold as the save that raised the doubt: nothing comes between.
+	case c.allows && s.doubted[c.journal] == id:
+		return none, ErrUnconfirmed
+	}
+	next, wrote, err := s.step(ctx, c)
+	// A record that was only read is not yet one that survives a crash.
+	if err == nil && !wrote && s.parts.Records.Persist(context.WithoutCancel(ctx), c.journal) != nil {
+		err = ErrUnconfirmed
+	}
+	if c.allows && errors.Is(err, ErrUnconfirmed) {
+		s.doubted[c.journal] = id
+	}
+	if err != nil {
+		return none, err
+	}
+	return next, nil
+}
+
+// step reads the record, asks the rule and saves. wrote false says that the
+// record was left as it is. The gate is held.
+func (s *Service) step(ctx context.Context, c change) (next operation.Record, wrote bool, err error) {
+	var none operation.Record
+	var hold client.Hold
+	if c.leased {
+		held, busy, err := s.parts.Lease.Acquire(ctx)
+		if err != nil {
+			return none, false, ErrUnavailable
+		}
+		if busy {
+			return none, false, ErrExcluded
+		}
+		defer s.release(held)
+		if err := held.Verify(); err != nil {
+			return none, false, unsaved(err)
+		}
+		hold = held
+	}
+	if c.admit != nil {
+		if err := c.admit(ctx); err != nil {
+			return none, false, err
+		}
+	}
+	held, found, err := s.parts.Records.Load(ctx, c.journal)
+	if err != nil {
+		return none, false, unread(err)
+	}
+	next, write, err := c.rule(held, found, s.parts.Clock.Now())
+	if err != nil {
+		return none, false, err
+	}
+	if !write {
+		return next, false, nil
+	}
+	if err := s.parts.Records.Save(ctx, c.journal, next, hold); err != nil {
+		if errors.Is(err, repo.ErrOperationUnsaved) && !errors.Is(err, repo.ErrOperationUnknown) {
+			return none, false, unsaved(err)
+		}
+		return none, false, ErrUnconfirmed
+	}
+	return next, true, nil
+}
+
+// release gives the lease up. A failure here comes after the step was decided,
+// so it cannot change the answer.
+func (s *Service) release(hold client.Hold) {
+	if err := hold.Release(); err != nil {
+		s.parts.Log.Println("ChatGPT operation lease release failed")
+	}
+}
