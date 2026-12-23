@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { agentCells, taskCells } from "../host/state";
+import { taskCells } from "../host/state";
 import { assembleTaskDispatch, type DispatchAssemblyPorts } from "./dispatch";
 
 // Only a command that parses is recorded as an operation; both reach the same
@@ -19,8 +19,6 @@ function fixture() {
     desktopAdmission,
     operationsStore,
     taskState: taskCells(),
-    agent: agentCells(),
-    buildIdentity: { buildId: "build" },
     native: {},
   } as unknown as DispatchAssemblyPorts);
   return {

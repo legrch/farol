@@ -12,7 +12,6 @@ import {
   settingsError,
 } from "../../../src/apps/desktop/settings/rules";
 import {
-  CodexAgentVerificationFieldsSchema,
   ProductConfigurationSnapshotSchema,
   ProductGeneralSettingsSchema,
   ProductSettingsSchema,
@@ -46,7 +45,6 @@ import {
   codexHostFailureSchema,
   codexHostLiveInputSchema,
   codexHostLiveFailureSchema,
-  codexAgentFailureSchema,
   secureMcpTunnelClientInputSchema,
   secureMcpTunnelInputSchema,
   secureMcpRuntimeInputSchema,
@@ -90,11 +88,8 @@ import {
   withLegacyVerificationWithdrawn,
 } from "./legacy";
 import {
-  codexAgentVerificationAdmitted,
   codexHostMatchesLiveInput,
   withChatGptObservation,
-  withCodexAgentFailure,
-  withCodexAgentVerification,
   withCodexHost,
   withCodexHostFailure,
   withCodexHostLiveFailure,
@@ -1120,30 +1115,6 @@ export class ProductConfigurationService {
     }
     return this.mutate((settings) =>
       withCodexHostLiveVerification(settings, parsed.data, () => this.now()),
-    );
-  }
-
-  async recordCodexAgentVerification(input: unknown): Promise<MutationResult> {
-    const parsed = CodexAgentVerificationFieldsSchema.safeParse(input);
-    if (
-      !parsed.success ||
-      this.current === null ||
-      !codexAgentVerificationAdmitted(this.current, parsed.data)
-    ) {
-      return this.failure("SETTINGS_INPUT_INVALID");
-    }
-    return this.mutate((settings) =>
-      withCodexAgentVerification(settings, parsed.data, () => this.now()),
-    );
-  }
-
-  async recordCodexAgentFailure(input: unknown): Promise<MutationResult> {
-    const parsed = codexAgentFailureSchema.safeParse(input);
-    if (!parsed.success || this.current?.nativeHosts.codex == null) {
-      return this.failure("SETTINGS_INPUT_INVALID");
-    }
-    return this.mutate((settings) =>
-      withCodexAgentFailure(settings, parsed.data),
     );
   }
 

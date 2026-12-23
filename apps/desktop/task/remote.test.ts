@@ -76,7 +76,6 @@ async function build(ports: Partial<RemoteTaskOwnerPorts> = {}) {
   };
   const saves: unknown[] = [];
   const published: string[] = [];
-  const rolledBack: string[] = [];
   const built = remoteOwner({
     save: async (stored) => {
       await state.hold;
@@ -90,9 +89,6 @@ async function build(ports: Partial<RemoteTaskOwnerPorts> = {}) {
     ports: {
       publishTasksState: () => {
         published.push(built.owner.state?.tasks[0]?.lifecycle ?? "none");
-      },
-      agentStartRolledBack: async (taskId) => {
-        rolledBack.push(taskId);
       },
       ...ports,
     },
@@ -114,16 +110,8 @@ async function build(ports: Partial<RemoteTaskOwnerPorts> = {}) {
       release();
     };
   };
-  return { ...built, ref, held, state, saves, published, rolledBack, hold };
+  return { ...built, ref, held, state, saves, published, hold };
 }
-
-const agent = {
-  phase: "running",
-  workspaceId: "workspace",
-  parentDelivery: "not_applicable",
-  workspaceEnforcement: "not_applicable",
-  resultAvailable: false,
-} as const;
 
 describe("order and publication", () => {
   it("sends nothing a page showed before the turn settled, so unknown stays", async () => {
@@ -310,7 +298,6 @@ const commands: [string, boolean, Command][] = [
   ],
   ["context", false, (h) => h.owner.observe(h.ref, { context: null })],
   ["agent", false, (h) => h.owner.observe(h.ref, { agent: null })],
-  ["agentStart", false, (h) => h.owner.observe(h.ref, { agentStart: agent })],
   ["edit", false, (h) => h.owner.edit(h.ref, { pinned: true })],
   ["close", false, (h) => h.owner.close(h.ref)],
 ];
@@ -332,7 +319,6 @@ describe.each(commands)("a lost answer to %s", (name, doubtful, command) => {
     await expect(queued).resolves.toEqual(unavailable);
     expect(h.go.sent).toHaveLength(2);
     expect(h.held()?.label).toBe(before.label);
-    expect(h.rolledBack).toEqual([]);
     if (shown) {
       expect(h.held()?.lifecycle).toBe("outcome_unknown");
       expect(h.owner.state!.revision).toBeGreaterThan(revision);
@@ -722,29 +708,6 @@ describe("a Cancel ticket", () => {
   });
 });
 
-describe("an Agent's start", () => {
-  const start = (h: Awaited<ReturnType<typeof build>>) =>
-    h.owner.observe(h.ref, { agentStart: agent });
-
-  it("takes back what was saved for it on a proven refusal", async () => {
-    const h = await build();
-    h.state.fail = new Error("DISK");
-    await expect(start(h)).resolves.toEqual(notSaved);
-    expect(h.rolledBack).toEqual([h.ref.taskId]);
-  });
-
-  it("keeps it when the outcome is unknown or nothing was sent", async () => {
-    const h = await build();
-    h.state.fail = new Unconfirmed();
-    await expect(start(h)).resolves.toMatchObject({ status: "unknown" });
-    const unsent = await build();
-    unsent.go.loseNext();
-    await unsent.owner.edit(unsent.ref, { pinned: true });
-    await expect(start(unsent)).resolves.toEqual(unavailable);
-    expect([...h.rolledBack, ...unsent.rolledBack]).toEqual([]);
-  });
-});
-
 describe("what an update waits for", () => {
   it("answers after the save it was running, and leaves the tasks usable", async () => {
     const h = await build();
@@ -1036,7 +999,6 @@ describe("opening", () => {
         setSelectedTaskId: () => undefined,
         publishTasksState: () => undefined,
         turnMark: () => 0,
-        agentStartRolledBack: async () => undefined,
       });
       await expect(owner.open()).resolves.toEqual(unavailable);
       expect(owner.state).toBeNull();

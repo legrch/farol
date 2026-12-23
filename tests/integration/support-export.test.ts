@@ -12,6 +12,7 @@ import {
   writeSupportExport,
 } from "../../src/apps/desktop/support-export";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
+import { storedAgentVerification } from "../fixtures/agent-verification";
 import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
 import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
 
@@ -153,30 +154,36 @@ describe("content-free support export", () => {
       schemaSha256: "e".repeat(64),
       buildId: "c".repeat(64),
     });
-    await configuration.recordCodexAgentVerification({
-      model: "gpt-6-astra",
-      executableSha256: "d".repeat(64),
-      schemaSha256: "e".repeat(64),
-      buildId: "c".repeat(64),
-      workspaceId: workspace.workspaceId,
-      computerGeneration,
-      transport: "codex-native-agent/spawn-prompt-sha256-v1",
-      authorityRole: "critic",
-      hostRole: "HOST-ROLE-CANARY",
-      delegationDigest: "f".repeat(64),
-      parentThreadSha256: "1".repeat(64),
-      childThreadSha256: "2".repeat(64),
-      boundedRunning: true,
-      modelTurnsSubmitted: 1,
-      fallbackAllowed: false,
-      descendantCount: 0,
-      resultRefProtocol: "codex-app-server",
-      resultRetention: "durable",
-      parentDelivery: "acknowledged",
-      workspaceEnforcement: "verified",
+    // The proof an earlier version stored: nothing writes one any more.
+    const store = new ProductSettingsStore({ root: path.join(root, "state") });
+    const held = (await store.load())!;
+    await store.save({
+      ...held,
+      nativeHosts: {
+        ...held.nativeHosts,
+        codex: {
+          ...held.nativeHosts.codex!,
+          agentVerification: storedAgentVerification({
+            executableSha256: "d".repeat(64),
+            schemaSha256: "e".repeat(64),
+            buildId: "c".repeat(64),
+            workspaceId: workspace.workspaceId,
+            computerGeneration,
+            hostRole: "HOST-ROLE-CANARY",
+          }),
+        },
+      },
     });
+    const reopened = new ProductConfigurationService(
+      new ProductSettingsStore({ root: path.join(root, "state") }),
+      {
+        now: () => "2026-09-16T10:00:00.000Z",
+        id: () => `00000000-0000-4000-8000-${String(++id).padStart(12, "0")}`,
+      },
+    );
+    await reopened.initialize();
 
-    const configurationSnapshot = configuration.snapshot();
+    const configurationSnapshot = reopened.snapshot();
     if (configurationSnapshot.status !== "ready") {
       throw new Error("settings missing");
     }

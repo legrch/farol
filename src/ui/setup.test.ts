@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  agentRouteReadiness,
-  agentVerifyStepPresentation,
   connectorChoosePrerequisite,
   connectorRoutePrerequisite,
   connectorStartPrerequisite,
@@ -20,7 +18,6 @@ import {
   routeRowLabel,
   setupConnectPrimary,
   setupStepStale,
-  waitsForAgentRejoin,
   windowModeLabel,
   workspaceAccessLabel,
 } from "./setup";
@@ -176,18 +173,6 @@ describe("setup presentation", () => {
     },
   );
 
-  it("OUX-07 labels a rejoin from the typed recovery, not the wording", () => {
-    expect(
-      waitsForAgentRejoin({ ...readiness, recovery: "rejoin_agent" }),
-    ).toBe(true);
-    expect(
-      waitsForAgentRejoin({
-        ...readiness,
-        needsAction: "Rejoin the same native Agent assignment.",
-      }),
-    ).toBe(false);
-  });
-
   it("OUX-04 reports a verified route with zero tasks as ready", () => {
     expect(
       windowModeLabel({ demoMode: false, taskCount: 0, chatGptReady: true }),
@@ -282,75 +267,6 @@ describe("setup presentation", () => {
           { checking: true },
         ),
       ).toBe("checking");
-    });
-  });
-
-  describe("agentRouteReadiness", () => {
-    it("reports not-configured when neither the host nor the Agent check has started", () => {
-      expect(agentRouteReadiness(blank, blank)).toBe("not-configured");
-    });
-
-    it("reports action-required once the host is reachable but not yet verified", () => {
-      expect(
-        agentRouteReadiness({ ...blank, reachable: "reachable" }, blank),
-      ).toBe("action-required");
-    });
-
-    it("reports action-required once the host is verified but the Agent lineage check has not run", () => {
-      expect(
-        agentRouteReadiness({ ...blank, verified: verifiedRecord }, blank),
-      ).toBe("action-required");
-    });
-
-    it("reports ready only once the Agent lineage check itself is verified", () => {
-      expect(
-        agentRouteReadiness(
-          { ...blank, verified: verifiedRecord },
-          { ...blank, verified: verifiedRecord },
-        ),
-      ).toBe("ready");
-    });
-
-    it("reports failed when the host is unreachable, even before any verification", () => {
-      expect(
-        agentRouteReadiness({ ...blank, reachable: "unreachable" }, blank),
-      ).toBe("failed");
-    });
-
-    it("reports failed when the host is unavailable despite a stale prior verify record", () => {
-      expect(
-        agentRouteReadiness(
-          { ...blank, unavailable: "The executable disappeared." },
-          { ...blank, verified: verifiedRecord },
-        ),
-      ).toBe("ready"); // a verified Agent lineage record always wins
-      expect(
-        agentRouteReadiness(
-          { ...blank, unavailable: "The executable disappeared." },
-          blank,
-        ),
-      ).toBe("failed");
-    });
-
-    it("reports outcome-unknown when either half is outcome-unknown, even if the other half is verified", () => {
-      expect(
-        agentRouteReadiness(
-          { ...blank, verified: verifiedRecord },
-          { ...blank, outcomeUnknown: true },
-        ),
-      ).toBe("outcome-unknown");
-      expect(
-        agentRouteReadiness(
-          { ...blank, outcomeUnknown: true },
-          { ...blank, verified: verifiedRecord },
-        ),
-      ).toBe("outcome-unknown");
-    });
-
-    it("reports checking whenever an operation is explicitly in flight", () => {
-      expect(agentRouteReadiness(blank, blank, { checking: true })).toBe(
-        "checking",
-      );
     });
   });
 });
@@ -641,9 +557,8 @@ describe("a connections row's words against its own tone", () => {
   };
 
   it("never says Verified for a route whose merged state is unknown", () => {
-    // The Native Agent row's tone comes from agentRouteReadiness, which
-    // checks outcome-unknown across BOTH halves of the Codex route. Its
-    // words came from the verify record alone, which can still hold a proof.
+    // A row's tone comes from its merged state; its words came from the
+    // verify record alone, which can still hold a proof.
     expect(routeRowLabel("outcome-unknown", verified)).toBe("Outcome unknown");
     expect(routeRowDetail("outcome-unknown", verified)).toContain(
       "unknown outcome",
@@ -697,82 +612,6 @@ describe("a connections row's words against its own tone", () => {
     ] as const) {
       expect(routeRowLabel(state, verified)).not.toBe("Verified");
     }
-  });
-});
-
-describe("Setup's verify step, sentence and button together", () => {
-  const base = {
-    outcomeUnknown: false,
-    proof: null,
-    needsRejoin: false,
-    prerequisitesReady: true,
-  };
-  const proof = { model: "gpt-6-astra", workspaceEnforcement: "verified" };
-
-  it("does not offer a rejoin under a sentence telling the owner not to", () => {
-    // The sentence tested outcomeUnknown and the caption did not test it at
-    // all, so this exact state showed "Rejoin Agent" beneath "Inspect the
-    // existing Codex task before deliberate recovery."
-    const shown = agentVerifyStepPresentation({
-      ...base,
-      outcomeUnknown: true,
-      needsRejoin: true,
-    });
-    expect(shown.summary).toContain("Inspect the existing Codex task");
-    expect(shown.label).toBe("Agent outcome unknown");
-    expect(shown.disabled).toBe(true);
-  });
-
-  it("puts an unknown outcome ahead of an earlier proof", () => {
-    const shown = agentVerifyStepPresentation({
-      ...base,
-      outcomeUnknown: true,
-      proof,
-    });
-    expect(shown.label).toBe("Agent outcome unknown");
-    expect(shown.summary).toContain("unknown");
-  });
-
-  it("keeps the proof wording and its two enforcement cases", () => {
-    expect(agentVerifyStepPresentation({ ...base, proof }).summary).toContain(
-      "verified native workspace enforcement",
-    );
-    expect(
-      agentVerifyStepPresentation({
-        ...base,
-        proof: { ...proof, workspaceEnforcement: "not_verified" },
-      }).summary,
-    ).toContain("remains not verified");
-    expect(agentVerifyStepPresentation({ ...base, proof }).disabled).toBe(true);
-  });
-
-  it("offers a rejoin only once its prerequisites are met", () => {
-    expect(
-      agentVerifyStepPresentation({ ...base, needsRejoin: true }).disabled,
-    ).toBe(false);
-    expect(
-      agentVerifyStepPresentation({
-        ...base,
-        needsRejoin: true,
-        prerequisitesReady: false,
-      }).disabled,
-    ).toBe(true);
-  });
-
-  it("keeps the two remaining captions and their sentences", () => {
-    expect(agentVerifyStepPresentation(base)).toEqual({
-      summary:
-        "Ready to verify lineage, unchanged TaskGrant transport, bounded same-child rejoin and durable parent delivery.",
-      label: "Verify Agent",
-      disabled: false,
-    });
-    expect(
-      agentVerifyStepPresentation({ ...base, prerequisitesReady: false }),
-    ).toEqual({
-      summary: "Run the live Codex host check and verify one workspace first.",
-      label: "Verify Agent",
-      disabled: true,
-    });
   });
 });
 

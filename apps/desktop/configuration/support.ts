@@ -56,7 +56,6 @@ export type ConfigurationSupportPorts = Readonly<{
   runtime: () => Readonly<{
     identity: SupportExportInput["runtime"]["identity"];
   }> | null;
-  productAgentCapabilityAvailable: () => boolean;
   routeBRuntime: () => object | null;
   taskCountsBeforeRuntimeExit: () => Readonly<{
     running: number;
@@ -103,7 +102,6 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
     runtimeState,
     runtimeError,
     runtime,
-    productAgentCapabilityAvailable,
     routeBRuntime,
     taskCountsBeforeRuntimeExit,
     streamControllers,
@@ -154,7 +152,7 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
               },
               capabilities: {
                 nativeFilesystem: true,
-                nativeAgent: productAgentCapabilityAvailable(),
+                nativeAgent: false,
                 liveProvider: routeBRuntime() !== null,
               },
               embedded: {

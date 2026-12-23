@@ -185,11 +185,6 @@
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/configuration/directory.ts",
-      "detail": "Imports module internals: src/modules/computer/app/port/readonly.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/configuration/product.ts",
       "detail": "Imports module internals: src/modules/computer/infra/repo/consent.ts"
     },
@@ -305,46 +300,6 @@
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/task/probe.ts",
-      "detail": "Imports module internals: src/modules/agent/app/port/computer.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/task/probe.ts",
-      "detail": "Imports module internals: src/modules/agent/app/port/probe.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/task/probe.ts",
-      "detail": "Imports module internals: src/modules/computer/app/port/readonly.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/task/probe.ts",
-      "detail": "Imports module internals: src/modules/computer/app/service/readonly.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/task/probe.ts",
-      "detail": "Imports module internals: src/modules/computer/domain/authority.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/task/probe.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/approvals.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/task/probe.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/in-memory-authorities.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/task/scope.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/native/readonly.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/task/state.ts",
       "detail": "Imports module internals: src/modules/chat/domain/context-continuity.ts"
     },
@@ -445,56 +400,6 @@
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/codex-native-agent-check.ts",
-      "detail": "Imports module internals: src/modules/agent/app/port/assignments.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/codex-native-agent-check.ts",
-      "detail": "Imports module internals: src/modules/agent/app/port/host.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/codex-native-agent-check.ts",
-      "detail": "Imports module internals: src/modules/agent/app/service/acknowledge-agent-result.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/codex-native-agent-check.ts",
-      "detail": "Imports module internals: src/modules/agent/app/service/run-agent-assignment.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/codex-native-agent-check.ts",
-      "detail": "Imports module internals: src/modules/agent/infra/native/sha256-agent-command-digester.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/codex-native-agent-check.ts",
-      "detail": "Imports module internals: src/modules/agent/infra/peer/computer-execution-authority-peer.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/codex-native-agent-check.ts",
-      "detail": "Imports module internals: src/modules/computer/app/service/delegate-execution-authority.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/codex-native-agent-check.ts",
-      "detail": "Imports module internals: src/modules/computer/domain/authority.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/codex-native-agent-check.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/authority-contract-handler.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/codex-native-agent-check.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/in-memory-authorities.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
       "file": "src/apps/desktop/codex-task-route-error.ts",
       "detail": "Imports module internals: src/modules/chat/infra/native/proxy.ts"
     },
@@ -532,26 +437,6 @@
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "src/apps/desktop/installed-computer-drain.ts",
       "detail": "Imports module internals: src/modules/computer/infra/repo/private-workspace-mutation-store.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/main.ts",
-      "detail": "Imports module internals: src/modules/agent/app/service/acknowledge-agent-result.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/main.ts",
-      "detail": "Imports module internals: src/modules/agent/app/service/cancel-agent-assignment.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/main.ts",
-      "detail": "Imports module internals: src/modules/agent/infra/native/codex-native-agent-host.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/main.ts",
-      "detail": "Imports module internals: src/modules/agent/infra/repo/private-assignment-store.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -632,61 +517,6 @@
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "src/apps/desktop/main.ts",
       "detail": "Imports module internals: src/modules/release/infra/native/lifetime.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/product-agent-approval.ts",
-      "detail": "Imports module internals: src/modules/computer/domain/authority.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/product-agent-assignment.ts",
-      "detail": "Imports module internals: src/modules/agent/app/port/assignments.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/product-agent-assignment.ts",
-      "detail": "Imports module internals: src/modules/agent/app/port/host.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/product-agent-assignment.ts",
-      "detail": "Imports module internals: src/modules/agent/app/service/run-agent-assignment.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/product-agent-assignment.ts",
-      "detail": "Imports module internals: src/modules/agent/domain/assignment.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/product-agent-assignment.ts",
-      "detail": "Imports module internals: src/modules/agent/infra/native/sha256-agent-command-digester.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/product-agent-assignment.ts",
-      "detail": "Imports module internals: src/modules/agent/infra/peer/computer-execution-authority-peer.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/product-agent-assignment.ts",
-      "detail": "Imports module internals: src/modules/computer/app/service/delegate-execution-authority.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/product-agent-assignment.ts",
-      "detail": "Imports module internals: src/modules/computer/domain/authority.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/product-agent-assignment.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/authority-contract-handler.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/product-agent-assignment.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/in-memory-authorities.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -855,11 +685,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/codex-agent-check-admission.ts",
-      "detail": "File name is not one lowercase word: codex-agent-check-admission"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/codex-caller-relay.ts",
       "detail": "File name is not one lowercase word: codex-caller-relay"
     },
@@ -867,11 +692,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/codex-host-smoke.ts",
       "detail": "File name is not one lowercase word: codex-host-smoke"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/codex-native-agent-check.ts",
-      "detail": "File name is not one lowercase word: codex-native-agent-check"
     },
     {
       "code": "TS_FILE_WORD",
@@ -912,26 +732,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/onboarding-help.ts",
       "detail": "File name is not one lowercase word: onboarding-help"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/product-agent-approval.ts",
-      "detail": "File name is not one lowercase word: product-agent-approval"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/product-agent-assignment.ts",
-      "detail": "File name is not one lowercase word: product-agent-assignment"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/product-agent-open-refusal.ts",
-      "detail": "File name is not one lowercase word: product-agent-open-refusal"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/product-agent-rejoin.ts",
-      "detail": "File name is not one lowercase word: product-agent-rejoin"
     },
     {
       "code": "TS_FILE_WORD",
@@ -992,51 +792,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/boot/runtime-server.ts",
       "detail": "File name is not one lowercase word: runtime-server"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/agent/app/port/agent-command-digester.ts",
-      "detail": "File name is not one lowercase word: agent-command-digester"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/agent/app/service/acknowledge-agent-result.ts",
-      "detail": "File name is not one lowercase word: acknowledge-agent-result"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/agent/app/service/cancel-agent-assignment.ts",
-      "detail": "File name is not one lowercase word: cancel-agent-assignment"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/agent/app/service/run-agent-assignment.ts",
-      "detail": "File name is not one lowercase word: run-agent-assignment"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/agent/infra/native/codex-native-agent-host.ts",
-      "detail": "File name is not one lowercase word: codex-native-agent-host"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/agent/infra/native/sha256-agent-command-digester.ts",
-      "detail": "File name is not one lowercase word: sha256-agent-command-digester"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/agent/infra/peer/computer-execution-authority-peer.ts",
-      "detail": "File name is not one lowercase word: computer-execution-authority-peer"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/agent/infra/repo/in-memory-assignments.ts",
-      "detail": "File name is not one lowercase word: in-memory-assignments"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/agent/infra/repo/private-assignment-store.ts",
-      "detail": "File name is not one lowercase word: private-assignment-store"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1165,18 +920,8 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/app/service/delegate-execution-authority.ts",
-      "detail": "File name is not one lowercase word: delegate-execution-authority"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/modules/computer/app/service/run-mutable-computer-action.ts",
       "detail": "File name is not one lowercase word: run-mutable-computer-action"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/contract/execution-authority-contract.ts",
-      "detail": "File name is not one lowercase word: execution-authority-contract"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1192,11 +937,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/modules/computer/domain/task-grant-lifetime.ts",
       "detail": "File name is not one lowercase word: task-grant-lifetime"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/authority-contract-handler.ts",
-      "detail": "File name is not one lowercase word: authority-contract-handler"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1410,11 +1150,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/ui/shell-action-policy.ts",
-      "detail": "File name is not one lowercase word: shell-action-policy"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/ui/task-page.ts",
       "detail": "File name is not one lowercase word: task-page"
     },
@@ -1467,26 +1202,6 @@
       "code": "TS_FOLDER_WORD",
       "file": "src/pkg/shell-layout",
       "detail": "Folder name is not one lowercase word: shell-layout"
-    },
-    {
-      "code": "TS_LAYER_FOLDER",
-      "file": "src/modules/agent",
-      "detail": "Module folder is not a Go module name: agent (Go modules: chat, computer, release, task)"
-    },
-    {
-      "code": "TS_LAYER_FOLDER",
-      "file": "src/modules/agent/app/service",
-      "detail": "Folder outside the TS1 module tree: app/service (target app/services/<feature>)"
-    },
-    {
-      "code": "TS_LAYER_FOLDER",
-      "file": "src/modules/agent/domain",
-      "detail": "Files directly in grouping folder: domain (target domain/<concept>/)"
-    },
-    {
-      "code": "TS_LAYER_FOLDER",
-      "file": "src/modules/agent/infra/repo",
-      "detail": "Folder outside the TS1 module tree: infra/repo (target infra/repos/<aggregate>)"
     },
     {
       "code": "TS_LAYER_FOLDER",
@@ -1720,11 +1435,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/codex-agent-check-admission.ts",
-      "detail": "File with behavior has no co-located test: codex-agent-check-admission.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/codex-caller-relay.ts",
       "detail": "File with behavior has no co-located test: codex-caller-relay.test.ts"
     },
@@ -1732,11 +1442,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/codex-host-smoke.ts",
       "detail": "File with behavior has no co-located test: codex-host-smoke.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/codex-native-agent-check.ts",
-      "detail": "File with behavior has no co-located test: codex-native-agent-check.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -1787,26 +1492,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/preload.ts",
       "detail": "File with behavior has no co-located test: preload.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/product-agent-approval.ts",
-      "detail": "File with behavior has no co-located test: product-agent-approval.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/product-agent-assignment.ts",
-      "detail": "File with behavior has no co-located test: product-agent-assignment.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/product-agent-open-refusal.ts",
-      "detail": "File with behavior has no co-located test: product-agent-open-refusal.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/product-agent-rejoin.ts",
-      "detail": "File with behavior has no co-located test: product-agent-rejoin.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -1870,46 +1555,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/modules/agent/app/service/acknowledge-agent-result.ts",
-      "detail": "File with behavior has no co-located test: acknowledge-agent-result.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/agent/app/service/cancel-agent-assignment.ts",
-      "detail": "File with behavior has no co-located test: cancel-agent-assignment.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/agent/app/service/run-agent-assignment.ts",
-      "detail": "File with behavior has no co-located test: run-agent-assignment.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/agent/infra/native/codex-native-agent-host.ts",
-      "detail": "File with behavior has no co-located test: codex-native-agent-host.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/agent/infra/native/sha256-agent-command-digester.ts",
-      "detail": "File with behavior has no co-located test: sha256-agent-command-digester.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/agent/infra/peer/computer-execution-authority-peer.ts",
-      "detail": "File with behavior has no co-located test: computer-execution-authority-peer.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/agent/infra/repo/in-memory-assignments.ts",
-      "detail": "File with behavior has no co-located test: in-memory-assignments.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/agent/infra/repo/private-assignment-store.ts",
-      "detail": "File with behavior has no co-located test: private-assignment-store.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/modules/chat/app/service/compact-context.ts",
       "detail": "File with behavior has no co-located test: compact-context.test.ts"
     },
@@ -1942,11 +1587,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/modules/chat/contract/codex-task-route.ts",
       "detail": "File with behavior has no co-located test: codex-task-route.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/contract/product-task.ts",
-      "detail": "File with behavior has no co-located test: product-task.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -2035,11 +1675,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/app/service/delegate-execution-authority.ts",
-      "detail": "File with behavior has no co-located test: delegate-execution-authority.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/modules/computer/app/service/run-mutable-computer-action.ts",
       "detail": "File with behavior has no co-located test: run-mutable-computer-action.test.ts"
     },
@@ -2057,11 +1692,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/modules/computer/domain/task-grant-lifetime.ts",
       "detail": "File with behavior has no co-located test: task-grant-lifetime.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/authority-contract-handler.ts",
-      "detail": "File with behavior has no co-located test: authority-contract-handler.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -2292,11 +1922,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/ui/setup-completion.ts",
       "detail": "File with behavior has no co-located test: setup-completion.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/ui/shell-action-policy.ts",
-      "detail": "File with behavior has no co-located test: shell-action-policy.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

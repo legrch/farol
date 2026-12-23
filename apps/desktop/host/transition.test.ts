@@ -43,13 +43,13 @@ describe("F3-1b authority transition reservation", () => {
     expect(reservation.current()).toBeNull();
   });
 
-  it("refuses an authority change while an Agent admission holds the reservation", async () => {
+  it("refuses an authority change while a connector start holds the reservation", async () => {
     const reservation = new AuthorityTransitionReservation();
-    const admission = reservation.tryReserve("agent-admission");
+    const admission = reservation.tryReserve("connector-start");
     expect(admission).not.toBeNull();
     await expect(
       reservation.withReservation("authority-change", async () => "changed"),
-    ).resolves.toEqual({ admitted: false, heldBy: "agent-admission" });
+    ).resolves.toEqual({ admitted: false, heldBy: "connector-start" });
     admission?.release();
     await expect(
       reservation.withReservation("authority-change", async () => "changed"),

@@ -8,7 +8,6 @@ import {
   routeBModelTurnHandler,
 } from "../../../src/apps/desktop/farol-model-endpoint";
 import { FAROL_MODEL_ENABLED } from "../host/features";
-import { PrivateProductAgentStore } from "../task/inputs";
 import type { ProductConfigurationService } from "../configuration/product";
 import { ROUTE_B_MODEL } from "../runtime/route";
 import { SecureMcpConnectorRuntime } from "../connector/runtime";
@@ -137,11 +136,6 @@ export async function startOwners(
     capture: () => configuration.captureLiveAttachment(),
   });
   proceed();
-  cells.agent.store.set(
-    new PrivateProductAgentStore({
-      root: statePaths().productAgentInputs,
-    }),
-  );
   const credentialStore = new PrivateConnectorKeyStore({
     root: statePaths().secureMcpCredential,
   });

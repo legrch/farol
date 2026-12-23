@@ -2,7 +2,6 @@ import type { UpdatesProjection } from "../../../apps/desktop/renderer/updates/c
 import type { OperationEntry } from "../../../apps/desktop/renderer/operations-contract";
 import type { ConnectionStatusView } from "../../../apps/desktop/renderer/status";
 import type { NavigationShortcuts } from "../../pkg/ipc/shortcuts";
-import type { AgentDraftStore } from "../draft";
 import type { ConversationDraftStore } from "./conversation-draft";
 import type { ConnectorSetupReceipt } from "../../pkg/product-settings/connector-setup-receipt";
 import type { CredentialRecovery } from "../../pkg/product-settings/uncertainty";
@@ -334,7 +333,6 @@ export type NativeRefreshResult =
     }>;
 export interface RendererFacade {
   selfTest?(command: unknown): Promise<unknown>;
-  readonly draft: AgentDraftStore;
   readonly conversationDraft: ConversationDraftStore;
   getSnapshot(): WindowSnapshot;
   subscribe(listener: () => void): () => void;

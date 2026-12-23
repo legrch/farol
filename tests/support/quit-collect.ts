@@ -24,10 +24,6 @@ export function collectFromContext(
       statePaths: () => ({ attachmentStaging: "/controlled-only/staging" }),
       takeAttachmentTask: () => take(context, "pendingChatGptAttachmentTask"),
       stagingCleanups: createCleanups(),
-      takeAgentCheck: () => take(context, "activeCodexAgentCheck"),
-      takeProductAgent: () => take(context, "activeProductAgentSession"),
-      takePersistedProductAgentExpiry: () =>
-        take(context, "persistedProductAgentExpiry"),
       hostCheckClients: context.hostCheckClients,
       secureMcpConnectorRuntime: () => context.secureMcpConnectorRuntime,
       desktopGoCore: () => context.desktopGoCore,

@@ -38,7 +38,6 @@ export type TaskFact =
   | Readonly<{ window: "opened" | "failed" }>
   | Readonly<{ activity: "idle" | "running" | "outcome_unknown" }>
   | Readonly<{ conversation: string | null }>
-  | Readonly<{ agentStart: ProductTaskAgent }>
   | Readonly<{ agent: ProductTaskAgent | null }>
   | Readonly<{ context: ProductTaskContext | null }>;
 

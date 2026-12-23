@@ -2,12 +2,10 @@ import path from "node:path";
 import type { BrowserWindow, OpenDialogOptions } from "electron";
 import type { SettingsDeliveryResult } from "../bridge/wire";
 import type { DesktopGoCore } from "../core/host";
-import type { CodexAgentWorkspaceProbe } from "../task/probe";
 import {
   reportComputerCheckDiagnostic,
   refuseComputerSettingsList,
 } from "../connector/diagnostic";
-import { GoSettingsListWorkspace } from "./directory";
 import type { ProductConfigurationService } from "./product";
 import {
   verifiedProductWorkspace as verifiedWorkspaceOf,
@@ -17,7 +15,6 @@ import {
   ProductConfigurationResultSchema,
   type ApprovedProductWorkspace,
   type ProductConfigurationResult,
-  type ProductSettings,
   type WorkspaceRootIdentity,
 } from "../../../src/pkg/product-settings/contract";
 
@@ -38,8 +35,6 @@ export type WorkspaceCommandPorts = Readonly<{
     DesktopGoCore,
     "inspectSettingsWorkspace" | "listSettingsWorkspace"
   > | null;
-  compiledGoCore: () => unknown;
-  nativeWorkspace: ConstructorParameters<typeof CodexAgentWorkspaceProbe>[1];
   window: () => BrowserWindow | null;
   showOpenDialog: (
     window: BrowserWindow,
@@ -53,8 +48,6 @@ export function createWorkspaceCommands(ports: WorkspaceCommandPorts) {
     configuration,
     configurationFailure,
     desktopGoCore,
-    compiledGoCore,
-    nativeWorkspace,
     window,
     showOpenDialog,
     env,
@@ -121,23 +114,6 @@ export function createWorkspaceCommands(ports: WorkspaceCommandPorts) {
       default:
         return configurationFailure("WORKSPACE_READ_FAILED");
     }
-  }
-
-  // The workspace the Codex agent check lists through. A Go build asks the Go
-  // settings list and a Go failure is the check's failure: it never dispatches
-  // the Python helper. Only the explicit legacy build keeps the native one.
-  function codexAgentCheckWorkspace(
-    settings: ProductSettings,
-  ): ConstructorParameters<typeof CodexAgentWorkspaceProbe>[1] {
-    if (compiledGoCore() === null) return nativeWorkspace;
-    return new GoSettingsListWorkspace((workspace, relativePath) =>
-      listOwnerWorkspace(
-        settings.computer.generation,
-        workspace,
-        workspace.approvedRoot,
-        relativePath,
-      ),
-    );
   }
 
   // `identity` is a live measurement taken by the same verification attempt
@@ -338,7 +314,6 @@ export function createWorkspaceCommands(ports: WorkspaceCommandPorts) {
     verifiedProductWorkspace,
     selectedWorkspaceFile,
     workspaceReadFailure,
-    codexAgentCheckWorkspace,
     inspectOwnerWorkspace,
     listOwnerWorkspace,
     workspaceCommandFailure,

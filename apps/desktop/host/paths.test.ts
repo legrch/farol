@@ -45,8 +45,6 @@ describe("desktopStatePaths", () => {
       devMcpProof: `${p}/dev-mcp-proof`,
       codexHostProbe: `${s}/codex-host-probe`,
       codexHostRuntime: `${s}/codex-host-runtime`,
-      codexAgentAssignments: `${s}/native-agent-assignments`,
-      productAgentInputs: `${s}/product-agent-inputs`,
       workspaceMutations: `${s}/workspace-mutations`,
       operations: `${s}/operations`,
       savedChatHandoff: `${s}/saved-chat-handoff`,

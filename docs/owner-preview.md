@@ -102,8 +102,8 @@ permission; these fixtures do not authorize a provider Send.
 
 - Setup and Settings can open the isolated ChatGPT sign-in surface, persist approved
   workspaces and exclusions, verify native read access, select and attest a Codex
-  executable, and run the bounded host and Agent checks. Visiting or skipping a step
-  never marks it verified.
+  executable, and run the bounded host check. Visiting or skipping a step never marks
+  it verified.
 - Setup's Connect step configures the tunnel this preview's Computer connector is
   reached through. Three actions happen outside Farol, in OpenAI's own pages: create
   the tunnel, create a Restricted runtime key scoped to Tunnels Read and Use, and
@@ -141,10 +141,9 @@ permission; these fixtures do not authorize a provider Send.
   connector's serving build, owner challenge receipt and fresh client catalogue.
   An old cached Farol Dev catalogue is not evidence about this preview. Keep V0 as
   fallback. This scope does not qualify full V0 parity.
-- Model and Product Agent remain disabled in this preview baseline. Their positive
-  verification is not qualified; a disabled Agent returns `AGENT_NOT_READY` without
-  a child launch. Ordinary Computer and its separate connector do not require
-  embedded ChatGPT login, Model, Product Agent or a Codex/Claude task grant.
+- Model remains disabled in this preview baseline, and Farol starts no Product Agent.
+  Ordinary Computer and its separate connector do not require embedded ChatGPT login,
+  Model or a Codex/Claude task grant.
 - Export support writes schema 2 build/configuration/readiness metadata plus a
   content-free current native-Agent summary. It contains no workspace path or ID,
   prompt, answer, file content, token, cookie, or child/thread identifier.
@@ -152,9 +151,9 @@ permission; these fixtures do not authorize a provider Send.
   Rail sidebar and its 72 px rail; below 980 px it opens the full sidebar as an
   overlay. `Command+K` opens the quick switcher. Native task pages are hidden while a
   shell overlay or Setup is open so the overlay receives clicks, Escape, and focus.
-- The Settings authority row reports the contract-tested TaskGrant continuity core;
-  the separate Native Agent row reports whether the current selected host actually
-  completed the bounded check. Changing Computer policy invalidates that proof.
+- The Settings authority row reports the contract-tested TaskGrant continuity core.
+  A native-Agent proof an earlier version stored stays in the settings file, and
+  changing Computer policy still invalidates it.
 
 On macOS, closing the window leaves this preview application and its in-memory local
 runtime running. Launching the same exact build again or clicking its Dock icon

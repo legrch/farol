@@ -107,7 +107,6 @@ export function composeStatus(
       productTasksState: done.productTasksState,
       currentConnectionStatus: connectorHost.currentConnectionStatus,
       chatGptConversationState: done.chatGptConversationState,
-      productAgentCapabilityAvailable: done.productAgentCapabilityAvailable,
       currentWindowState: done.currentWindowState,
       credentialRecovery: later.credentialRecovery,
     }));

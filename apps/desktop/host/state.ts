@@ -9,14 +9,10 @@ import type {
 } from "../../../src/apps/desktop/chatgpt/conversations";
 import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt/record";
 import type { ChatGptSignInOutcomeDiagnostic } from "../../../src/apps/desktop/chatgpt/route";
-import type { PrivateProductAgentStore } from "../task/inputs";
-import type { ProductTaskCommandResult } from "../../../src/modules/chat/contract/product-task";
 import type {
   PendingChatGptAttachmentTask,
   PendingChatGptReadonlyTask,
 } from "../configuration/chatgpt";
-import type { ActiveCodexAgentCheck } from "../configuration/host";
-import type { ProductAgentSession } from "../task/ports";
 import type { QuitTrace, QuitTracePhase } from "../quit/trace";
 import type { BrowserWindow, WebContentsView } from "electron";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
@@ -151,16 +147,6 @@ export function taskCells() {
       waiting: number;
       failed: number;
     }> | null>(null),
-  };
-}
-
-/** The Codex agent's owners; Quit takes the three that hold a process. */
-export function agentCells() {
-  return {
-    store: createCell<PrivateProductAgentStore | null>(null),
-    check: createSlot<ActiveCodexAgentCheck>(),
-    session: createSlot<ProductAgentSession<ProductTaskCommandResult>>(),
-    expiry: createSlot<Readonly<{ taskId: string; timer: NodeJS.Timeout }>>(),
   };
 }
 
@@ -316,7 +302,6 @@ export function hostCells(selectedTaskId: string) {
     desk: desktopCells(),
     work: workspaceCells(),
     taskState: taskCells(),
-    agent: agentCells(),
     chatTask: chatTaskCells(),
     connector: connectorCells(),
     authority: authorityCells(),

@@ -1,4 +1,4 @@
-import { app, dialog } from "electron";
+import { dialog } from "electron";
 import path from "node:path";
 import { discoverExecutables } from "../host/discovery";
 import { workspaceCheckEvidence } from "../configuration/product";
@@ -21,9 +21,6 @@ export type TaskStepPorts = Pick<
   | "publishTaskSurfaceStatus"
   | "chatGptWindowPresentationOption"
   | "liveChatGptSurfaceFactory"
-  | "codexHostRuntimeRoot"
-  | "codexHostProcessHomePath"
-  | "codexHostHomeOption"
 > &
   Readonly<{
     desktopAdmission: () => DesktopAdmission;
@@ -34,7 +31,6 @@ export type TaskStepPorts = Pick<
 export function composeTasks(base: DesktopBase, later: TaskStepPorts) {
   const { cells, parts } = base;
   const {
-    buildIdentity,
     runtimeEnvironment,
     activeDesktopIdentity,
     displayProductName,
@@ -50,7 +46,6 @@ export function composeTasks(base: DesktopBase, later: TaskStepPorts) {
   // The task state and its hosts; see apps/desktop/task/assembly.ts.
   const tasks = assembleTasks({
     desktopGoCore: cells.desk.goCore.get,
-    agent: cells.agent,
     env: process.env,
     statePaths,
     demoMode,
@@ -59,8 +54,6 @@ export function composeTasks(base: DesktopBase, later: TaskStepPorts) {
     activeDesktopIdentity,
     displayProductName,
     runtimeEnvironment,
-    buildIdentity,
-    nativeWorkspace,
     contextOwnerId: base.contextOwnerId,
     contextProviderProfileId: base.contextProviderProfileId,
     contextModel: base.contextModel,
@@ -69,9 +62,7 @@ export function composeTasks(base: DesktopBase, later: TaskStepPorts) {
     chatGptHomeUrl: cells.chat.homeUrl.get,
     chatGptE2eOrigin: cells.chat.e2eOrigin.get,
     chatGptRoute: cells.chat.route.get,
-    configuration: cells.desk.configuration.get,
     desktopAdmission: later.desktopAdmission,
-    authorityTransitions: () => cells.authority.transitions,
     operationsStore: () => workspaces.operationsStore(),
     selectedTaskId: cells.surface.selectedTaskId.get,
     setSelectedTaskId: cells.surface.selectedTaskId.set,
@@ -86,14 +77,6 @@ export function composeTasks(base: DesktopBase, later: TaskStepPorts) {
     chatGptWindowPresentationOption: later.chatGptWindowPresentationOption,
     liveChatGptSurfaceFactory: later.liveChatGptSurfaceFactory,
     chatGptTaskAdmissionReady: base.chatGptTaskAdmissionReady,
-    tempPath: () => app.getPath("temp"),
-    codexHostRuntimeRoot: later.codexHostRuntimeRoot,
-    codexHostProcessHomePath: later.codexHostProcessHomePath,
-    codexHostHomeOption: later.codexHostHomeOption,
-    CodexNativeAgentHost: parts.CodexNativeAgentHost,
-    PrivateAssignmentStore: parts.PrivateAssignmentStore,
-    CancelAgentAssignment: parts.CancelAgentAssignment,
-    AcknowledgeAgentResult: parts.AcknowledgeAgentResult,
     createExecutionFence: parts.createExecutionFence,
   });
   // The owner's workspace dialogs and commands and the operations log. Every
@@ -107,8 +90,6 @@ export function composeTasks(base: DesktopBase, later: TaskStepPorts) {
     secureMcpConnectorRuntime: () => cells.connector.runtime.get(),
     workspaceCheckEvidence,
     desktopGoCore: cells.desk.goCore.get,
-    compiledGoCore: () => base.declarations.compiledGoCore,
-    nativeWorkspace,
     window: cells.view.window.get,
     dialog,
     discoverExecutables,

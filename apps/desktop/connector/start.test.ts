@@ -496,7 +496,7 @@ describe("startSecureMcpConnectorObserved", () => {
 
   it("refuses with the transition refusal and never reserves connector admission", async () => {
     const f = build();
-    const other = f.transitions.tryReserve("agent-admission" as never)!;
+    const other = f.transitions.tryReserve("authority-change")!;
     const reserve = vi.spyOn(f.admission, "reserveAdmitted");
     expect(await f.start.startSecureMcpConnectorObserved(false)).toEqual(
       fail("AUTHORITY_CHANGE_IN_PROGRESS"),

@@ -94,8 +94,6 @@ const CATEGORY: Readonly<Record<string, string>> = {
   "go-core": "Farol core",
   "hub-stop": "Farol core",
   "model-endpoint": "Local model endpoint",
-  "agent-check": "Agent check",
-  "product-agent": "Agent",
   "host-check": "Connection check",
   "route-b": "Local helper",
   "caller-relay": "Local helper",

@@ -29,18 +29,6 @@ export type CollectPorts = Readonly<{
   takeAttachmentTask: () => Readonly<{ operationId: string }> | null;
   /** Every discard of staged attachments this process started. */
   stagingCleanups: Cleanups;
-  takeAgentCheck: () => Readonly<{
-    host: { dispose(): void };
-    client: Closeable;
-  }> | null;
-  takeProductAgent: () => Readonly<{
-    expiryTimer?: NodeJS.Timeout | null | undefined;
-    host: { dispose(): void };
-    client: Closeable;
-  }> | null;
-  takePersistedProductAgentExpiry: () => Readonly<{
-    timer: NodeJS.Timeout;
-  }> | null;
   hostCheckClients: Iterable<Closeable>;
   secureMcpConnectorRuntime: () => SecureMcpConnectorRuntime | null;
   desktopGoCore: () => DesktopGoCore | null;
@@ -120,29 +108,6 @@ export function quitCollect(
       name: "attachment-staging",
       close: () => ports.stagingCleanups.settled(),
     });
-    const agentCheck = ports.takeAgentCheck();
-    if (agentCheck) {
-      step("agent-check-host", () => {
-        agentCheck.host.dispose();
-      });
-      closers.push({
-        name: "agent-check",
-        close: () => agentCheck.client.close(),
-      });
-    }
-    const productAgent = ports.takeProductAgent();
-    const persistedExpiry = ports.takePersistedProductAgentExpiry();
-    if (persistedExpiry) clearTimeout(persistedExpiry.timer);
-    if (productAgent?.expiryTimer) clearTimeout(productAgent.expiryTimer);
-    if (productAgent) {
-      step("product-agent-host", () => {
-        productAgent.host.dispose();
-      });
-      closers.push({
-        name: "product-agent",
-        close: () => productAgent.client.close(),
-      });
-    }
     for (const client of ports.hostCheckClients) {
       closers.push({ name: "host-check", close: () => client.close() });
     }

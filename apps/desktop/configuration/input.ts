@@ -212,13 +212,6 @@ export const codexHostLiveFailureSchema = z.enum([
   "outcome_unknown",
 ]);
 
-export const codexAgentFailureSchema = z.enum([
-  "failed",
-  "running",
-  "outcome_unknown",
-  "workspace_not_verified",
-]);
-
 export const secureMcpTunnelClientInputSchema = z.strictObject({
   executablePath: z.string(),
   executableSha256: z.string().regex(/^[a-f0-9]{64}$/u),

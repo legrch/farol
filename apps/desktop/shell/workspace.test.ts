@@ -3,8 +3,6 @@ import path from "node:path";
 import fs from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { GoSettingsListWorkspace } from "../configuration/directory";
-import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
 import { createShellWorkspace, type ShellWorkspacePorts } from "./workspace";
 
 // The composition only: that each owner is built on first use, reads main's
@@ -27,13 +25,11 @@ function fixture() {
   const state = {
     window: null as object | null,
     core: null as object | null,
-    compiled: null as unknown,
     env: {} as Record<string, string | undefined>,
     directory: () => "/unused",
   };
   const authority = { withReservation: vi.fn() };
   const admission = { occupied: () => false, closed: () => false };
-  const nativeWorkspace = { execute: vi.fn() };
   const dialog = {
     showOpenDialog: vi.fn(async () => ({
       canceled: true,
@@ -51,8 +47,6 @@ function fixture() {
     secureMcpConnectorRuntime: () => null,
     workspaceCheckEvidence: () => "",
     desktopGoCore: () => state.core,
-    compiledGoCore: () => state.compiled,
-    nativeWorkspace,
     window: () => state.window,
     dialog,
     discoverExecutables: vi.fn(),
@@ -60,7 +54,7 @@ function fixture() {
     operationsDirectory: () => state.directory(),
   };
   const shell = createShellWorkspace(ports as unknown as ShellWorkspacePorts);
-  return { state, ports, dialog, nativeWorkspace, shell };
+  return { state, ports, dialog, shell };
 }
 
 const workspace = {
@@ -120,14 +114,8 @@ describe("shell workspace owners", () => {
     expect(dialog.showOpenDialog).not.toHaveBeenCalled();
   });
 
-  it("reads the compiled declaration and the Go core at the call", async () => {
-    const { shell, state, nativeWorkspace } = fixture();
-    const settings = { computer: { generation: 1 } } as ProductSettings;
-    expect(shell.codexAgentCheckWorkspace(settings)).toBe(nativeWorkspace);
-    state.compiled = {};
-    expect(shell.codexAgentCheckWorkspace(settings)).toBeInstanceOf(
-      GoSettingsListWorkspace,
-    );
+  it("reads the Go core at the call", async () => {
+    const { shell, state } = fixture();
     expect(await shell.inspectOwnerWorkspace(1, workspace, null, "x")).toEqual({
       ok: false,
       code: "WORKSPACE_READ_FAILED",

@@ -180,7 +180,6 @@ function build(options: Build = {}) {
     currentConnectionStatus: () => ({ connection: "status" }),
     credentialRecovery: () => state.credentialRecovery,
     chatGptConversationState: () => "retained",
-    productAgentCapabilityAvailable: () => true,
     currentWindowState: () =>
       fake<ReturnType<RuntimeStatusPorts["currentWindowState"]>>({
         window: "state",
@@ -301,7 +300,7 @@ describe("bootstrap payload", () => {
       chatgptConversationState: "retained",
       updateChannel: "stable",
       nativeFilesystem: true,
-      nativeAgent: true,
+      nativeAgent: false,
       gitVerificationAvailable: false,
       liveProvider: false,
       windowState: { window: "state" },

@@ -185,7 +185,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     const routes = new Map<string, TaskSurface>();
     const persist = vi.fn(async () => undefined);
     const { owner } = remoteOwner({ registry, save: persist });
-    const agentInputRemovals: string[] = [];
+    const contextDeletions: string[] = [];
     const gates = new TaskMutationGate();
     // The claim of a first turn admits the task; here the registry takes it
     // as the turn's page is opened.
@@ -228,19 +228,6 @@ describe("Route B task lifecycle composed as the product composes it", () => {
       holdMutations: () => gates.tryEnter(),
       admissionReady: () => true,
       openTask,
-      removeAgentInput: async (taskId) => {
-        // The gate pauses a close inside its cleanup; the residue removal
-        // an admission performs passes through.
-        if (
-          hooks.removal &&
-          hooks.removal.taskId === taskId &&
-          lifecycle.closing(taskId)
-        ) {
-          hooks.removal.gate.open();
-          await hooks.removal.gate.wait();
-        }
-        agentInputRemovals.push(taskId);
-      },
       // The removal and its save are the local owner's, over this registry.
       removeTask: (taskId) => {
         const task = owner.ref(taskId);
@@ -249,6 +236,17 @@ describe("Route B task lifecycle composed as the product composes it", () => {
           : Promise.resolve({ status: "refused", code: "TASK_NOT_FOUND" });
       },
       deleteContext: async (taskId) => {
+        // The gate pauses a close inside its cleanup; the residue removal an
+        // admission performs passes through.
+        if (
+          hooks.removal &&
+          hooks.removal.taskId === taskId &&
+          lifecycle.closing(taskId)
+        ) {
+          hooks.removal.gate.open();
+          await hooks.removal.gate.wait();
+        }
+        contextDeletions.push(taskId);
         const forced =
           hooks.contextDeletion?.taskId === taskId
             ? hooks.contextDeletion.outcomes.shift()
@@ -313,7 +311,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
       turn,
       route,
       persist,
-      agentInputRemovals,
+      contextDeletions,
     };
   }
 
@@ -382,7 +380,6 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     await expect(lifecycle.close(threadA)).resolves.toEqual({
       ok: true,
       contextDeletion: "deleted",
-      agentInput: "removed",
     });
     expect(registry.get(threadA)).toBeNull();
     expect(registry.get(threadB)).not.toBeNull();
@@ -489,7 +486,6 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     await expect(closing).resolves.toEqual({
       ok: true,
       contextDeletion: "deleted",
-      agentInput: "removed",
     });
     expect(registry.get(threadA)).toBeNull();
     expect(surfaceA.disposed).toBe(1);
@@ -524,7 +520,6 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     await expect(lifecycle.close(threadX)).resolves.toEqual({
       ok: true,
       contextDeletion: "failed",
-      agentInput: "removed",
     });
     expect(registry.get(threadX)).toBeNull();
     // The same thread returns while its old context is still on disk: it is
@@ -539,13 +534,13 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     expect(again.ok).toBe(true);
     expect(openTask).toHaveBeenCalledTimes(2);
   });
-  it("keeps a task's Agent input when its close could not be saved", async () => {
+  it("keeps a task's private state when its close could not be saved", async () => {
     const threadY = `thread-${randomUUID()}`;
-    const { registry, openTask, lifecycle, turn, persist, agentInputRemovals } =
+    const { registry, openTask, lifecycle, turn, persist, contextDeletions } =
       await compose({});
     expect((await turn(threadY)).ok).toBe(true);
     expect(openTask).toHaveBeenCalledTimes(1);
-    const removalsBefore = agentInputRemovals.filter(
+    const removalsBefore = contextDeletions.filter(
       (id) => id === threadY,
     ).length;
     // The removal cannot be saved: the task comes back whole, and nothing of
@@ -556,16 +551,15 @@ describe("Route B task lifecycle composed as the product composes it", () => {
       code: "TASK_STATE_UNAVAILABLE",
     });
     expect(registry.get(threadY)).not.toBeNull();
-    expect(agentInputRemovals.filter((id) => id === threadY).length).toBe(
+    expect(contextDeletions.filter((id) => id === threadY).length).toBe(
       removalsBefore,
     );
     // A save that succeeds removes the private state afterwards.
     await expect(lifecycle.close(threadY)).resolves.toEqual({
       ok: true,
       contextDeletion: "deleted",
-      agentInput: "removed",
     });
-    expect(agentInputRemovals.filter((id) => id === threadY).length).toBe(
+    expect(contextDeletions.filter((id) => id === threadY).length).toBe(
       removalsBefore + 1,
     );
   });

@@ -95,7 +95,6 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
     runtimeState: "starting" | "ready" | "offline" | "failed";
     runtimeError: string | null;
     runtime: { identity: string } | null;
-    agentCapability: boolean;
     routeB: object | null;
     counts: { running: number; waiting: number; failed: number } | null;
     route: Route | null;
@@ -110,7 +109,6 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
     runtimeState: "ready",
     runtimeError: null,
     runtime: { identity: "runtime-1" },
-    agentCapability: true,
     routeB: {},
     counts: null,
     route: null,
@@ -218,7 +216,6 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
     runtimeState: () => state.runtimeState,
     runtimeError: () => state.runtimeError,
     runtime: () => state.runtime,
-    productAgentCapabilityAvailable: () => state.agentCapability,
     routeBRuntime: () => state.routeB,
     taskCountsBeforeRuntimeExit: () => state.counts,
     streamControllers,
@@ -591,7 +588,6 @@ describe("support.export", () => {
 
   it("assembles a content-free report from the live state", async () => {
     const s = scene();
-    s.state.agentCapability = false;
     s.state.routeB = null;
     await s.run(exportCommand);
     const report = writtenReport(s);
@@ -622,11 +618,11 @@ describe("support.export", () => {
     expect(report.operations).toBeDefined();
   });
 
-  it("reports a live provider route and a native agent when both exist", async () => {
+  it("reports a live provider route when one exists, and no native agent", async () => {
     const s = scene();
     await s.run(exportCommand);
     expect(writtenReport(s).capabilities).toMatchObject({
-      nativeAgent: true,
+      nativeAgent: false,
       liveProvider: true,
     });
   });

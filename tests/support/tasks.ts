@@ -395,8 +395,7 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
   });
 
   function observe(ref: TaskRef, fact: TaskFact) {
-    const start = "agentStart" in fact;
-    return change("observe", { leased: start, drained: !start }, (draft) => {
+    return change("observe", { drained: true }, (draft) => {
       const index = find(draft, ref);
       const task = draft.tasks[index]!;
       const lifecycle = task.lifecycle;
@@ -417,17 +416,6 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
           move(draft, index, "completed");
       } else if ("conversation" in fact) {
         draft.urls.set(ref.taskId, fact.conversation);
-      } else if ("agentStart" in fact) {
-        if (
-          draft.tasks.some(
-            (other) => other.taskId !== ref.taskId && pending(other.agent),
-          )
-        )
-          refuse("AGENT_ALREADY_RUNNING");
-        if (task.agent?.phase === "outcome_unknown")
-          refuse("AGENT_ASSIGNMENT_OUTCOME_UNKNOWN");
-        if (pending(task.agent)) refuse("AGENT_ALREADY_RUNNING");
-        patch(draft, index, { agent: fact.agentStart });
       } else if ("agent" in fact) {
         if (fact.agent !== null || task.agent !== undefined)
           patch(draft, index, { agent: fact.agent });
@@ -736,7 +724,6 @@ export function remoteOwner(
     setSelectedTaskId: () => undefined,
     publishTasksState: () => undefined,
     turnMark: () => 0,
-    agentStartRolledBack: async () => undefined,
     ...options.ports,
   });
   return { owner, registry: go.registry, go };

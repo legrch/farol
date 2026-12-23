@@ -26,9 +26,6 @@ function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
     installedUpdates: closeable(log, "installed-updater"),
     statePaths: () => ({ attachmentStaging: "/state/staging" }),
     takeAttachmentTask: () => null,
-    takeAgentCheck: () => null,
-    takeProductAgent: () => null,
-    takePersistedProductAgentExpiry: () => null,
     hostCheckClients: [],
     secureMcpConnectorRuntime: () => null,
     desktopGoCore: () => null,
@@ -73,21 +70,9 @@ describe("quitCollect", () => {
   it("discards a staged attachment and names closers in the original order", () => {
     discard.mockClear();
     const log: string[] = [];
-    const timer = setTimeout(() => undefined, 60_000);
-    const expiry = setTimeout(() => undefined, 60_000);
     const closers = quitCollect(
       ports(log, {
         takeAttachmentTask: () => ({ operationId: "op-1" }),
-        takeAgentCheck: () => ({
-          host: { dispose: () => void log.push("agent-host") },
-          client: closeable(log, "agent-client"),
-        }),
-        takeProductAgent: () => ({
-          expiryTimer: timer,
-          host: { dispose: () => void log.push("product-host") },
-          client: closeable(log, "product-client"),
-        }),
-        takePersistedProductAgentExpiry: () => ({ timer: expiry }),
         hostCheckClients: [closeable(log, "check-client")],
         takeModelLifecycle: () => ({
           stop: () => Promise.resolve(void log.push("model-stop")),
@@ -101,8 +86,6 @@ describe("quitCollect", () => {
     expect(closers.map((closer) => closer.name)).toEqual([
       "installed-updater",
       "attachment-staging",
-      "agent-check",
-      "product-agent",
       "host-check",
       "live-task-saves",
       "model-endpoint",
@@ -110,15 +93,7 @@ describe("quitCollect", () => {
       "caller-relay",
       "local-runtime",
     ]);
-    expect(log).toEqual([
-      "agent-host",
-      "product-host",
-      "dispose-routes",
-      "dispose-views",
-      "stop-runtime",
-    ]);
-    clearTimeout(timer);
-    clearTimeout(expiry);
+    expect(log).toEqual(["dispose-routes", "dispose-views", "stop-runtime"]);
   });
 
   it.each(["rejects", "throws"])(
@@ -239,14 +214,6 @@ describe("quitCollect", () => {
     };
     const closers = quitCollect(
       ports(log, {
-        takeAgentCheck: () => ({
-          host: { dispose: fail("agent") },
-          client: closeable(log, "agent-client"),
-        }),
-        takeProductAgent: () => ({
-          host: { dispose: fail("product") },
-          client: closeable(log, "product-client"),
-        }),
         takeRouteB: () => closeable(log, "route-b"),
         takeRelay: () => closeable(log, "relay"),
         disposeChatGptRoutes: fail("routes"),
@@ -258,25 +225,12 @@ describe("quitCollect", () => {
     const results = await Promise.allSettled(
       closers.map((closer) => closer.close()),
     );
-    expect(log).toEqual([
-      "installed-updater",
-      "agent-client",
-      "product-client",
-      "route-b",
-      "relay",
-      "local",
-    ]);
+    expect(log).toEqual(["installed-updater", "route-b", "relay", "local"]);
     expect(
       closers
         .filter((_, index) => results[index]?.status === "rejected")
         .map((closer) => closer.name),
-    ).toEqual([
-      "agent-check-host",
-      "product-agent-host",
-      "chat-routes",
-      "task-views",
-      "runtime-stop",
-    ]);
+    ).toEqual(["chat-routes", "task-views", "runtime-stop"]);
   });
 
   it("closes a saved chat alone before the core and clears its cell", async () => {

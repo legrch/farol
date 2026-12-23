@@ -88,9 +88,6 @@ export function createShellWorkspace(ports: ShellWorkspacePorts) {
     workspaceReadFailure: (
       ...args: Parameters<Commands["workspaceReadFailure"]>
     ) => commands().workspaceReadFailure(...args),
-    codexAgentCheckWorkspace: (
-      ...args: Parameters<Commands["codexAgentCheckWorkspace"]>
-    ) => commands().codexAgentCheckWorkspace(...args),
     inspectOwnerWorkspace: (
       ...args: Parameters<Commands["inspectOwnerWorkspace"]>
     ) => commands().inspectOwnerWorkspace(...args),

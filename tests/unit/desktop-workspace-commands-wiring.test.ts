@@ -31,7 +31,6 @@ const wrapped = [
   "verifiedProductWorkspace",
   "selectedWorkspaceFile",
   "workspaceReadFailure",
-  "codexAgentCheckWorkspace",
   "inspectOwnerWorkspace",
   "listOwnerWorkspace",
   "workspaceCommandFailure",
@@ -46,19 +45,11 @@ describe("workspace commands wiring in main", () => {
       expect(body).toContain(lends(name).trim());
   });
 
-  it("lends the compiled declaration as a getter and keeps it a const", async () => {
-    const { body } = await read();
-    expect(body).toContain(
-      "compiledGoCore: () => base.declarations.compiledGoCore,",
-    );
-  });
-
   it("shares the const owners and the function port by reference", async () => {
     const { source, body } = await read();
     expect(body).toContain(
       " configurationFailure: base.configurationFailure, ",
     );
-    expect(body).toContain(" nativeWorkspace, ");
     expect(source).toMatch(/\nconst nativeWorkspace\b/);
   });
 
@@ -135,7 +126,6 @@ describe("workspace commands wiring in main", () => {
       "goWorkspaceEditResult",
       "workspaceMutationFailure",
       "workspaceCommandFailure",
-      "codexAgentCheckWorkspace",
       "selectedChatGptAttachmentPaths",
     ]) {
       expect(lent).toContain(` ${name}: done.${name},`);

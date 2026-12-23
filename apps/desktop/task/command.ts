@@ -1,14 +1,6 @@
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
-import { taskOf, tasksOf, type TaskOwner, type TaskRef } from "./owner";
-import type {
-  ProductTask,
-  ProductTaskAgent,
-} from "../../../src/modules/chat/contract/product-task";
-import { admitProductAgentRejoin } from "../../../src/apps/desktop/product-agent-rejoin";
-import { productAgentContext, type ProductAgentContext } from "./background";
-import { resolveProductAgentScope } from "./scope";
-import type { PrivateProductAgentStore, ProductAgentInput } from "./inputs";
-import type { ProductConfigurationService } from "../configuration/product";
+import { taskOf, tasksOf, type TaskOwner } from "./owner";
+import type { ProductTask } from "../../../src/modules/chat/contract/product-task";
 import type { RouteBTaskLifecycle } from "../runtime/lifecycle";
 import type { RouteCancellation } from "../provider/remote";
 import type { RouteTurns } from "./turns";
@@ -18,18 +10,14 @@ import type {
 } from "../../../src/apps/desktop/surface-layout";
 
 // The `task.*` commands the renderer sends: activate, create, rename, pin,
-// close, cancel and the Product Agent start and rejoin. Main keeps every owner,
-// the Agent session, the surface and the layout; each `let` there is a late
-// getter or a setter here, so a change made while a command awaits is seen at
-// the next read. The task owner, the route map, the gate and the lifecycle are
-// the owners' own objects, shared by reference. A task is changed only through
-// its owner, which answers what became of the change. The command is parsed by
-// the caller's schema and the result is the caller's type: nothing here knows
-// either contract. A refusal returns at once and nothing here retries.
-
-type ProductAgentScopeSelection = Parameters<
-  typeof resolveProductAgentScope
->[2];
+// close and cancel. Main keeps every owner, the surface and the layout; each
+// `let` there is a late getter or a setter here, so a change made while a
+// command awaits is seen at the next read. The task owner, the route map, the
+// gate and the lifecycle are the owners' own objects, shared by reference. A
+// task is changed only through its owner, which answers what became of the
+// change. The command is parsed by the caller's schema and the result is the
+// caller's type: nothing here knows either contract. A refusal returns at once
+// and nothing here retries.
 
 export type TaskCommandError =
   | "TASK_COMMAND_INVALID"
@@ -46,15 +34,8 @@ export type TaskCommandError =
   | "TASK_CANCEL_FAILED"
   | "TASK_CANCEL_PAGE_CHANGED"
   | "TASK_CANCEL_NOT_YET_BOUND"
-  | "AGENT_NOT_READY"
-  | "AGENT_SCOPE_INVALID"
   | "AGENT_ALREADY_RUNNING"
-  | "AGENT_INPUT_STATE_UNAVAILABLE"
-  | "AGENT_ASSIGNMENT_FAILED"
-  | "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN"
-  | "AGENT_CANCEL_RACED_COMPLETION"
-  | "AGENT_DELIVERY_FAILED"
-  | "AGENT_REJOIN_UNAVAILABLE";
+  | "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN";
 
 export type TaskCommand =
   | Readonly<{ kind: "task.create-chatgpt" }>
@@ -62,15 +43,7 @@ export type TaskCommand =
   | Readonly<{ kind: "task.rename"; taskId: string; label: string }>
   | Readonly<{ kind: "task.pin"; taskId: string; pinned: boolean }>
   | Readonly<{ kind: "task.close"; taskId: string }>
-  | Readonly<{ kind: "task.cancel"; taskId: string }>
-  | Readonly<{
-      kind: "task.start-agent";
-      taskId: string;
-      workspaceId: string;
-      objective: string;
-      scope: ProductAgentScopeSelection;
-    }>
-  | Readonly<{ kind: "task.rejoin-agent"; taskId: string }>;
+  | Readonly<{ kind: "task.cancel"; taskId: string }>;
 
 export type TaskCommandParse =
   Readonly<{ success: true; data: TaskCommand }> | Readonly<{ success: false }>;
@@ -128,46 +101,16 @@ export type TaskCommandsPorts<Result> = Readonly<{
   setSection: (value: SurfaceSection) => void;
   setShellOverlay: (value: ShellOverlay) => void;
   setSetupOpen: (value: boolean) => void;
-  productAgentEnabled: boolean;
-  activeProductAgentSession: () => Readonly<{ taskId: string }> | null;
-  persistedProductAgentExpiry: () => Readonly<{
-    taskId: string;
-    timer: NodeJS.Timeout;
-  }> | null;
-  setPersistedProductAgentExpiry: (value: null) => void;
-  configuration: () => Pick<ProductConfigurationService, "snapshot"> | null;
-  productAgentStore: () => PrivateProductAgentStore | null;
   chatGptRoute: () => unknown;
   routeBTaskLifecycle: Pick<RouteBTaskLifecycle, "close">;
-  buildId: string;
-  randomUUID: () => string;
-  now: () => number;
   applyLayout: () => void;
   publishLayout: () => void;
   publishTasksState: () => void;
   openLiveTaskSurface: (taskId: string) => Promise<boolean>;
   chatGptTaskAdmissionReady: () => boolean;
   createLiveChatGptRoute: (taskId: string, label: string) => TaskRoute;
-  pendingProductAgentTaskId: () => string | null;
-  productAgentAssignmentBinding: (input: ProductAgentInput) => string;
-  productAgentAssignmentMatches: (
-    agent: ProductTaskAgent,
-    input: ProductAgentInput,
-  ) => boolean;
-  productAgentUnknownSummaryFromTask: (
-    agent: ProductTaskAgent,
-  ) => ProductTaskAgent;
-  persistProductAgentSummary: (
-    task: TaskRef,
-    summary: ProductTaskAgent,
-  ) => Promise<boolean>;
-  executeProductAgent: (
-    task: ProductTask,
-    input: ProductAgentInput,
-    context: ProductAgentContext,
-    admission: "new" | "rejoin",
-  ) => Promise<Result>;
-  cancelProductAgentTask: (task: ProductTask) => Promise<Result>;
+  // Records that how an earlier version's running Agent ended is not known.
+  recordAgentUnknown: (task: ProductTask) => Promise<void>;
 }>;
 
 export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
@@ -188,65 +131,16 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
     setSection,
     setShellOverlay,
     setSetupOpen,
-    productAgentEnabled,
-    activeProductAgentSession,
-    persistedProductAgentExpiry,
-    setPersistedProductAgentExpiry,
-    configuration,
-    productAgentStore,
     chatGptRoute,
     routeBTaskLifecycle,
-    buildId,
-    randomUUID,
-    now,
     applyLayout,
     publishLayout,
     publishTasksState,
     openLiveTaskSurface,
     chatGptTaskAdmissionReady,
     createLiveChatGptRoute,
-    pendingProductAgentTaskId,
-    productAgentAssignmentBinding,
-    productAgentAssignmentMatches,
-    productAgentUnknownSummaryFromTask,
-    persistProductAgentSummary,
-    executeProductAgent,
-    cancelProductAgentTask,
+    recordAgentUnknown,
   } = ports;
-
-  function productAgentInput(
-    task: ProductTask,
-    context: ProductAgentContext,
-    objective: string,
-    scope: ProductAgentScopeSelection,
-  ): ProductAgentInput | null {
-    const startedAt = now();
-    const resolved = resolveProductAgentScope(
-      context.workspace.root,
-      context.workspace.excludedPaths,
-      scope,
-    );
-    if (!resolved) return null;
-    return {
-      taskId: task.taskId,
-      sessionId: task.sessionId,
-      assignmentId: randomUUID(),
-      authorityId: randomUUID(),
-      parentParticipantId: randomUUID(),
-      agentParticipantId: randomUUID(),
-      taskEpoch: context.settings.computer.generation,
-      generation: 1,
-      workspaceId: context.workspace.workspaceId,
-      ...resolved,
-      objective,
-      computerGeneration: context.settings.computer.generation,
-      executableSha256: context.host.executableSha256,
-      schemaSha256: context.host.schemaSha256,
-      buildId,
-      expiresAt: startedAt + 30 * 60_000,
-      createdAt: new Date(startedAt).toISOString(),
-    };
-  }
 
   // What a rename or a pin that was not kept answers.
   const editFailure = (answer: { status: string; code: string }): Result =>
@@ -304,126 +198,6 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
     const mutation = taskMutations.tryEnter();
     if (!mutation) return taskFailure("TASK_OPERATION_IN_PROGRESS");
     try {
-      if (
-        command.data.kind === "task.start-agent" ||
-        command.data.kind === "task.rejoin-agent"
-      ) {
-        if (!productAgentEnabled) {
-          return taskFailure("AGENT_NOT_READY");
-        }
-        const task = taskOf(owner, command.data.taskId);
-        if (!task || task.provider !== "chatgpt") {
-          return taskFailure("TASK_NOT_FOUND");
-        }
-        const ref = { taskId: task.taskId, turnId: task.turnId };
-        const activeSession = activeProductAgentSession();
-        if (activeSession && activeSession.taskId !== task.taskId) {
-          return taskFailure("AGENT_ALREADY_RUNNING");
-        }
-        const pendingTaskId = pendingProductAgentTaskId();
-        if (pendingTaskId && pendingTaskId !== task.taskId) {
-          return taskFailure("AGENT_ALREADY_RUNNING");
-        }
-
-        let input: ProductAgentInput;
-        let context: ProductAgentContext | null;
-        if (command.data.kind === "task.start-agent") {
-          if (task.agent?.phase === "outcome_unknown") {
-            return taskFailure("AGENT_ASSIGNMENT_OUTCOME_UNKNOWN");
-          }
-          if (
-            task.agent?.phase === "running" ||
-            (task.agent?.phase === "completed" &&
-              task.agent.parentDelivery !== "acknowledged")
-          ) {
-            return taskFailure("AGENT_ALREADY_RUNNING");
-          }
-          const startAgentSnapshot = configuration()?.snapshot();
-          context = productAgentContext(
-            command.data.workspaceId,
-            startAgentSnapshot?.status === "ready"
-              ? startAgentSnapshot.settings
-              : null,
-            productAgentStore(),
-            buildId,
-          );
-          if (!context) return taskFailure("AGENT_NOT_READY");
-          const candidate = productAgentInput(
-            task,
-            context,
-            command.data.objective,
-            command.data.scope,
-          );
-          if (!candidate) return taskFailure("AGENT_SCOPE_INVALID");
-          input = candidate;
-          try {
-            await productAgentStore()!.save(input);
-          } catch {
-            return taskFailure("AGENT_INPUT_STATE_UNAVAILABLE");
-          }
-          // S35-03/4: the mark takes the lease a promotion holds. The saved
-          // input is removed by the owner when the mark is refused, and kept
-          // when it is not known whether it was stored.
-          const started = await owner.observe(ref, {
-            agentStart: {
-              assignmentBindingSha256: productAgentAssignmentBinding(input),
-              phase: "running",
-              workspaceId: input.workspaceId,
-              parentDelivery: "not_applicable",
-              workspaceEnforcement: "not_applicable",
-              resultAvailable: false,
-            },
-          });
-          if (started.status !== "done") {
-            const { code } = started;
-            if (started.status === "unknown") {
-              return taskFailure("TASK_OUTCOME_UNKNOWN");
-            }
-            return taskFailure(
-              started.status === "refused" &&
-                (code === "TASK_NOT_FOUND" || code === "TASK_ROUTE_UNAVAILABLE")
-                ? code
-                : "TASK_STATE_UNAVAILABLE",
-            );
-          }
-          publishTasksState();
-        } else {
-          // S35-TA-11: the admission itself is `admitProductAgentRejoin`, so
-          // the one thing that matters here — that the settings are read AFTER
-          // the awaited load, not before — is exercised by tests rather than
-          // asserted in a comment. `readSettings` is passed as a thunk for
-          // exactly that reason: the module, not this call site, decides when
-          // it runs.
-          const admitted = await admitProductAgentRejoin({
-            agent: task.agent,
-            loadInput: () => productAgentStore()!.load(task.taskId),
-            readSettings: () => {
-              const snapshot = configuration()?.snapshot();
-              return snapshot?.status === "ready" ? snapshot.settings : null;
-            },
-            store: productAgentStore(),
-            buildId,
-            assignmentMatches: productAgentAssignmentMatches,
-          });
-          if (!admitted.ok) {
-            if (admitted.recordUnknownSummary) {
-              await persistProductAgentSummary(
-                ref,
-                productAgentUnknownSummaryFromTask(task.agent!),
-              ).catch(() => undefined);
-            }
-            return taskFailure(admitted.refusal);
-          }
-          input = admitted.input;
-          context = admitted.context;
-        }
-        return executeProductAgent(
-          task,
-          input,
-          context,
-          command.data.kind === "task.rejoin-agent" ? "rejoin" : "new",
-        );
-      }
       if (command.data.kind === "task.rename") {
         const ref = owner.ref(command.data.taskId);
         if (!ref) return taskFailure("TASK_NOT_FOUND");
@@ -452,11 +226,6 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
         ) {
           return taskFailure("AGENT_ALREADY_RUNNING");
         }
-        const expiry = persistedProductAgentExpiry();
-        if (expiry?.taskId === command.data.taskId) {
-          clearTimeout(expiry.timer);
-          setPersistedProductAgentExpiry(null);
-        }
         const closed = await routeBTaskLifecycle.close(command.data.taskId);
         if (!closed.ok) return taskFailure(closed.code);
         const tasks = tasksOf(owner).tasks;
@@ -476,7 +245,10 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
         const ref = owner.ref(command.data.taskId);
         if (!task || !ref) return taskFailure("TASK_NOT_FOUND");
         if (task.agent?.phase === "running") {
-          return cancelProductAgentTask(task);
+          // An earlier version's Agent: nothing is left to stop, and how it
+          // ended is not known. The record says so, and the task can be closed.
+          await recordAgentUnknown(task);
+          return taskFailure("AGENT_ASSIGNMENT_OUTCOME_UNKNOWN");
         }
         if (
           task.agent?.phase === "completed" &&

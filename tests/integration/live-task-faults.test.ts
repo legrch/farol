@@ -1,12 +1,11 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { createRouteBTaskLifecycle } from "../../apps/desktop/runtime/lifecycle";
 import { createTaskCommands } from "../../apps/desktop/task/command";
 import { TaskMutationGate } from "../../apps/desktop/task/gate";
-import { PrivateProductAgentStore } from "../../apps/desktop/task/inputs";
-import { productAgentAssignmentBinding } from "../../apps/desktop/task/summary";
+import { createAgentRecords } from "../../apps/desktop/task/agent";
 import { createTaskSurface } from "../../apps/desktop/task/surface";
 import { activationObligations } from "../../apps/desktop/update/obligations";
 import {
@@ -16,19 +15,17 @@ import {
   writeLiveTasks,
 } from "../support/tasks";
 import type { ProductTask } from "../../src/modules/chat/contract/product-task";
-import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
 
 // Every change of the live tasks against a save that fails, as the desktop sees
 // it: a save that did not happen is refused (`TASK_STATE_UNAVAILABLE`), and one
 // that cannot be shown to have happened is unknown and ends further changes.
 // Each row states what is shown, what the file holds and what an update would
-// be told. The owner, the Agent input store, the surface, commands, turn and
-// close lifecycles and the obligations reader are the production ones; the
-// registry is the tests' fake of the Go one, and only the window, the route,
-// the settings and the Agent run are scripted. How Go classifies a failing
+// be told. The owner, the Agent record, the surface, commands, turn and close
+// lifecycles and the obligations reader are the production ones; the registry
+// is the tests' fake of the Go one, and only the window and the route are
+// scripted. How Go classifies a failing
 // filesystem call is `modules/task/infra/repos/registry`'s tests'.
 
-const stamp = "2026-09-18T16:00:00.000Z";
 const points = ["not saved", "not confirmed"] as const;
 type Point = (typeof points)[number];
 const unconfirmed = (point: Point) => point === "not confirmed";
@@ -64,107 +61,6 @@ function task(
   };
 }
 
-const workspaceId = "00000000-0000-4000-8000-000000000001";
-const buildId = "5".repeat(64);
-
-// The owner's settings under which `task.start-agent` admits a native Agent:
-// host, live check and Agent check all of this build, over one verified
-// workspace.
-function agentSettings() {
-  const executableSha256 = "1".repeat(64);
-  const schemaSha256 = "3".repeat(64);
-  const host = { executableSha256, schemaSha256, verifiedAt: stamp };
-  const step = {
-    visited: false,
-    skipped: false,
-    configured: false,
-    reachable: "unknown",
-    verified: null,
-    needsAction: null,
-    unavailable: null,
-    outcomeUnknown: false,
-  };
-  return ProductSettingsSchema.parse({
-    schema: 1,
-    revision: 1,
-    general: {
-      openAtLaunch: "browser",
-      sidebarDefault: "full",
-      activityDetail: "summary",
-    },
-    computer: {
-      computerId: "00000000-0000-4000-8000-000000000010",
-      generation: 7,
-      name: "This Mac",
-      workspaces: [
-        {
-          workspaceId,
-          root: "/workspace/approved",
-          label: "Primary",
-          access: "read",
-          excludedPaths: [],
-        },
-      ],
-    },
-    nativeHosts: {
-      generation: 1,
-      codex: {
-        ...host,
-        executablePath: "/usr/local/bin/codex",
-        version: "1.0.0",
-        protocol: "codex-app-server/v2",
-        liveVerification: {
-          ...host,
-          model: "gpt-6-astra",
-          buildId,
-          dynamicTool: "farol_ping",
-        },
-        agentVerification: {
-          ...host,
-          model: "gpt-6-astra",
-          buildId,
-          workspaceId,
-          computerGeneration: 7,
-          transport: "codex-native-agent/spawn-prompt-sha256-v1",
-          authorityRole: "agent",
-          hostRole: null,
-          delegationDigest: "7".repeat(64),
-          parentThreadSha256: "8".repeat(64),
-          childThreadSha256: "9".repeat(64),
-          boundedRunning: true,
-          modelTurnsSubmitted: 1,
-          fallbackAllowed: false,
-          descendantCount: 0,
-          resultRefProtocol: "codex-app-server",
-          resultRetention: "durable",
-          parentDelivery: "acknowledged",
-          workspaceEnforcement: "verified",
-        },
-      },
-    },
-    setup: {
-      journey: { currentStep: "verify", dismissed: false },
-      chatgpt: step,
-      computer: {
-        ...step,
-        reachable: "reachable",
-        verified: {
-          profile: "farol",
-          configRevision: 7,
-          workspaceId,
-          runtimeGeneration: "next-1",
-          buildId,
-          protocol: "next-1",
-          verifiedAt: stamp,
-        },
-      },
-      connect: step,
-      hosts: step,
-      verify: step,
-    },
-  });
-}
-
 async function build(seed: ProductTask[]) {
   const userData = await fs.mkdtemp(path.join(os.tmpdir(), "farol-faults-"));
   roots.push(userData);
@@ -181,10 +77,6 @@ async function build(seed: ProductTask[]) {
     turns: new Map(),
   };
 
-  const inputs = new PrivateProductAgentStore({
-    root: path.join(userData, "farol-state", "agent-inputs"),
-  });
-  const executeProductAgent = vi.fn();
   const routes = new Map<string, never>();
   const surface = createTaskSurface<
     Readonly<{ ok: boolean; error?: string; selectedTaskId?: string | null }>
@@ -225,9 +117,6 @@ async function build(seed: ProductTask[]) {
     ports: {
       liveTaskRoutes: routes,
       publishTasksState: () => surface.publishTasksState(),
-      agentStartRolledBack: async (taskId) => {
-        await inputs.remove(taskId).catch(() => undefined);
-      },
     },
   });
   const route = {
@@ -246,7 +135,6 @@ async function build(seed: ProductTask[]) {
     holdMutations: () => null,
     admissionReady: () => true,
     openTask: async () => ({ ok: false, code: "TASK_ROUTE_BUSY" }),
-    removeAgentInput: async () => undefined,
     removeTask: (taskId) => {
       const task = owner.ref(taskId);
       return task
@@ -274,24 +162,15 @@ async function build(seed: ProductTask[]) {
     setSection: () => undefined,
     setShellOverlay: () => undefined,
     setSetupOpen: () => undefined,
-    persistedProductAgentExpiry: () => null,
-    productAgentEnabled: true,
-    activeProductAgentSession: () => null,
-    pendingProductAgentTaskId: () => null,
-    configuration: () => ({
-      snapshot: () => ({ status: "ready", settings: agentSettings() }),
-    }),
-    productAgentStore: () => inputs,
-    productAgentAssignmentBinding,
-    executeProductAgent,
-    buildId,
-    now: () => Date.parse(stamp),
     chatGptRoute: () => ({}),
     routeBTaskLifecycle: close,
-    randomUUID: () => "new-task",
     applyLayout: () => undefined,
     publishLayout: () => undefined,
     publishTasksState: surface.publishTasksState,
+    recordAgentUnknown: createAgentRecords({
+      owner,
+      publishTasksState: () => surface.publishTasksState(),
+    }).recordAgentUnknown,
     openLiveTaskSurface: async () => true,
     chatGptTaskAdmissionReady: () => true,
     createLiveChatGptRoute: () => route,
@@ -303,8 +182,6 @@ async function build(seed: ProductTask[]) {
     owner,
     go,
     commands,
-    inputs,
-    executeProductAgent,
     // The next write of the live tasks fails at this point.
     fail(point: Point) {
       fault = point;
@@ -355,26 +232,28 @@ describe.each(points)("a change whose save is %s", (point) => {
     await untouched(h);
   });
 
-  it("native Agent start: not started; its input goes only when nothing was stored", async () => {
-    const h = await started([task("a")]);
+  it("Cancel of an earlier version's running Agent: unknown, and it stays running unless recorded", async () => {
+    const h = await started([
+      {
+        ...task("a"),
+        agent: {
+          phase: "running",
+          workspaceId: "00000000-0000-4000-8000-000000000001",
+          parentDelivery: "not_applicable",
+          workspaceEnforcement: "not_applicable",
+          resultAvailable: false,
+        },
+      },
+    ]);
     h.fail(point);
     await expect(
-      h.commands.run({
-        kind: "task.start-agent",
-        taskId: "a",
-        workspaceId,
-        objective: "Find the marker.",
-        scope: { mode: "workspace", excludedPaths: [] },
-      }),
+      h.commands.run({ kind: "task.cancel", taskId: "a" }),
     ).resolves.toMatchObject({
       ok: false,
-      error: unconfirmed(point)
-        ? "TASK_OUTCOME_UNKNOWN"
-        : "TASK_STATE_UNAVAILABLE",
+      error: "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN",
     });
-    expect(h.executeProductAgent).not.toHaveBeenCalled();
-    await untouched(h);
-    expect((await h.inputs.load("a")) === null).toBe(!unconfirmed(point));
+    expect(h.owner.state?.tasks[0]?.agent?.phase).toBe("running");
+    expect(await h.owes()).toEqual(["AGENT_RUNNING:1"]);
   });
 
   it("Cancel: the receipt states the click", async () => {

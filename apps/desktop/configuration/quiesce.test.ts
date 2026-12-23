@@ -249,11 +249,7 @@ describe("one admitted workspace configuration drain", () => {
         },
       ]) {
         expect(reservation.current()).toBe("authority-change");
-        for (const kind of [
-          "connector-start",
-          "agent-admission",
-          "authority-change",
-        ] as const) {
+        for (const kind of ["connector-start", "authority-change"] as const) {
           const forbidden = vi.fn(async () => "unexpected");
           await expect(
             reservation.withReservation(kind, forbidden),

@@ -25,8 +25,6 @@ import {
 import { runCodexChatGptHostRoute } from "../provider/route";
 import { runCodexHostSmoke } from "../../../src/apps/desktop/codex-host-smoke";
 import { probeCodexHost } from "../provider/probe";
-import { runCodexNativeAgentCheck } from "../../../src/apps/desktop/codex-native-agent-check";
-import { CodexAgentWorkspaceProbe } from "../task/probe";
 import { launchCodexAppServer } from "../provider/process";
 import { configurationAdmission } from "./admission";
 import { createConfigurationReplyFault } from "./fault";
@@ -145,10 +143,6 @@ export type ConfigurationAssemblyPorts = Readonly<
     > &
     Pick<
       Host,
-      | "activeCodexAgentCheck"
-      | "setActiveCodexAgentCheck"
-      | "activeProductAgentSession"
-      | "pendingProductAgentTaskId"
       | "hostCheckClients"
       | "selectedCodexExecutable"
       | "e2eCodexExecutable"
@@ -157,14 +151,11 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "codexHostRuntimeRoot"
       | "codexHostProcessHomePath"
       | "codexHostHomeOption"
-      | "codexAgentCheckWorkspace"
       | "tempPath"
       | "SharedCodexProxyHost"
       | "ReadCodexModelCatalogue"
       | "PhysicalCodexHandoffAuthority"
       | "exactProject"
-      | "CodexNativeAgentHost"
-      | "PrivateAssignmentStore"
       | "writeStderr"
     > &
     Pick<
@@ -188,7 +179,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "productTasksState"
       | "runtimeState"
       | "runtimeError"
-      | "productAgentCapabilityAvailable"
       | "taskCountsBeforeRuntimeExit"
       | "streamControllers"
       | "pendingComputer"
@@ -439,16 +429,10 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       desktopGoCore,
       compiledGoCore: ports.compiledGoCore,
       routeBRuntime: ports.routeBRuntime,
-      activeCodexAgentCheck: ports.activeCodexAgentCheck,
-      setActiveCodexAgentCheck: ports.setActiveCodexAgentCheck,
-      activeProductAgentSession: ports.activeProductAgentSession,
-      pendingProductAgentTaskId: ports.pendingProductAgentTaskId,
       hostCheckClients: ports.hostCheckClients,
       buildIdentity,
       desktopAdmission,
-      authorityTransitions,
       configurationFailure,
-      transitionRefusal: ports.transitionRefusal,
       codexAgentOperationActive: ports.codexAgentOperationActive,
       selectedCodexExecutable: ports.selectedCodexExecutable,
       e2eCodexExecutable: ports.e2eCodexExecutable,
@@ -461,21 +445,16 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       runRouteBHostCheck,
       runCodexChatGptHostRoute,
       runCodexHostSmoke,
-      runCodexNativeAgentCheck,
       launchCodexAppServer,
       codexHostRuntimeRoot: ports.codexHostRuntimeRoot,
       codexHostProcessHomePath: ports.codexHostProcessHomePath,
       codexHostHomeOption: ports.codexHostHomeOption,
-      codexAgentCheckWorkspace: ports.codexAgentCheckWorkspace,
       tempPath: ports.tempPath,
       ROUTE_B_MODEL,
       SharedCodexProxyHost: ports.SharedCodexProxyHost,
       ReadCodexModelCatalogue: ports.ReadCodexModelCatalogue,
       PhysicalCodexHandoffAuthority: ports.PhysicalCodexHandoffAuthority,
       exactProject: ports.exactProject,
-      CodexNativeAgentHost: ports.CodexNativeAgentHost,
-      CodexAgentWorkspaceProbe,
-      PrivateAssignmentStore: ports.PrivateAssignmentStore,
       fileSystem: { chmod, lstat, mkdtemp, realpath, rm },
       writeStderr: ports.writeStderr,
     }));
@@ -517,7 +496,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       runtimeState: ports.runtimeState,
       runtimeError: ports.runtimeError,
       runtime: ports.runtime,
-      productAgentCapabilityAvailable: ports.productAgentCapabilityAvailable,
       routeBRuntime: ports.routeBRuntime,
       taskCountsBeforeRuntimeExit: ports.taskCountsBeforeRuntimeExit,
       streamControllers: ports.streamControllers,

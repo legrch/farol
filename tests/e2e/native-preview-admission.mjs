@@ -17,10 +17,7 @@ import {
   desktopIdentity,
   desktopUserDataPath,
 } from "../../tooling/harness-identity.ts";
-import {
-  FAROL_MODEL_ENABLED,
-  FAROL_BACKED_PRODUCT_AGENT_ENABLED,
-} from "../../apps/desktop/host/features.ts";
+import { FAROL_MODEL_ENABLED } from "../../apps/desktop/host/features.ts";
 import { parsePreviewWindowMode } from "../../apps/desktop/window/placement.ts";
 import {
   packagedNativePaths,
@@ -543,12 +540,8 @@ export async function assertNativePreviewAdmission(ownerStateRoot, isolation) {
       )
         throw invalid("AUXILIARY_INVALID");
     }
-    // No fixed-port probe. Model/Agent cannot bind their persisted endpoint.
-    if (
-      FAROL_MODEL_ENABLED !== false ||
-      FAROL_BACKED_PRODUCT_AGENT_ENABLED !== false
-    )
-      throw invalid("MODEL_GATE_CHANGED");
+    // No fixed-port probe. The model cannot bind its persisted endpoint.
+    if (FAROL_MODEL_ENABLED !== false) throw invalid("MODEL_GATE_CHANGED");
     // The only deterministic shared-temp name is keyed by the proven physical
     // profile. First admission requires absence; reopen requires our exact inode.
     const relayRoot = path.join(

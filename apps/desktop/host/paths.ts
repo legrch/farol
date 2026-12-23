@@ -28,8 +28,6 @@ export type DesktopStatePaths = {
   readonly devMcpProof: string;
   readonly codexHostProbe: string;
   readonly codexHostRuntime: string;
-  readonly codexAgentAssignments: string;
-  readonly productAgentInputs: string;
   readonly workspaceMutations: string;
   readonly operations: string;
   readonly savedChatHandoff: string;
@@ -66,8 +64,6 @@ export function desktopStatePaths(
     devMcpProof: path.join(priv, "dev-mcp-proof"),
     codexHostProbe: path.join(state, "codex-host-probe"),
     codexHostRuntime: path.join(state, "codex-host-runtime"),
-    codexAgentAssignments: path.join(state, "native-agent-assignments"),
-    productAgentInputs: path.join(state, "product-agent-inputs"),
     workspaceMutations: path.join(state, "workspace-mutations"),
     operations: operationsDirectory(userData),
     savedChatHandoff: path.join(state, "saved-chat-handoff"),

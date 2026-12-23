@@ -29,8 +29,8 @@ not establish those capabilities. Keep original failures and unknown effects.
   tests, architecture and wire checks, transitional native-release Go tests, and
   the separate disposable ordinary-Git reference fixture. Whole mixed files stay
   here. Pure test files selected as unit are not repeated.
-- **Fast:** the complete unit selection plus exactly `chat-turn`, `agent-delivery`,
-  `context-continuity` and `codex-caller-relay-receipt`. These four production
+- **Fast:** the complete unit selection plus exactly `chat-turn`,
+  `context-continuity` and `codex-caller-relay-receipt`. These three production
   collaborations use memory repositories or protocol doubles and no browser.
 
 Discovery accounts for test files under the declared source roots. Reviewed
@@ -176,29 +176,19 @@ working-set and process counts include native Node IPC observations; private-byt
 metrics remain explicitly limited to Electron processes. Historical evidence case
 IDs containing `utility-process` remain wire-compatible identifiers.
 
-The ordinary-product E2E fixture also implements the installed Codex App Server
-contract closely enough to exercise the product's two dynamic tools on their required
-threads. It proves one child workspace probe, one parent authority receipt, a bounded
-nonterminal wait, same-child completion, durable delivery, and invalidation after the
-Computer generation changes. Its model is synthetic; exact host selection and live
-model execution remain separately classified evidence.
+## Removed Product Agent
 
-## Default-off Product Agent acceptance
-
-The production Model and Farol-backed Product Agent routes remain disabled. The
+The production Model route remains disabled, and the Product Agent was removed. The
 complete development and sealed-package lanes require the current ChatGPT,
-Computer, task, context, Setup, and native-host verification cases, plus a
-real-task `task.start-agent` and `task.rejoin-agent` refusal. That refusal must
-return `AGENT_NOT_READY` without a Product Agent input, assignment, host
-request, or child launch. The fixture records Codex app-server starts and
-agent requests around those commands; a native Agent used by Setup's separate
-verification does not count as Product Agent admission.
-The task-menu draft also survives the default-off refusal; it is cleared only
-after a successful assignment or the owner's own menu dismissal.
+Computer, task, context, Setup, and native-host verification cases, plus a refusal of
+the former `task.start-agent` and `task.rejoin-agent` commands on a real task. That
+refusal must return `TASK_COMMAND_INVALID` without a Product Agent input, assignment,
+host request, or child launch. The fixture records Codex app-server starts and agent
+requests around those commands.
 
 The positive Product Agent cases are retained in the versioned lane contract
 as `productAgentQualification.status = NOT_QUALIFIED`. They are not required
-or executed in a default-off lane, and the eligibility verifier rejects a
+or executed in any lane, and the eligibility verifier rejects a
 default-off attempt that omits this classification or claims one of those
 positive cases. A PASS for the default-off lane proves only its declared
 active behavior. It does not qualify Product Agent, native focus when skipped,

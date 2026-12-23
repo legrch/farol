@@ -49,7 +49,6 @@ export type TaskFact =
   | Readonly<{ window: "opened" | "failed" }>
   | Readonly<{ activity: "idle" | "running" | "outcome_unknown" }>
   | Readonly<{ conversation: string | null }>
-  | Readonly<{ agentStart: ProductTaskAgent }>
   | Readonly<{ agent: ProductTaskAgent | null }>
   | Readonly<{ context: ProductTaskContext | null }>;
 
@@ -214,9 +213,6 @@ export class TaskRegistryBridge {
         if (!address.success) return refused("TASK_COMMAND_INVALID");
         body = { conversation: { url: address.data } };
       }
-    } else if ("agentStart" in fact) {
-      identities.push(fact.agentStart.workspaceId);
-      body = { agentStart: present(fact.agentStart) };
     } else if ("agent" in fact) {
       if (fact.agent) identities.push(fact.agent.workspaceId);
       body = { agent: fact.agent ? { summary: present(fact.agent) } : {} };

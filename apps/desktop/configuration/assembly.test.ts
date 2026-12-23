@@ -169,7 +169,7 @@ describe("configuration assembly", () => {
 
   it("refuses an authority change while another transition holds the reservation", async () => {
     const made = fixture();
-    const held = made.authority.transitions.tryReserve("agent-admission")!;
+    const held = made.authority.transitions.tryReserve("connector-start")!;
     expect(
       await made.host.configureProduct({
         kind: "computer.update-commands",
@@ -177,7 +177,7 @@ describe("configuration assembly", () => {
       }),
     ).toEqual({ ok: false, error: "AUTHORITY_CHANGE_IN_PROGRESS" });
     expect(made.seenKinds).toEqual([]);
-    expect(made.authority.transitions.current()).toBe("agent-admission");
+    expect(made.authority.transitions.current()).toBe("connector-start");
     held.release();
   });
 

@@ -164,9 +164,6 @@ async function fixture(
         ? null
         : { operationId: options.attachment };
     },
-    takeAgentCheck: take("agent-check"),
-    takeProductAgent: take("product-agent"),
-    takePersistedProductAgentExpiry: take("expiry"),
     hostCheckClients: [],
     secureMcpConnectorRuntime: () => null,
     desktopGoCore: () => null,

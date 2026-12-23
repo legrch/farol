@@ -315,7 +315,7 @@ describe("configuration dispatch", () => {
       untouched(f);
     });
 
-    it.each(["host.run-codex-smoke", "host.run-codex-agent-check"])(
+    it.each(["host.run-codex-smoke"])(
       "refuses the retired %s before any host owner is reached",
       async (kind) => {
         const f = build();
@@ -541,7 +541,6 @@ describe("configuration dispatch", () => {
           "dev-proof.prepare",
           "dev-proof.run",
           "host.run-codex-smoke",
-          "host.run-codex-agent-check",
         ].sort(),
       );
     });

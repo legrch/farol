@@ -132,7 +132,7 @@ describe("model route host wiring in main", () => {
       "farolModelCodexHostPresence",
     ])
       expect(everyStep()).not.toContain(`function ${name}(`);
-    // The three host paths also serve the connector and product-agent code.
+    // The three host paths also serve the connector code.
     const source = composition("status");
     const wrapper = (header: string, call: string) => {
       const begin = source.indexOf(header);
@@ -167,18 +167,14 @@ describe("model route host wiring in main", () => {
   });
 
   it("still passes the wrappers to each factory by their old names", async () => {
-    // The two product-agent / connector-host ports, the configuration model and
-    // support factories, and the model start.
-    const host = composition("host");
-    const tasks = composition("tasks");
+    // The configuration's connector-host ports, its model and support
+    // factories, and the model start.
     const configuration = composition("configuration");
     for (const name of [
       "codexHostRuntimeRoot",
       "codexHostProcessHomePath",
       "codexHostHomeOption",
     ]) {
-      expect(host).toContain(`${name}: () => status.${name}(),`);
-      expect(tasks).toContain(`${name}: later.${name},`);
       expect(configuration).toContain(`${name}: done.${name},`);
     }
     const assembly = (

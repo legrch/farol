@@ -242,16 +242,7 @@ describe("Codex failure and live input", () => {
       "model_unavailable",
       "outcome_unknown",
     ]);
-    expect(input.codexAgentFailureSchema.options).toEqual([
-      "failed",
-      "running",
-      "outcome_unknown",
-      "workspace_not_verified",
-    ]);
     expect(input.codexHostFailureSchema.safeParse("failed").success).toBe(
-      false,
-    );
-    expect(input.codexAgentFailureSchema.safeParse("other").success).toBe(
       false,
     );
   });

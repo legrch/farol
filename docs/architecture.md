@@ -294,25 +294,13 @@ workspace, without treating the assignment packet's initial filenames as the
 security boundary. Explicit owner narrowing, including do-not-inspect paths, is
 carried into the native read-only deny list. A delegate still cannot exceed the
 TaskGrant, underlying Computer approval, native host-task authority, or an explicit
-narrower owner instruction. Prompt text is never authority. A selected and attested
-Codex App Server can run both the setup lineage assignment and one owner-written
-Product Agent objective for an admitted live task. The root spawns one correlated
-child, the child uses only inherited typed Computer read/search or fixed verification
-operations, the root waits and reports exact authority evidence, and the product
-rejoins the same child before durable result acknowledgement. The setup probe
-exercises an allowed focus plus denied foreign scope and configured exclusions; it
-returns no workspace names or contents to the child. Product Agent remains without
-mutation ownership or network authority.
+narrower owner instruction. Prompt text is never authority. Farol starts no native
+Codex Agent: the Product Agent and its setup lineage check were removed. What a
+task an earlier version gave one still means is in the
+[Task module](reference/modules/task/README.md).
 The read-only Computer response contract binds the full operation semantics, not
 only task/call/path identity; malformed or rebound responses remain terminal
-outcome-unknown rather than being mislabeled as a known refusal. The Agent app seam
-persists assignment/child correlation in a private atomic store with exclusive first
-publication and process-serialized monotonic updates, rejoins only the same known
-running child after restart, and records result retention separately from an exact
-parent-delivery acknowledgement. The in-memory host remains for exhaustive negative
-tests, and the product runtime selects the seam through both the bounded native Codex
-lineage check and task-menu Product Agent. Neither grants arbitrary commands, network
-access, generic handoff, nor proof of authenticated provider work.
+outcome-unknown rather than being mislabeled as a known refusal.
 
 The SSE stream is bounded and delivery-aware. Capacity pressure may discard only
 events already acknowledged by the receiving client. If the unacknowledged window

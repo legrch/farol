@@ -28,7 +28,6 @@ const defaults: ConfigurationSupportPorts = {
   runtimeState: fn("runtimeState"),
   runtimeError: fn("runtimeError"),
   runtime: fn("runtime"),
-  productAgentCapabilityAvailable: fn("productAgentCapabilityAvailable"),
   routeBRuntime: fn("routeBRuntime"),
   taskCountsBeforeRuntimeExit: fn("taskCountsBeforeRuntimeExit"),
   streamControllers: trap("streamControllers"),

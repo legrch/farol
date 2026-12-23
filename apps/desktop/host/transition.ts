@@ -1,10 +1,9 @@
 // One authority transition at a time. A command that changes what the Computer
 // authorizes holds the reservation from its admission through its commit; a
-// connector start and a native Agent admission take the same reservation for
-// their own admission. When the two interleave, exactly one of them proceeds:
-// neither can start carrying the authority the other is about to replace.
-export type AuthorityTransitionKind =
-  "authority-change" | "connector-start" | "agent-admission";
+// connector start takes the same reservation for its own admission. When the
+// two interleave, exactly one of them proceeds: a start cannot carry the
+// authority the other is about to replace.
+export type AuthorityTransitionKind = "authority-change" | "connector-start";
 
 export type AuthorityTransitionHandle = Readonly<{
   kind: AuthorityTransitionKind;

@@ -27,6 +27,7 @@ import {
 import { ownerComputerConsentDigest } from "../../src/modules/computer/infra/repo/consent";
 import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/settings";
 import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
+import { storedAgentVerification } from "../fixtures/agent-verification";
 
 import { taskPolicy, fixtureTaskModelPolicy } from "../fixtures/task-policy";
 import {
@@ -3570,14 +3571,16 @@ describe("Farol product configuration", () => {
     ).resolves.toMatchObject({ ok: false, error: "SETTINGS_INPUT_INVALID" });
   });
 
-  it("persists exact native Agent lineage and workspace enforcement evidence", async () => {
+  // No code writes a native Agent proof any more. A file an earlier version
+  // wrote still opens, and the proof still goes when the folders it names change.
+  it("opens an earlier version's native Agent proof and drops it on a folder change", async () => {
     const root = await stateRoot();
-    const service = new ProductConfigurationService(
+    const writer = new ProductConfigurationService(
       new ProductSettingsStore({ root }),
       dependencies(),
     );
-    await service.initialize();
-    const added = await service.addReadonlyWorkspace({
+    await writer.initialize();
+    const added = await writer.addReadonlyWorkspace({
       root: "/Users/example/project",
       label: "Project",
     });
@@ -3585,19 +3588,7 @@ describe("Farol product configuration", () => {
     const workspaceId =
       added.snapshot.settings.computer.workspaces[0]?.workspaceId;
     if (!workspaceId) throw new Error("workspace missing");
-    const computerVerified = await service.recordComputerVerification(
-      workspaceId,
-      {
-        profile: "computer.local.readonly/1",
-        runtimeGeneration: "runtime-1",
-        buildId: "c".repeat(64),
-        protocol: "readonly-workspace/1",
-      },
-      { rootIdentity: SYNTHETIC_ROOT_IDENTITY },
-    );
-    expect(computerVerified.ok).toBe(true);
-    const computerGeneration = approval(computerVerified.snapshot).generation;
-    await service.recordCodexHost({
+    await writer.recordCodexHost({
       executablePath: "/Users/example/bin/codex",
       executableSha256: "a".repeat(64),
       version: "0.153.4",
@@ -3605,105 +3596,49 @@ describe("Farol product configuration", () => {
       schemaSha256: "b".repeat(64),
       buildId: "c".repeat(64),
     });
-    await service.recordCodexHostLiveVerification({
+    await writer.recordCodexHostLiveVerification({
       model: "gpt-6-astra",
       executableSha256: "a".repeat(64),
       schemaSha256: "b".repeat(64),
       buildId: "c".repeat(64),
     });
-
-    const recorded = await service.recordCodexAgentVerification({
-      model: "gpt-6-astra",
-      executableSha256: "a".repeat(64),
-      schemaSha256: "b".repeat(64),
-      buildId: "c".repeat(64),
-      workspaceId,
-      computerGeneration,
-      transport: "codex-native-agent/spawn-prompt-sha256-v1",
-      authorityRole: "critic",
-      hostRole: "default",
-      delegationDigest: "d".repeat(64),
-      parentThreadSha256: "e".repeat(64),
-      childThreadSha256: "f".repeat(64),
-      boundedRunning: true,
-      modelTurnsSubmitted: 1,
-      fallbackAllowed: false,
-      descendantCount: 0,
-      resultRefProtocol: "codex-app-server",
-      resultRetention: "durable",
-      parentDelivery: "acknowledged",
-      workspaceEnforcement: "verified",
-    });
-
-    expect(recorded).toMatchObject({
-      ok: true,
-      snapshot: {
-        status: "ready",
-        settings: {
-          nativeHosts: {
-            codex: {
-              agentVerification: {
-                authorityRole: "critic",
-                hostRole: "default",
-                workspaceId,
-                computerGeneration,
-                delegationDigest: "d".repeat(64),
-                boundedRunning: true,
-                descendantCount: 0,
-                resultRetention: "durable",
-                parentDelivery: "acknowledged",
-                workspaceEnforcement: "verified",
-                verifiedAt: "2026-09-16T10:00:00.000Z",
-              },
-            },
-          },
-          setup: {
-            verify: {
-              configured: true,
-              reachable: "reachable",
-              outcomeUnknown: false,
-              verified: {
-                profile: "codex.native-agent.lineage/1",
-                workspaceId,
-                protocol: "codex-native-agent/spawn-prompt-sha256-v1",
-              },
-            },
-          },
+    const store = new ProductSettingsStore({ root });
+    const held = (await store.load())!;
+    await store.save({
+      ...held,
+      nativeHosts: {
+        ...held.nativeHosts,
+        codex: {
+          ...held.nativeHosts.codex!,
+          agentVerification: storedAgentVerification({
+            executableSha256: "a".repeat(64),
+            schemaSha256: "b".repeat(64),
+            buildId: "c".repeat(64),
+            workspaceId,
+            computerGeneration: held.computer.generation,
+          }),
         },
+      },
+      setup: {
+        ...held.setup,
+        verify: { ...held.setup.verify, recovery: "rejoin_agent" },
       },
     });
 
-    const restarted = new ProductConfigurationService(
+    const service = new ProductConfigurationService(
       new ProductSettingsStore({ root }),
       dependencies(),
     );
-    await restarted.initialize();
-    expect(restarted.snapshot()).toEqual(recorded.snapshot);
-
-    await expect(
-      service.recordCodexAgentVerification({
-        model: "gpt-6-astra",
-        executableSha256: "0".repeat(64),
-        schemaSha256: "b".repeat(64),
-        buildId: "c".repeat(64),
-        workspaceId,
-        computerGeneration,
-        transport: "codex-native-agent/spawn-prompt-sha256-v1",
-        authorityRole: "critic",
-        hostRole: "default",
-        delegationDigest: "d".repeat(64),
-        parentThreadSha256: "e".repeat(64),
-        childThreadSha256: "f".repeat(64),
-        boundedRunning: true,
-        modelTurnsSubmitted: 1,
-        fallbackAllowed: false,
-        descendantCount: 0,
-        resultRefProtocol: "codex-app-server",
-        resultRetention: "durable",
-        parentDelivery: "acknowledged",
-        workspaceEnforcement: "not_verified",
-      }),
-    ).resolves.toMatchObject({ ok: false, error: "SETTINGS_INPUT_INVALID" });
+    await service.initialize();
+    expect(service.snapshot()).toMatchObject({
+      status: "ready",
+      settings: {
+        nativeHosts: {
+          codex: { agentVerification: { workspaceId, hostRole: "default" } },
+        },
+        setup: { verify: { recovery: "rejoin_agent" } },
+      },
+    });
 
     const invalidated = await service.updateWorkspaceExclusions(workspaceId, [
       "/Users/example/project/private",
@@ -3723,159 +3658,6 @@ describe("Farol product configuration", () => {
         },
       },
     });
-  });
-
-  it("C05-09 keeps native Agent evidence for a write-approved workspace read through its projection", async () => {
-    const root = await stateRoot();
-    const service = new ProductConfigurationService(
-      new ProductSettingsStore({ root }),
-      dependencies(),
-    );
-    await service.initialize();
-    const added = await service.addReadonlyWorkspace({
-      root: "/Users/example/project",
-      label: "Project",
-    });
-    if (added.snapshot.status !== "ready") throw new Error("settings missing");
-    const workspaceId =
-      added.snapshot.settings.computer.workspaces[0]?.workspaceId;
-    if (!workspaceId) throw new Error("workspace missing");
-    const editable = await service.updateWorkspaceAccess(workspaceId, "write");
-    if (editable.snapshot.status !== "ready") {
-      throw new Error("settings missing");
-    }
-    const computerVerified = await service.recordComputerVerification(
-      workspaceId,
-      {
-        profile: "computer.local.write/1",
-        runtimeGeneration: "runtime-1",
-        buildId: "c".repeat(64),
-        protocol: "readonly-workspace/1",
-      },
-      { rootIdentity: SYNTHETIC_ROOT_IDENTITY },
-    );
-    expect(computerVerified.ok).toBe(true);
-    const computerGeneration = approval(computerVerified.snapshot).generation;
-    await service.recordCodexHost({
-      executablePath: "/Users/example/bin/codex",
-      executableSha256: "a".repeat(64),
-      version: "0.153.4",
-      protocol: "codex-app-server/v2",
-      schemaSha256: "b".repeat(64),
-      buildId: "c".repeat(64),
-    });
-    await service.recordCodexHostLiveVerification({
-      model: "gpt-6-astra",
-      executableSha256: "a".repeat(64),
-      schemaSha256: "b".repeat(64),
-      buildId: "c".repeat(64),
-    });
-
-    const recorded = await service.recordCodexAgentVerification({
-      model: "gpt-6-astra",
-      executableSha256: "a".repeat(64),
-      schemaSha256: "b".repeat(64),
-      buildId: "c".repeat(64),
-      workspaceId,
-      computerGeneration,
-      transport: "codex-native-agent/spawn-prompt-sha256-v1",
-      authorityRole: "critic",
-      hostRole: "default",
-      delegationDigest: "d".repeat(64),
-      parentThreadSha256: "e".repeat(64),
-      childThreadSha256: "f".repeat(64),
-      boundedRunning: true,
-      modelTurnsSubmitted: 1,
-      fallbackAllowed: false,
-      descendantCount: 0,
-      resultRefProtocol: "codex-app-server",
-      resultRetention: "durable",
-      parentDelivery: "acknowledged",
-      workspaceEnforcement: "verified",
-    });
-    expect(recorded).toMatchObject({
-      ok: true,
-      snapshot: {
-        status: "ready",
-        settings: {
-          computer: { workspaces: [{ workspaceId, access: "write" }] },
-          nativeHosts: {
-            codex: { agentVerification: { workspaceId, computerGeneration } },
-          },
-        },
-      },
-    });
-
-    const restarted = new ProductConfigurationService(
-      new ProductSettingsStore({ root }),
-      dependencies(),
-    );
-    await restarted.initialize();
-    expect(restarted.snapshot()).toEqual(recorded.snapshot);
-  });
-
-  it("OUX-07 records the Agent rejoin as a typed recovery, not only as wording", async () => {
-    const root = await stateRoot();
-    const service = new ProductConfigurationService(
-      new ProductSettingsStore({ root }),
-      dependencies(),
-    );
-    await service.initialize();
-    await service.recordCodexHost({
-      executablePath: "/Users/example/bin/codex",
-      executableSha256: "a".repeat(64),
-      version: "0.153.4",
-      protocol: "codex-app-server/v2",
-      schemaSha256: "b".repeat(64),
-      buildId: "c".repeat(64),
-    });
-
-    for (const [failure, recovery] of [
-      ["running", "rejoin_agent"],
-      ["outcome_unknown", "rejoin_agent"],
-      ["failed", undefined],
-    ] as const) {
-      const recorded = await service.recordCodexAgentFailure(failure);
-      if (recorded.snapshot.status !== "ready") {
-        throw new Error("settings missing");
-      }
-      expect(recorded.snapshot.settings.setup.verify.recovery, failure).toBe(
-        recovery,
-      );
-    }
-  });
-
-  it("accepts the native Agent command and content-free evidence contracts", () => {
-    expect(
-      ProductConfigurationCommandSchema.parse({
-        kind: "host.run-codex-agent-check",
-      }),
-    ).toEqual({ kind: "host.run-codex-agent-check" });
-    expect(
-      ProductConfigurationEvidenceSchema.parse({
-        kind: "host.codex-agent-lineage",
-        model: "gpt-6-astra",
-        executableSha256: "a".repeat(64),
-        schemaSha256: "b".repeat(64),
-        buildId: "c".repeat(64),
-        workspaceId: "00000000-0000-4000-8000-000000000001",
-        computerGeneration: 2,
-        transport: "codex-native-agent/spawn-prompt-sha256-v1",
-        authorityRole: "critic",
-        hostRole: "default",
-        delegationDigest: "d".repeat(64),
-        parentThreadSha256: "e".repeat(64),
-        childThreadSha256: "f".repeat(64),
-        boundedRunning: true,
-        modelTurnsSubmitted: 1,
-        fallbackAllowed: false,
-        descendantCount: 0,
-        resultRefProtocol: "codex-app-server",
-        resultRetention: "durable",
-        parentDelivery: "acknowledged",
-        workspaceEnforcement: "not_verified",
-      }),
-    ).toMatchObject({ kind: "host.codex-agent-lineage" });
   });
 
   it("retains an outcome-unknown live host turn without permitting a blind green retry", async () => {

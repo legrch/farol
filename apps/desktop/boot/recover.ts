@@ -102,7 +102,7 @@ export async function recoverChat(
   await runDesktopStartupBoundary("task-state", async () => {
     await done.initializeLiveTaskState();
     proceed();
-    await done.recoverProductAgentExpiry();
+    await done.recoverAgentRecord();
   });
   proceed();
   await runDesktopStartupBoundary("context", async () => {

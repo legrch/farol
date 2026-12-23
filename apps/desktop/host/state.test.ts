@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  agentCells,
   chatTaskCells,
   authorityCells,
   connectorCells,
@@ -85,19 +84,6 @@ describe("recovery cells", () => {
 describe("task cells", () => {
   it("starts with no task counted before the runtime exits", () => {
     expect(taskCells().countsBeforeRuntimeExit.get()).toBeNull();
-  });
-});
-
-describe("agent cells", () => {
-  it("starts empty and lets each held owner be taken once", () => {
-    const agent = agentCells();
-    expect(agent.store.get()).toBeNull();
-    for (const slot of [agent.check, agent.session, agent.expiry])
-      expect(slot.take()).toBeNull();
-    const check = {} as never;
-    agent.check.set(check);
-    expect(agent.check.take()).toBe(check);
-    expect(agent.check.get()).toBeNull();
   });
 });
 

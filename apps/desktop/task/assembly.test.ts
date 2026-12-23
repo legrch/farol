@@ -27,7 +27,7 @@ vi.mock("./turns", async (original) => {
   };
 });
 
-import { agentCells, taskCells } from "../host/state";
+import { taskCells } from "../host/state";
 import { assembleTasks, type TaskAssemblyPorts } from "./assembly";
 import { fakeRegistry } from "../../../tests/support/tasks";
 
@@ -48,14 +48,12 @@ function fixture(registry = fakeRegistry({ closed: true })) {
   };
   const ports = {
     taskState: taskCells(),
-    agent: agentCells(),
     desktopGoCore: () => ({ liveTasks: registry }),
     env: {},
     statePaths: unused,
     demoMode: false,
     expectedTasks: [],
     runtimeTasks: () => undefined,
-    buildIdentity: { buildId: "build", version: "1.0.0" },
     window: () => ({
       webContents: {
         send: (channel: string) => {
@@ -65,7 +63,6 @@ function fixture(registry = fakeRegistry({ closed: true })) {
     }),
     desktopAdmission: read("desktopAdmission", { closed: () => false }),
     taskSurfaceFailures: read("taskSurfaceFailures", new Map()),
-    authorityTransitions: unused,
     operationsStore: unused,
   } as unknown as TaskAssemblyPorts;
   return { ports, later, sent };

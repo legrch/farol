@@ -128,18 +128,12 @@ function scene() {
   const state: {
     snapshot: Snapshot;
     agentActive: boolean;
-    productSession: object | null;
-    pendingTask: string | null;
-    activeCheck: unknown;
     goCore: unknown;
     compiled: unknown;
     routeB: unknown;
   } = {
     snapshot: ready(),
     agentActive: false,
-    productSession: null,
-    pendingTask: null,
-    activeCheck: null,
     goCore: null,
     compiled: null,
     routeB: null,
@@ -196,12 +190,6 @@ function scene() {
       okResult(),
     ),
     recordCodexHostLiveFailure: vi.fn(async (..._arguments: unknown[]) =>
-      okResult(),
-    ),
-    recordCodexAgentFailure: vi.fn(async (..._arguments: unknown[]) =>
-      okResult(),
-    ),
-    recordCodexAgentVerification: vi.fn(async (..._arguments: unknown[]) =>
       okResult(),
     ),
   };
@@ -265,20 +253,12 @@ function scene() {
   const desktopAdmission = admissionFixture({}).desktopAdmission;
   const authorityTransitions = new AuthorityTransitionReservation();
   const hostCheckClients = new Set<unknown>();
-  const dispose = vi.fn();
   const stderr: string[] = [];
-  const setActiveCodexAgentCheck = vi.fn((value: unknown) => {
-    state.activeCheck = value;
-  });
   const boundary = {
     configuration: () => configuration,
     desktopGoCore: () => state.goCore,
     compiledGoCore: () => state.compiled,
     routeBRuntime: () => state.routeB,
-    activeCodexAgentCheck: () => state.activeCheck,
-    setActiveCodexAgentCheck,
-    activeProductAgentSession: () => state.productSession,
-    pendingProductAgentTaskId: () => state.pendingTask,
     hostCheckClients,
     buildIdentity: () => ({ buildId: fixtureBuildId, version: "9.9.9" }),
     desktopAdmission,
@@ -300,7 +280,6 @@ function scene() {
     probeCodexHost,
     statePaths: () => ({
       codexHostProbe: "/fixture/probe",
-      codexAgentAssignments: "/fixture/assignments",
     }),
     chatGptTaskAdmissionReady: vi.fn(() => true),
     runRouteBHostCheck: vi.fn(async (...routeArguments: unknown[]) => {
@@ -321,26 +300,16 @@ function scene() {
         dynamicToolCalls: 1,
       };
     }),
-    runCodexNativeAgentCheck: vi.fn(async (..._arguments: unknown[]) => ({
-      status: "failed",
-      code: "FIXTURE",
-    })),
     launchCodexAppServer,
     codexHostRuntimeRoot: vi.fn(async () => "/fixture/runtime"),
     codexHostProcessHomePath: vi.fn(async () => "/fixture/home"),
     codexHostHomeOption: vi.fn(async () => ({})),
-    codexAgentCheckWorkspace: vi.fn(() => ({})),
     tempPath: () => "/fixture/temp",
     ROUTE_B_MODEL: CHATGPT_MODEL_ID,
     SharedCodexProxyHost: { attach },
     ReadCodexModelCatalogue: Catalogue,
     PhysicalCodexHandoffAuthority: Authority,
     exactProject: vi.fn(async (..._arguments: unknown[]) => true),
-    CodexNativeAgentHost: class {
-      dispose = dispose;
-    },
-    CodexAgentWorkspaceProbe: class {},
-    PrivateAssignmentStore: class {},
     fileSystem,
     writeStderr: (text: string) => {
       stderr.push(text);
@@ -375,8 +344,6 @@ function scene() {
     selectedCodexExecutable,
     verifyCodexExecutable,
     okResult,
-    setActiveCodexAgentCheck,
-    dispose,
   };
 }
 
@@ -1323,334 +1290,6 @@ describe("host.run-codex-smoke", () => {
     expect(await s.run(smoke)).toMatchObject({
       error: "SETTINGS_WRITE_FAILED",
     });
-  });
-});
-
-describe("host.run-codex-agent-check", () => {
-  const agent = { kind: "host.run-codex-agent-check" };
-  const lineage = {
-    kind: "host.codex-agent-lineage",
-    model: "gpt-6-astra",
-    executableSha256: sha("a"),
-    schemaSha256: sha("b"),
-    buildId: fixtureBuildId,
-    workspaceId: fixtureWorkspaceId,
-    computerGeneration: 1,
-    transport: "codex-native-agent/spawn-prompt-sha256-v1",
-    authorityRole: "agent",
-    hostRole: null,
-    delegationDigest: sha("1"),
-    parentThreadSha256: sha("2"),
-    childThreadSha256: sha("3"),
-    boundedRunning: true,
-    modelTurnsSubmitted: 1,
-    fallbackAllowed: false,
-    descendantCount: 0,
-    resultRefProtocol: "codex-app-server",
-    resultRetention: "durable",
-    parentDelivery: "acknowledged",
-    workspaceEnforcement: "verified",
-  } as const;
-
-  it.each([
-    ["an occupied host lane", "lane"],
-    ["an active Product Agent session", "session"],
-    ["a pending Product Agent task", "pending"],
-  ] as const)("refuses %s first", async (_name, kind) => {
-    const s = scene();
-    const held = kind === "lane" ? await occupied(s) : null;
-    if (kind === "session") s.state.productSession = {};
-    if (kind === "pending") s.state.pendingTask = "task-1";
-    expect(await s.run(agent)).toMatchObject({
-      error: "CODEX_HOST_TASK_IN_PROGRESS",
-    });
-    expect(s.configuration.snapshot).not.toHaveBeenCalled();
-    held?.release();
-  });
-
-  it("refuses unreadable settings and a missing host", async () => {
-    const s = scene();
-    s.state.snapshot = unavailableSnapshot;
-    expect(await s.run(agent)).toMatchObject({ error: "SETTINGS_UNAVAILABLE" });
-    s.state.snapshot = ready({ codex: null });
-    expect(await s.run(agent)).toMatchObject({
-      error: "CODEX_HOST_NOT_CONFIGURED",
-    });
-  });
-
-  it.each([
-    ["no live verification", { ...hostRecord, liveVerification: null }],
-    [
-      "a live verification for another build",
-      {
-        ...hostRecord,
-        liveVerification: { ...hostRecord.liveVerification, buildId: sha("9") },
-      },
-    ],
-  ] as const)("requires a recheck for %s", async (_name, codex) => {
-    const s = scene();
-    s.state.snapshot = ready({ codex });
-    expect(await s.run(agent)).toMatchObject({
-      error: "CODEX_HOST_RECHECK_REQUIRED",
-    });
-    expect(s.authorityTransitions.current()).toBeNull();
-  });
-
-  it("records an unverified workspace and refuses", async () => {
-    const s = scene();
-    s.state.snapshot = ready({
-      workspace: { workspaceId: "00000000-0000-4000-8000-0000000000ee" },
-    });
-    expect(await s.run(agent)).toMatchObject({
-      error: "CODEX_AGENT_WORKSPACE_NOT_VERIFIED",
-    });
-    expect(
-      s.configuration.recordCodexAgentFailure,
-    ).toHaveBeenCalledExactlyOnceWith("workspace_not_verified");
-  });
-
-  it("returns a failed record of the unverified workspace", async () => {
-    const s = scene();
-    s.state.snapshot = ready({
-      workspace: { workspaceId: "00000000-0000-4000-8000-0000000000ee" },
-    });
-    s.configuration.recordCodexAgentFailure.mockResolvedValue({
-      ok: false,
-      error: "SETTINGS_WRITE_FAILED",
-      snapshot: s.state.snapshot,
-    } as never);
-    expect(await s.run(agent)).toMatchObject({
-      error: "SETTINGS_WRITE_FAILED",
-    });
-  });
-
-  it("refuses a check for a different key while another check is held", async () => {
-    const s = scene();
-    s.state.activeCheck = { key: "another" };
-    expect(await s.run(agent)).toMatchObject({
-      error: "CODEX_HOST_TASK_IN_PROGRESS",
-    });
-    expect(s.authorityTransitions.current()).toBeNull();
-  });
-
-  it("refuses with the transition message while another transition holds the reservation", async () => {
-    const s = scene();
-    const other = s.authorityTransitions.tryReserve("authority-change");
-    expect(await s.run(agent)).toMatchObject({
-      error: "AUTHORITY_CHANGE_IN_PROGRESS",
-    });
-    expect(s.desktopAdmission.occupied("codex-host-task")).toBe(false);
-    other?.release();
-  });
-
-  it("releases the transition when settings moved after they were read", async () => {
-    const s = scene();
-    let reads = 0;
-    s.configuration.snapshot.mockImplementation(() => {
-      reads += 1;
-      return reads === 1 ? s.state.snapshot : ready({ revision: 5 });
-    });
-    expect(await s.run(agent)).toMatchObject({
-      error: "AUTHORITY_CHANGE_IN_PROGRESS",
-    });
-    expect(s.authorityTransitions.current()).toBeNull();
-    expect(s.desktopAdmission.occupied("codex-host-task")).toBe(false);
-    expect(s.launchCodexAppServer).not.toHaveBeenCalled();
-  });
-
-  it("records an unknown outcome and still releases when launching throws", async () => {
-    const s = scene();
-    s.probeCodexHost.mockRejectedValue(new Error("probe"));
-    expect(await s.run(agent)).toMatchObject({
-      error: "CODEX_AGENT_LIVE_FAILED",
-    });
-    expect(
-      s.configuration.recordCodexAgentFailure,
-    ).toHaveBeenCalledExactlyOnceWith("failed");
-    expect(s.authorityTransitions.current()).toBeNull();
-    expect(s.desktopAdmission.occupied("codex-host-task")).toBe(false);
-  });
-
-  it.each([
-    [
-      "a refused contract record",
-      (s: Scene) =>
-        s.configuration.recordCodexHost.mockResolvedValue({
-          ok: false,
-          error: "SETTINGS_WRITE_FAILED",
-          snapshot: s.state.snapshot,
-        } as never),
-      "SETTINGS_WRITE_FAILED",
-    ],
-    [
-      "a changed contract",
-      (s: Scene) =>
-        s.probeCodexHost.mockResolvedValue({
-          executablePath: "/fixture/codex",
-          executableSha256: sha("f"),
-          version: "1.0.0",
-          protocol: "codex-app-server/v2",
-          schemaSha256: sha("b"),
-          taskSource: null,
-        }),
-      "CODEX_HOST_RECHECK_REQUIRED",
-    ],
-    [
-      "settings that became unreadable",
-      (s: Scene) =>
-        s.configuration.recordCodexHost.mockResolvedValue({
-          ok: true,
-          snapshot: unavailableSnapshot,
-        } as never),
-      "SETTINGS_UNAVAILABLE",
-    ],
-  ] as const)(
-    "refuses %s before any launch and releases both reservations",
-    async (_name, arrange, code) => {
-      const s = scene();
-      arrange(s);
-      expect(await s.run(agent)).toMatchObject({ error: code });
-      expect(s.launchCodexAppServer).not.toHaveBeenCalled();
-      expect(s.boundary.runCodexNativeAgentCheck).not.toHaveBeenCalled();
-      expect(s.setActiveCodexAgentCheck).not.toHaveBeenCalled();
-      expect(s.authorityTransitions.current()).toBeNull();
-      expect(s.desktopAdmission.occupied("codex-host-task")).toBe(false);
-    },
-  );
-
-  it("launches under the transition, activates the session, then closes it after a completed check", async () => {
-    const s = scene();
-    s.boundary.runCodexNativeAgentCheck.mockImplementation(async () => {
-      // The transition reservation closed when the session became active.
-      expect(s.authorityTransitions.current()).toBeNull();
-      expect(s.desktopAdmission.occupied("codex-host-task")).toBe(true);
-      expect(s.setActiveCodexAgentCheck).toHaveBeenCalledOnce();
-      return { status: "completed", evidence: lineage } as never;
-    });
-    expect(await s.run(agent)).toMatchObject({
-      ok: true,
-      evidence: { kind: "host.codex-agent-lineage" },
-    });
-    expect(s.events).toEqual(["probe", "recordCodexHost", "launch"]);
-    expect(
-      s.configuration.recordCodexAgentVerification,
-    ).toHaveBeenCalledExactlyOnceWith(
-      (({ kind: _kind, ...rest }) => rest)(lineage),
-    );
-    expect(s.dispose).toHaveBeenCalledOnce();
-    expect(s.client.close).toHaveBeenCalledOnce();
-    expect(s.state.activeCheck).toBeNull();
-    expect(s.desktopAdmission.occupied("codex-host-task")).toBe(false);
-  });
-
-  it("keeps a still-running session for the next poll", async () => {
-    const s = scene();
-    s.boundary.runCodexNativeAgentCheck.mockResolvedValue({
-      status: "running",
-      code: "RUNNING",
-    } as never);
-    expect(await s.run(agent)).toMatchObject({
-      error: "CODEX_AGENT_STILL_RUNNING",
-    });
-    expect(
-      s.configuration.recordCodexAgentFailure,
-    ).toHaveBeenCalledExactlyOnceWith("running");
-    expect(s.dispose).not.toHaveBeenCalled();
-    expect(s.client.close).not.toHaveBeenCalled();
-    expect(s.state.activeCheck).toMatchObject({ boundedRunningObserved: true });
-    expect(s.authorityTransitions.current()).toBeNull();
-    expect(s.desktopAdmission.occupied("codex-host-task")).toBe(false);
-  });
-
-  it("resumes the held session without launching and reports the bounded observation", async () => {
-    const s = scene();
-    const dispose = vi.fn();
-    const host = { dispose };
-    // The key is the saved selection's identity for this build and workspace.
-    const probeKey = JSON.stringify([
-      "/fixture/codex",
-      sha("a"),
-      sha("b"),
-      fixtureBuildId,
-      guidedSettingsFixture().computer.computerId,
-      1,
-      fixtureWorkspaceId,
-    ]);
-    s.state.activeCheck = {
-      key: probeKey,
-      client: s.client,
-      host,
-      boundedRunningObserved: true,
-    };
-    s.boundary.runCodexNativeAgentCheck.mockResolvedValue({
-      status: "completed",
-      evidence: lineage,
-    } as never);
-    expect(await s.run(agent)).toMatchObject({ ok: true });
-    expect(s.launchCodexAppServer).not.toHaveBeenCalled();
-    expect(s.boundary.runCodexNativeAgentCheck).toHaveBeenCalledWith(
-      expect.objectContaining({ host, boundedRunningObserved: true }),
-    );
-    expect(dispose).toHaveBeenCalledOnce();
-    expect(s.state.activeCheck).toBeNull();
-  });
-
-  it.each([
-    [
-      "workspace_not_verified",
-      "workspace_not_verified",
-      "CODEX_AGENT_WORKSPACE_NOT_VERIFIED",
-    ],
-    ["outcome_unknown", "outcome_unknown", "CODEX_AGENT_LIVE_OUTCOME_UNKNOWN"],
-    ["failed", "failed", "CODEX_AGENT_LIVE_FAILED"],
-  ] as const)(
-    "records a %s check and closes its session",
-    async (status, recorded, code) => {
-      const s = scene();
-      s.boundary.runCodexNativeAgentCheck.mockResolvedValue({
-        status,
-        code: "X",
-      } as never);
-      expect(await s.run(agent)).toMatchObject({ ok: false, error: code });
-      expect(
-        s.configuration.recordCodexAgentFailure,
-      ).toHaveBeenCalledExactlyOnceWith(recorded);
-      expect(s.boundary.runCodexNativeAgentCheck).toHaveBeenCalledOnce();
-      expect(s.client.close).toHaveBeenCalledOnce();
-      expect(s.state.activeCheck).toBeNull();
-    },
-  );
-
-  it("never turns a check that threw after activation into a retryable failure", async () => {
-    const s = scene();
-    s.boundary.runCodexNativeAgentCheck.mockRejectedValue(new Error("poll"));
-    expect(await s.run(agent)).toMatchObject({
-      error: "CODEX_AGENT_LIVE_OUTCOME_UNKNOWN",
-    });
-    expect(
-      s.configuration.recordCodexAgentFailure,
-    ).toHaveBeenCalledExactlyOnceWith("outcome_unknown");
-    expect(s.boundary.runCodexNativeAgentCheck).toHaveBeenCalledOnce();
-    expect(s.client.close).toHaveBeenCalledOnce();
-    expect(s.state.activeCheck).toBeNull();
-  });
-
-  it("returns a failed verification record and still closes the session", async () => {
-    const s = scene();
-    s.boundary.runCodexNativeAgentCheck.mockResolvedValue({
-      status: "completed",
-      evidence: lineage,
-    } as never);
-    s.configuration.recordCodexAgentVerification.mockResolvedValue({
-      ok: false,
-      error: "SETTINGS_WRITE_FAILED",
-      snapshot: s.state.snapshot,
-    } as never);
-    expect(await s.run(agent)).toMatchObject({
-      error: "SETTINGS_WRITE_FAILED",
-    });
-    expect(s.client.close).toHaveBeenCalledOnce();
-    expect(s.state.activeCheck).toBeNull();
   });
 });
 

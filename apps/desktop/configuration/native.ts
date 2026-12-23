@@ -1,16 +1,11 @@
 import type { z } from "zod";
-import {
-  pendingAgentReadiness,
-  withoutRecovery,
-} from "../../../src/apps/desktop/settings/rules";
+import { pendingAgentReadiness } from "../../../src/apps/desktop/settings/rules";
 import type {
-  CodexAgentVerificationFieldsSchema,
   CodexTaskSelection,
   ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
 import type {
   chatGptObservationSchema,
-  codexAgentFailureSchema,
   codexHostFailureSchema,
   codexHostInputSchema,
   codexHostLiveFailureSchema,
@@ -18,7 +13,7 @@ import type {
 } from "./input";
 
 // The pure settings transforms for the ChatGPT observation and the Codex host,
-// its live and Agent verification and the task route. Each maps the current
+// its live verification and the task route. Each maps the current
 // settings to the next value from a validated input and the clock; none reads
 // or writes a store, a lease or Go authority. The service keeps its single
 // serialized writer: it runs these inside `commit`, which owns revision
@@ -29,10 +24,6 @@ export type CodexHostInput = z.infer<typeof codexHostInputSchema>;
 export type CodexHostFailure = z.infer<typeof codexHostFailureSchema>;
 export type CodexHostLiveInput = z.infer<typeof codexHostLiveInputSchema>;
 export type CodexHostLiveFailure = z.infer<typeof codexHostLiveFailureSchema>;
-export type CodexAgentFailure = z.infer<typeof codexAgentFailureSchema>;
-export type CodexAgentVerificationFields = z.infer<
-  typeof CodexAgentVerificationFieldsSchema
->;
 
 // A live verification can only name the host that is currently selected.
 export function codexHostMatchesLiveInput(
@@ -44,36 +35,6 @@ export function codexHostMatchesLiveInput(
     !!selected &&
     selected.executableSha256 === live.executableSha256 &&
     selected.schemaSha256 === live.schemaSha256
-  );
-}
-
-// An Agent verification must agree with the selected host, its live check, the
-// verified Computer workspace and a reachable, settled Computer step.
-export function codexAgentVerificationAdmitted(
-  settings: ProductSettings,
-  verification: CodexAgentVerificationFields,
-): boolean {
-  const host = settings.nativeHosts.codex;
-  const liveVerification = host?.liveVerification;
-  const workspace = settings.computer.workspaces.find(
-    (candidate) => candidate.workspaceId === verification.workspaceId,
-  );
-  const computerVerification = settings.setup.computer.verified;
-  return !(
-    !host ||
-    !liveVerification ||
-    host.executableSha256 !== verification.executableSha256 ||
-    host.schemaSha256 !== verification.schemaSha256 ||
-    liveVerification.executableSha256 !== verification.executableSha256 ||
-    liveVerification.schemaSha256 !== verification.schemaSha256 ||
-    liveVerification.buildId !== verification.buildId ||
-    verification.computerGeneration !== settings.computer.generation ||
-    !workspace ||
-    computerVerification?.workspaceId !== verification.workspaceId ||
-    computerVerification.configRevision !== verification.computerGeneration ||
-    computerVerification.buildId !== verification.buildId ||
-    settings.setup.computer.reachable !== "reachable" ||
-    settings.setup.computer.outcomeUnknown
   );
 }
 
@@ -323,94 +284,6 @@ export function withCodexHostLiveVerification(
             "Run the native Agent lineage check.",
             true,
           ),
-    },
-  };
-}
-
-export function withCodexAgentVerification(
-  settings: ProductSettings,
-  verification: CodexAgentVerificationFields,
-  now: () => string,
-): ProductSettings {
-  const selected = settings.nativeHosts.codex;
-  if (!selected) return settings;
-  const verifiedAt = now();
-  return {
-    ...settings,
-    revision: settings.revision + 1,
-    nativeHosts: {
-      ...settings.nativeHosts,
-      codex: {
-        ...selected,
-        agentVerification: { ...verification, verifiedAt },
-      },
-    },
-    setup: {
-      ...settings.setup,
-      verify: {
-        ...withoutRecovery(settings.setup.verify),
-        visited: true,
-        skipped: false,
-        configured: true,
-        reachable: "reachable",
-        verified: {
-          profile: "codex.native-agent.lineage/1",
-          configRevision: settings.revision + 1,
-          workspaceId: verification.workspaceId,
-          runtimeGeneration: verification.executableSha256,
-          buildId: verification.buildId,
-          protocol: verification.transport,
-          verifiedAt,
-        },
-        needsAction: null,
-        unavailable: null,
-        outcomeUnknown: false,
-      },
-    },
-  };
-}
-
-export function withCodexAgentFailure(
-  settings: ProductSettings,
-  failure: CodexAgentFailure,
-): ProductSettings {
-  const host = settings.nativeHosts.codex;
-  if (!host) return settings;
-  const outcomeUnknown = failure === "outcome_unknown";
-  const running = failure === "running";
-  return {
-    ...settings,
-    revision: settings.revision + 1,
-    nativeHosts: {
-      ...settings.nativeHosts,
-      codex: { ...host, agentVerification: null },
-    },
-    setup: {
-      ...settings.setup,
-      verify: {
-        ...withoutRecovery(settings.setup.verify),
-        ...(running || outcomeUnknown
-          ? { recovery: "rejoin_agent" as const }
-          : {}),
-        visited: true,
-        skipped: false,
-        configured: host.liveVerification !== null,
-        reachable:
-          outcomeUnknown || running || failure === "workspace_not_verified"
-            ? "unknown"
-            : "unreachable",
-        verified: null,
-        needsAction:
-          failure === "workspace_not_verified"
-            ? "Verify read access to one workspace first."
-            : running
-              ? "Rejoin the same native Agent assignment to collect its result."
-              : outcomeUnknown
-                ? "Inspect and explicitly rejoin the same native Agent assignment before another launch."
-                : "Recheck the native Agent contract before running it again.",
-        unavailable: null,
-        outcomeUnknown,
-      },
     },
   };
 }

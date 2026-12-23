@@ -111,8 +111,6 @@ those steps stay. The remote owner keeps no rule of its own:
 - `open` builds the routes of the stored tasks, all or none. With no Go core, or
   where open is refused, there are no tasks and every command is
   `unavailable` with `TASK_STATE_UNAVAILABLE`.
-- A refused native Agent start removes the saved Agent input; an unknown or
-  unsent one keeps it.
 
 An update takes the promotion lease, then waits for a `read` sent behind the
 earlier commands; a read that is not done, a report still owed or an answer Go
@@ -252,7 +250,8 @@ written. Its consumer is the turn service of Chat's `chat.route` methods.
 | `drain`     | no    | yes         | revision and what is still running |
 
 \* `observe` with `agentStart` is new work: it holds the lease and a drained
-service refuses it. Its other facts take no lease and are still recorded.
+service refuses it. Its other facts take no lease and are still recorded. The
+desktop no longer sends `agentStart`.
 
 A change answer carries only the changed task. A pin can reorder the list, which
 `read` shows. `close` removes the task; ending the service is not on the wire.
@@ -290,6 +289,16 @@ identity or the conversation address it is refused: a replacement could make two
 of them meet. A frame that carries one is `invalid_ingress_request`. In text that
 is only shown, the label, models, modes and context code, it is answered with
 U+FFFD in its place.
+
+### A task an earlier version gave a native Agent
+
+The desktop starts and rejoins no native Agent. A stored `agent` summary is still
+read. A `running` one is recorded `outcome_unknown` when the app starts, and by a
+Cancel, which answers `AGENT_ASSIGNMENT_OUTCOME_UNKNOWN`; the task then closes. A
+`completed` one whose result was not acknowledged refuses Cancel and close with
+`AGENT_ALREADY_RUNNING`. While a result is owed, changes of folders, host and
+connection wait, and an update and Quit report the obligation. The assignment and
+input files that version stored are left on disk and never read.
 
 ## Identity and effects
 
@@ -475,19 +484,19 @@ live inference, background session copy, alternate auth/HOME/model or retry.
 
 At base `1eb30bd23df22c9581d277280f8e0699612786b5`:
 
-| Existing owner / operation                           | Source behavior                                                                                                               | Production qualification / export                                                                                |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `PersistentCodexHandoff.create/status/result`        | Saved project, physical writer, immutable model binding, exact thread/turn/final item; durable one-shot intents               | Computer MCP exports when an admitted route exists; fixture/source evidence is not live proof                    |
-| `PersistentCodexHandoff.message/continue/title`      | Exact active steer; same-thread follow-up; title CAS; independent intents                                                     | `AdmittedCodexTaskRoute` defaults control capabilities to false; tools are absent                                |
-| Project resolve/preference/discovery/adoption        | Canonical root differs from writer; missing/ambiguous/partial remain distinct; preferences and adoption grant no control      | Discovery needs a separate grant; normal desktop issuer omits it; selected-thread observe/adopt remain read-only |
-| `PersistentClaudeHandoff.create/status`              | Exact session, startup/init/final parsing, process exit and cleanup, recorded terminal, needs-input                           | Fixture-only grant; desktop issues no Claude grant; no separate result/resume/active control tool                |
-| `RunAgentAssignment` / `recordSpawnLineage` / rejoin | Staged parent thread/turn/child lineage, same-assignment correlation, retained delegation and separate parent acknowledgement | Independent Agent host; no saved-project binding; production start/rejoin gate is false                          |
-| Codex project ensure                                 | No implementation; the unwired TypeScript foundation was deleted                                                              | No production consumer/registration; not an exported capability                                                  |
+| Existing owner / operation                           | Source behavior                                                                                                          | Production qualification / export                                                                                |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `PersistentCodexHandoff.create/status/result`        | Saved project, physical writer, immutable model binding, exact thread/turn/final item; durable one-shot intents          | Computer MCP exports when an admitted route exists; fixture/source evidence is not live proof                    |
+| `PersistentCodexHandoff.message/continue/title`      | Exact active steer; same-thread follow-up; title CAS; independent intents                                                | `AdmittedCodexTaskRoute` defaults control capabilities to false; tools are absent                                |
+| Project resolve/preference/discovery/adoption        | Canonical root differs from writer; missing/ambiguous/partial remain distinct; preferences and adoption grant no control | Discovery needs a separate grant; normal desktop issuer omits it; selected-thread observe/adopt remain read-only |
+| `PersistentClaudeHandoff.create/status`              | Exact session, startup/init/final parsing, process exit and cleanup, recorded terminal, needs-input                      | Fixture-only grant; desktop issues no Claude grant; no separate result/resume/active control tool                |
+| `RunAgentAssignment` / `recordSpawnLineage` / rejoin | Deleted with the switched-off native Agent                                                                               | Stored assignment and input files are left on disk and never read                                                |
+| Codex project ensure                                 | No implementation; the unwired TypeScript foundation was deleted                                                         | No production consumer/registration; not an exported capability                                                  |
 
 Retain the existing physical-authority, catalogue completeness, deadline/revoke,
-full bounded Codex final-item scan, read-only adoption, journal crash-window,
-Claude startup/init/final plus exit/cleanup, and Agent correlation cases when
-adapters migrate. The current tests do not qualify these adapter behaviors.
+full bounded Codex final-item scan, read-only adoption, journal crash-window and
+Claude startup/init/final plus exit/cleanup cases when adapters migrate. The
+current tests do not qualify these adapter behaviors.
 Do not discard old unresolved journals or invoke the old executor as fallback.
 The old narrowly proven no-effect refusal/CAS behavior is inventoried above;
 this conservative slice does not automatically retry it.

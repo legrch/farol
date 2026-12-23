@@ -246,12 +246,6 @@ vi.mock("../../apps/desktop/runtime/route", async (original) => ({
   },
 }));
 
-vi.mock("../../apps/desktop/host/features", () => ({
-  FAROL_MODEL_ENABLED: false,
-  FAROL_BACKED_PRODUCT_AGENT_ENABLED: true,
-  farolBackedProductAgentRoute: () => ({ model: "model", effort: "low" }),
-}));
-
 function session(taskId: string, phase: string) {
   return {
     binding: { taskId },
@@ -265,26 +259,20 @@ function session(taskId: string, phase: string) {
 
 import { createPromotionFence } from "../../apps/desktop/host/fence";
 import { admissionLease } from "../../apps/desktop/host/lease";
-import { agentCells, taskCells } from "../../apps/desktop/host/state";
+import { taskCells } from "../../apps/desktop/host/state";
 import {
   assembleTasks,
   type TaskAssemblyPorts,
 } from "../../apps/desktop/task/assembly";
-import { PrivateProductAgentStore } from "../../apps/desktop/task/inputs";
-import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
 import { fakeRegistry, TestRegistry } from "../support/tasks";
 
-const workspaceId = "00000000-0000-4000-8000-000000000001";
-
 function summary(task: Record<string, unknown>) {
-  const agent = task.agent as { phase: string } | null | undefined;
   const context = task.context as { phase: string } | null | undefined;
   return [
     String(task.label).replace(" task ", ""),
     task.lifecycle,
     task.pinned ? "pinned" : "",
     task.turnInFlight ? "inflight" : "",
-    agent ? `agent=${agent.phase}` : "",
     context ? `context=${context.phase}` : "",
     typeof task.conversationUrl === "string" ? "url" : "",
   ]
@@ -292,106 +280,6 @@ function summary(task: Record<string, unknown>) {
     .join(":");
 }
 const buildId = "5".repeat(64);
-const stamp = "2026-09-20T12:00:00.000Z";
-
-// The owner's settings under which `task.start-agent` admits a native Agent:
-// host, live check and Agent check all of this build, over one verified
-// workspace.
-function agentSettings() {
-  const executableSha256 = "1".repeat(64);
-  const schemaSha256 = "3".repeat(64);
-  const host = { executableSha256, schemaSha256, verifiedAt: stamp };
-  const step = {
-    visited: false,
-    skipped: false,
-    configured: false,
-    reachable: "unknown",
-    verified: null,
-    needsAction: null,
-    unavailable: null,
-    outcomeUnknown: false,
-  };
-  return ProductSettingsSchema.parse({
-    schema: 1,
-    revision: 1,
-    general: {
-      openAtLaunch: "browser",
-      sidebarDefault: "full",
-      activityDetail: "summary",
-    },
-    computer: {
-      computerId: "00000000-0000-4000-8000-000000000010",
-      generation: 7,
-      name: "This Mac",
-      workspaces: [
-        {
-          workspaceId,
-          root: "/workspace/approved",
-          label: "Primary",
-          access: "read",
-          excludedPaths: [],
-        },
-      ],
-    },
-    nativeHosts: {
-      generation: 1,
-      codex: {
-        ...host,
-        executablePath: "/usr/local/bin/codex",
-        version: "1.0.0",
-        protocol: "codex-app-server/v2",
-        liveVerification: {
-          ...host,
-          model: "gpt-6-astra",
-          buildId,
-          dynamicTool: "farol_ping",
-        },
-        agentVerification: {
-          ...host,
-          model: "gpt-6-astra",
-          buildId,
-          workspaceId,
-          computerGeneration: 7,
-          transport: "codex-native-agent/spawn-prompt-sha256-v1",
-          authorityRole: "agent",
-          hostRole: null,
-          delegationDigest: "7".repeat(64),
-          parentThreadSha256: "8".repeat(64),
-          childThreadSha256: "9".repeat(64),
-          boundedRunning: true,
-          modelTurnsSubmitted: 1,
-          fallbackAllowed: false,
-          descendantCount: 0,
-          resultRefProtocol: "codex-app-server",
-          resultRetention: "durable",
-          parentDelivery: "acknowledged",
-          workspaceEnforcement: "verified",
-        },
-      },
-    },
-    setup: {
-      journey: { currentStep: "verify", dismissed: false },
-      chatgpt: step,
-      computer: {
-        ...step,
-        reachable: "reachable",
-        verified: {
-          profile: "farol",
-          configRevision: 7,
-          workspaceId,
-          runtimeGeneration: "next-1",
-          buildId,
-          protocol: "next-1",
-          verifiedAt: stamp,
-        },
-      },
-      connect: step,
-      hosts: step,
-      verify: step,
-    },
-  });
-}
-
 const roots: string[] = [];
 
 beforeEach(() => {
@@ -434,10 +322,6 @@ function main(
   { core = true, go: real }: { core?: boolean; go?: RealCore } = {},
 ) {
   const taskState = taskCells();
-  const agent = agentCells();
-  agent.store.set(
-    new PrivateProductAgentStore({ root: path.join(root, "agent-inputs") }),
-  );
   let selected = "";
   // The Go registry and its file: a commit is logged with what it holds.
   const registry = new TestRegistry(
@@ -472,7 +356,6 @@ function main(
   const desk = real ?? goOverRegistry(go);
   const ports = {
     taskState,
-    agent,
     desktopGoCore: () => (core ? desk : null),
     env: {},
     statePaths: () => ({
@@ -481,17 +364,10 @@ function main(
       secureMcpLaunch: path.join(root, "launch"),
       contextContinuity: path.join(root, "context"),
       summaryFenceRecovery: path.join(root, "recovery", "fence.json"),
-      codexAgentAssignments: path.join(root, "assignments"),
-      codexHostProbe: path.join(root, "probe"),
     }),
     demoMode: false,
     expectedTasks: [],
     runtimeTasks: () => undefined,
-    buildIdentity: { buildId, version: "1.0.0" },
-    configuration: () => ({
-      snapshot: () => ({ status: "ready", settings: agentSettings() }),
-    }),
-    authorityTransitions: () => ({ tryReserve: () => null }),
     contextOwnerId: "owner",
     contextProviderProfileId: "profile",
     contextModel: "model",
@@ -521,9 +397,6 @@ function main(
                     task.lifecycle,
                     task.pinned ? "pinned" : "",
                     task.turnInFlight ? "inflight" : "",
-                    task.agent
-                      ? `agent=${(task.agent as { phase: string }).phase}`
-                      : "",
                     task.context
                       ? `context=${(task.context as { phase: string }).phase}`
                       : "",
@@ -713,7 +586,6 @@ function main(
   };
   return {
     tasks,
-    agent,
     taskState,
     idle,
     run,
@@ -738,14 +610,6 @@ function temporaryRoot(): string {
   world.root = root;
   return root;
 }
-
-const startAgent = (taskId: string) => ({
-  kind: "task.start-agent",
-  taskId,
-  workspaceId,
-  objective: "Find the marker.",
-  scope: { mode: "workspace", excludedPaths: [] },
-});
 
 const trace = () => world.lines.join("\n");
 
@@ -812,8 +676,6 @@ describe("the order of effects of the task state", () => {
     await h.tasks.contextHost.reconcileContextAfterRestart();
     await h.idle();
 
-    await h.run(startAgent(id));
-
     // A promotion holds the lease, or the lease is lost under the write.
     for (const lease of ["busy", "lost"] as const) {
       world.lease = lease;
@@ -821,7 +683,6 @@ describe("the order of effects of the task state", () => {
       await h.run({ kind: "task.create-chatgpt" });
       await h.turn(`${lease}-thread`);
       await h.turn("thread");
-      await h.run(startAgent(id));
     }
     world.lease = "free";
 
@@ -842,7 +703,6 @@ describe("the order of effects of the task state", () => {
       "https://chatgpt.com/c/three",
     );
     await h.event("ChatGPT task 1", "onTaskActivityChanged", "running");
-    await h.run(startAgent(id));
     world.renameFails = false;
     world.log("= save works");
 
@@ -994,37 +854,21 @@ describe("the order of effects of the task state", () => {
       file commit live-tasks r29 Renamed:completed:pinned:context=active:url Codex1:cancelled:context=active
       publish r29 Renamed:completed:pinned:context=active Codex1:cancelled:context=active
       publish r29 Renamed:completed:pinned:context=active Codex1:cancelled:context=active
-      > task.start-agent id1
-      file commit agent-inputs/task.json
-      lease acquire
-      file commit live-tasks r30 Renamed:completed:pinned:agent=running:context=active:url Codex1:cancelled:context=active
-      lease release
-      publish r30 Renamed:completed:pinned:agent=running:context=active Codex1:cancelled:context=active
-      publish r30 Renamed:completed:pinned:agent=running:context=active Codex1:cancelled:context=active
-      file commit live-tasks r31 Renamed:completed:pinned:agent=failed:context=active:url Codex1:cancelled:context=active
-      publish r31 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
-      publish r31 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
-      < AGENT_NOT_READY r31
       = lease busy
       > task.create-chatgpt 
       lease busy
-      < TASK_ROUTE_UNAVAILABLE r31
+      < TASK_ROUTE_UNAVAILABLE r29
       > turn busy-thread
       lease busy
       < turn TASK_ROUTE_UNAVAILABLE
       > turn thread
       lease busy
       < turn TASK_ROUTE_UNAVAILABLE
-      > task.start-agent id1
-      file commit agent-inputs/task.json
-      lease busy
-      file remove agent-inputs/task.json
-      < TASK_ROUTE_UNAVAILABLE r31
       = lease lost
       > task.create-chatgpt 
       lease acquire
       lease release
-      < TASK_ROUTE_UNAVAILABLE r31
+      < TASK_ROUTE_UNAVAILABLE r29
       > turn lost-thread
       lease acquire
       lease release
@@ -1033,27 +877,21 @@ describe("the order of effects of the task state", () => {
       lease acquire
       lease release
       < turn TASK_ROUTE_UNAVAILABLE
-      > task.start-agent id1
-      file commit agent-inputs/task.json
-      lease acquire
-      lease release
-      file remove agent-inputs/task.json
-      < TASK_ROUTE_UNAVAILABLE r31
       = save fails
       > task.create-chatgpt 
       lease acquire
       file commit FAILED live-tasks
       lease release
-      < TASK_STATE_UNAVAILABLE r31
+      < TASK_STATE_UNAVAILABLE r29
       > task.rename id1
       file commit FAILED live-tasks
-      < TASK_STATE_UNAVAILABLE r31
+      < TASK_STATE_UNAVAILABLE r29
       > task.pin id1
       file commit FAILED live-tasks
-      < TASK_STATE_UNAVAILABLE r31
+      < TASK_STATE_UNAVAILABLE r29
       > task.close thread
       file commit FAILED live-tasks
-      < TASK_STATE_UNAVAILABLE r31
+      < TASK_STATE_UNAVAILABLE r29
       > turn failed-thread
       lease acquire
       file commit FAILED live-tasks
@@ -1070,31 +908,23 @@ describe("the order of effects of the task state", () => {
       < context failed
       > onConversationChanged ChatGPT task 1 https://chatgpt.com/c/three
       file commit FAILED live-tasks
-      publish r32 Renamed:outcome_unknown:pinned:agent=failed:context=active Codex1:cancelled:context=active
+      publish r30 Renamed:outcome_unknown:pinned:context=active Codex1:cancelled:context=active
       > onTaskActivityChanged ChatGPT task 1 running
       file commit FAILED live-tasks
-      > task.start-agent id1
-      file commit agent-inputs/task.json
-      file commit FAILED live-tasks
-      lease acquire
-      file commit FAILED live-tasks
-      lease release
-      file remove agent-inputs/task.json
-      < TASK_STATE_UNAVAILABLE r32
       = save works
       > task.close thread
-      file commit live-tasks r32 Renamed:completed:pinned:agent=failed:context=active:url
-      publish r33 Renamed:outcome_unknown:pinned:agent=failed:context=active
+      file commit live-tasks r30 Renamed:completed:pinned:context=active:url
+      publish r31 Renamed:outcome_unknown:pinned:context=active
       route dispose Codex task 1
       select id1
-      publish r33 Renamed:outcome_unknown:pinned:agent=failed:context=active
-      < ok r33
+      publish r31 Renamed:outcome_unknown:pinned:context=active
+      < ok r31
       > task.close thread
-      < TASK_NOT_FOUND r33
+      < TASK_NOT_FOUND r31
       > task.rename gone
-      < TASK_NOT_FOUND r33
+      < TASK_NOT_FOUND r31
       > task.pin gone
-      < TASK_NOT_FOUND r33"
+      < TASK_NOT_FOUND r31"
     `);
   });
 
@@ -1280,13 +1110,11 @@ describe("the order of effects of the task state", () => {
       world.renameFails = fault === "open is refused";
       world.routeFails = fault === "a route fails";
       const next = main(root, { core: fault !== "there is no Go core" });
-      const removed = vi.spyOn(next.agent.store.get()!, "remove");
       await next.start();
       await expect(next.turn("thread")).resolves.toEqual({
         ok: false,
         code: "TASK_STATE_UNAVAILABLE",
       });
-      expect(removed).not.toHaveBeenCalled();
       expect(world.deleted).toEqual([]);
     },
   );

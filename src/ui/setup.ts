@@ -53,12 +53,6 @@ export function devProofEvidenceCurrent(
   );
 }
 
-// The Agent step waits for a rejoin of the same assignment when its typed
-// recovery says so; the wording in needsAction can change freely.
-export function waitsForAgentRejoin(readiness: Readiness): boolean {
-  return readiness.recovery === "rejoin_agent";
-}
-
 // One source of truth for whether a route can be used right now. Before this
 // existed, the header, the New task control, the Setup checklist and
 // Settings each inlined their own predicate over `SetupReadiness`, and they
@@ -74,7 +68,7 @@ export type RouteReadinessState =
   | "failed"
   | "outcome-unknown";
 
-export type SetupRouteId = "chatgpt" | "computer" | "connect" | "agent";
+export type SetupRouteId = "chatgpt" | "computer" | "connect";
 
 // `checking` cannot be derived from a settings snapshot alone — it names an
 // operation in flight, which is caller-owned UI state (e.g. the in-progress
@@ -260,35 +254,6 @@ export function connectorStartPrerequisite(
   return null;
 }
 
-// Codex/Agent is two setup steps — the host selection/contract and the
-// native Agent lineage check — presented to the owner as one route. It is
-// "ready" only once the Agent lineage check itself has a verified record; a
-// verified host with no Agent check yet is "action-required", and a hosts
-// failure or unknown outcome always wins over a stale-but-present verify
-// record.
-export function agentRouteReadiness(
-  hosts: Readiness,
-  verify: Readiness,
-  options: Readonly<{ checking?: boolean }> = {},
-): RouteReadinessState {
-  if (options.checking) return "checking";
-  if (hosts.outcomeUnknown || verify.outcomeUnknown) return "outcome-unknown";
-  if (verify.verified !== null) return "ready";
-  if (hosts.unavailable !== null || verify.unavailable !== null) {
-    return "failed";
-  }
-  if (hosts.reachable === "unreachable") return "failed";
-  if (hosts.verified === null) {
-    return hosts.needsAction !== null ||
-      hosts.reachable === "reachable" ||
-      hosts.configured
-      ? "action-required"
-      : "not-configured";
-  }
-  // The host is verified; the Agent lineage check itself is still pending.
-  return "action-required";
-}
-
 // The header reports whether a task route exists, not how many tasks are
 // open: a verified ChatGPT route with no tasks is ready for a new one.
 export function windowModeLabel(
@@ -393,11 +358,10 @@ export function setupConnectPrimary(
  * the merged route state.
  *
  * The row's colour came from routeStateForLabel — the merged, stale-aware
- * state, where agentRouteReadiness checks outcome-unknown first and the
- * Computer route knows whether its verification has been outgrown. The words
+ * state, where the Computer route knows whether its verification has been
+ * outgrown. The words
  * came from readinessLabel on the raw per-field record, which knows neither.
- * So "Native Agent · Verified" appeared beside a route-unknown tone, and
- * "Computer · Verified" beside a stale one.
+ * So "Computer · Verified" appeared beside a stale one.
  *
  * The record still supplies the nuance the state cannot express — Unreachable
  * against Unavailable, Reachable · verify against Configured · verify — but
@@ -421,74 +385,6 @@ export function routeRowDetail(
   }
   if (state === "ready") return readinessDetail(readiness);
   return readinessDetail(readiness, { stale: true });
-}
-
-export type AgentVerifyStepPresentation = Readonly<{
-  summary: string;
-  label: string;
-  disabled: boolean;
-}>;
-
-/**
- * Setup's verify step: the sentence, the button's caption and whether it can
- * be pressed.
- *
- * The sentence tested outcomeUnknown; the caption did not test it at all. So
- * with an unknown outcome and a child still running, the sentence said to
- * inspect the existing Codex task before deliberate recovery while the button
- * directly beneath it offered "Rejoin Agent".
- *
- * Outcome-unknown comes first here, ahead of any earlier proof, for the same
- * reason agentRouteReadiness puts it first: an earlier verification does not
- * describe the attempt that ended unknown.
- */
-export function agentVerifyStepPresentation(
-  state: Readonly<{
-    outcomeUnknown: boolean;
-    proof: Readonly<{ model: string; workspaceEnforcement: string }> | null;
-    needsRejoin: boolean;
-    prerequisitesReady: boolean;
-  }>,
-): AgentVerifyStepPresentation {
-  if (state.outcomeUnknown) {
-    return {
-      summary:
-        "The native Agent outcome is unknown. Inspect the existing Codex task before deliberate recovery.",
-      label: "Agent outcome unknown",
-      disabled: true,
-    };
-  }
-  if (state.proof !== null) {
-    return {
-      summary:
-        state.proof.workspaceEnforcement === "verified"
-          ? `Main → Agent → Critic completed with one ${state.proof.model} turn, verified native workspace enforcement, and durable acknowledged delivery.`
-          : `Main → Agent → Critic completed with one ${state.proof.model} turn and durable acknowledged delivery. Native workspace enforcement remains not verified.`,
-      label: "Agent verified",
-      disabled: true,
-    };
-  }
-  if (state.needsRejoin) {
-    return {
-      summary:
-        "The same native child is still running. Rejoin it without creating another child or model turn.",
-      label: "Rejoin Agent",
-      disabled: !state.prerequisitesReady,
-    };
-  }
-  return state.prerequisitesReady
-    ? {
-        summary:
-          "Ready to verify lineage, unchanged TaskGrant transport, bounded same-child rejoin and durable parent delivery.",
-        label: "Verify Agent",
-        disabled: false,
-      }
-    : {
-        summary:
-          "Run the live Codex host check and verify one workspace first.",
-        label: "Verify Agent",
-        disabled: true,
-      };
 }
 
 /**

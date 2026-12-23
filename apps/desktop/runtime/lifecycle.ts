@@ -7,17 +7,12 @@ import type {
 import type { RegistryAnswer } from "../task/owner";
 
 export type TaskContextDeletion = "deleted" | "failed" | "none";
-export type AgentInputRemoval = "removed" | "failed";
 
 // A close either did not happen, or it happened and reports what became of
 // the private state it then removed: a deletion that failed is named, never
 // folded into an unqualified success.
 export type TaskCloseResult =
-  | Readonly<{
-      ok: true;
-      contextDeletion: TaskContextDeletion;
-      agentInput: AgentInputRemoval;
-    }>
+  | Readonly<{ ok: true; contextDeletion: TaskContextDeletion }>
   | Readonly<{
       ok: false;
       code:
@@ -59,7 +54,6 @@ export type RouteBTaskLifecyclePorts = Readonly<{
     threadId: string,
     claim: RouteBTaskClaim,
   ): Promise<RouteBSurfaceAdmission>;
-  removeAgentInput(taskId: string): Promise<void>;
   // Removes the task and saves that; anything but `done` keeps it.
   removeTask(taskId: string): Promise<RegistryAnswer<null>>;
   deleteContext(taskId: string): Promise<TaskContextDeletion>;
@@ -110,14 +104,9 @@ export function createRouteBTaskLifecycle(
     }
     if (ports.liveTask(threadId)) return null;
     // A thread that is not a live task may only start on a clean private
-    // state. The residue of a closed task whose removal failed — its Agent
-    // input, its private context — is removed first; while it cannot be,
-    // admission is refused rather than attached to the state the owner closed.
-    try {
-      await ports.removeAgentInput(threadId);
-    } catch {
-      return "TASK_CONTEXT_RESIDUE";
-    }
+    // state. The residue of a closed task whose removal failed, its private
+    // context, is removed first; while it cannot be, admission is refused
+    // rather than attached to the state the owner closed.
     return (await ports.deleteContext(threadId)) === "failed"
       ? "TASK_CONTEXT_RESIDUE"
       : null;
@@ -192,18 +181,11 @@ export function createRouteBTaskLifecycle(
         }
         // Only once the removal is saved is private state removed: a removal
         // or deletion that fails then leaves private state of a task that is
-        // already gone, never a live task without its Agent input or its
-        // context. A close that did not save keeps the whole task.
-        let agentInput: AgentInputRemoval;
-        try {
-          await ports.removeAgentInput(taskId);
-          agentInput = "removed";
-        } catch {
-          agentInput = "failed";
-        }
+        // already gone, never a live task without its context. A close that did
+        // not save keeps the whole task.
         const contextDeletion = await ports.deleteContext(taskId);
         ports.disposeRoute(taskId);
-        return { ok: true, contextDeletion, agentInput };
+        return { ok: true, contextDeletion };
       } finally {
         closing.delete(taskId);
       }

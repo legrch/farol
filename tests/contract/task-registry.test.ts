@@ -130,7 +130,7 @@ describe("desktop task registry client over the Go service", () => {
         workspaceEnforcement: "verified",
         resultAvailable: false,
       } as const;
-      done(await bridge.observe(mine, { agentStart: agent }));
+      done(await bridge.observe(mine, { agent }));
       done(
         await bridge.observe(mine, {
           agent: { ...agent, phase: "completed", resultAvailable: true },
@@ -342,8 +342,7 @@ async function script(registry: TaskRegistryClient & WireTurns) {
     workspaceEnforcement: "verified",
     resultAvailable: false,
   } as const;
-  await step("agent start", owner.observe(mine, { agentStart: agent }));
-  await step("second agent", owner.observe(other, { agentStart: agent }));
+  await step("agent running", owner.observe(mine, { agent }));
   await step("close agent", owner.close(mine));
   await step("cancel agent", owner.cancel(mine, 3));
   await step("agent gone", owner.observe(mine, { agent: null }));
@@ -367,7 +366,6 @@ const overRegistry = (registry: TaskRegistryClient) =>
     setSelectedTaskId: () => undefined,
     publishTasksState: () => undefined,
     turnMark: () => 0,
-    agentStartRolledBack: async () => undefined,
   });
 
 describe("the desktop tests' fake registry", () => {

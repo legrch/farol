@@ -9,7 +9,6 @@ import type { createContextFixture } from "../dev/fixture";
 import type { startGoCore } from "../core/start";
 import type { createInstalledUpdateHost } from "../update/host";
 import type { createBridge } from "../runtime/bridge";
-import type { createShellWorkspace } from "../shell/workspace";
 import type { TaskAssemblyPorts } from "../task/assembly";
 
 // The module classes and functions the composition is lent. Application code
@@ -23,9 +22,7 @@ export type DesktopWorkspace = Parameters<
   typeof createVerificationWorkspaceAction
 >[0] &
   WorkspaceReader &
-  TaskAssemblyPorts["nativeWorkspace"] &
-  ConfigurationAssemblyPorts["nativeWorkspace"] &
-  Parameters<typeof createShellWorkspace>[0]["nativeWorkspace"];
+  ConfigurationAssemblyPorts["nativeWorkspace"];
 
 export type DesktopComputerLifecycle = ReturnType<
   Connector["createLifecycle"]
@@ -34,10 +31,7 @@ export type DesktopComputerLifecycle = ReturnType<
   Readonly<{ hasInterruptedShellHistory: boolean }>;
 
 export type DesktopParts = Readonly<
-  Pick<
-    TaskAssemblyPorts,
-    "CancelAgentAssignment" | "AcknowledgeAgentResult" | "createExecutionFence"
-  > &
+  Pick<TaskAssemblyPorts, "createExecutionFence"> &
     Pick<
       ConfigurationAssemblyPorts,
       | "SharedCodexProxyHost"
@@ -60,10 +54,6 @@ export type DesktopParts = Readonly<
     > &
     Pick<Parameters<typeof createBridge>[0], "createSavedChatHandoff"> &
     ProofPaths & {
-      CodexNativeAgentHost: TaskAssemblyPorts["CodexNativeAgentHost"] &
-        ConfigurationAssemblyPorts["CodexNativeAgentHost"];
-      PrivateAssignmentStore: TaskAssemblyPorts["PrivateAssignmentStore"] &
-        ConfigurationAssemblyPorts["PrivateAssignmentStore"];
       createNativeWorkspace: (helperPath: () => string) => DesktopWorkspace;
       createComputerLifecycle: (
         secureMcpLaunch: Parameters<Connector["createLifecycle"]>[0],

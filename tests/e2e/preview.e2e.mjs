@@ -6944,7 +6944,7 @@ liveTasksSegment: try {
         },
       );
       assert.equal(result.ok, false, kind);
-      assert.equal(result.error, "AGENT_NOT_READY", kind);
+      assert.equal(result.error, "TASK_COMMAND_INVALID", kind);
     }
     const after = await ordinaryLiveTasks.window.evaluate(() =>
       window.farol.bootstrap(),
@@ -10686,7 +10686,7 @@ n04bModelSegment: {
         }),
       );
       assert.equal(start.ok, false);
-      assert.equal(start.error, "AGENT_NOT_READY");
+      assert.equal(start.error, "TASK_COMMAND_INVALID");
       const rejoin = await instance.window.evaluate(() =>
         window.farol.task({
           kind: "task.rejoin-agent",
@@ -10694,7 +10694,7 @@ n04bModelSegment: {
         }),
       );
       assert.equal(rejoin.ok, false);
-      assert.equal(rejoin.error, "AGENT_NOT_READY");
+      assert.equal(rejoin.error, "TASK_COMMAND_INVALID");
     };
 
     await assertEndpointOff();
