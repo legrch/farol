@@ -112,19 +112,6 @@ func TestARecordedEntryIsResolvedAgainstTheOwnersIndex(t *testing.T) {
 	}
 }
 
-func TestOnlyAConfirmedShellStartAcceptsItsBinding(t *testing.T) {
-	for n, pair := range recordedRows(t).Executions {
-		for _, want := range []string{compact(t, pair.Started), compact(t, pair.Observed)} {
-			// The sender hands every row in with the reference it asked for.
-			sent := strings.Replace(want, `"binding":"accepted"`, `"binding":"requested"`, 1)
-			row, ok := Recorded([]byte(sent), nil, nil)
-			if got := string(Marshal(row)); !ok || got != want {
-				t.Fatalf("%d %v\n%s\n%s", n, ok, got, want)
-			}
-		}
-	}
-}
-
 func TestAStoredLineKeepsItsTimeAndAStoredLabelItsShape(t *testing.T) {
 	raw, _ := json.Marshal(valid())
 	if at, ok := Time(raw); !ok || at != 1 {

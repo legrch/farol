@@ -8459,7 +8459,7 @@
       "type": "object",
       "fields": {
         "workspaceId": { "type": "string", "optional": true },
-        "entry": { "type": "json" }
+        "event": { "type": "json" }
       }
     },
     "OperationLogAppendRequest": {

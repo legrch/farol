@@ -4,13 +4,6 @@ import type { ComputerReadRequest, Json, Outcome } from "../bridge/wire";
 import type { NativeRefusalReason } from "../renderer/native-refusal";
 import { createTotalOperationsRecorder } from "./recorder";
 import { resolveOperationsSnapshot } from "./target";
-import { buildEntry } from "./entry";
-import {
-  batchItem,
-  planEviction,
-  queuedEntry,
-  type QueuedEntry,
-} from "./queue";
 import {
   OperationEntrySchema,
   OperationsDiagnosticsSchema,
@@ -20,6 +13,7 @@ import {
   type OperationRejection,
   type OperationsRecorder,
   type OperationsSnapshot,
+  type OperationStatement,
   type ExecutionReferences,
 } from "../renderer/operations-contract";
 
@@ -46,9 +40,6 @@ type Lookup =
 const batchEntries = 64;
 // How many name changes wait to be told.
 const waitingNames = 64;
-// No workspace has this identifier, so the log shows its row as unknown. None
-// is shorter, so giving a name up never grows the queue.
-const unresolved = "";
 // A batch and its frame stay under 32 KiB, so that writing one never makes
 // another request see backpressure.
 const batchBytes = 28 * 1024;
@@ -62,6 +53,13 @@ const lookupMs = 5000;
 // How long the startup notice is asked for while no request is taken.
 const noticeMs = 15000;
 const maxRecentRejections = 5;
+// The share of the queue that beginnings leave for ends.
+const endShare = 16;
+
+/** One event, or one change of the workspace names, in the order it happened. */
+type Item = { workspaceId?: string; event: { kind: string } };
+type Row = { item: Item; bytes: number };
+type Waiting = Row | Readonly<{ labels: Labels }>;
 
 function emptyCounters() {
   return {
@@ -89,6 +87,8 @@ function counted(a: Counters, b: Counters): Counters {
   };
 }
 
+const sized = (item: Item) => Buffer.byteLength(JSON.stringify(item)) + 1;
+
 /** A string the pipe can carry; anything else names no workspace. */
 function identifier(value: unknown): string | undefined {
   if (value === undefined) return undefined;
@@ -113,22 +113,21 @@ const untaken = (outcome: Outcome) =>
   (outcome.code === "handler_backpressure" ||
     outcome.code === "capability_unavailable");
 
-/** The recording side of the operations log. It reads and writes no file: the
- * Go core owns them. Recording never waits and never fails the operation it
- * records; entries wait here in a bounded queue and are sent in order, one
- * batch at a time. A batch whose answer is not known is counted as lost and is
- * never sent again. */
+/** The recording side of the operations log. It reads and writes no file and
+ * decides nothing of a row: the Go core does both. Recording never waits and
+ * never fails the operation it records; events wait here in a bounded queue and
+ * are sent in order, one batch at a time. A batch whose answer is not known is
+ * counted as lost and is never sent again. */
 export class OperationsStore implements OperationsRecorder {
   private readonly writer: string;
   private counters = emptyCounters();
-  private readonly queue: QueuedEntry[] = [];
-  // Includes the batch in flight until it is answered.
+  private readonly queue: Waiting[] = [];
+  // The events that wait, those in flight included.
+  private rows = 0;
   private pendingBytes = 0;
   private inFlight = 0;
-  // Names not yet told, each with the last entry recorded before the change.
-  // Entries are sent ahead of the names that follow them, as they happened.
-  private names: { labels: Labels; after: number }[] = [];
-  private sequence = 0;
+  // Batches the log owner could not write; it has counted what they held.
+  private unkept = 0;
   private currentLabels: Labels | undefined;
   private labelRefreshSequence = 0;
   private sending: Promise<boolean> | undefined;
@@ -179,51 +178,61 @@ export class OperationsStore implements OperationsRecorder {
   private updateLabels(workspaces: Labels): void {
     if (this.closed) return;
     this.labelRefreshSequence++;
-    // Coalesced and bounded, sent before the entries that follow.
     const labels = workspaces
       .slice(0, 128)
       .map(({ workspaceId, label }) => ({ workspaceId, label }));
     // Changes with nothing recorded between them are one change.
-    if (this.names.at(-1)?.after === this.sequence) this.names.pop();
+    const tail = this.queue.at(-1);
+    if (tail && "labels" in tail && this.queue.length > this.inFlight)
+      this.queue.pop();
     // Equal neighbours are one change: the earlier one stands for both.
-    const last = this.names.at(-1);
-    if (!last || !same(last.labels, labels))
-      this.names.push({ labels, after: this.sequence });
-    while (this.names.length > waitingNames) this.forgetName();
+    const last = this.changes().at(-1);
+    if (last === undefined || !same(this.named(last), labels))
+      this.queue.push({ labels });
+    while (this.changes().length > waitingNames) this.forgetName();
     this.currentLabels = labels;
     this.schedule();
   }
-  /** The queued rows that are named by one waiting change. */
-  private namedBy(index: number): QueuedEntry[] {
-    const after = this.names[index]!.after;
-    const until = this.names[index + 1]?.after ?? Infinity;
-    return this.queue.filter(
-      (item) =>
-        item.workspaceId !== undefined &&
-        item.sequence > after &&
-        item.sequence <= until,
+  /** Where the waiting name changes stand in the queue. */
+  private changes(): number[] {
+    return this.queue.flatMap((waiting, index) =>
+      "labels" in waiting ? [index] : [],
     );
   }
-  /** Gives up one waiting change: one that names no queued row if there is
+  private named(index: number): Labels {
+    return (this.queue[index] as { labels: Labels }).labels;
+  }
+  /** Gives up one waiting change: one that names no waiting row if there is
    * one, else the oldest, whose rows then name no workspace and are counted.
    * The last one is the current owner index and stays. */
   private forgetName(): void {
-    const free = this.names
+    const changes = this.changes();
+    const rows = (n: number) =>
+      this.queue
+        .slice(changes[n]! + 1, changes[n + 1])
+        .filter(
+          (waiting): waiting is Row =>
+            "item" in waiting && waiting.item.workspaceId !== undefined,
+        );
+    const open = changes
       .slice(0, -1)
-      .findIndex((_, index) => !this.namedBy(index).length);
-    const index = Math.max(free, 0);
-    for (const item of this.namedBy(index)) {
-      this.pendingBytes -= item.encoded.length;
-      item.workspaceId = unresolved;
-      item.encoded = queuedEntry(item.entry, unresolved).encoded;
-      this.pendingBytes += item.encoded.length;
-      this.rejected(item.entry.kind, "target.workspace");
-      this.diagnosticsDirty = true;
+      .flatMap((index, n) => (index >= this.inFlight ? [n] : []));
+    const n = open.find((n) => !rows(n).length) ?? open[0]!;
+    for (const row of rows(n)) {
+      // As short as an identifier gets: the row does not grow.
+      row.item = { ...row.item, workspaceId: "" };
+      this.pendingBytes += sized(row.item) - row.bytes;
+      row.bytes = sized(row.item);
+      this.rejected(row.item.event.kind, "target.workspace");
     }
-    this.names.splice(index, 1);
-    const [before, after] = [this.names[index - 1], this.names[index]];
-    if (before && after && same(before.labels, after.labels))
-      this.names.splice(index, 1);
+    this.queue.splice(changes[n]!, 1);
+    const [before, after] = [changes[n - 1], this.changes()[n]];
+    if (
+      before !== undefined &&
+      after !== undefined &&
+      same(this.named(before), this.named(after))
+    )
+      this.queue.splice(after, 1);
   }
   /** The current owner label of one workspace, without IO. Unknown is undefined. */
   workspaceLabel(workspaceId: string): string | undefined {
@@ -294,7 +303,7 @@ export class OperationsStore implements OperationsRecorder {
     this.activeLifecycles.add(id);
     let observed = false;
     return (
-      outcome: OperationEntry["outcome"],
+      said: OperationStatement,
       code: string | null,
       durationMs: number,
       reason?: NativeRefusalReason,
@@ -304,29 +313,24 @@ export class OperationsStore implements OperationsRecorder {
       this.activeLifecycles.delete(id);
       this.append(
         metadata,
-        outcome,
+        said,
         code,
         durationMs,
-        {
-          id,
-          phase: "observed",
-        },
+        { id, phase: "observed" },
         references,
         requestedAt,
         reason,
       );
     };
   }
-  private lost(items: readonly QueuedEntry[]): void {
-    this.counters.droppedEntries += items.length;
-    this.counters.unrecordedUncertainEntries += items.filter(
-      ({ droppable }) => !droppable,
-    ).length;
+  private lost(count: number): void {
+    this.counters.droppedEntries += count;
+    this.counters.unrecordedUncertainEntries += count;
     this.diagnosticsDirty = true;
   }
   private append(
     metadata: OperationMetadata,
-    outcome: OperationEntry["outcome"],
+    said: OperationStatement,
     code: string | null,
     durationMs: number,
     lifecycle?: NonNullable<OperationEntry["lifecycle"]>,
@@ -335,69 +339,47 @@ export class OperationsStore implements OperationsRecorder {
     reason?: NativeRefusalReason,
   ): void {
     const { workspace, ...target } = metadata.target;
-    const entry = buildEntry({
-      metadata: { ...metadata, target },
-      id: randomUUID(),
+    const workspaceId = identifier(workspace);
+    const event = {
+      ...metadata,
+      target,
       at: this.now(),
-      outcome,
-      code,
-      durationMs,
-      lifecycle,
-      references,
-      requestedAt,
-      reason,
-    });
-    this.enqueue(queuedEntry(entry, identifier(workspace)));
-  }
-  private enqueue(item: QueuedEntry): void {
-    const lifecycle = item.lifecycle;
-    if (this.closed) {
-      this.lost([item]);
-      return;
-    }
-    this.schedule();
-    // An oversized entry cannot fit even after eviction. Keep existing rows.
-    if (item.encoded.length > this.queueByteLimit) {
-      this.lost([item]);
-      return;
-    }
-    const { victims, fits } = planEviction(
-      this.queue,
-      item,
-      this.pendingBytes,
-      this.queueLimit,
-      this.queueByteLimit,
-      this.inFlight,
+      durationMs: Math.max(0, Math.round(durationMs)),
+      ...(typeof said === "string"
+        ? { stated: { outcome: said, code } }
+        : said),
+      ...(lifecycle ? { lifecycle } : {}),
+      ...(references ? { execution: { ...references, requestedAt } } : {}),
+      ...(reason ? { reason } : {}),
+    };
+    this.enqueue(
+      { ...(workspaceId === undefined ? {} : { workspaceId }), event },
+      lifecycle?.phase !== "started",
     );
-    if (!fits) {
-      this.lost([item]);
+  }
+  /** A full queue loses what comes in. The last places are for ends and single
+   * records, so that a burst of beginnings cannot push them out. */
+  private enqueue(value: unknown, ends: boolean): void {
+    const item = JSON.parse(JSON.stringify(value)) as Item;
+    const bytes = sized(item);
+    const room = (limit: number) =>
+      ends ? limit : limit - Math.floor(limit / endShare);
+    if (
+      this.closed ||
+      this.rows >= room(this.queueLimit) ||
+      this.pendingBytes + bytes > room(this.queueByteLimit)
+    ) {
+      this.lost(1);
+      this.schedule();
       return;
     }
-    for (const index of victims.reverse()) {
-      const removed = this.queue.splice(index, 1);
-      if (
-        removed[0]!.lifecycle?.id === lifecycle?.id &&
-        lifecycle?.phase === "observed"
-      )
-        removed[0]!.droppable = true;
-      this.pendingBytes -= removed[0]!.encoded.length;
-      this.lost(removed);
-    }
-    item.sequence = ++this.sequence;
-    this.queue.push(item);
-    this.pendingBytes += item.encoded.length;
-    // A start becomes evictable only after its observation was admitted.
-    // Otherwise a rejected observation could discard the sole pending record.
-    if (item.droppable && lifecycle?.phase === "observed") {
-      const start = this.queue.find(
-        (q) =>
-          q.lifecycle?.id === lifecycle.id && q.lifecycle.phase === "started",
-      );
-      if (start) start.droppable = true;
-    }
+    this.queue.push({ item, bytes });
+    this.rows++;
+    this.pendingBytes += bytes;
+    this.schedule();
   }
   private get unsent(): boolean {
-    return !!(this.names.length || this.queue.length || this.diagnosticsDirty);
+    return !!(this.queue.length || this.diagnosticsDirty);
   }
   private schedule(): void {
     if (this.sending || this.scheduled || this.retry || this.closed) return;
@@ -434,38 +416,39 @@ export class OperationsStore implements OperationsRecorder {
   private async drain(): Promise<boolean> {
     while (this.unsent) {
       if (!this.link()) return false;
-      const next = this.names[0];
-      const due =
-        next && !(this.queue[0] && this.queue[0].sequence <= next.after);
-      if (!(await (due ? this.sendLabels() : this.sendBatch()))) return false;
+      const next = this.queue[0];
+      if (
+        !(await (next && "labels" in next
+          ? this.sendLabels(next.labels)
+          : this.sendBatch()))
+      )
+        return false;
     }
     return true;
   }
-  private async sendLabels(): Promise<boolean> {
-    const name = this.names.shift()!;
-    const keep = () => {
-      this.names.unshift(name);
-      return false;
-    };
+  private async sendLabels(labels: Labels): Promise<boolean> {
+    this.inFlight = 1;
     let outcome: Outcome | undefined;
     try {
       outcome = await this.call("operation.log.labels", {
-        workspaces: name.labels.map(({ workspaceId, label }) => ({
+        workspaces: labels.map(({ workspaceId, label }) => ({
           id: workspaceId,
           label,
         })),
       });
-    } catch (error) {
-      if (neverSent(error)) return keep();
+    } catch {
+      // Asked again below: telling the names twice changes nothing.
     }
-    // Telling the names again changes nothing, so they wait until the log
-    // accepts them, and what was recorded after them waits behind.
+    this.inFlight = 0;
+    // They wait until the log accepts them, and what was recorded after them
+    // waits behind.
     if (
       !outcome ||
       outcome.status === "unknown" ||
       outcome.status === "unavailable"
     )
-      return keep();
+      return false;
+    this.queue.shift();
     if (
       outcome.status !== "ok" ||
       !(outcome.data as unknown as { saved: boolean }).saved
@@ -475,74 +458,65 @@ export class OperationsStore implements OperationsRecorder {
     }
     return true;
   }
-  private nextBatch(): QueuedEntry[] {
-    let count = 0;
+  private nextBatch(): Row[] {
+    const batch: Row[] = [];
     let bytes = 0;
-    const until = this.names[0]?.after ?? Infinity;
-    while (
-      count < Math.min(this.queue.length, batchEntries) &&
-      this.queue[count]!.sequence <= until
-    ) {
-      bytes += this.queue[count]!.encoded.length;
-      if (count && bytes > batchBytes) break;
-      count++;
+    for (const waiting of this.queue) {
+      if ("labels" in waiting || batch.length >= batchEntries) break;
+      bytes += waiting.bytes;
+      if (batch.length && bytes > batchBytes) break;
+      batch.push(waiting);
     }
-    return this.queue.splice(0, count);
+    return batch;
   }
   private async sendBatch(): Promise<boolean> {
     const batch = this.nextBatch();
     const diagnostics = this.unsaved();
-    if (!batch.length && !diagnostics) {
-      this.diagnosticsDirty = false;
-      return true;
-    }
     this.diagnosticsDirty = false;
+    if (!batch.length && !diagnostics) return true;
     this.inFlight = batch.length;
-    const keep = () => {
-      this.inFlight = 0;
-      this.queue.unshift(...batch);
-      this.diagnosticsDirty ||= !!diagnostics;
-      return false;
-    };
     let outcome: Outcome | undefined;
+    let sent = true;
     try {
       outcome = await this.call("operation.log.append", {
         writer: this.writer,
         ...(diagnostics ? { diagnostics } : {}),
-        entries: batch.map(
-          (item) => batchItem(item.entry, item.workspaceId) as unknown as Json,
-        ),
+        entries: batch.map(({ item }) => item) as unknown as Json[],
       });
     } catch (error) {
-      if (neverSent(error)) return keep();
+      sent = !neverSent(error);
     }
-    if (outcome && untaken(outcome)) return keep();
     this.inFlight = 0;
-    for (const item of batch) this.pendingBytes -= item.encoded.length;
-    this.settle(batch, diagnostics, outcome);
+    if (!sent || (outcome && untaken(outcome))) {
+      this.diagnosticsDirty ||= !!diagnostics;
+      return false;
+    }
+    this.queue.splice(0, batch.length);
+    this.rows -= batch.length;
+    for (const { bytes } of batch) this.pendingBytes -= bytes;
+    this.settle(batch.length, diagnostics, outcome);
     return true;
   }
-  /** Counts what a sent batch did not keep. None of it is sent again. */
+  /** Counts what a sent batch lost on the way. None of it is sent again; what
+   * the log owner refused or could not write, it counts itself. */
   private settle(
-    batch: readonly QueuedEntry[],
+    count: number,
     sent: Counters | undefined,
     outcome: Outcome | undefined,
   ): void {
-    const answer =
-      outcome?.status === "ok"
-        ? (outcome.data as unknown as { entries: string[]; saved: boolean })
-        : undefined;
-    if (sent && answer?.saved) this.savedCounts = JSON.stringify(sent);
-    const lost = batch.filter((_, n) => answer?.entries[n] !== "kept");
-    const refused = batch.filter((_, n) => answer?.entries[n] === "refused");
-    for (const { entry } of refused) this.rejected(entry.kind);
-    if (lost.length) {
-      if (lost.length > refused.length) this.counters.writeFailures++;
-      this.lost(lost);
-    } else if (sent && !answer?.saved) {
+    if (outcome?.status !== "ok") {
       this.counters.writeFailures++;
-      // No busy retry on a failed disk: the next record or flush publishes it.
+      this.lost(count);
+      return;
     }
+    const answer = outcome.data as unknown as {
+      entries: string[];
+      saved: boolean;
+    };
+    if (sent && answer.saved) this.savedCounts = JSON.stringify(sent);
+    // No busy retry on a failed disk: the next record or flush publishes it.
+    if (answer.entries.includes("unknown")) this.unkept++;
+    else if (sent && !answer.saved) this.counters.writeFailures++;
   }
   private rejected(kind: string, path = "(root)"): void {
     this.counters.rejectedMetadata++;
@@ -550,9 +524,13 @@ export class OperationsStore implements OperationsRecorder {
       ...this.counters.recentRejections,
       { kind, issues: [{ path, code: "custom" }] },
     ].slice(-maxRecentRejections);
+    this.diagnosticsDirty = true;
   }
   private diagnostics(): Counters {
-    return counted(this.recorder.diagnostics(), this.counters);
+    return counted(
+      { unmappedCodes: 0, ...this.recorder.diagnostics() },
+      this.counters,
+    );
   }
   /** The counts to send: none while the log holds them as they are. */
   private unsaved(): Counters | undefined {
@@ -560,7 +538,7 @@ export class OperationsStore implements OperationsRecorder {
     return JSON.stringify(counts) === this.savedCounts ? undefined : counts;
   }
   private failures(): number {
-    return this.diagnostics().writeFailures;
+    return this.diagnostics().writeFailures + this.unkept;
   }
   /** Waits before another attempt; false once the deadline leaves no time. */
   private async again(until: number): Promise<boolean> {
@@ -672,7 +650,8 @@ export class OperationsStore implements OperationsRecorder {
   private async readLog(): Promise<LogRead> {
     try {
       // Names told and not yet sent would be missing from the answer.
-      if (this.names.length && this.link()) await this.send();
+      if (this.queue.some((waiting) => "labels" in waiting) && this.link())
+        await this.send();
       return await this.pages();
     } catch (error) {
       // The last good rows, which this answer does not replace.
@@ -686,10 +665,8 @@ export class OperationsStore implements OperationsRecorder {
       if (!gone) return last;
       return {
         ...last,
-        droppedEntries: last.droppedEntries + this.queue.length + this.inFlight,
-        unrecordedUncertainEntries:
-          last.unrecordedUncertainEntries +
-          this.queue.filter(({ droppable }) => !droppable).length,
+        droppedEntries: last.droppedEntries + this.rows,
+        unrecordedUncertainEntries: last.unrecordedUncertainEntries + this.rows,
       };
     }
   }

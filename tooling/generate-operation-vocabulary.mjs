@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Writes the closed vocabulary of the operations log for its Go owner. The
-// lists stay in TypeScript, where the observers classify by them; run this with
-// Node 24 after a kind or a code is added. tests/unit/operations-vocabulary
+// Writes the closed vocabulary of the operations log for its Go owner, which
+// classifies by it. The lists stay in TypeScript, where the window reads them;
+// run this with Node 24 after a kind or a code is added. tests/unit/operations-vocabulary
 // fails while the Go file is behind.
 import fs from "node:fs";
 import path from "node:path";
@@ -10,8 +10,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const target = "modules/computer/domain/audit/inventory.go";
 
-/** The Go source for the two closed lists. */
-export function render(kinds, codes) {
+/** The Go source for the kinds and for the codes of each outcome. */
+export function render(kinds, codesByOutcome) {
   const list = (name, values) => {
     if (values.some((value) => !/^[A-Za-z0-9._:-]+$/u.test(value)))
       throw Error(`unsupported value in ${name}`);
@@ -23,20 +23,23 @@ export function render(kinds, codes) {
     "package audit",
     "",
     list("kindList", kinds),
-    "",
-    list("codeList", codes),
+    ...Object.entries(codesByOutcome).flatMap(([outcome, codes]) => [
+      "",
+      list(`${outcome}List`, codes),
+    ]),
     "",
   ].join("\n");
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const vocabulary = await import(
-    pathToFileURL(
-      path.join(root, "apps/desktop/renderer/operations-vocabulary.ts"),
-    ).href
-  );
+  const load = (name) =>
+    import(pathToFileURL(path.join(root, "apps/desktop/renderer", name)).href);
+  const [vocabulary, outcomes] = await Promise.all([
+    load("operations-vocabulary.ts"),
+    load("operation-outcomes.ts"),
+  ]);
   fs.writeFileSync(
     path.join(root, target),
-    render(vocabulary.operationKinds, vocabulary.recordableOperationCodes),
+    render(vocabulary.operationKinds, outcomes.operationCodesByOutcome),
   );
 }

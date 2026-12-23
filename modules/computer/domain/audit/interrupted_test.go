@@ -3,26 +3,8 @@ package audit
 import (
 	"bytes"
 	"encoding/json"
-	"os"
 	"testing"
 )
-
-// desktopRows are the rows the desktop's recorder built, recorded before the
-// rules moved here.
-type desktopRows struct {
-	Interrupted []json.RawMessage
-	Executions  []struct{ Started, Observed json.RawMessage }
-}
-
-func recordedRows(t *testing.T) desktopRows {
-	t.Helper()
-	raw, err := os.ReadFile("testdata/desktop-rows.json")
-	var rows desktopRows
-	if err != nil || json.Unmarshal(raw, &rows) != nil || len(rows.Interrupted) != 1 || len(rows.Executions) != 10 {
-		t.Fatal(err, len(rows.Interrupted), len(rows.Executions))
-	}
-	return rows
-}
 
 func compact(t *testing.T, raw []byte) string {
 	t.Helper()
@@ -34,7 +16,9 @@ func compact(t *testing.T, raw []byte) string {
 }
 
 func TestTheNoticeOfAnInterruptedCommandIsTheDesktopsRow(t *testing.T) {
-	want := compact(t, recordedRows(t).Interrupted[0])
+	var recorded struct{ Interrupted []json.RawMessage }
+	fixture(t, "desktop-rows.json", &recorded)
+	want := compact(t, recorded.Interrupted[0])
 	var row Entry
 	if json.Unmarshal([]byte(want), &row) != nil {
 		t.Fatal(want)

@@ -76,3 +76,19 @@ func TestTheOwnersNamesAreCurrentEvenWhenTheFileIsNot(t *testing.T) {
 		t.Fatal("a refused index replaced the current one")
 	}
 }
+
+func TestWhatARowCouldNotBeIsCountedByTheLog(t *testing.T) {
+	s, store, _ := composed(t)
+	bad := entry(t, 1, map[string]any{"kind": "not.a.kind", "outcome": "unknown"})
+	appended(t, s, bad, entry(t, 2, map[string]any{"code": "not a code"}))
+	got := store.counters["owner"]
+	if got.RejectedMetadata != 1 || got.DroppedEntries != 1 || got.UnrecordedUncertainEntries != 1 || got.UnmappedCodes != 1 || got.WriteFailures != 0 {
+		t.Fatalf("%+v", got)
+	}
+	store.lose = true
+	appended(t, s, entry(t, 3, map[string]any{"outcome": "pending"}), entry(t, 4, nil))
+	got = store.counters["owner"]
+	if got.WriteFailures != 1 || got.DroppedEntries != 3 || got.UnrecordedUncertainEntries != 2 {
+		t.Fatalf("%+v", got)
+	}
+}

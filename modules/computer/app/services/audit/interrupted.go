@@ -30,8 +30,7 @@ func (s *Service) Notice(ctx context.Context, _ NoticeCommand) (*NoticeResult, e
 	}
 	if !s.appendOwn(audit.Interrupted(s.Repository.NewID(), s.Clock.Now().UnixMilli())) {
 		// The notice is of an unknown outcome: a lost one is counted as such.
-		s.own.UnrecordedUncertainEntries++
-		_ = s.Repository.SaveCounters(s.Repository.Writer(), s.own)
+		s.count(audit.Counters{UnrecordedUncertainEntries: 1})
 		return &NoticeResult{}, nil
 	}
 	return &NoticeResult{Recorded: true}, nil

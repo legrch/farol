@@ -16,7 +16,6 @@ var (
 	hexPattern   = regexp.MustCompile(`^[a-f0-9]{64}$`)
 	identPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$`)
 	kinds        = set(kindList)
-	codes        = set(codeList)
 )
 
 func set(list string) map[string]bool {
@@ -348,7 +347,7 @@ func parse(in object) (Entry, bool) {
 	}
 	if !nullable(in["code"], &out.Code, func(v json.RawMessage) (string, bool) {
 		value, ok := text(v)
-		return value, ok && codes[value]
+		return value, ok && outcomes[value] != ""
 	}) || !nullable(in["durationMs"], &out.DurationMs, count) || (!second && out.DurationMs == nil) {
 		return Entry{}, false
 	}
@@ -419,14 +418,21 @@ func Stored(line []byte, labels []Label) (Entry, bool) {
 	return parse(in)
 }
 
-// Recorded reads one entry a writer hands in. Its target names no workspace:
-// workspace is the identifier the caller used, matched exactly against the
-// owner's index, and nil where the operation had none.
+// Recorded reads one row that names no workspace: workspace is the identifier
+// the caller used, matched exactly against the owner's index, and nil where the
+// operation had none.
 func Recorded(raw []byte, workspace *string, labels []Label) (Entry, bool) {
 	in, ok := members(raw)
 	if !ok {
 		return Entry{}, false
 	}
+	entry, ok := resolved(in, workspace, labels)
+	accept(entry)
+	return entry, ok
+}
+
+// resolved is Recorded of a row's members, before the start binding.
+func resolved(in object, workspace *string, labels []Label) (Entry, bool) {
 	target, ok := members(in["target"])
 	if !ok || target["workspace"] != nil || target["workspaceIdentity"] != nil {
 		return Entry{}, false
@@ -446,9 +452,7 @@ func Recorded(raw []byte, workspace *string, labels []Label) (Entry, bool) {
 		target["workspace"] = Marshal(name)
 	}
 	in["target"] = encoded(target)
-	entry, ok := parse(in)
-	accept(entry)
-	return entry, ok
+	return parse(in)
 }
 
 // accept binds a confirmed start of a command to its operation: until then the

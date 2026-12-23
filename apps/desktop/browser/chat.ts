@@ -1,5 +1,5 @@
 import type { OperationsRecorder } from "../renderer/operations-contract";
-import { observeOperation, operationResult } from "../operations/observe";
+import { answered, observeOperation } from "../operations/observe";
 import { isDeepStrictEqual } from "node:util";
 import { BridgeError } from "../bridge/client.ts";
 import {
@@ -563,7 +563,7 @@ export class GoChatBrowserDriver implements BrowserDriver {
     if (kind === "accepted")
       s.turnObservation = this.operations?.begin?.(metadata);
     if (["completed", "refused", "unknown", "awaiting-owner"].includes(kind)) {
-      const classified = operationResult({
+      const report = answered({
         outcome: kind,
         code: fields.code || undefined,
       });
@@ -571,14 +571,8 @@ export class GoChatBrowserDriver implements BrowserDriver {
       if (s.turnObservation) {
         const finish = s.turnObservation;
         s.turnObservation = undefined;
-        finish(classified.outcome, classified.code, duration);
-      } else
-        this.operations?.record(
-          metadata,
-          classified.outcome,
-          classified.code,
-          duration,
-        );
+        finish(report, null, duration);
+      } else this.operations?.record(metadata, report, null, duration);
     }
     if (s.events.length >= 1024) fail("chat_browser_page_overflow", "unknown");
     const event: BrowserObservation = {

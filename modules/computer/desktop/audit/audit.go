@@ -134,7 +134,7 @@ func (l Log) stop(ctx context.Context, bound time.Duration) bool {
 func (l Log) append(ctx context.Context, _ desktop.Request, value wire.OperationLogAppendRequest) (*desktop.Outcome, error) {
 	command := service.AppendCommand{Writer: value.Writer, Counters: value.Diagnostics, Items: make([]service.Item, len(value.Entries))}
 	for n, item := range value.Entries {
-		command.Items[n] = service.Item{Entry: item.Entry, Workspace: item.WorkspaceId}
+		command.Items[n] = service.Item{Event: item.Event, Workspace: item.WorkspaceId}
 	}
 	result, err := l.Service.Append(ctx, command)
 	if err != nil {

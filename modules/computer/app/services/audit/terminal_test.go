@@ -20,7 +20,7 @@ func startedEntry(t *testing.T, id int) []byte {
 	generation := "generation"
 	ref.BackendGeneration = &generation
 	return entry(t, id, map[string]any{"kind": "computer_shell_start", "outcome": "unknown", "code": "PROCESS_OUTCOME_UNKNOWN",
-		"schema": "farol.operation/2", "operationRef": ref, "subjectRef": nil, "timing": nil, "exit": nil, "executionFacts": nil})
+		"operationRef": ref, "subjectRef": nil})
 }
 
 func TestAnEndIsRecordedOnceForAStartTheLogHolds(t *testing.T) {

@@ -1,13 +1,13 @@
 import { z } from "zod";
 import {
-  nativeRefusalReason,
+  NativeRefusalReasonSchema,
   type NativeRefusalReason,
 } from "../renderer/native-refusal";
 import type {
-  OperationEntry,
   OperationMetadata,
   OperationRejection,
   OperationsRecorder,
+  OperationStatement,
 } from "../renderer/operations-contract";
 import {
   OperationMetadataSchema,
@@ -16,11 +16,8 @@ import {
   OperationWorkspaceLabelsSchema,
   OperationReferenceSchema,
 } from "../renderer/operations-contract";
-import { mappedOperationOutcome } from "../renderer/operation-outcomes";
-import {
-  operationKinds,
-  recordableOperationCode,
-} from "../renderer/operations-vocabulary";
+import { operationKinds } from "../renderer/operations-vocabulary";
+import { closedWord } from "./answer";
 
 const maxRecentRejections = 5;
 const maxRejectionIssues = 4;
@@ -94,9 +91,8 @@ function recordableMetadata(metadata: OperationMetadata): OperationMetadata {
     : { ...safe, target: { ...safe.target, workspace } };
 }
 
-type Outcome = OperationEntry["outcome"];
 type Finish = (
-  outcome: Outcome,
+  said: OperationStatement,
   code: string | null,
   durationMs: number,
   nativeRefusalReason?: NativeRefusalReason,
@@ -120,7 +116,6 @@ export interface TotalOperationsRecorder extends OperationsRecorder {
   begin(metadata: OperationMetadata): Finish;
   setWorkspaceLabels(workspaces: Labels): void;
   diagnostics(): {
-    unmappedCodes: number;
     writeFailures: number;
     droppedEntries: number;
     unrecordedUncertainEntries: number;
@@ -136,7 +131,6 @@ export function createTotalOperationsRecorder(
   sink: RecorderSink,
   diagnosticsChanged: () => void = () => {},
 ): TotalOperationsRecorder {
-  let unmappedCodes = 0;
   let writeFailures = 0;
   let droppedEntries = 0;
   let unrecordedUncertainEntries = 0;
@@ -147,7 +141,7 @@ export function createTotalOperationsRecorder(
   // Workspace labels are not operation metadata, so their ZodError stays a
   // write failure (`metadataRejection` false).
   const failed = (
-    outcome?: Outcome,
+    said?: OperationStatement,
     error?: unknown,
     metadata?: unknown,
     metadataRejection = true,
@@ -161,8 +155,9 @@ export function createTotalOperationsRecorder(
           recentRejections.length - maxRecentRejections,
         );
     } else writeFailures++;
-    if (outcome !== undefined) droppedEntries++;
-    if (outcome === "pending" || outcome === "unknown")
+    if (said !== undefined) droppedEntries++;
+    // A report's outcome is not known here.
+    if (typeof said === "object" || said === "pending" || said === "unknown")
       unrecordedUncertainEntries++;
     try {
       // Notification is observational too, and must not recurse on failure.
@@ -173,45 +168,31 @@ export function createTotalOperationsRecorder(
   };
   const observe = (
     action: () => unknown,
-    outcome: Outcome | (() => Outcome) | undefined,
+    said: OperationStatement | undefined,
     metadata?: unknown,
     metadataRejection = true,
   ): void => {
     const unavailable = (error?: unknown) =>
-      failed(
-        typeof outcome === "function" ? outcome() : outcome,
-        error,
-        metadata,
-        metadataRejection,
-      );
+      failed(said, error, metadata, metadataRejection);
     try {
       void Promise.resolve(action()).catch(unavailable);
     } catch (error) {
       unavailable(error);
     }
   };
-  const classification = (outcome: Outcome, code: string | null) => {
-    OperationOutcomeSchema.parse(outcome);
-    const safeCode = recordableOperationCode(code);
-    if (
-      safeCode === "provider_error" ||
-      safeCode === "OPERATION_CODE_UNMAPPED"
-    ) {
-      unmappedCodes++;
-      try {
-        void Promise.resolve(diagnosticsChanged()).catch(() => {});
-      } catch {
-        /* Observational only. */
-      }
-    }
-    const mapped = mappedOperationOutcome(safeCode);
-    return {
-      outcome: OperationOutcomeSchema.parse(
-        mapped === "unknown" || mapped === "pending" ? mapped : outcome,
-      ),
-      code: safeCode,
-    };
-  };
+  /** A statement as it may leave: a closed outcome and a closed word. */
+  const statement = (
+    said: OperationStatement,
+    code: string | null,
+  ): [OperationStatement, string | null] =>
+    typeof said === "object"
+      ? [said, null]
+      : [
+          OperationOutcomeSchema.parse(said),
+          code === null || code === undefined ? null : closedWord(code),
+        ];
+  const duration = (durationMs: number) =>
+    OperationDurationSchema.parse(Math.max(0, Math.round(durationMs)));
   const recorder: TotalOperationsRecorder = {
     beginExecution(metadata, references) {
       try {
@@ -233,22 +214,19 @@ export function createTotalOperationsRecorder(
           failed("pending");
           return inert;
         }
-        return (outcome, code, durationMs, reason) => {
-          let recordedOutcome = outcome;
+        return (said, code, durationMs, reason) => {
           observe(
-            () => {
-              const classified = classification(outcome, code);
-              recordedOutcome = classified.outcome;
-              return finish(
-                classified.outcome,
-                classified.code,
-                OperationDurationSchema.parse(
-                  Math.max(0, Math.round(durationMs)),
-                ),
-                nativeRefusalReason(classified.code, reason),
-              );
-            },
-            () => recordedOutcome,
+            () =>
+              finish(
+                ...statement(said, code),
+                duration(durationMs),
+                // A word of the closed list, or that there was none.
+                reason === undefined
+                  ? undefined
+                  : (NativeRefusalReasonSchema.safeParse(reason).data ??
+                      "unclassified"),
+              ),
+            said,
             metadata,
           );
         };
@@ -261,8 +239,8 @@ export function createTotalOperationsRecorder(
       try {
         const safe = recordableMetadata(metadata);
         if (!sink.begin)
-          return (outcome, code, durationMs) =>
-            recorder.record(metadata, outcome, code, durationMs);
+          return (said, code, durationMs) =>
+            recorder.record(metadata, said, code, durationMs);
         const finish = sink.begin(safe);
         if (typeof finish !== "function") {
           // An async begin cannot supply a synchronous handle. Consume any
@@ -271,8 +249,7 @@ export function createTotalOperationsRecorder(
           failed("pending");
           return inert;
         }
-        return (outcome, code, durationMs) => {
-          let recordedOutcome = outcome;
+        return (said, code, durationMs) => {
           observe(
             () => {
               // Configuration receipts may enrich the target before settlement.
@@ -281,32 +258,17 @@ export function createTotalOperationsRecorder(
                 ...safe,
                 target: metadata.target,
               }).target;
-              const classified = classification(outcome, code);
-              // Only the original read's classified refusal may enrich its
-              // lifecycle; correlation remains the ID fixed at begin time.
-              const refreshed = recordableMetadata(metadata);
-              const diagnostic = refreshed.readDiagnostic;
-              if (
-                safe.kind === "computer_workspace_read" &&
-                safe.requestId &&
-                classified.outcome === "refused" &&
-                classified.code === "WORKSPACE_PATH_REFUSED" &&
-                diagnostic &&
-                refreshed.diagnosticBinding
-              ) {
-                safe.readDiagnostic = diagnostic;
-                safe.diagnosticBinding = refreshed.diagnosticBinding;
+              // The read's refusal may enrich its lifecycle; correlation
+              // remains the ID fixed at begin time.
+              const { readDiagnostic, diagnosticBinding } =
+                recordableMetadata(metadata);
+              if (readDiagnostic && diagnosticBinding) {
+                safe.readDiagnostic = readDiagnostic;
+                safe.diagnosticBinding = diagnosticBinding;
               }
-              recordedOutcome = classified.outcome;
-              return finish(
-                classified.outcome,
-                classified.code,
-                OperationDurationSchema.parse(
-                  Math.max(0, Math.round(durationMs)),
-                ),
-              );
+              return finish(...statement(said, code), duration(durationMs));
             },
-            () => recordedOutcome,
+            said,
             metadata,
           );
         };
@@ -315,21 +277,15 @@ export function createTotalOperationsRecorder(
         return inert;
       }
     },
-    record(metadata, outcome, code, durationMs) {
-      let recordedOutcome = outcome;
+    record(metadata, said, code, durationMs) {
       observe(
-        () => {
-          const safe = recordableMetadata(metadata);
-          const classified = classification(outcome, code);
-          recordedOutcome = classified.outcome;
-          return sink.record(
-            safe,
-            classified.outcome,
-            classified.code,
-            OperationDurationSchema.parse(Math.max(0, Math.round(durationMs))),
-          );
-        },
-        () => recordedOutcome,
+        () =>
+          sink.record(
+            recordableMetadata(metadata),
+            ...statement(said, code),
+            duration(durationMs),
+          ),
+        said,
         metadata,
       );
     },
@@ -354,7 +310,6 @@ export function createTotalOperationsRecorder(
       writeFailures,
       droppedEntries,
       unrecordedUncertainEntries,
-      unmappedCodes,
       rejectedMetadata,
       recentRejections: recentRejections.map((entry) => ({
         kind: entry.kind,
