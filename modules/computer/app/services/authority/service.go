@@ -76,10 +76,12 @@ type Dependencies struct {
 // Service is the one owner of a change of the Computer's authority.
 type Service struct {
 	deps Dependencies
-	// mu guards the holder of the reservation.
-	mu      gate
-	holder  Holder
-	running admission.Command
+	// mu guards the reservation: the token of the hold that has it, zero where
+	// it is free, the tokens given out, and who holds it for what.
+	mu             gate
+	current, holds uint64
+	holder         Holder
+	running        admission.Command
 }
 
 // New composes the owner. Nothing is read or written.

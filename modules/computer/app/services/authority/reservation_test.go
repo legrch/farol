@@ -35,3 +35,21 @@ func TestOneHolderAtATimeAndASecondIsRefusedAtOnce(t *testing.T) {
 		t.Fatal("a stale release freed the reservation", third.HeldBy)
 	}
 }
+
+func TestAHoldNeedsAKnownHolder(t *testing.T) {
+	s, _ := open(t)
+	ctx := context.Background()
+	for _, holder := range []Holder{"", "someone"} {
+		got, err := s.Hold(ctx, HoldCommand{Holder: holder})
+		if got.Release != nil || err == nil {
+			t.Fatal("held for", holder, err)
+		}
+	}
+	for _, holder := range []Holder{AuthorityChange, ConnectorStart, AgentAdmission} {
+		got, err := s.Hold(ctx, HoldCommand{Holder: holder})
+		if got.Release == nil || err != nil {
+			t.Fatal("refused for", holder, err)
+		}
+		got.Release()
+	}
+}

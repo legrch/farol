@@ -2,6 +2,7 @@ package authority
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/modules/computer/domain/admission"
 )
@@ -34,8 +35,16 @@ type HoldResult struct {
 	Held
 }
 
+// ErrHolder refuses a hold for none of the three holders.
+var ErrHolder = errors.New("no such holder of the authority")
+
 // Hold takes the reservation without waiting for it.
 func (s *Service) Hold(_ context.Context, command HoldCommand) (*HoldResult, error) {
+	switch command.Holder {
+	case AuthorityChange, ConnectorStart, AgentAdmission:
+	default:
+		return &HoldResult{}, ErrHolder
+	}
 	release, held := s.try(command.Holder, "")
 	return &HoldResult{Release: release, Held: held}, nil
 }
@@ -44,17 +53,18 @@ func (s *Service) Hold(_ context.Context, command HoldCommand) (*HoldResult, err
 func (s *Service) try(holder Holder, command admission.Command) (func(), Held) {
 	s.mu.lock()
 	defer s.mu.unlock()
-	if s.holder != "" {
+	if s.current != 0 {
 		return nil, Held{HeldBy: s.holder, Running: s.running}
 	}
-	s.holder, s.running = holder, command
-	// The release of this hold alone: a second call releases nothing.
-	released := false
+	s.holds++
+	token := s.holds
+	s.current, s.holder, s.running = token, holder, command
+	// The release of this hold alone: it clears no other.
 	return func() {
 		s.mu.lock()
 		defer s.mu.unlock()
-		if !released {
-			released, s.holder, s.running = true, "", ""
+		if s.current == token {
+			s.current, s.holder, s.running = 0, "", ""
 		}
 	}, Held{}
 }
