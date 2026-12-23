@@ -1321,6 +1321,30 @@ describe("the provider over either owner", () => {
   });
 });
 
+describe("a turn refused before its claim", () => {
+  it.each(["end", "close"] as const)(
+    "has its lost host sent once with %s beside it, and stays held if unheard",
+    async (other) => {
+      const { bridge, owner } = remote();
+      const { turn, round } = await admitted(owner);
+      let answer!: (value: ReturnType<typeof lost>) => void;
+      bridge.scripted.set("lost", new Promise((resolve) => (answer = resolve)));
+
+      const settled = owner.settle(turn, unsent);
+      const beside =
+        other === "end" ? owner.end(turn, "lost", round) : owner.close();
+      answer(lost("response_timeout"));
+
+      await expect(settled).rejects.toThrow("FAROL_TURN_STATE_UNKNOWN");
+      await beside;
+      expect(bridge.methods().filter((method) => method === "lost")).toEqual([
+        "lost",
+      ]);
+      expect(owner.held("thread")).toBe(true);
+    },
+  );
+});
+
 describe("the Cancel of a started turn", () => {
   it.each([
     [done({ stop: "page_changed" }), "page_changed"],

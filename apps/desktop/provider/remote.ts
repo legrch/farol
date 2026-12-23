@@ -526,6 +526,9 @@ export function remoteOwner(
           // as a lost host, which releases its record.
           const answer = failed(code);
           turn.stage = "settling";
+          // Marked before it leaves: the host's end or a close beside it
+          // sends no second one.
+          turn.ended = true;
           done(await freeing(() => link.lost(ref, turn.round)));
           forget(ref, turn);
           return answer;
