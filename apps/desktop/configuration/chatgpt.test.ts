@@ -274,8 +274,8 @@ function scene(options: { legacy?: boolean } = {}) {
     recoverable: null as unknown,
     observationPersisted: false,
     removeRecord: vi.fn(async () => true),
-    record: steadyRecord(
-      (): Promise<boolean> => state.removeRecord(),
+    record: steadyRecord((): Promise<boolean> =>
+      state.removeRecord(),
     ) as ConfigurationChatgptPorts["retainedConversation"],
     conversation: "untouched" as unknown,
     ledger: ledgerFake(events) as ReturnType<typeof ledgerFake> | null,

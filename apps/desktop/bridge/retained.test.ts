@@ -106,15 +106,20 @@ describe("the saved conversation bridge", () => {
     ["remove", { ...fresh, ...failure }, "unknown"],
     ["remove", { ...fresh, address }, "unknown"],
     ["remove", { ...fresh, continuity: "unavailable" }, "unknown"],
-  ] as const)("takes an answer of %s, %o, as %s", async (call, data, status) => {
-    const { bridge } = core({ data: JSON.parse(JSON.stringify(data)) as Json });
-    const answer = await (call === "recover"
-      ? bridge.recover(null)
-      : call === "retain"
-        ? bridge.retain(task)
-        : bridge.remove());
-    expect(answer.status).toBe(status);
-  });
+  ] as const)(
+    "takes an answer of %s, %o, as %s",
+    async (call, data, status) => {
+      const { bridge } = core({
+        data: JSON.parse(JSON.stringify(data)) as Json,
+      });
+      const answer = await (call === "recover"
+        ? bridge.recover(null)
+        : call === "retain"
+          ? bridge.retain(task)
+          : bridge.remove());
+      expect(answer.status).toBe(status);
+    },
+  );
 
   it("refuses a body the wire cannot carry, without sending it", async () => {
     const c = core({ data: kept });
