@@ -19,16 +19,37 @@ export async function tunnelFixture(prefix: string) {
   const root = await fs.realpath(
     await fs.mkdtemp(path.join(os.tmpdir(), prefix)),
   );
+  let client: Client | undefined;
+  // Removes the fixture, whatever closing the core says. The core ends
+  // whatever tunnel it still owns.
+  const remove = async () => {
+    try {
+      await client?.close();
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  };
+  try {
+    return { ...(await parts(root, (spawned) => (client = spawned))), remove };
+  } catch (error) {
+    // The set-up's own failure is the one to tell.
+    await remove().catch(() => {});
+    throw error;
+  }
+}
+
+async function parts(root: string, spawned: (client: Client) => void) {
   const binary = path.join(root, "farol");
   execFileSync("go", ["build", "-o", binary, "./cmd/farol"], {
     cwd: path.resolve(import.meta.dirname, "../.."),
   });
-  const client: Client = await spawnCore(
+  const client = await spawnCore(
     binary,
     "tunnel-fixture",
     "development",
     15_000,
   );
+  spawned(client);
   const observed: ConnectorRuntimeLifecycleObservation[] = [];
   const tunnel = new TunnelBridge(client);
   const link = {
@@ -87,11 +108,6 @@ export async function tunnelFixture(prefix: string) {
         buildId: "b".repeat(64),
         launchContractSha256: "c".repeat(64),
       };
-    },
-    /** Removes the fixture. The core ends whatever tunnel it still owns. */
-    async remove() {
-      await client.close();
-      await fs.rm(root, { recursive: true, force: true });
     },
   };
 }
