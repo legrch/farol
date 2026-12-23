@@ -3,7 +3,9 @@ package container
 import (
 	"context"
 	"log"
+	"maps"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -38,6 +40,7 @@ import (
 	peerport "github.com/legrch/farol/modules/task/app/ports/peer"
 	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/app/ports/store"
+	discoverapp "github.com/legrch/farol/modules/task/app/services/discover"
 	modelapp "github.com/legrch/farol/modules/task/app/services/policy"
 	profilesvc "github.com/legrch/farol/modules/task/app/services/profile"
 	"github.com/legrch/farol/modules/task/app/services/registry"
@@ -52,13 +55,16 @@ import (
 	sourcect "github.com/legrch/farol/modules/task/contracts/source"
 	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
+	"github.com/legrch/farol/modules/task/desktop/discover"
 	"github.com/legrch/farol/modules/task/desktop/model"
 	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
 	"github.com/legrch/farol/modules/task/desktop/settings"
 	"github.com/legrch/farol/modules/task/domain/task"
 	claude "github.com/legrch/farol/modules/task/infra/clients/claude"
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/modules/task/infra/clients/filesystem"
 	progress "github.com/legrch/farol/modules/task/infra/clients/provider"
+	"github.com/legrch/farol/modules/task/infra/clients/signature"
 	"github.com/legrch/farol/modules/task/infra/id"
 	"github.com/legrch/farol/modules/task/infra/intent"
 	"github.com/legrch/farol/modules/task/infra/lease"
@@ -77,13 +83,21 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// TaskMethods is the Task half of the serve registry: model policy and model
-// catalogue. They need no native runtime, so a launch-less serve registers them
-// too.
+// TaskMethods is the Task half of the serve registry: model policy, model
+// catalogue and the search for Codex. They need no native runtime, so a
+// launch-less serve registers them too.
 func TaskMethods() map[string]desktop.Method {
 	decoder := modelnative.JSONDecoder{}
 	service := modelapp.New(decoder, modelnative.SHA256Digester{}, []string{"codex"})
-	return model.Methods(modelct.New(service), modelct.NewCatalogue(modelapp.NewCatalogue(service, decoder)))
+	methods := model.Methods(modelct.New(service), modelct.NewCatalogue(modelapp.NewCatalogue(service, decoder)))
+	maps.Copy(methods, discover.Methods(codexDiscovery()))
+	return methods
+}
+
+// codexDiscovery looks for Codex in this account's places.
+func codexDiscovery() *discoverapp.Service {
+	return discoverapp.New(discoverapp.Dependencies{Places: filesystem.Places(runtime.GOARCH), Files: filesystem.Executables{},
+		Signatures: signature.New(), WithTimeout: context.WithTimeout})
 }
 
 // taskReaders answers in process what the settings writer asks of Task.

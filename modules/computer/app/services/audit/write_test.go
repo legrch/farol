@@ -3,6 +3,7 @@ package audit
 import (
 	"context"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/domain/audit"
@@ -46,6 +47,66 @@ func TestAWritersCountersAreStoredAsItSendsThem(t *testing.T) {
 	}
 }
 
+// The disk fails for a moment over a row nothing else will ever say, then
+// recovers: the loss is owed until it is stored, so a restart still knows of it.
+func TestALossTheDiskWouldNotTakeStaysOwed(t *testing.T) {
+	for name, later := range map[string]func(*testing.T, *Service){
+		"a later append": func(t *testing.T, s *Service) { appended(t, s, entry(t, 2, nil)) },
+		"an empty one":   func(t *testing.T, s *Service) { appended(t, s) },
+		"the runner": func(t *testing.T, s *Service) {
+			if _, err := s.Observe(context.Background(), ObserveCommand{}); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"the notice of a command": func(_ *testing.T, s *Service) { s.appendOwn(audit.Entry{}) },
+		"the closing flush":       func(*testing.T, *Service) {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			s, store, now := composed(t)
+			store.fail, store.failSave = true, true
+			if got := appended(t, s, entry(t, 1, map[string]any{"outcome": "pending"})); !slices.Equal(got, []string{Unknown}) {
+				t.Fatal(got)
+			}
+			store.fail = false
+			if flushed, err := s.Flush(ctx, FlushCommand{}); err != nil || flushed.Saved {
+				t.Fatal("confirmed a count that is still owed", flushed, err)
+			}
+			store.failSave = false
+			later(t, s)
+			if name != "the closing flush" && store.counters["owner"].UnrecordedUncertainEntries != 1 {
+				t.Fatal("still owed", store.counters)
+			}
+			if flushed, err := s.Flush(ctx, FlushCommand{Writer: writer, Counters: []byte(`{"writeFailures":0}`)}); err != nil || !flushed.Saved {
+				t.Fatal(flushed, err)
+			}
+			if got := store.counters["owner"]; got.WriteFailures != 1 || got.DroppedEntries != 1 || got.UnrecordedUncertainEntries != 1 {
+				t.Fatalf("%+v", got)
+			}
+			store.writer = "next"
+			restarted := New(Dependencies{Repository: store, Clock: now, Limits: audit.Kept, Gate: &sync.Mutex{}})
+			if _, err := restarted.Label(ctx, LabelCommand{Set: true, Workspaces: []Workspace{{"ws", "Project"}}}); err != nil {
+				t.Fatal(err)
+			}
+			if got := looked(t, restarted, nil); got.Status != Incomplete {
+				t.Fatal(got)
+			}
+		})
+	}
+}
+
+// The writer is answered while its rows are being written. The question is asked
+// after that write, so the loss is its own to count and not the log's.
+func TestAnAnswerGivenUpDuringTheWriteLeavesTheCountToItsWriter(t *testing.T) {
+	s, store, _ := composed(t)
+	store.fail = true
+	command := AppendCommand{Writer: writer, Items: []Item{{Event: entry(t, 1, map[string]any{"outcome": "pending"})}},
+		GivenUp: func() bool { return store.appends == 1 }}
+	if result, err := s.Append(context.Background(), command); err != nil || result.Entries[0] != Unknown || len(store.counters) != 0 {
+		t.Fatal(result, err, store.counters)
+	}
+}
+
 func TestAFailedRetentionIsCounted(t *testing.T) {
 	s, store, _ := composed(t)
 	store.failPrune = true
@@ -74,5 +135,21 @@ func TestTheOwnersNamesAreCurrentEvenWhenTheFileIsNot(t *testing.T) {
 	}
 	if got, _ := s.Label(ctx, LabelCommand{}); got.Workspaces[0].ID != "new" {
 		t.Fatal("a refused index replaced the current one")
+	}
+}
+
+func TestWhatARowCouldNotBeIsCountedByTheLog(t *testing.T) {
+	s, store, _ := composed(t)
+	bad := entry(t, 1, map[string]any{"kind": "not.a.kind", "outcome": "unknown"})
+	appended(t, s, bad, entry(t, 2, map[string]any{"code": "not a code"}))
+	got := store.counters["owner"]
+	if got.RejectedMetadata != 1 || got.DroppedEntries != 1 || got.UnrecordedUncertainEntries != 1 || got.UnmappedCodes != 1 || got.WriteFailures != 0 {
+		t.Fatalf("%+v", got)
+	}
+	store.lose = true
+	appended(t, s, entry(t, 3, map[string]any{"outcome": "pending"}), entry(t, 4, nil))
+	got = store.counters["owner"]
+	if got.WriteFailures != 1 || got.DroppedEntries != 3 || got.UnrecordedUncertainEntries != 2 {
+		t.Fatalf("%+v", got)
 	}
 }

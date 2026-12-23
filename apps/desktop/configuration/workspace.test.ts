@@ -116,7 +116,9 @@ function fixture(log: string[] = []) {
     candidates: state.discovered,
     searched: [],
   }));
+  const core = { codexDiscovery: { discover: vi.fn() } };
   const ports = {
+    desktopGoCore: () => core,
     folderLink: () => (state.served ? link : null),
     authorityTransitions: { withReservation },
     desktopAdmission: {
@@ -143,6 +145,7 @@ function fixture(log: string[] = []) {
     showOpenDialog,
     showMessageBox,
     discoverExecutables,
+    core,
     ports: ports as unknown as WorkspaceHostPorts,
     subject: createWorkspaceHost(ports as unknown as WorkspaceHostPorts),
   };
@@ -437,6 +440,19 @@ describe("reverifyDiscoveredCandidate", () => {
     verdict,
   });
 
+  it("refuses a candidate that an unfinished search did not reach", async () => {
+    const s = fixture();
+    s.discoverExecutables.mockResolvedValueOnce({
+      candidates: [],
+      searched: [],
+      incomplete: true,
+    } as never);
+    expect(
+      await s.subject.reverifyDiscoveredCandidate("codex", "/bin/codex"),
+    ).toBe("stale");
+    expect(s.showMessageBox).not.toHaveBeenCalled();
+  });
+
   it("accepts a path discovery still offers, after discovering again itself", async () => {
     const s = fixture();
     const offered = candidate("/bin/codex", "offer");
@@ -444,7 +460,7 @@ describe("reverifyDiscoveredCandidate", () => {
     expect(
       await s.subject.reverifyDiscoveredCandidate("codex", "/bin/codex"),
     ).toBe(offered);
-    expect(s.discoverExecutables).toHaveBeenCalledWith("codex");
+    expect(s.discoverExecutables).toHaveBeenCalledWith("codex", s.core);
     expect(s.showMessageBox).not.toHaveBeenCalled();
   });
 

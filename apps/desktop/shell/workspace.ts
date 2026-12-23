@@ -11,6 +11,7 @@ import {
   createWorkspaceHost,
   type WorkspaceHostPorts,
 } from "../configuration/workspace";
+import type { DesktopGoCore } from "../core/host";
 import { OperationsStore } from "../operations/store";
 
 // What the rest of the process asks of the owner's workspace and of the
@@ -27,8 +28,10 @@ export type ShellWorkspacePorts = Readonly<
     | "folderLink"
     | "showOpenDialog"
     | "showMessageBox"
+    | "desktopGoCore"
   > &
-    Omit<WorkspaceCommandPorts, "showOpenDialog"> & {
+    Omit<WorkspaceCommandPorts, "showOpenDialog" | "desktopGoCore"> & {
+      desktopGoCore: () => DesktopGoCore | null;
       authorityTransitions: () => WorkspaceHostPorts["authorityTransitions"];
       desktopAdmission: () => WorkspaceHostPorts["desktopAdmission"];
       dialog: Readonly<{

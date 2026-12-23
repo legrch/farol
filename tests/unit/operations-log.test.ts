@@ -24,22 +24,14 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import {
-  operationKinds,
-  recordableOperationCodes,
-} from "../../apps/desktop/renderer/operations-vocabulary";
-import { mappedOperationOutcome } from "../../apps/desktop/renderer/operation-outcomes";
+import { recordableOperationCodes } from "../../apps/desktop/renderer/operations-vocabulary";
 import { createTotalOperationsRecorder } from "../../apps/desktop/operations/recorder";
-import {
-  OperationEntrySchema,
-  type OperationMetadata,
-} from "../../apps/desktop/renderer/operations-contract";
+import { type OperationMetadata } from "../../apps/desktop/renderer/operations-contract";
 import {
   createSupportExport,
   writeSupportExport,
 } from "../../src/apps/desktop/support-export";
 import { OperationsStore } from "../../apps/desktop/operations/store";
-import { queuedEntry } from "../../apps/desktop/operations/queue";
 import {
   BridgeError,
   RequestNotSentError,
@@ -50,9 +42,10 @@ import {
   type FakeLog,
 } from "../support/operations-log";
 import {
-  operationResult,
+  answered as reportOf,
   observeOperation,
 } from "../../apps/desktop/operations/observe";
+import { closedAnswer } from "../../apps/desktop/operations/answer";
 import {
   configurationOperation,
   configurationResultTarget,
@@ -91,6 +84,15 @@ function setup(
   stores.push(store);
   return { log, now: (n: number) => (now += n), store };
 }
+/** What each event that ends or stands alone says, apart from its times. */
+const reports = (log: FakeLog) =>
+  log
+    .sent()
+    .map(({ event }) => event)
+    .filter((event) => event.lifecycle?.phase !== "started")
+    .map(({ source, kind, answered, thrown, stream }) =>
+      JSON.parse(JSON.stringify({ source, kind, answered, thrown, stream })),
+    );
 /** A log whose first answer of one method waits until released. */
 function held(method: string, queueLimit = 4, queueByteLimit?: number) {
   const entered = deferred(),
@@ -106,7 +108,7 @@ function held(method: string, queueLimit = 4, queueByteLimit?: number) {
   return { ...f, entered, release };
 }
 it("retains a correlated safe diagnostic on the original read lifecycle", async () => {
-  const { store } = setup();
+  const { store, log } = setup();
   const metadata: OperationMetadata = {
     source: "ChatGPT",
     kind: "computer_workspace_read",
@@ -118,13 +120,16 @@ it("retains a correlated safe diagnostic on the original read lifecycle", async 
   metadata.diagnosticBinding = "a".repeat(64);
   finish("refused", "WORKSPACE_PATH_REFUSED", 1);
   expect(await store.flush(5000)).toBe(true);
-  const snapshot = await store.snapshot(5000);
-  expect(snapshot.entries).toHaveLength(1);
-  expect(snapshot.entries[0]).toMatchObject({
+  // Whether the row keeps it is the log owner's rule; the sender carries it on
+  // the observation that learned it, under the start's lifecycle.
+  const [started, observed] = log.sent().map(({ event }) => event);
+  expect(started.readDiagnostic).toBeUndefined();
+  expect(observed).toMatchObject({
     requestId: metadata.requestId,
-    outcome: "refused",
-    code: "WORKSPACE_PATH_REFUSED",
+    lifecycle: { id: started.lifecycle.id, phase: "observed" },
+    stated: { outcome: "refused", code: "WORKSPACE_PATH_REFUSED" },
     readDiagnostic: { stage: "policy", reason: "policy_denied" },
+    diagnosticBinding: "a".repeat(64),
   });
 });
 it("asks the log to look up a diagnostic only once its own records are stored", async () => {
@@ -199,31 +204,6 @@ it("keeps the class and code of a lookup the core would not serve", async () => 
   }
 });
 
-it("persists unmapped-code counts across restart and exposes only safe unknown records", async () => {
-  const { store, log } = setup();
-  const metadata = {
-    source: "You",
-    kind: "general.update",
-    target: {},
-  } as const;
-  await observeOperation(store, metadata, async () => ({
-    ok: false,
-    error: "PRIVATE_FUTURE_CODE",
-  }));
-  store.record(metadata, "done", "PRIVATE_FUTURE_CODE", 1);
-  expect(await store.shutdown(5000)).toBe(true);
-  const restarted = setup(undefined, undefined, log).store;
-  const snapshot = await restarted.snapshot(5000);
-  expect(snapshot.unmappedCodes).toBe(2);
-  expect(snapshot.entries).toMatchObject([
-    { outcome: "unknown", code: "OPERATION_CODE_UNMAPPED" },
-    { outcome: "unknown", code: "provider_error" },
-  ]);
-  expect(supportWith(snapshot)).toMatchObject({
-    operations: { unmappedCodes: 2 },
-  });
-  expect(JSON.stringify(snapshot)).not.toContain("PRIVATE_");
-});
 const table = [
   ["chatgpt.open-sign-in", "Setup"],
   ["chatgpt.observe-sign-in", "Setup"],
@@ -252,9 +232,9 @@ const table = [
   ["chatgpt.submit-readonly-task", "You"],
 ] as const;
 it.each(table)(
-  "records %s once with the correct source and immutable outcome",
+  "records %s once with the correct source and the answer it got",
   async (kind, source) => {
-    const { store } = setup();
+    const { store, log } = setup();
     // Use-case boundary fixture, not native execution or provider evidence.
     const metadata = configurationOperation({
       kind,
@@ -266,13 +246,19 @@ it.each(table)(
     await observeOperation(store, metadata, action);
     expect(action).toHaveBeenCalledOnce();
     await store.flush(5000);
-    expect((await store.snapshot(5000)).entries).toMatchObject([
-      { kind, source, outcome: "refused", code: "OPERATION_REFUSED" },
+    expect(reports(log)).toEqual([
+      {
+        kind,
+        source,
+        answered: {
+          value: { ok: false, error: { code: "OPERATION_REFUSED" } },
+        },
+      },
     ]);
   },
 );
 it("observes refused setup completion without replacing its result or promise", async () => {
-  const { store } = setup();
+  const { store, log } = setup();
   const result = { ok: false, error: "SETUP_INCOMPLETE" };
   const original = Promise.resolve(result);
   const action = vi.fn(() => original);
@@ -290,26 +276,14 @@ it("observes refused setup completion without replacing its result or promise", 
   expect(await original).toBe(result);
   expect(action).toHaveBeenCalledOnce();
   await store.flush(5000);
-  expect((await store.snapshot(5000)).entries).toMatchObject([
+  expect(reports(log)).toEqual([
     {
       source: "Setup",
       kind: "setup.progress",
-      outcome: "refused",
-      code: "SETUP_INCOMPLETE",
+      answered: { value: result },
     },
   ]);
 });
-it.each([
-  [{ status: "ok" }, "done"],
-  [{ ok: false, error: { code: "WORKSPACE_READ_FAILED" } }, "failed"],
-  [{ status: "refused", code: "NO_ACCESS" }, "unknown"],
-  [{ status: "unknown" }, "unknown"],
-  [{ status: "ok", data: { phase: "running" } }, "pending"],
-  [{ status: "submitted" }, "pending"],
-  [{ ok: false, error: { code: "ACTION_OUTCOME_UNKNOWN" } }, "unknown"],
-] as const)("preserves classified outcome %#", (value, outcome) =>
-  expect(operationResult(value).outcome).toBe(outcome),
-);
 it("persists requested process identity separately from a distinct cancel subject", async () => {
   const { store, log } = setup();
   const ref = {
@@ -353,32 +327,6 @@ it("persists requested process identity separately from a distinct cancel subjec
     ]),
   );
   expect(JSON.stringify(log.sent())).not.toContain("secret command");
-});
-it("marks the start binding accepted only after a confirmed start response", async () => {
-  const { store } = setup();
-  const ref = {
-    owner: "computer.process" as const,
-    operationId: "start-id",
-    buildId: "build",
-    runtimeId: "runtime",
-    binding: "requested" as const,
-  };
-  const finish = store.beginExecution(
-    { source: "ChatGPT", kind: "computer_shell_start", target: {} },
-    { operationRef: ref, subjectRef: null },
-  );
-  await store.flush(5000);
-  expect((await store.snapshot(5000)).entries).toEqual([
-    expect.objectContaining({ outcome: "pending", operationRef: ref }),
-  ]);
-  finish("done", null, 5);
-  await store.flush(5000);
-  expect((await store.snapshot(5000)).entries).toEqual([
-    expect.objectContaining({
-      outcome: "done",
-      operationRef: { ...ref, binding: "accepted" },
-    }),
-  ]);
 });
 it("never overwrites unknown/pending observations and preserves the original exception", async () => {
   const { store } = setup();
@@ -475,7 +423,7 @@ it.each([
   "response.incomplete",
   "no-terminal",
 ])("records Responses %s once after stream consumption", async (event) => {
-  const { store } = setup();
+  const { store, log } = setup();
   const frames: FarolModelSseEvent[] = [
     { event, data: { text: "PRIVATE-CANARY" } },
   ];
@@ -491,16 +439,15 @@ it.each([
     /* Consume the original stream once. */
   }
   await store.flush(5000);
-  expect((await store.snapshot(5000)).entries).toMatchObject([
+  expect(reports(log)).toEqual([
     {
       source: "Codex",
       kind: "model.responses.turn",
-      outcome:
-        event === "response.completed"
-          ? "done"
-          : event === "response.failed"
-            ? "failed"
-            : "unknown",
+      stream: {
+        ...(event === "no-terminal" ? {} : { first: { outcome: event } }),
+        repeated: false,
+        broken: false,
+      },
     },
   ]);
   await store.flush(5000);
@@ -544,7 +491,7 @@ it.each([
 ])("records updater %s at its actual port once", async (kind) => {
   const { recordedUpdaterPorts } =
     await import("../../apps/desktop/operations/updater");
-  const { store } = setup();
+  const { store, log } = setup();
   const effect = vi.fn(async () => ({
     ok: false,
     code: "UPDATE_RECOVERY_REQUIRED",
@@ -570,29 +517,23 @@ it.each([
   else await ports.restore(kind as "recover" | "rollback");
   expect(effect).toHaveBeenCalledOnce();
   await store.flush(5000);
-  expect((await store.snapshot(5000)).entries).toMatchObject([
+  expect(reports(log)).toEqual([
     {
       source: "Updater",
       kind: `update.${kind}`,
-      outcome: "refused",
-      code: "UPDATE_RECOVERY_REQUIRED",
+      answered: { value: { ok: false, code: "UPDATE_RECOVERY_REQUIRED" } },
     },
   ]);
 });
 
-it("keeps an explicit refusal classification even when its code ends in FAILED", () => {
-  expect(
-    operationResult({ status: "refused", code: "OPERATION_FAILED" }),
-  ).toEqual({ outcome: "refused", code: "OPERATION_FAILED" });
-});
 it.each([
   "TURN_OUTCOME_UNKNOWN",
   "FAROL_MODEL_ROUTE_UNREACHABLE",
   "server_error",
 ])(
-  "retains the terminal metadata code %s without mistaking unknown for failed",
+  "sends the terminal metadata code %s and nothing of its message",
   async (code) => {
-    const { store } = setup();
+    const { store, log } = setup();
     const handler = recordedModelTurn(store, async () => ({
       ok: true,
       events: [
@@ -604,11 +545,16 @@ it.each([
     }));
     await handler({ body: "PRIVATE-PROMPT", headers: {} });
     await store.flush(5000);
-    expect((await store.snapshot(5000)).entries).toMatchObject([
-      { code, outcome: code === "server_error" ? "failed" : "unknown" },
+    expect(reports(log)).toMatchObject([
+      {
+        stream: {
+          first: { outcome: "response.failed", error: { code } },
+          repeated: false,
+          broken: false,
+        },
+      },
     ]);
-    await store.flush(5000);
-    expect(JSON.stringify(await store.snapshot(5000))).not.toMatch(/PRIVATE/);
+    expect(JSON.stringify(log.calls)).not.toMatch(/PRIVATE/);
   },
 );
 
@@ -656,145 +602,93 @@ function deferred() {
   });
   return { promise, resolve };
 }
-function queuedLine(
-  outcome: "done" | "unknown" | "pending",
-  durationMs = 1,
+const sent = (log: FakeLog) => log.sent().map(({ event }) => event);
+/** The bytes one item takes of the queue. */
+async function itemBytes(
+  outcome: "done" | "unknown",
   target: OperationMetadata["target"] = {},
 ) {
-  return Buffer.from(
-    JSON.stringify({
-      entry: OperationEntrySchema.parse({
-        ...metadata,
-        target,
-        id: "11111111-1111-4111-8111-111111111111",
-        at: 1792670400000,
-        outcome,
-        code: null,
-        durationMs,
-      }),
-    }) + "\n",
-  );
+  const { store, log } = setup();
+  store.record({ ...metadata, target }, outcome, null, 1);
+  await store.flush(5000);
+  return Buffer.byteLength(JSON.stringify(log.sent()[0])) + 1;
 }
 
-it("preserves pending records when a larger completion cannot fit", async () => {
-  const lifecycle = "11111111-1111-4111-8111-111111111111";
-  const entry = (id: string, phase: "started" | "observed") =>
-    OperationEntrySchema.parse({
-      ...metadata,
-      id,
-      at: 1792670400000,
-      outcome: phase === "started" ? "pending" : "done",
-      code: phase === "started" ? null : "PHYSICAL_TERMINAL_CONFIRMED",
-      durationMs: 0,
-      lifecycle: { id: lifecycle, phase },
-    });
-  const first = entry("22222222-2222-4222-8222-222222222222", "started");
-  const second = {
-    ...first,
-    id: "33333333-3333-4333-8333-333333333333",
-    lifecycle: {
-      id: "44444444-4444-4444-8444-444444444444",
-      phase: "started" as const,
-    },
-  };
-  const completion = entry("55555555-5555-4555-8555-555555555555", "observed");
-  const bytes = (value: unknown) =>
-    Buffer.byteLength(JSON.stringify({ entry: value }) + "\n");
-  const { store } = setup(8, bytes(first) + bytes(second));
-  const { enqueue } = store as unknown as {
-    enqueue: (value: ReturnType<typeof queuedEntry>) => void;
-  };
-  for (const value of [first, second, completion])
-    enqueue.call(store, queuedEntry(value));
+it("loses what comes into a full queue, counts it as uncertain and says so across restart", async () => {
+  const { store, log } = setup(4);
+  for (const [n, outcome] of [
+    "done",
+    "unknown",
+    "pending",
+    "done",
+    "refused",
+    "failed",
+  ].entries())
+    store.record(metadata, outcome as "done", null, n);
   expect(await store.flush(5000)).toBe(true);
-  const snapshot = await store.snapshot(5000);
-  expect(snapshot.entries.map((value) => value.id)).toEqual([
-    first.id,
-    second.id,
-  ]);
-  expect(snapshot.droppedEntries).toBe(1);
-});
-it("bounds queued and in-flight bytes under slow writer pressure while preserving uncertain rows", async () => {
-  const budget =
-    queuedLine("done").length +
-    queuedLine("unknown").length +
-    queuedLine("pending").length +
-    2 * queuedLine("done", 10).length;
-  const { store, entered, release } = held("operation.log.append", 128, budget);
-  store.record(metadata, "done", null, 1);
-  await entered.promise;
-  try {
-    store.record(metadata, "unknown", null, 1);
-    store.record(metadata, "pending", null, 1);
-    for (let duration = 10; duration < 20; duration++)
-      store.record(metadata, "done", null, duration);
-    expect(await store.flush(10)).toBe(false);
-  } finally {
-    release.resolve();
-  }
-  expect(await store.flush(5000)).toBe(true);
-  expect(await store.snapshot(5000)).toMatchObject({
-    entries: [
-      { outcome: "done", durationMs: 1 },
-      { outcome: "unknown" },
-      { outcome: "pending" },
-      { outcome: "done", durationMs: 18 },
-      { outcome: "done", durationMs: 19 },
-    ],
-    droppedEntries: 8,
-    unrecordedUncertainEntries: 0,
-  });
-});
-
-it("reserves the whole batch in flight until it is answered", async () => {
-  const { store, entered, release } = held(
-    "operation.log.append",
-    128,
-    2 * queuedLine("done").length,
-  );
-  store.record(metadata, "done", null, 1);
-  store.record(metadata, "done", null, 1);
-  await entered.promise;
-  try {
-    // Even settled rows in the batch in flight cannot be evicted or replayed.
-    store.record(metadata, "done", null, 1);
-    store.record(metadata, "unknown", null, 1);
-    store.record(metadata, "pending", null, 1);
-    expect(await store.flush(10)).toBe(false);
-  } finally {
-    release.resolve();
-  }
-  expect(await store.flush(5000)).toBe(true);
-  expect(await store.snapshot(5000)).toMatchObject({
-    entries: [{ outcome: "done" }, { outcome: "done" }],
-    droppedEntries: 3,
+  // Nothing that waited was given up for what came after.
+  expect(sent(log).map((event) => event.durationMs)).toEqual([0, 1, 2, 3]);
+  const restarted = setup(undefined, undefined, log).store;
+  expect(await restarted.snapshot(5000)).toMatchObject({
+    droppedEntries: 2,
     unrecordedUncertainEntries: 2,
   });
-  // Rejected rows reserve nothing; the answered batch releases its full budget.
-  store.record(metadata, "done", null, 1);
-  store.record(metadata, "done", null, 1);
+  expect(await restarted.snapshot(5000)).toMatchObject({ droppedEntries: 2 });
+});
+it("keeps the last places for ends, so that beginnings cannot push them out", async () => {
+  const { store, log } = setup(32);
+  const finish = Array.from({ length: 31 }, () => store.begin(metadata));
+  // Thirty beginnings fit; the last two places take ends.
+  finish[0]!("done", null, 1);
+  finish[1]!("failed", null, 2);
+  finish[2]!("done", null, 3);
   expect(await store.flush(5000)).toBe(true);
-  const after = await store.snapshot(5000);
-  expect(after.entries).toHaveLength(4);
-  expect(after.droppedEntries).toBe(3);
+  expect(sent(log).map((event) => event.lifecycle.phase)).toEqual([
+    ...Array<string>(30).fill("started"),
+    "observed",
+    "observed",
+  ]);
+  expect(await store.snapshot(5000)).toMatchObject({
+    droppedEntries: 2,
+    unrecordedUncertainEntries: 2,
+  });
+});
+it("keeps a share of the bytes for ends too", async () => {
+  const measure = setup();
+  measure.store.begin(metadata);
+  await measure.store.flush(5000);
+  const begun = Buffer.byteLength(JSON.stringify(measure.log.sent()[0])) + 1;
+  // Room for sixteen beginnings, one of them kept for ends.
+  const { store, log } = setup(128, 16 * begun + 100);
+  const finish = Array.from({ length: 16 }, () => store.begin(metadata));
+  finish[0]!("done", null, 1);
+  expect(await store.flush(5000)).toBe(true);
+  expect(sent(log).map((event) => event.lifecycle.phase)).toEqual([
+    ...Array<string>(15).fill("started"),
+    "observed",
+  ]);
 });
 it("counts the rows in flight against the row limit until they are answered", async () => {
-  const { store, entered, release } = held("operation.log.append", 4);
+  const { store, log, entered, release } = held("operation.log.append", 4);
   store.record(metadata, "done", null, 1);
   store.record(metadata, "done", null, 2);
   await entered.promise;
   try {
-    // Two are in flight and cannot be evicted: two more places are left.
+    // Two are in flight: two more places are left.
     for (let duration = 3; duration < 6; duration++)
       store.record(metadata, "unknown", null, duration);
+    expect(await store.flush(10)).toBe(false);
   } finally {
     release.resolve();
   }
   expect(await store.flush(5000)).toBe(true);
-  expect(await store.snapshot(5000)).toMatchObject({
-    entries: [1, 2, 3, 4].map((durationMs) => ({ durationMs })),
-    droppedEntries: 1,
-  });
+  expect(sent(log).map((event) => event.durationMs)).toEqual([1, 2, 3, 4]);
+  expect(await store.snapshot(5000)).toMatchObject({ droppedEntries: 1 });
+  // The answered batches release their places.
+  for (let duration = 6; duration < 10; duration++)
+    store.record(metadata, "done", null, duration);
+  expect(await store.flush(5000)).toBe(true);
+  expect(await store.snapshot(5000)).toMatchObject({ droppedEntries: 1 });
 });
 it("gives back the rows of a batch that was not sent once", async () => {
   const entered = deferred(),
@@ -918,11 +812,10 @@ it("drops the change nothing depends on, not the oldest", async () => {
   expect(snapshot.stored[0]).toBe("first");
   expect(snapshot.rejectedMetadata).toBe(0);
 });
-it("counts encoded UTF-8 bytes and rejects oversized rows without evicting existing rows or raw fallback", async () => {
+it("counts encoded UTF-8 bytes and loses an oversized row without any raw fallback", async () => {
   const target = { relativePath: "界".repeat(100) };
-  const encoded = queuedLine("done", 1, target);
-  expect(encoded.length).toBeGreaterThan(encoded.toString("utf8").length);
-  const { store, log } = setup(128, encoded.length - 1);
+  const bytes = await itemBytes("done", target);
+  const { store, log } = setup(128, bytes - 1);
   store.record(metadata, "done", null, 1);
   for (const outcome of ["done", "unknown", "pending"] as const)
     store.record(
@@ -938,50 +831,13 @@ it("counts encoded UTF-8 bytes and rejects oversized rows without evicting exist
   expect(await store.snapshot(5000)).toMatchObject({
     entries: [{ target: {}, outcome: "done" }],
     droppedEntries: 3,
-    unrecordedUncertainEntries: 2,
+    unrecordedUncertainEntries: 3,
   });
   expect(JSON.stringify(log.sent())).not.toContain("PRIVATE-RAW");
   expect(log.sent()).toHaveLength(1);
   store.record(metadata, "done", null, 1);
   expect(await store.flush(5000)).toBe(true);
   expect((await store.snapshot(5000)).entries).toHaveLength(2);
-});
-it("evicts multiple settled rows to admit a UTF-8 entry at the exact byte limit", async () => {
-  const target = { relativePath: "界".repeat(100) };
-  const budget = queuedLine("unknown", 1, target).length;
-  const settledCount = Math.floor(budget / queuedLine("done").length);
-  expect(settledCount).toBeGreaterThan(1);
-  const { store, log } = setup(128, budget);
-  for (let i = 0; i < settledCount; i++)
-    store.record(metadata, "done", null, 1);
-  store.record({ ...metadata, target }, "unknown", null, 1);
-  expect(await store.flush(5000)).toBe(true);
-  expect(log.sent()).toMatchObject([{ entry: { outcome: "unknown", target } }]);
-  expect(await store.snapshot(5000)).toMatchObject({
-    droppedEntries: settledCount,
-    unrecordedUncertainEntries: 0,
-  });
-  // Evictions and the answered batch both release exactly their own bytes.
-  store.record({ ...metadata, target }, "unknown", null, 1);
-  expect(await store.flush(5000)).toBe(true);
-  expect((await store.snapshot(5000)).entries).toHaveLength(2);
-});
-it("reports protected byte exhaustion across restart without evicting pending or unknown rows", async () => {
-  const { store, log } = setup(
-    128,
-    queuedLine("pending").length + queuedLine("unknown").length,
-  );
-  store.record(metadata, "pending", null, 1);
-  store.record(metadata, "unknown", null, 1);
-  store.record(metadata, "unknown", null, 1);
-  store.record(metadata, "done", null, 1);
-  expect(await store.flush(5000)).toBe(true);
-  const reader = setup(undefined, undefined, log).store;
-  expect(await reader.snapshot(5000)).toMatchObject({
-    entries: [{ outcome: "pending" }, { outcome: "unknown" }],
-    droppedEntries: 2,
-    unrecordedUncertainEntries: 1,
-  });
 });
 it.each([
   "the answer is lost after the write",
@@ -990,7 +846,7 @@ it.each([
 ])(
   "releases byte reservations when %s and never sends the batch again",
   async (failure) => {
-    const { store, log } = setup(128, queuedLine("unknown").length);
+    const { store, log } = setup(128, await itemBytes("unknown"));
     let attempts = 0;
     log.intercept = (method, body) => {
       if (method !== "operation.log.append" || !body.entries.length) return;
@@ -1008,17 +864,19 @@ it.each([
     };
     store.record(metadata, "unknown", null, 1);
     expect(await store.flush(5000)).toBe(false);
+    // What the log owner says it could not write, it has counted itself.
+    const lost = failure === "the log says unknown" ? 0 : 1;
     const counts = {
-      writeFailures: 1,
-      droppedEntries: 1,
-      unrecordedUncertainEntries: 1,
+      writeFailures: lost,
+      droppedEntries: lost,
+      unrecordedUncertainEntries: lost,
     };
     expect(await store.snapshot(5000)).toMatchObject(counts);
     await store.flush(5000);
     store.record(metadata, "done", null, 1);
     await store.flush(5000);
     expect(attempts).toBe(1);
-    expect(log.sent().map(({ entry }: any) => entry.outcome)).toEqual([
+    expect(sent(log).map((event) => event.stated.outcome)).toEqual([
       "unknown",
       "done",
     ]);
@@ -1046,7 +904,7 @@ it("returns begin/completion immediately while the log is stalled and bounds shu
     release.resolve();
   }
   await vi.waitFor(() => expect(log.sent()).toHaveLength(4));
-  const rows = log.sent().map(({ entry }: any) => entry);
+  const rows = sent(log);
   expect(rows.map((e) => e.lifecycle.phase)).toEqual([
     "started",
     "observed",
@@ -1075,69 +933,6 @@ it("sends nothing from inside begin/completion, including workspace-label update
   }
   expect(await store.flush(5000)).toBe(true);
 });
-it("evicts the oldest settled rows, preserves unknown/pending and reports overflow once across restart", async () => {
-  const { store, log } = setup(4);
-  for (const [kind, outcome] of [
-    [operationKinds[0], "done"],
-    [operationKinds[1], "unknown"],
-    [operationKinds[2], "pending"],
-    [operationKinds[3], "done"],
-    [operationKinds[4], "refused"],
-  ] as const)
-    store.record({ ...metadata, kind }, outcome, null, 1);
-  expect(await store.flush(5000)).toBe(true);
-  expect((await store.snapshot(5000)).entries.map((e) => e.kind)).toEqual([
-    operationKinds[1],
-    operationKinds[2],
-    operationKinds[3],
-    operationKinds[4],
-  ]);
-  const restarted = setup(undefined, undefined, log).store;
-  expect(await restarted.snapshot(5000)).toMatchObject({
-    droppedEntries: 1,
-    unrecordedUncertainEntries: 0,
-  });
-  expect(await restarted.snapshot(5000)).toMatchObject({ droppedEntries: 1 });
-});
-it("reports protected-queue exhaustion explicitly without evicting queued uncertain outcomes", async () => {
-  const { store } = setup(2);
-  store.record({ ...metadata, kind: "connection.start" }, "pending", null, 1);
-  store.record({ ...metadata, kind: "connection.stop" }, "unknown", null, 1);
-  store.begin({ ...metadata, kind: "connection.start" })(
-    "unknown",
-    "UNCONFIRMED",
-    1,
-  );
-  expect(await store.flush(5000)).toBe(true);
-  expect(await store.snapshot(5000)).toMatchObject({
-    entries: [
-      { kind: "connection.start", outcome: "pending" },
-      { kind: "connection.stop", outcome: "unknown" },
-    ],
-    droppedEntries: 2,
-    unrecordedUncertainEntries: 2,
-  });
-});
-it("records a completion with full known metadata when its settled begin was evicted", async () => {
-  const { store, log } = setup(1);
-  const finish = store.begin({ ...metadata, target: { relativePath: "x" } });
-  finish("done", "PHYSICAL_TERMINAL_CONFIRMED", 17);
-  finish("failed", "LATE", 18);
-  expect(await store.flush(5000)).toBe(true);
-  expect(await store.snapshot(5000)).toMatchObject({
-    entries: [
-      {
-        target: {},
-        outcome: "done",
-        code: "PHYSICAL_TERMINAL_CONFIRMED",
-        durationMs: 17,
-        lifecycle: { phase: "observed" },
-      },
-    ],
-    droppedEntries: 1,
-  });
-  expect(log.sent()).toHaveLength(1);
-});
 it("isolates write failure from operation values/exceptions and publishes cross-writer diagnostics without replay", async () => {
   const { store, log } = setup();
   let attempts = 0;
@@ -1163,7 +958,7 @@ it("isolates write failure from operation values/exceptions and publishes cross-
     entries: [],
     writeFailures: 1,
     droppedEntries: 4,
-    unrecordedUncertainEntries: 2,
+    unrecordedUncertainEntries: 4,
   });
   expect(JSON.stringify(await reader.snapshot(5000))).not.toContain(
     "PRIVATE-CANARY",
@@ -1244,7 +1039,7 @@ it("observes completion without adding a settlement turn or waiting for recordin
   await expect(result).resolves.toEqual({ status: "unknown" });
   expect(record).toHaveBeenCalledWith(
     expect.anything(),
-    "unknown",
+    { answered: { value: { status: "unknown" } } },
     null,
     expect.any(Number),
   );
@@ -1443,9 +1238,10 @@ it.each(hostileText)(
     );
     await store.flush(5000);
     const snapshot = await store.snapshot(5000);
+    // A word the vocabulary does not hold leaves as one that names nothing.
     expect(snapshot.entries).toMatchObject([
-      { code: "provider_error", outcome: "unknown" },
-      { code: "provider_error", outcome: "unknown" },
+      { code: "provider_error", outcome: "failed" },
+      { code: "provider_error", outcome: "refused" },
       {
         target: { command: "other", handle: "unrecognized", start: "unknown" },
       },
@@ -1494,11 +1290,9 @@ it.each(recordableOperationCodes)(
     });
     recorder.record(metadata, "failed", code, 1);
     recorder.begin(metadata)("failed", code, 2);
-    const mapped = mappedOperationOutcome(code);
-    const outcome =
-      mapped === "unknown" || mapped === "pending" ? mapped : "failed";
-    expect(record).toHaveBeenCalledWith(metadata, outcome, code, 1);
-    expect(finish).toHaveBeenCalledWith(outcome, code, 2);
+    // What the code says of the outcome is for the log owner.
+    expect(record).toHaveBeenCalledWith(metadata, "failed", code, 1);
+    expect(finish).toHaveBeenCalledWith("failed", code, 2);
   },
 );
 
@@ -1530,11 +1324,7 @@ it("enforces the vocabulary for arbitrary sinks and workspace label calls", () =
     ...metadata,
     target: { command: "other" },
   });
-  expect(begin.mock.results[0]!.value).toHaveBeenCalledWith(
-    "unknown",
-    "provider_error",
-    1,
-  );
+  expect(begin.mock.results[0]!.value).toHaveBeenCalledWith("failed", "?", 1);
   for (const value of [
     "PRIVATE\nPROMPT",
     "PRIVATE\u202ePROMPT",
@@ -1695,7 +1485,7 @@ const wrappedKinds: OperationMetadata[] = [
 it.each(wrappedKinds)(
   "observes sync throws, async rejection and success for $kind without changing settlement",
   async (metadata) => {
-    const { store } = setup();
+    const { store, log } = setup();
     const events: string[] = [];
     const recorder = createTotalOperationsRecorder({
       begin(value) {
@@ -1725,21 +1515,18 @@ it.each(wrappedKinds)(
     );
     await expect(fulfilled).resolves.toBe(value);
     await store.flush(5000);
-    expect((await store.snapshot(5000)).entries).toMatchObject([
-      { kind: metadata.kind, outcome: "unknown", code: "OPERATION_SYNC_THROW" },
-      {
-        kind: metadata.kind,
-        outcome: "unknown",
-        code: "OPERATION_OUTCOME_UNKNOWN",
-      },
-      { kind: metadata.kind, outcome: "done", code: null },
+    const { kind, source } = metadata;
+    expect(reports(log)).toEqual([
+      { kind, source, thrown: true },
+      { kind, source, answered: { value: {}, rejected: true } },
+      { kind, source, answered: { value: { status: "ok" } } },
     ]);
   },
 );
 it.each(hostileText)(
   "redacts provider failed-frame code and handler reason %# while forwarding original frames",
   async (code) => {
-    const { store } = setup();
+    const { store, log } = setup();
     const frame = {
       event: "response.failed",
       data: { response: { error: { code } } },
@@ -1761,12 +1548,15 @@ it.each(hostileText)(
       )({ body: {}, headers: {} }),
     ).toBe(refused);
     await store.flush(5000);
-    const snapshot = await store.snapshot(5000);
-    expect(snapshot.entries).toMatchObject([
-      { outcome: "unknown", code: "OPERATION_CODE_UNMAPPED" },
-      { outcome: "unknown", code: "OPERATION_CODE_UNMAPPED" },
+    expect(reports(log)).toMatchObject([
+      {
+        stream: {
+          first: { outcome: "response.failed", error: { code: "?" } },
+        },
+      },
+      { answered: { value: { ok: false, reason: "?" } } },
     ]);
-    expect(JSON.stringify(supportWith(snapshot))).not.toContain("PRIVATE_");
+    expect(JSON.stringify(log.calls)).not.toContain("PRIVATE_");
   },
 );
 
@@ -1797,7 +1587,7 @@ it.each([...hostileText, null, 42, { nested: "PRIVATE_PROMPT" }])(
 it.each(["sync", "reject", "success"])(
   "observes the real updater wrapper's %s settlement",
   async (settlement) => {
-    const { store } = setup();
+    const { store, log } = setup();
     const error = Error("PRIVATE_PROMPT");
     const value = { status: "ok" };
     const original =
@@ -1823,21 +1613,15 @@ it.each(["sync", "reject", "success"])(
     }
     expect(discover).toHaveBeenCalledOnce();
     await store.flush(5000);
-    expect((await store.snapshot(5000)).entries).toMatchObject([
+    expect(reports(log)).toEqual([
       {
+        source: "Updater",
         kind: "update.check",
-        outcome:
-          settlement === "sync"
-            ? "unknown"
-            : settlement === "reject"
-              ? "unknown"
-              : "done",
-        code:
-          settlement === "sync"
-            ? "OPERATION_SYNC_THROW"
-            : settlement === "reject"
-              ? "OPERATION_OUTCOME_UNKNOWN"
-              : null,
+        ...(settlement === "sync"
+          ? { thrown: true }
+          : settlement === "reject"
+            ? { answered: { value: {}, rejected: true } }
+            : { answered: { value: { status: "ok" } } }),
       },
     ]);
   },
@@ -1866,7 +1650,7 @@ it("validates only names from full owner workspace metadata and enriches a begun
 });
 
 it("records an opaque synchronous exception even when inspecting it would throw", async () => {
-  const { store } = setup();
+  const { store, log } = setup();
   const error = new Proxy(
     {},
     {
@@ -1885,13 +1669,11 @@ it("records an opaque synchronous exception even when inspecting it would throw"
   }
   expect(caught === error).toBe(true);
   await store.flush(5000);
-  expect((await store.snapshot(5000)).entries).toMatchObject([
-    { outcome: "unknown", code: "OPERATION_SYNC_THROW" },
-  ]);
+  expect(reports(log)).toMatchObject([{ thrown: true }]);
 });
 
 it("preserves compaction's promise and synchronous exception through its actual wrapper", async () => {
-  const { store } = setup();
+  const { store, log } = setup();
   const value = { ok: false, reason: "OPERATION_REFUSED" } as const;
   const original = Promise.resolve(value);
   const request = { body: {}, headers: {} };
@@ -1907,17 +1689,12 @@ it("preserves compaction's promise and synchronous exception through its actual 
     expect(caught).toBe(error);
   }
   await store.flush(5000);
-  expect((await store.snapshot(5000)).entries).toMatchObject([
+  expect(reports(log)).toMatchObject([
     {
       kind: "model.responses.compact",
-      outcome: "refused",
-      code: "OPERATION_REFUSED",
+      answered: { value: { ok: false, reason: "OPERATION_REFUSED" } },
     },
-    {
-      kind: "model.responses.compact",
-      outcome: "unknown",
-      code: "OPERATION_SYNC_THROW",
-    },
+    { kind: "model.responses.compact", thrown: true },
   ]);
 });
 
@@ -1951,7 +1728,7 @@ it.each([
     expect(log.sent()).toHaveLength(3);
     for (const item of log.sent()) {
       expect(item.workspaceId).toBe(workspace);
-      expect(item.entry.target).toEqual({
+      expect(item.event.target).toEqual({
         relativePath: privatePath,
         command: "other",
       });
@@ -2215,10 +1992,6 @@ it("preserves the settings producer's unknown effect after failed write readback
   });
   expect(configured.kind).toBe("refused");
   expect(configurationEffectOutcome(configured)).toBe("unknown");
-  expect(operationResult(value)).toEqual({
-    outcome: "unknown",
-    code: value.error,
-  });
 });
 
 // Real bridge validation with injected wire replies; no native process is run.
@@ -2300,38 +2073,10 @@ async function validatedProcessRead(
   });
 }
 
-it.each(["zero", "nonzero", "signal"])(
-  "records a validated %s terminal process read as a completed observation",
-  async (exit) => {
-    const value = await validatedProcessRead(
-      exit === "signal"
-        ? { exitSignal: 15 }
-        : { exitCode: exit === "nonzero" ? 7 : 0 },
-    );
-    expect(value.status).toBe("ok");
-    expect(value.data?.state).toBe("terminal");
-    expect(value.data?.exitCode).toBe(
-      exit === "signal" ? undefined : exit === "nonzero" ? 7 : 0,
-    );
-    expect(value.data?.exitSignal).toBe(exit === "signal" ? 15 : 0);
-    const record = vi.fn();
-    const original = Promise.resolve(value);
-    expect(
-      observeOperation(
-        { record },
-        { ...metadata, kind: "computer_shell_read" },
-        () => original,
-      ),
-    ).toBe(original);
-    expect(await original).toBe(value);
-    expect(record.mock.calls[0]!.slice(1, 3)).toEqual(["done", null]);
-    expect(operationResult(value).outcome).toBe("done");
-  },
-);
-
-it("never reads process output bodies or messages to classify a terminal observation", async () => {
+it("never reads process output bodies or messages of a terminal observation", async () => {
   const value = await validatedProcessRead();
   const unreadable = {
+    enumerable: true,
     get() {
       throw Error("must not inspect output");
     },
@@ -2342,84 +2087,20 @@ it("never reads process output bodies or messages to classify a terminal observa
     stderrBase64: unreadable,
     message: unreadable,
   });
-  expect(operationResult({ ...value, data }).outcome).toBe("done");
-});
-
-it("keeps generic terminal and incomplete or contradictory process proof unknown", async () => {
-  const value = await validatedProcessRead();
-  expect(
-    operationResult({ status: "ok", data: { state: "terminal" } }).outcome,
-  ).toBe("unknown");
-  for (const field of [
-    "rootState",
-    "rootWaited",
-    "groupCleanup",
-    "descendantCleanup",
-    "outputDrained",
-    "exitCode",
-    "exitSignal",
-  ]) {
-    const data = { ...value.data } as Record<string, unknown>;
-    delete data[field];
-    expect(operationResult({ ...value, data }).outcome, field).toBe("unknown");
-  }
-  for (const patch of [
-    { rootState: "running" },
-    { rootWaited: false },
-    { groupCleanup: "pending" },
-    { groupCleanup: "unverified" },
-    { descendantCleanup: "pending" },
-    { descendantCleanup: "unverified" },
-    { outputDrained: false },
-    { supervisorState: "running" },
-    { supervisorState: "unknown" },
-    { exitCode: -1 },
-    { exitCode: 256 },
-    { exitCode: 0.5 },
-    { exitSignal: 15 },
-  ])
-    expect(
-      operationResult({ ...value, data: { ...value.data, ...patch } }).outcome,
-    ).toBe("unknown");
-});
-
-it("keeps unknown, pending and sticky producer uncertainty above confirmed terminal facts", async () => {
-  const value = await validatedProcessRead();
-  for (const code of [
-    "PROCESS_OBSERVATION_UNKNOWN",
-    "OPERATION_CODE_UNMAPPED",
-    "PRIVATE_UNLISTED_CODE",
-  ])
-    expect(operationResult({ ...value, code }).outcome).toBe("unknown");
-  for (const code of ["PROCESS_COMPLETION_PENDING", "pending"]) {
-    expect(operationResult({ ...value, code }).outcome).toBe("pending");
-    expect(
-      operationResult({ ...value, data: { ...value.data, code } }).outcome,
-    ).toBe("pending");
-  }
-  expect(operationResult({ ...value, status: "pending" }).outcome).toBe(
-    "pending",
-  );
-  expect(operationResult({ ...value, status: "unknown" }).outcome).toBe(
-    "unknown",
-  );
-  expect(
-    operationResult({ ...value, evidence: { state: "unknown" } }).outcome,
-  ).toBe("unknown");
-  expect(
-    operationResult({ ...value, evidence: { state: "pending" } }).outcome,
-  ).toBe("pending");
-  expect(
-    operationResult(await validatedProcessRead({ supervisorState: "exited" }))
-      .outcome,
-  ).toBe("done");
-  const sticky = await validatedProcessRead({ state: "unknown" });
-  expect(sticky).toMatchObject({
-    status: "unknown",
-    code: "PROCESS_OBSERVATION_UNKNOWN",
-    data: { rootWaited: true, outputDrained: true },
+  expect(closedAnswer({ ...value, data })).toEqual(closedAnswer(value));
+  expect(closedAnswer(value)).toMatchObject({
+    status: "ok",
+    data: {
+      state: "terminal",
+      rootState: "exited",
+      rootWaited: true,
+      outputDrained: true,
+      groupCleanup: "confirmed",
+      descendantCleanup: "confirmed",
+      exitCode: 0,
+      exitSignal: 0,
+    },
   });
-  expect(operationResult(sticky).outcome).toBe("unknown");
 });
 
 it("reports only exact current-writer live lifecycles without persisting liveness", async () => {
@@ -2442,58 +2123,6 @@ it("reports only exact current-writer live lifecycles without persisting livenes
   expect((await store.snapshot(5000)).entries[0]!.outcome).toBe("unknown");
   expect(JSON.stringify(log.sent())).not.toContain("activeLifecycleIds");
 });
-
-it("records a busy browser request as refused while explicit uncertainty still dominates", () => {
-  expect(
-    operationResult({ ok: false, error: { code: "CHATGPT_TASK_IN_PROGRESS" } }),
-  ).toEqual({ outcome: "refused", code: "CHATGPT_TASK_IN_PROGRESS" });
-  expect(
-    operationResult({
-      state: "outcome_unknown",
-      code: "CHATGPT_TASK_IN_PROGRESS",
-    }).outcome,
-  ).toBe("unknown");
-  expect(
-    operationResult({ state: "pending", code: "CHATGPT_TASK_IN_PROGRESS" })
-      .outcome,
-  ).toBe("pending");
-});
-
-// An observed root exit is not proof of descendant cleanup or command success.
-it.each([0, 128])(
-  "records an exited root with code %i as a successful read without promoting cleanup",
-  async (exitCode) => {
-    const value = await validatedProcessRead({
-      state: "exited",
-      supervisorState: "exited",
-      exitCode,
-      groupCleanup: "unverified",
-      descendantCleanup: "unverified",
-    });
-    expect(value.status).toBe("ok");
-    expect(operationResult(value)).toEqual({ outcome: "done", code: null });
-    expect(value.data).toMatchObject({
-      state: "exited",
-      exitCode,
-      groupCleanup: "unverified",
-      descendantCleanup: "unverified",
-    });
-    for (const patch of [
-      { rootWaited: false },
-      { supervisorState: "running" },
-      { outputDrained: false },
-      { groupCleanup: "pending" },
-      { descendantCleanup: "pending" },
-    ])
-      expect(
-        operationResult({ ...value, data: { ...value.data, ...patch } })
-          .outcome,
-      ).toBe("unknown");
-    expect(
-      operationResult({ ...value, code: "PROCESS_OUTCOME_UNKNOWN" }).outcome,
-    ).toBe("unknown");
-  },
-);
 
 it("reports a slow snapshot as updating without inventing a failed write or trusting cached lifecycles", async () => {
   const { store, log } = setup();
@@ -2537,7 +2166,7 @@ it.each([
   "future_reason",
   "/outside token=PRIVATE-CANARY",
 ])(
-  "retains native refusal %s from validated wire in the durable V2 journal",
+  "sends native refusal %s from validated wire as one of its closed words",
   async (reason) => {
     const { store, log } = setup();
     const bridge = new ConnectorProcessBridge(
@@ -2581,25 +2210,23 @@ it.each([
       },
       { operationRef: ref, subjectRef: null },
     );
-    const result = operationResult(reply);
-    finish(result.outcome, result.code, 1234, reply.nativeRefusalReason);
+    finish(reportOf(reply), null, 1234, reply.nativeRefusalReason);
     await store.flush(5000);
-    const snapshot = await store.snapshot(5000);
-    expect(snapshot.entries).toEqual([
-      expect.objectContaining({
-        schema: "farol.operation/2",
-        outcome: "refused",
-        code: "PROCESS_NATIVE_REFUSED",
-        nativeRefusalReason: [
-          "runtime_integrity",
-          "executable_integrity",
-        ].includes(reason)
+    expect(sent(log)).toMatchObject([
+      {
+        lifecycle: { phase: "started" },
+        execution: { operationRef: ref, subjectRef: null },
+      },
+      {
+        lifecycle: { phase: "observed" },
+        execution: { operationRef: ref, subjectRef: null },
+        answered: {
+          value: { status: "refused", code: "PROCESS_NATIVE_REFUSED" },
+        },
+        reason: ["runtime_integrity", "executable_integrity"].includes(reason)
           ? reason
           : "unclassified",
-        operationRef: ref,
-        timing: expect.objectContaining({ startedAt: null, endedAt: null }),
-        executionFacts: null,
-      }),
+      },
     ]);
     const bytes = JSON.stringify(log.sent());
     expect(bytes).not.toContain("PRIVATE-CANARY");
@@ -2791,12 +2418,12 @@ it("keeps a full queue while the core is gone, counts the loss and sends it in o
   expect(without).toMatchObject({
     readIncomplete: true,
     droppedEntries: 3,
-    unrecordedUncertainEntries: 2,
+    unrecordedUncertainEntries: 3,
   });
   expect(without.readPending).toBeUndefined();
   attached = true;
   expect(await store.flush(5000)).toBe(true);
-  expect(log.sent().map(({ entry }) => entry.outcome)).toEqual([
+  expect(sent(log).map((event) => event.stated.outcome)).toEqual([
     "pending",
     "unknown",
   ]);
@@ -2948,3 +2575,42 @@ it("keeps every append frame under 32 KiB", async () => {
     expect(Buffer.byteLength(JSON.stringify(body))).toBeLessThan(32 * 1024);
   expect(log.sent()).toHaveLength(100);
 });
+
+// A core without a log refuses every call. A refusal is counted, and it is not
+// a reason to ask again at once.
+it.each([
+  ["one event", false, ["append", "append", "flush"]],
+  ["names and one event", true, ["labels", "append", "append", "flush"]],
+])(
+  "asks a core that refuses every call a fixed number of times: %s",
+  async (_name, named, asked) => {
+    const { store, log } = setup();
+    log.intercept = () =>
+      // A sender that asks on and on is let through in the end, so that this
+      // fails here and does not hang.
+      log.calls.length > 20
+        ? undefined
+        : Promise.resolve({
+            status: "refused",
+            code: "OPERATION_LOG_UNAVAILABLE",
+          } as unknown as Outcome);
+    if (named) store.setWorkspaceLabels([{ workspaceId: "ws", label: "Docs" }]);
+    store.record(
+      { source: "You", kind: "general.update", target: {} },
+      "done",
+      null,
+      1,
+    );
+    await expect(store.flush()).resolves.toBe(false);
+    expect(
+      log.calls.map(({ method }) => method.replace("operation.log.", "")),
+    ).toEqual(asked);
+    // What was given up is still told once the log takes it.
+    log.intercept = undefined;
+    await store.flush();
+    expect(log.calls.at(-1)!.body.diagnostics).toMatchObject({
+      droppedEntries: 1,
+      unrecordedUncertainEntries: 1,
+    });
+  },
+);

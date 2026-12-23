@@ -25,6 +25,7 @@ import { ChatComputerBridge } from "../bridge/workspace.ts";
 import { ReadonlyTaskBridge } from "../bridge/readonly.ts";
 import { TaskModelPolicyBridge } from "../bridge/policy.ts";
 import { TaskModelCatalogueBridge } from "../bridge/catalogue.ts";
+import { CodexDiscoveryBridge } from "../bridge/discovery.ts";
 import { TaskRegistryBridge } from "../bridge/registry.ts";
 import { OperationLedgerBridge } from "../bridge/operation.ts";
 import { PreparedTaskBridge } from "../bridge/prepared.ts";
@@ -137,6 +138,8 @@ export class DesktopGoCore {
   private readonly retiredArchiveReader: RecoveryArchiveReader;
   private readonly taskModelPolicy: TaskModelPolicyBridge;
   private readonly taskModelCatalogue: TaskModelCatalogueBridge;
+  // Go's search for the local Codex executables.
+  readonly codexDiscovery: CodexDiscoveryBridge;
   private readonly settingsPolicy: SettingsPolicyBridge;
   // Go's settings document: the changes asked of it and the states it shows.
   readonly documents: SettingsDocuments;
@@ -195,6 +198,7 @@ export class DesktopGoCore {
     this.settingsPolicy = new SettingsPolicyBridge(client);
     this.taskModelPolicy = new TaskModelPolicyBridge(client);
     this.taskModelCatalogue = new TaskModelCatalogueBridge(client);
+    this.codexDiscovery = new CodexDiscoveryBridge(client);
     this.liveTasks = new TaskRegistryBridge(client);
     this.tunnel = new TunnelBridge(client);
     this.lifetime = new LifetimeBridge(client);

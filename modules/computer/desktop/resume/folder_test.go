@@ -51,6 +51,7 @@ type around struct {
 
 func (a *around) Facts() capability.ResumeFacts { return a.facts }
 func (a *around) Changed()                      {}
+func (a *around) Quiet() (func(), bool)         { panic("a check takes no quiet") }
 
 // The authority's ports.
 func (a *around) Current(ctx context.Context) *document.Object {
@@ -76,16 +77,7 @@ func (a *around) Advance(context.Context, string, journal.StopPhase, *journal.St
 type lifecycle struct{ a *around }
 
 func (l lifecycle) HasUnconfirmedStop(context.Context) (bool, error) { return false, nil }
-func (l lifecycle) BeginStop(context.Context) error {
-	l.a.asked = append(l.a.asked, "begin")
-	return l.a.lifecycle
-}
-func (l lifecycle) WaitForStop(context.Context) error { return nil }
-func (l lifecycle) ConfirmStop(context.Context) error {
-	l.a.asked = append(l.a.asked, "confirm")
-	return nil
-}
-func (l lifecycle) ConfirmedStop() (capability.ConfirmedStop, bool) {
+func (l lifecycle) ConfirmedStop(context.Context, capability.StartRevision) (capability.ConfirmedStop, bool) {
 	return capability.ConfirmedStop{}, false
 }
 
@@ -97,6 +89,15 @@ type connectorOwner struct {
 func (c connectorOwner) Running() bool  { return c.a.running }
 func (c connectorOwner) Busy() bool     { return false }
 func (c connectorOwner) Starting() bool { return false }
+
+func (c connectorOwner) StopIdle(context.Context) (bool, error) {
+	c.a.asked = append(c.a.asked, "begin")
+	if c.a.lifecycle != nil {
+		return true, c.a.lifecycle
+	}
+	c.a.asked = append(c.a.asked, "confirm")
+	return true, nil
+}
 
 type admissions struct{ a *around }
 

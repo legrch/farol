@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -69,6 +70,9 @@ type world struct {
 	verdicts                                               []connector.Verdict
 	generation                                             string
 	opened                                                 []capability.OpenRequest
+	orders                                                 []capability.CloseOrder
+	// rows are those of the operations log, kept apart from the calls.
+	rows []string
 }
 
 func newWorld(t *testing.T, name string) (*world, *Service) {
@@ -83,7 +87,7 @@ func newWorld(t *testing.T, name string) (*world, *Service) {
 func (w *world) service() *Service {
 	return New(Dependencies{
 		Records: w, Reservation: w, Slot: w, Stops: w, Lifecycle: w, Session: sessions{w}, Tunnel: tunnels{w},
-		Samples: w, Keys: w, Receipts: w, Desktop: w,
+		Samples: w, Keys: w, Receipts: w, Desktop: w, Log: w,
 		BuildID: build,
 		Now:     func() time.Time { return time.Unix(0, 0) },
 		NewID: func() string {
@@ -92,6 +96,35 @@ func (w *world) service() *Service {
 		},
 		Wait: func(ctx context.Context, _ time.Duration) error { return ctx.Err() },
 	})
+}
+
+func (w *world) logged(row string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.rows = append(w.rows, row)
+}
+
+func (w *world) Begin(_ context.Context, operation capability.ConnectorOperation) func(context.Context, capability.ConnectorEnd) {
+	w.asked("row")
+	w.logged(operation.Source + " " + operation.Kind + " pending")
+	return func(_ context.Context, end capability.ConnectorEnd) {
+		w.logged(fmt.Sprintf("%s %q %v", operation.Kind, end.Code, end.Lost))
+	}
+}
+
+func (w *world) Sampled(_ context.Context, sample capability.ConnectorSample) {
+	w.logged(sample.Runtime + " " + sample.State)
+}
+
+// wrote compares the rows written since the last call.
+func (w *world) wrote(t *testing.T, rows ...string) {
+	t.Helper()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !slices.Equal(w.rows, rows) {
+		t.Fatalf("rows\n got %q\nwant %q", w.rows, rows)
+	}
+	w.rows = nil
 }
 
 func (w *world) call(event string) string {
@@ -254,9 +287,13 @@ func (w *world) HasUnconfirmedStop(context.Context) (bool, error) {
 	}
 	return false, errors.New("unreadable")
 }
+
+// A Stop that could not be marked outranks older ones and leaves none standing.
 func (w *world) BeginStop(context.Context) (capability.StartRevision, error) {
-	w.foreign()
-	return w.revision(), w.port("begin-stop")
+	w.stops++
+	err := w.port("begin-stop")
+	w.pending = w.pending || err == nil
+	return w.revision(), err
 }
 func (w *world) WaitForStop(context.Context) error { return w.port("wait-stop") }
 func (w *world) ConfirmStop(_ context.Context, seen capability.StartRevision) error {
@@ -296,7 +333,10 @@ func (s sessions) Binding() (connector.Binding, bool) {
 	return *s.w.binding, true
 }
 
-func (s sessions) Close(context.Context) (capability.SessionClosure, error) {
+func (s sessions) Close(_ context.Context, order capability.CloseOrder) (capability.SessionClosure, error) {
+	s.w.mu.Lock()
+	s.w.orders = append(s.w.orders, order)
+	s.w.mu.Unlock()
 	answer := s.w.call("close-session")
 	if answer == "fail" {
 		return capability.SessionClosure{}, errors.New("synthetic")

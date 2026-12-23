@@ -14,18 +14,18 @@ type DrainCommand struct{}
 // DrainResult is its answer: done only where the stop is confirmed.
 type DrainResult struct{ Outcome }
 
-// Drain stops the connector as the owner's Stop does and records nothing of the
-// runtime. The holds are its admission: it is not registered as what is under
-// way, so that an attempt which has not taken them yet, and will be refused
-// there, does not turn the drain into one that was never tried. Once begun it
-// runs to its end.
+// Drain halts the connector as every stop does and records nothing of the
+// runtime. A refused one leaves no row of the operations log. The holds are its
+// admission: it is not registered as what is under way, so that an attempt which
+// has not taken them yet, and will be refused there, does not turn the drain into
+// one that was never tried. Once begun it runs to its end.
 func (s *Service) Drain(ctx context.Context, _ DrainCommand) (*DrainResult, error) {
 	kept := context.WithoutCancel(ctx)
 	// An original stop that is pending is not crossed.
 	if !s.deps.Slot.Busy() || !s.deps.Reservation.Held(kept) || !s.stopClear(kept) {
 		return &DrainResult{s.refused(kept, connector.RefusedAuthority)}, nil
 	}
-	switch _, end := s.halt(kept, new(capability.StartRevision)); end {
+	switch _, end := s.turned(kept, order{source: capability.LogOwner}, new(capability.StartRevision)); end {
 	case haltConfirmed:
 		return &DrainResult{s.answer(kept, Done, "")}, nil
 	// The look which counts is the halt's own: what it did not begin is refused.

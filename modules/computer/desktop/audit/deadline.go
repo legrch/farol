@@ -30,6 +30,15 @@ type calls struct {
 
 type work func(context.Context) (*desktop.Outcome, error)
 
+type givenUpKey struct{}
+
+// givenUp tells work begun here whether its answer was given up as stalled, and
+// is nil for any other work. An answer once given up stays so.
+func givenUp(ctx context.Context) func() bool {
+	asked, _ := ctx.Value(givenUpKey{}).(func() bool)
+	return asked
+}
+
 // notRun answers a call that was not begun, as a full pipe does: a writer keeps
 // what it sent and asks again.
 func notRun() *desktop.Outcome {
@@ -65,6 +74,11 @@ func (c *calls) begin(waiting, running context.Context, own bool, serve work) (*
 	var outcome *desktop.Outcome
 	var err error
 	done, ended, overdue := make(chan struct{}), false, false
+	running = context.WithValue(running, givenUpKey{}, func() bool {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return overdue
+	})
 	go func() {
 		defer close(done)
 		outcome, err = serve(running)

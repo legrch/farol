@@ -18,7 +18,7 @@ export { ROUTE_B_MODEL } from "../../apps/desktop/runtime/route";
 // The application's own orchestration, so the journey phases below drive
 // what the desktop drives rather than the pieces underneath it.
 export { FarolModelLifecycle } from "../../src/apps/desktop/farol-model-lifecycle";
-export { discoverExecutables } from "../../apps/desktop/host/discovery";
+export { discoverCodex } from "./codex-discovery";
 export {
   detectCodexHostPresence,
   psProcessLister,

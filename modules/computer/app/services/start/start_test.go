@@ -372,3 +372,44 @@ func TestANewerStopOutranksThePreparation(t *testing.T) {
 		}
 	}
 }
+
+func TestAStartAndARepairHaveARowOfTheirOwn(t *testing.T) {
+	const done, repaired = `connection.start "" false`, `connection.repair "" false`
+	for name, one := range map[string]struct {
+		document string
+		command  StartCommand
+		given    func(*world)
+		rows     []string
+	}{
+		"the owner's": {"stopped", StartCommand{}, nil, []string{"You connection.start pending", done}},
+		"of a launch": {"stopped", StartCommand{Resume: true}, nil, []string{"Setup connection.start pending", done}},
+		// The repair's own halt is part of it.
+		"a repair": {"ready", StartCommand{Repair: true}, func(w *world) { w.running = true },
+			[]string{"You connection.repair pending", repaired}},
+		// A start of a change that holds already is that change's.
+		"held": {"stopped", StartCommand{Held: true}, func(w *world) { w.reserved, w.claimed = true, true }, nil},
+		"a taken slot": {"stopped", StartCommand{}, func(w *world) { w.claimed = true },
+			[]string{"You connection.start pending", `connection.start "CONNECTOR_ALREADY_RUNNING" false`}},
+		"a lost open": {"stopped", StartCommand{}, func(w *world) { w.answers["open"] = "bare" },
+			[]string{"You connection.start pending", `connection.start "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN" true`}},
+		"a failed doctor": {"stopped", StartCommand{}, func(w *world) { w.answers["doctor"] = "lost" },
+			[]string{"You connection.start pending", `connection.start "CONNECTOR_DOCTOR_FAILED" false`}},
+	} {
+		w, s := newWorld(t, one.document)
+		if one.given != nil {
+			one.given(w)
+		}
+		run(t, s, one.command)
+		t.Log(name)
+		w.wrote(t, one.rows...)
+	}
+}
+
+// The log reads an end without a code as done.
+func TestWhatWasNotDoneIsNeverToldAsDone(t *testing.T) {
+	for _, status := range []Status{Refused, Unknown} {
+		if end := startEnd(Outcome{Status: status}); end.Code != string(connector.RefusedStart) {
+			t.Fatal(status, end)
+		}
+	}
+}

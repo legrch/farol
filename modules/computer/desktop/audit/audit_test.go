@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
@@ -27,11 +28,17 @@ type memory struct {
 	mu      sync.Mutex
 	entries []audit.Entry
 	labels  []audit.Label
+	// fail refuses every append; counted holds the log's own counters.
+	fail    bool
+	counted audit.Counters
 }
 
 func (m *memory) Append(entries []audit.Entry) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.fail {
+		return errors.New("disk full")
+	}
 	m.entries = append(m.entries, entries...)
 	return nil
 }
@@ -41,11 +48,16 @@ func (m *memory) Read([]audit.Label, ...string) repo.AuditRead {
 	defer m.mu.Unlock()
 	return repo.AuditRead{Entries: append([]audit.Entry(nil), m.entries...)}
 }
-func (m *memory) Labels() []audit.Label                     { return m.labels }
-func (m *memory) SaveLabels(labels []audit.Label) error     { m.labels = labels; return nil }
-func (m *memory) SaveCounters(string, audit.Counters) error { return nil }
-func (m *memory) Writer() string                            { return "owner" }
-func (m *memory) NewID() string                             { return "99999999-0000-4000-8000-000000000001" }
+func (m *memory) Labels() []audit.Label                 { return m.labels }
+func (m *memory) SaveLabels(labels []audit.Label) error { m.labels = labels; return nil }
+func (m *memory) SaveCounters(_ string, counters audit.Counters) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.counted = counters
+	return nil
+}
+func (m *memory) Writer() string { return "owner" }
+func (m *memory) NewID() string  { return "99999999-0000-4000-8000-000000000001" }
 
 type clock struct{}
 
@@ -72,7 +84,7 @@ func call(t *testing.T, methods map[string]desktop.Method, method, body string) 
 	return out.Status, out.Code, data
 }
 
-const entry = `{"id":"00000000-0000-4000-8000-000000000001","at":1790000000000,"source":"You","kind":"general.update","target":{},"outcome":"done","code":null,"durationMs":1}`
+const entry = `{"at":1790000000000,"source":"You","kind":"general.update","target":{},"durationMs":1,"stated":{"outcome":"done","code":null}}`
 
 func text(value any) string {
 	raw, _ := json.Marshal(value)
@@ -88,7 +100,7 @@ func TestAWriterAppendsAndReadsBackThroughThePipeMethods(t *testing.T) {
 	if _, _, got = call(t, log, "operation.log.labels", `{}`); !strings.Contains(text(got), "Project") {
 		t.Fatal("asking replaced the names", got)
 	}
-	status, _, got = call(t, log, "operation.log.append", `{"writer":"`+writer+`","entries":[{"workspaceId":"ws","entry":`+entry+`},{"entry":{}}]}`)
+	status, _, got = call(t, log, "operation.log.append", `{"writer":"`+writer+`","entries":[{"workspaceId":"ws","event":`+entry+`},{"event":{}}]}`)
 	if status != "ok" || text(got) != `{"entries":["kept","refused"],"saved":true}` {
 		t.Fatal(status, got)
 	}
@@ -115,6 +127,8 @@ func TestEveryMethodIsClosedAndRefusedWithoutADirectory(t *testing.T) {
 		want := []string{"operation.log.append", "operation.log.flush", "operation.log.labels", "operation.log.snapshot"}
 		if side == "socket" {
 			want[3] = "operation.log.lookup"
+		} else {
+			want = append(want, "operation.log.interrupted")
 		}
 		if got := slices.Sorted(maps.Keys(methods)); !slices.Equal(got, slices.Sorted(slices.Values(want))) {
 			t.Fatal(side, got)
@@ -124,7 +138,7 @@ func TestEveryMethodIsClosedAndRefusedWithoutADirectory(t *testing.T) {
 			switch name {
 			case "operation.log.append":
 				body = `{"writer":"w","entries":[]}`
-			case "operation.log.labels":
+			case "operation.log.labels", "operation.log.interrupted":
 				body = `{}`
 			case "operation.log.lookup":
 				body = lookupBody
@@ -230,6 +244,22 @@ func (ended) ProcessEnd(_ context.Context, reference audit.Reference) (audit.Fac
 		Facts: audit.Facts{RootWaited: true, OutputDrained: true, GroupCleanup: "confirmed", DescendantCleanup: "confirmed"}}, true
 }
 
+func TestOnlyTheHostAsksForTheNoticeOfAnInterruptedCommand(t *testing.T) {
+	store := &memory{}
+	log := New(composed(store), nil)
+	for n, want := range []string{`{"recorded":true}`, `{"recorded":false}`} {
+		if status, code, got := call(t, log.Host(), "operation.log.interrupted", `{}`); status != "ok" || text(got) != want {
+			t.Fatal(n, status, code, got)
+		}
+	}
+	if len(store.entries) != 1 || !audit.Noticed(store.entries) {
+		t.Fatal(store.entries)
+	}
+	if _, told := log.Socket(desktop.Method{})["operation.log.interrupted"]; told {
+		t.Fatal("an attached process may write the notice")
+	}
+}
+
 func TestTheSocketReadsNamesAndNeverTellsThem(t *testing.T) {
 	store := &memory{}
 	log := New(composed(store), nil)
@@ -268,9 +298,9 @@ func TestAnEndIsObservedAfterThePublisherFlushedAndBeforeTheStop(t *testing.T) {
 	ok(host, "operation.log.labels", `{"workspaces":[{"id":"ws","label":"Docs"}]}`)
 	// The publisher flushes and does not close: the work goes on.
 	ok(host, "operation.log.flush", request+`}`)
-	started := `{"id":"00000000-0000-4000-8000-000000000009","at":1790000000000,"source":"ChatGPT","kind":"computer_shell_start","target":{},"outcome":"unknown","code":"PROCESS_OUTCOME_UNKNOWN","durationMs":1,` +
-		`"schema":"farol.operation/2","operationRef":{"owner":"computer.process","operationId":"op","buildId":"build","runtimeId":"runtime","backendGeneration":"generation","binding":"accepted"},"subjectRef":null,"timing":null,"exit":null,"executionFacts":null}`
-	if status, _, got := call(t, socket, "operation.log.append", request+`,"entries":[{"workspaceId":"ws","entry":`+started+`}]}`); status != "ok" || text(got) != `{"entries":["kept"],"saved":true}` {
+	started := `{"at":1790000000000,"source":"ChatGPT","kind":"computer_shell_start","target":{},"durationMs":1,"stated":{"outcome":"unknown","code":"PROCESS_OUTCOME_UNKNOWN"},` +
+		`"execution":{"operationRef":{"owner":"computer.process","operationId":"op","buildId":"build","runtimeId":"runtime","backendGeneration":"generation","binding":"requested"},"subjectRef":null,"requestedAt":1790000000000}}`
+	if status, _, got := call(t, socket, "operation.log.append", request+`,"entries":[{"workspaceId":"ws","event":`+started+`}]}`); status != "ok" || text(got) != `{"entries":["kept"],"saved":true}` {
 		t.Fatal(status, text(got))
 	}
 	turn <- struct{}{}
@@ -326,7 +356,7 @@ func TestTheStopsOwnEntriesKeepTheLogWithinItsLimits(t *testing.T) {
 			}
 			appended := func(log Log) {
 				for range 4 {
-					if status, code, _ := call(t, log.Host(), "operation.log.append", `{"writer":"`+writer+`","entries":[{"entry":`+entry+`}]}`); status != "ok" {
+					if status, code, _ := call(t, log.Host(), "operation.log.append", `{"writer":"`+writer+`","entries":[{"event":`+entry+`}]}`); status != "ok" {
 						t.Fatal(status, code)
 					}
 				}
@@ -382,7 +412,7 @@ func TestAnEmptyWorkspaceIdentifierNamesNoWorkspace(t *testing.T) {
 	log := New(composed(store), nil)
 	host := log.Host()
 	call(t, host, "operation.log.labels", `{"workspaces":[{"id":"ws","label":"Docs"}]}`)
-	status, _, got := call(t, host, "operation.log.append", `{"writer":"`+writer+`","entries":[{"workspaceId":"","entry":`+entry+`}]}`)
+	status, _, got := call(t, host, "operation.log.append", `{"writer":"`+writer+`","entries":[{"workspaceId":"","event":`+entry+`}]}`)
 	if status != "ok" || text(got) != `{"entries":["kept"],"saved":true}` {
 		t.Fatal(status, text(got))
 	}
