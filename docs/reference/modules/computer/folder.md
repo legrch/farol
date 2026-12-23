@@ -23,9 +23,8 @@ each of them answers `SETTINGS_UNAVAILABLE`.
 The desktop (`apps/desktop/configuration/folder.ts`) keeps the native folder and
 file pickers, the native consent and the display. What a command asks of the
 Agent, Quit and the connector's slot it asks of the
-[owners in Go](authority.md#the-desktops-facts), once per call. The `facts` of a
-request are not read and go once no desktop sends them. A running connector is
-asked of the tunnel owner, again right before a write.
+[owners in Go](authority.md#the-desktops-facts), once per call; no request says
+it. A running connector is asked of the tunnel owner, again right before a write.
 
 An add, a verification and the launch check hold the one
 [reservation](authority.md) of the authority for the call, so no Agent admission,
@@ -137,19 +136,19 @@ only one: retirement freezes it in process, and no wire method delivers, observe
 or acknowledges an edit beside these commands. A launch without mutation storage
 refuses an edit before anything is saved.
 
-| Window command                                               | Owner calls                                                                               |
-| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| `computer.choose-workspace`                                  | `Discard`, the native picker and measurement (`configuration/workspace.ts`), `Pick`.      |
-| `computer.add-workspace`, drained (`configuration/drain.ts`) | `Add`, inside the desktop's drain.                                                        |
-| `computer.check-folder`, `computer.verify-workspace`         | `Check`, `Verify`. The recheck passes the expected revision and the identity it confirms. |
-| launch (`boot/startup.ts`)                                   | `Withdraw`. A connector resumes only when the answer is settled; drifts are logged.       |
-| `computer.list-workspace`, `computer.search-workspace`       | `List`, `Search`.                                                                         |
-| `computer.prepare-workspace-edit`                            | `Prepare`; without a waiting preview the desktop opens the file picker, then `Preview`.   |
-| apply, cancel, observe and acknowledge of an edit            | `Apply`, `Cancel`, `Observe`, `Acknowledge`.                                              |
+| Window command                                         | Owner calls                                                                                                          |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `computer.choose-workspace`                            | `Discard`, the native picker and measurement (`configuration/workspace.ts`), `Pick`.                                 |
+| `computer.add-workspace`                               | `Add`, inside `computer.authority.change`.                                                                           |
+| `computer.check-folder`                                | `Check`.                                                                                                             |
+| `computer.verify-workspace`                            | `Verify`, inside `computer.authority.change`. The recheck passes the expected revision and the identity it confirms. |
+| launch (`boot/startup.ts`)                             | `Withdraw`. A connector resumes only when the answer is settled; drifts are logged.                                  |
+| `computer.list-workspace`, `computer.search-workspace` | `List`, `Search`.                                                                                                    |
+| `computer.prepare-workspace-edit`                      | `Prepare`; without a waiting preview the desktop opens the file picker, then `Preview`.                              |
+| apply, cancel, observe and acknowledge of an edit      | `Apply`, `Cancel`, `Observe`, `Acknowledge`.                                                                         |
 
-`Closed` and `Agent` are request facts until the authority owner is imported:
-its `Admissions` port (`Closed` and `AgentActive`, over facts the desktop
-pushes) replaces them and asks again right before a write.
+`Closed` and `Agent` are what the desktop pushed to the owner of its
+[facts](authority.md#the-desktops-facts).
 
 `addWorkspace`, `addReadonlyWorkspace`, `recordComputerVerification` and
 `recordFolderAccessCheck` stay in `configuration/product.ts`: the development

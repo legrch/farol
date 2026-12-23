@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { ScriptedReservation } from "../support/desktop-admission";
 
-import { AuthorityTransitionReservation } from "../../apps/desktop/host/transition";
 import {
   activateAgentCheckSession,
   type AgentCheckActivation,
@@ -37,9 +37,7 @@ function deferred(): Readonly<{ promise: Promise<void>; settle: () => void }> {
 }
 
 /** What `openProductAgentSession` does with the same reservation. */
-function productAgentOpenAdmitted(
-  transitions: AuthorityTransitionReservation,
-): boolean {
+function productAgentOpenAdmitted(transitions: ScriptedReservation): boolean {
   const handle = transitions.tryReserve("agent-admission");
   if (!handle) return false;
   handle.release();
@@ -47,15 +45,16 @@ function productAgentOpenAdmitted(
 }
 
 function reserved(): Readonly<{
-  transitions: AuthorityTransitionReservation;
-  admission: NonNullable<
-    ReturnType<AuthorityTransitionReservation["tryReserve"]>
-  >;
+  transitions: ScriptedReservation;
+  admission: Readonly<{ release: () => Promise<void> }>;
 }> {
-  const transitions = new AuthorityTransitionReservation();
+  const transitions = new ScriptedReservation();
   const admission = transitions.tryReserve("agent-admission");
   expect(admission).not.toBeNull();
-  return { transitions, admission: admission! };
+  return {
+    transitions,
+    admission: { release: async () => admission!.release() },
+  };
 }
 
 describe("S35-Q1 native Agent check authority admission", () => {

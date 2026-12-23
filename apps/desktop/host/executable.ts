@@ -1,6 +1,8 @@
 import path from "node:path";
 import type { BrowserWindow, OpenDialogOptions } from "electron";
 import type { probeCodexHost } from "../provider/probe";
+import type { AuthorityCommands } from "../configuration/authority";
+import type { CodexHostCommand } from "../configuration/host";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import {
@@ -22,8 +24,9 @@ import { TUNNEL_CLIENT } from "../tunnel-client-contract";
 export type ExecutableHostPorts = Readonly<{
   configuration: () => Pick<
     ProductConfigurationService,
-    "recordCodexHost" | "recordCodexHostFailure" | "recordSecureMcpTunnelClient"
+    "recordSecureMcpTunnelClient"
   > | null;
+  authorityCommands: () => AuthorityCommands;
   secureMcpConnectorRuntime: () => Pick<
     SecureMcpConnectorRuntime,
     "isRunning"
@@ -47,6 +50,7 @@ export type ExecutableHostPorts = Readonly<{
 export function createExecutableHost(ports: ExecutableHostPorts) {
   const {
     configuration,
+    authorityCommands,
     secureMcpConnectorRuntime,
     window,
     showOpenDialog,
@@ -88,19 +92,21 @@ export function createExecutableHost(ports: ExecutableHostPorts) {
       : "invalid";
   }
 
+  // What was just measured is the change of the owner's command: Go refuses it
+  // where that command would change the authority under other work.
   async function verifyCodexExecutable(
+    command: CodexHostCommand,
     executablePath: string,
     expectedDiscovery?: Readonly<{ canonicalPath: string; sha256: string }>,
   ): Promise<ProductConfigurationResult> {
-    const settings = configuration();
-    if (!settings) return configurationFailure("SETTINGS_UNAVAILABLE");
+    if (!configuration()) return configurationFailure("SETTINGS_UNAVAILABLE");
     try {
       const probe = await probeCodexHost({
         executablePath,
         scratchRoot: statePaths().codexHostProbe,
         ...(expectedDiscovery ? { expectedDiscovery } : {}),
       });
-      const recorded = await settings.recordCodexHost({
+      const recorded = await authorityCommands().change(command, "codexHost", {
         executablePath: probe.executablePath,
         executableSha256: probe.executableSha256,
         version: probe.version,
@@ -109,7 +115,7 @@ export function createExecutableHost(ports: ExecutableHostPorts) {
         taskSource: probe.taskSource,
         buildId: buildIdentity.buildId,
       });
-      if (!recorded.ok) return ProductConfigurationResultSchema.parse(recorded);
+      if (!recorded.ok) return recorded;
       return ProductConfigurationResultSchema.parse({
         ...recorded,
         evidence: {
@@ -127,10 +133,12 @@ export function createExecutableHost(ports: ExecutableHostPorts) {
         return configurationFailure("CODEX_HOST_DISCOVERY_CANDIDATE_STALE");
       }
       const unsupported = code === "CODEX_HOST_INCOMPATIBLE";
-      const recorded = await settings.recordCodexHostFailure(
-        unsupported ? "unsupported" : "unreachable",
+      const recorded = await authorityCommands().change(
+        command,
+        "codexHostFailure",
+        { failure: unsupported ? "unsupported" : "unreachable" },
       );
-      if (!recorded.ok) return ProductConfigurationResultSchema.parse(recorded);
+      if (!recorded.ok) return recorded;
       if (code === "CODEX_HOST_SELECTION_INVALID") {
         return configurationFailure("CODEX_HOST_SELECTION_INVALID");
       }

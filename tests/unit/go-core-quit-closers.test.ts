@@ -1,16 +1,13 @@
-import { observeOperation } from "../../apps/desktop/operations/observe";
 import vm from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { goCoreQuitClosers } from "../../apps/desktop/go-core-quit-closers";
 import { recordQuit } from "../../apps/desktop/host/record";
-import { createConnectorStop } from "../../apps/desktop/connector/stop";
 import { collectFromContext } from "../support/quit-collect";
 import { createCell } from "../../apps/desktop/host/cell";
 import {
   createQuitDrain,
   drainOwnedChildren,
 } from "../../apps/desktop/quit/drain";
-import { drainComputerConnector } from "../../apps/desktop/connector/drain";
 
 // Real helper, the real Quit record step and the real Quit collection;
 // resource lifetimes and clock are controlled. No Electron, process, account,
@@ -245,172 +242,27 @@ describe("Go core Quit dependency retains original closer promises", () => {
   });
 });
 
-describe("actual MCP stop over the live connector owners", () => {
-  function harness() {
-    const stop = deferred<void>();
-    const beginStop = vi.fn(async () => undefined);
-    const waitForStop = vi.fn(() => stop.promise);
-    const confirmStop = vi.fn(async () => undefined);
-    const core = {
-      close: vi.fn(async () => undefined),
-      closeComputerConnector: vi.fn(async () => undefined),
-      observeOriginalStop: vi.fn(async () => ({ restricted: false })),
-    };
-    const connector = {
-      stop: vi.fn(async () => undefined),
-      observeStopAttempt: vi.fn(<T>(operation: () => Promise<T>) =>
-        operation(),
-      ),
-    };
-    const owner = { relay: createCell<unknown>(null) };
-    const context = vm.createContext({
-      observeOperation,
-      operationsStore: () => ({ record() {} }),
-      Date,
-      goCoreQuitClosers,
-      drainComputerConnector,
-      desktopGoCore: core,
-      secureMcpConnectorRuntime: connector,
-      bridge: owner,
-      computerMcpLifecycle: () => ({ beginStop, waitForStop, confirmStop }),
-      installedUpdates: { close: async () => {} },
-      pendingChatGptAttachmentTask: null,
-      activeCodexAgentCheck: null,
-      activeProductAgentSession: null,
-      persistedProductAgentExpiry: null,
-      hostCheckClients: [],
-      connectorStartInFlight: null,
-      connectorStartCancellation: null,
-      startupConnectionChecking: false,
-      CONNECTOR_START_QUIT_BUDGET_MS: 8_000,
-      modelLifecycle: null,
-      contextHost: { routeB: createCell<unknown>(null) },
-      disposeChatGptRoutes() {},
-      disposeTaskViews() {},
-      stopRuntime() {},
-    });
-    // The stop lives in the connector module now; the same live owners are read
-    // through the context at call time, as main's late getters read its own.
-    const stopHost = createConnectorStop({
-      secureMcpConnectorRuntime: () => context.secureMcpConnectorRuntime,
-      desktopGoCore: () => context.desktopGoCore,
-      operationsStore: () => context.operationsStore(),
-      createLifecycle: () => context.computerMcpLifecycle(),
-    });
-    context.stopAndConfirmComputerMcp = stopHost.stopAndConfirmComputerMcp;
-    const collect = collectFromContext(context);
-    const stopCurrent = vm.runInContext(
-      "stopAndConfirmComputerMcp",
-      context,
-    ) as (
-      selectedConnector?: typeof connector,
-      inFlight?: Promise<void> | null,
-      selectedCore?: typeof core,
-    ) => Promise<void>;
-    return {
-      context,
-      collect,
-      stopCurrent,
-      stop,
-      waitForStop,
-      confirmStop,
-      core,
-      connector,
-      beginStop,
-    };
-  }
-
-  it("refuses ordinary Stop while an original Stop is restricted", async () => {
-    const h = harness();
-    h.core.observeOriginalStop.mockResolvedValue({ restricted: true });
-    await expect(h.stopCurrent()).rejects.toThrow("CONNECTOR_STOP_UNCONFIRMED");
-    expect(h.beginStop).not.toHaveBeenCalled();
-    expect(h.connector.stop).not.toHaveBeenCalled();
-    expect(h.confirmStop).not.toHaveBeenCalled();
-  });
-
-  it("observes the original connector Stop before publishing durable stop admission", async () => {
-    const h = harness();
-    const stopping = h.stopCurrent();
-    await vi.waitFor(() => expect(h.waitForStop).toHaveBeenCalledOnce());
-    expect(h.connector.observeStopAttempt).toHaveBeenCalledOnce();
-    expect(
-      h.connector.observeStopAttempt.mock.invocationCallOrder[0]!,
-    ).toBeLessThan(h.beginStop.mock.invocationCallOrder[0]!);
-    expect(h.connector.stop).not.toHaveBeenCalled();
-    h.stop.resolve();
-    await stopping;
-    expect(h.core.closeComputerConnector).toHaveBeenCalledOnce();
-    expect(h.confirmStop).toHaveBeenCalledOnce();
-  });
-
-  // A run whose core never started and whose connector never ran.
-  function coreless(untouched: boolean) {
-    const h = harness();
-    h.context.desktopGoCore = null as never;
-    h.context.secureMcpConnectorRuntime = Object.assign(h.connector, {
-      isRunning: () => false,
-    });
-    h.confirmStop.mockRejectedValue(
-      new Error("COMPUTER_MCP_LIFECYCLE_UNAVAILABLE"),
-    );
-    const lifecycle = h.context.computerMcpLifecycle();
-    h.context.computerMcpLifecycle = () => ({
-      ...lifecycle,
-      untouched: () => untouched,
-    });
-    h.stop.resolve();
-    return h;
-  }
-
-  it("ends a Quit cleanly where nothing of the run is there to stop", async () => {
-    const h = coreless(true);
-    await expect(h.stopCurrent()).resolves.toBeUndefined();
-    expect(h.beginStop).not.toHaveBeenCalled();
-    expect(h.confirmStop).not.toHaveBeenCalled();
-    expect(h.connector.stop).not.toHaveBeenCalled();
-  });
-
-  it.each(["the owner's Stop", "a run that asked a core"])(
-    "confirms nothing without a core for %s",
-    async (which) => {
-      const h = coreless(which === "the owner's Stop");
-      const stopping = h.context.stopAndConfirmComputerMcp(
-        h.context.secureMcpConnectorRuntime,
-        null,
-        null,
-        which === "the owner's Stop" ? "owner_stop" : undefined,
-      );
-      await expect(stopping).rejects.toThrow(
-        "COMPUTER_MCP_LIFECYCLE_UNAVAILABLE",
-      );
-      expect(h.connector.stop).toHaveBeenCalledOnce();
-    },
-  );
-});
-
 describe("actual desktop Quit collection", () => {
-  function harness(connectorPresent: boolean) {
+  function harness() {
     let coreAlive = true;
     const events: string[] = [];
     const stopped = deferred<void>();
-    const core = {
-      close: vi.fn(async () => {
-        events.push("core");
-        coreAlive = false;
-      }),
-    };
-    const connector = connectorPresent ? {} : null;
     const inFlightStart = Promise.resolve();
     const stop = vi.fn(async () => {
       events.push("connector");
       expect(coreAlive).toBe(true);
       await stopped.promise;
+      return { status: "done" };
     });
+    const core = {
+      connection: { seen: undefined, stop },
+      close: vi.fn(async () => {
+        events.push("core");
+        coreAlive = false;
+      }),
+    };
     const owner = { relay: createCell<unknown>(null) };
     const context = vm.createContext({
-      observeOperation,
-      operationsStore: () => ({ record() {} }),
       Date,
       goCoreQuitClosers,
       desktopGoCore: core,
@@ -421,14 +273,11 @@ describe("actual desktop Quit collection", () => {
       persistedProductAgentExpiry: null,
       hostCheckClients: [],
       connectorStartInFlight: inFlightStart,
-      connectorStartCancellation: null,
       startupConnectionChecking: false,
       CONNECTOR_START_QUIT_BUDGET_MS: 8_000,
-      secureMcpConnectorRuntime: connector,
       bridge: owner,
       modelLifecycle: null,
       contextHost: { routeB: createCell<unknown>(null) },
-      stopAndConfirmComputerMcp: stop,
       disposeChatGptRoutes() {},
       disposeTaskViews() {},
       stopRuntime() {},
@@ -438,8 +287,6 @@ describe("actual desktop Quit collection", () => {
       context,
       collect,
       core,
-      connector,
-      inFlightStart,
       stopped,
       stop,
       events,
@@ -447,47 +294,36 @@ describe("actual desktop Quit collection", () => {
   }
 
   it("keeps the original core until the connector has stopped", async () => {
-    const h = harness(true);
+    const h = harness();
     const closers = h.collect({ deadlineAt: Date.now() + 1_000 });
     const receipt = drainOwnedChildren(closers, 1_000);
     await vi.waitFor(() => expect(h.stop).toHaveBeenCalledTimes(1));
-    expect(h.stop).toHaveBeenCalledWith(
-      h.connector,
-      h.inFlightStart,
-      h.core,
-      undefined,
-      undefined,
-      expect.any(Number),
-    );
+    expect(h.stop).toHaveBeenCalledWith("quit", expect.any(Number));
     expect(h.core.close).not.toHaveBeenCalled();
     h.stopped.resolve();
     await expect(receipt).resolves.toEqual({ drained: true, unconfirmed: [] });
     expect(h.events).toEqual(["connector", "core"]);
   });
 
-  it("captures original core and connector lifetimes before deferred closing", async () => {
-    const h = harness(true);
-    const replacementCore = { close: vi.fn(async () => undefined) };
+  it("captures the original core before deferred closing", async () => {
+    const h = harness();
+    const replacementCore = {
+      connection: { seen: undefined, stop: vi.fn() },
+      close: vi.fn(async () => undefined),
+    };
     const closers = h.collect({ deadlineAt: Date.now() + 1_000 });
     h.context.desktopGoCore = replacementCore;
-    h.context.secureMcpConnectorRuntime = {};
     const receipt = drainOwnedChildren(closers, 1_000);
     h.stopped.resolve();
     await expect(receipt).resolves.toEqual({ drained: true, unconfirmed: [] });
-    expect(h.stop).toHaveBeenCalledWith(
-      h.connector,
-      h.inFlightStart,
-      h.core,
-      undefined,
-      undefined,
-      expect.any(Number),
-    );
+    expect(h.stop).toHaveBeenCalledWith("quit", expect.any(Number));
     expect(h.core.close).toHaveBeenCalledTimes(1);
+    expect(replacementCore.connection.stop).not.toHaveBeenCalled();
     expect(replacementCore.close).not.toHaveBeenCalled();
   });
 
   it("keeps a rejected connector unconfirmed and still closes the core", async () => {
-    const h = harness(true);
+    const h = harness();
     const error = new Error("ORIGINAL_CONNECTOR_UNKNOWN");
     h.stop.mockImplementation(async () => {
       throw error;
@@ -506,7 +342,7 @@ describe("actual desktop Quit collection", () => {
   it("refuses a new captured core close when dependent cleanup finishes after collection's deadline", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(1_000_000);
-    const h = harness(true);
+    const h = harness();
     // No start in flight, so only the drain's own deadline bounds the stop.
     h.context.connectorStartInFlight = null;
     const deadlineAt = Date.now() + 58_000;

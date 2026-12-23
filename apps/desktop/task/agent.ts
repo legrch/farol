@@ -77,7 +77,7 @@ export function createProductAgentHost<Result>(
     productAgentStore,
     owner,
     taskMutations,
-    authorityTransitions,
+    authority,
     activeProductAgentSession,
     setActiveProductAgentSession,
     persistedProductAgentExpiry,
@@ -138,10 +138,10 @@ export function createProductAgentHost<Result>(
       throw new Error("PRODUCT_AGENT_SESSION_BUSY");
     }
     return productAgentSessionReservation.open(key, async () => {
-      // Same reservation as the native check: from the settings this session
-      // was admitted with until it is active; stale settings are refused.
-      const agentAdmission = authorityTransitions.tryReserve("agent-admission");
-      if (!agentAdmission) throw new Error("AUTHORITY_CHANGE_IN_PROGRESS");
+      // Same hold as the native check: from the settings this session was
+      // admitted with until it is active; stale settings are refused.
+      const agentAdmission = await authority.hold("agent");
+      if (!agentAdmission.held) throw new Error("AUTHORITY_CHANGE_IN_PROGRESS");
       try {
         return await openAdmittedProductAgentSession(
           input,
@@ -151,7 +151,7 @@ export function createProductAgentHost<Result>(
           scheduleExpiry,
         );
       } finally {
-        agentAdmission.release();
+        await agentAdmission.release();
       }
     });
   }

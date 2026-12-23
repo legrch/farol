@@ -3,7 +3,6 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AuthorityTransitionReservation } from "../host/transition";
 import { productAgentContext } from "./background";
 import {
   PrivateProductAgentStore,
@@ -23,6 +22,10 @@ import {
   type ProductAgentSession,
 } from "./agent";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
+import {
+  openAuthority,
+  ScriptedReservation,
+} from "../../../tests/support/desktop-admission";
 
 // The native Product Agent host over the local task owner and a real registry, a real private Agent
 // store in a temporary root, the real transition reservation and the real task
@@ -304,7 +307,7 @@ async function build(
     root: path.join(await temporaryRoot(), "agent"),
   });
   const gate = new TaskMutationGate();
-  const reservation = new AuthorityTransitionReservation();
+  const reservation = new ScriptedReservation();
   const timers: FakeTimer[] = [];
   const clients: { close: ReturnType<typeof vi.fn> }[] = [];
   const hosts: {
@@ -376,7 +379,7 @@ async function build(
     productAgentStore: () => state.store,
     owner,
     taskMutations: gate,
-    authorityTransitions: reservation,
+    authority: openAuthority(reservation),
     activeProductAgentSession: () => state.session,
     setActiveProductAgentSession: (value) => {
       log(`session:${value ? "set" : "null"}`);

@@ -41,6 +41,7 @@ import { SettingsDocuments, SettingsPolicyBridge } from "../bridge/settings.ts";
 import { TunnelBridge } from "../bridge/tunnel.ts";
 import { ConnectionBridge } from "../bridge/connection.ts";
 import { LifetimeBridge } from "../bridge/lifetime.ts";
+import { DesktopFactsBridge } from "../bridge/facts.ts";
 import {
   type Context,
   type CoreRetirementAcknowledged,
@@ -50,8 +51,6 @@ import {
   type ChatReadIntentAccountApprove,
   type ChatReadIntentAccountRevoke,
   type ComputerConnectorBinding,
-  type ComputerStopAdmitRequest,
-  type ComputerStopAdvanceRequest,
   type ComputerCheckClaimRequest,
   type ComputerCheckPrepareRequest,
   type ComputerCheckAdvanceRequest,
@@ -68,7 +67,6 @@ import type { QualificationObserver } from "../bridge/metrics.ts";
 import { encodeShellLaunch } from "../bridge/shell.ts";
 import { GoComputerAuthority } from "./authority.ts";
 import { ContinuityStatusBridge } from "../bridge/continuity.ts";
-import { OriginalStopBridge } from "../bridge/stop.ts";
 import { ConnectionCheckBridge } from "../bridge/check.ts";
 import { acceptRetirementAck, acceptRetirementPrepared } from "./retirement.ts";
 import {
@@ -135,7 +133,6 @@ const unpublished = (status: "refused" | "unknown") =>
 export class DesktopGoCore {
   private readonly authority: GoComputerAuthority;
   private readonly continuity: ContinuityStatusBridge;
-  private readonly originalStop: OriginalStopBridge;
   private readonly connectionCheck: ConnectionCheckBridge;
   private readonly computer: ComputerBridge;
   private readonly connector: ConnectorHostBridge | undefined;
@@ -157,6 +154,8 @@ export class DesktopGoCore {
   readonly connection: ConnectionBridge;
   // Go's owner of the Computer launch root: Stop, drain and receipt.
   readonly lifetime: LifetimeBridge;
+  // What only the desktop knows, pushed to Go and held there with this core.
+  readonly facts: DesktopFactsBridge;
   // The ledger of one-shot ChatGPT operations; it is recovered once, at start.
   readonly operations: OperationLedgerBridge;
   // The prepared ChatGPT task, which Go alone holds and judges.
@@ -190,7 +189,6 @@ export class DesktopGoCore {
       this.authority.serve(state.served, state.publication),
     );
     this.continuity = new ContinuityStatusBridge(client);
-    this.originalStop = new OriginalStopBridge(client);
     this.connectionCheck = new ConnectionCheckBridge(client);
     this.computer = new ComputerBridge(client);
     this.connector =
@@ -217,6 +215,7 @@ export class DesktopGoCore {
     this.tunnel = new TunnelBridge(client);
     this.connection = new ConnectionBridge(client, this.documents);
     this.lifetime = new LifetimeBridge(client);
+    this.facts = new DesktopFactsBridge(client);
     this.operations = new OperationLedgerBridge(client);
     this.preparedTasks = new PreparedTaskBridge(client);
     this.retainedConversation = new RetainedConversationBridge(client);
@@ -305,13 +304,6 @@ export class DesktopGoCore {
       throw new BridgeError("unavailable", "host_core_closing");
     return this.continuity.observe();
   }
-  // The trusted Desktop owns original effect calls; protected C7 Go custody
-  // owns the phases. These methods are never exposed to the renderer.
-  observeOriginalStop() {
-    if (this.closeResult)
-      throw new BridgeError("unavailable", "host_original_stop_unavailable");
-    return this.originalStop.status();
-  }
   // Original explicit Test connection, not ordinary deep-test, an automatic
   // startup action, or a renderer-selected verification bypass.
   claimConnectionCheck(input: ComputerCheckClaimRequest) {
@@ -333,21 +325,6 @@ export class DesktopGoCore {
     if (this.closeResult)
       throw new BridgeError("unavailable", "host_connection_check_unavailable");
     return this.connectionCheck.observe(operationId);
-  }
-  beginOriginalStop(input: ComputerStopAdmitRequest) {
-    if (this.closeResult)
-      throw new BridgeError("unavailable", "host_original_stop_unavailable");
-    return this.originalStop.begin(input);
-  }
-  advanceOriginalStop(input: ComputerStopAdvanceRequest) {
-    if (this.closeResult)
-      throw new BridgeError("unavailable", "host_original_stop_unavailable");
-    return this.originalStop.advance(input);
-  }
-  refuseOriginalStop(id: string) {
-    if (this.closeResult)
-      throw new BridgeError("unavailable", "host_original_stop_unavailable");
-    return this.originalStop.refuse(id);
   }
   // Go serves the approval of the document it holds, under its own turn.
   async publishCurrent(): Promise<void> {
@@ -478,9 +455,6 @@ export class DesktopGoCore {
     } catch {
       return false;
     }
-  }
-  computerConnectorClosureReceipt() {
-    return this.connector?.closureReceipt;
   }
   computerConnectorOwnerStoppedBinding() {
     return this.backendAvailable

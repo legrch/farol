@@ -24,9 +24,6 @@
     "computer.check.advance": "effect",
     "computer.check.observe": "read",
     "computer.stop.status": "read",
-    "computer.stop.admit": "effect",
-    "computer.stop.advance": "effect",
-    "computer.stop.refuse": "effect",
     "chat.browser.next": "read",
     "chat.browser.reply": "effect",
     "chat.conversation.create": "effect",
@@ -1410,91 +1407,6 @@
         "receiptAvailable": { "type": "boolean" }
       }
     },
-    "ComputerStopAdmitRequest": {
-      "type": "object",
-      "fields": {
-        "operationId": { "type": "id" },
-        "requestDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-        "commandKind": {
-          "type": "text",
-          "values": [
-            "computer.add-workspace",
-            "computer.update-access",
-            "computer.update-commands",
-            "computer.update-file-policy",
-            "computer.remove-workspace",
-            "computer.confirm-workspace",
-            "computer.rebind-workspace"
-          ]
-        },
-        "commandDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-        "purpose": { "type": "text", "values": ["workspace-change"] },
-        "workspaceId": { "type": "id", "optional": true },
-        "root": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 4096,
-          "optional": true
-        },
-        "consentDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-        "expectedRevision": { "type": "decimal" },
-        "computerGeneration": { "type": "decimal" },
-        "connectorGeneration": { "type": "decimal" },
-        "settingsDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-        "stopEffectId": { "type": "id" },
-        "settingsEffectId": { "type": "id" },
-        "cleanupEffectId": { "type": "id" },
-        "childOperationId": { "type": "id", "optional": true },
-        "childMode": {
-          "type": "text",
-          "values": ["legacy-confirm", "enrolled-rebind"],
-          "optional": true
-        },
-        "childIntentDigest": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{64}$",
-          "optional": true
-        }
-      }
-    },
-    "ComputerStopAdmitResponse": {
-      "type": "object",
-      "fields": {
-        "parentOperationId": { "type": "id" },
-        "phase": { "type": "text", "values": ["stop_intent"] },
-        "first": { "type": "boolean" },
-        "stopEffectId": { "type": "id" },
-        "runtimeId": { "type": "id" },
-        "backendGeneration": { "type": "id" },
-        "buildId": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
-      }
-    },
-    "ComputerStopClosure": {
-      "type": "object",
-      "fields": {
-        "effectId": { "type": "id" },
-        "backendGeneration": { "type": "id" },
-        "runtimeId": { "type": "id" },
-        "lifecycleId": { "type": "id" },
-        "stopRevision": { "type": "decimal" },
-        "preparationRevision": { "type": "decimal" },
-        "closureOperationId": { "type": "id" },
-        "closureDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
-      }
-    },
-    "ComputerStopSettingsIntent": {
-      "type": "object",
-      "fields": {
-        "effectId": { "type": "id" },
-        "expectedRevision": { "type": "decimal" },
-        "expectedDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-        "nextRevision": { "type": "decimal" },
-        "nextDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-        "computerGeneration": { "type": "decimal" },
-        "connectorGeneration": { "type": "decimal" },
-        "consentDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
-      }
-    },
     "ComputerStopSettingsAck": {
       "type": "object",
       "fields": {
@@ -1504,57 +1416,6 @@
         "computerGeneration": { "type": "decimal" },
         "connectorGeneration": { "type": "decimal" },
         "consentDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
-      }
-    },
-    "ComputerStopCleanupAck": {
-      "type": "object",
-      "fields": {
-        "effectId": { "type": "id" },
-        "backendGeneration": { "type": "id" },
-        "runtimeId": { "type": "id" },
-        "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
-      }
-    },
-    "ComputerStopAdvanceRequest": {
-      "type": "object",
-      "fields": {
-        "parentOperationId": { "type": "id" },
-        "phase": {
-          "type": "text",
-          "values": [
-            "stop_ack",
-            "settings_intent",
-            "settings_ack",
-            "cleanup_intent",
-            "cleanup_ack",
-            "prerequisite_complete"
-          ]
-        },
-        "closure": { "type": "ComputerStopClosure", "optional": true },
-        "settingsIntent": {
-          "type": "ComputerStopSettingsIntent",
-          "optional": true
-        },
-        "settingsAck": { "type": "ComputerStopSettingsAck", "optional": true },
-        "cleanupAck": { "type": "ComputerStopCleanupAck", "optional": true }
-      }
-    },
-    "ComputerStopAdvanceResponse": {
-      "type": "object",
-      "fields": {
-        "parentOperationId": { "type": "id" },
-        "phase": {
-          "type": "text",
-          "values": [
-            "stop_ack",
-            "settings_intent",
-            "settings_ack",
-            "cleanup_intent",
-            "cleanup_ack",
-            "prerequisite_complete"
-          ]
-        },
-        "delivery": { "type": "text", "values": ["not_recorded"] }
       }
     },
     "ComputerStopStatusRequest": { "type": "object", "fields": {} },
@@ -1580,17 +1441,6 @@
           ],
           "optional": true
         }
-      }
-    },
-    "ComputerStopRefuseRequest": {
-      "type": "object",
-      "fields": { "parentOperationId": { "type": "id" } }
-    },
-    "ComputerStopRefuseResponse": {
-      "type": "object",
-      "fields": {
-        "parentOperationId": { "type": "id" },
-        "phase": { "type": "text", "values": ["refused_before_stop"] }
       }
     },
     "ComputerContinuityStatusRequest": {
@@ -4294,10 +4144,7 @@
       "fields": {
         "tunnelId": { "type": "string", "maxBytes": 1024 },
         "key": { "type": "string", "maxBytes": 512, "optional": true },
-        "setup": { "type": "ComputerCustodySetup", "optional": true },
-        "reserved": { "type": "boolean" },
-        "running": { "type": "boolean" },
-        "unresolved": { "type": "boolean" }
+        "setup": { "type": "ComputerCustodySetup", "optional": true }
       }
     },
     "ComputerCustodyScope": {
@@ -4363,8 +4210,7 @@
       "type": "object",
       "fields": {
         "wanted": { "type": "ComputerCustodyWanted", "optional": true },
-        "scope": { "type": "ComputerCustodyScope", "optional": true },
-        "running": { "type": "boolean" }
+        "scope": { "type": "ComputerCustodyScope", "optional": true }
       }
     },
     "ComputerCustodyEvidence": {
@@ -4399,15 +4245,6 @@
         "state": { "type": "SettingsDocumentState" }
       }
     },
-    "FolderFacts": {
-      "type": "object",
-      "fields": {
-        "agent": { "type": "boolean" },
-        "connecting": { "type": "boolean" },
-        "closed": { "type": "boolean" },
-        "editing": { "type": "boolean" }
-      }
-    },
     "FolderRootIdentity": {
       "type": "object",
       "fields": {
@@ -4437,23 +4274,15 @@
         "identity": { "type": "FolderRootIdentity", "optional": true }
       }
     },
-    "FolderRequest": {
-      "type": "object",
-      "fields": {
-        "facts": { "type": "FolderFacts" }
-      }
-    },
     "FolderPickRequest": {
       "type": "object",
       "fields": {
-        "facts": { "type": "FolderFacts" },
         "picked": { "type": "FolderPicked" }
       }
     },
     "FolderAddRequest": {
       "type": "object",
       "fields": {
-        "facts": { "type": "FolderFacts" },
         "selectionId": { "type": "id", "optional": true },
         "picked": { "type": "FolderPicked", "optional": true },
         "access": {
@@ -4473,7 +4302,6 @@
     "FolderVerifyRequest": {
       "type": "object",
       "fields": {
-        "facts": { "type": "FolderFacts" },
         "workspaceId": { "type": "id" },
         "checkId": { "type": "id", "optional": true },
         "expectedRevision": { "type": "decimal", "optional": true },
@@ -4499,7 +4327,6 @@
     "FolderPrepareRequest": {
       "type": "object",
       "fields": {
-        "facts": { "type": "FolderFacts" },
         "workspaceId": { "type": "id" }
       }
     },
@@ -4528,7 +4355,6 @@
     "FolderApplyRequest": {
       "type": "object",
       "fields": {
-        "facts": { "type": "FolderFacts" },
         "operationId": { "type": "id" },
         "oldText": { "type": "string", "minBytes": 1, "maxBytes": 262144 },
         "newText": { "type": "string", "maxBytes": 262144 },
@@ -4538,7 +4364,6 @@
     "FolderResultRequest": {
       "type": "object",
       "fields": {
-        "facts": { "type": "FolderFacts" },
         "operationId": { "type": "id" },
         "deadlineMillis": { "type": "decimal" }
       }

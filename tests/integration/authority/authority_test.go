@@ -1,5 +1,5 @@
 // The Go owner of a change of the Computer's authority replays what the desktop
-// did, as recorded by tests/integration/authority-change-cases.test.ts: every
+// did, as recorded in tests/fixtures/authority-change-cases.json: every
 // command must answer the same code, call the connector, the lifecycle, the
 // stop journal, the settings and the receipt in the same order, hand the journal
 // the same bytes and leave the same settings.

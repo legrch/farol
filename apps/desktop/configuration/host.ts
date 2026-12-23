@@ -12,7 +12,8 @@ import {
   type ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
 import { activateAgentCheckSession } from "../../../src/apps/desktop/codex-agent-check-admission";
-import type { AuthorityTransitionReservation } from "../host/transition";
+import type { DesktopAuthority } from "../host/authority";
+import { authorityFailure, type AuthorityCommands } from "./authority";
 import type { CodexAgentWorkspaceProbe } from "../task/probe";
 import type { launchCodexAppServer } from "../provider/process";
 import type { runCodexChatGptHostRoute } from "../provider/route";
@@ -37,6 +38,17 @@ import type { DesktopGoCore } from "../core/host";
 export type HostConfigurationCommand = Exclude<
   Extract<ProductConfigurationCommand, { kind: `host.${string}` }>,
   { kind: "host.run-codex-smoke" }
+>;
+
+/** The commands that record a Codex host as it was just measured. */
+export type CodexHostCommand = Extract<
+  HostConfigurationCommand,
+  {
+    kind:
+      | "host.select-codex"
+      | "host.select-discovered-codex"
+      | "host.verify-codex";
+  }
 >;
 
 export type CodexAppServerClient = Awaited<
@@ -107,15 +119,17 @@ export type ConfigurationHostPorts = Readonly<{
   hostCheckClients: Set<CodexAppServerClient>;
   buildIdentity: () => Readonly<{ buildId: string; version: string }>;
   desktopAdmission: Pick<DesktopAdmission, "occupied" | "reserveAdmitted">;
-  authorityTransitions: Pick<AuthorityTransitionReservation, "tryReserve">;
+  authority: Pick<DesktopAuthority, "hold">;
+  authorityCommands: AuthorityCommands;
+  connectorRunning: () => boolean;
   configurationFailure: (
     code: Extract<ProductConfigurationResult, { ok: false }>["error"],
   ) => ProductConfigurationResult;
-  transitionRefusal: () => ProductConfigurationResult;
   codexAgentOperationActive: () => boolean;
   selectedCodexExecutable: () => Promise<string | "cancelled" | "invalid">;
   e2eCodexExecutable: () => string | "invalid" | undefined;
   verifyCodexExecutable: (
+    command: CodexHostCommand,
     executablePath: string,
     expectedDiscovery?: Readonly<{ canonicalPath: string; sha256: string }>,
   ) => Promise<ProductConfigurationResult>;
@@ -201,9 +215,10 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
     hostCheckClients,
     buildIdentity,
     desktopAdmission,
-    authorityTransitions,
+    authority: desktopAuthority,
+    authorityCommands,
+    connectorRunning,
     configurationFailure,
-    transitionRefusal,
     codexAgentOperationActive,
     selectedCodexExecutable,
     e2eCodexExecutable,
@@ -235,6 +250,17 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
   } = ports;
   const { chmod, lstat, mkdtemp, realpath, rm } = fileSystem;
 
+  // Go refuses a host that would change under an Agent or a running connector,
+  // as it is written. Asked here first, so that no picker or probe is opened for
+  // a command that would be refused.
+  function hostRefusal(): ProductConfigurationResult | null {
+    if (codexAgentOperationActive())
+      return configurationFailure("CODEX_HOST_TASK_IN_PROGRESS");
+    return connectorRunning()
+      ? configurationFailure("CONNECTOR_STOP_REQUIRED")
+      : null;
+  }
+
   // Main retains parsed-command admission, the retired-model refusal of the
   // smoke and Agent checks, and its settings-availability guard.
   async function configureAdmittedHost(
@@ -242,9 +268,8 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
   ): Promise<ProductConfigurationResult> {
     switch (command.kind) {
       case "host.select-codex": {
-        if (codexAgentOperationActive()) {
-          return configurationFailure("CODEX_HOST_TASK_IN_PROGRESS");
-        }
+        const refused = hostRefusal();
+        if (refused) return refused;
         const selected = await selectedCodexExecutable();
         if (selected === "cancelled") {
           return configurationFailure("CODEX_HOST_PICKER_CANCELLED");
@@ -252,7 +277,7 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
         if (selected === "invalid") {
           return configurationFailure("CODEX_HOST_SELECTION_INVALID");
         }
-        return verifyCodexExecutable(selected);
+        return verifyCodexExecutable(command, selected);
       }
       case "host.discover-codex": {
         try {
@@ -282,9 +307,8 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
         }
       }
       case "host.select-discovered-codex": {
-        if (codexAgentOperationActive()) {
-          return configurationFailure("CODEX_HOST_TASK_IN_PROGRESS");
-        }
+        const refused = hostRefusal();
+        if (refused) return refused;
         // A search that could not be completed offers no candidate.
         const candidate = await reverifyDiscoveredCandidate(
           "codex",
@@ -302,15 +326,14 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
         if (!candidate.sha256) {
           return configurationFailure("CODEX_HOST_DISCOVERY_CANDIDATE_STALE");
         }
-        return verifyCodexExecutable(candidate.path, {
+        return verifyCodexExecutable(command, candidate.path, {
           canonicalPath: candidate.path,
           sha256: candidate.sha256,
         });
       }
       case "host.verify-codex": {
-        if (codexAgentOperationActive()) {
-          return configurationFailure("CODEX_HOST_TASK_IN_PROGRESS");
-        }
+        const refused = hostRefusal();
+        if (refused) return refused;
         const snapshot = configuration()!.snapshot();
         if (
           snapshot.status !== "ready" ||
@@ -319,6 +342,7 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
           return configurationFailure("CODEX_HOST_NOT_CONFIGURED");
         }
         return verifyCodexExecutable(
+          command,
           snapshot.settings.nativeHosts.codex.executablePath,
         );
       }
@@ -352,6 +376,8 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
         };
         let cleaned = true;
         try {
+          const refused = await codexAdmission.refusal();
+          if (refused) return configurationFailure(refused);
           scratch = await realpath(
             await mkdtemp(path.join(os.tmpdir(), "farol-model-catalogue-")),
           );
@@ -503,6 +529,8 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
         let proxy: CodexProxy | null = null;
         let scratch: string | null = null;
         try {
+          const refused = await codexAdmission.refusal();
+          if (refused) return configurationFailure(refused);
           const projectStat = await lstat(command.projectRoot, {
             bigint: true,
           });
@@ -602,42 +630,42 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
           )
             return refuseRoute("workspace_identity");
           const approvedAt = new Date().toISOString();
-          return ProductConfigurationResultSchema.parse(
-            await configuration()!.recordCodexTaskRoute(
-              {
-                transport: "codex-shared-proxy/v1",
-                socketPath: command.socketPath,
-                expectedCodexHome: command.expectedCodexHome,
-                workspaceId: command.workspaceId,
-                projectId: command.projectId,
-                ...(command.observeThreadId === undefined
-                  ? {}
-                  : { observeThreadId: command.observeThreadId }),
-                ...(command.observeTurnId === undefined
-                  ? {}
-                  : { observeTurnId: command.observeTurnId }),
-                projectRoot: command.projectRoot,
-                projectIdentity: {
-                  device: String(projectStat.dev),
-                  inode: String(projectStat.ino),
-                },
-                writerIdentity: {
-                  device: String(writerStat.dev),
-                  inode: String(writerStat.ino),
-                },
-                gitCommonDirectory: workspace.gitMetadata.commonDirectory,
-                execution: {
-                  sandbox: command.sandbox,
-                  approvalPolicy: command.approvalPolicy,
-                },
-                harness: "codex",
-                computerGeneration: settings.computer.generation,
-                hostGeneration: settings.nativeHosts.generation,
-                approvedAt,
-                expiresAt: Date.parse(approvedAt) + 12 * 60 * 60 * 1_000,
+          return await authorityCommands.change(
+            command,
+            "codexRoute",
+            {
+              transport: "codex-shared-proxy/v1",
+              socketPath: command.socketPath,
+              expectedCodexHome: command.expectedCodexHome,
+              workspaceId: command.workspaceId,
+              projectId: command.projectId,
+              ...(command.observeThreadId === undefined
+                ? {}
+                : { observeThreadId: command.observeThreadId }),
+              ...(command.observeTurnId === undefined
+                ? {}
+                : { observeTurnId: command.observeTurnId }),
+              projectRoot: command.projectRoot,
+              projectIdentity: {
+                device: String(projectStat.dev),
+                inode: String(projectStat.ino),
               },
-              settings.revision,
-            ),
+              writerIdentity: {
+                device: String(writerStat.dev),
+                inode: String(writerStat.ino),
+              },
+              gitCommonDirectory: workspace.gitMetadata.commonDirectory,
+              execution: {
+                sandbox: command.sandbox,
+                approvalPolicy: command.approvalPolicy,
+              },
+              harness: "codex",
+              computerGeneration: settings.computer.generation,
+              hostGeneration: settings.nativeHosts.generation,
+              approvedAt,
+              expiresAt: Date.parse(approvedAt) + 12 * 60 * 60 * 1_000,
+            },
+            settings.revision,
           );
         } catch (error) {
           writeStderr(
@@ -658,9 +686,7 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
         if (desktopAdmission.occupied("codex-host-task")) {
           return configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS");
         }
-        return ProductConfigurationResultSchema.parse(
-          await configuration()!.clearCodexTaskRoute(),
-        );
+        return authorityCommands.change(command, "clearCodexRoute", {});
       case "host.run-route-b-check": {
         if (
           desktopAdmission.occupied("codex-host-task") ||
@@ -679,6 +705,8 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
         // The check closes its host itself; quit reaches it meanwhile.
         const routeBCheckClients: CodexAppServerClient[] = [];
         try {
+          const refused = await codexAdmission.refusal();
+          if (refused) return configurationFailure(refused);
           const probe = await probeCodexHost({
             executablePath: selected.executablePath,
             scratchRoot: statePaths().codexHostProbe,
@@ -816,17 +844,16 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
         // The check carries the authority read above; it holds the transition
         // reservation until it is active, and refuses when that authority
         // changed after it was read.
-        const agentAdmission =
-          authorityTransitions.tryReserve("agent-admission");
-        if (!agentAdmission) {
-          return transitionRefusal();
-        }
+        const agentAdmission = await desktopAuthority.hold("agent");
+        if (!agentAdmission.held)
+          return configurationFailure(authorityFailure(agentAdmission));
         const current = configuration()!.snapshot();
         if (
           current.status !== "ready" ||
-          current.settings.revision !== snapshot.settings.revision
+          current.settings.revision !== snapshot.settings.revision ||
+          desktopAdmission.occupied("codex-host-task")
         ) {
-          agentAdmission.release();
+          await agentAdmission.release();
           return configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS");
         }
 
@@ -835,6 +862,8 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
         let session = activeCodexAgentCheck();
         let closeSession = false;
         try {
+          const refused = await codexAdmission.refusal();
+          if (refused) return configurationFailure(refused);
           let settings = snapshot.settings;
           // Bound before the closure: the narrowing at the top of this
           // function does not survive into one.
@@ -1007,16 +1036,13 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
             }
           }
           codexAdmission.release();
-          agentAdmission.release();
+          await agentAdmission.release();
         }
       }
       case "host.remove-codex":
-        if (codexAgentOperationActive()) {
-          return configurationFailure("CODEX_HOST_TASK_IN_PROGRESS");
-        }
-        return ProductConfigurationResultSchema.parse(
-          await configuration()!.clearCodexHost(),
-        );
+        const refused = hostRefusal();
+        if (refused) return refused;
+        return authorityCommands.change(command, "clearCodexHost", {});
     }
   }
 

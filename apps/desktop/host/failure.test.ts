@@ -13,7 +13,7 @@ describe("configuration refusals", () => {
 
   it("reads the settings at the moment of the refusal", () => {
     let reads = 0;
-    const { transitionRefusal } = configurationFailures(
+    const { configurationFailure } = configurationFailures(
       () =>
         ({
           snapshot: () => {
@@ -23,7 +23,7 @@ describe("configuration refusals", () => {
         }) as never,
     );
     expect(reads).toBe(0);
-    expect(transitionRefusal()).toMatchObject({
+    expect(configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS")).toMatchObject({
       ok: false,
       error: "AUTHORITY_CHANGE_IN_PROGRESS",
     });

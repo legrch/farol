@@ -39,6 +39,8 @@ export async function openSettingsCore(
     home?: string;
     /** Serves guarded edits, as a profile with mutation storage does. */
     mutations?: boolean;
+    /** Leaves the core as it starts, for a desktop that pushes what it knows. */
+    untold?: boolean;
   }>,
 ): Promise<SettingsCore> {
   fs.mkdirSync(input.stateDirectory, { recursive: true, mode: 0o700 });
@@ -77,7 +79,7 @@ export async function openSettingsCore(
         : {}),
     },
   );
-  await tellCore(client, 1);
+  if (!input.untold) await tellCore(client, 1);
   const served: SettingsDocumentState[] = [];
   const documents = new SettingsDocuments(client, (state) =>
     served.push(state),

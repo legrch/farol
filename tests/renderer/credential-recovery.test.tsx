@@ -11,7 +11,7 @@ import {
 } from "../../src/ui/renderer/command-eligibility";
 import { initial } from "../../apps/desktop/renderer/snapshot";
 import { createConnectorCommands } from "../../apps/desktop/connector/command";
-import { DesktopAdmission } from "../../apps/desktop/host/admission";
+import { openAdmission } from "../support/desktop-admission";
 import { deferred } from "./fixture";
 import { buildId, change, mount, readySettings } from "./setup-fixture";
 
@@ -388,7 +388,7 @@ function setupReply(
   return createConnectorCommands({
     connection: () =>
       ({ connect: async () => ({ ...said, answer: said }) }) as never,
-    desktopAdmission: new DesktopAdmission({
+    desktopAdmission: openAdmission({
       chatGptReadonlyTask: idle,
       directChatStart: idle,
       chatGptAttachmentTask: idle,

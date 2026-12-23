@@ -1,6 +1,5 @@
 import type { PreparedTasks } from "../chat/prepared";
-import type { OwnedCloser } from "../quit/drain";
-import type { SecureMcpConnectorRuntime } from "../connector/remote";
+import { withinQuitDeadline, type OwnedCloser } from "../quit/drain";
 import { goCoreQuitClosers } from "../go-core-quit-closers";
 import type { DesktopGoCore } from "../core/host";
 import type { Cleanups } from "./cleanups";
@@ -11,9 +10,9 @@ import type { Cleanups } from "./cleanups";
 // the step runs, never at construction), so a child that unregisters itself
 // afterwards is still drained and a second collection finds nothing. The
 // synchronous effects (starting to discard the staged attachment, disposing the
-// hosts, clearing the expiry timer, aborting the connector start) happen at the
-// same points relative to the closers they feed. Nothing here awaits: the
-// closers are returned for the drain to run concurrently.
+// hosts, clearing the expiry timer) happen at the same points relative to the
+// closers they feed. Nothing here awaits: the closers are returned for the drain
+// to run concurrently.
 
 type Closeable = Readonly<{ close: () => Promise<void> }>;
 
@@ -38,7 +37,9 @@ export type CollectPorts = Readonly<{
     timer: NodeJS.Timeout;
   }> | null;
   hostCheckClients: Iterable<Closeable>;
-  secureMcpConnectorRuntime: () => SecureMcpConnectorRuntime | null;
+  /** Whether Go was told of this Quit and admits nothing new. */
+  told: () => Promise<boolean>;
+  toldQuitBudgetMs: number;
   desktopGoCore: () => DesktopGoCore | null;
   /** Waits for the admitted turns' ends and the live tasks' commands, drains
    * the registry and takes no more; see task/remote. */
@@ -48,16 +49,7 @@ export type CollectPorts = Readonly<{
   taskSaveQuitBudgetMs: number;
   connectorStartInFlight: () => Promise<void> | null;
   startupConnectionChecking: () => boolean;
-  connectorStartCancellation: () => { abort(): void } | null;
   connectorStartQuitBudgetMs: number;
-  stopAndConfirmComputerMcp: (
-    connector: SecureMcpConnectorRuntime,
-    inFlightStart: Promise<void> | null,
-    core: DesktopGoCore | null,
-    reason: undefined,
-    originalStopParent: undefined,
-    quitStartDeadlineAt: number | undefined,
-  ) => Promise<void>;
   flushOperationsLog: () => Promise<void>;
   takeModelLifecycle: () => Readonly<{ stop: () => Promise<void> }> | null;
   takeRouteB: () => Closeable | null;
@@ -139,33 +131,37 @@ export function quitCollect(
     for (const client of ports.hostCheckClients) {
       closers.push({ name: "host-check", close: () => client.close() });
     }
-    const connector = ports.secureMcpConnectorRuntime();
     const core = ports.desktopGoCore();
-    const quitStartDeadlineAt =
-      connector &&
-      (ports.connectorStartInFlight() || ports.startupConnectionChecking())
+    // A start under way, or one the launch may still begin, is given its own
+    // budget, so that the core has time to close behind it.
+    const startDeadlineAt =
+      core &&
+      (ports.connectorStartInFlight() ||
+        ports.startupConnectionChecking() ||
+        core.connection.seen?.starting)
         ? Math.min(
             context.deadlineAt,
             ports.now() + ports.connectorStartQuitBudgetMs,
           )
         : undefined;
-    ports.connectorStartCancellation()?.abort();
-    let beforeCore: OwnedCloser | null = null;
-    if (connector) {
-      const inFlightStart = ports.connectorStartInFlight();
-      beforeCore = {
-        name: "connector",
-        close: () =>
-          ports.stopAndConfirmComputerMcp(
-            connector,
-            inFlightStart,
-            core,
-            undefined,
-            undefined,
-            quitStartDeadlineAt,
-          ),
-      };
-    }
+    // Only Go starts the connector, so without a core there is none to stop.
+    const beforeCore: OwnedCloser | null = core && {
+      name: "connector",
+      close: async () => {
+        // A core that does not answer is asked to stop all the same.
+        await withinQuitDeadline(
+          ports.told(),
+          Math.min(context.deadlineAt, ports.now() + ports.toldQuitBudgetMs),
+          "quit_facts_unconfirmed",
+        ).catch(() => undefined);
+        const stopped = await core.connection.stop(
+          "quit",
+          startDeadlineAt ?? context.deadlineAt,
+        );
+        if (stopped.status !== "done")
+          throw new Error("CONNECTOR_STOP_UNCONFIRMED");
+      },
+    };
     // The routes are disposed and Route B is closed below, which starts the end
     // of its turns; the wait is for their own reports and the commands those
     // queue, then `task.registry.drain`, all ahead of the core's close. The
@@ -187,7 +183,7 @@ export function quitCollect(
             }
           : null,
         () => ports.now() < context.deadlineAt,
-        quitStartDeadlineAt,
+        startDeadlineAt,
         taskSaves,
       ),
     );

@@ -7,8 +7,8 @@ import {
   fixtureWorkspaceId,
   guidedSettingsFixture,
 } from "../../../tests/fixtures/guided-onboarding";
-import { DesktopAdmission } from "../host/admission";
 import { createConnectorVerify, type ConnectorVerifyPorts } from "./verify";
+import { openAdmission } from "../../../tests/support/desktop-admission";
 
 // The verification sequence over scripted owners. Every port reads `state` when
 // it is called, so a test changes one field and the next read sees it. One
@@ -205,7 +205,7 @@ function build(options: Options = {}) {
       };
     } | null,
   };
-  const admission = new DesktopAdmission({
+  const admission = openAdmission({
     chatGptReadonlyTask: () => false,
     directChatStart: () => false,
     chatGptAttachmentTask: () => false,

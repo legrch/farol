@@ -138,7 +138,8 @@ export function buildEngine(directory: string, buildId: string): Engine {
 export async function startSettingsCore(
   stateDirectory: string,
   computerId?: string,
-  options: Readonly<{ mutations?: boolean }> & Partial<Engine> = {},
+  options: Readonly<{ mutations?: boolean; untold?: boolean }> &
+    Partial<Engine> = {},
 ): Promise<SettingsCore> {
   const core = await openSettingsCore({
     executable: executable(),
@@ -173,8 +174,6 @@ export class RuledConfigurationService extends ProductConfigurationService {
   core: SettingsCore | undefined;
   /** What the core is started with, where this file's default does not do. */
   engine: Parameters<typeof startSettingsCore>[2];
-  /** Stands in for the core's write of a stop's record. */
-  stop: SettingsLink["stopped"] | undefined;
   /** Set to lose or spoil the answers of chosen changes. */
   intercept: ChangeFault | undefined;
   /** Stands around every write of the document, whatever asks for it. */
@@ -207,9 +206,6 @@ export class RuledConfigurationService extends ProductConfigurationService {
           : send();
       },
       custody: (call, body) => this.core!.documents.custody(call, body),
-      stopped: (input) =>
-        this.stop?.(input) ??
-        this.write(() => this.core!.documents.stopped(input)),
       follow: (...follower) => {
         this.follower = follower;
         this.core!.documents.follow(...follower);

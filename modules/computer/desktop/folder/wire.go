@@ -47,9 +47,8 @@ type Wire struct {
 	// Claim consumes an effect's operation ID; see policy.Lifetime.
 	Claim func(string) error
 	// Facts is what the desktop pushed of itself and what holds the connector's
-	// slot. No request says any of it: its facts are not read, and go once no
-	// desktop sends them. An edit under way is not in it, for every edit is made
-	// by the owner of the folders, who sees it.
+	// slot. No request says any of it. An edit under way is not in it, for every
+	// edit is made by the owner of the folders, who sees it.
 	Facts func() service.Facts
 	// Reserve holds the authority while a folder is approved, verified or
 	// withdrawn; false where another holds it.
@@ -138,7 +137,7 @@ func (a Wire) answer(ctx context.Context, outcome service.Outcome) (*desktop.Out
 	return desktop.Result(wire.FolderAnswer{Status: names[outcome.Status], Code: optional(outcome.Code), State: state}, nil)
 }
 
-func (a Wire) discard(ctx context.Context, body wire.FolderRequest) (*desktop.Outcome, error) {
+func (a Wire) discard(ctx context.Context, _ wire.Empty) (*desktop.Outcome, error) {
 	result, err := a.Folders.Discard(ctx, service.DiscardCommand{Facts: a.Facts()})
 	if err != nil {
 		return nil, err
@@ -215,7 +214,7 @@ func (a Wire) verify(ctx context.Context, body wire.FolderVerifyRequest) (*deskt
 		WritableByOthers: result.WritableByOthers, Drift: optional(string(result.Drift))}, nil)
 }
 
-func (a Wire) withdraw(ctx context.Context, body wire.FolderRequest) (*desktop.Outcome, error) {
+func (a Wire) withdraw(ctx context.Context, _ wire.Empty) (*desktop.Outcome, error) {
 	result := &service.WithdrawResult{Outcome: elsewhere()}
 	if err := a.reserved(ctx, func() (err error) {
 		result, err = a.Folders.Withdraw(ctx, service.WithdrawCommand{Facts: a.Facts()})
@@ -407,12 +406,12 @@ func effect[In any](claim func(string) error, shape string, run func(context.Con
 // the settings owner's turn, so none of them holds the ordinary lane.
 func (a Wire) Methods() map[string]desktop.Method {
 	return map[string]desktop.Method{
-		"computer.folder.discard":     effect(a.Claim, "FolderRequest", a.discard),
+		"computer.folder.discard":     effect(a.Claim, "Empty", a.discard),
 		"computer.folder.pick":        effect(a.Claim, "FolderPickRequest", a.pick),
 		"computer.folder.add":         effect(a.Claim, "FolderAddRequest", a.add),
 		"computer.folder.check":       effect(a.Claim, "FolderCheckRequest", a.check),
 		"computer.folder.verify":      effect(a.Claim, "FolderVerifyRequest", a.verify),
-		"computer.folder.withdraw":    effect(a.Claim, "FolderRequest", a.withdraw),
+		"computer.folder.withdraw":    effect(a.Claim, "Empty", a.withdraw),
 		"computer.folder.list":        read("FolderListRequest", a.list),
 		"computer.folder.search":      read("FolderSearchRequest", a.search),
 		"computer.folder.prepare":     effect(a.Claim, "FolderPrepareRequest", a.prepare),

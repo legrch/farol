@@ -75,9 +75,6 @@ describe("the connector key over the real core", () => {
       const reply = await service.custody("configure", {
         tunnelId: "tunnel_fixture",
         key: value,
-        reserved: true,
-        running: false,
-        unresolved: false,
       });
       answers.push(reply);
       return reply.answer;

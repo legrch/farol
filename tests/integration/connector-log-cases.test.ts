@@ -5,7 +5,6 @@
 // the pipe to the log is a fake.
 import { describe, expect, it } from "vitest";
 
-import { drainComputerConnector } from "../../apps/desktop/connector/drain";
 import { passiveHealthObserver } from "../../apps/desktop/operations/health";
 import { observeOperation } from "../../apps/desktop/operations/observe";
 import { OperationsStore } from "../../apps/desktop/operations/store";
@@ -114,18 +113,14 @@ const refused = (error: string, outcome?: "known" | "unknown") => async () => ({
   ...(outcome ? { connectorAttempt: { outcome } } : {}),
 });
 
-/** The one ordered drain of a stop, failing where the lifecycle would not. */
-const drain = (failure: string | null) => () =>
-  drainComputerConnector({
-    beginStop: async () => {},
-    startInFlight: null,
-    waitForMcpStop: async () => {},
-    stopConnector: async () => {},
-    withdrawOwner: async () => {},
-    confirmStop: async () => {
-      if (failure) throw new Error(failure);
-    },
-  });
+/** A stop, failing as the desktop's own did where nothing confirmed it. */
+const drain = (failure: string | null) => async () => {
+  if (failure)
+    throw Object.assign(new Error(failure), {
+      state: "outcome_unknown",
+      code: failure,
+    });
+};
 
 async function cases(): Promise<Case[]> {
   const rows: Case[] = [];

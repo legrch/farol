@@ -152,9 +152,9 @@ async function fixture(
         quitting = true;
         log.push("claim");
       },
+      told: async () => true,
     },
     cancelConnectorResume: mark("cancel-resume"),
-    connectorStartCancellation: () => null,
     connectorTransportWatch: { current: null },
     connectorTransportTimer: { current: null },
     connectorConnection: { close: mark("close:connection") },
@@ -176,14 +176,12 @@ async function fixture(
     takeProductAgent: take("product-agent"),
     takePersistedProductAgentExpiry: take("expiry"),
     hostCheckClients: [],
-    secureMcpConnectorRuntime: () => null,
     desktopGoCore: () => null,
     stopTaskAdmission: () => {},
     closeTaskSaves: options.closeTaskSaves ?? (async () => {}),
     commandsEnded: async () => {},
     connectorStartInFlight: () => null,
     startupConnectionChecking: () => false,
-    stopAndConfirmComputerMcp: async () => {},
     takeModelLifecycle: take("model"),
     routeB,
     relay,
@@ -417,7 +415,10 @@ describe("quit assembly", () => {
       });
       // Read at collection, not when Quit was assembled.
       if (!coreless)
-        core = { close: async () => void f.log.push("core-close") };
+        core = {
+          connection: { stop: async () => ({ status: "done" }) },
+          close: async () => void f.log.push("core-close"),
+        };
       f.quit();
       await ended(f.log);
       expect(await f.receipt()).toMatchObject({

@@ -1,4 +1,4 @@
-import type { AuthorityTransitionReservation } from "../host/transition";
+import type { DesktopAuthority } from "../host/authority";
 import type { CodexAgentWorkspaceProbe } from "./probe";
 import type { launchCodexAppServer } from "../provider/process";
 import type { probeCodexHost } from "../provider/probe";
@@ -81,7 +81,7 @@ export type ProductAgentHostPorts<Result> = Readonly<{
     inFlight: () => boolean;
     tryEnter: () => Readonly<{ release: () => void }> | null;
   }>;
-  authorityTransitions: Pick<AuthorityTransitionReservation, "tryReserve">;
+  authority: Pick<DesktopAuthority, "hold">;
   activeProductAgentSession: () => ProductAgentSession<Result> | null;
   setActiveProductAgentSession: (
     value: ProductAgentSession<Result> | null,

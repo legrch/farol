@@ -141,6 +141,8 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
         const conversationMark = retainedConversation.mark();
         let chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
         try {
+          const refused = await chatAdmission.refusal();
+          if (refused) return configurationFailure(refused);
           const pending = pendingChatGptReadonlyTask();
           const current = await asked({
             workspaceId: command.workspaceId,
@@ -195,6 +197,8 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
             return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
           }
           chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
+          const closed = await chatAdmission.refusal();
+          if (closed) return configurationFailure(closed);
           if (!retainedConversation.holds(conversationMark)) {
             return configurationFailure(
               retainedConversation.refusal() ?? "CHATGPT_TASK_PREVIEW_EXPIRED",
@@ -302,6 +306,8 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
           return configurationFailure("CHATGPT_ACCOUNT_CONFIRMATION_INVALID");
         const chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
         try {
+          const refused = await chatAdmission.refusal();
+          if (refused) return configurationFailure(refused);
           if (!(await readonlyAccountCurrent(pending, route, core)))
             return configurationFailure("CHATGPT_ACCOUNT_CONFIRMATION_INVALID");
           let confirmation = readonlyAccountConfirmations.get(pending);
@@ -347,6 +353,8 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
         if (!chatAdmission)
           return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
         try {
+          const refused = await chatAdmission.refusal();
+          if (refused) return configurationFailure(refused);
           const pending = pendingChatGptReadonlyTask();
           if (!pending || pending.operationId !== command.operationId) {
             return configurationFailure("CHATGPT_TASK_PREVIEW_NOT_FOUND");
@@ -496,6 +504,8 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
         const pending = pendingChatGptReadonlyTask()!;
         const chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
         try {
+          const refused = await chatAdmission.refusal();
+          if (refused) return configurationFailure(refused);
           const discarded = await discardPreparedReadonlyTask(pending);
           if (discarded.status !== "done")
             return configurationFailure(DISCARD_REFUSED);

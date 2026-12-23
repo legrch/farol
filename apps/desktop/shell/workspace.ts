@@ -23,8 +23,7 @@ import { OperationsStore } from "../operations/store";
 export type ShellWorkspacePorts = Readonly<
   Omit<
     WorkspaceHostPorts,
-    | "authorityTransitions"
-    | "desktopAdmission"
+    | "authority"
     | "folderLink"
     | "showOpenDialog"
     | "showMessageBox"
@@ -32,8 +31,7 @@ export type ShellWorkspacePorts = Readonly<
   > &
     Omit<WorkspaceCommandPorts, "showOpenDialog" | "desktopGoCore"> & {
       desktopGoCore: () => DesktopGoCore | null;
-      authorityTransitions: () => WorkspaceHostPorts["authorityTransitions"];
-      desktopAdmission: () => WorkspaceHostPorts["desktopAdmission"];
+      authority: () => WorkspaceHostPorts["authority"];
       dialog: Readonly<{
         showOpenDialog: (
           window: BrowserWindow,
@@ -62,8 +60,7 @@ export function createShellWorkspace(ports: ShellWorkspacePorts) {
     (hostCache ??= createWorkspaceHost({
       ...ports,
       folderLink: () => desktopGoCore()?.documents ?? null,
-      authorityTransitions: ports.authorityTransitions(),
-      desktopAdmission: ports.desktopAdmission(),
+      authority: ports.authority(),
       showOpenDialog,
       showMessageBox: (owner, options) => dialog.showMessageBox(owner, options),
     }));

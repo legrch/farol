@@ -1,22 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
-import { AuthorityTransitionReservation } from "../host/transition";
-import { DesktopAdmission } from "../host/admission";
 import { createCleanups } from "../host/cleanups";
-import {
-  authorityCells,
-  connectorCells,
-  recoveryCells,
-  signInCells,
-} from "../host/state";
+import { connectorCells, recoveryCells, signInCells } from "../host/state";
 import {
   assembleConfiguration,
   type ConfigurationAssemblyPorts,
 } from "./assembly";
+import { createAuthorityCommands } from "./authority";
 import { createConfigurationDispatch } from "./dispatch";
-import { createConfigurationPipeline } from "./pipeline";
+import { createConfigurationRequest } from "./request";
 import { createOperationLedger } from "../chat/ledger";
 import { createPreparedTasks } from "../chat/prepared";
 import { done, preparedBridge } from "../../../tests/support/prepared";
+import { openAdmission } from "../../../tests/support/desktop-admission";
 
 vi.mock("electron", () => ({ app: {}, BrowserWindow: class {}, screen: {} }));
 // The real factories, observed: how often each part is built, and from what.
@@ -27,11 +22,11 @@ vi.mock("./dispatch", async (original) => {
     createConfigurationDispatch: vi.fn(real.createConfigurationDispatch),
   };
 });
-vi.mock("./pipeline", async (original) => {
-  const real = await original<typeof import("./pipeline")>();
+vi.mock("./request", async (original) => {
+  const real = await original<typeof import("./request")>();
   return {
     ...real,
-    createConfigurationPipeline: vi.fn(real.createConfigurationPipeline),
+    createConfigurationRequest: vi.fn(real.createConfigurationRequest),
   };
 });
 
@@ -46,8 +41,7 @@ function fixture(
 ) {
   const stagingCleanups = createCleanups();
   const connectorState = connectorCells();
-  const authority = authorityCells();
-  const desktopAdmission = new DesktopAdmission({
+  const desktopAdmission = openAdmission({
     chatGptReadonlyTask: () => false,
     directChatStart: () => false,
     chatGptAttachmentTask: () => false,
@@ -60,29 +54,30 @@ function fixture(
     options.settings === false
       ? null
       : ({ snapshot: () => ({ status: "error" }) } as never);
-  const seenKinds: (string | null)[] = [];
+  const failure = (error: string) => ({
+    ok: false,
+    error,
+    snapshot: { status: "error" },
+  });
+  const change = vi.fn(async () => ({
+    status: "refused" as const,
+    code: "AUTHORITY_CHANGE_IN_PROGRESS",
+  }));
   const unused = vi.fn() as never;
   const ports = {
-    connector: {
-      computerMcpLifecycle: () => ({
-        hasUnconfirmedStop: async () => false,
-        beginStop: async () => {},
-        confirmStop: async () => {},
-      }),
-      stopAndConfirmComputerMcp: unused,
-    },
+    connector: {},
     connectorState,
-    authority,
     recovery: recoveryCells(),
     signIn: signInCells(),
     env: {},
     configuration: () => configuration,
-    // Read by the direct authority change while it holds the reservation.
-    desktopGoCore: () => {
-      const kind = authority.activeKind.get();
-      if (kind !== null) seenKinds.push(kind);
-      return null;
-    },
+    authorityCommands: createAuthorityCommands({
+      configuration: () => configuration,
+      configurationFailure: failure as never,
+      authority: { change },
+    }),
+    desktopAuthority: { change, changing: () => false },
+    desktopGoCore: () => null,
     desktopAdmission,
     operationsStore: () =>
       ({ begin: async () => null, finish: async () => {} }) as never,
@@ -101,16 +96,7 @@ function fixture(
         ? null
         : { operationId: options.attachment },
     setPendingChatGptAttachmentTask: () => {},
-    configurationFailure: (error: string) => ({
-      ok: false,
-      error,
-      snapshot: { status: "error" },
-    }),
-    transitionRefusal: () => ({
-      ok: false,
-      error: "AUTHORITY_CHANGE_IN_PROGRESS",
-      snapshot: { status: "error" },
-    }),
+    configurationFailure: failure,
     codexAgentOperationActive: () => false,
     directChatStart: () => null,
     goReadonlyConversation: () => null,
@@ -121,9 +107,8 @@ function fixture(
   } as unknown as ConfigurationAssemblyPorts;
   return {
     connectorState,
-    authority,
     desktopAdmission,
-    seenKinds,
+    change,
     stagingCleanups,
     host: assembleConfiguration(ports),
   };
@@ -132,15 +117,15 @@ function fixture(
 describe("configuration assembly", () => {
   it("builds nothing until a command arrives, then each part once", async () => {
     vi.mocked(createConfigurationDispatch).mockClear();
-    vi.mocked(createConfigurationPipeline).mockClear();
+    vi.mocked(createConfigurationRequest).mockClear();
     const made = fixture({ settings: false });
     expect(createConfigurationDispatch).not.toHaveBeenCalled();
-    expect(createConfigurationPipeline).not.toHaveBeenCalled();
+    expect(createConfigurationRequest).not.toHaveBeenCalled();
     expect(made.host.credentialRecovery()).toBeNull();
     await made.host.configureProduct({ kind: "model.status" });
     await made.host.configureProduct({ kind: "model.status" });
     expect(createConfigurationDispatch).toHaveBeenCalledTimes(1);
-    expect(createConfigurationPipeline).toHaveBeenCalledTimes(1);
+    expect(createConfigurationRequest).toHaveBeenCalledTimes(1);
   });
 
   it("tells Quit of a discard that fails after its slot is cleared", async () => {
@@ -174,34 +159,37 @@ describe("configuration assembly", () => {
     expect(made.connectorState.startupResumeCancelled.get()).toBe(true);
   });
 
-  it("refuses an authority change while another transition holds the reservation", async () => {
+  it("asks Go once for an authority change, counted as a request, and shows its answer", async () => {
     const made = fixture();
-    const held = made.authority.transitions.tryReserve("agent-admission")!;
-    expect(
-      await made.host.configureProduct({
-        kind: "computer.update-commands",
-        commands: "none",
-      }),
-    ).toMatchObject({ ok: false, error: "AUTHORITY_CHANGE_IN_PROGRESS" });
-    expect(made.seenKinds).toEqual([]);
-    expect(made.authority.transitions.current()).toBe("agent-admission");
-    held.release();
+    made.change.mockImplementation(async () => {
+      expect(made.desktopAdmission.configurationRequests).toBe(1);
+      return { status: "refused", code: "CONNECTOR_STOP_REQUIRED" };
+    });
+    const command = { kind: "computer.update-commands", commands: "none" };
+    expect(await made.host.configureProduct(command)).toEqual({
+      ok: false,
+      error: "CONNECTOR_STOP_REQUIRED",
+      snapshot: { status: "error" },
+    });
+    expect(made.change).toHaveBeenCalledExactlyOnceWith(command, {
+      change: {
+        kind: "commands",
+        now: expect.any(String),
+        input: '{"commands":"none"}',
+      },
+    });
+    expect(made.desktopAdmission.configurationRequests).toBe(0);
   });
 
-  it("holds the reservation and names the change until it fails, then frees both", async () => {
+  it("asks nothing of a desktop that quits", async () => {
     const made = fixture();
-    expect(made.authority.transitions).toBeInstanceOf(
-      AuthorityTransitionReservation,
-    );
+    made.desktopAdmission.beginQuit();
     expect(
       await made.host.configureProduct({
         kind: "computer.update-commands",
         commands: "none",
       }),
     ).toMatchObject({ ok: false, error: "AUTHORITY_CHANGE_IN_PROGRESS" });
-    expect(made.seenKinds).toEqual(["computer.update-commands"]);
-    expect(made.authority.activeKind.get()).toBeNull();
-    expect(made.authority.transitions.current()).toBeNull();
-    expect(made.desktopAdmission.configurationRequests).toBe(0);
+    expect(made.change).not.toHaveBeenCalled();
   });
 });

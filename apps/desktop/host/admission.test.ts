@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DesktopAdmission, type DesktopPendingWork } from "./admission";
+import type { DesktopFactsOwner } from "./facts";
 
 function fixture() {
   const flags = {
@@ -17,7 +18,25 @@ function fixture() {
       () => flags[key as keyof typeof flags],
     ]),
   ) as DesktopPendingWork;
-  return { admission: new DesktopAdmission(pending), flags };
+  const told: object[] = [];
+  const leave = vi.fn(async () => undefined);
+  const facts = {
+    // What a push made at this moment would say.
+    changed: vi.fn(async () => {
+      told.push({
+        quit: admission.quitInProgress,
+        update: admission.installedUpdateAdmission,
+        requests: admission.configurationRequests,
+      });
+      return true;
+    }),
+    enter: vi.fn<DesktopFactsOwner["enter"]>(async () => ({
+      entered: true,
+      leave,
+    })),
+  };
+  const admission: DesktopAdmission = new DesktopAdmission(pending, facts);
+  return { admission, flags, facts, told, leave };
 }
 
 describe("DesktopAdmission", () => {
@@ -154,5 +173,59 @@ describe("DesktopAdmission", () => {
       }),
     ).rejects.toThrow("synchronous refusal");
     expect(admission.configurationRequests).toBe(0);
+  });
+});
+
+describe("what Go is told of the desktop's work", () => {
+  it("hears of Quit, an update and the first and last request as they change", async () => {
+    const { admission, told } = fixture();
+    await admission.withConfigurationRequest(() =>
+      admission.withConfigurationRequest(async () => undefined),
+    );
+    admission.enterUpdate()!.release();
+    admission.beginQuit();
+    const idle = { quit: false, update: false, requests: 0 };
+    expect(told).toEqual([
+      { ...idle, requests: 1 },
+      idle,
+      { ...idle, update: true },
+      idle,
+      { ...idle, quit: true },
+    ]);
+  });
+
+  it("asks Go for a task as it is reserved, and leaves it once", async () => {
+    const { admission, facts, leave } = fixture();
+    const reservation = admission.acquire("chatgpt-task")!;
+    expect(facts.enter).toHaveBeenCalledExactlyOnceWith("chatgpt-task");
+    await expect(reservation.refusal()).resolves.toBeNull();
+    reservation.release();
+    reservation.release();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(leave).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives the work Go's refusal, and leaves nothing it never entered", async () => {
+    const { admission, facts, leave } = fixture();
+    facts.enter.mockResolvedValue({
+      entered: false,
+      code: "AUTHORITY_CHANGE_IN_PROGRESS",
+    });
+    const reservation = admission.reserveAdmitted("workspace-mutation");
+    await expect(reservation.refusal()).resolves.toBe(
+      "AUTHORITY_CHANGE_IN_PROGRESS",
+    );
+    reservation.release();
+    await Promise.resolve();
+    expect(leave).not.toHaveBeenCalled();
+    expect(admission.occupied("workspace-mutation")).toBe(false);
+  });
+
+  it("keeps the connector's own task here", async () => {
+    const { admission, facts } = fixture();
+    const reservation = admission.reserveAdmitted("connector-task");
+    await expect(reservation.refusal()).resolves.toBeNull();
+    expect(facts.enter).not.toHaveBeenCalled();
   });
 });

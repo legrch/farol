@@ -11,13 +11,13 @@ import type { Client } from "../../apps/desktop/bridge/client";
 import type { GoComputerAuthority } from "../../apps/desktop/core/authority";
 import type { BrowserDriver } from "../../apps/desktop/bridge/browser";
 import { createFolderCommands } from "../../apps/desktop/configuration/folder";
-import { DesktopAdmission } from "../../apps/desktop/host/admission";
-import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/settings";
+import { ownerSettingsComputerApproval } from "../support/approval";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
 } from "../../apps/desktop/configuration/product";
 import type { BuildIdentity } from "../../src/pkg/build-info/identity";
+import { openAdmission, coreAuthority } from "../support/desktop-admission";
 import { tellCore } from "../support/settings";
 
 // Real host composition, serialized pipes, Go process and disposable stores.
@@ -35,7 +35,7 @@ const connectSettings = async (
   configuration: ProductConfigurationService,
 ) => {
   configuration.attachDocuments(host.documents);
-  // The desktop does not push what it knows yet.
+  // No desktop runs here to push what it knows.
   await tellCore((host as unknown as { client: Client }).client, 1);
 };
 // The folder commands as the desktop runs them over a started host, with
@@ -55,7 +55,8 @@ function folderCommands(
     }),
     folderLink: () => host.documents,
     codexAgentOperationActive: idle,
-    desktopAdmission: new DesktopAdmission({
+    authority: coreAuthority(host),
+    desktopAdmission: openAdmission({
       chatGptReadonlyTask: idle,
       directChatStart: idle,
       chatGptAttachmentTask: idle,
@@ -64,7 +65,6 @@ function folderCommands(
       hostCheck: idle,
       connectorStart: idle,
     }),
-    secureMcpConnectorRuntime: () => null,
     runtime: () => null,
     selectedWorkspace: async () => "cancelled",
     pickedWorkspaceFile: async () => ({ path: file }),

@@ -4,8 +4,8 @@ import {
   ProductSettingsSchema,
   type ProductConfigurationResult,
 } from "../../src/pkg/product-settings/contract";
-import { DesktopAdmission } from "../../apps/desktop/host/admission";
 import { guidedSettingsFixture } from "../fixtures/guided-onboarding";
+import { openAdmission } from "./desktop-admission";
 
 // Test-only scaffolding for the focused ChatGPT configuration slice tests. It
 // scripts command routing and effect order; it is not live-provider evidence.
@@ -29,7 +29,7 @@ export function sliceScene() {
       return okResult();
     }),
   };
-  const admission = new DesktopAdmission({
+  const admission = openAdmission({
     chatGptReadonlyTask: () => false,
     directChatStart: () => false,
     chatGptAttachmentTask: () => false,

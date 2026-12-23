@@ -113,7 +113,7 @@ describe("configuration dispatch wiring in main", () => {
     expect(composition("status")).toContain(
       "configureProduct: later.configureProduct,",
     );
-    expect(source.match(/\n {6}configureAdmittedProduct,\n/g)).toHaveLength(2);
+    expect(source.match(/\n {6}configureAdmittedProduct,\n/g)).toHaveLength(1);
     expect(source.match(/\n {6}deliverConfigurationReply,\n/g)).toHaveLength(2);
   });
 

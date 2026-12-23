@@ -22,9 +22,9 @@ connector record change of the desktop; no settings format changed.
   that is not a canonical path. Drift withdrawal refuses rather than
   drop a connector state that is still unknown.
 
-`tests/unit/computer-approval-rows.test.ts` records the approval rows from
-TypeScript. The settings rows in `tests/fixtures/computer-settings-cases.json`
-were recorded while TypeScript still decided and are not recorded again; only the
+The approval rows in `tests/fixtures/computer-approval-cases.json` and the
+settings rows in `tests/fixtures/computer-settings-cases.json` were recorded while
+TypeScript still decided and are frozen; only the
 guidance text of an unknown outcome has changed since. The
 domain tests replay both, and `tests/contract/settings-policy.test.ts` asks the
 settings and connector rows of a real `farol serve`.
@@ -48,7 +48,9 @@ The desktop writes nothing and judges nothing about the file.
 | `next`    | The next state newer than the named one, for the writes Go makes itself (edit delivery). |
 
 The desktop no longer asks `clear` or `release`: the
-[folder commands](folder.md) acknowledge and give up a guarded edit in Go.
+[folder commands](folder.md) acknowledge and give up a guarded edit in Go. Nor
+does it ask `stop`: the [drain](authority.md) publishes that document in Go. A
+change of the authority reaches the rule through `computer.authority.change`.
 
 Every method but `next` consumes the request's operation ID before the effect,
 for the backend's lifetime. A repeated one reaches nothing and is answered

@@ -13,9 +13,9 @@ import { retainedRoutes } from "../host/stop";
 import { exposeRelayDirectory } from "../host/witness";
 import { createBridge } from "../runtime/bridge";
 import { createUpdateDockAttention } from "../update/attention";
-import { ComputerLifetime } from "../connector/lifetime";
 import { createInstalledUpdateHost } from "../update/host";
 import { configurationNotice } from "../window/notify";
+import type { AuthorityStep } from "./authority";
 import type { DesktopBase } from "./base";
 import type { ShellStep } from "./shell";
 import type { TaskStep } from "./tasks";
@@ -27,7 +27,7 @@ export type ServiceStepPorts = Readonly<{ applyLayout: () => void }>;
 
 export function composeServices(
   base: DesktopBase,
-  done: TaskStep & ShellStep,
+  done: AuthorityStep & TaskStep & ShellStep,
   later: ServiceStepPorts,
 ) {
   const { cells, parts } = base;
@@ -59,15 +59,18 @@ export function composeServices(
     () => cells.desk.goCore.get()?.retainedConversation ?? null,
   );
   // Pending owners are read lazily; construction does not observe later state.
-  const desktopAdmission = new DesktopAdmission({
-    chatGptReadonlyTask: () => cells.chatTask.readonlyTask.get() !== null,
-    directChatStart: () => cells.chat.directStart.get() !== null,
-    chatGptAttachmentTask: () => cells.chatTask.attachmentTask.get() !== null,
-    workspaceEdit: () => cells.work.edit.get() !== null,
-    codexAgent: () => done.codexAgentOperationActive(),
-    hostCheck: () => cells.work.hostCheckClients.size > 0,
-    connectorStart: () => cells.connector.startInFlight.get() !== null,
-  });
+  const desktopAdmission = new DesktopAdmission(
+    {
+      chatGptReadonlyTask: () => cells.chatTask.readonlyTask.get() !== null,
+      directChatStart: () => cells.chat.directStart.get() !== null,
+      chatGptAttachmentTask: () => cells.chatTask.attachmentTask.get() !== null,
+      workspaceEdit: () => cells.work.edit.get() !== null,
+      codexAgent: () => done.codexAgentOperationActive(),
+      hostCheck: () => cells.work.hostCheckClients.size > 0,
+      connectorStart: () => cells.connector.startInFlight.get() !== null,
+    },
+    done.desktopFacts,
+  );
   // The connector host; see apps/desktop/connector/assembly. Supervision is
   // built here, where its status tracker always was, and reads each owner below
   // when a predicate runs.
@@ -89,8 +92,6 @@ export function composeServices(
     embeddedBrowserEnabled: base.embeddedBrowserEnabled,
     chatGptTaskAdmissionReady: base.chatGptTaskAdmissionReady,
     showMessageBox: (owner, options) => dialog.showMessageBox(owner, options),
-    createLifecycle: () =>
-      new ComputerLifetime(() => cells.desk.goCore.get()?.lifetime ?? null),
   });
 
   const installedUpdates = createInstalledUpdateHost({
@@ -128,9 +129,9 @@ export function composeServices(
     configurationChanged: configurationNotice(cells.view.window.get),
     admission: desktopAdmission,
     configuration: cells.desk.configuration.get,
-    authorityTransitions: cells.authority.transitions,
+    authority: done.desktopAuthority,
     taskMutations: () => done.taskMutations,
-    connector: cells.connector.runtime.get,
+    connection: () => cells.desk.goCore.get()?.connection ?? null,
     routes: () => [
       ...done.managedChatGptRoutes,
       ...retainedRoutes(cells.chat.route.get()),
@@ -140,9 +141,7 @@ export function composeServices(
       (await retainedConversation.saved()) &&
       (await operationLedger.saved()),
     launchRoot: () => statePaths().secureMcpLaunch,
-    drained: (work) => connectorHost.computerMcpLifecycle().drained(work),
-    stopConnector: connectorHost.stopAndConfirmComputerMcp,
-    startConnector: (...args) => connectorHost.commands().start(...args),
+    drained: (work) => connectorHost.lifetime.drained(work),
     stage: done.startupStage,
     applyLayout: later.applyLayout,
   });

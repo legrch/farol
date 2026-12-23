@@ -168,6 +168,12 @@ export function createChatgptConversation(ports: ConversationPorts) {
           const chatAdmission =
             desktopAdmission.reserveAdmitted("chatgpt-task");
           try {
+            const refused = await chatAdmission.refusal();
+            if (refused) {
+              // Nothing was asked of ChatGPT: the owner may begin again.
+              setDirectChatStart(null);
+              return configurationFailure(refused);
+            }
             const inspected = await confirmation.inspect();
             return ProductConfigurationResultSchema.parse({
               ok: true,
@@ -215,6 +221,13 @@ export function createChatgptConversation(ports: ConversationPorts) {
           const chatAdmission =
             desktopAdmission.reserveAdmitted("chatgpt-task");
           try {
+            const refused = await chatAdmission.refusal();
+            if (refused) {
+              // Nothing was sent: the same account confirmation still starts it.
+              delete pending.start;
+              setGoReadonlyConversation(null);
+              return configurationFailure(refused);
+            }
             const projection = await pending.confirmation.confirm(
               captured.confirmationId,
             );
@@ -324,6 +337,8 @@ export function createChatgptConversation(ports: ConversationPorts) {
         // task is admitted over a record that is being removed.
         const chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
         try {
+          const refused = await chatAdmission.refusal();
+          if (refused) return configurationFailure(refused);
           // The page is left only when Go proved the record gone.
           const removed = chatGptRoute()
             ? await retainedConversation.remove()

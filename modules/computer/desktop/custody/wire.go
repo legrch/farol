@@ -99,8 +99,6 @@ func (c Calls) configure(ctx context.Context, request desktop.Request) (*desktop
 			command.Setup.Recovery = &service.Recovery{Generation: desktop.Uint(named.Generation), Revision: desktop.Uint(named.Revision), TunnelID: named.TunnelId}
 		}
 	}
-	// What the request says of the reservation and the process is not read: the
-	// owners in this process say it. Its members go once no desktop sends them.
 	result, err := c.Custody.Configure(ctx, command)
 	if err != nil {
 		return nil, err

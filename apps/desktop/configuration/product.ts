@@ -31,21 +31,12 @@ import {
   WORKSPACE_DRIFT_NEEDS_ACTION,
   type MutationResult,
   type ProductSettingsStoreOptions,
-  type OriginalStopSelection,
-  type OriginalStopSettingsAck,
-  type OriginalStopSettingsResult,
   type ProductConfigurationDependencies,
 } from "./input";
 import { ProductSettingsStore } from "./store";
 
 export { ProductSettingsStore, WORKSPACE_DRIFT_NEEDS_ACTION };
-export type {
-  ProductSettingsStoreOptions,
-  OriginalStopSelection,
-  OriginalStopSettingsAck,
-  OriginalStopSettingsResult,
-  ProductConfigurationDependencies,
-};
+export type { ProductSettingsStoreOptions, ProductConfigurationDependencies };
 
 // The desktop's view of the settings document. Go is its only writer and the
 // only judge of it: each method here asks for one change and shows the answer.
@@ -54,7 +45,7 @@ export type {
 /** What the service asks of the core; see bridge/settings. */
 export type SettingsLink = Pick<
   SettingsDocuments,
-  "change" | "stopped" | "follow" | "custody"
+  "change" | "follow" | "custody"
 >;
 
 type Refused = Extract<MutationResult, { ok: false }>["error"];
@@ -213,49 +204,6 @@ export class ProductConfigurationService {
 
   async recordSecureMcpChallenge(input: unknown): Promise<MutationResult> {
     return this.ask("prepareChallenge", input);
-  }
-
-  // The one stopped publication of the original durable stop. Go records the
-  // stop's settings intent in its journal before it saves anything; the caller
-  // holds its admission for the whole call.
-  async commitOriginalStoppedSettings(
-    parentOperationId: string,
-    selection: OriginalStopSelection,
-    current: () => boolean,
-  ): Promise<OriginalStopSettingsResult> {
-    return this.exclusive(async () => {
-      if (!this.link || !current()) return { status: "not_written" };
-      const reply = await this.link.stopped({
-        parentOperationId,
-        effectId: selection.effectId,
-        expectedRevision: String(selection.expectedRevision),
-        expectedDigest: selection.expectedDigest,
-        computerGeneration: String(selection.computerGeneration),
-        connectorGeneration: String(selection.connectorGeneration),
-        consentDigest: selection.consentDigest,
-        now: this.now(),
-      });
-      if (reply.status === "refused") return { status: "not_written" };
-      const snapshot = this.snapshot();
-      if (
-        reply.status !== "done" ||
-        !reply.receipt ||
-        snapshot.status !== "ready" ||
-        !current()
-      )
-        return { status: "unknown" };
-      return {
-        status: "committed",
-        settings: snapshot.settings,
-        receipt: reply.receipt,
-      };
-    });
-  }
-
-  // A confirmed stop Farol made itself: the runtime stays saved, unreachable
-  // and owed back.
-  async recordSecureMcpDrained(): Promise<MutationResult> {
-    return this.recordSecureMcpStopped(undefined, "update");
   }
 
   async recordSecureMcpStopped(

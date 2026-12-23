@@ -4,7 +4,7 @@ import {
   type ConnectorCommandPorts,
   type SaveAndConnectCommand,
 } from "./command";
-import { DesktopAdmission } from "../host/admission";
+import { openAdmission } from "../../../tests/support/desktop-admission";
 import { settings } from "../../../tests/renderer/fixture";
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
 
@@ -44,7 +44,7 @@ function harness() {
     connect: vi.fn(),
   };
   const busy = () => false;
-  const desktopAdmission = new DesktopAdmission({
+  const desktopAdmission = openAdmission({
     chatGptReadonlyTask: busy,
     directChatStart: busy,
     chatGptAttachmentTask: busy,

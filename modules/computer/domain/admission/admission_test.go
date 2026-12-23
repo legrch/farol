@@ -7,8 +7,8 @@ import (
 )
 
 // The fixture is every command of the desktop's schema with what its admission
-// answers in every state, recorded from TypeScript by
-// tests/integration/authority-change-cases.test.ts.
+// answers in every state, recorded from TypeScript before Go decided it, and
+// frozen.
 func TestCommandsReplayDesktopRows(t *testing.T) {
 	raw, err := os.ReadFile("../../../../tests/fixtures/authority-change-kinds.json")
 	if err != nil {

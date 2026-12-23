@@ -5,7 +5,7 @@ import type {
   MessageBoxOptions,
   OpenDialogOptions,
 } from "electron";
-import type { AuthorityTransitionReservation } from "../host/transition";
+import type { DesktopAuthority } from "../host/authority";
 import type {
   CodexDiscoveryLink,
   DiscoveryCandidate,
@@ -17,19 +17,16 @@ import {
   untrustedCandidateDialogDecision,
   type ConfirmUntrustedCandidate,
 } from "../update/reverify";
-import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import type { WorkspaceRootIdentity } from "../../../src/pkg/product-settings/contract";
-import type { DesktopAdmission } from "../host/admission";
 import {
   askFolderWithdrawal,
-  folderFacts,
   type FolderLink,
   type SelectedWorkspace,
 } from "./folder";
 
 // The workspace folder the owner chooses, its measured identity, and the launch
 // check of the saved folders. Go makes that check and withdraws what it finds
-// gone; this holds the authority reservation across the whole call, and never
+// gone; this holds the authority in Go across the whole call, and never
 // retries or reinterprets a failed withdrawal: it reports that the caller must
 // not resume. Main keeps every owner; each `let` there is a late getter here,
 // so a value is read at the moment it is needed, never at the moment this is
@@ -37,13 +34,7 @@ import {
 
 export type WorkspaceHostPorts = Readonly<{
   folderLink: () => FolderLink | null;
-  authorityTransitions: Pick<AuthorityTransitionReservation, "withReservation">;
-  desktopAdmission: Pick<DesktopAdmission, "occupied" | "closed">;
-  codexAgentOperationActive: () => boolean;
-  secureMcpConnectorRuntime: () => Pick<
-    SecureMcpConnectorRuntime,
-    "isRunning"
-  > | null;
+  authority: Pick<DesktopAuthority, "hold">;
   window: () => BrowserWindow | null;
   showOpenDialog: (
     window: BrowserWindow,
@@ -61,7 +52,7 @@ export type WorkspaceHostPorts = Readonly<{
 export function createWorkspaceHost(ports: WorkspaceHostPorts) {
   const {
     folderLink,
-    authorityTransitions,
+    authority,
     window,
     showOpenDialog,
     showMessageBox,
@@ -92,33 +83,32 @@ export function createWorkspaceHost(ports: WorkspaceHostPorts) {
     let settled = false;
     let withdrawn = false;
     let code: string | null = null;
-    // The window and Settings IPC are already open. Hold the authority
-    // reservation across the WHOLE scan, so a manual Connect or Agent
-    // admission cannot start with the stale grant meanwhile.
-    const reserved = await authorityTransitions.withReservation(
-      "authority-change",
-      async () => {
-        const reply = await askFolderWithdrawal(folderLink, () =>
-          folderFacts(ports),
-        );
+    // The window and Settings IPC are already open. Hold the authority across
+    // the WHOLE scan, so a manual Connect or Agent admission cannot start with
+    // the stale grant meanwhile.
+    const held = await authority.hold("scan");
+    if (held.held) {
+      try {
+        const reply = await askFolderWithdrawal(folderLink);
         const answer = reply.answer;
-        if (!answer) {
-          code = reply.code ?? "SETTINGS_WRITE_FAILED";
-          return;
-        }
-        for (const drift of answer.drifts)
-          console.warn(
-            `FAROL_WORKSPACE_ROOT_OBSERVED:${JSON.stringify({ drift })}`,
-          );
-        drifted = answer.vanished;
-        settled = answer.settled;
-        withdrawn = answer.withdrawn;
-        code = answer.code ?? null;
-      },
-    );
-    // A competing authority change owns this moment; do not resume on top of
-    // an unmeasured grant. The owner's own operation proceeds as before.
-    if (!reserved.admitted) code = "AUTHORITY_CHANGE_IN_PROGRESS";
+        if (answer) {
+          for (const drift of answer.drifts)
+            console.warn(
+              `FAROL_WORKSPACE_ROOT_OBSERVED:${JSON.stringify({ drift })}`,
+            );
+          drifted = answer.vanished;
+          settled = answer.settled;
+          withdrawn = answer.withdrawn;
+          code = answer.code ?? null;
+        } else code = reply.code ?? "SETTINGS_WRITE_FAILED";
+      } finally {
+        await held.release();
+      }
+    }
+    // A competing authority change owns this moment, or the core cannot hold
+    // it; do not resume on top of an unmeasured grant. The owner's own
+    // operation proceeds as before.
+    else code = held.code;
     if (drifted > 0 || code !== null)
       console.warn(
         "FAROL_WORKSPACE_ROOT_DRIFT:" +
@@ -128,7 +118,7 @@ export function createWorkspaceHost(ports: WorkspaceHostPorts) {
             ...(code ? { code } : {}),
           }),
       );
-    return reserved.admitted && settled;
+    return settled;
   }
 
   async function selectedWorkspace(): Promise<

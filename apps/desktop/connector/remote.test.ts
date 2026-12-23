@@ -123,11 +123,6 @@ function core() {
         throw new BridgeError("unknown", "response_timeout");
       }
       const job = String(++number);
-      // A stopped owner names no runtime and no exit.
-      if (name === "stop") {
-        delete state.runtimeGeneration;
-        delete state.exit;
-      }
       Object.assign(state, script.state);
       if (script.done !== "never")
         queue.push({ done: { job, ...script.done! } });
@@ -139,11 +134,6 @@ function core() {
     tunnel: new TunnelBridge(client, async () => hooks.pause()),
     connection: {
       get seen() {
-        return shown as never;
-      },
-      // Go's next word: a stopped tunnel is shown no longer.
-      read: async () => {
-        if (!state.running) shown = undefined;
         return shown as never;
       },
     },
@@ -161,6 +151,13 @@ function core() {
         unresolved: false,
         runtimeGeneration: sha("d"),
       } as never;
+    },
+    // Go stopped it: a stopped owner names no runtime and no exit.
+    end: () => {
+      delete state.runtimeGeneration;
+      delete state.exit;
+      Object.assign(state, { running: false, stops: "1" });
+      shown = undefined;
     },
     show: (next: typeof shown) => (shown = next),
     calls,
@@ -196,36 +193,27 @@ function runtime(
   );
 }
 
-const stopped = {
-  done: { status: "ok" as const },
-  state: { running: false, stops: "1" },
+const picked = { executablePath: "/app/tunnel-client" };
+const answered = {
+  done: {
+    status: "ok" as const,
+    canonicalPath: "/app/tunnel-client",
+    sha256: sha("a"),
+    version: "1.0.0",
+  },
 };
 
 describe("what the desktop reads of Go's tunnel", () => {
-  it("stops the tunnel Go shows running, though it asked for none", async () => {
+  it("shows the tunnel that Go shows, and asks nothing for it", () => {
     const host = core();
     const tunnel = runtime(host);
+    expect(tunnel.isRunning()).toBe(false);
     host.run();
     expect(tunnel.isRunning()).toBe(true);
     expect(tunnel.hasUnresolvedEffect()).toBe(false);
-    host.on("stop", stopped);
-    await tunnel.stop();
+    host.end();
     expect(tunnel.isRunning()).toBe(false);
-    expect(host.sent("stop")).toHaveLength(1);
-  });
-
-  it("makes no call to stop where nothing was asked and nothing shows", async () => {
-    const host = core();
-    await runtime(host).stop();
     expect(host.calls).toEqual([]);
-  });
-
-  it("asks for a stop while Go is still starting", async () => {
-    const host = core();
-    host.show({ running: false, unresolved: false, starting: true } as never);
-    host.on("stop", stopped);
-    await runtime(host).stop();
-    expect(host.sent("stop")).toHaveLength(1);
   });
 
   it("is unresolved where Go says so", () => {
@@ -235,48 +223,11 @@ describe("what the desktop reads of Go's tunnel", () => {
     expect(tunnel.hasUnresolvedEffect()).toBe(true);
   });
 
-  it("keeps a failed stop apart from an unknown one", async () => {
-    const host = core();
-    const tunnel = runtime(host);
-    host.run();
-    host.on(
-      "stop",
-      { done: { status: "refused" }, state: { running: true } },
-      { done: { status: "unknown" }, state: { running: true } },
-    );
-    await expect(tunnel.stop()).rejects.toThrow("CONNECTOR_STOP_UNCONFIRMED");
-    expect(tunnel.hasUnresolvedEffect()).toBe(false);
-    await expect(tunnel.stop()).rejects.toThrow("CONNECTOR_STOP_UNCONFIRMED");
-    expect(tunnel.hasUnresolvedEffect()).toBe(true);
-  });
-
-  it.each(["delivered", "lost"])(
-    "keeps a Stop with a %s unknown end final",
-    async (how) => {
-      const host = core();
-      const tunnel = runtime(host);
-      host.run();
-      host.on("stop", {
-        done:
-          how === "lost"
-            ? "lost"
-            : { status: "unknown", code: "CONNECTOR_STOP_UNCONFIRMED" },
-      });
-      await expect(tunnel.stop()).rejects.toThrow("CONNECTOR_STOP_UNCONFIRMED");
-      expect(tunnel.hasUnresolvedEffect()).toBe(true);
-      const sent = host.calls.length;
-      await expect(tunnel.stop()).rejects.toThrow("CONNECTOR_STOP_UNCONFIRMED");
-      expect(host.calls).toHaveLength(sent);
-    },
-  );
-
   it("asks again only what did not run", async () => {
     const host = core();
-    const tunnel = runtime(host);
-    host.run();
-    host.on("stop", { refused: "handler_backpressure" }, stopped);
-    await tunnel.stop();
-    expect(host.sent("stop")).toHaveLength(2);
+    host.on("probe", { refused: "handler_backpressure" }, answered);
+    await runtime(host).probe(picked);
+    expect(host.sent("probe")).toHaveLength(2);
   });
 
   it("refuses without a core and sends nothing", async () => {
@@ -291,15 +242,6 @@ describe("what the desktop reads of Go's tunnel", () => {
       verdict: "unknown",
     });
     expect(host.calls).toEqual([]);
-  });
-
-  it("does not confirm the stop of a tunnel whose core is gone", async () => {
-    const host = core();
-    const tunnel = runtime(host);
-    host.run();
-    host.kill();
-    await expect(tunnel.stop()).rejects.toThrow("CONNECTOR_STOP_UNCONFIRMED");
-    expect(tunnel.isRunning()).toBe(true);
   });
 
   it.each([
@@ -338,12 +280,11 @@ describe("what the desktop reads of Go's tunnel", () => {
       signal: "SIGKILL",
       forced: true,
     };
-    host.run();
-    host.on("stop", {
-      ...stopped,
+    host.on("probe", {
+      ...answered,
       behind: [report, { ...report, event: "cleanup-unknown" }],
     });
-    await tunnel.stop();
+    await tunnel.probe(picked);
     await vi.waitFor(() => expect(observed).toHaveLength(2));
     expect(host.queue).toEqual([]);
   });
@@ -351,23 +292,21 @@ describe("what the desktop reads of Go's tunnel", () => {
   it("keeps watching after an expired read and takes its late answer", async () => {
     const host = core();
     const tunnel = runtime(host);
-    host.run();
     host.expire();
-    host.on("stop", stopped);
-    await tunnel.stop();
+    host.on("probe", answered);
+    await tunnel.probe(picked);
     expect(host.sent("observe").length).toBeGreaterThan(1);
   });
 
-  it("gives up on a core that answers no read, and never stops twice", async () => {
+  it("gives up on a core that answers no read, and asks it once", async () => {
     const host = core();
-    const tunnel = runtime(host);
-    host.run();
     host.silence();
-    host.on("stop", stopped);
-    await expect(tunnel.stop()).rejects.toThrow("CONNECTOR_STOP_UNCONFIRMED");
+    host.on("probe", answered);
+    await expect(runtime(host).probe(picked)).rejects.toThrow(
+      "TUNNEL_CLIENT_PROBE_FAILED",
+    );
     expect(host.sent("observe")).toHaveLength(6);
-    await expect(tunnel.stop()).rejects.toThrow("CONNECTOR_STOP_UNCONFIRMED");
-    expect(host.sent("stop")).toHaveLength(1);
+    expect(host.sent("probe")).toHaveLength(1);
   });
 
   it("keeps the newer state when an older read is answered after a Stop", async () => {
@@ -382,8 +321,7 @@ describe("what the desktop reads of Go's tunnel", () => {
     host.delay(new Promise<void>((resolve) => (release = resolve)));
     // Read while the tunnel runs, answered only after the Stop ended it.
     const early = tunnel.observeTransport(sha("d"));
-    host.on("stop", stopped);
-    await tunnel.stop();
+    host.end();
     await vi.waitFor(() => expect(tunnel.isRunning()).toBe(false));
     // No later read can put a wrong state right.
     host.busy(50);
@@ -426,8 +364,7 @@ describe("what the desktop reads of Go's tunnel", () => {
       verdict: "exited",
     });
     expect(await tunnel.checkHealth()).toBe(false);
-    host.on("stop", stopped);
-    await tunnel.stop();
+    host.end();
   });
 
   it("reads health and polling only of a running tunnel", async () => {
@@ -443,29 +380,7 @@ describe("what the desktop reads of Go's tunnel", () => {
     });
     expect(await tunnel.observeHealth()).toEqual(host.answers.health);
     expect(await tunnel.observePolling()).toEqual(host.answers.polling);
-    host.on("stop", stopped);
-    await tunnel.stop();
-  });
-
-  it("announces a stop before it, and takes a failed one back", async () => {
-    const host = core();
-    const tunnel = runtime(host);
-    host.run();
-    const announced = () =>
-      host
-        .sent("observe")
-        .map((call) => (call.body as ComputerTunnelObserve).closing)
-        .filter((closing) => closing !== undefined);
-    await expect(
-      tunnel.observeStopAttempt(async () => {
-        expect(announced()).toEqual([true]);
-        throw new Error("drain failed");
-      }),
-    ).rejects.toThrow("drain failed");
-    expect(announced()).toEqual([true, false]);
-    host.on("stop", stopped);
-    await tunnel.observeStopAttempt(() => tunnel.stop());
-    expect(announced()).toEqual([true, false, true]);
+    host.end();
   });
 
   it("asks Go about a picked file", async () => {

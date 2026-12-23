@@ -17,9 +17,7 @@ import type {
 
 // What the desktop reads of the one tunnel client, which Go alone configures,
 // starts, watches and stops. This holds what Go last said, so that the callers
-// that must answer at once can, and what Go cannot know: that the answer to a
-// stop was lost on the way. Such a stop is unknown, is never asked again, and
-// stays unknown for the life of this process.
+// that must answer at once can.
 
 export type ConnectorRuntimeLifecycleObservation = Readonly<{
   source: ComputerTunnelReport["source"];
@@ -56,9 +54,9 @@ export type TunnelClientProbe = Readonly<{
 
 /** The Go core, as far as the tunnel needs it. */
 export type TunnelLink = Readonly<{
-  tunnel: Pick<TunnelBridge, "stop" | "probe" | "observe">;
+  tunnel: Pick<TunnelBridge, "probe" | "observe">;
   // The connector as Go's owner of its starts and stops shows it.
-  connection: Pick<ConnectionBridge, "seen" | "read">;
+  connection: Pick<ConnectionBridge, "seen">;
   backendAvailable: boolean;
 }>;
 
@@ -106,7 +104,6 @@ export class SecureMcpConnectorRuntime {
   private stateFrom: TunnelLink | null = null;
   // The core that was asked for a call: its tunnel is the one owned.
   private bound: TunnelLink | null = null;
-  private lostStop = false;
   private readonly waiting = new Map<
     string,
     (done: ComputerTunnelDone | null) => void
@@ -123,9 +120,7 @@ export class SecureMcpConnectorRuntime {
   ) {}
 
   hasUnresolvedEffect(): boolean {
-    return (
-      this.lostStop || this.state.unresolved || this.seen()?.unresolved === true
-    );
+    return this.state.unresolved || this.seen()?.unresolved === true;
   }
 
   /** One readiness probe of the running tunnel. */
@@ -198,38 +193,6 @@ export class SecureMcpConnectorRuntime {
       : null;
   }
 
-  // Publishing the existing durable Stop can end the tunnel before Stop is
-  // asked. Go is told so first; this gives no admission and ends nothing.
-  async observeStopAttempt<T>(operation: () => Promise<T>): Promise<T> {
-    if (!this.isRunning()) return operation();
-    await this.read({ closing: true });
-    try {
-      return await operation();
-    } catch (error) {
-      await this.read({ closing: false });
-      throw error;
-    }
-  }
-
-  async stop(): Promise<void> {
-    if (this.lostStop) throw new Error("CONNECTOR_STOP_UNCONFIRMED");
-    // Nothing was asked of a core and Go shows no tunnel and no start under
-    // way: none to end.
-    if (!this.bound && !this.isRunning() && !this.seen()?.starting) return;
-    const link = this.link();
-    if (!link) {
-      // The core that owned the tunnel is gone, and with it every way to ask.
-      if (this.isRunning()) throw new Error("CONNECTOR_STOP_UNCONFIRMED");
-      return;
-    }
-    const done = await this.call(link, "stop", () => link.tunnel.stop());
-    // An end that Go could not prove is as final as a lost answer.
-    if (done.status === "unknown") this.lostStop = true;
-    if (done.status !== "ok") throw new Error("CONNECTOR_STOP_UNCONFIRMED");
-    // What is asked right after a stop must not see the tunnel of before it.
-    await link.connection.read();
-  }
-
   // As Go's owner of the starts shows it; what the tunnel last said stands
   // where it shows nothing.
   isRunning(): boolean {
@@ -288,7 +251,7 @@ export class SecureMcpConnectorRuntime {
   ): Promise<Ended> {
     const link = this.link();
     if (!link) throw new Error("TUNNEL_CLIENT_PROBE_FAILED");
-    const done = await this.call(link, null, () =>
+    const done = await this.call(link, () =>
       link.tunnel.probe({ host: this.host(), ...selection }),
     );
     if (done.status !== "ok")
@@ -324,7 +287,6 @@ export class SecureMcpConnectorRuntime {
 
   private async call(
     link: TunnelLink,
-    effect: "stop" | null,
     submit: () => Promise<TunnelSubmission>,
   ): Promise<Ended> {
     this.bound = link;
@@ -334,7 +296,6 @@ export class SecureMcpConnectorRuntime {
       const done = await this.completion(link, sent.job);
       if (done) return done;
     }
-    if (effect) this.lostStop = true;
     return {
       status: "unknown",
       lost: true,

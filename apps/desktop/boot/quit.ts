@@ -45,7 +45,6 @@ export function armQuit(
     cancelConnectorResume: () => {
       cells.connector.startupResumeCancelled.set(true);
     },
-    connectorStartCancellation: cells.connector.startCancellation.get,
     connectorTransportWatch: connectorHost.connectorTransportWatch,
     connectorTransportTimer: connectorHost.connectorTransportTimer,
     connectorConnection: connectorHost.connectorConnection,
@@ -60,7 +59,6 @@ export function armQuit(
     takeProductAgent: cells.agent.session.take,
     takePersistedProductAgentExpiry: cells.agent.expiry.take,
     hostCheckClients: cells.work.hostCheckClients,
-    secureMcpConnectorRuntime: cells.connector.runtime.get,
     desktopGoCore: cells.desk.goCore.get,
     stopTaskAdmission: () => {
       done.operationLedger.stop();
@@ -84,7 +82,6 @@ export function armQuit(
       done.operationLedger.ended(deadlineAt, Promise.resolve()),
     connectorStartInFlight: cells.connector.startInFlight.get,
     startupConnectionChecking: cells.connector.startupChecking.get,
-    stopAndConfirmComputerMcp: connectorHost.stopAndConfirmComputerMcp,
     takeModelLifecycle: cells.desk.modelLifecycle.take,
     routeB: done.contextHost.routeB,
     relay: done.bridge.relay,

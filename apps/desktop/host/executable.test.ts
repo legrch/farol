@@ -17,6 +17,7 @@ type Recorded = { ok: true } | { ok: false; error: string };
 
 const snapshot = { status: "error", error: "SETTINGS_READ_FAILED" } as const;
 const sha = (character: string) => character.repeat(64);
+const command = { kind: "host.verify-codex" } as const;
 const roots: string[] = [];
 
 async function scratch(): Promise<string> {
@@ -86,15 +87,20 @@ async function fixture() {
       ok: true,
     })),
   };
+  // Go's change of the document, as what the command asks of it.
+  const authorityCommands = {
+    change: async (asked: unknown, kind: string, input: object) => {
+      expect(asked).toBe(command);
+      const result =
+        kind === "codexHost"
+          ? await state.recordCodexHost(input)
+          : await state.recordCodexHostFailure(
+              (input as { failure: string }).failure,
+            );
+      return result.ok ? { ok: true, snapshot } : { ...result, snapshot };
+    },
+  };
   const configuration = {
-    recordCodexHost: async (input: unknown) => {
-      const result = await state.recordCodexHost(input);
-      return result.ok ? { ok: true, snapshot } : { ...result, snapshot };
-    },
-    recordCodexHostFailure: async (kind: string) => {
-      const result = await state.recordCodexHostFailure(kind);
-      return result.ok ? { ok: true, snapshot } : { ...result, snapshot };
-    },
     recordSecureMcpTunnelClient: async (input: unknown) => {
       const result = await state.recordTunnel(input);
       return result.ok ? { ok: true, snapshot } : { ...result, snapshot };
@@ -111,6 +117,7 @@ async function fixture() {
   }));
   const ports = {
     configuration: () => (state.present ? configuration : null),
+    authorityCommands: () => authorityCommands,
     secureMcpConnectorRuntime: () =>
       state.running === null ? null : { isRunning: () => state.running },
     window: () => state.window,
@@ -238,16 +245,16 @@ describe("verifyCodexExecutable", () => {
   it("refuses without a settings service before probing", async () => {
     const s = await fixture();
     s.state.present = false;
-    expect(await s.subject.verifyCodexExecutable("/fixture/codex")).toEqual(
-      failed("SETTINGS_UNAVAILABLE"),
-    );
+    expect(
+      await s.subject.verifyCodexExecutable(command, "/fixture/codex"),
+    ).toEqual(failed("SETTINGS_UNAVAILABLE"));
     expect(s.state.codexProbe).not.toHaveBeenCalled();
   });
 
   it("probes in the scratch root, records the probed contract and returns its evidence", async () => {
     const s = await fixture();
     const target = await file(s.directory, "codex");
-    const result = await s.subject.verifyCodexExecutable(target);
+    const result = await s.subject.verifyCodexExecutable(command, target);
     expect(s.state.codexProbe).toHaveBeenCalledWith({
       executablePath: target,
       scratchRoot: path.join(s.directory, "probe"),
@@ -280,7 +287,7 @@ describe("verifyCodexExecutable", () => {
     const s = await fixture();
     const target = await file(s.directory, "codex");
     const expected = { canonicalPath: target, sha256: sha("d") };
-    await s.subject.verifyCodexExecutable(target, expected);
+    await s.subject.verifyCodexExecutable(command, target, expected);
     expect(s.state.codexProbe).toHaveBeenLastCalledWith({
       executablePath: target,
       scratchRoot: path.join(s.directory, "probe"),
@@ -294,9 +301,9 @@ describe("verifyCodexExecutable", () => {
       ok: false,
       error: "SETTINGS_WRITE_FAILED",
     });
-    expect(await s.subject.verifyCodexExecutable("/fixture/codex")).toEqual(
-      failed("SETTINGS_WRITE_FAILED"),
-    );
+    expect(
+      await s.subject.verifyCodexExecutable(command, "/fixture/codex"),
+    ).toEqual(failed("SETTINGS_WRITE_FAILED"));
     expect(s.state.recordCodexHostFailure).not.toHaveBeenCalled();
   });
 
@@ -305,9 +312,9 @@ describe("verifyCodexExecutable", () => {
     s.state.codexProbe.mockRejectedValue(
       new Error("CODEX_HOST_DISCOVERY_CANDIDATE_STALE"),
     );
-    expect(await s.subject.verifyCodexExecutable("/fixture/codex")).toEqual(
-      failed("CODEX_HOST_DISCOVERY_CANDIDATE_STALE"),
-    );
+    expect(
+      await s.subject.verifyCodexExecutable(command, "/fixture/codex"),
+    ).toEqual(failed("CODEX_HOST_DISCOVERY_CANDIDATE_STALE"));
     expect(s.state.recordCodexHostFailure).not.toHaveBeenCalled();
     expect(s.state.recordCodexHost).not.toHaveBeenCalled();
   });
@@ -330,9 +337,9 @@ describe("verifyCodexExecutable", () => {
     async (thrown, kind, refusal) => {
       const s = await fixture();
       s.state.codexProbe.mockRejectedValue(new Error(thrown));
-      expect(await s.subject.verifyCodexExecutable("/fixture/codex")).toEqual(
-        failed(refusal),
-      );
+      expect(
+        await s.subject.verifyCodexExecutable(command, "/fixture/codex"),
+      ).toEqual(failed(refusal));
       expect(s.state.recordCodexHostFailure).toHaveBeenCalledExactlyOnceWith(
         kind,
       );
@@ -342,9 +349,9 @@ describe("verifyCodexExecutable", () => {
   it("treats a thrown non-error as an unreachable host", async () => {
     const s = await fixture();
     s.state.codexProbe.mockRejectedValue("boom");
-    expect(await s.subject.verifyCodexExecutable("/fixture/codex")).toEqual(
-      failed("CODEX_HOST_PROBE_FAILED"),
-    );
+    expect(
+      await s.subject.verifyCodexExecutable(command, "/fixture/codex"),
+    ).toEqual(failed("CODEX_HOST_PROBE_FAILED"));
     expect(s.state.recordCodexHostFailure).toHaveBeenCalledExactlyOnceWith(
       "unreachable",
     );
@@ -359,9 +366,9 @@ describe("verifyCodexExecutable", () => {
       ok: false,
       error: "SETTINGS_WRITE_FAILED",
     });
-    expect(await s.subject.verifyCodexExecutable("/fixture/codex")).toEqual(
-      failed("SETTINGS_WRITE_FAILED"),
-    );
+    expect(
+      await s.subject.verifyCodexExecutable(command, "/fixture/codex"),
+    ).toEqual(failed("SETTINGS_WRITE_FAILED"));
   });
 });
 

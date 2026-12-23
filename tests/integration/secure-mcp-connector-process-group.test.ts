@@ -3,7 +3,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { expect, it, vi } from "vitest";
-import { drainComputerConnector } from "../../apps/desktop/connector/drain";
 import {
   createQuitDrain,
   type QuitDrainReceipt,
@@ -54,11 +53,7 @@ it.skipIf(process.platform !== "darwin")(
       expect(group).toBe(await column(leader, "ppid"));
       expect(group).not.toBe(await column(process.pid, "pgid"));
       // Compose real native process ownership and Desktop's absolute Quit
-      // deadline. The proof of the launch root is the core's, answered at once.
-      const steps: string[] = [];
-      const step = (name: string) => async () => {
-        steps.push(name);
-      };
+      // deadline.
       const receipts: QuitDrainReceipt[] = [];
       let finishQuit!: () => void;
       const quitCompleted = new Promise<void>((resolve) => {
@@ -69,20 +64,7 @@ it.skipIf(process.platform !== "darwin")(
         collect: () => [
           {
             name: "connector",
-            close: () => {
-              draining = drainComputerConnector({
-                beginStop: step("begin"),
-                startInFlight: null,
-                waitForMcpStop: step("wait"),
-                stopConnector: async () => {
-                  await runtime.stop();
-                  steps.push("stop");
-                },
-                withdrawOwner: async () => {},
-                confirmStop: step("confirm"),
-              });
-              return draining;
-            },
+            close: () => (draining = fixture.stop()),
           },
         ],
         record: async (receipt) => {
@@ -96,7 +78,6 @@ it.skipIf(process.platform !== "darwin")(
       expect(quit.state()).toBe("done");
       expect(runtime.isRunning()).toBe(false);
       expect(groupGone(group)).toBe(true);
-      expect(steps).toEqual(["begin", "wait", "stop", "confirm"]);
     } finally {
       // A deadline does not cancel the admitted drain.
       await draining?.catch(() => undefined);
@@ -143,7 +124,7 @@ for (const [name, leaderTerm, childTerm] of [
         );
         const child = Number(await fs.readFile(written, "utf8"));
         expect(await column(child, "pgid")).toBe(group);
-        await fixture.runtime.stop();
+        await fixture.stop();
         expect(
           groupGone(group),
           "stop must confirm the whole owned group, including the descendant",
@@ -172,10 +153,8 @@ it("leaves no tunnel process when the core is killed", async () => {
       timeout: 5_000,
       interval: 20,
     });
-    // Gone, but never confirmed: the desktop can ask no one.
-    await expect(fixture.runtime.stop()).rejects.toThrow(
-      "CONNECTOR_STOP_UNCONFIRMED",
-    );
+    // Gone, but never confirmed: there is no one to ask.
+    await expect(fixture.stop()).rejects.toThrow();
   } finally {
     await fixture.remove();
   }

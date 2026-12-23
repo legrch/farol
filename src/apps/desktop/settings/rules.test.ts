@@ -15,7 +15,7 @@ import {
   settingsError,
   withoutRecovery,
 } from "./rules";
-import { ownerSettingsComputerApproval } from "../../../modules/computer/infra/repo/settings";
+import { ownerSettingsComputerApproval } from "../../../../tests/support/approval";
 
 const COMPUTER_ID = "5f7c2b0e-3a1d-4e8b-9c6a-0d4f1e2b3a45";
 const sha = (digit: string): string => digit.repeat(64);

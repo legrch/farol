@@ -1,7 +1,5 @@
 import type { SetupCompletionContext } from "../../../src/ui/setup-completion";
-import { AuthorityTransitionReservation } from "./transition";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
-import type { ProductConfigurationCommand } from "../../../src/pkg/product-settings/contract";
 import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt/record";
 import type { ChatGptSignInOutcomeDiagnostic } from "../../../src/apps/desktop/chatgpt/route";
 import type { PrivateProductAgentStore } from "../task/inputs";
@@ -151,7 +149,6 @@ export function connectorCells() {
   return {
     runtime: createCell<SecureMcpConnectorRuntime | null>(null),
     startInFlight: createCell<Promise<void> | null>(null),
-    startCancellation: createCell<AbortController | null>(null),
     /**
      * Presentation spans workspace admission, tunnel startup and the app check.
      * It conveys no authority and is never restored from Activity or saved
@@ -160,21 +157,6 @@ export function connectorCells() {
     startupChecking: createCell(true),
     /** Set by an owner command or Quit; the launch resume then stands down. */
     startupResumeCancelled: createCell(false),
-  };
-}
-
-/** Which authority change runs now, and the one reservation it holds. */
-export function authorityCells() {
-  return {
-    /**
-     * F3-1b: one authority transition at a time. A command that changes
-     * Computer authority holds it through its commit; a connector start and an
-     * Agent admission hold it from reading the settings until they run, so
-     * neither can start with authority that a concurrent change is about to
-     * replace.
-     */
-    transitions: new AuthorityTransitionReservation(),
-    activeKind: createCell<ProductConfigurationCommand["kind"] | null>(null),
   };
 }
 
@@ -271,7 +253,6 @@ export function hostCells(selectedTaskId: string) {
     agent: agentCells(),
     chatTask: chatTaskCells(),
     connector: connectorCells(),
-    authority: authorityCells(),
     recovery: recoveryCells(),
     signIn: signInCells(),
     quit: quitCells(),

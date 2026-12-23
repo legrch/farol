@@ -1,4 +1,4 @@
-import { admissionFixture } from "../support/desktop-admission";
+import { admissionFixture, openAuthority } from "../support/desktop-admission";
 import { createConfigurationConnector } from "../../apps/desktop/configuration/connector";
 import { connectorHealth } from "../../apps/desktop/connector/supervisor.ts";
 import { connectorHost } from "../support/connector-host.ts";
@@ -90,6 +90,7 @@ function harness(observation, healthy = false) {
   const ports = admissionFixture(context);
   const handler = createConfigurationConnector({
     ...ports,
+    authority: openAuthority(),
     configuration: () => context.configuration,
     secureMcpConnectorRuntime: () => context.secureMcpConnectorRuntime,
     desktopGoCore: () => context.desktopGoCore,

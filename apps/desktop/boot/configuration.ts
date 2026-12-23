@@ -1,5 +1,6 @@
 import { app, shell } from "electron";
 import { assembleConfiguration } from "../configuration/assembly";
+import type { AuthorityStep } from "./authority";
 import type { DesktopBase } from "./base";
 import type { ChatStep } from "./chat";
 import type { NavigationStep } from "./navigation";
@@ -13,7 +14,8 @@ import type { ViewStep } from "./views";
 
 export function composeConfiguration(
   base: DesktopBase,
-  done: TaskStep &
+  done: AuthorityStep &
+    TaskStep &
     ServiceStep &
     NavigationStep &
     ChatStep &
@@ -30,7 +32,8 @@ export function composeConfiguration(
   const configurationHosts = assembleConfiguration({
     connector: done.connectorHost,
     connectorState: cells.connector,
-    authority: cells.authority,
+    desktopAuthority: done.desktopAuthority,
+    authorityCommands: done.authorityCommands,
     recovery: cells.recovery,
     signIn: cells.signIn,
     env: process.env,
@@ -62,7 +65,10 @@ export function composeConfiguration(
     getPreviewedEdit: cells.work.edit.get,
     setPreviewedEdit: cells.work.edit.set,
     activeCodexAgentCheck: cells.agent.check.get,
-    setActiveCodexAgentCheck: cells.agent.check.set,
+    setActiveCodexAgentCheck: (check) => {
+      cells.agent.check.set(check);
+      void done.desktopFacts.changed();
+    },
     activeProductAgentSession: cells.agent.session.get,
     modelLifecycle: cells.desk.modelLifecycle.get,
     summaryFenceRecovery: () => done.contextHost.recovery.get(),
@@ -90,7 +96,6 @@ export function composeConfiguration(
     deepTestAcknowledgements: done.deepTestAcknowledgements,
     deepTestRequests: done.deepTestRequests,
     configurationFailure: base.configurationFailure,
-    transitionRefusal: base.transitionRefusal,
     codexAgentOperationActive: done.codexAgentOperationActive,
     pendingProductAgentTaskId: done.pendingProductAgentTaskId,
     productAgentCapabilityAvailable: done.productAgentCapabilityAvailable,
@@ -132,7 +137,6 @@ export function composeConfiguration(
     withdrawGoReadonlyAdmission: done.withdrawGoReadonlyAdmission,
     readonlyAccountCurrent: done.readonlyAccountCurrent,
     selectedChatGptAttachmentPaths: done.selectedChatGptAttachmentPaths,
-    ownerComputerConsentDigest: parts.ownerComputerConsentDigest,
     SharedCodexProxyHost: parts.SharedCodexProxyHost,
     ReadCodexModelCatalogue: parts.ReadCodexModelCatalogue,
     PhysicalCodexHandoffAuthority: parts.PhysicalCodexHandoffAuthority,

@@ -211,12 +211,12 @@ func TestOwnerStopPresentationRefusalCannotEraseAcknowledgedClose(t *testing.T) 
 }
 
 // The trusted host-pipe methods are served by the Computer desktop adapters
-// (their behavior is pinned there); composition must still register all eight,
+// (their behavior is pinned there); composition must still register each,
 // serialized, and must pass the owners boot has not assigned yet as absent.
 func TestComputerIngressRegistersTheStopAndCheckHostPipeMethods(t *testing.T) {
 	methods := (&ComputerIngress{}).Methods()
 	for _, name := range []string{
-		"computer.stop.status", "computer.stop.admit", "computer.stop.advance", "computer.stop.refuse",
+		"computer.stop.status",
 		"computer.check.claim", "computer.check.prepare", "computer.check.advance", "computer.check.observe",
 		"computer.continuity.status",
 	} {

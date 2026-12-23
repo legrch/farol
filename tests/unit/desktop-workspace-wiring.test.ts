@@ -33,12 +33,6 @@ const stateSource = path.resolve(
 describe("workspace host wiring in main", () => {
   it("lends each cell as a late getter", async () => {
     const { body } = await read();
-    expect(body).toContain(
-      "secureMcpConnectorRuntime: () => cells.connector.runtime.get(),",
-    );
-    expect(await readFile(stateSource, "utf8")).toContain(
-      "connector: connectorCells(),",
-    );
     for (const name of ["configuration", "window"] as const)
       expect(body).toContain(lends(name).trim());
   });
@@ -46,13 +40,8 @@ describe("workspace host wiring in main", () => {
   it("shares the const owners and the function ports by reference", async () => {
     const { body } = await read();
     // Built after the composition, so read on first use.
-    expect(body).toContain(
-      " authorityTransitions: () => cells.authority.transitions, desktopAdmission: later.desktopAdmission, codexAgentOperationActive: tasks.codexAgentOperationActive,",
-    );
+    expect(body).toContain(" authority: () => done.desktopAuthority,");
     expect(body).toContain(" discoverExecutables,");
-    expect(composition("host")).toContain(
-      "desktopAdmission: () => services.desktopAdmission,",
-    );
   });
 
   it("lends main's own dialog module and the live environment", async () => {

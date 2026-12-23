@@ -155,7 +155,7 @@ func TestTheDesktopReadsAndChecksOnlyTheConnectorThatRuns(t *testing.T) {
 		t.Fatalf("the proof: %+v", proof)
 	}
 	scope := now.scope()
-	attached := e.custody("attach", wire.ComputerCustodyAttach{Scope: &scope, Running: true}, "attach")
+	attached := e.custody("attach", wire.ComputerCustodyAttach{Scope: &scope}, "attach")
 	if attached.Status != "done" || attached.Evidence == nil || attached.Evidence.ReceiptSha256 != value(proof.ReceiptSha256) {
 		t.Fatalf("attach: %s %s %+v", attached.Status, value(attached.Code), attached.Evidence)
 	}

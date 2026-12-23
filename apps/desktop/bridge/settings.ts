@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { BridgeError, RequestNotSentError, type Client } from "./client.ts";
+import { ReadExpiredError } from "./errors.ts";
 import {
   validate,
   type ComputerCustodyAnswer,
@@ -11,13 +12,11 @@ import {
   type ComputerCustodyEvidence,
   type ComputerCustodyRecovery,
   type ComputerSettingsPolicyResponse,
-  type ComputerStopSettingsAck,
   type Empty,
   type Json,
   type Outcome,
   type SettingsDocumentAnswer,
   type SettingsDocumentState,
-  type SettingsDocumentStop,
 } from "./wire.ts";
 
 // The desktop's side of the settings document. Go is its only writer and the
@@ -31,8 +30,6 @@ import {
 export type SettingsReply = Readonly<{
   status: "done" | "refused" | "unknown";
   code?: string | undefined;
-  /** What a stopped document was published as. */
-  receipt?: ComputerStopSettingsAck | undefined;
 }>;
 
 /** The commands of Go's owner of the connector key, by their method. */
@@ -66,6 +63,8 @@ const custodyShapes: Readonly<Record<keyof CustodyCalls, string>> = {
 const repeated = new Set([
   "settings_document_repeated",
   "computer_custody_repeated",
+  "computer_authority_repeated",
+  "computer_connection_repeated",
 ]);
 
 /** How a call without an owner's answer was lost. */
@@ -175,14 +174,6 @@ export class SettingsDocuments {
     return this.effect("publish", {}, "Empty");
   }
 
-  stopped(input: SettingsDocumentStop): Promise<SettingsReply> {
-    return this.effect(
-      "stop",
-      input as unknown as Json,
-      "SettingsDocumentStop",
-    );
-  }
-
   /** One command of the connector key's owner, asked once. */
   async custody<Call extends keyof CustodyCalls>(
     call: Call,
@@ -225,14 +216,13 @@ export class SettingsDocuments {
     body: Json,
     shape: string,
   ): Promise<SettingsReply> {
-    const { status, code, answer } = await this.ask<SettingsDocumentAnswer>(
+    const { status, code } = await this.ask<SettingsDocumentAnswer>(
       `computer.settings.document.${method}`,
       body,
       { body: shape, answer: "SettingsDocumentAnswer" },
       { effect: true, timeoutMs: changeMillis },
     );
-    const reply = { status, ...(code === undefined ? {} : { code }) };
-    return answer ? { ...reply, receipt: answer.receipt } : reply;
+    return { status, ...(code === undefined ? {} : { code }) };
   }
 
   /**
@@ -240,12 +230,14 @@ export class SettingsDocuments {
    * is made once: refused means nothing was done, unknown that it may have
    * been. An answer that carries the document shows it before the caller reads
    * the settings again. A query changes nothing and takes no operation ID.
+   * A late call outlives its time: its answer is unknown then, the core goes on,
+   * and the settings its answer brings are still shown.
    */
   async ask<A extends OwnerAnswer>(
     method: string,
     body: Json,
     shapes: Readonly<{ body: string; answer: string }>,
-    call: Readonly<{ effect: boolean; timeoutMs: number }>,
+    call: Readonly<{ effect: boolean; timeoutMs: number; late?: boolean }>,
   ): Promise<SettingsReply & CallLoss & Readonly<{ answer?: A }>> {
     if (!validate(shapes.body, body))
       return refusedReply("SETTINGS_INPUT_INVALID");
@@ -257,10 +249,22 @@ export class SettingsDocuments {
         id,
         ...(operationId === undefined ? {} : { operationId }),
         timeoutMs: call.timeoutMs,
+        ...(call.late
+          ? {
+              late: (outcome: Outcome) => {
+                if (
+                  this.answers(outcome, id, operationId) &&
+                  outcome.status === "ok" &&
+                  validate(shapes.answer, outcome.data)
+                )
+                  this.adopt((outcome.data as unknown as A).state!);
+              },
+            }
+          : {}),
       });
     } catch (error) {
       return {
-        ...(notSent(error)
+        ...(!(error instanceof ReadExpiredError) && notSent(error)
           ? { ...refusedReply("SETTINGS_UNAVAILABLE"), unrun: true as const }
           : unknownReply),
         ...(this.gone() ? { gone: true as const } : {}),

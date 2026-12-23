@@ -1,3 +1,4 @@
+import type { AuthorityStep } from "./authority";
 import type { ChatStep } from "./chat";
 import type { composeConfiguration } from "./configuration";
 import type { NavigationStep } from "./navigation";
@@ -10,7 +11,8 @@ import type { ViewStep } from "./views";
 // What the composition hands to the startup steps.
 
 /** Everything the composition steps built. */
-export type DesktopSteps = TaskStep &
+export type DesktopSteps = AuthorityStep &
+  TaskStep &
   ShellStep &
   ServiceStep &
   NavigationStep &
