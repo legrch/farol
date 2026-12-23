@@ -50,6 +50,9 @@ var metadataRefusals = map[string]string{
 	"pointer through a link":                        "WORKSPACE_PATH_REFUSED",
 	"git entry that is a pipe":                      "WORKSPACE_NOT_A_FILE",
 	"root that the group can write":                 "WORKSPACE_PATH_REFUSED",
+	"git file that cannot be read":                  "WORKSPACE_PATH_REFUSED",
+	"pointer file that cannot be read":              "WORKSPACE_PATH_REFUSED",
+	"git directory that cannot be opened":           "WORKSPACE_PATH_REFUSED",
 	"git directory that others can write":           "WORKSPACE_PATH_REFUSED",
 	"shared directory that the group can write":     "WORKSPACE_PATH_REFUSED",
 }

@@ -250,6 +250,25 @@ const CASES: readonly Case[] = [
     entries: [directory("work/.git"), directory("work", "770")],
   },
   {
+    name: "git file that cannot be read",
+    historyApproved: true,
+    entries: linked().map((entry) =>
+      entry.path === "work/.git" ? { ...entry, mode: "000" } : entry,
+    ),
+  },
+  {
+    name: "pointer file that cannot be read",
+    historyApproved: true,
+    entries: linked().map((entry) =>
+      entry.path.endsWith("/commondir") ? { ...entry, mode: "000" } : entry,
+    ),
+  },
+  {
+    name: "git directory that cannot be opened",
+    historyApproved: true,
+    entries: [directory("work/.git", "000")],
+  },
+  {
     name: "git directory that others can write",
     historyApproved: true,
     entries: [directory("work/.git", "702")],
