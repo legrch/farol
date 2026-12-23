@@ -636,10 +636,30 @@ var reserved = map[string]bool{
 	"connecting starts during the inspection": true,
 }
 
+// Folders are bound by path: device and inode are diagnostic only. The desktop
+// still compared the saved pair in a search and in an edit preview, a defect Go
+// does not copy. Each of these recorded refusals is answered with its evidence.
+var pathBound = map[string]string{
+	"reads of a renumbered folder/search": `{"kind":"computer.workspace-search",
+"workspaceId":"00000000-0000-4000-8000-000000000001","relativePath":".","pattern":"needle",
+"matches":[{"path":"a.txt","line":3,"text":"needle","truncated":false}],"resultLimited":false,"scanLimited":true}`,
+	`a snapshot answering {"root":{"path":"/farol-folders/a","device":"9","inode":"2"}/prepare`: `{"kind":"computer.workspace-edit-preview",
+"operationId":"00000000-0000-4000-9000-ffffffffffff","workspaceId":"00000000-0000-4000-8000-000000000001",
+"relativePath":"notes/a.txt","bytes":12,"beforeSha256":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+"expiresAt":"2026-10-04T09:10:00.000Z"}`,
+}
+
 // expected is the recorded row as Go has to answer it, with the differences
 // that are decided.
-func expected(name string, steps []row, step row) (string, []string) {
-	word, events := step.R, step.E
+func expected(t *testing.T, name string, steps []row, step row) (string, []string, map[string]any) {
+	word, events, shown := step.R, step.E, step.Ev
+	if answer, differs := pathBound[name+"/"+step.Op]; differs {
+		if word != rules.CodeRootChanged {
+			t.Fatal("the desktop no longer refuses here", name, word)
+		}
+		word, shown = "ok", nil
+		must(t, json.Unmarshal([]byte(answer), &shown))
+	}
 	switch {
 	case reserved[name]:
 		word = "ok"
@@ -654,7 +674,7 @@ func expected(name string, steps []row, step row) (string, []string) {
 		!strings.Contains(string(steps[0].Core["observe"]), "receiptId"):
 		events = []string{}
 	}
-	return word, events
+	return word, events, shown
 }
 
 func TestFolderRows(t *testing.T) {
@@ -684,20 +704,20 @@ func TestFolderRows(t *testing.T) {
 				answer := d.run(context.Background())
 				d.save, d.readback, d.unreadable = false, false, false
 				at := fmt.Sprintf("step %d %s", i, step.Op)
-				word, events := expected(c.Name, c.Steps, step)
+				word, events, shown := expected(t, c.Name, c.Steps, step)
 				got := answer.word()
 				if step.Op == "launch" && got == "" {
 					got = "ok"
 				}
 				if got != word {
-					t.Fatalf("%s answered %s, the desktop %s", at, got, word)
+					t.Fatalf("%s answered %s, want %s", at, got, word)
 				}
 				if !slices.Equal(d.events, events) {
 					t.Fatalf("%s called %v, the desktop %v", at, d.events, events)
 				}
 				if !reserved[c.Name] {
-					if !same(t, answer.evidence, step.Ev) && (answer.evidence != nil || step.Ev != nil) {
-						t.Fatalf("%s showed %v, the desktop %v", at, answer.evidence, step.Ev)
+					if !same(t, answer.evidence, shown) && (answer.evidence != nil || shown != nil) {
+						t.Fatalf("%s showed %v, want %v", at, answer.evidence, shown)
 					}
 					if d.digest() != step.D {
 						written, _ := os.ReadFile(filepath.Join(d.root, "config.json"))

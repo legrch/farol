@@ -94,3 +94,15 @@ func TestWhatCannotBePreviewed(t *testing.T) {
 	expect(t, must[*CancelResult](t)(s.Cancel(ctx, CancelCommand{OperationID: id})).Outcome, Done, "")
 	expect(t, apply(t, s, id).Outcome, Refused, rules.CodePreviewNotFound)
 }
+
+func TestAnEditIsBoundByPathAndNotByTheSavedPair(t *testing.T) {
+	for _, now := range []authority.RootIdentity{{Device: "9", Inode: "2"}, {Device: "1", Inode: "3"}} {
+		w, s := opened(t, "write")
+		w.offered = completed
+		w.disk["/farol-folders/a"] = now
+		expect(t, apply(t, s, previewed(t, s)).Outcome, Done, "")
+		if w.called("edit") != 1 {
+			t.Fatal(w.calls)
+		}
+	}
+}

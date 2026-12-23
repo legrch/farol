@@ -33,14 +33,16 @@ from TypeScript, with the calls in order and the digest of the settings file;
 
 Kept as the desktop has it:
 
-- Folders are bound by path: another device or inode at the same path is
-  diagnostic only for a check, a verification, a list and the launch. A search and
-  an edit preview still compare the saved pair, so after a device renumbering they
-  answer `WORKSPACE_ROOT_CHANGED` until the folder is removed and added again.
 - An acknowledgement needs the outcome offered in this process.
 
 Decided differences:
 
+- Folders are bound by path: another device or inode at the same path is
+  diagnostic only, in a search and in an edit preview too. The desktop compared
+  the saved pair in those two, so after a device renumbering it answered
+  `WORKSPACE_ROOT_CHANGED`. Nothing below them refuses for the saved pair: the
+  browsing contract, the edit delivery and the native mutation only require it to
+  be well formed.
 - A pick ends by either clock, monotonic or wall, as a preview does.
 - A label or an identifier the file cannot carry is refused before the writer is
   asked.

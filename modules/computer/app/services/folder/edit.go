@@ -13,7 +13,6 @@ import (
 // asked for.
 type choice struct {
 	workspaceID, root string
-	identity          authority.RootIdentity
 	generation        uint64
 }
 
@@ -96,7 +95,7 @@ func (s *Service) Prepare(ctx context.Context, command PrepareCommand) (*Prepare
 		}
 		s.preview = nil
 	}
-	s.choosing = &choice{workspaceID: w.WorkspaceID, root: w.Root, identity: *w.RootIdentity, generation: state.Computer.Generation}
+	s.choosing = &choice{workspaceID: w.WorkspaceID, root: w.Root, generation: state.Computer.Generation}
 	return &PrepareResult{Outcome: done(), Root: w.Root}, nil
 }
 
@@ -114,12 +113,12 @@ type PreviewResult struct {
 	Preview *Preview
 }
 
-// bound reports the folder still as it was when the file was asked for.
+// bound reports the folder still approved at the path and generation the file
+// was asked for.
 func (s *Service) bound(ctx context.Context, c choice) bool {
 	state, shown := s.state(ctx)
 	w := find(state, c.workspaceID)
-	return shown && w != nil && state.Computer.Generation == c.generation && w.Root == c.root &&
-		w.RootIdentity != nil && *w.RootIdentity == c.identity
+	return shown && w != nil && state.Computer.Generation == c.generation && w.Root == c.root
 }
 
 // Preview reads the identity of the chosen file, never its text, and keeps the
@@ -155,7 +154,7 @@ func (s *Service) Preview(ctx context.Context, command PreviewCommand) (*Preview
 		return refuse(rules.Reads.Code(disclosed(err)))
 	}
 	if !s.bound(ctx, *asked) || content == nil || content.WorkspaceID != asked.workspaceID || content.RelativePath != relative ||
-		content.Root != (capability.FolderRoot{Path: asked.root, Device: asked.identity.Device, Inode: asked.identity.Inode}) {
+		content.Root.Path != asked.root {
 		return refuse(rules.CodeRootChanged)
 	}
 	next.Bytes, next.BeforeSHA256 = content.Bytes, content.SHA256

@@ -36,8 +36,8 @@ type ListResult struct {
 	Truncated bool
 }
 
-// List is bound by path and generation: the identity the read measured is not
-// compared with the saved pair.
+// List is bound by path and generation: device and inode are diagnostic only, so
+// what the read measured is not compared with the saved pair.
 func (s *Service) List(ctx context.Context, query ListQuery) (*ListResult, error) {
 	refuse := func(code string) (*ListResult, error) { return &ListResult{Outcome: refused(code)}, nil }
 	w, state, code := s.verified(ctx, query.WorkspaceID)
@@ -66,8 +66,7 @@ type SearchResult struct {
 	ResultLimited, ScanLimited bool
 }
 
-// Search compares the identity the read measured with the saved pair too, as the
-// desktop did.
+// Search is bound by path and generation, as List is.
 func (s *Service) Search(ctx context.Context, query SearchQuery) (*SearchResult, error) {
 	refuse := func(code string) (*SearchResult, error) { return &SearchResult{Outcome: refused(code)}, nil }
 	w, state, code := s.verified(ctx, query.WorkspaceID)
@@ -81,8 +80,7 @@ func (s *Service) Search(ctx context.Context, query SearchQuery) (*SearchResult,
 		return refuse(rules.Reads.Code(disclosed(err)))
 	}
 	current, shown := s.state(ctx)
-	if found == nil || found.Root != (capability.FolderRoot{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}) ||
-		!shown || current.Computer.Generation != generation {
+	if found == nil || found.Root.Path != w.Root || !shown || current.Computer.Generation != generation {
 		return refuse(rules.CodeRootChanged)
 	}
 	return &SearchResult{Outcome: done(), Matches: found.Matches, ResultLimited: found.ResultLimited, ScanLimited: found.ScanLimited}, nil
