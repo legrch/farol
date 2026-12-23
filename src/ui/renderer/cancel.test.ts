@@ -137,6 +137,12 @@ describe("a Stop over a pending start", () => {
     expect(stoppable(snapshot(intents))).toBe(false);
   });
 
+  it("passes no released fence before the key of its retry is written", () => {
+    // Released, at the generation it was sent over: the write is still to come.
+    const released = snapshot([pending(save)], undefined, { [save]: 4 });
+    expect(stoppable(released)).toBe(false);
+  });
+
   it("says what a save had to pass when it was sent", () => {
     const command = {
       kind: "connector.save-and-connect" as const,
@@ -148,13 +154,22 @@ describe("a Stop over a pending start", () => {
     expect(keySavePatch(snapshot(), command, save)).toEqual({
       keySaves: { [save]: 4 },
     });
-    // A retry over a retained fence writes under the generation already raised.
     const fenced = snapshot([], (value) => {
       value.setup.connect.outcomeUnknown = true;
     });
-    expect(keySavePatch(fenced, command, save)).toEqual({
+    const retry = (tunnelId: string | null) => ({
+      ...command,
+      recovery: { generation: 4, revision: 1, tunnelId },
+    });
+    // A retry that completes the saved key writes under the raised generation.
+    expect(keySavePatch(fenced, retry("tunnel_fixture"), save)).toEqual({
       keySaves: { [save]: 3 },
     });
+    // One that only releases the fence raises it again, as a plain save does.
+    for (const sent of [retry(null), command])
+      expect(keySavePatch(fenced, sent, save)).toEqual({
+        keySaves: { [save]: 4 },
+      });
     expect(
       keySavePatch(snapshot(), { kind: "connector.start" }, start),
     ).toBeNull();

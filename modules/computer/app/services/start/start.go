@@ -32,40 +32,10 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 	}
 	ended := s.row(ctx, command)
 	if !begun {
-		return &StartResult{ended(s.refused(ctx, connector.RefusedRunning))}, nil
+		return &StartResult{ended(s.refused(ctx, connector.RefusedRunning), false)}, nil
 	}
-	return &StartResult{ended(s.admitted(ctx, run, command))}, nil
-}
-
-// row opens the row of a start or a repair and answers what writes its end. A
-// start with Held is part of its caller's change, which has a row of its own.
-func (s *Service) row(ctx context.Context, command StartCommand) func(Outcome) Outcome {
-	if command.Held {
-		return func(outcome Outcome) Outcome { return outcome }
-	}
-	operation := capability.ConnectorOperation{Kind: capability.LogStart, Source: capability.LogOwner}
-	if command.Repair {
-		operation.Kind = capability.LogRepair
-	}
-	if command.Resume {
-		operation.Source = capability.LogFarol
-	}
-	kept := context.WithoutCancel(ctx)
-	ended := s.deps.Log.Begin(kept, operation)
-	return func(outcome Outcome) Outcome {
-		ended(kept, startEnd(outcome))
-		return outcome
-	}
-}
-
-// startEnd is a start's end as the operations log says it. What was not done is
-// never told without a code: the log reads that as done.
-func startEnd(outcome Outcome) capability.ConnectorEnd {
-	end := capability.ConnectorEnd{Code: outcome.Code, Lost: outcome.Attempt != nil && outcome.Attempt.Unknown}
-	if outcome.Status != Done && end.Code == "" {
-		end.Code = string(connector.RefusedStart)
-	}
-	return end
+	outcome := s.admitted(ctx, run, command)
+	return &StartResult{ended(outcome, run.left)}, nil
 }
 
 // admitted takes the reservation and the slot, unless the caller holds them,
@@ -104,6 +74,8 @@ type attempt struct {
 	// effected says that something was sent or written, sent that the tunnel
 	// client may have been started.
 	effected, sent bool
+	// left says that the start was withdrawn after that: its row is a halt's.
+	left bool
 }
 
 // recovered says that the observation of a recovery does not forbid going on.
@@ -149,6 +121,7 @@ func (a *attempt) unknown(code connector.Refusal) Outcome {
 // told as one that may be repeated.
 func (a *attempt) withdrawn() Outcome {
 	if a.sent {
+		a.left = true
 		return a.unknown(connector.RefusedUnknown)
 	}
 	if !a.recovered() {
@@ -413,6 +386,10 @@ func (a *attempt) open(held connector.Settings, selected client.TunnelExecutable
 		return a.withdrawn()
 	}
 	if err := deps.Lifecycle.Prepare(a.kept, opened.LaunchSHA256, a.seen); err != nil {
+		// The Stop which withdrew this start outranks its preparation.
+		if !a.permitted() {
+			return a.withdrawn()
+		}
 		return a.end(connector.ClassifyStart(connector.StartFault{Stage: connector.StageOpen, Code: code(err)}).Refusal)
 	}
 	return a.tunnel(held, selected, reference, opened, challenge)
@@ -499,6 +476,7 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 	if !a.permitted() {
 		return a.withdrawn()
 	}
+	s.sending()
 	started, err := deps.Tunnel.Start(a.kept, client.TunnelStart{
 		Executable: selected, ConnectorGeneration: generation, ComputerGeneration: computer,
 		BuildID: deps.BuildID, LaunchContractSHA256: opened.LaunchSHA256,
