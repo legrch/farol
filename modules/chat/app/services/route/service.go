@@ -1,8 +1,8 @@
 // Package route is the one owner of the Route B turns of this process. It holds
 // one turn.Route behind one gate: a transition is taken and published under the
 // gate, every port is called outside it, and after a call only the answer of the
-// next transition is believed. The desktop app does not call it yet: the
-// TypeScript provider and runtime still decide every Route B turn.
+// next transition is believed. The desktop app's provider and runtime ask it
+// over chat.route.*: they run the turns, and it decides them.
 //
 // It takes IDs, digests and facts only, never prompt, argument, output or answer
 // text. A refusal is a turn.Code, the one closed set of its errors. One whose

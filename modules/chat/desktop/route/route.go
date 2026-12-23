@@ -1,7 +1,6 @@
 // Package route is the desktop adapter of the Route B turns: the chat.route.*
 // methods over the one owner of their state, and the queue that owner asks the
 // desktop through. The methods carry IDs, digests, counts and closed words only.
-// The desktop app does not call them yet.
 //
 // A method that writes to the disk or waits for the desktop runs beside the pipe
 // reader; its refusal under backpressure ran nothing.

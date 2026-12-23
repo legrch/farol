@@ -11,8 +11,7 @@ const Lifetime = 15 * time.Minute
 // Route holds every Route B turn of this process: the turns a Codex host asks
 // Farol to run in the ChatGPT conversation of its task. It is the only owner of
 // thread holds, the one turn or summary per thread, the limit, the page-turn
-// epoch, the Send grant, tool calls and how a turn settles. Nothing calls it
-// yet: the TypeScript provider and runtime still decide all of this.
+// epoch, the Send grant, tool calls and how a turn settles.
 //
 // Route and Queue both exist because they keep opposite rules for two different
 // products and share no state. Queue schedules the turns of the connected Go
