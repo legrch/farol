@@ -3,6 +3,7 @@ package browser
 
 import (
 	"context"
+	"errors"
 	"math"
 	"reflect"
 	"time"
@@ -71,6 +72,9 @@ func (a *Adapter) call(command bridge.Command, deadline uint64) (bridge.Reply, e
 		return nil, Expired
 	}
 	reply, err := a.exchange.Exchange(ctx, command)
+	if errors.Is(err, client.ErrPageGone) {
+		return nil, client.ErrPageGone
+	}
 	if err != nil || reply == nil || ctx.Err() != nil || a.lifetime.Err() != nil || a.clock.NowMillis() >= deadline {
 		return nil, Unsettled
 	}

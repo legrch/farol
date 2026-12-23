@@ -120,3 +120,55 @@ func TestAQuestionDuringAStepIsAnsweredAtOnce(t *testing.T) {
 		t.Fatal(turns.said)
 	}
 }
+
+// The end of the caller's pipe does not stop a step that was begun: what came of
+// the Send is written under its context.
+func TestABegunSendOutlivesItsCaller(t *testing.T) {
+	turns := &page{next: "one"}
+	service := sender(t, turns)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	turns.during = cancel
+	kept := &watched{page: turns}
+	service.parts.Turns = kept
+	if sent, err := service.Send(ctx, SendCommand{Handle: "one"}); err != nil || !sent.Sent || kept.ended != nil {
+		t.Fatal(sent, err, kept.ended)
+	}
+}
+
+// No further step begins for a caller that is gone. A page that was prepared for
+// it is written and stays the turn's: a later Send uses it, and no other.
+func TestNoStepBeginsForACallerThatIsGone(t *testing.T) {
+	turns := &page{next: "one"}
+	service := sender(t, turns)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	turns.asking = cancel
+	for range 2 {
+		if sent, err := service.Send(ctx, SendCommand{Handle: "one"}); err != nil || sent.Sent {
+			t.Fatal(sent, err)
+		}
+	}
+	if !reflect.DeepEqual(turns.said, []string{"next"}) {
+		t.Fatal(turns.said)
+	}
+	turns.asking = nil
+	if sent, err := service.Send(context.Background(), SendCommand{Handle: "one"}); err != nil || !sent.Sent {
+		t.Fatal(sent, err)
+	}
+	if !reflect.DeepEqual(turns.said, []string{"next", "send one"}) {
+		t.Fatal(turns.said)
+	}
+}
+
+// watched records whether the context of a Send had ended when it returned.
+type watched struct {
+	*page
+	ended error
+}
+
+func (w *watched) Send(ctx context.Context, handle string, deadline uint64) error {
+	err := w.page.Send(ctx, handle, deadline)
+	w.ended = ctx.Err()
+	return err
+}

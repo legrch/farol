@@ -11,7 +11,7 @@ import (
 
 func (b *Exchange) Methods() map[string]desktop.Method {
 	return map[string]desktop.Method{
-		"chat.browser.next": {Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+		"chat.browser.next": {Concurrent: true, PeerGone: b.Disconnect, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			if r.OperationID != "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("BrowserNext", r.Body) != nil {
 				return desktop.InvalidRequest()
 			}
