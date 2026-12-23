@@ -100,7 +100,10 @@ cleared.
 What a summary may claim is read from the original history the store holds
 (`domain/session/evidence.go`): the receipts, the calls with no result and what
 the checkpoint the history carries had proven. The desktop reads that checkpoint
-off the host's wire and uploads it beside the page's answer; where the store has
+off the host's wire and uploads it beside the page's answer. It counts only where
+the stored history names its id in a transport marker: a history that names none
+carries none, as the replaced TypeScript had it, and one bound elsewhere or
+another than the history names blocks the compaction. Where the store has
 its own record of it, that record counts, and the uploaded copy only once the
 store has proven it has none. A record that cannot be read concludes nothing: the
 turn's attempt and fence stay and it is observed again. `tests/fixtures/history-facts.json`

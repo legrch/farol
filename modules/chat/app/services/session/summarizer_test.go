@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"slices"
 	"strings"
@@ -750,10 +751,18 @@ func earlierCheckpoint(receipt string) session.Envelope {
 	}
 }
 
-// broughtHistory holds one tool call with no result.
+// markerOf is the item a history carries a checkpoint in.
+func markerOf(checkpoint session.Envelope) session.Object {
+	sealed := base64.RawURLEncoding.EncodeToString(session.Encode(checkpoint.Value()))
+	return session.Object{{Name: "type", Value: "compaction"},
+		{Name: "encrypted_content", Value: "farol-checkpoint-v1:" + sealed}}
+}
+
+// broughtHistory holds the earlier checkpoint and one tool call with no result.
 func broughtHistory() []any {
-	return []any{session.Object{{Name: "type", Value: "function_call"}, {Name: "call_id", Value: "write-1"},
-		{Name: "name", Value: "exec"}}}
+	return []any{markerOf(earlierCheckpoint("receipt-brought")),
+		session.Object{{Name: "type", Value: "function_call"}, {Name: "call_id", Value: "write-1"},
+			{Name: "name", Value: "exec"}}}
 }
 
 // The summary's own claims never decide what is proven: the stored history
@@ -786,4 +795,37 @@ func TestSummaryIsReconciledWithWhatTheHistoryProves(t *testing.T) {
 	w := newTurns(t, session.RetainedAgent)
 	w.pages.answer.Carried = session.Object{{Name: "schemaVersion", Value: float64(1)}}
 	w.want(w.request(), session.ReceiptBlocked, session.EnvelopeInvalid.Error(), 1, true)
+}
+
+// A history that names no checkpoint carries none, as the desktop's own reading
+// of it had it: what came with the answer proves nothing.
+func TestAHistoryThatNamesNoCheckpointCarriesNone(t *testing.T) {
+	w := newTurns(t, session.RetainedAgent)
+	w.original.History = broughtHistory()[1:]
+	w.kept.checkpoints[binding.TaskID+"/checkpoint-earlier"] = earlierCheckpoint("receipt-kept")
+	w.pages.answer.Carried = earlierCheckpoint("receipt-brought").Value()
+	w.want(w.request(), session.ReceiptCompleted, "", 1, false)
+	content := w.traces.summaries["operation-1"].Content
+	if len(content.CompletedWork) != 0 || len(content.UnknownOutcomes) != 1 {
+		t.Fatalf("%+v", content)
+	}
+}
+
+func TestAForeignCheckpointBroughtWithAnAnswerIsRefused(t *testing.T) {
+	foreign := earlierCheckpoint("receipt-brought")
+	foreign.Binding.HostThreadID = "thread-other"
+	unnamed := earlierCheckpoint("receipt-brought")
+	unnamed.CheckpointID = "checkpoint-unnamed"
+	for code, brought := range map[session.Code]session.Envelope{
+		session.BindingMismatch: foreign,
+		session.SourceMismatch:  unnamed,
+	} {
+		w := newTurns(t, session.RetainedAgent)
+		w.original.History = broughtHistory()
+		w.pages.answer.Carried = brought.Value()
+		w.want(w.request(), session.ReceiptBlocked, code.Error(), 1, true)
+		if len(w.traces.summaries) != 0 {
+			t.Fatal(code, w.traces.summaries)
+		}
+	}
 }

@@ -1,7 +1,9 @@
 package session
 
 import (
+	"encoding/base64"
 	"os"
+	"slices"
 	"testing"
 )
 
@@ -33,6 +35,15 @@ func TestProvenAnswersEveryFrozenHistory(t *testing.T) {
 		if !ok {
 			t.Fatal("no history", row["name"])
 		}
+		// A history names the checkpoint it carries, and no other.
+		var named []string
+		if row["carried"] != nil {
+			envelope, _ := ValidateEnvelope(row["carried"], 256*1024)
+			named = []string{envelope.CheckpointID}
+		}
+		if got := Checkpoints(history); !slices.Equal(got, named) {
+			t.Errorf("%s: names %v, want %v", row["name"], got, named)
+		}
 		facts := Proven(history, carried)
 		got := Encode(Object{
 			{"receipts", list(facts.Receipts, plain)},
@@ -41,6 +52,37 @@ func TestProvenAnswersEveryFrozenHistory(t *testing.T) {
 		})
 		if want := Encode(row["facts"]); string(got) != string(want) {
 			t.Errorf("%s:\n got %s\nwant %s", row["name"], got, want)
+		}
+	}
+}
+
+func TestCheckpointsAreNamedByTransportMarkersOnly(t *testing.T) {
+	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"checkpointId":"checkpoint-1"}`))
+	marker := "farol-checkpoint-v1:" + payload
+	message := func(content any) []any { return []any{Object{{Name: "content", Value: content}}} }
+	block := func(text string) Object {
+		return Object{{Name: "type", Value: "input_text"}, {Name: "text", Value: text}}
+	}
+	for name, c := range map[string]struct {
+		history []any
+		named   bool
+	}{
+		"a compaction item": {history: []any{Object{{Name: "type", Value: "compaction"},
+			{Name: "encrypted_content", Value: marker}}}, named: true},
+		"a line of a message":       {history: message("Summary follows.\n" + marker), named: true},
+		"the blocks of a message":   {history: message([]any{block(marker[:9]), block(marker[9:])}), named: true},
+		"inside a line":             {history: message("the marker " + marker)},
+		"another item's ciphertext": {history: []any{Object{{Name: "type", Value: "reasoning"}, {Name: "encrypted_content", Value: marker}}}},
+		"padded base64":             {history: message(marker + "=")},
+		"no identity":               {history: message("farol-checkpoint-v1:" + base64.RawURLEncoding.EncodeToString([]byte(`{}`)))},
+		"no history":                {},
+	} {
+		var want []string
+		if c.named {
+			want = []string{"checkpoint-1"}
+		}
+		if got := Checkpoints(c.history); !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", name, got, want)
 		}
 	}
 }

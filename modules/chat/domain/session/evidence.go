@@ -1,6 +1,7 @@
 package session
 
 import (
+	"encoding/base64"
 	"slices"
 	"strings"
 )
@@ -13,7 +14,58 @@ const (
 	receiptUnits   = 512
 	// tokenPoints bounds an output that is itself a receipt.
 	tokenPoints = 160
+	// markerPrefix begins the form a history carries a checkpoint in, as the
+	// desktop writes it.
+	markerPrefix = "farol-checkpoint-v1:"
 )
+
+// Checkpoints is the ids of the checkpoints a history names: in the ciphertext
+// of a compaction item, or on a line of a message. A marker that does not read
+// names none; the desktop refuses such a history before it asks for a summary.
+func Checkpoints(history []any) []string {
+	var ids []string
+	read := func(marker string) {
+		payload, ok := strings.CutPrefix(marker, markerPrefix)
+		if !ok {
+			return
+		}
+		data, err := base64.RawURLEncoding.Strict().DecodeString(payload)
+		if err != nil {
+			return
+		}
+		envelope, _ := Parse(data)
+		if id, _ := field(envelope, "checkpointId").(string); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	for _, item := range history {
+		if sealed, ok := field(item, "encrypted_content").(string); ok && field(item, "type") == "compaction" {
+			read(sealed)
+			continue
+		}
+		written, _ := field(item, "content").(string)
+		blocks, _ := field(item, "content").([]any)
+		for _, block := range blocks {
+			part, _ := field(block, "text").(string)
+			written += part
+		}
+		for line := range strings.SplitSeq(written, "\n") {
+			read(line)
+		}
+	}
+	return ids
+}
+
+// field is the named member of an object, or nil.
+func field(value any, name string) any {
+	object, _ := value.(Object)
+	for _, member := range object {
+		if member.Name == name {
+			return member.Value
+		}
+	}
+	return nil
+}
 
 // Proven is what a history proves about tool effects, independent of any
 // summary of it. After a compaction the older effects survive only in the

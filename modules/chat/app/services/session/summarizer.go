@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"slices"
 
 	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
@@ -523,10 +524,12 @@ func digestText(value string) string {
 func sourceCursor(url string) string { return "conversation:" + digestText(url) }
 
 // carried is the content of the checkpoint a history brings with it, or nil.
-// The store's own record of that checkpoint, where it has one, outweighs what
+// What came with the answer counts only where the stored history names that
+// checkpoint; a history that names none carries none. One bound elsewhere, or
+// another than the history names, is refused. The store's own record of that checkpoint, where it has one, outweighs what
 // came back over the host's wire, which is used only once that record is proven
 // absent. A record that cannot be read is ErrSummaryUnread.
-func (s *SummaryTurns) carried(ctx context.Context, binding session.Binding, brought any) (*session.Content, error) {
+func (s *SummaryTurns) carried(ctx context.Context, original session.Original, brought any) (*session.Content, error) {
 	if brought == nil {
 		return nil, nil
 	}
@@ -534,7 +537,16 @@ func (s *SummaryTurns) carried(ctx context.Context, binding session.Binding, bro
 	if err != nil {
 		return nil, err
 	}
-	kept, found, err := s.deps.Checkpoints.Checkpoint(context.WithoutCancel(ctx), binding, envelope.CheckpointID)
+	named := session.Checkpoints(original.History)
+	switch {
+	case envelope.Binding != original.Binding:
+		return nil, session.BindingMismatch
+	case len(named) == 0:
+		return nil, nil
+	case !slices.Contains(named, envelope.CheckpointID):
+		return nil, session.SourceMismatch
+	}
+	kept, found, err := s.deps.Checkpoints.Checkpoint(context.WithoutCancel(ctx), original.Binding, envelope.CheckpointID)
 	switch {
 	case err != nil:
 		return nil, client.ErrSummaryUnread
@@ -568,7 +580,7 @@ func (s *SummaryTurns) accept(ctx context.Context, key summaryKey, original sess
 	for i := range content.AttachmentRefs {
 		content.AttachmentRefs[i].Availability = "unavailable"
 	}
-	carried, err := s.carried(ctx, original.Binding, answer.Carried)
+	carried, err := s.carried(ctx, original, answer.Carried)
 	switch {
 	case errors.Is(err, client.ErrSummaryUnread):
 		// The page stays held, and its turn is asked for again.
