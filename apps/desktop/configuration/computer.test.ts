@@ -927,9 +927,21 @@ describe("apply-workspace-edit lease cleanup", () => {
 describe("Farol's own workspace check", () => {
   const workspaceId = "00000000-0000-4000-8000-000000000001";
   const identity = { device: "1", inode: "2" };
+  const linked = {
+    gitDirectory: "/tmp/main/.git/worktrees/project",
+    commonDirectory: "/tmp/main/.git",
+  };
+  const other = {
+    gitDirectory: "/tmp/elsewhere/.git/worktrees/project",
+    commonDirectory: "/tmp/elsewhere/.git",
+  };
+
   async function verify(options: {
     owner?: boolean;
     measured?: { device: string; inode: string } | null;
+    saved?: typeof linked;
+    found?: typeof linked;
+    history?: boolean;
   }) {
     const workspace = {
       workspaceId,
@@ -938,6 +950,8 @@ describe("Farol's own workspace check", () => {
       access: "read" as const,
       excludedPaths: [],
       rootIdentity: identity,
+      ...(options.saved ? { gitMetadata: options.saved } : {}),
+      ...(options.history ? { gitHistoryApproved: true } : {}),
     };
     const settings = settingsWithWorkspace(workspace);
     const configuration = {
@@ -954,7 +968,10 @@ describe("Farol's own workspace check", () => {
       measuredRootIdentity: vi.fn(async () =>
         options.measured === undefined ? identity : options.measured,
       ),
-      inspectOwnerWorkspace: vi.fn(async () => ({ ok: true as const })),
+      inspectOwnerWorkspace: vi.fn(async () => ({
+        ok: true as const,
+        ...(options.found ? { gitMetadata: options.found } : {}),
+      })),
       secureMcpConnectorRuntime: () => ({ isRunning: () => false }),
     });
     const result = await createConfigurationComputer(
@@ -986,5 +1003,43 @@ describe("Farol's own workspace check", () => {
       measured: { device: "1", inode: "3" },
     });
     expect(configuration.recordComputerVerification).toHaveBeenCalledOnce();
+  });
+
+  describe.each([true, false])("with history approval %s", (history) => {
+    it.each([
+      ["another grant", linked, other],
+      ["a grant that is gone", linked, undefined],
+      ["a grant that appeared", undefined, linked],
+    ])(
+      "fails on %s and records nothing, unlike the owner's",
+      async (_name, saved, found) => {
+        const change = {
+          history,
+          ...(saved ? { saved } : {}),
+          ...(found ? { found } : {}),
+        };
+        const own = await verify(change);
+        expect(own.result).toMatchObject({
+          error: "WORKSPACE_VERIFICATION_FAILED",
+        });
+        expect(
+          own.configuration.recordComputerVerification,
+        ).not.toHaveBeenCalled();
+        const owners = await verify({ ...change, owner: true });
+        expect(
+          owners.configuration.recordComputerVerification,
+        ).toHaveBeenCalledOnce();
+      },
+    );
+
+    it("records over the grant it found again", async () => {
+      for (const grant of [linked, undefined]) {
+        const { configuration } = await verify({
+          history,
+          ...(grant ? { saved: grant, found: grant } : {}),
+        });
+        expect(configuration.recordComputerVerification).toHaveBeenCalledOnce();
+      }
+    });
   });
 });

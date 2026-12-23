@@ -501,6 +501,14 @@ export function createConfigurationComputer(
           afterInspection.inode !== measured.inode
         )
           return refuseStale("WORKSPACE_ROOT_CHANGED");
+        const granted = workspace.gitMetadata;
+        const found = result.gitMetadata;
+        if (
+          command.confirms &&
+          (granted?.gitDirectory !== found?.gitDirectory ||
+            granted?.commonDirectory !== found?.commonDirectory)
+        )
+          return configurationFailure("WORKSPACE_VERIFICATION_FAILED");
         // The inspection takes a moment, and a connector or Agent may have started
         // meanwhile; a re-verification rebinds the authority either would carry,
         // so it is admitted again right before it commits.

@@ -80,7 +80,10 @@ resume: at launch and after the command that recorded the mark has answered
 (`apps/desktop/configuration/recheck.ts`, run by
 `apps/desktop/connector/automatic.ts`). It is the ordinary
 `computer.verify-workspace` command, naming the document revision it looked at,
-so a write recorded during the check leaves it unrecorded.
+so a write recorded during the check leaves it unrecorded. It confirms and never
+grants: another directory at the path than the one just measured, or other Git
+metadata than saved (changed or gone, with or without history approval), records
+nothing and is a failed check for the owner.
 
 - While something is busy (a connector task, a file write, an Agent, another
   authority change, a delivered edit not yet taken up, a lost Go core, and with a

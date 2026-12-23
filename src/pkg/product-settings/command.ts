@@ -264,7 +264,8 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
     // Only narrows: the result is recorded over this exact document or not at
     // all, so a write recorded while the folder is checked is not settled.
     expectedRevision: z.number().int().positive().optional(),
-    // Farol's own check: the folder has to be the one it measured.
+    // Farol's own check, which confirms and never grants: the folder has to be
+    // the one it measured and the Git grant the one already saved.
     confirms: z
       .strictObject({ rootIdentity: WorkspaceRootIdentitySchema })
       .optional(),
