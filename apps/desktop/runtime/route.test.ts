@@ -18,7 +18,7 @@ import {
   openContextOwner,
   type ContextOwner,
 } from "../../../tests/support/context";
-import type { ProviderTurnJournal } from "../provider/journal";
+import type { ProviderTurnJournal } from "../../../tests/support/journal";
 import type { RouteTurnOwner } from "../provider/owner";
 import {
   chatGptTaskConversation,

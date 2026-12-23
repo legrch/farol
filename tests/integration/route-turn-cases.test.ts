@@ -1,6 +1,6 @@
 // Replays tests/fixtures/route-turn-cases.json against the Route B provider and
-// conversation runner over an owner in this process: today's rules with their
-// private journal, writing each turn's task as Go does. The product's owner is
+// conversation runner over an owner in this process: the stand-in rules with their
+// file journal, writing each turn's task as Go does. The product's owner is
 // Go's, which tests/contract/remote-turn.test.ts replays. The page, the caller
 // relay and context
 // preparation are stand-ins, so this is no evidence about ChatGPT, a relay
@@ -17,10 +17,7 @@ import type {
   ChatGptReadonlyTaskResult,
   ChatGptTaskObserver,
 } from "../../src/apps/desktop/chatgpt/route";
-import {
-  PrivateProviderTurnJournal,
-  type ProviderTurnJournal,
-} from "../../apps/desktop/provider/journal";
+import { fileJournal, type ProviderTurnJournal } from "../support/journal";
 import { canonicalJson } from "../../apps/desktop/provider/registry";
 import {
   startRouteBRuntime,
@@ -366,9 +363,7 @@ async function startHarness(seed: number | null) {
       } as unknown as ReturnType<RouteBToolRelay["openTurn"]>;
     },
   };
-  const durable = new PrivateProviderTurnJournal({
-    root: path.join(root, "provider-turns"),
-  });
+  const durable = fileJournal(path.join(root, "provider-turns"));
   const journal: ProviderTurnJournal = {
     admit: (key, intent) => durable.admit(key, intent),
     release: (key) => {
@@ -786,10 +781,10 @@ async function startHarness(seed: number | null) {
   };
 }
 
-// The same table holds for an owner that answers at once, as today's does, and
+// The same table holds for an owner that answers at once, as the stand-in does, and
 // for one that answers late, as an owner in another process would.
 const owners = [
-  ["today's owner", null],
+  ["stand-in owner", null],
   ["late answers, seed 1", 1],
   ["late answers, seed 2", 2],
   ["late answers, seed 3", 3],

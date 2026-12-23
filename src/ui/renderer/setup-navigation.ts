@@ -4,7 +4,7 @@ import { setupStepCheck } from "./setup-gate";
 import { signInPresentation } from "./sign-in-presentation";
 import { setupSections } from "./setup-checklist";
 import type { SetupCheckpoint, SetupChecklistEntry } from "./setup-checklist";
-import type { Intent, SetupStep, WindowSnapshot } from "./contract";
+import type { Intent, WindowSnapshot } from "./contract";
 
 export const setupSteps = setupSections;
 
@@ -88,18 +88,4 @@ export function setupChecklist(
     entries,
     ready: computerSetup(snapshot).ready && allGatesAllowed,
   };
-}
-
-/** Preserve the existing required-Computer routing. Sign-in stays optional. */
-export function nextSetupStep(snapshot: WindowSnapshot): SetupStep {
-  const setup = computerSetup(snapshot);
-  if (setup.ready) return "overview";
-  if (
-    !setup.facts.client ||
-    !setup.facts.credentialStored ||
-    !setup.facts.tunnelId
-  )
-    return "connection";
-  if (setup.facts.hasFolder && setup.facts.folder !== "ready") return "folders";
-  return setup.facts.runtimeCurrent ? "attachment" : "connection";
 }

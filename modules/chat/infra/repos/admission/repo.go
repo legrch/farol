@@ -1,9 +1,8 @@
 // Package admission keeps the durable records of admitted Route B turns, one
 // file per turn key in <state>/provider-turns. The names, bytes and modes are
-// those of the TypeScript provider (apps/desktop/provider/journal.ts), so a
-// provider of either language reads every record the other one wrote;
-// tests/fixtures/provider-turn-records.json states them. Records hold digests
-// only, never request text.
+// those the TypeScript provider of earlier versions wrote, so its records are
+// still read; tests/fixtures/provider-turn-records.json states them. Records
+// hold digests only, never request text.
 package admission
 
 import (

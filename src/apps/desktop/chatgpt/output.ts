@@ -25,9 +25,6 @@ export const VisibleOutputSnapshotSchema = z.strictObject({
 });
 
 export type VisibleOutputBlock = Readonly<z.infer<typeof blockSchema>>;
-export type VisibleOutputSnapshot = Readonly<
-  z.infer<typeof VisibleOutputSnapshotSchema>
->;
 export type VisibleOutputItem = Readonly<{
   sequence: number;
   id: string;

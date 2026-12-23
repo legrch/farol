@@ -10,8 +10,8 @@ import {
   type CodexChatGptConversation,
   type CodexChatGptProviderRuntime,
 } from "./chatgpt";
-import type { ProviderTurnJournal } from "./journal";
-import { localOwner } from "./local";
+import type { ProviderTurnJournal } from "../../../tests/support/journal";
+import { localOwner } from "../../../tests/support/turns";
 import type { PageEnd, Replay, RouteTurnOwner, TurnRequest } from "./owner";
 import {
   remoteOwner,

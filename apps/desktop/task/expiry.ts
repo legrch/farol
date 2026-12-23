@@ -55,9 +55,6 @@ type UnknownVerdict = Readonly<{
   reason: "input_unavailable" | "assignment_mismatch";
 }>;
 
-export type ProductAgentExpiryVerdict =
-  ExpireVerdict | RescheduleVerdict | UnknownVerdict | NoopVerdict;
-
 /**
  * What a timer firing while the Product Agent still has a live session, or
  * one recovered after a restart, can decide: proceed, retry shortly, or
