@@ -264,6 +264,10 @@ verification. Nothing composes it yet: the desktop still does both.
   stopped before sending; `Attempted` answers whether a challenge is consumed.
 - `Attach` records the answered challenge from the connector's own proof and
   looks at the document again after reading it.
+- `Reference` names the key file to the tunnel client, never the key;
+  `desktop/start` answers the start's key port with it. `Settle` records at a
+  launch whether a key is saved, where the settings say otherwise; a key file
+  that cannot be read records nothing.
 - `infra/repos/custody` holds the key and claim files, `desktop/custody` answers
   the record port over `app/services/settings`, and the package comment of the
   service states the lock order.
@@ -305,7 +309,7 @@ It follows the [settings switch](settings.md#the-switch).
 | The claim and pending record at the dispatch intent                  | `computer.custody.claim`      |
 | The clearing of a send that did not happen                           | `computer.custody.clear`      |
 | `recordSecureMcpAttachment` (`connector/check.ts`)                   | `computer.custody.attach`     |
-| `status()` at launch (`boot/recover.ts`, `connector/credential.ts`)  | A command the service lacks   |
+| `status()` at launch (`boot/recover.ts`, `connector/credential.ts`)  | `Settle` of the service       |
 | `reference()` before a start (`connector/start.ts`)                  | Named to the tunnel inside Go |
 
 The switch also needs the service's `ConnectorProcess` over the Go tunnel owner
@@ -403,7 +407,7 @@ without an owner in Go, or with one that lacks a call:
   classification of its failure, and a close that closes the saved chat and
   answers the closure;
 - the tunnel owner of `desktop/tunnel`, reached in process, and its sample;
-- the key file's `Reference` and a plain removal of the receipt;
+- a plain removal of the receipt;
 - the desktop's facts: closed, configuration requests, agent turn, fresh
   session, fence recovery and the recheck of the installed image;
 - the operation log rows of a start, a repair and a health change.
