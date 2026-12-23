@@ -331,7 +331,9 @@ the desktop still does all of it. Its ports are in
   revision before its first one, or from the Stop it asked itself, so a Stop
   asked later refuses the preparation. One runs at a time, under the
   authority reservation and the connector's slot, which a key change passes in
-  (`Held`); a second is refused at once.
+  (`Held`); a second is refused at once. `Withdraw` finds a key change only once
+  it calls `Start`, so that caller passes a context which its own withdrawal
+  cancels.
 - `Withdraw` ends the waiting of what is under way and keeps the ownership: what
   was dispatched is waited for. What it came to is recorded, save for a withdrawn
   start that did not end ready, and for a step that the withdrawal refused or that
@@ -362,6 +364,14 @@ Where Go differs, on purpose:
   `CONNECTOR_START_FAILED`, which reads as a start that may be repeated.
 - A Quit during a configuration records no runtime and answers
   `CONNECTOR_START_FAILED`. The desktop records it unreachable.
+- A withdrawal holds back every later write, a cancellation included: the
+  profile, the doctor, and the record of a client selection, of a resume's
+  unfit client and of a missing key. The desktop writes those without asking, or
+  asks about a Quit alone.
+- A withdrawn start that did not end ready records nothing. The desktop records
+  what the doctor's failure or the tunnel's answer says.
+- A recovery whose observation expired after the launch still publishes the
+  challenge and keeps the app choice. The desktop publishes neither then.
 - A plain start is refused while a Stop of the lifecycle is unconfirmed, or
   cannot be read; a repair stops and confirms again, and a fresh session then
   stops the whole way. The desktop asks before a recovery only.

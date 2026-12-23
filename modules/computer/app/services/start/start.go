@@ -15,6 +15,8 @@ import (
 // StartCommand starts the connector, or repairs it. Resume marks the automatic
 // start of a launch. Held says that the caller holds the reservation and the
 // slot already, as a key change does: the start takes neither and checks both.
+// Withdraw does not find such a caller before it calls Start, so it passes a
+// context which its own withdrawal cancels.
 type StartCommand struct{ Repair, Resume, Held bool }
 
 // StartResult is its answer.
