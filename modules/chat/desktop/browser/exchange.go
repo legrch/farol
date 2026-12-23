@@ -38,6 +38,10 @@ type Exchange struct {
 	ctx   context.Context
 	peer  wire.Context
 	queue *exchange.Queue[bridge.Reply]
+	// pipe bounds the queue: it ends with ctx, or ahead of it with the pipe to
+	// the desktop.
+	pipe context.Context
+	end  context.CancelFunc
 }
 
 var _ client.Exchange = (*Exchange)(nil)
@@ -46,12 +50,23 @@ func New(ctx context.Context, peer wire.Context) (*Exchange, error) {
 	if ctx == nil || ctx.Err() != nil || !desktop.ValidID(peer.ProfileId) || !desktop.ValidID(peer.BackendGeneration) {
 		return nil, errExchangeInvalid
 	}
-	queue, err := exchange.New[bridge.Reply](ctx, liveCalls)
+	pipe, end := context.WithCancel(ctx)
+	queue, err := exchange.New[bridge.Reply](pipe, liveCalls)
 	if err != nil {
+		end()
 		return nil, errExchangeInvalid
 	}
-	return &Exchange{ctx: ctx, peer: peer, queue: queue}, nil
+	return &Exchange{ctx: ctx, peer: peer, queue: queue, pipe: pipe, end: end}, nil
 }
+
+// Disconnect is the end of the pipe to the desktop. Every wait for the page ends
+// now, not at its deadline, and no later command is queued. It settles nothing:
+// each owner treats the call as one that was not answered. It cannot be
+// reversed.
+func (b *Exchange) Disconnect() { b.end() }
+
+// gone reports that the pipe ended while the runtime goes on.
+func (b *Exchange) gone() bool { return b.pipe.Err() != nil && b.ctx.Err() == nil }
 
 // QuiescePolling is transport shutdown after the actual Chat owner retires.
 // It wakes an idle reciprocal poll without closing the pipe needed for the
@@ -83,6 +98,9 @@ func (b *Exchange) Exchange(ctx context.Context, command bridge.Command) (bridge
 	if err != nil {
 		return nil, err
 	}
+	if b.gone() {
+		return nil, client.ErrPageGone
+	}
 	id, err := desktop.NewID()
 	if err != nil {
 		return nil, err
@@ -92,7 +110,12 @@ func (b *Exchange) Exchange(ctx context.Context, command bridge.Command) (bridge
 		return nil, submitError(err)
 	}
 	defer call.Release()
-	return call.Wait()
+	reply, err := call.Wait()
+	// A deadline, or an answer that was read and refused, keeps its own error.
+	if errors.Is(err, context.Canceled) && b.gone() {
+		return nil, client.ErrPageGone
+	}
+	return reply, err
 }
 
 func submitError(err error) error {

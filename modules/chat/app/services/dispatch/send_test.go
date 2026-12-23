@@ -120,3 +120,34 @@ func TestAQuestionDuringAStepIsAnsweredAtOnce(t *testing.T) {
 		t.Fatal(turns.said)
 	}
 }
+
+// The end of the caller's pipe does not stop a step that was begun: what came of
+// the Send is written under its context. A step not yet begun does not begin.
+func TestABegunSendOutlivesItsCaller(t *testing.T) {
+	turns := &page{next: "one"}
+	service := sender(t, turns)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	turns.during = cancel
+	kept := &watched{page: turns}
+	service.parts.Turns = kept
+	if sent, err := service.Send(ctx, SendCommand{Handle: "one"}); err != nil || !sent.Sent || kept.ended != nil {
+		t.Fatal(sent, err, kept.ended)
+	}
+	turns.next, turns.said = "two", nil
+	if _, err := service.Send(ctx, SendCommand{Handle: "two"}); !errors.Is(err, context.Canceled) || len(turns.said) != 0 {
+		t.Fatal(err, turns.said)
+	}
+}
+
+// watched records whether the context of a Send had ended when it returned.
+type watched struct {
+	*page
+	ended error
+}
+
+func (w *watched) Send(ctx context.Context, handle string, deadline uint64) error {
+	err := w.page.Send(ctx, handle, deadline)
+	w.ended = ctx.Err()
+	return err
+}

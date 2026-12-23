@@ -32,8 +32,13 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 }
 
 // send takes at most two page steps. The turn counts as sent before its page is
-// asked.
+// asked. A step that was begun outlives its caller, so that what came of it is
+// written; the page's own deadline and the end of its pipe bound it.
 func (s *Service) send(ctx context.Context, wanted string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	ctx = context.WithoutCancel(ctx)
 	if !s.reserved[wanted] {
 		handle, full, err := s.parts.Turns.Next(ctx, s.deadline())
 		if err != nil || full {

@@ -1106,3 +1106,55 @@ func TestOrderedHealthReadSequenceCannotWrap(t *testing.T) {
 		}
 	}
 }
+
+// The end of the pipe is told once to a method that follows it, before its
+// handlers are joined; the reply that can no longer be taken is then no failure.
+// Without such a method it stays a lost response.
+func TestServeTellsTheEndOfThePipe(t *testing.T) {
+	for name, follows := range map[string]bool{"followed": true, "not followed": false} {
+		t.Run(name, func(t *testing.T) {
+			gone := make(chan struct{})
+			var told atomic.Int32
+			method := Method{Concurrent: true, Handle: func(ctx context.Context, _ Request) (*Outcome, error) {
+				if follows {
+					<-gone
+				} else {
+					<-ctx.Done()
+				}
+				return &Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
+			}}
+			if follows {
+				method.PeerGone = func() { told.Add(1); close(gone) }
+			}
+			s, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]Method{"computer.workspace.read": method}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			current := s.context()
+			var in bytes.Buffer
+			for _, data := range [][]byte{request(seq(1), "core.handshake", helloBody, nil), request(seq(2), "computer.workspace.read", `{}`, &current)} {
+				if err := ipc.WriteFrame(&in, data); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err = s.Serve(context.Background(), io.NopCloser(&in), &sealedWriter{})
+			if follows && (err != nil || told.Load() != 1) {
+				t.Fatal(err, told.Load())
+			}
+			if !follows && err == nil {
+				t.Fatal("lost response marked success")
+			}
+		})
+	}
+}
+
+// sealedWriter refuses writes once it was closed, as a pipe does.
+type sealedWriter struct{ closed atomic.Bool }
+
+func (w *sealedWriter) Write(data []byte) (int, error) {
+	if w.closed.Load() {
+		return 0, io.ErrClosedPipe
+	}
+	return len(data), nil
+}
+func (w *sealedWriter) Close() error { w.closed.Store(true); return nil }

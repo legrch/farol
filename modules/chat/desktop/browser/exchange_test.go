@@ -3,6 +3,8 @@ package browser
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -10,6 +12,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/bridge"
 )
 
@@ -418,4 +421,45 @@ func TestBrowserExchangeHoldsAtMostEightLiveCalls(t *testing.T) {
 	nextBrowserCall(t, b)
 	stop()
 	awaitBrowserCall(t, last)
+}
+
+// The end of the desktop's pipe ends a wait at once, for a command the desktop
+// took and for one it never did, and nothing is queued after it. Each deadline
+// here is ten seconds away.
+func TestBrowserExchangeEndsItsWaitsWithThePipe(t *testing.T) {
+	for name, delivered := range map[string]bool{"delivered": true, "queued": false} {
+		t.Run(name, func(t *testing.T) {
+			b, _, command := exchangeFixture(t)
+			done := beginBrowserCall(b, context.Background(), command)
+			var call *wire.BrowserCommand
+			if delivered {
+				call = nextBrowserCall(t, b)
+			} else {
+				for b.State().Live == 0 {
+					runtime.Gosched()
+				}
+			}
+			b.Methods()["chat.browser.next"].PeerGone()
+			if result := awaitBrowserCall(t, done); !errors.Is(result.err, client.ErrPageGone) || result.reply != nil {
+				t.Fatal(result.reply, result.err)
+			}
+			if call != nil && b.complete(wire.BrowserReply{CommandId: call.CommandId, Kind: "send", Body: json.RawMessage(`{}`)}) == nil {
+				t.Fatal("late reply admitted")
+			}
+			if reply, err := b.Exchange(context.Background(), command); !errors.Is(err, client.ErrPageGone) || reply != nil || b.State().Live != 0 {
+				t.Fatal("queued after the pipe ended:", reply, err)
+			}
+		})
+	}
+}
+
+// A runtime that closes is not a pipe that ended.
+func TestBrowserExchangeOfAClosedRuntimeIsNotAGonePage(t *testing.T) {
+	b, cancel, command := exchangeFixture(t)
+	done := beginBrowserCall(b, context.Background(), command)
+	nextBrowserCall(t, b)
+	cancel()
+	if result := awaitBrowserCall(t, done); result.err == nil || errors.Is(result.err, client.ErrPageGone) {
+		t.Fatal(result.err)
+	}
 }

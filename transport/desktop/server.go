@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -55,6 +56,11 @@ type Method struct {
 	// means an OK frame was completely written, not received/acknowledged by
 	// the peer or retained durably. It is never called for an uninvoked handler.
 	AfterReply func(Request, bool)
+	// PeerGone is called once when Serve stops reading the pipe: no request can
+	// arrive and no answer the handlers wait for can come. It must not block.
+	// Where a method has one, a reply that the closed pipe can no longer take
+	// is dropped and is not Serve's failure.
+	PeerGone func()
 }
 type Config struct {
 	BuildID    string
@@ -102,6 +108,8 @@ func (s *Server) Serve(parent context.Context, in io.ReadCloser, out io.WriteClo
 	var workers sync.WaitGroup
 	var output sync.Mutex
 	var outputErr error
+	// left: the peer closed its pipe, and an owner was told of it.
+	var left atomic.Bool
 	// Bound outstanding reciprocal calls without blocking the reader that must
 	// accept their completion. Saturation refuses before invoking any owner.
 	pending := make(chan struct{}, 32)
@@ -116,6 +124,11 @@ func (s *Server) Serve(parent context.Context, in io.ReadCloser, out io.WriteClo
 		}
 	}()
 	defer func() {
+		for _, method := range s.config.Methods {
+			if method.PeerGone != nil {
+				method.PeerGone()
+			}
+		}
 		cancel()
 		closePipes()
 		workers.Wait()
@@ -129,6 +142,9 @@ func (s *Server) Serve(parent context.Context, in io.ReadCloser, out io.WriteClo
 		if outputErr != nil {
 			return outputErr
 		}
+		if left.Load() {
+			return errPeerLeft
+		}
 		response = boundResponse(response)
 		encoded, err := responseJSON(response)
 		if err != nil && response.Result != nil {
@@ -139,6 +155,10 @@ func (s *Server) Serve(parent context.Context, in io.ReadCloser, out io.WriteClo
 		}
 		if err == nil {
 			err = ipc.WriteFrame(out, encoded)
+		}
+		// The write that the peer's end interrupted.
+		if err != nil && left.Load() {
+			return errPeerLeft
 		}
 		if err != nil {
 			outputErr = fmt.Errorf("response delivery unknown: %w", err)
@@ -168,6 +188,7 @@ func (s *Server) Serve(parent context.Context, in io.ReadCloser, out io.WriteClo
 			return ctx.Err()
 		}
 		if err == io.EOF {
+			left.Store(s.followsPeer())
 			return nil
 		}
 		if err != nil {
@@ -210,6 +231,18 @@ func (s *Server) Serve(parent context.Context, in io.ReadCloser, out io.WriteClo
 			return errors.New("consecutive invalid request bound exhausted")
 		}
 	}
+}
+
+// errPeerLeft marks a reply that was not delivered to a peer that had left.
+var errPeerLeft = errors.New("response not delivered: the peer left")
+
+func (s *Server) followsPeer() bool {
+	for _, method := range s.config.Methods {
+		if method.PeerGone != nil {
+			return true
+		}
+	}
+	return false
 }
 
 type invocation struct {

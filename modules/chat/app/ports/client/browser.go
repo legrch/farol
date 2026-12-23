@@ -5,9 +5,15 @@
 package client
 
 import (
+	"errors"
+
 	"github.com/legrch/farol/modules/chat/domain/browser"
 	"github.com/legrch/farol/modules/chat/domain/conversation"
 )
+
+// ErrPageGone ends a wait for the page: the pipe to the desktop ended, so no
+// answer can come. It says nothing about what the page did.
+var ErrPageGone = errors.New("chat_browser_page_gone")
 
 type PrepareRequest struct {
 	Target         conversation.Target
