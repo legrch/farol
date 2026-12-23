@@ -109,8 +109,8 @@ the same modes, schema 1 and bytes, with no version change and no second file.
 
 `Own` creates the directory, opens it and takes an exclusive kernel lock on that
 open directory, with no lock file: one owner at a time. Another owner, in this
-process or another, is the value `busy` after four attempts 5 ms apart. The
-owner loads, saves and confirms, and holds the lock until `Close` or the end of
+process or another, is the value `busy` after 21 attempts 5 ms apart, because a
+lock that was just released can look taken for a moment. The owner loads, saves and confirms, and holds the lock until `Close` or the end of
 the process. A save is refused once the path no longer names the held directory.
 The TypeScript store takes no such lock: only one of the two owners runs at a
 time.
@@ -149,9 +149,9 @@ durable, `ErrRegistryUnsaved` that the old state is still there, and
 synced is unknown: a crash may still lose it.
 
 `app/ports/client.Lease` is implemented by `infra/lease` in the `admission` role
-over `<state directory>/promotion.lease`, the file, record and kernel lock of
-`lease.ts`. Another holder, in this process or another, is the value `busy` after
-four attempts 5 ms apart. `Verify` compares the named file with the locked one,
+over `pkg/lease`: `<state directory>/promotion.lease`, the file, record and
+kernel lock of `lease.ts`. Another holder, in this process or another, is the
+value `busy` after 21 attempts 5 ms apart. `Verify` compares the named file with the locked one,
 `Release` empties the record and closes without removing the file, and a holder
 that dies loses the lock. `tests/integration/lease` holds it against the
 TypeScript lease run from source; it needs macOS and Node 24 and skips

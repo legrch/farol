@@ -114,3 +114,42 @@ func TestSystemTickerStopWithdrawsUnreadEvent(t *testing.T) {
 		}
 	})
 }
+
+// The spellings are Date.prototype.toISOString's.
+func TestStamp(t *testing.T) {
+	const furthest = 8_640_000_000_000_000
+	for _, c := range []struct {
+		at   time.Time
+		want string
+	}{
+		{time.Date(2026, 9, 18, 19, 0, 0, 7_999_999, time.FixedZone("", 3*3600)), "2026-09-18T16:00:00.007Z"},
+		{time.Unix(0, -1), "1969-12-31T23:59:59.999Z"},
+		{time.Date(7, 1, 2, 3, 4, 5, 0, time.UTC), "0007-01-02T03:04:05.000Z"},
+		{time.Date(10_000, 1, 1, 0, 0, 0, 0, time.UTC), "+010000-01-01T00:00:00.000Z"},
+		{time.Date(-1, 1, 1, 0, 0, 0, 0, time.UTC), "-000001-01-01T00:00:00.000Z"},
+		{time.UnixMilli(furthest), "+275760-09-13T00:00:00.000Z"},
+		{time.UnixMilli(-furthest), "-271821-04-20T00:00:00.000Z"},
+	} {
+		got, ok := Stamp(c.at)
+		if !ok || got != c.want {
+			t.Error(got, ok, c.want)
+		}
+		back, ok := Unstamp(got)
+		if !ok || back.UnixMilli() != c.at.UnixMilli() || back.Location() != time.UTC {
+			t.Error("read back", got, back, ok)
+		}
+	}
+	for _, at := range []time.Time{time.UnixMilli(furthest + 1), time.UnixMilli(-furthest - 1)} {
+		if got, ok := Stamp(at); ok {
+			t.Error(got)
+		}
+	}
+	for _, value := range []string{
+		"", "+", "2026", "-000000-01-01T00:00:00.000Z", "2026-09-18T16:00:00,000Z", "2026-09-18T6:00:00.000Z",
+		"+275760-09-13T00:00:00.001Z", "2025-02-29T00:00:00.000Z",
+	} {
+		if at, ok := Unstamp(value); ok || !at.IsZero() {
+			t.Error("accepted", value)
+		}
+	}
+}

@@ -129,3 +129,8 @@ type ScratchBoundSearch interface {
 type DirectoryInspector interface {
 	Inspect(context.Context, ListRequest) (*DirectoryBinding, error)
 }
+
+// GitMetadata is where Git keeps the repository of a workspace, as the grant the
+// owner approves with it. Both paths equal the root's `.git` for a primary
+// checkout; a linked worktree keeps them outside the root.
+type GitMetadata struct{ GitDirectory, CommonDirectory string }

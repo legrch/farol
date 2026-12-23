@@ -10,12 +10,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strconv"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/registry"
+	"github.com/legrch/farol/pkg/clock"
 )
 
 var background = context.Background()
@@ -88,19 +88,11 @@ func at(t *testing.T, canonical []byte) time.Time {
 	if err := json.Unmarshal(canonical, &document); err != nil {
 		t.Fatal(err)
 	}
-	width := 4
-	if document.UpdatedAt[0] == '+' || document.UpdatedAt[0] == '-' {
-		width = 7
+	when, ok := clock.Unstamp(document.UpdatedAt)
+	if !ok {
+		t.Fatal(document.UpdatedAt)
 	}
-	year, err := strconv.Atoi(document.UpdatedAt[:width])
-	if err != nil {
-		t.Fatal(err)
-	}
-	rest, err := time.Parse(stampLayout, document.UpdatedAt[width:])
-	if err != nil {
-		t.Fatal(err)
-	}
-	return time.Date(year, rest.Month(), rest.Day(), rest.Hour(), rest.Minute(), rest.Second(), rest.Nanosecond(), time.UTC)
+	return when
 }
 
 type verdict struct {
@@ -341,7 +333,7 @@ func TestABusyDirectoryIsAskedAFewTimes(t *testing.T) {
 	r, _ := profile(t)
 	asked, closed := locked(r, attempts-1, nil)
 	held := own(t, r)
-	if *asked != attempts || *closed != 0 || attempts != 4 {
+	if *asked != attempts || *closed != 0 || attempts != 21 {
 		t.Fatal(*asked, *closed)
 	}
 	held.Close()

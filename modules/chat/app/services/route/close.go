@@ -24,8 +24,10 @@ type CloseCommand struct{}
 // Close waits for.
 type CloseResult struct{ Confirmed bool }
 
-// Close drains, ends every open host side, ends the page attempts and disarms
-// every alarm, and returns once that is done or its context has ended. A write
+// Close drains, ends every open host side, ends the page attempts, disarms every
+// alarm and sends once what the threads owe the task registry, and returns once
+// that is done or its context has ended. What is still owed then is not sent
+// again, unless its thread writes again before the process ends. A write
 // to the task registry that is out or waiting its turn is neither cancelled nor
 // overtaken. Close is safe to repeat and to call at once.
 //
@@ -38,18 +40,24 @@ func (s *Service) Close(ctx context.Context, _ CloseCommand) (*CloseResult, erro
 	s.parts.Gate.Lock()
 	first := s.closed == nil
 	var ended []hostEnding
+	var owing []func()
 	if first {
 		s.closed = make(chan struct{})
 		next, endings := s.route.Close()
 		s.route = next
 		// Only an open host side has an alarm, so the endings carry all of them.
 		ended = s.ended(endings)
+		owing = s.last()
 	}
 	closed := s.closed
 	s.parts.Gate.Unlock()
 
 	if first {
 		s.end()
+		// Each thread on its own: one that does not return holds no other.
+		for _, attempt := range owing {
+			go attempt()
+		}
 		// What is left waits for ports, which may take longer than this caller.
 		go s.shut(context.WithoutCancel(ctx), ended, closed)
 	}

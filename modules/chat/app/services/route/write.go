@@ -9,7 +9,8 @@ import (
 )
 
 // The writes that follow a transition. The task registry calls of a thread leave
-// one at a time, in the order of the transitions that decided them.
+// one at a time, in the order of the transitions that decided them, and none of
+// its writes passes one the thread still owes (later.go).
 
 // slot is one call's place in the line of its thread. Every slot taken is run.
 type slot struct {
@@ -55,11 +56,15 @@ func (s *Service) release(ctx context.Context, key string) bool {
 	return true
 }
 
-// settleTask writes a settled turn. A caller that gave up does not stop it.
+// settleTask writes a settled turn, or keeps it as owed. A caller that gave up
+// does not stop it.
 func (s *Service) settleTask(ctx context.Context, task peer.TaskTurn, result turn.Write) peer.TaskOutcome {
-	outcome := s.parts.Tasks.Settle(context.WithoutCancel(ctx), task, result).Outcome
-	if outcome != peer.TaskDone {
-		s.parts.Log.Println("route task settlement was not written")
-	}
-	return outcome
+	ctx = context.WithoutCancel(ctx)
+	return s.pay(task.Thread, owed{send: func() peer.TaskAnswer {
+		answer := s.parts.Tasks.Settle(ctx, task, result)
+		if answer.Outcome != peer.TaskDone {
+			s.parts.Log.Println("route task settlement was not written")
+		}
+		return answer
+	}})
 }

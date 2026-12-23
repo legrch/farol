@@ -50,13 +50,12 @@ afterEach(async () => {
 });
 // The server ends by itself. A poll that is out when the pipe closes cannot be
 // answered, which the server reports with its exit code, as for every method it
-// runs beside the reader (transport/desktop).
+// runs beside the reader (transport/desktop). Go may announce one more change
+// while the bridge closes: that answers the last poll, and none is out.
 async function end(client: Client, polled = false): Promise<void> {
-  expect(await client.closeAndObserve()).toEqual({
-    exitCode: polled ? 1 : 0,
-    signal: null,
-    forced: false,
-  });
+  const { exitCode, ...rest } = await client.closeAndObserve();
+  expect(rest).toEqual({ signal: null, forced: false });
+  expect(polled ? [0, 1] : [0]).toContain(exitCode);
 }
 
 const sha256 = (value: string): string =>
