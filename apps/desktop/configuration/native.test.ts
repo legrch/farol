@@ -420,7 +420,7 @@ describe("Codex host transform", () => {
     expect(next.setup.hosts.needsAction).toBeNull();
     expect(next.setup.verify).toMatchObject({
       configured: true,
-      needsAction: "Run the native Agent lineage check.",
+      needsAction: null,
     });
   });
 
@@ -558,7 +558,7 @@ describe("Codex live verification", () => {
     expect(now).not.toHaveBeenCalled();
   });
 
-  it("records the live proof and asks for the Agent check next", () => {
+  it("records the live proof and asks for nothing next", () => {
     const settings = withHost(base(), hostRecord(), { generation: 2 });
     const now = clock(LATER);
     const next = withCodexHostLiveVerification(settings, live, now);
@@ -591,7 +591,7 @@ describe("Codex live verification", () => {
       configured: true,
       reachable: "unknown",
       verified: null,
-      needsAction: "Run the native Agent lineage check.",
+      needsAction: null,
     });
   });
 

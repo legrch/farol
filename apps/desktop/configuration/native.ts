@@ -225,9 +225,7 @@ export function withCodexHost(
         ? settings.setup.verify
         : pendingAgentReadiness(
             settings.setup.verify,
-            liveVerification
-              ? "Run the native Agent lineage check."
-              : "Run the live Codex host check first.",
+            liveVerification ? null : "Run the live Codex host check first.",
             liveVerification !== null,
           ),
     },
@@ -279,11 +277,7 @@ export function withCodexHostLiveVerification(
       },
       verify: host.agentVerification
         ? settings.setup.verify
-        : pendingAgentReadiness(
-            settings.setup.verify,
-            "Run the native Agent lineage check.",
-            true,
-          ),
+        : pendingAgentReadiness(settings.setup.verify, null, true),
     },
   };
 }

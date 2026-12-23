@@ -3652,7 +3652,7 @@ describe("Farol product configuration", () => {
           setup: {
             verify: {
               verified: null,
-              needsAction: "Run the native Agent lineage check.",
+              needsAction: null,
             },
           },
         },

@@ -46,7 +46,7 @@ export function withoutRecovery(
 
 export function pendingAgentReadiness(
   previous: ProductSettings["setup"]["verify"],
-  needsAction: string,
+  needsAction: string | null,
   configured: boolean,
 ): ProductSettings["setup"]["verify"] {
   return {
@@ -127,9 +127,7 @@ export function invalidateStaleAgentVerification(
       ...settings.setup,
       verify: pendingAgentReadiness(
         settings.setup.verify,
-        liveVerification
-          ? "Run the native Agent lineage check."
-          : "Run the live Codex host check first.",
+        liveVerification ? null : "Run the live Codex host check first.",
         liveVerification !== null,
       ),
     },
