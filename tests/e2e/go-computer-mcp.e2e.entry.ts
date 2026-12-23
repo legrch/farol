@@ -92,6 +92,7 @@ export async function run(input: {
   const peers: Peer[] = [];
   let rules: Client | undefined;
   let host: DesktopGoCore | undefined,
+    recorder: OperationsStore | undefined,
     hostClosed = false,
     providerCalls = 0,
     passed = false;
@@ -138,7 +139,11 @@ export async function run(input: {
         BUDGETS.hostCleanup,
         "HOST_CLEANUP_UNCONFIRMED",
         async () => {
+          // The closing flush ends the core's observing of process ends, so it
+          // belongs here alone. A host that failed is still closed.
+          const flushed = await recorder?.shutdown(5000);
           await host!.close();
+          assert.notEqual(flushed, false);
           hostClosed = true;
           go.close = "returned";
           // Public host close aggregates retirement and child drain. It exposes no
@@ -381,9 +386,9 @@ export async function run(input: {
     // The normal desktop publishes workspace labels to the shared operations
     // store before the separate MCP adapter starts. This headless host has no
     // desktop renderer, so reproduce that owner publication explicitly.
-    const labels = new OperationsStore(() => host!.operationsLink);
-    labels.setWorkspaceLabels(settings().computer.workspaces);
-    assert.equal(await labels.shutdown(5000), true);
+    recorder = new OperationsStore(() => host!.operationsLink);
+    recorder.setWorkspaceLabels(settings().computer.workspaces);
+    assert.equal(await recorder.flush(5000), true);
     const challenge = randomUUID();
     const opened = await diagnostics.stage(
       "go-connector-open",
@@ -559,7 +564,7 @@ export async function run(input: {
                 operationId,
               });
             } finally {
-              assert.equal(await store.shutdown(5000), true);
+              assert.equal(await store.flush(5000), true);
             }
           },
         );

@@ -215,3 +215,54 @@ func TestAStalledLogLeavesOnlyTheStartOfTheStop(t *testing.T) {
 		t.Fatal("the stop waited for a stalled log")
 	}
 }
+
+// ended is a process that has always ended.
+type ended struct{}
+
+func (ended) ProcessEnd(_ context.Context, reference audit.Reference) (audit.Fact, bool) {
+	code := uint32(0)
+	return audit.Fact{OperationID: reference.OperationID, BuildID: reference.BuildID, RuntimeID: reference.RuntimeID, ExitCode: &code,
+		Facts: audit.Facts{RootWaited: true, OutputDrained: true, GroupCleanup: "confirmed", DescendantCleanup: "confirmed"}}, true
+}
+
+func TestAnEndIsObservedAfterThePublisherFlushedAndBeforeTheStop(t *testing.T) {
+	store := &memory{}
+	served := service.New(service.Dependencies{Repository: store, Ends: ended{}, Clock: clock{}, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{}})
+	turn := make(chan struct{})
+	log := New(served, start(context.Background(), time.Millisecond, func(ctx context.Context) {
+		<-turn
+		_, _ = served.Observe(ctx, service.ObserveCommand{})
+	}))
+	host, socket := log.Host(), log.Socket(desktop.Method{})
+	request := `{"writer":"` + writer + `"`
+	ok := func(methods map[string]desktop.Method, method, body string) {
+		t.Helper()
+		if status, code, _ := call(t, methods, method, body); status != "ok" {
+			t.Fatal(method, status, code)
+		}
+	}
+	ok(host, "operation.log.labels", `{"workspaces":[{"id":"ws","label":"Docs"}]}`)
+	// The publisher flushes and does not close: the work goes on.
+	ok(host, "operation.log.flush", request+`}`)
+	started := `{"id":"00000000-0000-4000-8000-000000000009","at":1790000000000,"source":"ChatGPT","kind":"computer_shell_start","target":{},"outcome":"unknown","code":"PROCESS_OUTCOME_UNKNOWN","durationMs":1,` +
+		`"schema":"farol.operation/2","operationRef":{"owner":"computer.process","operationId":"op","buildId":"build","runtimeId":"runtime","backendGeneration":"generation","binding":"accepted"},"subjectRef":null,"timing":null,"exit":null,"executionFacts":null}`
+	if status, _, got := call(t, socket, "operation.log.append", request+`,"entries":[{"workspaceId":"ws","entry":`+started+`}]}`); status != "ok" || text(got) != `{"entries":["kept"],"saved":true}` {
+		t.Fatal(status, text(got))
+	}
+	turn <- struct{}{}
+	close(turn)
+	// The closing flush waits for the turn in progress.
+	ok(host, "operation.log.flush", request+`,"closing":true}`)
+	log.Close()
+	log.Stopped(true)
+	var got []string
+	for _, each := range store.entries {
+		got = append(got, each.Kind+" "+each.Outcome)
+	}
+	if !slices.Equal(got, []string{"computer_shell_start unknown", "computer.process.terminal done", "hub.stop pending", "hub.stop done"}) {
+		t.Fatal(got)
+	}
+	if label := store.entries[0].Target.Workspace; label == nil || *label != "Docs" {
+		t.Fatalf("%+v", store.entries[0].Target)
+	}
+}
