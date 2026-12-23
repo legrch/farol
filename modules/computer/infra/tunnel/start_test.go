@@ -353,6 +353,40 @@ func TestStartIsUnreachableWhenWithdrawnAtDispatch(t *testing.T) {
 	}
 }
 
+// A readiness request has only what remains of the readiness time, and an
+// answer that arrives after it is a timeout: never a ready tunnel, and not the
+// caller's withdrawal. The clock stands still until the request has used it up.
+func TestStartNeverTakesAReadinessAnswerAfterItsBudget(t *testing.T) {
+	for name, late := range map[string]bool{"success": true, "failure": false} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, "ready")
+			h.supervisor.config.Readiness = 100 * time.Millisecond
+			frozen := time.Now()
+			var passed atomic.Int64
+			h.supervisor.system.now = func() time.Time { return frozen.Add(time.Duration(passed.Load())) }
+			var allowed time.Duration
+			h.supervisor.system.ready = func(ctx context.Context, _ string) bool {
+				started := time.Now()
+				select {
+				case <-ctx.Done():
+				case <-time.After(5 * time.Second):
+				}
+				allowed = time.Since(started)
+				passed.Store(int64(101 * time.Millisecond))
+				return late
+			}
+			result, err := h.run()
+			expect(t, result, err, client.TunnelUnknown, client.TunnelReadinessTimeout)
+			if allowed > 3*time.Second {
+				t.Fatalf("the request was not bounded by the budget: %v", allowed)
+			}
+			if h.supervisor.Ready(context.Background()) || !h.supervisor.State().Running {
+				t.Fatalf("state: %+v", h.supervisor.State())
+			}
+		})
+	}
+}
+
 // Cancellation ends the wait, not the tunnel, and is not a clean refusal.
 func TestStartInterruptedWhileWaitingLeavesTheTunnelForStop(t *testing.T) {
 	h := newHarness(t, "ready")

@@ -182,13 +182,18 @@ func (s *Supervisor) await(ctx context.Context, r *run, check func(context.Conte
 		if answer, err := stopped(); answer != nil || err != nil {
 			return answer, err
 		}
-		if base != "" {
-			published = true
-			ready := s.system.ready(ctx, base+"/readyz")
+		published = published || base != ""
+		if left := deadline.Sub(s.system.now()); base != "" && left > 0 {
+			// The request has only the readiness time that is left. Its end is
+			// ours, not the caller's: ctx stays alive.
+			probe, cancel := context.WithTimeout(ctx, left)
+			ready := s.system.ready(probe, base+"/readyz")
+			cancel()
 			if answer, err := stopped(); answer != nil || err != nil {
 				return answer, err
 			}
-			if ready && s.publish(r, base) {
+			// Asked again: a late answer publishes nothing.
+			if ready && !s.system.now().After(deadline) && s.publish(r, base) {
 				started := result(client.TunnelReady, "")
 				started.HealthURL = base
 				return started, nil
