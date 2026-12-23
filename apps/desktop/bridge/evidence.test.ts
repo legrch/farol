@@ -243,12 +243,12 @@ echo '${JSON.stringify(receipt)}'`,
     );
   });
 
-  it("stops a run after 20 seconds and takes it as unknown", async () => {
+  it("stops a run after 25 seconds and takes it as unknown", async () => {
     const { file } = await executable("exec /bin/sleep 600");
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     let ended: unknown;
     const run = writeSupport(file, body).catch((error) => (ended = error));
-    await vi.advanceTimersByTimeAsync(19999);
+    await vi.advanceTimersByTimeAsync(24999);
     expect(ended).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1);
     await run;

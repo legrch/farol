@@ -72,8 +72,10 @@ export async function exportSupport(
   return outcome.data as unknown as SupportExportResponse;
 }
 
-// The one-shot run is waited for as long as Go waits for its folder.
-const aloneMillis = 20000;
+// Go gives up on its folder after 20 seconds and then answers by itself. The
+// run is stopped later than that: a kill at the same moment would turn its
+// clear answer into an unknown one.
+const aloneMillis = 25000;
 const answerBytes = 8192;
 const reasons = new Set([
   failed,

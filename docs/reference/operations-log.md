@@ -445,8 +445,9 @@ no state and no network and starts nothing, so its report says
 `SETTINGS_READ_FAILED` and `readIncomplete`, with the desktop's counts and no
 entries. Desktop runs it only where there is no core or the command never left for
 it, never after any other failure. It rechecks the declaration, the resources and
-the executable as a launch does, passes no environment and stops the run after 20
-seconds, which is unknown.
+the executable as a launch does, passes no environment and stops the run after 25
+seconds, which is unknown: Go answers by itself after 20, and a kill at that same
+moment would turn its clear answer into an unknown one.
 
 A chosen folder may stop answering, and the desktop's request would end after 30
 seconds and take the whole connection with it. So the report is built and written
