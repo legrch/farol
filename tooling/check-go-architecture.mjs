@@ -179,7 +179,7 @@ const words = new Set(
   retired store transition availability binary buffer cache completed confinement
   consent cursor download edit effect estimate frame invocation launch lifetime
   mapping memory milestone parser plist proxy queue quit reader select usage
-  verify websocket boundary derive evidence materialize readiness rollback xml
+  verify websocket boundary derive evidence readiness rollback xml
   metadata preserved system closed interrupted fresh shell terminated capability capture
   config predecessor record revoke sweep approve describe marker renewal resume
   settled withdraw authorization capacity continuity discover freeze guest

@@ -97,10 +97,6 @@ type Handle struct {
 	// A later Follow took this never queued turn's place, so it may not be
 	// queued any more. Protected by owner's gate.
 	replaced bool
-
-	// Bounded original source is separate from cleared one-shot Send input.
-	contextPrompt    string
-	contextToolRound bool
 }
 
 var _ capability.BoundTurn = (*Handle)(nil)
@@ -250,7 +246,6 @@ func (s *Service) admit(ctx context.Context, binding turn.TurnBinding, digest st
 	h := &Handle{owner: s, fixed: binding, digest: digest}
 	if conversation != nil {
 		h.conversation, h.target, h.prompt = conversation, conversation.target, conversation.input.Prompt
-		h.contextPrompt = conversation.input.Prompt
 		h.sendAuthorization = conversation.sendAuthorization
 		conversation.input.Prompt = ""
 		conversation.handle = h
@@ -608,7 +603,6 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 				}
 			}
 		case "request-computer":
-			m.handle.contextToolRound = true
 			m.handle.unresolvedCallID = m.entry.CallID
 			if m.caller != nil {
 				m.handle.caller, m.handle.frames = m.caller, m.frames

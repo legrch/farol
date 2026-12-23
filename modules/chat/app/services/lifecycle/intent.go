@@ -347,7 +347,6 @@ func (m *mutation) publishPromotion() {
 	c := p.conversation
 	h.conversation, h.target, h.digest = c, c.target, p.digest
 	h.staged = nil
-	h.contextPrompt = c.input.Prompt
 	h.prompt, c.input.Prompt = c.input.Prompt, ""
 	h.frames, h.output = p.frames, output.New(OutputBytesLimit, c.target.PreviousUserTurnID, c.target.PreviousReplyID)
 	h.readPromoted = true

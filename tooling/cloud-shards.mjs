@@ -116,7 +116,6 @@ export const goSeconds = Object.freeze({
   "modules/chat/infra/repos/handoff": 71,
   "modules/chat/infra/repos/lifecycle": 3,
   "modules/chat/infra/result": 58,
-  "modules/chat/infra/runtime": 5,
   "modules/computer/desktop/settings": 3,
   "modules/computer/infra/lease": 4,
   "modules/computer/infra/peer/intent": 3,
