@@ -25,8 +25,12 @@ func (s *Service) Drain(ctx context.Context, _ DrainCommand) (*DrainResult, erro
 	if !s.deps.Slot.Busy() || !s.deps.Reservation.Held(kept) || !s.stopClear(kept) {
 		return &DrainResult{s.refused(kept, connector.RefusedAuthority)}, nil
 	}
-	if _, stopped := s.halt(kept, new(capability.StartRevision)); !stopped {
-		return &DrainResult{s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))}, nil
+	switch _, end := s.halt(kept, new(capability.StartRevision)); end {
+	case haltConfirmed:
+		return &DrainResult{s.answer(kept, Done, "")}, nil
+	// The look which counts is the halt's own: what it did not begin is refused.
+	case haltUntouched:
+		return &DrainResult{s.refused(kept, connector.RefusedAuthority)}, nil
 	}
-	return &DrainResult{s.answer(kept, Done, "")}, nil
+	return &DrainResult{s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))}, nil
 }

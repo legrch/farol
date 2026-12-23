@@ -2,6 +2,7 @@ package start
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
@@ -69,6 +70,31 @@ func TestADrainThatIsNotConfirmedIsUnknown(t *testing.T) {
 		outcome := drained(t, s, context.Background())
 		if outcome.Status != Unknown || outcome.Code != string(connector.RefusedStopUnconfirmed) {
 			t.Fatal(fails, outcome.Status, outcome.Code)
+		}
+	}
+}
+
+// The short way of a fresh session asked the session: that is not untouched.
+func TestAFreshSessionThatDoesNotCloseIsUnknown(t *testing.T) {
+	w, s := newWorld(t, "ready")
+	w.fresh, w.reserved, w.claimed = true, true, true
+	w.answers["close-session"] = "fail"
+	if outcome := drained(t, s, context.Background()); outcome.Status != Unknown || !w.called("close-session") {
+		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
+}
+
+// An original stop may show only at the look the stop itself takes. Nothing was
+// asked then, so the drain is refused and not unconfirmed.
+func TestADrainThatBeganNothingIsRefused(t *testing.T) {
+	for _, second := range []string{"restricted", "fail"} {
+		w, s := newWorld(t, "ready")
+		w.running, w.reserved, w.claimed = true, true, true
+		w.hooks["original-stop"] = func() { w.answers["original-stop"] = second }
+		outcome := drained(t, s, context.Background())
+		if outcome.Status != Refused || outcome.Code != string(connector.RefusedAuthority) || !w.running ||
+			!slices.Equal(w.calls(), []string{"original-stop", "original-stop"}) {
+			t.Fatal(second, outcome.Status, outcome.Code, w.calls())
 		}
 	}
 }

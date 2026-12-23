@@ -463,8 +463,9 @@ of it (`connector/{resumption,resume,automatic,quiet}.ts`,
   Its two holds are the start's reservation and slot: `desktop/start` answers the
   first over the authority's owner, `infra/admission` the second. Its connector is
   `app/services/start`: `State` from memory, a `Start` under its own admissions,
-  and `Drain`, the confirmed stop under the holds the resume has, which is
-  refused without them and records nothing of the runtime.
+  and `Drain`, the confirmed stop under the holds the resume has. It is refused
+  where it asked nothing, without them or over an original stop, and records
+  nothing of the runtime.
 
 `tests/integration/connector-resume-cases.test.ts` records each path of the
 desktop with the order of its calls; `tests/integration/resume` replays them. The
