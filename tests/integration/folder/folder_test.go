@@ -32,6 +32,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/document"
 	rules "github.com/legrch/farol/modules/computer/domain/folder"
 	"github.com/legrch/farol/modules/computer/domain/settings"
+	measure "github.com/legrch/farol/modules/computer/infra/repos/folder"
 	store "github.com/legrch/farol/modules/computer/infra/repos/settings"
 )
 
@@ -54,6 +55,16 @@ type during struct {
 	Write bool
 }
 
+// entry is one thing below the journal root: a file with a text, a link, a
+// second name of a file, or else a directory.
+type entry struct {
+	At         string
+	Mode       os.FileMode
+	Text       *string
+	Size       int
+	Link, Hard string
+}
+
 type row struct {
 	Op     string
 	A      json.RawMessage
@@ -63,11 +74,13 @@ type row struct {
 	Disk   map[string]*measured
 	During *during
 	Later  int64
-	IDs    []string
-	R      string
-	Ev     map[string]any
-	E      []string
-	D      string
+	// Journal is what the historical journal holds from this step on.
+	Journal []entry
+	IDs     []string
+	R       string
+	Ev      map[string]any
+	E       []string
+	D       string
 }
 
 type scenario struct {
@@ -217,6 +230,10 @@ func (r records) Verify(ctx context.Context, c capability.FolderVerification) ca
 func (r records) Withdraw(ctx context.Context, o []settings.Observation, closed bool) capability.Recorded {
 	r.arm("withdraw")
 	return r.Records.Withdraw(ctx, o, closed)
+}
+func (r records) MarkUnknown(ctx context.Context, workspaceID string) capability.Recorded {
+	r.arm("uncertain")
+	return r.Records.MarkUnknown(ctx, workspaceID)
 }
 func (r records) ClearEdit(ctx context.Context, id string) capability.Recorded {
 	r.arm("clear")
@@ -441,6 +458,7 @@ func open(t *testing.T, text string) *desktop {
 	must(t, err)
 	d.service = service.New(service.Dependencies{
 		Records: records{adapter.Records{Settings: d.owner}, d}, Roots: d, Browser: d, Edits: d, Connector: d,
+		Journal: measure.Journal{Root: filepath.Join(root, "mutations")},
 		BuildID: buildID, Home: home, WithTimeout: context.WithTimeout,
 		Now: func() time.Time { return start.Add(d.later) },
 		NewID: func() string {
@@ -679,6 +697,33 @@ func expected(t *testing.T, name string, steps []row, step row) (string, []strin
 	return word, events, shown
 }
 
+func plant(t *testing.T, root string, entries []entry) {
+	t.Helper()
+	for _, one := range entries {
+		at := filepath.Join(root, one.At)
+		switch {
+		case one.Link != "":
+			must(t, os.Symlink(one.Link, at))
+			continue
+		case one.Hard != "":
+			must(t, os.Link(filepath.Join(root, one.Hard), at))
+			continue
+		case one.Text != nil:
+			text := *one.Text + strings.Repeat(" ", max(0, one.Size-len(*one.Text)))
+			must(t, os.WriteFile(at, []byte(text), 0o600))
+			if one.Mode == 0 {
+				one.Mode = 0o600
+			}
+		default:
+			must(t, os.Mkdir(at, 0o700))
+			if one.Mode == 0 {
+				one.Mode = 0o700
+			}
+		}
+		must(t, os.Chmod(at, one.Mode))
+	}
+}
+
 func TestFolderRows(t *testing.T) {
 	raw, err := os.ReadFile("../../fixtures/folder-cases.json")
 	must(t, err)
@@ -698,6 +743,7 @@ func TestFolderRows(t *testing.T) {
 				d.step.IDs = slices.Clone(step.IDs)
 				d.save, d.readback, d.unreadable, d.during = false, false, false, step.During
 				d.apply(step.F)
+				plant(t, filepath.Join(d.root, "mutations"), step.Journal)
 				for path, value := range step.Disk {
 					d.disk[path] = value
 				}

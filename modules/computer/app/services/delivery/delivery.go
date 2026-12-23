@@ -84,6 +84,13 @@ type Unsettled struct{ cause error }
 func (e *Unsettled) Error() string { return e.cause.Error() }
 func (e *Unsettled) Unwrap() error { return e.cause }
 
+// Unread is an Apply that ended on the first read of the store: nothing was
+// saved or sent, and the next call reads again.
+type Unread struct{ cause error }
+
+func (e *Unread) Error() string { return e.cause.Error() }
+func (e *Unread) Unwrap() error { return e.cause }
+
 // Apply saves the pending publication, dispatches its edit once and offers the
 // outcome.
 func (d *Delivery) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult, error) {
@@ -96,6 +103,10 @@ func (d *Delivery) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult, e
 		return nil, ErrConsumed
 	}
 	if err := d.initialize(ctx); err != nil {
+		// Only a failed read leaves the owner unattempted.
+		if !d.initialAttempted {
+			err = &Unread{cause: err}
+		}
 		return nil, err
 	}
 	generation, err := strconv.ParseUint(cmd.Publication.Generation, 10, 64)
@@ -176,21 +187,18 @@ func (d *Delivery) FreezeForRetirement(ctx context.Context, _ FreezeForRetiremen
 	return &FreezeForRetirementResult{}, nil
 }
 
-// initialize runs once and its failure is this lifetime's answer.
+// initialize reads the store until one read succeeds. What that read holds then
+// decides for this lifetime, a refusal of it included.
 func (d *Delivery) initialize(ctx context.Context) error {
 	if d.initialAttempted {
 		return d.initialErr
 	}
-	d.initialAttempted = true
-	d.initialErr = ErrFenced
 	snapshot, err := d.dependencies.Store.Load(ctx)
 	if err != nil {
-		d.initialErr = err
-		// A read cut off by its own caller says nothing about the store: the
-		// next call reads it again.
-		d.initialAttempted = ctx.Err() == nil
+		// A load is a pure read, so its failure says nothing lasting.
 		return err
 	}
+	d.initialAttempted, d.initialErr = true, ErrFenced
 	identity := d.dependencies.Identity
 	if snapshot.Current.ProfileID != identity.ProfileID || snapshot.Current.OwnerID != identity.OwnerID || snapshot.Current.ComputerID != identity.ComputerID {
 		return d.initialErr

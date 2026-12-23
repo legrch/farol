@@ -87,6 +87,11 @@ func (r Records) Withdraw(ctx context.Context, observations []settings.Observati
 		Admit: func() bool { return !closed }})
 }
 
+// MarkUnknown records that an edit may have taken effect.
+func (r Records) MarkUnknown(ctx context.Context, workspaceID string) capability.Recorded {
+	return r.change(ctx, ruled(func(s settings.State) (settings.Delta, error) { return settings.MarkUnknown(s, workspaceID) }))
+}
+
 // ClearEdit acknowledges an edit of the historical journal.
 func (r Records) ClearEdit(ctx context.Context, operationID string) capability.Recorded {
 	result, err := r.Settings.Clear(ctx, app.ClearCommand{OperationID: operationID})

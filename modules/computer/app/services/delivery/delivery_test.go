@@ -168,15 +168,13 @@ func TestDeliveryRefusesIncompleteDependencies(t *testing.T) {
 	}
 }
 
-// The first Load decides for this lifetime: nothing reloads, and a refused
-// initialization reserves no publication.
+// What the first successful Load holds decides for this lifetime: a refusal of
+// it reloads nothing and reserves no publication.
 func TestDeliveryInitializationFailureIsSticky(t *testing.T) {
-	lost := errors.New("lost load")
 	for name, attempt := range map[string]struct {
 		change func(*deliveryUnderTest)
 		want   error
 	}{
-		"load":     {func(f *deliveryUnderTest) { f.dependencies.Store = deliveryLost{f.store, lost} }, lost},
 		"profile":  {func(f *deliveryUnderTest) { f.store.snapshot.Current.ProfileID = fixtureID("other") }, ErrFenced},
 		"owner":    {func(f *deliveryUnderTest) { f.store.snapshot.Current.OwnerID = "other" }, ErrFenced},
 		"computer": {func(f *deliveryUnderTest) { f.store.snapshot.Current.ComputerID = fixtureID("other") }, ErrFenced},
@@ -194,7 +192,8 @@ func TestDeliveryInitializationFailureIsSticky(t *testing.T) {
 			if f.Delivery, err = NewDelivery(f.dependencies); err != nil || f.store.loads != 0 {
 				t.Fatal("construction read storage", err)
 			}
-			if _, err := f.apply("one"); !errors.Is(err, attempt.want) {
+			var unread *Unread
+			if _, err := f.apply("one"); !errors.Is(err, attempt.want) || errors.As(err, &unread) {
 				t.Fatalf("first: %v", err)
 			}
 			loads := f.store.loads
@@ -211,6 +210,57 @@ func TestDeliveryInitializationFailureIsSticky(t *testing.T) {
 				t.Fatal("initialization repeated IO")
 			}
 		})
+	}
+}
+
+// down is a store whose reads fail while err is set.
+type deliveryDown struct {
+	*memoryStore
+	err *error
+}
+
+func (s deliveryDown) Load(ctx context.Context) (Snapshot, error) {
+	if *s.err != nil {
+		s.loads++
+		return Snapshot{}, *s.err
+	}
+	return s.memoryStore.Load(ctx)
+}
+
+// A load is a pure read: its failure is the answer of that call alone, and only
+// an Apply can say that it saved and sent nothing.
+func TestDeliveryReadsAgainAfterAFailedLoad(t *testing.T) {
+	f := deliveryUnder(t)
+	lost := errors.New("lost load")
+	down := lost
+	f.dependencies.Store = deliveryDown{f.store, &down}
+	var err error
+	if f.Delivery, err = NewDelivery(f.dependencies); err != nil {
+		t.Fatal(err)
+	}
+	pending := retained(f.identity)
+	f.store.snapshot.Pending = &pending
+	f.outcomes.out = completed(pending)
+	var unread *Unread
+	if _, err := f.apply("one"); !errors.As(err, &unread) || !errors.Is(err, lost) || err.Error() != lost.Error() {
+		t.Fatal("apply:", err)
+	}
+	if _, err := f.observe(pending); err != lost {
+		t.Fatal("observe:", err)
+	}
+	if f.store.loads != 2 || f.store.saves != 0 || f.outcomes.executes != 0 || len(f.publications) != 0 {
+		t.Fatal("a failed load had an effect", f.store.loads, f.store.saves)
+	}
+	down = nil
+	out, err := f.observe(pending)
+	if err != nil || out.Offer.ReceiptID == "" {
+		t.Fatal("the pending edit:", out, err)
+	}
+	if err := f.ack(out.Offer.ReceiptID, pending); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.apply("one"); err != nil || f.outcomes.executes != 1 {
+		t.Fatal("the next edit:", err, f.outcomes.executes)
 	}
 }
 
@@ -369,11 +419,12 @@ func TestDeliveryFailedFreezeStaysFrozen(t *testing.T) {
 	if _, err := f.observe(retained(f.identity)); !errors.Is(err, ErrEffectUnsettled) {
 		t.Fatal("observe after failed freeze", err)
 	}
-	if err := f.freeze(); !errors.Is(err, lost) {
-		t.Fatal("failure was not sticky", err)
-	}
 	if f.store.loads != 1 {
 		t.Fatal("frozen delivery performed IO", f.store.loads)
+	}
+	// Retirement itself may be asked again, and reads again.
+	if err := f.freeze(); !errors.Is(err, lost) || f.store.loads != 2 {
+		t.Fatal(err, f.store.loads)
 	}
 }
 

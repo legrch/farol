@@ -32,6 +32,8 @@ type pended struct {
 	snapshot delivery.Snapshot
 	out      *delivery.Outcome
 	sent     []delivery.EditInput
+	// unread fails every read of the store while it is set.
+	unread error
 	// loading, saving and executing run inside the call of that name.
 	loading, saving, executing func(context.Context)
 }
@@ -44,6 +46,9 @@ func during(ctx context.Context, hook func(context.Context)) {
 
 func (p *pended) Load(ctx context.Context) (delivery.Snapshot, error) {
 	during(ctx, p.loading)
+	if p.unread != nil {
+		return delivery.Snapshot{}, p.unread
+	}
 	return p.snapshot, ctx.Err()
 }
 func (p *pended) CompareAndSet(ctx context.Context, c delivery.Change) (delivery.SaveResult, error) {
@@ -242,8 +247,7 @@ func TestAnEditOfAnEndedRequestIsNotSent(t *testing.T) {
 	}
 }
 
-// The delivery owner reads its store once in a lifetime, so a request that has
-// already ended must not be the one that reads it.
+// A request that has already ended takes nothing of the delivery owner with it.
 func TestAnEndedRequestLeavesTheDeliveryOwnerUsable(t *testing.T) {
 	owner, _, _, port := commands(t, "write")
 	ended, cancel := context.WithCancel(context.Background())
@@ -252,6 +256,25 @@ func TestAnEndedRequestLeavesTheDeliveryOwnerUsable(t *testing.T) {
 	answered(t, "ended", applied(t, ended, owner, id), service.Refused, rules.CodeMutationFailed)
 	id = previewed(t, owner)
 	answered(t, "next", applied(t, context.Background(), owner, id), service.Done, "")
+	if len(port.sent) != 1 {
+		t.Fatal(len(port.sent))
+	}
+}
+
+func TestAnEditOverAnUnreadRecordIsRefused(t *testing.T) {
+	ctx := context.Background()
+	owner, _, adapter, port := commands(t, "write")
+	port.unread = errors.New("SYNTHETIC_UNREAD")
+	revision := port.snapshot.Revision
+	answered(t, "unread", applied(t, ctx, owner, previewed(t, owner)), service.Refused, rules.CodeMutationFailed)
+	if _, err := adapter.Observe(ctx, capability.FolderPending{}); !errors.Is(err, port.unread) || errors.Is(err, capability.EditUnsent) {
+		t.Fatal("an observation proves nothing", err)
+	}
+	if len(port.sent) != 0 || port.snapshot.Revision != revision || port.snapshot.Pending != nil {
+		t.Fatal("something was saved or sent", port.sent, port.snapshot.Pending)
+	}
+	port.unread = nil
+	answered(t, "next", applied(t, ctx, owner, previewed(t, owner)), service.Done, "")
 	if len(port.sent) != 1 {
 		t.Fatal(len(port.sent))
 	}

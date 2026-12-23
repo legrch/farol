@@ -230,6 +230,21 @@ type Options = Readonly<{
   during?: During;
   /** Milliseconds that pass before the command. */
   later?: number;
+  /** What the desktop's historical mutation journal holds from now on. */
+  journal?: readonly Entry[];
+}>;
+/**
+ * One thing below the journal root ("" is the root): a file with a text, a
+ * link, a second name of a file, or else a directory.
+ */
+type Entry = Readonly<{
+  at: string;
+  mode?: number;
+  text?: string;
+  /** The text padded with spaces to this many bytes. */
+  size?: number;
+  link?: string;
+  hard?: string;
 }>;
 type Step = Record<string, unknown>;
 type Case = { name: string; document: string; steps: Step[] };
@@ -550,6 +565,25 @@ class Desktop {
     vi.setSystemTime(new Date(now));
   }
 
+  private async plant(entries: readonly Entry[]): Promise<void> {
+    const root = path.join(this.root, "mutations");
+    for (const entry of entries) {
+      const at = path.join(root, entry.at);
+      if (entry.link !== undefined) await fs.symlink(entry.link, at);
+      else if (entry.hard !== undefined)
+        await fs.link(path.join(root, entry.hard), at);
+      else {
+        if (entry.text !== undefined)
+          await fs.writeFile(at, entry.text.padEnd(entry.size ?? 0));
+        else await fs.mkdir(at);
+        await fs.chmod(
+          at,
+          entry.mode ?? (entry.text === undefined ? 0o700 : 0o600),
+        );
+      }
+    }
+  }
+
   private async observe(
     op: string,
     a: object,
@@ -567,6 +601,7 @@ class Desktop {
       ...(options.disk ? { disk: options.disk } : {}),
       ...(options.during ? { during: options.during } : {}),
       ...(options.later ? { later: options.later } : {}),
+      ...(options.journal ? { journal: options.journal } : {}),
       ...(this.made.length ? { ids: this.made } : {}),
       r,
       ...(ev === undefined ? {} : { ev }),
@@ -584,6 +619,7 @@ class Desktop {
     options: Options,
   ): Promise<any> {
     this.prepare(options);
+    if (options.journal) await this.plant(options.journal);
     let result: any;
     try {
       result = await this.computer.configureAdmittedComputer(command);
@@ -1295,6 +1331,157 @@ script("an edit of the historical journal", "legacy", async (d) => {
   await d.one("ack", EDIT);
   await d.one("ack", EDIT);
 });
+
+// ---- the historical journal ----
+
+// The record's name is the digest of who admitted the edit.
+const identity = (operationId: string, generation: number) => [
+  operationId,
+  "owner-desktop",
+  "desktop-computer-session",
+  "desktop-computer-task",
+  generation,
+  "desktop-main",
+];
+const named = (operationId = EDIT, generation = 1) =>
+  `mutations/${createHash("sha256")
+    .update(JSON.stringify(identity(operationId, generation)))
+    .digest("hex")}.json`;
+const journaled = {
+  receipt: {
+    kind: "workspace.mutation",
+    operation: "edit",
+    relativePath: "notes/a.txt",
+    bytes: 12,
+    replacements: 1,
+    beforeSha256: SHA,
+    afterSha256: AFTER,
+  },
+};
+const lost = {
+  code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+  source: "operation-store",
+};
+type Changed = Partial<{
+  schemaVersion: number;
+  kind: string;
+  generation: number;
+  workspaceId: string;
+  phase: string;
+  outcome: unknown;
+  extra: unknown;
+}>;
+const written = (changed: Changed = {}) => {
+  const [operationId, ownerId, sessionId, taskId, taskEpoch, participantId] =
+    identity(EDIT, changed.generation ?? 1);
+  return `${JSON.stringify({
+    schemaVersion: changed.schemaVersion ?? 1,
+    kind: changed.kind ?? "workspace_mutation",
+    record: {
+      identity: {
+        operationId,
+        ownerId,
+        sessionId,
+        taskId,
+        taskEpoch,
+        participantId,
+      },
+      workspaceId: changed.workspaceId ?? ID_A,
+      requestDigest: SHA,
+      phase: changed.phase ?? "completed",
+      outcome: changed.outcome === undefined ? journaled : changed.outcome,
+      ...(changed.extra === undefined ? {} : { extra: changed.extra }),
+    },
+  })}\n`;
+};
+const held: readonly Entry[] = [{ at: "" }, { at: "mutations" }];
+const record = (changed: Changed = {}, entry: Partial<Entry> = {}) => [
+  ...held,
+  { at: named(), text: written(changed), ...entry },
+];
+
+const journals: [string, readonly Entry[] | undefined][] = [
+  ["no journal", undefined],
+  ["only its root", [{ at: "" }]],
+  ["no record", held],
+  ["a completed record", record()],
+  [
+    "a completed record of a new file",
+    record({
+      outcome: {
+        receipt: {
+          ...journaled.receipt,
+          operation: "write",
+          beforeSha256: null,
+        },
+      },
+    }),
+  ],
+  ...(
+    [
+      ["WORKSPACE_MUTATION_CONFLICT", "native-workspace"],
+      ["AUTHORITY_PATH_DENIED", "computer-policy"],
+      ["WORKSPACE_HELPER_FAILED", "operation-store"],
+    ] as const
+  ).map(([code, source]): [string, readonly Entry[]] => [
+    `a record failed with ${code}`,
+    record({ phase: "failed", outcome: { code, source } }),
+  ]),
+  ["a prepared record", record({ phase: "prepared", outcome: null })],
+  ["an unknown record", record({ phase: "outcome_unknown", outcome: lost })],
+  ["a record of another folder", record({ workspaceId: ID_C })],
+  ["a record of another generation", record({ generation: 2 })],
+  [
+    "only the record of another edit",
+    [...held, { at: named(ID_NONE), text: written() }],
+  ],
+  ["a corrupt record", record({}, { text: "{" })],
+  ["a record with an unknown field", record({ extra: true })],
+  ["a record of another kind", record({ kind: "workspace_run" })],
+  ["a record of another schema", record({ schemaVersion: 2 })],
+  ["a completed record without a receipt", record({ outcome: null })],
+  [
+    "a failed record that is unknown",
+    record({ phase: "failed", outcome: lost }),
+  ],
+  ["an empty record", record({}, { text: "" })],
+  ["a record of the largest size", record({}, { size: 65_536 })],
+  ["an oversized record", record({}, { size: 65_537 })],
+  ["a record others can read", record({}, { mode: 0o640 })],
+  [
+    "a record with a second name",
+    [...record(), { at: "mutations/other", hard: named() }],
+  ],
+  [
+    "a record that is a link",
+    [
+      ...held,
+      { at: "kept", text: written() },
+      { at: named(), link: "../kept" },
+    ],
+  ],
+  ["a record that is a directory", [...held, { at: named() }]],
+  [
+    "a record still being written",
+    [...record(), { at: `mutations/.${named().slice(10)}.tmp-1`, text: "{" }],
+  ],
+  ["records others can list", [{ at: "" }, { at: "mutations", mode: 0o750 }]],
+  ["a root others can list", [{ at: "", mode: 0o755 }, { at: "mutations" }]],
+  [
+    "records behind a link",
+    [{ at: "" }, { at: "kept" }, { at: "mutations", link: "kept" }],
+  ],
+  [
+    "a root that is a link",
+    [{ at: "../kept" }, { at: "../kept/mutations" }, { at: "", link: "kept" }],
+  ],
+  ["a root that is a file", [{ at: "", text: "x" }]],
+];
+for (const [name, journal] of journals)
+  script(`a historical journal with ${name}`, "legacy", async (d) => {
+    await d.one("observe", EDIT, journal ? { journal } : {});
+    await d.one("ack", EDIT);
+  });
 
 // ---- the launch ----
 
