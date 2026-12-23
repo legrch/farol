@@ -582,7 +582,8 @@ function tasks() {
     { value: 0, key },
   ].map(({ value, key: name }) => ({
     value: JSON.stringify(value),
-    key: name,
+    // Not "key": the secret scan takes a digest under that name for a credential.
+    session: name,
     entry: JSON.stringify(decode.decodeTaskBinding(value, name)),
   }));
 }

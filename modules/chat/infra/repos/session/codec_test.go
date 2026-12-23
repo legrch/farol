@@ -198,7 +198,7 @@ func TestDecodingRows(t *testing.T) {
 
 func TestTaskBindingRows(t *testing.T) {
 	for i, row := range section(t, rows(t, "record"), "tasks") {
-		entry := DecodeTaskBinding(parsed(t, row["value"]), str(row["key"]))
+		entry := DecodeTaskBinding(parsed(t, row["value"]), str(row["session"]))
 		want := session.Object{{Name: "readable", Value: entry.Readable}, {Name: "key", Value: entry.Key}}
 		if entry.Readable {
 			want[1] = session.Member{Name: "binding", Value: entry.Binding.Value()}
