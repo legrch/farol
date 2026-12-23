@@ -74,7 +74,6 @@ it.each([
   "turn-rebound",
   "observation-unavailable",
   "stale",
-  "offline",
 ] as const)(
   "retained Farol work selection refuses %s before React rerenders",
   async (change) => {
@@ -86,14 +85,6 @@ it.each([
         f.emit("tasks", {
           revision: 1,
           tasks: [other, { ...target, label: "Conflicting observation" }],
-        });
-      else if (change === "offline")
-        f.emit("runtime", {
-          state: "offline",
-          error: null,
-          identity: null,
-          embeddedNode: null,
-          embeddedElectron: null,
         });
       else {
         const changed =

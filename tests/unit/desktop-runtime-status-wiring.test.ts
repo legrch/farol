@@ -120,7 +120,6 @@ describe("runtime status wiring in main", () => {
       "farol-dev-mark.png",
       "farol-preview-mark.png",
       "nativeImage.createFromPath",
-      "channels.runtimeState",
       "authorization: `Bearer",
     ])
       expect(source).not.toContain(moved);

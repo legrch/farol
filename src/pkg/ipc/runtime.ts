@@ -1,14 +1,8 @@
 import { z } from "zod";
 
-export const RuntimeStatusSchema = z.strictObject({
-  state: z.enum(["starting", "ready", "offline", "failed"]),
-  error: z.string().nullable(),
-  identity: z.string().nullable(),
-  embeddedNode: z.string().nullable(),
-  embeddedElectron: z.string().nullable(),
-});
+export const RuntimeStateSchema = z.enum(["starting", "ready"]);
 
-export type RuntimeStatus = z.infer<typeof RuntimeStatusSchema>;
+export type RuntimeState = z.infer<typeof RuntimeStateSchema>;
 
 export const BrowserRouteStatusSchema = z.strictObject({
   state: z.enum(["loading", "loaded", "failed"]),

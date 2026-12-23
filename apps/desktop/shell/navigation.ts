@@ -47,7 +47,7 @@ export type SurfaceNavigationPorts = Readonly<{
   window(): BrowserWindow | null;
   quitInProgress(): boolean;
   installedUpdateAdmission(): boolean;
-  runtimeState(): "starting" | "ready" | "offline" | "failed";
+  runtimeState(): "starting" | "ready";
   taskViews(): ReadonlyMap<string, WebContentsView>;
   taskViewKinds(): ReadonlyMap<string, "runtime" | "chatgpt">;
   nativeViewVisibility(): Pick<

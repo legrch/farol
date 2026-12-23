@@ -17,7 +17,6 @@ type RetiredResponse = z.infer<typeof RetiredReplyResponseSchema>;
 /** Revisions captured before a read, compared again when its reply arrives. */
 export type ReadRevisions = Readonly<{
   stale: number;
-  runtime: number;
   history: number;
 }>;
 
@@ -44,7 +43,6 @@ export function readSuperseded(input: {
     input.disposed ||
     now.status !== "current" ||
     captured.stale !== current.stale ||
-    captured.runtime !== current.runtime ||
     captured.history !== current.history ||
     before.buildId !== now.buildId ||
     !sameHistoryContext(input.context, now.chatHistoryContext)

@@ -61,7 +61,7 @@ export function windowAdmission(host: WindowAdmissionPorts) {
 }
 export type MainWindowState = WindowAdmissionState & {
   windowPresentationReady: boolean;
-  readonly runtimeState: "starting" | "ready" | "offline" | "failed";
+  readonly runtimeState: "starting" | "ready";
   readonly selectedTaskId: string;
 };
 export type MainWindowPorts = Readonly<{

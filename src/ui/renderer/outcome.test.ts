@@ -188,7 +188,7 @@ describe("followsSelectedTask", () => {
     expect(
       followsSelectedTask({
         ...input,
-        state: { ...state, runtime: "offline" },
+        state: { ...state, runtime: "starting" },
       }),
     ).toBe(false);
     expect(

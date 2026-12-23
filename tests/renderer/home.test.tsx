@@ -70,7 +70,8 @@ it("keeps an existing current connection visible while a new verification is in 
     connectionPresentation({ ...snapshot, connectionChecking: true }).text,
   ).toBe("Connected");
   expect(
-    connectionPresentation({ ...snapshot, runtime: "failed" }, [pending]).text,
+    connectionPresentation({ ...snapshot, runtime: "starting" }, [pending])
+      .text,
   ).not.toBe("Connected");
   const transport = unavailableConnectionStatus;
   expect(
@@ -476,7 +477,7 @@ it("shows calm startup progress instead of a premature connection warning", asyn
   expect(h.host.querySelector(".home-status-card h2")?.textContent).not.toBe(
     "Connected",
   );
-  await h.set({ ...working(), runtime: "failed", status: "stale" });
+  await h.set({ ...working(), runtime: "starting", status: "stale" });
   expect(h.host.querySelector(".home-health-warning")).not.toBeNull();
 });
 

@@ -61,7 +61,6 @@ export type PreloadApi = Readonly<{
   onTasksState(listener: (value: unknown) => void): () => void;
   onRuntimeEvent(listener: (value: unknown) => void): () => void;
   onConnectionStatus?(listener: (value: unknown) => void): () => void;
-  onRuntimeState(listener: (value: unknown) => void): () => void;
   onInstalledUpdateState(listener: (value: unknown) => void): () => void;
   onBrowserRouteState(listener: (value: unknown) => void): () => void;
   browserHistory?(request: {
@@ -231,7 +230,7 @@ export type WindowSnapshot = Readonly<{
     unmappedCodes?: number;
     rejectedMetadata?: number;
   }>;
-  runtime: "starting" | "ready" | "offline" | "failed";
+  runtime: "starting" | "ready";
   independentSession?: boolean;
   connectionStatus?: ConnectionStatusView;
   /**

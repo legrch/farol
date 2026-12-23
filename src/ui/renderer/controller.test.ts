@@ -383,7 +383,7 @@ describe("Goal17 explicit ChatGPT presentation", () => {
     c.dispose();
   });
 
-  it("keeps update admission while presenting ChatGPT independently of offline Computer state", async () => {
+  it("keeps update admission while presenting ChatGPT independently of an unready Computer", async () => {
     const f = fixture();
     const c = new WindowController(f.api);
     await c.start();
@@ -395,13 +395,11 @@ describe("Goal17 explicit ChatGPT presentation", () => {
     expect(c.getSnapshot()).toBe(held);
     expect(f.api.layout).not.toHaveBeenCalled();
     f.emit("update", { phase: "idle", checkedAt: null });
-    f.emit("runtime", {
-      state: "offline",
-      error: null,
-      identity: null,
-      embeddedNode: null,
-      embeddedElectron: null,
+    vi.mocked(f.api.bootstrap).mockResolvedValueOnce({
+      ...bootstrap(),
+      runtimeState: "starting",
     });
+    await c.refresh();
     c.navigate({ area: "chatgpt" });
     expect(c.getSnapshot().status).toBe("stale");
     expect(vi.mocked(f.api.layout).mock.calls.at(-1)?.slice(0, 3)).toEqual([
@@ -417,7 +415,7 @@ describe("Goal17 explicit ChatGPT presentation", () => {
       kind: "chatgpt.present-browser",
     });
     expect(c.getSnapshot().status).toBe("stale");
-    expect(c.getSnapshot().runtime).toBe("offline");
+    expect(c.getSnapshot().runtime).toBe("starting");
     expect(f.api.task).not.toHaveBeenCalled();
     c.dispose();
   });
@@ -2447,13 +2445,7 @@ describe("F0 window owner", () => {
     const f = fixture();
     const c = new WindowController(f.api);
     await c.start();
-    f.emit("runtime", {
-      state: "offline",
-      error: null,
-      identity: null,
-      embeddedNode: null,
-      embeddedElectron: null,
-    });
+    f.emit("tasks", {});
     const state = c.getSnapshot();
     const action = sectionIntent("computer", 2);
     f.emit("action", action);
@@ -2583,19 +2575,12 @@ describe("F0 window owner", () => {
     c.dispose();
   });
 });
-it("R06 retains runtime and native window pushes during bootstrap", async () => {
+it("R06 retains native window and route pushes during bootstrap", async () => {
   const f = fixture();
   const wait = deferred<unknown>();
   vi.mocked(f.api.bootstrap).mockReturnValue(wait.promise);
   const c = new WindowController(f.api);
   const start = c.start();
-  f.emit("runtime", {
-    state: "offline",
-    error: null,
-    identity: null,
-    embeddedNode: null,
-    embeddedElectron: null,
-  });
   f.emit("window", {
     focused: true,
     fullScreen: true,
@@ -2604,7 +2589,6 @@ it("R06 retains runtime and native window pushes during bootstrap", async () => 
   f.emit("route", { state: "failed" });
   wait.resolve(bootstrap());
   await start;
-  expect(c.getSnapshot().runtime).toBe("offline");
   expect(c.getSnapshot().window.focused).toBe(true);
   expect(c.getSnapshot().route).toBe("failed");
   c.dispose();
@@ -3044,30 +3028,7 @@ it("R24 Escape cannot dismiss applying and native update action uses the shared 
   expect(c.getSnapshot().overlay).toBe("update");
   c.dispose();
 });
-it("R07 R13 an in-flight refresh cannot erase a newer offline lifecycle push", async () => {
-  const f = fixture();
-  const c = new WindowController(f.api);
-  await c.start();
-  const reply = deferred<unknown>();
-  vi.mocked(f.api.bootstrap).mockReturnValueOnce(reply.promise);
-  const refresh = c.refresh();
-  f.emit("runtime", {
-    state: "offline",
-    error: null,
-    identity: null,
-    embeddedNode: null,
-    embeddedElectron: null,
-  });
-  reply.resolve(bootstrap());
-  await refresh;
-  expect(c.getSnapshot().runtime).toBe("offline");
-  expect(c.getSnapshot().status).toBe("stale");
-  expect((await c.task({ kind: "task.create-chatgpt" }, "new")).state).toBe(
-    "refused",
-  );
-  expect(f.api.task).not.toHaveBeenCalled();
-  c.dispose();
-});
+
 it("R08 a conflicting bootstrap task revision cannot clear its own stale fence", async () => {
   const f = fixture();
   const c = new WindowController(f.api);
@@ -3921,8 +3882,6 @@ describe("bounded Setup sign-in observation", () => {
     "navigation",
     "route",
     "document",
-    "runtime",
-    "malformed-runtime",
     "stale",
     "incarnation",
     "applying",
@@ -3936,15 +3895,6 @@ describe("bounded Setup sign-in observation", () => {
           h.c.navigate({ area: "setup", setupStep: "folders" });
         if (reason === "route") h.f.emit("route", { state: "loaded" });
         if (reason === "document") h.f.emit("route", { state: "loading" });
-        if (reason === "runtime")
-          h.f.emit("runtime", {
-            state: "ready",
-            identity: "new",
-            error: null,
-            embeddedNode: null,
-            embeddedElectron: null,
-          });
-        if (reason === "malformed-runtime") h.f.emit("runtime", {});
         if (reason === "stale") h.f.emit("tasks", {});
         if (reason === "applying")
           h.f.emit("update", { phase: "applying", version: "1.0" });
@@ -4818,13 +4768,7 @@ it.each(["chatgpt.open-sign-in", "chatgpt.open-browser"] as const)(
     const latch = c.getSnapshot().intents[`settings:${kind}:`];
     expect(c.getSnapshot().setupSignInReturn).toEqual(saved);
     c.navigate({ area: "chatgpt" });
-    f.emit("runtime", {
-      state: "offline",
-      error: null,
-      identity: null,
-      embeddedNode: null,
-      embeddedElectron: null,
-    });
+    f.emit("tasks", {});
     c.returnToSetup();
     expect(c.getSnapshot().destination).toEqual(saved);
     expect(c.getSnapshot().intents[`settings:${kind}:`]).toBe(latch);
@@ -4908,51 +4852,46 @@ it.each(["chatgpt.open-sign-in", "chatgpt.open-browser"] as const)(
 
 // Source/transport regressions only; these do not exercise an owner session.
 describe("retained browser independent of Computer readiness", () => {
-  it.each(["starting", "offline", "failed"] as const)(
-    "explicitly presents once while the Mac runtime is %s without publishing readiness",
-    async (runtime) => {
-      const f = fixture();
-      const c = new WindowController(f.api);
-      await c.start();
-      f.emit("runtime", {
-        state: runtime,
-        error: null,
-        identity: null,
-        embeddedNode: null,
-        embeddedElectron: null,
-      });
-      const before = c.getSnapshot();
-      // A newer Settings snapshot in the transport must not gain publication.
-      vi.mocked(f.api.configure).mockResolvedValue({
-        ok: true,
-        snapshot: { status: "ready", settings: settings(99) },
-      });
-      c.navigate({ area: "chatgpt" });
-      await c.configure({ kind: "chatgpt.present-browser" }, "another-label");
-      const after = c.getSnapshot();
-      expect(after.configuration).toBe(before.configuration);
-      expect(after.runtime).toBe(runtime);
-      expect(after.status).toBe(before.status);
-      expect(after.setupSignInCheck).toBeFalsy();
-      expect(after.signInObservation).toBeFalsy();
-      expect(after.route).toBe("loading");
-      expect(commandAllowed(after, "connector.start")).toBe(false);
-      expect(vi.mocked(f.api.layout).mock.calls.at(-1)?.slice(0, 3)).toEqual([
-        "browser",
-        "",
-        false,
-      ]);
-      c.navigate({ area: "home" });
-      c.travel(-1);
-      c.travel(1);
-      await c.refresh();
-      expect(f.api.configure).toHaveBeenCalledExactlyOnceWith({
-        kind: "chatgpt.present-browser",
-      });
-      expect(f.api.task).not.toHaveBeenCalled();
-      c.dispose();
-    },
-  );
+  it("explicitly presents once while the Mac runtime is unready without publishing readiness", async () => {
+    const f = fixture();
+    const c = new WindowController(f.api);
+    await c.start();
+    vi.mocked(f.api.bootstrap).mockResolvedValueOnce({
+      ...bootstrap(),
+      runtimeState: "starting",
+    });
+    await c.refresh();
+    const before = c.getSnapshot();
+    // A newer Settings snapshot in the transport must not gain publication.
+    vi.mocked(f.api.configure).mockResolvedValue({
+      ok: true,
+      snapshot: { status: "ready", settings: settings(99) },
+    });
+    c.navigate({ area: "chatgpt" });
+    await c.configure({ kind: "chatgpt.present-browser" }, "another-label");
+    const after = c.getSnapshot();
+    expect(after.configuration).toBe(before.configuration);
+    expect(after.runtime).toBe("starting");
+    expect(after.status).toBe(before.status);
+    expect(after.setupSignInCheck).toBeFalsy();
+    expect(after.signInObservation).toBeFalsy();
+    expect(after.route).toBe("loading");
+    expect(commandAllowed(after, "connector.start")).toBe(false);
+    expect(vi.mocked(f.api.layout).mock.calls.at(-1)?.slice(0, 3)).toEqual([
+      "browser",
+      "",
+      false,
+    ]);
+    c.navigate({ area: "home" });
+    c.travel(-1);
+    c.travel(1);
+    await c.refresh();
+    expect(f.api.configure).toHaveBeenCalledExactlyOnceWith({
+      kind: "chatgpt.present-browser",
+    });
+    expect(f.api.task).not.toHaveBeenCalled();
+    c.dispose();
+  });
 
   it.each(["chatgpt.open-browser", "chatgpt.open-sign-in"] as const)(
     "an applied %s receipt cannot permanently veto later browser presentation",
@@ -4963,13 +4902,11 @@ describe("retained browser independent of Computer readiness", () => {
       c.navigate({ area: "setup", setupStep: "signin" });
       const saved = c.getSnapshot().destination;
       await c.configure({ kind }, `settings:${kind}:`);
-      f.emit("runtime", {
-        state: "offline",
-        error: null,
-        identity: null,
-        embeddedNode: null,
-        embeddedElectron: null,
+      vi.mocked(f.api.bootstrap).mockResolvedValueOnce({
+        ...bootstrap(),
+        runtimeState: "starting",
       });
+      await c.refresh();
       const configuration = c.getSnapshot().configuration;
       c.navigate({ area: "home" });
       c.navigate({ area: "chatgpt" });
@@ -5872,76 +5809,56 @@ it.each(["unknown", "signed_out"] as const)(
   },
 );
 
-it.each(["runtime-event", "configuration-refresh"] as const)(
-  "reconciles a loaded saved session when readiness arrives via %s",
-  async (boundary) => {
-    const f = fixture();
-    const data = {
-      ...bootstrap(),
-      browserRouteState: { state: "loaded" as const },
-    };
-    data.configuration.settings = readySettings();
-    if (boundary === "configuration-refresh") data.runtimeState = "offline";
-    vi.mocked(f.api.bootstrap).mockResolvedValue(data);
-    vi.mocked(f.api.configure).mockImplementation(async (command) => {
-      if (command.kind === "chatgpt.observe-sign-in")
-        return signInReply(command, "authenticated", {
-          status: "ready",
-          settings: data.configuration.settings,
-        });
-      if (command.kind === "chatgpt.verify")
-        return {
-          ok: true,
-          snapshot: data.configuration,
-          evidence: {
-            kind: "chatgpt.readiness",
-            state: "authenticated",
-            code: null,
-          },
-        };
-      throw Error("unexpected effect");
+it("reconciles a loaded saved session when readiness arrives on a refresh", async () => {
+  const f = fixture();
+  const data = {
+    ...bootstrap(),
+    browserRouteState: { state: "loaded" as const },
+  };
+  data.configuration.settings = readySettings();
+  data.runtimeState = "starting";
+  vi.mocked(f.api.bootstrap).mockResolvedValue(data);
+  vi.mocked(f.api.configure).mockImplementation(async (command) => {
+    if (command.kind === "chatgpt.observe-sign-in")
+      return signInReply(command, "authenticated", {
+        status: "ready",
+        settings: data.configuration.settings,
+      });
+    if (command.kind === "chatgpt.verify")
+      return {
+        ok: true,
+        snapshot: data.configuration,
+        evidence: {
+          kind: "chatgpt.readiness",
+          state: "authenticated",
+          code: null,
+        },
+      };
+    throw Error("unexpected effect");
+  });
+  const c = new WindowController(f.api);
+  try {
+    await c.start();
+    vi.mocked(f.api.bootstrap).mockResolvedValue({
+      ...data,
+      runtimeState: "ready",
     });
-    const c = new WindowController(f.api);
-    try {
-      await c.start();
-      if (boundary === "runtime-event") {
-        await vi.waitFor(() =>
-          expect(setupChecklist(c.getSnapshot()).entries[0]?.state).toBe(
-            "verified",
-          ),
-        );
-        f.emit("runtime", {
-          state: "ready",
-          error: null,
-          identity: null,
-          embeddedNode: null,
-          embeddedElectron: null,
-        });
-      } else {
-        vi.mocked(f.api.bootstrap).mockResolvedValue({
-          ...data,
-          runtimeState: "ready",
-        });
-        await c.refresh();
-      }
-      await vi.waitFor(() =>
-        expect(setupChecklist(c.getSnapshot()).entries[0]?.state).toBe(
-          "verified",
+    await c.refresh();
+    await vi.waitFor(() =>
+      expect(setupChecklist(c.getSnapshot()).entries[0]?.state).toBe(
+        "verified",
+      ),
+    );
+    expect(c.getSnapshot().destination.area).not.toBe("chatgpt");
+    expect(f.api.task).not.toHaveBeenCalled();
+    expect(
+      vi
+        .mocked(f.api.configure)
+        .mock.calls.every(([command]) =>
+          ["chatgpt.observe-sign-in", "chatgpt.verify"].includes(command.kind),
         ),
-      );
-      expect(c.getSnapshot().destination.area).not.toBe("chatgpt");
-      expect(f.api.task).not.toHaveBeenCalled();
-      expect(
-        vi
-          .mocked(f.api.configure)
-          .mock.calls.every(([command]) =>
-            ["chatgpt.observe-sign-in", "chatgpt.verify"].includes(
-              command.kind,
-            ),
-          ),
-      ).toBe(true);
-    } finally {
-      c.dispose();
-    }
-  },
-);
+    ).toBe(true);
+  } finally {
+    c.dispose();
+  }
+});
