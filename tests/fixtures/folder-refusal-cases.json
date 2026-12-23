@@ -1,0 +1,221 @@
+{
+  "schema": "farol.folder-refusals.v1",
+  "cases": [
+    {
+      "name": "AUTHORITY_CAPABILITY_DENIED",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_COMMAND_APPROVAL_REQUIRED",
+      "mutation": "WORKSPACE_WRITE_APPROVAL_REQUIRED"
+    },
+    {
+      "name": "AUTHORITY_COMMAND_DENIED",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_COMMAND_APPROVAL_REQUIRED",
+      "mutation": "WORKSPACE_MUTATION_FAILED"
+    },
+    {
+      "name": "AUTHORITY_MUTATION_OWNERSHIP_DENIED",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_COMMAND_FAILED",
+      "mutation": "WORKSPACE_WRITE_APPROVAL_REQUIRED"
+    },
+    {
+      "name": "AUTHORITY_PATH_DENIED",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_COMMAND_APPROVAL_REQUIRED",
+      "mutation": "WORKSPACE_WRITE_APPROVAL_REQUIRED"
+    },
+    {
+      "name": "COMPUTER_MUTATION_OPERATION_CONFLICT",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_COMMAND_FAILED",
+      "mutation": "WORKSPACE_MUTATION_CONFLICT"
+    },
+    {
+      "name": "WORKSPACE_CHANGED_DURING_SNAPSHOT",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_CHANGED_DURING_SNAPSHOT",
+      "mutation": "WORKSPACE_MUTATION_FAILED"
+    },
+    {
+      "name": "WORKSPACE_COMMAND_CANCELLED",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_COMMAND_CANCELLED",
+      "mutation": "WORKSPACE_MUTATION_FAILED"
+    },
+    {
+      "name": "WORKSPACE_COMMAND_EXECUTABLE_UNTRUSTED",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_COMMAND_UNAVAILABLE",
+      "mutation": "WORKSPACE_MUTATION_FAILED"
+    },
+    {
+      "name": "WORKSPACE_COMMAND_OUTPUT_TOO_LARGE",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_COMMAND_OUTPUT_TOO_LARGE",
+      "mutation": "WORKSPACE_MUTATION_FAILED"
+    },
+    {
+      "name": "WORKSPACE_COMMAND_SANDBOX_UNAVAILABLE",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_COMMAND_UNAVAILABLE",
+      "mutation": "WORKSPACE_MUTATION_FAILED"
+    },
+    {
+      "name": "WORKSPACE_COMMAND_TIMEOUT",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_COMMAND_TIMEOUT",
+      "mutation": "WORKSPACE_MUTATION_FAILED"
+    },
+    {
+      "name": "WORKSPACE_COMMAND_UNSUPPORTED",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_COMMAND_UNAVAILABLE",
+      "mutation": "WORKSPACE_MUTATION_FAILED"
+    },
+    {
+      "name": "WORKSPACE_EDIT_NOT_UNIQUE",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_COMMAND_FAILED",
+      "mutation": "WORKSPACE_EDIT_NOT_UNIQUE"
+    },
+    {
+      "name": "WORKSPACE_EDIT_NO_MATCH",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_COMMAND_FAILED",
+      "mutation": "WORKSPACE_EDIT_NO_MATCH"
+    },
+    {
+      "name": "WORKSPACE_FILE_TOO_LARGE",
+      "read": "WORKSPACE_FILE_TOO_LARGE",
+      "command": "WORKSPACE_COMMAND_FAILED",
+      "mutation": "WORKSPACE_FILE_TOO_LARGE"
+    },
+    {
+      "name": "WORKSPACE_GIT_ALTERNATES_UNSUPPORTED",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_GIT_ALTERNATES_UNSUPPORTED",
+      "mutation": "WORKSPACE_MUTATION_FAILED"
+    },
+    {
+      "name": "WORKSPACE_GIT_HEAD_UNBORN",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_GIT_HEAD_UNBORN",
+      "mutation": "WORKSPACE_MUTATION_FAILED"
+    },
+    {
+      "name": "WORKSPACE_GIT_METADATA_NOT_APPROVED",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_GIT_METADATA_NOT_APPROVED",
+      "mutation": "WORKSPACE_MUTATION_FAILED"
+    },
+    {
+      "name": "WORKSPACE_HELPER_FAILED",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_COMMAND_FAILED",
+      "mutation": "WORKSPACE_MUTATION_FAILED"
+    },
+    {
+      "name": "WORKSPACE_INDEX_CHANGED_DURING_SNAPSHOT",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_INDEX_CHANGED_DURING_SNAPSHOT",
+      "mutation": "WORKSPACE_MUTATION_FAILED"
+    },
+    {
+      "name": "WORKSPACE_MUTATION_CONFLICT",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_COMMAND_FAILED",
+      "mutation": "WORKSPACE_MUTATION_CONFLICT"
+    },
+    {
+      "name": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_COMMAND_FAILED",
+      "mutation": "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"
+    },
+    {
+      "name": "WORKSPACE_NOT_A_FILE",
+      "read": "WORKSPACE_NOT_A_FILE",
+      "command": "WORKSPACE_COMMAND_FAILED",
+      "mutation": "WORKSPACE_NOT_A_FILE"
+    },
+    {
+      "name": "WORKSPACE_NOT_FOUND",
+      "read": "WORKSPACE_NOT_FOUND",
+      "command": "WORKSPACE_NOT_FOUND",
+      "mutation": "WORKSPACE_NOT_FOUND"
+    },
+    {
+      "name": "WORKSPACE_NOT_GIT_REPOSITORY",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_NOT_GIT_REPOSITORY",
+      "mutation": "WORKSPACE_MUTATION_FAILED"
+    },
+    {
+      "name": "WORKSPACE_NOT_TEXT",
+      "read": "WORKSPACE_NOT_TEXT",
+      "command": "WORKSPACE_COMMAND_FAILED",
+      "mutation": "WORKSPACE_NOT_TEXT"
+    },
+    {
+      "name": "WORKSPACE_PATH_REFUSED",
+      "read": "WORKSPACE_PATH_REFUSED",
+      "command": "WORKSPACE_PATH_REFUSED",
+      "mutation": "WORKSPACE_PATH_REFUSED"
+    },
+    {
+      "name": "WORKSPACE_ROOT_CHANGED",
+      "read": "WORKSPACE_ROOT_CHANGED",
+      "command": "WORKSPACE_ROOT_CHANGED",
+      "mutation": "WORKSPACE_ROOT_CHANGED"
+    },
+    {
+      "name": "WORKSPACE_SEARCH_TIMEOUT",
+      "read": "WORKSPACE_SEARCH_TIMEOUT",
+      "command": "WORKSPACE_COMMAND_FAILED",
+      "mutation": "WORKSPACE_MUTATION_FAILED"
+    },
+    {
+      "name": "WORKSPACE_SNAPSHOT_CLONE_UNSUPPORTED",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_SNAPSHOT_CLONE_UNSUPPORTED",
+      "mutation": "WORKSPACE_MUTATION_FAILED"
+    },
+    {
+      "name": "WORKSPACE_SNAPSHOT_CROSS_VOLUME",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_SNAPSHOT_CROSS_VOLUME",
+      "mutation": "WORKSPACE_MUTATION_FAILED"
+    },
+    {
+      "name": "WORKSPACE_SNAPSHOT_TOO_LARGE",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_SNAPSHOT_TOO_LARGE",
+      "mutation": "WORKSPACE_MUTATION_FAILED"
+    },
+    {
+      "name": "WORKSPACE_TRACKED_LIST_TOO_LARGE",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_TRACKED_LIST_TOO_LARGE",
+      "mutation": "WORKSPACE_MUTATION_FAILED"
+    },
+    {
+      "name": "WORKSPACE_TRACKED_PATH_UNSUPPORTED",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_TRACKED_PATH_UNSUPPORTED",
+      "mutation": "WORKSPACE_MUTATION_FAILED"
+    },
+    {
+      "name": "",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_COMMAND_FAILED",
+      "mutation": "WORKSPACE_MUTATION_FAILED"
+    },
+    {
+      "name": "SYNTHETIC_UNKNOWN_CODE",
+      "read": "WORKSPACE_READ_FAILED",
+      "command": "WORKSPACE_COMMAND_FAILED",
+      "mutation": "WORKSPACE_MUTATION_FAILED"
+    }
+  ]
+}
