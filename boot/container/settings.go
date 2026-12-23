@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	settingssvc "github.com/legrch/farol/modules/computer/app/services/settings"
+	evidencecommand "github.com/legrch/farol/modules/computer/command/evidence"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	browsect "github.com/legrch/farol/modules/computer/contracts/browse"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
@@ -296,6 +297,14 @@ func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error
 	})
 	r.folders = &folderdesktop.Wire{Folders: commands, Shown: r.document.Shown, Claim: r.document.Claim}
 	return nil
+}
+
+// SupportReport is the role of the one-shot report, for a computer whose core
+// does not run: it opens no log, no settings and no state.
+func SupportReport() evidencecommand.Dependencies {
+	publisher := evidencesvc.New(evidencesvc.Dependencies{Log: evidencesvc.Unread{}, Settings: evidencesvc.Unread{},
+		Files: evidencerepo.File{}, Timers: systemclock.System{}})
+	return evidencecommand.Dependencies{Read: evidencedesktop.Read, Publish: publisher.Publish}
 }
 
 // supportOver is the support report over the connector's log and the settings

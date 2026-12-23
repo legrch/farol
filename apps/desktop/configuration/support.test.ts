@@ -9,6 +9,7 @@ import {
   ProductSettingsSchema,
   type ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
+import { ExportUnsentError } from "../bridge/evidence";
 import { DesktopAdmission } from "../host/admission";
 import {
   createConfigurationSupport,
@@ -175,6 +176,16 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
       };
     },
   );
+  const supportWithoutCore = vi.fn(
+    async (..._arguments: unknown[]): Promise<never> => {
+      events.push("export-without-core");
+      return {
+        fileName: "support.json",
+        bytes: 123,
+        sha256: "c".repeat(64),
+      } as never;
+    },
+  );
   const taskSurfaceFailures = new Map<string, string>();
   const observeSignInStatus = vi.fn(async () => {
     events.push("observe");
@@ -205,6 +216,7 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
     productTasksState,
     operationsStore: () => ({ own }) as never,
     desktopGoCore: () => ({ exportSupport }) as never,
+    supportWithoutCore,
     buildIdentity,
     runtimeState: () => state.runtimeState,
     runtime: () => state.runtime,
@@ -224,6 +236,7 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
     configuration,
     openExternal,
     exportSupport,
+    supportWithoutCore,
     own,
     route,
     observeSignInStatus,
@@ -605,11 +618,46 @@ describe("support.export", () => {
     expect(s.exportSupport).toHaveBeenCalledTimes(1);
   });
 
-  it("fails without a core and writes nothing itself", async () => {
+  it("has the bundled executable write where there is no core", async () => {
     const s = scene({ desktopGoCore: () => null });
     const result = await s.run(exportCommand);
-    expect(failureOf(result)).toBe("SUPPORT_EXPORT_FAILED");
-    expect(s.events).toEqual(["target", "failure:SUPPORT_EXPORT_FAILED"]);
+    expect(result).toMatchObject({
+      ok: true,
+      evidence: { kind: "support.exported" },
+    });
+    expect(s.supportWithoutCore).toHaveBeenCalledTimes(1);
+    expect(s.exportSupport).not.toHaveBeenCalled();
+  });
+
+  it("has it write what never left for the core, and only that", async () => {
+    const s = scene();
+    s.exportSupport.mockRejectedValueOnce(new ExportUnsentError());
+    await expect(s.run(exportCommand)).resolves.toMatchObject({ ok: true });
+    expect(s.supportWithoutCore).toHaveBeenCalledTimes(1);
+    expect(s.supportWithoutCore.mock.calls[0]![0]).toBe(
+      s.exportSupport.mock.calls[0]![0],
+    );
+    for (const code of [
+      "SUPPORT_EXPORT_OUTCOME_UNKNOWN",
+      "SUPPORT_EXPORT_FAILED",
+      "SUPPORT_EXPORT_UNSAFE",
+    ]) {
+      s.exportSupport.mockRejectedValueOnce(new Error(code));
+      await s.run(exportCommand);
+    }
+    expect(s.supportWithoutCore).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    "SUPPORT_EXPORT_TOO_LARGE",
+    "SUPPORT_EXPORT_OUTCOME_UNKNOWN",
+    "SUPPORT_EXPORT_FAILED",
+  ])("tells %s of a run without a core", async (code) => {
+    const s = scene({ desktopGoCore: () => null });
+    s.supportWithoutCore.mockRejectedValueOnce(new Error(code));
+    const result = await s.run(exportCommand);
+    expect(failureOf(result)).toBe(code);
+    expect(s.supportWithoutCore).toHaveBeenCalledTimes(1);
   });
 
   it("names an oversized report and nothing else", async () => {

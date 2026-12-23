@@ -432,8 +432,18 @@ nothing and is `SUPPORT_EXPORT_FAILED`; from the rename on the outcome is unknow
 and is `SUPPORT_EXPORT_OUTCOME_UNKNOWN`, as is an answer to a sent command that
 is lost or does not fit it. Desktop says then that the file may already be there
 and to look in the chosen folder before saving again, and never sends the command
-again. No path or content of a report is logged. Without a core there is no
-export.
+again. No path or content of a report is logged.
+
+A report is wanted most when no core runs. `farol export-support` is one run of
+the bundled executable: it reads the same request from stdin, builds the report
+with the same domain code and writes it through the same writer, then answers one
+line, the receipt with exit 0 or a code with exit 1. It opens no log, no settings,
+no state and no network and starts nothing, so its report says
+`SETTINGS_READ_FAILED` and `readIncomplete`, with the desktop's counts and no
+entries. Desktop runs it only where there is no core or the command never left for
+it, never after any other failure. It rechecks the declaration, the resources and
+the executable as a launch does, passes no environment and stops the run after 20
+seconds, which is unknown.
 
 A chosen folder may stop answering, and the desktop's request would end after 30
 seconds and take the whole connection with it. So the report is built and written

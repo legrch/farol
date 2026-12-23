@@ -24,6 +24,7 @@ const defaults: ConfigurationSupportPorts = {
   productTasksState: fn("productTasksState"),
   operationsStore: fn("operationsStore"),
   desktopGoCore: fn("desktopGoCore"),
+  supportWithoutCore: fn("supportWithoutCore"),
   buildIdentity: trap("buildIdentity"),
   runtimeState: fn("runtimeState"),
   runtime: fn("runtime"),

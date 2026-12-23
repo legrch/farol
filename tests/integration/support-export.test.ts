@@ -8,11 +8,12 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { exportSupport } from "../../apps/desktop/bridge/evidence";
+import { createSupportWithoutCore } from "../../apps/desktop/core/evidence";
 import type { SupportExportRequest } from "../../apps/desktop/bridge/wire";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 import { createConfigurationSupport } from "../../apps/desktop/configuration/support";
 import { OperationsStore } from "../../apps/desktop/operations/store";
-import { RuledConfigurationService } from "../support/rules";
+import { goCoreExecutable, RuledConfigurationService } from "../support/rules";
 import { scriptedSupportPorts } from "../support/support-configuration-ports";
 import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
 
@@ -41,7 +42,54 @@ const buildIdentity = {
   buildId: "c".repeat(64),
 };
 
-async function scene() {
+// The bundled executable as a build declares it: the binary, its declaration
+// and the resources closure over both.
+async function bundled(root: string) {
+  const artifactRoot = path.join(root, "bundle");
+  await fs.mkdir(artifactRoot, { mode: 0o700 });
+  await fs.copyFile(goCoreExecutable(), path.join(artifactRoot, "farol"));
+  await fs.chmod(path.join(artifactRoot, "farol"), 0o755);
+  const measured = async (name: string) => {
+    const bytes = await fs.readFile(path.join(artifactRoot, name));
+    return {
+      path: name,
+      size: bytes.length,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+    };
+  };
+  const declaration = {
+    schema: "farol-core-artifact/1",
+    build: {
+      buildId: buildIdentity.buildId,
+      sourceSHA: buildIdentity.sourceCommit,
+      sourceTreeDigest: buildIdentity.sourceTreeDigest,
+      platform: {
+        goos: process.platform,
+        goarch: process.arch === "x64" ? "amd64" : process.arch,
+      },
+    },
+    binary: await measured("farol"),
+  };
+  await fs.writeFile(
+    path.join(artifactRoot, "core-artifact.json"),
+    JSON.stringify(declaration),
+    { mode: 0o600 },
+  );
+  const compiledResources = {
+    schema: "farol-core-resources/1",
+    core: declaration,
+    files: [await measured("core-artifact.json"), await measured("farol")],
+  };
+  const write = createSupportWithoutCore({
+    compiledArtifact: declaration,
+    compiledResources,
+    build: buildIdentity,
+    artifactRoot: () => artifactRoot,
+  });
+  return { artifactRoot, write };
+}
+
+async function scene(core: "running" | "none" | "gone" = "running") {
   const root = realpathSync(
     await fs.mkdtemp(path.join(os.tmpdir(), "farol-support-export-")),
   );
@@ -53,6 +101,7 @@ async function scene() {
   const store = new OperationsStore(() => configuration.core!.client);
   stores.push(store);
   const sent: SupportExportRequest[] = [];
+  const bundle = await bundled(root);
   const chosen = { target: path.join(root, "Farol-Support.json") };
   const handler = createConfigurationSupport(
     scriptedSupportPorts({
@@ -65,12 +114,19 @@ async function scene() {
       selectedSupportExportTarget: async () => chosen.target,
       productTasksState: () => ({ tasks: [{}, {}] }),
       operationsStore: () => store,
-      desktopGoCore: () => ({
-        exportSupport: (body) => {
-          sent.push(body);
-          return exportSupport(configuration.core!.client, body);
-        },
-      }),
+      desktopGoCore: () =>
+        core === "none"
+          ? null
+          : {
+              exportSupport: (body) => {
+                sent.push(body);
+                return exportSupport(configuration.core!.client, body);
+              },
+            },
+      supportWithoutCore: (body) => {
+        sent.push(body);
+        return bundle.write(body);
+      },
       buildIdentity,
       runtimeState: () => "ready",
       runtime: () => ({ identity: "farol-runtime" }),
@@ -85,7 +141,7 @@ async function scene() {
     const content = await fs.readFile(chosen.target);
     return { content, report: JSON.parse(content.toString("utf8")) };
   };
-  return { root, configuration, store, sent, chosen, run, written };
+  return { root, configuration, store, sent, chosen, bundle, run, written };
 }
 
 async function addWorkspace(
@@ -325,5 +381,65 @@ describe("content-free support export", () => {
     } finally {
       await fs.chmod(locked, 0o700);
     }
+  });
+
+  it.each([
+    ["there is no core", "none" as const],
+    ["the core is gone before the command left", "gone" as const],
+  ])("writes through the bundled executable where %s", async (_label, core) => {
+    const s = await scene(core);
+    await s.configuration.renameComputer("OWNER-TOKEN-CANARY");
+    s.store.begin({ source: "Setup", kind: "general.update", target: {} });
+    if (core === "gone") {
+      await s.store.shutdown(5000);
+      await s.configuration.core!.client.close();
+    }
+
+    const result = await s.run();
+
+    const { content, report } = await s.written();
+    expect(result).toMatchObject({
+      ok: true,
+      evidence: {
+        kind: "support.exported",
+        fileName: "Farol-Support.json",
+        bytes: content.length,
+        sha256: createHash("sha256").update(content).digest("hex"),
+      },
+    });
+    expect((await fs.stat(s.chosen.target)).mode & 0o777).toBe(0o600);
+    expect(report).toMatchObject({
+      build: buildIdentity,
+      configuration: { error: "SETTINGS_READ_FAILED" },
+      operations: {
+        entries: [],
+        readIncomplete: true,
+        activeLifecycleIds: [],
+      },
+      tasks: { total: 2 },
+    });
+    expect(content.toString("utf8")).not.toContain("OWNER-TOKEN-CANARY");
+  });
+
+  it("keeps the writer's refusals and starts nothing that fails the recheck", async () => {
+    const s = await scene("none");
+    const real = path.join(s.root, "real.json");
+    await fs.writeFile(real, "preserve\n", { mode: 0o600 });
+    await fs.symlink(real, s.chosen.target);
+    expect(await s.run()).toMatchObject({
+      ok: false,
+      error: "SUPPORT_EXPORT_FAILED",
+    });
+    await expect(s.bundle.write(s.sent[0]!)).rejects.toThrow(
+      "SUPPORT_EXPORT_UNSAFE",
+    );
+    await expect(fs.readFile(real, "utf8")).resolves.toBe("preserve\n");
+
+    await fs.rm(s.chosen.target);
+    await fs.appendFile(path.join(s.bundle.artifactRoot, "farol"), "x");
+    await expect(s.bundle.write(s.sent[0]!)).rejects.toThrow(
+      "SUPPORT_EXPORT_FAILED",
+    );
+    await expect(fs.access(s.chosen.target)).rejects.toThrow("ENOENT");
   });
 });

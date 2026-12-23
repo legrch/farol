@@ -70,8 +70,8 @@ const codeUnknown = "SUPPORT_EXPORT_OUTCOME_UNKNOWN"
 func Methods(publisher Publisher, claim func(string) error) map[string]desktop.Method {
 	return map[string]desktop.Method{"computer.support.export": {Concurrent: true,
 		Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
-			var body wire.SupportExportRequest
-			if request.OperationID == "" || desktop.DecodeBody(request, "SupportExportRequest", &body) != nil || !log.Writer(body.Writer) {
+			cmd, ok := Read(request.Body)
+			if request.OperationID == "" || !ok {
 				return desktop.InvalidRequest()
 			}
 			switch err := claim(request.OperationID); {
@@ -81,12 +81,22 @@ func Methods(publisher Publisher, claim func(string) error) map[string]desktop.M
 			case err != nil:
 				return desktop.InvalidRequest()
 			}
-			return publish(ctx, publisher, body)
+			return publish(ctx, publisher, cmd)
 		}}}
 }
 
-func publish(ctx context.Context, publisher Publisher, body wire.SupportExportRequest) (*desktop.Outcome, error) {
-	result, err := publisher.Publish(ctx, command(body))
+// Read is the publication one request body asks for, decoded by the wire's own
+// shape; nothing else is a request.
+func Read(raw []byte) (service.PublishCommand, bool) {
+	var body wire.SupportExportRequest
+	if desktop.DecodeBody(desktop.Request{Body: raw}, "SupportExportRequest", &body) != nil || !log.Writer(body.Writer) {
+		return service.PublishCommand{}, false
+	}
+	return command(body), true
+}
+
+func publish(ctx context.Context, publisher Publisher, cmd service.PublishCommand) (*desktop.Outcome, error) {
+	result, err := publisher.Publish(ctx, cmd)
 	if err != nil {
 		// A refused failure keeps its code; any other leaves the file unknown.
 		if failure.Of(err) == failure.Refused {

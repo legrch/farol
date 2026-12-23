@@ -1,6 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { BridgeError, RequestNotSentError } from "./errors.ts";
-import { exportSupport } from "./evidence.ts";
+import { ExportUnsentError, exportSupport, writeSupport } from "./evidence.ts";
 import type { SupportExportRequest } from "./wire.ts";
 
 const digest = "a".repeat(64);
@@ -145,16 +148,21 @@ describe("support report request", () => {
   });
 
   it.each([
-    ["the pipe was full", new RequestNotSentError()],
-    ["the core is gone", new BridgeError("unavailable", "backend_unavailable")],
-    ["it was refused", new BridgeError("refused", "oversized_request")],
-  ])("has failed where %s", async (_label, error) => {
+    ["the pipe was full", new RequestNotSentError(), true],
+    [
+      "the core is gone",
+      new BridgeError("unavailable", "backend_unavailable"),
+      true,
+    ],
+    // A refusal may be the core's own answer to a command it received.
+    ["it was refused", new BridgeError("refused", "stale_context"), false],
+  ])("has failed where %s", async (_label, error, unsent) => {
     const core = client(() => {
       throw error;
     });
-    await expect(exportSupport(core, body)).rejects.toThrow(
-      "SUPPORT_EXPORT_FAILED",
-    );
+    const failure = await exportSupport(core, body).catch((caught) => caught);
+    expect(failure.message).toBe("SUPPORT_EXPORT_FAILED");
+    expect(failure instanceof ExportUnsentError).toBe(unsent);
   });
 
   it("sends nothing to a core that never answered its handshake", async () => {
@@ -166,7 +174,7 @@ describe("support report request", () => {
       },
     };
     await expect(exportSupport(unready, body)).rejects.toThrow(
-      "SUPPORT_EXPORT_FAILED",
+      ExportUnsentError,
     );
     expect(core.request).not.toHaveBeenCalled();
   });
@@ -177,5 +185,86 @@ describe("support report request", () => {
       exportSupport(core, { ...body, diagnostics: "x" } as never),
     ).rejects.toThrow("SUPPORT_EXPORT_FAILED");
     expect(core.request).not.toHaveBeenCalled();
+  });
+});
+
+describe("support report without a core", () => {
+  const folders: string[] = [];
+  afterEach(async () => {
+    vi.useRealTimers();
+    for (const folder of folders.splice(0))
+      await fs.rm(folder, { recursive: true, force: true });
+  });
+  async function executable(script: string) {
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), "farol-alone-"));
+    folders.push(folder);
+    const file = path.join(folder, "farol");
+    await fs.writeFile(file, `#!/bin/sh\n${script}\n`, { mode: 0o700 });
+    return { folder, file };
+  }
+  const line = (value: object, status: number) =>
+    `/bin/cat >/dev/null\necho '${JSON.stringify(value)}'\nexit ${status}`;
+
+  it("runs the one command with the request and no environment", async () => {
+    vi.stubEnv("FAROL_ALONE_CANARY", "set");
+    const { folder, file } = await executable(
+      `[ "$#" = 1 ] && [ "$1" = export-support ] || exit 9
+[ -z "$FAROL_ALONE_CANARY" ] && [ -z "$HOME" ] || exit 9
+/bin/cat > "\${0%/*}/request"
+echo '${JSON.stringify(receipt)}'`,
+    );
+    await expect(writeSupport(file, body)).resolves.toEqual(receipt);
+    const sent = await fs.readFile(path.join(folder, "request"), "utf8");
+    expect(JSON.parse(sent)).toEqual(body);
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    "SUPPORT_EXPORT_FAILED",
+    "SUPPORT_EXPORT_TOO_LARGE",
+    "SUPPORT_EXPORT_UNSAFE",
+    "SUPPORT_EXPORT_OUTCOME_UNKNOWN",
+  ])("keeps the reason %s", async (code) => {
+    const { file } = await executable(line({ code }, 1));
+    await expect(writeSupport(file, body)).rejects.toThrow(code);
+  });
+
+  it.each([
+    ["another reason", line({ code: "OTHER" }, 1)],
+    ["a receipt from a failed run", line(receipt, 1)],
+    ["more than a receipt", line({ ...receipt, target: "/fixture" }, 0)],
+    ["no line", "/bin/cat >/dev/null\nexit 2"],
+    ["an ended process", "/bin/cat >/dev/null\nkill -KILL $$"],
+    ["too much", "/bin/cat >/dev/null\n/bin/cat /dev/zero"],
+  ])("is unknown after %s", async (_label, script) => {
+    const { file } = await executable(script);
+    await expect(writeSupport(file, body)).rejects.toThrow(
+      "SUPPORT_EXPORT_OUTCOME_UNKNOWN",
+    );
+  });
+
+  it("stops a run after 20 seconds and takes it as unknown", async () => {
+    const { file } = await executable("exec /bin/sleep 600");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let ended: unknown;
+    const run = writeSupport(file, body).catch((error) => (ended = error));
+    await vi.advanceTimersByTimeAsync(19999);
+    expect(ended).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    await run;
+    expect((ended as Error).message).toBe("SUPPORT_EXPORT_OUTCOME_UNKNOWN");
+  });
+
+  it("has failed where nothing could start", async () => {
+    const { folder } = await executable("exit 0");
+    await expect(
+      writeSupport(path.join(folder, "missing"), body),
+    ).rejects.toThrow("SUPPORT_EXPORT_FAILED");
+    await expect(
+      writeSupport(path.join(folder, "farol"), {
+        ...body,
+        diagnostics: "x",
+      } as never),
+    ).rejects.toThrow("SUPPORT_EXPORT_FAILED");
   });
 });

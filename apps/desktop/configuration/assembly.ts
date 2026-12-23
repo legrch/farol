@@ -187,6 +187,7 @@ export type ConfigurationAssemblyPorts = Readonly<
       env: NodeJS.ProcessEnv;
       configuration: () => ProductConfigurationService | null;
       desktopGoCore: () => DesktopGoCore | null;
+      supportWithoutCore: Support["supportWithoutCore"];
       window: () => BrowserWindow | null;
       chatGptRoute: () => ChatGptRoute | null;
       directChatStart: () => ReturnType<Chatgpt["directChatStart"]>;
@@ -497,6 +498,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       productTasksState: ports.productTasksState,
       operationsStore,
       desktopGoCore,
+      supportWithoutCore: ports.supportWithoutCore,
       buildIdentity: ports.buildIdentity,
       runtimeState: ports.runtimeState,
       runtime: ports.runtime,

@@ -11,6 +11,11 @@ import {
   setupCompletionAllowed,
   type SetupCompletionContext,
 } from "../../../src/ui/setup-completion";
+import { ExportUnsentError } from "../bridge/evidence";
+import type {
+  SupportExportRequest,
+  SupportExportResponse,
+} from "../bridge/wire";
 import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 import type { OperationsStore } from "../operations/store";
@@ -44,8 +49,11 @@ export type ConfigurationSupportPorts = Readonly<{
   selectedSupportExportTarget: () => Promise<string | null>;
   productTasksState: () => Readonly<{ tasks: readonly unknown[] }>;
   operationsStore: () => Pick<OperationsStore, "own">;
-  // Go's report writer; there is none without a core.
+  // Go's report writer: the core's, and without one the bundled executable.
   desktopGoCore: () => Pick<DesktopGoCore, "exportSupport"> | null;
+  supportWithoutCore: (
+    body: SupportExportRequest,
+  ) => Promise<SupportExportResponse>;
   buildIdentity: BuildIdentity;
   runtimeState: () => "starting" | "ready";
   runtime: () => Readonly<{ identity: string | null }> | null;
@@ -67,6 +75,7 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
     productTasksState,
     operationsStore,
     desktopGoCore,
+    supportWithoutCore,
     buildIdentity,
     runtimeState,
     runtime,
@@ -78,6 +87,22 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
     desktopAdmission,
     activeAuthorityChangeKind,
   } = ports;
+
+  // Only where there is no core, or the command never left for it, does the
+  // bundled executable write: after any other failure the core's file may be
+  // there.
+  async function written(
+    body: SupportExportRequest,
+  ): Promise<SupportExportResponse> {
+    const core = desktopGoCore();
+    if (!core) return supportWithoutCore(body);
+    try {
+      return await core.exportSupport(body);
+    } catch (error) {
+      if (error instanceof ExportUnsentError) return supportWithoutCore(body);
+      throw error;
+    }
+  }
 
   // The file is written by now: an answer that cannot be shown leaves the owner
   // to look at it, not to take it for unsaved.
@@ -116,14 +141,12 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
           if (target === null) {
             return configurationFailure("SUPPORT_EXPORT_CANCELLED");
           }
-          const core = desktopGoCore();
-          if (!core) return configurationFailure("SUPPORT_EXPORT_FAILED");
           const own = operationsStore().own();
           const identity = runtime()?.identity ?? null;
           const { electron, chrome } = process.versions;
           const { buildVersion, ...build } = buildIdentity;
           // Only what Go does not know: it reads the log and the settings.
-          const receipt = await core.exportSupport({
+          const receipt = await written({
             target,
             generatedAt: new Date().toISOString(),
             build: {

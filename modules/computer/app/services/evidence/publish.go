@@ -4,10 +4,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"sync/atomic"
+	"errors"
 	"time"
 
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/audit"
+	"github.com/legrch/farol/modules/computer/domain/document"
 	"github.com/legrch/farol/modules/computer/domain/evidence"
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
@@ -63,8 +65,16 @@ func (s *Service) Publish(ctx context.Context, cmd PublishCommand) (*PublishResu
 	defer stop()
 	working, leave := context.WithCancel(ctx)
 	defer leave()
-	var decided atomic.Bool
-	decide := func() bool { return decided.CompareAndSwap(false, true) }
+	// The one place of the decision: whoever takes it first has made it.
+	decided := make(chan struct{}, 1)
+	decide := func() bool {
+		select {
+		case decided <- struct{}{}:
+			return true
+		default:
+			return false
+		}
+	}
 	type answer struct {
 		result *PublishResult
 		err    error
@@ -120,3 +130,17 @@ func (s *Service) operations(ctx context.Context, cmd PublishCommand, labels []a
 	out.Counters.Add(cmd.Counters)
 	return out
 }
+
+// Unread stands for the log and the settings where no core holds them: a report
+// made over it says that neither was read, and keeps the desktop's own counts.
+type Unread struct{}
+
+var errUnread = errors.New("support_owner_unread")
+
+// Retained reads no log.
+func (Unread) Retained(context.Context, string, []audit.Label) (repo.AuditRead, error) {
+	return repo.AuditRead{}, errUnread
+}
+
+// Shown reads no settings.
+func (Unread) Shown(context.Context) (*document.Object, string, error) { return nil, "", errUnread }

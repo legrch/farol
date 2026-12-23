@@ -1,6 +1,7 @@
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { Client } from "./client.ts";
-import { notSent } from "./errors.ts";
+import { BridgeError, RequestNotSentError, notSent } from "./errors.ts";
 import {
   validate,
   type Json,
@@ -12,6 +13,17 @@ import {
 const exportMillis = 30000;
 const failed = "SUPPORT_EXPORT_FAILED";
 const unknown = "SUPPORT_EXPORT_OUTCOME_UNKNOWN";
+
+/** The command never left the desktop: it ran nothing and never will. */
+export class ExportUnsentError extends Error {
+  constructor() {
+    super(failed);
+  }
+}
+const unsent = (error: unknown): boolean =>
+  error instanceof RequestNotSentError ||
+  (error instanceof BridgeError &&
+    (error.state === "unavailable" || error.code === "handshake_required"));
 
 /**
  * Asks Go, once, to build the support report and write it to the chosen file.
@@ -37,6 +49,7 @@ export async function exportSupport(
       { id, operationId, timeoutMs: exportMillis },
     );
   } catch (error) {
+    if (unsent(error)) throw new ExportUnsentError();
     throw new Error(notSent(error) ? failed : unknown);
   }
   if (
@@ -57,4 +70,79 @@ export async function exportSupport(
   )
     throw new Error(unknown);
   return outcome.data as unknown as SupportExportResponse;
+}
+
+// The one-shot run is waited for as long as Go waits for its folder.
+const aloneMillis = 20000;
+const answerBytes = 8192;
+const reasons = new Set([
+  failed,
+  unknown,
+  "SUPPORT_EXPORT_TOO_LARGE",
+  "SUPPORT_EXPORT_UNSAFE",
+]);
+
+/**
+ * Runs the verified bundled executable once, where no core can take the
+ * command: it reads the same request and writes the same report, with no
+ * environment. Its one line is a receipt, or the code of why there is none. A
+ * run that ends otherwise, or not in time, is unknown.
+ */
+export function writeSupport(
+  executable: string,
+  body: SupportExportRequest,
+): Promise<SupportExportResponse> {
+  return new Promise((resolve, reject) => {
+    if (!validate("SupportExportRequest", body)) throw new Error(failed);
+    const child = spawn(executable, ["export-support"], {
+      env: {},
+      stdio: ["pipe", "pipe", "ignore"],
+    });
+    let answer = Buffer.alloc(0);
+    let given = false;
+    const give = (result: SupportExportResponse | Error): void => {
+      if (given) return;
+      given = true;
+      clearTimeout(deadline);
+      if (result instanceof Error) reject(result);
+      else resolve(result);
+    };
+    // The end of a process held by its folder is not waited for.
+    const stop = (): void => {
+      child.kill("SIGKILL");
+      child.stdout.destroy();
+      child.unref();
+      give(new Error(unknown));
+    };
+    const deadline = setTimeout(stop, aloneMillis);
+    // Without a process ID nothing started.
+    child.on("error", () =>
+      give(new Error(child.pid === undefined ? failed : unknown)),
+    );
+    child.stdout.on("data", (data: Buffer) => {
+      if (answer.length + data.length > answerBytes) stop();
+      else answer = Buffer.concat([answer, data]);
+    });
+    child.on("close", (status) => give(answered(status, answer)));
+    // A broken input pipe is told by how the process ends.
+    child.stdin.on("error", () => {});
+    child.stdin.end(JSON.stringify(body));
+  });
+}
+
+function answered(
+  status: number | null,
+  answer: Buffer,
+): SupportExportResponse | Error {
+  try {
+    const value: unknown = JSON.parse(answer.toString("utf8"));
+    if (status === 0 && validate("SupportExportResponse", value))
+      return value as unknown as SupportExportResponse;
+    const { code } = value as { code?: unknown };
+    if (status === 1 && typeof code === "string" && reasons.has(code))
+      return new Error(code);
+  } catch {
+    // Not a line of this command.
+  }
+  return new Error(unknown);
 }

@@ -244,3 +244,22 @@ func TestPublishHoldsAtMostFourStalledWrites(t *testing.T) {
 		t.Fatal(got.err)
 	}
 }
+
+// Without a core the report says that neither the log nor the settings were
+// read, and carries what the desktop counted.
+func TestPublishOverOwnersThatAreNotThere(t *testing.T) {
+	o := &owners{}
+	if _, err := New(Dependencies{Log: Unread{}, Settings: Unread{}, Files: o, Timers: &fake.Timers{}}).Publish(context.Background(),
+		PublishCommand{Counters: audit.Counters{DroppedEntries: 3}, Active: []string{"running"}}); err != nil {
+		t.Fatal(err)
+	}
+	var report map[string]any
+	if err := json.Unmarshal(o.written, &report); err != nil {
+		t.Fatal(err)
+	}
+	operations := report["operations"].(map[string]any)
+	if report["configuration"].(map[string]any)["error"] != evidence.CodeSettingsUnread || operations["readIncomplete"] != true ||
+		operations["droppedEntries"] != 3.0 || len(operations["entries"].([]any)) != 0 || len(operations["activeLifecycleIds"].([]any)) != 0 {
+		t.Fatal(string(o.written))
+	}
+}
