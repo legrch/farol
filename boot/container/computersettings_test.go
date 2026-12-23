@@ -822,9 +822,14 @@ func TestSettingsReadsRefuseWithTheReadsOwnCode(t *testing.T) {
 func TestSettingsReadsRefreshThenTakeTheAuthority(t *testing.T) {
 	for _, read := range []string{"list", "inspect", "search", "snapshot"} {
 		t.Run(read, func(t *testing.T) {
-			// One read refreshes, then captures twice around its native call.
+			// One read refreshes, then captures twice around its native call;
+			// an inspection of the root captures once more before its Git read.
+			reads := 3
+			if read == "inspect" {
+				reads = 4
+			}
 			_, store, call := settingsReadCall(t, &settingsScriptedNative{size: 3})
-			if out, err := call(context.Background(), read); err != nil || out == nil || out.Status != "ok" || store.reads != 3 {
+			if out, err := call(context.Background(), read); err != nil || out == nil || out.Status != "ok" || store.reads != reads {
 				t.Fatal("reads", out, err, store.reads)
 			}
 			root, store, call := settingsReadCall(t, &settingsScriptedNative{size: 3})
