@@ -28,8 +28,9 @@ type Owner interface {
 }
 
 // Document is the desktop route of the settings document: one method for a
-// change, the publication and the states the owner shows. Every answer carries the document as it then stands. The
-// stopped document of an original stop is written in this process alone.
+// change, the publication and the states the owner shows. Every answer carries
+// the document as it then stands. The stopped document of an original stop is
+// written in this process alone.
 type Document struct {
 	Owner Owner
 	// Claim consumes an effect's operation ID before the effect; see Lifetime.
