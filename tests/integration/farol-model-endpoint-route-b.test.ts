@@ -108,7 +108,6 @@ async function compose(
   const { controller } = owner;
   runtime = await startRouteBRuntime({
     ready: () => true,
-    stateRoot: root,
     surfaces,
     owner: testOwner(root),
     compaction: controller.continuity,

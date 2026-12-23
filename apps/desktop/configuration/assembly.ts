@@ -23,7 +23,6 @@ import {
   verifyStagedChatGptAttachments,
 } from "../../../src/apps/desktop/chatgpt/staging";
 import { runCodexChatGptHostRoute } from "../provider/route";
-import { runCodexHostSmoke } from "../../../src/apps/desktop/codex-host-smoke";
 import { probeCodexHost } from "../provider/probe";
 import { runCodexNativeAgentCheck } from "../../../src/apps/desktop/codex-native-agent-check";
 import { CodexAgentWorkspaceProbe } from "../task/probe";
@@ -461,7 +460,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       chatGptTaskAdmissionReady: ports.chatGptTaskAdmissionReady,
       runRouteBHostCheck,
       runCodexChatGptHostRoute,
-      runCodexHostSmoke,
       runCodexNativeAgentCheck,
       launchCodexAppServer,
       codexHostRuntimeRoot: ports.codexHostRuntimeRoot,

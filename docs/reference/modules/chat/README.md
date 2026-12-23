@@ -27,7 +27,6 @@ TypeScript routes outside this accepted slice retain their separate consumers.
 - [Conversation conformance](contracts/conversation/conformance.md)
 - [Computer relay ownership](contracts/conversation/relay.md)
 - [Browser exchange attachment](infra/browser.md)
-- [Original live Chat context source](infra/contextsource.md)
 - [Browser model runtime correlation](infra/modelruntime.md)
 - [Lifetime result retention](infra/results.md)
 - [Durable result storage adapter](infra/results/durable.md)
@@ -39,8 +38,7 @@ TypeScript routes outside this accepted slice retain their separate consumers.
 task conversation, the phases of one compaction, the refusals of each transition
 and the validation and reconciliation of a checkpoint. It is pure; identities and
 times are passed in. A transition returns a new session, and none takes an
-`outcome_unknown` operation back to a phase a summary could be sent from. `services/checkpoint` is
-a different, unconnected design.
+`outcome_unknown` operation back to a phase a summary could be sent from.
 
 Budgets and stored text are JavaScript's, so the package reads and spells JSON as
 `JSON.parse` and `JSON.stringify` do, a lone surrogate included. The session's own

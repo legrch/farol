@@ -720,7 +720,6 @@ func TestChatIngressMethodSetAndConcurrency(t *testing.T) {
 	}
 	slices.Sort(got)
 	want := []string{
-		"chat.caller.begin false", "chat.caller.check false", "chat.caller.claim false", "chat.caller.issue false", "chat.caller.output false", "chat.caller.return false",
 		"chat.conversation.account.revoke false", "chat.conversation.cancel true", "chat.conversation.create false", "chat.conversation.events false",
 		"chat.conversation.frame.ack false", "chat.conversation.observe true", "chat.conversation.prepare true", "chat.conversation.result false",
 		"chat.conversation.result.ack false", "chat.conversation.resume true", "chat.conversation.send true", "chat.conversation.start false",

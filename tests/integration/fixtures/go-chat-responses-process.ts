@@ -12,7 +12,6 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { Client } from "../../../apps/desktop/bridge/client.ts";
 import { ChatBridge } from "../../../apps/desktop/bridge/chat.ts";
-import { ChatCallerBridge } from "../../../apps/desktop/bridge/caller.ts";
 import {
   protocolMajor,
   type BrowserSelection,
@@ -20,7 +19,7 @@ import {
   type BrowserRequiredControls,
 } from "../../../apps/desktop/bridge/wire.ts";
 
-const scenarios = ["tool", "text", "lost-send-reply", "reciprocal"] as const;
+const scenarios = ["text", "lost-send-reply", "reciprocal"] as const;
 export type GoChatResponsesScenario = (typeof scenarios)[number];
 const count = z.number().int().nonnegative().max(100000);
 const receiptSchema = z.strictObject({
@@ -82,7 +81,6 @@ export async function startGoChatResponsesFixture(
 ): Promise<{
   client: Client;
   chat: ChatBridge;
-  caller: ChatCallerBridge;
   selection: BrowserSelection;
   resolution: BrowserResolution;
   required: BrowserRequiredControls;
@@ -179,7 +177,6 @@ export async function startGoChatResponsesFixture(
     await close();
     throw error;
   }
-  const tools = scenario === "tool";
   const selection: BrowserSelection = {
     provider: "farol",
     alias: "chatgpt",
@@ -187,14 +184,13 @@ export async function startGoChatResponsesFixture(
     modelId: "controlled-model",
     effort: "low",
     mode: "standard",
-    toolsEnabled: tools,
-    connectorId: tools ? "connector" : "",
-    connectorGrantId: tools ? "grant" : "",
+    toolsEnabled: false,
+    connectorId: "",
+    connectorGrantId: "",
   };
   return {
     client,
     chat: new ChatBridge(client),
-    caller: new ChatCallerBridge(client),
     close,
     selection,
     resolution: {
@@ -206,6 +202,6 @@ export async function startGoChatResponsesFixture(
       translationId: "configured",
       resolved: selection,
     },
-    required: { model: true, effort: true, mode: true, connector: tools },
+    required: { model: true, effort: true, mode: true, connector: false },
   };
 }
