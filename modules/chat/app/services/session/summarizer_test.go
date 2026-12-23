@@ -829,3 +829,64 @@ func TestAForeignCheckpointBroughtWithAnAnswerIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// A completed turn whose brought checkpoint is refused is over: the compaction
+// is stored blocked, then its attempt and fence go, in that run or in the next
+// start where the cleanup failed.
+func TestARefusedBroughtCheckpointEndsItsTurn(t *testing.T) {
+	foreign := earlierCheckpoint("receipt-brought")
+	foreign.Binding.HostThreadID = "thread-other"
+	unprovided := earlierCheckpoint("receipt-brought")
+	unprovided.Provider.ModelID = "model-other"
+	for code, brought := range map[session.Code]any{
+		session.EnvelopeInvalid:  session.Object{{Name: "schemaVersion", Value: float64(1)}},
+		session.BindingMismatch:  foreign.Value(),
+		session.ProviderMismatch: unprovided.Value(),
+	} {
+		for _, failing := range []string{"", "deleteAttempt"} {
+			w, host := newTurns(t, session.RetainedAgent), build(t)
+			w.pages.answer.Carried = brought
+			w.traces.fail = failing
+			product, err := NewContinuity(ContinuityDependencies{
+				Owner: "owner-1", Profile: "profile-1", Store: host.store, Engine: w.s,
+				Codec: host.engine, Clock: newOutside(), IDs: host.ids, Gate: &sync.Mutex{},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _ = product.Replace(bg, compaction("turn-1"))
+			current := host.current()
+			if current.Phase != session.Blocked || current.BlockedCode == nil || *current.BlockedCode != code.Error() {
+				t.Fatal(code, current.Phase, current.BlockedCode)
+			}
+			if failing != "" {
+				if len(w.traces.attempts) != 1 || len(w.fence.raised) != 1 {
+					t.Fatal(code, w.traces.attempts, w.fence.raised)
+				}
+				// The next start reads the attempt it left and concludes it.
+				w.traces.fail = ""
+				w.restart()
+				var attempts []session.Attempt
+				for _, attempt := range w.traces.attempts {
+					attempts = append(attempts, attempt)
+				}
+				f := &fences{}
+				result, err := Recover(bg, RecoverDependencies{
+					Tasks: stored{tasks: []session.TaskBinding{{Readable: true, Binding: current.Binding}}, attempts: attempts},
+					Store: host.store, Engine: w.s, Fence: f,
+				}, RecoverCommand{})
+				if err != nil || result.Unresolved != 0 || len(f.reconciled) != 1 || len(f.reconciled[0]) != 0 {
+					t.Fatal(code, result, err, f.reconciled)
+				}
+			}
+			if len(w.traces.attempts) != 0 || failing == "" && len(w.fence.raised) != 0 {
+				t.Fatal(code, failing, w.traces.attempts, w.fence.raised)
+			}
+		}
+	}
+	for _, code := range []session.Code{session.SummarizerMismatch, session.SourceMismatch} {
+		if !turnOver(code.Error()) {
+			t.Error(code)
+		}
+	}
+}

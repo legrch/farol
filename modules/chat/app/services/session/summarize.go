@@ -22,6 +22,9 @@ const (
 func turnOver(code string) bool {
 	switch code {
 	case session.ContentInvalid.Error(), session.ContentOversized.Error(), session.QuestionsOverflow.Error(),
+		// A refusal of the checkpoint that came with the turn's answer.
+		session.EnvelopeInvalid.Error(), session.ProviderMismatch.Error(), session.SummarizerMismatch.Error(),
+		session.BindingMismatch.Error(), session.SourceMismatch.Error(),
 		summaryCursorMissing, summaryCleanupFailed:
 		return true
 	}
