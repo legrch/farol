@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/app/ports/store"
@@ -258,6 +259,16 @@ func swapRoot(t *testing.T, root string) (swap, restore func()) {
 	return func() { rename(root, kept); rename(other, root) }, func() { rename(root, other); rename(kept, root) }
 }
 
+func once(do func()) func() {
+	done := false
+	return func() {
+		if !done {
+			done = true
+			do()
+		}
+	}
+}
+
 func TestGitMetadataRefusesASwappedRoot(t *testing.T) {
 	const name = "primary checkout with history approval"
 	t.Run("before the call", func(t *testing.T) {
@@ -267,11 +278,22 @@ func TestGitMetadataRefusesASwappedRoot(t *testing.T) {
 		got, err := GitMetadata(context.Background(), root, true)
 		refused(t, got, err, "WORKSPACE_ROOT_CHANGED")
 	})
-	t.Run("during the search and back", func(t *testing.T) {
+	// Another tree stands at the path for one search only.
+	t.Run("during one search and back", func(t *testing.T) {
 		_, root := row(t, name)
 		swap, restore := swapRoot(t, root.Path)
 		s := searching()
-		s.opening, s.found = swap, restore
+		s.opening, s.found = once(swap), restore
+		got, err := s.discover(context.Background(), root, true)
+		refused(t, got, err, "WORKSPACE_RACE_DETECTED")
+	})
+	// Both searches agree on another tree: only the identity of the root they
+	// opened tells it from the measured one.
+	t.Run("during both searches and back", func(t *testing.T) {
+		_, root := row(t, name)
+		swap, restore := swapRoot(t, root.Path)
+		s := searching()
+		s.opening, s.confirmed = once(swap), restore
 		got, err := s.discover(context.Background(), root, true)
 		refused(t, got, err, "WORKSPACE_ROOT_CHANGED")
 	})
@@ -350,4 +372,81 @@ func TestGitMetadataRequest(t *testing.T) {
 		got, err := s.discover(ctx, root, true)
 		refused(t, got, err, "WORKSPACE_REQUEST_CANCELLED")
 	})
+}
+
+// replace puts the same bytes at the path as another file.
+func replace(t *testing.T, path string) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path+".new", raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	move(t, path+".new", path)
+}
+
+func move(t *testing.T, from, to string) {
+	t.Helper()
+	if err := os.Rename(from, to); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func folder(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Whatever changes under the root or beside it while it is read grants nothing.
+func TestGitMetadataRefusesAChangeAfterTheReads(t *testing.T) {
+	const primary, linked = "primary checkout with history approval", "linked worktree with history approval"
+	admin := "main/.git/worktrees/work"
+	for _, tc := range []struct {
+		name, row string
+		change    func(t *testing.T, base string)
+	}{
+		{"primary git directory replaced", primary, func(t *testing.T, base string) {
+			move(t, filepath.Join(base, "work/.git"), filepath.Join(base, "kept"))
+			folder(t, filepath.Join(base, "work/.git"))
+		}},
+		{"repository appears", "no repository", func(t *testing.T, base string) {
+			folder(t, filepath.Join(base, "work/.git"))
+		}},
+		{"git directory replaced by a link", linked, func(t *testing.T, base string) {
+			move(t, filepath.Join(base, admin), filepath.Join(base, "kept"))
+			if err := os.Symlink(filepath.Join(base, "kept"), filepath.Join(base, admin)); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		// The git directory and its files stay the same objects: only the shared
+		// directory is another one.
+		{"common directory replaced", linked, func(t *testing.T, base string) {
+			common := filepath.Join(base, "main/.git")
+			move(t, common, filepath.Join(base, "kept"))
+			folder(t, common)
+			move(t, filepath.Join(base, "kept/worktrees"), filepath.Join(common, "worktrees"))
+		}},
+		{"pointer file replaced", linked, func(t *testing.T, base string) { replace(t, filepath.Join(base, "work/.git")) }},
+		{"commondir replaced", linked, func(t *testing.T, base string) { replace(t, filepath.Join(base, admin, "commondir")) }},
+		{"backlink replaced", linked, func(t *testing.T, base string) { replace(t, filepath.Join(base, admin, "gitdir")) }},
+		{"backlink written again in place", linked, func(t *testing.T, base string) {
+			path := filepath.Join(base, admin, "gitdir")
+			later := time.Now().Add(time.Hour)
+			if err := os.Chtimes(path, later, later); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base, root := row(t, tc.row)
+			s := searching()
+			s.found = func() { tc.change(t, base) }
+			got, err := s.discover(context.Background(), root, true)
+			refused(t, got, err, "WORKSPACE_RACE_DETECTED")
+		})
+	}
 }

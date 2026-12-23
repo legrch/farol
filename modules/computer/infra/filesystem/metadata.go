@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/app/ports/store"
+	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
@@ -22,10 +24,21 @@ const maxMetadataBytes = 4 * 1024
 
 // One discovery. The hooks are package-private fault points.
 type metadataSearch struct {
-	uid     uint32
-	opening func()            // before the root is opened
-	listed  func(name string) // between a metadata file's lstat and its open
-	found   func()            // before the last look at the root
+	uid       uint32
+	opening   func()            // before the root is opened
+	listed    func(name string) // between a metadata file's lstat and its open
+	found     func()            // between the two searches
+	confirmed func()            // before the last look at the root
+	seen      []witness         // what the current search stood on
+}
+
+// witness is one object a search stood on: its identity and, of a file whose
+// text was read, its size and times. A directory's times move with unrelated
+// entries and are not part of it.
+type witness struct {
+	device, inode     uint64
+	size              int64
+	modified, changed unix.Timespec
 }
 
 // GitMetadata reads where Git keeps the repository of the measured root. It
@@ -40,6 +53,9 @@ type metadataSearch struct {
 // The `.git` pointer, `commondir` and the backlink of a linked worktree prove a
 // relationship, not a permission: the result is what the owner is asked to
 // approve, not a grant in itself.
+//
+// Everything is read twice. Unless both searches give the same answer on the
+// same objects, something was changed while it was read, and there is no result.
 func GitMetadata(ctx context.Context, measured port.Root, historyApproved bool) (*store.GitMetadata, error) {
 	return (&metadataSearch{uid: uint32(os.Getuid())}).discover(ctx, measured, historyApproved)
 }
@@ -51,9 +67,14 @@ func (s *metadataSearch) discover(ctx context.Context, measured port.Root, histo
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}
-	result, searchErr := s.search(ctx, measured, historyApproved)
+	first, firstErr := s.search(ctx, measured, historyApproved)
+	stood := s.seen
 	if s.found != nil {
 		s.found()
+	}
+	result, searchErr := s.search(ctx, measured, historyApproved)
+	if s.confirmed != nil {
+		s.confirmed()
 	}
 	// What was read, a refusal included, is reported only while the path still
 	// names the measured folder.
@@ -64,10 +85,26 @@ func (s *metadataSearch) discover(ctx context.Context, measured port.Root, histo
 	if err != nil || current != measured {
 		return nil, refusal("WORKSPACE_ROOT_CHANGED")
 	}
+	if !slices.Equal(stood, s.seen) || !sameAnswer(first, firstErr, result, searchErr) {
+		return nil, refusal("WORKSPACE_RACE_DETECTED")
+	}
 	return result, searchErr
 }
 
+// sameAnswer compares two searches' results and refusals by value.
+func sameAnswer(a *store.GitMetadata, aErr error, b *store.GitMetadata, bErr error) bool {
+	if (a == nil) != (b == nil) || a != nil && *a != *b {
+		return false
+	}
+	var x, y *authority.Failure
+	if errors.As(aErr, &x) != errors.As(bErr, &y) {
+		return false
+	}
+	return x == nil || *x == *y
+}
+
 func (s *metadataSearch) search(ctx context.Context, measured port.Root, historyApproved bool) (*store.GitMetadata, error) {
+	s.seen = nil
 	if s.opening != nil {
 		s.opening()
 	}
@@ -84,6 +121,7 @@ func (s *metadataSearch) search(ctx context.Context, measured port.Root, history
 	if !s.private(info) {
 		return nil, pathRefusal("root", "unsafe_root")
 	}
+	s.stoodOn(info)
 	var entry unix.Stat_t
 	if err := unix.Fstatat(root, ".git", &entry, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		if errors.Is(err, unix.ENOENT) {
@@ -104,6 +142,7 @@ func (s *metadataSearch) search(ctx context.Context, measured port.Root, history
 	if err != nil || !s.private(opened) {
 		return nil, refusal("WORKSPACE_PATH_REFUSED")
 	}
+	s.stoodOn(opened)
 	// A disk that folds case also opens `.GIT`, which is not the path granted.
 	if physical, err := (profile.Native{}).PhysicalPath(primary); err != nil || physical != dot {
 		return nil, refusal("WORKSPACE_PATH_REFUSED")
@@ -166,7 +205,12 @@ func (s *metadataSearch) directory(ctx context.Context, path string) (int, error
 		unix.Close(fd)
 		return -1, refusal("WORKSPACE_PATH_REFUSED")
 	}
+	s.stoodOn(info)
 	return fd, nil
+}
+
+func (s *metadataSearch) stoodOn(directory unix.Stat_t) {
+	s.seen = append(s.seen, witness{device: uint64(directory.Dev), inode: uint64(directory.Ino)})
 }
 
 func (s *metadataSearch) private(info unix.Stat_t) bool {
@@ -204,6 +248,10 @@ func (s *metadataSearch) text(parent int, name string) (string, error) {
 	if !s.private(opened) {
 		return "", refusal("WORKSPACE_PATH_REFUSED")
 	}
+	s.seen = append(s.seen, witness{
+		device: uint64(opened.Dev), inode: uint64(opened.Ino), size: opened.Size,
+		modified: opened.Mtim, changed: opened.Ctim,
+	})
 	raw := make([]byte, maxMetadataBytes+1)
 	size := 0
 	for size < len(raw) {

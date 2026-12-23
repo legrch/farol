@@ -128,6 +128,9 @@ it yet: the desktop still discovers the metadata in TypeScript. It reads `.git`,
 over 4 KiB, a folder of another owner or one that group or others can write, and
 a path spelled unlike the disk's own are not followed.
 
+Everything is read twice; a difference in the answer or in the objects read
+grants nothing (`WORKSPACE_RACE_DETECTED`).
+
 The result is what the owner is asked to approve, not a grant. There is none,
 without an error, for a folder with no `.git` entry and for a primary checkout
 whose full Git history the owner has not approved. A submodule or any other
