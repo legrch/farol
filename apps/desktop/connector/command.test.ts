@@ -80,6 +80,12 @@ function harness() {
   };
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((settle) => (resolve = settle));
+  return { promise, resolve };
+}
+
 const failure = (result: ProductConfigurationResult) =>
   result.ok ? "done" : result.error;
 
@@ -118,10 +124,93 @@ describe("the owner's connector commands", () => {
     expect(failure(await h.commands.start(false))).toBe(
       "CONNECTOR_ALREADY_RUNNING",
     );
-    expect(failure(await h.commands.stop())).toBe("CONNECTOR_ALREADY_RUNNING");
     held.release();
     expect(h.link.start).toHaveBeenCalledOnce();
-    expect(h.link.stop).not.toHaveBeenCalled();
+  });
+
+  it("asks the owner's Stop at once, whatever this window runs", async () => {
+    const h = harness();
+    h.link.stop.mockResolvedValue({ status: "done" });
+    const held = h.desktopAdmission.reserveAdmitted("connector-task");
+    expect((await h.commands.stop()).ok).toBe(true);
+    expect(h.link.stop.mock.calls).toEqual([["owner"]]);
+    // The other command still holds what it held.
+    expect(h.desktopAdmission.occupied("connector-task")).toBe(true);
+    held.release();
+  });
+
+  it("joins a second Stop, and starts nothing during one", async () => {
+    const h = harness();
+    const stop = deferred<object>();
+    h.link.stop.mockReturnValueOnce(stop.promise);
+    const held = h.desktopAdmission.reserveAdmitted("connector-task");
+    const first = h.commands.stop();
+    held.release();
+    const second = h.commands.stop();
+    expect(failure(await h.commands.start(false))).toBe(
+      "CONNECTOR_ALREADY_RUNNING",
+    );
+    stop.resolve({ status: "done" });
+    expect((await first).ok).toBe(true);
+    expect((await second).ok).toBe(true);
+    expect(h.link.stop).toHaveBeenCalledOnce();
+    expect(h.link.start).not.toHaveBeenCalled();
+    // The next one is a Stop of its own.
+    h.link.stop.mockResolvedValueOnce({ status: "unknown" });
+    expect(failure(await h.commands.stop())).toBe("CONNECTOR_STOP_UNCONFIRMED");
+    expect(h.link.stop).toHaveBeenCalledTimes(2);
+  });
+
+  describe("a start that a Stop withdrew", () => {
+    async function overtaken(answer: object, stopped: object) {
+      const h = harness();
+      const start = deferred<object>();
+      const stop = deferred<object>();
+      h.link.start.mockReturnValueOnce(start.promise);
+      h.link.stop.mockReturnValueOnce(stop.promise);
+      const starting = h.commands.start(false);
+      const stopping = h.commands.stop();
+      // Go answers the withdrawn start before the Stop that waits for it.
+      start.resolve(answer);
+      stop.resolve(stopped);
+      return { h, stop: await stopping, start: await starting };
+    }
+    const unknown = {
+      status: "unknown",
+      code: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+      answer: { attempt: { ...attempt, unknown: true } },
+    };
+
+    it("leaves no unknown runtime over a confirmed Stop", async () => {
+      const { h, stop, start } = await overtaken(unknown, { status: "done" });
+      expect(stop.ok).toBe(true);
+      expect(failure(start)).toBe("CONNECTOR_START_FAILED");
+      expect(start).not.toHaveProperty("connectorAttempt");
+      // The status is read once more, when nothing holds the window any more.
+      expect(h.observed).toEqual(["stopping", "stopped", "stopped"]);
+      expect(h.desktopAdmission.occupied("connector-task")).toBe(false);
+    });
+
+    it("stays unknown where the Stop is not confirmed or its answer is lost", async () => {
+      const left = await overtaken(unknown, { status: "unknown" });
+      expect(failure(left.start)).toBe("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
+      const lost = await overtaken({ status: "unknown" }, { status: "done" });
+      expect(failure(lost.start)).toBe("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
+      const unsaved = await overtaken(
+        { ...unknown, code: "SETTINGS_WRITE_FAILED" },
+        { status: "done" },
+      );
+      expect(failure(unsaved.start)).toBe("SETTINGS_WRITE_FAILED");
+    });
+
+    it("shows no evidence of a runtime the Stop ended", async () => {
+      const { start } = await overtaken(
+        { status: "done", answer: { status: "done", evidence, state } },
+        { status: "done" },
+      );
+      expect(start.ok).toBe(true);
+      expect(start).not.toHaveProperty("evidence");
+    });
   });
 
   it.each([
@@ -327,6 +416,28 @@ describe("save and connect as one command of Go", () => {
       expect(h.link.connect).toHaveBeenCalledOnce();
     },
   );
+
+  it("keeps the saved key of a connect whose start a Stop withdrew", async () => {
+    const h = harness();
+    const connect = deferred<object>();
+    h.link.connect.mockReturnValueOnce(connect.promise);
+    h.link.stop.mockResolvedValueOnce({ status: "done" });
+    const connecting = h.commands.saveAndConnect(save, () => {});
+    const stopping = h.commands.stop();
+    connect.resolve(
+      answered("unknown", "connection", {
+        code: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+      }),
+    );
+    expect((await stopping).ok).toBe(true);
+    expect((await connecting).connectorSetup).toMatchObject({
+      state: "refused",
+      stoppedAt: "connection",
+      credentials: "saved",
+      connection: "refused",
+      code: "CONNECTOR_START_FAILED",
+    });
+  });
 
   it("asks nothing of Go while a command holds the window", async () => {
     const h = harness();
