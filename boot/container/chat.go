@@ -2,10 +2,12 @@ package container
 
 import (
 	"context"
+	"errors"
 	"log"
 	"maps"
 	"path/filepath"
 	"sync"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
@@ -14,24 +16,22 @@ import (
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/app/services/approval"
 	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
-	chatsaved "github.com/legrch/farol/modules/chat/app/services/conversation"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
-	chatoperation "github.com/legrch/farol/modules/chat/app/services/operation"
 	chatroute "github.com/legrch/farol/modules/chat/app/services/route"
 	"github.com/legrch/farol/modules/chat/app/services/selection"
 	chatsession "github.com/legrch/farol/modules/chat/app/services/session"
 	"github.com/legrch/farol/modules/chat/app/services/start"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
+	contextdesktop "github.com/legrch/farol/modules/chat/desktop/continuity"
 	retirementdesktop "github.com/legrch/farol/modules/chat/desktop/retirement"
 	routedesktop "github.com/legrch/farol/modules/chat/desktop/route"
 	sessiondesktop "github.com/legrch/farol/modules/chat/desktop/session"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
-	"github.com/legrch/farol/modules/chat/domain/operation"
 	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
 	browser "github.com/legrch/farol/modules/chat/infra/browser"
 	turnclock "github.com/legrch/farol/modules/chat/infra/clock"
@@ -39,12 +39,10 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	turnid "github.com/legrch/farol/modules/chat/infra/id"
 	"github.com/legrch/farol/modules/chat/infra/intent"
-	chatlease "github.com/legrch/farol/modules/chat/infra/lease"
 	"github.com/legrch/farol/modules/chat/infra/model"
 	turntasks "github.com/legrch/farol/modules/chat/infra/peer/task"
 	"github.com/legrch/farol/modules/chat/infra/repos/admission"
-	savedrepo "github.com/legrch/farol/modules/chat/infra/repos/conversation"
-	operationrepo "github.com/legrch/farol/modules/chat/infra/repos/operation"
+	contextrepo "github.com/legrch/farol/modules/chat/infra/repos/session"
 	"github.com/legrch/farol/modules/chat/infra/result"
 	"github.com/legrch/farol/modules/chat/infra/sse"
 	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
@@ -292,66 +290,49 @@ func Turns(state func(func(string) error) error, tasks *registry.Service, clock 
 	return routedesktop.New(turns, queue, calls), nil
 }
 
-// chatOperations is the one owner of the ledger of one-shot ChatGPT operations,
-// over the state directory. It touches nothing until the host asks; a launch
-// without a state directory has none, and its calls are refused.
-func chatOperations(state func(func(string) error) error, buildID string) (owned *chatoperation.Service, err error) {
-	err = state(func(directory string) error {
-		records, err := operationrepo.New(directory)
+// Contexts is the owner of the context of task conversations of one launch, as
+// the desktop app reaches it. It is the only one that opens the context store.
+// A launch without a state directory has no store, and every chat.session call
+// is then refused as unavailable.
+func Contexts(state func(func(string) error) error) (*contextdesktop.Adapter, error) {
+	var build contextdesktop.Build
+	err := state(func(directory string) error {
+		// The name the desktop app's store had: an old profile opens.
+		store, err := contextrepo.New(filepath.Join(directory, "context-continuity"), contextrepo.Defaults())
 		if err != nil {
 			return err
 		}
-		held, err := chatlease.NewAdmission(directory, buildID)
-		if err != nil {
-			return err
+		build = func(owner, profile string, ports contextdesktop.Ports) (contextdesktop.Contexts, error) {
+			turns := chatsession.NewSummaryTurns(chatsession.SummaryDependencies{
+				Traces: store, Pages: ports.Pages, Fence: ports.Fences, Gate: gate.New()})
+			return chatsession.NewContinuity(chatsession.ContinuityDependencies{Owner: owner, Profile: profile,
+				Store: store, Tasks: store, Fences: ports.Fences, Engine: turns, Codec: ports.Codec,
+				Clock: turnclock.System{}, IDs: contextrepo.IDs{}, Gate: gate.New(), Persisted: ports.Persisted})
 		}
-		owned, err = chatoperation.New(chatoperation.Dependencies{
-			Gate: gate.New(), Records: records, Lease: held, Clock: turnclock.System{}, Log: log.Default(),
-		})
-		return err
+		return nil
 	})
-	return owned, err
+	return contextdesktop.New(build), err
 }
 
-// sharedOperation is the ledger's owner as the saved conversation asks it about
-// the shared journal.
-type sharedOperation struct{ ledger *chatoperation.Service }
-
-func (s sharedOperation) Read(ctx context.Context) (operation.Record, bool, error) {
-	read, err := s.ledger.Read(ctx, chatoperation.ReadQuery{})
-	if err != nil {
-		return operation.Record{}, false, err
+// sealContexts is the close step of that owner: no wait on the desktop is left
+// and no write of the store follows.
+func sealContexts(contexts *contextdesktop.Adapter) desktop.Step {
+	return func() error {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		return contexts.Seal(ctx)
 	}
-	return read.Record, read.Found, nil
 }
 
-func (s sharedOperation) Dismiss(ctx context.Context) (string, error) {
-	got, err := s.ledger.Dismiss(ctx, chatoperation.DismissCommand{})
-	if err != nil {
-		return "", err
-	}
-	return got.Dismissed, nil
-}
-
-// savedChat is the one owner of the saved ChatGPT conversation, over the same
-// state directory and beside the ledger. It reads nothing until the host asks; a
-// launch without a state directory has none, and its calls are refused.
-func savedChat(state func(func(string) error) error, ledger *chatoperation.Service) (owned *chatsaved.Service, err error) {
-	err = state(func(directory string) error {
-		records, err := savedrepo.New(directory)
-		if err != nil {
-			return err
-		}
-		owned, err = chatsaved.New(chatsaved.Dependencies{Gate: gate.New(), Records: records, Shared: sharedOperation{ledger}, Clock: turnclock.System{}, Log: log.Default()})
-		return err
-	})
-	return owned, err
+// sealWriters ends what still writes turn records, tasks and contexts.
+func sealWriters(ctx context.Context, turns *routedesktop.Turns, contexts *contextdesktop.Adapter) error {
+	return errors.Join(turns.Seal(ctx), contexts.Seal(ctx))
 }
 
 // liveTurns is the live tasks of a run, the Route B turns over them and the
-// ledger of one-shot ChatGPT operations beside them. The tasks are answered also
-// when the rest cannot be built, for the close.
-func liveTurns(tasks *taskArea, state func(func(string) error) error, buildID string) (*registry.Service, *routedesktop.Turns, *chatoperation.Service, error) {
+// context owner beside them. The tasks are answered also when the rest cannot be
+// built, for the close.
+func liveTurns(tasks *taskArea, state func(func(string) error) error, buildID string) (*registry.Service, *routedesktop.Turns, *contextdesktop.Adapter, error) {
 	live, err := tasks.liveTasks(state, buildID)
 	if err != nil {
 		return nil, nil, nil, err
@@ -360,8 +341,8 @@ func liveTurns(tasks *taskArea, state func(func(string) error) error, buildID st
 	if err != nil {
 		return live, turns, nil, err
 	}
-	ledger, err := chatOperations(state, buildID)
-	return live, turns, ledger, err
+	contexts, err := Contexts(state)
+	return live, turns, contexts, err
 }
 
 // CloseTasks closes the turns and then gives up the live tasks, in that order: a

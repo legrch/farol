@@ -17,7 +17,9 @@ import {
 } from "../apps/desktop/provider/chatgpt";
 import { PrivateProviderTurnJournal } from "../apps/desktop/provider/journal";
 import { createCodexContextController } from "../apps/desktop/provider/context";
-import type { ContextBinding } from "../src/modules/chat/domain/context-continuity";
+import { ContextSessionBridge } from "../apps/desktop/bridge/session";
+import type { ProductTaskContext } from "../src/modules/chat/contract/product-task";
+import { buildContextCore, startContextCore } from "./context-core";
 import { CHATGPT_MODEL_ID } from "../src/pkg/model-route/contract";
 import { localOwner } from "../apps/desktop/provider/local";
 
@@ -45,11 +47,12 @@ const scratch = await fs.mkdtemp(
 );
 const privateHome = path.join(scratch, "home");
 const runtimeRoot = path.join(scratch, "runtime");
-const contextRoot = path.join(scratch, "context");
+const coreRoot = path.join(scratch, "core");
 const effectiveCodexHomePath =
   codexHomePath ?? path.join(scratch, "codex-home");
 await fs.mkdir(privateHome, { recursive: true, mode: 0o700 });
 await fs.mkdir(runtimeRoot, { recursive: true, mode: 0o700 });
+await fs.mkdir(coreRoot, { recursive: true, mode: 0o700 });
 await fs.mkdir(effectiveCodexHomePath, { recursive: true, mode: 0o700 });
 let toolCount = 0;
 let toolCatalogueSha256 = "";
@@ -110,17 +113,27 @@ const summaryRoute = {
     summaryConversationUrl = null;
   },
 };
-const context = createCodexContextController({
+const core = await startContextCore(
+  await buildContextCore(await fs.realpath(scratch)),
+  await fs.realpath(coreRoot),
+);
+let shownContext: ProductTaskContext | null = null;
+const opened = await createCodexContextController({
   ownerId: "owner-native-route-probe",
   providerProfileId: "profile-native-route-probe",
-  stateRoot: contextRoot,
+  connect: (callbacks) => new ContextSessionBridge(core, callbacks),
   summaryRoutes: {
     retained: () => summaryRoute,
     createFallback: () => {
       throw new Error("NATIVE_ROUTE_FALLBACK_UNEXPECTED");
     },
   },
+  onContextView: (_taskId, view) => {
+    shownContext = view;
+  },
 });
+if (!opened) throw new Error("NATIVE_CONTEXT_OWNER_UNAVAILABLE");
+const context = opened;
 // The protected constraint lives only in the checkpoint, never in a user
 // message: the continuation's actual prompt must carry it (F1-08).
 const protectedConstraint = checkpointContent.activeConstraints[0];
@@ -314,22 +327,10 @@ try {
     );
     throw error;
   }
-  const contextBinding: ContextBinding = {
-    ownerId: "owner-native-route-probe",
-    taskId: result.threadId,
-    hostThreadId: result.threadId,
-    sessionId: result.threadId,
-    providerProfileId: "profile-native-route-probe",
-    modelId: CHATGPT_MODEL_ID,
-    mode: "chatgpt",
-  };
-  const contextSession = await context.store.load(contextBinding);
+  const shown = shownContext as ProductTaskContext | null;
   if (
-    !contextSession ||
-    contextSession.phase !== "active" ||
-    contextSession.epoch !== 2 ||
-    contextSession.lastCompletedOperationId === null ||
-    contextSession.lastCheckpointId === null ||
+    shown?.phase !== "active" ||
+    shown.epoch !== 2 ||
     summarySubmissions !== 1 ||
     summaryResets !== 1 ||
     continuationCarriedCheckpoint !== true
@@ -337,16 +338,7 @@ try {
     process.stderr.write(
       `${JSON.stringify({
         stage: "native-context-state",
-        context: contextSession
-          ? {
-              phase: contextSession.phase,
-              epoch: contextSession.epoch,
-              hasOperation: contextSession.operation !== null,
-              hasCompletedOperation:
-                contextSession.lastCompletedOperationId !== null,
-              hasCheckpoint: contextSession.lastCheckpointId !== null,
-            }
-          : null,
+        context: shown,
         summarySubmissions,
         summaryResets,
         continuationCarriedCheckpoint,
@@ -355,11 +347,11 @@ try {
     );
     throw new Error("NATIVE_CONTEXT_CONTINUITY_NOT_CONFIRMED");
   }
-  const retainedSource = await context.store.getSource(
-    contextBinding,
-    contextSession.lastCompletedOperationId,
+  const kept = await fs.readdir(
+    path.join(coreRoot, "state", "context-continuity", "tasks"),
+    { recursive: true },
   );
-  if (retainedSource !== null) {
+  if (kept.some((name) => /sources\/.+\.json$/u.test(name))) {
     throw new Error("NATIVE_CONTEXT_SOURCE_NOT_RETIRED");
   }
   process.stdout.write(
@@ -376,8 +368,8 @@ try {
           ...compacted,
           nextTurnId: continuation.turnId,
           nextTurnDeltaCount: continuation.deltaCount,
-          epoch: contextSession.epoch,
-          phase: contextSession.phase,
+          epoch: shown.epoch,
+          phase: shown.phase,
           summarySubmissions,
           summaryResets,
           sourceRetired: true,
@@ -399,5 +391,6 @@ try {
 } finally {
   await client?.close().catch(() => undefined);
   await provider.close().catch(() => undefined);
+  await core.close().catch(() => undefined);
   await fs.rm(scratch, { recursive: true, force: true });
 }

@@ -49,7 +49,7 @@ describe("executable host wiring in main", () => {
     expect(body).toContain(
       " statePaths, buildIdentity, directory, configurationFailure: base.configurationFailure, probeCodexHost, probeTunnelClient,",
     );
-    expect(source).toMatch(/\nconst \{ cells, parts, directory \} = base;/);
+    expect(source).toMatch(/\nconst \{ cells, directory \} = base;/);
     expect(source).toMatch(
       /\n {2}buildIdentity,\n[^}]*\bstatePaths,[^}]*\} = base\.environment;/,
     );

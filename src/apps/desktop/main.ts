@@ -11,7 +11,6 @@ import { PrivateAssignmentStore } from "../../modules/agent/infra/repo/private-a
 import { PersistentChatGptHandoff } from "../../modules/chat/app/service/persistent-chatgpt-handoff";
 import { exactProject } from "../../modules/chat/app/service/codex";
 import { ReadCodexModelCatalogue } from "../../modules/chat/app/service/models";
-import { buildHostCompactionHandoff } from "../../modules/chat/infra/client/codec";
 import { PhysicalCodexHandoffAuthority } from "../../modules/chat/infra/native/authority";
 import { Sha256SavedChatDigester } from "../../modules/chat/infra/native/sha256-saved-chat-digester";
 import { SharedCodexProxyHost } from "../../modules/chat/infra/native/proxy";
@@ -87,7 +86,6 @@ const host = composeDesktopHost({
     ReadCodexModelCatalogue,
     PhysicalCodexHandoffAuthority,
     exactProject,
-    buildHostCompactionHandoff,
     ownerComputerConsentDigest,
     clearConnectorVerificationReceipt,
     clearAndConfirmOriginalConnectorVerificationReceipt,
