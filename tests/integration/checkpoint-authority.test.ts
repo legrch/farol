@@ -239,6 +239,7 @@ describe("CC-20 a checkpoint cannot resurrect revoked authority", () => {
         },
       });
       return startRouteBRuntime({
+        ready: () => true,
         stateRoot: root,
         surfaces: {
           surfaceFor: async () => ({ ok: true, surface: conversation }),

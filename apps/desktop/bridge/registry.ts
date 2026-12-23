@@ -85,6 +85,8 @@ type Change = Readonly<{ revision: number; changed: Parsed | null }>;
  */
 export class TaskRegistryBridge {
   private held: Held | null = null;
+  // Quit gave up waiting: a request not sent yet stays unsent.
+  private givenUp = false;
   // The held state may lack a change: the next answer is not applied onto it.
   private behind = false;
 
@@ -94,6 +96,20 @@ export class TaskRegistryBridge {
 
   get state(): ProductTasksState | null {
     return this.held === null ? null : structuredClone(this.held.state);
+  }
+
+  /** False once the client ended: what is held then is only shown. */
+  get usable(): boolean {
+    try {
+      return this.client.verifiedContext !== undefined;
+    } catch {
+      return false;
+    }
+  }
+
+  /** From now on a request a full pipe did not take is not asked for again. */
+  giveUp(): void {
+    this.givenUp = true;
   }
 
   /** What a command about a held task is sent with. */
@@ -417,6 +433,31 @@ export class TaskRegistryBridge {
     return { ...answer, seen: read.status === "done" ? read.value : null };
   }
 
+  // A request refused because the pipe is full was not written, so asking for
+  // it again sends nothing twice. A closed client refuses in another way.
+  private async written(
+    ...request: Parameters<Client["request"]>
+  ): ReturnType<Client["request"]> {
+    // Monotonic: a wait that ends late must not send after its time.
+    const until = performance.now() + pipeWaitMs;
+    for (;;) {
+      try {
+        return await this.client.request(...request);
+      } catch (error) {
+        if (
+          !(error instanceof RequestNotSentError) ||
+          error.code !== "backpressure"
+        )
+          throw error;
+        const left = until - performance.now();
+        await new Promise((resolve) =>
+          setTimeout(resolve, Math.min(pipePollMs, left)),
+        );
+        if (this.givenUp || performance.now() >= until) throw error;
+      }
+    }
+  }
+
   // Sends one request once and classifies what came of it.
   private async send<T>(
     method: string,
@@ -445,7 +486,7 @@ export class TaskRegistryBridge {
     }
     let out;
     try {
-      out = await this.client.request(method, body, {
+      out = await this.written(method, body, {
         id,
         ...(operationId === undefined ? {} : { operationId }),
         // A timeout ends the whole client, so a save is given its time.
@@ -484,6 +525,9 @@ export class TaskRegistryBridge {
     return value === null ? unknown(unreadable) : { status: "done", value };
   }
 }
+
+const pipeWaitMs = 2_000;
+const pipePollMs = 10;
 
 const refused = (code: string): Promise<RegistryAnswer<never>> =>
   Promise.resolve({ status: "refused", code });

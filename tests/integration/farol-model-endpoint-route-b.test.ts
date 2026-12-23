@@ -99,6 +99,7 @@ async function compose(
     },
   });
   runtime = await startRouteBRuntime({
+    ready: () => true,
     stateRoot: root,
     surfaces,
     compaction: controller.continuity,

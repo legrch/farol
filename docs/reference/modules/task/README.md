@@ -63,64 +63,93 @@ once; a failed close is reported by the lifetime's close.
 
 ## Live task file and promotion lease
 
-The Go owner of the live tasks (the ChatGPT tabs, `domain/registry`) is composed
-and served as `task.registry.*`, and the desktop app does not call any of these
-methods yet: `apps/desktop/task/store.ts` and `apps/desktop/update/lease.ts`
-still do all the work of the shipping app.
+Go is the one owner of the live tasks (the ChatGPT tabs, `domain/registry`), of
+`live-tasks.json` and of the rules over them. The desktop launches its core with
+`--state-directory` (the composition option `liveTasks`) and calls
+`task.registry.*`; it neither reads nor writes the file, apart from the
+read-only update check in `update/obligations.ts`. `update/lease.ts` still does
+the desktop's share of the promotion lease.
 
-`apps/desktop/bridge/registry.ts` is the desktop's client of those methods, and
-nothing composes it yet. It sends each command once and answers done, refused,
-unavailable or unknown; after an unknown it reads once and offers what it saw,
-without calling that durable. It holds the state in the product's shape and the
-registry's order, never takes an older revision, and reads again when the
-revision moved by anything but what the answered task shows, so another writer's
-change is not passed over. The core gets
-`--state-directory` only under the composition option `liveTasks`, which is off:
-the two owners of the file must never both run.
-`tests/contract/task-registry.test.ts` holds the client to the real service
-through `tests/fixtures/task-registry`, on macOS and Linux.
+`apps/desktop/bridge/registry.ts` is the client of those methods. It sends each
+command once and answers done, refused, unavailable or unknown; after an unknown
+it reads once and offers what it saw, without calling that durable. It holds the
+state in the product's shape and the registry's order, never takes an older
+revision, and reads again when the revision moved by anything but what the
+answered task shows. `tests/contract/task-registry.test.ts` holds the client, and
+the desktop tests' fake of the registry, to the real service through
+`tests/fixtures/task-registry`, on macOS and Linux.
 
-In the shipping app every change of a task goes through one interface,
-`TaskOwner` (`apps/desktop/task/owner.ts`), which that client satisfies and
-`apps/desktop/task/local.ts` implements over the TypeScript registry, its save
-queue, the lease and the turn table. A caller names a task by the `taskId` and
-`turnId` it took before its first await and handles all four answers. The local
-owner answers `unknown` where a save may have happened: it takes back a lost
-admission, edit, close or Agent start, and shows a task whose reported lifecycle
-was not saved as `outcome_unknown`. An update waits for `drain` before it goes
-on. Beyond the interface the desktop asks the local owner whether the file is
-open and whether it was read, and Quit seals the saves through it: whatever
-takes its place has to answer these three too.
+Every change of a task in the desktop goes through one interface, `TaskOwner`
+(`apps/desktop/task/owner.ts`), and `apps/desktop/task/remote.ts` implements the
+desktop's owner of it over that client. A caller names a task by the `taskId`
+and `turnId` it took before its first await and handles all four answers. The
+remote owner keeps no rule of its own:
 
-In the shipping app, Quit admits no further Route B turn, then waits, within
-one deadline, for each admitted turn to report its end and for the store's
-queued saves before the core closes, and saves nothing after. A turn or a save
-that did not end, and a last save that failed, are recorded as unconfirmed,
-`live-task-saves`. When the desktop switches, `task.registry.drain` takes the
-saves' part of that wait. A Cancel
-names the page-turn epoch its ticket was taken for, and the route clicks nothing
-at another one. While the ticket is out, the route holds that turn's Send if it
-has not left yet: a ticket stops the turn unsent, and a refused or unanswered
-one lets it go on.
+- One command is sent at a time, in call order; a display read does not wait.
+  A command asked for after the client is lost, or after Quit took the last one,
+  is answered `unavailable` and never sent.
+- What it shows is what Go last answered, published after the answer, never
+  before.
+- A turn's end, a Cancel's result, or an observed window, activity or
+  conversation that certainly was not stored (refused with
+  `TASK_STATE_UNAVAILABLE`, or never sent) is owed to Go. It is sent again, in
+  order and in the same queue, before the next command of that task, before an
+  update's read and before Quit's drain, until Go stores it or refuses it as no
+  longer of the task. A later conversation report replaces the owed one. A
+  later activity or window report replaces owed ones only after the last owed
+  turn end or Cancel result: `running`, `outcome_unknown` and a failed window
+  every one of its kind, an idle or opened one only one like it. So a task owes
+  few reports. While it owes any, a new report joins behind them and no turn of
+  it begins. While a Cancel's result is owed, no other Cancel of the task is
+  asked for: it is answered `TASK_STATE_UNAVAILABLE` and nothing is clicked.
+- A task that owes a report, or whose report or turn start was answered
+  unknown, is shown `outcome_unknown`; an unknown one is never sent again. This
+  is for display only and makes no command legal. The revision it publishes is
+  Go's plus one for every such change. Closing the task forgets both.
+- `open` builds the routes of the stored tasks, all or none. With no Go core, or
+  where open is refused, there are no tasks and every command is
+  `unavailable` with `TASK_STATE_UNAVAILABLE`.
+- A refused native Agent start removes the saved Agent input; an unknown or
+  unsent one keeps it.
+
+An update takes the promotion lease, then waits for a `read` sent behind the
+earlier commands; a read that is not done, a report still owed or an answer Go
+could not confirm holds the update. It does not drain, so an aborted update
+leaves the tasks usable. A run that was not given the tasks (no Go core, open
+refused, or a route that could not be built) and whose open was not unknown
+sends no change and does not hold an update, so that a build which cannot open
+the tasks can be replaced; `update/obligations.ts` still reads the file for
+owed work.
+
+Quit admits no further Route B turn, then waits, within one deadline, for each
+admitted turn to report its end and for the queued commands, sends
+`task.registry.drain` as the last one, and only then closes the core. A save that
+did not end, a lost answer and a report still owed are recorded as unconfirmed,
+`live-task-saves`. A Cancel names the page-turn epoch its ticket was taken for,
+and the route clicks nothing at another one, nor, where no turn names the
+conversation, on a page that replaced the one it was asked on. While the ticket is out, the route
+holds that turn's Send if it has not left yet: a ticket stops the turn unsent,
+and a refused or unanswered one lets it go on.
 
 `app/ports/repo.Registry` is implemented by `infra/repos/registry` over an
-explicit absolute directory. It reads and writes the store's `live-tasks.json`:
-the same modes, schema 1 and bytes, with no version change and no second file.
+explicit absolute directory. It reads and writes `live-tasks.json` with the modes,
+schema 1 and bytes of the desktop's earlier TypeScript writer, with no version
+change and no second file, so a build from before the switch reads it.
 
 `Own` creates the directory, opens it and takes an exclusive kernel lock on that
 open directory, with no lock file: one owner at a time. Another owner, in this
 process or another, is the value `busy` after 21 attempts 5 ms apart, because a
 lock that was just released can look taken for a moment. The owner loads, saves and confirms, and holds the lock until `Close` or the end of
 the process. A save is refused once the path no longer names the held directory.
-The TypeScript store takes no such lock: only one of the two owners runs at a
-time.
-Both are held to `tests/fixtures/live-task-registry-corpus.json`. A file of more
+A build from before the switch takes no such lock: only one of the two may run
+over a profile at a time.
+The file is held to `tests/fixtures/live-task-registry-corpus.json`. A file of more
 than 128 KiB is refused on read; the domain's limits keep the largest legal
 state at 101,853 bytes, so a save has no size to refuse. A refused file is
 neither repaired nor replaced by the load.
 
 One difference remains: the domain's address rule is looser than the URL parser
-the store uses. Go takes what IDNA refuses in a non-ASCII or `xn--` host, a
+TypeScript uses. Go takes what IDNA refuses in a non-ASCII or `xn--` host, a
 non-ASCII host that ends in a number and is no IPv4 address, and whatever follows
 a scheme other than `http`, `https`, `ws`, `wss` and `ftp`, `file` included. The
 rule therefore does not stand in for that parser: the caller of
@@ -139,7 +168,7 @@ directory. It has three answers:
 | `repo.ErrRegistryUnknown` | the new state may be stored; a caller must never call it refused |
 
 After a failed rename or directory sync it reads the target again. A temporary
-file left by a killed process stays, as with the store: no reader looks at it
+file left by a killed process stays: no reader looks at it
 and nothing sweeps it.
 
 `Confirm` settles an unknown save. It reads the target on the held directory and,
@@ -150,8 +179,9 @@ synced is unknown: a crash may still lose it.
 
 `app/ports/client.Lease` is implemented by `infra/lease` in the `admission` role
 over `pkg/lease`: `<state directory>/promotion.lease`, the file, record and
-kernel lock of `lease.ts`. Another holder, in this process or another, is the
-value `busy` after 21 attempts 5 ms apart. `Verify` compares the named file with the locked one,
+kernel lock of `update/lease.ts`. Another holder, in this process or another, is
+the value `busy` after 21 attempts 5 ms apart. `Verify` compares the named file
+with the locked one,
 `Release` empties the record and closes without removing the file, and a holder
 that dies loses the lock. `tests/integration/lease` holds it against the
 TypeScript lease run from source; it needs macOS and Node 24 and skips

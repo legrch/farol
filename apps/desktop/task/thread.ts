@@ -1,6 +1,6 @@
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { createCodexContextController } from "../provider/context";
-import type { TaskOwner } from "./owner";
+import { FIRST_TURN_EPOCH, type TaskOwner } from "./owner";
 import { startRouteBRuntime, type RouteBTaskSurfaces } from "../runtime/route";
 import { createRouteBTaskLifecycle } from "../runtime/lifecycle";
 import { deleteTaskContext } from "./cleanup";
@@ -41,6 +41,7 @@ export type ThreadAssemblyPorts = Pick<
       | "close"
     >;
     tasksLoaded: () => boolean;
+    writable: () => boolean;
     liveTaskRoutes: Map<string, ChatGptRoute>;
     agent: ReturnType<typeof agentCells>;
     admissionReady: () => boolean;
@@ -63,23 +64,33 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     createContextSummaryFallbackRoute,
   } = ports;
 
+  // The epoch each thread's latest admission took. A turn is launched and ended
+  // under it: Quit may have disposed its route by then, and Go refuses any other
+  // epoch.
+  const admitted = new Map<string, number>();
+
   const routeBTaskLifecycle = createRouteBTaskLifecycle({
     owns: (taskId) => contextHost.routeB.get()?.owns(taskId) ?? false,
     existingSurface: (taskId) => liveTaskRoutes.get(taskId) ?? null,
     beginTurn: (taskId) => liveTaskRoutes.get(taskId)?.admitRouteBTurn(),
+    writable: ports.writable,
     liveTask: (taskId) => owner.ref(taskId) !== null,
-    // Only a refusal stops the turn: one whose save failed, or could not be
-    // started, is surfaced by the owner and runs.
+    // A mark that is not done stops the turn, one that was not saved included:
+    // Go launches only a turn it marked.
     markRunning: async (taskId) => {
       const task = owner.ref(taskId);
       const epoch = liveTaskRoutes.get(taskId)?.pageTurnEpoch() ?? 0;
       if (!task) return true;
+      admitted.set(taskId, epoch);
       const begun = await owner.begin(task, epoch);
-      return begun.status !== "refused" || begun.code === "TASK_NOT_FOUND";
+      return begun.status === "done" || begun.code === "TASK_NOT_FOUND";
     },
     mutationInFlight: () => taskMutations.inFlight(),
     admissionReady: ports.admissionReady,
-    admitTask: (threadId) => contextHost.admitRouteBTask(threadId),
+    admitTask: (threadId) => {
+      admitted.set(threadId, FIRST_TURN_EPOCH);
+      return contextHost.admitRouteBTask(threadId);
+    },
     removeAgentInput: async (taskId) => {
       await agent.store.get()?.remove(taskId);
     },
@@ -112,7 +123,8 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
   const routeBTurns = createTurnLifecycle({
     surfaceFor: (threadId) => routeBTaskLifecycle.surfaceFor(threadId),
     owner,
-    epoch: (taskId) => liveTaskRoutes.get(taskId)?.pageTurnEpoch() ?? null,
+    epoch: (taskId) => admitted.get(taskId) ?? null,
+    ended: (taskId) => admitted.delete(taskId),
     endAdmission: (taskId) => liveTaskRoutes.get(taskId)?.endRouteBAdmission(),
   });
   const routeBTaskSurfaces: RouteBTaskSurfaces = {
@@ -132,6 +144,7 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     taskMutations,
     owner,
     tasksLoaded,
+    writable: ports.writable,
     liveTaskRoutes,
     routeBTaskSurfaces,
     callerRelay: ports.callerRelay,

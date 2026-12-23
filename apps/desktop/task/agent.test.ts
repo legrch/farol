@@ -4,7 +4,6 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthorityTransitionReservation } from "../host/transition";
-import { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
 import { productAgentContext } from "./background";
 import {
   PrivateProductAgentStore,
@@ -23,7 +22,7 @@ import {
   type ProductAgentHostPorts,
   type ProductAgentSession,
 } from "./agent";
-import { localOwner } from "../../../tests/support/tasks";
+import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 
 // The native Product Agent host over the local task owner and a real registry, a real private Agent
 // store in a temporary root, the real transition reservation and the real task
@@ -300,7 +299,7 @@ async function build(
 ) {
   const events: string[] = [];
   const log = (event: string) => events.push(event);
-  const registry = new LiveTaskRegistry(5);
+  const registry = new TestRegistry(5);
   const store = new PrivateProductAgentStore({
     root: path.join(await temporaryRoot(), "agent"),
   });
@@ -347,7 +346,7 @@ async function build(
     enabled: true,
     onPersist: null as null | (() => void),
   };
-  const { owner } = localOwner({
+  const { owner } = remoteOwner({
     registry,
     save: async () => {
       log("persist");
@@ -998,8 +997,8 @@ describe("the summary a task carries", () => {
         h.owner.ref(source.taskId),
         h.host.productAgentUnknownSummary(input),
       ),
-      // A save that may have happened: the owner's answer, not a refusal.
-    ).rejects.toThrow("TASK_STATE_UNCONFIRMED");
+      // A save that failed is not a task that is gone.
+    ).rejects.toThrow("TASK_STATE_UNAVAILABLE");
     expect(h.events).toEqual(["persist"]);
   });
 });
@@ -1382,7 +1381,7 @@ describe("cancelling a live session", () => {
     expect(h.state.session).toBeNull();
   });
 
-  it("answers a confirmed stop as a success when the save failed, and publishes it", async () => {
+  it("answers a confirmed stop as a success when the save failed, and keeps the stored summary", async () => {
     const { h, source, input, session } = await live();
     h.state.cancel = () => durable(input, "cancelled");
     h.state.persistFails = true;
@@ -1391,8 +1390,8 @@ describe("cancelling a live session", () => {
       ok: true,
       taskId: source.taskId,
     });
-    expect(h.events).toContain("publish");
-    expect(h.live(source).agent?.phase).toBe("cancelled");
+    // Nothing was stored, so the task still shows the run it held.
+    expect(h.live(source).agent?.phase).toBe("running");
   });
 
   it.each([

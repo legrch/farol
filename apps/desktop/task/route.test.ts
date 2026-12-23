@@ -1,10 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import type { ChatGptRouteOptions } from "../../../src/apps/desktop/chatgpt/route";
-import { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
 import type { ProductTask } from "../../../src/modules/chat/contract/product-task";
 import { createTaskRoutes, type TaskRoutesPorts } from "./route";
-import { localOwner } from "../../../tests/support/tasks";
+import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 
 // The three route builders over scripted owners. Main's `let`s are fields the
 // ports read afresh, the route class is `openRoute` (it records the options it
@@ -34,8 +33,6 @@ function task(lifecycle: ProductTask["lifecycle"] = "idle") {
 
 type Stand = Readonly<{ id: number }>;
 
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
-
 function build(
   options: Readonly<{
     runtime?: string;
@@ -48,13 +45,13 @@ function build(
     homeUrl: options.homeUrl ?? home,
     e2eOrigin: options.e2eOrigin ?? null,
   };
-  const registry = new LiveTaskRegistry(5);
+  const registry = new TestRegistry(5);
   const managed = new Set<Stand>();
   const opened: { options: ChatGptRouteOptions; route: Stand }[] = [];
   const stderr: string[] = [];
   const surfaceRequests: string[] = [];
   const persist = vi.fn(() => Promise.resolve());
-  const { owner } = localOwner({ registry, save: persist });
+  const { owner } = remoteOwner({ registry, save: persist });
   const lifecycleOf = (taskId: string) => registry.get(taskId)?.lifecycle;
   const ports: TaskRoutesPorts<Stand> = {
     window: () => null,
@@ -304,26 +301,28 @@ describe("live route", () => {
     );
 
     unknownOptions?.onConversationChanged?.("https://chatgpt.com/c/x");
-    await flush();
+    await subject.owner.saved();
     expect(subject.persist).not.toHaveBeenCalled();
     expect(subject.owner.conversationUrl("unknown-task")).toBeNull();
 
     savedOptions?.onConversationChanged?.("https://chatgpt.com/c/a");
+    await subject.owner.saved();
     expect(subject.owner.conversationUrl(saved.taskId)).toBe(
       "https://chatgpt.com/c/a",
     );
-    await flush();
+    await subject.owner.saved();
     expect(subject.persist).toHaveBeenCalledTimes(1);
 
     // The same address again is not a change.
     savedOptions?.onConversationChanged?.("https://chatgpt.com/c/a");
-    await flush();
+    await subject.owner.saved();
     expect(subject.persist).toHaveBeenCalledTimes(1);
 
     // A lost address is a change too.
     savedOptions?.onConversationChanged?.(null);
+    await subject.owner.saved();
     expect(subject.owner.conversationUrl(saved.taskId)).toBeNull();
-    await flush();
+    await subject.owner.saved();
     expect(subject.persist).toHaveBeenCalledTimes(2);
     expect(subject.lifecycleOf(saved.taskId)).toBe("idle");
   });
@@ -337,12 +336,14 @@ describe("live route", () => {
     subject.opened[0]?.options.onConversationChanged?.(
       "https://chatgpt.com/c/a",
     );
-    await flush();
-    expect(subject.lifecycleOf(saved.taskId)).toBe("outcome_unknown");
+    await subject.owner.saved();
+    // Nothing was stored; the task is shown unknown.
+    expect(subject.lifecycleOf(saved.taskId)).toBe("idle");
+    expect(subject.owner.state?.tasks[0]?.lifecycle).toBe("outcome_unknown");
     expect(subject.persist).toHaveBeenCalledTimes(1);
   });
 
-  it("maps surface activity onto the lifecycle the registry holds", () => {
+  it("maps surface activity onto the lifecycle the registry holds", async () => {
     const cases = [
       ["running", "idle", "running"],
       ["outcome_unknown", "running", "outcome_unknown"],
@@ -356,6 +357,7 @@ describe("live route", () => {
       subject.registry.admit(saved);
       subject.subject.live(saved.taskId, "Saved");
       subject.opened[0]?.options.onTaskActivityChanged?.(state);
+      await subject.owner.saved();
       expect(subject.lifecycleOf(saved.taskId), `${state} from ${before}`).toBe(
         after,
       );
@@ -365,6 +367,7 @@ describe("live route", () => {
     const revision = unknown.registry.snapshot().revision;
     unknown.subject.live("unknown-task", "Unknown");
     unknown.opened[0]?.options.onTaskActivityChanged?.("running");
+    await unknown.owner.saved();
     expect(unknown.registry.snapshot().revision).toBe(revision);
   });
 
@@ -379,15 +382,17 @@ describe("live route", () => {
     const [first, second] = subject.opened.map((entry) => entry.options);
 
     first?.onClosed?.("https://chatgpt.com/c/z", true);
+    await subject.owner.saved();
     expect(subject.owner.conversationUrl(running.taskId)).toBe(
       "https://chatgpt.com/c/z",
     );
     expect(subject.lifecycleOf(running.taskId)).toBe("outcome_unknown");
-    await flush();
+    await subject.owner.saved();
     // The address and the lifecycle are one write each.
     expect(subject.persist).toHaveBeenCalledTimes(2);
 
     second?.onClosed?.("https://chatgpt.com/c/y", false);
+    await subject.owner.saved();
     expect(subject.lifecycleOf(settling.taskId)).toBe("completed");
   });
 });

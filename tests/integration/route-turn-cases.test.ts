@@ -336,6 +336,7 @@ async function startHarness(seed: number | null) {
   });
   const epochOf = (thread: string) => epochs.get(thread) ?? 0;
   const lifecycle = createTurnLifecycle({
+    ended: () => undefined,
     surfaceFor: async (thread) => {
       taskAdmissions += 1;
       if (refusal !== null) {
@@ -373,6 +374,7 @@ async function startHarness(seed: number | null) {
     },
   };
   const runtime: RouteBRuntime = await startRouteBRuntime({
+    ready: () => true,
     stateRoot: root,
     surfaces: lifecycle.surfaces,
     relay,

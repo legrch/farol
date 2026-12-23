@@ -145,7 +145,7 @@ describe("relay and saved-chat bridge wiring in main", () => {
     expect(composition("tasks")).toContain("callerRelay: later.callerRelay,");
     const context = await readFile(contextSource, "utf8");
     expect(context.replace(/\s+/g, " ")).toContain(
-      "if (!controller || routeBRuntime.get()) return; const relay = callerRelay(); try { routeBRuntime.set( await startRouteBRuntime({ stateRoot: statePaths().state, surfaces: routeBTaskSurfaces, compaction: controller.continuity, ...(relay ? { relay } : {}), }), );",
+      "if (!controller || routeBRuntime.get()) return; const relay = callerRelay(); try { routeBRuntime.set( await startRouteBRuntime({ stateRoot: statePaths().state, surfaces: routeBTaskSurfaces, ready: writable, compaction: controller.continuity, ...(relay ? { relay } : {}), }), );",
     );
   });
 

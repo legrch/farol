@@ -158,7 +158,8 @@ export type CodexChatGptCompactionErrorCode =
   | "FAROL_COMPACTION_SUMMARY_OUTCOME_UNKNOWN"
   | "FAROL_COMPACTION_STATE_FAILED"
   | "FAROL_COMPACTION_RECONCILIATION_FAILED"
-  | "FAROL_COMPACTION_TURN_ACTIVE";
+  | "FAROL_COMPACTION_TURN_ACTIVE"
+  | "TASK_STATE_UNAVAILABLE";
 
 export type CodexChatGptCompaction = Readonly<{
   compact(
@@ -212,6 +213,9 @@ type ProviderOptions = Readonly<{
   model: string;
   token: string;
   compaction?: CodexChatGptCompaction;
+  // Farol's tasks are open. A new initial request is refused while they are
+  // not, before anything is written for it.
+  ready: () => boolean;
 }> &
   (
     | Readonly<{
@@ -875,6 +879,12 @@ async function handleResponses(
         request: parsed.data,
         response,
         prepareInitial: async () => {
+          if (!options.ready()) {
+            const code = "TASK_STATE_UNAVAILABLE";
+            onRefusal(code);
+            refusal(response, 503, code);
+            return null;
+          }
           const release = options.threads
             ? options.threads.hold(identity)
             : () => undefined;
@@ -1100,6 +1110,13 @@ async function serveInitialRequest(
     await abandon();
     refusal(response, status, code);
   };
+  // Preparing writes the thread's private context, which a restart removes
+  // for a task that was never stored.
+  if (!options.ready()) {
+    onRefusal("TASK_STATE_UNAVAILABLE");
+    await refuse(503, "TASK_STATE_UNAVAILABLE");
+    return;
+  }
   let prepared;
   try {
     prepared = await prepareInput(raw, data, options, onRefusal, refuse);

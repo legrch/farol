@@ -1152,6 +1152,7 @@ describe("the provider over either owner", () => {
     run: CodexChatGptConversation["run"],
   ) {
     runtime = await startCodexChatGptProvider({
+      ready: () => true,
       model: "chatgpt",
       token: TOKEN,
       owner,

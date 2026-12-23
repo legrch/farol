@@ -1,7 +1,7 @@
-// Package registry keeps the live tasks in live-tasks.json, the file that
-// apps/desktop/task/store.ts writes: the same directory, modes, schema and
-// bytes. Its Go owner also locks the directory. The TypeScript store takes no
-// such lock, so only one of the two owners of this file runs at a time.
+// Package registry keeps the live tasks in live-tasks.json: the directory,
+// modes, schema and bytes of the desktop's earlier TypeScript writer, so that a
+// build of either side of the switch reads the other's file. It is the one
+// writer of the file and locks the directory.
 package registry
 
 import (

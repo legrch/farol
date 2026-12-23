@@ -49,7 +49,7 @@ export function composeTasks(base: DesktopBase, later: TaskStepPorts) {
     createVerificationWorkspaceAction(nativeWorkspace);
   // The task state and its hosts; see apps/desktop/task/assembly.ts.
   const tasks = assembleTasks({
-    taskState: cells.taskState,
+    desktopGoCore: cells.desk.goCore.get,
     agent: cells.agent,
     userData: () => app.getPath("userData"),
     env: process.env,

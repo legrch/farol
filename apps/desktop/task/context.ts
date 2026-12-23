@@ -65,6 +65,8 @@ export type ContextHostPorts = Readonly<{
   owner: Pick<TaskOwner, "state" | "ref" | "admit" | "observe">;
   // The stored tasks were read, so a task that is not held is gone.
   tasksLoaded: () => boolean;
+  // The tasks are open, so a turn's task could be stored.
+  writable: () => boolean;
   liveTaskRoutes: Map<string, ChatGptRoute>;
   routeBTaskSurfaces: RouteBTaskSurfaces;
   callerRelay: () => RouteBToolRelay | null;
@@ -93,6 +95,7 @@ export function createContextHost(ports: ContextHostPorts) {
     taskMutations,
     owner,
     tasksLoaded,
+    writable,
     liveTaskRoutes,
     routeBTaskSurfaces,
     callerRelay,
@@ -195,6 +198,7 @@ export function createContextHost(ports: ContextHostPorts) {
         await startRouteBRuntime({
           stateRoot: statePaths().state,
           surfaces: routeBTaskSurfaces,
+          ready: writable,
           compaction: controller.continuity,
           ...(relay ? { relay } : {}),
         }),
@@ -240,8 +244,14 @@ export function createContextHost(ports: ContextHostPorts) {
           const written = await owner.observe(ref, {
             context: toProductTaskContext(session),
           });
-          // A task that is gone has nothing to show.
-          if (written.status === "refused") return;
+          // A task that is gone has nothing to show. A save that failed is
+          // the controller's to hear.
+          if (
+            written.status === "refused" &&
+            written.code !== "TASK_STATE_UNAVAILABLE"
+          ) {
+            return;
+          }
           if (written.status !== "done") throw new Error(written.code);
           publishTasksState();
         },
@@ -271,8 +281,8 @@ export function createContextHost(ports: ContextHostPorts) {
       if (!ref || isDeepStrictEqual(current, entry.context)) continue;
       written.push(owner.observe(ref, { context: entry.context }));
     }
-    // A save that failed leaves the context shown and is not repeated: the next
-    // start reads the store again.
+    // A save that failed leaves the stored context shown and is not repeated:
+    // the next start reads the store again.
     const answers = await Promise.all(written);
     if (answers.some((answer) => answer.status !== "refused")) {
       publishTasksState();

@@ -3,8 +3,6 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
-import type { PrivateLiveTaskStore } from "./store";
 import {
   PrivateProductAgentStore,
   ProductAgentInputSchema,
@@ -25,7 +23,7 @@ import {
 } from "../../../src/modules/chat/contract/product-task";
 import { createTurnLifecycle } from "./turns";
 import { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
-import { localOwner, scriptedStore } from "../../../tests/support/tasks";
+import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 import {
   createTaskCommands,
   type TaskCommandError,
@@ -242,7 +240,12 @@ async function build(
   }> = {},
 ) {
   const events: string[] = [];
-  const registry = new LiveTaskRegistry(5);
+  const registry = new TestRegistry(5, {
+    withPromotionLease: async (work) =>
+      state.leaseBusy
+        ? { ok: false }
+        : { ok: true, value: await work(async () => undefined) },
+  });
   for (const seeded of options.tasks ?? [])
     expect(registry.admit(seeded).status).toBe("admitted");
   const agentStore = new PrivateProductAgentStore({
@@ -255,18 +258,6 @@ async function build(
     section: "settings" as SurfaceSection,
     overlay: "task-menu" as ShellOverlay,
     setupOpen: true,
-    // The save of the live tasks, scripted: it logs, runs what a case puts in
-    // its window and fails where the case says so.
-    store:
-      (options.withStore ?? true)
-        ? scriptedStore(async (stored) => {
-            if (turnSaves.delete((stored as { revision: number }).revision))
-              return;
-            events.push("persist");
-            state.duringPersist?.();
-            if (state.persistFails) throw new Error("PERSIST_FAILED");
-          })
-        : (null as PrivateLiveTaskStore | null),
     expiry: null as Readonly<{ taskId: string; timer: NodeJS.Timeout }> | null,
     session: null as Readonly<{ taskId: string }> | null,
     settings: settingsOf() as ProductSettings | null,
@@ -275,8 +266,8 @@ async function build(
     route: {} as unknown,
     pending: null as string | null,
     persistFails: false,
-    // Runs inside a save, as a turn's own events do while a command waits.
-    duringPersist: null as (() => void) | null,
+    // A promotion holds the lease new work takes.
+    leaseBusy: false,
     surfaceOpens: true,
     assignmentMatches: true,
     agentStore: agentStore as PrivateProductAgentStore | null,
@@ -293,30 +284,22 @@ async function build(
   // a Cancel for.
   const admitting = new Set<string>();
   const turnEpoch = (taskId: string) => epochs.get(taskId) ?? 0;
-  // A turn's own writes are logged as the lifecycle its end set, apart from
-  // what a command publishes and saves.
-  const turnSaves = new Set<number>();
-  let turnWriting = false;
-  const asTurn = <T>(write: () => T): T => {
-    turnWriting = true;
-    try {
-      return write();
-    } finally {
-      turnWriting = false;
-    }
-  };
   // The real owner and turn lifecycle: the route's `settled` writes the task,
   // as in main, and a thread's turn is admitted through `turns.surfaces`.
-  const { owner } = localOwner({
+  // A turn's own writes are logged as the lifecycle its end set, apart from
+  // what a command publishes and saves. The owner sends one command at a time,
+  // so the last one sent is the one being saved or published.
+  const ofTurn = () => ["begin", "launch", "settle"].includes(go.sent.at(-1)!);
+  const { owner, go } = remoteOwner({
     registry,
+    // The save of the live tasks: it logs and fails where the case says so.
+    save: async () => {
+      if (!ofTurn()) events.push("persist");
+      if (state.persistFails) throw new Error("PERSIST_FAILED");
+    },
     ports: {
-      liveTaskStore: () => state.store,
-      setLiveTaskStore: (value) => {
-        log(`store:${value === null ? "null" : "set"}`);
-        state.store = value;
-      },
       publishTasksState: () => {
-        if (!turnWriting) log("publishTasks");
+        if (!ofTurn()) log("publishTasks");
       },
       agentStartRolledBack: async (taskId) => {
         await state.agentStore!.remove(taskId).catch(() => undefined);
@@ -324,19 +307,21 @@ async function build(
     },
   });
   const turns = createTurnLifecycle({
+    ended: () => undefined,
     surfaceFor: async (threadId) => {
       epochs.set(threadId, (epochs.get(threadId) ?? 0) + 1);
       admitting.add(threadId);
+      // As thread.ts: the owner opens the turn before it can be launched.
+      const ref = owner.ref(threadId);
+      if (ref) await owner.begin(ref, epochs.get(threadId)!);
       return { ok: true, surface: fakeRoute("thread") as never };
     },
     owner: {
       ref: owner.ref,
-      launch: (turn, epoch) => asTurn(() => owner.launch(turn, epoch)),
-      settle: (turn, epoch, result) => {
-        const before = registry.get(turn.taskId)?.lifecycle;
-        const answer = asTurn(() => owner.settle(turn, epoch, result));
+      launch: owner.launch,
+      settle: async (turn, epoch, result) => {
+        const answer = await owner.settle(turn, epoch, result);
         const after = registry.get(turn.taskId)!.lifecycle;
-        if (after !== before) turnSaves.add(registry.snapshot().revision);
         // A confirmed Cancel's turn writes nothing at its end.
         if (after !== "cancelled") log(`settled:${after}`);
         return answer;
@@ -360,7 +345,7 @@ async function build(
     demoMode: false,
     taskMutations: gate,
     owner,
-    writable: owner.writable,
+    writable: options.withStore === false ? () => false : owner.writable,
     turnEpoch,
     liveTaskRoutes: routes,
     selectedTaskId: () => state.selected,
@@ -451,6 +436,7 @@ async function build(
     registry,
     routes,
     owner,
+    go,
     gate,
     state,
     agentStore,
@@ -478,6 +464,7 @@ function sendingRoute() {
   Reflect.set(route, "routeWindow", {
     isDestroyed: () => false,
     webContents: {
+      isDestroyed: () => false,
       getURL: () => "https://chatgpt.com/",
       executeJavaScript: async (script: string) => {
         if (script.includes("return { composerVisible: composer,"))
@@ -688,6 +675,7 @@ describe("task.rename and task.pin", () => {
     expect(h.events).toEqual([
       "admission",
       "persist",
+      "publishTasks",
       "title:Renamed · Farol",
       "publishTasks",
     ]);
@@ -699,10 +687,15 @@ describe("task.rename and task.pin", () => {
     expect(
       await h.run({ kind: "task.rename", taskId: only.taskId, label: "Quiet" }),
     ).toEqual({ ok: true, selectedTaskId: only.taskId });
-    expect(h.events).toEqual(["admission", "persist", "publishTasks"]);
+    expect(h.events).toEqual([
+      "admission",
+      "persist",
+      "publishTasks",
+      "publishTasks",
+    ]);
   });
 
-  it("rename rolls the registry back and publishes the restored state when the save fails", async () => {
+  it("rename changes and publishes nothing when the save fails", async () => {
     const only = task(1);
     const h = await build({ tasks: [only] });
     h.state.persistFails = true;
@@ -715,119 +708,8 @@ describe("task.rename and task.pin", () => {
       await h.run({ kind: "task.rename", taskId: only.taskId, label: "Lost" }),
     ).toEqual(h.failure("TASK_STATE_UNAVAILABLE"));
     expect(h.registry.get(only.taskId)?.label).toBe("ChatGPT task 1");
-    expect(h.events).toEqual(["admission", "persist", "publishTasks"]);
+    expect(h.events).toEqual(["admission", "persist"]);
     expect(h.gate.inFlight()).toBe(false);
-  });
-
-  it("rolls back to a revision above one published while the save ran, so the renderer cannot keep the lost change", async () => {
-    const only = task(1);
-    const h = await build({ tasks: [only] });
-    h.state.persistFails = true;
-    let published = -1;
-    h.state.duringPersist = () => {
-      // The turn's own event, published at once outside the command's gate.
-      h.registry.setTurnInFlight(only.taskId, true);
-      published = h.registry.snapshot().revision;
-    };
-    await h.run({ kind: "task.rename", taskId: only.taskId, label: "Lost" });
-    const restored = h.registry.snapshot();
-    expect(published).toBeGreaterThan(0);
-    // A renderer drops any state below the revision it holds.
-    expect(restored.revision).toBeGreaterThan(published);
-    expect(restored.tasks[0]?.label).toBe("ChatGPT task 1");
-    expect(restored.tasks[0]?.turnInFlight).toBe(true);
-    // The restored state is published after the rollback, as the last word.
-    expect(h.events.at(-1)).toBe("publishTasks");
-  });
-
-  it("keeps an unknown Cancel written while a rename's save ran, and still reverts the label", async () => {
-    const only = task(1, { lifecycle: "running" });
-    const h = await build({ tasks: [only] });
-    h.state.persistFails = true;
-    h.state.duringPersist = () => {
-      // The unknown result of a Cancel whose click may have run, written
-      // outside the command's gate while its save waited.
-      h.registry.setLifecycle(only.taskId, "outcome_unknown");
-    };
-    expect(
-      await h.run({ kind: "task.rename", taskId: only.taskId, label: "Lost" }),
-    ).toEqual(h.failure("TASK_STATE_UNAVAILABLE"));
-    expect(h.registry.get(only.taskId)?.label).toBe("ChatGPT task 1");
-    expect(h.registry.get(only.taskId)?.lifecycle).toBe("outcome_unknown");
-    expect(h.events.at(-1)).toBe("publishTasks");
-  });
-
-  it("keeps an unknown Cancel written while a pin's save ran, and still reverts the pin", async () => {
-    const only = task(1, { lifecycle: "running" });
-    const h = await build({ tasks: [only] });
-    h.state.persistFails = true;
-    h.state.duringPersist = () => {
-      h.registry.setLifecycle(only.taskId, "outcome_unknown");
-    };
-    expect(
-      await h.run({ kind: "task.pin", taskId: only.taskId, pinned: true }),
-    ).toEqual(h.failure("TASK_STATE_UNAVAILABLE"));
-    expect(h.registry.get(only.taskId)?.pinned).toBe(false);
-    expect(h.registry.get(only.taskId)?.lifecycle).toBe("outcome_unknown");
-  });
-
-  it("keeps a task that completed while a rename's save ran, and still reverts the label", async () => {
-    const only = task(1, { lifecycle: "running" });
-    const h = await build({ tasks: [only] });
-    h.state.persistFails = true;
-    h.state.duringPersist = () => {
-      // A route event outside the command's gate: the turn finished.
-      h.registry.setLifecycle(only.taskId, "completed");
-    };
-    expect(
-      await h.run({ kind: "task.rename", taskId: only.taskId, label: "Lost" }),
-    ).toEqual(h.failure("TASK_STATE_UNAVAILABLE"));
-    expect(h.registry.get(only.taskId)?.label).toBe("ChatGPT task 1");
-    expect(h.registry.get(only.taskId)?.lifecycle).toBe("completed");
-    expect(h.events.at(-1)).toBe("publishTasks");
-  });
-
-  it("keeps a Cancel that confirmed while a pin's save ran, and still reverts the pin", async () => {
-    const first = task(1, { lifecycle: "running" });
-    const second = task(2);
-    const h = await build({ tasks: [first, second] });
-    h.state.persistFails = true;
-    h.state.duringPersist = () => {
-      h.registry.setLifecycle(first.taskId, "cancelled");
-    };
-    expect(
-      await h.run({ kind: "task.pin", taskId: first.taskId, pinned: true }),
-    ).toEqual(h.failure("TASK_STATE_UNAVAILABLE"));
-    expect(h.registry.get(first.taskId)?.pinned).toBe(false);
-    expect(h.registry.get(first.taskId)?.lifecycle).toBe("cancelled");
-    expect(h.registry.snapshot().tasks.map((live) => live.taskId)).toEqual([
-      first.taskId,
-      second.taskId,
-    ]);
-  });
-
-  it("keeps the live label when another writer renamed the task again while a rename's save ran", async () => {
-    const only = task(1);
-    const h = await build({ tasks: [only] });
-    h.state.persistFails = true;
-    h.state.duringPersist = () => {
-      h.registry.rename(only.taskId, "Other writer");
-    };
-    await h.run({ kind: "task.rename", taskId: only.taskId, label: "Lost" });
-    expect(h.registry.get(only.taskId)?.label).toBe("Other writer");
-  });
-
-  it("keeps a task admitted while a rename's save ran", async () => {
-    const only = task(1);
-    const admitted = task(2);
-    const h = await build({ tasks: [only] });
-    h.state.persistFails = true;
-    h.state.duringPersist = () => {
-      expect(h.registry.admit(admitted).status).toBe("admitted");
-    };
-    await h.run({ kind: "task.rename", taskId: only.taskId, label: "Lost" });
-    expect(h.registry.get(only.taskId)?.label).toBe("ChatGPT task 1");
-    expect(h.registry.get(admitted.taskId)).toEqual(admitted);
   });
 
   it("pin refuses an unknown task", async () => {
@@ -845,10 +727,15 @@ describe("task.rename and task.pin", () => {
       await h.run({ kind: "task.pin", taskId: only.taskId, pinned: true }),
     ).toEqual({ ok: true, selectedTaskId: only.taskId });
     expect(h.registry.get(only.taskId)?.pinned).toBe(true);
-    expect(h.events).toEqual(["admission", "persist", "publishTasks"]);
+    expect(h.events).toEqual([
+      "admission",
+      "persist",
+      "publishTasks",
+      "publishTasks",
+    ]);
   });
 
-  it("pin rolls the registry back when the save fails", async () => {
+  it("pin changes and publishes nothing when the save fails", async () => {
     const only = task(1);
     const h = await build({ tasks: [only] });
     h.state.persistFails = true;
@@ -856,7 +743,7 @@ describe("task.rename and task.pin", () => {
       await h.run({ kind: "task.pin", taskId: only.taskId, pinned: true }),
     ).toEqual(h.failure("TASK_STATE_UNAVAILABLE"));
     expect(h.registry.get(only.taskId)?.pinned).toBe(false);
-    expect(h.events).toEqual(["admission", "persist", "publishTasks"]);
+    expect(h.events).toEqual(["admission", "persist"]);
   });
 });
 
@@ -1249,8 +1136,11 @@ describe("task.cancel", () => {
       });
       await h.turns.surfaces.surfaceFor(only.taskId);
       h.events.length = 0;
-      const settle = (state: "completed" | "outcome_unknown") =>
+      // The turn's end is reported to the owner without being waited for.
+      const settle = async (state: "completed" | "outcome_unknown") => {
         h.turns.surfaces.settled?.(only.taskId, state);
+        await h.owner.saved();
+      };
       return { h, only, settle };
     }
 
@@ -1261,7 +1151,7 @@ describe("task.cancel", () => {
       );
       await settle("outcome_unknown");
       expect(h.registry.get(only.taskId)?.lifecycle).toBe("cancelled");
-      expect(h.events).toEqual(["admission", "publishTasks", "persist"]);
+      expect(h.events).toEqual(["admission", "persist", "publishTasks"]);
     });
 
     it("ends cancelled when the aborted turn settles before the stop is confirmed", async () => {
@@ -1301,7 +1191,8 @@ describe("task.cancel", () => {
       expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
         { ok: true, selectedTaskId: only.taskId },
       );
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("idle");
+      // The next turn's admission marked the task running; that stands.
+      expect(h.registry.get(only.taskId)?.lifecycle).toBe("running");
       expect(h.events).toEqual(["admission", "settled:idle"]);
       await settle("outcome_unknown");
       expect(h.registry.get(only.taskId)?.lifecycle).toBe("outcome_unknown");
@@ -1342,8 +1233,8 @@ describe("task.cancel", () => {
       expect(h.registry.get(only.taskId)?.lifecycle).toBe("outcome_unknown");
       expect(h.events).toEqual([
         "admission",
-        "publishTasks",
         "persist",
+        "publishTasks",
         "settled:outcome_unknown",
       ]);
     });
@@ -1446,7 +1337,7 @@ describe("task.cancel", () => {
         expect(cancelActiveTask).not.toHaveBeenCalled();
         expect(h.registry.get(only.taskId)?.lifecycle).toBe(lifecycle);
       }
-      for (const lifecycle of ["running", "event_driven"] as const) {
+      for (const lifecycle of ["running"] as const) {
         const only = task(1, { lifecycle });
         const h = await build({ tasks: [only] });
         const cancelActiveTask = vi.fn(async () => "cancelled" as const);
@@ -1500,6 +1391,7 @@ describe("task.cancel", () => {
       expect(h.events).toEqual(["admission"]);
       // The turn begins, runs and settles: its settlement is not suppressed.
       h.turns.surfaces.settled?.(only.taskId, "completed");
+      await h.owner.saved();
       expect(h.registry.get(only.taskId)?.lifecycle).toBe("idle");
       expect(h.events).toEqual(["admission", "settled:idle"]);
     });
@@ -1541,6 +1433,7 @@ describe("task.cancel", () => {
       expect(await h.run(command)).toEqual(
         h.failure("TASK_OPERATION_IN_PROGRESS"),
       );
+      await answered();
       expect(cancelActiveTask).toHaveBeenCalledTimes(1);
       releases[0]?.("outcome_unknown");
       expect(await first).toEqual(h.failure("TASK_CANCEL_FAILED"));
@@ -1556,6 +1449,7 @@ describe("task.cancel", () => {
       // The turn ends and the successor is admitted while the older Cancel
       // is still pending.
       h.turns.surfaces.settled?.(only.taskId, "completed");
+      await h.owner.saved();
       await h.turns.surfaces.surfaceFor(only.taskId);
       // Main's admission marks the successor running.
       h.registry.setLifecycle(only.taskId, "running");
@@ -1607,12 +1501,14 @@ describe("task.cancel", () => {
       const command = { kind: "task.cancel", taskId: only.taskId };
       const cancelA = h.run(command);
       h.turns.surfaces.settled?.(only.taskId, "completed");
+      await h.owner.saved();
       await h.turns.surfaces.surfaceFor(only.taskId);
       shown.page = "B";
       h.events.length = 0;
       const cancelB = await h.run(command);
       expect(cancelB).toEqual(h.failure("TASK_OPERATION_IN_PROGRESS"));
       h.turns.surfaces.settled?.(only.taskId, "completed");
+      await h.owner.saved();
       shown.page = "C";
       releases.shift()?.();
       await cancelA;
@@ -1636,7 +1532,7 @@ describe("task.cancel", () => {
   });
 
   it("records a cancelled turn, publishes and saves", async () => {
-    const only = task(1, { lifecycle: "event_driven" });
+    const only = task(1, { lifecycle: "running" });
     const h = await build({ tasks: [only] });
     h.routes.set(only.taskId, {
       setTitle: () => undefined,
@@ -1648,11 +1544,11 @@ describe("task.cancel", () => {
       selectedTaskId: only.taskId,
     });
     expect(h.registry.get(only.taskId)?.lifecycle).toBe("cancelled");
-    expect(h.events).toEqual(["admission", "publishTasks", "persist"]);
+    expect(h.events).toEqual(["admission", "persist", "publishTasks"]);
   });
 
   it("records an unknown outcome as a failed cancel", async () => {
-    const only = task(1, { lifecycle: "event_driven" });
+    const only = task(1, { lifecycle: "running" });
     const h = await build({ tasks: [only] });
     h.routes.set(only.taskId, {
       setTitle: () => undefined,
@@ -1669,9 +1565,9 @@ describe("task.cancel", () => {
     ["a confirmed stop", "cancelled", "success"],
     ["a click that may have run", "outcome_unknown", "TASK_CANCEL_FAILED"],
   ] as const)(
-    "drops the store, surfaces the failed save and still answers for %s",
+    "shows the task unknown and still answers when the result of %s is not saved",
     async (_name, answer, receipt) => {
-      const only = task(1, { lifecycle: "event_driven" });
+      const only = task(1, { lifecycle: "running" });
       const h = await build({ tasks: [only] });
       h.state.persistFails = true;
       h.routes.set(only.taskId, {
@@ -1687,20 +1583,12 @@ describe("task.cancel", () => {
           ? { ok: true, selectedTaskId: only.taskId }
           : h.failure(receipt),
       );
-      expect(h.state.store).toBeNull();
-      expect(h.events).toEqual([
-        "admission",
-        "publishTasks",
-        "persist",
-        "store:null",
-        // The owner surfaces the failed save: the task is shown unknown.
-        "publishTasks",
-      ]);
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("outcome_unknown");
-      // A later command now sees the store gone, before any route is reached.
-      expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-        h.failure("TASK_STATE_UNAVAILABLE"),
-      );
+      // The ticket was taken; the result's save failed and nothing was
+      // written: the task is shown unknown and its stored state stands.
+      expect(h.events).toEqual(["admission", "persist", "publishTasks"]);
+      expect(h.registry.get(only.taskId)?.lifecycle).toBe("running");
+      expect(h.owner.state?.tasks[0]?.lifecycle).toBe("outcome_unknown");
+      expect(h.owner.writable()).toBe(true);
     },
   );
 });
@@ -1751,6 +1639,7 @@ describe("task.create-chatgpt", () => {
     expect(h.events).toEqual([
       "admission",
       "persist",
+      "publishTasks",
       "route:ChatGPT task 2",
       `selected:${created!.taskId}`,
       "section:browser",
@@ -1786,9 +1675,7 @@ describe("task.create-chatgpt", () => {
 
   it("refuses with an unavailable route when a promotion holds the lease", async () => {
     const h = await build();
-    vi.spyOn(h.registry, "admitDurable").mockResolvedValueOnce({
-      status: "promotion_pending",
-    });
+    h.state.leaseBusy = true;
     expect(await h.run({ kind: "task.create-chatgpt" })).toEqual(
       h.failure("TASK_ROUTE_UNAVAILABLE"),
     );
@@ -1945,6 +1832,7 @@ describe("task.start-agent", () => {
       "snapshot",
       "persist",
       "publishTasks",
+      "publishTasks",
       `execute:new:${only.taskId}:${WORKSPACE_ID}`,
     ]);
     expect(h.gate.inFlight()).toBe(false);
@@ -1982,50 +1870,61 @@ describe("task.start-agent", () => {
     );
     expect(h.registry.get(only.taskId)?.agent ?? null).toBeNull();
     expect(await h.agentStore.load(only.taskId)).toBeNull();
-    // Only the rollback's own publication: the unsaved Agent was never shown.
-    expect(h.events.filter((event) => event === "publishTasks")).toHaveLength(
-      1,
-    );
+    // Nothing was stored, so nothing is published: the unsaved Agent was never
+    // shown.
+    expect(h.events).not.toContain("publishTasks");
   });
 
-  it("keeps a lifecycle written while the Agent mark's save ran, and still removes the mark", async () => {
-    const only = task(1, { lifecycle: "running" });
-    const h = await build({ tasks: [only] });
-    h.state.persistFails = true;
-    h.state.duringPersist = () => {
-      h.registry.setLifecycle(only.taskId, "completed");
-    };
-    expect(await h.run(start(only.taskId))).toEqual(
-      h.failure("TASK_STATE_UNAVAILABLE"),
-    );
-    expect(h.registry.get(only.taskId)?.agent ?? null).toBeNull();
-    expect(h.registry.get(only.taskId)?.lifecycle).toBe("completed");
-  });
-
-  it("removes the saved input itself when a promotion holds the lease", async () => {
+  it("leaves no saved input when a promotion holds the lease", async () => {
     const only = task(1);
     const h = await build({ tasks: [only] });
-    vi.spyOn(h.registry, "startAgentDurable").mockResolvedValueOnce({
-      ok: false,
-      code: "TASK_ROUTE_UNAVAILABLE",
-    });
+    h.state.leaseBusy = true;
     expect(await h.run(start(only.taskId))).toEqual(
       h.failure("TASK_ROUTE_UNAVAILABLE"),
     );
     expect(await h.agentStore.load(only.taskId)).toBeNull();
   });
 
-  it("leaves the saved input for a refusal that already compensated", async () => {
+  it("leaves no saved input when the owner refuses the start for another reason", async () => {
     const only = task(1);
     const h = await build({ tasks: [only] });
-    vi.spyOn(h.registry, "startAgentDurable").mockResolvedValueOnce({
-      ok: false,
+    vi.spyOn(h.go, "observe").mockResolvedValueOnce({
+      status: "refused",
       code: "TASK_NOT_FOUND",
     });
     expect(await h.run(start(only.taskId))).toEqual(
       h.failure("TASK_NOT_FOUND"),
     );
+    expect(await h.agentStore.load(only.taskId)).toBeNull();
+  });
+
+  it("keeps the saved input when it is not known whether the start was stored", async () => {
+    const only = task(1);
+    const h = await build({ tasks: [only] });
+    h.go.loseNext();
+    expect(await h.run(start(only.taskId))).toEqual(
+      h.failure("TASK_OUTCOME_UNKNOWN"),
+    );
     expect(await h.agentStore.load(only.taskId)).not.toBeNull();
+  });
+});
+
+describe("a change that may be stored", () => {
+  it.each([
+    { kind: "task.rename", label: "Renamed" },
+    { kind: "task.pin", pinned: true },
+    { kind: "task.create-chatgpt" },
+  ])("$kind is not answered as refused", async (command) => {
+    const only = task(1);
+    const h = await build({ tasks: [only] });
+    h.go.loseNext();
+    expect(
+      await h.run(
+        command.kind === "task.create-chatgpt"
+          ? command
+          : { ...command, taskId: only.taskId },
+      ),
+    ).toEqual(h.failure("TASK_OUTCOME_UNKNOWN"));
   });
 });
 

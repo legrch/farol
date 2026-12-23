@@ -312,6 +312,9 @@ export type TaskCancelPorts<
   // A turn was admitted on the route and has not begun running: the route is
   // Route B and a Cancel has no turn to bind yet.
   admitting: () => boolean;
+  // The page is not the one the owner cancelled on: it changed while the
+  // Cancel waited for its ticket.
+  moved: () => boolean;
   // The turn Farol itself has in flight on this route, if any.
   turn: () => TaskCancelTurn | null;
   // The wall clock the page shares: click scripts carry an absolute expiry.
@@ -478,6 +481,7 @@ export function createTaskCanceller<
     const epoch = ports.epoch();
     const startDocument = ports.documentGeneration();
     const admitting = ports.admitting();
+    const moved = ports.moved();
     const candidate = ports.surface();
     const startUrl =
       candidate && !candidate.isDestroyed()
@@ -537,6 +541,9 @@ export function createTaskCanceller<
       ) {
         return "not_running";
       }
+      // Only the page shown names what is cancelled, and it is another one now,
+      // or it was still loading when the Cancel was asked for.
+      if (turn === null && moved) return "page_changed";
       const expectedPath = cancelBindingPath(
         turn === null
           ? startUrl

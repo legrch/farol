@@ -19,8 +19,7 @@ import {
   surfaceLayout,
 } from "../shell/navigation";
 import { navigationHost } from "../../../tests/support/navigation-host";
-import { localOwner } from "../../../tests/support/tasks";
-import { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
+import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 import { taskOf } from "../task/owner";
 
 // Native-interface fakes and extracted production callbacks only. These tests
@@ -352,7 +351,7 @@ function desktopFixture() {
   const f = fixture();
   const taskViews = new Map([["page", f.view]]);
   const taskViewKinds = new Map([["page", "chatgpt"]]);
-  const registry = new LiveTaskRegistry(5);
+  const registry = new TestRegistry(5);
   const context = {
     window: f.host as Host | null,
     nativeViewVisibility: f.owner,
@@ -378,7 +377,7 @@ function desktopFixture() {
       string,
       { open(): Promise<{ status: "opened" }> }
     >(),
-    owner: localOwner({ registry }).owner,
+    owner: remoteOwner({ registry }).owner,
     taskOf,
     checkFeedbackVisible: false,
     runtimeEnvironment: "dev",

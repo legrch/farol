@@ -23,10 +23,8 @@ func TestObserveTakesOneFactAtATime(t *testing.T) {
 	}
 	failed, loaded := false, true
 	idle, running := registry.ActivityIdle, registry.ActivityRunning
-	if got := observe(ObserveCommand{Activity: &idle}).Lifecycle; got != registry.Completed {
-		t.Fatal(got)
-	}
-	if got := observe(ObserveCommand{Activity: &running}).Lifecycle; got != registry.Running {
+	// The thread's first turn is open: an idle page does not end it.
+	if got := observe(ObserveCommand{Activity: &idle}).Lifecycle; got != registry.Running {
 		t.Fatal(got)
 	}
 	w.settle("t", 1, registry.TurnCompleted)
@@ -34,6 +32,12 @@ func TestObserveTakesOneFactAtATime(t *testing.T) {
 		t.Fatal(got)
 	}
 	if got := observe(ObserveCommand{Opened: &loaded}).Lifecycle; got != registry.Idle {
+		t.Fatal(got)
+	}
+	if got := observe(ObserveCommand{Activity: &running}).Lifecycle; got != registry.Running {
+		t.Fatal(got)
+	}
+	if got := observe(ObserveCommand{Activity: &idle}).Lifecycle; got != registry.Completed {
 		t.Fatal(got)
 	}
 	if got := observe(ObserveCommand{AgentStart: agent(registry.AgentRunning)}).Agent.Phase; got != registry.AgentRunning {

@@ -43,11 +43,12 @@ vi.mock("./turns", async (original) => {
 
 import { agentCells, taskCells } from "../host/state";
 import { assembleTasks, type TaskAssemblyPorts } from "./assembly";
+import { fakeRegistry } from "../../../tests/support/tasks";
 
 // The assembly over fake owners: nothing is read while it is built, its owners
 // are built once on first use and an owner main declares later is read then.
 
-function fixture() {
+function fixture(registry = fakeRegistry({ closed: true })) {
   const later: string[] = [];
   const sent: unknown[] = [];
   const read =
@@ -62,6 +63,7 @@ function fixture() {
   const ports = {
     taskState: taskCells(),
     agent: agentCells(),
+    desktopGoCore: () => ({ liveTasks: registry }),
     userData: read("userData", "/farol/user-data"),
     env: {},
     statePaths: unused,
@@ -94,18 +96,14 @@ describe("task assembly", () => {
     expect(tasks.contextBinding("task").hostThreadId).toBe("task");
   });
 
-  it("publishes a rollback of its registry through one surface, built once", async () => {
+  it("publishes what the Go registry answered through one surface, built once", async () => {
     const { ports, later, sent } = fixture();
-    const hold = { release: async () => undefined };
     const tasks = assembleTasks(ports);
-    // No store is open, so each admission's save is lost and rolled back.
-    for (let index = 0; index < 2; index += 1) {
-      admission.acquire.mockResolvedValueOnce(hold as never);
-      await expect(
-        tasks.taskOwner.admit({ origin: "owner" }),
-      ).resolves.toMatchObject({ status: "unavailable" });
-    }
-    expect(tasks.taskOwner.state?.tasks).toEqual([]);
+    await tasks.initializeLiveTaskState();
+    await expect(
+      tasks.taskOwner.admit({ origin: "owner" }),
+    ).resolves.toMatchObject({ status: "done" });
+    expect(tasks.taskOwner.state?.tasks).toHaveLength(1);
     expect(later.filter((name) => name === "taskSurfaceFailures")).toHaveLength(
       1,
     );
@@ -113,7 +111,20 @@ describe("task assembly", () => {
     expect(sent).toHaveLength(2);
   });
 
-  it("puts the registry and the journals under one admission lease", async () => {
+  it("holds no task while there is no Go core", async () => {
+    const { ports } = fixture();
+    const tasks = assembleTasks({ ...ports, desktopGoCore: () => null });
+    await tasks.initializeLiveTaskState();
+    await expect(tasks.taskOwner.admit({ origin: "owner" })).resolves.toEqual({
+      status: "unavailable",
+      code: "TASK_STATE_UNAVAILABLE",
+    });
+    expect(tasks.taskOwner.state).toBeNull();
+    expect(tasks.taskOwner.writable()).toBe(false);
+  });
+
+  // Go takes the same lease for its own admissions.
+  it("puts the journals under one admission lease", async () => {
     const { ports } = fixture();
     admission.build.mockClear();
     admission.acquire.mockClear();
@@ -125,13 +136,8 @@ describe("task assembly", () => {
     await expect(
       tasks.promotionFence.withPromotionLease(work),
     ).resolves.toEqual({ ok: false });
-    await expect(tasks.taskOwner.admit({ origin: "owner" })).resolves.toEqual({
-      status: "refused",
-      code: "TASK_ROUTE_UNAVAILABLE",
-    });
-    expect(admission.acquire).toHaveBeenCalledTimes(2);
+    expect(admission.acquire).toHaveBeenCalledOnce();
     expect(work).not.toHaveBeenCalled();
-    expect(tasks.taskOwner.state?.tasks).toEqual([]);
   });
 
   it("stops the turns' admission for Quit and closes the saves behind their end", async () => {

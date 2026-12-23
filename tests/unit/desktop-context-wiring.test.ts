@@ -70,13 +70,14 @@ describe("Route B and context host wiring in main", () => {
     expect(block).toContain(" tasksLoaded,");
     const { assemblyFlat } = await read();
     expect(assemblyFlat).toContain(" tasksLoaded: taskOwner.loaded,");
-    expect(assemblyFlat).toContain(" liveTaskStore: taskState.store.get,");
     expect(assemblyFlat).toContain(
-      " liveTaskRegistryRestored: taskState.registryRestored.get,",
+      " registry: () => ports.desktopGoCore()?.liveTasks ?? null,",
     );
     expect(block).toContain(" callerRelay: ports.callerRelay,");
     expect(flat).toContain(" callerRelay: () => services.bridge.relay.get(),");
-    expect(composition("tasks")).toContain("taskState: cells.taskState,");
+    expect(composition("tasks")).toContain(
+      "desktopGoCore: cells.desk.goCore.get,",
+    );
   });
 
   it("shares each const owner, main helper and constructor by reference, assigning nothing back", async () => {
@@ -155,7 +156,7 @@ describe("Route B and context host wiring in main", () => {
       " contextBinding: thread.contextHost.binding,",
     );
     expect(threadFlat).toContain(
-      " admitTask: (threadId) => contextHost.admitRouteBTask(threadId),",
+      " return contextHost.admitRouteBTask(threadId); },",
     );
   });
 

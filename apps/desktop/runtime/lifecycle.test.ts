@@ -11,12 +11,7 @@ import type {
   ChatGptTaskObserver,
 } from "../../../src/apps/desktop/chatgpt/route";
 import { createCodexContextController } from "../provider/context";
-import { LiveTaskRegistry } from "../../../src/apps/desktop/live-task-registry";
-import {
-  PromotionLeaseLost,
-  createPromotionFence,
-  type PromotionLeaseGuard,
-} from "../host/fence";
+import { createPromotionFence, type PromotionLeaseGuard } from "../host/fence";
 import {
   acquirePromotionLease,
   promotionLeasePath,
@@ -34,7 +29,7 @@ import {
   type TaskContextDeletion,
 } from "./lifecycle";
 import { deleteTaskContext } from "../task/cleanup";
-import { localOwner } from "../../../tests/support/tasks";
+import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 import type { ProductTask } from "../../../src/modules/chat/contract/product-task";
 import {
   createContextSession,
@@ -202,11 +197,9 @@ describe("Route B task lifecycle composed as the product composes it", () => {
       // Refuses `markRunning` for these tasks, as the product does while a
       // live promotion holds the cross-process lease.
       markRunningRefused?: Set<string>;
-      // S35-H1-1: runs `markRunning` through the registry's real promotion
-      // fence under this guard, in the exact shape
-      // `main.ts`'s `markLiveTaskRunningDurable` uses — the running mark,
-      // then the fence, then the durable persist — so a lease lost between
-      // the entry check and that persist is observable end to end.
+      // S35-H1-1: runs `markRunning` through the owner and the registry's
+      // real promotion fence under this guard, so a lease lost between the
+      // entry check and the durable save is observable end to end.
       markRunningLease?: PromotionLeaseGuard;
     }> = {},
   ) {
@@ -221,10 +214,11 @@ describe("Route B task lifecycle composed as the product composes it", () => {
       summaryRoutes: { retained: () => null, createFallback: vi.fn() },
     });
     const promotion = createPromotionFence(hooks.markRunningLease);
-    const registry = new LiveTaskRegistry(5, promotion);
+    const registry = new TestRegistry(5, promotion);
     const routes = new Map<string, TaskSurface>();
     const persist = vi.fn(async () => undefined);
-    const { owner } = localOwner({ registry, save: persist });
+    const { owner } = remoteOwner({ registry, save: persist });
+    let turnEpoch = 0;
     const agentInputRemovals: string[] = [];
     const admitTask = vi.fn(async (threadId: string) => {
       const admitted = registry.admit(
@@ -259,6 +253,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
       owns: (taskId) => route?.owns(taskId) ?? false,
       existingSurface: (taskId) => routes.get(taskId) ?? null,
       beginTurn: () => undefined,
+      writable: () => true,
       liveTask: (taskId) => registry.get(taskId) !== null,
       markRunning: async (taskId) => {
         if (hooks.markRunningRefused?.has(taskId)) return false;
@@ -266,21 +261,9 @@ describe("Route B task lifecycle composed as the product composes it", () => {
           registry.setLifecycle(taskId, "running");
           return true;
         }
-        const outcome = await promotion.withPromotionLease(async (fence) => {
-          const before = registry.snapshot();
-          if (!registry.setLifecycle(taskId, "running")) return;
-          const mutated = registry.snapshot();
-          try {
-            await fence();
-            await persist();
-          } catch (error) {
-            if (error instanceof PromotionLeaseLost) {
-              registry.rollback(before, mutated);
-              throw error;
-            }
-          }
-        });
-        return outcome.ok;
+        // As thread.ts marks it, over the owner and its real promotion fence.
+        const begun = await owner.begin(owner.ref(taskId)!, ++turnEpoch);
+        return begun.status !== "refused" || begun.code === "TASK_NOT_FOUND";
       },
       mutationInFlight: () => false,
       admissionReady: () => true,
@@ -320,6 +303,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
       },
     });
     route = await startRouteBRuntime({
+      ready: () => true,
       stateRoot: root,
       surfaces: {
         surfaceFor: (threadId) => lifecycle.surfaceFor(threadId),
@@ -536,8 +520,8 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     const refusedText = await second.text();
     expect(refusedText).toContain("TASK_ROUTE_UNAVAILABLE");
     expect(refusedText).not.toContain("response.completed");
-    // Nothing reached the conversation, nothing was persisted, and the
-    // running mark was rolled back.
+    // Nothing reached the conversation, nothing was persisted and the task
+    // was not marked running.
     expect(surfaceA.prompts).toHaveLength(1);
     expect(registry.get(threadA)?.lifecycle).toBe("idle");
     expect(persist.mock.calls.length).toBe(persistsBefore);
@@ -648,52 +632,6 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     const again = await lifecycle.surfaceFor(threadX);
     expect(again.ok).toBe(true);
     expect(admitTask).toHaveBeenCalledTimes(2);
-  });
-  it("publishes the restored task list when a close that could not be saved rolls back after an in-window change", async () => {
-    const threadZ = `thread-${randomUUID()}`;
-    const { registry, lifecycle, persist } = await compose({});
-    const other = `thread-${randomUUID()}`;
-    expect((await lifecycle.surfaceFor(threadZ)).ok).toBe(true);
-    expect((await lifecycle.surfaceFor(other)).ok).toBe(true);
-    registry.setTurnInFlight(threadZ, true);
-    const published: number[] = [];
-    registry.onRollback(() => published.push(registry.snapshot().revision));
-    let inWindow = -1;
-    persist.mockImplementationOnce(async () => {
-      // A turn's own event is published while the close waits on its save.
-      registry.setTurnInFlight(other, true);
-      inWindow = registry.snapshot().revision;
-      throw new Error("disk full");
-    });
-    await expect(lifecycle.close(threadZ)).resolves.toEqual({
-      ok: false,
-      code: "TASK_STATE_UNAVAILABLE",
-    });
-    // The restored list reached the renderer, above the in-window revision.
-    expect(published).toHaveLength(1);
-    expect(published[0]).toBeGreaterThan(inWindow);
-    // The closed task comes back with the mark it had, and the other keeps its own.
-    expect(registry.get(threadZ)?.turnInFlight).toBe(true);
-    expect(registry.get(other)?.turnInFlight).toBe(true);
-  });
-  it("keeps what another writer recorded while a close's save was pending, and brings the closed task back", async () => {
-    const threadW = `thread-${randomUUID()}`;
-    const { registry, lifecycle, persist } = await compose({});
-    const other = `thread-${randomUUID()}`;
-    expect((await lifecycle.surfaceFor(threadW)).ok).toBe(true);
-    expect((await lifecycle.surfaceFor(other)).ok).toBe(true);
-    registry.setLifecycle(other, "running");
-    persist.mockImplementationOnce(async () => {
-      // A turn of the other task settles while the close waits on its save.
-      registry.setLifecycle(other, "completed");
-      throw new Error("disk full");
-    });
-    await expect(lifecycle.close(threadW)).resolves.toEqual({
-      ok: false,
-      code: "TASK_STATE_UNAVAILABLE",
-    });
-    expect(registry.get(threadW)).not.toBeNull();
-    expect(registry.get(other)?.lifecycle).toBe("completed");
   });
   it("keeps a task's Agent input when its close could not be saved", async () => {
     const threadY = `thread-${randomUUID()}`;

@@ -166,6 +166,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       release = resolve;
     });
     runtime = await startCodexChatGptProvider({
+      ready: () => true,
       model: "chatgpt",
       token: "visible-output-test-token",
       owner: localOwner({ journal: memoryJournal() }),
@@ -286,6 +287,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
     "refuses invalid visible output: %s",
     async (kind) => {
       runtime = await startCodexChatGptProvider({
+        ready: () => true,
         model: "chatgpt",
         token: "visible-output-test-token",
         owner: localOwner({ journal: memoryJournal() }),
@@ -365,6 +367,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       },
     };
     runtime = await startCodexChatGptProvider({
+      ready: () => true,
       model: "legacy-route/mind",
       token: "route-b-test-token",
       conversation,
@@ -453,6 +456,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       }),
     };
     runtime = await startCodexChatGptProvider({
+      ready: () => true,
       model: "legacy-route/mind",
       token: "route-b-test-token",
       conversation,
@@ -505,6 +509,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       let displayDelivered = false;
       let runSettled = false;
       runtime = await startCodexChatGptProvider({
+        ready: () => true,
         model: "legacy-route/mind",
         token: "route-b-test-token",
         owner: localOwner({ journal: memoryJournal() }),
@@ -654,6 +659,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       }),
     };
     runtime = await startCodexChatGptProvider({
+      ready: () => true,
       model: "legacy-route/mind",
       token: "route-b-test-token",
       conversation,
@@ -842,6 +848,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
         },
       };
       runtime = await startCodexChatGptProvider({
+        ready: () => true,
         model: "legacy-route/mind",
         token: "route-b-test-token",
         conversation,
@@ -888,6 +895,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
         }),
       };
       runtime = await startCodexChatGptProvider({
+        ready: () => true,
         model: "legacy-route/mind",
         token: "route-b-test-token",
         conversation,
@@ -947,6 +955,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       },
     };
     runtime = await startCodexChatGptProvider({
+      ready: () => true,
       model: "legacy-route/mind",
       token: "route-b-test-token",
       conversation,
@@ -1032,6 +1041,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       conversation,
       compaction: { compact },
       owner: localOwner({ journal: memoryJournal() }),
+      ready: () => true,
     };
     runtime = await startCodexChatGptProvider(options);
 
@@ -1225,6 +1235,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       );
       const start = () =>
         startCodexChatGptProvider({
+          ready: () => true,
           model: "legacy-route/mind",
           token: "route-b-test-token",
           conversation: { run },
@@ -1334,6 +1345,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
   it("counts a turn only after its admission, so slow admissions pass the limit of eight", async () => {
     const waiting: (() => void)[] = [];
     runtime = await startCodexChatGptProvider({
+      ready: () => true,
       model: "chatgpt",
       token: "admission-test-token",
       owner: localOwner({
@@ -1398,6 +1410,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
     const release = vi.fn(async () => undefined);
     const run = vi.fn(refusedRun.run);
     runtime = await startCodexChatGptProvider({
+      ready: () => true,
       model: "legacy-route/mind",
       token: "route-b-test-token",
       conversation: { run },
@@ -1424,6 +1437,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
     });
     const release = vi.fn(() => released);
     runtime = await startCodexChatGptProvider({
+      ready: () => true,
       model: "legacy-route/mind",
       token: "route-b-test-token",
       conversation: refusedRun,
@@ -1454,6 +1468,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
   it("tells the host the refusal when the record cannot be removed, and keeps refusing the repeat", async () => {
     const admitted = memoryJournal();
     runtime = await startCodexChatGptProvider({
+      ready: () => true,
       model: "legacy-route/mind",
       token: "route-b-test-token",
       conversation: refusedRun,
@@ -1478,6 +1493,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
   it("refuses a second tool call with the state code before looking at what it asks", async () => {
     let second: Promise<unknown> | null = null;
     runtime = await startCodexChatGptProvider({
+      ready: () => true,
       model: "legacy-route/mind",
       token: "route-b-test-token",
       owner: localOwner({ journal: memoryJournal() }),
@@ -1509,6 +1525,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
       run: vi.fn(),
     };
     runtime = await startCodexChatGptProvider({
+      ready: () => true,
       model: "legacy-route/mind",
       token: "route-b-test-token",
       conversation,
@@ -1537,10 +1554,49 @@ describe("Farol Codex to ChatGPT provider transport", () => {
     expect(conversation.run).not.toHaveBeenCalled();
   });
 
+  it("prepares nothing on the Go transport while the tasks are not open", async () => {
+    const admit = vi.fn(async () => "admitted" as const);
+    const hold = vi.fn(() => () => undefined);
+    const prepareTurn = vi.fn();
+    const prepared: unknown[] = [];
+    runtime = await startCodexChatGptProvider({
+      ready: () => false,
+      model: "chatgpt",
+      token: "route-b-test-token",
+      goResponses: {
+        serve: async ({ prepareInitial }) => {
+          prepared.push(await prepareInitial());
+        },
+        owns: () => false,
+        activeResponses: 0,
+        close: async () => undefined,
+      },
+      compaction: { compact: vi.fn(), prepareTurn },
+      threads: { hold },
+      turns: { admit, release: async () => undefined },
+    });
+    const response = await fetch(`${runtime.baseUrl}/v1/responses`, {
+      method: "POST",
+      headers: {
+        authorization: "Bearer route-b-test-token",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(requestBody("chatgpt")),
+    });
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toEqual({
+      error: { code: "TASK_STATE_UNAVAILABLE" },
+    });
+    expect(prepared).toEqual([null]);
+    for (const effect of [admit, hold, prepareTurn])
+      expect(effect).not.toHaveBeenCalled();
+  });
+
   it("rejects compound IDs and unregistered pins on the canonical HTTP route before dispatch", async () => {
     const conversation: CodexChatGptConversation = { run: vi.fn() };
     const admit = vi.fn(async () => "admitted" as const);
     runtime = await startCodexChatGptProvider({
+      ready: () => true,
       model: "chatgpt",
       token: "route-b-test-token",
       conversation,
@@ -1573,6 +1629,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
 
   it("publishes only the provider-local ChatGPT model in the local catalogue", async () => {
     runtime = await startCodexChatGptProvider({
+      ready: () => true,
       model: "chatgpt",
       token: "route-b-test-token",
       conversation: { run: vi.fn() },

@@ -60,8 +60,8 @@ type Ticket struct {
 // running before the admission is awaited, so that a turn an update must wait
 // for is written before anything can submit it; Launch publishes it in flight
 // once the admission succeeded. A Cancel may run between the two. An admission
-// that fails after Open takes no transition: the task stays running with
-// nothing in flight.
+// that fails after Open is ended by Settle: until then the task stays running,
+// whatever its page shows.
 
 // Open takes the epoch of a turn being admitted and marks its task running.
 // Whatever is already recorded of that epoch came after the mark, a Cancel

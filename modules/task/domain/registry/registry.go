@@ -1,7 +1,7 @@
 // Package registry holds the rules of the live tasks, the ChatGPT tabs: their
 // identity and limit, their turns and Cancel, and their restore, as pure values.
-// Nothing calls it yet: the stored file and the service that owns this state
-// move to Go in later changes.
+// The service that owns this state and the file it is stored in are built over
+// these values.
 package registry
 
 import "slices"

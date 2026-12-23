@@ -83,19 +83,8 @@ describe("recovery cells", () => {
 });
 
 describe("task cells", () => {
-  it("starts with no store, nothing restored and a settled write chain", async () => {
-    const task = taskCells();
-    expect(task.store.get()).toBeNull();
-    expect(task.registryRestored.get()).toBe(false);
-    expect(task.countsBeforeRuntimeExit.get()).toBeNull();
-    await expect(task.persistence.get()).resolves.toBeUndefined();
-  });
-
-  it("holds the very promise appended to the chain", () => {
-    const task = taskCells();
-    const next = task.persistence.get().then(() => undefined);
-    task.persistence.set(next);
-    expect(task.persistence.get()).toBe(next);
+  it("starts with no task counted before the runtime exits", () => {
+    expect(taskCells().countsBeforeRuntimeExit.get()).toBeNull();
   });
 });
 

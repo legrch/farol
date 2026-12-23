@@ -1,7 +1,7 @@
 // Package registry is the desktop adapter of the live tasks, the ChatGPT tabs:
 // the task.registry.* methods over the one owner of their state. None of them is
 // concurrent, so their answers leave in the order of the revisions they carry.
-// The desktop app does not call them yet.
+// The desktop app's task owner is their caller.
 package registry
 
 import (

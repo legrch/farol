@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import * as sync from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -6,14 +5,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The order of effects of the task state, as the assembled owners run it: what
 // reaches the live-task file, the cross-process lease, the window and a task's
-// route. It drives only what `assembleTasks` hands main, so a change of the
-// owners behind it has to keep every line.
+// route. It drives only what `assembleTasks` hands main. The registry and its
+// file are the Go owner's, played here by the tests' fake of it.
 
 const world = vi.hoisted(() => ({
   lines: [] as string[],
   ids: new Map<string, string>(),
   root: "",
   renameFails: false,
+  deleted: [] as string[],
+  openFails: false,
+  onOpen: null as null | (() => void),
+  onAdmit: null as null | (() => void),
+  routeFails: false,
+  idleOnOpen: false,
+  // The registry's file of each root.
+  files: new Map<string, import("../support/tasks").TestRegistry["held"]>(),
   lease: "free" as "free" | "busy" | "lost",
   click: "cancelled" as string,
   holdClick: null as Promise<void> | null,
@@ -55,7 +62,6 @@ vi.mock("node:fs/promises", async (original) => {
       default: typeof import("node:fs/promises");
     }
   >();
-  const files = await import("node:fs");
   const watched = (value: unknown): value is string =>
     typeof value === "string" &&
     world.root !== "" &&
@@ -64,57 +70,15 @@ vi.mock("node:fs/promises", async (original) => {
     path.relative(world.root, value).replace(/[0-9a-f]{64}/g, "task");
   const recorded = {
     ...real.default,
-    open: async (...args: Parameters<typeof real.open>) => {
-      const [file] = args;
-      if (watched(file) && file.endsWith("live-tasks.json"))
-        world.log("file load");
-      return real.default.open(...args);
-    },
     rename: async (from: string, to: string) => {
-      if (!watched(to)) return real.default.rename(from, to);
-      if (world.renameFails && to.endsWith("live-tasks.json")) {
-        world.log(`file commit FAILED ${name(to)}`);
-        throw new Error("DISK");
-      }
       await real.default.rename(from, to);
-      const bytes = files.readFileSync(to, "utf8");
-      if (!to.endsWith("live-tasks.json")) {
-        world.log(`file commit ${name(to)}`);
-        return;
-      }
-      const record = JSON.parse(bytes) as {
-        revision: number;
-        tasks: Array<Record<string, unknown>>;
-      };
-      // Every byte, with the identities renamed: a changed key, order or
-      // value changes the digest.
-      const stable = world.stable(bytes);
-      world.log(
-        `file commit live-tasks r${record.revision} ` +
-          `${createHash("sha256").update(stable).digest("hex").slice(0, 8)} ` +
-          record.tasks.map((task) => summary(task)).join(" "),
-      );
+      if (watched(to)) world.log(`file commit ${name(to)}`);
     },
     unlink: async (file: string) => {
       await real.default.unlink(file);
       if (watched(file)) world.log(`file remove ${name(file)}`);
     },
   };
-  function summary(task: Record<string, unknown>) {
-    const agent = task.agent as { phase: string } | null | undefined;
-    const context = task.context as { phase: string } | null | undefined;
-    return [
-      String(task.label).replace(" task ", ""),
-      task.lifecycle,
-      task.pinned ? "pinned" : "",
-      task.turnInFlight ? "inflight" : "",
-      agent ? `agent=${agent.phase}` : "",
-      context ? `context=${context.phase}` : "",
-      typeof task.conversationUrl === "string" ? "url" : "",
-    ]
-      .filter(Boolean)
-      .join(":");
-  }
   return { ...recorded, default: recorded };
 });
 
@@ -143,7 +107,10 @@ vi.mock("../../src/apps/desktop/chatgpt/route", () => ({
   ChatGptRoute: class {
     private epoch = 0;
     private readonly name: string;
+    private readonly idle: (state: string) => void;
     constructor(options: Record<string, unknown>) {
+      this.idle = options.onTaskActivityChanged as (state: string) => void;
+      if (world.routeFails) throw new Error("ROUTE");
       this.name = String(options.title).split(" · ")[0]!;
       world.routes.push({ name: this.name, options });
       world.log(`route new ${this.name}`);
@@ -151,6 +118,9 @@ vi.mock("../../src/apps/desktop/chatgpt/route", () => ({
     admitRouteBTurn() {
       this.epoch += 1;
       world.log(`route admit ${this.name} epoch ${this.epoch}`);
+      // After the caller has begun its command.
+      if (world.onAdmit) queueMicrotask(world.onAdmit);
+      world.onAdmit = null;
     }
     pageTurnEpoch() {
       return this.epoch;
@@ -171,7 +141,13 @@ vi.mock("../../src/apps/desktop/chatgpt/route", () => ({
     }
     async open() {
       world.log(`route open ${this.name}`);
-      return { status: "opened" };
+      world.onOpen?.();
+      world.onOpen = null;
+      if (world.idleOnOpen) {
+        world.log(`page idle ${this.name}`);
+        this.idle("idle");
+      }
+      return { status: world.openFails ? "failed" : "opened" };
     }
     dispose() {
       world.log(`route dispose ${this.name}`);
@@ -192,7 +168,9 @@ vi.mock("../../apps/desktop/provider/context", () => ({
             : null,
         listTaskBindings: async () => [],
         listSummaryAttempts: async () => [],
-        deleteTask: async () => undefined,
+        deleteTask: async (binding: { taskId: string }) => {
+          world.deleted.push(binding.taskId);
+        },
       },
       continuity: {},
     };
@@ -225,6 +203,8 @@ function session(taskId: string, phase: string) {
   };
 }
 
+import { createPromotionFence } from "../../apps/desktop/host/fence";
+import { admissionLease } from "../../apps/desktop/host/lease";
 import { agentCells, taskCells } from "../../apps/desktop/host/state";
 import {
   assembleTasks,
@@ -232,8 +212,25 @@ import {
 } from "../../apps/desktop/task/assembly";
 import { PrivateProductAgentStore } from "../../apps/desktop/task/inputs";
 import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
+import { fakeRegistry, TestRegistry } from "../support/tasks";
 
 const workspaceId = "00000000-0000-4000-8000-000000000001";
+
+function summary(task: Record<string, unknown>) {
+  const agent = task.agent as { phase: string } | null | undefined;
+  const context = task.context as { phase: string } | null | undefined;
+  return [
+    String(task.label).replace(" task ", ""),
+    task.lifecycle,
+    task.pinned ? "pinned" : "",
+    task.turnInFlight ? "inflight" : "",
+    agent ? `agent=${agent.phase}` : "",
+    context ? `context=${context.phase}` : "",
+    typeof task.conversationUrl === "string" ? "url" : "",
+  ]
+    .filter(Boolean)
+    .join(":");
+}
 const buildId = "5".repeat(64);
 const stamp = "2026-09-20T12:00:00.000Z";
 
@@ -344,6 +341,13 @@ beforeEach(() => {
     lines: [],
     ids: new Map(),
     renameFails: false,
+    openFails: false,
+    deleted: [],
+    routeFails: false,
+    onOpen: null,
+    onAdmit: null,
+    idleOnOpen: false,
+    files: new Map(),
     lease: "free",
     click: "cancelled",
     holdClick: null,
@@ -361,16 +365,47 @@ afterEach(() => {
     sync.rmSync(root, { recursive: true, force: true });
 });
 
-function main(root: string) {
+function main(root: string, { core = true } = {}) {
   const taskState = taskCells();
   const agent = agentCells();
   agent.store.set(
     new PrivateProductAgentStore({ root: path.join(root, "agent-inputs") }),
   );
   let selected = "";
+  // The Go registry and its file: a commit is logged with what it holds.
+  const registry = new TestRegistry(
+    5,
+    createPromotionFence(admissionLease(() => root, buildId)),
+  );
+  // What a previous run over this root stored.
+  const file = world.files.get(root);
+  if (file) registry.held = file;
+  const go = fakeRegistry({
+    closed: true,
+    registry,
+    save: async (stored) => {
+      if (world.renameFails) {
+        world.log("file commit FAILED live-tasks");
+        throw new Error("DISK");
+      }
+      world.files.set(root, {
+        revision: stored.revision,
+        tasks: stored.tasks.map(({ conversationUrl, ...task }) => task),
+        urls: new Map(
+          stored.tasks.map((task) => [task.taskId, task.conversationUrl]),
+        ),
+        turns: new Map(),
+      });
+      world.log(
+        `file commit live-tasks r${stored.revision} ` +
+          stored.tasks.map((task) => summary(task)).join(" "),
+      );
+    },
+  });
   const ports = {
     taskState,
     agent,
+    desktopGoCore: () => (core ? { liveTasks: go } : null),
     userData: () => root,
     env: {},
     statePaths: () => ({
@@ -464,14 +499,15 @@ function main(root: string) {
     operationsStore: () => ({ record: () => undefined }),
   } as unknown as TaskAssemblyPorts;
   const tasks = assembleTasks(ports);
-  // Until no save is queued and everything a failed one causes has run.
+  // Until no command is queued and everything a failed one causes has run. A
+  // result of no ticket passes through the queue and changes nothing.
   const idle = async () => {
-    let last;
+    let before;
     do {
-      last = taskState.persistence.get();
-      await last;
+      before = go.sent.length;
+      await tasks.taskOwner.cancelled("idle probe", 0, "cancelled");
       await new Promise((resolve) => setImmediate(resolve));
-    } while (last !== taskState.persistence.get());
+    } while (go.sent.length > before + 1);
   };
   const run = async (command: Record<string, unknown>) => {
     world.log(`> ${String(command.kind)} ${String(command.taskId ?? "")}`);
@@ -522,6 +558,7 @@ function main(root: string) {
   };
   return {
     tasks,
+    agent,
     taskState,
     idle,
     run,
@@ -653,11 +690,12 @@ describe("the order of effects of the task state", () => {
     await h.run({ kind: "task.pin", taskId: "gone", pinned: true });
 
     expect(trace()).toMatchInlineSnapshot(`
-      "file load
+      "publish r0 
       > task.create-chatgpt 
       lease acquire
-      file commit live-tasks r1 cd64a5b6 ChatGPT1:idle
+      file commit live-tasks r1 ChatGPT1:idle
       lease release
+      publish r1 ChatGPT1:idle
       route new ChatGPT task 1
       select id1
       publish r1 ChatGPT1:idle
@@ -665,19 +703,21 @@ describe("the order of effects of the task state", () => {
       surface ready
       < ok r1
       > task.rename id1
-      file commit live-tasks r2 4f0fc1a5 Renamed:idle
+      file commit live-tasks r2 Renamed:idle
+      publish r2 Renamed:idle
       route title Renamed · Farol
       publish r2 Renamed:idle
       < ok r2
       > task.pin id1
-      file commit live-tasks r3 bd46553b Renamed:idle:pinned
+      file commit live-tasks r3 Renamed:idle:pinned
+      publish r3 Renamed:idle:pinned
       publish r3 Renamed:idle:pinned
       < ok r3
       > onConversationChanged ChatGPT task 1 https://chatgpt.com/c/one
-      file commit live-tasks r3 d147a8ae Renamed:idle:pinned:url
+      file commit live-tasks r3 Renamed:idle:pinned:url
       > onTaskActivityChanged ChatGPT task 1 running
+      file commit live-tasks r4 Renamed:running:pinned:url
       publish r4 Renamed:running:pinned
-      file commit live-tasks r4 fdd55778 Renamed:running:pinned:url
       > task.cancel id1
       route click ChatGPT task 1 epoch 0
       < TASK_NOT_RUNNING r4
@@ -689,106 +729,114 @@ describe("the order of effects of the task state", () => {
       < TASK_CANCEL_NOT_YET_BOUND r4
       > task.cancel id1
       route click ChatGPT task 1 epoch 0
+      file commit live-tasks r5 Renamed:cancelled:pinned:url
       publish r5 Renamed:cancelled:pinned
-      file commit live-tasks r5 1d5c296e Renamed:cancelled:pinned:url
       < ok r5
       > task.cancel id1
       < TASK_NOT_RUNNING r5
       > onTaskActivityChanged ChatGPT task 1 running
+      file commit live-tasks r6 Renamed:running:pinned:url
       publish r6 Renamed:running:pinned
-      file commit live-tasks r6 be276bb2 Renamed:running:pinned:url
       > task.cancel id1
       route click ChatGPT task 1 epoch 0
+      file commit live-tasks r7 Renamed:outcome_unknown:pinned:url
       publish r7 Renamed:outcome_unknown:pinned
-      file commit live-tasks r7 a5aaf870 Renamed:outcome_unknown:pinned:url
       < TASK_CANCEL_FAILED r7
       > onTaskActivityChanged ChatGPT task 1 running
+      file commit live-tasks r8 Renamed:running:pinned:url
       publish r8 Renamed:running:pinned
-      file commit live-tasks r8 835f32eb Renamed:running:pinned:url
       > onClosed ChatGPT task 1 https://chatgpt.com/c/two false
+      file commit live-tasks r8 Renamed:running:pinned:url
+      file commit live-tasks r9 Renamed:completed:pinned:url
       publish r9 Renamed:completed:pinned
-      file commit live-tasks r8 24015e2c Renamed:running:pinned:url
-      file commit live-tasks r9 92849985 Renamed:completed:pinned:url
       > turn thread
       lease acquire
-      file commit live-tasks r10 7101eafe Renamed:completed:pinned:url Codex1:running
+      file commit live-tasks r10 Renamed:completed:pinned:url Codex1:running
       lease release
+      publish r10 Renamed:completed:pinned Codex1:running
       route new Codex task 1
       route admit Codex task 1 epoch 1
       publish r10 Renamed:completed:pinned Codex1:running
       route open Codex task 1
       surface ready
+      file commit live-tasks r11 Renamed:completed:pinned:url Codex1:running
       publish r11 Renamed:completed:pinned Codex1:running:inflight
       < turn ok
       > settled thread completed
       route end-admission Codex task 1
-      publish r12 Renamed:completed:pinned Codex1:running
+      file commit live-tasks r13 Renamed:completed:pinned:url Codex1:idle
       publish r13 Renamed:completed:pinned Codex1:idle
-      file commit live-tasks r13 d9ee43e4 Renamed:completed:pinned:url Codex1:idle
       > turn thread
       route admit Codex task 1 epoch 2
       lease acquire
-      publish r14 Renamed:completed:pinned Codex1:running
-      file commit live-tasks r14 a6597547 Renamed:completed:pinned:url Codex1:running
+      file commit live-tasks r14 Renamed:completed:pinned:url Codex1:running
       lease release
+      publish r14 Renamed:completed:pinned Codex1:running
+      file commit live-tasks r15 Renamed:completed:pinned:url Codex1:running
       publish r15 Renamed:completed:pinned Codex1:running:inflight
       < turn ok
       > task.cancel thread
       route click Codex task 1 epoch 2
+      file commit live-tasks r16 Renamed:completed:pinned:url Codex1:cancelled
       publish r16 Renamed:completed:pinned Codex1:cancelled:inflight
-      file commit live-tasks r16 fa59d5b7 Renamed:completed:pinned:url Codex1:cancelled
       < ok r16
       > settled thread completed
       route end-admission Codex task 1
+      file commit live-tasks r17 Renamed:completed:pinned:url Codex1:cancelled
       publish r17 Renamed:completed:pinned Codex1:cancelled
       > turn thread
       route admit Codex task 1 epoch 3
       lease acquire
-      publish r18 Renamed:completed:pinned Codex1:running
-      file commit live-tasks r18 9532cca7 Renamed:completed:pinned:url Codex1:running
+      file commit live-tasks r18 Renamed:completed:pinned:url Codex1:running
       lease release
+      publish r18 Renamed:completed:pinned Codex1:running
+      file commit live-tasks r19 Renamed:completed:pinned:url Codex1:running
       publish r19 Renamed:completed:pinned Codex1:running:inflight
       < turn ok
       > settled thread outcome_unknown
       route end-admission Codex task 1
-      publish r20 Renamed:completed:pinned Codex1:running
+      file commit live-tasks r21 Renamed:completed:pinned:url Codex1:outcome_unknown
       publish r21 Renamed:completed:pinned Codex1:outcome_unknown
-      file commit live-tasks r21 7e840209 Renamed:completed:pinned:url Codex1:outcome_unknown
       > turn thread
       route admit Codex task 1 epoch 4
       lease acquire
-      publish r22 Renamed:completed:pinned Codex1:running
-      file commit live-tasks r22 9e04a840 Renamed:completed:pinned:url Codex1:running
+      file commit live-tasks r22 Renamed:completed:pinned:url Codex1:running
       lease release
+      publish r22 Renamed:completed:pinned Codex1:running
+      file commit live-tasks r23 Renamed:completed:pinned:url Codex1:running
       publish r23 Renamed:completed:pinned Codex1:running:inflight
       < turn ok
       > task.cancel thread
       route click Codex task 1 epoch 4
       > settled thread completed
       route end-admission Codex task 1
-      publish r24 Renamed:completed:pinned Codex1:running
+      file commit live-tasks r25 Renamed:completed:pinned:url Codex1:idle
       publish r25 Renamed:completed:pinned Codex1:idle
-      file commit live-tasks r25 3a139254 Renamed:completed:pinned:url Codex1:idle
+      file commit live-tasks r26 Renamed:completed:pinned:url Codex1:cancelled
       publish r26 Renamed:completed:pinned Codex1:cancelled
-      file commit live-tasks r26 c5d97f95 Renamed:completed:pinned:url Codex1:cancelled
       < ok r26
       > context thread quiescing
-      file commit live-tasks r27 98f55716 Renamed:completed:pinned:url Codex1:cancelled:context=quiescing
+      file commit live-tasks r27 Renamed:completed:pinned:url Codex1:cancelled:context=quiescing
+      publish r27 Renamed:completed:pinned Codex1:cancelled:context=quiescing
       publish r27 Renamed:completed:pinned Codex1:cancelled:context=quiescing
       < context ok
       > context nobody active
       < context ok
       > reconcile
-      file commit live-tasks r28 b4f5ab60 Renamed:completed:pinned:context=active:url Codex1:cancelled:context=quiescing
-      file commit live-tasks r29 ade6c2f8 Renamed:completed:pinned:context=active:url Codex1:cancelled:context=active
+      file commit live-tasks r28 Renamed:completed:pinned:context=active:url Codex1:cancelled:context=quiescing
+      publish r28 Renamed:completed:pinned:context=active Codex1:cancelled:context=quiescing
+      file commit live-tasks r29 Renamed:completed:pinned:context=active:url Codex1:cancelled:context=active
+      publish r29 Renamed:completed:pinned:context=active Codex1:cancelled:context=active
       publish r29 Renamed:completed:pinned:context=active Codex1:cancelled:context=active
       > task.start-agent id1
       file commit agent-inputs/task.json
       lease acquire
-      file commit live-tasks r30 330c7078 Renamed:completed:pinned:agent=running:context=active:url Codex1:cancelled:context=active
+      file commit live-tasks r30 Renamed:completed:pinned:agent=running:context=active:url Codex1:cancelled:context=active
       lease release
       publish r30 Renamed:completed:pinned:agent=running:context=active Codex1:cancelled:context=active
-      file commit live-tasks r31 b22ec61b Renamed:completed:pinned:agent=failed:context=active:url Codex1:cancelled:context=active
+      publish r30 Renamed:completed:pinned:agent=running:context=active Codex1:cancelled:context=active
+      file commit live-tasks r31 Renamed:completed:pinned:agent=failed:context=active:url Codex1:cancelled:context=active
+      publish r31 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
       publish r31 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
       < AGENT_NOT_READY r31
       = lease busy
@@ -811,101 +859,83 @@ describe("the order of effects of the task state", () => {
       = lease lost
       > task.create-chatgpt 
       lease acquire
-      publish r33 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
       lease release
-      < TASK_ROUTE_UNAVAILABLE r33
+      < TASK_ROUTE_UNAVAILABLE r31
       > turn lost-thread
       lease acquire
-      publish r35 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
       lease release
       < turn TASK_ROUTE_UNAVAILABLE
       > turn thread
       route admit Codex task 1 epoch 6
       lease acquire
-      publish r36 Renamed:completed:pinned:agent=failed:context=active Codex1:running:context=active
-      publish r37 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
-      publish r37 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
       lease release
       route end-admission Codex task 1
       < turn TASK_ROUTE_UNAVAILABLE
       > task.start-agent id1
       file commit agent-inputs/task.json
       lease acquire
-      publish r39 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
-      file remove agent-inputs/task.json
       lease release
-      < TASK_ROUTE_UNAVAILABLE r39
+      file remove agent-inputs/task.json
+      < TASK_ROUTE_UNAVAILABLE r31
       = save fails
       > task.create-chatgpt 
       lease acquire
-      file commit FAILED tasks/live-tasks.json
-      publish r41 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
+      file commit FAILED live-tasks
       lease release
-      < TASK_STATE_UNAVAILABLE r41
+      < TASK_STATE_UNAVAILABLE r31
       > task.rename id1
-      file commit FAILED tasks/live-tasks.json
-      publish r43 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
-      < TASK_STATE_UNAVAILABLE r43
+      file commit FAILED live-tasks
+      < TASK_STATE_UNAVAILABLE r31
       > task.pin id1
-      file commit FAILED tasks/live-tasks.json
-      publish r45 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
-      < TASK_STATE_UNAVAILABLE r45
+      file commit FAILED live-tasks
+      < TASK_STATE_UNAVAILABLE r31
       > task.close thread
-      file commit FAILED tasks/live-tasks.json
-      publish r47 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
-      < TASK_STATE_UNAVAILABLE r47
+      file commit FAILED live-tasks
+      < TASK_STATE_UNAVAILABLE r31
       > turn failed-thread
       lease acquire
-      file commit FAILED tasks/live-tasks.json
-      publish r49 Renamed:completed:pinned:agent=failed:context=active Codex1:cancelled:context=active
+      file commit FAILED live-tasks
       lease release
       < turn TASK_STATE_UNAVAILABLE
       > turn thread
       route admit Codex task 1 epoch 7
       lease acquire
-      publish r50 Renamed:completed:pinned:agent=failed:context=active Codex1:running:context=active
-      file commit FAILED tasks/live-tasks.json
-      publish r51 Renamed:completed:pinned:agent=failed:context=active Codex1:outcome_unknown:context=active
+      file commit FAILED live-tasks
       lease release
-      publish r52 Renamed:completed:pinned:agent=failed:context=active Codex1:outcome_unknown:inflight:context=active
-      < turn ok
+      route end-admission Codex task 1
+      < turn TASK_ROUTE_UNAVAILABLE
       > settled thread completed
       route end-admission Codex task 1
-      publish r53 Renamed:completed:pinned:agent=failed:context=active Codex1:outcome_unknown:context=active
-      publish r54 Renamed:completed:pinned:agent=failed:context=active Codex1:idle:context=active
-      file commit FAILED tasks/live-tasks.json
-      publish r55 Renamed:completed:pinned:agent=failed:context=active Codex1:outcome_unknown:context=active
       > context thread validated
-      file commit FAILED tasks/live-tasks.json
+      file commit FAILED live-tasks
       < context failed
       > onConversationChanged ChatGPT task 1 https://chatgpt.com/c/three
-      file commit FAILED tasks/live-tasks.json
-      publish r57 Renamed:outcome_unknown:pinned:agent=failed:context=active Codex1:outcome_unknown:context=validated
+      file commit FAILED live-tasks
+      publish r32 Renamed:outcome_unknown:pinned:agent=failed:context=active Codex1:cancelled:context=active
       > onTaskActivityChanged ChatGPT task 1 running
-      publish r58 Renamed:running:pinned:agent=failed:context=active Codex1:outcome_unknown:context=validated
-      file commit FAILED tasks/live-tasks.json
-      publish r59 Renamed:outcome_unknown:pinned:agent=failed:context=active Codex1:outcome_unknown:context=validated
+      file commit FAILED live-tasks
       > task.start-agent id1
       file commit agent-inputs/task.json
+      file commit FAILED live-tasks
       lease acquire
-      file commit FAILED tasks/live-tasks.json
-      publish r61 Renamed:outcome_unknown:pinned:agent=failed:context=active Codex1:outcome_unknown:context=validated
-      file remove agent-inputs/task.json
+      file commit FAILED live-tasks
       lease release
-      < TASK_STATE_UNAVAILABLE r61
+      file remove agent-inputs/task.json
+      < TASK_STATE_UNAVAILABLE r32
       = save works
       > task.close thread
-      file commit live-tasks r62 7bdb0572 Renamed:outcome_unknown:pinned:agent=failed:context=active:url
+      file commit live-tasks r32 Renamed:completed:pinned:agent=failed:context=active:url
+      publish r33 Renamed:outcome_unknown:pinned:agent=failed:context=active
       route dispose Codex task 1
       select id1
-      publish r62 Renamed:outcome_unknown:pinned:agent=failed:context=active
-      < ok r62
+      publish r33 Renamed:outcome_unknown:pinned:agent=failed:context=active
+      < ok r33
       > task.close thread
-      < TASK_NOT_FOUND r62
+      < TASK_NOT_FOUND r33
       > task.rename gone
-      < TASK_NOT_FOUND r62
+      < TASK_NOT_FOUND r33
       > task.pin gone
-      < TASK_NOT_FOUND r62"
+      < TASK_NOT_FOUND r33"
     `);
   });
 
@@ -955,40 +985,44 @@ describe("the order of effects of the task state", () => {
     await next.settled("thread", "completed");
 
     expect(trace()).toMatchInlineSnapshot(`
-      "file load
+      "publish r0 
       > turn thread
       lease acquire
-      file commit live-tasks r1 972a7539 Codex1:running
+      file commit live-tasks r1 Codex1:running
       lease release
+      publish r1 Codex1:running
       route new Codex task 1
       route admit Codex task 1 epoch 1
       publish r1 Codex1:running
       route open Codex task 1
       surface ready
+      file commit live-tasks r2 Codex1:running
       publish r2 Codex1:running:inflight
       < turn ok
       > task.create-chatgpt 
       lease acquire
-      file commit live-tasks r3 07c912a6 Codex1:running ChatGPT1:idle
+      file commit live-tasks r3 Codex1:running ChatGPT1:idle
       lease release
+      publish r3 Codex1:running:inflight ChatGPT1:idle
       route new ChatGPT task 1
-      select id2
+      select id1
       publish r3 Codex1:running:inflight ChatGPT1:idle
       route open ChatGPT task 1
       surface ready
       < ok r3
       = restart
-      file load
+      file commit live-tasks r4 Codex1:outcome_unknown ChatGPT1:idle
       route new Codex task 1
       route new ChatGPT task 1
       select thread
-      file commit live-tasks r4 1d74089a Codex1:outcome_unknown ChatGPT1:idle
+      publish r4 Codex1:outcome_unknown ChatGPT1:idle
       > turn thread
       route admit Codex task 1 epoch 1
       lease acquire
-      publish r5 Codex1:running ChatGPT1:idle
-      file commit live-tasks r5 70f32f3d Codex1:running ChatGPT1:idle
+      file commit live-tasks r5 Codex1:running ChatGPT1:idle
       lease release
+      publish r5 Codex1:running ChatGPT1:idle
+      file commit live-tasks r6 Codex1:running ChatGPT1:idle
       publish r6 Codex1:running:inflight ChatGPT1:idle
       < turn ok
       > quit
@@ -998,50 +1032,133 @@ describe("the order of effects of the task state", () => {
       < turn TASK_ROUTE_UNAVAILABLE
       > settled thread completed
       route end-admission Codex task 1
-      publish r7 Codex1:running ChatGPT1:idle
+      file commit live-tasks r8 Codex1:idle ChatGPT1:idle
       publish r8 Codex1:idle ChatGPT1:idle
-      file commit live-tasks r8 e23079bb Codex1:idle ChatGPT1:idle
       < quit sealed
       > onConversationChanged ChatGPT task 1 https://chatgpt.com/c/late
       publish r9 Codex1:idle ChatGPT1:outcome_unknown
+      publish r9 Codex1:idle ChatGPT1:outcome_unknown
       > context thread active
       < context failed
-      > task.rename id2
-      publish r12 Codex1:idle:context=active ChatGPT1:outcome_unknown
-      < TASK_STATE_UNAVAILABLE r12
+      > task.rename id1
+      < TASK_STATE_UNAVAILABLE r9
       = restart
-      file load
       route new Codex task 1
       route new ChatGPT task 1
       select thread
+      publish r8 Codex1:idle ChatGPT1:idle
       > onTaskActivityChanged ChatGPT task 1 running
+      file commit live-tasks r9 Codex1:idle ChatGPT1:running
       publish r9 Codex1:idle ChatGPT1:running
-      file commit live-tasks r9 5ecc647f Codex1:idle ChatGPT1:running
-      > task.cancel id2
+      > task.cancel id1
       route click ChatGPT task 1 epoch 0
-      publish r10 Codex1:idle ChatGPT1:cancelled
-      file commit FAILED tasks/live-tasks.json
-      publish r11 Codex1:idle ChatGPT1:outcome_unknown
-      < ok r11
-      > task.cancel id2
-      < TASK_STATE_UNAVAILABLE r11
+      file commit FAILED live-tasks
+      publish r10 Codex1:idle ChatGPT1:outcome_unknown
+      < ok r10
+      > task.cancel id1
+      file commit FAILED live-tasks
+      < TASK_STATE_UNAVAILABLE r10
       > task.create-chatgpt 
-      < TASK_STATE_UNAVAILABLE r11
+      lease acquire
+      file commit FAILED live-tasks
+      lease release
+      < TASK_STATE_UNAVAILABLE r10
       > turn thread
       route admit Codex task 1 epoch 1
       lease acquire
-      publish r12 Codex1:running ChatGPT1:outcome_unknown
-      publish r13 Codex1:outcome_unknown ChatGPT1:outcome_unknown
+      file commit FAILED live-tasks
       lease release
-      publish r14 Codex1:outcome_unknown:inflight ChatGPT1:outcome_unknown
-      < turn ok
-      > settled thread completed
       route end-admission Codex task 1
-      publish r15 Codex1:outcome_unknown ChatGPT1:outcome_unknown
-      publish r16 Codex1:idle ChatGPT1:outcome_unknown
-      publish r17 Codex1:outcome_unknown ChatGPT1:outcome_unknown"
+      < turn TASK_ROUTE_UNAVAILABLE
+      > settled thread completed
+      route end-admission Codex task 1"
     `);
   });
+
+  it("does not complete a turn an idle page reports before it ended", async () => {
+    const root = temporaryRoot();
+    const before = main(root);
+    await before.start();
+    // The route's own report, between the admission and the launch: its page
+    // loads idle before the prompt is sent.
+    world.idleOnOpen = true;
+    await before.turn("thread");
+    expect(world.lines).toContain("page idle Codex task 1");
+    await before.event("Codex task 1", "onTaskActivityChanged", "idle");
+    const task = () => before.tasks.taskOwner.state!.tasks[0]!;
+    expect(task()).toMatchObject({ lifecycle: "running", turnInFlight: true });
+
+    // The crash: the next run reads what was stored.
+    const next = main(root);
+    await next.start();
+    expect(next.tasks.taskOwner.state!.tasks[0]?.lifecycle).toBe(
+      "outcome_unknown",
+    );
+  });
+
+  it("ends the turn of a first admission whose surface would not open", async () => {
+    const h = main(temporaryRoot());
+    await h.start();
+    world.openFails = true;
+    await expect(h.turn("thread")).resolves.toMatchObject({
+      ok: false,
+      code: "TASK_SURFACE_UNREACHABLE",
+    });
+    expect(h.tasks.taskOwner.state!.tasks[0]?.lifecycle).toBe("idle");
+  });
+
+  // With no tasks opened, a thread's task is on disk although none is held:
+  // nothing of it may be taken for the residue of a closed one.
+  it.each(["there is no Go core", "open is refused", "a route fails"])(
+    "keeps a stored thread's private state where %s",
+    async (fault) => {
+      const root = temporaryRoot();
+      const before = main(root);
+      await before.start();
+      await before.turn("thread");
+      world.contexts.add("thread");
+      world.deleted = [];
+
+      world.renameFails = fault === "open is refused";
+      world.routeFails = fault === "a route fails";
+      const next = main(root, { core: fault !== "there is no Go core" });
+      const removed = vi.spyOn(next.agent.store.get()!, "remove");
+      await next.start();
+      await expect(next.turn("thread")).resolves.toEqual({
+        ok: false,
+        code: "TASK_STATE_UNAVAILABLE",
+      });
+      expect(removed).not.toHaveBeenCalled();
+      expect(world.deleted).toEqual([]);
+    },
+  );
+
+  // Quit clears the routes while a turn is being admitted: the turn is ended
+  // under the epoch its admission took, which is all Go accepts.
+  it.each(["first", "later"])(
+    "ends a %s turn whose route Quit disposed during its admission",
+    async (which) => {
+      const h = main(temporaryRoot());
+      await h.start();
+      if (which === "later") {
+        await h.turn("thread");
+        await h.settled("thread", "completed");
+      }
+      let sealing: Promise<void> | undefined;
+      const quit = () => {
+        h.tasks.stopTaskAdmission();
+        sealing = h.tasks.closeLiveTaskSaves(Date.now() + 5_000);
+        h.tasks.liveTaskRoutes.clear();
+      };
+      if (which === "first") world.onOpen = quit;
+      else world.onAdmit = quit;
+      await expect(h.turn("thread")).resolves.toMatchObject({ ok: false });
+      await sealing;
+      expect(h.tasks.taskOwner.state!.tasks[0]).toMatchObject({
+        lifecycle: "idle",
+      });
+    },
+  );
 
   it("holds when Quit finds the last save failed, or gives up on it", async () => {
     const h = main(temporaryRoot());
@@ -1069,44 +1186,45 @@ describe("the order of effects of the task state", () => {
     await next.settled("thread", "completed");
 
     expect(trace()).toMatchInlineSnapshot(`
-      "file load
+      "publish r0 
       > turn thread
       lease acquire
-      file commit live-tasks r1 972a7539 Codex1:running
+      file commit live-tasks r1 Codex1:running
       lease release
+      publish r1 Codex1:running
       route new Codex task 1
       route admit Codex task 1 epoch 1
       publish r1 Codex1:running
       route open Codex task 1
       surface ready
+      file commit live-tasks r2 Codex1:running
       publish r2 Codex1:running:inflight
       < turn ok
       > settled thread completed
       route end-admission Codex task 1
-      publish r3 Codex1:running
-      publish r4 Codex1:idle
-      file commit FAILED tasks/live-tasks.json
-      publish r5 Codex1:outcome_unknown
+      file commit FAILED live-tasks
+      publish r3 Codex1:outcome_unknown:inflight
+      file commit FAILED live-tasks
       < quit LIVE_TASK_SAVE_FAILED
       = restart
-      file load
+      publish r0 
       > turn thread
       lease acquire
-      file commit live-tasks r1 37f53ac9 Codex1:running
+      file commit live-tasks r1 Codex1:running
       lease release
+      publish r1 Codex1:running
       route new Codex task 1
       route admit Codex task 1 epoch 1
       publish r1 Codex1:running
       route open Codex task 1
       surface ready
+      file commit live-tasks r2 Codex1:running
       publish r2 Codex1:running:inflight
       < turn ok
       < quit LIVE_TASK_SAVE_UNCONFIRMED
       > settled thread completed
       route end-admission Codex task 1
-      publish r3 Codex1:running
-      publish r4 Codex1:idle
-      publish r5 Codex1:outcome_unknown"
+      publish r3 Codex1:outcome_unknown:inflight"
     `);
   });
 });

@@ -339,6 +339,7 @@ describe("HR-011/F1 a restart during a possibly submitted summary keeps the Comp
       summaryFence: fenceOf(firstFence),
     });
     runtime = await startRouteBRuntime({
+      ready: () => true,
       stateRoot: root,
       surfaces: {
         surfaceFor: async () => ({ ok: true, surface: firstLife }),
@@ -433,6 +434,7 @@ describe("HR-011/F1 a restart during a possibly submitted summary keeps the Comp
       // a crash lost, and nothing submits a second summary. The connector
       // keeps refusing exactly as long as that lasts.
       runtime = await startRouteBRuntime({
+        ready: () => true,
         stateRoot: root,
         surfaces: {
           surfaceFor: async () => ({ ok: true, surface: secondLife }),

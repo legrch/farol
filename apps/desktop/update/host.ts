@@ -4,7 +4,6 @@ import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { SecureMcpConnectorRuntime } from "../connector/runtime";
 import type { TaskMutationGate } from "../task/gate";
-import type { TaskOwner } from "../task/owner";
 import type { AuthorityTransitionReservation } from "../host/transition";
 import type { DesktopAdmission } from "../host/admission";
 import type { OperationsRecorder } from "../renderer/operations-contract";
@@ -99,8 +98,8 @@ export type InstalledUpdateHostPorts = Readonly<{
   taskMutations(): Pick<TaskMutationGate, "tryEnter">;
   connector(): Pick<SecureMcpConnectorRuntime, "isRunning"> | null;
   routes(): Iterable<UpdateRoute>;
-  // Waits until the task owner has no save queued or running.
-  drain(): ReturnType<TaskOwner["drain"]>;
+  // Every task change sent so far has ended and none is in doubt.
+  saved(): Promise<boolean>;
   launchRoot(): string;
   stopConnector(): Promise<void>;
   startConnector(
@@ -336,11 +335,10 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
             if (!lease || !(await verifyPromotionLease(lease))) {
               return abort("UPDATE_WORK_PENDING");
             }
-            // A save that cannot be shown to be kept does not hold the
-            // update; an owner that could not drain does.
-            const saves = await host.drain();
-            if (saves.status === "refused" || saves.status === "unavailable")
-              return abort("UPDATE_WORK_PENDING");
+            // Under the lease the task owner admits nothing new; what it was
+            // already saving has to end before the image is replaced. This
+            // takes no drain: an update that is aborted leaves tasks usable.
+            if (!(await host.saved())) return abort("UPDATE_WORK_PENDING");
             if (!admissionCurrent()) return abort("UPDATE_WORK_PENDING");
             const drained = await drainInstalledComputer({
               root: host.launchRoot(),

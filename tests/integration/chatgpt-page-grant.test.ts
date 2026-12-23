@@ -99,6 +99,7 @@ function harness(script: Script = {}) {
   Reflect.set(route, "routeWindow", {
     isDestroyed: () => false,
     webContents: {
+      isDestroyed: () => false,
       getURL: () => script.url ?? HOME,
       executeJavaScript: async (code: string) => {
         if (code.includes("return { composerVisible: composer, signInVisible:"))

@@ -367,6 +367,7 @@ describe("startup-selected Go Responses transport with controlled peers", () => 
       resolveCreate,
     });
     const runtime = await startRouteBRuntime({
+      ready: () => true,
       stateRoot: root,
       surfaces: { surfaceFor: legacy },
       compaction,
@@ -1019,6 +1020,7 @@ describe("ordinary Responses HTTP joined to the actual Go CPU peer", () => {
       });
       const release = vi.spyOn(journal, "release");
       const route = await startRouteBRuntime({
+        ready: () => true,
         stateRoot: root,
         surfaces: { surfaceFor: legacy },
         journal,

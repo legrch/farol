@@ -39,6 +39,7 @@ export type TaskCommandError =
   | "TASK_SURFACE_UNREACHABLE"
   | "TASK_OPERATION_IN_PROGRESS"
   | "TASK_STATE_UNAVAILABLE"
+  | "TASK_OUTCOME_UNKNOWN"
   | "TASK_NOT_RUNNING"
   | "TASK_CANCEL_FAILED"
   | "TASK_CANCEL_PAGE_CHANGED"
@@ -222,9 +223,13 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
   }
 
   // What a rename or a pin that was not kept answers.
-  const editFailure = (code: string): Result =>
+  const editFailure = (answer: { status: string; code: string }): Result =>
     taskFailure(
-      code === "TASK_NOT_FOUND" ? "TASK_NOT_FOUND" : "TASK_STATE_UNAVAILABLE",
+      answer.status === "unknown"
+        ? "TASK_OUTCOME_UNKNOWN"
+        : answer.code === "TASK_NOT_FOUND"
+          ? "TASK_NOT_FOUND"
+          : "TASK_STATE_UNAVAILABLE",
     );
 
   // A Cancel is never queued behind another and never takes another's result.
@@ -330,8 +335,9 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
           } catch {
             return taskFailure("AGENT_INPUT_STATE_UNAVAILABLE");
           }
-          // S35-03/4: the owner takes the lease a promotion holds for this
-          // mark, and removes the saved input itself when the mark is not kept.
+          // S35-03/4: the mark takes the lease a promotion holds. The saved
+          // input is removed by the owner when the mark is refused, and kept
+          // when it is not known whether it was stored.
           const started = await owner.observe(ref, {
             agentStart: {
               assignmentBindingSha256: productAgentAssignmentBinding(input),
@@ -344,19 +350,15 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
           });
           if (started.status !== "done") {
             const { code } = started;
-            const refusal =
-              started.status === "refused" &&
-              (code === "TASK_NOT_FOUND" || code === "TASK_ROUTE_UNAVAILABLE")
-                ? code
-                : "TASK_STATE_UNAVAILABLE";
-            // A lease a live promotion holds is the one refusal that leaves
-            // the Agent input saved: the other two have already compensated.
-            if (refusal === "TASK_ROUTE_UNAVAILABLE") {
-              await productAgentStore()!
-                .remove(task.taskId)
-                .catch(() => undefined);
+            if (started.status === "unknown") {
+              return taskFailure("TASK_OUTCOME_UNKNOWN");
             }
-            return taskFailure(refusal);
+            return taskFailure(
+              started.status === "refused" &&
+                (code === "TASK_NOT_FOUND" || code === "TASK_ROUTE_UNAVAILABLE")
+                ? code
+                : "TASK_STATE_UNAVAILABLE",
+            );
           }
           publishTasksState();
         } else {
@@ -400,7 +402,7 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
         const ref = owner.ref(command.data.taskId);
         if (!ref) return taskFailure("TASK_NOT_FOUND");
         const renamed = await owner.edit(ref, { label: command.data.label });
-        if (renamed.status !== "done") return editFailure(renamed.code);
+        if (renamed.status !== "done") return editFailure(renamed);
         liveTaskRoutes
           .get(command.data.taskId)
           ?.setTitle(`${command.data.label.trim()} · Farol`);
@@ -411,7 +413,7 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
         const ref = owner.ref(command.data.taskId);
         if (!ref) return taskFailure("TASK_NOT_FOUND");
         const pinned = await owner.edit(ref, { pinned: command.data.pinned });
-        if (pinned.status !== "done") return editFailure(pinned.code);
+        if (pinned.status !== "done") return editFailure(pinned);
         publishTasksState();
         return taskSuccess(command.data.taskId);
       }
@@ -477,7 +479,8 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
             }
             return taskFailure(
               admitted.code === "TASK_NOT_FOUND" ||
-                admitted.code === "AGENT_ALREADY_RUNNING"
+                admitted.code === "AGENT_ALREADY_RUNNING" ||
+                admitted.code === "TASK_STATE_UNAVAILABLE"
                 ? admitted.code
                 : "TASK_NOT_RUNNING",
             );
@@ -523,6 +526,9 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
       const admitted = await owner.admit({ origin: "owner" });
       if (admitted.status !== "done") {
         const { code } = admitted;
+        if (admitted.status === "unknown") {
+          return taskFailure("TASK_OUTCOME_UNKNOWN");
+        }
         return taskFailure(
           admitted.status === "refused" &&
             (code === "TASK_CAPACITY_REACHED" ||

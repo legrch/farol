@@ -31,27 +31,12 @@ async function factoryBody() {
   return { source, owner, body, lent };
 }
 
-const localSource = path.resolve(
-  import.meta.dirname,
-  "../../apps/desktop/task/local.ts",
-);
-
 const stateSource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/host/state.ts",
 );
 
 describe("task surface wiring in main", () => {
-  it("publishes every rollback of the live task registry", async () => {
-    const { owner } = await factoryBody();
-    expect(owner).toContain("    publishTasksState,\n");
-    const local = (await readFile(localSource, "utf8")).replace(/\s+/g, " ");
-    expect(local).toContain(
-      "const publish = (): void => ports.publishTasksState();",
-    );
-    expect(local).toContain("registry.onRollback(publish);");
-  });
-
   it("lends the window as a late getter and the demo flag by value", async () => {
     const { source, owner, body, lent } = await factoryBody();
     expect(lent).toContain(lends("window"));

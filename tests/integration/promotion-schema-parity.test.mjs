@@ -4,8 +4,6 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { PrivateChatGptTaskJournal } from "../../src/apps/desktop/chatgpt/journal.ts";
 import { MAX_CHATGPT_TASK_JOURNAL_BYTES } from "../../src/apps/desktop/chatgpt/record.ts";
-import { MAX_LIVE_TASK_BYTES } from "../../apps/desktop/task/record.ts";
-import { PrivateLiveTaskStore } from "../../apps/desktop/task/store.ts";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
 import {
   PRODUCT_SETTINGS_MAX_BYTES,
@@ -38,33 +36,7 @@ async function userData() {
   return root;
 }
 
-function task(overrides = {}) {
-  return {
-    taskId: "task-a",
-    sessionId: "task-a",
-    turnId: "turn-a",
-    label: "Task",
-    provider: "chatgpt",
-    requestedModel: null,
-    observedModel: null,
-    requestedMode: null,
-    observedMode: null,
-    hasComputer: false,
-    pinned: false,
-    lifecycle: "idle",
-    conversationUrl: null,
-    ...overrides,
-  };
-}
-
 const timestamp = "2026-09-18T16:00:00.000Z";
-
-const validTasks = {
-  schema: 1,
-  revision: 1,
-  tasks: [task(), task({ taskId: "task-b", lifecycle: "completed" })],
-  updatedAt: timestamp,
-};
 
 const validJournal = {
   schema: 1,
@@ -171,71 +143,10 @@ async function verifyCorpus({ name, file, corpus, load, refusal }) {
   }
 }
 
+// `live-tasks.json` is owned by Go: its codec and this reader are held to one
+// corpus (`fixtures/live-task-registry-corpus.json`) by the Go registry's tests
+// and by `live-task-format.test.ts`.
 describe("promotion reads each state file exactly as its owner does", () => {
-  it("live-tasks.json: the store and the promotion reader accept and refuse the same records, including a padded file past the store's bound", async () => {
-    await verifyCorpus({
-      name: "live-tasks",
-      file: ["live-tasks", "live-tasks.json"],
-      refusal: "LIVE_TASK_STATE_CORRUPT",
-      load: (root) =>
-        new PrivateLiveTaskStore({
-          root: path.join(root, "farol-state", "live-tasks"),
-        }).load(),
-      corpus: [
-        ["valid", JSON.stringify(validTasks), "accept"],
-        [
-          "pretty-printed as the store writes",
-          JSON.stringify(validTasks, null, 2) + "\n",
-          "accept",
-        ],
-        [
-          "missing revision",
-          JSON.stringify(without(validTasks, "revision")),
-          "MALFORMED",
-        ],
-        [
-          "missing updatedAt",
-          JSON.stringify(without(validTasks, "updatedAt")),
-          "MALFORMED",
-        ],
-        [
-          "event_driven task",
-          JSON.stringify({
-            ...validTasks,
-            tasks: [task({ lifecycle: "event_driven" })],
-          }),
-          "MALFORMED",
-        ],
-        [
-          "extra key",
-          JSON.stringify({ ...validTasks, extra: true }),
-          "MALFORMED",
-        ],
-        [
-          "non-canonical timestamp",
-          JSON.stringify({ ...validTasks, updatedAt: "2026-09-18T16:00:00Z" }),
-          "MALFORMED",
-        ],
-        [
-          "future schema",
-          JSON.stringify({ ...validTasks, schema: 2 }),
-          "UNKNOWN_VERSION",
-        ],
-        [
-          "padded to exactly the bound",
-          padded(validTasks, MAX_LIVE_TASK_BYTES),
-          "accept",
-        ],
-        [
-          "padded one byte past the bound",
-          padded(validTasks, MAX_LIVE_TASK_BYTES + 1),
-          "OVERSIZED",
-        ],
-        ["padded to 130 KiB", padded(validTasks, 130 * 1_024), "OVERSIZED"],
-      ],
-    });
-  });
-
   it("chatgpt-task-journal.json: the journal and the promotion reader accept and refuse the same records", async () => {
     await verifyCorpus({
       name: "chatgpt-task-journal",

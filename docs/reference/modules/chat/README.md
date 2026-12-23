@@ -166,6 +166,13 @@ provider and runtime still decide every Route B turn, and
 `tests/fixtures/route-turn-cases.json` is the behaviour both are held to.
 Switching to it is one later change that also removes the TypeScript rules.
 
+Until then the provider takes no new initial request while Farol's tasks are not
+open. It answers 503 `TASK_STATE_UNAVAILABLE` and gives the turn up before the
+turn record or the thread's private context is touched; the Farol model
+provider of a Codex host retries no request, so that turn ends there. A repeat
+answered from an active turn is not affected. A summary is refused with the same
+code, before the private context is touched. A lost Go core counts as not open.
+
 `Route` and `Queue` do not share state because their rules are opposite:
 
 | Rule                    | `Queue` (connected Go chat)   | `Route` (Route B)                       |
@@ -680,7 +687,7 @@ agreement with Desktop/Core; no generic invoke/eval route may fill that gap.
 | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `src/modules/chat/domain/turn.ts`, `tests/unit/turn.test.ts`                                    | Separate Send/acceptance; increasing deltas; completion needs a delta; exact generation/call; cancellation and lost tool ACK stay unknown | Application Computer execution and same-call result delivery                                                                |
 | `run-turn.ts`, `chat-failures.test.ts`, `chat-turn.test.ts`                                     | Same logical turn cannot get another operation dispatch; repeated/foreign/late events rejected; refusal differs from unknown              | Atomic admission/journal failure windows; real provider prepare/dispatch; Computer delivery                                 |
-| `live-task-registry.ts`, `runtime/lifecycle.test.ts`                                            | Five leases; sixth waits; same task cannot own two views; release needs settled lifecycle and exact delivery ACK                          | Real WebContentsView creation, navigation, document observation and close/drain                                             |
+| `task/remote.ts`, `runtime/lifecycle.test.ts`                                                   | Five leases; sixth waits; same task cannot own two views; release needs settled lifecycle and exact delivery ACK                          | Real WebContentsView creation, navigation, document observation and close/drain                                             |
 | `chatgpt/journal.ts`, `chatgpt/journal.test.ts`                                                 | Known result metadata survives undelivered observation; unknown is non-retryable and not reusable                                         | Existing journal format, private-file bounds, atomic writes and restart reconciliation                                      |
 | `event-stream.ts`, `mechanisms.test.ts`, `runtime-sse.test.ts`                                  | Bounded retention; exact/duplicate ACK; retained replay; terminal-last; independent cursor drain/timeout/disconnect                       | Real socket backpressure and Core gap/snapshot mapping                                                                      |
 | `provider/chatgpt.test.ts`, `farol-model-streaming-transport.test.ts`, `chatgpt/output.test.ts` | Source behavior vectors documented above; no Responses parity claim                                                                       | FIFO semantic/tool rounds, exact continuations, final-output validation, body/framing/UTF-16 bounds and same-upstream drain |

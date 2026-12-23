@@ -329,6 +329,7 @@ type CancelInput = {
   epoch?: number;
   // A turn was admitted on the route and has not begun running.
   admitting?: boolean;
+  moved?: boolean;
   // Replaces the route's document generation read.
   documentGeneration?: () => number;
   // Answers a page call instead of the page; `undefined` lets the page run it.
@@ -410,6 +411,7 @@ function cancelHarness(input: CancelInput = {}) {
     epoch: () => state.epoch,
     documentGeneration: input.documentGeneration ?? (() => state.document),
     admitting: () => state.admitting,
+    moved: () => input.moved ?? false,
     turn: () =>
       state.turn === null
         ? null
@@ -581,6 +583,28 @@ describe("cancelling a task", () => {
       expect(harness.state.generation).toBe(0);
       expect(harness.state.stopped).toBe(0);
     }
+  });
+
+  it("touches no page the owner did not cancel on, unless a turn names the conversation", async () => {
+    const page = () => {
+      const { doc, onDelay } = stopping(A);
+      doc.stop = true;
+      return { doc, onDelay, moved: true };
+    };
+    const browsed = cancelHarness(page());
+    expect(await browsed.cancel()).toBe("page_changed");
+    expect(browsed.scripts).toEqual([]);
+    expect(browsed.state.clicks).toBe(0);
+    const pinned = cancelHarness({
+      ...page(),
+      routeB: true,
+      turn: {
+        epoch: 0,
+        dispatchIdentityUrl: `${ORIGIN}${A}`,
+        pinnedConversationUrl: `${ORIGIN}${A}`,
+      },
+    });
+    expect(await pinned.cancel()).toBe("cancelled");
   });
 
   it("cancels as ever at the epoch the caller named, and keeps a stale call away from a running one", async () => {

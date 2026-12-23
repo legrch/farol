@@ -47,8 +47,8 @@ export type CollectPorts = Readonly<{
   savedBridge: Pick<Cell<SavedChatBridgeRuntime | null>, "get" | "set">;
   /** No task turn is admitted from this call on. */
   stopTaskAdmission: () => void;
-  /** Waits for the admitted turns' ends and the live tasks' saves, then takes
-   * no more; see task/persist. */
+  /** Waits for the admitted turns' ends and the live tasks' commands, drains
+   * the registry and takes no more; see task/remote. */
   closeTaskSaves: (deadlineAt: number) => Promise<void>;
   taskSaveQuitBudgetMs: number;
   connectorStartInFlight: () => Promise<void> | null;
@@ -199,10 +199,10 @@ export function quitCollect(
       };
     }
     // The routes are disposed and Route B is closed below, which starts the end
-    // of its turns; the wait is for their own reports and the saves those
-    // queue. When the live tasks move to Go, `task.registry.drain` takes the
-    // saves' part, ahead of the core's close as here. The one budget leaves
-    // the core time to close behind a turn or a save that never ends.
+    // of its turns; the wait is for their own reports and the commands those
+    // queue, then `task.registry.drain`, all ahead of the core's close. The
+    // one budget leaves the core time to close behind a turn or a save that
+    // never ends.
     const taskSaves: OwnedCloser = {
       name: "live-task-saves",
       close: () =>

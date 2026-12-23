@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -8,7 +8,15 @@ import {
   TaskRegistryBridge,
   type RegistryAnswer,
 } from "../../apps/desktop/bridge/registry.ts";
-import { PrivateLiveTaskStore } from "../../apps/desktop/task/store.ts";
+import type { TaskOwner } from "../../apps/desktop/task/owner.ts";
+import {
+  createRemoteTaskOwner,
+  type TaskRegistryClient,
+} from "../../apps/desktop/task/remote.ts";
+import { liveTaskRecordSchemas } from "../../apps/desktop/task/record.ts";
+import { activationObligations } from "../../apps/desktop/update/obligations.ts";
+import { ProductTaskSchema } from "../../src/modules/chat/contract/product-task.ts";
+import { fakeRegistry } from "../support/tasks.ts";
 
 // The desktop's registry client against the real Go service, its file and its
 // lease, over the real frames and launch arguments. The peer is the
@@ -176,10 +184,12 @@ describe("desktop task registry client over the Go service", () => {
     }
     const left = bridge.state!;
 
-    // The store the desktop ships reads the file Go wrote.
-    const file = await new PrivateLiveTaskStore({
-      root: join(state, "live-tasks"),
-    }).load();
+    // The schema the old readers hold reads the file Go wrote.
+    const file = liveTaskRecordSchemas(ProductTaskSchema).record.parse(
+      JSON.parse(
+        readFileSync(join(state, "live-tasks", "live-tasks.json"), "utf8"),
+      ),
+    );
     expect(file).toMatchObject({
       revision: left.revision,
       tasks: [
@@ -249,5 +259,123 @@ describe("desktop task registry client over the Go service", () => {
     } finally {
       await client.close();
     }
+  }, 60_000);
+});
+
+// One script over the desktop's owner: what each command answered and what is
+// published after it, with each identity named by its first appearance.
+async function script(owner: TaskOwner): Promise<unknown[]> {
+  const names = new Map<string, string>();
+  const trace: unknown[] = [];
+  const named = (value: unknown) =>
+    JSON.parse(
+      JSON.stringify(value ?? null).replace(
+        /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g,
+        (id) => {
+          if (!names.has(id)) names.set(id, `id${names.size}`);
+          return names.get(id)!;
+        },
+      ),
+    ) as unknown;
+  async function step<T>(
+    name: string,
+    command: Promise<RegistryAnswer<T>>,
+  ): Promise<RegistryAnswer<T>> {
+    const answer = await command;
+    trace.push({
+      name,
+      answer:
+        answer.status === "done" ? "done" : `${answer.status}:${answer.code}`,
+      state: named(owner.state),
+    });
+    return answer;
+  }
+  await step("open", owner.open());
+  for (let index = 1; index <= 4; index += 1) {
+    await step(`admit ${index}`, owner.admit({ origin: "owner" }));
+  }
+  const thread = { origin: "thread", threadId: "thread", epoch: 1 } as const;
+  await step("admit thread", owner.admit(thread));
+  await step("sixth", owner.admit({ origin: "owner" }));
+  const [first, second] = owner.state!.tasks;
+  const mine = owner.ref(first!.taskId)!;
+  const other = owner.ref(second!.taskId)!;
+  await step("begin", owner.begin(mine, 1));
+  await step("idle admitted", owner.observe(mine, { activity: "idle" }));
+  await step("launch", owner.launch(mine, 1));
+  await step("idle in flight", owner.observe(mine, { activity: "idle" }));
+  await step("settle", owner.settle(mine, 1, "completed"));
+  await step("begin again", owner.begin(mine, 2));
+  await step("launch again", owner.launch(mine, 2));
+  await step("stale settle", owner.settle(mine, 1, "outcome_unknown"));
+  await step("stale launch", owner.launch(mine, 1));
+  const ticket = done(await step("cancel", owner.cancel(mine, 2))).ticket;
+  await step("cancelled", owner.cancelled(ticket, 2, "cancelled"));
+  await step("late cancelled", owner.cancelled(ticket, 2, "cancelled"));
+  await step("settle cancelled", owner.settle(mine, 2, "outcome_unknown"));
+  await step("late cancel", owner.cancel(mine, 2));
+  await step("running", owner.observe(mine, { activity: "running" }));
+  await step("idle", owner.observe(mine, { activity: "idle" }));
+  await step("window", owner.observe(other, { window: "failed" }));
+  await step("opened", owner.observe(other, { window: "opened" }));
+  await step(
+    "conversation",
+    owner.observe(mine, { conversation: "https://chatgpt.com/c/mine" }),
+  );
+  const agent = {
+    phase: "running",
+    workspaceId: "workspace",
+    parentDelivery: "pending",
+    workspaceEnforcement: "verified",
+    resultAvailable: false,
+  } as const;
+  await step("agent start", owner.observe(mine, { agentStart: agent }));
+  await step("second agent", owner.observe(other, { agentStart: agent }));
+  await step("close agent", owner.close(mine));
+  await step("cancel agent", owner.cancel(mine, 2));
+  await step("agent gone", owner.observe(mine, { agent: null }));
+  await step("rename", owner.edit(mine, { label: "  Renamed  " }));
+  await step("pin", owner.edit(other, { pinned: true }));
+  await step("close", owner.close(other));
+  await step("closed", owner.edit(other, { pinned: false }));
+  await step("drain", owner.drain());
+  await step("admit drained", owner.admit({ origin: "owner" }));
+  await step("edit drained", owner.edit(mine, { pinned: true }));
+  await step("settle drained", owner.settle(mine, 2, "completed"));
+  return trace;
+}
+
+const overRegistry = (registry: TaskRegistryClient) =>
+  createRemoteTaskOwner({
+    registry: () => registry,
+    createLiveChatGptRoute: () => ({ dispose: () => undefined }),
+    liveTaskRoutes: new Map(),
+    chatGptHomeUrl: () => "https://chatgpt.com/",
+    setSelectedTaskId: () => undefined,
+    publishTasksState: () => undefined,
+    agentStartRolledBack: async () => undefined,
+  });
+
+describe("the desktop tests' fake registry", () => {
+  it("answers and publishes what the Go service does", async () => {
+    const userData = join(directory, "script");
+    execFileSync("mkdir", ["-m", "700", "-p", userData]);
+    const state = join(userData, "farol-state");
+    execFileSync("mkdir", ["-m", "700", state]);
+    const client = await launch(state);
+    let real: unknown[];
+    try {
+      real = await script(overRegistry(new TaskRegistryBridge(client)));
+    } finally {
+      await client.close();
+    }
+    expect(await script(overRegistry(fakeRegistry({ closed: true })))).toEqual(
+      real,
+    );
+    // An old reader takes the file Go wrote for what it holds: the thread's
+    // turn never ended.
+    const report = await activationObligations(userData);
+    expect(report.unreadable).toEqual([]);
+    expect(report.obligations).toEqual(["TASK_RUNNING:1"]);
   }, 60_000);
 });

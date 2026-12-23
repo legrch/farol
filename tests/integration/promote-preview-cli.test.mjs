@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { PrivateChatGptTaskJournal } from "../../src/apps/desktop/chatgpt/journal.ts";
-import { PrivateLiveTaskStore } from "../../apps/desktop/task/store.ts";
+import { writeLiveTasks } from "../support/tasks.ts";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
 import { serializeQuitReceipt } from "../../apps/desktop/quit/receipt.ts";
 import { writeRunMarker } from "../../src/apps/desktop/run-marker.ts";
@@ -230,9 +230,7 @@ async function seedProfile(
   { tasks = [task(), task({ taskId: "task-b", lifecycle: "completed" })] } = {},
 ) {
   const state = path.join(userData, "farol-state");
-  await new PrivateLiveTaskStore({
-    root: path.join(state, "live-tasks"),
-  }).save({ revision: 1, tasks });
+  await writeLiveTasks(path.join(state, "live-tasks"), { revision: 1, tasks });
   const journal = new PrivateChatGptTaskJournal({
     root: path.join(state, "chatgpt-task-journal"),
   });

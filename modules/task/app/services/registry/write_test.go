@@ -53,7 +53,7 @@ func kinds() []kind {
 		}
 	}
 	failed, label, on, url := false, "label", true, "https://chatgpt.com/c/1"
-	completed := registry.ActivityIdle
+	shown := registry.ActivityUnknown
 	summary := registry.ContextSummary{Presence: registry.Reported, Epoch: 1, Phase: registry.ContextActive}
 	reported := func(w *world) {
 		w.thread("t")
@@ -86,7 +86,7 @@ func kinds() []kind {
 			ticket = w.ticket("t", 1)
 		}, func(w *world) error { return w.cancelled(ticket, 1, registry.CancelConfirmed) }},
 		{"window", idle, observe(ObserveCommand{Opened: &failed})},
-		{"activity", thread, observe(ObserveCommand{Activity: &completed})},
+		{"activity", thread, observe(ObserveCommand{Activity: &shown})},
 		{"conversation", thread, observe(ObserveCommand{Conversation: &url})},
 		{"agent start", thread, observe(ObserveCommand{AgentStart: agent(registry.AgentRunning)})},
 		{"agent", thread, observe(ObserveCommand{Agent: agent(registry.AgentFailed)})},

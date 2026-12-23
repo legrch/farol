@@ -4405,11 +4405,11 @@ async function runLiveTaskPersistenceFaultProof() {
     true,
     "E2E_PERSISTENCE_FAULT_REQUIRES_DEVELOPMENT_BUILD",
   );
-  const instance = await launch([], "hidden", "ordinary", {
-    environment: { FAROL_E2E_LIVE_TASK_SAVE_SUCCESSES: "1" },
-  });
+  const instance = await launch([], "hidden", "ordinary");
   // Set once a save is seen to fail: a Quit then confirms no clean stop.
   let saveFailed = false;
+  // The directory of the live tasks, once it has been made read-only.
+  let readOnly = null;
   try {
     await completeSetup(instance, false, false, true, false);
     const created = await instance.window.evaluate(() =>
@@ -4418,6 +4418,10 @@ async function runLiveTaskPersistenceFaultProof() {
     assert.equal(created.ok, true, JSON.stringify(created));
     assert.ok(created.selectedTaskId);
     const taskId = created.selectedTaskId;
+    // The admission is on disk. From here every save fails for real: the Go
+    // owner cannot create its temporary file beside the record.
+    readOnly = path.join(instance.userData, "farol-state", "live-tasks");
+    await fs.chmod(readOnly, 0o500);
     await instance.application.evaluate(
       async ({ app, BrowserWindow }, selectedTaskId) => {
         const host = BrowserWindow.getAllWindows().find((candidate) => {
@@ -4528,7 +4532,7 @@ async function runLiveTaskPersistenceFaultProof() {
           sourceTreeDigest: expectedSource.treeDigest,
           buildId: artifact.buildId,
           builtAt: artifact.builtAt,
-          fault: "live task store rejects every commit after initial admission",
+          fault: "live task directory is read-only after the initial admission",
           cases: [
             "conversation-url-save-failure-is-visible",
             "lifecycle-save-failure-is-outcome-unknown",
@@ -4541,6 +4545,7 @@ async function runLiveTaskPersistenceFaultProof() {
       )}\n`,
     );
   } finally {
+    if (readOnly !== null) await fs.chmod(readOnly, 0o700);
     await close(instance, {
       expectedUnconfirmed: saveFailed ? ["live-task-saves"] : null,
     });

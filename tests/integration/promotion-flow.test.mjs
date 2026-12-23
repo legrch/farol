@@ -15,7 +15,6 @@ import {
   assertActivationDrained,
 } from "../../tooling/promotion-obligations.mjs";
 import { assertPromotionDestination } from "../../tooling/promotion-destination.mjs";
-import { LiveTaskRegistry } from "../../src/apps/desktop/live-task-registry.ts";
 import { createPromotionFence } from "../../apps/desktop/host/fence.ts";
 
 const roleChildScript = fileURLToPath(
@@ -199,26 +198,22 @@ describe("promotion flow: lease held from the drain check through placement", ()
     }
   });
 
-  it("S35-03/2 the registry's own admission wiring refuses while a live promotion holds the lease, and admits again once it is released", async () => {
+  it("S35-03/2 the admission role's own wiring refuses while a live promotion holds the lease, and admits again once it is released", async () => {
     const homeRoot = await home();
     const userData = userDataOf(homeRoot);
-    const registry = new LiveTaskRegistry(
-      5,
-      createPromotionFence({
-        acquireForAdmission: async () => {
-          const handle = await acquirePromotionLease(
-            userData,
-            "app-gen",
-            "admission",
-          );
-          if (!handle) return null;
-          return { release: () => releasePromotionLease(handle) };
-        },
-      }),
-    );
-    await expect(
-      registry.admitDurable(fixtureTask(), async () => {}),
-    ).resolves.toMatchObject({ status: "admitted" });
+    const fence = createPromotionFence({
+      acquireForAdmission: async () => {
+        const handle = await acquirePromotionLease(
+          userData,
+          "app-gen",
+          "admission",
+        );
+        if (!handle) return null;
+        return { release: () => releasePromotionLease(handle) };
+      },
+    });
+    const admit = () => fence.withPromotionLease(async () => undefined);
+    await expect(admit()).resolves.toMatchObject({ ok: true });
 
     // Impersonates a separate promotion process: pid 1 always exists and is
     // never this test's own pid, so a real, live-checked acquire sees a
@@ -229,30 +224,12 @@ describe("promotion flow: lease held from the drain check through placement", ()
     });
     expect(lease).not.toBeNull();
     try {
-      await expect(
-        registry.admitDurable(
-          fixtureTask({
-            taskId: "task-b",
-            sessionId: "task-b",
-            turnId: "turn-b",
-          }),
-          async () => {},
-        ),
-      ).resolves.toMatchObject({ status: "promotion_pending" });
+      await expect(admit()).resolves.toEqual({ ok: false });
     } finally {
       await releasePromotionLease(lease);
     }
 
-    await expect(
-      registry.admitDurable(
-        fixtureTask({
-          taskId: "task-c",
-          sessionId: "task-c",
-          turnId: "turn-c",
-        }),
-        async () => {},
-      ),
-    ).resolves.toMatchObject({ status: "admitted" });
+    await expect(admit()).resolves.toMatchObject({ ok: true });
   });
 
   function spawnRoleChild(userData, role, generation, ...files) {

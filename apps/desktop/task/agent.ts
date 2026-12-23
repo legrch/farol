@@ -271,7 +271,13 @@ export function createProductAgentHost<Result>(
   ): Promise<boolean> {
     if (!task) return false;
     const written = await owner.observe(task, { agent: summary });
-    if (written.status === "refused") return false;
+    // Any other refusal: the task is gone, or is not the one summarised.
+    if (
+      written.status === "refused" &&
+      written.code !== "TASK_STATE_UNAVAILABLE"
+    ) {
+      return false;
+    }
     if (written.status !== "done") throw new Error(written.code);
     publishTasksState();
     return true;
@@ -440,7 +446,7 @@ export function createProductAgentHost<Result>(
     } catch {
       // The stop has been answered, so the receipt below says what it did,
       // whether the save worked or not: a refusal would claim the child was
-      // not touched. The owner already holds the summary; show it.
+      // not touched. What the owner holds is shown.
       publishTasksState();
     }
     const failure = cancelReceiptFailure(receipt);
@@ -654,7 +660,7 @@ export function createProductAgentHost<Result>(
     } catch {
       // The run has been answered, so the receipt below says what it did,
       // whether the save worked or not: a refusal would claim no child was
-      // spawned. The owner already holds the summary; show it.
+      // spawned. What the owner holds is shown.
       publishTasksState();
     }
     if (receipt.assignment.phase === "running") {

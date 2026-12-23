@@ -329,6 +329,7 @@ describe("desktop turn bridge over the Go service", () => {
     const identity = '{"threadId":"thread-1","turnId":"turn-1"}';
     let owner: RouteTurnOwner | undefined;
     const runtime = await startRouteBRuntime({
+      ready: () => true,
       stateRoot: root,
       surfaces: {
         surfaceFor: async () => ({ ok: false, code: "UNUSED" }),

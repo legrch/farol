@@ -657,8 +657,8 @@ describe("normal Go host startup", () => {
     await host.close();
   });
 
-  // The product composes no `liveTasks` (core/start.test pins its selection),
-  // so its core is launched with the arguments it had before the option.
+  // The product composes `liveTasks` (core/start.test pins its selection); a
+  // selection without it is launched with no state directory.
   it("names no live task directory to the core unless it is composed", async () => {
     const f = transport();
     start.mockResolvedValue(f.client);
