@@ -1,0 +1,2746 @@
+{
+  "addresses": [
+    {
+      "url": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "origin": null,
+      "canonical": true
+    },
+    {
+      "url": "https://chatgpt.com/c/12345678",
+      "origin": null,
+      "canonical": true
+    },
+    {
+      "url": "https://chatgpt.com/c/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "origin": null,
+      "canonical": true
+    },
+    {
+      "url": "https://chatgpt.com/c/1234567",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": "https://chatgpt.com/c/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": "https://chatgpt.com/c/1234_5678",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": "https://chatgpt.com/c/12345678/",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": "https://chatgpt.com/c/12345678?x=1",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": "https://chatgpt.com/c/12345678#x",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": "https://chatgpt.com/c/12345678?",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": "https://chatgpt.com/g/12345678",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": "https://chatgpt.com/c/12345678/share",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": "https://chatgpt.com//c/12345678",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": "https://chatgpt.com/c/../c/12345678",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": "https://chatgpt.com\\c\\12345678",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": "https://CHATGPT.com/c/12345678",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": "HTTPS://chatgpt.com/c/12345678",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": "https://chatgpt.com:443/c/12345678",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": "http://chatgpt.com/c/12345678",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": "https://user@chatgpt.com/c/12345678",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": "https://www.chatgpt.com/c/12345678",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": "https://chatgpt.com.example/c/12345678",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": " https://chatgpt.com/c/12345678",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": "https://chatgpt.com/",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": "not a url",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": "http://127.0.0.1:4173/chatgpt/c/12345678",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": "http://127.0.0.1:4173/chatgpt/c/12345678",
+      "origin": "http://127.0.0.1:4173",
+      "canonical": true
+    },
+    {
+      "url": "http://127.0.0.1:4173/chatgpt/c/12345678",
+      "origin": "http://127.0.0.1:4173/some/page?x=1",
+      "canonical": true
+    },
+    {
+      "url": "http://127.0.0.1:4173/chatgpt/c/12345678/",
+      "origin": "http://127.0.0.1:4173",
+      "canonical": false
+    },
+    {
+      "url": "http://127.0.0.1:4173/c/12345678",
+      "origin": "http://127.0.0.1:4173",
+      "canonical": false
+    },
+    {
+      "url": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "origin": "http://127.0.0.1:4173",
+      "canonical": true
+    },
+    {
+      "url": "http://127.0.0.1/chatgpt/c/12345678",
+      "origin": "http://127.0.0.1:80",
+      "canonical": true
+    },
+    {
+      "url": "http://127.0.0.1:80/chatgpt/c/12345678",
+      "origin": "http://127.0.0.1:80",
+      "canonical": false
+    },
+    {
+      "url": "http://127.0.0.1:4174/chatgpt/c/12345678",
+      "origin": "http://127.0.0.1:4173",
+      "canonical": false
+    },
+    {
+      "url": "https://127.0.0.1:4173/chatgpt/c/12345678",
+      "origin": "https://127.0.0.1:4173",
+      "canonical": false
+    },
+    {
+      "url": "http://localhost:4173/chatgpt/c/12345678",
+      "origin": "http://localhost:4173",
+      "canonical": false
+    },
+    {
+      "url": "http://127.0.0.1:4173/chatgpt/c/12345678",
+      "origin": "http://user@127.0.0.1:4173",
+      "canonical": false
+    },
+    {
+      "url": "http://127.0.0.1:4173/chatgpt/c/12345678",
+      "origin": "not a url",
+      "canonical": false
+    }
+  ],
+  "sessions": [
+    {
+      "available": true,
+      "record": "none",
+      "busy": false,
+      "state": "new",
+      "continuity": "not_observed",
+      "refusal": null
+    },
+    {
+      "available": true,
+      "record": "none",
+      "busy": true,
+      "state": "new",
+      "continuity": "not_observed",
+      "refusal": "CHATGPT_TASK_IN_PROGRESS"
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "busy": false,
+      "state": "retained",
+      "continuity": "retained",
+      "refusal": null
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "busy": true,
+      "state": "retained",
+      "continuity": "retained",
+      "refusal": "CHATGPT_TASK_IN_PROGRESS"
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "busy": false,
+      "state": "review_required",
+      "continuity": "review_required",
+      "refusal": "CHATGPT_CONVERSATION_REVIEW_REQUIRED"
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "busy": true,
+      "state": "review_required",
+      "continuity": "review_required",
+      "refusal": "CHATGPT_TASK_IN_PROGRESS"
+    },
+    {
+      "available": false,
+      "record": "none",
+      "busy": false,
+      "state": "unavailable",
+      "continuity": "unavailable",
+      "refusal": "CHATGPT_CONVERSATION_STATE_FAILED"
+    },
+    {
+      "available": false,
+      "record": "none",
+      "busy": true,
+      "state": "unavailable",
+      "continuity": "unavailable",
+      "refusal": "CHATGPT_TASK_IN_PROGRESS"
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "busy": false,
+      "state": "unavailable",
+      "continuity": "unavailable",
+      "refusal": "CHATGPT_CONVERSATION_STATE_FAILED"
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "busy": true,
+      "state": "unavailable",
+      "continuity": "unavailable",
+      "refusal": "CHATGPT_TASK_IN_PROGRESS"
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "busy": false,
+      "state": "unavailable",
+      "continuity": "unavailable",
+      "refusal": "CHATGPT_CONVERSATION_STATE_FAILED"
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "busy": true,
+      "state": "unavailable",
+      "continuity": "unavailable",
+      "refusal": "CHATGPT_TASK_IN_PROGRESS"
+    }
+  ],
+  "retentions": [
+    {
+      "available": true,
+      "record": "none",
+      "outcome": "completed",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": false,
+      "answer": "retained",
+      "writes": [
+        "retain https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012"
+      ],
+      "after": {
+        "available": true,
+        "record": "retained"
+      }
+    },
+    {
+      "available": true,
+      "record": "none",
+      "outcome": "completed",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [
+        "retain https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012"
+      ],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "none",
+      "outcome": "completed",
+      "routed": true,
+      "address": null,
+      "fails": false,
+      "answer": "review_required",
+      "writes": ["unresolved"],
+      "after": {
+        "available": true,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": true,
+      "record": "none",
+      "outcome": "completed",
+      "routed": true,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": ["unresolved"],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "none",
+      "outcome": "completed",
+      "routed": false,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "none",
+      "outcome": "completed",
+      "routed": false,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "none",
+      "outcome": "not_authenticated",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": false,
+      "answer": "not_observed",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "none",
+      "outcome": "not_authenticated",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": true,
+      "answer": "not_observed",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "none",
+      "outcome": "not_authenticated",
+      "routed": true,
+      "address": null,
+      "fails": false,
+      "answer": "not_observed",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "none",
+      "outcome": "not_authenticated",
+      "routed": true,
+      "address": null,
+      "fails": true,
+      "answer": "not_observed",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "none",
+      "outcome": "not_authenticated",
+      "routed": false,
+      "address": null,
+      "fails": false,
+      "answer": "not_observed",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "none",
+      "outcome": "not_authenticated",
+      "routed": false,
+      "address": null,
+      "fails": true,
+      "answer": "not_observed",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "none",
+      "outcome": "failed_before_submit",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": false,
+      "answer": "not_observed",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "none",
+      "outcome": "failed_before_submit",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": true,
+      "answer": "not_observed",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "none",
+      "outcome": "failed_before_submit",
+      "routed": true,
+      "address": null,
+      "fails": false,
+      "answer": "not_observed",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "none",
+      "outcome": "failed_before_submit",
+      "routed": true,
+      "address": null,
+      "fails": true,
+      "answer": "not_observed",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "none",
+      "outcome": "failed_before_submit",
+      "routed": false,
+      "address": null,
+      "fails": false,
+      "answer": "not_observed",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "none",
+      "outcome": "failed_before_submit",
+      "routed": false,
+      "address": null,
+      "fails": true,
+      "answer": "not_observed",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "none",
+      "outcome": "outcome_unknown",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": false,
+      "answer": "retained",
+      "writes": [
+        "retain https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012"
+      ],
+      "after": {
+        "available": true,
+        "record": "retained"
+      }
+    },
+    {
+      "available": true,
+      "record": "none",
+      "outcome": "outcome_unknown",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [
+        "retain https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012"
+      ],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "none",
+      "outcome": "outcome_unknown",
+      "routed": true,
+      "address": null,
+      "fails": false,
+      "answer": "review_required",
+      "writes": ["unresolved"],
+      "after": {
+        "available": true,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": true,
+      "record": "none",
+      "outcome": "outcome_unknown",
+      "routed": true,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": ["unresolved"],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "none",
+      "outcome": "outcome_unknown",
+      "routed": false,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "none",
+      "outcome": "outcome_unknown",
+      "routed": false,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "outcome": "completed",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": false,
+      "answer": "retained",
+      "writes": [
+        "retain https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012"
+      ],
+      "after": {
+        "available": true,
+        "record": "retained"
+      }
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "outcome": "completed",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [
+        "retain https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012"
+      ],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "outcome": "completed",
+      "routed": true,
+      "address": null,
+      "fails": false,
+      "answer": "review_required",
+      "writes": ["unresolved"],
+      "after": {
+        "available": true,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "outcome": "completed",
+      "routed": true,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": ["unresolved"],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "outcome": "completed",
+      "routed": false,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "retained"
+      }
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "outcome": "completed",
+      "routed": false,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "retained"
+      }
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "outcome": "not_authenticated",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": false,
+      "answer": "retained",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "retained"
+      }
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "outcome": "not_authenticated",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": true,
+      "answer": "retained",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "retained"
+      }
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "outcome": "not_authenticated",
+      "routed": true,
+      "address": null,
+      "fails": false,
+      "answer": "retained",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "retained"
+      }
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "outcome": "not_authenticated",
+      "routed": true,
+      "address": null,
+      "fails": true,
+      "answer": "retained",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "retained"
+      }
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "outcome": "not_authenticated",
+      "routed": false,
+      "address": null,
+      "fails": false,
+      "answer": "retained",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "retained"
+      }
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "outcome": "not_authenticated",
+      "routed": false,
+      "address": null,
+      "fails": true,
+      "answer": "retained",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "retained"
+      }
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "outcome": "failed_before_submit",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": false,
+      "answer": "retained",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "retained"
+      }
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "outcome": "failed_before_submit",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": true,
+      "answer": "retained",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "retained"
+      }
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "outcome": "failed_before_submit",
+      "routed": true,
+      "address": null,
+      "fails": false,
+      "answer": "retained",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "retained"
+      }
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "outcome": "failed_before_submit",
+      "routed": true,
+      "address": null,
+      "fails": true,
+      "answer": "retained",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "retained"
+      }
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "outcome": "failed_before_submit",
+      "routed": false,
+      "address": null,
+      "fails": false,
+      "answer": "retained",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "retained"
+      }
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "outcome": "failed_before_submit",
+      "routed": false,
+      "address": null,
+      "fails": true,
+      "answer": "retained",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "retained"
+      }
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "outcome": "outcome_unknown",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": false,
+      "answer": "retained",
+      "writes": [
+        "retain https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012"
+      ],
+      "after": {
+        "available": true,
+        "record": "retained"
+      }
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "outcome": "outcome_unknown",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [
+        "retain https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012"
+      ],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "outcome": "outcome_unknown",
+      "routed": true,
+      "address": null,
+      "fails": false,
+      "answer": "review_required",
+      "writes": ["unresolved"],
+      "after": {
+        "available": true,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "outcome": "outcome_unknown",
+      "routed": true,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": ["unresolved"],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "outcome": "outcome_unknown",
+      "routed": false,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "retained"
+      }
+    },
+    {
+      "available": true,
+      "record": "retained",
+      "outcome": "outcome_unknown",
+      "routed": false,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "retained"
+      }
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "outcome": "completed",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": false,
+      "answer": "retained",
+      "writes": [
+        "retain https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012"
+      ],
+      "after": {
+        "available": true,
+        "record": "retained"
+      }
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "outcome": "completed",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [
+        "retain https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012"
+      ],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "outcome": "completed",
+      "routed": true,
+      "address": null,
+      "fails": false,
+      "answer": "review_required",
+      "writes": ["unresolved"],
+      "after": {
+        "available": true,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "outcome": "completed",
+      "routed": true,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": ["unresolved"],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "outcome": "completed",
+      "routed": false,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "outcome": "completed",
+      "routed": false,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "outcome": "not_authenticated",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": false,
+      "answer": "review_required",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "outcome": "not_authenticated",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": true,
+      "answer": "review_required",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "outcome": "not_authenticated",
+      "routed": true,
+      "address": null,
+      "fails": false,
+      "answer": "review_required",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "outcome": "not_authenticated",
+      "routed": true,
+      "address": null,
+      "fails": true,
+      "answer": "review_required",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "outcome": "not_authenticated",
+      "routed": false,
+      "address": null,
+      "fails": false,
+      "answer": "review_required",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "outcome": "not_authenticated",
+      "routed": false,
+      "address": null,
+      "fails": true,
+      "answer": "review_required",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "outcome": "failed_before_submit",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": false,
+      "answer": "review_required",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "outcome": "failed_before_submit",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": true,
+      "answer": "review_required",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "outcome": "failed_before_submit",
+      "routed": true,
+      "address": null,
+      "fails": false,
+      "answer": "review_required",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "outcome": "failed_before_submit",
+      "routed": true,
+      "address": null,
+      "fails": true,
+      "answer": "review_required",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "outcome": "failed_before_submit",
+      "routed": false,
+      "address": null,
+      "fails": false,
+      "answer": "review_required",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "outcome": "failed_before_submit",
+      "routed": false,
+      "address": null,
+      "fails": true,
+      "answer": "review_required",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "outcome": "outcome_unknown",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": false,
+      "answer": "retained",
+      "writes": [
+        "retain https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012"
+      ],
+      "after": {
+        "available": true,
+        "record": "retained"
+      }
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "outcome": "outcome_unknown",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [
+        "retain https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012"
+      ],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "outcome": "outcome_unknown",
+      "routed": true,
+      "address": null,
+      "fails": false,
+      "answer": "review_required",
+      "writes": ["unresolved"],
+      "after": {
+        "available": true,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "outcome": "outcome_unknown",
+      "routed": true,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": ["unresolved"],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "outcome": "outcome_unknown",
+      "routed": false,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": true,
+      "record": "unresolved",
+      "outcome": "outcome_unknown",
+      "routed": false,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": true,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": false,
+      "record": "none",
+      "outcome": "completed",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": false,
+      "record": "none",
+      "outcome": "completed",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": false,
+      "record": "none",
+      "outcome": "completed",
+      "routed": true,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": false,
+      "record": "none",
+      "outcome": "completed",
+      "routed": true,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": false,
+      "record": "none",
+      "outcome": "completed",
+      "routed": false,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": false,
+      "record": "none",
+      "outcome": "completed",
+      "routed": false,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": false,
+      "record": "none",
+      "outcome": "not_authenticated",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": false,
+      "record": "none",
+      "outcome": "not_authenticated",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": false,
+      "record": "none",
+      "outcome": "not_authenticated",
+      "routed": true,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": false,
+      "record": "none",
+      "outcome": "not_authenticated",
+      "routed": true,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": false,
+      "record": "none",
+      "outcome": "not_authenticated",
+      "routed": false,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": false,
+      "record": "none",
+      "outcome": "not_authenticated",
+      "routed": false,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": false,
+      "record": "none",
+      "outcome": "failed_before_submit",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": false,
+      "record": "none",
+      "outcome": "failed_before_submit",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": false,
+      "record": "none",
+      "outcome": "failed_before_submit",
+      "routed": true,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": false,
+      "record": "none",
+      "outcome": "failed_before_submit",
+      "routed": true,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": false,
+      "record": "none",
+      "outcome": "failed_before_submit",
+      "routed": false,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": false,
+      "record": "none",
+      "outcome": "failed_before_submit",
+      "routed": false,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": false,
+      "record": "none",
+      "outcome": "outcome_unknown",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": false,
+      "record": "none",
+      "outcome": "outcome_unknown",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": false,
+      "record": "none",
+      "outcome": "outcome_unknown",
+      "routed": true,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": false,
+      "record": "none",
+      "outcome": "outcome_unknown",
+      "routed": true,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": false,
+      "record": "none",
+      "outcome": "outcome_unknown",
+      "routed": false,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": false,
+      "record": "none",
+      "outcome": "outcome_unknown",
+      "routed": false,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "none"
+      }
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "outcome": "completed",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "retained"
+      }
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "outcome": "completed",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "retained"
+      }
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "outcome": "completed",
+      "routed": true,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "retained"
+      }
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "outcome": "completed",
+      "routed": true,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "retained"
+      }
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "outcome": "completed",
+      "routed": false,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "retained"
+      }
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "outcome": "completed",
+      "routed": false,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "retained"
+      }
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "outcome": "not_authenticated",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "retained"
+      }
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "outcome": "not_authenticated",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "retained"
+      }
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "outcome": "not_authenticated",
+      "routed": true,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "retained"
+      }
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "outcome": "not_authenticated",
+      "routed": true,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "retained"
+      }
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "outcome": "not_authenticated",
+      "routed": false,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "retained"
+      }
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "outcome": "not_authenticated",
+      "routed": false,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "retained"
+      }
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "outcome": "failed_before_submit",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "retained"
+      }
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "outcome": "failed_before_submit",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "retained"
+      }
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "outcome": "failed_before_submit",
+      "routed": true,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "retained"
+      }
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "outcome": "failed_before_submit",
+      "routed": true,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "retained"
+      }
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "outcome": "failed_before_submit",
+      "routed": false,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "retained"
+      }
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "outcome": "failed_before_submit",
+      "routed": false,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "retained"
+      }
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "outcome": "outcome_unknown",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "retained"
+      }
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "outcome": "outcome_unknown",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "retained"
+      }
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "outcome": "outcome_unknown",
+      "routed": true,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "retained"
+      }
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "outcome": "outcome_unknown",
+      "routed": true,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "retained"
+      }
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "outcome": "outcome_unknown",
+      "routed": false,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "retained"
+      }
+    },
+    {
+      "available": false,
+      "record": "retained",
+      "outcome": "outcome_unknown",
+      "routed": false,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "retained"
+      }
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "outcome": "completed",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "outcome": "completed",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "outcome": "completed",
+      "routed": true,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "outcome": "completed",
+      "routed": true,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "outcome": "completed",
+      "routed": false,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "outcome": "completed",
+      "routed": false,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "outcome": "not_authenticated",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "outcome": "not_authenticated",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "outcome": "not_authenticated",
+      "routed": true,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "outcome": "not_authenticated",
+      "routed": true,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "outcome": "not_authenticated",
+      "routed": false,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "outcome": "not_authenticated",
+      "routed": false,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "outcome": "failed_before_submit",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "outcome": "failed_before_submit",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "outcome": "failed_before_submit",
+      "routed": true,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "outcome": "failed_before_submit",
+      "routed": true,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "outcome": "failed_before_submit",
+      "routed": false,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "outcome": "failed_before_submit",
+      "routed": false,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "outcome": "outcome_unknown",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "outcome": "outcome_unknown",
+      "routed": true,
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "outcome": "outcome_unknown",
+      "routed": true,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "outcome": "outcome_unknown",
+      "routed": true,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "outcome": "outcome_unknown",
+      "routed": false,
+      "address": null,
+      "fails": false,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "unresolved"
+      }
+    },
+    {
+      "available": false,
+      "record": "unresolved",
+      "outcome": "outcome_unknown",
+      "routed": false,
+      "address": null,
+      "fails": true,
+      "answer": "unavailable",
+      "writes": [],
+      "after": {
+        "available": false,
+        "record": "unresolved"
+      }
+    }
+  ],
+  "recoveries": [
+    {
+      "loaded": "none",
+      "address": null,
+      "origin": null,
+      "after": {
+        "available": true,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "failed",
+      "address": null,
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "unresolved",
+      "address": null,
+      "origin": null,
+      "after": {
+        "available": true,
+        "record": "unresolved"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "origin": null,
+      "after": {
+        "available": true,
+        "record": "retained"
+      },
+      "retainedUrl": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012"
+    },
+    {
+      "loaded": "retained",
+      "address": "https://chatgpt.com/c/12345678",
+      "origin": null,
+      "after": {
+        "available": true,
+        "record": "retained"
+      },
+      "retainedUrl": "https://chatgpt.com/c/12345678"
+    },
+    {
+      "loaded": "retained",
+      "address": "https://chatgpt.com/c/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "origin": null,
+      "after": {
+        "available": true,
+        "record": "retained"
+      },
+      "retainedUrl": "https://chatgpt.com/c/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "loaded": "retained",
+      "address": "https://chatgpt.com/c/1234567",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "https://chatgpt.com/c/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "https://chatgpt.com/c/1234_5678",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "https://chatgpt.com/c/12345678/",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "https://chatgpt.com/c/12345678?x=1",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "https://chatgpt.com/c/12345678#x",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "https://chatgpt.com/c/12345678?",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "https://chatgpt.com/g/12345678",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "https://chatgpt.com/c/12345678/share",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "https://chatgpt.com//c/12345678",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "https://chatgpt.com/c/../c/12345678",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "https://chatgpt.com\\c\\12345678",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "https://CHATGPT.com/c/12345678",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "HTTPS://chatgpt.com/c/12345678",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "https://chatgpt.com:443/c/12345678",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "http://chatgpt.com/c/12345678",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "https://user@chatgpt.com/c/12345678",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "https://www.chatgpt.com/c/12345678",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "https://chatgpt.com.example/c/12345678",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": " https://chatgpt.com/c/12345678",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "https://chatgpt.com/",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "not a url",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "http://127.0.0.1:4173/chatgpt/c/12345678",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "http://127.0.0.1:4173/chatgpt/c/12345678",
+      "origin": "http://127.0.0.1:4173",
+      "after": {
+        "available": true,
+        "record": "retained"
+      },
+      "retainedUrl": "http://127.0.0.1:4173/chatgpt/c/12345678"
+    },
+    {
+      "loaded": "retained",
+      "address": "http://127.0.0.1:4173/chatgpt/c/12345678",
+      "origin": "http://127.0.0.1:4173/some/page?x=1",
+      "after": {
+        "available": true,
+        "record": "retained"
+      },
+      "retainedUrl": "http://127.0.0.1:4173/chatgpt/c/12345678"
+    },
+    {
+      "loaded": "retained",
+      "address": "http://127.0.0.1:4173/chatgpt/c/12345678/",
+      "origin": "http://127.0.0.1:4173",
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "http://127.0.0.1:4173/c/12345678",
+      "origin": "http://127.0.0.1:4173",
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012",
+      "origin": "http://127.0.0.1:4173",
+      "after": {
+        "available": true,
+        "record": "retained"
+      },
+      "retainedUrl": "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012"
+    },
+    {
+      "loaded": "retained",
+      "address": "http://127.0.0.1/chatgpt/c/12345678",
+      "origin": "http://127.0.0.1:80",
+      "after": {
+        "available": true,
+        "record": "retained"
+      },
+      "retainedUrl": "http://127.0.0.1/chatgpt/c/12345678"
+    },
+    {
+      "loaded": "retained",
+      "address": "http://127.0.0.1:80/chatgpt/c/12345678",
+      "origin": "http://127.0.0.1:80",
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "http://127.0.0.1:4174/chatgpt/c/12345678",
+      "origin": "http://127.0.0.1:4173",
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "https://127.0.0.1:4173/chatgpt/c/12345678",
+      "origin": "https://127.0.0.1:4173",
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "http://localhost:4173/chatgpt/c/12345678",
+      "origin": "http://localhost:4173",
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "http://127.0.0.1:4173/chatgpt/c/12345678",
+      "origin": "http://user@127.0.0.1:4173",
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "http://127.0.0.1:4173/chatgpt/c/12345678",
+      "origin": "not a url",
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    }
+  ]
+}

@@ -67,6 +67,36 @@ nothing. As in the TypeScript journal, the entry of a newly created record
 directory in its parent is not synced. The tests inject faults and kill
 processes; they are no power-loss or installed evidence.
 
+## Saved conversation record
+
+`domain/conversation` (`retained.go`, `host.go`, `canonical.go`, `session.go`) holds the
+one saved ChatGPT conversation and the policy over it, and
+`infra/repos/conversation` implements `SavedConversationStore`
+(`app/ports/repo/conversation.go`) over
+`<state>/chatgpt-conversation/chatgpt-conversation.json`: the names, bytes, mode
+0600 and 16 KiB bound of the TypeScript store. The state directory it is given,
+with everything above, is trusted; nothing below it is reached through a link.
+Nothing opens it: the desktop app still uses
+`src/apps/desktop/chatgpt/conversations.ts` with
+`apps/desktop/chat/{session,recover}.ts`.
+
+The record is `retained` with an address, or `unresolved` when the page gave
+none. A task that never reached the account changes nothing; every other
+outcome, an unknown one included, is saved. A start only reads: a retained
+address that is not canonical is not opened, and the file stays as it is.
+`Save` and `Clear` answer `written`, `refused` (nothing changed) or `unproven`
+(the record may have changed). Only `written` is success, and after any other
+answer the profile knows nothing of the record until the next start, so the
+write is not repeated.
+
+Golden rows recorded from the TypeScript owners state the
+[file](../../../../tests/fixtures/retained-conversation-records.json) and the
+[decisions](../../../../tests/fixtures/retained-conversation-policy.json). An
+address needs a scheme, and a host and port that TypeScript's schema accepts on
+load; `host.go` restates the cases where a browser's parser refuses them. It is
+stricter for a web host with non-ASCII characters or an `xn--` label, which is
+refused. An address that is not canonical is never opened.
+
 ## Route B turns
 
 A Codex host's turns on the Farol model route (Route B) are a second product
