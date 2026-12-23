@@ -51,4 +51,7 @@ export const doneCodes = [
   "settled",
   "send_requested",
   "supported",
+  // The resume Farol runs by itself.
+  "started",
+  "passed",
 ] as const;

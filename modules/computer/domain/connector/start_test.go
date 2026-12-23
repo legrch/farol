@@ -96,3 +96,32 @@ func TestGenerationsAndIntentKeepTheDesktopBytes(t *testing.T) {
 		return map[string]any{"digest": digest}
 	})
 }
+
+func TestOnlyAnUnreachableRuntimeOfADrainIsOwed(t *testing.T) {
+	drained, other := drainedForUpdate, "TUNNEL_CLIENT_EXECUTABLE_UNSAFE"
+	for name, test := range map[string]struct {
+		runtime *Runtime
+		reason  *string
+		owed    bool
+	}{
+		"drained":       {&Runtime{RuntimeObservation: RuntimeObservation{State: RuntimeUnreachable}}, &drained, true},
+		"ready":         {&Runtime{RuntimeObservation: RuntimeObservation{State: RuntimeReady}}, &drained, false},
+		"other reason":  {&Runtime{RuntimeObservation: RuntimeObservation{State: RuntimeUnreachable}}, &other, false},
+		"no reason":     {&Runtime{RuntimeObservation: RuntimeObservation{State: RuntimeUnreachable}}, nil, false},
+		"no runtime":    {nil, &drained, false},
+		"unknown state": {&Runtime{RuntimeObservation: RuntimeObservation{State: RuntimeUnknown}}, &drained, false},
+	} {
+		settings := Settings{Connector: Connector{Runtime: test.runtime}, Connect: Readiness{Unavailable: test.reason}}
+		if Drained(settings) != test.owed {
+			t.Error(name)
+		}
+	}
+}
+
+func TestAnOpensEndKeepsWhatItKnew(t *testing.T) {
+	failed := &OpenError{Code: "connector_open_unconfirmed", Unknown: true}
+	outcome := ClassifyStart(failed.Fault())
+	if outcome.Runtime != RuntimeUnknown || failed.Error() != "connector open: connector_open_unconfirmed" {
+		t.Fatal(outcome, failed.Error())
+	}
+}
