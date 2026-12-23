@@ -129,6 +129,16 @@ func TestAWithdrawalWritesNothingAfterQuit(t *testing.T) {
 	}
 }
 
+func TestAnUnknownEffectIsMarkedOnTheComputer(t *testing.T) {
+	ctx := context.Background()
+	out, file := records(t, "legacy")
+	recorded := out.MarkUnknown(ctx, folderA)
+	if recorded.Status != capability.RecordDone || !file.saved.Flag("setup.computer.outcomeUnknown") ||
+		file.saved.At("computer.pendingEdit") == nil {
+		t.Fatal(recorded.Status, recorded.Code)
+	}
+}
+
 func TestTheHistoricalEditIsCleared(t *testing.T) {
 	ctx := context.Background()
 	out, file := records(t, "legacy")

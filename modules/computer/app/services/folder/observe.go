@@ -37,7 +37,7 @@ type ObserveQuery struct {
 type ObserveResult struct {
 	Outcome
 	Mutation *Mutation
-	// Historical says the record is of the journal this owner does not read.
+	// Historical says the answer is from the desktop's own journal.
 	Historical bool
 }
 
@@ -48,7 +48,7 @@ func (s *Service) Observe(ctx context.Context, query ObserveQuery) (*ObserveResu
 		return &ObserveResult{Outcome: refused(code)}, nil
 	}
 	if held.Backend == "" {
-		return &ObserveResult{Outcome: unknown(rules.CodeMutationUnknown), Historical: true}, nil
+		return s.historical(ctx, held), nil
 	}
 	offer, err := s.deps.Edits.Observe(ctx, held)
 	switch {
@@ -59,6 +59,37 @@ func (s *Service) Observe(ctx context.Context, query ObserveQuery) (*ObserveResu
 	}
 	outcome, mutation := s.delivered(*offer, true)
 	return &ObserveResult{Outcome: outcome, Mutation: mutation}, nil
+}
+
+// historical answers from the desktop's own journal. A record that is only
+// prepared or unknown is marked on the Computer as an edit that may have taken
+// effect, as the desktop marked it.
+func (s *Service) historical(ctx context.Context, held capability.FolderPending) *ObserveResult {
+	answer := func(outcome Outcome) *ObserveResult { return &ObserveResult{Outcome: outcome, Historical: true} }
+	// A request that has ended reads and marks nothing.
+	if ctx.Err() != nil {
+		return answer(refused(rules.CodeResultPending))
+	}
+	found, err := s.deps.Journal.Read(ctx, held)
+	switch {
+	case err != nil:
+		return answer(unknown(rules.CodeMutationUnknown))
+	case found == nil:
+		return answer(Outcome{Status: Done, Code: rules.CodeNotAdmitted})
+	case found.Phase == "completed" && found.Written != nil:
+		result := answer(done())
+		result.Mutation = &Mutation{OperationID: held.OperationID, WorkspaceID: held.WorkspaceID, FolderWritten: *found.Written,
+			ResultRetention: "durable", Redelivered: true}
+		return result
+	case found.Phase == "failed":
+		return answer(Outcome{Status: Done, Code: rules.Mutations.Code(found.Failure)})
+	case found.Phase == "prepared" || found.Phase == "outcome_unknown":
+		kept, cancel := s.kept(ctx)
+		defer cancel()
+		// The answer is unknown whether or not the mark could be written.
+		s.deps.Records.MarkUnknown(kept, held.WorkspaceID)
+	}
+	return answer(unknown(rules.CodeMutationUnknown))
 }
 
 // AcknowledgeCommand says the owner saw the outcome.

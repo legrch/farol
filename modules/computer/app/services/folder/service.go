@@ -60,6 +60,7 @@ type Dependencies struct {
 	Roots     repo.FolderRoots
 	Browser   capability.FolderBrowser
 	Edits     capability.FolderEdits
+	Journal   capability.FolderJournal
 	Connector capability.FolderConnector
 	// BuildID is the build this process is.
 	BuildID string

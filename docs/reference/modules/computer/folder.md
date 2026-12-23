@@ -14,7 +14,8 @@ desktop still runs them as before.
   acknowledgement. It answers done, refused (nothing was written or sent) or
   unknown.
 - `desktop/folder` composes it with the settings owner, the browsing contract and
-  the edit delivery; `infra/repos/folder` measures a saved root.
+  the edit delivery; `infra/repos/folder` measures a saved root and reads the
+  desktop's own mutation journal.
 
 The desktop keeps the native folder and file pickers, the native consent and the
 display, and passes its own admissions as facts: Agent, connector operation
@@ -34,6 +35,12 @@ from TypeScript, with the calls in order and the digest of the settings file;
 Kept as the desktop has it:
 
 - An acknowledgement needs the outcome offered in this process.
+- An edit of the desktop's own journal is answered from that journal: a completed
+  or failed record as it says, no record as never admitted, a prepared or unknown
+  record as unknown with the mark on the Computer. A record that cannot be read
+  safely (a link, a second name, a file or directory of another user or open to
+  one, a write left behind, anything the strict shape does not name) stays
+  unknown, and nothing is written or removed.
 
 Decided differences:
 
@@ -107,7 +114,4 @@ Missing before the switch:
 
 - a provider of the publication at a generation, which `desktop/folder` takes to
   open the browsing contract and to dispatch an edit;
-- a delivery store over the settings owner, and the composition of the delivery;
-- a reader of the historical TypeScript edit journal. Until then the desktop keeps
-  observing such a record; Go answers unknown, touches nothing and can only
-  acknowledge it.
+- a delivery store over the settings owner, and the composition of the delivery.
