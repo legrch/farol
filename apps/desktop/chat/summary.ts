@@ -198,6 +198,9 @@ export function createContextSummaryPages(options: ContextSummaryPagesOptions) {
     };
     const result = await route.runReadonlyTask(prepared.prompt, [], {
       onDispatchIntent: () => record({}),
+      // The last look before the click: the page may have moved while the
+      // note was on its way.
+      beforeSend: () => shownUrl(route) === (ask.url ?? null),
       onCorrelation: (turn) =>
         record({
           ...present("userId", turn.turnUserId),

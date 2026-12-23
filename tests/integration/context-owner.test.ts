@@ -53,6 +53,13 @@ class Page {
   crash: () => void = () => undefined;
   held: Promise<void> | null = null;
   prompts: string[] = [];
+  // When the page moves to another conversation: while the route gets ready,
+  // or between the granted note and the click.
+  moves: "preparing" | "noted" | null = null;
+
+  private moved(at: "preparing" | "noted"): void {
+    if (this.moves === at) this.url = "https://chatgpt.com/c/other";
+  }
 
   private reached(cut: Cut): void {
     if (this.cut === cut) {
@@ -80,7 +87,23 @@ class Page {
       this.prompts.push(prompt);
       const record = observer as ChatGptTaskObserver;
       this.reached("prepared");
-      await record.onDispatchIntent?.();
+      this.moved("preparing");
+      // As the route does: a note that is refused, or a page its owner no
+      // longer takes, ends before the click.
+      const unsent: ChatGptReadonlyTaskResult = {
+        state: "failed_before_submit",
+        code: "CHATGPT_SUBMIT_UNAVAILABLE",
+        deltaCount: 0,
+        observedCharacters: 0,
+        outputText: "",
+      };
+      try {
+        await record.onDispatchIntent?.();
+      } catch {
+        return unsent;
+      }
+      this.moved("noted");
+      if (record.beforeSend && !record.beforeSend()) return unsent;
       this.submits += 1;
       this.reached("sent");
       await record.onCorrelation?.({
@@ -228,6 +251,30 @@ describe("a summary whose outcome is lost", () => {
       expect(views.get(thread)?.phase).not.toBe("active");
     },
   );
+});
+
+describe("a page that moves to another conversation", () => {
+  it.each([
+    ["preparing", "while the route gets ready"],
+    ["noted", "between the granted note and the click"],
+  ] as const)("gets no prompt when it moves %s, %s", async (moves) => {
+    const page = new Page();
+    page.moves = moves;
+    const { start, fenced, views } = await product({ [thread]: page });
+    const owner = await start();
+    await expect(compact(owner)).resolves.toMatchObject({
+      ok: false,
+      error: { code: "HOST_CHECKPOINT_NOT_FOUND" },
+    });
+    // Nothing was pressed and the newer conversation was not touched.
+    expect([page.submits, page.resets, page.url]).toEqual([
+      0,
+      0,
+      "https://chatgpt.com/c/other",
+    ]);
+    expect(await fenced()).toBe(0);
+    await vi.waitFor(() => expect(views.get(thread)?.phase).toBe("active"));
+  });
 });
 
 describe("a crash at each phase of a compaction", () => {

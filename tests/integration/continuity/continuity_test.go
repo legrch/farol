@@ -292,6 +292,9 @@ func finished(t *testing.T, p *product, c *chat.Continuity) {
 type chatgpt struct {
 	*product
 	output, end string
+	// elsewhere is the conversation the page moves to while the route gets
+	// ready for the send.
+	elsewhere string
 }
 
 const conversation = "https://chatgpt.com/c/one"
@@ -318,6 +321,17 @@ func (c *chatgpt) Open(context.Context, client.PageRef) (client.PageView, bool, 
 	return client.PageView{Current: conversation, Retained: conversation}, true, nil
 }
 
+// shown is what the page notes of itself.
+func (c *chatgpt) shown() string {
+	switch c.elsewhere {
+	case "":
+		return conversation
+	case "none":
+		return ""
+	}
+	return c.elsewhere
+}
+
 func (c *chatgpt) answer() (client.PageAnswer, error) {
 	return client.PageAnswer{
 		State: client.PageCompleted, Output: c.output,
@@ -326,7 +340,7 @@ func (c *chatgpt) answer() (client.PageAnswer, error) {
 }
 
 func (c *chatgpt) Send(_ context.Context, _ client.PageRef, _ session.Original, note func(client.PageTurn) error) (client.PageAnswer, error) {
-	if err := note(client.PageTurn{URL: conversation}); err != nil {
+	if err := note(client.PageTurn{URL: c.shown()}); err != nil {
 		return client.PageAnswer{}, err
 	}
 	c.effect("send")
@@ -456,6 +470,33 @@ func TestARestartFinishesAnUnusableSummary(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A page that moved to another conversation while the route got ready is
+// refused its note: nothing is sent, nothing of the send is stored, and the
+// compaction can be asked again.
+func TestAPageThatMovedIsRefusedItsSend(t *testing.T) {
+	for name, moved := range map[string]string{"to another conversation": conversation + "-b", "to none": "none"} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			if err := os.Chmod(root, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			p, c := openChat(t, root, "not json", "")
+			p.elsewhere = moved
+			if _, err := c.Replace(ctx, chat.ReplaceCommand{Compaction: compaction}); !errors.Is(err, chat.CheckpointNotFound) {
+				t.Fatal(err)
+			}
+			current, _, err := p.Store.Load(ctx, binding)
+			if err != nil || current.Phase != session.Active {
+				t.Fatal(current.Phase, err)
+			}
+			attempts, err := p.Store.Attempts(ctx, binding)
+			if err != nil || len(attempts) != 0 || len(p.raised()) != 0 || len(p.effects()) != 0 {
+				t.Fatal(attempts, p.raised(), p.effects(), err)
+			}
+		})
 	}
 }
 

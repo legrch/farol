@@ -99,6 +99,7 @@ type pages struct {
 	unobserved bool
 	quit       context.CancelFunc // ends the call while its turn runs
 	after      string             // the conversation shown once the turn ended
+	correlated string             // the address noted with the turn, when another
 	// What an ask that got no answer says, and whether the page had noted the
 	// send before a submit failed.
 	checkErr, openErr, sendErr error
@@ -123,11 +124,15 @@ func (p *pages) Send(ctx context.Context, _ client.PageRef, _ session.Original, 
 	if p.sendErr != nil && !p.noted {
 		return client.PageAnswer{}, p.sendErr
 	}
-	if err := note(client.PageTurn{}); err != nil {
+	if err := note(client.PageTurn{URL: shownURL(p.view)}); err != nil {
 		return client.PageAnswer{}, err
 	}
 	p.sends++
-	if err := note(client.PageTurn{UserID: "user-1", URL: p.view.Current}); err != nil {
+	turn := client.PageTurn{UserID: "user-1", URL: shownURL(p.view)}
+	if p.correlated != "" {
+		turn.URL = p.correlated
+	}
+	if err := note(turn); err != nil {
 		return client.PageAnswer{}, err
 	}
 	if p.quit != nil {
@@ -520,6 +525,38 @@ func TestSummaryAsksWithoutAnAnswer(t *testing.T) {
 				t.Fatal(w.pages.sends)
 			}
 		})
+	}
+}
+
+// A note that differs from what was granted leaves the summary unknown: the
+// send it was granted for may run, and nothing of the other turn is stored.
+func TestASendNoteThatContradictsTheGrantedOne(t *testing.T) {
+	granted := session.Attempt{
+		Phase: session.PossibleSend, ConversationURL: text(conversation),
+		TurnUserID: text("user-1"), TurnAssistantID: text("assistant-1"),
+	}
+	for name, turn := range map[string]client.PageTurn{
+		"another conversation": {URL: elsewhere},
+		"no conversation":      {},
+		"another user turn":    {URL: conversation, UserID: "user-2"},
+		"another answer":       {URL: conversation, AssistantID: "assistant-2"},
+	} {
+		if admits(granted, turn) {
+			t.Error("admitted", name)
+		}
+	}
+	fresh := session.Attempt{Phase: session.Prepared}
+	if !admits(fresh, client.PageTurn{}) || !admits(fresh, client.PageTurn{URL: conversation}) ||
+		!admits(granted, client.PageTurn{URL: conversation, UserID: "user-1"}) {
+		t.Error("refused what agrees")
+	}
+
+	w := newTurns(t, session.RetainedAgent)
+	w.pages.correlated = elsewhere
+	w.want(w.request(), session.ReceiptUnknown, unresolved, 1, true)
+	attempt := w.traces.attempts["operation-1"]
+	if stated(attempt.ConversationURL) != conversation || attempt.TurnUserID != nil {
+		t.Fatal(attempt)
 	}
 }
 

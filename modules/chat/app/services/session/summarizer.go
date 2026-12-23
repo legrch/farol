@@ -162,6 +162,20 @@ func stated(value *string) string {
 	return *value
 }
 
+// errContradicted refuses a note of a send that is not the prepared one.
+var errContradicted = errors.New("context_summary_note_contradicted")
+
+// admits says whether what a page notes of a send agrees with the attempt: its
+// address is the one the attempt was prepared from, and no id it recorded
+// differs. An attempt prepared without an address takes its first one.
+func admits(a session.Attempt, turn client.PageTurn) bool {
+	differs := func(kept *string, said string) bool { return kept != nil && said != "" && *kept != said }
+	if a.ConversationURL != nil && *a.ConversationURL != turn.URL {
+		return false
+	}
+	return !differs(a.TurnUserID, turn.UserID) && !differs(a.TurnAssistantID, turn.AssistantID)
+}
+
 // advanced is the attempt with what the page now says of it. What an earlier
 // record fixed is never taken back or replaced.
 func advanced(a session.Attempt, phase session.Progress, url string, turn client.PageTurn) session.Attempt {
@@ -269,7 +283,14 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 	release()
 	ref := held.ref
 	ref.URL = prepared
+	contradicted := false
 	answer, err := s.deps.Pages.Send(ctx, ref, original, func(turn client.PageTurn) error {
+		// A refused note stores nothing, and none is granted after it: the
+		// page does not press Send.
+		if contradicted || !admits(attempt, turn) {
+			contradicted = true
+			return errContradicted
+		}
 		next := advanced(attempt, session.PossibleSend, turn.URL, turn)
 		if err := s.deps.Traces.PutAttempt(record, next); err != nil {
 			return err
@@ -277,6 +298,19 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 		attempt = next
 		return nil
 	})
+	if contradicted {
+		// Refused before any note was granted, nothing was pressed. Refused
+		// after one, the turn may run elsewhere than recorded: a completion
+		// proves nothing here.
+		if attempt.Phase == session.Prepared {
+			s.lower(ctx, operation)
+			receipt, _ := unsent(summarySourceMoved)
+			return withdraw(receipt)
+		}
+		if answer.State == client.PageCompleted {
+			answer.State = client.PageUnknown
+		}
+	}
 	if err != nil {
 		// A submit the desktop never took typed nothing. Anything else may
 		// still be running on the page: the fence stays up.
