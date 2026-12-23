@@ -78,6 +78,7 @@ let bundleRoot;
 let routeRuntime;
 let callerRelay;
 let callerRelayRoot;
+let contextCore;
 
 function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
@@ -278,10 +279,15 @@ async function main() {
   };
   const retained = summaryRoute(surface);
   const stateRoot = await privateDirectory(workRoot, "route-b-state");
-  const controller = production.createCodexContextController({
+  contextCore = await production.startContextCore(
+    await production.buildContextCore(await fs.realpath(stateRoot)),
+    await fs.realpath(stateRoot),
+  );
+  const controller = await production.createCodexContextController({
     ownerId: "owner-dev-e2e",
     providerProfileId: "profile-dev-e2e",
-    stateRoot: path.join(stateRoot, "context-continuity"),
+    connect: (callbacks) =>
+      new production.ContextSessionBridge(contextCore, callbacks),
     summaryRoutes: {
       retained: () => retained,
       createFallback: () => retained,
@@ -468,6 +474,7 @@ try {
 } finally {
   await routeRuntime?.close().catch(() => undefined);
   await callerRelay?.close().catch(() => undefined);
+  await contextCore?.close().catch(() => undefined);
   if (callerRelayRoot) {
     await fs
       .rm(callerRelayRoot, { recursive: true, force: true })

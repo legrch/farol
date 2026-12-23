@@ -2,12 +2,19 @@ package container
 
 import (
 	"context"
+	"log"
 
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
+	chatoperation "github.com/legrch/farol/modules/chat/app/services/operation"
+	operationdesktop "github.com/legrch/farol/modules/chat/desktop/operation"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
+	turnclock "github.com/legrch/farol/modules/chat/infra/clock"
+	"github.com/legrch/farol/modules/chat/infra/gate"
+	chatlease "github.com/legrch/farol/modules/chat/infra/lease"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
+	operationrepo "github.com/legrch/farol/modules/chat/infra/repos/operation"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
@@ -89,4 +96,30 @@ func (a *storageArea) mutationRoot() mutationrepo.Root {
 // until a stage runs.
 func (a *storageArea) stage() (*stageinfra.Owner, error) {
 	return a.stageOwners.Get(func() (*stageinfra.Owner, error) { return stageinfra.New(a.owned.profile) })
+}
+
+// chatOperations is the methods of the one owner of the ledger of one-shot
+// ChatGPT operations, over the state directory. It touches nothing until the
+// host asks; a launch without a state directory has none, and its calls are
+// refused.
+func chatOperations(state func(func(string) error) error, buildID string) (methods map[string]desktop.Method, err error) {
+	err = state(func(directory string) error {
+		records, err := operationrepo.New(directory)
+		if err != nil {
+			return err
+		}
+		held, err := chatlease.NewAdmission(directory, buildID)
+		if err != nil {
+			return err
+		}
+		owned, err := chatoperation.New(chatoperation.Dependencies{
+			Gate: gate.New(), Records: records, Lease: held, Clock: turnclock.System{}, Log: log.Default(),
+		})
+		if err != nil {
+			return err
+		}
+		methods = operationdesktop.Methods(owned)
+		return nil
+	})
+	return methods, err
 }

@@ -92,7 +92,7 @@ func TestKeepsTheSourceOfAnOperationThatIsNotProvenOver(t *testing.T) {
 func TestKeepsOneCompletedSummaryForObservation(t *testing.T) {
 	dir := root(t)
 	s := opened(t, dir)
-	summary := Summary{"operation-1", binding, "provider-1", "cursor-1", content("  trimmed  ")}
+	summary := Summary{OperationID: "operation-1", Binding: binding, ProviderOperationID: "provider-1", SourceCursor: "cursor-1", Content: content("  trimmed  ")}
 	check(t, s.PutSummary(ctx, summary))
 	check(t, s.PutSummary(ctx, summary))
 	changed := summary

@@ -69,13 +69,13 @@ func TestListsEveryAttemptAndRefusesPastAnUnreadableOne(t *testing.T) {
 
 func TestARetirementOnlyMovesToALaterEpoch(t *testing.T) {
 	s := opened(t, root(t))
-	first := Retirement{"operation-1", binding, 2, "cursor-1"}
+	first := Retirement{OperationID: "operation-1", Binding: binding, Epoch: 2, SourceCursor: "cursor-1"}
 	check(t, s.PutRetirement(ctx, first))
 	check(t, s.PutRetirement(ctx, first))
 	for _, epoch := range []int64{1, 2} {
-		refusal(t, s.PutRetirement(ctx, Retirement{"operation-2", binding, epoch, "cursor-2"}), "CONTEXT_RETIREMENT_CONFLICT")
+		refusal(t, s.PutRetirement(ctx, Retirement{OperationID: "operation-2", Binding: binding, Epoch: epoch, SourceCursor: "cursor-2"}), "CONTEXT_RETIREMENT_CONFLICT")
 	}
-	later := Retirement{"operation-2", binding, 3, "cursor-2"}
+	later := Retirement{OperationID: "operation-2", Binding: binding, Epoch: 3, SourceCursor: "cursor-2"}
 	check(t, s.PutRetirement(ctx, later))
 	got, found, err := s.Retirement(ctx, binding)
 	check(t, err)
@@ -122,7 +122,7 @@ func TestASecondWriterCannotRollEvidenceBack(t *testing.T) {
 	sent.Phase, sent.ConversationURL = PossibleSend, text("url")
 	unresolved := sent
 	unresolved.Phase, unresolved.TurnUserID = Unresolved, text("user")
-	summary := Summary{"operation-1", binding, "provider-1", "cursor-1", content("goal")}
+	summary := Summary{OperationID: "operation-1", Binding: binding, ProviderOperationID: "provider-1", SourceCursor: "cursor-1", Content: content("goal")}
 	other := summary
 	other.SourceCursor = "cursor-2"
 	put := func(a Attempt) func(*Store) error { return func(s *Store) error { return s.PutAttempt(ctx, a) } }
@@ -147,7 +147,7 @@ func TestASecondWriterCannotRollEvidenceBack(t *testing.T) {
 		dir := root(t)
 		retire := func(epoch int64) func(*Store) error {
 			return func(s *Store) error {
-				return s.PutRetirement(ctx, Retirement{"operation-1", binding, epoch, "cursor-1"})
+				return s.PutRetirement(ctx, Retirement{OperationID: "operation-1", Binding: binding, Epoch: epoch, SourceCursor: "cursor-1"})
 			}
 		}
 		one, two := raced(t, dir, retire(2), retire(3))

@@ -230,48 +230,8 @@
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/provider/context.ts",
-      "detail": "Imports module internals: src/modules/chat/domain/context-continuity.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/provider/context.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/repo/context.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/provider/continuity.ts",
-      "detail": "Imports module internals: src/modules/chat/app/port/source.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/provider/continuity.ts",
-      "detail": "Imports module internals: src/modules/chat/app/port/summarizer.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/provider/continuity.ts",
-      "detail": "Imports module internals: src/modules/chat/app/service/compact-context.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/provider/continuity.ts",
-      "detail": "Imports module internals: src/modules/chat/domain/checkpoint.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/provider/continuity.ts",
-      "detail": "Imports module internals: src/modules/chat/domain/context-continuity.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/provider/continuity.ts",
       "detail": "Imports module internals: src/modules/chat/infra/client/codec.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/provider/continuity.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/repo/context.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -292,16 +252,6 @@
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/recovery/computer.ts",
       "detail": "Imports module internals: src/modules/computer/infra/repo/private-workspace-mutation-store.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/recovery/fence.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/repo/context.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/task/cleanup.ts",
-      "detail": "Imports module internals: src/modules/chat/domain/context-continuity.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -342,11 +292,6 @@
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/task/scope.ts",
       "detail": "Imports module internals: src/modules/computer/infra/native/readonly.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/task/state.ts",
-      "detail": "Imports module internals: src/modules/chat/domain/context-continuity.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -402,36 +347,6 @@
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/update/runtime.ts",
       "detail": "Imports module internals: src/modules/release/infra/native/verifier.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/chatgpt/summary.ts",
-      "detail": "Imports module internals: src/modules/chat/app/port/source.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/chatgpt/summary.ts",
-      "detail": "Imports module internals: src/modules/chat/app/port/summarizer.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/chatgpt/summary.ts",
-      "detail": "Imports module internals: src/modules/chat/domain/checkpoint.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/chatgpt/summary.ts",
-      "detail": "Imports module internals: src/modules/chat/domain/context-continuity.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/chatgpt/summary.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/client/codec.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/chatgpt/summary.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/repo/context.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -567,11 +482,6 @@
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "src/apps/desktop/main.ts",
       "detail": "Imports module internals: src/modules/chat/app/service/persistent-chatgpt-handoff.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/main.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/client/codec.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -1045,11 +955,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/app/service/compact-context.ts",
-      "detail": "File name is not one lowercase word: compact-context"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/modules/chat/app/service/persistent-chatgpt-handoff.ts",
       "detail": "File name is not one lowercase word: persistent-chatgpt-handoff"
     },
@@ -1090,11 +995,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/domain/context-continuity.ts",
-      "detail": "File name is not one lowercase word: context-continuity"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/modules/chat/infra/client/scripted-provider.ts",
       "detail": "File name is not one lowercase word: scripted-provider"
     },
@@ -1132,16 +1032,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/modules/chat/infra/repo/activity-log.ts",
       "detail": "File name is not one lowercase word: activity-log"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/infra/repo/in-memory-checkpoints.ts",
-      "detail": "File name is not one lowercase word: in-memory-checkpoints"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/infra/repo/in-memory-context-sessions.ts",
-      "detail": "File name is not one lowercase word: in-memory-context-sessions"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1910,11 +1800,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/app/service/compact-context.ts",
-      "detail": "File with behavior has no co-located test: compact-context.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/modules/chat/app/service/persistent-chatgpt-handoff.ts",
       "detail": "File with behavior has no co-located test: persistent-chatgpt-handoff.test.ts"
     },
@@ -1952,11 +1837,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/modules/chat/domain/claude-print-stream.ts",
       "detail": "File with behavior has no co-located test: claude-print-stream.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/domain/context-continuity.ts",
-      "detail": "File with behavior has no co-located test: context-continuity.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -2002,16 +1882,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/modules/chat/infra/repo/activity-log.ts",
       "detail": "File with behavior has no co-located test: activity-log.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/infra/repo/in-memory-checkpoints.ts",
-      "detail": "File with behavior has no co-located test: in-memory-checkpoints.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/infra/repo/in-memory-context-sessions.ts",
-      "detail": "File with behavior has no co-located test: in-memory-context-sessions.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

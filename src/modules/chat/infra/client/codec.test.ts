@@ -6,15 +6,10 @@ import {
   replayHostCheckpoint,
   type ParsedHostCompaction,
 } from "./codec";
-import {
-  beginCompaction,
-  createContextSession,
-  requestCheckpoint,
-  type ContextBinding,
-} from "../../domain/context-continuity";
-import {
-  createCheckpointEnvelope,
-  type CheckpointContent,
+import type {
+  CheckpointContent,
+  CheckpointEnvelopeV1,
+  ContextBinding,
 } from "../../domain/checkpoint";
 
 const metadata = JSON.stringify({
@@ -79,24 +74,26 @@ function checkpointFor(request: ParsedHostCompaction) {
     modelId: request.identity.modelId,
     mode: "high",
   };
-  const session = value(
-    requestCheckpoint(
-      value(
-        beginCompaction(createContextSession(binding), {
-          operationId: "compact-atlantic-1",
-          source: "canonical_history",
-          sourceBoundary: request.sourceBoundary,
-        }),
-      ),
-    ),
-  );
-  return createCheckpointEnvelope(session, content, {
+  return {
+    schemaVersion: 1,
     checkpointId: "checkpoint-atlantic-1",
+    operationId: "compact-atlantic-1",
     providerOperationId: "provider-summary-1",
-    parentCheckpointId: null,
+    binding,
+    epoch: 1,
+    source: "canonical_history",
+    sourceBoundary: request.sourceBoundary,
     sourceCursor: "turn-compact-1:tail",
+    parentCheckpointId: null,
+    provider: {
+      profileId: binding.providerProfileId,
+      modelId: binding.modelId,
+      mode: binding.mode,
+    },
     createdAt: 1_000,
-  });
+    validation: "validated",
+    content: structuredClone(content),
+  } satisfies CheckpointEnvelopeV1;
 }
 
 describe("native host compaction codec", () => {
