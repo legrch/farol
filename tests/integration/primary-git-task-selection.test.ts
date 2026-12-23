@@ -9,10 +9,8 @@ import {
   ProductConfigurationService,
   ProductSettingsStore,
 } from "../../apps/desktop/configuration/product";
-import {
-  createSecureMcpLaunchContract,
-  selectedCodexTaskRouteLaunch,
-} from "../../apps/desktop/connector/contract";
+import { selectedCodexTaskRouteLaunch } from "../../apps/desktop/connector/contract";
+import { computerLaunch } from "../fixtures/computer-launch";
 import { materializeReadonlyComputerLaunch } from "../../src/modules/computer/infra/mcp/launch-contract";
 import { discoverWorkspaceGitMetadata } from "../../src/modules/computer/infra/native/verification";
 import { PhysicalCodexHandoffAuthority } from "../../src/modules/chat/infra/native/authority";
@@ -150,15 +148,25 @@ it("carries an explicitly approved primary checkout from folder verification to 
     throw new Error("fixture route unavailable");
   const route = selectedCodexTaskRouteLaunch(recorded.snapshot.settings, now);
   expect(route?.grant.gitCommonDirectory).toBe(path.join(root, ".git"));
-  const launch = createSecureMcpLaunchContract(recorded.snapshot.settings, {
+  if (!route) throw new Error("fixture route missing");
+  // The selected route is admissible in a launch for the same approval.
+  const { settings } = recorded.snapshot;
+  const launch = computerLaunch(settings, {
     now,
     runtimeId: "primary-fixture",
-    challengeSha256: "d".repeat(64),
+    codexTasks: route,
   });
   expect(materializeReadonlyComputerLaunch(launch, now).codexTasks).toEqual(
     route,
   );
-  if (!route) throw new Error("fixture route missing");
+  // A task writer outside the approved folders is refused by the contract.
+  expect(() =>
+    computerLaunch(settings, {
+      now,
+      runtimeId: "primary-fixture",
+      codexTasks: { ...route, grant: { ...route.grant, writerRoot: base } },
+    }),
+  ).toThrow();
   expect(
     await new PhysicalCodexHandoffAuthority(route.grant).resolve(workspaceId),
   ).not.toBeNull();
