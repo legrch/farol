@@ -15,6 +15,10 @@ func remove(service *saved.Service) desktop.Method {
 		if err != nil {
 			return refusal(err)
 		}
-		return done(told(answer.Known))
+		out := told(answer.Known)
+		if answer.Dismissed != "" {
+			out.Dismissed = &answer.Dismissed
+		}
+		return done(out)
 	})
 }

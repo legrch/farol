@@ -7775,6 +7775,13 @@
           "maxBytes": 8192,
           "optional": true,
           "description": "The retained address a start opens."
+        },
+        "dismissed": {
+          "type": "string",
+          "minBytes": 36,
+          "maxBytes": 36,
+          "optional": true,
+          "description": "The shared operation a removal gave up; absent for none."
         }
       }
     },

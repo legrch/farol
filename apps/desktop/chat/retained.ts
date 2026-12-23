@@ -17,6 +17,9 @@ export type RetainedBridge = Pick<
 
 type Known = Readonly<Pick<ChatSaved, "view" | "refusal">>;
 
+/** A proven reset, with the shared operation it gave up, or null for none. */
+export type Removal = Readonly<{ dismissed: string | null }>;
+
 // What is shown before Go has answered, and after a change it did not answer as
 // done: nothing is known until the next start.
 const UNKNOWN: Known = {
@@ -38,8 +41,8 @@ export type RetainedConversation = Readonly<{
   recover(fixtureOrigin: string | null): Promise<string | null>;
   /** What the finished task reports of the conversation. */
   retain(task: ChatSavedRetain): Promise<ChatSaved["continuity"]>;
-  /** The owner's reset; true where Go proved the record gone. */
-  remove(): Promise<boolean>;
+  /** The owner's reset; null unless Go proved the record gone. */
+  remove(): Promise<Removal | null>;
   /**
    * For an installed update: every call was answered and none may have left a
    * write unproven.
@@ -152,8 +155,12 @@ export function createRetainedConversation(
       return answer.status === "done" ? answer.value.continuity : "unavailable";
     },
     // A reset that certainly removed nothing leaves the view as it was.
-    remove: async () =>
-      (await change((go) => go.remove(), true)).status === "done",
+    remove: async () => {
+      const answer = await change((go) => go.remove(), true);
+      return answer.status === "done"
+        ? { dismissed: answer.value.dismissed ?? null }
+        : null;
+    },
     saved: async () => {
       await settled();
       return !unconfirmed && !unkept;

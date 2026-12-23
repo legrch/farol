@@ -98,7 +98,9 @@ const defaults: ConfigurationChatgptPorts = {
 
 /** A saved conversation that admits every task and never changes. */
 export const steadyRecord = (
-  remove: () => Promise<boolean> = async () => true,
+  remove: ConfigurationChatgptPorts["retainedConversation"]["remove"] = async () => ({
+    dismissed: null,
+  }),
 ): ConfigurationChatgptPorts["retainedConversation"] => ({
   remove,
   refusal: () => null,

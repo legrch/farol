@@ -196,7 +196,9 @@ written also on the journal that a fresh start keeps closed to changes. The
 removal is refused only where neither file changed: a refused or unwritten
 dismissal keeps both, while a record that stays after a written one, like an
 unknown answer, leaves the profile knowing nothing of its conversation until the
-next start. A profile whose earlier reset left an
+next start. The answer to a proven removal names the
+operation it dismissed, and the desktop drops the result it holds of that one,
+and of no other, before it resets the page. A profile whose earlier reset left an
 operation unacknowledged is asked for one review.
 
 Golden rows recorded from the TypeScript owners before they were deleted are

@@ -325,8 +325,19 @@ export function createChatgptConversation(ports: ConversationPorts) {
         const chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
         try {
           // The page is left only when Go proved the record gone.
-          if (!chatGptRoute() || !(await retainedConversation.remove())) {
+          const removed = chatGptRoute()
+            ? await retainedConversation.remove()
+            : null;
+          if (!removed) {
             return configurationFailure("CHATGPT_CONVERSATION_STATE_FAILED");
+          }
+          // Go gave that operation up: its result is no longer to deliver.
+          if (
+            removed.dismissed !== null &&
+            recoverableChatGptTask()?.operationId === removed.dismissed
+          ) {
+            setRecoverableChatGptTask(null);
+            setRecoverableChatGptObservationPersisted(false);
           }
           try {
             chatGptRoute()!.resetConversation();

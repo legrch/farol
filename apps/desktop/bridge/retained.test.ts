@@ -106,6 +106,9 @@ describe("the saved conversation bridge", () => {
     ["remove", { ...fresh, ...failure }, "unknown"],
     ["remove", { ...fresh, address }, "unknown"],
     ["remove", { ...fresh, continuity: "unavailable" }, "unknown"],
+    ["remove", { ...fresh, dismissed: task.operationId }, "done"],
+    ["recover", { ...opened, dismissed: task.operationId }, "unknown"],
+    ["retain", { ...kept, dismissed: task.operationId }, "unknown"],
   ] as const)(
     "takes an answer of %s, %o, as %s",
     async (call, data, status) => {

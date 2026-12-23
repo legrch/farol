@@ -97,3 +97,25 @@ func TestRemoveIsUnconfirmedWhereTheRecordOutlivesTheDismissal(t *testing.T) {
 		}
 	}
 }
+
+// The answer names the operation it gave up, so that the desktop forgets the
+// result it holds of that one and of no other.
+func TestRemoveNamesTheOperationItDismissed(t *testing.T) {
+	ctx := context.Background()
+	for _, row := range []struct {
+		held ledger
+		want string
+	}{
+		{shared(ledgerrules.Retained, ledgerrules.Completed), operation},
+		{shared(ledgerrules.Prepared, ""), ""},
+		{ledger{}, ""},
+	} {
+		d := written(stored())
+		d.shared = row.held
+		service, _ := recovered(t, d)
+		got, err := service.Remove(ctx, RemoveCommand{})
+		if err != nil || got.Dismissed != row.want {
+			t.Error(row.held.held.Phase, got, err)
+		}
+	}
+}

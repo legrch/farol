@@ -111,13 +111,31 @@ describe("a change that was not done", () => {
     },
   );
 
+  it.each([
+    ["the operation it dismissed", task.operationId, task.operationId],
+    ["no operation", undefined, null],
+  ])("answers a proven reset with %s", async (_name, named, dismissed) => {
+    const { owner } = saved({
+      remove: async () => ({
+        status: "done",
+        value: {
+          view: "new",
+          continuity: "not_observed",
+          ...(named === undefined ? {} : { dismissed: named }),
+        },
+      }),
+    });
+    await owner.recover(null);
+    await expect(owner.remove()).resolves.toEqual({ dismissed });
+  });
+
   it("keeps the view after a reset that removed nothing", async () => {
     const { owner } = saved({
       recover: async () => done("retained"),
       remove: async () => refused,
     });
     await owner.recover(null);
-    await expect(owner.remove()).resolves.toBe(false);
+    await expect(owner.remove()).resolves.toBeNull();
     expect(owner.view()).toBe("retained");
     expect(await owner.saved()).toBe(true);
   });
@@ -155,7 +173,7 @@ describe("a change that was not done", () => {
       },
     });
     await owner.recover(null);
-    await expect(owner.remove()).resolves.toBe(false);
+    await expect(owner.remove()).resolves.toBeNull();
     expect(shown(owner)).toEqual(nothing);
     expect(await owner.saved()).toBe(false);
     await expect(
@@ -167,7 +185,7 @@ describe("a change that was not done", () => {
     const owner = createRetainedConversation(() => null);
     await expect(owner.recover(null)).resolves.toBeNull();
     await expect(owner.retain(task)).resolves.toBe("unavailable");
-    await expect(owner.remove()).resolves.toBe(false);
+    await expect(owner.remove()).resolves.toBeNull();
     expect(await owner.saved()).toBe(true);
   });
 });
@@ -224,7 +242,7 @@ describe("an unknown change", () => {
     await owner.recover(null);
     await owner.retain(task);
     await expect(owner.retain(task)).resolves.toBe("unavailable");
-    await expect(owner.remove()).resolves.toBe(false);
+    await expect(owner.remove()).resolves.toBeNull();
     expect(go.retain).toHaveBeenCalledTimes(1);
     expect(go.remove).not.toHaveBeenCalled();
     expect(shown(owner)).toEqual(nothing);

@@ -516,7 +516,7 @@ it("keeps the saved conversation across core processes", async () => {
   await run(at, async (_ledger, _bridge, host) => {
     const owner = createRetainedConversation(() => host.retainedConversation);
     await expect(owner.recover(null)).resolves.toBe(address);
-    await expect(owner.remove()).resolves.toBe(true);
+    await expect(owner.remove()).resolves.toEqual({ dismissed: null });
     expect(owner.view()).toBe("new");
   });
 });
@@ -585,7 +585,7 @@ it("asks for a review after a core lost between a task and its record", async ()
     await owner.recover(null);
     expect(owner.view()).toBe("review_required");
     expect(fs.readFileSync(record)).toEqual(reviewed);
-    await expect(owner.remove()).resolves.toBe(true);
+    await expect(owner.remove()).resolves.toEqual({ dismissed: operationId });
   });
   expect(stored(sharedFile(at))).toMatchObject({
     operationId,
@@ -613,7 +613,7 @@ it("leaves the conversation unproven where the record outlives the dismissal", a
     const reviewed = fs.readFileSync(record);
     // A record that others can read is not removed.
     fs.chmodSync(record, 0o644);
-    await expect(owner.remove()).resolves.toBe(false);
+    await expect(owner.remove()).resolves.toBeNull();
     expect(fs.readFileSync(record)).toEqual(reviewed);
     expect(stored(sharedFile(at))).toMatchObject({
       operationId,
@@ -624,7 +624,7 @@ it("leaves the conversation unproven where the record outlives the dismissal", a
     expect(owner.view()).toBe("unavailable");
     expect(owner.refusal()).toBe("CHATGPT_CONVERSATION_STATE_FAILED");
     expect(owner.holds(owner.mark())).toBe(false);
-    await expect(owner.remove()).resolves.toBe(false);
+    await expect(owner.remove()).resolves.toBeNull();
     await expect(owner.saved()).resolves.toBe(false);
     await expect(
       owner.seal(Date.now() + 5_000, Promise.resolve()),
@@ -636,8 +636,56 @@ it("leaves the conversation unproven where the record outlives the dismissal", a
     const owner = conversation(host);
     await owner.recover(null);
     expect(owner.view()).toBe("review_required");
-    await expect(owner.remove()).resolves.toBe(true);
+    // The dismissal of the refused reset stands: there is none to name.
+    await expect(owner.remove()).resolves.toEqual({ dismissed: null });
     expect(owner.view()).toBe("new");
   });
   expect(fs.existsSync(record)).toBe(false);
+}, 60_000);
+
+// A finished task nobody acknowledged: the reset names what it dismissed, and
+// the desktop holds no result of it to deliver.
+it("forgets a finished result that a reset dismissed", async () => {
+  await starts(profile(), async (ledger, _bridge, host) => {
+    await recover(ledger, true);
+    const owner = conversation(host);
+    await owner.recover(null);
+    const operationId = randomUUID();
+    done(await ledger.prepare(null, operationId, "readonly"));
+    expect(await ledger.permit(null, operationId)).toEqual({ status: "done" });
+    const kept = done(await ledger.retain(null, operationId, completed, false));
+    let waiting: ChatGptTaskJournalRecord | null = kept;
+    const handler = createConfigurationChatgpt(
+      scriptedChatgptPorts({
+        operationLedger: ledger,
+        retainedConversation: owner,
+        desktopAdmission: {
+          occupied: () => false,
+          reserveAdmitted: () => ({ release() {} }),
+        } as never,
+        configuration: () =>
+          ({
+            snapshot: () => ({
+              status: "error",
+              error: "SETTINGS_READ_FAILED",
+            }),
+          }) as never,
+        chatGptRoute: () => ({ resetConversation: () => {} }) as never,
+        pendingChatGptReadonlyTask: () => null,
+        pendingChatGptAttachmentTask: () => null,
+        recoverableChatGptTask: () => waiting,
+        setRecoverableChatGptTask: (task) => {
+          waiting = task;
+        },
+        setRecoverableChatGptObservationPersisted: () => {},
+        configurationFailure: (code) => ({ ok: false, code }) as never,
+      }),
+    );
+    await handler.configureAdmittedChatgpt({
+      kind: "chatgpt.reset-conversation",
+    });
+    expect(waiting).toBeNull();
+    expect(owner.view()).toBe("new");
+    expect(done(await ledger.read(null))?.phase).toBe("delivery_acknowledged");
+  });
 }, 60_000);

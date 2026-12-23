@@ -55,7 +55,7 @@ function coherent(
   call: "recover" | "retain" | "remove",
   answer: ChatSaved,
 ): ChatSaved | null {
-  const { view, continuity, refusal, address } = answer;
+  const { view, continuity, refusal, address, dismissed } = answer;
   const refused =
     view === "unavailable"
       ? "CHATGPT_CONVERSATION_STATE_FAILED"
@@ -68,6 +68,7 @@ function coherent(
     (call === "retain" && continuity === "unavailable");
   if (refusal !== refused || !told) return null;
   if (call === "remove" && view !== "new") return null;
+  if (call !== "remove" && dismissed !== undefined) return null;
   return (address !== undefined) === (call === "recover" && view === "retained")
     ? answer
     : null;

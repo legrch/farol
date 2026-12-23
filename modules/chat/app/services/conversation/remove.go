@@ -12,7 +12,11 @@ import (
 type RemoveCommand struct{}
 
 // RemoveResult is the conversation after the record is gone.
-type RemoveResult struct{ Known }
+type RemoveResult struct {
+	Known
+	// Dismissed names the shared operation this removal gave up, or none.
+	Dismissed string
+}
 
 // Remove forgets the conversation. The delivery of an unsettled shared
 // operation is given up first, so that the next start does not take it up again.
@@ -37,7 +41,7 @@ func (s *Service) Remove(ctx context.Context, _ RemoveCommand) (*RemoveResult, e
 	switch s.parts.Records.Clear(ctx) {
 	case repo.SavedConversationWritten:
 		s.saved = conversation.Saved{Available: true}
-		return &RemoveResult{Known: s.known()}, nil
+		return &RemoveResult{Known: s.known(), Dismissed: dismissed}, nil
 	case repo.SavedConversationRefused:
 		if dismissed == "" {
 			return nil, ErrUnavailable

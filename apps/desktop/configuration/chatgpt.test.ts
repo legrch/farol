@@ -4,6 +4,7 @@ import {
   steadyRecord,
 } from "../../../tests/support/chatgpt-configuration-ports";
 import { ledgerBridge } from "../../../tests/support/ledger";
+import { deepFixture } from "../../../tests/support/deep-test-fixture";
 import {
   classifyConfigurationResponse,
   configurationEffectOutcome,
@@ -274,8 +275,12 @@ function scene(options: { legacy?: boolean } = {}) {
     pendingAttachment: null as PendingChatGptAttachmentTask | null,
     recoverable: null as unknown,
     observationPersisted: false,
-    removeRecord: vi.fn(async () => true),
-    record: steadyRecord((): Promise<boolean> =>
+    removeRecord: vi.fn(
+      async (): Promise<{ dismissed: string | null } | null> => ({
+        dismissed: null,
+      }),
+    ),
+    record: steadyRecord(() =>
       state.removeRecord(),
     ) as ConfigurationChatgptPorts["retainedConversation"],
     conversation: "untouched" as unknown,
@@ -1240,7 +1245,7 @@ describe("chatgpt.reset-conversation", () => {
   it.each([
     [
       "record Go did not prove gone",
-      (s: Scene) => void s.state.removeRecord.mockResolvedValue(false),
+      (s: Scene) => void s.state.removeRecord.mockResolvedValue(null),
     ],
     ["route", (s: Scene) => void (s.state.route = null)],
   ])("refuses a missing %s and keeps the page", async (_name, set) => {
@@ -1262,13 +1267,65 @@ describe("chatgpt.reset-conversation", () => {
     const s = scene();
     s.state.removeRecord.mockImplementation(async () => {
       s.events.push("record.remove");
-      return true;
+      return { dismissed: null };
     });
     expect(await s.run(reset)).toMatchObject({
       ok: true,
       evidence: { kind: "chatgpt.conversation-reset", state: "new" },
     });
     expect(s.events).toEqual(["record.remove", "route.resetConversation"]);
+  });
+
+  // A finished task nobody acknowledged, as the desktop holds it.
+  const waiting = () => ({
+    operationId,
+    kind: "readonly",
+    result: { state: "completed", code: null },
+  });
+  const inspect = { kind: "chatgpt.inspect-chat-account", operationId };
+  const recover = { kind: "chatgpt.recover-task-result" };
+
+  it("forgets the result the reset dismissed, before the page is reset", async () => {
+    const s = scene();
+    s.state.recoverable = waiting();
+    s.state.observationPersisted = true;
+    s.state.removeRecord.mockResolvedValue({ dismissed: operationId });
+    const deep = await deepFixture();
+    deep.state.recoverableTask = s.state.recoverable as never;
+    expect(await deep.run()).toMatchObject({
+      error: "CHATGPT_TASK_IN_PROGRESS",
+    });
+    expect(failureOf(await s.run(inspect))).toBe("CHATGPT_TASK_IN_PROGRESS");
+
+    s.route.resetConversation.mockImplementation(() => {
+      expect(s.state.recoverable).toBeNull();
+      expect(s.state.observationPersisted).toBe(false);
+      s.events.push("route.resetConversation");
+    });
+    expect(failureOf(await s.run(reset))).toBeNull();
+    expect(s.events).toContain("route.resetConversation");
+
+    expect(failureOf(await s.run(recover))).toBe(
+      "CHATGPT_TASK_RESULT_NOT_FOUND",
+    );
+    expect(failureOf(await s.run(inspect))).toBeNull();
+    deep.state.recoverableTask = s.state.recoverable as never;
+    expect(await deep.run()).toMatchObject({ ok: true });
+  });
+
+  it.each([
+    ["the reset dismissed another", { dismissed: uuid(41) }],
+    ["the reset dismissed none", { dismissed: null }],
+    ["the reset was not proven", null],
+  ])("keeps a waiting result when %s", async (_name, removal) => {
+    const s = scene();
+    const held = waiting();
+    s.state.recoverable = held;
+    s.state.observationPersisted = true;
+    s.state.removeRecord.mockResolvedValue(removal);
+    await s.run(reset);
+    expect(s.state.recoverable).toBe(held);
+    expect(s.state.observationPersisted).toBe(true);
   });
 
   it("reports a failing route reset as a state failure after the record was removed", async () => {
