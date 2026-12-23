@@ -92,10 +92,15 @@ func sameGrants(a, b json.RawMessage) bool {
 }
 
 func grants(record json.RawMessage) ([]byte, bool) {
+	// Valid refuses anything after the record.
+	if !json.Valid(record) {
+		return nil, false
+	}
 	decoder := json.NewDecoder(bytes.NewReader(record))
 	decoder.UseNumber()
-	var computer map[string]any
-	if err := decoder.Decode(&computer); err != nil || computer == nil {
+	read, ok := unrepeated(decoder)
+	computer, isObject := read.(map[string]any)
+	if !ok || !isObject {
 		return nil, false
 	}
 	delete(computer, "generation")
@@ -112,4 +117,46 @@ func grants(record json.RawMessage) ([]byte, bool) {
 	}
 	data, err := json.Marshal(computer)
 	return data, err == nil
+}
+
+// unrepeated reads one value of a valid document and refuses an object that
+// repeats a key: a map would keep the last one and hide the others.
+func unrepeated(decoder *json.Decoder) (any, bool) {
+	token, err := decoder.Token()
+	if err != nil {
+		return nil, false
+	}
+	var value any
+	switch token {
+	case json.Delim('{'):
+		object := map[string]any{}
+		for decoder.More() {
+			key, err := decoder.Token()
+			name, isName := key.(string)
+			if _, repeated := object[name]; err != nil || !isName || repeated {
+				return nil, false
+			}
+			member, ok := unrepeated(decoder)
+			if !ok {
+				return nil, false
+			}
+			object[name] = member
+		}
+		value = object
+	case json.Delim('['):
+		array := []any{}
+		for decoder.More() {
+			element, ok := unrepeated(decoder)
+			if !ok {
+				return nil, false
+			}
+			array = append(array, element)
+		}
+		value = array
+	default:
+		return token, true
+	}
+	// The closing delimiter.
+	_, err = decoder.Token()
+	return value, err == nil
 }
