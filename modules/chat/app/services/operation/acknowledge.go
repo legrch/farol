@@ -57,8 +57,8 @@ type DismissCommand struct{}
 
 type DismissResult struct {
 	Record operation.Record
-	// Wrote reports that this call gave the operation up.
-	Wrote bool
+	// Dismissed names the operation this call gave up, or none.
+	Dismissed string
 }
 
 // Dismiss gives up the delivery of an unsettled operation of the shared journal,
@@ -82,5 +82,9 @@ func (s *Service) Dismiss(ctx context.Context, _ DismissCommand) (*DismissResult
 	if err != nil {
 		return nil, err
 	}
-	return &DismissResult{Record: record, Wrote: wrote}, nil
+	result := &DismissResult{Record: record}
+	if wrote {
+		result.Dismissed = record.ID
+	}
+	return result, nil
 }
