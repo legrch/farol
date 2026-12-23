@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"maps"
 	"path/filepath"
 	"sync"
 	"time"
@@ -15,19 +16,25 @@ import (
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/app/services/approval"
 	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
+	"github.com/legrch/farol/modules/chat/app/services/dispatch"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	chatread "github.com/legrch/farol/modules/chat/app/services/read"
 	chatroute "github.com/legrch/farol/modules/chat/app/services/route"
 	"github.com/legrch/farol/modules/chat/app/services/selection"
 	chatsession "github.com/legrch/farol/modules/chat/app/services/session"
 	"github.com/legrch/farol/modules/chat/app/services/start"
+	chattask "github.com/legrch/farol/modules/chat/app/services/task"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
 	contextdesktop "github.com/legrch/farol/modules/chat/desktop/continuity"
+	dispatchdesktop "github.com/legrch/farol/modules/chat/desktop/dispatch"
+	readdesktop "github.com/legrch/farol/modules/chat/desktop/read"
 	retirementdesktop "github.com/legrch/farol/modules/chat/desktop/retirement"
 	routedesktop "github.com/legrch/farol/modules/chat/desktop/route"
 	sessiondesktop "github.com/legrch/farol/modules/chat/desktop/session"
+	taskdesktop "github.com/legrch/farol/modules/chat/desktop/task"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
@@ -39,6 +46,7 @@ import (
 	turnid "github.com/legrch/farol/modules/chat/infra/id"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/model"
+	readintents "github.com/legrch/farol/modules/chat/infra/peer/intent"
 	turntasks "github.com/legrch/farol/modules/chat/infra/peer/task"
 	"github.com/legrch/farol/modules/chat/infra/repos/admission"
 	contextrepo "github.com/legrch/farol/modules/chat/infra/repos/session"
@@ -47,6 +55,7 @@ import (
 	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
+	intentct "github.com/legrch/farol/modules/computer/contracts/intent"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
@@ -185,9 +194,17 @@ func (a *chatArea) openHistory() error {
 }
 
 // ChatIngress is the desktop surface of one Chat owner: the conversation
-// adapter, which owns the handle registry.
+// adapter, which owns the handle registry, and the one sender of its turns.
 type ChatIngress struct {
 	*turndesktop.Ingress
+	sender *dispatch.Service
+}
+
+// Methods is the conversations' whole method set.
+func (s *ChatIngress) Methods() map[string]desktop.Method {
+	methods := s.Ingress.Methods()
+	maps.Copy(methods, dispatchdesktop.Methods(s.sender))
+	return methods
 }
 
 func NewChatIngress(facade *conversation.Facade, peer wire.Context, owner string) (*ChatIngress, error) {
@@ -202,7 +219,32 @@ func NewChatIngress(facade *conversation.Facade, peer wire.Context, owner string
 	if err != nil {
 		return nil, err
 	}
-	return &ChatIngress{Ingress: conversations}, nil
+	sender, err := dispatch.New(dispatch.Dependencies{Gate: gate.New(), Turns: conversations, Clock: systemclock.System{}})
+	if err != nil {
+		return nil, err
+	}
+	return &ChatIngress{Ingress: conversations, sender: sender}, nil
+}
+
+// readOnlyTask is the one owner of the read-only ChatGPT task: over the prepared
+// task, Computer's read intents and the sender of the turns they become. A
+// launch without a state directory has no prepared task, and so none.
+func readOnlyTask(state func(func(string) error) error, prepared *chattask.Service, chat *ChatIngress, computer *ComputerIngress) (owned *chatread.Service, err error) {
+	err = state(func(string) error {
+		owned, err = chatread.New(chatread.Dependencies{
+			Gate: gate.New(), Tasks: readTasks{prepared}, Models: selection.Resolver{Digests: intent.SHA256{}}, Sender: turnSender{chat.sender},
+			Intents: readintents.New(intentct.New(computer.intents), computer.route.Read, desktop.NewID),
+			Clock:   systemclock.System{}, NewID: desktop.NewID,
+		})
+		return err
+	})
+	return owned, err
+}
+
+func readOnlyMethods(owner *chatread.Service) func() map[string]desktop.Method {
+	return func() map[string]desktop.Method {
+		return readdesktop.Methods(owner, readdesktop.Mapping{Facts: taskdesktop.Facts, Models: turndesktop.ModelPolicy, Capture: turndesktop.WireCapture})
+	}
 }
 
 func intentChat(facade *conversation.Facade, retain intentpeer.Retain) *intentpeer.Chat {

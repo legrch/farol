@@ -1,16 +1,14 @@
 import type { ReadAccountConfirmation } from "./verification";
 import { MAX_CHATGPT_CONTEXT_CHARACTERS } from "../../../src/apps/desktop/chatgpt/readonly";
-import type { ChatComputerAdmissionResponse } from "../bridge/wire";
 import type {
   PendingChatGptAttachmentTask,
   PendingChatGptReadonlyTask,
   ReadonlyDiscard,
 } from "../configuration/chatgpt";
 import type { DesktopGoCore } from "../core/host";
-import type { PreparedTasks } from "./prepared";
 
 // The two pending ChatGPT tasks the owner can still send, as the preview each
-// one shows, and how a read-only preview is withdrawn from Go and discarded.
+// one shows, and how a read-only preview is given up.
 // Main keeps the pending read-only task as a `let`: the getter reads it afresh
 // and the setter clears it, so a change made while a withdrawal waits is seen
 // at the next read. The confirmations and the discard attempts are main's own
@@ -21,9 +19,13 @@ import type { PreparedTasks } from "./prepared";
 
 export type { ReadonlyDiscard };
 
+type ReadonlyCore = Readonly<{
+  readonlyTask: Pick<DesktopGoCore["readonlyTask"], "discard">;
+}>;
+
 export type ReadonlyHostPorts = Readonly<{
   goChatStartupProfile: () => object | null;
-  desktopGoCore: () => Pick<DesktopGoCore, "withdrawReadIntent"> | null;
+  desktopGoCore: () => ReadonlyCore | null;
   readonlyAccountConfirmations: Pick<
     WeakMap<
       PendingChatGptReadonlyTask,
@@ -33,13 +35,12 @@ export type ReadonlyHostPorts = Readonly<{
   >;
   readonlyDiscardAttempts: Pick<
     WeakMap<PendingChatGptReadonlyTask, Promise<ReadonlyDiscard>>,
-    "get" | "set"
+    "delete" | "get" | "set"
   >;
   pendingChatGptReadonlyTask: () => PendingChatGptReadonlyTask | null;
   setPendingChatGptReadonlyTask: (
     value: PendingChatGptReadonlyTask | null,
   ) => void;
-  preparedTasks: Pick<PreparedTasks, "forget">;
 }>;
 
 export function createReadonlyHost(ports: ReadonlyHostPorts) {
@@ -50,7 +51,6 @@ export function createReadonlyHost(ports: ReadonlyHostPorts) {
     readonlyDiscardAttempts,
     pendingChatGptReadonlyTask,
     setPendingChatGptReadonlyTask,
-    preparedTasks,
   } = ports;
 
   function chatGptReadonlyTaskPreview(
@@ -67,7 +67,8 @@ export function createReadonlyHost(ports: ReadonlyHostPorts) {
       bytes: pending.bytes,
       contextCharacters: pending.contextCharacters,
       contextLimit: MAX_CHATGPT_CONTEXT_CHARACTERS,
-      contextTruncated: pending.contextTruncated,
+      // A file that does not fit whole has no preview.
+      contextTruncated: false,
       excludedPaths: pending.excludedPaths,
       expiresAt: pending.expiresAt,
       ...(account ? { account } : {}),
@@ -91,17 +92,24 @@ export function createReadonlyHost(ports: ReadonlyHostPorts) {
     };
   }
 
+  // Go takes its read intent back first, and only then gives the task up.
   async function withdrawGoReadonlyAdmission(
-    admission: ChatComputerAdmissionResponse | undefined,
-  ): Promise<boolean> {
-    if (!admission) return true;
-    const core = desktopGoCore();
-    if (!core) return false;
+    operationId: string,
+  ): Promise<ReadonlyDiscard> {
+    const review = {
+      status: "kept",
+      code: "CHATGPT_TASK_REQUIRES_REVIEW",
+    } as const;
     try {
-      await core.withdrawReadIntent(admission);
-      return true;
+      const answer = await desktopGoCore()?.readonlyTask.discard(operationId);
+      if (!answer || answer.status === "unknown") return review;
+      if (answer.status === "done") return { status: "done" };
+      return answer.code === "CHATGPT_CONVERSATION_REFUSED" ||
+        answer.code === "CHATGPT_TASK_IN_PROGRESS"
+        ? { status: "kept", code: answer.code }
+        : review;
     } catch {
-      return false;
+      return review;
     }
   }
 
@@ -110,18 +118,17 @@ export function createReadonlyHost(ports: ReadonlyHostPorts) {
   ): Promise<ReadonlyDiscard> {
     const previous = readonlyDiscardAttempts.get(pending);
     if (previous) return previous;
-    // Go takes back its read admission first; only then is the task given up.
-    // A failure is retained: UI repetition is not a retry.
+    // The attempt is retained, also a failed one: UI repetition is not a retry.
+    // Only a preview that is known to be untouched may be discarded later.
     const result = Promise.resolve().then(
       async (): Promise<ReadonlyDiscard> => {
-        if (!(await withdrawGoReadonlyAdmission(pending.goAdmission)))
-          return { status: "kept" };
-        // A read-only task has no record of its own, so nothing is owed: one
-        // that Go could not be told of is over after its ten minutes.
-        await preparedTasks.forget(pending.operationId);
-        if (pendingChatGptReadonlyTask() === pending)
-          setPendingChatGptReadonlyTask(null);
-        return { status: "done" };
+        const answer = await withdrawGoReadonlyAdmission(pending.operationId);
+        if (answer.status === "done") {
+          if (pendingChatGptReadonlyTask() === pending)
+            setPendingChatGptReadonlyTask(null);
+        } else if (answer.code !== "CHATGPT_TASK_REQUIRES_REVIEW")
+          readonlyDiscardAttempts.delete(pending);
+        return answer;
       },
     );
     readonlyDiscardAttempts.set(pending, result);

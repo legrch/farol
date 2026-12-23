@@ -1,0 +1,47 @@
+// Package dispatch owns the order in which a queued turn gets its page and is
+// sent: once. A turn whose Send was asked for is never sent again, whatever came
+// of it, and a turn that found no free page stays queued for a later call.
+package dispatch
+
+import (
+	"errors"
+	"time"
+
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
+)
+
+// Step bounds one page step. The browser exchange refuses more than 15 seconds.
+const Step = 12 * time.Second
+
+var (
+	// ErrDependencies refuses a service without one of its ports.
+	ErrDependencies = errors.New("the dispatch service needs all its ports")
+	// ErrCrossed: the page was given to another turn than the one asked for.
+	ErrCrossed = errors.New("chat_dispatch_crossed")
+)
+
+// Dependencies are a Service's ports; all are required.
+type Dependencies struct {
+	// Gate guards the attempts. It is never held over a page step.
+	Gate  domainowner.Gate
+	Turns client.Turns
+	Clock client.AccountClock
+}
+
+// Service sends the queued turns of one Chat owner.
+type Service struct {
+	parts Dependencies
+	// busy: a page step is under way.
+	busy bool
+	// attempts holds every turn that was given to its Send, and what came of it.
+	attempts map[string]error
+}
+
+// New is inert: it calls no port.
+func New(parts Dependencies) (*Service, error) {
+	if parts.Gate == nil || parts.Turns == nil || parts.Clock == nil {
+		return nil, ErrDependencies
+	}
+	return &Service{parts: parts, attempts: make(map[string]error)}, nil
+}

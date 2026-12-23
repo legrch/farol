@@ -12,6 +12,7 @@ import (
 	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	chatoperation "github.com/legrch/farol/modules/chat/app/services/operation"
+	chatread "github.com/legrch/farol/modules/chat/app/services/read"
 	chatsession "github.com/legrch/farol/modules/chat/app/services/session"
 	chattask "github.com/legrch/farol/modules/chat/app/services/task"
 	conversationct "github.com/legrch/farol/modules/chat/contracts/conversation"
@@ -98,6 +99,7 @@ type owners struct {
 	operations               *chatoperation.Service
 	savedChat                *chatsaved.Service
 	prepared                 *chattask.Service
+	reads                    *chatread.Service
 	turns                    *routedesktop.Turns
 	contexts                 *contextdesktop.Adapter
 	updates                  *updatedesktop.Adapter
@@ -379,6 +381,7 @@ func (r *nativeRuntime) methods() (map[string]desktop.Method, error) {
 		desktop.When(r.operations != nil, func() map[string]desktop.Method { return operationdesktop.Methods(r.operations) }),
 		desktop.When(r.savedChat != nil, func() map[string]desktop.Method { return conversation.Saved(r.savedChat) }),
 		desktop.When(r.prepared != nil, func() map[string]desktop.Method { return taskdesktop.Methods(r.prepared) }),
+		desktop.When(r.reads != nil, readOnlyMethods(r.reads)),
 		desktop.When(r.retirement != nil, r.retirementMethods),
 		desktop.When(r.fresh != nil, r.freshSessionMethods),
 		desktop.When(r.document != nil, func() map[string]desktop.Method { return r.document.Methods() }),

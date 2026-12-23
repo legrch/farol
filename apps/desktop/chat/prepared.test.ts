@@ -202,11 +202,8 @@ describe("the desktop's side of the prepared task", () => {
   it("counts no write for a read-only task", async () => {
     const go = preparedBridge();
     go.prepare.mockResolvedValue(unknown as never);
-    go.cancel.mockRejectedValue(new Error("lost"));
     const { ledger, cleanups, tasks } = make(go);
     await tasks.prepare({ ...command, kind: "readonly" } as never);
-    await tasks.forget(operationId);
-    expect(go.cancel).toHaveBeenCalledExactlyOnceWith(operationId, true);
     await cleanups.settled();
     await ledger.seal(Date.now() + 1_000, Promise.resolve());
   });

@@ -38,6 +38,12 @@ import {
 import type { AccountObservationConfirmation } from "../chat/confirmation";
 import { BridgeError } from "../bridge/client";
 import type { ReadConversationClient } from "../bridge/conversation";
+import type { LedgerAnswer } from "../bridge/operation";
+import type {
+  ChatReadonlyPrepared,
+  ChatReadonlySubmitted,
+  ChatStarted,
+} from "../bridge/wire";
 import { DesktopAdmission } from "../host/admission";
 // <task-import>
 import type { ReadAccountConfirmation } from "../chat/verification";
@@ -176,8 +182,15 @@ function ledgerFake(events: string[]) {
   });
 }
 
+// The turn Go started for the read-only task, as the client is given it.
+const startedTurn = {
+  handle: { handleId, binding: { taskId: operationId } },
+} as unknown as ChatStarted;
 const done = { status: "done" as const };
-const kept = { status: "kept" as const };
+const kept = {
+  status: "kept" as const,
+  code: "CHATGPT_TASK_REQUIRES_REVIEW" as const,
+};
 const refused = (code = "CHATGPT_TASK_JOURNAL_FAILED") => ({
   status: "refused" as const,
   code,
@@ -250,17 +263,25 @@ function scene() {
   };
   const core = {
     chat: { chat: true },
-    approveReadAccount: vi.fn(),
-    resolveReadIntent: vi.fn(),
-    promoteReadIntent: vi.fn(),
-    readForIntent: vi.fn(async (..._arguments: unknown[]) => ({
-      admission: { admission: "go" },
-      result: {
-        status: "ok",
-        data: { text: "file text", bytes: 9n },
-      } as Record<string, unknown>,
-    })),
-    withdrawReadIntent: vi.fn(),
+    prepareReadonlyTask: vi.fn(
+      async (_command: {
+        operationId: string;
+      }): Promise<LedgerAnswer<ChatReadonlyPrepared>> =>
+        answered({
+          expiresAt: preparedTask.expiresAt,
+          bytes: "9",
+          contextCharacters: 9,
+        }),
+    ),
+    readonlyTask: {
+      approve: vi.fn(async (_command: unknown) => answered({})),
+      submit: vi.fn(
+        async (
+          _command: unknown,
+        ): Promise<LedgerAnswer<ChatReadonlySubmitted>> =>
+          answered({ started: startedTurn, dropped: false, sent: true }),
+      ),
+    },
   };
   const profileSnapshot = {
     configSHA256: verifiedDigest,
@@ -317,8 +338,10 @@ function scene() {
       progress: vi.fn(async (..._arguments: unknown[]) => projection("3")),
       acknowledge: vi.fn(async (..._arguments: unknown[]) => undefined),
       snapshot: vi.fn(async (..._arguments: unknown[]) => projection("4")),
-      start: vi.fn(async (..._arguments: unknown[]) => projection("5")),
-      canWithdrawAdmission: vi.fn(() => true),
+      start: vi.fn(async (submit: () => Promise<unknown>) => {
+        await submit();
+        return projection("5");
+      }),
     },
   };
   const observations: { input: ConfirmationInput }[] = [];
@@ -346,7 +369,6 @@ function scene() {
     acknowledge = state.clientScript.acknowledge;
     snapshot = state.clientScript.snapshot;
     start = state.clientScript.start;
-    canWithdrawAdmission = state.clientScript.canWithdrawAdmission;
   }
   const failure = (error: string): ProductConfigurationResult =>
     ProductConfigurationResultSchema.parse({
@@ -404,14 +426,12 @@ function scene() {
       events.push(`discardReadonly:${pending.operationId}`);
       return { status: "done" } as ReadonlyDiscard;
     }),
-    withdraw: vi.fn(async (_admission: unknown) => true),
     current: vi.fn(async (..._arguments: unknown[]) => true),
     readonlyFile: "docs/readme.md" as string | "cancelled" | "invalid",
     pick: vi.fn(),
     accountConfirmations: new WeakMap<object, unknown>(),
     confirmations: [] as {
       input: {
-        admission: unknown;
         current(): Promise<boolean>;
         read(): Promise<unknown>;
         approve(input: unknown): Promise<unknown>;
@@ -574,12 +594,11 @@ function scene() {
       bytes: pending.bytes,
       contextCharacters: pending.contextCharacters,
       contextLimit: 24_000,
-      contextTruncated: pending.contextTruncated,
+      contextTruncated: false,
       excludedPaths: pending.excludedPaths,
       expiresAt: pending.expiresAt,
     }),
     discardPreparedReadonlyTask: task.discardReadonly,
-    withdrawGoReadonlyAdmission: task.withdraw,
     readonlyAccountCurrent: (...args) => task.current(...args),
     selectedChatGptAttachmentPaths: async () => {
       events.push("select");
@@ -772,7 +791,7 @@ describe("chatgpt.inspect-chat-account", () => {
         s.state.snapshot.status === "ready" && s.state.snapshot.settings.tasks,
     });
     expect(s.clients).toHaveLength(1);
-    expect(s.clients[0]!.args).toEqual([null, s.core.chat]);
+    expect(s.clients[0]!.args).toEqual([s.core.chat]);
     // The retained inspection is published before the confirmation runs, and
     // the chat lane is held only while it runs.
     expect(retainedDuringInspection).toBe(s.state.directChatStart);
@@ -1945,16 +1964,13 @@ function pendingReadonly(
   extra: Partial<PendingChatGptReadonlyTask> = {},
 ): PendingChatGptReadonlyTask {
   return {
-    goAdmission: { admission: "go" } as never,
     operationId,
     workspaceId: fixtureWorkspaceId,
     workspaceLabel: "Demo project",
     relativePath: "docs/readme.md",
     bytes: 9,
     contextCharacters: 9,
-    contextTruncated: false,
     excludedPaths: [],
-    prompt: "prompt text",
     expiresAt: preparedTask.expiresAt,
     conversationMark: 0,
     ...extra,
@@ -2812,7 +2828,7 @@ describe("chatgpt.prepare-readonly-task", () => {
     const s = scene();
     s.task.readonlyFile = picked;
     expect(failureOf(await s.run(prepare))).toBe(code);
-    expect(s.core.readForIntent).not.toHaveBeenCalled();
+    expect(s.core.prepareReadonlyTask).not.toHaveBeenCalled();
   });
 
   it("refuses a missing Go core before reading", async () => {
@@ -2821,7 +2837,7 @@ describe("chatgpt.prepare-readonly-task", () => {
     expect(failureOf(await s.run(prepare))).toBe("WORKSPACE_READ_FAILED");
   });
 
-  it("reads for the intent and publishes a preview bound to the Go admission", async () => {
+  it("has Go prepare the picked file once and publishes the preview it holds", async () => {
     const s = scene();
     const result = await s.run(prepare);
     expect(result).toMatchObject({
@@ -2832,107 +2848,84 @@ describe("chatgpt.prepare-readonly-task", () => {
         bytes: 9,
       },
     });
-    expect(s.core.readForIntent).toHaveBeenCalledExactlyOnceWith(
-      expect.any(String),
-      fixtureWorkspaceId,
-      "docs/readme.md",
-    );
-    expect(s.state.ledger!.prepare).not.toHaveBeenCalled();
-    expect(s.task.go.prepare).toHaveBeenCalledExactlyOnceWith({
-      operationId: s.core.readForIntent.mock.calls[0]![0],
-      kind: "readonly",
+    expect(s.core.prepareReadonlyTask).toHaveBeenCalledExactlyOnceWith({
+      operationId: expect.any(String),
       workspaceId: fixtureWorkspaceId,
+      workspaceLabel: "Demo project",
+      relativePath: "docs/readme.md",
       facts: taskFacts(s.state.snapshot as never, fixtureBuildId),
     });
-    expect(s.state.pendingReadonly).toMatchObject({
-      goAdmission: { admission: "go" },
-      operationId: s.core.readForIntent.mock.calls[0]![0],
+    expect(s.state.ledger!.prepare).not.toHaveBeenCalled();
+    expect(s.task.go.prepare).not.toHaveBeenCalled();
+    expect(s.state.pendingReadonly).toEqual({
+      operationId: s.core.prepareReadonlyTask.mock.calls[0]![0].operationId,
       workspaceId: fixtureWorkspaceId,
       workspaceLabel: "Demo project",
       relativePath: "docs/readme.md",
       bytes: 9,
+      contextCharacters: 9,
       expiresAt: preparedTask.expiresAt,
       excludedPaths: expect.any(Array),
+      conversationMark: 0,
     });
     expect(s.admission.occupied("chatgpt-task")).toBe(false);
   });
 
   it.each([
-    ["the owner withdraws the refused intent", true, "WORKSPACE_PATH_REFUSED"],
-    ["the withdrawal also fails", false, "CHATGPT_TASK_REQUIRES_REVIEW"],
-  ])("handles a refused read when %s", async (_name, withdrawn, code) => {
+    ["WORKSPACE_PATH_REFUSED", "WORKSPACE_PATH_REFUSED"],
+    ["WORKSPACE_VERIFICATION_REQUIRED", "WORKSPACE_VERIFICATION_REQUIRED"],
+    ["AUTHORITY_EXPIRED", "WORKSPACE_READ_FAILED"],
+    ["CHATGPT_PROMPT_TOO_LARGE", "CHATGPT_PROMPT_TOO_LARGE"],
+    ["CHATGPT_TASK_PREVIEW_PENDING", "CHATGPT_TASK_PREVIEW_PENDING"],
+    ["CHATGPT_TASK_IN_PROGRESS", "CHATGPT_TASK_IN_PROGRESS"],
+    ["CHATGPT_ANOTHER", "CHATGPT_TASK_JOURNAL_FAILED"],
+  ])("tells Go's refusal %s as %s and shows no preview", async (code, told) => {
     const s = scene();
-    s.core.readForIntent.mockResolvedValue({
-      admission: { admission: "go" },
-      result: { status: "refused", code: "WORKSPACE_PATH_REFUSED" },
-    });
-    s.task.withdraw.mockResolvedValue(withdrawn);
-    expect(failureOf(await s.run(prepare))).toBe(code);
-    expect(s.task.withdraw).toHaveBeenCalledWith({ admission: "go" });
+    s.core.prepareReadonlyTask.mockResolvedValue(refused(code));
+    expect(failureOf(await s.run(prepare))).toBe(told);
     expect(s.state.pendingReadonly).toBeNull();
+    expect(s.admission.occupied("chatgpt-task")).toBe(false);
   });
 
-  it("uses the generic read failure when the refusal carries no code", async () => {
-    const s = scene();
-    s.core.readForIntent.mockResolvedValue({
-      admission: { admission: "go" },
-      result: { status: "refused" },
-    });
-    expect(failureOf(await s.run(prepare))).toBe("WORKSPACE_READ_FAILED");
-  });
-
-  it("keeps the Go owner fenced and requires review when the read throws", async () => {
-    const s = scene();
-    s.core.readForIntent.mockRejectedValue(new Error("lost"));
-    expect(failureOf(await s.run(prepare))).toBe(
-      "CHATGPT_TASK_REQUIRES_REVIEW",
-    );
-    expect(s.task.withdraw).not.toHaveBeenCalled();
-    expect(s.state.pendingReadonly).toBeNull();
-  });
+  it.each(["unknown", "thrown"])(
+    "requires review and asks nothing more after an answer that was %s",
+    async (how) => {
+      const s = scene();
+      if (how === "thrown")
+        s.core.prepareReadonlyTask.mockRejectedValue(new Error("lost"));
+      else s.core.prepareReadonlyTask.mockResolvedValue(unanswered);
+      expect(failureOf(await s.run(prepare))).toBe(
+        "CHATGPT_TASK_REQUIRES_REVIEW",
+      );
+      expect(s.core.prepareReadonlyTask).toHaveBeenCalledTimes(1);
+      expect(s.task.discardReadonly).not.toHaveBeenCalled();
+      expect(s.state.pendingReadonly).toBeNull();
+    },
+  );
 
   it.each([
-    ["withdraws the intent", true, "CHATGPT_PROMPT_TOO_LARGE"],
-    [
-      "requires review when the withdrawal fails",
-      false,
-      "CHATGPT_TASK_REQUIRES_REVIEW",
-    ],
-  ])("%s when the prompt is too large", async (_name, withdrawn, code) => {
-    const s = scene();
-    s.core.readForIntent.mockResolvedValue({
-      admission: { admission: "go" },
-      result: {
-        status: "ok",
-        data: { text: "x".repeat(9_000), bytes: 9_000n },
-      },
-    });
-    s.task.withdraw.mockResolvedValue(withdrawn);
-    expect(failureOf(await s.run(prepare))).toBe(code);
-    expect(s.task.withdraw).toHaveBeenCalledTimes(1);
-    expect(s.state.pendingReadonly).toBeNull();
-  });
-
-  it.each([
-    ["refused it", refused(), "CHATGPT_TASK_JOURNAL_FAILED", 0],
-    ["did not answer", unanswered, "CHATGPT_CONVERSATION_UNCONFIRMED", 1],
+    [true, "CHATGPT_TASK_JOURNAL_FAILED"],
+    [false, "CHATGPT_TASK_REQUIRES_REVIEW"],
   ])(
-    "publishes no preview when Go %s",
-    async (_name, answer, code, forgotten) => {
-      for (const withdrawn of [true, false]) {
-        const s = scene();
-        s.task.go.prepare.mockResolvedValue(answer);
-        s.task.withdraw.mockResolvedValue(withdrawn);
-        expect(failureOf(await s.run(prepare))).toBe(
-          withdrawn ? code : "CHATGPT_TASK_REQUIRES_REVIEW",
-        );
-        expect(s.task.withdraw).toHaveBeenCalledWith({ admission: "go" });
-        expect(s.task.go.cancel).toHaveBeenCalledTimes(
-          withdrawn ? forgotten : 0,
-        );
-        expect(s.state.pendingReadonly).toBeNull();
-        expect(s.admission.occupied("chatgpt-task")).toBe(false);
-      }
+    "gives the preview up when Quit claimed meanwhile (discarded: %s)",
+    async (discarded, code) => {
+      const s = scene();
+      s.core.prepareReadonlyTask.mockImplementation(async () => {
+        s.ports.operationLedger.stop();
+        return answered({
+          expiresAt: preparedTask.expiresAt,
+          bytes: "9",
+          contextCharacters: 9,
+        });
+      });
+      s.task.discardReadonly.mockResolvedValue(discarded ? done : kept);
+      expect(failureOf(await s.run(prepare))).toBe(code);
+      expect(s.task.discardReadonly).toHaveBeenCalledTimes(1);
+      expect(s.state.pendingReadonly).toBeNull();
+      expect(failureOf(await s.run(prepare))).toBe(
+        "CHATGPT_TASK_JOURNAL_FAILED",
+      );
+      expect(s.core.prepareReadonlyTask).toHaveBeenCalledTimes(1);
     },
   );
 });
@@ -3002,7 +2995,7 @@ describe("chatgpt readonly account commands", () => {
     expect(s.admission.occupied("chatgpt-task")).toBe(false);
   });
 
-  it("creates one confirmation bound to the Go admission and reuses it", async () => {
+  it("creates one confirmation for the preview and reuses it", async () => {
     const s = scene();
     const pending = prepared(s);
     expect(await s.run(inspect)).toMatchObject({
@@ -3010,7 +3003,6 @@ describe("chatgpt readonly account commands", () => {
       evidence: { kind: "chatgpt.readonly-task-preview", operationId },
     });
     expect(s.task.confirmations).toHaveLength(1);
-    expect(s.task.confirmations[0]!.input.admission).toBe(pending.goAdmission);
     expect(s.task.accountConfirmations.get(pending)).toBe(
       s.task.confirmations[0],
     );
@@ -3034,7 +3026,10 @@ describe("chatgpt readonly account commands", () => {
     await input.read();
     expect(s.route.observeAccount).toHaveBeenCalledTimes(1);
     await input.approve({ approve: true });
-    expect(s.core.approveReadAccount).toHaveBeenCalledWith({ approve: true });
+    expect(s.core.readonlyTask.approve).toHaveBeenCalledWith({
+      operationId,
+      approve: true,
+    });
   });
 
   it("approves the observed confirmation", async () => {
@@ -3147,73 +3142,64 @@ describe("chatgpt.submit-readonly-task", () => {
     expect(s.admission.occupied("chatgpt-task")).toBe(false);
   });
 
-  it.each([
-    ["the preview was discarded", true, "CHATGPT_TASK_PREVIEW_EXPIRED"],
-    ["the discard needs review", false, "CHATGPT_TASK_REQUIRES_REVIEW"],
-  ])("expires the preview when %s", async (_name, discarded, code) => {
-    const s = scene();
-    s.state.pendingReadonly = pendingReadonly(s);
-    verdict(s, { code: "CHATGPT_TASK_PREVIEW_EXPIRED", drop: true });
-    s.task.discardReadonly.mockResolvedValue(discarded ? done : kept);
-    expect(failureOf(await s.run(submit))).toBe(code);
-    expect(s.clientScript.startAuthorized).not.toHaveBeenCalled();
-    expect(s.clientScript.start).not.toHaveBeenCalled();
-  });
-
-  it("refuses unavailable settings without discarding the preview", async () => {
-    const s = scene();
-    s.state.pendingReadonly = pendingReadonly(s);
-    verdict(s, { code: "SETTINGS_UNAVAILABLE" });
-    expect(failureOf(await s.run(submit))).toBe("SETTINGS_UNAVAILABLE");
-    expect(s.task.discardReadonly).not.toHaveBeenCalled();
-  });
+  // What Go answers of a preview it started no turn for.
+  const over = (code: string, dropped: boolean) =>
+    answered({ code, dropped, sent: false });
 
   it.each([
+    "CHATGPT_TASK_PREVIEW_EXPIRED",
     "CHATGPT_TASK_REQUIRES_REVIEW",
     "CHATGPT_CONNECTION_NOT_VERIFIED",
     "WORKSPACE_VERIFICATION_REQUIRED",
-  ])("discards the preview when Go says %s", async (code) => {
-    for (const discarded of [true, false]) {
-      const s = scene();
-      approved(s);
-      verdict(s, { code, drop: true });
-      s.task.discardReadonly.mockResolvedValue(discarded ? done : kept);
-      expect(failureOf(await s.run(submit))).toBe(
-        discarded ? code : "CHATGPT_TASK_REQUIRES_REVIEW",
-      );
-      expect(s.task.discardReadonly).toHaveBeenCalledTimes(1);
-      expect(s.clientScript.start).not.toHaveBeenCalled();
-    }
-  });
-
-  it("keeps the preview when the question is not answered", async () => {
+  ])("clears the preview that Go dropped for %s", async (code) => {
     const s = scene();
     approved(s);
-    s.task.go.current.mockResolvedValue(unanswered);
-    expect(failureOf(await s.run(submit))).toBe("CHATGPT_TASK_JOURNAL_FAILED");
-    expect(s.state.pendingReadonly).not.toBeNull();
-    expect(s.clientScript.start).not.toHaveBeenCalled();
-  });
-
-  it("starts nothing when Quit claimed while Go was asked", async () => {
-    const s = scene();
-    approved(s);
-    s.task.go.current.mockImplementation(async () => {
-      s.ports.operationLedger.stop();
-      return answered(stands);
-    });
-    expect(failureOf(await s.run(submit))).toBe("CHATGPT_TASK_JOURNAL_FAILED");
+    s.core.readonlyTask.submit.mockResolvedValue(over(code, true));
+    expect(failureOf(await s.run(submit))).toBe(code);
+    expect(s.state.pendingReadonly).toBeNull();
     expect(s.state.goReadonlyConversation).toBeNull();
-    expect(s.clientScript.start).not.toHaveBeenCalled();
+    expect(s.task.discardReadonly).not.toHaveBeenCalled();
+    expect(s.admission.occupied("chatgpt-task")).toBe(false);
+  });
+
+  it.each([
+    ["SETTINGS_UNAVAILABLE", "SETTINGS_UNAVAILABLE"],
+    ["CHATGPT_CONVERSATION_BUSY", "CHATGPT_CONVERSATION_BUSY"],
+    ["CHATGPT_TASK_PREVIEW_NOT_FOUND", "CHATGPT_TASK_PREVIEW_NOT_FOUND"],
+    ["another", "CHATGPT_TASK_JOURNAL_FAILED"],
+  ])("keeps the preview that Go did not send for %s", async (code, told) => {
+    const s = scene();
+    const pending = approved(s);
+    s.core.readonlyTask.submit.mockResolvedValue(over(code, false));
+    expect(failureOf(await s.run(submit))).toBe(told);
+    expect(s.state.pendingReadonly).toBe(pending);
+    expect(s.state.goReadonlyConversation).toBeNull();
+  });
+
+  it("requires review when Go could not take the intent of a dropped preview back", async () => {
+    const s = scene();
+    const pending = approved(s);
+    s.core.readonlyTask.submit.mockResolvedValue({
+      status: "unknown",
+      code: "CHATGPT_TASK_REQUIRES_REVIEW",
+    });
+    expect(failureOf(await s.run(submit))).toBe("CHATGPT_TASK_REQUIRES_REVIEW");
+    expect(s.state.pendingReadonly).toBe(pending);
+    expect(s.state.goReadonlyConversation).toBeNull();
+  });
+
+  it("asks nothing of Go with unavailable settings or after Quit claimed", async () => {
+    const s = scene();
+    approved(s);
+    s.state.snapshot = unavailable;
+    expect(failureOf(await s.run(submit))).toBe("SETTINGS_UNAVAILABLE");
+    s.ports.operationLedger.stop();
+    expect(failureOf(await s.run(submit))).toBe("CHATGPT_TASK_JOURNAL_FAILED");
+    expect(s.core.readonlyTask.submit).not.toHaveBeenCalled();
+    expect(s.state.goReadonlyConversation).toBeNull();
   });
 
   describe("on a Go admission", () => {
-    it("refuses an oversize prompt", async () => {
-      const s = scene();
-      approved(s, { prompt: "x".repeat(9_000) });
-      expect(failureOf(await s.run(submit))).toBe("CHATGPT_PROMPT_TOO_LARGE");
-    });
-
     it.each([
       ["the core is missing", (s: Scene) => (s.state.core = null)],
       ["the profile is missing", (s: Scene) => (s.state.profile = null)],
@@ -3224,19 +3210,26 @@ describe("chatgpt.submit-readonly-task", () => {
       expect(failureOf(await s.run(submit))).toBe("CHATGPT_ROUTE_UNAVAILABLE");
     });
 
-    it("refuses an account that was never approved", async () => {
+    it("tells Go that the owner was never shown an approval", async () => {
       const s = scene();
       const pending = approved(s);
-      s.task.accountConfirmations.set(pending, {
-        projection: () => ({ state: "observed" }),
-      });
-      expect(failureOf(await s.run(submit))).toBe(
-        "CHATGPT_ACCOUNT_CONFIRMATION_INVALID",
+      s.core.readonlyTask.submit.mockResolvedValue(
+        over("CHATGPT_ACCOUNT_CONFIRMATION_INVALID", false),
       );
-      s.task.accountConfirmations.delete(pending);
-      expect(failureOf(await s.run(submit))).toBe(
-        "CHATGPT_ACCOUNT_CONFIRMATION_INVALID",
-      );
+      for (const state of ["observed", null]) {
+        if (state)
+          s.task.accountConfirmations.set(pending, {
+            projection: () => ({ state }),
+          });
+        else s.task.accountConfirmations.delete(pending);
+        expect(failureOf(await s.run(submit))).toBe(
+          "CHATGPT_ACCOUNT_CONFIRMATION_INVALID",
+        );
+        expect(s.core.readonlyTask.submit).toHaveBeenLastCalledWith(
+          expect.objectContaining({ confirmed: false }),
+        );
+        expect(s.state.goReadonlyConversation).toBeNull();
+      }
     });
 
     it.each([
@@ -3268,7 +3261,8 @@ describe("chatgpt.submit-readonly-task", () => {
       const pending = approved(s);
       let pinned: unknown;
       let held: boolean | undefined;
-      s.clientScript.start.mockImplementationOnce(async () => {
+      s.clientScript.start.mockImplementationOnce(async (send) => {
+        await send();
         pinned = s.state.goReadonlyConversation;
         held = s.admission.occupied("chatgpt-task");
         return projection("5");
@@ -3287,17 +3281,16 @@ describe("chatgpt.submit-readonly-task", () => {
           cursor: "5",
         },
       });
-      expect(s.clientScript.start).toHaveBeenCalledExactlyOnceWith(
-        {
-          admission: pending.goAdmission,
-          policy: { policy: true },
-          profiles: [{ profile: true }],
-          requested: {},
-        },
-        "prompt text",
-      );
-      expect(s.clients[0]!.args).toHaveLength(2);
-      expect(s.clients[0]!.args[1]).toBe(s.core.chat);
+      expect(s.core.readonlyTask.submit).toHaveBeenCalledExactlyOnceWith({
+        operationId,
+        facts: taskFacts(s.state.snapshot as never, fixtureBuildId),
+        saved: true,
+        confirmed: true,
+        policy: { policy: true },
+        profiles: [{ profile: true }],
+        requested: {},
+      });
+      expect(s.clients[0]!.args).toEqual([s.core.chat]);
       expect(s.admission.occupied("chatgpt-task")).toBe(false);
       // A read-only task has its own one-shot: no permit of the ledger.
       expect(s.task.go.submit).not.toHaveBeenCalled();
@@ -3305,18 +3298,22 @@ describe("chatgpt.submit-readonly-task", () => {
       expect(s.state.pendingReadonly).toBe(pending);
     });
 
-    it("lets the client resolve and promote through the Go owner", async () => {
+    it("sends nothing for a turn that is not the task's", async () => {
       const s = scene();
       approved(s);
-      await s.run(submit);
-      const resolver = s.clients[0]!.args[0] as {
-        resolve(input: unknown): unknown;
-        promote(input: unknown): unknown;
-      };
-      resolver.resolve({ resolve: true });
-      resolver.promote({ promote: true });
-      expect(s.core.resolveReadIntent).toHaveBeenCalledWith({ resolve: true });
-      expect(s.core.promoteReadIntent).toHaveBeenCalledWith({ promote: true });
+      s.core.readonlyTask.submit.mockResolvedValue(
+        answered({
+          started: {
+            handle: { binding: { taskId: "other" } },
+          } as unknown as ChatStarted,
+          dropped: false,
+          sent: true,
+        }),
+      );
+      expect(failureOf(await s.run(submit))).toBe(
+        "CHATGPT_CONVERSATION_UNCONFIRMED",
+      );
+      expect(s.state.goReadonlyConversation).not.toBeNull();
     });
 
     it.each([
@@ -3348,23 +3345,34 @@ describe("chatgpt.submit-readonly-task", () => {
 describe("chatgpt.cancel-readonly-task", () => {
   const cancel = { kind: "chatgpt.cancel-readonly-task", operationId };
 
-  it("refuses first when the pinned conversation cannot withdraw its admission", async () => {
+  it("refuses its own started Send while that is still under way", async () => {
     const s = scene();
     const pending = pendingReadonly(s);
     s.state.pendingReadonly = pending;
     activeConversation(s, { pending });
-    s.clientScript.canWithdrawAdmission.mockReturnValue(false);
     s.admission.reserveAdmitted("chatgpt-task");
     expect(failureOf(await s.run(cancel))).toBe("CHATGPT_CONVERSATION_REFUSED");
     expect(s.task.discardReadonly).not.toHaveBeenCalled();
   });
 
-  it("ignores the withdrawal check of a conversation for another operation", async () => {
+  it("keeps the preview and the conversation Go says was given to its Send", async () => {
+    const s = scene();
+    const pending = pendingReadonly(s);
+    s.state.pendingReadonly = pending;
+    const active = activeConversation(s, { pending });
+    s.task.discardReadonly.mockResolvedValue({
+      status: "kept",
+      code: "CHATGPT_CONVERSATION_REFUSED",
+    });
+    expect(failureOf(await s.run(cancel))).toBe("CHATGPT_CONVERSATION_REFUSED");
+    expect(s.state.goReadonlyConversation).toBe(active);
+  });
+
+  it("finds no preview beside a conversation for another operation", async () => {
     const s = scene();
     activeConversation(s, {
       pending: pendingReadonly(s, { operationId: uuid(77) }),
     });
-    s.clientScript.canWithdrawAdmission.mockReturnValue(false);
     expect(failureOf(await s.run(cancel))).toBe(
       "CHATGPT_TASK_PREVIEW_NOT_FOUND",
     );
@@ -3593,6 +3601,12 @@ describe("the saved conversation between a preview and its Send", () => {
     async (flow) => {
       const s = scene();
       const record = await realRecord(s, async () => removed);
+      // As Go: a preview made over another record is dropped, not sent.
+      s.core.readonlyTask.submit.mockImplementation(async (body) =>
+        (body as { saved: boolean }).saved
+          ? answered({ started: startedTurn, dropped: false, sent: true })
+          : answered({ code: flow.expired, dropped: true, sent: false }),
+      );
       flow.pend(s);
       s.state.pendingAttachment &&= {
         ...s.state.pendingAttachment,
@@ -3608,8 +3622,14 @@ describe("the saved conversation between a preview and its Send", () => {
         routed: true,
       });
       expect(failureOf(await s.run(flow.submit))).toBe(flow.expired);
-      expect(sent(s)).toEqual([]);
-      expect(s.events.join()).toMatch(/go\.cancel|discardReadonly/);
+      expect(flow.previewed(s)).toBeNull();
+      expect(s.events.join()).not.toMatch(/go\.submit|runReadonlyTask/);
+      if (flow.name === "attachment")
+        expect(s.events.join()).toMatch(/go\.cancel/);
+      else
+        expect(s.core.readonlyTask.submit).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ saved: false }),
+        );
     },
   );
 
@@ -3709,7 +3729,7 @@ describe("the saved conversation between a preview and its Send", () => {
       answer();
       expect(failureOf(await preparing)).toBe("CHATGPT_TASK_IN_PROGRESS");
       expect(flow.previewed(s)).toBeNull();
-      expect(s.core.readForIntent).not.toHaveBeenCalled();
+      expect(s.core.prepareReadonlyTask).not.toHaveBeenCalled();
       expect(s.task.go.prepare).not.toHaveBeenCalled();
       expect(failureOf(await s.run(flow.submit))).toBe(flow.notFound);
       expect(s.state.goReadonlyConversation).toBe(pinned);

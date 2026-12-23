@@ -722,7 +722,10 @@ and writes nothing:
   asked about (`confirmable`).
 
 A read-only task has no record and no copy: its one Send is the Go read intent
-(see [admission](admission.md)). An attachment task has both:
+(see [admission](admission.md)). `app/services/read` takes its steps in order,
+from the admission to the Send, and `desktop/read` serves them as
+`chat.readonly.*`; `app/services/dispatch` sends a queued turn once
+(`chat.conversation.dispatch`). [One-shot operations](oneshot.md) has the steps. An attachment task has both:
 
 - `prepare` copies the picked files, then records the operation; a record that
   was not stored keeps no copy. Of two preparations one is held. `current` and
@@ -756,8 +759,8 @@ file name reaches a log or a code. The path the picker answered crosses the wire
 once.
 
 `apps/desktop/chat/prepared.ts` is the desktop's side. It shows the preview,
-opens the picker, builds the prompt and drives the page. It asks `current` before
-the picker and before the permit, counts the calls that write the ledger with its
+opens the picker, builds the prompt of an attachment task and drives its page. It
+asks `current` before the picker and before the permit, counts the calls that write the ledger with its
 own, keeps no preview and permits no click from the Quit claim on, and lets Quit
 wait for every removal of copies (`attachment-staging`): first for the admitted
 commands, which may still start one, then for the removals, so that a late

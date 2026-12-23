@@ -584,7 +584,7 @@ async function attest(selected) {
       "src/ui/renderer/controller.ts",
       "src/ui/renderer/connection/clock.ts",
       "apps/desktop/chat/verification.ts",
-      "apps/desktop/bridge/intent.ts",
+      "apps/desktop/bridge/readonly.ts",
     ].map((inputPath) => {
       const input = ledger.find(
         (entry) => entry.kind === "source" && entry.path === inputPath,

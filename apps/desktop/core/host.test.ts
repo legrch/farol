@@ -21,11 +21,7 @@ import type { BrowserDriver } from "../bridge/browser.ts";
 import { startupArguments } from "../bridge/launch.ts";
 import { BridgeError, type Client } from "../bridge/client.ts";
 import { CORE_QUALIFICATION_BUDGET_MS } from "../bridge/core-resources.ts";
-import type {
-  Json,
-  Outcome,
-  ChatReadIntentAccountApprove,
-} from "../bridge/wire.ts";
+import type { Json, Outcome } from "../bridge/wire.ts";
 import { defaultSettings } from "../../../src/apps/desktop/settings/rules";
 import {
   ProductSettingsSchema,
@@ -116,8 +112,7 @@ const artifact: CoreArtifactDeclaration = {
 };
 const methods = [
   "computer.settings.document.publish",
-  "chat.turn",
-  "computer.workspace.read",
+  "chat.readonly.prepare",
 ] as const;
 type Fault = (method: string, outcome: Outcome) => Outcome;
 
@@ -260,26 +255,16 @@ function transport(fault?: Fault) {
           };
           latest = (data as { state: Record<string, Json> }).state;
           break;
-        case "chat.turn":
+        case "chat.readonly.prepare":
           data = {
-            ownerId: "owner-desktop",
-            sessionId: input.sessionId!,
-            taskId: input.taskId!,
-            taskEpoch: "1",
-            participantId: "go-created-participant",
-            turnId: input.turnId!,
-            generation: "1",
-            admissionOperationId: options.operationId!,
-            storeRevision: "42",
+            expiresAt: "2026-12-23T10:00:00.000Z",
+            bytes: "14",
+            contextCharacters: 14,
           };
           break;
-        case "computer.workspace.read":
-          data = {
-            ...input,
-            text: "Selected file\n",
-            bytes: "14",
-            sha256: "f".repeat(64),
-          };
+        case "chat.readonly.approve":
+        case "chat.readonly.discard":
+          data = {};
           break;
         case "computer.settings.list":
           data = {
@@ -288,16 +273,6 @@ function transport(fault?: Fault) {
             entries: ["note.md", "folder/"],
             truncated: false,
           };
-          break;
-        case "chat.readintent.account.approve":
-          data = {
-            admission: input.admission!,
-            approvalId: "go-account-approval",
-            principalKey: input.confirmedPrincipalKey!,
-          };
-          break;
-        case "chat.readintent.account.revoke":
-          data = { admission: input.admission! };
           break;
         default:
           throw new Error(`Unexpected RPC: ${method}`);
@@ -1188,273 +1163,83 @@ describe("normal Go host startup", () => {
   });
 });
 
-describe("normal Go host read intents", () => {
-  it("approves only on an explicit host call and retains the original Go receipt", async () => {
-    const f = transport();
-    const host = new DesktopGoCore(f.client, () => settings);
-    const read = await host.readForIntent(
-      "preview",
-      settings.computer.workspaces[0]!.workspaceId,
-      "README.md",
-    );
-    expect(f.events).toEqual(methods);
-    const request: ChatReadIntentAccountApprove = {
-      admission: read.admission,
-      confirmedPrincipalKey: "c".repeat(64),
-      observation: {
-        state: "observed",
-        source: "provider-session-v1",
-        principalKey: "c".repeat(64),
-        observedAtMillis: "1",
-        expiresAtMillis: "100",
-      },
-    };
-    const receipt = await host.approveReadAccount(request);
-    expect(await host.approveReadAccount(request)).toEqual(receipt);
-    expect(receipt).toEqual({
-      admission: read.admission,
-      approvalId: "go-account-approval",
-      principalKey: request.confirmedPrincipalKey,
-    });
-    const revoke = {
-      admission: read.admission,
-      approvalId: receipt.approvalId,
-    };
-    await host.revokeReadAccount(revoke);
-    await host.revokeReadAccount(revoke);
-    expect(f.events).toEqual([
-      ...methods,
-      "chat.readintent.account.approve",
-      "chat.readintent.account.revoke",
-    ]);
-    await host.close();
-    expect(() => host.approveReadAccount(request)).toThrow(
-      "host_read_intent_unavailable",
-    );
-    expect(() => host.revokeReadAccount(revoke)).toThrow(
-      "host_read_intent_unavailable",
-    );
-    expect(start).not.toHaveBeenCalled();
-  });
+describe("the read-only ChatGPT task of the normal Go host", () => {
+  const operationId = "00000000-0000-4000-8000-0000000000aa";
+  const picked = {
+    operationId,
+    workspaceId: "00000000-0000-4000-8000-0000000000f1",
+    workspaceLabel: "Selected work",
+    relativePath: "README.md",
+    facts: { buildId: "build" },
+  };
 
-  it("does not repeat an unknown explicit account confirmation", async () => {
-    const failure = new BridgeError("unknown", "lost-account-approval");
-    const f = transport((method, outcome) => {
-      if (method === "chat.readintent.account.approve") throw failure;
-      return outcome;
-    });
-    const host = new DesktopGoCore(f.client, () => settings);
-    const read = await host.readForIntent(
-      "preview",
-      settings.computer.workspaces[0]!.workspaceId,
-      "README.md",
-    );
-    const request: ChatReadIntentAccountApprove = {
-      admission: read.admission,
-      confirmedPrincipalKey: "c".repeat(64),
-      observation: {
-        state: "observed",
-        source: "provider-session-v1",
-        principalKey: "c".repeat(64),
-        observedAtMillis: "1",
-        expiresAtMillis: "100",
-      },
-    };
-    await expect(host.approveReadAccount(request)).rejects.toBe(failure);
-    await expect(host.approveReadAccount(request)).rejects.toBe(failure);
-    expect(f.events).toEqual([...methods, "chat.readintent.account.approve"]);
-    expect(ports.legacyRead).not.toHaveBeenCalled();
-  });
-  it("publishes, admits under what Go serves and maps the admission into the read", async () => {
+  it("publishes and prepares under exactly what Go serves", async () => {
     const f = transport();
     const host = new DesktopGoCore(f.client, () => settings);
-    const workspaceId = settings.computer.workspaces[0]!.workspaceId;
-    const observed = await host.readForIntent(
-      "owner-file-selection",
-      workspaceId,
-      "README.md",
-    );
+    const answer = await host.prepareReadonlyTask(picked);
+    expect(answer).toEqual({ status: "done", value: f.replies[1]!.data });
     expect(f.events).toEqual([...methods]);
     const published = f.replies[0]!.data as {
       state: { publication: Record<string, Json> };
     };
-    const admissionRequest = f.request.mock.calls[1]![1];
-    expect(admissionRequest).toEqual({
+    expect(f.request.mock.calls[1]![1]).toEqual({
+      ...picked,
       publication: published.state.publication,
       sessionId: expect.any(String),
-      taskId: "owner-file-selection",
       turnId: expect.any(String),
-      workspaceIds: [workspaceId],
     });
-    expect(observed.admission).toEqual(f.replies[1]!.data);
-    const {
-      ownerId,
-      sessionId,
-      taskId,
-      taskEpoch,
-      participantId,
-      turnId,
-      generation,
-    } = observed.admission;
-    expect(f.request.mock.calls[2]![1]).toEqual({
-      ownerId,
-      sessionId,
-      taskId,
-      taskEpoch,
-      participantId,
-      turnId,
-      generation,
-      callId: expect.any(String),
-      workspaceId,
-      relativePath: "README.md",
-    });
-    expect(participantId).toBe("go-created-participant");
-    expect(taskEpoch).toBe("1");
-    expect(generation).toBe("1");
-    expect(observed.result).toEqual({
-      status: "ok",
-      requestId: f.request.mock.calls[2]![2]!.id,
-      context,
-      data: f.replies[2]!.data,
-    });
-    expect(
-      new Set(f.request.mock.calls.map(([, , options]) => options!.id)).size,
-    ).toBe(3);
     expect(start).not.toHaveBeenCalled();
   });
 
-  it.each(methods.slice(0, 2))(
+  it.each(methods)(
     "does not replay or continue after unknown %s",
-    async (failedMethod) => {
-      const failure = new BridgeError("unknown", "acknowledgement_lost");
+    async (failed) => {
       const f = transport((method, outcome) => {
-        if (method === failedMethod) throw failure;
+        if (method === failed) throw new BridgeError("unknown", "lost");
         return outcome;
       });
       const host = new DesktopGoCore(f.client, () => settings);
-      await expect(
-        host.readForIntent("owner-file-selection", "work", "README.md"),
-      ).rejects.toMatchObject({ state: "unknown" });
-      const calls = f.request.mock.calls.length;
-      expect(f.events).toEqual(
-        methods.slice(0, methods.indexOf(failedMethod) + 1),
+      const state = await host.prepareReadonlyTask(picked).then(
+        ({ status }) => status,
+        (error: BridgeError) => error.state,
       );
-      // Nothing is replayed: an unknown admission also keeps this host from
-      // admitting again, whatever Go serves next.
-      await expect(
-        host.readForIntent("another-selection", "work", "README.md"),
-      ).rejects.toBeDefined();
+      expect(state).toBe("unknown");
+      expect(f.events).toEqual(methods.slice(0, methods.indexOf(failed) + 1));
+      // An unknown admission also keeps this host from admitting again, whatever
+      // Go serves next.
+      await expect(host.prepareReadonlyTask(picked)).rejects.toBeDefined();
       expect(
-        f.events.filter((method) => method === "chat.turn").length,
+        f.events.filter((method) => method === methods[1]).length,
       ).toBeLessThanOrEqual(1);
-      expect(f.events).not.toContain("computer.workspace.read");
-      expect(calls).toBeGreaterThan(0);
-      expect(start).not.toHaveBeenCalled();
     },
   );
 
-  it.each(["admission", "context"])(
-    "blocks a crossed %s ACK before reading, without retry",
-    async (crossed) => {
-      const f = transport((method, outcome) => {
-        if (method !== methods[1]) return outcome;
-        if (crossed === "context")
-          return {
-            ...outcome,
-            context: { ...context, backendGeneration: "other-backend" },
-          };
-        return {
-          ...outcome,
-          data: {
-            ...(outcome.data as Record<string, Json>),
-            turnId: "other-turn",
-          },
-        };
-      });
-      const host = new DesktopGoCore(f.client, () => settings);
-      await expect(
-        host.readForIntent("owner-file-selection", "work", "README.md"),
-      ).rejects.toMatchObject({ state: "unknown" });
-      expect(f.events).toEqual(methods.slice(0, 2));
-      // Go may publish again; the host admits no further read.
-      await expect(
-        host.readForIntent("another-selection", "work", "README.md"),
-      ).rejects.toMatchObject({ code: "computer_publication_unavailable" });
-      expect(f.events).toEqual([...methods.slice(0, 2), methods[0]]);
-    },
-  );
-
-  it.each(["refused", "unknown", "unavailable"] as const)(
-    "returns selected Go read %s without TS fallback or automatic replay",
-    async (status) => {
-      const f = transport((method, outcome) => {
-        if (method !== methods[2]) return outcome;
-        const { data: _data, ...envelope } = outcome;
-        return { ...envelope, status, code: "selected_read_failed" };
-      });
-      const host = new DesktopGoCore(f.client, () => settings);
-      const observed = await host.readForIntent(
-        "owner-file-selection",
-        "work",
-        "README.md",
-      );
-      expect(observed.result).toMatchObject({
-        status,
-        code: "selected_read_failed",
-        retry: "never",
-      });
-      expect(f.events).toEqual(methods);
-      expect(start).not.toHaveBeenCalled();
-    },
-  );
-
-  it("does not disclose a successful read belonging to a different participant", async () => {
-    const f = transport((method, outcome) =>
-      method === methods[2]
-        ? {
-            ...outcome,
-            data: {
-              ...(outcome.data as Record<string, Json>),
-              participantId: "other-participant",
-            },
-          }
-        : outcome,
-    );
+  it("sends the commands on the held preview, and none once it closes", async () => {
+    const f = transport();
     const host = new DesktopGoCore(f.client, () => settings);
-    const observed = await host.readForIntent(
-      "owner-file-selection",
-      "work",
-      "README.md",
-    );
-    expect(observed.result).toMatchObject({
-      status: "unknown",
-      code: "crossed_computer_response",
-      retry: "never",
+    await expect(
+      host.readonlyTask.approve({
+        operationId,
+        confirmedPrincipalKey: "c".repeat(64),
+        observation: {
+          state: "observed",
+          source: "provider-session-v1",
+          principalKey: "c".repeat(64),
+          observedAtMillis: "1",
+          expiresAtMillis: "100",
+        },
+      }),
+    ).resolves.toEqual({ status: "done", value: {} });
+    await expect(host.readonlyTask.discard(operationId)).resolves.toEqual({
+      status: "done",
+      value: {},
     });
-    expect(observed.result).not.toHaveProperty("data");
-    expect(f.events).toEqual(methods);
-  });
-
-  it("returns an unknown lost read response without reissuing admission or read", async () => {
-    const f = transport((method, outcome) => {
-      if (method === methods[2])
-        throw new BridgeError("unknown", "read_response_lost");
-      return outcome;
-    });
-    const host = new DesktopGoCore(f.client, () => settings);
-    const observed = await host.readForIntent(
-      "owner-file-selection",
-      "work",
-      "README.md",
-    );
-    expect(observed.result).toMatchObject({
-      status: "unknown",
-      code: "read_response_lost",
-      retry: "never",
-    });
-    expect(observed.result).not.toHaveProperty("data");
-    expect(f.events).toEqual(methods);
-    expect(start).not.toHaveBeenCalled();
+    expect(f.events).toEqual([
+      "chat.readonly.approve",
+      "chat.readonly.discard",
+    ]);
+    await host.close();
+    expect(() => host.readonlyTask).toThrow("host_readonly_task_unavailable");
   });
 });
 

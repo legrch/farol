@@ -17,50 +17,61 @@ runs at this revision; the rules of one record are in
 
 ## Read-only preview
 
-`chatgpt.prepare-readonly-task`, on the click that chooses a workspace file.
+`chatgpt.prepare-readonly-task`, on the click that chooses a workspace file. The
+steps marked `prepare` are one command, `chat.readonly.prepare`.
 
-| step                                                             | owner   | a kill after it leaves                                           |
-| ---------------------------------------------------------------- | ------- | ---------------------------------------------------------------- |
-| take the chat lane and the mark of the saved conversation        | desktop | nothing                                                          |
-| ask whether a preview may be made (`chat.task.current`)          | Go      | nothing                                                          |
-| withdraw and forget a preview that no longer stands              | desktop | its read intent withdrawn in Chat's journal                      |
-| the file picker, then the lane and the mark again                | desktop | nothing                                                          |
-| publish the approved folders (`publishCurrent`)                  | desktop | a publication no turn used                                       |
-| admit the read intent (`chat.turn`)                              | Go      | an admitted intent in Chat's journal, never promoted, never sent |
-| read the file under that intent (`computer.workspace.read`)      | Go      | the same                                                         |
-| write the prompt and bound it                                    | desktop | the same                                                         |
-| hold the preview (`chat.task.prepare`)                           | Go      | the same                                                         |
-| on any failure after the admission: withdraw the intent          | desktop | an intent withdrawn, or an admitted one that was never sent      |
-| confirm the observed account (`chat.readintent.account.approve`) | Go      | the same admitted intent; the approval is gone                   |
+| step                                                                 | owner        | a kill after it leaves                                           |
+| -------------------------------------------------------------------- | ------------ | ---------------------------------------------------------------- |
+| take the chat lane and the mark of the saved conversation            | desktop      | nothing                                                          |
+| ask whether a preview may be made (`chat.task.current`)              | Go           | nothing                                                          |
+| withdraw and forget a preview that is over (`chat.readonly.discard`) | Go           | its read intent withdrawn in Chat's journal                      |
+| the file picker, then the lane and the mark again                    | desktop      | nothing                                                          |
+| publish the approved folders (`publishCurrent`)                      | desktop      | a publication no turn used                                       |
+| admit the read intent                                                | Go `prepare` | an admitted intent in Chat's journal, never promoted, never sent |
+| read the file under that intent, write the prompt and bound it       | Go `prepare` | the same                                                         |
+| hold the preview                                                     | Go `prepare` | the same                                                         |
+| on any failure after the admission: withdraw the intent              | Go `prepare` | an intent withdrawn, or an admitted one that was never sent      |
+| confirm the account the owner was shown (`chat.readonly.approve`)    | Go           | the same admitted intent; the approval is gone                   |
+
+An intent that could not be withdrawn is answered as unknown. Go keeps it and
+prepares no other preview beside it, and the desktop asks nothing more of the
+published folders until the next start.
 
 ## Read-only Send
 
-`chatgpt.submit-readonly-task`, on the click that sends the preview.
+`chatgpt.submit-readonly-task`, on the click that sends the preview. The desktop
+looks at what only it knows and asks once; the steps marked `submit` are that one
+command, `chat.readonly.submit`.
 
-| step                                                         | owner   | a kill after it leaves                                   |
-| ------------------------------------------------------------ | ------- | -------------------------------------------------------- |
-| judge the preview; drop one that is over                     | Go      | nothing new                                              |
-| the mark, the running conversation, the account, the profile | desktop | nothing new                                              |
-| capture the model (`chat.readintent.resolve`)                | Go      | nothing new: the capture is in memory                    |
-| promote the intent to a turn (`chat.readintent.promote`)     | Go      | a queued turn, not sent                                  |
-| ask for the page (`chat.conversation.prepare`)               | desktop | a turn that reserved a page, not sent                    |
-| ask for the Send (`chat.conversation.send`)                  | desktop | the intent of the Send, stored before the page is asked  |
-| the answer, frame by frame                                   | Go      | the turn with what was retained; the next start reads it |
+| step                                                      | owner       | a kill after it leaves                                   |
+| --------------------------------------------------------- | ----------- | -------------------------------------------------------- |
+| a running conversation, the profile of the start          | desktop     | nothing new                                              |
+| judge the preview, the saved conversation and the account | Go `submit` | nothing new; the intent of a dropped preview withdrawn   |
+| capture the model                                         | Go `submit` | nothing new: the capture is in memory                    |
+| promote the intent to a turn                              | Go `submit` | a queued turn, not sent                                  |
+| reserve the page                                          | Go `submit` | a turn that reserved a page, not sent                    |
+| store the intent of the Send, then ask the page for it    | Go `submit` | the intent of the Send, sent or not: unknown             |
+| the answer, frame by frame                                | Go          | the turn with what was retained; the next start reads it |
 
-Discarding a preview withdraws its intent and then forgets the task. An intent
-that was promoted is not withdrawn.
+Up to the promotion a refusal leaves nothing queued and the preview may be sent
+or discarded. From there on the preview belongs to its Send: it is not discarded,
+and an answer that was lost is unknown. A turn that found no free page, or whose
+promotion took longer than four seconds, stays queued; the progress the desktop
+asks for next sends it (`chat.conversation.dispatch`).
 
 ## Direct conversation and follow-up
 
-`chatgpt.start-conversation` and `chatgpt.follow-readonly-conversation`.
+`chatgpt.start-conversation` and `chatgpt.follow-readonly-conversation`. Sending
+is one command, `chat.conversation.dispatch`: however often it is asked, a turn is
+sent once, and a repeat is answered with what came of the first.
 
-| step                                                        | owner   | a kill after it leaves                                  |
-| ----------------------------------------------------------- | ------- | ------------------------------------------------------- |
-| observe the account, twice, and compare                     | desktop | nothing                                                 |
-| admit the turn (`chat.conversation.start` or `.create`)     | Go      | a queued turn, not sent                                 |
-| ask for the page (`chat.conversation.prepare`)              | desktop | a turn that reserved a page, not sent                   |
-| ask for the Send (`chat.conversation.send`)                 | desktop | the intent of the Send, stored before the page is asked |
-| with five pages in use: leave the turn queued and ask again | desktop | a queued turn, not sent                                 |
+| step                                                    | owner         | a kill after it leaves                       |
+| ------------------------------------------------------- | ------------- | -------------------------------------------- |
+| observe the account, twice, and compare                 | desktop       | nothing                                      |
+| admit the turn (`chat.conversation.start` or `.create`) | Go            | a queued turn, not sent                      |
+| reserve the page                                        | Go `dispatch` | a turn that reserved a page, not sent        |
+| store the intent of the Send, then ask the page for it  | Go `dispatch` | the intent of the Send, sent or not: unknown |
+| with five pages in use: leave the turn queued           | Go `dispatch` | a queued turn, not sent                      |
 
 ## Attachment preview
 

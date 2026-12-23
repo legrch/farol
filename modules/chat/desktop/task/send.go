@@ -11,7 +11,7 @@ import (
 // submit is chat.task.submit, the call a Send of attachments waits for.
 func submit(owner *service.Service) desktop.Method {
 	return effect("ChatTaskSubmit", func(ctx context.Context, body wire.ChatTaskSubmit) (*desktop.Outcome, error) {
-		answer, err := owner.Submit(ctx, service.SubmitCommand{ID: body.OperationId, Facts: taken(body.Facts)})
+		answer, err := owner.Submit(ctx, service.SubmitCommand{ID: body.OperationId, Facts: Facts(body.Facts)})
 		if err != nil {
 			return refusal(err)
 		}

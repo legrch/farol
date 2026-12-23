@@ -10,27 +10,26 @@ import { assembleChatTasks, type ChatAssemblyPorts } from "./assembly";
 function fixture() {
   const recovery = recoveryCells();
   const chatTask = chatTaskCells();
-  const forget = vi.fn(async () => undefined);
+  const discard = vi.fn(async () => ({ status: "done", value: {} }));
   const readonlyDiscardAttempts = new WeakMap();
   const tasks = assembleChatTasks({
     recovery,
     chatTask,
-    preparedTasks: { forget },
     goChatStartupProfile: () => null,
-    desktopGoCore: () => ({ withdrawReadIntent: async () => undefined }),
+    desktopGoCore: () => ({ readonlyTask: { discard } }),
     goReadonlyConversation: () => null,
     directChatStart: () => null,
     chatGptRoute: () => null,
     readonlyAccountConfirmations: new WeakMap(),
     readonlyDiscardAttempts,
   } as unknown as ChatAssemblyPorts);
-  return { tasks, chatTask, forget };
+  return { tasks, chatTask, discard };
 }
 
 describe("chat task assembly", () => {
   it("clears the pending read-only task it discarded, once", async () => {
-    const { tasks, chatTask, forget } = fixture();
-    const pending = { operationId: "op", goAdmission: {} } as never;
+    const { tasks, chatTask, discard } = fixture();
+    const pending = { operationId: "op" } as never;
     chatTask.readonlyTask.set(pending);
     const first = tasks.discardPreparedReadonlyTask(pending);
     const second = tasks.discardPreparedReadonlyTask(pending);
@@ -38,7 +37,7 @@ describe("chat task assembly", () => {
       { status: "done" },
       { status: "done" },
     ]);
-    expect(forget).toHaveBeenCalledTimes(1);
+    expect(discard).toHaveBeenCalledTimes(1);
     expect(chatTask.readonlyTask.get()).toBeNull();
   });
 });

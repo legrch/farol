@@ -1,0 +1,86 @@
+package dispatch
+
+import "context"
+
+// SendCommand names one queued turn.
+type SendCommand struct{ Handle string }
+
+// SendResult says whether the message was sent. A turn that was not stays
+// queued, and may be asked for again.
+type SendResult struct{ Sent bool }
+
+// Send gives the turn a page and sends it. An error leaves it unknown whether
+// the message was sent; a repeat returns the first attempt's own answer and asks
+// the page nothing.
+func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error) {
+	known, free := s.enter(cmd.Handle)
+	if known != nil {
+		return known.result()
+	}
+	if !free {
+		return &SendResult{}, nil
+	}
+	defer s.leave()
+	sent, err := s.send(ctx, cmd.Handle)
+	if err != nil {
+		// A page that may be reserved, and a message that may be sent, are not
+		// asked for again.
+		s.record(cmd.Handle, err)
+		return nil, err
+	}
+	return &SendResult{Sent: sent}, nil
+}
+
+// send takes both page steps. The turn counts as sent before its page is asked.
+func (s *Service) send(ctx context.Context, wanted string) (bool, error) {
+	handle, full, err := s.parts.Turns.Next(ctx, s.deadline())
+	if err != nil || full {
+		return false, err
+	}
+	if handle != wanted {
+		return false, ErrCrossed
+	}
+	s.record(handle, nil)
+	return true, s.parts.Turns.Send(ctx, handle, s.deadline())
+}
+
+// attempt is what came of an earlier Send.
+type attempt struct{ err error }
+
+func (a attempt) result() (*SendResult, error) {
+	if a.err != nil {
+		return nil, a.err
+	}
+	return &SendResult{Sent: true}, nil
+}
+
+// enter answers the earlier attempt of the turn or takes the page. While another
+// step is under way it does neither.
+func (s *Service) enter(handle string) (known *attempt, free bool) {
+	s.parts.Gate.Lock()
+	defer s.parts.Gate.Unlock()
+	if s.busy {
+		return nil, false
+	}
+	if err, sent := s.attempts[handle]; sent {
+		return &attempt{err}, false
+	}
+	s.busy = true
+	return nil, true
+}
+
+func (s *Service) leave() {
+	s.parts.Gate.Lock()
+	defer s.parts.Gate.Unlock()
+	s.busy = false
+}
+
+func (s *Service) record(handle string, err error) {
+	s.parts.Gate.Lock()
+	defer s.parts.Gate.Unlock()
+	s.attempts[handle] = err
+}
+
+func (s *Service) deadline() uint64 {
+	return s.parts.Clock.NowMillis() + uint64(Step.Milliseconds())
+}

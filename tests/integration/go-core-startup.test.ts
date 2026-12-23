@@ -17,6 +17,7 @@ import {
   ProductSettingsStore,
 } from "../../apps/desktop/configuration/product";
 import type { BuildIdentity } from "../../src/pkg/build-info/identity";
+import { readForIntent } from "../support/read-intent";
 
 // Real host composition, serialized pipes, Go process and disposable stores.
 // The build declaration is synthetic test input, not package attestation. No
@@ -191,7 +192,7 @@ it("starts the normal host with fresh default settings before any workspace is c
   try {
     expect(host.chat).toBeDefined();
     await expect(
-      host.readForIntent("before-setup", "absent", "note.md"),
+      readForIntent(host, "before-setup", "absent", "note.md"),
     ).rejects.toMatchObject({
       code: "computer_publication_unavailable",
     });
@@ -207,7 +208,8 @@ it("starts the normal host with fresh default settings before any workspace is c
     });
     expect(added.ok).toBe(true);
     const workspaceId = settings().computer.workspaces[0]!.workspaceId;
-    const read = await host.readForIntent(
+    const read = await readForIntent(
+      host,
       "after-setup",
       workspaceId,
       "note.md",
@@ -246,14 +248,15 @@ it("starts the normal host with fresh default settings before any workspace is c
         }
       });
     await expect(
-      host.readForIntent("crossed-change", workspaceId, "note.md"),
+      readForIntent(host, "crossed-change", workspaceId, "note.md"),
     ).rejects.toMatchObject({
       state: "refused",
       code: "COMPUTER_ADMISSION_REFUSED",
     });
     crossed.mockRestore();
     expect(
-      (await host.readForIntent("after-change", workspaceId, "note.md")).result,
+      (await readForIntent(host, "after-change", workspaceId, "note.md"))
+        .result,
     ).toMatchObject({
       status: "ok",
       data: { text: "Configured Go read.\n" },
@@ -262,7 +265,7 @@ it("starts the normal host with fresh default settings before any workspace is c
     expect((await configuration.removeWorkspace(secondId)).ok).toBe(true);
     expect((await configuration.removeWorkspace(workspaceId)).ok).toBe(true);
     await expect(
-      host.readForIntent("after-removal", workspaceId, "note.md"),
+      readForIntent(host, "after-removal", workspaceId, "note.md"),
     ).rejects.toMatchObject({
       code: "computer_publication_unavailable",
     });

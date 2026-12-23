@@ -415,6 +415,101 @@ func TestReadIntentFramedReadPromotionAndWithdrawal(t *testing.T) {
 	}
 }
 
+// readOnlyPeer is the desktop's side of one read-only ChatGPT task over the real
+// owners: the prepared task in a state directory, Computer's intent and read
+// route, Chat's turns and the pipe.
+type readOnlyPeer struct {
+	*taskWireTestPeer
+	f     *chatComputerFixture
+	store *chatComputerStore
+	files *computerWorkspaceFixture
+	facts wire.ChatTaskFacts
+	at    wire.ComputerAuthorityPublication
+}
+
+const readOnlyTaskID = "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90"
+
+func newReadOnlyPeer(t *testing.T) *readOnlyPeer {
+	t.Helper()
+	f := newChatComputerFixture(t)
+	computer, store, native, _ := f.computer(t)
+	computer.known().Publication.SettingsRevision = "1"
+	computer.known().Publication.PublishOperationID = "publication"
+	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
+	computer.setAccountClock(&accountSendClock{now: 1})
+	f.physical.account = accountSendSnapshot()
+	directory := t.TempDir()
+	state := func(open func(string) error) error { return open(directory) }
+	r := owners{conversations: f.ingress, ingress: computer}
+	if err := r.openOperations(state, "test"); err != nil {
+		t.Fatal(err)
+	}
+	account, build, work, generation := strings.Repeat("c", 64), "test", "work", "3"
+	return &readOnlyPeer{taskWireTestPeer: chatComputerWireConnectOwned(t, f, computer, &r), f: f, store: store, files: native, at: computer.receipt(),
+		facts: wire.ChatTaskFacts{BuildId: "test", Settings: &wire.ChatTaskSettings{Account: &account, AccountBuildId: &build, ComputerGeneration: "3",
+			VerifiedWorkspaceId: &work, VerifiedGeneration: &generation, Workspaces: []wire.ChatTaskWorkspace{{WorkspaceId: "work", Identified: true}}}}}
+}
+
+func (p *readOnlyPeer) prepare() wire.ChatReadonlyPrepared {
+	return taskWireTestData[wire.ChatReadonlyPrepared](p.t, p.call("chat.readonly.prepare", "readonly-prepare", chatComputerWireJSON(p.t, wire.ChatReadonlyPrepare{
+		OperationId: readOnlyTaskID, SessionId: "session", TurnId: "readonly-turn", WorkspaceId: "work", WorkspaceLabel: "Work", RelativePath: "note.md", Publication: p.at, Facts: p.facts,
+	})), "ChatReadonlyPrepared")
+}
+
+func (p *readOnlyPeer) approve() {
+	in := readAccountInput(wire.ChatComputerAdmissionResponse{})
+	taskWireTestData[wire.Empty](p.t, p.call("chat.readonly.approve", "readonly-approve", chatComputerWireJSON(p.t, wire.ChatReadonlyApprove{
+		OperationId: readOnlyTaskID, ConfirmedPrincipalKey: in.ConfirmedPrincipalKey, Observation: in.Observation})), "Empty")
+}
+
+func (p *readOnlyPeer) submit(operation string) wire.ChatReadonlySubmitted {
+	in := readSelectionInput(wire.ChatComputerAdmissionResponse{})
+	return taskWireTestData[wire.ChatReadonlySubmitted](p.t, p.call("chat.readonly.submit", operation, chatComputerWireJSON(p.t, wire.ChatReadonlySubmit{
+		OperationId: readOnlyTaskID, Facts: p.facts, Saved: true, Confirmed: true, Policy: in.Policy, Profiles: in.Profiles, Requested: in.Requested})), "ChatReadonlySubmitted")
+}
+
+func TestAReadOnlyTaskIsSentOnceOverTheRealOwners(t *testing.T) {
+	p := newReadOnlyPeer(t)
+	if got := p.prepare(); got.Bytes != "4" || got.ContextCharacters != 4 || p.files.calls != 1 || p.f.physical.prepares != 0 {
+		t.Fatal(got, p.files.calls)
+	}
+	if got := p.submit("without-account"); got.Code == nil || *got.Code != "CHATGPT_ACCOUNT_CONFIRMATION_INVALID" || got.Started != nil || got.Dropped {
+		t.Fatal(got)
+	}
+	p.approve()
+	got := p.submit("send")
+	if got.Code != nil || !got.Sent || got.Started == nil || got.Started.Handle.Binding.TaskId != readOnlyTaskID || got.Started.Selection.ModelId != "controlled-model" {
+		t.Fatal(got)
+	}
+	if p.f.physical.sends != 1 || p.f.count("promote-conversation") != 1 || p.f.count("dispatch") != 1 {
+		t.Fatal(p.f.physical.sends, p.f.count("dispatch"))
+	}
+	// Neither the task nor its turn is sent again.
+	if again := p.submit("send-again"); again.Code == nil || *again.Code != "CHATGPT_CONVERSATION_REFUSED" {
+		t.Fatal(again)
+	}
+	dispatched := taskWireTestData[wire.ChatDispatched](t, p.call("chat.conversation.dispatch", "again", chatComputerWireJSON(t, wire.ChatDispatch{HandleId: got.Started.Handle.HandleId})), "ChatDispatched")
+	if !dispatched.Sent || p.f.physical.sends != 1 {
+		t.Fatal(dispatched, p.f.physical.sends)
+	}
+	discard := p.call("chat.readonly.discard", "discard", chatComputerWireJSON(t, wire.ChatReadonlyDiscard{OperationId: readOnlyTaskID}))
+	if discard.Result == nil || discard.Result.Status != "refused" || discard.Result.Code == nil || *discard.Result.Code != "CHATGPT_CONVERSATION_REFUSED" {
+		t.Fatal(discard)
+	}
+}
+
+func TestADiscardedReadOnlyTaskLeavesNoIntent(t *testing.T) {
+	p := newReadOnlyPeer(t)
+	p.prepare()
+	taskWireTestData[wire.Empty](t, p.call("chat.readonly.discard", "discard", chatComputerWireJSON(t, wire.ChatReadonlyDiscard{OperationId: readOnlyTaskID})), "Empty")
+	if p.f.count("cancel") != 1 || p.f.count("acknowledge") != 1 {
+		t.Fatal("the intent was not withdrawn")
+	}
+	if got := p.submit("late"); got.Code == nil || *got.Code != "CHATGPT_TASK_PREVIEW_NOT_FOUND" || p.f.physical.prepares != 0 {
+		t.Fatal(got)
+	}
+}
+
 func readChatStateFixture(t *testing.T, s *ChatIngress, h wire.ChatHandle) wire.ChatState {
 	t.Helper()
 	raw, err := json.Marshal(wire.ChatHandleRequest{HandleId: h.HandleId})

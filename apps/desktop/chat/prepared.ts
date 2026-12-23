@@ -52,6 +52,21 @@ export function taskReason(code: string) {
   return reasons.find((reason) => reason === code) ?? FAILED;
 }
 
+// What Go's owner of the read-only task answers beside those.
+const readonlyReasons = [
+  ...reasons,
+  "CHATGPT_ACCOUNT_CONFIRMATION_INVALID",
+  "CHATGPT_CONVERSATION_BUSY",
+  "CHATGPT_CONVERSATION_REFUSED",
+  "CHATGPT_PROMPT_TOO_LARGE",
+  "CHATGPT_TASK_IN_PROGRESS",
+] as const;
+
+/** What the owner is told of a code of the read-only task; null for others. */
+export function readonlyReason(code: string) {
+  return readonlyReasons.find((reason) => reason === code) ?? null;
+}
+
 /** What the owner is told of a call that was not done. */
 export function taskFailure(answer: NotDone) {
   const reason = reasons.find((held) => held === answer.code);
@@ -73,8 +88,6 @@ export type PreparedTasks = Readonly<{
     operationId: string,
     keepRecord: boolean,
   ): Promise<LedgerAnswer<ChatTaskCancelled>>;
-  /** Lets go of a read-only task: it has no copy and no record. */
-  forget(operationId: string): Promise<void>;
   /** Cancels for Quit: a copy that stayed is what its closer reports. */
   drop(operationId: string): void;
 }>;
@@ -180,9 +193,6 @@ export function createPreparedTasks(
         : answer;
     },
     cancel,
-    forget: async (operationId) => {
-      await asked((go) => go.cancel(operationId, true));
-    },
     drop: (operationId) => void cancel(operationId, true),
   };
 }

@@ -1,6 +1,5 @@
 import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/record";
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
-import type { ChatComputerAdmissionResponse } from "../bridge/wire";
 import type {
   PendingChatGptAttachmentTask,
   PendingChatGptReadonlyTask,
@@ -39,7 +38,6 @@ export type ChatAssemblyPorts = Pick<
     | "readonlyDiscardAttempts"
   > &
   Pick<SessionPorts, "retainedConversation"> &
-  Pick<ReadonlyHostPorts, "preparedTasks"> &
   Readonly<{
     chatTask: ReturnType<typeof chatTaskCells>;
   }>;
@@ -74,7 +72,6 @@ export function assembleChatTasks(ports: ChatAssemblyPorts) {
       readonlyDiscardAttempts: ports.readonlyDiscardAttempts,
       pendingChatGptReadonlyTask: chatTask.readonlyTask.get,
       setPendingChatGptReadonlyTask: chatTask.readonlyTask.set,
-      preparedTasks: ports.preparedTasks,
     }));
   }
   let readonlyHostCache: ReturnType<typeof createReadonlyHost> | null = null;
@@ -109,10 +106,8 @@ export function assembleChatTasks(ports: ChatAssemblyPorts) {
     chatGptJournalObservation(result: ChatGptTaskJournalResult) {
       return chatGptSession().journalObservation(result);
     },
-    withdrawGoReadonlyAdmission(
-      admission: ChatComputerAdmissionResponse | undefined,
-    ): Promise<boolean> {
-      return readonlyHost().withdrawGoReadonlyAdmission(admission);
+    withdrawGoReadonlyAdmission(operationId: string): Promise<ReadonlyDiscard> {
+      return readonlyHost().withdrawGoReadonlyAdmission(operationId);
     },
     discardPreparedReadonlyTask(
       pending: PendingChatGptReadonlyTask,

@@ -32,6 +32,7 @@
     "chat.conversation.create": "effect",
     "chat.conversation.prepare": "effect",
     "chat.conversation.send": "effect",
+    "chat.conversation.dispatch": "effect",
     "chat.conversation.observe": "effect",
     "chat.conversation.result.ack": "effect",
     "chat.conversation.frame.ack": "effect",
@@ -209,6 +210,10 @@
     "chat.task.prepare": "effect",
     "chat.task.submit": "effect",
     "chat.task.cancel": "effect",
+    "chat.readonly.prepare": "effect",
+    "chat.readonly.approve": "effect",
+    "chat.readonly.discard": "effect",
+    "chat.readonly.submit": "effect",
     "chat.conversation.recover": "effect",
     "chat.conversation.retain": "effect",
     "chat.conversation.remove": "effect",
@@ -8962,6 +8967,103 @@
           "minBytes": 1,
           "maxBytes": 120,
           "optional": true
+        }
+      }
+    },
+    "ChatReadonlyPrepare": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "shownId": {
+          "type": "string",
+          "minBytes": 36,
+          "maxBytes": 36,
+          "optional": true,
+          "description": "The preview the desktop still shows, of either kind."
+        },
+        "sessionId": { "type": "id" },
+        "turnId": { "type": "id" },
+        "workspaceId": { "type": "string", "minBytes": 1, "maxBytes": 128 },
+        "workspaceLabel": { "type": "string", "maxBytes": 8192 },
+        "relativePath": { "type": "string", "minBytes": 1, "maxBytes": 4096 },
+        "publication": { "type": "ComputerAuthorityPublication" },
+        "facts": { "type": "ChatTaskFacts" }
+      }
+    },
+    "ChatReadonlyPrepared": {
+      "type": "object",
+      "fields": {
+        "expiresAt": { "type": "string", "minBytes": 1, "maxBytes": 40 },
+        "bytes": { "type": "decimal" },
+        "contextCharacters": {
+          "type": "uint32",
+          "description": "The text of the file in the prompt, in UTF-16 units."
+        }
+      }
+    },
+    "ChatReadonlyApprove": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "confirmedPrincipalKey": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "observation": { "type": "BrowserAccountObservation" }
+      }
+    },
+    "ChatReadonlyDiscard": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 }
+      }
+    },
+    "ChatReadonlySubmit": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "facts": { "type": "ChatTaskFacts" },
+        "saved": {
+          "type": "boolean",
+          "description": "The saved conversation is still the one the preview was made beside."
+        },
+        "confirmed": {
+          "type": "boolean",
+          "description": "The owner was shown that the account is approved."
+        },
+        "policy": { "type": "ChatModelPolicy" },
+        "profiles": { "type": "ChatBrowserModelProfile[]" },
+        "requested": { "type": "ChatModelRequest" }
+      }
+    },
+    "ChatReadonlySubmitted": {
+      "type": "object",
+      "fields": {
+        "code": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 120,
+          "optional": true,
+          "description": "Why nothing was queued; absent when a turn was."
+        },
+        "dropped": { "type": "boolean" },
+        "started": { "type": "ChatStarted", "optional": true },
+        "sent": {
+          "type": "boolean",
+          "description": "False with a started turn that found no free page and stays queued."
+        }
+      }
+    },
+    "ChatDispatch": {
+      "type": "object",
+      "fields": { "handleId": { "type": "id" } }
+    },
+    "ChatDispatched": {
+      "type": "object",
+      "fields": {
+        "sent": {
+          "type": "boolean",
+          "description": "False for a turn that found no free page and stays queued."
         }
       }
     }

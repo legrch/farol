@@ -11,11 +11,13 @@ import (
 	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	chatsaved "github.com/legrch/farol/modules/chat/app/services/conversation"
+	"github.com/legrch/farol/modules/chat/app/services/dispatch"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chatoperation "github.com/legrch/farol/modules/chat/app/services/operation"
 	chattask "github.com/legrch/farol/modules/chat/app/services/task"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/operation"
+	preparedtask "github.com/legrch/farol/modules/chat/domain/task"
 	turnclock "github.com/legrch/farol/modules/chat/infra/clock"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	chatlease "github.com/legrch/farol/modules/chat/infra/lease"
@@ -287,8 +289,8 @@ func savedChat(state func(func(string) error) error, ledger *chatoperation.Servi
 }
 
 // openOperations wires the ledger of one-shot ChatGPT operations and, beside it,
-// the owners of the saved conversation and of the prepared task. All act when
-// asked.
+// the owners of the saved conversation, of the prepared task and of the read-only
+// one. All act when asked.
 func (r *owners) openOperations(state func(func(string) error) error, buildID string) (err error) {
 	r.operations, err = chatOperations(state, buildID)
 	if err != nil {
@@ -299,6 +301,10 @@ func (r *owners) openOperations(state func(func(string) error) error, buildID st
 		return err
 	}
 	r.prepared, err = preparedTask(state, r.operations)
+	if err != nil {
+		return err
+	}
+	r.reads, err = readOnlyTask(state, r.prepared, r.conversations, r.ingress)
 	return err
 }
 
@@ -337,4 +343,39 @@ func preparedTask(state func(func(string) error) error, ledger *chatoperation.Se
 		return err
 	})
 	return owned, err
+}
+
+// readTasks is the owner of the prepared task as the read-only operation uses it.
+type readTasks struct{ prepared *chattask.Service }
+
+func (t readTasks) Prepare(ctx context.Context, id, shown, workspace string, facts preparedtask.Facts) (time.Time, error) {
+	got, err := t.prepared.Prepare(ctx, chattask.PrepareCommand{ID: id, Shown: shown, Kind: operation.Readonly, Workspace: workspace, Facts: facts})
+	if err != nil {
+		return time.Time{}, err
+	}
+	return got.Until, nil
+}
+
+func (t readTasks) Judge(ctx context.Context, id string, facts preparedtask.Facts) (preparedtask.Verdict, error) {
+	got, err := t.prepared.Current(ctx, chattask.CurrentQuery{Kind: operation.Readonly, ID: id, Shown: id, Facts: facts})
+	if err != nil {
+		return preparedtask.Verdict{}, err
+	}
+	return got.Verdict, nil
+}
+
+func (t readTasks) Forget(ctx context.Context, id string) error {
+	_, err := t.prepared.Cancel(ctx, chattask.CancelCommand{ID: id, KeepRecord: true})
+	return err
+}
+
+// turnSender is the one sender of queued turns as an operation asks it.
+type turnSender struct{ sender *dispatch.Service }
+
+func (s turnSender) Send(ctx context.Context, handle string) (bool, error) {
+	got, err := s.sender.Send(ctx, dispatch.SendCommand{Handle: handle})
+	if err != nil {
+		return false, err
+	}
+	return got.Sent, nil
 }
