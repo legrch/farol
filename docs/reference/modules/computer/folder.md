@@ -34,7 +34,22 @@ before a write.
 
 Each call is made once. A lost answer is told as unknown
 (`SETTINGS_WRITE_FAILED` for a saved change, `WORKSPACE_READ_FAILED` for a read,
-`WORKSPACE_MUTATION_OUTCOME_UNKNOWN` for an edit) and is never sent again. The
+`WORKSPACE_MUTATION_OUTCOME_UNKNOWN` for an edit) and is never sent again. Only
+the launch check is asked again, up to five times, and only after a call that
+provably never reached Go.
+
+An edit gives Go 14 seconds and is waited for 30: its hold and its record end
+after that deadline, and ending the hold waits for no other settings change. The
+desktop keeps the marker of a waiting preview, which holds an update back, while
+Go may still have the preview. A cancel drops it when Go knows no such preview or
+the core that held it is gone.
+
+The launch check measures all saved folders within 20 seconds. A folder not
+measured by then, as on a volume that hangs, is unmeasured and keeps its check.
+A later check waits for the look
+already under way there and starts no second one.
+
+The
 recheck loop (`configuration/recheck.ts`) stays in the desktop: after a
 verification of its own that may or may not have been recorded it only reads the
 settings again.
@@ -108,8 +123,8 @@ Decided differences:
 
 ## What `serve` composes
 
-`boot/container/folder.go` composes the commands for a launch that serves a
-settings document: `Records` over the settings writer; `Published` for
+`startFolders` (`boot/container/settings.go`) composes the commands for a launch
+that serves a settings document: `Records` over the settings writer; `Published` for
 `Browse.Open` and `Edits.Publication`; `NewEdits` over the mutation owner and
 `Slots`, which stores the pending edit through the same writer; `Journal` of
 `infra/repos/folder` over the state directory's `workspace-mutations`; and the
