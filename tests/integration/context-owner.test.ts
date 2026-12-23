@@ -257,7 +257,7 @@ describe("a page that moves to another conversation", () => {
   it.each([
     ["preparing", "while the route gets ready"],
     ["noted", "between the granted note and the click"],
-  ] as const)("gets no prompt when it moves %s, %s", async (moves) => {
+  ] as const)("gets no prompt when it moves %s, %s", async (moves, _name) => {
     const page = new Page();
     page.moves = moves;
     const { start, fenced, views } = await product({ [thread]: page });
