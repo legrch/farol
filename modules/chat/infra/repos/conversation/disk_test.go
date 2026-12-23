@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
 )
 
 var errUnsafe = repo.ErrSavedConversationUnsafe
@@ -21,33 +22,32 @@ func TestDirectory(t *testing.T) {
 	record := made(t, "https://chatgpt.com/c/12345678")
 	t.Run("open to others is closed", func(t *testing.T) {
 		r := opened(t)
-		if err := os.MkdirAll(r.root, 0o700); err != nil {
+		if err := os.MkdirAll(records(r), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Chmod(r.root, 0o750); err != nil {
+		if err := os.Chmod(records(r), 0o750); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := r.Load(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if info, err := os.Stat(r.root); err != nil || info.Mode().Perm() != 0o700 {
-			t.Fatal(info.Mode(), err)
+		if got := mode(t, records(r)); got != 0o700 {
+			t.Fatal(got)
 		}
 	})
 	for _, tc := range []struct {
 		name string
 		make func(t *testing.T, r *Repository)
 	}{
-		{"a link", func(t *testing.T, r *Repository) {
-			target := t.TempDir()
-			if err := os.MkdirAll(filepath.Dir(r.root), 0o700); err != nil {
+		{"of another user", func(_ *testing.T, r *Repository) { r.user++ }},
+		{"a file", func(t *testing.T, r *Repository) {
+			if err := os.MkdirAll(r.state, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Symlink(target, r.root); err != nil {
+			if err := os.WriteFile(records(r), nil, 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{"of another user", func(_ *testing.T, r *Repository) { r.user++ }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := opened(t)
@@ -61,24 +61,122 @@ func TestDirectory(t *testing.T) {
 			if answer := r.Clear(ctx); answer != "refused" {
 				t.Fatal(answer)
 			}
-			if content(t, r) != "" {
-				t.Fatal("something was written")
-			}
 		})
 	}
-	t.Run("a file", func(t *testing.T) {
+}
+
+func mode(t *testing.T, path string) os.FileMode {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info.Mode().Perm()
+}
+
+// outside is a directory of the same user, open to the group, holding a record.
+func outside(t *testing.T, path string, record conversation.Record) {
+	t.Helper()
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(path, name), encode(record), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o750); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func untouched(t *testing.T, path string, record conversation.Record) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(path, name))
+	if err != nil || string(raw) != string(encode(record)) || mode(t, path) != 0o750 {
+		t.Fatalf("%s %o %v", raw, mode(t, path), err)
+	}
+}
+
+// A link in place of the record directory is not followed by any call.
+func TestDirectoryIsNotALink(t *testing.T) {
+	ctx := context.Background()
+	theirs, ours := made(t, "https://chatgpt.com/c/theirs00"), made(t, "https://chatgpt.com/c/ours0000")
+	r := opened(t)
+	other := filepath.Join(t.TempDir(), "other")
+	outside(t, other, theirs)
+	if err := os.MkdirAll(r.state, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, records(r)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := r.Load(ctx); got != nil || !errors.Is(err, errUnsafe) {
+		t.Fatal(got, err)
+	}
+	if save, forget := r.Save(ctx, ours), r.Clear(ctx); save != "refused" || forget != "refused" {
+		t.Fatal(save, forget)
+	}
+	untouched(t, other, theirs)
+}
+
+// What takes the directory's place after it was checked is neither given
+// another mode nor written to.
+func TestDirectoryReplacedBeforeItsModeChanges(t *testing.T) {
+	ctx := context.Background()
+	theirs, ours := made(t, "https://chatgpt.com/c/theirs00"), made(t, "https://chatgpt.com/c/ours0000")
+	for _, linked := range []bool{false, true} {
 		r := opened(t)
-		if err := os.MkdirAll(filepath.Dir(r.root), 0o700); err != nil {
+		if err := os.MkdirAll(records(r), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(r.root, nil, 0o600); err != nil {
+		if err := os.Chmod(records(r), 0o750); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := r.Load(ctx); got != nil || err == nil {
-			t.Fatal(got, err)
+		moved, other := records(r)+"-moved", records(r)
+		if linked {
+			other = filepath.Join(t.TempDir(), "other")
 		}
-		if answer := r.Save(ctx, record); answer != "refused" {
-			t.Fatal(answer)
+		change := r.system.chmod
+		r.system.chmod = func(fd int, permission uint32) error {
+			if err := os.Rename(records(r), moved); err != nil {
+				t.Fatal(err)
+			}
+			outside(t, other, theirs)
+			if linked {
+				if err := os.Symlink(other, records(r)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			return change(fd, permission)
 		}
-	})
+		if answer := r.Save(ctx, ours); answer != "unproven" {
+			t.Fatal(linked, answer)
+		}
+		untouched(t, other, theirs)
+		if got := mode(t, moved); got != 0o700 {
+			t.Fatal("the opened directory kept", got)
+		}
+	}
+}
+
+// The state directory and what is above it may be reached through a link.
+func TestDirectoryBelowALinkedState(t *testing.T) {
+	ctx := context.Background()
+	link := filepath.Join(t.TempDir(), "state")
+	if err := os.Symlink(t.TempDir(), link); err != nil {
+		t.Fatal(err)
+	}
+	r, err := New(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := made(t, "https://chatgpt.com/c/12345678")
+	if answer := r.Save(ctx, record); answer != "written" {
+		t.Fatal(answer)
+	}
+	if got, err := r.Load(ctx); err != nil || got == nil || *got != record {
+		t.Fatal(got, err)
+	}
+	if answer := r.Clear(ctx); answer != "written" {
+		t.Fatal(answer)
+	}
 }

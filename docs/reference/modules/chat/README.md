@@ -73,8 +73,9 @@ processes; they are no power-loss or installed evidence.
 one saved ChatGPT conversation and the policy over it, and
 `infra/repos/conversation` implements `SavedConversationStore`
 (`app/ports/repo/conversation.go`) over
-`<directory>/chatgpt-conversation.json`: the name, bytes, mode 0600 and 16 KiB
-bound of the TypeScript store. Nothing opens it: the desktop app still uses
+`<state>/chatgpt-conversation/chatgpt-conversation.json`: the names, bytes, mode
+0600 and 16 KiB bound of the TypeScript store. The state directory it is given,
+with everything above, is trusted; nothing below it is reached through a link. Nothing opens it: the desktop app still uses
 `src/apps/desktop/chatgpt/conversations.ts` with
 `apps/desktop/chat/{session,recover}.ts`.
 

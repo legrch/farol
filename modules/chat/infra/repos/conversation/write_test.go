@@ -66,7 +66,7 @@ func failing(t *testing.T, r *Repository) []struct {
 				if err := real.renameat(from, a, to, b); err != nil {
 					return err
 				}
-				return os.Rename(r.root, r.root+"-moved")
+				return os.Rename(records(r), records(r)+"-moved")
 			}
 		}},
 	}
@@ -89,7 +89,7 @@ func TestSaveNeverCallsAnUnprovenWriteRefused(t *testing.T) {
 			if answer := r.Save(ctx, after); string(answer) != tc.answer {
 				t.Fatal(answer)
 			}
-			root := r.root
+			root := records(r)
 			if tc.name == "directory moved away" {
 				root += "-moved"
 			}
@@ -118,7 +118,7 @@ func TestSaveRefusesWithoutTouching(t *testing.T) {
 		if answer := r.Save(stopped, record); answer != "refused" {
 			t.Fatal(answer)
 		}
-		if _, err := os.Lstat(r.root); !errors.Is(err, os.ErrNotExist) {
+		if _, err := os.Lstat(r.state); !errors.Is(err, os.ErrNotExist) {
 			t.Fatal(err)
 		}
 	})
@@ -142,10 +142,10 @@ func TestSaveRefusesWithoutTouching(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := opened(t)
-			if err := os.MkdirAll(r.root, 0o700); err != nil {
+			if err := os.MkdirAll(records(r), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			target := filepath.Join(r.root, name)
+			target := filepath.Join(records(r), name)
 			if err := tc.make(target); err != nil {
 				t.Fatal(err)
 			}
@@ -160,8 +160,62 @@ func TestSaveRefusesWithoutTouching(t *testing.T) {
 				t.Fatal(answer)
 			}
 			is, err := os.Lstat(target)
-			if err != nil || !os.SameFile(was, is) || !slices.Equal(names(t, r.root), []string{name}) {
-				t.Fatal("the entry changed", err, names(t, r.root))
+			if err != nil || !os.SameFile(was, is) || !slices.Equal(names(t, records(r)), []string{name}) {
+				t.Fatal("the entry changed", err, names(t, records(r)))
+			}
+		})
+	}
+}
+
+// foreign puts an entry that this process did not make under the name.
+func foreign(t *testing.T, r *Repository, name string) {
+	t.Helper()
+	target := filepath.Join(records(r), name)
+	if err := os.Remove(target); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, []byte("not ours"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The temporary name proves something only while it still holds the staged file,
+// and another file under it is never removed.
+func TestSaveLeavesAForeignTemporaryEntry(t *testing.T) {
+	ctx := context.Background()
+	before, after := made(t, "https://chatgpt.com/c/before00"), made(t, "https://chatgpt.com/c/after000")
+	for _, tc := range []struct {
+		name, answer string
+		inject       func(r *Repository, temporary *string)
+	}{
+		{"after a failed rename", "unproven", func(r *Repository, temporary *string) {
+			r.system.renameat = func(_ int, from string, _ int, _ string) error {
+				*temporary = from
+				foreign(t, r, from)
+				return errInjected
+			}
+		}},
+		{"after a failed write", "refused", func(r *Repository, temporary *string) {
+			r.system.write = func(file *os.File, _ []byte) (int, error) {
+				*temporary = file.Name()
+				foreign(t, r, file.Name())
+				return 0, errInjected
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := opened(t)
+			if r.Save(ctx, before) != "written" {
+				t.Fatal("no earlier record")
+			}
+			temporary := ""
+			tc.inject(r, &temporary)
+			if answer := r.Save(ctx, after); string(answer) != tc.answer {
+				t.Fatal(answer)
+			}
+			left, err := os.ReadFile(filepath.Join(records(r), temporary))
+			if err != nil || string(left) != "not ours" || content(t, r) != string(encode(before)) {
+				t.Fatalf("%q %v", left, err)
 			}
 		})
 	}

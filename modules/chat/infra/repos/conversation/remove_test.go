@@ -49,3 +49,33 @@ func TestClearAnswers(t *testing.T) {
 		})
 	}
 }
+
+// Finding nothing is a proof only once the directory is durable: an earlier
+// clear may have removed the record and failed to sync.
+func TestClearOfNothingStillSyncs(t *testing.T) {
+	r := opened(t)
+	r.system.sync = func(*os.File) error { return errInjected }
+	if answer := r.Clear(context.Background()); answer != "unproven" {
+		t.Fatal(answer)
+	}
+}
+
+// A record that became another entry while the removal failed proves nothing,
+// and that entry stays.
+func TestClearLeavesAForeignEntry(t *testing.T) {
+	ctx := context.Background()
+	r := opened(t)
+	if r.Save(ctx, made(t, "https://chatgpt.com/c/12345678")) != "written" {
+		t.Fatal("no record")
+	}
+	r.system.unlinkat = func(_ int, entry string, _ int) error {
+		foreign(t, r, entry)
+		return errInjected
+	}
+	if answer := r.Clear(ctx); answer != "unproven" {
+		t.Fatal(answer)
+	}
+	if content(t, r) != "not ours" {
+		t.Fatal(content(t, r))
+	}
+}

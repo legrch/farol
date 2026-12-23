@@ -17,10 +17,10 @@ func TestLoadGoldenRows(t *testing.T) {
 	for _, row := range rows(t).Loads {
 		t.Run(row.Name, func(t *testing.T) {
 			r := opened(t)
-			if err := os.MkdirAll(r.root, 0o700); err != nil {
+			if err := os.MkdirAll(records(r), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			target, other := filepath.Join(r.root, name), filepath.Join(r.root, "other.json")
+			target, other := filepath.Join(records(r), name), filepath.Join(records(r), "other.json")
 			must := func(err error) {
 				t.Helper()
 				if err != nil {
@@ -76,10 +76,10 @@ func TestLoadGoldenRows(t *testing.T) {
 // Nothing waits for the writer of a pipe.
 func TestLoadRefusesAPipe(t *testing.T) {
 	r := opened(t)
-	if err := os.MkdirAll(r.root, 0o700); err != nil {
+	if err := os.MkdirAll(records(r), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := unix.Mkfifo(filepath.Join(r.root, name), 0o600); err != nil {
+	if err := unix.Mkfifo(filepath.Join(records(r), name), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if record, err := r.Load(context.Background()); record != nil || !errors.Is(err, errUnsafe) {
@@ -94,7 +94,7 @@ func TestLoadCancelled(t *testing.T) {
 	if record, err := r.Load(ctx); record != nil || !errors.Is(err, context.Canceled) {
 		t.Fatal(record, err)
 	}
-	if _, err := os.Lstat(r.root); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(r.state); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("a cancelled load created the directory", err)
 	}
 }

@@ -7,10 +7,13 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
 // Clear removes a private record file; anything else at the name is left.
+// Finding none is written too, once the directory is synced: an earlier removal
+// may not have been made durable.
 func (r *Repository) Clear(ctx context.Context) repo.SavedConversationWrite {
 	if ctx.Err() != nil {
 		return repo.SavedConversationRefused
@@ -20,18 +23,22 @@ func (r *Repository) Clear(ctx context.Context) repo.SavedConversationWrite {
 		return repo.SavedConversationRefused
 	}
 	defer records.file.Close()
-	var entry unix.Stat_t
-	err = unix.Fstatat(records.descriptor(), name, &entry, unix.AT_SYMLINK_NOFOLLOW)
+	// The record stays open over the removal, so that it can be told apart.
+	fd, err := r.system.openat(records.descriptor(), name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	switch {
 	case errors.Is(err, unix.ENOENT):
-		return repo.SavedConversationWritten
-	case err != nil || !r.private(entry):
+		return r.settle(records)
+	case err != nil:
+		return repo.SavedConversationRefused
+	}
+	defer unix.Close(fd)
+	entry, err := descriptor.Stat(fd)
+	if err != nil || !r.private(entry) {
 		return repo.SavedConversationRefused
 	}
 	if err := r.system.unlinkat(records.descriptor(), name, 0); err != nil && !errors.Is(err, unix.ENOENT) {
-		// The same entry still at the name proves that nothing was removed.
-		var left unix.Stat_t
-		if unix.Fstatat(records.descriptor(), name, &left, unix.AT_SYMLINK_NOFOLLOW) != nil || left.Ino != entry.Ino {
+		// The same file still at the name proves that nothing was removed.
+		if !r.holds(records, name, fd) {
 			return repo.SavedConversationUnproven
 		}
 		return repo.SavedConversationRefused
