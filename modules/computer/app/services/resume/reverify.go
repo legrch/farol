@@ -171,6 +171,11 @@ func (s *Service) reverify() reverified {
 	if answer.Status == capability.RecordUnknown {
 		return s.unknown()
 	}
+	// A folder that was not read in time was not judged: it costs no attempt and
+	// nothing is withdrawn.
+	if answer.Unread {
+		return s.wait()
+	}
 	if succeeded(answer) {
 		restore := s.mark.Restore
 		s.drop()

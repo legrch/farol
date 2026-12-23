@@ -31,6 +31,8 @@ type ResumeChecks interface {
 type ResumeAnswer struct {
 	Status RecordStatus
 	Code   string
+	// Unread: a folder check did not read its folder in time and judged nothing.
+	Unread bool
 }
 
 // ResumeConnector is the connector's owner as the automatic resume uses it.

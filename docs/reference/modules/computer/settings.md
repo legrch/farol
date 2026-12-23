@@ -153,6 +153,9 @@ nothing and is a failed check for the owner.
   or when the folder's path holds another directory or cannot be measured, the
   folders lose their access checks, so the window shows the ordinary access
   problem with its ordinary check action. The mark stays.
+- A check that did not read its folder within the
+  [bound](folder.md#a-folder-on-a-volume-that-hangs) judged nothing: it costs no
+  attempt and nothing is withdrawn.
 - A check that lost only to another write of the settings costs no attempt, three
   times. It binds no folder, and a device number that alone moved at a reboot is
   the same folder.

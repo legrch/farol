@@ -158,12 +158,16 @@ func checking(t *testing.T) (Folders, *around, *authorityapp.Service) {
 
 // foldersOver is the real folder owner behind the real authority owner, over
 // the settings and the slot of a.
-func foldersOver(a *around) (Folders, *authorityapp.Service) {
+func foldersOver(a *around, changes ...func(*folderapp.Dependencies)) (Folders, *authorityapp.Service) {
 	records := folder.Records{Settings: a.owner}
-	folders := folderapp.New(folderapp.Dependencies{Records: records, Roots: repo.Roots{}, Browser: browser{a: a},
+	deps := folderapp.Dependencies{Records: records, Roots: repo.Roots{}, Browser: browser{a: a},
 		Connector: unused{}, Slot: a.slot, BuildID: strings.Repeat("a", 64), Home: "/nonexistent-home",
 		Now:         func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
-		WithTimeout: context.WithTimeout})
+		WithTimeout: context.WithTimeout}
+	for _, change := range changes {
+		change(&deps)
+	}
+	folders := folderapp.New(deps)
 	admit := authorityapp.New(authorityapp.Dependencies{Records: a, Stops: a, Lifecycle: lifecycle{a},
 		Connector: connectorOwner{a: a}, Desktop: admissions{a}})
 	return Folders{Authority: admit, Folders: folders, Desktop: a, Slot: Slot{Owner: a.slot}}, admit
@@ -192,6 +196,36 @@ func TestTheFolderCheckIsTheOwnersOrdinaryCommand(t *testing.T) {
 	// Admitted as a change of the authority: the lifecycle is stopped first.
 	if got := strings.Join(a.asked, " "); got != "begin confirm inspect" {
 		t.Fatal(got)
+	}
+}
+
+// unmounted is a folder on a volume that hangs.
+type unmounted struct {
+	repo.Roots
+	mounted chan struct{}
+}
+
+func (u unmounted) Identity(root string) (authority.RootIdentity, error) {
+	<-u.mounted
+	return u.Roots.Identity(root)
+}
+
+// The resume has to tell a folder that did not answer from one that failed its
+// check: only the latter may cost it its saved check.
+func TestAFolderThatDoesNotAnswerIsToldApartFromOneThatFails(t *testing.T) {
+	_, a, _ := checking(t)
+	disk := unmounted{mounted: make(chan struct{})}
+	defer close(disk.mounted)
+	folders, _ := foldersOver(a, func(deps *folderapp.Dependencies) {
+		deps.Roots = disk
+		// The bound is spent as soon as the read has begun; a write keeps its own.
+		deps.WithTimeout = func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+			return context.WithTimeout(ctx, min(limit, time.Millisecond*10))
+		}
+	})
+	answer := folders.Verify(context.Background(), a.asks())
+	if answer.Status != capability.RecordRefused || answer.Code != "WORKSPACE_VERIFICATION_FAILED" || !answer.Unread {
+		t.Fatalf("%+v", answer)
 	}
 }
 

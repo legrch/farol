@@ -46,6 +46,10 @@ type world struct {
 	// looked counts the measurements that reached them.
 	hung   map[string]chan struct{}
 	looked atomic.Int32
+	// entered is told of a measurement that hangs, where it is set.
+	entered chan struct{}
+	// told is the context of the last read of a folder.
+	told context.Context
 	// during runs while a folder is read.
 	during func()
 	// landed are the writes that reach the document though their answer is
@@ -182,6 +186,9 @@ func (w *world) ReleaseEdit(context.Context, string) { w.note("release") }
 func (w *world) Identity(root string) (authority.RootIdentity, error) {
 	if mounted := w.hung[root]; mounted != nil {
 		w.looked.Add(1)
+		if w.entered != nil {
+			w.entered <- struct{}{}
+		}
 		<-mounted
 	}
 	if err := w.failing[root]; err != nil {
@@ -215,8 +222,9 @@ func (w *world) root(workspaceID string) capability.FolderRoot {
 	return capability.FolderRoot{Path: saved.Root, Device: identity.Device, Inode: identity.Inode}
 }
 
-func (w *world) read(kind string) error {
+func (w *world) read(ctx context.Context, kind string) error {
 	w.note(kind)
+	w.told = ctx
 	if w.during != nil {
 		w.during()
 		w.during = nil
@@ -224,30 +232,30 @@ func (w *world) read(kind string) error {
 	return w.failed
 }
 
-func (w *world) Inspect(_ context.Context, s capability.FolderScope) (*capability.FolderInspection, error) {
+func (w *world) Inspect(ctx context.Context, s capability.FolderScope) (*capability.FolderInspection, error) {
 	root := w.root(s.WorkspaceID)
-	if err := w.read("inspect"); err != nil {
+	if err := w.read(ctx, "inspect"); err != nil {
 		return nil, err
 	}
 	return &capability.FolderInspection{Root: root}, nil
 }
-func (w *world) List(_ context.Context, s capability.FolderScope) (*capability.FolderListing, error) {
+func (w *world) List(ctx context.Context, s capability.FolderScope) (*capability.FolderListing, error) {
 	root := w.root(s.WorkspaceID)
-	if err := w.read("list"); err != nil {
+	if err := w.read(ctx, "list"); err != nil {
 		return nil, err
 	}
 	return &capability.FolderListing{Root: root, Entries: []string{"a.txt"}}, nil
 }
-func (w *world) Search(_ context.Context, s capability.FolderScope) (*capability.FolderMatches, error) {
+func (w *world) Search(ctx context.Context, s capability.FolderScope) (*capability.FolderMatches, error) {
 	root := w.root(s.WorkspaceID)
-	if err := w.read("search"); err != nil {
+	if err := w.read(ctx, "search"); err != nil {
 		return nil, err
 	}
 	return &capability.FolderMatches{Root: root, Matches: []capability.FolderMatch{{Path: "a.txt", Line: 3}}}, nil
 }
-func (w *world) Snapshot(_ context.Context, s capability.FolderScope) (*capability.FolderContent, error) {
+func (w *world) Snapshot(ctx context.Context, s capability.FolderScope) (*capability.FolderContent, error) {
 	root := w.root(s.WorkspaceID)
-	if err := w.read("snapshot"); err != nil {
+	if err := w.read(ctx, "snapshot"); err != nil {
 		return nil, err
 	}
 	return &capability.FolderContent{Root: root, WorkspaceID: s.WorkspaceID, RelativePath: s.RelativePath, Bytes: 4,

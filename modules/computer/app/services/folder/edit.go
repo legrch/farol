@@ -153,7 +153,12 @@ func (s *Service) Preview(ctx context.Context, command PreviewCommand) (*Preview
 	if !s.bound(ctx, *asked) {
 		return refuse(rules.CodeRootChanged)
 	}
-	content, err := s.deps.Browser.Snapshot(ctx, capability.FolderScope{Generation: asked.generation, WorkspaceID: asked.workspaceID, RelativePath: relative})
+	scope := capability.FolderScope{Generation: asked.generation, WorkspaceID: asked.workspaceID, RelativePath: relative}
+	waiting, stop := s.readBound(ctx)
+	defer stop()
+	content, err := within(ctx, waiting, s, asked.root, func(ctx context.Context) (*capability.FolderContent, error) {
+		return s.deps.Browser.Snapshot(ctx, scope)
+	})
 	if err != nil {
 		return refuse(rules.Reads.Code(disclosed(err)))
 	}

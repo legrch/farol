@@ -32,6 +32,7 @@ func (f Folders) Verify(ctx context.Context, verification capability.ResumeVerif
 		return capability.ResumeAnswer{Status: capability.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}
 	}
 	// The kind alone says what the command is to the authority.
+	unread := false
 	result, err := f.Authority.Change(ctx, authority.ChangeCommand{
 		Command: document.New(document.Pair{Key: "kind", Value: "computer.verify-workspace"}),
 		Apply: func(ctx context.Context) (capability.Recorded, error) {
@@ -48,6 +49,7 @@ func (f Folders) Verify(ctx context.Context, verification capability.ResumeVerif
 			if err != nil {
 				return capability.Recorded{}, err
 			}
+			unread = checked.Unread
 			return capability.Recorded{Status: checked.Status, Code: checked.Code}, nil
 		},
 	})
@@ -56,5 +58,5 @@ func (f Folders) Verify(ctx context.Context, verification capability.ResumeVerif
 		// about the check.
 		return capability.ResumeAnswer{Status: capability.RecordUnknown, Code: "SETTINGS_WRITE_FAILED"}
 	}
-	return capability.ResumeAnswer{Status: result.Status, Code: result.Code}
+	return capability.ResumeAnswer{Status: result.Status, Code: result.Code, Unread: unread}
 }
