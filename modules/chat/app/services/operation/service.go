@@ -41,9 +41,15 @@ type Service struct {
 	parts Dependencies
 	// The gate guards the fields below.
 	shared, deep restart
-	// doubted has, by journal, the operation whose intent may or may not be
-	// stored. No Send is allowed for it in this process.
-	doubted map[operation.Journal]string
+	// doubted has every intent that may or may not be stored. No Send is allowed
+	// for one in this process, so none is ever removed.
+	doubted map[intended]bool
+}
+
+// intended is the intent of one operation in one journal.
+type intended struct {
+	journal operation.Journal
+	id      string
 }
 
 // restart is what recovery made of the shared journal or of the deep tests. One
@@ -55,7 +61,7 @@ func New(parts Dependencies) (*Service, error) {
 	if parts.Gate == nil || parts.Records == nil || parts.Lease == nil || parts.Clock == nil || parts.Log == nil {
 		return nil, ErrDependencies
 	}
-	return &Service{parts: parts, doubted: map[operation.Journal]string{}}, nil
+	return &Service{parts: parts, doubted: map[intended]bool{}}, nil
 }
 
 // change is one step of one journal and what it needs to be made.
@@ -85,7 +91,7 @@ func (s *Service) apply(ctx context.Context, id string, c change) (answer operat
 	case c.journal.Deep() && !s.deep.writable, !c.journal.Deep() && !s.shared.writable:
 		return none, false, ErrUnavailable
 	// In the same hold as the save that raised the doubt: nothing comes between.
-	case c.intent && s.doubted[c.journal] == id:
+	case c.intent && s.doubted[intended{c.journal, id}]:
 		return none, false, ErrUnconfirmed
 	}
 	next, wrote, err := s.step(ctx, c)
@@ -94,7 +100,7 @@ func (s *Service) apply(ctx context.Context, id string, c change) (answer operat
 		err = ErrUnconfirmed
 	}
 	if c.intent && errors.Is(err, ErrUnconfirmed) {
-		s.doubted[c.journal] = id
+		s.doubted[intended{c.journal, id}] = true
 	}
 	if err != nil {
 		return none, false, err

@@ -115,3 +115,28 @@ func TestARefusedIntentCanBeAskedAgain(t *testing.T) {
 	kept.saved = nil
 	must(t, intent(s, shared, one))
 }
+
+// A doubt lasts as long as the process: a later one does not replace it, and
+// acknowledging the operation does not lift it.
+func TestEveryDoubtIsKept(t *testing.T) {
+	d := profile(t)
+	s, kept := d.opened()
+	for _, id := range []string{one, other} {
+		must(t, prepare(s, shared, id))
+		kept.saved = landsUnknown
+		if err := intent(s, shared, id); !errors.Is(err, service.ErrUnconfirmed) {
+			t.Fatal(err)
+		}
+		kept.saved = nil
+		must(t, retain(s, shared, id))
+		must(t, acknowledge(s, shared, id))
+	}
+	for _, id := range []string{one, other} {
+		must(t, prepare(s, shared, id))
+		result, err := s.Intent(background, service.IntentCommand{ID: id})
+		if result != nil || !errors.Is(err, service.ErrUnconfirmed) {
+			t.Fatal(id, result, err)
+		}
+		must(t, discard(s, shared, id))
+	}
+}
