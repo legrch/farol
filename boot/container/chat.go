@@ -24,6 +24,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/services/start"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
+	operationdesktop "github.com/legrch/farol/modules/chat/desktop/operation"
 	retirementdesktop "github.com/legrch/farol/modules/chat/desktop/retirement"
 	routedesktop "github.com/legrch/farol/modules/chat/desktop/route"
 	sessiondesktop "github.com/legrch/farol/modules/chat/desktop/session"
@@ -289,10 +290,11 @@ func Turns(state func(func(string) error) error, tasks *registry.Service, clock 
 	return routedesktop.New(turns, queue, calls), nil
 }
 
-// chatOperations is the one owner of the ledger of one-shot ChatGPT operations,
-// over the state directory. It touches nothing until the host asks; a launch
-// without a state directory has none, and its calls are refused.
-func chatOperations(state func(func(string) error) error, buildID string) (owned *chatoperation.Service, err error) {
+// chatOperations is the methods of the one owner of the ledger of one-shot
+// ChatGPT operations, over the state directory. It touches nothing until the
+// host asks; a launch without a state directory has none, and its calls are
+// refused.
+func chatOperations(state func(func(string) error) error, buildID string) (methods map[string]desktop.Method, err error) {
 	err = state(func(directory string) error {
 		records, err := operationrepo.New(directory)
 		if err != nil {
@@ -302,23 +304,32 @@ func chatOperations(state func(func(string) error) error, buildID string) (owned
 		if err != nil {
 			return err
 		}
-		owned, err = chatoperation.New(chatoperation.Dependencies{
+		owned, err := chatoperation.New(chatoperation.Dependencies{
 			Gate: gate.New(), Records: records, Lease: held, Clock: turnclock.System{}, Log: log.Default(),
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		methods = operationdesktop.Methods(owned)
+		return nil
 	})
-	return owned, err
+	return methods, err
 }
 
-// liveTurns is the live tasks of a run and the Route B turns over them. The
-// tasks are answered also when the turns cannot be built, for the close.
-func liveTurns(tasks *taskArea, state func(func(string) error) error, buildID string) (*registry.Service, *routedesktop.Turns, error) {
+// liveTurns is the live tasks of a run, the Route B turns over them and the
+// ledger of one-shot ChatGPT operations beside them. The tasks are answered also
+// when the rest cannot be built, for the close.
+func liveTurns(tasks *taskArea, state func(func(string) error) error, buildID string) (*registry.Service, *routedesktop.Turns, map[string]desktop.Method, error) {
 	live, err := tasks.liveTasks(state, buildID)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	turns, err := Turns(state, live, turnclock.System{})
-	return live, turns, err
+	if err != nil {
+		return live, turns, nil, err
+	}
+	ledger, err := chatOperations(state, buildID)
+	return live, turns, ledger, err
 }
 
 // CloseTasks closes the turns and then gives up the live tasks, in that order: a
