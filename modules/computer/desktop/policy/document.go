@@ -64,6 +64,14 @@ const (
 	codeRepeated = "settings_document_repeated"
 )
 
+// custodied are the changes of the connector record that the owner of the key and
+// the app check makes alone, under its own order of effects: this route reads
+// none of them from the desktop.
+var custodied = map[string]bool{
+	"selectTunnel": true, "recordCredential": true, "beginCredential": true, "completeCredential": true,
+	"releaseCredential": true, "recordPending": true, "clearPending": true, "attach": true,
+}
+
 var statuses = map[service.Status]string{service.Done: "done", service.Refused: "refused", service.Unknown: "unknown"}
 
 // state is one snapshot of the owner on the wire.
@@ -143,7 +151,7 @@ func (d Document) change(ctx context.Context, request desktop.Request) (*desktop
 		asked.Revision = &revision
 	}
 	run, err := Command(asked)
-	if err != nil {
+	if err != nil || custodied[asked.Kind] {
 		return d.refused(ctx)
 	}
 	outcome, err := run(ctx, d.Owner)

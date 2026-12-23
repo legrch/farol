@@ -30,8 +30,7 @@ import {
   type ProductSettings,
 } from "../../src/pkg/product-settings/contract";
 import { expectGoldenTable } from "../support/golden";
-import { withStopRecord } from "../support/recorders";
-import { goSettingsRules } from "../support/rules";
+import { goSettingsRules, withRecord } from "../support/rules";
 
 const BUILD = "a".repeat(64);
 const OLD_BUILD = "d".repeat(64);
@@ -343,9 +342,7 @@ async function play(script: Script, steps: readonly Step[]) {
       }),
     );
     if (ruling.status !== "answered") return false;
-    settings = ProductSettingsSchema.parse(
-      withStopRecord(settings, ruling.patch),
-    );
+    settings = ProductSettingsSchema.parse(withRecord(settings, ruling.patch));
     return true;
   }
 
@@ -978,9 +975,7 @@ async function update(row: Update) {
     }),
   );
   if (ruling.status !== "answered") throw new Error("PUBLISH_STOP_REFUSED");
-  const stopped = ProductSettingsSchema.parse(
-    withStopRecord(before, ruling.patch),
-  );
+  const stopped = ProductSettingsSchema.parse(withRecord(before, ruling.patch));
   row.stopped?.(stopped);
   const current = structuredClone(stopped);
   row.current?.(current);
