@@ -13,3 +13,4 @@ tests/fixtures/release-updater-cases.json
 tests/fixtures/release-update-wire.json
 # Recorded by a TypeScript test and replayed by Go: one row per line.
 tests/fixtures/computer-approval-cases.json
+tests/fixtures/computer-settings-cases.json
