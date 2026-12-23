@@ -81,7 +81,7 @@ describe("a settings change Go decides", () => {
         ],
         [
           async () => ({ status: "refused", code: "invalid_ingress_request" }),
-          "SETTINGS_INPUT_INVALID",
+          "SETTINGS_UNAVAILABLE",
         ],
         [
           () =>
@@ -221,9 +221,18 @@ describe("a settings change Go decides", () => {
     });
   });
 
-  it("keeps an unknown file effect when the core is gone", async () => {
+  it.each([
+    ["is gone", lost],
+    [
+      "cannot read the request",
+      async () => ({
+        status: "refused" as const,
+        code: "invalid_ingress_request",
+      }),
+    ],
+  ])("keeps an unknown file effect when the core %s", async (_name, ask) => {
     const h = await host();
-    h.port.ask = lost;
+    h.port.ask = ask;
     await h.service.recordComputerMutationOutcomeUnknown("any");
     expect((await h.store.load())!.setup.computer.outcomeUnknown).toBe(true);
   });

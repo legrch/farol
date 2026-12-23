@@ -144,9 +144,10 @@ const RULED: readonly Refused[] = [
   "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
 ];
 
-// A code outside the rules' own set means Go could not read the request.
+// A code outside the rules' own set means Go could not read the request: no
+// rule ruled, as when there is no answer at all.
 const ruledRefusal = (code: string): Refused =>
-  RULED.find((known) => known === code) ?? "SETTINGS_INPUT_INVALID";
+  RULED.find((known) => known === code) ?? "SETTINGS_UNAVAILABLE";
 
 // A completion fence refuses before Settings publication.
 class SetupIncomplete extends Error {}
