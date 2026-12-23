@@ -718,6 +718,10 @@ revokes the first. `drain` holds the execution fence for an installed update
 until `release`, or until the desktop connection ends. Raising, lowering,
 releasing and reconciling the fence happen inside the context owner and cross no
 pipe. A fresh start is part of the core's own start and passes an inherited Stop.
+So does the successor of a run whose drain it has proven, after it excluded every
+member and found no shell command unproven: the end of that Stop is known. It
+acknowledges nothing. Any other inherited Stop stays unconfirmed, and only the
+owner's Stop or a repair settles it.
 
 Without a core the desktop prepares nothing, drains nothing and proves no
 receipt cleanup. A Stop asked of a core that is gone, or whose answer was lost,

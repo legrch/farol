@@ -139,7 +139,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 	}
 	// verify: a fresh session goes past an inherited Stop of the launch root
 	// before anything below creates a thing, and holds it until all of it ran.
-	return r.launch.pipe.Begin(ctx, launch.StartupMode == "fresh", func(ctx context.Context) error {
+	return r.launch.pipe.Begin(ctx, memberdesktop.Earlier{Fresh: launch.StartupMode == "fresh", Drained: launch.PreviousHostDrainConfirmed}, func(ctx context.Context) error {
 		lifetime := r.lifetime.Context()
 		scope := journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}
 		peer := wire.Context{ProfileId: launch.Profile.ProfileID, BackendGeneration: generation}
