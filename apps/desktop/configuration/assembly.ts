@@ -121,6 +121,7 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "withdrawGoReadonlyAdmission"
       | "readonlyAccountCurrent"
       | "selectedChatGptAttachmentPaths"
+      | "operationLedger"
     > &
     Pick<
       Computer,
@@ -194,10 +195,7 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "taskSurfaceFailures"
       | "openExternal"
     > &
-    Pick<
-      Deep,
-      "section" | "shellOverlay" | "promotionFence" | "currentSurfaceLayout"
-    > &
+    Pick<Deep, "section" | "shellOverlay" | "currentSurfaceLayout"> &
     Pick<
       DevProof,
       | "claimDevMcpProofAttempt"
@@ -230,7 +228,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       desktopGoCore: () => DesktopGoCore | null;
       window: () => BrowserWindow | null;
       chatGptRoute: () => ChatGptRoute | null;
-      chatGptTaskJournal: () => ReturnType<Chatgpt["chatGptTaskJournal"]>;
       directChatStart: () => ReturnType<Chatgpt["directChatStart"]>;
       goReadonlyConversation: () => ReturnType<
         Chatgpt["goReadonlyConversation"]
@@ -558,9 +555,8 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       connectorStartInFlight,
       summaryFenceRecovery: ports.summaryFenceRecovery,
       desktopAdmission,
-      promotionFence: ports.promotionFence,
+      operationLedger: ports.operationLedger,
       buildIdentity: ports.buildIdentity,
-      statePaths,
       configurationFailure,
       chatGptConversationAdmissionFailure:
         ports.chatGptConversationAdmissionFailure,
@@ -599,7 +595,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
         recovery.observationPersisted.set,
       chatGptConversationStore: recovery.conversationStore.get,
       setChatGptConversation: recovery.conversation.set,
-      chatGptTaskJournal: ports.chatGptTaskJournal,
+      operationLedger: ports.operationLedger,
       chatGptSignInGeneration: signIn.generation.get,
       setChatGptSignInGeneration: signIn.generation.set,
       chatGptSignInOpenGeneration: signIn.openGeneration.get,
@@ -614,7 +610,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       desktopAdmission,
       chatGptSignInBlocked: ports.chatGptSignInBlocked,
       liveTaskRoutes: ports.liveTaskRoutes,
-      promotionFence: ports.promotionFence,
       readonlyAccountConfirmations: ports.readonlyAccountConfirmations,
       buildIdentity: ports.buildIdentity,
       activeDesktopIdentity: ports.activeDesktopIdentity,

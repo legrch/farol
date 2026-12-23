@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { scriptedChatgptPorts } from "../../../tests/support/chatgpt-configuration-ports";
+import { ledgerBridge } from "../../../tests/support/ledger";
+import {
+  classifyConfigurationResponse,
+  configurationEffectOutcome,
+} from "../../../src/ui/outcome";
+import type { LedgerOutcome } from "../chat/ledger";
+import type { ReadonlyDiscard } from "../chat/readonly";
+import { createOperationLedger } from "../chat/ledger";
 import {
   fixtureBuildId,
   fixtureWorkspaceId,
@@ -28,7 +36,7 @@ import {
 
 // These scripted ports cover command routing, refusal order, reservation order
 // and one-shot handling only. They do not qualify a real ChatGPT page, the Go
-// core, the private journal, a native filesystem, a live provider or a
+// core, its ledger, a native filesystem, a live provider or a
 // production profile.
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -127,27 +135,41 @@ type ConfirmationInput = Readonly<{
   }): Promise<unknown>;
 }>;
 
-function journalFake(events: string[]) {
-  return {
-    prepare: vi.fn(async (input: object) => {
-      events.push(`journal.prepare:${JSON.stringify(input)}`);
-    }),
-    markDispatchIntent: vi.fn(async (id: string) => {
-      events.push(`journal.markDispatchIntent:${id}`);
-    }),
-    retainResult: vi.fn(async (id: string, result: object) => {
-      events.push(`journal.retainResult:${id}:${JSON.stringify(result)}`);
-    }),
-    load: vi.fn(async () => {
-      events.push("journal.load");
-      return { loaded: true };
-    }),
-    discardPrepared: vi.fn(async () => undefined),
-    acknowledgeDelivery: vi.fn(async (id: string) => {
-      events.push(`journal.acknowledgeDelivery:${id}`);
-    }),
-  };
+function ledgerFake(events: string[]) {
+  const done = (value: unknown = {}) => ({
+    status: "done" as const,
+    value: value as never,
+  });
+  return ledgerBridge({
+    prepare: async (_attempt, operationId, kind) => {
+      events.push(`ledger.prepare:${operationId}:${kind}`);
+      return done();
+    },
+    intent: async (_attempt, operationId) => {
+      events.push(`ledger.intent:${operationId}`);
+      return done({ record: {}, granted: true });
+    },
+    retain: async (_attempt, operationId, result) => {
+      events.push(`ledger.retain:${operationId}:${JSON.stringify(result)}`);
+      return done({ loaded: true });
+    },
+    acknowledge: async (_attempt, operationId) => {
+      events.push(`ledger.acknowledge:${operationId}`);
+      return done();
+    },
+  });
 }
+
+const done = { status: "done" as const };
+const kept = { status: "kept" as const };
+const refused = (code = "CHATGPT_TASK_JOURNAL_FAILED") => ({
+  status: "refused" as const,
+  code,
+});
+const unanswered = {
+  status: "unknown" as const,
+  code: "CHATGPT_TASK_JOURNAL_FAILED",
+};
 
 // One scene scripts every port; a test changes only what its branch reads.
 // `events` records the order of the effects that matter.
@@ -247,7 +269,7 @@ function scene(options: { legacy?: boolean } = {}) {
     observationPersisted: false,
     store: { clear: vi.fn(async () => undefined) } as unknown,
     conversation: "untouched" as unknown,
-    journal: journalFake(events) as ReturnType<typeof journalFake> | null,
+    ledger: ledgerFake(events) as ReturnType<typeof ledgerFake> | null,
     signInGeneration: 0,
     signInOpenGeneration: null as number | null,
     signInOutcome: "untouched" as unknown,
@@ -358,11 +380,11 @@ function scene(options: { legacy?: boolean } = {}) {
     }),
     discardPrepared: vi.fn(async (id: string) => {
       events.push(`discardPrepared:${id}`);
-      return true;
+      return { status: "done" } as LedgerOutcome;
     }),
     discardReadonly: vi.fn(async (pending: { operationId: string }) => {
       events.push(`discardReadonly:${pending.operationId}`);
-      return true;
+      return { status: "done" } as ReadonlyDiscard;
     }),
     withdraw: vi.fn(async (_admission: unknown) => true),
     current: vi.fn((..._arguments: unknown[]) => true),
@@ -372,11 +394,6 @@ function scene(options: { legacy?: boolean } = {}) {
       async (_request: unknown): Promise<Record<string, unknown>> => ({
         ok: true,
         value: { kind: "workspace.text", text: "legacy text", bytes: 11 },
-      }),
-    ),
-    lease: vi.fn(
-      async (..._arguments: unknown[]): Promise<{ ok: boolean }> => ({
-        ok: true,
       }),
     ),
     accountConfirmations: new WeakMap<object, unknown>(),
@@ -390,6 +407,8 @@ function scene(options: { legacy?: boolean } = {}) {
       inspect: ReturnType<typeof vi.fn>;
       confirm: ReturnType<typeof vi.fn>;
     }[],
+    // Holds the conversation's retention open, between a Send and its result.
+    retention: Promise.resolve() as Promise<void>,
     inspectAccount: async (): Promise<unknown> => undefined,
     confirmAccount: async (_id: string): Promise<unknown> => undefined,
   };
@@ -455,7 +474,7 @@ function scene(options: { legacy?: boolean } = {}) {
       state.conversation = value;
       events.push("setChatGptConversation:null");
     },
-    chatGptTaskJournal: () => state.journal as never,
+    operationLedger: createOperationLedger(() => state.ledger),
     chatGptSignInGeneration: () => state.signInGeneration,
     setChatGptSignInGeneration: (value) => {
       state.signInGeneration = value;
@@ -506,16 +525,6 @@ function scene(options: { legacy?: boolean } = {}) {
     ReadConversationClient:
       FakeClient as unknown as typeof ReadConversationClient,
     // <task-ports>
-    promotionFence: {
-      withPromotionLease: (async (
-        work: (fence: () => Promise<void>) => Promise<unknown>,
-      ) => {
-        const outcome = await task.lease();
-        return outcome.ok
-          ? { ok: true, value: await work(async () => undefined) }
-          : { ok: false };
-      }) as never,
-    },
     readonlyAccountConfirmations: task.accountConfirmations as never,
     compiledGoCore: options.legacy ? null : { go: true },
     nativeWorkspace: {
@@ -529,6 +538,7 @@ function scene(options: { legacy?: boolean } = {}) {
       events.push(
         `retain:${id}:${state}:lane=${admission.occupied("chatgpt-task") ? "held" : "free"}`,
       );
+      await task.retention;
       return "retained";
     },
     chatGptAppPreSubmitObservation: (code) =>
@@ -1279,12 +1289,12 @@ describe("chatgpt.ack-task-result", () => {
     ...extra,
   });
 
-  it("refuses without a journal", async () => {
+  it("refuses without a Go core", async () => {
     const s = scene();
-    s.state.journal = null;
+    s.state.ledger = null;
     s.state.recoverable = retained();
     expect(failureOf(await s.run(ack))).toBe("CHATGPT_TASK_JOURNAL_FAILED");
-    expect(s.configuration.recordChatGptObservation).not.toHaveBeenCalled();
+    expect(s.state.recoverable).not.toBeNull();
   });
 
   it("records the retained observation once before acknowledging delivery", async () => {
@@ -1294,7 +1304,7 @@ describe("chatgpt.ack-task-result", () => {
     expect(s.events).toEqual([
       `recordChatGptObservation:${JSON.stringify({ journal: { state: "completed", code: null } })}`,
       "setRecoverableChatGptObservationPersisted:true",
-      `journal.acknowledgeDelivery:${operationId}`,
+      `ledger.acknowledge:${operationId}`,
       "setRecoverableChatGptTask:null",
       "setRecoverableChatGptObservationPersisted:false",
     ]);
@@ -1311,7 +1321,7 @@ describe("chatgpt.ack-task-result", () => {
       snapshot: s.state.snapshot,
     } as never);
     expect(failureOf(await s.run(ack))).toBe("SETTINGS_WRITE_FAILED");
-    expect(s.state.journal!.acknowledgeDelivery).not.toHaveBeenCalled();
+    expect(s.state.ledger!.acknowledge).not.toHaveBeenCalled();
     expect(s.state.observationPersisted).toBe(false);
     expect(s.state.recoverable).not.toBeNull();
   });
@@ -1332,19 +1342,23 @@ describe("chatgpt.ack-task-result", () => {
     Object.assign(s.state, patch);
     await s.run(ack);
     expect(s.configuration.recordChatGptObservation).not.toHaveBeenCalled();
-    expect(s.state.journal!.acknowledgeDelivery).toHaveBeenCalledWith(
-      operationId,
-    );
+    expect(s.state.ledger!.acknowledge).toHaveBeenCalledWith(null, operationId);
   });
 
-  it("keeps the retained task when the acknowledgement fails", async () => {
-    const s = scene();
-    s.state.recoverable = retained();
-    s.state.journal!.acknowledgeDelivery.mockRejectedValue(new Error("disk"));
-    expect(failureOf(await s.run(ack))).toBe("CHATGPT_TASK_JOURNAL_FAILED");
-    expect(s.state.recoverable).not.toBeNull();
-    expect(s.state.observationPersisted).toBe(true);
-  });
+  it.each([
+    ["refused", refused(), "CHATGPT_TASK_JOURNAL_FAILED"],
+    ["unanswered", unanswered, "CHATGPT_CONVERSATION_UNCONFIRMED"],
+  ])(
+    "keeps the retained task when the acknowledgement is %s",
+    async (_name, answer, code) => {
+      const s = scene();
+      s.state.recoverable = retained();
+      s.state.ledger!.acknowledge.mockResolvedValue(answer);
+      expect(failureOf(await s.run(ack))).toBe(code);
+      expect(s.state.recoverable).not.toBeNull();
+      expect(s.state.observationPersisted).toBe(true);
+    },
+  );
 
   it("keeps a different retained task after acknowledging another operation", async () => {
     const s = scene();
@@ -2069,10 +2083,35 @@ describe("chatgpt.prepare-attachment-task", () => {
     expect(s.task.select).not.toHaveBeenCalled();
   });
 
-  it("fails when the journal cannot discard a stale prepared task", async () => {
+  // A discard the ledger may have stored is never shown as a refusal.
+  it.each([
+    ["lost", unanswered, "unknown"],
+    ["refused", refused(), "refused"],
+  ] as const)(
+    "tells the window that a %s discard is %s",
+    async (_name, answer, effect) => {
+      const s = scene();
+      s.state.pendingAttachment = pendingAttachment(s);
+      s.task.discardPrepared.mockResolvedValue(answer);
+      const result = await s.run({
+        kind: "chatgpt.cancel-attachment-task",
+        operationId,
+      });
+      expect(
+        configurationEffectOutcome(
+          classifyConfigurationResponse({
+            settled: "fulfilled",
+            value: result,
+          }),
+        ),
+      ).toBe(effect);
+    },
+  );
+
+  it("fails when the ledger cannot discard a stale prepared task", async () => {
     const s = scene();
     s.state.pendingAttachment = pendingAttachment(s, { expiresAt: Date.now() });
-    s.task.discardPrepared.mockResolvedValue(false);
+    s.task.discardPrepared.mockResolvedValue(refused());
     expect(failureOf(await s.run(prepare))).toBe("CHATGPT_TASK_JOURNAL_FAILED");
     expect(s.task.select).not.toHaveBeenCalled();
   });
@@ -2087,13 +2126,13 @@ describe("chatgpt.prepare-attachment-task", () => {
     expect(s.task.stage).not.toHaveBeenCalled();
   });
 
-  it("returns the staging failure without touching the journal", async () => {
+  it("returns the staging failure without touching the ledger", async () => {
     const s = scene();
     s.task.stage.mockRejectedValue(new Error("ATTACHMENT_TOO_LARGE"));
     expect(failureOf(await s.run(prepare))).toBe(
       "CHATGPT_ATTACHMENT_TOO_LARGE",
     );
-    expect(s.state.journal!.prepare).not.toHaveBeenCalled();
+    expect(s.state.ledger!.prepare).not.toHaveBeenCalled();
     expect(s.state.pendingAttachment).toBeNull();
   });
 
@@ -2101,10 +2140,10 @@ describe("chatgpt.prepare-attachment-task", () => {
     ["the discard succeeds", false, true],
     ["the discard also fails", true, false],
   ])(
-    "fails without a journal when %s",
+    "fails without a Go core when %s",
     async (_name, discardFails, stagingStaysReady) => {
       const s = scene();
-      s.state.journal = null;
+      s.state.ledger = null;
       if (discardFails)
         s.task.discardAttachments.mockRejectedValue(new Error("disk"));
       expect(failureOf(await s.run(prepare))).toBe(
@@ -2116,12 +2155,16 @@ describe("chatgpt.prepare-attachment-task", () => {
   );
 
   it.each([
-    ["a promotion lease refusal", "refuse", "CHATGPT_TASK_PROMOTION_PENDING"],
-    ["a journal failure", "journal", "CHATGPT_TASK_JOURNAL_FAILED"],
-  ])("discards the staged files after %s", async (_name, how, code) => {
+    [
+      "a promotion in progress",
+      refused("CHATGPT_TASK_PROMOTION_PENDING"),
+      "CHATGPT_TASK_PROMOTION_PENDING",
+    ],
+    ["a ledger refusal", refused(), "CHATGPT_TASK_JOURNAL_FAILED"],
+    ["an unanswered prepare", unanswered, "CHATGPT_CONVERSATION_UNCONFIRMED"],
+  ])("discards the staged files after %s", async (_name, answer, code) => {
     const s = scene();
-    if (how === "refuse") s.task.lease.mockResolvedValue({ ok: false });
-    else s.state.journal!.prepare.mockRejectedValue(new Error("disk"));
+    s.state.ledger!.prepare.mockResolvedValue(answer);
     expect(failureOf(await s.run(prepare))).toBe(code);
     expect(s.task.discardAttachments).toHaveBeenCalledWith(
       "/fixture/staging",
@@ -2130,7 +2173,7 @@ describe("chatgpt.prepare-attachment-task", () => {
     expect(s.state.pendingAttachment).toBeNull();
   });
 
-  it("stages, prepares the journal under the lease and publishes a ten minute preview", async () => {
+  it("stages, prepares the ledger record and publishes a ten minute preview", async () => {
     const s = scene();
     const result = await s.run(prepare);
     expect(result).toMatchObject({
@@ -2142,11 +2185,12 @@ describe("chatgpt.prepare-attachment-task", () => {
       operationId: expect.any(String),
       paths: ["/fixture/a.txt"],
     });
-    expect(s.task.lease).toHaveBeenCalledTimes(1);
-    expect(s.state.journal!.prepare).toHaveBeenCalledWith({
-      operationId: expect.any(String),
-      kind: "attachment",
-    });
+    expect(s.state.ledger!.prepare).toHaveBeenCalledTimes(1);
+    expect(s.state.ledger!.prepare).toHaveBeenCalledWith(
+      null,
+      expect.any(String),
+      "attachment",
+    );
     expect(s.state.pendingAttachment).toMatchObject({
       attachments: s.task.staged,
       chatGptVerification: (s.state.snapshot as { settings: Settings }).settings
@@ -2212,7 +2256,7 @@ describe("chatgpt.submit-attachment-task", () => {
   it("fails an expired preview whose journal entry cannot be discarded", async () => {
     const s = scene();
     s.state.pendingAttachment = pendingAttachment(s, { expiresAt: Date.now() });
-    s.task.discardPrepared.mockResolvedValue(false);
+    s.task.discardPrepared.mockResolvedValue(refused());
     expect(failureOf(await s.run(submit))).toBe("CHATGPT_TASK_JOURNAL_FAILED");
   });
 
@@ -2249,7 +2293,7 @@ describe("chatgpt.submit-attachment-task", () => {
       s.state.pendingAttachment = pendingAttachment(s, {
         chatGptVerification: { other: true } as never,
       });
-      s.task.discardPrepared.mockResolvedValue(discarded);
+      s.task.discardPrepared.mockResolvedValue(discarded ? done : refused());
       expect(failureOf(await s.run(submit))).toBe(code);
       expect(s.state.pendingAttachment).toBeNull();
       expect(s.task.discardAttachments).toHaveBeenCalledTimes(1);
@@ -2267,7 +2311,7 @@ describe("chatgpt.submit-attachment-task", () => {
       s.task.verifyStaged.mockRejectedValue(
         new Error("ATTACHMENT_REFERENCE_MISSING"),
       );
-      s.task.discardPrepared.mockResolvedValue(discarded);
+      s.task.discardPrepared.mockResolvedValue(discarded ? done : refused());
       const code = failureOf(await s.run(submit));
       expect(code).toBe(
         discarded
@@ -2279,32 +2323,118 @@ describe("chatgpt.submit-attachment-task", () => {
     },
   );
 
-  it("refuses without a journal and keeps the preview", async () => {
+  it("refuses without a Go core and keeps the preview", async () => {
     const s = scene();
     s.state.pendingAttachment = pendingAttachment(s);
-    s.state.journal = null;
+    s.state.ledger = null;
     expect(failureOf(await s.run(submit))).toBe("CHATGPT_TASK_JOURNAL_FAILED");
     expect(s.state.pendingAttachment).not.toBeNull();
     expect(s.route.runReadonlyTask).not.toHaveBeenCalled();
   });
 
   it.each([
-    ["a promotion lease refusal", "refuse", "CHATGPT_TASK_PROMOTION_PENDING"],
-    ["a journal failure", "journal", "CHATGPT_TASK_JOURNAL_FAILED"],
+    [
+      "a promotion in progress",
+      refused("CHATGPT_TASK_PROMOTION_PENDING"),
+      "CHATGPT_TASK_PROMOTION_PENDING",
+    ],
+    ["a ledger refusal", refused(), "CHATGPT_TASK_JOURNAL_FAILED"],
   ])(
     "keeps the preview and sends nothing after %s",
-    async (_name, how, code) => {
+    async (_name, answer, code) => {
       const s = scene();
       s.state.pendingAttachment = pendingAttachment(s);
-      if (how === "refuse") s.task.lease.mockResolvedValue({ ok: false });
-      else
-        s.state.journal!.markDispatchIntent.mockRejectedValue(
-          new Error("disk"),
-        );
+      s.state.ledger!.intent.mockResolvedValue(answer);
       expect(failureOf(await s.run(submit))).toBe(code);
       expect(s.state.pendingAttachment).not.toBeNull();
       expect(s.route.runReadonlyTask).not.toHaveBeenCalled();
       expect(s.admission.occupied("chatgpt-task")).toBe(false);
+    },
+  );
+
+  // The intent may be stored, or another call stored it: no Send, no repeat.
+  it.each([
+    ["unanswered", unanswered],
+    ["not granted", { status: "done" as const, value: { granted: false } }],
+  ])(
+    "drops the preview and its copies when the intent is %s",
+    async (_name, answer) => {
+      const s = scene();
+      s.state.pendingAttachment = pendingAttachment(s);
+      s.state.ledger!.intent.mockResolvedValue(answer as never);
+      expect(failureOf(await s.run(submit))).toBe(
+        "CHATGPT_CONVERSATION_UNCONFIRMED",
+      );
+      expect(s.state.pendingAttachment).toBeNull();
+      expect(s.task.discardAttachments).toHaveBeenCalledTimes(1);
+      expect(s.route.runReadonlyTask).not.toHaveBeenCalled();
+      expect(failureOf(await s.run(submit))).toBe(
+        "CHATGPT_ATTACHMENT_PREVIEW_NOT_FOUND",
+      );
+      expect(s.state.ledger!.intent).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("is waited for by Quit from its Send to its retained result", async () => {
+    const s = scene();
+    s.state.pendingAttachment = pendingAttachment(s);
+    let release!: () => void;
+    s.task.retention = new Promise((resolve) => (release = resolve));
+    const sending = s.run(submit);
+    await vi.waitFor(() =>
+      expect(s.events.some((event) => event.startsWith("retain:"))).toBe(true),
+    );
+
+    const ledger = s.ports.operationLedger;
+    ledger.stop();
+    const closed = vi.fn();
+    const sealing = ledger
+      .seal(Date.now() + 5_000, Promise.resolve())
+      .then(closed);
+    // Nothing new is admitted after the claim.
+    expect(failureOf(await s.run(submit))).toBe("CHATGPT_TASK_JOURNAL_FAILED");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(closed).not.toHaveBeenCalled();
+    expect(s.state.ledger!.retain).not.toHaveBeenCalled();
+
+    release();
+    await sealing;
+    expect(s.state.ledger!.retain).toHaveBeenCalledTimes(1);
+    expect((await sending).ok).toBe(true);
+  });
+
+  // A grant taken before the claim does not click after it.
+  it.each(["attachment", "readonly"] as const)(
+    "does not click a %s Send that Quit claimed after its grant",
+    async (kind) => {
+      const s = scene({ legacy: true });
+      if (kind === "attachment")
+        s.state.pendingAttachment = pendingAttachment(s);
+      else s.state.pendingReadonly = pendingReadonly(s);
+      let clicked = false;
+      s.route.runReadonlyTask.mockImplementationOnce((async (
+        _prompt: string,
+        _attachments: unknown,
+        observer: { beforeSend(): boolean },
+      ) => {
+        s.ports.operationLedger.stop();
+        const open = observer.beforeSend();
+        clicked = open;
+        return {
+          state: open ? "completed" : "failed_before_submit",
+          code: open ? null : "CHATGPT_SUBMIT_UNAVAILABLE",
+          deltaCount: 0,
+          observedCharacters: 0,
+        };
+      }) as never);
+      await s.run({ kind: `chatgpt.submit-${kind}-task`, operationId });
+      expect(clicked).toBe(false);
+      expect(s.state.ledger!.retain).toHaveBeenCalledExactlyOnceWith(
+        null,
+        operationId,
+        expect.objectContaining({ state: "failed_before_submit" }),
+        false,
+      );
     },
   );
 
@@ -2332,14 +2462,15 @@ describe("chatgpt.submit-attachment-task", () => {
     expect(s.route.runReadonlyTask).toHaveBeenCalledExactlyOnceWith(
       "prompt text",
       s.task.staged.attachments,
+      { beforeSend: expect.any(Function) },
     );
     expect(s.events).toEqual([
-      `journal.markDispatchIntent:${operationId}`,
+      `ledger.intent:${operationId}`,
       "setPendingChatGptAttachmentTask:null",
       "route.runReadonlyTask",
       `discardAttachments:/fixture/staging:${operationId}`,
       `retain:${operationId}:completed:lane=free`,
-      `journal.retainResult:${operationId}:${JSON.stringify({
+      `ledger.retain:${operationId}:${JSON.stringify({
         state: "completed",
         code: null,
         deltaCount: 3,
@@ -2348,7 +2479,6 @@ describe("chatgpt.submit-attachment-task", () => {
         totalBytes: 12,
         stagingCleanup: "removed",
       })}`,
-      "journal.load",
       "setRecoverableChatGptTask:value",
       `recordChatGptObservation:${JSON.stringify({
         state: "authenticated",
@@ -2396,7 +2526,7 @@ describe("chatgpt.submit-attachment-task", () => {
   it("records an unknown outcome and a persist-failed recovery when the result cannot be retained", async () => {
     const s = scene();
     s.state.pendingAttachment = pendingAttachment(s);
-    s.state.journal!.retainResult.mockRejectedValue(new Error("disk"));
+    s.state.ledger!.retain.mockResolvedValue(unanswered);
     expect(await s.run(submit)).toMatchObject({
       ok: true,
       evidence: {
@@ -2420,7 +2550,7 @@ describe("chatgpt.submit-attachment-task", () => {
   it("returns a failed outcome record instead of retaining it", async () => {
     const s = scene();
     s.state.pendingAttachment = pendingAttachment(s);
-    s.state.journal!.retainResult.mockRejectedValue(new Error("disk"));
+    s.state.ledger!.retain.mockResolvedValue(unanswered);
     s.configuration.recordChatGptObservation.mockResolvedValue({
       ok: false,
       error: "SETTINGS_WRITE_FAILED",
@@ -2509,7 +2639,7 @@ describe("chatgpt.cancel-attachment-task", () => {
   it("fails when the journal cannot discard the prepared task", async () => {
     const s = scene();
     s.state.pendingAttachment = pendingAttachment(s);
-    s.task.discardPrepared.mockResolvedValue(false);
+    s.task.discardPrepared.mockResolvedValue(refused());
     expect(failureOf(await s.run(cancel))).toBe("CHATGPT_TASK_JOURNAL_FAILED");
   });
 });
@@ -2671,7 +2801,7 @@ describe("chatgpt.prepare-readonly-task", () => {
   it("requires review when a stale preview cannot be discarded", async () => {
     const s = scene();
     s.state.pendingReadonly = pendingReadonly(s, { expiresAt: Date.now() });
-    s.task.discardReadonly.mockResolvedValue(false);
+    s.task.discardReadonly.mockResolvedValue(kept);
     expect(failureOf(await s.run(prepare))).toBe(
       "CHATGPT_TASK_REQUIRES_REVIEW",
     );
@@ -2696,7 +2826,7 @@ describe("chatgpt.prepare-readonly-task", () => {
       expect(failureOf(await s.run(prepare))).toBe("WORKSPACE_READ_FAILED");
     });
 
-    it("reads for the intent and publishes a preview bound to the Go admission, not the legacy journal", async () => {
+    it("reads for the intent and publishes a preview bound to the Go admission, not the legacy ledger record", async () => {
       const s = scene();
       const result = await s.run(prepare);
       expect(result).toMatchObject({
@@ -2712,7 +2842,7 @@ describe("chatgpt.prepare-readonly-task", () => {
         fixtureWorkspaceId,
         "docs/readme.md",
       );
-      expect(s.state.journal!.prepare).not.toHaveBeenCalled();
+      expect(s.state.ledger!.prepare).not.toHaveBeenCalled();
       expect(s.state.pendingReadonly).toMatchObject({
         goAdmission: { admission: "go" },
         operationId: s.core.readForIntent.mock.calls[0]![0],
@@ -2810,7 +2940,7 @@ describe("chatgpt.prepare-readonly-task", () => {
       );
     });
 
-    it("reads natively, prepares the journal and publishes the preview", async () => {
+    it("reads natively, prepares the ledger record and publishes the preview", async () => {
       const s = scene({ legacy: true });
       expect(await s.run(prepare)).toMatchObject({
         ok: true,
@@ -2822,34 +2952,45 @@ describe("chatgpt.prepare-readonly-task", () => {
         }),
       );
       expect(s.core.readForIntent).not.toHaveBeenCalled();
-      expect(s.task.lease).toHaveBeenCalledTimes(1);
-      expect(s.state.journal!.prepare).toHaveBeenCalledWith({
-        operationId: expect.any(String),
-        kind: "readonly",
-      });
+      expect(s.state.ledger!.prepare).toHaveBeenCalledTimes(1);
+      expect(s.state.ledger!.prepare).toHaveBeenCalledWith(
+        null,
+        expect.any(String),
+        "readonly",
+      );
       expect(s.state.pendingReadonly).toMatchObject({ bytes: 11 });
       expect(s.state.pendingReadonly!.goAdmission).toBeUndefined();
     });
 
     it.each([
-      ["no journal", "none"],
-      ["a promotion lease refusal", "refuse"],
-      ["a journal failure", "journal"],
+      ["no Go core", "none"],
+      ["a promotion in progress", "refuse"],
+      ["a ledger refusal", "journal"],
+      ["an unanswered prepare", "unanswered"],
     ])(
       "refuses on %s, requiring review when the withdrawal fails",
       async (_name, how) => {
         for (const withdrawn of [true, false]) {
           const s = scene({ legacy: true });
-          if (how === "none") s.state.journal = null;
-          else if (how === "refuse")
-            s.task.lease.mockResolvedValue({ ok: false });
-          else s.state.journal!.prepare.mockRejectedValue(new Error("disk"));
+          if (how === "none") s.state.ledger = null;
+          else
+            s.state.ledger!.prepare.mockResolvedValue(
+              how === "unanswered"
+                ? unanswered
+                : refused(
+                    how === "refuse"
+                      ? "CHATGPT_TASK_PROMOTION_PENDING"
+                      : undefined,
+                  ),
+            );
           s.task.withdraw.mockResolvedValue(withdrawn);
           const expected = !withdrawn
             ? "CHATGPT_TASK_REQUIRES_REVIEW"
             : how === "refuse"
               ? "CHATGPT_TASK_PROMOTION_PENDING"
-              : "CHATGPT_TASK_JOURNAL_FAILED";
+              : how === "unanswered"
+                ? "CHATGPT_CONVERSATION_UNCONFIRMED"
+                : "CHATGPT_TASK_JOURNAL_FAILED";
           expect(failureOf(await s.run(prepare))).toBe(expected);
           expect(s.task.withdraw).toHaveBeenCalledWith(undefined);
           expect(s.state.pendingReadonly).toBeNull();
@@ -3085,7 +3226,7 @@ describe("chatgpt.submit-readonly-task", () => {
   ])("expires the preview when %s", async (_name, discarded, code) => {
     const s = scene();
     s.state.pendingReadonly = pendingReadonly(s, { expiresAt: Date.now() });
-    s.task.discardReadonly.mockResolvedValue(discarded);
+    s.task.discardReadonly.mockResolvedValue(discarded ? done : kept);
     expect(failureOf(await s.run(submit))).toBe(code);
     expect(s.route.runReadonlyTask).not.toHaveBeenCalled();
   });
@@ -3140,7 +3281,7 @@ describe("chatgpt.submit-readonly-task", () => {
       const s = scene();
       s.state.pendingReadonly = pendingReadonly(s);
       s.state.snapshot = ready(patch as Patch);
-      s.task.discardReadonly.mockResolvedValue(discarded);
+      s.task.discardReadonly.mockResolvedValue(discarded ? done : kept);
       expect(failureOf(await s.run(submit))).toBe(
         discarded ? code : "CHATGPT_TASK_REQUIRES_REVIEW",
       );
@@ -3237,7 +3378,7 @@ describe("chatgpt.submit-readonly-task", () => {
       expect(s.clients[0]!.args[1]).toBe(s.core.chat);
       expect(s.admission.occupied("chatgpt-task")).toBe(false);
       // The legacy path is never touched.
-      expect(s.state.journal!.markDispatchIntent).not.toHaveBeenCalled();
+      expect(s.state.ledger!.intent).not.toHaveBeenCalled();
       expect(s.route.runReadonlyTask).not.toHaveBeenCalled();
       expect(s.state.pendingReadonly).toBe(pending);
     });
@@ -3288,10 +3429,10 @@ describe("chatgpt.submit-readonly-task", () => {
       return pending;
     }
 
-    it("refuses without a journal and keeps the preview", async () => {
+    it("refuses without a Go core and keeps the preview", async () => {
       const s = scene();
       legacy(s);
-      s.state.journal = null;
+      s.state.ledger = null;
       expect(failureOf(await s.run(submit))).toBe(
         "CHATGPT_TASK_JOURNAL_FAILED",
       );
@@ -3299,24 +3440,39 @@ describe("chatgpt.submit-readonly-task", () => {
     });
 
     it.each([
-      ["a promotion lease refusal", "refuse", "CHATGPT_TASK_PROMOTION_PENDING"],
-      ["a journal failure", "journal", "CHATGPT_TASK_JOURNAL_FAILED"],
+      [
+        "a promotion in progress",
+        refused("CHATGPT_TASK_PROMOTION_PENDING"),
+        "CHATGPT_TASK_PROMOTION_PENDING",
+      ],
+      ["a ledger refusal", refused(), "CHATGPT_TASK_JOURNAL_FAILED"],
     ])(
       "keeps the preview and sends nothing after %s",
-      async (_name, how, code) => {
+      async (_name, answer, code) => {
         const s = scene();
         legacy(s);
-        if (how === "refuse") s.task.lease.mockResolvedValue({ ok: false });
-        else
-          s.state.journal!.markDispatchIntent.mockRejectedValue(
-            new Error("disk"),
-          );
+        s.state.ledger!.intent.mockResolvedValue(answer);
         expect(failureOf(await s.run(submit))).toBe(code);
         expect(s.state.pendingReadonly).not.toBeNull();
         expect(s.route.runReadonlyTask).not.toHaveBeenCalled();
         expect(s.admission.occupied("chatgpt-task")).toBe(false);
       },
     );
+
+    it.each([
+      ["unanswered", unanswered],
+      ["not granted", { status: "done" as const, value: { granted: false } }],
+    ])("drops the preview when the intent is %s", async (_name, answer) => {
+      const s = scene();
+      legacy(s);
+      s.state.ledger!.intent.mockResolvedValue(answer as never);
+      expect(failureOf(await s.run(submit))).toBe(
+        "CHATGPT_CONVERSATION_UNCONFIRMED",
+      );
+      expect(s.state.pendingReadonly).toBeNull();
+      expect(s.route.runReadonlyTask).not.toHaveBeenCalled();
+      expect(s.state.ledger!.intent).toHaveBeenCalledTimes(1);
+    });
 
     it("sends the prompt once and records the retained result", async () => {
       const s = scene();
@@ -3343,14 +3499,15 @@ describe("chatgpt.submit-readonly-task", () => {
       });
       expect(s.route.runReadonlyTask).toHaveBeenCalledExactlyOnceWith(
         "prompt text",
+        [],
+        { beforeSend: expect.any(Function) },
       );
       expect(s.events).toEqual([
-        `journal.markDispatchIntent:${operationId}`,
+        `ledger.intent:${operationId}`,
         "setPendingChatGptReadonlyTask:null",
         "route.runReadonlyTask",
         `retain:${operationId}:completed:lane=free`,
-        `journal.retainResult:${operationId}:${JSON.stringify({ state: "completed", code: null, deltaCount: 3, observedCharacters: 42 })}`,
-        "journal.load",
+        `ledger.retain:${operationId}:${JSON.stringify({ state: "completed", code: null, deltaCount: 3, observedCharacters: 42 })}`,
         "setRecoverableChatGptTask:value",
         `recordChatGptObservation:${JSON.stringify({
           state: "authenticated",
@@ -3378,7 +3535,7 @@ describe("chatgpt.submit-readonly-task", () => {
     it("records an unknown outcome and a persist-failed recovery when the result cannot be retained", async () => {
       const s = scene();
       legacy(s);
-      s.state.journal!.retainResult.mockRejectedValue(new Error("disk"));
+      s.state.ledger!.retain.mockResolvedValue(unanswered);
       expect(await s.run(submit)).toMatchObject({
         ok: true,
         evidence: {
@@ -3403,7 +3560,7 @@ describe("chatgpt.submit-readonly-task", () => {
         const s = scene();
         legacy(s);
         if (which === "persist")
-          s.state.journal!.retainResult.mockRejectedValue(new Error("disk"));
+          s.state.ledger!.retain.mockResolvedValue(unanswered);
         s.configuration.recordChatGptObservation.mockResolvedValue({
           ok: false,
           error: "SETTINGS_WRITE_FAILED",
@@ -3484,7 +3641,7 @@ describe("chatgpt.cancel-readonly-task", () => {
     const pending = pendingReadonly(s);
     s.state.pendingReadonly = pending;
     const active = activeConversation(s, { pending });
-    s.task.discardReadonly.mockResolvedValue(false);
+    s.task.discardReadonly.mockResolvedValue(kept);
     expect(failureOf(await s.run(cancel))).toBe("CHATGPT_TASK_REQUIRES_REVIEW");
     expect(s.state.goReadonlyConversation).toBe(active);
     expect(s.admission.occupied("chatgpt-task")).toBe(false);
@@ -3498,7 +3655,7 @@ describe("chatgpt.cancel-readonly-task", () => {
     let held = false;
     s.task.discardReadonly.mockImplementation(async () => {
       held = s.admission.occupied("chatgpt-task");
-      return true;
+      return done;
     });
     expect(await s.run(cancel)).toMatchObject({ ok: true });
     expect(held).toBe(true);
@@ -3518,7 +3675,7 @@ describe("chatgpt.cancel-readonly-task", () => {
         const first = activeConversation(s, { pending });
         s.task.discardReadonly.mockImplementation(async () => {
           s.state.goReadonlyConversation = { ...first };
-          return true;
+          return done;
         });
       },
     ],

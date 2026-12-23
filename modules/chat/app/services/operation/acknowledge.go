@@ -15,8 +15,8 @@ type AcknowledgeCommand struct {
 
 type AcknowledgeResult struct{ Record operation.Record }
 
-// Acknowledge ends an operation. That of a deep test takes the lease, as the
-// TypeScript owner does; the shared journal's takes none.
+// Acknowledge ends an operation. That of a deep test takes the lease; the shared
+// journal's takes none.
 func (s *Service) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*AcknowledgeResult, error) {
 	record, _, err := s.apply(ctx, cmd.ID, change{
 		journal: cmd.Journal, leased: cmd.Journal.Deep(),

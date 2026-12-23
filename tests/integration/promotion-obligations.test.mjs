@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { PrivateChatGptTaskJournal } from "../../src/apps/desktop/chatgpt/journal.ts";
+import { operationFile } from "../support/operation.mjs";
 import { afterEach, describe, expect, it } from "vitest";
 import { serializeQuitReceipt } from "../../apps/desktop/quit/receipt.ts";
 import {
@@ -85,7 +85,7 @@ function agent(overrides = {}) {
   };
 }
 
-// A complete journal record (chatgpt/journal.ts's `recordSchema`):
+// A complete journal record (chatgpt/record.ts's schema):
 // `operationId` must be UUID-shaped and `result` is a required (nullable)
 // key, not an optional one.
 function journal(overrides = {}) {
@@ -164,17 +164,14 @@ describe("Q-08 activation obligations", () => {
     const state = path.join(root, "farol-state");
     await writeFile(path.join(state, "unrelated.json"), "unrelated");
     const id = randomUUID();
-    const owner = new PrivateChatGptTaskJournal({
-      root: state,
-      deepTestOperationId: id,
-    });
-    await owner.prepare({ operationId: id, kind: "readonly" });
+    const owner = operationFile(state, id, { deep: true });
+    await owner.prepare();
     expect((await activationObligations(root)).obligations).toContain(
       "DEEP_TEST_PENDING:1",
     );
-    await owner.markDispatchIntent(id);
-    await owner.reconcileAfterRestart();
-    await owner.acknowledgeDelivery(id);
+    await owner.intent();
+    await owner.interrupt();
+    await owner.acknowledge();
     expect((await owner.load()).result.state).toBe("outcome_unknown");
     expect((await activationObligations(root)).drained).toBe(true);
     const report = await activationObligations(root, {
@@ -195,11 +192,8 @@ describe("Q-08 activation obligations", () => {
       const root = await userData();
       const state = path.join(root, "farol-state");
       const id = randomUUID();
-      const owner = new PrivateChatGptTaskJournal({
-        root: state,
-        deepTestOperationId: id,
-      });
-      await owner.prepare({ operationId: id, kind: "readonly" });
+      const owner = operationFile(state, id, { deep: true });
+      await owner.prepare();
       const result = {
         state: resultState,
         code: null,
@@ -207,9 +201,9 @@ describe("Q-08 activation obligations", () => {
         observedCharacters: 0,
       };
       if (resultState === "completed") {
-        await owner.markDispatchIntent(id);
-        await owner.retainResult(id, result);
-      } else await owner.retainPreDispatchResult(id, result);
+        await owner.intent();
+        await owner.retain(result);
+      } else await owner.retain(result);
       const file = path.join(state, `deep-test-${id}.json`);
       const before = await fs.readFile(file);
       expect((await activationObligations(root)).obligations).toContain(
@@ -226,13 +220,12 @@ describe("Q-08 activation obligations", () => {
   it("keeps an outcome-unknown deep test blocking the updater", async () => {
     const root = await userData();
     const id = randomUUID();
-    const owner = new PrivateChatGptTaskJournal({
-      root: path.join(root, "farol-state"),
-      deepTestOperationId: id,
+    const owner = operationFile(path.join(root, "farol-state"), id, {
+      deep: true,
     });
-    await owner.prepare({ operationId: id, kind: "readonly" });
-    await owner.markDispatchIntent(id);
-    await owner.reconcileAfterRestart();
+    await owner.prepare();
+    await owner.intent();
+    await owner.interrupt();
     expect(
       (await activationObligations(root, { allowSettledDeepTestResults: true }))
         .obligations,
@@ -243,26 +236,25 @@ describe("Q-08 activation obligations", () => {
     const root = await userData();
     const owners = await Promise.all(
       [randomUUID(), randomUUID()].map(async (id) => {
-        const owner = new PrivateChatGptTaskJournal({
-          root: path.join(root, "farol-state"),
-          deepTestOperationId: id,
+        const owner = operationFile(path.join(root, "farol-state"), id, {
+          deep: true,
         });
-        await owner.prepare({ operationId: id, kind: "readonly" });
-        await owner.markDispatchIntent(id);
-        await owner.reconcileAfterRestart();
+        await owner.prepare();
+        await owner.intent();
+        await owner.interrupt();
         return { id, owner, original: (await owner.load()).result };
       }),
     );
     const report = () =>
       activationObligations(root, { allowSettledDeepTestResults: true });
     expect((await report()).obligations).toContain("DEEP_TEST_PENDING:2");
-    await owners[0].owner.acknowledgeDelivery(owners[0].id);
+    await owners[0].owner.acknowledge();
     expect((await report()).obligations).toContain("DEEP_TEST_PENDING:1");
     expect((await owners[0].owner.load()).result).toEqual(owners[0].original);
     expect((await owners[1].owner.load()).result).toEqual(owners[1].original);
     // This is a delivery acknowledgement, not evidence that provider-side
     // effects or descendant cleanup completed.
-    await owners[1].owner.acknowledgeDelivery(owners[1].id);
+    await owners[1].owner.acknowledge();
     expect((await report()).drained).toBe(true);
     for (const { owner, original } of owners) {
       const record = await owner.load();
@@ -275,12 +267,9 @@ describe("Q-08 activation obligations", () => {
     const root = await userData();
     const state = path.join(root, "farol-state");
     const id = randomUUID();
-    const owner = new PrivateChatGptTaskJournal({
-      root: state,
-      deepTestOperationId: id,
-    });
-    await owner.prepare({ operationId: id, kind: "readonly" });
-    await owner.retainPreDispatchResult(id, {
+    const owner = operationFile(state, id, { deep: true });
+    await owner.prepare();
+    await owner.retain({
       state: "failed_before_submit",
       code: null,
       deltaCount: 0,

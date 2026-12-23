@@ -535,15 +535,15 @@ only with the page's.
 
 ## ChatGPT operation ledger
 
-`app/services/operation` is a Go owner of the ledger that
-`src/apps/desktop/chatgpt/journal.ts` writes: the shared
-`<state>/chatgpt-task-journal/chatgpt-task-journal.json` of the chat window's
-preview or attachment, and one `<state>/deep-test-<id>.json` per deep-test
-attempt. Nothing opens it: the TypeScript journal still writes every operation.
-The rules are in `domain/operation`, the files in `infra/repos/operation`, and
-`infra/lease` publishes `pkg/lease` as `app/ports/client.Lease`.
+`app/services/operation` owns the ledger of one-shot ChatGPT operations: the
+shared `<state>/chatgpt-task-journal/chatgpt-task-journal.json` of the chat
+window's preview or attachment, and one `<state>/deep-test-<id>.json` per
+deep-test attempt. It alone writes those files. The rules are in
+`domain/operation`, the files in `infra/repos/operation`, and `infra/lease`
+publishes `pkg/lease` as `app/ports/client.Lease`.
 `tests/fixtures/chatgpt-task-journal.json` states the steps, the refusals and the
-bytes; the TypeScript and Go tests both read it.
+bytes that earlier builds wrote; the Go tests read all of it, and the desktop's
+update reader its reading cases.
 
 A change is done (stored and durable), refused (`failure.Refused`, nothing
 written) or unproven (`failure.Unknown`, may be written). Done over a record that
@@ -553,23 +553,50 @@ is unproven.
 
 A done `Intent` permits a Send only when its result is `Granted`: only for the
 call that itself stored the intent. A repeat, after a lost answer or by a second
-caller, is done and not granted. The TypeScript journal answers a repeated mark
-like the first, so its caller has to send on a grant only once it calls this
-owner. An intent that was unproven once is never answered as done in that
-process; a restart retains it as an unknown outcome. `Recover` and `RecoverDeep` each run once and open their
-journals for changes; a fresh start over any shared record leaves it closed.
+caller, is done and not granted. An intent that was unproven once is never
+answered as done in that process; a restart retains it as an unknown outcome.
+`Recover` and `RecoverDeep` each run once and open their journals for changes; a
+fresh start over any shared record leaves it closed, and so does a core that was
+not asked to recover.
 
 `Prepare` and `Intent` take the admission lease, as do a deep test's
-`Acknowledge` and recovery. `Retain`, `Discard`, the shared `Acknowledge` and the
-shared recovery take none, as in TypeScript. A new attempt is prepared only while
-the history stays within the bounds its readers refuse past.
+`Acknowledge` and recovery. A deep recovery takes it once, for the attempts that
+were prepared or intended; the retained ones are only read, so the work of a start
+does not grow with them. `Retain`, `Discard`, the shared `Acknowledge` and the
+shared recovery take none. A new attempt is prepared only while the history stays
+within the bounds its readers refuse past.
 
-Where it differs from the TypeScript journal: a pipe in a file's place is refused
-instead of waited for, the lease is verified again directly before the rename,
-a directory that its path no longer names is refused, or unproven when it moved
-during a commit, durability is proven for a repeated answer as above, and a save
-syncs the state directory and its parent, not only the journal's own directory. The lease excludes other processes only for the
+Where it differs from the TypeScript journal it replaced: a pipe in a file's
+place is refused instead of waited for, the lease is verified again directly
+before the rename, a directory that its path no longer names is refused, or
+unproven when it moved during a commit, durability is proven for a repeated
+answer as above, and a save syncs the state directory and its parent, not only
+the journal's own directory. The lease excludes other processes only for the
 steps that take it, so one owner writes the ledger at a time.
+
+### The desktop side
+
+`desktop/operation` serves `chat.operation.*`; a launch without a state directory
+has none of them. `apps/desktop/chat/ledger.ts` is the one caller in the app:
+
+- a Send follows only a granted answer to its own `intent`; any other answer that
+  is not a plain refusal drops the preview and is reported as unconfirmed;
+- a done answer whose record is not in the phase its command ends in is unknown;
+  a discard keeps refused and unknown apart up to the window;
+- recovery is asked once, at the start of the app, before anything can send;
+- from the Quit claim no command that writes is admitted, no preview is kept and
+  no Send is permitted or clicked. A command already admitted (a submit, cancel,
+  acknowledgement, conversation reset or deep test) still writes its result, and
+  Quit waits for it, the task saves and the calls under way within its one
+  deadline. A command that has not ended, an unproven write and a result the
+  ledger refused leave the quit unconfirmed. The two previews' own preparation is
+  not waited for: it holds a file picker open and sends nothing;
+- an installed update waits while a write of the run is unconfirmed or Go does
+  not answer.
+
+`apps/desktop/update/obligations.ts` still reads the files, never writing them,
+for the tools that run without a core; its schema is
+`src/apps/desktop/chatgpt/record.ts`.
 
 ## Turn and five-slot scheduling
 
@@ -734,7 +761,7 @@ agreement with Desktop/Core; no generic invoke/eval route may fill that gap.
 | `src/modules/chat/domain/turn.ts`, `tests/unit/turn.test.ts`                                    | Separate Send/acceptance; increasing deltas; completion needs a delta; exact generation/call; cancellation and lost tool ACK stay unknown | Application Computer execution and same-call result delivery                                                                |
 | `run-turn.ts`, `chat-failures.test.ts`, `chat-turn.test.ts`                                     | Same logical turn cannot get another operation dispatch; repeated/foreign/late events rejected; refusal differs from unknown              | Atomic admission/journal failure windows; real provider prepare/dispatch; Computer delivery                                 |
 | `task/remote.ts`, `runtime/lifecycle.test.ts`                                                   | Five leases; sixth waits; same task cannot own two views; release needs settled lifecycle and exact delivery ACK                          | Real WebContentsView creation, navigation, document observation and close/drain                                             |
-| `chatgpt/journal.ts`, `chatgpt/journal.test.ts`                                                 | Known result metadata survives undelivered observation; unknown is non-retryable and not reusable                                         | Existing journal format, private-file bounds, atomic writes and restart reconciliation                                      |
+| `domain/operation`, `app/services/operation`, `chat-operation-ledger.test.ts`                   | Known result metadata survives undelivered observation; unknown is non-retryable and not reusable                                         | None: the Go ledger owns the format, private-file bounds, atomic writes and recovery                                        |
 | `event-stream.ts`, `mechanisms.test.ts`, `runtime-sse.test.ts`                                  | Bounded retention; exact/duplicate ACK; retained replay; terminal-last; independent cursor drain/timeout/disconnect                       | Real socket backpressure and Core gap/snapshot mapping                                                                      |
 | `provider/chatgpt.test.ts`, `farol-model-streaming-transport.test.ts`, `chatgpt/output.test.ts` | Source behavior vectors documented above; no Responses parity claim                                                                       | FIFO semantic/tool rounds, exact continuations, final-output validation, body/framing/UTF-16 bounds and same-upstream drain |
 

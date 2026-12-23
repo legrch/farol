@@ -6,10 +6,8 @@ import type {
   PrivateChatGptConversationStore,
 } from "../../../src/apps/desktop/chatgpt/conversations";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
-import type {
-  ChatGptTaskJournalResult,
-  PrivateChatGptTaskJournal,
-} from "../../../src/apps/desktop/chatgpt/journal";
+import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/record";
+import type { LedgerOutcome, OperationLedger } from "./ledger";
 
 // The ChatGPT conversation the owner is continuing and the journal beside it:
 // whether the conversation is new, retained or waiting for review, why a new
@@ -43,10 +41,7 @@ export type ChatGptSessionPorts<Failure> = Readonly<{
   chatGptRoute: () => Pick<ChatGptRoute, "currentConversationUrl"> | null;
   goReadonlyConversation: () => object | null;
   directChatStart: () => object | null;
-  chatGptTaskJournal: () => Pick<
-    PrivateChatGptTaskJournal,
-    "discardPrepared"
-  > | null;
+  operationLedger: Pick<OperationLedger, "discard">;
   window: () => BrowserWindow | null;
   activeDesktopIdentity: Readonly<{ chatGptPartition: string }>;
   buildIdentity: Readonly<{ buildId: string }>;
@@ -69,7 +64,7 @@ export function createChatGptSession<Failure>(
     chatGptRoute,
     goReadonlyConversation,
     directChatStart,
-    chatGptTaskJournal,
+    operationLedger,
     window,
     activeDesktopIdentity,
     buildIdentity,
@@ -190,15 +185,8 @@ export function createChatGptSession<Failure>(
 
   async function discardPreparedChatGptTask(
     operationId: string,
-  ): Promise<boolean> {
-    const journal = chatGptTaskJournal();
-    if (!journal) return false;
-    try {
-      await journal.discardPrepared(operationId);
-      return true;
-    } catch {
-      return false;
-    }
+  ): Promise<LedgerOutcome> {
+    return operationLedger.discard(null, operationId);
   }
 
   async function selectedChatGptAttachmentPaths(): Promise<
