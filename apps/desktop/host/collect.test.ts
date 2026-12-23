@@ -222,6 +222,32 @@ describe("quitCollect", () => {
     expect(closed).toBe(true);
   });
 
+  it("closes the core only after Go answered the removal", async () => {
+    let finish!: () => void;
+    const go = preparedBridge();
+    go.cancel.mockReturnValue(
+      new Promise(
+        (resolve) => (finish = () => resolve(done({ removed: true }))),
+      ),
+    );
+    const close = vi.fn(async () => undefined);
+    const closers = quitCollect(
+      ports([], {
+        ...dropping(go),
+        desktopGoCore: () => ({ close }) as never,
+        operationsStore: () => ({ record: () => {} }) as never,
+      }),
+    )({ deadlineAt: 5_000 });
+    const closing = closers
+      .find((closer) => closer.name === "go-core")!
+      .close();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(close).not.toHaveBeenCalled();
+    finish();
+    await closing;
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
   it("adds a rejecting closer when startup is not confirmed", async () => {
     const log: string[] = [];
     const closers = quitCollect(

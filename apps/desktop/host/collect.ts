@@ -204,12 +204,15 @@ export function quitCollect(
       ...goCoreQuitClosers(
         beforeCore,
         core
-          ? () =>
-              observeOperation(
+          ? async () => {
+              // Go removes the attachment copies: it answers that first.
+              await ports.stagingCleanups.settled().catch(() => undefined);
+              return observeOperation(
                 ports.operationsStore(),
                 { source: "You", kind: "hub.stop", target: {} },
                 () => core.close(),
-              )
+              );
+            }
           : null,
         () => ports.now() < context.deadlineAt,
         quitStartDeadlineAt,
