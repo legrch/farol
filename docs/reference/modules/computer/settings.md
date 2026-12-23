@@ -72,7 +72,10 @@ Before the core runs the desktop reads the file for the computer's identity,
 whether Setup can be offered and the fresh-start integrity check
 (`configuration/store.ts`): it creates, repairs and migrates nothing. A first run
 shows the defaults, under the computer the core profile recorded, until Go writes
-them.
+them. Go saves a first document only where the access store never held an
+approval. Where one was held, or the store cannot be asked, a missing file is a
+lost one: nothing is written or published, and the settings read as
+`SETTINGS_READ_FAILED` until the file is back.
 
 Admission stays with the desktop. Quit, an installed update and an authority
 change hold theirs for the whole call, and it is checked right before the request

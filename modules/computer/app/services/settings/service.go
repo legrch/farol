@@ -56,6 +56,7 @@ var (
 	errLease      = errors.New("WORKSPACE_MUTATION_PROMOTION_PENDING")
 	errQuit       = errors.New("AUTHORITY_CHANGE_IN_PROGRESS")
 	errReadBack   = errors.New("SETTINGS_READ_BACK_FAILED")
+	errMissing    = errors.New("SETTINGS_DOCUMENT_MISSING")
 	errTasks      = errors.New("TASK_CURRENT_SETTINGS_UNAVAILABLE")
 )
 
@@ -84,9 +85,11 @@ type Outcome struct {
 // nothing excludes a guarded edit from an update.
 type Dependencies struct {
 	Documents repo.Documents
-	Tasks     peer.DocumentTasks
-	Models    peer.DocumentModels
-	Leases    peer.DocumentLeases
+	// History is asked before a first document is saved over none.
+	History repo.DocumentHistory
+	Tasks   peer.DocumentTasks
+	Models  peer.DocumentModels
+	Leases  peer.DocumentLeases
 	// NewID names the computer of a first run.
 	NewID func() string
 	// Delivery says a guarded edit's delivery uses this writer, so that a lost

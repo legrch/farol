@@ -12,7 +12,7 @@ import (
 
 func initialize(t *testing.T, w *world) (*Service, Outcome) {
 	t.Helper()
-	s := New(Dependencies{Documents: w, NewID: func() string { return computerID }})
+	s := New(Dependencies{Documents: w, History: w, NewID: func() string { return computerID }})
 	result, err := s.Initialize(context.Background(), InitializeCommand{})
 	if err != nil {
 		t.Fatal(err)
@@ -91,7 +91,7 @@ func TestAFileReadAgainKeepsTheWithdrawal(t *testing.T) {
 	// write finds the old file.
 	old = unbound(t)
 	w = &world{t: t, file: old, save: errPort}
-	s = New(Dependencies{Documents: w, Tasks: w, Models: w, Leases: w, Delivery: true,
+	s = New(Dependencies{Documents: w, History: w, Tasks: w, Models: w, Leases: w, Delivery: true,
 		NewID: func() string { return computerID }, WithTimeout: context.WithTimeout})
 	answer(t)(s.Initialize(ctx, InitializeCommand{}))
 	if result, err := s.Attach(ctx, AttachCommand{Authority: w}); err != nil || result.Status != Done {
@@ -130,6 +130,29 @@ type failing struct {
 
 func (f failing) Load() (*document.Object, error) { return nil, f.err }
 
+// A profile that was ever approved had a document. Where it is missing then, no
+// default is written over the loss, at this start or a later one; nor where the
+// history cannot be asked.
+func TestADocumentLostAfterAnApprovalIsNotReplacedByADefault(t *testing.T) {
+	for name, w := range map[string]*world{"approved": {approved: true}, "history unreadable": {history: errPort}} {
+		for range 2 {
+			s, got := initialize(t, w)
+			outcome(t, got, Refused, "SETTINGS_READ_FAILED")
+			shown, err := s.Snapshot(context.Background(), SnapshotQuery{})
+			if err != nil || shown.Document != nil || shown.Error != "SETTINGS_READ_FAILED" {
+				t.Fatal(name, shown, err)
+			}
+			if w.file != nil || w.order() != "" {
+				t.Fatal(name, "something was written or served")
+			}
+		}
+	}
+	// A saved document is read whatever the history says.
+	w := &world{file: verified(t), history: errPort}
+	_, got := initialize(t, w)
+	outcome(t, got, Done, "")
+}
+
 // Once the first document was submitted, config.json may hold it: a failure
 // from then on is unknown, and only a failure before it is refused.
 func TestAFirstRunThatMayHaveWrittenIsUnknown(t *testing.T) {
@@ -147,7 +170,7 @@ func TestAFirstRunThatMayHaveWrittenIsUnknown(t *testing.T) {
 		"missing":          {&second{world: &world{}}, Unknown},
 		"different":        {&second{world: &world{}, document: another}, Unknown},
 	} {
-		s := New(Dependencies{Documents: row.file, NewID: func() string { return computerID }})
+		s := New(Dependencies{Documents: row.file, History: &world{}, NewID: func() string { return computerID }})
 		result, err := s.Initialize(context.Background(), InitializeCommand{})
 		if err != nil {
 			t.Fatal(err)

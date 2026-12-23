@@ -1003,9 +1003,9 @@ func writtenRoot(t *testing.T) (*ComputerIngress, *accessrepo.Store, func(string
 // where it is.
 func TestStartedDocumentWithdrawalWaitsForTheAdmission(t *testing.T) {
 	ctx := context.Background()
-	ingress, _, directory, _ := writtenRoot(t)
+	ingress, store, directory, _ := writtenRoot(t)
 	runtime := &nativeRuntime{}
-	runtime.ingress = ingress
+	runtime.ingress, runtime.store = ingress, store
 	area := &settingsArea{launch: NativeLaunch{ComputerID: writtenComputer, SettingsMutations: true}, stores: &storageArea{buildID: strings.Repeat("c", 64)}}
 	if err := runtime.startDocument(ctx, area, directory("state")); err != nil {
 		t.Fatal(err)
@@ -1054,7 +1054,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 		t.Fatal(err)
 	}
 	tasks, models := taskReaders()
-	writer := settingssvc.New(settingssvc.Dependencies{Documents: files, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout})
+	writer := settingssvc.New(settingssvc.Dependencies{Documents: files, History: store, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout})
 	if out, err := writer.Initialize(ctx, settingssvc.InitializeCommand{}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
@@ -1181,7 +1181,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 // publication owner are the composed ones.
 func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	ctx := context.Background()
-	ingress, _, directory, chat := writtenRoot(t)
+	ingress, store, directory, chat := writtenRoot(t)
 	files, err := settingsrepo.Open(directory("state"))
 	if err != nil {
 		t.Fatal(err)
@@ -1190,7 +1190,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	tasks, models := taskReaders()
-	writer := settingssvc.New(settingssvc.Dependencies{Documents: files, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout})
+	writer := settingssvc.New(settingssvc.Dependencies{Documents: files, History: store, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout})
 	if out, err := writer.Initialize(ctx, settingssvc.InitializeCommand{}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
@@ -1289,5 +1289,65 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	}
 	if err := reader(*next)(); err != nil || renewable() != nil {
 		t.Fatal("the next publication does not serve", err)
+	}
+}
+
+// An established profile whose document is gone is not a first run: nothing is
+// written or published, at this start or the next.
+func TestAnEstablishedProfileWithoutItsDocumentIsNotGivenADefault(t *testing.T) {
+	ctx := context.Background()
+	ingress, store, directory, _ := writtenRoot(t)
+	state := directory("state")
+	files, err := settingsrepo.Open(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := files.Save(checkedDocument(t), repo.DocumentFence{}); err != nil {
+		t.Fatal(err)
+	}
+	area := &settingsArea{launch: NativeLaunch{ComputerID: writtenComputer, SettingsMutations: true}, stores: &storageArea{buildID: strings.Repeat("c", 64)}}
+	start := func() *nativeRuntime {
+		t.Helper()
+		runtime := &nativeRuntime{}
+		runtime.ingress, runtime.store = ingress, store
+		if err := runtime.startDocument(ctx, area, state); err != nil {
+			t.Fatal(err)
+		}
+		return runtime
+	}
+	call := func(runtime *nativeRuntime, operation string) wire.SettingsDocumentAnswer {
+		t.Helper()
+		out, err := runtime.document.Methods()["computer.settings.document.publish"].Handle(ctx, desktop.Request{OperationID: operation, Body: json.RawMessage(`{}`)})
+		if err != nil || out.Status != "ok" {
+			t.Fatal(out, err)
+		}
+		var answer wire.SettingsDocumentAnswer
+		if err := json.Unmarshal(out.Data, &answer); err != nil {
+			t.Fatal(err)
+		}
+		return answer
+	}
+	if answer := call(start(), "publish-established"); answer.Status != "done" {
+		t.Fatal(answer.Status, answer.Code)
+	}
+	before, err := store.Status(ctx)
+	if err != nil || before.Generation == 0 {
+		t.Fatal("no approval was published", before, err)
+	}
+	saved := filepath.Join(state, "config.json")
+	if err := os.Remove(saved); err != nil {
+		t.Fatal(err)
+	}
+	for _, operation := range []string{"publish-lost", "publish-lost-again"} {
+		answer := call(start(), operation)
+		if answer.Status == "done" || answer.State.Document != nil || answer.State.Error == nil || *answer.State.Error != "SETTINGS_READ_FAILED" {
+			t.Fatal("served over a lost document", answer.Status)
+		}
+		if _, err := os.Lstat(saved); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("a default was written", err)
+		}
+		if after, err := store.Status(ctx); err != nil || after != before {
+			t.Fatal("the store moved", before, after, err)
+		}
 	}
 }

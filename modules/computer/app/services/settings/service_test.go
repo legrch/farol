@@ -36,6 +36,10 @@ type world struct {
 	ready   bool
 	held    bool
 	invalid bool
+	// approved says the access store ever held an approval; history fails that
+	// question.
+	approved bool
+	history  error
 	// fenced is set from whichever call marks a loss.
 	fenced atomic.Bool
 	// on runs inside the named port call, before it answers.
@@ -75,6 +79,8 @@ func (w *world) Load() (*document.Object, error) {
 	}
 	return w.file, nil
 }
+
+func (w *world) Approved(context.Context) (bool, error) { return w.approved, w.history }
 
 func (w *world) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
 	defer w.reached("saved")
@@ -209,7 +215,7 @@ func verified(t *testing.T) *document.Object {
 func open(t *testing.T, saved *document.Object) (*Service, *world) {
 	t.Helper()
 	w := &world{t: t, file: saved}
-	s := New(Dependencies{Documents: w, Tasks: w, Models: w, Leases: w, Delivery: true, NewID: func() string { return computerID },
+	s := New(Dependencies{Documents: w, History: w, Tasks: w, Models: w, Leases: w, Delivery: true, NewID: func() string { return computerID },
 		WithTimeout: context.WithTimeout})
 	answer(t)(s.Initialize(context.Background(), InitializeCommand{}))
 	if result, err := s.Attach(context.Background(), AttachCommand{Authority: w}); err != nil || result.Status != Done {
@@ -252,7 +258,7 @@ func outcome(t *testing.T, got Outcome, status Status, code string) {
 }
 
 func TestAttachOnceAndShowWhyNothingIsShown(t *testing.T) {
-	s := New(Dependencies{Documents: &world{}})
+	s := New(Dependencies{Documents: &world{}, History: &world{}})
 	shown, err := s.Snapshot(context.Background(), SnapshotQuery{})
 	if err != nil || shown.Document != nil || shown.Error != "SETTINGS_READ_FAILED" {
 		t.Fatal(shown, err)

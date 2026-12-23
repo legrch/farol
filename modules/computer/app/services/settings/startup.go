@@ -22,12 +22,21 @@ func (s *Service) Initialize(ctx context.Context, _ InitializeCommand) (*Initial
 	return &InitializeResult{s.initialize(ctx)}, nil
 }
 
-// load reads the document, saving the default where none is. submitted says
-// the default was on its way to the file when a failure happened.
-func (s *Service) load() (loaded *document.Object, submitted bool, err error) {
+// load reads the document, saving the default where none is and none was lost.
+// submitted says the default was on its way to the file when a failure happened.
+func (s *Service) load(ctx context.Context) (loaded *document.Object, submitted bool, err error) {
 	loaded, err = s.deps.Documents.Load()
 	if err != nil || loaded != nil {
 		return loaded, false, err
+	}
+	// A profile that was ever approved had a document: a default over its loss
+	// would name other settings under the same authority.
+	approved, err := s.deps.History.Approved(ctx)
+	if err == nil && approved {
+		err = errMissing
+	}
+	if err != nil {
+		return nil, false, err
 	}
 	first, err := document.Default(s.deps.NewID())
 	if err != nil {
@@ -57,7 +66,7 @@ func (s *Service) initialize(ctx context.Context) Outcome {
 	if s.lost() {
 		return s.refused(codeReadFailed)
 	}
-	loaded, submitted, err := s.load()
+	loaded, submitted, err := s.load(ctx)
 	if err != nil {
 		s.mu.lock()
 		s.held, s.fault = nil, fault(err)

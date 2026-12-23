@@ -11,7 +11,7 @@ import (
 
 func TestWatch(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		s := New(Dependencies{Documents: &world{}, NewID: func() string { return "" }})
+		s := New(Dependencies{Documents: &world{}, History: &world{}, NewID: func() string { return "" }})
 		first, _ := s.Watch(t.Context(), WatchQuery{})
 		if first.Sequence != 1 || first.Error != codeReadFailed {
 			t.Fatalf("first: %+v", first)
