@@ -458,3 +458,22 @@ func encoded(o object) json.RawMessage {
 	}
 	return raw
 }
+
+// Time is when the entry of one stored line was recorded, whatever workspace it
+// names now. Retention reads nothing else of a line.
+func Time(line []byte) (int64, bool) {
+	in, ok := members(line)
+	if !ok {
+		return 0, false
+	}
+	entry, ok := parse(in)
+	return entry.At, ok
+}
+
+// StoredLabel is one label of the owner index file; a value that is not text is
+// shown as unrepresentable.
+func StoredLabel(id string, value []byte) (Label, bool) {
+	label, ok := NewLabel(id, "")
+	label.Label = ownerText(value, labelLimit, false)
+	return label, ok
+}

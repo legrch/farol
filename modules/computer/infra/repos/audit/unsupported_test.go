@@ -1,0 +1,17 @@
+//go:build !darwin && !linux
+
+package audit
+
+import (
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/modules/computer/domain/audit"
+)
+
+func TestNothingIsStoredHere(t *testing.T) {
+	r := New(t.TempDir(), audit.Kept, time.Now)
+	if r.Append(nil) == nil || r.Prune() == nil || !r.Read(nil).Incomplete {
+		t.Fatal("stored")
+	}
+}

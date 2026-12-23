@@ -111,3 +111,19 @@ func TestARecordedEntryIsResolvedAgainstTheOwnersIndex(t *testing.T) {
 		t.Fatal("a writer supplied an identity")
 	}
 }
+
+func TestAStoredLineKeepsItsTimeAndAStoredLabelItsShape(t *testing.T) {
+	raw, _ := json.Marshal(valid())
+	if at, ok := Time(raw); !ok || at != 1 {
+		t.Fatal(at, ok)
+	}
+	if _, ok := Time([]byte("{")); ok {
+		t.Fatal("torn")
+	}
+	if label, ok := StoredLabel("ws", []byte("5")); !ok || label.Label != unrepresentable {
+		t.Fatal(label, ok)
+	}
+	if _, ok := StoredLabel("bad!", []byte(`"x"`)); ok {
+		t.Fatal("bad identifier")
+	}
+}
