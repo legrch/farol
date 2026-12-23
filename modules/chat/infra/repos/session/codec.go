@@ -295,7 +295,9 @@ func readOriginal(value any) (Original, bool) {
 	valid[4] = o.Variant == ReplacementHistory || o.Variant == CompactionItem
 	o.History, valid[5] = f["history"].([]any)
 	// Before any digest or comparison is taken over it.
-	valid[5] = valid[5] && session.Representable(o.History)
+	if valid[5] = valid[5] && session.Representable(o.History); valid[5] {
+		o.History = session.Copy(o.History).([]any)
+	}
 	return o, valid == [6]bool{true, true, true, true, true, true} && len(o.History) <= historyLimit
 }
 

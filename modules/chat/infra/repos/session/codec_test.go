@@ -479,3 +479,62 @@ func decodedPublication(t *testing.T) Publication {
 	}
 	return p
 }
+
+// A decoded record shares nothing with the value it was decoded from.
+func TestDecodedRecordsOwnTheirHistory(t *testing.T) {
+	binding := recordBinding(t)
+	history := func() []any {
+		return []any{session.Object{{Name: "role", Value: "user"}, {Name: "parts", Value: []any{"one"}}}}
+	}
+	change := func(list []any) {
+		list[0].(session.Object)[1].Value.([]any)[0] = "changed"
+		list[0].(session.Object)[0].Value = "changed"
+	}
+	const stored = `[{"role":"user","parts":["one"]}]`
+
+	original := deepOriginal(t, history())
+	data, err := EncodeOriginal(original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := parsed(t, string(data))
+	decoded, err := DecodeOriginal(input, binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change(members(members(input)["source"])["history"].([]any))
+	if got := string(session.Encode(decoded.History)); got != stored {
+		t.Errorf("the input reaches the source: %s", got)
+	}
+	input = parsed(t, string(data))
+	decoded, _ = DecodeOriginal(input, binding)
+	change(decoded.History)
+	if got := string(session.Encode(members(members(input)["source"])["history"])); got != stored {
+		t.Errorf("the source reaches the input: %s", got)
+	}
+
+	request := decodedPublication(t)
+	request.Expected.Source.History = history()
+	request.Expected.SourceSHA256 = Digest(request.Expected.Source.value())
+	value := request.Value()
+	checked, err := CheckPublication(value, contentBudget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record, sum, err := EncodePublication(request, contentBudget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire := parsed(t, string(record))
+	read, _, err := DecodePublication(wire, binding, contentBudget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change(request.Expected.Source.History)
+	change(members(members(members(members(wire)["request"])["expected"])["source"])["history"].([]any))
+	for name, p := range map[string]Publication{"checked": checked, "decoded": read} {
+		if got := Digest(p.Value()); got != sum {
+			t.Errorf("%s publication changed with its input", name)
+		}
+	}
+}

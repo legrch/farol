@@ -271,3 +271,17 @@ func TestRepresentable(t *testing.T) {
 		}
 	}
 }
+
+func TestCopySharesNothing(t *testing.T) {
+	value := []any{Object{{"a", []any{1.0}}}, "s", nil, []any(nil)}
+	before := string(Encode(value))
+	copied := Copy(value).([]any)
+	if string(Encode(copied)) != before {
+		t.Fatalf("copy %s", Encode(copied))
+	}
+	copied[0].(Object)[0].Value.([]any)[0] = 2.0
+	copied[1] = "t"
+	if string(Encode(value)) != before {
+		t.Errorf("the copy reaches the value: %s", Encode(value))
+	}
+}

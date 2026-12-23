@@ -261,6 +261,25 @@ func appendValue(out []byte, value any) []byte {
 	return append(out, "null"...)
 }
 
+// Copy is a representable value that shares no list or object with value.
+func Copy(value any) any {
+	switch v := value.(type) {
+	case []any:
+		out := make([]any, len(v))
+		for i, element := range v {
+			out[i] = Copy(element)
+		}
+		return out
+	case Object:
+		out := make(Object, len(v))
+		for i, member := range v {
+			out[i] = Member{member.Name, Copy(member.Value)}
+		}
+		return out
+	}
+	return value
+}
+
 // nesting is how deep encoding/json reads.
 const nesting = 10000
 

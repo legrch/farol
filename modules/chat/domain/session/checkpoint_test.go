@@ -116,3 +116,34 @@ func TestContentBudget(t *testing.T) {
 		t.Error("size comes first")
 	}
 }
+
+// An envelope holds its own copy of what it was made from.
+func TestNewEnvelopeOwnsWhatItKeeps(t *testing.T) {
+	parent := "parent"
+	content := Content{
+		Goal: "g", ActiveConstraints: []string{"a"}, LatestCorrections: []string{"b"}, KeyDecisions: []string{"c"},
+		CompletedWork: []Evidence{{"done", []string{"ref"}}}, UnfinishedWork: []string{"d"}, UnresolvedQuestions: []string{"e"},
+		UnknownOutcomes: []Unresolved{{"op", "f"}}, ArtifactRefs: []Reference{{"g", "available"}},
+		AttachmentRefs: []Reference{{"h", "available"}}, NextSafeStep: "n",
+	}
+	s := Session{Phase: Validated, Epoch: 1, Operation: &Operation{}}
+	envelope, err := NewEnvelope(s, content, Metadata{ParentCheckpointID: &parent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := string(Encode(envelope.Value()))
+	parent = "changed"
+	for _, list := range [][]string{content.ActiveConstraints, content.LatestCorrections, content.KeyDecisions,
+		content.UnfinishedWork, content.UnresolvedQuestions, content.CompletedWork[0].EvidenceRefs} {
+		list[0] = "changed"
+	}
+	content.CompletedWork[0].Description, content.UnknownOutcomes[0].Description = "changed", "changed"
+	content.ArtifactRefs[0].Reference, content.AttachmentRefs[0].Reference = "changed", "changed"
+	if after := string(Encode(envelope.Value())); after != before {
+		t.Errorf("the input reaches the envelope: %s", after)
+	}
+	*envelope.ParentCheckpointID, envelope.Content.CompletedWork[0].EvidenceRefs[0] = "mine", "mine"
+	if parent != "changed" || content.CompletedWork[0].EvidenceRefs[0] != "changed" {
+		t.Error("the envelope reaches the input")
+	}
+}

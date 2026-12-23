@@ -1,6 +1,9 @@
 package session
 
-import "math"
+import (
+	"math"
+	"slices"
+)
 
 // The refusals of checkpoint validation and reconciliation.
 const (
@@ -171,6 +174,31 @@ func ValidateContent(candidate any, maximum int) (Content, error) {
 	return content, nil
 }
 
+// owned is a copy that shares no list with its receiver.
+func (c Content) owned() Content {
+	c.ActiveConstraints = slices.Clone(c.ActiveConstraints)
+	c.LatestCorrections = slices.Clone(c.LatestCorrections)
+	c.KeyDecisions = slices.Clone(c.KeyDecisions)
+	c.CompletedWork = slices.Clone(c.CompletedWork)
+	for i := range c.CompletedWork {
+		c.CompletedWork[i].EvidenceRefs = slices.Clone(c.CompletedWork[i].EvidenceRefs)
+	}
+	c.UnfinishedWork = slices.Clone(c.UnfinishedWork)
+	c.UnresolvedQuestions = slices.Clone(c.UnresolvedQuestions)
+	c.UnknownOutcomes = slices.Clone(c.UnknownOutcomes)
+	c.ArtifactRefs = slices.Clone(c.ArtifactRefs)
+	c.AttachmentRefs = slices.Clone(c.AttachmentRefs)
+	return c
+}
+
+func owned(s *string) *string {
+	if s == nil {
+		return nil
+	}
+	held := *s
+	return &held
+}
+
 // Provider is the selection that continues the task.
 type Provider struct{ ProfileID, ModelID, Mode string }
 
@@ -301,8 +329,8 @@ func NewEnvelope(s Session, content Content, metadata Metadata) (Envelope, error
 		SchemaVersion: 1, CheckpointID: metadata.CheckpointID, OperationID: s.Operation.OperationID,
 		ProviderOperationID: metadata.ProviderOperationID, Binding: s.Binding, Epoch: s.Epoch,
 		Source: s.Operation.Source, SourceBoundary: s.Operation.SourceBoundary,
-		SourceCursor: metadata.SourceCursor, ParentCheckpointID: metadata.ParentCheckpointID,
+		SourceCursor: metadata.SourceCursor, ParentCheckpointID: owned(metadata.ParentCheckpointID),
 		Provider:  Provider{s.Binding.ProviderProfileID, s.Binding.ModelID, s.Binding.Mode},
-		CreatedAt: metadata.CreatedAt, Content: content,
+		CreatedAt: metadata.CreatedAt, Content: content.owned(),
 	}, nil
 }
