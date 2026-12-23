@@ -55,7 +55,11 @@ func (s *Service) Discard(ctx context.Context, cmd DiscardCommand) (*DiscardResu
 // DismissCommand is the owner's reset of the conversation.
 type DismissCommand struct{}
 
-type DismissResult struct{ Record operation.Record }
+type DismissResult struct {
+	Record operation.Record
+	// Wrote reports that this call gave the operation up.
+	Wrote bool
+}
 
 // Dismiss gives up the delivery of an unsettled operation of the shared journal,
 // so that no later start takes its conversation up again. It is the owner's act,
@@ -78,5 +82,5 @@ func (s *Service) Dismiss(ctx context.Context, _ DismissCommand) (*DismissResult
 	if err != nil {
 		return nil, err
 	}
-	return &DismissResult{record}, nil
+	return &DismissResult{Record: record, Wrote: wrote}, nil
 }

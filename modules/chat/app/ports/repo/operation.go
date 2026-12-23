@@ -49,7 +49,8 @@ type Operations interface {
 type SharedOperation interface {
 	// Read reports found false, and no error, for a journal that holds nothing.
 	Read(ctx context.Context) (held operation.Record, found bool, err error)
-	// Dismiss gives up the delivery of an unsettled operation. An error of kind
-	// failure.Unknown may have written.
-	Dismiss(ctx context.Context) error
+	// Dismiss gives up the delivery of an unsettled operation and names it; it
+	// names none where it wrote nothing. An error of kind failure.Unknown may
+	// have written.
+	Dismiss(ctx context.Context) (dismissed string, err error)
 }

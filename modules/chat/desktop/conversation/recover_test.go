@@ -41,7 +41,7 @@ type idle struct{}
 func (idle) Read(context.Context) (operation.Record, bool, error) {
 	return operation.Record{}, false, nil
 }
-func (idle) Dismiss(context.Context) error { return nil }
+func (idle) Dismiss(context.Context) (string, error) { return "", nil }
 
 type noon struct{}
 

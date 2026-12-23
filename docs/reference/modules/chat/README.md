@@ -192,9 +192,11 @@ A reset made after such an operation stays made. Nothing in the removed record
 could say which operation it followed, so `remove` first has the ledger's owner
 dismiss the unsettled operation: acknowledged and undelivered, kept as
 interrupted where it had no result. The dismissal is the owner's act, so it is
-written also on the journal that a fresh start keeps closed to changes. Where it
-is refused, the record stays; where it is unknown, the profile knows nothing of
-its conversation until the next start. A profile whose earlier reset left an
+written also on the journal that a fresh start keeps closed to changes. The
+removal is refused only where neither file changed: a refused or unwritten
+dismissal keeps both, while a record that stays after a written one, like an
+unknown answer, leaves the profile knowing nothing of its conversation until the
+next start. A profile whose earlier reset left an
 operation unacknowledged is asked for one review.
 
 Golden rows recorded from the TypeScript owners before they were deleted are

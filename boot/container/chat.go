@@ -325,9 +325,12 @@ func (s sharedOperation) Read(ctx context.Context) (operation.Record, bool, erro
 	return read.Record, read.Found, nil
 }
 
-func (s sharedOperation) Dismiss(ctx context.Context) error {
-	_, err := s.ledger.Dismiss(ctx, chatoperation.DismissCommand{})
-	return err
+func (s sharedOperation) Dismiss(ctx context.Context) (string, error) {
+	got, err := s.ledger.Dismiss(ctx, chatoperation.DismissCommand{})
+	if err != nil || !got.Wrote {
+		return "", err
+	}
+	return got.Record.ID, nil
 }
 
 // savedChat is the one owner of the saved ChatGPT conversation, over the same

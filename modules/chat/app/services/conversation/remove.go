@@ -16,15 +16,17 @@ type RemoveResult struct{ Known }
 
 // Remove forgets the conversation. The delivery of an unsettled shared
 // operation is given up first, so that the next start does not take it up again.
-// A profile that knows nothing of its record touches neither file. A removal that wrote nothing leaves the view as it
-// was; one that is not proven leaves the profile knowing nothing.
+// A profile that knows nothing of its record touches neither file. It is refused,
+// and the view stands, only where neither file changed; any other removal that
+// is not proven leaves the profile knowing nothing.
 func (s *Service) Remove(ctx context.Context, _ RemoveCommand) (*RemoveResult, error) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
 	if !s.saved.Available {
 		return nil, ErrUnavailable
 	}
-	if err := s.parts.Shared.Dismiss(ctx); err != nil {
+	dismissed, err := s.parts.Shared.Dismiss(ctx)
+	if err != nil {
 		s.parts.Log.Println("saved conversation: the shared operation was not dismissed:", err)
 		if failure.Of(err) == failure.Unknown {
 			s.saved = conversation.Saved{}
@@ -37,7 +39,9 @@ func (s *Service) Remove(ctx context.Context, _ RemoveCommand) (*RemoveResult, e
 		s.saved = conversation.Saved{Available: true}
 		return &RemoveResult{Known: s.known()}, nil
 	case repo.SavedConversationRefused:
-		return nil, ErrUnavailable
+		if dismissed == "" {
+			return nil, ErrUnavailable
+		}
 	}
 	s.saved = conversation.Saved{}
 	return nil, ErrUnconfirmed

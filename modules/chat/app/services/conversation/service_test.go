@@ -40,12 +40,13 @@ func (l *ledger) Read(context.Context) (ledgerrules.Record, bool, error) {
 	return l.held, l.found, l.unread
 }
 
-func (l *ledger) Dismiss(context.Context) error {
+func (l *ledger) Dismiss(context.Context) (string, error) {
 	l.dismissals++
-	if l.undropped == nil && l.found {
-		l.held.Phase = ledgerrules.Acknowledged
+	if l.undropped != nil || !ledgerrules.Unsettled(l.held, l.found) {
+		return "", l.undropped
 	}
-	return l.undropped
+	l.held.Phase = ledgerrules.Acknowledged
+	return l.held.ID, nil
 }
 
 func (d *disk) Load(context.Context) (*conversation.Record, error) {

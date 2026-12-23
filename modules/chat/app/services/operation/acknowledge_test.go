@@ -33,7 +33,7 @@ func TestDismissEndsAnUnsettledOperationAlsoOnAClosedJournal(t *testing.T) {
 	first, _ := d.opened()
 	must(t, prepare(first, shared, one))
 	held := d.file(shared)
-	if _, err := first.Dismiss(background, service.DismissCommand{}); err != nil || d.file(shared) != held {
+	if kept, err := first.Dismiss(background, service.DismissCommand{}); err != nil || kept.Wrote || d.file(shared) != held {
 		t.Fatal("a preview was dismissed", err)
 	}
 	must(t, intent(first, shared, one))
@@ -46,13 +46,13 @@ func TestDismissEndsAnUnsettledOperationAlsoOnAClosedJournal(t *testing.T) {
 	}
 	dismissed, err := s.Dismiss(background, service.DismissCommand{})
 	must(t, err)
-	if dismissed.Record.Phase != operation.Acknowledged || dismissed.Record.Result.Code != operation.Interrupted {
+	if !dismissed.Wrote || dismissed.Record.Phase != operation.Acknowledged || dismissed.Record.Result.Code != operation.Interrupted {
 		t.Fatal(dismissed.Record)
 	}
 	kept := d.file(shared)
 	again, err := s.Dismiss(background, service.DismissCommand{})
 	must(t, err)
-	if again.Record.Phase != operation.Acknowledged || d.file(shared) != kept {
+	if again.Wrote || again.Record.Phase != operation.Acknowledged || d.file(shared) != kept {
 		t.Fatal(again.Record)
 	}
 }

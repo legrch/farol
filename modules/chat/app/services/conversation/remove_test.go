@@ -78,3 +78,22 @@ func TestRemoveKeepsTheRecordWhenTheOperationStays(t *testing.T) {
 		}
 	}
 }
+
+// The dismissal is written before the record goes. Where the record then stays,
+// something was written all the same, so the reset is not a refusal.
+func TestRemoveIsUnconfirmedWhereTheRecordOutlivesTheDismissal(t *testing.T) {
+	ctx := context.Background()
+	for _, answer := range []repo.SavedConversationWrite{repo.SavedConversationRefused, repo.SavedConversationUnproven} {
+		d := written(stored())
+		d.shared = shared(ledgerrules.Intended, "")
+		service, _ := recovered(t, d)
+		d.answer = answer
+		got, err := service.Remove(ctx, RemoveCommand{})
+		if got != nil || !errors.Is(err, ErrUnconfirmed) || failure.Of(err) != failure.Unknown {
+			t.Error(answer, got, err)
+		}
+		if known, err := service.Recover(ctx, RecoverCommand{}); err != nil || known.State != "unavailable" {
+			t.Error(answer, known, err)
+		}
+	}
+}
