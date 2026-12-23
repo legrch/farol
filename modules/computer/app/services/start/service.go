@@ -7,8 +7,8 @@
 // Cancelling a command, or Withdraw, ends the waiting and not the ownership:
 // what was dispatched gets a context the cancellation does not end and is waited
 // for within its owner's bound. What it came to is recorded, save for a
-// withdrawn start that ended unreachable or in an error: the Stop that withdrew
-// it decides closure.
+// withdrawn start that did not end ready: the Stop that withdrew it decides
+// closure.
 //
 // One start runs at a time, under the reservation of the authority owner and
 // the connector's one slot; a second is refused at once. The order is the
@@ -134,11 +134,12 @@ func New(deps Dependencies) *Service {
 // Stop.
 type WithdrawCommand struct{}
 
-// WithdrawResult closes Settled once nothing is under way. What was dispatched
-// is recorded by then.
+// WithdrawResult closes Settled once nothing is under way.
 type WithdrawResult struct{ Settled <-chan struct{} }
 
-// Withdraw cancels the start or recovery under way. It sends nothing itself.
+// Withdraw cancels the start or recovery under way. It sends nothing itself:
+// whoever withdraws stops the connector afterwards, and until then a tunnel
+// still running refuses a plain start.
 func (s *Service) Withdraw(context.Context, WithdrawCommand) (*WithdrawResult, error) {
 	s.mu.lock()
 	defer s.mu.unlock()

@@ -149,8 +149,9 @@ func TestAWithdrawnStartOfUnknownEndIsSettledByTheStop(t *testing.T) {
 		answer string
 		during func(*testing.T, *world, *Service)
 	}{
-		"withdrawn":                 {"lost", withdraw},
-		"a Quit no longer waits on": {"", quit},
+		"withdrawn":                  {"lost", withdraw},
+		"a Quit no longer waits on":  {"", quit},
+		"withdrawn, told as a value": {"unknown", withdraw},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w, s := newWorld(t, "stopped")

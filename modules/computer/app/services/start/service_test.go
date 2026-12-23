@@ -301,8 +301,11 @@ func (c tunnels) Start(ctx context.Context, start client.TunnelStart) (*client.T
 	}
 	answer := c.w.call("start")
 	c.w.running = true
-	if answer == "lost" {
+	switch answer {
+	case "lost":
 		return nil, errors.New("no answer")
+	case "unknown":
+		return &client.TunnelStarted{Outcome: client.TunnelUnknown, RuntimeGeneration: strings.Repeat("f", 64)}, nil
 	}
 	if start.Check(ctx) != nil {
 		// The client runs: the wait ended and what came of it is not known.

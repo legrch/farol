@@ -432,18 +432,17 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 		Check: question(a.alive), Confirm: question(a.permitted),
 	})
 	a.sent = err == nil || failure.Of(err) == failure.Unknown
-	if err != nil {
-		if !a.permitted() {
-			// Nothing is recorded: no rule clears an unknown runtime, a confirmed
-			// Stop included, so the Stop that withdrew the start decides closure.
-			// The tunnel owner holds what it spawned until the process ends, when
-			// the anchor ends its group, and an unconfirmed Stop stays in the
-			// lifecycle's record (HasUnconfirmedStop).
-			return a.withdrawn()
-		}
-		if !a.sent {
-			return unreachable("start", connector.RefusedStart)
-		}
+	// A withdrawn start that did not end ready records nothing, however its end
+	// was told: no rule clears an unknown runtime, a confirmed Stop included, so
+	// the Stop that withdrew the start decides closure. The tunnel owner holds
+	// what it spawned until the process ends, when the anchor ends its group,
+	// and an unconfirmed Stop stays in the lifecycle's record.
+	ready := err == nil && started != nil && started.Outcome == client.TunnelReady
+	if !ready && !a.permitted() {
+		return a.withdrawn()
+	}
+	if err != nil && !a.sent {
+		return unreachable("start", connector.RefusedStart)
 	}
 	if err != nil || started == nil {
 		running := deps.Tunnel.State().RuntimeGeneration
@@ -451,10 +450,6 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 			running = phase("start")
 		}
 		started = &client.TunnelStarted{Outcome: client.TunnelUnknown, RuntimeGeneration: running}
-	}
-	// A withdrawn start is never told as unreachable: its Stop ended it.
-	if started.Outcome == client.TunnelUnreachable && !a.permitted() {
-		return a.withdrawn()
 	}
 	outcome := connector.ClassifyStart(connector.StartFault{
 		Stage: connector.StageObserved, Observed: connector.RuntimeState(started.Outcome),

@@ -332,7 +332,8 @@ the desktop still does all of it. Its ports are in
   (`Held`); a second is refused at once.
 - `Withdraw` ends the waiting of what is under way and keeps the ownership: what
   was dispatched is waited for. What it came to is recorded, save for a withdrawn
-  start that ended unreachable or in an error.
+  start that did not end ready. Whoever withdraws stops the connector afterwards:
+  a tunnel still running refuses the next plain start until then.
 - `Recover` proves the old session closed, records it stopped at the expected
   revision and starts from the old binding. Sleep may pause it only between that
   record and the open. What the supervision saw decides up to the launch: once
