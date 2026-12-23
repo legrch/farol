@@ -22,6 +22,13 @@ type StartResult struct{ Outcome }
 
 // Start runs one start to its recorded end.
 func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult, error) {
+	// Registered before the reservation is asked: a Withdraw from here on
+	// cancels this attempt, and its Settled waits for the attempt's end.
+	run, done, begun := s.begin(ctx)
+	if !begun {
+		return &StartResult{s.refused(ctx, connector.RefusedRunning)}, nil
+	}
+	defer done()
 	if !command.Held {
 		if s.deps.Slot.Busy() {
 			return &StartResult{s.refused(ctx, connector.RefusedRunning)}, nil
@@ -37,11 +44,6 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 		}
 		defer release()
 	}
-	run, done, begun := s.begin(ctx)
-	if !begun {
-		return &StartResult{s.refused(ctx, connector.RefusedRunning)}, nil
-	}
-	defer done()
 	return &StartResult{run.start(command.Repair, command.Resume)}, nil
 }
 

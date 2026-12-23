@@ -50,7 +50,15 @@ func (s *Service) Recover(ctx context.Context, command RecoverCommand) (*Recover
 	busy := func() (*RecoverResult, error) {
 		return &RecoverResult{Outcome: s.refused(ctx, connector.RefusedAuthority)}, nil
 	}
-	if !observed() || !s.current(ctx, original, original.Revision, false, false) {
+	// Registered before anything is asked, so that a Withdraw from here on
+	// cancels this attempt. It is also the first look at whether one is under
+	// way, so the look below does not see itself.
+	run, done, begun := s.begin(ctx)
+	if !begun {
+		return busy()
+	}
+	defer done()
+	if !observed() || !s.free(ctx) || !s.stands(ctx, original, original.Revision, false) {
 		return busy()
 	}
 	end, held := s.deps.Reservation.HoldStart(ctx)
@@ -63,11 +71,6 @@ func (s *Service) Recover(ctx context.Context, command RecoverCommand) (*Recover
 		return busy()
 	}
 	defer release()
-	run, done, begun := s.begin(ctx)
-	if !begun {
-		return busy()
-	}
-	defer done()
 	result := &RecoverResult{}
 	result.Outcome = run.recover(original, observed, command.Resumed, &result.Disposition)
 	return result, nil
@@ -174,17 +177,28 @@ func (s *Service) capture(ctx context.Context) (Transport, bool) {
 		ConnectorGeneration: held.Connector.Generation, RuntimeGeneration: held.Connector.Runtime.RuntimeGeneration}, true
 }
 
-// current reports that the captured transport is still what there is: running
-// before its stop, stopped with no session after it. Admitted is asked by the
-// holder of the reservation and the slot, and anybody else requires both free.
+// free reports that nobody holds the reservation or the slot.
+func (s *Service) free(ctx context.Context) bool {
+	return !s.deps.Slot.Busy() && !s.deps.Reservation.Held(ctx)
+}
+
+// current reports that the captured transport still stands. Admitted is asked
+// by the holder of the reservation and the slot, and anybody else requires both
+// free and nothing under way.
 func (s *Service) current(ctx context.Context, original Transport, revision uint64, stopped, admitted bool) bool {
 	if admitted {
 		if !s.deps.Slot.Busy() || !s.deps.Reservation.Held(ctx) {
 			return false
 		}
-	} else if s.deps.Slot.Busy() || s.starting() || s.deps.Reservation.Held(ctx) {
+	} else if s.starting() || !s.free(ctx) {
 		return false
 	}
+	return s.stands(ctx, original, revision, stopped)
+}
+
+// stands reports that the captured transport is still what there is: running
+// before its stop, stopped with no session after it.
+func (s *Service) stands(ctx context.Context, original Transport, revision uint64, stopped bool) bool {
 	held, _, steady := s.steady(ctx)
 	if !steady || held.Revision != revision || held.Computer.Generation != original.ComputerGeneration ||
 		held.Connector.Generation != original.ConnectorGeneration {

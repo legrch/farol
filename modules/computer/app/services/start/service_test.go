@@ -167,7 +167,18 @@ func (w *world) Client(_ context.Context, selection connector.ClientSelection, _
 	})
 }
 
+// asked runs what happens while a question that is no event is asked.
+func (w *world) asked(question string) {
+	w.mu.Lock()
+	hook := w.hooks[question]
+	w.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+}
+
 func (w *world) HoldStart(context.Context) (func(), bool) {
+	w.asked("hold")
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.reserved {
@@ -176,8 +187,14 @@ func (w *world) HoldStart(context.Context) (func(), bool) {
 	w.reserved = true
 	return func() { w.mu.Lock(); w.reserved = false; w.mu.Unlock() }, true
 }
-func (w *world) Held(context.Context) bool { w.mu.Lock(); defer w.mu.Unlock(); return w.reserved }
+func (w *world) Held(context.Context) bool {
+	w.asked("held")
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.reserved
+}
 func (w *world) Claim() (func(), bool) {
+	w.asked("claim")
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.claimed {
@@ -352,5 +369,68 @@ func TestWithdrawWithNothingUnderWayIsSettled(t *testing.T) {
 	case <-result.Settled:
 	default:
 		t.Fatal("nothing is under way")
+	}
+}
+
+// A Stop may come before the reservation or the slot is taken. The attempt it
+// finds there is cancelled, and Settled closes only after it ended.
+func TestAWithdrawalBeforeAdmissionEndsTheAttempt(t *testing.T) {
+	start := func(command StartCommand) func(*testing.T, *Service, Transport) Outcome {
+		return func(t *testing.T, s *Service, _ Transport) Outcome { return run(t, s, command) }
+	}
+	recover := func(t *testing.T, s *Service, original Transport) Outcome {
+		return recovery(t, s, RecoverCommand{Original: original}).Outcome
+	}
+	for name, c := range map[string]struct {
+		during string
+		held   bool
+		run    func(*testing.T, *Service, Transport) Outcome
+	}{
+		"a start at its reservation":    {"hold", false, start(StartCommand{Repair: true})},
+		"a start at its slot":           {"claim", false, start(StartCommand{Repair: true})},
+		"a held start":                  {"held", true, start(StartCommand{Repair: true, Held: true})},
+		"a recovery at its first look":  {"held", false, recover},
+		"a recovery at its reservation": {"hold", false, recover},
+		"a recovery at its slot":        {"claim", false, recover},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, s, original := lost(t)
+			w.reserved, w.claimed = c.held, c.held
+			var settled <-chan struct{}
+			w.hooks[c.during] = func() {
+				if settled != nil {
+					return
+				}
+				result, err := s.Withdraw(context.Background(), WithdrawCommand{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				settled = result.Settled
+				select {
+				case <-settled:
+					t.Error("settled before the attempt ended")
+				default:
+				}
+			}
+			outcome := c.run(t, s, original)
+			if settled == nil {
+				t.Fatal("nothing was withdrawn", w.calls())
+			}
+			select {
+			case <-settled:
+			default:
+				t.Error("not settled after the attempt ended")
+			}
+			// The original stop may be read; nothing is sent or written.
+			sent := slices.DeleteFunc(w.calls(), func(event string) bool { return event == "original-stop" })
+			if outcome.Status != Refused || len(sent) != 0 {
+				t.Fatal(outcome.Status, outcome.Code, sent)
+			}
+			clear(w.hooks)
+			w.reserved, w.claimed = false, false
+			if later := run(t, s, StartCommand{Repair: true}); later.Status != Done {
+				t.Fatal("a later start is not admitted", later.Status, later.Code)
+			}
+		})
 	}
 }

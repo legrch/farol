@@ -149,8 +149,8 @@ func (s *Service) Withdraw(context.Context, WithdrawCommand) (*WithdrawResult, e
 	return &WithdrawResult{Settled: s.running.done}, nil
 }
 
-// begin registers the one start under way; false where there is one. The
-// returned function ends it.
+// begin registers the one attempt, before it is admitted, so that Withdraw
+// finds it; false where there is one. The returned function ends it.
 func (s *Service) begin(ctx context.Context) (*attempt, func(), bool) {
 	s.mu.lock()
 	defer s.mu.unlock()
