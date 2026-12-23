@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { operationsDirectory } from "../operations/paths";
 
 /** Inputs the layout is computed from. `userData` is the profile directory
  * (`app.getPath("userData")`); `tmpdir` is `os.tmpdir()`, used only for the
@@ -31,7 +30,6 @@ export type DesktopStatePaths = {
   readonly codexAgentAssignments: string;
   readonly productAgentInputs: string;
   readonly workspaceMutations: string;
-  readonly operations: string;
   readonly savedChatHandoff: string;
   readonly summaryFenceRecovery: string;
   readonly callerRelay: string;
@@ -69,7 +67,6 @@ export function desktopStatePaths(
     codexAgentAssignments: path.join(state, "native-agent-assignments"),
     productAgentInputs: path.join(state, "product-agent-inputs"),
     workspaceMutations: path.join(state, "workspace-mutations"),
-    operations: operationsDirectory(userData),
     savedChatHandoff: path.join(state, "saved-chat-handoff"),
     summaryFenceRecovery: path.join(state, "summary-fence-recovery.json"),
     callerRelay: path.join(tmpdir, `farol-relay-${profile}`),

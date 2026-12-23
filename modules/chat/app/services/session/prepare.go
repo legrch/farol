@@ -11,6 +11,8 @@ import (
 type PrepareCommand struct {
 	ThreadID, TurnID, ModelID string
 	Replay                    session.Replay
+	// Gone says the thread is no live task of the product.
+	Gone bool
 }
 
 // PrepareResult is the context the turn must carry. CheckpointID is empty when
@@ -28,9 +30,11 @@ func (c *Continuity) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareR
 	if !bounded(cmd.ThreadID, cmd.TurnID, cmd.ModelID) {
 		return nil, RequestInvalid
 	}
-	end, err := c.turn(ctx, cmd.ThreadID)
-	if err != nil {
-		return nil, err
+	// A turn is not held behind a compaction of its thread: it is refused
+	// before anything is sent.
+	end, idle := c.idle(cmd.ThreadID)
+	if !idle {
+		return nil, ReconciliationFailed
 	}
 	defer end()
 	binding := c.binding(cmd.ThreadID, cmd.ModelID)
@@ -38,7 +42,7 @@ func (c *Continuity) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareR
 	// A thread that is no live task starts under first-turn rules before the
 	// store is asked. One that carries a marker names a checkpoint no live task
 	// owns.
-	if c.deps.Live != nil && !c.deps.Live(binding.TaskID) {
+	if cmd.Gone || (c.deps.Live != nil && !c.deps.Live(binding.TaskID)) {
 		switch replay.Code {
 		case "":
 			return nil, CheckpointInvalid

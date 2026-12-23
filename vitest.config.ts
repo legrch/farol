@@ -92,18 +92,6 @@ export default defineConfig({
           statements: 95,
           branches: 80,
         },
-        "src/pkg/{async,sse}/**/*.ts": {
-          lines: 85,
-          functions: 90,
-          statements: 85,
-          branches: 75,
-        },
-        "src/modules/chat/infra/server/preview-runtime.ts": {
-          lines: 80,
-          functions: 80,
-          statements: 80,
-          branches: 70,
-        },
       },
     },
   },

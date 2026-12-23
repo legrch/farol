@@ -4,6 +4,7 @@ package tunnel
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
@@ -48,7 +49,17 @@ func TestConfigurePassesTheKeyOnlyByReference(t *testing.T) {
 	if got := h.arguments(); !slices.Equal(got, want) || !slices.Contains(got, configuration.CredentialReference) {
 		t.Fatalf("arguments %q", got)
 	}
-	if strings.Contains(h.read("arguments")+h.read("environment"), "never-disclosed") {
+	said := reported(h)
+	h.ready()
+	h.write("command", "fail")
+	must(t, h.supervisor.Stop())
+	failed := h.supervisor.Configure(context.Background(), configuration)
+	if failed == nil {
+		t.Fatal("a failing configuration succeeded")
+	}
+	reports, err := json.Marshal(said.all())
+	must(t, err)
+	if strings.Contains(h.read("arguments")+h.read("environment")+failed.Error()+string(reports), "never-disclosed") {
 		t.Fatal("the key left its file")
 	}
 }
@@ -64,6 +75,27 @@ func TestDoctorChecksTheProfile(t *testing.T) {
 	err := h.supervisor.Doctor(context.Background(), doctor)
 	if !errors.Is(err, errDoctorFailed) || failure.Of(err) != failure.Failed || h.supervisor.State().Unresolved {
 		t.Fatalf("doctor: %v", err)
+	}
+}
+
+// A check that first refuses when asked last, right before the write, runs
+// nothing and latches nothing.
+func TestConfigureRunsNothingOnceWithdrawnAtDispatch(t *testing.T) {
+	h := newHarness(t, "ready")
+	configuration := h.configuration()
+	checks := 0
+	configuration.Check = func(context.Context) error {
+		if checks++; checks == 3 {
+			return errors.New("closed")
+		}
+		return nil
+	}
+	before := len(h.arguments())
+	if err := h.supervisor.Configure(context.Background(), configuration); !errors.Is(err, errWithdrawn) {
+		t.Fatal(err)
+	}
+	if len(h.arguments()) != before || h.supervisor.State().Unresolved {
+		t.Fatal(h.arguments(), h.supervisor.State())
 	}
 }
 

@@ -1,5 +1,6 @@
 import { BridgeError } from "../bridge/client";
 import type { DesktopGoCore } from "../core/host";
+import { coreSettingsRules } from "./policy";
 import { ProductConfigurationService, ProductSettingsStore } from "./product";
 import type { admissionLease } from "../host/lease";
 
@@ -44,18 +45,7 @@ export function createConfigurationService(ports: ConfigurationServicePorts) {
         throw new BridgeError("unavailable", "host_task_settings_changed");
       return changed;
     },
-    settingsRules: async (revision, facts, command) => {
-      const core = desktopGoCore();
-      if (!core)
-        throw new BridgeError(
-          "unavailable",
-          "host_settings_policy_unavailable",
-        );
-      const ruling = await core.ruleSettings(revision, facts, command);
-      if (desktopGoCore() !== core)
-        throw new BridgeError("unavailable", "host_settings_policy_changed");
-      return ruling;
-    },
+    settingsRules: coreSettingsRules(desktopGoCore),
     // S35-N03d: the same cross-process lease `liveTaskRegistry` takes for
     // admission, so a guarded edit's durable critical phase excludes a live
     // promotion exactly the way a Chat turn or a native Agent start already

@@ -85,13 +85,6 @@ function event(sender: unknown, senderFrame: unknown): never {
 /** The table built against a recording ipcMain, in registration order. */
 function table(): ReadonlyArray<Registered> {
   const recorded: Registered[] = [];
-  const task = {
-    ownerId: "owner",
-    sessionId: "session",
-    taskId: "task-1",
-    turnId: "turn",
-    generation: 1,
-  };
   const ports: IpcPorts = {
     ipcMain: {
       on: (channel, listener) =>
@@ -131,7 +124,6 @@ function table(): ReadonlyArray<Registered> {
     desktopGoCore: () => null,
     installedUpdateCommandSchema: { safeParse: () => ({ success: false }) },
     bootstrap: unused,
-    runtimeJson: unused,
     configureProduct: unused,
     configurationFailure: (error) => ({ failure: error }),
     readChatHistoryView: unused,
@@ -143,14 +135,10 @@ function table(): ReadonlyArray<Registered> {
     controlSchema: {
       safeParse: () => ({
         success: true,
-        data: { taskId: "task-1", action: "finish-demo" },
+        data: { taskId: "task-1", action: "compact-context-fixture" },
       }),
     },
     runContextFixtureControl: unused,
-    expectedTasks: [{ taskId: "task-1" }],
-    runtime: () => ({ tasks: [task] }),
-    taskSurfaceFailures: { has: () => false },
-    pendingComputer: { get: unused },
     section: () => "browser",
     setupOpen: () => false,
     shellOverlay: () => "none",
@@ -207,7 +195,6 @@ describe("privileged IPC registration contract", () => {
       channels.selfTest,
       channels.installedUpdate,
       channels.bootstrap,
-      channels.snapshot,
       channels.configuration,
       channels.chatHistory,
       channels.retiredReplies,
@@ -220,7 +207,7 @@ describe("privileged IPC registration contract", () => {
     // The kind each registration has always had: only the layout report is a
     // one-way send; every other channel answers its caller.
     expect(found.map((entry) => entry.kind)).toEqual([
-      ...Array<Kind>(12).fill("handle"),
+      ...Array<Kind>(11).fill("handle"),
       "on",
     ]);
 

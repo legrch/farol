@@ -62,10 +62,11 @@ func TestConnectorConfigAcceptsCompleteSelectedCapabilitiesOnly(t *testing.T) {
 		"computer.connector.catalogueverify", "computer.connector.verification", "computer.workspace.write",
 		"computer.workspace.edit", "computer.workspace.remove", "computer.workspace.mutation.read",
 		"computer.process.start", "computer.process.read", "computer.process.cancel", "task.codex.selected.read",
+		"operation.log.append", "operation.log.labels", "operation.log.lookup", "operation.log.flush",
 	} {
 		config.Methods[name] = handler
 	}
-	if len(config.Methods) != 17 || validateConnectorConfig(config) != nil {
+	if len(config.Methods) != 21 || validateConnectorConfig(config) != nil {
 		t.Fatal("complete selected capability set rejected")
 	}
 	delete(config.Methods, "computer.process.cancel")
@@ -77,6 +78,11 @@ func TestConnectorConfigAcceptsCompleteSelectedCapabilitiesOnly(t *testing.T) {
 	config.Methods["computer.authority.publish"] = handler
 	if validateConnectorConfig(config) == nil {
 		t.Fatal("unselected authority route accepted")
+	}
+	delete(config.Methods, "computer.authority.publish")
+	config.Methods["operation.log.snapshot"] = handler
+	if validateConnectorConfig(config) == nil {
+		t.Fatal("an attached process was offered the whole log")
 	}
 }
 

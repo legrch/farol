@@ -30,8 +30,6 @@ function harness(
     snapshot: unknown;
     updater: object | null;
     installedUpdateData: { kind: string } | null;
-    runtime: unknown;
-    pending: unknown;
     selectedTaskId: string;
     section: string;
     setupOpen: boolean;
@@ -41,8 +39,6 @@ function harness(
     startupConnectionChecking: boolean;
     connectionAdmission: boolean;
     controlData: unknown;
-    expected: readonly { taskId: string }[];
-    surfaceFailed: boolean;
   }> = {},
 ) {
   const registered: Registration[] = [];
@@ -61,20 +57,6 @@ function harness(
     setupOpen: overrides.setupOpen ?? false,
     shellOverlay: overrides.shellOverlay ?? "none",
     selectedTaskId: overrides.selectedTaskId ?? "task-1",
-    runtime:
-      overrides.runtime === undefined
-        ? {
-            tasks: [
-              {
-                ownerId: "owner",
-                sessionId: "session",
-                taskId: "task-1",
-                turnId: "turn",
-                generation: 3,
-              },
-            ],
-          }
-        : overrides.runtime,
     desktopGoCore: { id: "core" } as object | null,
   };
   const panel = {
@@ -112,7 +94,6 @@ function harness(
       async (_core: () => unknown, _value: unknown) => "retired",
     ),
     bootstrap: vi.fn(() => "bootstrap"),
-    runtimeJson: vi.fn(async (..._args: unknown[]) => "runtime-json"),
     configureProduct: vi.fn((_value: unknown) => "configured"),
     configurationFailure: vi.fn((code: string) => ({ failure: code })),
     runProductTaskCommand: vi.fn((_value: unknown) => "task-run"),
@@ -127,8 +108,6 @@ function harness(
     })),
     travelHistory: vi.fn((_direction: -1 | 1) => true),
     navigationHistory: vi.fn(() => ({ back: true, forward: false })),
-    taskSurfaceFailures: vi.fn(() => overrides.surfaceFailed ?? false),
-    pendingGet: vi.fn((_id: string) => overrides.pending),
     command: vi.fn(async (_value: unknown) => "command-result"),
   };
   const route = {
@@ -181,7 +160,6 @@ function harness(
           : { success: false },
     },
     bootstrap: calls.bootstrap,
-    runtimeJson: calls.runtimeJson,
     configureProduct: calls.configureProduct,
     configurationFailure: calls.configurationFailure,
     readChatHistoryView: calls.readChatHistoryView,
@@ -197,10 +175,6 @@ function harness(
           : { success: false },
     },
     runContextFixtureControl: calls.runContextFixtureControl,
-    expectedTasks: overrides.expected ?? [{ taskId: "task-1" }],
-    runtime: () => fake(state.runtime),
-    taskSurfaceFailures: { has: calls.taskSurfaceFailures },
-    pendingComputer: { get: fake(calls.pendingGet) },
     section: () => fake(state.section),
     setupOpen: () => state.setupOpen,
     shellOverlay: () => fake(state.shellOverlay),
@@ -256,7 +230,6 @@ describe("IPC table registration", () => {
       `handle:${channels.selfTest}`,
       `handle:${channels.installedUpdate}`,
       `handle:${channels.bootstrap}`,
-      `handle:${channels.snapshot}`,
       `handle:${channels.configuration}`,
       `handle:${channels.chatHistory}`,
       `handle:${channels.retiredReplies}`,
@@ -335,12 +308,6 @@ describe("IPC sender trust", () => {
       untouched: (h) => h.calls.bootstrap,
     },
     {
-      channel: channels.snapshot,
-      args: [],
-      answer: { error: "IPC_SENDER_DENIED" },
-      untouched: (h) => h.calls.runtimeJson,
-    },
-    {
       channel: channels.configuration,
       args: [{}],
       answer: { failure: "SETTINGS_UNAVAILABLE" },
@@ -374,7 +341,7 @@ describe("IPC sender trust", () => {
       channel: channels.control,
       args: [{}],
       answer: { error: "IPC_SENDER_DENIED" },
-      untouched: (h) => h.calls.runtimeJson,
+      untouched: (h) => h.calls.runContextFixtureControl,
     },
     {
       channel: channels.browserHistory,
@@ -390,7 +357,7 @@ describe("IPC sender trust", () => {
     },
   ];
 
-  it("covers exactly the thirteen product channels the contract names", () => {
+  it("covers exactly the twelve product channels the contract names", () => {
     expect(refusals.map((entry) => entry.channel)).toEqual(
       harness()
         .registered.map((entry) => entry.channel)
@@ -404,7 +371,7 @@ describe("IPC sender trust", () => {
   for (const entry of refusals) {
     it(`refuses ${entry.channel} for a sender that is not the owned window`, async () => {
       const h = harness({
-        controlData: { taskId: "task-1", action: "finish-demo" },
+        controlData: { taskId: "task-1", action: "compact-context-fixture" },
       });
       expect(
         await h.invoke(entry.channel, h.untrusted(), ...entry.args),
@@ -415,7 +382,7 @@ describe("IPC sender trust", () => {
     it(`refuses ${entry.channel} while there is no window`, async () => {
       const h = harness({
         window: null,
-        controlData: { taskId: "task-1", action: "finish-demo" },
+        controlData: { taskId: "task-1", action: "compact-context-fixture" },
       });
       expect(
         await h.invoke(
@@ -677,11 +644,9 @@ describe("product channels route to their ports for the owned window", () => {
     );
   });
 
-  it("bootstrap, snapshot, configuration and task answer from their ports", async () => {
+  it("bootstrap, configuration and task answer from their ports", async () => {
     const h = harness();
     expect(h.invoke(channels.bootstrap, h.trusted())).toBe("bootstrap");
-    expect(await h.invoke(channels.snapshot, h.trusted())).toBe("runtime-json");
-    expect(h.calls.runtimeJson).toHaveBeenCalledWith("/snapshot");
     expect(h.invoke(channels.configuration, h.trusted(), { a: 1 })).toBe(
       "configured",
     );
@@ -755,14 +720,6 @@ describe("navigation shortcuts channel", () => {
 });
 
 describe("control channel", () => {
-  const correlation = {
-    ownerId: "owner",
-    sessionId: "session",
-    taskId: "task-1",
-    turnId: "turn",
-    generation: 3,
-  };
-
   it("answers an update in progress before it checks the sender", async () => {
     const h = harness();
     h.state.closed = true;
@@ -784,94 +741,15 @@ describe("control channel", () => {
         "any-task",
         action,
       );
-      expect(h.calls.runtimeJson).not.toHaveBeenCalled();
     }
   });
 
-  it("refuses an invalid command and a task that is not expected", async () => {
-    const invalid = harness();
-    await expect(
-      invalid.invoke(channels.control, invalid.trusted(), {}),
-    ).resolves.toEqual({ error: "IPC_CONTROL_INVALID" });
-    const unexpected = harness({
-      controlData: { taskId: "other", action: "finish-demo" },
+  it("refuses a command the schema rejects and runs nothing", async () => {
+    const h = harness();
+    await expect(h.invoke(channels.control, h.trusted(), {})).resolves.toEqual({
+      error: "IPC_CONTROL_INVALID",
     });
-    await expect(
-      unexpected.invoke(channels.control, unexpected.trusted(), {}),
-    ).resolves.toEqual({ error: "IPC_CONTROL_INVALID" });
-  });
-
-  it("reports an offline runtime, a failed stream and a missing pending call", async () => {
-    const offline = harness({
-      runtime: null,
-      controlData: { taskId: "task-1", action: "finish-demo" },
-    });
-    await expect(
-      offline.invoke(channels.control, offline.trusted(), {}),
-    ).resolves.toEqual({ error: "RUNTIME_OFFLINE" });
-    const missingTask = harness({
-      runtime: { tasks: [] },
-      controlData: { taskId: "task-1", action: "finish-demo" },
-    });
-    await expect(
-      missingTask.invoke(channels.control, missingTask.trusted(), {}),
-    ).resolves.toEqual({ error: "RUNTIME_OFFLINE" });
-    const failed = harness({
-      surfaceFailed: true,
-      controlData: { taskId: "task-1", action: "finish-demo" },
-    });
-    await expect(
-      failed.invoke(channels.control, failed.trusted(), {}),
-    ).resolves.toEqual({ error: "TASK_STREAM_FAILED" });
-    const notPending = harness({
-      controlData: { taskId: "task-1", action: "release-tool" },
-    });
-    await expect(
-      notPending.invoke(channels.control, notPending.trusted(), {}),
-    ).resolves.toEqual({ error: "CONTROL_NOT_PENDING" });
-  });
-
-  it("posts a demo control with a null call id", async () => {
-    const h = harness({
-      controlData: { taskId: "task-1", action: "finish-demo" },
-    });
-    await expect(h.invoke(channels.control, h.trusted(), {})).resolves.toBe(
-      "runtime-json",
-    );
-    expect(h.calls.runtimeJson).toHaveBeenCalledWith(
-      "/control/task-1/finish-demo",
-      "POST",
-      { ...correlation, callId: null },
-    );
-    expect(h.calls.pendingGet).not.toHaveBeenCalled();
-  });
-
-  it("posts a release-tool control with the pending call id", async () => {
-    const h = harness({
-      controlData: { taskId: "task-1", action: "release-tool" },
-      pending: { ...correlation, generation: 9, callId: "call-7" },
-    });
-    await expect(h.invoke(channels.control, h.trusted(), {})).resolves.toBe(
-      "runtime-json",
-    );
-    expect(h.calls.pendingGet).toHaveBeenCalledWith("task-1");
-    expect(h.calls.runtimeJson).toHaveBeenCalledWith(
-      "/control/task-1/release-tool",
-      "POST",
-      { ...correlation, generation: 9, callId: "call-7" },
-    );
-  });
-
-  it("encodes the task id in the path", async () => {
-    const h = harness({
-      expected: [{ taskId: "a/b c" }],
-      runtime: { tasks: [{ ...correlation, taskId: "a/b c" }] },
-      controlData: { taskId: "a/b c", action: "finish-demo" },
-    });
-    await h.invoke(channels.control, h.trusted(), {});
-    expect(h.calls.runtimeJson.mock.calls[0]![0]).toBe(
-      "/control/a%2Fb%20c/finish-demo",
-    );
+    expect(h.calls.runContextFixtureControl).not.toHaveBeenCalled();
   });
 });
 

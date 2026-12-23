@@ -240,8 +240,61 @@ func TestStartReportsAnUnprovenEndAsUnknown(t *testing.T) {
 	if err := h.supervisor.Stop(); !errors.Is(err, errStopUnconfirmed) {
 		t.Fatalf("stop: %v", err)
 	}
+	// The unknown Stop is final; the owner's own close still ends the group.
 	blind.Store(false)
-	must(t, h.supervisor.Stop())
+	if err := h.supervisor.Stop(); !errors.Is(err, errStopUnconfirmed) || !h.supervisor.State().Unresolved {
+		t.Fatalf("later stop: %v", err)
+	}
+	must(t, h.supervisor.Shutdown())
+}
+
+// The Stop answers a start that it ends: confirmed, the client exited before
+// it was ready. Without the proof the start stays unknown.
+func TestAStartEndedByAStopIsUnknownOnlyWithoutItsProof(t *testing.T) {
+	for _, proven := range []bool{true, false} {
+		h := newHarness(t, "ready")
+		h.status.Store(http.StatusServiceUnavailable)
+		h.supervisor.limits.kill = 200 * time.Millisecond
+		var blind, asked atomic.Bool
+		blind.Store(!proven)
+		h.supervisor.system.signal = func(pid int, signal syscall.Signal) error {
+			if signal == 0 && blind.Load() {
+				return syscall.EPERM
+			}
+			return syscall.Kill(pid, signal)
+		}
+		h.start.Check = func(context.Context) error {
+			if asked.Load() {
+				return client.ErrStopAsked
+			}
+			return nil
+		}
+		stop := make(chan struct{})
+		stopped := make(chan error, 1)
+		go func() {
+			<-stop
+			stopped <- h.supervisor.Stop()
+		}()
+		real := h.supervisor.system.ready
+		h.supervisor.system.ready = func(probe context.Context, url string) bool {
+			if asked.CompareAndSwap(false, true) {
+				// The Stop runs only after the start has seen it asked.
+				time.AfterFunc(50*time.Millisecond, func() { close(stop) })
+			}
+			return real(probe, url)
+		}
+		result, err := h.run()
+		if proven {
+			expect(t, result, err, client.TunnelUnreachable, client.TunnelExitedEarly)
+			must(t, <-stopped)
+			continue
+		}
+		if result != nil || !errors.Is(err, errInterrupted) || !errors.Is(<-stopped, errStopUnconfirmed) {
+			t.Fatalf("start: %+v %v", result, err)
+		}
+		blind.Store(false)
+		must(t, h.supervisor.Shutdown())
+	}
 }
 
 // A start whose own outcome is unknown latches for the life of the supervisor.

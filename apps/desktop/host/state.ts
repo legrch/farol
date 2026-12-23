@@ -1,15 +1,10 @@
 import type { SetupCompletionContext } from "../../../src/ui/setup-completion";
 import { AuthorityTransitionReservation } from "./transition";
 import type { PrivateConnectorKeyStore } from "../connector/key";
-import type { SecureMcpConnectorRuntime } from "../connector/runtime";
+import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import type { ProductConfigurationCommand } from "../../../src/pkg/product-settings/contract";
-import type {
-  ChatGptConversationRecord,
-  PrivateChatGptConversationStore,
-} from "../../../src/apps/desktop/chatgpt/conversations";
-import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt/journal";
+import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt/record";
 import type { ChatGptSignInOutcomeDiagnostic } from "../../../src/apps/desktop/chatgpt/route";
-import type { PrivateChatGptTaskJournal } from "../../../src/apps/desktop/chatgpt/journal";
 import type { PrivateProductAgentStore } from "../task/inputs";
 import type { ProductTaskCommandResult } from "../../../src/modules/chat/contract/product-task";
 import type {
@@ -19,16 +14,15 @@ import type {
 import type { ActiveCodexAgentCheck } from "../configuration/host";
 import type { ProductAgentSession } from "../task/ports";
 import type { QuitTrace, QuitTracePhase } from "../quit/trace";
+import type { RuntimeReady } from "../runtime/start";
 import type { BrowserWindow, WebContentsView } from "electron";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { CHATGPT_HOME } from "../../../src/apps/desktop/chatgpt/policy";
 import type { FarolModelLifecycle } from "../../../src/apps/desktop/farol-model-lifecycle";
-import type { LocalRuntimeLifetime } from "../runtime/lifetime";
 import type { ProductConfigurationService } from "../configuration/product";
 import { shellGeometry } from "../../../src/apps/desktop/surface-layout";
 import type { PendingWorkspaceEdit } from "../../../src/apps/desktop/workspace-edit";
 import type { launchCodexAppServer } from "../provider/process";
-import type { ClientEventSchema } from "../../../src/modules/chat/contract/events";
 import {
   defaultNavigationShortcuts,
   type NavigationShortcuts,
@@ -38,7 +32,6 @@ import type {
   SidebarMode,
   SurfaceSection,
 } from "../../../src/pkg/ipc/shell";
-import type { z } from "zod";
 import { NativeViewVisibility } from "../bridge/visibility";
 import type {
   DirectChatStart,
@@ -47,11 +40,6 @@ import type {
 import type { PendingWorkspacePickValue } from "../configuration/computer";
 import type { DesktopGoCore } from "../core/host";
 import type { captureChatStartupProfile } from "../chat/startup";
-import type {
-  ProcessAuditCollector,
-  ProcessAuditObserver,
-} from "../operations/collector";
-import type { RuntimeReady } from "../runtime/ready";
 import { createCell, type Cell } from "./cell";
 import { createCleanups } from "./cleanups";
 
@@ -125,7 +113,7 @@ export function signInCells() {
 
 /**
  * What startup recovery read back and later commands settle: the unfinished
- * task, the deep tests and the retained conversation.
+ * task and the deep tests.
  */
 export function recoveryCells() {
   return {
@@ -135,23 +123,6 @@ export function recoveryCells() {
     deepTests: createCell<readonly ChatGptTaskJournalRecord[]>([]),
     /** False until the recorded deep tests were read back successfully. */
     deepTestsReady: createCell(false),
-    conversation: createCell<ChatGptConversationRecord | null>(null),
-    conversationStore: createCell<PrivateChatGptConversationStore | null>(null),
-  };
-}
-
-/** The saved task registry's store and the single chain that writes it. */
-export function taskCells() {
-  return {
-    /**
-     * Live counters are cleared when the runtime exits; a support report made
-     * after that uses the counts taken just before the exit.
-     */
-    countsBeforeRuntimeExit: createCell<Readonly<{
-      running: number;
-      waiting: number;
-      failed: number;
-    }> | null>(null),
   };
 }
 
@@ -172,7 +143,6 @@ export function chatTaskCells() {
     attachmentTask: createSlot<PendingChatGptAttachmentTask>(),
     stagingReady: createCell(true),
     stagingCleanups: createCleanups(),
-    journal: createCell<PrivateChatGptTaskJournal | null>(null),
   };
 }
 
@@ -220,15 +190,12 @@ export function windowCells() {
   };
 }
 
-/** The preview runtime child as the shell reports it. */
+/** The local runtime as the shell reports it. */
 export function runtimeCells() {
   return {
     ready: createCell<RuntimeReady | null>(null),
-    state: createCell<"starting" | "ready" | "offline" | "failed">("starting"),
-    error: createCell<string | null>(null),
+    state: createCell<"starting" | "ready">("starting"),
     stopping: createCell(false),
-    /** Runtime children this process owns, each with its owner label. */
-    owned: new Map<LocalRuntimeLifetime, string>(),
   };
 }
 
@@ -255,12 +222,7 @@ export function viewCollections() {
     taskViews: new Map<string, WebContentsView>(),
     taskViewKinds: new Map<string, "runtime" | "chatgpt">(),
     nativeViewVisibility: new NativeViewVisibility<WebContentsView>(),
-    streamControllers: new Map<string, AbortController>(),
     taskSurfaceFailures: new Map<string, string>(),
-    pendingComputer: new Map<
-      string,
-      Extract<z.infer<typeof ClientEventSchema>, { kind: "computer.requested" }>
-    >(),
   };
 }
 
@@ -283,12 +245,6 @@ export function desktopCells() {
     goCore: createCell<DesktopGoCore | null>(null),
     configuration: createCell<ProductConfigurationService | null>(null),
     modelLifecycle: createSlot<FarolModelLifecycle>(),
-    processAuditCollector: createCell<ProcessAuditCollector | undefined>(
-      undefined,
-    ),
-    processAuditObserver: createCell<ProcessAuditObserver | undefined>(
-      undefined,
-    ),
   };
 }
 
@@ -317,7 +273,6 @@ export function hostCells(selectedTaskId: string) {
     chat: chatHostCells(),
     desk: desktopCells(),
     work: workspaceCells(),
-    taskState: taskCells(),
     agent: agentCells(),
     chatTask: chatTaskCells(),
     connector: connectorCells(),

@@ -235,16 +235,7 @@ async function unconfirmedCancel() {
   });
   await h.click("Cancel work");
   expect(h.c.getSnapshot().intents["cancel:task-1"]?.state).toBe("unknown");
-  const offline = () =>
-    act(async () =>
-      h.f.emit("runtime", {
-        state: "offline",
-        error: null,
-        identity: null,
-        embeddedNode: null,
-        embeddedElectron: null,
-      }),
-    );
+  const goStale = () => act(async () => h.f.emit("tasks", {}));
   const cancel = () =>
     h.c.task({ kind: "task.cancel", taskId: "task-1" }, "cancel:task-1");
   const kept = () =>
@@ -252,18 +243,18 @@ async function unconfirmedCancel() {
       state: "unknown",
       code: "TASK_CANCEL_FAILED",
     });
-  return { h, offline, cancel, kept };
+  return { h, goStale, cancel, kept };
 }
 it("keeps an unconfirmed Cancel unknown when the window is no longer current at admission", async () => {
-  const { h, offline, cancel, kept } = await unconfirmedCancel();
-  await offline();
+  const { h, goStale, cancel, kept } = await unconfirmedCancel();
+  await goStale();
   expect(h.c.getSnapshot().status).toBe("stale");
   expect((await cancel()).state).toBe("unknown");
   kept();
   expect(h.f.api.task).toHaveBeenCalledTimes(1);
 });
 it("keeps an unconfirmed Cancel unknown when the window went stale while its payload was bound", async () => {
-  const { h, offline, cancel, kept } = await unconfirmedCancel();
+  const { h, goStale, cancel, kept } = await unconfirmedCancel();
   const digest = deferred<ArrayBuffer>();
   const binding = vi
     .spyOn(crypto.subtle, "digest")
@@ -272,7 +263,7 @@ it("keeps an unconfirmed Cancel unknown when the window went stale while its pay
     const repeat = cancel();
     // The repeat is pending behind its binding, replacing the unknown result.
     expect(h.c.getSnapshot().intents["cancel:task-1"]?.state).toBe("pending");
-    await offline();
+    await goStale();
     digest.resolve(new ArrayBuffer(32));
     expect((await repeat).state).toBe("unknown");
     kept();

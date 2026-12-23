@@ -1,7 +1,7 @@
 import type { BackendLifecycleObservation } from "../bridge/client";
 import type { QualificationObservation } from "../bridge/metrics";
 import type { OperationsStore } from "../operations/store";
-import type { ConnectorRuntimeLifecycleObservation } from "../connector/runtime";
+import type { ConnectorRuntimeLifecycleObservation } from "../connector/remote";
 
 // The two diagnostic sinks the Go core launches report through. Main builds
 // them once and hands the same functions to every launch. Both are closed,

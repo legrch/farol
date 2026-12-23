@@ -145,7 +145,6 @@ async function fixture(
     },
     cancelConnectorResume: mark("cancel-resume"),
     connectorStartCancellation: () => null,
-    processAuditObserver: () => undefined,
     connectorTransportWatch: { current: null },
     connectorTransportTimer: { current: null },
     connectorConnection: { close: mark("close:connection") },
@@ -157,7 +156,6 @@ async function fixture(
       quitPreparation: { prepare: async () => ({ status: "skipped" }) },
     },
     operationsLog: () => undefined,
-    processAuditCollector: () => undefined,
     takeAttachmentTask: () => {
       take("attachment")();
       return options.attachment === undefined
@@ -176,15 +174,11 @@ async function fixture(
     connectorStartInFlight: () => null,
     startupConnectionChecking: () => false,
     stopAndConfirmComputerMcp: async () => {},
-    operationsStore: () => {
-      throw new Error("no core to observe");
-    },
     takeModelLifecycle: take("model"),
     routeB,
     relay,
     disposeChatGptRoutes: mark("dispose-routes"),
     disposeRuntimeTaskViews: mark("dispose-views"),
-    ownedLocalRuntimes: [],
     stopRuntime: mark("stop-runtime"),
   };
   const quit = () => {
@@ -405,11 +399,16 @@ describe("quit assembly", () => {
       assembleQuit({
         ...f.ports,
         desktopGoCore: () => core as never,
-        operationsStore: () =>
-          ({ record: () => {}, snapshot: async () => ({}) }) as never,
+        operationsLog: () => ({
+          shutdown: async () => {
+            f.log.push("log-flush");
+            return true;
+          },
+        }),
       });
       // Read at collection, not when Quit was assembled.
-      if (!coreless) core = { close: async () => {} };
+      if (!coreless)
+        core = { close: async () => void f.log.push("core-close") };
       f.quit();
       await ended(f.log);
       expect(await f.receipt()).toMatchObject({
@@ -417,6 +416,11 @@ describe("quit assembly", () => {
         unconfirmed: [],
       });
       expect(await f.marked()).toBe(false);
+      // The log is flushed while the core can still take it.
+      if (!coreless)
+        expect(f.log.indexOf("log-flush")).toBeLessThan(
+          f.log.indexOf("core-close"),
+        );
     },
   );
 

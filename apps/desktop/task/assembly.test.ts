@@ -9,18 +9,6 @@ vi.mock("electron", () => ({
   WebContentsView: class {},
 }));
 
-// A promotion that holds the lease: every acquisition is refused.
-const admission = vi.hoisted(() => ({
-  acquire: vi.fn(async () => null),
-  build: vi.fn(),
-}));
-vi.mock("../host/lease", () => ({
-  admissionLease: (...args: unknown[]) => {
-    admission.build(...args);
-    return { acquireForAdmission: admission.acquire };
-  },
-}));
-
 // The turns' end, held by a test; otherwise the real tracker.
 const turnsEnded = vi.hoisted(() => ({
   close: null as null | (() => Promise<import("./remote").WritersEnded>),
@@ -39,7 +27,7 @@ vi.mock("./turns", async (original) => {
   };
 });
 
-import { agentCells, taskCells } from "../host/state";
+import { agentCells } from "../host/state";
 import { assembleTasks, type TaskAssemblyPorts } from "./assembly";
 import { fakeRegistry } from "../../../tests/support/tasks";
 
@@ -59,10 +47,8 @@ function fixture(registry = fakeRegistry({ closed: true })) {
     throw new Error("UNEXPECTED_PORT");
   };
   const ports = {
-    taskState: taskCells(),
     agent: agentCells(),
     desktopGoCore: () => ({ liveTasks: registry }),
-    userData: read("userData", "/farol/user-data"),
     env: {},
     statePaths: unused,
     demoMode: false,
@@ -91,7 +77,6 @@ describe("task assembly", () => {
     expect(later).toEqual([]);
     expect(tasks.liveTaskRoutes.size).toBe(0);
     expect(tasks.contextHost.routeB.get()).toBeNull();
-    expect(tasks.contextBinding("task").hostThreadId).toBe("task");
   });
 
   it("publishes what the Go registry answered through one surface, built once", async () => {
@@ -119,23 +104,6 @@ describe("task assembly", () => {
     });
     expect(tasks.taskOwner.state).toBeNull();
     expect(tasks.taskOwner.writable()).toBe(false);
-  });
-
-  // Go takes the same lease for its own admissions.
-  it("puts the journals under one admission lease", async () => {
-    const { ports } = fixture();
-    admission.build.mockClear();
-    admission.acquire.mockClear();
-    const tasks = assembleTasks(ports);
-    expect(admission.build.mock.calls).toEqual([[ports.userData, "build"]]);
-    expect(admission.acquire).not.toHaveBeenCalled();
-
-    const work = vi.fn(async () => undefined);
-    await expect(
-      tasks.promotionFence.withPromotionLease(work),
-    ).resolves.toEqual({ ok: false });
-    expect(admission.acquire).toHaveBeenCalledOnce();
-    expect(work).not.toHaveBeenCalled();
   });
 
   it("stops the turns' admission for Quit and closes the saves behind their end", async () => {

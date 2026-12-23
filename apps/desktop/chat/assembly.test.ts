@@ -10,12 +10,15 @@ import { assembleChatTasks, type ChatAssemblyPorts } from "./assembly";
 function fixture() {
   const recovery = recoveryCells();
   const chatTask = chatTaskCells();
-  const discardPrepared = vi.fn(() => Promise.resolve(true));
-  chatTask.journal.set({ discardPrepared } as never);
+  const discardPrepared = vi.fn(async () => ({
+    status: "done" as const,
+    value: {} as never,
+  }));
   const readonlyDiscardAttempts = new WeakMap();
   const tasks = assembleChatTasks({
     recovery,
     chatTask,
+    operationLedger: { discard: discardPrepared },
     goChatStartupProfile: () => null,
     desktopGoCore: () => null,
     goReadonlyConversation: () => null,
@@ -28,9 +31,13 @@ function fixture() {
 }
 
 describe("chat task assembly", () => {
-  it("discards a prepared task through the journal cell", async () => {
+  it("discards a prepared task through the ledger", async () => {
     const { tasks, discardPrepared } = fixture();
-    await expect(tasks.discardPreparedChatGptTask("op")).resolves.toBe(true);
+    await expect(tasks.discardPreparedChatGptTask("op")).resolves.toMatchObject(
+      {
+        status: "done",
+      },
+    );
     expect(discardPrepared).toHaveBeenCalledTimes(1);
   });
 
@@ -40,7 +47,10 @@ describe("chat task assembly", () => {
     chatTask.readonlyTask.set(pending);
     const first = tasks.discardPreparedReadonlyTask(pending);
     const second = tasks.discardPreparedReadonlyTask(pending);
-    await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      { status: "done" },
+      { status: "done" },
+    ]);
     expect(discardPrepared).toHaveBeenCalledTimes(1);
     expect(chatTask.readonlyTask.get()).toBeNull();
   });

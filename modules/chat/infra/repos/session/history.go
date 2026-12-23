@@ -51,7 +51,7 @@ func (s *Store) PutAttempt(ctx context.Context, attempt Attempt) error {
 		if rewrites(existing, attempt) {
 			return refused(attemptConflict)
 		}
-		if string(session.Encode(existing.value())) == string(session.Encode(attempt.value())) {
+		if string(session.Encode(attemptValue(existing))) == string(session.Encode(attemptValue(attempt))) {
 			return s.settled(path)
 		}
 	}

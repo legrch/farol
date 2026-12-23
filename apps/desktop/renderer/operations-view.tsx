@@ -197,6 +197,7 @@ export function OperationsActivity({
   );
   const diagnostics = snapshot.activityDiagnostics;
   const logGaps =
+    diagnostics?.readIncomplete === true ||
     (diagnostics?.corruptLines ?? 0) > 0 ||
     (diagnostics?.writeFailures ?? 0) > 0 ||
     (diagnostics?.droppedEntries ?? 0) > 0 ||
@@ -299,6 +300,8 @@ export function OperationsActivity({
         <details className="activity-log-details">
           <summary>Log details</summary>
           <p>
+            {diagnostics.readIncomplete &&
+              "The log could not be read completely. "}
             {diagnostics.corruptLines > 0 &&
               `${diagnostics.corruptLines} unreadable log lines skipped. `}
             {diagnostics.writeFailures > 0 &&

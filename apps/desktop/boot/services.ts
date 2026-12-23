@@ -5,6 +5,8 @@ import { createInstalledUpdateRuntime } from "../update/runtime";
 import { startSavedChatBridge } from "../../../src/apps/desktop/saved-chat-bridge";
 import { ChatGptSignInBlockLedger } from "../../../src/apps/desktop/chatgpt/route";
 import { channels } from "../../../src/pkg/ipc/channels";
+import { createOperationLedger } from "../chat/ledger";
+import { createRetainedConversation } from "../chat/retained";
 import { assembleConnector } from "../connector/assembly";
 import { DesktopAdmission } from "../host/admission";
 import { retainedRoutes } from "../host/stop";
@@ -45,13 +47,20 @@ export function composeServices(
     allowPrimaryDisplay,
     sidecarDisplayOnly,
   } = base.environment;
+  // Go's ledger of ChatGPT operations, over whichever core is there.
+  const operationLedger = createOperationLedger(
+    () => cells.desk.goCore.get()?.operations ?? null,
+  );
+  // Go's saved conversation, as it last answered it.
+  const retainedConversation = createRetainedConversation(
+    () => cells.desk.goCore.get()?.retainedConversation ?? null,
+  );
   // Pending owners are read lazily; construction does not observe later state.
   const desktopAdmission = new DesktopAdmission({
     chatGptReadonlyTask: () => cells.chatTask.readonlyTask.get() !== null,
     directChatStart: () => cells.chat.directStart.get() !== null,
     chatGptAttachmentTask: () => cells.chatTask.attachmentTask.get() !== null,
     workspaceEdit: () => cells.work.edit.get() !== null,
-    computer: () => cells.views.pendingComputer.size > 0,
     codexAgent: () => done.codexAgentOperationActive(),
     hostCheck: () => cells.work.hostCheckClients.size > 0,
     connectorStart: () => cells.connector.startInFlight.get() !== null,
@@ -133,7 +142,10 @@ export function composeServices(
       ...done.managedChatGptRoutes,
       ...retainedRoutes(cells.chat.route.get()),
     ],
-    saved: () => done.taskOwner.saved(),
+    saved: async () =>
+      (await done.taskOwner.saved()) &&
+      (await retainedConversation.saved()) &&
+      (await operationLedger.saved()),
     launchRoot: () => statePaths().secureMcpLaunch,
     stopConnector: connectorHost.stopAndConfirmComputerMcp,
     startConnector: (...args) =>
@@ -176,6 +188,8 @@ export function composeServices(
     installedUpdates,
     chatGptSignInBlocked,
     bridge,
+    operationLedger,
+    retainedConversation,
   };
 }
 

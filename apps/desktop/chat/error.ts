@@ -5,11 +5,3 @@
 export function notSubmittedCode(code: string | null | undefined): string {
   return code ?? "SUMMARY_NOT_SUBMITTED";
 }
-
-export function unknownAfterSendCode(
-  code: string | null | undefined,
-): "SUMMARY_USAGE_LIMITED_AFTER_SEND" | "SUMMARY_SUBMISSION_UNRESOLVED" {
-  return code === "CHATGPT_USAGE_LIMITED"
-    ? "SUMMARY_USAGE_LIMITED_AFTER_SEND"
-    : "SUMMARY_SUBMISSION_UNRESOLVED";
-}

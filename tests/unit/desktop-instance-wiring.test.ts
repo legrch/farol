@@ -44,7 +44,7 @@ describe("single-instance host wiring in main", () => {
     const state = await readFile(stateSource, "utf8");
     for (const declaration of [
       "stopping: createCell(false),",
-      'state: createCell<"starting" | "ready" | "offline" | "failed">("starting"),',
+      'state: createCell<"starting" | "ready">("starting"),',
       "window: createCell<BrowserWindow | null>(null),",
     ])
       expect(state).toContain(declaration);

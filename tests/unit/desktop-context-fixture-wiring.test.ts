@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { composition, entry } from "../support/composition";
+import { composition } from "../support/composition";
 
 // The E2E context fixture lives in apps/desktop/dev/fixture.ts and is tested
 // there with injected ports. Nothing else checks which main-process owner each
@@ -29,21 +29,22 @@ describe("context fixture wiring in main", () => {
   it("shares the const owners and the context module's functions by reference", async () => {
     const { source, body } = await read();
     expect(body).toContain(
-      " env: process.env, demoMode, taskOwner: done.taskOwner, contextHost: done.contextHost, contextBinding: done.contextBinding, contextModel: base.contextModel, buildHostCompactionHandoff: parts.buildHostCompactionHandoff, }",
+      " env: process.env, demoMode, taskOwner: done.taskOwner, contextHost: done.contextHost, contextModel: base.contextModel, }",
     );
     // The demo flag is fixed at launch by the launch host.
     expect(source).toMatch(
       /\nconst \{[^}]*\bdemoMode,[^}]*\} = base\.environment;/,
     );
     expect(composition("base")).toContain("contextModel: ROUTE_B_MODEL,");
-    // The task owner, the context host and the binding are the task assembly's.
+    // The task owner and the context host are the task assembly's.
     expect(composition("tasks")).toContain("const tasks = assembleTasks({");
     expect(composition("tasks")).toContain("...tasks,");
-    // The codec is the chat module's own, lent by the entry, never a copy.
-    expect(entry()).toContain(
-      'import { buildHostCompactionHandoff } from "../../modules/chat/infra/client/codec";',
-    );
-    expect(entry()).toMatch(/\n {4}buildHostCompactionHandoff,\n/);
+    // The fixture drives the product's own continuity: it is lent no store and
+    // no codec that could stand in for it.
+    const fixture = await readFile(fixtureSource, "utf8");
+    expect(fixture).toContain("controller.continuity.compact(");
+    expect(fixture).toContain("controller.continuity.prepareTurn(");
+    expect(fixture).not.toMatch(/buildHostCompactionHandoff|controller\.store/);
   });
 
   it("builds the fixture lazily and caches it", async () => {
@@ -82,8 +83,9 @@ describe("context fixture wiring in main", () => {
       path.resolve(import.meta.dirname, "../../apps/desktop/shell/control.ts"),
       "utf8",
     );
-    expect(control).toContain('"compact-context-fixture",');
-    expect(control).toContain('"confirm-context-fixture",');
+    expect(control).toContain(
+      'z.enum(["compact-context-fixture", "confirm-context-fixture"])',
+    );
   });
 
   it("keeps the E2E gate and the demo refusal at the first statement of the control", async () => {

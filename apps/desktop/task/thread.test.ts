@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { TaskMutationGate } from "./gate";
-import { agentCells, taskCells } from "../host/state";
+import { agentCells } from "../host/state";
 import { assembleTaskThread, type ThreadAssemblyPorts } from "./thread";
 
 // The thread side over fake owners: building it starts nothing, and each
@@ -24,7 +24,6 @@ function fixture() {
     liveTaskRegistry: { get: () => null },
     liveTaskRoutes: new Map([["task", route]]),
     liveTaskConversationUrls: new Map(),
-    taskState: taskCells(),
     agent: agentCells(),
     callerRelay,
   } as unknown as ThreadAssemblyPorts);
@@ -36,11 +35,6 @@ describe("task thread assembly", () => {
     const { thread, callerRelay } = fixture();
     expect(thread.contextHost.routeB.get()).toBeNull();
     expect(thread.contextHost.controller.get()).toBeNull();
-    expect(thread.contextHost.binding("task")).toMatchObject({
-      ownerId: "owner",
-      providerProfileId: "profile",
-      taskId: "task",
-    });
     expect(callerRelay).not.toHaveBeenCalled();
   });
 

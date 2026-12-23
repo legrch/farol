@@ -69,7 +69,7 @@ describe("primary startup coordination", () => {
     ).toBe(true);
     expect(
       primaryStartupReady({
-        runtimeState: "failed",
+        runtimeState: "starting",
         windowReady: true,
         taskViewCount: 0,
         expectedTaskViewCount: 2,

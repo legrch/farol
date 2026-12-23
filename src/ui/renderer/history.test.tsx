@@ -141,14 +141,14 @@ describe("Saved Chat answers", () => {
             chatHistoryContext: null,
           });
           await f.c.refresh();
-        } else
-          f.f.emit("runtime", {
-            state: "offline",
-            error: null,
-            identity: null,
-            embeddedNode: null,
-            embeddedElectron: null,
+        } else {
+          vi.mocked(f.f.api.bootstrap).mockResolvedValueOnce({
+            ...bootstrap(),
+            chatHistoryContext: context,
+            runtimeState: "starting",
           });
+          await f.c.refresh();
+        }
         await f.c.refresh();
       });
       expect(f.c.getSnapshot().status).toBe("current");
@@ -197,7 +197,7 @@ describe("Saved Chat answers", () => {
               configuration: { status: "error", error: "SETTINGS_READ_FAILED" },
             }
           : fault === "runtime-not-ready"
-            ? { ...failed, runtimeState: "offline" }
+            ? { ...failed, runtimeState: "starting" }
             : fault === "invalid-bootstrap"
               ? { ...failed, schema: -1 }
               : {

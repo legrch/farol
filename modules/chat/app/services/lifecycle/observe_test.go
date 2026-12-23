@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/domain/browser"
+	domainowner "github.com/legrch/farol/modules/chat/domain/owner"
 	"github.com/legrch/farol/modules/chat/domain/stream"
 )
 
@@ -146,7 +147,7 @@ func TestObservationDuringAnotherWriteTakesTheEventOnce(t *testing.T) {
 					case "answered":
 						w.start()
 					case "before-write":
-						s.deps.Gate = &callerUnlockGate{Gate: gate, once: w.start}
+						s.deps.Gate = &onceGate{Gate: gate, once: w.start}
 					case "after-write":
 						s.deps.Gate = &unlockGate{Gate: gate, released: func() {
 							if !w.started && j.count() > written && s.pending == nil {
@@ -276,5 +277,20 @@ func TestUnconfirmedObservationWriteStaysUnknown(t *testing.T) {
 				t.Fatalf("admission after a lost write = %v", err)
 			}
 		})
+	}
+}
+
+// onceGate runs once after the owner first lets its gate go.
+type onceGate struct {
+	domainowner.Gate
+	once func()
+}
+
+func (g *onceGate) Unlock() {
+	hook := g.once
+	g.once = nil
+	g.Gate.Unlock()
+	if hook != nil {
+		hook()
 	}
 }

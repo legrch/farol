@@ -1,46 +1,26 @@
 import type { BrowserWindow, OpenDialogOptions } from "electron";
 import { describe, expect, it, vi } from "vitest";
-import type { ChatGptConversationRecord } from "../../../src/apps/desktop/chatgpt/conversations";
-import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/journal";
+import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/record";
 import {
   createChatGptSession,
   type ChatGptSessionFailureCode,
   type ChatGptSessionPorts,
 } from "./session";
+import type { RetainedConversation } from "./retained";
 
 // The ChatGPT session state over scripted owners. Main's `let`s are fields the
-// ports read afresh and write through the setters, the store, route, journal
-// and dialog are fakes, and every effect appends to one ordered log. No window,
-// provider, journal file or installed profile runs.
+// ports read afresh and write through the setters, Go's saved conversation,
+// route, journal and dialog are fakes, and every effect appends to one ordered
+// log. No window, provider, journal file or installed profile runs.
 type Failure = Readonly<{ failure: ChatGptSessionFailureCode }>;
-type Store = NonNullable<
-  ReturnType<ChatGptSessionPorts<Failure>["chatGptConversationStore"]>
+type Saved = Pick<
+  RetainedConversation,
+  "view" | "continuity" | "refusal" | "retain"
 >;
+type View = ReturnType<Saved["view"]>;
 
 const operationId = "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11";
 const conversationUrl = "https://chatgpt.com/c/abc";
-
-function record(
-  state: ChatGptConversationRecord["state"],
-): ChatGptConversationRecord {
-  return state === "retained"
-    ? {
-        schema: 1,
-        state,
-        operationId,
-        conversationUrl,
-        reason: null,
-        updatedAt: "2026-11-24T10:00:00.000Z",
-      }
-    : {
-        schema: 1,
-        state,
-        operationId,
-        conversationUrl: null,
-        reason: "CHATGPT_CONVERSATION_URL_UNAVAILABLE",
-        updatedAt: "2026-11-24T10:00:00.000Z",
-      };
-}
 
 function journalResult(
   state: ChatGptTaskJournalResult["state"],
@@ -57,36 +37,16 @@ function journalResult(
   };
 }
 
-function fakeStore(
-  events: string[],
-  loaded: ChatGptConversationRecord | null = null,
-  overrides: Partial<Store> = {},
-): Store {
-  return {
-    load: vi.fn(() => {
-      events.push("store.load");
-      return Promise.resolve(loaded);
-    }),
-    retain: vi.fn((input) => {
-      events.push(`store.retain ${input.operationId} ${input.conversationUrl}`);
-      return Promise.resolve();
-    }),
-    markUnresolved: vi.fn((id: string) => {
-      events.push(`store.markUnresolved ${id}`);
-      return Promise.resolve();
-    }),
-    ...overrides,
-  };
-}
-
 function build(
   options: Readonly<{
-    store?: Store | null;
-    conversation?: ChatGptConversationRecord | null;
+    view?: View;
+    continuity?: ReturnType<Saved["continuity"]>;
+    refusal?: ReturnType<Saved["refusal"]>;
+    retain?: Saved["retain"];
     route?: { currentConversationUrl: () => string | null } | null;
     readonly?: boolean;
     direct?: boolean;
-    journal?: { discardPrepared: (id: string) => Promise<void> } | null;
+    discard?: ChatGptSessionPorts<Failure>["operationLedger"]["discard"];
     window?: BrowserWindow | null;
     env?: Record<string, string | undefined>;
     dialog?: (
@@ -97,37 +57,38 @@ function build(
 ) {
   const events: string[] = [];
   const state = {
-    store: options.store === undefined ? fakeStore(events) : options.store,
-    conversation: options.conversation ?? null,
+    view: options.view ?? ("new" as View),
     route:
       options.route === undefined
         ? { currentConversationUrl: () => conversationUrl as string | null }
         : options.route,
     readonly: options.readonly ?? false,
     direct: options.direct ?? false,
-    journal: options.journal ?? null,
     window: options.window ?? null,
     env: options.env ?? {},
   };
+  const retain = vi.fn(
+    options.retain ?? (() => Promise.resolve("retained" as const)),
+  );
   const dialog = vi.fn(
     options.dialog ??
       (() => Promise.resolve({ canceled: true, filePaths: [] as string[] })),
   );
   const ports: ChatGptSessionPorts<Failure> = {
-    chatGptConversationStore: () => state.store,
-    setChatGptConversationStore: (value) => {
-      events.push("set store null");
-      state.store = value;
-    },
-    chatGptConversation: () => state.conversation,
-    setChatGptConversation: (value) => {
-      events.push(`set conversation ${value?.state ?? "null"}`);
-      state.conversation = value;
+    retainedConversation: {
+      view: () => state.view,
+      continuity: () => options.continuity ?? "not_observed",
+      refusal: () => options.refusal ?? null,
+      retain,
     },
     chatGptRoute: () => state.route,
     goReadonlyConversation: () => (state.readonly ? {} : null),
     directChatStart: () => (state.direct ? {} : null),
-    chatGptTaskJournal: () => state.journal,
+    operationLedger: {
+      discard:
+        options.discard ??
+        (async () => ({ status: "done", value: {} as never })),
+    },
     window: () => state.window,
     activeDesktopIdentity: { chatGptPartition: "persist:farol-test" },
     buildIdentity: { buildId: "build-7" },
@@ -135,91 +96,52 @@ function build(
     showOpenDialog: dialog,
     env: state.env,
   };
-  return { state, events, dialog, subject: createChatGptSession(ports) };
+  return {
+    state,
+    events,
+    dialog,
+    retain,
+    subject: createChatGptSession(ports),
+  };
 }
 
 const ownerWindow = { id: "owner" } as unknown as BrowserWindow;
 
 describe("conversation state", () => {
-  it("is unavailable without a store, whatever the record says", () => {
-    const { subject } = build({
-      store: null,
-      conversation: record("retained"),
-    });
-    expect(subject.conversationState()).toBe("unavailable");
-    expect(subject.continuity()).toBe("unavailable");
-  });
-
-  it.each([
-    [null, "new", "not_observed"],
-    [record("retained"), "retained", "retained"],
-    [record("unresolved"), "review_required", "review_required"],
-  ] as const)(
-    "reads %o as %s and continuity %s",
-    (conversation, state, continuity) => {
-      const { subject } = build({ conversation });
-      expect(subject.conversationState()).toBe(state);
-      expect(subject.continuity()).toBe(continuity);
-    },
-  );
-
-  it("reads the owners afresh at every call", () => {
-    const { subject, state } = build();
+  it("shows what Go last answered, read afresh at every call", () => {
+    const { subject, state } = build({ continuity: "retained" });
     expect(subject.conversationState()).toBe("new");
-    state.conversation = record("retained");
+    state.view = "retained";
     expect(subject.conversationState()).toBe("retained");
-    state.conversation = record("unresolved");
-    expect(subject.conversationState()).toBe("review_required");
-    state.store = null;
+    state.view = "unavailable";
     expect(subject.conversationState()).toBe("unavailable");
+    expect(subject.continuity()).toBe("retained");
   });
 });
 
 describe("conversation admission failure", () => {
-  it("refuses while a read-only conversation is running", () => {
-    const { subject } = build({ readonly: true });
-    expect(subject.admissionFailure()).toEqual({
-      failure: "CHATGPT_TASK_IN_PROGRESS",
-    });
-  });
-
-  it("refuses while a direct chat start is running", () => {
-    const { subject } = build({ direct: true });
-    expect(subject.admissionFailure()).toEqual({
-      failure: "CHATGPT_TASK_IN_PROGRESS",
-    });
-  });
-
-  it("puts the running task before an unavailable store", () => {
-    const { subject } = build({ store: null, direct: true });
-    expect(subject.admissionFailure()).toEqual({
-      failure: "CHATGPT_TASK_IN_PROGRESS",
-    });
-  });
-
-  it("refuses without a store", () => {
-    const { subject } = build({ store: null });
-    expect(subject.admissionFailure()).toEqual({
-      failure: "CHATGPT_CONVERSATION_STATE_FAILED",
-    });
-  });
-
-  it("refuses an unresolved conversation", () => {
-    const { subject } = build({ conversation: record("unresolved") });
-    expect(subject.admissionFailure()).toEqual({
-      failure: "CHATGPT_CONVERSATION_REVIEW_REQUIRED",
-    });
-  });
-
-  it.each([null, record("retained")] as const)(
-    "admits when the conversation is %o",
-    (conversation) => {
-      const { subject } = build({ conversation });
-      expect(subject.admissionFailure()).toBeNull();
+  it.each([{ readonly: true }, { direct: true }])(
+    "puts a running conversation %o before the record",
+    (busy) => {
+      const { subject } = build({
+        ...busy,
+        refusal: "CHATGPT_CONVERSATION_STATE_FAILED",
+      });
+      expect(subject.admissionFailure()).toEqual({
+        failure: "CHATGPT_TASK_IN_PROGRESS",
+      });
     },
   );
 
-  it("follows a task that starts after the first call", () => {
+  it.each([
+    "CHATGPT_CONVERSATION_STATE_FAILED",
+    "CHATGPT_CONVERSATION_REVIEW_REQUIRED",
+  ] as const)("refuses as Go says: %s", (refusal) => {
+    const { subject } = build({ refusal });
+    expect(subject.admissionFailure()).toEqual({ failure: refusal });
+  });
+
+  it("admits where Go refuses nothing", () => {
     const { subject, state } = build();
     expect(subject.admissionFailure()).toBeNull();
     state.readonly = true;
@@ -324,202 +246,90 @@ describe("journal observation", () => {
 });
 
 describe("conversation retention", () => {
-  it.each(["not_authenticated", "failed_before_submit"] as const)(
-    "keeps the continuity as it is after %s and touches nothing",
-    async (taskState) => {
-      const { subject, events, state } = build({
-        conversation: record("retained"),
-      });
-      await expect(subject.retain(operationId, taskState)).resolves.toBe(
+  it.each([
+    "completed",
+    "outcome_unknown",
+    "not_authenticated",
+    "failed_before_submit",
+  ] as const)(
+    "tells Go how the task ended (%s) and what the page showed",
+    async (outcome) => {
+      const { subject, retain } = build();
+      await expect(subject.retain(operationId, outcome)).resolves.toBe(
         "retained",
       );
-      state.conversation = null;
-      await expect(subject.retain(operationId, taskState)).resolves.toBe(
-        "not_observed",
-      );
-      state.store = null;
-      await expect(subject.retain(operationId, taskState)).resolves.toBe(
-        "unavailable",
-      );
-      expect(events).toEqual([]);
-    },
-  );
-
-  it.each(["completed", "outcome_unknown"] as const)(
-    "retains the conversation address after %s",
-    async (taskState) => {
-      const events: string[] = [];
-      const loaded = record("retained");
-      const built = build({ store: fakeStore(events, loaded) });
-      await expect(built.subject.retain(operationId, taskState)).resolves.toBe(
-        "retained",
-      );
-      expect(events).toEqual([
-        `store.retain ${operationId} ${conversationUrl}`,
-        "store.load",
+      expect(retain.mock.calls).toEqual([
+        [{ operationId, outcome, routed: true, address: conversationUrl }],
       ]);
-      expect(built.events).toEqual(["set conversation retained"]);
-      expect(built.state.conversation).toEqual(loaded);
     },
   );
 
-  it("marks the conversation unresolved when the route has no address", async () => {
-    const events: string[] = [];
-    const loaded = record("unresolved");
-    const built = build({
-      store: fakeStore(events, loaded),
+  it("names no address the route does not have", async () => {
+    const { subject, retain } = build({
       route: { currentConversationUrl: () => null },
     });
-    await expect(built.subject.retain(operationId, "completed")).resolves.toBe(
-      "review_required",
-    );
-    expect(events).toEqual([
-      `store.markUnresolved ${operationId}`,
-      "store.load",
+    await subject.retain(operationId, "completed");
+    expect(retain.mock.calls).toEqual([
+      [{ operationId, outcome: "completed", routed: true }],
     ]);
-    expect(built.state.conversation).toEqual(loaded);
-    expect(built.events).toEqual(["set conversation unresolved"]);
   });
 
-  it("is unavailable without a store", async () => {
-    const built = build({ store: null });
-    await expect(built.subject.retain(operationId, "completed")).resolves.toBe(
+  it("says that the page is gone", async () => {
+    const { subject, retain } = build({
+      route: null,
+      retain: () => Promise.resolve("unavailable"),
+    });
+    await expect(subject.retain(operationId, "completed")).resolves.toBe(
       "unavailable",
     );
-    expect(built.events).toEqual([]);
+    expect(retain.mock.calls).toEqual([
+      [{ operationId, outcome: "completed", routed: false }],
+    ]);
   });
 
-  it("is unavailable without a route, before any store call", async () => {
-    const events: string[] = [];
-    const built = build({ store: fakeStore(events), route: null });
-    await expect(built.subject.retain(operationId, "completed")).resolves.toBe(
-      "unavailable",
-    );
-    expect(events).toEqual([]);
-    expect(built.events).toEqual([]);
-  });
-
-  it("lets a route that cannot answer reject, with the owners untouched", async () => {
-    const events: string[] = [];
-    const built = build({
-      store: fakeStore(events),
-      conversation: record("retained"),
+  it("lets a route that cannot answer reject, with Go not asked", async () => {
+    const { subject, retain } = build({
       route: {
         currentConversationUrl: () => {
           throw new Error("ROUTE_GONE");
         },
       },
     });
-    await expect(
-      built.subject.retain(operationId, "completed"),
-    ).rejects.toThrow("ROUTE_GONE");
-    expect(events).toEqual([]);
-    expect(built.state.store).not.toBeNull();
-    expect(built.state.conversation).toEqual(record("retained"));
-  });
-
-  it.each([
-    [
-      "marking it unresolved",
-      { markUnresolved: () => Promise.reject(new Error("DISK")) },
-      null,
-    ],
-    [
-      "retaining it",
-      { retain: () => Promise.reject(new Error("DISK")) },
-      "https://chatgpt.com/c/abc",
-    ],
-    [
-      "loading it back",
-      { load: () => Promise.reject(new Error("DISK")) },
-      "https://chatgpt.com/c/abc",
-    ],
-  ] as const)(
-    "clears the store and the record when %s fails",
-    async (_label, override, address) => {
-      const events: string[] = [];
-      const built = build({
-        store: fakeStore(events, record("retained"), override),
-        conversation: record("retained"),
-        route: { currentConversationUrl: () => address },
-      });
-      await expect(
-        built.subject.retain(operationId, "completed"),
-      ).resolves.toBe("unavailable");
-      expect(built.state.store).toBeNull();
-      expect(built.state.conversation).toBeNull();
-      expect(built.events.slice(-2)).toEqual([
-        "set store null",
-        "set conversation null",
-      ]);
-    },
-  );
-
-  it("reads the store again after the save, and finds it cleared", async () => {
-    // Main read the store again after each await. A save that failed in the
-    // meantime cleared it, so the second read threw inside the try.
-    const events: string[] = [];
-    const first = fakeStore(events, record("retained"));
-    const built = build({ store: first });
-    (first.retain as ReturnType<typeof vi.fn>).mockImplementation(() => {
-      built.state.store = null;
-      return Promise.resolve();
-    });
-    await expect(built.subject.retain(operationId, "completed")).resolves.toBe(
-      "unavailable",
+    await expect(subject.retain(operationId, "completed")).rejects.toThrow(
+      "ROUTE_GONE",
     );
-    expect(first.load).not.toHaveBeenCalled();
-    expect(built.state.conversation).toBeNull();
-    expect(built.events).toEqual(["set store null", "set conversation null"]);
-  });
-
-  it("loads from the store that is there after the save, not the one it started with", async () => {
-    const events: string[] = [];
-    const first = fakeStore(events, record("unresolved"));
-    const second = fakeStore(events, record("retained"));
-    const built = build({ store: first });
-    (first.retain as ReturnType<typeof vi.fn>).mockImplementation(() => {
-      built.state.store = second;
-      return Promise.resolve();
-    });
-    await expect(built.subject.retain(operationId, "completed")).resolves.toBe(
-      "retained",
-    );
-    expect(first.load).not.toHaveBeenCalled();
-    expect(second.load).toHaveBeenCalledOnce();
-    expect(built.state.conversation).toEqual(record("retained"));
+    expect(retain).not.toHaveBeenCalled();
   });
 });
 
 describe("discarding a prepared task", () => {
-  it("is false without a journal", async () => {
-    const { subject } = build();
-    await expect(subject.discardPrepared(operationId)).resolves.toBe(false);
+  it("asks the ledger once and says that it was discarded", async () => {
+    const discard = vi.fn(async () => ({
+      status: "done" as const,
+      value: {} as never,
+    }));
+    const { subject } = build({ discard });
+    await expect(subject.discardPrepared(operationId)).resolves.toMatchObject({
+      status: "done",
+    });
+    expect(discard).toHaveBeenCalledExactlyOnceWith(null, operationId);
   });
 
-  it("discards the operation and says so", async () => {
-    const discardPrepared = vi.fn(() => Promise.resolve());
-    const { subject } = build({ journal: { discardPrepared } });
-    await expect(subject.discardPrepared(operationId)).resolves.toBe(true);
-    expect(discardPrepared).toHaveBeenCalledExactlyOnceWith(operationId);
-  });
-
-  it("is false, and not repeated, when the journal refuses", async () => {
-    const discardPrepared = vi.fn(() =>
-      Promise.reject(new Error("CHATGPT_TASK_JOURNAL_TRANSITION")),
-    );
-    const { subject } = build({ journal: { discardPrepared } });
-    await expect(subject.discardPrepared(operationId)).resolves.toBe(false);
-    expect(discardPrepared).toHaveBeenCalledOnce();
-  });
-
-  it("reads the journal afresh", async () => {
-    const discardPrepared = vi.fn(() => Promise.resolve());
-    const { subject, state } = build();
-    await expect(subject.discardPrepared(operationId)).resolves.toBe(false);
-    state.journal = { discardPrepared };
-    await expect(subject.discardPrepared(operationId)).resolves.toBe(true);
-  });
+  it.each(["refused", "unknown"] as const)(
+    "keeps the answer, and asks once, when the ledger answers %s",
+    async (status) => {
+      const discard = vi.fn(async () => ({
+        status,
+        code: "CHATGPT_TASK_JOURNAL_FAILED",
+      }));
+      const { subject } = build({ discard });
+      await expect(subject.discardPrepared(operationId)).resolves.toEqual({
+        status,
+        code: "CHATGPT_TASK_JOURNAL_FAILED",
+      });
+      expect(discard).toHaveBeenCalledOnce();
+    },
+  );
 });
 
 describe("attachment selection", () => {

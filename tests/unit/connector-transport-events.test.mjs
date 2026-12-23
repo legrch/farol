@@ -8,6 +8,14 @@ import {
 import { AuthorityTransitionReservation } from "../../apps/desktop/host/transition.ts";
 import { channels } from "../../src/pkg/ipc/channels.ts";
 import { connectorHost } from "../support/connector-host.ts";
+import verdicts from "../fixtures/connector-verdict-cases.json" with { type: "json" };
+
+// Go's answer to one transport sample: whether the endpoint answered and how Go
+// judged it. Go alone judges; its rows are connector-verdict-cases.json.
+const judged = (verdict, healthy = verdict === "healthy") => ({
+  healthy,
+  verdict,
+});
 
 // Run the actual event/timer join and watcher with controlled health/clock ports.
 // This is not OS sleep, network loss, native process closure or provider evidence.
@@ -39,8 +47,7 @@ function fixture({ e2e = false, statusKind = "running" } = {}) {
     runtimeGeneration: "original-health",
     computerGeneration: 7,
     connector: {
-      checkHealth: vi.fn(async () => true),
-      getTunnelObservation: vi.fn(() => null),
+      observeTransport: vi.fn(async () => judged("healthy")),
     },
   });
   const statusCapture = Object.freeze({ kind: statusKind, original });
@@ -131,10 +138,12 @@ it("wires one resume observer and an unrefed bounded timer without an eager rest
   expect(f.intervals[0].unref).toHaveBeenCalledTimes(1);
   expect(f.power.listenerCount("resume")).toBe(1);
   expect(f.power.listenerCount("suspend")).toBe(1);
-  expect(f.original.connector.checkHealth).not.toHaveBeenCalled();
+  expect(f.original.connector.observeTransport).not.toHaveBeenCalled();
   f.power.emit("resume");
   await f.finish();
-  expect(f.original.connector.checkHealth).toHaveBeenCalledTimes(1);
+  expect(f.original.connector.observeTransport).toHaveBeenCalledExactlyOnceWith(
+    f.original.runtimeGeneration,
+  );
   expect(f.context.connectorConnection.resume).toHaveBeenCalledTimes(1);
   expect(f.context.connectorConnection.sample).toHaveBeenCalledTimes(2);
   expect(f.context.recoverConnectorTransport).not.toHaveBeenCalled();
@@ -143,9 +152,9 @@ it("wires one resume observer and an unrefed bounded timer without an eager rest
 
 it("keeps temporary offline/online recovery at safe observations with the actual backoff", async () => {
   const f = fixture();
-  f.original.connector.checkHealth
-    .mockResolvedValueOnce(false)
-    .mockResolvedValueOnce(false);
+  f.original.connector.observeTransport
+    .mockResolvedValueOnce(judged("unreachable"))
+    .mockResolvedValueOnce(judged("unreachable"));
   f.power.emit("resume");
   const pending = f.finish();
   await until(() => f.timeouts.length === 1);
@@ -155,27 +164,39 @@ it("keeps temporary offline/online recovery at safe observations with the actual
   expect(f.timeouts[1].milliseconds).toBe(5_000);
   f.timeouts[1].callback();
   await pending;
-  expect(f.original.connector.checkHealth).toHaveBeenCalledTimes(3);
+  expect(f.original.connector.observeTransport).toHaveBeenCalledTimes(3);
   expect(f.context.recoverConnectorTransport).not.toHaveBeenCalled();
   expect(f.context.recordConnectorRuntime).not.toHaveBeenCalled();
+});
+
+it("passes over a sample that was never taken: no record and no recovery", async () => {
+  const f = fixture();
+  f.original.connector.observeTransport.mockResolvedValueOnce(null);
+  f.power.emit("resume");
+  await f.finish();
+  expect(f.original.connector.observeTransport).toHaveBeenCalledTimes(1);
+  expect(f.context.recordConnectorRuntime).not.toHaveBeenCalled();
+  expect(f.context.recoverConnectorTransport).not.toHaveBeenCalled();
+  f.original.connector.observeTransport.mockResolvedValue(judged("exited"));
+  f.tick();
+  await f.finish();
+  expect(f.context.recoverConnectorTransport).toHaveBeenCalledTimes(1);
 });
 
 it("coalesces resume and timer events while observing the same original health request", async () => {
   const f = fixture();
   const health = Promise.withResolvers();
-  f.original.connector.checkHealth.mockReturnValueOnce(health.promise);
-  f.original.connector.getTunnelObservation.mockReturnValue({
-    state: "exited",
-    runtimeGeneration: f.original.runtimeGeneration,
-  });
+  f.original.connector.observeTransport.mockReturnValueOnce(health.promise);
   f.power.emit("resume");
   const pending = f.finish();
   f.tick();
   f.power.emit("resume");
-  await until(() => f.original.connector.checkHealth.mock.calls.length === 1);
-  health.resolve(false);
+  await until(
+    () => f.original.connector.observeTransport.mock.calls.length === 1,
+  );
+  health.resolve(judged("exited"));
   await pending;
-  expect(f.original.connector.checkHealth).toHaveBeenCalledTimes(1);
+  expect(f.original.connector.observeTransport).toHaveBeenCalledTimes(1);
   expect(f.context.recoverConnectorTransport).toHaveBeenCalledTimes(1);
   expect(f.context.reportConnectorTransport).toHaveBeenCalledExactlyOnceWith(
     f.original,
@@ -189,20 +210,18 @@ it("coalesces resume and timer events while observing the same original health r
 it("invalidates a pre-sleep exit result and observes afresh immediately after resume", async () => {
   const f = fixture();
   const health = Promise.withResolvers();
-  f.original.connector.checkHealth.mockReturnValueOnce(health.promise);
+  f.original.connector.observeTransport.mockReturnValueOnce(health.promise);
   f.tick();
   const pending = f.finish();
-  await until(() => f.original.connector.checkHealth.mock.calls.length === 1);
+  await until(
+    () => f.original.connector.observeTransport.mock.calls.length === 1,
+  );
   f.power.emit("suspend");
-  f.original.connector.getTunnelObservation.mockReturnValueOnce({
-    state: "exited",
-    runtimeGeneration: f.original.runtimeGeneration,
-  });
   f.power.emit("resume");
-  health.resolve(false);
+  health.resolve(judged("exited"));
   await pending;
   expect(f.context.recoverConnectorTransport).not.toHaveBeenCalled();
-  expect(f.original.connector.checkHealth).toHaveBeenCalledTimes(2);
+  expect(f.original.connector.observeTransport).toHaveBeenCalledTimes(2);
   expect(f.context.recoverConnectorTransport).not.toHaveBeenCalled();
 });
 
@@ -212,9 +231,9 @@ it.each(["before-probe", "during-probe"])(
     const f = fixture();
     if (phase === "before-probe") f.original.core.backendAvailable = false;
     else
-      f.original.connector.checkHealth.mockImplementationOnce(async () => {
+      f.original.connector.observeTransport.mockImplementationOnce(async () => {
         f.original.core.backendAvailable = false;
-        return true;
+        return judged("healthy");
       });
     f.power.emit("resume");
     await f.finish();
@@ -227,7 +246,7 @@ it.each(["before-probe", "during-probe"])(
       f.original.computerGeneration,
     );
     expect(f.context.recoverConnectorTransport).not.toHaveBeenCalled();
-    expect(f.original.connector.checkHealth).toHaveBeenCalledTimes(
+    expect(f.original.connector.observeTransport).toHaveBeenCalledTimes(
       phase === "before-probe" ? 0 : 1,
     );
   },
@@ -236,36 +255,34 @@ it.each(["before-probe", "during-probe"])(
 it("does not revive withdrawn authority on resume or consume a late pre-withdrawal result", async () => {
   const f = fixture();
   const health = Promise.withResolvers();
-  f.original.connector.checkHealth.mockReturnValueOnce(health.promise);
+  f.original.connector.observeTransport.mockReturnValueOnce(health.promise);
   f.power.emit("resume");
   const pending = f.finish();
-  await until(() => f.original.connector.checkHealth.mock.calls.length === 1);
+  await until(
+    () => f.original.connector.observeTransport.mock.calls.length === 1,
+  );
   f.revoke();
-  f.original.connector.getTunnelObservation.mockReturnValue({
-    state: "exited",
-    runtimeGeneration: f.original.runtimeGeneration,
-  });
-  health.resolve(false);
+  health.resolve(judged("exited"));
   await pending;
   f.power.emit("resume");
   f.tick();
   await f.finish();
-  expect(f.original.connector.checkHealth).toHaveBeenCalledTimes(1);
+  expect(f.original.connector.observeTransport).toHaveBeenCalledTimes(1);
   expect(f.context.recoverConnectorTransport).not.toHaveBeenCalled();
   expect(f.context.recordConnectorRuntime).not.toHaveBeenCalled();
 });
 
-it.each(["outcome_unknown", "foreign-runtime"])(
+it.each([
+  "transport: unknown, healthy true",
+  "transport: exited elsewhere, healthy true",
+])(
   "retains %s instead of starting a successor from a healthy endpoint",
-  async (fault) => {
+  async (name) => {
     const f = fixture();
-    f.original.connector.getTunnelObservation.mockReturnValue({
-      state: fault === "outcome_unknown" ? fault : "exited",
-      runtimeGeneration:
-        fault === "outcome_unknown"
-          ? f.original.runtimeGeneration
-          : "other-runtime",
-    });
+    const { verdict } = verdicts.cases.find((row) => row.name === name).answer;
+    f.original.connector.observeTransport.mockResolvedValue(
+      judged(verdict, true),
+    );
     f.power.emit("resume");
     await f.finish();
     f.power.emit("resume");
@@ -279,7 +296,7 @@ it.each(["outcome_unknown", "foreign-runtime"])(
     expect(f.context.recoverConnectorTransport).not.toHaveBeenCalled();
     expect(f.context.authorityTransitions.current()).toBeNull();
     expect(f.context.connectorTaskAdmission).toBe(false);
-    expect(f.original.connector.checkHealth).toHaveBeenCalledTimes(1);
+    expect(f.original.connector.observeTransport).toHaveBeenCalledTimes(1);
     expect(f.context.window.webContents.send).toHaveBeenCalledExactlyOnceWith(
       f.context.channels.configurationChanged,
     );
@@ -288,10 +305,9 @@ it.each(["outcome_unknown", "foreign-runtime"])(
 
 it("does not notify the renderer when terminal UNKNOWN persistence fails", async () => {
   const f = fixture();
-  f.original.connector.getTunnelObservation.mockReturnValue({
-    state: "outcome_unknown",
-    runtimeGeneration: f.original.runtimeGeneration,
-  });
+  f.original.connector.observeTransport.mockResolvedValue(
+    judged("unknown", true),
+  );
   f.context.recordConnectorRuntime.mockResolvedValue({
     ok: false,
     error: "SETTINGS_WRITE_FAILED",
@@ -310,10 +326,9 @@ it.each(["owner", "connector", "core", "window", "destroyed-window", "quit"])(
     const f = fixture();
     const recorded = Promise.withResolvers();
     const originalWindow = f.context.window;
-    f.original.connector.getTunnelObservation.mockReturnValue({
-      state: "outcome_unknown",
-      runtimeGeneration: f.original.runtimeGeneration,
-    });
+    f.original.connector.observeTransport.mockResolvedValue(
+      judged("unknown", true),
+    );
     f.context.recordConnectorRuntime.mockReturnValue(recorded.promise);
     f.tick();
     const pending = f.finish();
@@ -346,10 +361,9 @@ it("does not discard a successful UNKNOWN publication because the saved state cl
   f.context.connectorTransportCurrent.mockImplementation(
     (...args) => !persisted && current(...args),
   );
-  f.original.connector.getTunnelObservation.mockReturnValue({
-    state: "outcome_unknown",
-    runtimeGeneration: f.original.runtimeGeneration,
-  });
+  f.original.connector.observeTransport.mockResolvedValue(
+    judged("unknown", true),
+  );
   f.context.recordConnectorRuntime.mockImplementation(async () => {
     persisted = true;
     return null;
@@ -370,7 +384,7 @@ it("does not admit another observation or recovery from resume after Quit closes
   f.power.emit("resume");
   f.tick();
   await f.finish();
-  expect(f.original.connector.checkHealth).not.toHaveBeenCalled();
+  expect(f.original.connector.observeTransport).not.toHaveBeenCalled();
   expect(f.context.recoverConnectorTransport).not.toHaveBeenCalled();
 });
 

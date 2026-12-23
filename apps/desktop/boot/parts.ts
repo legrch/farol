@@ -5,7 +5,6 @@ import type {
   ProofPaths,
 } from "../configuration/assembly";
 import type { assembleConnector } from "../connector/assembly";
-import type { createContextFixture } from "../dev/fixture";
 import type { startGoCore } from "../core/start";
 import type { createInstalledUpdateHost } from "../update/host";
 import type { createBridge } from "../runtime/bridge";
@@ -52,10 +51,6 @@ export type DesktopParts = Readonly<
       | "readDevMcpProofPreparation"
       | "readDevMcpProofReceipt"
       | "writeDevMcpProofPreparation"
-    > &
-    Pick<
-      Parameters<typeof createContextFixture>[0],
-      "buildHostCompactionHandoff"
     > &
     Pick<Parameters<typeof createBridge>[0], "createSavedChatHandoff"> &
     ProofPaths & {

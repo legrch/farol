@@ -12,7 +12,7 @@ import {
   createQuietConnector,
   type QuietConnectorPorts,
 } from "../connector/quiet";
-import { connectorResumable, type MarkStep } from "../connector/resumption";
+import { askConnectorResumable, type MarkStep } from "../connector/resumption";
 import type { DesktopAdmission } from "../host/admission";
 import { classifyWorkspaceRootDrift } from "./drift";
 import type { ProductConfigurationService } from "./product";
@@ -30,7 +30,10 @@ const attemptsPerMark = 2;
 const freeMoves = 3;
 
 export type MarkRecheckPorts = Omit<QuietConnectorPorts, "configuration"> &
-  Pick<AutomaticResumePorts, "startConnector" | "cancelConnectorStart"> &
+  Pick<
+    AutomaticResumePorts,
+    "rules" | "startConnector" | "cancelConnectorStart"
+  > &
   Readonly<{
     configuration: () => Pick<
       ProductConfigurationService,
@@ -84,6 +87,7 @@ export function createMarkRecheck(ports: MarkRecheckPorts) {
   let mark: Mark | null = null;
   const quiet = createQuietConnector(ports);
   const automatic = createAutomaticResume({
+    rules: ports.rules,
     snapshot: () => ports.configuration()?.snapshot(),
     closed: () => ports.desktopAdmission.closed(),
     verifyWorkspace: (workspaceId) =>
@@ -170,12 +174,14 @@ export function createMarkRecheck(ports: MarkRecheckPorts) {
   async function checkMark(): Promise<MarkStep> {
     const first = marked();
     if (!first) {
-      // The owner's choices end a mark, and its timer with it.
-      if (read()) {
-        mark?.timer?.cancel();
-        mark = null;
-      }
-      return null;
+      // The owner's own check or choice ends a mark, and its timer with it. A
+      // connector stopped for Farol's check is given back even so, while the
+      // saved runtime still says that it is owed.
+      const ended = read() ? mark : null;
+      if (!ended) return null;
+      ended.timer?.cancel();
+      mark = null;
+      return { restore: ended.restore };
     }
     const current = (mark ??= {
       attempts: 0,
@@ -211,13 +217,17 @@ export function createMarkRecheck(ports: MarkRecheckPorts) {
     if (!measured || (drift !== "same" && drift !== "device-renumbered"))
       return giveUp(current);
     const settings = marked();
-    // A connection that could not be given back is left running.
-    if (
-      !settings ||
-      busy(settings) ||
-      (ports.connector()?.isRunning() && !connectorResumable(settings))
-    )
-      return wait(current);
+    if (!settings || busy(settings)) return wait(current);
+    // A connection that could not be given back is left running. Go answers
+    // that, and what was busy is asked again after it has.
+    if (ports.connector()?.isRunning()) {
+      const returns = await askConnectorResumable(ports.rules, settings).catch(
+        () => false,
+      );
+      const now = marked();
+      if (!returns || now?.revision !== settings.revision || busy(now))
+        return wait(current);
+    }
     const drained = await drain(current);
     if (drained === "unconfirmed") return unconfirmed(current);
     const before = marked();

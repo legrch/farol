@@ -112,7 +112,6 @@ export function bootstrapPatch(input: {
   state: WindowSnapshot;
   browserHistoryMoved: boolean;
   browserRouteMoved: boolean;
-  runtimeMoved: boolean;
   windowAtStart: WindowSnapshot["window"];
 }): Partial<WindowSnapshot> {
   const { data, state } = input;
@@ -133,7 +132,7 @@ export function bootstrapPatch(input: {
       sourceCommit: data.build.sourceCommit,
       sourceDirty: data.build.sourceDirty,
     },
-    runtime: !input.runtimeMoved ? data.runtimeState : state.runtime,
+    runtime: data.runtimeState,
     window:
       state.window === input.windowAtStart ? data.windowState : state.window,
   };

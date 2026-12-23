@@ -33,7 +33,6 @@ func TestHandoff(t *testing.T) {
 				{func(o *outside) {
 					o.ready = session.Receipt{Outcome: session.ReceiptBlocked, Code: "COMPACTION_BUDGET_EXCEEDED"}
 				}, session.Blocked, "COMPACTION_BUDGET_EXCEEDED"},
-				{func(o *outside) { o.fail["preflight"] = failed }, session.Blocked, "HOST_HANDOFF_PREFLIGHT_FAILED"},
 				{func(o *outside) { o.offer = session.Receipt{Outcome: session.ReceiptAwaiting} }, session.HandoffOffered, ""},
 				{func(o *outside) { o.offer = session.Receipt{Outcome: session.ReceiptNotOffered} }, session.HandoffOffered, ""},
 				{func(o *outside) {

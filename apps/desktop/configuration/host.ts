@@ -17,7 +17,6 @@ import type { CodexAgentWorkspaceProbe } from "../task/probe";
 import type { launchCodexAppServer } from "../provider/process";
 import type { runCodexChatGptHostRoute } from "../provider/route";
 import type { probeCodexHost } from "../provider/probe";
-import type { runCodexHostSmoke } from "../../../src/apps/desktop/codex-host-smoke";
 import type { runCodexNativeAgentCheck } from "../../../src/apps/desktop/codex-native-agent-check";
 import {
   codexTaskRouteFailureCode,
@@ -34,9 +33,10 @@ import type { ROUTE_B_MODEL, RouteBRuntime } from "../runtime/route";
 import type { DesktopAdmission } from "../host/admission";
 import type { DesktopGoCore } from "../core/host";
 
-export type HostConfigurationCommand = Extract<
-  ProductConfigurationCommand,
-  { kind: `host.${string}` }
+// The retired live smoke command is refused at admission and never arrives.
+export type HostConfigurationCommand = Exclude<
+  Extract<ProductConfigurationCommand, { kind: `host.${string}` }>,
+  { kind: "host.run-codex-smoke" }
 >;
 
 export type CodexAppServerClient = Awaited<
@@ -132,7 +132,6 @@ export type ConfigurationHostPorts = Readonly<{
   chatGptTaskAdmissionReady: () => boolean;
   runRouteBHostCheck: typeof runRouteBHostCheck;
   runCodexChatGptHostRoute: typeof runCodexChatGptHostRoute;
-  runCodexHostSmoke: typeof runCodexHostSmoke;
   runCodexNativeAgentCheck: typeof runCodexNativeAgentCheck;
   launchCodexAppServer: typeof launchCodexAppServer;
   codexHostRuntimeRoot: () => Promise<string>;
@@ -216,7 +215,6 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
     chatGptTaskAdmissionReady,
     runRouteBHostCheck,
     runCodexChatGptHostRoute,
-    runCodexHostSmoke,
     runCodexNativeAgentCheck,
     launchCodexAppServer,
     codexHostRuntimeRoot,
@@ -745,120 +743,6 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
         } finally {
           for (const client of routeBCheckClients)
             hostCheckClients.delete(client);
-          codexAdmission.release();
-        }
-      }
-      case "host.run-codex-smoke": {
-        if (
-          desktopAdmission.occupied("codex-host-task") ||
-          codexAgentOperationActive()
-        ) {
-          return configurationFailure("CODEX_HOST_TASK_IN_PROGRESS");
-        }
-        const snapshot = configuration()!.snapshot();
-        if (snapshot.status !== "ready") {
-          return configurationFailure("SETTINGS_UNAVAILABLE");
-        }
-        const selected = snapshot.settings.nativeHosts.codex;
-        if (!selected) {
-          return configurationFailure("CODEX_HOST_NOT_CONFIGURED");
-        }
-        const codexAdmission =
-          desktopAdmission.reserveAdmitted("codex-host-task");
-        let client: CodexAppServerClient | null = null;
-        try {
-          const probe = await probeCodexHost({
-            executablePath: selected.executablePath,
-            scratchRoot: statePaths().codexHostProbe,
-          });
-          const sameContract =
-            probe.executableSha256 === selected.executableSha256 &&
-            probe.schemaSha256 === selected.schemaSha256 &&
-            probe.version === selected.version &&
-            probe.protocol === selected.protocol;
-          const recordedContract = await configuration()!.recordCodexHost({
-            executablePath: probe.executablePath,
-            executableSha256: probe.executableSha256,
-            version: probe.version,
-            protocol: probe.protocol,
-            schemaSha256: probe.schemaSha256,
-            taskSource: probe.taskSource,
-            buildId: buildIdentity().buildId,
-          });
-          if (!recordedContract.ok) {
-            return ProductConfigurationResultSchema.parse(recordedContract);
-          }
-          if (!sameContract) {
-            return configurationFailure("CODEX_HOST_RECHECK_REQUIRED");
-          }
-          const runtimeRoot = await codexHostRuntimeRoot();
-          client = await launchCodexAppServer({
-            executablePath: selected.executablePath,
-            cwd: runtimeRoot,
-            homePath: await codexHostProcessHomePath(),
-            tempPath: tempPath(),
-            clientVersion: buildIdentity().version,
-            toolProfile: "dynamic-only",
-            ...(await codexHostHomeOption()),
-          });
-          hostCheckClients.add(client);
-          const live = await runCodexHostSmoke(client, {
-            model: "gpt-6-astra",
-            cwd: runtimeRoot,
-            nonce: randomUUID(),
-            timeoutMs: 120_000,
-          });
-          const recorded =
-            await configuration()!.recordCodexHostLiveVerification({
-              model: live.model,
-              executableSha256: probe.executableSha256,
-              schemaSha256: probe.schemaSha256,
-              buildId: buildIdentity().buildId,
-            });
-          if (!recorded.ok) {
-            return ProductConfigurationResultSchema.parse(recorded);
-          }
-          return ProductConfigurationResultSchema.parse({
-            ...recorded,
-            evidence: {
-              kind: "host.codex-live",
-              ...live,
-              executableSha256: probe.executableSha256,
-              schemaSha256: probe.schemaSha256,
-            },
-          });
-        } catch (error) {
-          const code = error instanceof Error ? error.message : "";
-          const outcomeUnknown = new Set([
-            "CODEX_APP_SERVER_EXITED",
-            "CODEX_APP_SERVER_FAILED",
-            "CODEX_APP_SERVER_REQUEST_TIMEOUT",
-            "CODEX_HOST_SMOKE_CORRELATION",
-            "CODEX_HOST_SMOKE_OUTCOME_UNKNOWN",
-            "CODEX_HOST_SMOKE_TIMEOUT",
-          ]).has(code);
-          const failureState =
-            code === "CODEX_HOST_MODEL_UNAVAILABLE"
-              ? "model_unavailable"
-              : outcomeUnknown
-                ? "outcome_unknown"
-                : "failed";
-          const recorded =
-            await configuration()!.recordCodexHostLiveFailure(failureState);
-          if (!recorded.ok) {
-            return ProductConfigurationResultSchema.parse(recorded);
-          }
-          if (code === "CODEX_HOST_MODEL_UNAVAILABLE") {
-            return configurationFailure("CODEX_HOST_MODEL_UNAVAILABLE");
-          }
-          return configurationFailure(
-            outcomeUnknown
-              ? "CODEX_HOST_LIVE_OUTCOME_UNKNOWN"
-              : "CODEX_HOST_LIVE_FAILED",
-          );
-        } finally {
-          await client?.close().catch(() => undefined);
-          if (client) hostCheckClients.delete(client);
           codexAdmission.release();
         }
       }

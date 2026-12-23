@@ -2,14 +2,30 @@ package container
 
 import (
 	"context"
+	"log"
+	"path/filepath"
+	"sync"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	chatsaved "github.com/legrch/farol/modules/chat/app/services/conversation"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
+	chatoperation "github.com/legrch/farol/modules/chat/app/services/operation"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
+	"github.com/legrch/farol/modules/chat/domain/operation"
+	turnclock "github.com/legrch/farol/modules/chat/infra/clock"
+	"github.com/legrch/farol/modules/chat/infra/gate"
+	chatlease "github.com/legrch/farol/modules/chat/infra/lease"
+	savedrepo "github.com/legrch/farol/modules/chat/infra/repos/conversation"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
+	operationrepo "github.com/legrch/farol/modules/chat/infra/repos/operation"
+	auditsvc "github.com/legrch/farol/modules/computer/app/services/audit"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
+	auditdesktop "github.com/legrch/farol/modules/computer/desktop/audit"
+	"github.com/legrch/farol/modules/computer/domain/audit"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	auditrepo "github.com/legrch/farol/modules/computer/infra/repos/audit"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
@@ -89,4 +105,73 @@ func (a *storageArea) mutationRoot() mutationrepo.Root {
 // until a stage runs.
 func (a *storageArea) stage() (*stageinfra.Owner, error) {
 	return a.stageOwners.Get(func() (*stageinfra.Owner, error) { return stageinfra.New(a.owned.profile) })
+}
+
+// operationsLog is the log of this launch's state directory, with the reading
+// of process ends over it. A launch without one has a log that refuses every
+// call and runs nothing.
+func (a *storageArea) operationsLog(lifetime context.Context, ends auditdesktop.Ends) auditdesktop.Log {
+	parts := auditsvc.Dependencies{Ends: ends, Clock: accessrepo.Clock{}, Limits: audit.Kept, Generation: a.generation, Gate: &sync.Mutex{}}
+	_ = a.launch.State(func(directory string) error {
+		parts.Repository = auditrepo.New(filepath.Join(directory, "operations"), audit.Kept, time.Now)
+		return nil
+	})
+	served := auditsvc.New(parts)
+	return auditdesktop.New(served, auditdesktop.Run(lifetime, served))
+}
+
+// chatOperations is the one owner of the ledger of one-shot ChatGPT operations,
+// over the state directory. It touches nothing until the host asks; a launch
+// without a state directory has none, and its calls are refused.
+func chatOperations(state func(func(string) error) error, buildID string) (owned *chatoperation.Service, err error) {
+	err = state(func(directory string) error {
+		records, err := operationrepo.New(directory)
+		if err != nil {
+			return err
+		}
+		held, err := chatlease.NewAdmission(directory, buildID)
+		if err != nil {
+			return err
+		}
+		owned, err = chatoperation.New(chatoperation.Dependencies{
+			Gate: gate.New(), Records: records, Lease: held, Clock: turnclock.System{}, Log: log.Default(),
+		})
+		return err
+	})
+	return owned, err
+}
+
+// sharedOperation is the ledger's owner as the saved conversation asks it about
+// the shared journal.
+type sharedOperation struct{ ledger *chatoperation.Service }
+
+func (s sharedOperation) Read(ctx context.Context) (operation.Record, bool, error) {
+	read, err := s.ledger.Read(ctx, chatoperation.ReadQuery{})
+	if err != nil {
+		return operation.Record{}, false, err
+	}
+	return read.Record, read.Found, nil
+}
+
+func (s sharedOperation) Dismiss(ctx context.Context) (string, error) {
+	got, err := s.ledger.Dismiss(ctx, chatoperation.DismissCommand{})
+	if err != nil {
+		return "", err
+	}
+	return got.Dismissed, nil
+}
+
+// savedChat is the one owner of the saved ChatGPT conversation, over the same
+// state directory and beside the ledger. It reads nothing until the host asks; a
+// launch without a state directory has none, and its calls are refused.
+func savedChat(state func(func(string) error) error, ledger *chatoperation.Service) (owned *chatsaved.Service, err error) {
+	err = state(func(directory string) error {
+		records, err := savedrepo.New(directory)
+		if err != nil {
+			return err
+		}
+		owned, err = chatsaved.New(chatsaved.Dependencies{Gate: gate.New(), Records: records, Shared: sharedOperation{ledger}, Clock: turnclock.System{}, Log: log.Default()})
+		return err
+	})
+	return owned, err
 }

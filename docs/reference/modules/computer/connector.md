@@ -232,14 +232,18 @@ effect that may have happened stays unknown: it is never read or recorded as
 unreachable.
 
 The record rules decide every connector change of the desktop, through
-`computer.settings.policy` ([settings](settings.md#how-the-desktop-asks)). The
-connector's decisions are not connected yet; TypeScript still makes them.
+`computer.settings.policy` ([settings](settings.md#how-the-desktop-asks)). Of the
+connector's decisions, Go makes two: the transport verdict of a tunnel sample
+(below) and what may be resumed after a launch. TypeScript still makes the
+others.
 
 `tests/fixtures/connector-record-cases.json` holds the record rows, recorded
-while TypeScript still decided them; nothing records them again. The rows of
-`tests/fixtures/connector-verdict-cases.json` are still generated from the current
-TypeScript owners: regenerate them with `FAROL_WRITE_FIXTURES=1` on the test of
-the same name under `tests/unit/`. Where Go is deliberately stricter, a row keeps
+while TypeScript still decided them; nothing records them again. In
+`tests/fixtures/connector-verdict-cases.json` the `transport` rows are frozen as
+well: Go alone decides them now. Its other rows are written by the test of the
+same name under `tests/unit/`, run with `FAROL_WRITE_FIXTURES=1`, from the current
+owners; the `resume` rows ask Go's own rule, so writing them again proves nothing
+about it. Where Go is deliberately stricter, a row keeps
 the desktop's answer and names the difference: do not align Go with the desktop
 there.
 
@@ -294,12 +298,13 @@ execution must be recorded separately against the final bytes. The TypeScript
 protected-file loader, process composition, normal Dev, external client, package
 and installed journeys remain distinct qualification gates.
 
-## Tunnel-client process in Go (not connected)
+## Tunnel-client process
 
 `modules/computer/infra/tunnel` implements the consumer-owned `client.Tunnel` port
-for the tunnel-client: executable check, `init` and `doctor`, the running tunnel,
-readiness, stop and the passive health read. Nothing constructs it yet; the desktop
-still runs the tunnel from `apps/desktop/connector/runtime.ts`.
+for the tunnel-client: executable check and probe, `init` and `doctor`, the running
+tunnel, readiness, stop, the passive health and poll reads and the content-free
+lifecycle reports. It is the only code that runs the client. `boot` builds one per
+backend once the desktop names its private root, HOME and TMPDIR.
 
 One supervisor runs one tunnel at most. The client is started by an anchor, this
 binary in a hidden mode (`tunnel.Anchor`), which leads a new process group. The
@@ -309,8 +314,14 @@ not yet reaped, and calls it gone only when a probe answers ESRCH.
 
 A configuration and a start never run beside each other: the second is refused. An
 unknown outcome of either forbids another of both in that supervisor, and a
-configuration is refused while a tunnel is owned. `Stop` does not wait for a
-preparation: a start that has spawned nothing is withdrawn and never spawns; one
+configuration is refused while a tunnel is owned. A `Stop` that ended unknown is
+final in that supervisor: later Stop, configuration and start do nothing. Only the
+owner's own close (`Shutdown`, when the backend ends) tries again, and its failure
+joins the result of `serve`. A start that waits for readiness when a Stop is asked
+is answered by that Stop: proven, it is `unreachable`, the client having exited
+before it was ready; unproven, it is unknown. The anchor's close report tells the
+exit code or signal that was seen, or unknown; `forced` says that a KILL was
+sent. `Stop` does not wait for a preparation: a start that has spawned nothing is withdrawn and never spawns; one
 that is spawning is waited for a bounded time, else the stop is unconfirmed.
 A start that fails after the spawn ends the group first: proven gone is
 `unreachable`, otherwise `outcome_unknown`. Each readiness request has only the
@@ -319,5 +330,50 @@ readiness time that is left. The key reaches the client only as a
 run by path, so a file replaced between the check and the launch is not detected.
 
 `tests/fixtures/tunnel-command.json`, `tunnel-endpoint.json` and
-`tunnel-health.json` are recorded from the TypeScript functions by their tests and
-replayed by the Go package.
+`tunnel-health.json` were recorded from the TypeScript functions this package
+replaced. They are frozen: the Go package replays them and nothing records them
+again.
+
+### The desktop calls
+
+`modules/computer/desktop/tunnel` serves `computer.tunnel.{configure,doctor,start,
+observe,stop,probe,withdraw,admit}`. The longer calls answer with a job; `observe` with `next`
+takes its result, or a lifecycle report, from a queue, and every answer carries the
+owner's state. A refused answer says that the call changed nothing and may be asked
+again. An unknown one says that it may have. Each Stop received is counted in the
+order of the pipe, and a start that names an older count is withdrawn, so a Stop
+wins over every start the desktop asked for before it saw that stop. The key never
+crosses: a configuration carries its `file:` reference.
+
+Who decides what: Go decides whether the process may be configured, started or
+stopped, how it ended and what a sample says of the transport; a sample of another
+generation than the running one is unknown. The desktop decides whether the owner
+still wants a call, and keeps what Go cannot know.
+
+A configuration or start asks the desktop's final yes when its preparation is
+done, right before the write or the spawn: Go queues `admit` with the job and
+waits at most ten seconds for `computer.tunnel.admit`. The desktop asks its
+admission right before it sends that yes. A Stop, a `withdraw` or silence
+refuses, and nothing is written or spawned; a refused yes answers a start as
+refused. A yes whose answer was lost leaves the job unknown. Admission can be
+withdrawn without a Stop: the desktop sends `withdraw` with the job, which stops
+nothing that runs and moves no count. It notices a withdrawal within 50 ms; what
+is withdrawn after the yes was sent does not hold the effect back.
+
+A `computer.tunnel.observe` that outlasts its deadline ends alone: at most sixteen
+such reads are awaited, and a late answer is still taken, because it may carry the
+end of a job. Each state carries a rising revision, and the desktop keeps only a
+newer one of the same core. A sample that was never taken, for want of room or
+because its answer is late, is no evidence.
+
+`apps/desktop/connector/remote.ts` is the desktop's side. It keeps Go's last state
+for the callers that must answer at once, and what Go cannot know: that an answer
+was lost. A lost answer to configure, start or stop is unknown for the life of the
+process and is never asked again. A core that is gone leaves a tunnel it owned
+unconfirmed, although the anchor has ended its group.
+
+Whether a launch resumes, and which folders it checks first, is the
+`computer.settings.policy` command `resume`; after the check of an unknown file
+mark's folder it names only the other folders still checked by another build.
+Before Farol stops a running connector for that check, the command `resumable`
+says whether the saved connection could be given back.

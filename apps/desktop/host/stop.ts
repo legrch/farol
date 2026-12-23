@@ -1,19 +1,13 @@
-/** Ends every runtime child and what waits on it, without awaiting any. */
+/** The synchronous stop: from here on nothing is opened again. */
 export function runtimeStop(
   ports: Readonly<{
     setStopping: (stopping: boolean) => void;
-    stopStreams: () => void;
-    pendingComputer: Readonly<{ clear: () => void }>;
     taskSurfaceFailures: Readonly<{ clear: () => void }>;
-    owned: ReadonlyMap<Readonly<{ requestStop: () => unknown }>, unknown>;
   }>,
 ): () => void {
   return function stopRuntime(): void {
     ports.setStopping(true);
-    ports.stopStreams();
-    ports.pendingComputer.clear();
     ports.taskSurfaceFailures.clear();
-    for (const lifetime of ports.owned.keys()) lifetime.requestStop();
   };
 }
 

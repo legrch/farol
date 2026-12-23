@@ -380,7 +380,6 @@ async function startHarness(seed: number | null) {
   const decided = testOwner(root, journal);
   const runtime: RouteBRuntime = await startRouteBRuntime({
     ready: () => true,
-    stateRoot: root,
     surfaces,
     relay,
     owner: writingOwner(late ? late.wrap(decided) : decided, {
