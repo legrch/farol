@@ -394,9 +394,17 @@ func (w *world) pending() int {
 	return count
 }
 
+// armed returns once a wait is armed, which comes after the answer of the run
+// that asked for it.
+func (w *world) armed() {
+	w.t.Helper()
+	until(w.t, func() bool { return w.pending() > 0 })
+}
+
 // fire ends the pending wait and returns once its run ended.
 func (w *world) fire() {
 	w.t.Helper()
+	w.armed()
 	w.mu.Lock()
 	var armed *waiting
 	for _, wait := range w.waits {
