@@ -36,3 +36,15 @@ func resolve(policy *contract.Contract) desktop.Method {
 		return &desktop.Outcome{Status: "ok", Data: raw}, nil
 	}}
 }
+
+// Ready answers in process whether the saved policy resolves a model for a
+// selection.
+func Ready(policy *contract.Contract) func(context.Context, []byte, []byte) (bool, error) {
+	return func(ctx context.Context, config, selection []byte) (bool, error) {
+		result, err := policy.Resolve(ctx, contract.Request{Config: config, Selection: selection})
+		if err != nil {
+			return false, err
+		}
+		return result.Status == "ready", nil
+	}
+}

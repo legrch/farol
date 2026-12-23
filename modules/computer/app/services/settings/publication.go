@@ -52,11 +52,58 @@ func (s *Service) moves(ctx context.Context, before, candidate, original *docume
 	return changed, s.unmoved(original)
 }
 
+// withdraw stops serving the approval and shows that: none is served in any
+// state from here on, whether or not a publication follows, and also where the
+// call failed, since it may have taken effect.
+func (s *Service) withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
+	publisher, err := s.authority.Withdraw(ctx)
+	s.mu.lock()
+	s.mark()
+	s.mu.unlock()
+	return publisher, err
+}
+
 // distrust keeps the failure of a serving call: it may have completed, so it
 // is not made again.
 func (s *Service) distrust(err error) {
 	s.lose()
 	s.cut = &cut{err: err}
+}
+
+// PublishCommand serves the approval of the document as it stands.
+type PublishCommand struct{}
+
+// PublishResult is its answer.
+type PublishResult struct{ Outcome }
+
+// Publish withdraws the served approval and publishes the current one: what a
+// new host does before anything may use it.
+func (s *Service) Publish(ctx context.Context, _ PublishCommand) (*PublishResult, error) {
+	s.turn.lock()
+	defer s.turn.unlock()
+	if !s.readable() {
+		return &PublishResult{s.refused(codeReadFailed)}, nil
+	}
+	current := s.current()
+	if current == nil || s.lost() || s.authority == nil {
+		return &PublishResult{s.refused(codeUnavailable)}, nil
+	}
+	publisher, err := s.withdraw(ctx)
+	if err == nil {
+		s.withdrawn = false
+		err = publisher.Publish(ctx, s.floored(current))
+	}
+	if err != nil {
+		// A serving call may have taken effect: it is not made again.
+		if s.deps.Delivery {
+			s.distrust(err)
+		}
+		return &PublishResult{s.unknown(codeUnavailable)}, nil
+	}
+	s.mu.lock()
+	s.mark()
+	s.mu.unlock()
+	return &PublishResult{s.done()}, nil
 }
 
 // commit is the one order of a write: the change, every invalidation, the
@@ -79,9 +126,9 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 		return s.refused(codeInvalid)
 	}
 	var publisher peer.DocumentPublisher
-	// called: the writer was asked. attempted: the file may have been replaced,
-	// or a serving call may have taken effect.
-	var called, attempted, reading bool
+	// called: the writer was asked. sent: the file may have been replaced.
+	// attempted: that, or a serving call may have taken effect.
+	var called, sent, attempted, reading bool
 	publish := func(saved *document.Object) error {
 		if s.lost() {
 			return settings.WriteUnknown
@@ -108,7 +155,7 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 			return err
 		}
 		if changed && s.authority != nil {
-			if publisher, err = s.authority.Withdraw(ctx); err != nil {
+			if publisher, err = s.withdraw(ctx); err != nil {
 				attempted = true
 				if s.deps.Delivery {
 					s.distrust(err)
@@ -121,7 +168,7 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 			return err
 		}
 		called = true
-		submitted, err := s.deps.Documents.Save(candidate, repo.DocumentFence{
+		sent, err = s.deps.Documents.Save(candidate, repo.DocumentFence{
 			BeforeWrite: func() error {
 				if w.fence.BeforeWrite != nil {
 					if err := w.fence.BeforeWrite(); err != nil {
@@ -140,7 +187,7 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 				return nil
 			},
 		})
-		attempted = attempted || submitted
+		attempted = attempted || sent
 		if err != nil {
 			return err
 		}
@@ -175,7 +222,8 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 		return failed(codeWriteFailed)
 	}
 	// The save may have landed before its readback failed: what the file holds
-	// is the truth, and the document read before is only a fallback.
+	// is the truth, and the document read before is only a fallback. After a
+	// sent save it is only what is shown.
 	reloaded, loadErr := s.deps.Documents.Load()
 	if loadErr != nil {
 		reloaded = nil
@@ -185,13 +233,15 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 	if fallback == nil && errors.As(err, &moved) {
 		fallback = moved.durable
 	}
+	unread := false
 	if fallback == nil {
-		fallback = before
+		fallback, unread = before, sent
 	}
 	if !s.adopt(s.floored(fallback)) {
 		s.lose()
 		return failed(codeWriteFailed)
 	}
+	s.unread = unread
 	// A credential settlement only: the fallback read returning exactly the
 	// saved document is the proof the first readback would have given. A write
 	// that withdrew authority keeps the stricter rule.

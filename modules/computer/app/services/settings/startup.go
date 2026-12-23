@@ -61,6 +61,7 @@ func (s *Service) initialize(ctx context.Context) Outcome {
 	if err != nil {
 		s.mu.lock()
 		s.held, s.fault = nil, fault(err)
+		s.mark()
 		s.mu.unlock()
 		if submitted {
 			return s.unknown(fault(err))
@@ -89,6 +90,7 @@ func (s *Service) initialize(ctx context.Context) Outcome {
 				if !s.fenced {
 					s.held = settings.Floored(withdrawn, s.floor)
 				}
+				s.mark()
 				s.mu.unlock()
 			}
 		}

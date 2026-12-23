@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
 )
 
@@ -39,6 +41,13 @@ type world struct {
 	// on runs inside the named port call, before it answers.
 	on      map[string]func()
 	onFence func()
+	// served says an approval is served: a withdrawal ends it, also a failed one.
+	served       bool
+	publications int
+	// published is the document of the last publication, judged the revision
+	// the model policy was last asked about.
+	published *document.Object
+	judged    uint64
 	// bounded says the last withdrawal had a deadline of its own.
 	bounded bool
 }
@@ -112,6 +121,8 @@ func (w *world) Withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
 		return nil, err
 	}
 	_, w.bounded = ctx.Deadline()
+	w.reached("withdraw")
+	w.served = false
 	w.asked = append(w.asked, "withdraw")
 	if w.withdraw != nil {
 		return nil, w.withdraw
@@ -119,8 +130,19 @@ func (w *world) Withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
 	return w, nil
 }
 
-func (w *world) Publish(context.Context, *document.Object) error {
+// Served names each publication by the order it was made in.
+func (w *world) Served() peer.Served {
+	if !w.served {
+		return peer.Served{Kind: peer.ServedNone}
+	}
+	return peer.Served{Kind: peer.ServedGranted, Publication: &connector.Publication{Fence: strconv.Itoa(w.publications)}}
+}
+
+func (w *world) Publish(_ context.Context, d *document.Object) error {
+	w.publications++
 	w.asked = append(w.asked, "publish")
+	w.published = d
+	w.served = w.publish == nil
 	return w.publish
 }
 
@@ -128,7 +150,10 @@ func (w *world) Changed(context.Context, *document.Object, *document.Object) (bo
 	return w.moved, w.tasks
 }
 
-func (w *world) Ready(context.Context, uint64, any) bool { return w.ready }
+func (w *world) Ready(_ context.Context, revision uint64, _ any) bool {
+	w.judged = revision
+	return w.ready
+}
 
 func (w *world) Acquire(context.Context) (peer.DocumentLease, error) {
 	if w.held {

@@ -95,7 +95,6 @@ export function startGoCore(ports: GoCoreStartPorts): Promise<DesktopGoCore> {
       ports.runtimeEnvironment,
     ),
     stateRoot: ports.stateRoot,
-    liveTasks: true,
     home: ports.home(),
     settings: ports.settings,
     onLifecycleObservation: ports.reportOwnedBackendLifecycle,

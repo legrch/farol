@@ -31,38 +31,76 @@ settings and connector rows of a real `farol serve`.
 
 ## How the desktop asks
 
-`computer.settings.policy` (`desktop/policy`) is a read. The request holds the
-revision, the facts of that document and one change of a closed set; the answer
-is a patch of the changed fields for that revision, or the rule's refusal. Go
-keeps no settings state. `desktop/configuration/product.ts` asks inside its one
-serialized writer, applies the patch to the document the facts came from
-(`configuration/policy.ts`), then validates, invalidates, bumps the revision and
-writes as before. An answer for another revision is not applied.
+`config.json` has one writer, in Go. `serve` opens the document in the launch's
+state directory, migrates it before the first command and attaches the authority
+of the approval it publishes; a launch without a state directory composes none.
+The desktop writes nothing and judges nothing about the file.
 
-Without an answer the change is refused with `SETTINGS_UNAVAILABLE` and nothing
-is written, with one exception: when a rule alone cannot be asked, an
-observation that says `outcome_unknown` for the connector runtime still saves
-that runtime record, and one for a file edit its step's `outcomeUnknown` flag.
+`desktop/policy.Document` is the wire surface: `computer.settings.document.` +
 
-The limit: when the core itself is lost, nothing can be saved, because the
-authority comparison and the delivery fence of the write need it. The caller is
-told the outcome is unknown, but a restart reads the earlier record. A record
-written before the effect would close this; there is none yet.
+| Method    | What it asks                                                                             |
+| --------- | ---------------------------------------------------------------------------------------- |
+| `change`  | One change: its kind, the measured input, the time and, where it matters, the revision.  |
+| `clear`   | Acknowledge the pending edit of an older delivery.                                       |
+| `release` | Give up the hold of a guarded edit.                                                      |
+| `publish` | Serve the approval of the saved document anew.                                           |
+| `stop`    | Publish the one stopped document of an original stop, after its journal intent.          |
+| `next`    | The next state newer than the named one, for the writes Go makes itself (edit delivery). |
+
+Every method but `next` consumes the request's operation ID before the effect,
+for the backend's lifetime. A repeated one reaches nothing and is answered
+`settings_document_repeated`, which the desktop reads as unknown.
+
+Each command answers done, refused (nothing was written) or unknown, with the
+state to show: its sequence, the document or why it cannot be read, and what the
+approval serves. All of it is one snapshot, taken when the sequence last moved. A
+publication with another fence means the one held before was withdrawn, also
+where no state saying so was read. The document travels as its own text, so that
+the wire judges none of its numbers or its depth; only the desktop's schema reads
+it. The desktop (`bridge/settings.ts`) applies a
+state only when it
+is newer than the one shown, so a late answer never replaces a later write, and
+`configuration/product.ts` keeps the last one as the value `snapshot()` returns.
+It asks one change at a time and never a second time. A request that never left
+is refused with `SETTINGS_UNAVAILABLE`; any other missing answer is unknown and
+reads as `SETTINGS_WRITE_FAILED`, or the connector's unknown-outcome code, never
+as a refusal. The next answer or start shows what the file holds. Without a core
+every change is refused and the last shown document stays readable. A retiring
+core ends the wait with `settings_document_quiet`.
+
+Before the core runs the desktop reads the file for the computer's identity,
+whether Setup can be offered and the fresh-start integrity check
+(`configuration/store.ts`): it creates, repairs and migrates nothing. A first run
+shows the defaults, under the computer the core profile recorded, until Go writes
+them.
+
+Admission stays with the desktop. Quit, an installed update and an authority
+change hold theirs for the whole call, and it is checked right before the request
+leaves; Go does not call back during a write. A change already sent is not taken
+back by a Quit that claims after it: a withdrawal of drifted folder checks sent
+just before may still be written. A guarded edit and the updater
+exclude each other through the kernel lock of `promotion.lease` in the state
+directory.
+
+`computer.settings.policy` remains a read, for what may be resumed after a
+launch or an abandoned update (`configuration/policy.ts`).
 
 The approval derivation and consent digest are not on this wire: they change no
 record.
 
 ## What the caller still owns
 
-- Parsing: trimming and bounds of names and labels, the shape of IDs, digests,
-  times and folder identities, and the limits of the settings document.
-- The published approval's limits (32 folders, 32 restrictions, non-zero
-  decimal identity), which the wire parser applies and the derivation does not.
-- Writing `config.json`, and applying a patch to it.
-- After any `Delta`: invalidating stale connector records and refusing a write
-  that would clear an unknown connector outcome.
-- Task and host evidence that a change makes stale, and admission while an
-  agent or connector is running.
+- Measuring: folder identity and Git metadata, executable digests, the Codex
+  route, and the dialogs that choose them.
+- Admission, and the host facts that only a first Setup Finish needs. Finish is
+  proven by the state at the click: the desktop judges the document shown then
+  with the live facts of that moment, and Go writes over that revision without
+  proving them again.
+- The desktop's zod schema of the document, which checks what it shows.
+
+Go parses every input at the boundary, applies the rule and the invalidations of
+`domain/settings`, refuses a write that would clear an unknown connector outcome,
+and writes.
 
 ## Unknown outcome
 
@@ -110,71 +148,42 @@ nothing and is a failed check for the owner.
   A receipt without a recorded delivery, or of another unknown outcome, fences as
   before.
 
-## The Go owner of the document (not yet called)
+## The owner of the document
 
-`config.json` has a second, complete writer in Go that nothing calls yet. The
-desktop still reads, decides and writes as described above.
-
-- `domain/document` reads and writes the file as the desktop does: the same key
-  order, defaults, refusals and bytes.
+- `domain/document` reads and writes the file: key order, defaults, refusals and
+  bytes are those of the desktop's former writer, so an older profile opens and
+  an earlier build reads what this one wrote.
 - `domain/settings` holds every invalidation a write runs
   (`Publication`), the load migrations, the host, observation, progress, delivery
   and stop transforms.
 - `infra/repos/settings` is the file: private, at most 256 KiB, replaced through
   a synced sibling.
 - `app/services/settings` owns one change: rule, invalidations, refusal,
-  withdrawal, write, readback, publication. It answers done, refused or unknown.
+  withdrawal, write, readback, publication. Edit delivery and the drain call it
+  in process.
 
-`tests/integration/settings-document-cases.test.ts` records every call of the
-TypeScript writer with its answer, the order of the serving calls and the digest
-of the file; `tests/integration/settings` replays the rows against the Go owner.
-The rows are recorded again while TypeScript still writes, and are frozen once it
-no longer does.
+The writer's withdrawal does not cross an admission under way: an admission
+starts from a withdrawn fence, so nothing is served while it runs. While the
+fence is not active the withdrawal waits up to 2 s for the effects gate and holds
+it, then withdraws whatever happened. An active fence, the original stop and a
+shutdown are never waited for. An admission that finds the fence withdrawn at its
+claim is refused before Chat is asked.
 
-Kept as the desktop has it, though a reader of this page would not expect it:
+`tests/fixtures/settings-document-cases.json` holds calls of the former
+TypeScript writer with their answers, the order of the serving calls and the
+digest of the file. It is frozen; `tests/integration/settings` replays it.
 
-- An ordinary change has no durable fence. If the write and its readback both
-  fail, the writer keeps the document read before, and a later change writes over
-  what the file then holds. Only a credential settlement and the delivery and
-  stop writes compare with the file first.
+A write that was submitted and never read back leaves the document from before
+it shown, and nothing more. The approval stays withdrawn, and nothing is judged,
+served or saved over that document: the next publication, change, stop, clear or
+delivery reads the file once more first and is refused while it cannot. The
+change itself is never sent again.
+
+Kept as the desktop had it, though a reader of this page would not expect it:
+
+- An ordinary change has no durable fence. Only a credential settlement and the
+  delivery and stop writes compare with the file first.
 - A delivery replacement runs only the generation, runtime and attachment rules,
   not the other invalidations or the unknown-outcome refusal.
 - The published approval leaves an unstated Git history choice out, so stating
   "no" is a change of the approval although it grants nothing.
-
-## The switch
-
-One writer at a time: the switch moves every row below in one change, because
-TypeScript and Go must never both write the file.
-
-| Go operation             | Desktop method and caller today                                                                                                                                                                                                                                                                                                                     | Becomes                                                                                                                                                                            |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Initialize`, `Attach`   | `initialize` (`boot`), `attachComputerAuthority` (`core/settings.ts`)                                                                                                                                                                                                                                                                               | Go composition: `serve` opens the state root, binds authority, comparator, model policy and lease, then loads. The desktop asks for the document.                                  |
-| `Snapshot`               | `snapshot()`, about 90 files                                                                                                                                                                                                                                                                                                                        | Stays synchronous in the desktop: the last document Go answered, replaced by every answer and by a change notice.                                                                  |
-| `Change` with a `Rule`   | the folder, choice, verification and connector methods (`configuration/computer.ts`, `configuration/connector.ts`, `configuration/recheck.ts`, `connector/*`, `configuration/deep.ts`, `host/executable.ts`, `configuration/drain.ts`, `update/host.ts`, `boot/owners.ts`, `core/launch.ts`, `dev/proof.ts`)                                        | One command with the expected revision, the kind, the measured input and the time, decoded by `desktop/policy.Change`.                                                             |
-| `Change` with an `Edit`  | `updateGeneral`, `markSetupVisited`, `setSetupJourney` (`configuration/support.ts`, `signin.ts`), `recordChatGptObservation` (`chat/outcome.ts`, `boot/recover.ts`, `configuration/{attachment,conversation,readonly,signin}.ts`), the Codex host, live and Agent records and `clearCodexTaskRoute` (`configuration/host.ts`, `host/executable.ts`) | The same command; `desktop/policy` gains these kinds. The input schemas of `configuration/input.ts` become its parsing, and Task source evidence is read with `document.Evidence`. |
-| `Route`                  | `recordCodexTaskRoute`                                                                                                                                                                                                                                                                                                                              | The same command; the route is read and measured by the desktop.                                                                                                                   |
-| `Clear`, `Release`       | `clearPendingWorkspaceEdit`, `releaseWorkspaceEditLease` (`configuration/computer.ts`)                                                                                                                                                                                                                                                              | Two commands.                                                                                                                                                                      |
-| `Read`, `Replace`, `Cut` | `attachSettingsDeliveryStore` through `core/settings.ts`                                                                                                                                                                                                                                                                                            | Go edit delivery uses the service in process; the desktop keeps only the change notice after a cut.                                                                                |
-| `Stop`                   | `commitOriginalStoppedSettings` (`configuration/drain.ts`)                                                                                                                                                                                                                                                                                          | The drain calls it in Go, with the journal intent as `Admit`.                                                                                                                      |
-
-The desktop must map three results: done, refused and unknown, each with the
-document to show. A lost connection to Go is unknown.
-
-Deleted by the switch: the writer in `configuration/product.ts` (its reads stay,
-over the received document), `configuration/{store,document,legacy,delivery,stop}.ts`,
-`withPatch` and `settingsCommand` of `configuration/policy.ts`, the
-`settingsRules` and `taskSettingsCompare` dependencies, the wire methods
-`computer.settings.policy` and `task.settings.compare` where no other caller
-remains, the settings delivery and store exchange between the two processes, and
-the settings transforms under `src/pkg/product-settings` and
-`src/modules/computer/infra/repo` that only the writer used.
-
-Left to decide in that change:
-
-- The exclusion lease of a guarded edit is a file protocol of the desktop. The
-  owner needs a `DocumentLeases` adapter over the same file before it admits an
-  edit.
-- The record of an unknown outcome when the rules cannot be asked has no
-  counterpart: in process they can always be asked, and a lost Go core answers
-  unknown to the desktop with nothing saved, which is today's limit.

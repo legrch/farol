@@ -15,8 +15,7 @@ import {
 } from "../../apps/desktop/core/host.ts";
 import type { BrowserDriver } from "../../apps/desktop/bridge/browser.ts";
 import { parseCoreArtifactDeclaration } from "../../apps/desktop/bridge/attested.ts";
-import { spawnCore, type Client } from "../../apps/desktop/bridge/client.ts";
-import { SettingsPolicyBridge } from "../../apps/desktop/bridge/settings.ts";
+import { openSettingsCore, type SettingsCore } from "../support/settings.ts";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
@@ -90,7 +89,7 @@ export async function run(input: {
     await fs.mkdir(root, { mode: 0o700, recursive: true });
   const initialRoot = await fs.lstat(temporary, { bigint: true });
   const peers: Peer[] = [];
-  let rules: Client | undefined;
+  let seed: SettingsCore | undefined;
   let host: DesktopGoCore | undefined,
     recorder: OperationsStore | undefined,
     hostClosed = false,
@@ -201,29 +200,28 @@ export async function run(input: {
       "computer-route-synthetic\n",
       { mode: 0o600 },
     );
-    // The settings rules come from the same core build, served without a
-    // profile, so settings can be composed before the host starts.
+    // Go writes the document: a core of the same build, with a disposable
+    // profile of its own, serves the state directory until the host runs.
     const artifact = parseCoreArtifactDeclaration(input.artifact);
-    rules = await spawnCore(
-      path.join(input.artifactRoot, artifact.binary.path),
-      "settings-rules",
-      artifact.build.buildId,
-      15_000,
-    );
-    const policy = new SettingsPolicyBridge(rules);
-    const configuration = new ProductConfigurationService(
+    seed = await openSettingsCore({
+      executable: path.join(input.artifactRoot, artifact.binary.path),
+      buildId: artifact.build.buildId,
+      stateDirectory: stateRoot,
+      home,
+    });
+    let configuration = new ProductConfigurationService(
       new ProductSettingsStore({ root: stateRoot }),
-      {
-        homeDirectory: home,
-        settingsRules: (revision, facts, command) =>
-          policy.decide(revision, facts, command),
-      },
+      { homeDirectory: home },
     );
     await diagnostics.stage(
       "settings-initialize",
       BUDGETS.initialize,
       "WITNESS_PHASE_UNKNOWN",
-      () => configuration.initialize(),
+      async () => {
+        await configuration.initialize();
+        configuration.attachDocuments(seed!.documents);
+        assert.equal((await seed!.documents.publish()).status, "done");
+      },
     );
     const settings = () => {
       const snapshot = configuration.snapshot();
@@ -280,6 +278,13 @@ export async function run(input: {
         true,
       );
     }
+    await seed.close();
+    seed = undefined;
+    configuration = new ProductConfigurationService(
+      new ProductSettingsStore({ root: stateRoot }),
+      { homeDirectory: home },
+    );
+    await configuration.initialize();
     const forbidden = async (): Promise<never> => {
       providerCalls++;
       throw new Error("PROVIDER_FORBIDDEN");
@@ -328,8 +333,6 @@ export async function run(input: {
             : {}),
           build: input.build,
           stateRoot,
-          // The core owns the operations log of the state directory it is given.
-          liveTasks: true,
           home,
           settings,
           browser: () => ({ driver, withdraw: () => undefined }),
@@ -338,20 +341,8 @@ export async function run(input: {
         return host;
       },
     );
-    // Match normal main's required storage transport before retirement can read
-    // Settings. This is the existing document owner, not a fixture answer port.
-    host.connectSettingsStore((profileId) => {
-      const store = configuration.attachSettingsDeliveryStore({
-        profileId,
-        ownerId: "owner-desktop",
-      });
-      return {
-        read: (request) => store.read(request.deadlineMillis),
-        replace: (request) =>
-          store.replace(request.change, request.deadlineMillis),
-        fence: () => store.fence(),
-      };
-    });
+    // The settings owner asks its changes of the host's core, as main does.
+    configuration.attachDocuments(host.documents);
     if (gitWorkspaceId) {
       await verifyGitWorkspaceScopes({
         configuration,
@@ -784,7 +775,14 @@ export async function run(input: {
       "go-withdraw",
       BUDGETS.request,
       "HOST_WITHDRAW_UNKNOWN",
-      () => host!.withdraw(),
+      // The host has no withdrawal of its own: Go withdraws around the write
+      // that removes the folder.
+      async () => {
+        assert.equal(
+          (await configuration.removeWorkspace(workspaceId)).ok,
+          true,
+        );
+      },
     );
     const revoked = await peer.call(
       "computer_workspace_read",
@@ -856,7 +854,7 @@ export async function run(input: {
       }
     }
     try {
-      await rules?.close();
+      await seed?.close();
     } catch (error) {
       noteCleanup(error);
     }

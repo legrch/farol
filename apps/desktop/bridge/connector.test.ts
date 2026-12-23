@@ -431,7 +431,7 @@ it.each(methods)(
 it.each([
   "core.handshake",
   "core.status",
-  "computer.authority.publish",
+  "computer.settings.document.publish",
   "computer.settings.snapshot",
   "task.create",
   "unknown",

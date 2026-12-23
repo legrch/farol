@@ -6,7 +6,6 @@ import path from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 import { computerLaunch } from "../fixtures/computer-launch";
 import {
   ProductSettingsSchema,
@@ -163,13 +162,15 @@ describe("production Computer TaskGrant reissue", () => {
     change = () => {},
   ) {
     const open = fs.open.bind(fs);
-    const store = new ProductSettingsStore({ root });
     let saves = 0;
     const replace = async () => {
       if (saves >= replacements) return;
       saves++;
       change();
-      await store.save(settings);
+      // Go's replacement: a new private file renamed over the old one.
+      const temporary = path.join(root, `config.json.${saves}.tmp`);
+      await fs.writeFile(temporary, JSON.stringify(settings), { mode: 0o600 });
+      await fs.rename(temporary, path.join(root, "config.json"));
     };
     vi.spyOn(fs, "open").mockImplementation(async (...args) => {
       const handle = await open(...args);

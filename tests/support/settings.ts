@@ -1,0 +1,94 @@
+// One real `farol serve` over a state directory: the settings document as the
+// desktop's core serves it, with a disposable native profile of its own.
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { spawnCore, type Client } from "../../apps/desktop/bridge/client";
+import { qualifyProfileLaunch } from "../../apps/desktop/bridge/profile";
+import { SettingsDocuments } from "../../apps/desktop/bridge/settings";
+import type { SettingsDocumentState } from "../../apps/desktop/bridge/wire";
+
+export type SettingsCore = Readonly<{
+  client: Client;
+  documents: SettingsDocuments;
+  /** Every newer state, as the desktop's authority sees it. */
+  served: SettingsDocumentState[];
+  /** Ends the core and removes its profile. */
+  close: () => Promise<void>;
+}>;
+
+export async function openSettingsCore(
+  input: Readonly<{
+    executable: string;
+    stateDirectory: string;
+    buildId?: string;
+    computerId?: string;
+    home?: string;
+    /** Serves guarded edits, as a profile with mutation storage does. */
+    mutations?: boolean;
+  }>,
+): Promise<SettingsCore> {
+  fs.mkdirSync(input.stateDirectory, { recursive: true, mode: 0o700 });
+  const root = fs.realpathSync(
+    fs.mkdtempSync(path.join(os.tmpdir(), "farol-profile-")),
+  );
+  for (const child of ["computer", "chat", "task"])
+    fs.mkdirSync(path.join(root, child), { mode: 0o700 });
+  if (input.mutations)
+    fs.mkdirSync(path.join(root, "computer", "mutations"), { mode: 0o700 });
+  const profileId = randomUUID();
+  const qualified = qualifyProfileLaunch({
+    profileId,
+    root,
+    home: fs.realpathSync(input.home ?? os.homedir()),
+  });
+  if (qualified.state !== "qualified") throw new Error(qualified.code);
+  const client = await spawnCore(
+    input.executable,
+    profileId,
+    input.buildId ?? "development",
+    15_000,
+    {
+      profile: qualified.profile,
+      ownerId: "owner-desktop",
+      computerId: input.computerId ?? randomUUID(),
+      storeMode: "create",
+      stateDirectory: fs.realpathSync(input.stateDirectory),
+      // Mutation storage is bound to one host and one child of it.
+      ...(input.mutations
+        ? {
+            settingsMutations: true,
+            hostLifetimeId: randomUUID(),
+            childLaunchId: randomUUID(),
+          }
+        : {}),
+    },
+  );
+  const served: SettingsDocumentState[] = [];
+  const documents = new SettingsDocuments(client, (state) =>
+    served.push(state),
+  );
+  return {
+    client,
+    served,
+    documents,
+    close: async () => {
+      // Closing ends the wait; a stop alone would sit out its deadline.
+      const stopped = documents.stop().catch(() => undefined);
+      await client.close().catch(() => undefined);
+      await stopped;
+      fs.rmSync(root, { recursive: true, force: true });
+    },
+  };
+}
+
+/** The document as Go leaves it, put there while no core holds it. */
+export function writeSettings(stateDirectory: string, document: unknown): void {
+  fs.mkdirSync(stateDirectory, { recursive: true, mode: 0o700 });
+  // Replaced as Go replaces it: a new private file renamed over the old one.
+  const temporary = path.join(stateDirectory, `.config.${randomUUID()}.tmp`);
+  fs.writeFileSync(temporary, JSON.stringify(document), { mode: 0o600 });
+  fs.renameSync(temporary, path.join(stateDirectory, "config.json"));
+}

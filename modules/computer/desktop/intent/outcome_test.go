@@ -7,8 +7,8 @@ import (
 	intentdomain "github.com/legrch/farol/modules/computer/domain/intent"
 )
 
-// A known refusal is classified only for the four methods that have one;
-// withdrawal and admission keep every failure unknown.
+// A known refusal of the intent domain is classified only for the four methods
+// that have one; withdrawal and admission leave it unknown.
 func TestOnlyKnownRefusalsAreRefused(t *testing.T) {
 	for method, body := range methodBodies() {
 		f := newFixture()

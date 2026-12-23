@@ -38,6 +38,7 @@ import {
   guidedSettingsFixture,
 } from "../fixtures/guided-onboarding";
 import { expectGoldenTable } from "../support/golden";
+import { recordStops, SettingsFaults } from "../support/recorders";
 import { RuledConfigurationService } from "../support/rules";
 
 const NOW = "2026-10-04T09:00:00.000Z";
@@ -176,17 +177,11 @@ const removalDigest = (parentOperationId: string, effectId: string) =>
     readback: "verified-absent",
   });
 
-const rename = fs.rename.bind(fs);
-let renamed: (() => void) | undefined;
 const roots: string[] = [];
 
 beforeAll(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(NOW));
-  vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
-    await rename(from, to);
-    if (String(to).endsWith("config.json")) renamed?.();
-  });
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 afterAll(async () => {
@@ -216,36 +211,11 @@ async function run(name: string, command: unknown, plan: Plan): Promise<Row> {
   };
   const events: string[] = [];
   const journal: unknown[] = [];
-  let saveFails = false;
-  let readback = false;
-  let unreadable = false;
-  renamed = () => {
-    if (readback) {
-      readback = false;
-      unreadable = true;
-    }
-  };
+  const faults = new SettingsFaults(file);
 
-  const store = new ProductSettingsStore(
-    { root: state },
-    {
-      beforeCommit: async () => {
-        if (saveFails) {
-          saveFails = false;
-          throw new Error("SYNTHETIC_SAVE_FAILURE");
-        }
-      },
-    },
-  );
-  const load = store.load.bind(store);
-  store.load = async () => {
-    if (unreadable) {
-      unreadable = false;
-      throw new Error("SYNTHETIC_READBACK_FAILURE");
-    }
-    return load();
-  };
+  const store = new ProductSettingsStore({ root: state });
   const service = new RuledConfigurationService(store, { now: () => NOW });
+  service.around = faults.around;
   await service.initialize();
 
   const admission = new DesktopAdmission({
@@ -281,8 +251,8 @@ async function run(name: string, command: unknown, plan: Plan): Promise<Row> {
       else if (action === "gone") facts.running = false;
       else if (action === "agent") facts.agent = true;
       else if (action === "unresolved") facts.unresolved = true;
-      else if (action === "save") saveFails = true;
-      else if (action === "readback") readback = true;
+      else if (action === "save") faults.save = true;
+      else if (action === "readback") faults.readback = true;
       else if (action === "write") {
         const result = await service.updateGeneral({
           openAtLaunch: "home",
@@ -413,6 +383,14 @@ async function run(name: string, command: unknown, plan: Plan): Promise<Row> {
           }
         : undefined,
   };
+  // As Go records the intent of the write it is about to make.
+  recordStops(service, faults, async (parentOperationId, settingsIntent) => {
+    await core.advanceOriginalStop({
+      parentOperationId,
+      phase: "settings_intent",
+      settingsIntent,
+    });
+  });
   const ids = new Map<string, string>();
   const named = (text: string) => {
     let out = text;
@@ -501,6 +479,8 @@ async function run(name: string, command: unknown, plan: Plan): Promise<Row> {
   }
   // As the desktop holds it: parsed, its members in the schema's order.
   const parsed = ProductConfigurationCommandSchema.safeParse(command);
+  const left = await digest();
+  await service.stopCore();
   return {
     name,
     command: parsed.success ? parsed.data : command,
@@ -508,7 +488,7 @@ async function run(name: string, command: unknown, plan: Plan): Promise<Row> {
     r: answer,
     e: events,
     journal,
-    d: await digest(),
+    d: left,
   };
 }
 

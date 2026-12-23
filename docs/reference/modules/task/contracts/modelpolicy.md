@@ -26,13 +26,12 @@ optionals and invalid value types. Names, models, efforts and counts retain the
 existing ASCII rules. These raw-input restrictions are stronger than accepting
 an already parsed JavaScript object; there is no Unicode replacement or fallback.
 
-TypeScript retains Electron/pipe adapters, response-shape and correlation checks,
-and the existing settings writer's revision/exclusion fence. Setup resolves once
-before native observation and resolves freshly again in the serialized settings
-turn before saving the selected route. Each read is one original request; an
-unavailable, lost, crossed or stale reply refuses without a TS resolver or retry.
-The initial settings revision must still match at route publication. No await
-may move an old binding onto a newer revision.
+TypeScript retains Electron/pipe adapters and response-shape and correlation
+checks. Setup resolves once before native observation; the settings writer
+resolves again when it saves the selected route, over the revision the desktop
+names. Each read is one original request; an unavailable, lost, crossed or stale
+reply refuses without a TS resolver or retry. No await may move an old binding
+onto a newer revision.
 
 The normal desktop `host.refresh-codex-task-models` path also calls Go through
 the read-only `task.models.describe` method. Task's same model-policy service

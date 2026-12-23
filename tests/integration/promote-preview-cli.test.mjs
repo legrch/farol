@@ -5,8 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { operationFile } from "../support/operation.mjs";
+import { writeSettings } from "../support/settings.ts";
 import { writeLiveTasks } from "../support/tasks.ts";
-import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
 import { serializeQuitReceipt } from "../../apps/desktop/quit/receipt.ts";
 import { writeRunMarker } from "../../src/apps/desktop/run-marker.ts";
 import { treeDigest } from "../../tooling/artifact-digest.mjs";
@@ -242,7 +242,7 @@ async function seedProfile(
     observedCharacters: 12,
   });
   await operation.acknowledge();
-  await new ProductSettingsStore({ root: state }).save(settings);
+  writeSettings(state, settings);
   await fs.writeFile(
     path.join(state, "last-quit.json"),
     serializeQuitReceipt(

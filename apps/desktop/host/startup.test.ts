@@ -1,14 +1,24 @@
-import { mkdtemp, readFile, rm, writeFile, stat } from "node:fs/promises";
+import {
+  chmod,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+  stat,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { writeRunMarker } from "../../../src/apps/desktop/run-marker";
 import { createStartup, type StartupPorts } from "./startup";
 
 // Startup admission over scripted owners and a disposable state root. Main's
 // `let`s are fields the ports read afresh; the lease and the update relaunch
 // are recorders. The run-marker writer is the real one, so a marker on disk is
 // the evidence that admission completed. These cases cover the fresh, no-core,
-// lost-lease and unclean-without-Settings paths.
+// lost-lease and unclean-predecessor paths.
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -18,7 +28,9 @@ afterEach(async () => {
 });
 
 async function stateRoot(): Promise<string> {
-  const root = await mkdtemp(path.join(os.tmpdir(), "farol-startup-"));
+  const root = await realpath(
+    await mkdtemp(path.join(os.tmpdir(), "farol-startup-")),
+  );
   roots.push(root);
   return root;
 }
@@ -44,6 +56,17 @@ function ports(
     startupStage: (stage) => log.push(`stage:${stage}`),
     ...overrides,
   };
+}
+
+/** The marker of a predecessor that ended in another boot. */
+async function crashed(root: string): Promise<void> {
+  await rm(path.join(root, "running.json"), { force: true });
+  await writeRunMarker(root, {
+    pid: process.pid,
+    now: Date.now(),
+    bootTime: 1_000,
+    processStart: null,
+  });
 }
 
 const lease = {} as Parameters<ReturnType<typeof createStartup>["admit"]>[2];
@@ -98,18 +121,63 @@ describe("startup admission", () => {
     await expect(stat(marker(root))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
-  it("refuses a fresh start after an unclean predecessor when saved Settings cannot be loaded", async () => {
+  it("goes on after an unclean predecessor that left no document", async () => {
     const root = await stateRoot();
-    await writeFile(marker(root), "{}");
+    await crashed(root);
     const log: string[] = [];
     const host = createStartup(ports(root, {}, log));
-    // Saved Settings are mandatory after an unclean predecessor. This root has
-    // none, so loading refuses or finds nothing, admission throws, and the old
-    // marker is left exactly as it was: no history move, no new marker.
+
     await expect(
       host.admit(undefined as never, async () => true, lease),
-    ).rejects.toThrow();
-    expect(log).toEqual(["stage:before-ready", "ready", "stage:ready"]);
-    await expect(readFile(marker(root), "utf8")).resolves.toBe("{}");
+    ).resolves.toBe(false);
+
+    // The interrupted first run is preserved like any other, and Go writes
+    // the document this run.
+    await expect(readdir(path.join(root, "run-history"))).resolves.toHaveLength(
+      1,
+    );
+    expect(log.at(-1)).toBe("stage:run-marker");
   });
+
+  it("lets a relaunch through after a first run whose core never started", async () => {
+    const root = await stateRoot();
+    const first = createStartup(ports(root));
+    await expect(
+      first.admit(undefined as never, async () => true, lease),
+    ).resolves.toBe(true);
+    // The core failed, so nothing wrote a document, and the app ended without
+    // confirming its drain.
+    await crashed(root);
+
+    const next = createStartup(ports(root));
+    await expect(
+      next.admit(undefined as never, async () => true, lease),
+    ).resolves.toBe(false);
+    expect(next.freshStartup()).toBe(true);
+  });
+
+  it.each([
+    ["corrupt", "{", 0o600, "SETTINGS_CORRUPT"],
+    ["of another shape", '{"schema":2}', 0o600, "SETTINGS_CORRUPT"],
+    ["readable by others", "{}", 0o644, "SETTINGS_UNSAFE"],
+  ])(
+    "refuses an unclean predecessor whose document is %s",
+    async (_name, text, mode, error) => {
+      const root = await stateRoot();
+      await crashed(root);
+      const left = await readFile(marker(root), "utf8");
+      await writeFile(path.join(root, "config.json"), text, { mode });
+      await chmod(path.join(root, "config.json"), mode);
+      const log: string[] = [];
+      const host = createStartup(ports(root, {}, log));
+
+      await expect(
+        host.admit(undefined as never, async () => true, lease),
+      ).rejects.toThrow(error);
+
+      // No history move and no new marker.
+      expect(log).toEqual(["stage:before-ready", "ready", "stage:ready"]);
+      await expect(readFile(marker(root), "utf8")).resolves.toBe(left);
+    },
+  );
 });

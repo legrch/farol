@@ -101,7 +101,7 @@ import {
 } from "../../apps/desktop/update/runtime";
 import { installedSlotBindingBytes } from "../../src/modules/release/infra/native/helper";
 import { drainInstalledComputerWork } from "../../src/apps/desktop/installed-computer-drain";
-import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
+import { writeSettings } from "../support/settings";
 import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
 
 const manifest: ReleaseManifest = {
@@ -534,9 +534,6 @@ describe("supervised installed updater (native files/lease, mocked package/proce
       .update(canonicalBuildIdentityPayload(predecessorBuild))
       .digest("hex");
     const input = await selected(predecessorBuild);
-    const store = new ProductSettingsStore({
-      root: path.join(userData, "farol-state"),
-    });
     const readiness = {
       visited: false,
       skipped: false,
@@ -568,7 +565,7 @@ describe("supervised installed updater (native files/lease, mocked package/proce
         ]),
       ),
     });
-    await store.save(settings);
+    writeSettings(path.join(userData, "farol-state"), settings);
     const file = path.join(userData, "farol-state/config.json");
     return {
       input: {
@@ -577,7 +574,6 @@ describe("supervised installed updater (native files/lease, mocked package/proce
           .update(await fs.readFile(file))
           .digest("hex"),
       },
-      store,
       settings,
       file,
       predecessorBuild,
@@ -607,7 +603,7 @@ describe("supervised installed updater (native files/lease, mocked package/proce
       const f = await beta3Selected();
       if (kind === "Home") {
         f.settings.general.openAtLaunch = "home";
-        await f.store.save(f.settings);
+        writeSettings(path.dirname(f.file), f.settings);
         f.input.preservedSettingsSha256 = createHash("sha256")
           .update(await fs.readFile(f.file))
           .digest("hex");
@@ -702,7 +698,7 @@ describe("supervised installed updater (native files/lease, mocked package/proce
       revision: f.settings.revision + 1,
       general: { ...f.settings.general, openAtLaunch: "home" as const },
     };
-    await f.store.save(changed);
+    writeSettings(path.dirname(f.file), changed);
     const refusedBytes = await fs.readFile(f.file);
     await controller!.restart();
     expect(controller!.snapshot()).toMatchObject({

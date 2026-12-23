@@ -180,27 +180,12 @@
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/configuration/product.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/consent.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/configuration/product.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/settings.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/connector/contract.ts",
       "detail": "Imports module internals: src/modules/computer/infra/mcp/launch-contract.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/connector/contract.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/settings.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/core/authority.ts",
       "detail": "Imports module internals: src/modules/computer/infra/repo/settings.ts"
     },
     {

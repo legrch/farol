@@ -18,8 +18,6 @@
     "release.status": "read",
     "computer.workspace.catalogue": "read",
     "computer.workspace.bootstrap": "read",
-    "computer.authority.deactivate": "effect",
-    "computer.authority.publish": "effect",
     "computer.continuity.status": "read",
     "computer.check.claim": "effect",
     "computer.check.prepare": "effect",
@@ -64,14 +62,18 @@
     "chat.readintent.promote": "effect",
     "chat.readintent.withdraw": "effect",
     "computer.settings.policy": "read",
+    "computer.settings.document.change": "effect",
+    "computer.settings.document.clear": "effect",
+    "computer.settings.document.release": "effect",
+    "computer.settings.document.publish": "effect",
+    "computer.settings.document.stop": "effect",
+    "computer.settings.document.next": "read",
     "computer.settings.list": "read",
     "chat.readintent.account.approve": "effect",
     "chat.readintent.account.revoke": "effect",
     "computer.settings.snapshot": "read",
     "computer.settings.edit": "effect",
     "computer.settings.mutation.read": "read",
-    "computer.settings.store.next": "read",
-    "computer.settings.store.reply": "effect",
     "computer.settings.delivery.apply": "effect",
     "computer.settings.delivery.observe": "effect",
     "computer.settings.delivery.ack": "effect",
@@ -98,7 +100,6 @@
     "computer.connector.catalogueverify": "read",
     "computer.settings.search": "read",
     "task.model.resolve": "read",
-    "task.settings.compare": "read",
     "task.models.describe": "read",
     "chat.archive.list": "read",
     "chat.archive.read": "read",
@@ -1564,10 +1565,6 @@
           ]
         }
       }
-    },
-    "ComputerAuthorityDeactivateRequest": {
-      "type": "object",
-      "fields": {}
     },
     "ComputerAuthorityDeactivateResponse": {
       "type": "object",
@@ -4103,23 +4100,6 @@
         }
       }
     },
-    "SettingsStoreIdentity": {
-      "type": "object",
-      "fields": {
-        "profileId": {
-          "type": "id"
-        },
-        "ownerId": {
-          "type": "id"
-        },
-        "computerId": {
-          "type": "id"
-        },
-        "generation": {
-          "type": "decimal"
-        }
-      }
-    },
     "SettingsStorePending": {
       "type": "object",
       "fields": {
@@ -4153,129 +4133,60 @@
         }
       }
     },
-    "SettingsStoreSnapshot": {
+    "SettingsDocumentChange": {
       "type": "object",
       "fields": {
-        "revision": {
-          "type": "decimal"
-        },
-        "current": {
-          "type": "SettingsStoreIdentity"
-        },
-        "pending": {
-          "type": "SettingsStorePending",
-          "optional": true
-        },
-        "verificationInvalidated": {
-          "type": "boolean"
-        }
+        "kind": { "type": "text" },
+        "now": { "type": "string", "maxBytes": 64 },
+        "revision": { "type": "decimal", "optional": true },
+        "input": { "type": "string", "minBytes": 1, "maxBytes": 524288 }
       }
     },
-    "SettingsStoreChange": {
+    "SettingsDocumentOperation": {
+      "type": "object",
+      "fields": { "operationId": { "type": "id" } }
+    },
+    "SettingsDocumentStop": {
       "type": "object",
       "fields": {
-        "expected": {
-          "type": "SettingsStoreSnapshot"
-        },
-        "next": {
-          "type": "SettingsStorePending",
-          "optional": true
-        },
-        "invalidateVerification": {
-          "type": "boolean"
-        }
+        "parentOperationId": { "type": "id" },
+        "effectId": { "type": "id" },
+        "expectedRevision": { "type": "decimal" },
+        "expectedDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "computerGeneration": { "type": "decimal" },
+        "connectorGeneration": { "type": "decimal" },
+        "consentDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "now": { "type": "string", "maxBytes": 64 }
       }
     },
-    "SettingsStoreRead": {
+    "SettingsDocumentNext": {
       "type": "object",
       "fields": {
-        "deadlineMillis": {
-          "type": "decimal"
-        }
+        "after": { "type": "decimal" },
+        "deadlineMillis": { "type": "decimal" }
       }
     },
-    "SettingsStoreReplace": {
+    "SettingsDocumentState": {
       "type": "object",
       "fields": {
-        "deadlineMillis": {
-          "type": "decimal"
-        },
-        "change": {
-          "type": "SettingsStoreChange"
-        }
-      }
-    },
-    "SettingsStoreReadResult": {
-      "type": "object",
-      "fields": {
-        "status": {
-          "type": "string",
-          "values": ["ok", "unavailable", "unsupported"]
-        },
-        "snapshot": {
-          "type": "SettingsStoreSnapshot",
+        "sequence": { "type": "decimal" },
+        "document": { "type": "string", "maxBytes": 524288, "optional": true },
+        "error": { "type": "text", "optional": true },
+        "served": { "type": "text", "values": ["none", "empty", "granted"] },
+        "publication": {
+          "type": "ComputerAuthorityPublication",
           "optional": true
         }
       }
     },
-    "SettingsStoreReplaceResult": {
+    "SettingsDocumentAnswer": {
       "type": "object",
       "fields": {
-        "status": {
-          "type": "string",
-          "values": ["committed", "not_written", "unknown"]
-        },
-        "snapshot": {
-          "type": "SettingsStoreSnapshot",
-          "optional": true
-        }
-      }
-    },
-    "SettingsStoreCommand": {
-      "type": "object",
-      "fields": {
-        "commandId": {
-          "type": "id"
-        },
-        "kind": {
-          "type": "string",
-          "values": ["read", "replace"]
-        },
-        "body": {
-          "type": "json"
-        }
-      }
-    },
-    "SettingsStoreReply": {
-      "type": "object",
-      "fields": {
-        "commandId": {
-          "type": "id"
-        },
-        "kind": {
-          "type": "string",
-          "values": ["read", "replace"]
-        },
-        "body": {
-          "type": "json"
-        }
-      }
-    },
-    "SettingsStoreNext": {
-      "type": "object",
-      "fields": {
-        "deadlineMillis": {
-          "type": "decimal"
-        }
-      }
-    },
-    "SettingsStoreNextResult": {
-      "type": "object",
-      "fields": {
-        "command": {
-          "type": "SettingsStoreCommand",
-          "optional": true
-        }
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "sourceChanged": { "type": "boolean", "optional": true },
+        "receipt": { "type": "ComputerStopSettingsAck", "optional": true },
+        "state": { "type": "SettingsDocumentState" }
       }
     },
     "SettingsDeliveryApply": {
@@ -5862,41 +5773,6 @@
           "type": "string",
           "minBytes": 2,
           "maxBytes": 1048576
-        }
-      }
-    },
-    "TaskCurrentSettingsCompareRequest": {
-      "type": "object",
-      "fields": {
-        "beforeRevision": {
-          "type": "decimal"
-        },
-        "candidateRevision": {
-          "type": "decimal"
-        },
-        "before": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 1048576
-        },
-        "candidate": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 1048576
-        }
-      }
-    },
-    "TaskCurrentSettingsCompareResponse": {
-      "type": "object",
-      "fields": {
-        "beforeRevision": {
-          "type": "decimal"
-        },
-        "candidateRevision": {
-          "type": "decimal"
-        },
-        "changed": {
-          "type": "boolean"
         }
       }
     },

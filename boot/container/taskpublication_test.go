@@ -38,6 +38,7 @@ import (
 	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	approvalpeer "github.com/legrch/farol/modules/task/infra/peer/approval"
 	publicationpeer "github.com/legrch/farol/modules/task/infra/peer/publication"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -606,11 +607,57 @@ func TestRootPublicationSerializesAdmitBehindPublish(t *testing.T) {
 	close(store.release)
 	current := <-published
 	got := <-waiting
-	if current == nil || got.out != nil || !reflect.DeepEqual(got.err, workspacect.StoreUnavailable()) || operationClaimed(p.ingress, "admit-old") || p.ingress.rootState().Active() {
+	var refused *workspacect.Failure
+	if current == nil || got.out != nil || failure.Of(got.err) != failure.Refused || !errors.As(got.err, &refused) || !reflect.DeepEqual(error(refused), workspacect.StoreUnavailable()) || operationClaimed(p.ingress, "admit-old") || p.ingress.rootState().Active() {
 		t.Fatal("old receipt after the publication", current, got.out, got.err)
 	}
 	if out, err := admit("admit-current", "current-turn", *current); err != nil || out == nil || !p.ingress.rootState().Active() {
 		t.Fatal("current receipt", out, err)
+	}
+}
+
+// The settings document's withdrawal never crosses an admission under way: it
+// waits while the admission reads the Store, after its claim and while Chat
+// writes. Both succeed, and the next publication admits again.
+func TestRootAdmissionIsNotCrossedByTheDocumentsWithdrawal(t *testing.T) {
+	ctx := context.Background()
+	for name, arrange := range map[string]func(*taskPublicationFixture, func()){
+		"store status": func(p *taskPublicationFixture, withdraw func()) { p.store.onStatus = withdraw },
+		"claim": func(p *taskPublicationFixture, withdraw func()) {
+			probe := probeRootClaims(t, p.ingress)
+			probe.claimed = withdraw
+		},
+		"chat": func(p *taskPublicationFixture, withdraw func()) { p.f.chat.journal.hook = withdraw },
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newTaskPublicationFixture(t)
+			admit := func(turn string, receipt wire.ComputerAuthorityPublication) (*wire.ChatComputerAdmissionResponse, error) {
+				return p.ingress.Admit(ctx, "admit-"+turn, wire.ChatComputerAdmissionRequest{Publication: receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{p.metadata.WorkspaceId}})
+			}
+			receipt := p.publish(t, nil)
+			done := make(chan error, 1)
+			arrange(p, func() {
+				go func() {
+					_, err := p.ingress.publisher().DeactivateAfterAdmission(ctx, "document-change")
+					done <- err
+				}()
+				select {
+				case err := <-done:
+					t.Error("withdrawn across the admission", err)
+					done <- err
+				case <-time.After(30 * time.Millisecond):
+				}
+			})
+			if out, err := admit("crossed", *receipt); err != nil || out == nil {
+				t.Fatal("admission", out, err)
+			}
+			if err := <-done; err != nil || p.ingress.rootState().Active() || p.ingress.rootState().Unknown() {
+				t.Fatal("withdrawal after the admission", err)
+			}
+			if out, err := admit("fresh", *p.publish(t, nil)); err != nil || out == nil {
+				t.Fatal("admission after the withdrawal", out, err)
+			}
+		})
 	}
 }
 
@@ -713,6 +760,8 @@ type rootClaimSite struct{ effects, fence, projection bool }
 type rootClaimProbe struct {
 	root  *ComputerIngress
 	sites []rootClaimSite // guarded by root.mu
+	// claimed runs once, just after the next claim.
+	claimed func()
 }
 
 func (g *rootClaimProbe) Lock() {
@@ -720,7 +769,14 @@ func (g *rootClaimProbe) Lock() {
 	g.root.mu.Lock()
 	g.sites = append(g.sites, site)
 }
-func (g *rootClaimProbe) Unlock() { g.root.mu.Unlock() }
+func (g *rootClaimProbe) Unlock() {
+	hook := g.claimed
+	g.claimed = nil
+	g.root.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+}
 
 func probeRootClaims(t *testing.T, root *ComputerIngress) *rootClaimProbe {
 	t.Helper()

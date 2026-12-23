@@ -5,10 +5,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import type { SettingsChange } from "../../apps/desktop/configuration/policy";
-import {
-  settingsCommand,
-  SettingsPatchSchema,
-} from "../../apps/desktop/configuration/policy";
+import { settingsCommand } from "../../apps/desktop/configuration/policy";
 import { goSettingsRules } from "../support/rules";
 
 type Json = Record<string, unknown>;
@@ -68,8 +65,6 @@ describe("computer.settings.policy", () => {
         if (ruling.status === "answered") {
           const patch = JSON.parse(ruling.patch) as Json;
           expect(patch, row.name).toEqual(row.patch ?? {});
-          // The desktop applies only this shape.
-          expect(SettingsPatchSchema.parse(patch), row.name).toEqual(patch);
         }
       }
     }
@@ -112,10 +107,6 @@ describe("computer.settings.policy", () => {
           : { refusal: ruling.code },
         row.name,
       ).toEqual(row.answer);
-      if (ruling.status === "answered") {
-        const patch = JSON.parse(ruling.patch) as Json;
-        expect(SettingsPatchSchema.parse(patch), row.name).toEqual(patch);
-      }
     }
     expect(asked).toBeGreaterThan(100);
   }, 120_000);

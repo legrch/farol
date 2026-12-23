@@ -260,6 +260,7 @@ export function createConfigurationDrain(
               );
             };
             const stopped = await owner.commitOriginalStoppedSettings(
+              originalStopId,
               {
                 effectId: settingsEffectId,
                 expectedRevision: revision,
@@ -267,13 +268,6 @@ export function createConfigurationDrain(
                 computerGeneration,
                 connectorGeneration,
                 consentDigest: request.consentDigest,
-              },
-              async (plan) => {
-                await core.advanceOriginalStop({
-                  parentOperationId: originalStopId,
-                  phase: "settings_intent",
-                  settingsIntent: plan,
-                });
               },
               originalCurrent,
             );
