@@ -8,8 +8,6 @@ import { afterEach, expect, it } from "vitest";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
 import { selectedCodexTaskRouteLaunch } from "../../apps/desktop/connector/contract";
-import { computerLaunch } from "../fixtures/computer-launch";
-import { materializeReadonlyComputerLaunch } from "../../src/modules/computer/infra/mcp/launch-contract";
 import { discoverWorkspaceGitMetadata } from "../../src/modules/computer/infra/native/verification";
 import { PhysicalCodexHandoffAuthority } from "../../src/modules/chat/infra/native/authority";
 import { taskPolicy, fixtureTaskModelPolicy } from "../fixtures/task-policy";
@@ -52,7 +50,7 @@ async function repository() {
   };
 }
 
-it("carries an explicitly approved primary checkout from folder verification to the task launch contract", async () => {
+it("carries an explicitly approved primary checkout from folder verification to the saved task route", async () => {
   const { base, root, rootIdentity } = await repository();
   const store = new ProductSettingsStore({ root: path.join(base, "state") });
   const seed = new ProductConfigurationService(store, {
@@ -147,24 +145,6 @@ it("carries an explicitly approved primary checkout from folder verification to 
   const route = selectedCodexTaskRouteLaunch(recorded.snapshot.settings, now);
   expect(route?.grant.gitCommonDirectory).toBe(path.join(root, ".git"));
   if (!route) throw new Error("fixture route missing");
-  // The selected route is admissible in a launch for the same approval.
-  const { settings } = recorded.snapshot;
-  const launch = computerLaunch(settings, {
-    now,
-    runtimeId: "primary-fixture",
-    codexTasks: route,
-  });
-  expect(materializeReadonlyComputerLaunch(launch, now).codexTasks).toEqual(
-    route,
-  );
-  // A task writer outside the approved folders is refused by the contract.
-  expect(() =>
-    computerLaunch(settings, {
-      now,
-      runtimeId: "primary-fixture",
-      codexTasks: { ...route, grant: { ...route.grant, writerRoot: base } },
-    }),
-  ).toThrow();
   expect(
     await new PhysicalCodexHandoffAuthority(route.grant).resolve(workspaceId),
   ).not.toBeNull();

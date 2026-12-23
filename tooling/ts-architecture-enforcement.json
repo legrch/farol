@@ -201,11 +201,6 @@
     {
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/connector/contract.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/launch-contract.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/connector/contract.ts",
       "detail": "Imports module internals: src/modules/computer/infra/repo/settings.ts"
     },
     {
