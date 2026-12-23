@@ -3,8 +3,12 @@
 package audit
 
 import (
+	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/domain/audit"
@@ -74,20 +78,83 @@ func TestAMissingDamagedOrStaleIndexIsWrittenAgain(t *testing.T) {
 	}
 }
 
-// The existing rule, kept: an oversized segment counts as a full log of unknown
-// age, so it sorts newest and every readable segment goes while it stays. Only
-// its byte size can remove it. A known defect, not changed by the move.
-func TestASegmentTooLargeToReadCountsAsAFullLog(t *testing.T) {
+// grown is a segment too large to be read, named by its time.
+func grown(t *testing.T, directory string, at int64) {
+	t.Helper()
+	name := strconv.FormatInt(at, 10) + "-00000000-0000-4000-8000-000000000009.jsonl"
+	if err := os.WriteFile(filepath.Join(directory, name), make([]byte, audit.Kept.SegmentBytes+audit.Slack+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func kept(r *Repository) (ids []string, corrupt int64) {
+	read := r.Read(nil)
+	for _, entry := range read.Entries {
+		ids = append(ids, entry.ID[len(entry.ID)-1:])
+	}
+	slices.Sort(ids)
+	return ids, read.Corrupt
+}
+
+// A wanted change against the TypeScript writer, which counted a segment it
+// could not read as a full log and so deleted every readable one.
+func TestASegmentTooLargeToReadNeverPushesOutReadableHistory(t *testing.T) {
+	for _, huge := range [][]int64{{start + 1000}, {start - 1000, start + 1000, start + 2000}} {
+		directory := private(t)
+		r := New(directory, audit.Kept, clockAt(start))
+		if err := r.Append([]audit.Entry{entryAt(1, start)}); err != nil {
+			t.Fatal(err)
+		}
+		for _, at := range huge {
+			grown(t, directory, at)
+		}
+		for n := 2; n < 4; n++ {
+			if err := errors.Join(r.Prune(), r.Append([]audit.Entry{entryAt(n, start)}), r.Prune()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if ids, corrupt := kept(r); !slices.Equal(ids, []string{"1", "2", "3"}) || corrupt != int64(len(huge)) {
+			t.Fatal(ids, corrupt, segments(t, directory))
+		}
+		// Past the byte budget the unreadable ones go, and only they.
+		r.limits.Bytes = 64 * 1024
+		if err := r.Prune(); err != nil {
+			t.Fatal(err)
+		}
+		if ids, corrupt := kept(r); !slices.Equal(ids, []string{"1", "2", "3"}) || corrupt != 0 || len(segments(t, directory)) != 1 {
+			t.Fatal(ids, corrupt, segments(t, directory))
+		}
+	}
+}
+
+func TestASegmentAlreadyTooLargeIsLeftAndANewOneBegun(t *testing.T) {
 	directory := private(t)
 	r := New(directory, audit.Kept, clockAt(start))
 	if err := r.Append([]audit.Entry{entryAt(1, start)}); err != nil {
 		t.Fatal(err)
 	}
-	huge := make([]byte, audit.Kept.SegmentBytes+audit.Slack+1)
-	if err := os.WriteFile(filepath.Join(directory, "1790000000000-00000000-0000-4000-8000-000000000009.jsonl"), huge, 0o600); err != nil {
+	active := segments(t, directory)[0]
+	damage := make([]byte, audit.Kept.SegmentBytes+audit.Slack)
+	file, err := os.OpenFile(active, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Prune(); err != nil || len(segments(t, directory)) != 1 {
-		t.Fatal(err, segments(t, directory))
+	_, err = file.Write(damage)
+	if err := errors.Join(err, file.Close()); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(active)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Append([]audit.Entry{entryAt(2, start)}); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.ReadFile(active)
+	if err != nil || !bytes.Equal(before, after) || len(segments(t, directory)) != 2 {
+		t.Fatal(err, len(before), len(after), segments(t, directory))
+	}
+	if ids, corrupt := kept(r); !slices.Equal(ids, []string{"2"}) || corrupt != 1 {
+		t.Fatal(ids, corrupt)
 	}
 }

@@ -49,8 +49,8 @@ strictly older than 30 days. Segment creation names never decide record age or
 visibility. Each segment has a private `.jsonl.index.json` sidecar containing
 minimum/maximum valid record times and raw nonempty record count. The core
 verifies this index against bounded segment contents on each retention pass and
-atomically rebuilds missing, corrupt or stale indexes. An unreadable/oversized
-segment or one without valid record times cannot establish age expiry. Readers
+atomically rebuilds missing, corrupt or stale indexes. An unreadable or oversized
+segment and one without valid record times cannot establish age expiry. Readers
 filter individual valid records against the 30-day cutoff, including in legacy
 segments spanning that cutoff; a record exactly at the cutoff stays visible.
 Future records do not advance the cutoff, and backwards clocks do not lower a
@@ -58,7 +58,12 @@ segment's maximum record time.
 
 The independent 8 MiB (including indexes) and 20,000 raw-record caps still delete
 whole segments, ordered by newest record time rather than creation name.
-Whole-segment deletion can retain fewer than the maximum. Readers skip
+Segments with no readable record come last in that order, so they go before
+readable history and never push any of it out. A segment too large to read counts
+its real bytes and no records. An earlier TypeScript writer counted it as a full
+log and deleted every readable segment while it stayed; the core does not. A
+segment already at its size when the next record arrives is left, and a new one
+is begun. Whole-segment deletion can retain fewer than the maximum. Readers skip
 and count invalid lines, unsafe files and oversized segments. Logging failures
 are counted and shown once as aggregate diagnostics in Activity and support export,
 without changing the original operation's result. No raw filesystem error text is

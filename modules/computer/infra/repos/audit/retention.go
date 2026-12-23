@@ -40,15 +40,15 @@ func (r *Repository) index(name string) (audit.Retained, error) {
 	defer file.Close()
 	kept := audit.Retained{Name: name, Size: info.Size()}
 	if info.Size() > r.limits.SegmentBytes+audit.Slack {
-		// Too large to be read: it counts as a full log, so it goes.
-		kept.Index = audit.Index{Count: r.limits.Entries}
+		// Too large to be read: only its bytes are known.
 		return kept, nil
 	}
 	known, ok := r.indexes[name]
 	if !ok || known.stamp != stampOf(info) {
 		data, err := content(file, info.Size())
 		if err != nil {
-			return audit.Retained{}, err
+			// Damaged: only its bytes are known, and it is read again next time.
+			return kept, nil
 		}
 		known = indexed{stamp: stampOf(info)}
 		for _, line := range lines(data) {

@@ -124,8 +124,9 @@ func (r *Repository) Append(entries []audit.Entry) (err error) {
 }
 
 // openSegment opens the current segment for appending, beginning a new one where
-// there is none. A record torn by an earlier failure is closed with a newline,
-// so that it does not take the next one with it.
+// there is none or where something else grew it to its size: what is added past
+// that could never be read. A record torn by an earlier failure is closed with a
+// newline, so that it does not take the next one with it.
 func (r *Repository) openSegment(day int64) (*os.File, int64, error) {
 	if r.segment == "" {
 		r.segmentTime = max(r.now().UnixMilli(), r.segmentTime+1)
@@ -136,6 +137,13 @@ func (r *Repository) openSegment(day int64) (*os.File, int64, error) {
 		return nil, 0, err
 	}
 	size := info.Size()
+	if size > 0 && size >= r.limits.SegmentBytes {
+		if err := file.Close(); err != nil {
+			return nil, 0, err
+		}
+		r.segment = ""
+		return r.openSegment(day)
+	}
 	if size > 0 {
 		var last [1]byte
 		if _, err := file.ReadAt(last[:], size-1); err != nil {

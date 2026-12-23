@@ -26,7 +26,8 @@ func DiagnosticsFile(name string) bool { return diagnosticsName.MatchString(name
 func Writer(name string) bool { return writerName.MatchString(name) }
 
 // Index is what a segment's side file records: the time of its oldest and newest
-// readable entry and the number of its lines.
+// readable entry and the number of its lines. A segment nothing of which can be
+// read has no times, and no lines where they could not even be counted.
 type Index struct {
 	First *int64 `json:"first"`
 	Last  *int64 `json:"last"`
@@ -42,13 +43,15 @@ type Retained struct {
 
 func newest(segment Retained) int64 {
 	if segment.Index.Last == nil {
-		return math.MaxInt64
+		return math.MinInt64
 	}
 	return *segment.Index.Last
 }
 
 // Order puts segments newest first by their last observation, then by name. A
-// name's time orders writes of equal timestamps, never their age.
+// name's time orders writes of equal timestamps, never their age. A segment with
+// no readable entry comes last, so that it goes before readable history and
+// never pushes any of it past a budget.
 func Order(segments []Retained) {
 	slices.SortStableFunc(segments, func(a, b Retained) int {
 		if x, y := newest(a), newest(b); x != y {
