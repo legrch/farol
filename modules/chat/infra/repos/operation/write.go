@@ -29,6 +29,10 @@ func (r *Repository) Save(ctx context.Context, journal operation.Journal, next o
 		return unsaved(err)
 	}
 	defer held.close()
+	// Before anything is replaced, so that a failure here is a refusal.
+	if err := r.link(journal); err != nil {
+		return unsaved(err)
+	}
 
 	// Only an absent target or a private file of this user is replaced.
 	target, err := held.stat(name)

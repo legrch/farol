@@ -3,6 +3,12 @@
 // modes, checks and bytes; tests/fixtures/chatgpt-task-journal.json states them.
 // The files hold phases and counts only, never prompt or answer text.
 //
+// Save and Persist answer done only after syncing, besides the journal's own
+// directory, the directories that hold the entries this ledger or the lease may
+// have made: the state directory, for the shared journal's, and its parent, the
+// profile, for the state directory's. Every call does, whoever made them. The
+// profile and everything above it are taken as durable.
+//
 // Nothing opens this repository yet: the TypeScript journal still writes every
 // operation of the product.
 package operation
@@ -11,6 +17,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
@@ -85,6 +92,8 @@ type entry struct {
 type Repository struct {
 	state string
 	open  func(directory string, how access) (folder, error)
+	// settle makes the entries of a directory durable.
+	settle func(directory string) error
 }
 
 var _ repo.Operations = (*Repository)(nil)
@@ -94,7 +103,7 @@ func New(state string) (*Repository, error) {
 	if !filepath.IsAbs(state) || filepath.Clean(state) != state {
 		return nil, ErrDirectory
 	}
-	return &Repository{state: state, open: openFolder}, nil
+	return &Repository{state: state, open: openFolder, settle: syncDirectory}, nil
 }
 
 // place is where a journal is. The shared one has its own directory, which is
@@ -120,6 +129,24 @@ func (r *Repository) hold(ctx context.Context, journal operation.Journal) (folde
 	}
 	held, err := r.open(directory, how)
 	return held, name, err
+}
+
+// link makes durable the entries that lead to the directory of a journal.
+func (r *Repository) link(journal operation.Journal) error {
+	if !journal.Deep() {
+		if err := r.settle(r.state); err != nil {
+			return err
+		}
+	}
+	return r.settle(filepath.Dir(r.state))
+}
+
+func syncDirectory(directory string) error {
+	opened, err := os.Open(directory)
+	if err != nil {
+		return err
+	}
+	return errors.Join(opened.Sync(), opened.Close())
 }
 
 // Load reads the file, making its directory, and refuses all of it on any fault.
@@ -148,15 +175,15 @@ func (r *Repository) Load(ctx context.Context, journal operation.Journal) (opera
 	return record, true, nil
 }
 
-// Persist syncs the file and its directory, which its path must still name
-// afterwards. Anything else leaves its durability unknown.
+// Persist syncs the file, the directories that lead to it and its own, which its
+// path must still name afterwards. Anything else leaves its durability unknown.
 func (r *Repository) Persist(ctx context.Context, journal operation.Journal) error {
 	held, name, err := r.hold(ctx, journal)
 	if err != nil {
 		return unknown(err)
 	}
 	defer held.close()
-	if err := held.flush(name); err != nil {
+	if err := errors.Join(held.flush(name), r.link(journal)); err != nil {
 		return unknown(err)
 	}
 	if err := errors.Join(held.sync(), held.named()); err != nil {

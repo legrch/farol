@@ -279,3 +279,63 @@ func TestSaveRefusesWhatNoJournalHolds(t *testing.T) {
 		t.Fatal("touched the disk", err)
 	}
 }
+
+// A directory made by this call, by a read, by the lease or by a process that
+// died is durable only once its parent is synced. Save does that before it
+// replaces anything, and Persist before it answers done.
+func TestTheDirectoriesThatLeadToAJournalAreSynced(t *testing.T) {
+	full := errors.New("full")
+	for _, journal := range []operation.Journal{shared, deep} {
+		r, state := ledger(t)
+		want := []string{state, filepath.Dir(state)}
+		if journal.Deep() {
+			want = want[1:]
+		}
+		seen := fault(r, "", nil)
+		settle := r.settle
+		r.settle = func(directory string) error {
+			*seen = append(*seen, directory)
+			return settle(directory)
+		}
+		for call, run := range map[string]func() error{
+			"save":    func() error { return r.Save(background, journal, in(operation.Prepared), nil) },
+			"persist": func() error { return r.Persist(background, journal) },
+		} {
+			*seen = nil
+			must(t, run())
+			synced := slices.DeleteFunc(slices.Clone(*seen), func(step string) bool { return !filepath.IsAbs(step) })
+			if !slices.Equal(synced, want) {
+				t.Error(call, journal, synced)
+			}
+			if at := slices.Index(*seen, "rename"); at >= 0 && at < slices.Index(*seen, want[len(want)-1]) {
+				t.Error(call, journal, "replaced before the sync", *seen)
+			}
+		}
+		for _, failing := range want {
+			before := stored(t, state, journal)
+			r.settle = func(directory string) error {
+				if directory == failing {
+					return full
+				}
+				return settle(directory)
+			}
+			err := r.Save(background, journal, in(operation.Intended), nil)
+			if !errors.Is(err, repo.ErrOperationUnsaved) || errors.Is(err, repo.ErrOperationUnknown) || !errors.Is(err, full) {
+				t.Error("save", journal, err)
+			}
+			if stored(t, state, journal) != before {
+				t.Error(journal, "replaced")
+			}
+			if err := r.Persist(background, journal); !errors.Is(err, repo.ErrOperationUnknown) || !errors.Is(err, full) {
+				t.Error("persist", journal, err)
+			}
+		}
+	}
+}
+
+func TestSyncDirectoryNeedsTheDirectory(t *testing.T) {
+	must(t, syncDirectory(t.TempDir()))
+	if err := syncDirectory(filepath.Join(t.TempDir(), "absent")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+}
