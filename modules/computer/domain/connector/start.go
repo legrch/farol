@@ -100,9 +100,12 @@ type StartOutcome struct {
 }
 
 // ClassifyStart classifies the end of a start step. An effect that may have
-// happened is recorded as unknown, never as unreachable.
+// happened is recorded as unknown, never as unreachable or refused, whatever
+// else the step reported.
 func ClassifyStart(fault StartFault) StartOutcome {
+	unknown := StartOutcome{Runtime: RuntimeUnknown, Refusal: RefusedUnknown}
 	switch fault.Stage {
+	// Checking the client and reading the key have no effect to lose.
 	case StageVerify:
 		if fault.Code == string(RefusedClientStale) {
 			return StartOutcome{Refusal: RefusedClientStale}
@@ -113,21 +116,23 @@ func ClassifyStart(fault StartFault) StartOutcome {
 			return StartOutcome{Credential: CredentialMissing, Refusal: RefusedCredential}
 		}
 		return StartOutcome{Refusal: RefusedCredentialStore}
+	}
+	// Withdrawal ends the waiting, not the ownership of the child: the owner's
+	// Stop decides closure, so nothing is published here.
+	if fault.Stage == StageLaunch && fault.Withdrawn {
+		return StartOutcome{Refusal: RefusedStart}
+	}
+	if fault.Unknown {
+		return unknown
+	}
+	switch fault.Stage {
 	case StageOpen:
 		return classifyOpen(fault)
 	case StageConfigure:
-		if fault.Unknown {
-			return StartOutcome{Runtime: RuntimeUnknown, Refusal: RefusedUnknown}
-		}
 		return StartOutcome{Runtime: RuntimeUnreachable, Refusal: RefusedConfigure}
 	case StageDoctor:
 		return StartOutcome{Runtime: RuntimeUnreachable, Refusal: RefusedDoctor}
 	case StageLaunch:
-		// Withdrawal ends the waiting, not the ownership of the child: the
-		// owner's Stop decides closure, so nothing is published here.
-		if fault.Withdrawn {
-			return StartOutcome{Refusal: RefusedStart}
-		}
 		return StartOutcome{Runtime: RuntimeUnreachable, Refusal: RefusedStart}
 	case StageObserved:
 		switch fault.Observed {
@@ -138,14 +143,11 @@ func ClassifyStart(fault StartFault) StartOutcome {
 		}
 	}
 	// A step or an observation this rule does not know may have had an effect.
-	return StartOutcome{Runtime: RuntimeUnknown, Refusal: RefusedUnknown}
+	return unknown
 }
 
 func classifyOpen(fault StartFault) StartOutcome {
 	switch {
-	case fault.Classified && fault.Unknown:
-		// The launch may have been published before its reply was lost.
-		return StartOutcome{Runtime: RuntimeUnknown, Refusal: RefusedUnknown}
 	case fault.Classified:
 		return StartOutcome{Refusal: RefusedStart}
 	case strings.HasPrefix(fault.Code, "COMPUTER_MCP_"):

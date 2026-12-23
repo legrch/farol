@@ -40,6 +40,40 @@ func TestAnUnclassifiedStartEndsUnknown(t *testing.T) {
 	}
 }
 
+// Whatever else a step reported, an effect it says may have happened stays
+// unknown.
+func TestAnExplicitUnknownOutranksEveryKnownEnd(t *testing.T) {
+	want := StartOutcome{Runtime: RuntimeUnknown, Refusal: RefusedUnknown}
+	for _, fault := range []StartFault{
+		{Stage: StageOpen},
+		{Stage: StageOpen, Classified: true},
+		{Stage: StageOpen, Code: "COMPUTER_MCP_GO_LAUNCH_UNAVAILABLE"},
+		{Stage: StageOpen, Code: "SECURE_MCP_WORKSPACE_REQUIRED"},
+		{Stage: StageOpen, Code: "SECURE_MCP_WORKSPACE_LIMIT"},
+		{Stage: StageConfigure},
+		{Stage: StageConfigure, Code: string(RefusedConfigure)},
+		{Stage: StageDoctor},
+		{Stage: StageDoctor, Classified: true, Observed: RuntimeReady},
+		{Stage: StageLaunch},
+		{Stage: StageLaunch, Observed: RuntimeReady},
+		{Stage: StageObserved, Observed: RuntimeReady},
+		{Stage: StageObserved, Observed: RuntimeUnreachable},
+		// Withdrawal belongs to the launch; elsewhere it excuses nothing.
+		{Stage: StageDoctor, Withdrawn: true},
+		{Stage: StageObserved, Observed: RuntimeReady, Withdrawn: true},
+	} {
+		fault.Unknown = true
+		if got := ClassifyStart(fault); got != want {
+			t.Errorf("%+v: %+v", fault, got)
+		}
+	}
+	// A withdrawn launch publishes nothing: the owner's Stop decides closure.
+	withdrawn := StartFault{Stage: StageLaunch, Withdrawn: true, Unknown: true}
+	if got := ClassifyStart(withdrawn); got != (StartOutcome{Refusal: RefusedStart}) {
+		t.Errorf("withdrawn: %+v", got)
+	}
+}
+
 func TestGenerationsAndIntentKeepTheDesktopBytes(t *testing.T) {
 	answers(t, "attempt", func(t *testing.T, input Attempt) any {
 		return map[string]any{"generation": input.Generation()}
