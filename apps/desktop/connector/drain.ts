@@ -48,14 +48,30 @@ export async function drainComputerConnector(
   }
 }
 
+const startSettled = (ports: ComputerConnectorDrainPorts) =>
+  withinQuitDeadline(
+    ports.startInFlight ?? Promise.resolve(),
+    ports.startDeadlineAt,
+    "CONNECTOR_STOP_UNCONFIRMED",
+  );
+
+// A Stop that could not be asked still ends what this desktop owns. Nothing
+// here confirms it, and the failure that is told is the first one.
+async function abandon(ports: ComputerConnectorDrainPorts): Promise<void> {
+  await startSettled(ports).catch(() => undefined);
+  await ports.stopConnector().catch(() => undefined);
+  await ports.withdrawOwner().catch(() => undefined);
+}
+
 async function drain(ports: ComputerConnectorDrainPorts): Promise<void> {
   try {
     await ports.beginStop();
-    await withinQuitDeadline(
-      ports.startInFlight ?? Promise.resolve(),
-      ports.startDeadlineAt,
-      "CONNECTOR_STOP_UNCONFIRMED",
-    );
+  } catch (error) {
+    await abandon(ports);
+    throw error;
+  }
+  try {
+    await startSettled(ports);
     // A late admission/start reply cannot resume MCP cleanup after Quit has
     // handed its remaining budget to Go-core retirement.
     if (
