@@ -32,6 +32,65 @@ TypeScript routes outside this accepted slice retain their separate consumers.
 - [Lifetime result retention](infra/results.md)
 - [Durable result storage adapter](infra/results/durable.md)
 
+## Context sessions
+
+`domain/session` is the Go port of the TypeScript context model
+(`src/modules/chat/domain/{context-continuity,checkpoint}.ts`): the binding of a
+task conversation, the phases of one compaction, the refusals of each transition
+and the validation and reconciliation of a checkpoint. It is pure; identities and
+times are passed in. A transition returns a new session, and none takes an
+`outcome_unknown` operation back to a phase a summary could be sent from. The desktop
+app still runs the TypeScript model, and `services/checkpoint` is a different,
+unconnected design.
+
+Budgets and stored text are JavaScript's, so the package reads and spells JSON as
+`JSON.parse` and `JSON.stringify` do, a lone surrogate included. The session's own
+rules bound an identity by 160 UTF-16 units; the record schemas bound the same
+fields by code points, as the TypeScript schemas do.
+`tests/fixtures/context-{session,checkpoint,value}-rows.json` hold the verdicts:
+`tests/unit/context-*-rows.test.ts` compute them from the TypeScript (`vitest -u`
+rewrites them) and the Go tests replay them.
+
+`infra/repos/session` is the store of those records under
+`context-continuity/tasks/<binding key>/`, byte for byte as the TypeScript store
+writes them (`src/modules/chat/infra/repo/`), with the same operations in the
+same order of writes: session, admission lease, checkpoints and their retention,
+original sources, summaries and summary attempts, publication, retirement,
+deletion and the sweep of closed tasks. `app/ports/repo.ContextStore` is what
+compaction needs of it. Nothing opens it yet.
+
+Every change is done, refused with nothing changed (`failure.Refused`), or
+unproven; after the first write of an operation a failure is never a refusal. A
+new directory is synced into its parent before anything in it is answered done.
+A sweep deletes only when the caller states that the task registry was loaded.
+
+Go and TypeScript processes exclude each other through the admission lease, and
+`tests/integration/admission` runs one against the other. That lease covers one
+compaction. The other writers, deletion and retention among them, are serialized
+inside one process only, in both languages, so only one of the two stores may
+own a state root. The Go store also takes, repairs and releases a lease under a
+kernel lock on that root, so a slow reclaimer cannot remove the lease of its
+successor. The TypeScript store takes no such lock and keeps that defect.
+Retention orders checkpoints of one creation time by id, bytewise in Go and by
+locale in TypeScript; with one owner of a root the two orders never meet.
+`tests/fixtures/context-{record,file,tree}-rows.json` hold the verdicts, the
+bytes and one whole tree, computed by
+`tests/unit/context-record-rows.test.ts`; Go rewrites that tree unchanged and
+writes it again from the same calls.
+
+`app/services/session` is the compaction use case over that store
+(`src/modules/chat/app/service/compact-context.ts` and
+`apps/desktop/provider/continuity.ts`): the same codes, limits and order, with
+the provider, the host compaction codec, the clock and checkpoint names behind
+`app/ports/client/context.go`. Each step of the session is durable before the
+effect it announces; a summary or a handoff that may have left is only observed,
+also after a restart. A turn carrying the exact marker finishes a compaction
+that stopped after the offer, a failed retirement included. Calls about one task run one at a time. Which checkpoints
+reached a conversation is kept in memory only, so the first turn after a restart
+repeats the context once. Nothing wires it yet.
+`tests/integration/continuity` ends a process after each write and effect and
+finishes the compaction in another.
+
 ## Route B turn records
 
 `infra/repos/admission` implements the passive `TurnAdmissionStore` port
