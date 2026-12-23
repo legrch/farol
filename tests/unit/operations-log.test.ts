@@ -183,6 +183,22 @@ it("asks the log to look up a diagnostic only once its own records are stored", 
     status: "unavailable",
   });
 });
+it("keeps the class and code of a lookup the core would not serve", async () => {
+  const { store, log } = setup();
+  for (const [status, code] of [
+    ["refused", "COMPUTER_SUMMARY_PHASE_ACTIVE"],
+    ["unknown", "COMPUTER_MCP_STOPPING"],
+  ] as const) {
+    log.intercept = (method) =>
+      method === "operation.log.lookup"
+        ? Promise.resolve({ status, code } as unknown as Outcome)
+        : undefined;
+    await expect(
+      store.lookupReadDiagnostic("request", read),
+    ).rejects.toMatchObject({ state: status, code });
+  }
+});
+
 it("persists unmapped-code counts across restart and exposes only safe unknown records", async () => {
   const { store, log } = setup();
   const metadata = {

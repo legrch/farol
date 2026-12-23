@@ -71,7 +71,6 @@ export const ChatHistoryReplySchema = z
   );
 export type ChatHistoryContext = z.infer<typeof ChatHistoryContextSchema>;
 export type ChatHistoryQuery = z.infer<typeof ChatHistoryQuerySchema>;
-export type ChatHistoryValue = z.infer<typeof ChatHistoryValueSchema>;
 export type ChatHistoryReply = z.infer<typeof ChatHistoryReplySchema>;
 export function sameHistoryContext(
   a: ChatHistoryContext | null,

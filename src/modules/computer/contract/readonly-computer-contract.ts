@@ -367,10 +367,6 @@ export const ReadonlyComputerWorkspaceVerificationRequestSchema =
       .max(32),
   });
 
-export type ReadonlyComputerWorkspaceVerificationRequest = z.infer<
-  typeof ReadonlyComputerWorkspaceVerificationRequestSchema
->;
-
 export type ReadonlyComputerWorkspaceVerification =
   | Readonly<{ ok: true }>
   | Readonly<{

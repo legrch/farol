@@ -101,6 +101,8 @@ export type InstalledUpdateHostPorts = Readonly<{
   // Every task change sent so far has ended and none is in doubt.
   saved(): Promise<boolean>;
   launchRoot(): string;
+  // Runs work with the core holding the Computer execution fence alone.
+  drained<T>(work: () => Promise<T>): Promise<T>;
   stopConnector(): Promise<void>;
   startConnector(
     repair: boolean,
@@ -342,6 +344,7 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
             if (!admissionCurrent()) return abort("UPDATE_WORK_PENDING");
             const drained = await drainInstalledComputer({
               root: host.launchRoot(),
+              drained: (work) => host.drained(work),
               settings: snapshot.settings,
               ...(quit ? { deadlineAt: quit.deadlineAt } : {}),
               desktopWorkSettled,

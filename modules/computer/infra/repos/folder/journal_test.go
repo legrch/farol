@@ -122,6 +122,14 @@ func TestWhatCannotBeReadSafelyIsNotAnAnswer(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
+		"a journal others can read": func(t *testing.T, _ *Journal, path string) {
+			if err := os.Chmod(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"a write left behind": func(t *testing.T, _ *Journal, path string) {
+			write(t, filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".tmp-uncertain"), "preserve")
+		},
 		"a record of another folder": func(t *testing.T, _ *Journal, path string) {
 			write(t, path, strings.Replace(good, workspaceID, "00000000-0000-4000-8000-000000000003", 1))
 		},

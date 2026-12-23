@@ -94,6 +94,12 @@ func retirementStorageFixtureAt(t *testing.T, mutations, desktopLayout bool, des
 
 func retirementStorageFixtureOwnerAt(t *testing.T, mutations, desktopLayout bool, ownerID string, retain bool, desktopName ...string) (NativeLaunch, *nativeRuntime) {
 	t.Helper()
+	return retirementStorageFixtureAs(t, mutations, desktopLayout, ownerID, retain, func(*NativeLaunch) {}, desktopName...)
+}
+
+// retirementStorageFixtureAs changes the launch before its runtime is built.
+func retirementStorageFixtureAs(t *testing.T, mutations, desktopLayout bool, ownerID string, retain bool, change func(*NativeLaunch), desktopName ...string) (NativeLaunch, *nativeRuntime) {
+	t.Helper()
 	if !*ingressNative {
 		t.Skip("Requires exclusive native lane and -ingress-native")
 	}
@@ -155,6 +161,7 @@ func retirementStorageFixtureOwnerAt(t *testing.T, mutations, desktopLayout bool
 			launch.ComputerID = freshEmptyRecoveryFixtureUUID(t)
 		}
 	}
+	change(&launch)
 	runtime, err := NewNativeRuntime(context.Background(), launch, "generation-1", BuildID)
 	if err != nil {
 		t.Fatal(err)
@@ -1789,14 +1796,15 @@ func TestNativeRuntimeLateStartStepsRunInOrder(t *testing.T) {
 		damage          func(*testing.T, NativeLaunch)
 		recorded        recorded
 	}{
-		"settings-recheck":            {settings: true, at: "staging baseline", damage: damageRoots, want: "PROFILE_ROOT_REFUSED", recorded: recorded{delivery: true}},
+		// The edit delivery is composed with the folder commands, after this check.
+		"settings-recheck":            {settings: true, at: "staging baseline", damage: damageRoots, want: "PROFILE_ROOT_REFUSED"},
 		"history-before-codex-read":   {at: "chat lifecycle", damage: damageRoots, want: "PROFILE_ROOT_REFUSED"},
 		"codex-read-before-the-claim": {fresh: true, at: "chat lifecycle", damage: loseClaim, want: "FRESH_SESSION_CLAIM_UNCONFIRMED", recorded: recorded{history: true, read: true}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			launch := emptyProfileLaunch(t, seed)
 			launch.SettingsMutations = row.settings
-			// Pending edits are delivered to the writer of the state directory.
+			// The settings route needs the writer of the state directory.
 			if row.settings {
 				launch = statefulLaunch(t, launch)
 			}

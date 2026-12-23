@@ -21,9 +21,8 @@ type desk struct {
 }
 
 var (
-	_ client.ContextPages  = desk{}
-	_ client.ContextFences = desk{}
-	_ client.ContextCodec  = desk{}
+	_ client.ContextPages = desk{}
+	_ client.ContextCodec = desk{}
 )
 
 func optional(value string) *string {
@@ -127,37 +126,6 @@ func (d desk) Reset(ctx context.Context, ref client.PageRef) (bool, error) {
 
 func (d desk) Dispose(ctx context.Context, ref client.PageRef) error {
 	_, err := d.quick(ctx, pageAsk("dispose", ref))
-	return err
-}
-
-func (d desk) Raise(ctx context.Context, operation, task string) error {
-	_, err := d.quick(ctx, wire.ChatSessionAsk{Kind: "raise", Operation: &operation, Task: &task})
-	return err
-}
-
-func (d desk) Lower(ctx context.Context, operation string) error {
-	_, err := d.quick(ctx, wire.ChatSessionAsk{Kind: "lower", Operation: &operation})
-	return err
-}
-
-func (d desk) Release(ctx context.Context, task string) error {
-	_, err := d.quick(ctx, wire.ChatSessionAsk{Kind: "release", Task: &task})
-	return err
-}
-
-// fencedMaximum bounds one reconcile. More open summaries than it are not cut:
-// the reconcile fails and the sentinel holds the connector closed.
-const fencedMaximum = 2048
-
-func (d desk) Reconcile(ctx context.Context, open []client.FencedSummary) error {
-	if len(open) > fencedMaximum {
-		return errLost
-	}
-	fenced := make([]wire.ChatSessionFenced, 0, len(open))
-	for _, summary := range open {
-		fenced = append(fenced, wire.ChatSessionFenced{Operation: summary.OperationID, Task: summary.TaskID})
-	}
-	_, err := d.quick(ctx, wire.ChatSessionAsk{Kind: "reconcile", Fenced: &fenced})
 	return err
 }
 

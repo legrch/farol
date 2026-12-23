@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	domain "github.com/legrch/farol/modules/computer/domain/receipt"
 )
 
 const (
@@ -29,7 +31,7 @@ func folder(t *testing.T, text string, mode os.FileMode) (*File, string) {
 	if err := os.Mkdir(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(root, name)
+	path := filepath.Join(root, domain.Name)
 	if text != "" {
 		if err := os.WriteFile(path, []byte(text), mode); err != nil {
 			t.Fatal(err)
@@ -88,9 +90,9 @@ func TestWhatCannotBeCertifiedIsLeftAlone(t *testing.T) {
 		mode os.FileMode
 		want error
 	}{
-		"readable by others": {held, 0o644, errUnsafe},
-		"not a receipt":      {`{"schema":1}`, 0o600, errInvalid},
-		"too large":          {held + strings.Repeat(" ", bound), 0o600, errInvalid},
+		"readable by others": {held, 0o644, domain.ErrUnsafe},
+		"not a receipt":      {`{"schema":1}`, 0o600, domain.ErrInvalid},
+		"too large":          {held + strings.Repeat(" ", domain.Limit), 0o600, domain.ErrInvalid},
 	} {
 		file, path := folder(t, row.text, row.mode)
 		if _, err := file.Remove(ctx, parent, effect); !errors.Is(err, row.want) {
@@ -101,7 +103,7 @@ func TestWhatCannotBeCertifiedIsLeftAlone(t *testing.T) {
 		}
 	}
 	file, path := folder(t, held, 0o600)
-	if _, err := file.Remove(ctx, "parent", effect); !errors.Is(err, errIdentity) {
+	if _, err := file.Remove(ctx, "parent", effect); !errors.Is(err, domain.ErrCleanup) {
 		t.Error("an identity that is none", err)
 	}
 	if err := os.Symlink(path, filepath.Join(filepath.Dir(path), "other")); err != nil {
@@ -113,7 +115,7 @@ func TestWhatCannotBeCertifiedIsLeftAlone(t *testing.T) {
 	if _, err := file.Remove(ctx, parent, effect); err == nil {
 		t.Error("a link was followed")
 	}
-	if _, err := Open("launch"); !errors.Is(err, errRoot) {
+	if _, err := Open("launch"); !errors.Is(err, domain.ErrRoot) {
 		t.Error("a relative folder", err)
 	}
 }
@@ -122,7 +124,7 @@ func TestARemovalThatDoesNotHappenIsNotCertified(t *testing.T) {
 	ctx := context.Background()
 	file, _ := folder(t, held, 0o600)
 	file.unlink = func(int, string) error { return nil }
-	if removal, err := file.Remove(ctx, parent, effect); !errors.Is(err, errUnconfirmed) || removal.EffectID != "" {
+	if removal, err := file.Remove(ctx, parent, effect); !errors.Is(err, domain.ErrMoved) || removal.EffectID != "" {
 		t.Fatal(removal, err)
 	}
 	refused := errors.New("refused")
@@ -148,7 +150,7 @@ func TestAReplacedFolderKeepsItsReceipt(t *testing.T) {
 		return unlink(descriptor, target)
 	}
 	removal, err := file.Remove(context.Background(), parent, effect)
-	if !errors.Is(err, errUnconfirmed) || removal.EffectID != "" {
+	if !errors.Is(err, domain.ErrMoved) || removal.EffectID != "" {
 		t.Fatal(removal, err)
 	}
 	if _, err := os.Lstat(path); err != nil {
@@ -159,12 +161,12 @@ func TestAReplacedFolderKeepsItsReceipt(t *testing.T) {
 // Only the receipt that was read is removed.
 func TestAReceiptPutInPlaceOfTheReadOneIsKept(t *testing.T) {
 	file, path := folder(t, held, 0o600)
-	opened, err := os.Open(filepath.Dir(path))
+	folder, err := os.Open(filepath.Dir(path))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer opened.Close()
-	read, _, err := read(opened)
+	defer folder.Close()
+	read, _, err := opened(folder)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +179,7 @@ func TestAReceiptPutInPlaceOfTheReadOneIsKept(t *testing.T) {
 		t.Fatal(err)
 	}
 	for label, given := range map[string]*os.File{"another file": read, "one that was not read": nil} {
-		if err := file.clear(opened, given); !errors.Is(err, errUnconfirmed) {
+		if _, err := file.clear(folder, given); !errors.Is(err, domain.ErrMoved) {
 			t.Error(label, err)
 		}
 		if _, err := os.Lstat(path); err != nil {
@@ -238,7 +240,7 @@ func TestAStartClearsWhatTheReceiptReadsAs(t *testing.T) {
 func TestAStartLeavesWhatItMayNotRemove(t *testing.T) {
 	ctx := context.Background()
 	shared, path := folder(t, held, 0o644)
-	if err := shared.Clear(ctx); !errors.Is(err, errUnsafe) {
+	if err := shared.Clear(ctx); !errors.Is(err, domain.ErrUnsafe) {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(path); err != nil {
@@ -252,7 +254,7 @@ func TestAStartLeavesWhatItMayNotRemove(t *testing.T) {
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
 	}
-	if err := linked.Clear(ctx); !errors.Is(err, errUnsafe) {
+	if err := linked.Clear(ctx); !errors.Is(err, domain.ErrUnsafe) {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(link); err != nil {

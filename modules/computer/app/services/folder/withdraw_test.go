@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	rules "github.com/legrch/farol/modules/computer/domain/folder"
@@ -78,5 +79,46 @@ func TestAFolderThatCannotBeMeasuredKeepsItsEvidence(t *testing.T) {
 		if find(state, folderA).AccessCheck == nil || find(state, folderC).AccessCheck != nil {
 			t.Fatal(name, "the wrong evidence was withdrawn")
 		}
+	}
+}
+
+// A folder on a volume that hangs keeps its check, and the launch check still
+// answers. Its one measurement is waited for again, never started again.
+func TestAHungFolderIsUnmeasuredWithinTheBoundAndLookedAtOnce(t *testing.T) {
+	w, s := opened(t, "ready")
+	mounted := make(chan struct{})
+	defer close(mounted)
+	w.hung = map[string]chan struct{}{"/farol-folders/a": mounted}
+	delete(w.disk, "/farol-folders/c")
+	var bounds []time.Duration
+	s.deps.WithTimeout = func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+		bounds = append(bounds, limit)
+		// Every bound, a fortieth of its length.
+		return context.WithTimeout(ctx, limit/40)
+	}
+	for range 2 {
+		answered := make(chan *WithdrawResult, 1)
+		go func() {
+			result, err := s.Withdraw(context.Background(), WithdrawCommand{})
+			if err != nil {
+				result = nil
+			}
+			answered <- result
+		}()
+		select {
+		case result := <-answered:
+			if result == nil || !result.Settled || result.Vanished != 1 || !slices.Equal(result.Unmeasured, []string{folderA}) {
+				t.Fatalf("%+v", result)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("the check waits for the hung folder")
+		}
+	}
+	state, _ := s.state(context.Background())
+	if find(state, folderA).AccessCheck == nil || find(state, folderC).AccessCheck != nil {
+		t.Fatal("the wrong evidence was withdrawn")
+	}
+	if w.looked.Load() != 1 || !slices.Contains(bounds, 20*time.Second) {
+		t.Fatal("looked", w.looked.Load(), "within", bounds)
 	}
 }

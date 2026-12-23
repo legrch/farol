@@ -184,7 +184,7 @@ func startNative(t *testing.T) *desktop.ConnectorListener {
 	binding := wire.ComputerConnectorBinding{BuildId: "native-build", ProfileId: "native-profile", BackendGeneration: "native-backend", RuntimeId: "native-connector", ConnectorGeneration: "9007199254740993"}
 	listener, err := desktop.StartConnector(ctx, binding, map[string]desktop.Method{"computer.workspace.list": {Handle: func(context.Context, desktop.Request) (*desktop.Outcome, error) {
 		return &desktop.Outcome{Status: "ok"}, nil
-	}}})
+	}}}, nil)
 	if err != nil {
 		cancel()
 		t.Fatal("connector start failed; any partial endpoint is preserved", err)

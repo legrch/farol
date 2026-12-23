@@ -81,30 +81,17 @@ func TestFixtureServesTheContextOwner(t *testing.T) {
 	if got := call("chat.session.open", named); got.Status != "ok" {
 		t.Fatal(got)
 	}
-	// The composed owner keeps what a start concluded in the state directory,
-	// once the desktop's fence follows its store.
+	// The composed owner follows its own fence over the store and keeps what the
+	// start concluded in the state directory: the desktop is asked nothing.
 	if got := call("chat.session.restore", `{"tasks":[],"loaded":true,"model":"chatgpt"}`); got.Status != "ok" {
 		t.Fatal(got)
 	}
 	record := filepath.Join(directory, "summary-fence-recovery.json")
-	if _, err := os.Stat(record); !os.IsNotExist(err) {
-		t.Fatal("written before the fence was reconciled", err)
-	}
 	var next wire.ChatSessionNext
-	take := func() {
-		t.Helper()
-		next = wire.ChatSessionNext{}
-		if err := json.Unmarshal(call("chat.session.next", `{}`).Data, &next); err != nil {
-			t.Fatal(err)
-		}
+	if err := json.Unmarshal(call("chat.session.next", `{}`).Data, &next); err != nil {
+		t.Fatal(err)
 	}
-	if take(); next.Ask == nil || next.Ask.Kind != "reconcile" {
-		t.Fatalf("%+v", next)
-	}
-	if got := call("chat.session.answer", `{"ask":"`+string(next.Ask.Ask)+`"}`); got.Status != "ok" {
-		t.Fatal(got)
-	}
-	if take(); next.Done == nil || next.Done.Restored == nil {
+	if next.Ask != nil || next.Done == nil || next.Done.Restored == nil {
 		t.Fatalf("%+v", next)
 	}
 	written, err := os.ReadFile(record)

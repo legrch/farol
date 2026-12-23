@@ -44,15 +44,16 @@ Relevant existing owners:
 - `src/apps/desktop/main.ts`: `stopAndConfirmComputerMcp`,
   `configureDrainedWorkspaceChange`, owner Stop, repair, recovery, update and quit.
 - `src/apps/desktop/workspace-configuration-drain.ts`: in-memory Stop/record/apply.
-- `src/modules/computer/infra/mcp/lifecycle.ts`: native lifetime
+- `modules/computer/app/services/lifecycle`: native lifetime
   exclusion and stop confirmation; its marker and confirmed revision do not prove
   a historical cross-process ACK.
 - Existing `ProductConfigurationService` and `ProductSettingsStore`: sole Settings
   writer and conditional publication. Generic commit/read fallback is insufficient.
 - `modules/computer/infra/repos/access/{store,journal,transition}.go`: protected
   Computer owner, lifetime lock, bounded canonical WAL and classified publication.
-- `modules/computer/app/services/migration/owner.go`: `Prerequisite.Completed`
-  currently accepts a boolean, which does not bind an original operation.
+- The unwired migration coordinator of that time (`app/services/migration`,
+  since removed) took a boolean prerequisite, which does not bind an original
+  operation.
 
 `app/services/delivery` is a workspace FILE-EDIT service, not a ProductSettings journal.
 Operations audit and a legacy run/stopping marker are not effect receipts.

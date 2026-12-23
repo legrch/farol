@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import { ServerResponse } from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -9,12 +10,14 @@ import {
   type CodexChatGptConversation,
   type CodexChatGptProviderRuntime,
 } from "./chatgpt";
+import { turnKey, turnTag } from "./identity";
+import { canonicalJson } from "./registry";
+import records from "../../../tests/fixtures/provider-turn-records.json" with { type: "json" };
 import {
-  PrivateProviderTurnJournal,
+  fileJournal,
   type ProviderTurnJournal,
-} from "./journal";
-import { localOwner } from "./local";
-import { RouteBAdmission } from "./threads";
+} from "../../../tests/support/journal";
+import { localOwner, RouteBAdmission } from "../../../tests/support/turns";
 
 function memoryJournal(): ProviderTurnJournal {
   const admitted = new Map<string, string>();
@@ -1240,7 +1243,7 @@ describe("Farol Codex to ChatGPT provider transport", () => {
           token: "route-b-test-token",
           conversation: { run },
           owner: localOwner({
-            journal: new PrivateProviderTurnJournal({ root: journalRoot }),
+            journal: fileJournal(journalRoot),
           }),
         });
       const post = (body: unknown, signal?: AbortSignal) =>
@@ -1620,5 +1623,67 @@ describe("Farol Codex to ChatGPT provider transport", () => {
         }),
       ],
     });
+  });
+});
+
+// The request's identity and intent are the provider's to compute; what Go
+// keeps for them is stated by the fixture its records are held to.
+describe("provider turn identity as the shared record vectors state it", () => {
+  it.each(records.vectors)("asks for one record: $name", async (vector) => {
+    const admit = vi.fn(async () => "admitted" as const);
+    const provider = await startCodexChatGptProvider({
+      ready: () => true,
+      model: "chatgpt",
+      token: "record-vector-test-token",
+      owner: localOwner({ journal: { admit, release: async () => undefined } }),
+      conversation: {
+        run: async (_input, observer) => {
+          await observer.onTextDelta({
+            sequence: 1,
+            delta: "ok",
+            text: "ok",
+            observedCharacters: 2,
+          });
+          return {
+            state: "completed",
+            code: null,
+            outputText: "ok",
+            observedProvider: "chatgpt-web",
+            observedModel: null,
+            observedMode: null,
+          };
+        },
+      },
+    });
+    try {
+      const response = await fetch(`${provider.baseUrl}/v1/responses`, {
+        method: "POST",
+        headers: {
+          authorization: "Bearer record-vector-test-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(vector.request),
+      });
+      expect(await response.text()).toContain("response.completed");
+    } finally {
+      await provider.close();
+    }
+    const sha256 = (value: string) =>
+      createHash("sha256").update(value).digest("hex");
+    expect(turnKey(vector.identity)).toBe(vector.key);
+    expect(turnTag(vector.identity)).toBe(vector.turnTag);
+    expect(
+      canonicalJson({
+        model: vector.request.model,
+        input: vector.request.input,
+        tools: vector.request.tools,
+      }),
+    ).toBe(vector.intent);
+    expect(sha256(vector.intent)).toBe(vector.intentSha256);
+    expect(`${sha256(vector.key)}.json`).toBe(vector.file);
+    expect(admit).toHaveBeenCalledExactlyOnceWith(
+      vector.key,
+      vector.intentSha256,
+    );
   });
 });

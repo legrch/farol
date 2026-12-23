@@ -6,7 +6,6 @@ import { PhysicalCodexHandoffAuthority } from "../../modules/chat/infra/native/a
 import { SharedCodexProxyHost } from "../../modules/chat/infra/native/proxy";
 import { Sha256HandoffRequestDigester } from "../../modules/chat/infra/native/sha256-handoff-request-digester";
 import { PrivateWorkspaceMutationStore } from "../../modules/computer/infra/repo/private-workspace-mutation-store";
-import { PrivateExecutionFence } from "../../modules/computer/infra/mcp/fence";
 import type { ProductSettings } from "../../pkg/product-settings/contract";
 import { selectedCodexTaskRouteLaunch } from "../../../apps/desktop/connector/contract";
 
@@ -97,9 +96,9 @@ export async function drainInstalledComputer(
     desktopWorkSettled(): Promise<boolean>;
     stillCurrent(): boolean;
     stopOwnedClients(): Promise<void>;
+    drained<T>(work: () => Promise<T>): Promise<T>;
   }>,
 ): Promise<ComputerUpdateDrainResult> {
-  const fence = new PrivateExecutionFence({ root: input.root });
   const journal = new PrivateCodexHandoffJournal(
     path.join(input.root, "codex-task-journal"),
   );
@@ -107,7 +106,7 @@ export async function drainInstalledComputer(
   return drainInstalledComputerWork({
     routeConfigured: input.settings.nativeHosts.taskRoute !== null,
     taskReaderAvailable: input.deadlineAt === undefined,
-    exclusive: (work) => fence.withUpdateDrain(work),
+    exclusive: (work) => input.drained(work),
     desktopWorkSettled: input.desktopWorkSettled,
     mutationsSettled: () => mutations.settledForUpdate(),
     taskKeys: () => journal.updateTaskKeys(),

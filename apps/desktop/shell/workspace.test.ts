@@ -24,7 +24,12 @@ function fixture() {
     compiled: null as unknown,
     env: {} as Record<string, string | undefined>,
   };
-  const authority = { withReservation: vi.fn() };
+  const authority = {
+    withReservation: vi.fn(async (_kind: string, work: () => Promise<void>) => {
+      await work();
+      return { admitted: true };
+    }),
+  };
   const admission = { occupied: () => false, closed: () => false };
   const nativeWorkspace = { execute: vi.fn() };
   const dialog = {
@@ -42,7 +47,6 @@ function fixture() {
     desktopAdmission: vi.fn(() => admission),
     codexAgentOperationActive: () => false,
     secureMcpConnectorRuntime: () => null,
-    workspaceCheckEvidence: () => "",
     desktopGoCore: () => state.core,
     compiledGoCore: () => state.compiled,
     nativeWorkspace,
@@ -120,17 +124,6 @@ describe("shell workspace owners", () => {
     expect(shell.codexAgentCheckWorkspace(settings)).toBeInstanceOf(
       GoSettingsListWorkspace,
     );
-    expect(await shell.inspectOwnerWorkspace(1, workspace, null, "x")).toEqual({
-      ok: false,
-      code: "WORKSPACE_READ_FAILED",
-    });
-    const inspect = vi.fn(async () => ({ root: { path: "/elsewhere" } }));
-    state.core = { inspectSettingsWorkspace: inspect };
-    expect(await shell.inspectOwnerWorkspace(1, workspace, null, "x")).toEqual({
-      ok: false,
-      code: "WORKSPACE_ROOT_CHANGED",
-    });
-    expect(inspect).toHaveBeenCalledOnce();
   });
 
   it("maps failures through the configuration failure it was given", async () => {
@@ -143,18 +136,13 @@ describe("shell workspace owners", () => {
       ok: false,
       error: "WORKSPACE_COMMAND_APPROVAL_REQUIRED",
     });
-    expect(
-      shell.workspaceMutationFailure("WORKSPACE_MUTATION_OUTCOME_UNKNOWN"),
-    ).toEqual({ ok: false, error: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" });
-    expect(shell.goWorkspaceEditResult({} as never, false)).toEqual({
-      ok: false,
-      error: "SETTINGS_UNAVAILABLE",
-    });
     expect(shell.verifiedProductWorkspace("w")).toEqual({
       status: "not_found",
     });
+    // No core: nothing says the folders were checked, so nothing resumes.
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     await expect(shell.withdrawDriftedWorkspaceChecksAtLaunch()).resolves.toBe(
-      true,
+      false,
     );
   });
 });

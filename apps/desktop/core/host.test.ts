@@ -289,76 +289,6 @@ function transport(fault?: Fault) {
             truncated: false,
           };
           break;
-        case "computer.settings.snapshot":
-          data = {
-            ...input,
-            root: { path: "/synthetic/work", device: "1", inode: "2" },
-            bytes: 5,
-            sha256: "b".repeat(64),
-          };
-          break;
-        case "computer.settings.search":
-          data = {
-            ...input,
-            root: { path: "/synthetic/work", device: "1", inode: "2" },
-            matches: [
-              {
-                path: "note.md",
-                line: "1",
-                text: "retained",
-                truncated: false,
-              },
-            ],
-            resultLimited: false,
-            scanLimited: false,
-          };
-          break;
-        case "computer.settings.delivery.apply":
-        case "computer.settings.delivery.observe": {
-          const edit = input.request as Record<string, Json> | undefined;
-          const pending = edit
-            ? {
-                backend: "go-owner-v2",
-                operationId: options.operationId!,
-                profileId: context.profileId,
-                workspaceId: edit.workspaceId!,
-                relativePath: edit.relativePath!,
-                computerGeneration: (edit.publication as Record<string, Json>)
-                  .generation!,
-                beforeSHA256: edit.expectedSHA256!,
-                submittedAt: "2026-10-04T00:00:00.123456789Z",
-              }
-            : (input.pending as Record<string, Json>);
-          data = {
-            state: "offered",
-            pending,
-            receiptId: "delivery-receipt",
-            retention: "durable",
-            result: {
-              operationId: pending.operationId!,
-              workspaceId: pending.workspaceId!,
-              computerGeneration: pending.computerGeneration!,
-              phase: "completed",
-              publication: "durable",
-              receipt: {
-                operation: "edit",
-                relativePath: pending.relativePath!,
-                bytes: "8",
-                replacements: 1,
-                beforeSHA256: pending.beforeSHA256!,
-                afterSHA256: "c".repeat(64),
-              },
-            },
-          };
-          break;
-        }
-        case "computer.settings.delivery.ack":
-          data = {
-            receiptId: input.receiptId!,
-            pending: input.pending!,
-            acknowledged: true,
-          };
-          break;
         case "chat.readintent.account.approve":
           data = {
             admission: input.admission!,
@@ -1598,91 +1528,24 @@ it("preserves unknown post-connect startup cleanup on later Quit", async () => {
 });
 
 describe("normal host Go Settings mutation route", () => {
-  it("uses the captured owner publication, retains exact profile and observes after withdrawal", async () => {
-    const f = transport();
-    const host = new DesktopGoCore(f.client, () => settings, undefined, true);
-    await host.publishCurrent();
-    host.documents.follow(() => {});
-    expect(host.settingsMutationProfile()).toBe(context.profileId);
-    const workspaceId = settings.computer.workspaces[0]!.workspaceId;
-    const result = await host.editSettingsWorkspace(
-      "00000000-0000-4000-8000-00000000000e",
-      7,
-      workspaceId,
-      "note.md",
-      "b".repeat(64),
-      "old",
-      "new",
-    );
-    expect(result.result?.phase).toBe("completed");
-    await expect(
-      host.editSettingsWorkspace(
-        "00000000-0000-4000-8000-00000000000e",
-        7,
-        workspaceId,
-        "note.md",
-        "b".repeat(64),
-        "old",
-        "new",
-      ),
-    ).rejects.toBeDefined();
-    const waits = () =>
-      f.events.filter((name) => name.endsWith("document.next")).length;
-    const waited = waits();
-    f.withdraw();
-    await vi.waitFor(() => expect(waits()).toBe(waited + 1));
-    const before = f.events.length;
-    const read = result.pending;
-    expect(await host.observeSettingsMutation(read)).toEqual(result);
-    const calls = f.request.mock.calls.length;
-    expect(() =>
-      host.observeSettingsMutation({ ...read, profileId: "another-profile" }),
-    ).toThrow("host_mutation_profile_crossed");
-    expect(f.request).toHaveBeenCalledTimes(calls);
-    // Each delivery call ends with one read of what Go wrote meanwhile.
-    expect(f.events.slice(before)).toEqual([
-      "computer.settings.delivery.observe",
-      "computer.settings.document.next",
-    ]);
-    expect(f.events.slice(0, 4)).toEqual([
-      "computer.settings.document.publish",
-      "computer.settings.document.next",
-      "computer.settings.delivery.apply",
-      "computer.settings.document.next",
-    ]);
-    expect(ports.legacyRead).not.toHaveBeenCalled();
-    await host.close();
-  });
   it("does not enable writes for a legacy profile or infer readiness from settings", async () => {
     const f = transport();
     const host = new DesktopGoCore(f.client, () => settings);
     expect(() => host.settingsMutationProfile()).toThrow(
       "host_mutation_storage_unavailable",
     );
-    expect(() =>
-      host.editSettingsWorkspace(
-        "edit",
-        7,
-        "work",
-        "note.md",
-        "b".repeat(64),
-        "old",
-        "new",
-      ),
-    ).toThrow("host_mutation_storage_unavailable");
     expect(f.request).not.toHaveBeenCalled();
     await host.close();
   });
 });
 
 // Fresh admission has its own current-session drain, never a previous ACK.
-it("starts a fresh session under MCP exclusion with the qualified mutation storage", async () => {
+it("starts a fresh session with the qualified mutation storage", async () => {
   const f = transport();
   start.mockResolvedValueOnce(f.client);
   const host = await startDesktopGoCore({
     ...selection,
     startupPurpose: "fresh",
-    withInactiveMcp: async (start) => start(),
     previousHostDrainConfirmed: false,
   });
   expect(start.mock.calls[0]?.[1]).toMatchObject({
@@ -1755,7 +1618,6 @@ it("forwards qualified Shell resources in fresh admission without a prior drain 
     ...shellSelection(),
     startupPurpose: "fresh",
     previousHostDrainConfirmed: false,
-    withInactiveMcp: async (start) => start(),
   });
   const native = start.mock.calls[0]![1]!;
   expect(native.startupMode).toBe("fresh");
@@ -1770,17 +1632,6 @@ it("forwards qualified Shell resources in fresh admission without a prior drain 
   expect(f.events).not.toContain("core.retirement.prepare");
 });
 
-it("refuses fresh startup before artifact IO without the current MCP exclusion", async () => {
-  await expect(
-    startDesktopGoCore({
-      ...selection,
-      startupPurpose: "fresh",
-      previousHostDrainConfirmed: false,
-    }),
-  ).rejects.toMatchObject({ code: "fresh_mcp_owner_unconfirmed" });
-  expect(start).not.toHaveBeenCalled();
-  expect(ports.provision).not.toHaveBeenCalled();
-});
 it.each(["drain", "terminal", "nonzero", "signal"] as const)(
   "keeps fresh %s uncertainty unconfirmed without retry",
   async (phase) => {
@@ -1803,7 +1654,6 @@ it.each(["drain", "terminal", "nonzero", "signal"] as const)(
     const host = await startDesktopGoCore({
       ...selection,
       startupPurpose: "fresh",
-      withInactiveMcp: async (start) => start(),
       previousHostDrainConfirmed: false,
     });
     await expect(host.close()).rejects.toMatchObject({
@@ -1852,30 +1702,4 @@ it("reads only the current fresh history observation without an effect or replay
   const legacy = new DesktopGoCore(f.client, () => settings);
   await expect(legacy.interruptedCommand()).resolves.toBe(false);
   expect(f.request).toHaveBeenCalledTimes(2);
-});
-
-it("aborts the new core if fresh marker preservation fails after native admission", async () => {
-  const f = transport();
-  f.closeAndObserve.mockImplementation(async () => {
-    // The real Client closes inherited pipes while observing exit. This port
-    // double must also wake the retained browser poll on an abort without drain.
-    await f.close();
-    return { exitCode: 0, signal: null, forced: false };
-  });
-  start.mockResolvedValueOnce(f.client);
-  const failure = Error("archive-refused-fixture");
-  await expect(
-    startDesktopGoCore({
-      ...selection,
-      startupPurpose: "fresh",
-      previousHostDrainConfirmed: false,
-      withInactiveMcp: async (start) => {
-        await start();
-        throw failure;
-      },
-    }),
-  ).rejects.toBe(failure);
-  expect(f.closeAndObserve).toHaveBeenCalledOnce();
-  expect(f.events).not.toContain("core.retirement.prepare");
-  expect(f.events).not.toContain("core.fresh.close");
 });

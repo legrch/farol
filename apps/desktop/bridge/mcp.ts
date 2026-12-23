@@ -47,12 +47,6 @@ export type GoComputerMcpLifecycle = Readonly<{
   isStopping(): Promise<boolean>;
   enterHandler(): (() => void) | null;
 }>;
-export type GoComputerMcpFence = Readonly<{
-  acquireAdmission(): Promise<
-    | Readonly<{ admitted: false; code: string }>
-    | Readonly<{ admitted: true; release(): Promise<void> }>
-  >;
-}>;
 export type GoComputerMcpOptions = Readonly<{
   operations?: OperationsRecorder;
   refreshWorkspaceLabels?: () => Promise<void>;
@@ -63,7 +57,6 @@ export type GoComputerMcpOptions = Readonly<{
     runtimeId: string;
     backendGeneration?: string;
   }>;
-  fence: GoComputerMcpFence;
   lifecycle?: GoComputerMcpLifecycle;
   verification?: Pick<
     ConnectorVerificationBridge,
@@ -97,10 +90,7 @@ export function createGoComputerMcpServer(
 ): McpServer {
   const execution = trustedSnapshot("ComputerConnectorExecution", binding);
   const selectedContext = trustedSnapshot("Context", context);
-  const fence = options?.fence;
   const lifecycle = options?.lifecycle;
-  if (typeof fence?.acquireAdmission !== "function")
-    throw new BridgeError("refused", "invalid_computer_mcp_fence");
   const server = new McpServer({
     name: "farol-computer",
     version: "0.1.0-preview.0",
@@ -210,48 +200,18 @@ export function createGoComputerMcpServer(
       return failure("refused", "computer_mcp_aborted_before_dispatch");
     }
     let release: (() => void) | null | undefined;
-    let releaseAdmission: (() => Promise<void>) | undefined;
     let dispatched = false;
     let result: CallToolResult;
     try {
       release = lifecycle?.enterHandler();
       if ((lifecycle && !release) || (await stopping())) {
         result = failure("refused", "COMPUTER_MCP_STOPPING");
+      } else if (signal.aborted) {
+        result = failure("refused", "computer_mcp_aborted_before_dispatch");
       } else {
-        let admission: Awaited<
-          ReturnType<GoComputerMcpFence["acquireAdmission"]>
-        >;
-        try {
-          admission = await fence.acquireAdmission();
-          if (
-            !admission ||
-            (admission.admitted !== false && admission.admitted !== true) ||
-            (admission.admitted === false &&
-              !validate("text", admission.code)) ||
-            (admission.admitted === true &&
-              typeof admission.release !== "function")
-          )
-            throw Error("invalid_fence_admission");
-        } catch {
-          throw new BridgeError(
-            "refused",
-            "COMPUTER_EXECUTION_FENCE_UNREADABLE",
-          );
-        }
-        if (!admission.admitted) {
-          result = failure("refused", admission.code);
-        } else {
-          releaseAdmission = () => admission.release();
-          if (await stopping()) {
-            result = failure("refused", "COMPUTER_MCP_STOPPING");
-          } else if (signal.aborted) {
-            result = failure("refused", "computer_mcp_aborted_before_dispatch");
-          } else {
-            dispatched = true;
-            const response = await operation(call);
-            result = encode(response, response.status !== "ok");
-          }
-        }
+        dispatched = true;
+        const response = await operation(call);
+        result = encode(response, response.status !== "ok");
       }
     } catch (error) {
       // Bridge-returned classified outcomes remain intact. An unexpected throw
@@ -276,14 +236,6 @@ export function createGoComputerMcpServer(
               "computer_mcp_handler_failed",
             );
     } finally {
-      try {
-        await releaseAdmission?.();
-      } catch {
-        result = failure(
-          dispatched ? "unknown" : "refused",
-          "COMPUTER_EXECUTION_FENCE_RELEASE_FAILED",
-        );
-      }
       // The original handler remains active through final outcome classification.
       // A returned wire reply can still become UNKNOWN at this adapter boundary.
       const finalStopping = await stopping();

@@ -9,7 +9,6 @@ import type {
   ChatGptReadonlyTaskResult,
   ChatGptTaskObserver,
 } from "../../src/apps/desktop/chatgpt/route";
-import { PrivateExecutionFence } from "../../src/modules/computer/infra/mcp/fence";
 import {
   CONTEXT_CORE_MS,
   openContextOwner,
@@ -17,7 +16,8 @@ import {
 } from "../support/context";
 
 // Go's context owner as the desktop runs it: a real core over a private store,
-// the real bridge and codec, the connector's real fence, and scripted pages.
+// the real bridge and codec, the execution fence Go raises under that store, and
+// scripted pages.
 
 vi.setConfig({ testTimeout: CONTEXT_CORE_MS });
 
@@ -166,9 +166,14 @@ async function product(pages: Record<string, Page>) {
   );
   roots.push(root);
   const core = path.join(root, "core");
-  const launch = path.join(root, "launch");
+  // Where the core keeps the launch root it shares with the connector.
+  const launch = path.join(
+    core,
+    "state",
+    "secure-mcp-connector",
+    "computer-authority",
+  );
   await fs.mkdir(core, { mode: 0o700 });
-  await fs.mkdir(launch, { mode: 0o700 });
   const views = new Map<string, ProductTaskContext>();
   // One desktop process and its core; another call is the next start.
   const start = async () => {
@@ -180,7 +185,6 @@ async function product(pages: Record<string, Page>) {
         },
         forget: async () => true,
       },
-      fence: new PrivateExecutionFence({ root: launch }),
       onContextView: (task, view) => void views.set(task, view),
     });
     owners.push(owner);

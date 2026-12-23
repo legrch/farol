@@ -9,7 +9,7 @@ import (
 
 type ConnectorListener struct{}
 
-func StartConnector(context.Context, wire.ComputerConnectorBinding, map[string]Method) (*ConnectorListener, error) {
+func StartConnector(context.Context, wire.ComputerConnectorBinding, map[string]Method, Sessions) (*ConnectorListener, error) {
 	return nil, ErrConnectorUnavailable
 }
 func (*ConnectorListener) Endpoint() wire.ComputerConnectorEndpoint {

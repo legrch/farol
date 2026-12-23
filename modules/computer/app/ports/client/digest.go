@@ -2,14 +2,7 @@ package client
 
 import (
 	"github.com/legrch/farol/modules/computer/domain/mutation"
-	"github.com/legrch/farol/modules/computer/domain/observation"
 )
-
-// ObservationDigester hashes the exact immutable native observation projection.
-// Implementations cannot create or replace the observation's authority.
-type ObservationDigester interface {
-	Digest(observation.Observation) (string, error)
-}
 
 // The native digester must match SHA256(JSON.stringify([workspaceId,kind,path,
 // expectedHash,content OR ordered [oldText,newText] pairs])). It excludes outer

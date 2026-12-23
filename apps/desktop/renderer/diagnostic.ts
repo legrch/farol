@@ -116,4 +116,3 @@ export const SelfTestResponseSchema = z.union([
     observation,
   }),
 ]);
-export type SelfTestResponse = z.infer<typeof SelfTestResponseSchema>;

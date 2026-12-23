@@ -126,8 +126,8 @@ func (s *ConnectorListener) PublishLaunch(ctx context.Context, data []byte) (pub
 // StartConnector creates a fresh private socket for the exact existing backend and owner.
 // A startup failure preserves any partially created path, with no replacement
 // listener, stale-path unlink, fallback port or retry.
-func StartConnector(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]Method) (*ConnectorListener, error) {
-	listener, _, err := startConnector(ctx, binding, methods)
+func StartConnector(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]Method, sessions Sessions) (*ConnectorListener, error) {
+	listener, _, err := startConnector(ctx, binding, methods, sessions)
 	return listener, err
 }
 
@@ -197,7 +197,7 @@ func connectorSocketFailure(err error) connectorStartStage {
 
 // startConnector preserves the public error while identifying the failing stage
 // for package-local diagnostics. A stage never proves endpoint creation or cleanup.
-func startConnector(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]Method) (*ConnectorListener, connectorStartStage, error) {
+func startConnector(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]Method, sessions Sessions) (*ConnectorListener, connectorStartStage, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, connectorStartContext, ErrConnectorUnavailable
 	}
@@ -210,7 +210,7 @@ func startConnector(ctx context.Context, binding wire.ComputerConnectorBinding, 
 	for name, method := range methods {
 		selected[name] = method
 	}
-	config := ConnectorConfig{Endpoint: endpoint, Methods: selected}
+	config := ConnectorConfig{Endpoint: endpoint, Methods: selected, Sessions: sessions}
 	if validateConnectorConfig(config) != nil {
 		return nil, connectorStartConfigPreflight, ErrConnectorUnavailable
 	}

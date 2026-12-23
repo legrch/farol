@@ -1,6 +1,5 @@
 import path from "node:path";
 import type { BrowserWindow, OpenDialogOptions } from "electron";
-import type { SettingsDeliveryResult } from "../bridge/wire";
 import type { DesktopGoCore } from "../core/host";
 import type { CodexAgentWorkspaceProbe } from "../task/probe";
 import {
@@ -14,18 +13,15 @@ import {
   type VerifiedProductWorkspaceResult,
 } from "../../../src/apps/desktop/workspace-descriptor";
 import {
-  ProductConfigurationResultSchema,
   type ApprovedProductWorkspace,
   type ProductConfigurationResult,
   type ProductSettings,
-  type WorkspaceGitMetadata,
-  type WorkspaceRootIdentity,
 } from "../../../src/pkg/product-settings/contract";
 
 // The owner-workspace commands the Settings configuration factories reach
-// through ports: reading, listing and inspecting a folder, the file the owner
-// picks, and the mapping of every read, list, command and mutation failure to
-// its product result code. Main keeps every owner; each `let` there is a late
+// through ports: listing a folder for the Codex agent check, the file the owner
+// picks, and the mapping of every read and command failure to its product
+// result code. Main keeps every owner; each `let` there is a late
 // getter here, so a value is read at the moment it is needed, never at the
 // moment this is built. Nothing here constructs an authority grant: the
 // verification action that does stays in main.
@@ -37,7 +33,7 @@ export type WorkspaceCommandPorts = Readonly<{
   ) => ProductConfigurationResult;
   desktopGoCore: () => Pick<
     DesktopGoCore,
-    "inspectSettingsWorkspace" | "listSettingsWorkspace" | "operationsLink"
+    "documents" | "listSettingsWorkspace" | "operationsLink"
   > | null;
   compiledGoCore: () => unknown;
   nativeWorkspace: ConstructorParameters<typeof CodexAgentWorkspaceProbe>[1];
@@ -74,10 +70,11 @@ export function createWorkspaceCommands(ports: WorkspaceCommandPorts) {
     return verifiedWorkspaceOf(snapshot.settings, workspaceId);
   }
 
-  async function selectedWorkspaceFile(
-    workspace: ApprovedProductWorkspace,
+  // The file the owner picks inside a folder, as the absolute path chosen.
+  async function pickedWorkspaceFile(
+    root: string,
     labels: Readonly<{ title: string; buttonLabel: string }>,
-  ): Promise<string | "cancelled" | "invalid"> {
+  ): Promise<Readonly<{ path: string }> | "cancelled" | "invalid"> {
     let selected: string | undefined;
     const testFile =
       env.FAROL_E2E === "1" ? env.FAROL_E2E_WORKSPACE_FILE : undefined;
@@ -89,7 +86,7 @@ export function createWorkspaceCommands(ports: WorkspaceCommandPorts) {
       const result = await showOpenDialog(owner, {
         title: labels.title,
         buttonLabel: labels.buttonLabel,
-        defaultPath: workspace.root,
+        defaultPath: root,
         properties: ["openFile"],
         securityScopedBookmarks: false,
       });
@@ -97,7 +94,16 @@ export function createWorkspaceCommands(ports: WorkspaceCommandPorts) {
       selected = result.filePaths[0];
     }
     if (!selected || !path.isAbsolute(selected)) return "invalid";
-    const relative = path.relative(workspace.root, selected);
+    return { path: path.resolve(selected) };
+  }
+
+  async function selectedWorkspaceFile(
+    workspace: ApprovedProductWorkspace,
+    labels: Readonly<{ title: string; buttonLabel: string }>,
+  ): Promise<string | "cancelled" | "invalid"> {
+    const file = await pickedWorkspaceFile(workspace.root, labels);
+    if (typeof file === "string") return file;
+    const relative = path.relative(workspace.root, file.path);
     if (
       relative === "" ||
       relative === ".." ||
@@ -139,56 +145,6 @@ export function createWorkspaceCommands(ports: WorkspaceCommandPorts) {
         relativePath,
       ),
     );
-  }
-
-  // `identity` is a live measurement taken by the same verification attempt
-  // (path-bound approval: never the saved pair); null compares path only.
-  async function inspectOwnerWorkspace(
-    generation: number,
-    workspace: Pick<ApprovedProductWorkspace, "workspaceId" | "root">,
-    identity: WorkspaceRootIdentity | null,
-    diagnosticAction: string,
-  ): Promise<
-    | {
-        ok: true;
-        writableByOthers?: true;
-        gitMetadata?: WorkspaceGitMetadata;
-      }
-    | { ok: false; code: string }
-  > {
-    const core = desktopGoCore();
-    if (!core) return { ok: false, code: "WORKSPACE_READ_FAILED" };
-    try {
-      const result = await core.inspectSettingsWorkspace(
-        generation,
-        workspace.workspaceId,
-        ".",
-      );
-      const current = configuration()?.snapshot();
-      if (
-        result.root.path !== workspace.root ||
-        (identity !== null &&
-          (result.root.device !== identity.device ||
-            result.root.inode !== identity.inode)) ||
-        current?.status !== "ready" ||
-        current.settings.computer.generation !== generation
-      )
-        return { ok: false, code: "WORKSPACE_ROOT_CHANGED" };
-      return {
-        ok: true,
-        ...(result.writableByOthers === true
-          ? { writableByOthers: true as const }
-          : {}),
-        ...(result.gitMetadata ? { gitMetadata: result.gitMetadata } : {}),
-      };
-    } catch (error) {
-      return refuseComputerSettingsList(
-        error,
-        console.warn,
-        diagnosticAction,
-        "go-settings-inspect",
-      );
-    }
   }
 
   // Path-bound approval: a list is bound by path and generation; the Go root
@@ -287,72 +243,13 @@ export function createWorkspaceCommands(ports: WorkspaceCommandPorts) {
     }
   }
 
-  function workspaceMutationFailure(code: string): ProductConfigurationResult {
-    switch (code) {
-      case "WORKSPACE_PATH_REFUSED":
-      case "WORKSPACE_ROOT_CHANGED":
-      case "WORKSPACE_NOT_FOUND":
-      case "WORKSPACE_NOT_A_FILE":
-      case "WORKSPACE_FILE_TOO_LARGE":
-      case "WORKSPACE_NOT_TEXT":
-      case "WORKSPACE_MUTATION_CONFLICT":
-      case "WORKSPACE_EDIT_NO_MATCH":
-      case "WORKSPACE_EDIT_NOT_UNIQUE":
-      case "WORKSPACE_MUTATION_OUTCOME_UNKNOWN":
-        return configurationFailure(code);
-      case "COMPUTER_MUTATION_OPERATION_CONFLICT":
-        return configurationFailure("WORKSPACE_MUTATION_CONFLICT");
-      case "AUTHORITY_CAPABILITY_DENIED":
-      case "AUTHORITY_MUTATION_OWNERSHIP_DENIED":
-      case "AUTHORITY_PATH_DENIED":
-        return configurationFailure("WORKSPACE_WRITE_APPROVAL_REQUIRED");
-      default:
-        return configurationFailure("WORKSPACE_MUTATION_FAILED");
-    }
-  }
-
-  function goWorkspaceEditResult(
-    delivery: SettingsDeliveryResult,
-    redelivered: boolean,
-  ): ProductConfigurationResult {
-    const owner = configuration();
-    if (!owner) return configurationFailure("SETTINGS_UNAVAILABLE");
-    if (delivery.state === "pending")
-      return configurationFailure("WORKSPACE_MUTATION_IN_PROGRESS");
-    const result = delivery.result!;
-    // The Go offer has already performed any required uncertainty invalidation.
-    // This adapter only projects the retained result for the React surface.
-    if (result.phase !== "completed")
-      return workspaceMutationFailure(result.failure!.code);
-    const receipt = result.receipt!;
-    return ProductConfigurationResultSchema.parse({
-      ok: true,
-      snapshot: owner.snapshot(),
-      evidence: {
-        kind: "computer.workspace-mutation",
-        operationId: result.operationId,
-        workspaceId: result.workspaceId,
-        relativePath: receipt.relativePath,
-        operation: receipt.operation,
-        bytes: Number(receipt.bytes),
-        replacements: receipt.replacements,
-        beforeSha256: receipt.beforeSHA256,
-        afterSha256: receipt.afterSHA256,
-        resultRetention: delivery.retention,
-        redelivered,
-      },
-    });
-  }
-
   return {
     verifiedProductWorkspace,
+    pickedWorkspaceFile,
     selectedWorkspaceFile,
     workspaceReadFailure,
     codexAgentCheckWorkspace,
-    inspectOwnerWorkspace,
     listOwnerWorkspace,
     workspaceCommandFailure,
-    workspaceMutationFailure,
-    goWorkspaceEditResult,
   };
 }

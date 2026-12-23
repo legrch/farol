@@ -1,0 +1,4031 @@
+[
+  {
+    "name": "absent",
+    "tree": [],
+    "scripts": [
+      {
+        "calls": [["observe"], ["proof"]],
+        "answers": ["stopping=false unconfirmed=false", "none"],
+        "after": []
+      },
+      {
+        "calls": [
+          [
+            "join",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_UNPREPARED"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          ["stop"],
+          ["observe"],
+          ["wait"],
+          ["observe"],
+          ["confirm"],
+          ["observe"],
+          ["proof"],
+          ["restart"],
+          ["observe"],
+          ["proof"]
+        ],
+        "answers": [
+          "done",
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=false",
+          "stop=1 preparation=0",
+          "done",
+          "stopping=true unconfirmed=true",
+          "none"
+        ],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["wait"]],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_STOP_UNVERIFIED"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["confirm"]],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_STOP_UNVERIFIED"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "join",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          ["leave"]
+        ],
+        "answers": ["done", "done", "done"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          ["prepare", "short"],
+          ["join", "short"]
+        ],
+        "answers": [
+          "COMPUTER_MCP_LIFECYCLE_DIGEST_INVALID",
+          "COMPUTER_MCP_LIFECYCLE_DIGEST_INVALID"
+        ],
+        "after": []
+      },
+      {
+        "calls": [["fresh"], ["notice"]],
+        "answers": ["done", "false"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "prepare",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "join",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ],
+        "answers": [
+          "done",
+          "COMPUTER_MCP_LIFECYCLE_DIGEST_REUSED",
+          "COMPUTER_MCP_LIFECYCLE_REVOKED"
+        ],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "prepare",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          [
+            "join",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "join",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          ["leave"]
+        ],
+        "answers": [
+          "done",
+          "done",
+          "COMPUTER_MCP_LIFECYCLE_REVOKED",
+          "done",
+          "done"
+        ],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "join",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          ["stop"],
+          ["wait"],
+          ["confirm"],
+          [
+            "prepare",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          ["fresh"],
+          ["leave"],
+          ["observe"],
+          ["wait"],
+          ["observe"],
+          ["confirm"],
+          ["observe"],
+          ["proof"],
+          [
+            "prepare",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          ["observe"],
+          ["proof"]
+        ],
+        "answers": [
+          "done",
+          "done",
+          "done",
+          "COMPUTER_MCP_LIFECYCLE_UNVERIFIED",
+          "COMPUTER_MCP_LIFECYCLE_UNVERIFIED",
+          "COMPUTER_MCP_LIFECYCLE_UNVERIFIED",
+          "COMPUTER_MCP_LIFECYCLE_UNVERIFIED",
+          "done",
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=false",
+          "stop=1 preparation=2",
+          "done",
+          "stopping=false unconfirmed=false",
+          "none"
+        ],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "join",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          ["leave", "unresolved"],
+          ["stop"],
+          ["observe"],
+          ["wait"],
+          ["observe"],
+          ["confirm"],
+          ["observe"],
+          ["proof"]
+        ],
+        "answers": [
+          "done",
+          "done",
+          "done",
+          "done",
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=false",
+          "stop=1 preparation=1"
+        ],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/active-<uuid>",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          ["stop"],
+          ["confirm"],
+          ["stop"],
+          ["proof"],
+          ["confirm"],
+          ["proof"]
+        ],
+        "answers": [
+          "done",
+          "done",
+          "done",
+          "none",
+          "done",
+          "stop=2 preparation=0"
+        ],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          ["stop"],
+          ["fresh", "fail"],
+          ["observe"],
+          ["fresh"],
+          ["observe"],
+          ["proof"]
+        ],
+        "answers": [
+          "done",
+          "FRESH_ADMISSION_FAILED",
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=false",
+          "none"
+        ],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "prepared",
+    "tree": [
+      {
+        "path": "mcp-lifecycle",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/lifetime.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "1\n",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [
+          ["observe"],
+          [
+            "join",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          ["leave"]
+        ],
+        "answers": ["stopping=false unconfirmed=false", "done", "done"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          ["stop"],
+          ["observe"],
+          ["wait"],
+          ["observe"],
+          ["confirm"],
+          ["observe"],
+          ["proof"]
+        ],
+        "answers": [
+          "done",
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=false",
+          "stop=1 preparation=0"
+        ],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          [
+            "join",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          ["leave"]
+        ],
+        "answers": ["done", "done", "done"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["fresh"], ["observe"], ["notice"]],
+        "answers": ["done", "stopping=false unconfirmed=false", "false"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "joined by a member that died",
+    "tree": [
+      {
+        "path": "mcp-lifecycle",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/lifetime.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/active-22222222-2222-4222-8222-222222222222",
+        "file": "1\n",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [
+          ["observe"],
+          [
+            "join",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          ["leave"]
+        ],
+        "answers": ["stopping=false unconfirmed=false", "done", "done"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/active-22222222-2222-4222-8222-222222222222",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          ["stop"],
+          ["observe"],
+          ["wait"],
+          ["observe"],
+          ["confirm"],
+          ["observe"],
+          ["proof"]
+        ],
+        "answers": [
+          "done",
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=false",
+          "stop=1 preparation=0"
+        ],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/active-22222222-2222-4222-8222-222222222222",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          [
+            "join",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          ["leave"]
+        ],
+        "answers": ["done", "done", "done"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/active-22222222-2222-4222-8222-222222222222",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["fresh"], ["observe"], ["notice"]],
+        "answers": ["done", "stopping=false unconfirmed=false", "false"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/active-22222222-2222-4222-8222-222222222222",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "stopping",
+    "tree": [
+      {
+        "path": "mcp-lifecycle",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/lifetime.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/stopping",
+        "file": "1\n",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [
+          ["observe"],
+          [
+            "join",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ],
+        "answers": [
+          "stopping=true unconfirmed=true",
+          "COMPUTER_MCP_LIFECYCLE_REVOKED"
+        ],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          ["observe"],
+          ["wait"],
+          ["observe"],
+          ["confirm"],
+          ["observe"],
+          ["proof"]
+        ],
+        "answers": [
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=false",
+          "none"
+        ],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          ["observe"],
+          [
+            "join",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          ["leave"]
+        ],
+        "answers": ["done", "stopping=false unconfirmed=false", "done", "done"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["fresh"], ["observe"], ["proof"]],
+        "answers": ["done", "stopping=true unconfirmed=false", "none"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "stopped",
+    "tree": [
+      {
+        "path": "mcp-lifecycle",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/lifetime.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/stopping",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "1\n",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [
+          [
+            "join",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_REVOKED"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          ["observe"],
+          ["wait"],
+          ["observe"],
+          ["confirm"],
+          ["observe"],
+          ["proof"]
+        ],
+        "answers": [
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=false",
+          "none"
+        ],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_DIGEST_REUSED"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          [
+            "join",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          ["leave"]
+        ],
+        "answers": ["done", "done", "done"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["fresh"], ["observe"]],
+        "answers": ["done", "stopping=true unconfirmed=false"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "stopping as an old maintenance directory",
+    "tree": [
+      {
+        "path": "mcp-lifecycle",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/lifetime.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/stopping",
+        "dir": "700"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [
+          ["observe"],
+          [
+            "join",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ],
+        "answers": [
+          "stopping=true unconfirmed=true",
+          "COMPUTER_MCP_LIFECYCLE_REVOKED"
+        ],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "dir": "700"
+          }
+        ]
+      },
+      {
+        "calls": [
+          ["observe"],
+          ["wait"],
+          ["observe"],
+          ["confirm"],
+          ["observe"],
+          ["proof"]
+        ],
+        "answers": [
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=false",
+          "none"
+        ],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "dir": "700"
+          }
+        ]
+      },
+      {
+        "calls": [["stop"]],
+        "answers": ["done"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "dir": "700"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          ["observe"]
+        ],
+        "answers": ["done", "stopping=false unconfirmed=false"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "stopping as a directory that holds something",
+    "tree": [
+      {
+        "path": "mcp-lifecycle",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/lifetime.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/stopping",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/stopping/x",
+        "file": "1\n",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["observe"]],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/stopping/x",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "join",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/stopping/x",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["stop"]],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/stopping/x",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ]
+        ],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/stopping/x",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "directory without its lock",
+    "tree": [
+      {
+        "path": "mcp-lifecycle",
+        "dir": "700"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [
+          ["observe"],
+          [
+            "join",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          ["leave"]
+        ],
+        "answers": [
+          "stopping=false unconfirmed=false",
+          "COMPUTER_MCP_LIFECYCLE_UNPREPARED",
+          "done"
+        ],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          ["stop"],
+          ["observe"],
+          ["wait"],
+          ["observe"],
+          ["confirm"],
+          ["observe"],
+          ["proof"]
+        ],
+        "answers": [
+          "done",
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=false",
+          "stop=1 preparation=0"
+        ],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          [
+            "join",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          ["leave"]
+        ],
+        "answers": ["done", "done", "done"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["fresh"], ["observe"], ["notice"]],
+        "answers": ["done", "stopping=false unconfirmed=false", "false"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "half-written prepared marker",
+    "tree": [
+      {
+        "path": "mcp-lifecycle",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/lifetime.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [
+          [
+            "join",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["stop"], ["confirm"]],
+        "answers": ["done", "COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ]
+        ],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["fresh"]],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "revoked before the next prepared marker",
+    "tree": [
+      {
+        "path": "mcp-lifecycle",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/lifetime.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "1\n",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [
+          ["observe"],
+          [
+            "join",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          ["leave"]
+        ],
+        "answers": [
+          "stopping=false unconfirmed=false",
+          "COMPUTER_MCP_LIFECYCLE_REVOKED",
+          "done"
+        ],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          ["stop"],
+          ["observe"],
+          ["wait"],
+          ["observe"],
+          ["confirm"],
+          ["observe"],
+          ["proof"]
+        ],
+        "answers": [
+          "done",
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=false",
+          "stop=1 preparation=0"
+        ],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          [
+            "join",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          ["leave"]
+        ],
+        "answers": ["done", "done", "done"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["fresh"], ["observe"], ["notice"]],
+        "answers": ["done", "stopping=false unconfirmed=false", "false"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "prepared while the old stop still stands",
+    "tree": [
+      {
+        "path": "mcp-lifecycle",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/lifetime.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/prepared-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/stopping",
+        "file": "1\n",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [
+          [
+            "join",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ]
+        ],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_REVOKED"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          ["observe"],
+          ["wait"],
+          ["observe"],
+          ["confirm"],
+          ["observe"],
+          ["proof"]
+        ],
+        "answers": [
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=false",
+          "none"
+        ],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          ["observe"]
+        ],
+        "answers": ["done", "stopping=false unconfirmed=false"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "half-written stopping marker",
+    "tree": [
+      {
+        "path": "mcp-lifecycle",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/lifetime.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/stopping",
+        "file": "",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["observe"]],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "join",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["stop"], ["observe"]],
+        "answers": [
+          "COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE",
+          "COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"
+        ],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["wait"]],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["confirm"]],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ]
+        ],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "half-written member marker",
+    "tree": [
+      {
+        "path": "mcp-lifecycle",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/lifetime.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/active-22222222-2222-4222-8222-222222222222",
+        "file": "",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [
+          [
+            "join",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          ["leave"]
+        ],
+        "answers": ["done", "done"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/active-22222222-2222-4222-8222-222222222222",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["stop"], ["wait"], ["confirm"], ["observe"]],
+        "answers": [
+          "done",
+          "COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE",
+          "COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE",
+          "stopping=true unconfirmed=true"
+        ],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/active-22222222-2222-4222-8222-222222222222",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ]
+        ],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/active-22222222-2222-4222-8222-222222222222",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["fresh"]],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/active-22222222-2222-4222-8222-222222222222",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "half-written revocation",
+    "tree": [
+      {
+        "path": "mcp-lifecycle",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/lifetime.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [
+          [
+            "join",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["stop"], ["confirm"]],
+        "answers": ["done", "COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ]
+        ],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "unknown prepared name",
+    "tree": [
+      {
+        "path": "mcp-lifecycle",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/lifetime.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/prepared-old",
+        "file": "1\n",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["stop"], ["confirm"]],
+        "answers": ["done", "COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-old",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-old",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["fresh"]],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-old",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "unknown member name",
+    "tree": [
+      {
+        "path": "mcp-lifecycle",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/lifetime.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/active-old",
+        "file": "1\n",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["stop"], ["wait"]],
+        "answers": ["done", "COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/active-old",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["confirm"]],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_STOP_UNVERIFIED"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/active-old",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ]
+        ],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/active-old",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "member marker readable by others",
+    "tree": [
+      {
+        "path": "mcp-lifecycle",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/lifetime.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/active-33333333-3333-4333-8333-333333333333",
+        "file": "1\n",
+        "mode": "644"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["stop"], ["wait"]],
+        "answers": ["done", "COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/active-33333333-3333-4333-8333-333333333333",
+            "file": "1\n",
+            "mode": "644"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ]
+        ],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/active-33333333-3333-4333-8333-333333333333",
+            "file": "1\n",
+            "mode": "644"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "stopping marker is a link",
+    "tree": [
+      {
+        "path": "mcp-lifecycle",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/lifetime.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "elsewhere",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/stopping",
+        "link": "../elsewhere"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["observe"]],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "elsewhere",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "link": "../elsewhere"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "join",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "elsewhere",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "link": "../elsewhere"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ]
+        ],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"],
+        "after": [
+          {
+            "path": "elsewhere",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "link": "../elsewhere"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "reconciliation half done",
+    "tree": [
+      {
+        "path": "mcp-lifecycle",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/lifetime.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/stopping",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/reconciling-33333333-3333-4333-8333-333333333333",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/retired-33333333-3333-4333-8333-333333333333",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/retired-33333333-3333-4333-8333-333333333333/active-22222222-2222-4222-8222-222222222222",
+        "file": "1\n",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [
+          ["observe"],
+          [
+            "join",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          ["leave"]
+        ],
+        "answers": [
+          "stopping=true unconfirmed=true",
+          "COMPUTER_MCP_LIFECYCLE_REVOKED",
+          "done"
+        ],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/reconciling-33333333-3333-4333-8333-333333333333",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/retired-33333333-3333-4333-8333-333333333333",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/retired-33333333-3333-4333-8333-333333333333/active-22222222-2222-4222-8222-222222222222",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["wait"]],
+        "answers": ["COMPUTER_MCP_RECONCILIATION_PENDING"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/reconciling-33333333-3333-4333-8333-333333333333",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/retired-33333333-3333-4333-8333-333333333333",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/retired-33333333-3333-4333-8333-333333333333/active-22222222-2222-4222-8222-222222222222",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["confirm"]],
+        "answers": ["COMPUTER_MCP_RECONCILIATION_PENDING"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/reconciling-33333333-3333-4333-8333-333333333333",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/retired-33333333-3333-4333-8333-333333333333",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/retired-33333333-3333-4333-8333-333333333333/active-22222222-2222-4222-8222-222222222222",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ]
+        ],
+        "answers": ["COMPUTER_MCP_RECONCILIATION_PENDING"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/reconciling-33333333-3333-4333-8333-333333333333",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/retired-33333333-3333-4333-8333-333333333333",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/retired-33333333-3333-4333-8333-333333333333/active-22222222-2222-4222-8222-222222222222",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["fresh"]],
+        "answers": ["COMPUTER_MCP_RECONCILIATION_PENDING"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/reconciling-33333333-3333-4333-8333-333333333333",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/retired-33333333-3333-4333-8333-333333333333",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/retired-33333333-3333-4333-8333-333333333333/active-22222222-2222-4222-8222-222222222222",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "reconciliation finished",
+    "tree": [
+      {
+        "path": "mcp-lifecycle",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/lifetime.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/stopping",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/retired-33333333-3333-4333-8333-333333333333",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/retired-33333333-3333-4333-8333-333333333333/active-22222222-2222-4222-8222-222222222222",
+        "file": "1\n",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [
+          ["observe"],
+          ["wait"],
+          ["observe"],
+          ["confirm"],
+          ["observe"],
+          ["proof"]
+        ],
+        "answers": [
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=false",
+          "none"
+        ],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/retired-33333333-3333-4333-8333-333333333333",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/retired-33333333-3333-4333-8333-333333333333/active-22222222-2222-4222-8222-222222222222",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          [
+            "join",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ],
+          ["leave"]
+        ],
+        "answers": ["done", "done", "done"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/retired-33333333-3333-4333-8333-333333333333",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/retired-33333333-3333-4333-8333-333333333333/active-22222222-2222-4222-8222-222222222222",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "shell reserved",
+    "tree": [
+      {
+        "path": "mcp-lifecycle",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/lifetime.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/stopping",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+        "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["wait"]],
+        "answers": ["COMPUTER_MCP_SHELL_CLEANUP_UNVERIFIED"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["confirm"]],
+        "answers": ["COMPUTER_MCP_SHELL_CLEANUP_UNVERIFIED"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ]
+        ],
+        "answers": ["COMPUTER_MCP_SHELL_CLEANUP_UNVERIFIED"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["fresh"], ["notice"], ["observe"], ["confirm"]],
+        "answers": ["done", "true", "stopping=true unconfirmed=false", "done"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/unresolved-shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "shell history",
+    "tree": [
+      {
+        "path": "mcp-lifecycle",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/lifetime.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/stopping",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/unresolved-shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+        "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [
+          ["observe"],
+          ["wait"],
+          ["observe"],
+          ["confirm"],
+          ["observe"],
+          ["proof"]
+        ],
+        "answers": [
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=true",
+          "done",
+          "stopping=true unconfirmed=false",
+          "none"
+        ],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/unresolved-shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["fresh"], ["notice"]],
+        "answers": ["done", "true"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/unresolved-shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "shell archive would overwrite",
+    "tree": [
+      {
+        "path": "mcp-lifecycle",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/lifetime.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "mcp-lifecycle/stopping",
+        "file": "1\n",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+        "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/unresolved-shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+        "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["fresh"], ["notice"], ["observe"]],
+        "answers": [
+          "EXECUTION_FENCE_UNVERIFIED_SHELL",
+          "false",
+          "stopping=true unconfirmed=true"
+        ],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/unresolved-shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/prepared-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/revoked-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "file": "1\n",
+            "mode": "600"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "directory open to others",
+    "tree": [
+      {
+        "path": "mcp-lifecycle",
+        "dir": "755"
+      },
+      {
+        "path": "mcp-lifecycle/lifetime.lock",
+        "file": "",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["observe"]],
+        "answers": ["stopping=false unconfirmed=false"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "755"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["stop"]],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_ROOT_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "755"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "join",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_ROOT_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "755"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_ROOT_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "755"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["confirm"]],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_ROOT_UNSAFE"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "755"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "lock open to others",
+    "tree": [
+      {
+        "path": "mcp-lifecycle",
+        "dir": "700"
+      },
+      {
+        "path": "mcp-lifecycle/lifetime.lock",
+        "file": "",
+        "mode": "644"
+      },
+      {
+        "path": "mcp-lifecycle/stopping",
+        "file": "1\n",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [
+          [
+            "join",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_UNVERIFIED"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "644"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "prepare",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        ],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_UNVERIFIED"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "644"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["confirm"]],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_UNVERIFIED"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "644"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["wait"]],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_UNVERIFIED"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "644"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["fresh"]],
+        "answers": ["COMPUTER_MCP_LIFECYCLE_UNVERIFIED"],
+        "after": [
+          {
+            "path": "mcp-lifecycle",
+            "dir": "700"
+          },
+          {
+            "path": "mcp-lifecycle/lifetime.lock",
+            "file": "",
+            "mode": "644"
+          },
+          {
+            "path": "mcp-lifecycle/stopping",
+            "file": "1\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  }
+]

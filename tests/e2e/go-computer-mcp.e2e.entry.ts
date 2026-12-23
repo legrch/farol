@@ -20,7 +20,6 @@ import {
   ProductConfigurationService,
   ProductSettingsStore,
 } from "../../apps/desktop/configuration/product.ts";
-import { PrivateMcpLifecycle } from "../../src/modules/computer/infra/mcp/lifecycle.ts";
 import type { BuildIdentity } from "../../src/pkg/build-info/identity.ts";
 import { OperationsStore } from "../../apps/desktop/operations/store.ts";
 
@@ -79,9 +78,9 @@ export async function run(input: {
   const home = gitFixture?.home ?? path.join(temporary, "home"),
     stateRoot = path.join(temporary, "state"),
     workspace = path.join(temporary, "workspace"),
+    // Where the core keeps the launch root of the state directory it is given.
     lifecycleRoot = path.join(
-      temporary,
-      "farol-private",
+      stateRoot,
       "secure-mcp-connector",
       "computer-authority",
     );
@@ -407,8 +406,11 @@ export async function run(input: {
       "mcp-lifecycle-prepare",
       BUDGETS.initialize,
       "WITNESS_PHASE_UNKNOWN",
-      () =>
-        new PrivateMcpLifecycle(lifecycleRoot).prepare(opened.launchSha256!),
+      async () =>
+        host!.lifetime.prepare(
+          opened.launchSha256!,
+          await host!.lifetime.observe(),
+        ),
     );
     const connect = async () => {
       await diagnostics.checkpoint("mcp-spawn-before");

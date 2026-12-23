@@ -20,7 +20,6 @@ import {
 } from "./codex";
 import { Sha256HandoffRequestDigester } from "../../infra/native/sha256-handoff-request-digester";
 import { PrivateCodexHandoffJournal } from "../../infra/repo/journal";
-import { PrivateExecutionFence } from "../../../computer/infra/mcp/fence";
 
 const key = randomUUID();
 const workspace: HandoffWorkspace = {
@@ -375,6 +374,24 @@ function byteBudgetFixture() {
     counts: () => ({ authorityCalls, journalCalls, hostCalls }),
     forwarded: () => forwardedMessage,
   };
+}
+
+// What a gate learns from the service: whether an effect that failed may have
+// happened, which is what keeps a fence raised over it.
+function recordingGate() {
+  const held: boolean[] = [];
+  const gate: HandoffMutationGate = {
+    async run(preflight, effect, safeToReleaseError) {
+      await preflight();
+      try {
+        return await effect();
+      } catch (error) {
+        held.push(!safeToReleaseError(error));
+        throw error;
+      }
+    },
+  };
+  return { gate, held };
 }
 
 describe("persistent Codex handoff core", () => {
@@ -2061,22 +2078,19 @@ describe("persistent Codex handoff core", () => {
     expect(host.calls).not.toContain("turn/steer");
   });
 
-  it("retains the real fence lock when a submitted steer returns a foreign turn", async () => {
+  it("keeps the gate held when a submitted steer returns a foreign turn", async () => {
     const host = new FixtureHost();
     const { service, authority, journalRoot } = await fixture(host);
     await service().create(request);
     host.steerResponse = { turnId: "foreign-turn" };
-    const gateRoot = await fs.realpath(
-      await fs.mkdtemp(path.join(os.tmpdir(), "farol-message-gate-")),
-    );
-    roots.push(gateRoot);
+    const { gate, held } = recordingGate();
     const route = new PersistentCodexHandoff(
       authority,
       host,
       new PrivateCodexHandoffJournal(journalRoot),
       new Sha256HandoffRequestDigester(),
       Date.now() + 60_000,
-      new PrivateExecutionFence({ root: gateRoot }),
+      gate,
     );
     const message = {
       key: randomUUID(),
@@ -2090,32 +2104,25 @@ describe("persistent Codex handoff core", () => {
     expect(await route.message(message)).toMatchObject({
       status: "outcome_unknown",
     });
-    expect(
-      (
-        await fs.stat(path.join(gateRoot, "execution-fence-mutation.lock"))
-      ).isDirectory(),
-    ).toBe(true);
+    expect(held).toEqual([true]);
     expect(host.calls.filter((method) => method === "turn/steer")).toHaveLength(
       1,
     );
   });
 
-  it("releases the real fence lock only for a certified pre-send proxy failure", async () => {
+  it("lets the gate go only for a certified pre-send proxy failure", async () => {
     const host = new FixtureHost();
     const { service, authority, journalRoot } = await fixture(host);
     await service().create(request);
     host.steerError = new HandoffNotSubmittedError("HOST_FAILED_BEFORE_SEND");
-    const gateRoot = await fs.realpath(
-      await fs.mkdtemp(path.join(os.tmpdir(), "farol-message-gate-")),
-    );
-    roots.push(gateRoot);
+    const { gate, held } = recordingGate();
     const route = new PersistentCodexHandoff(
       authority,
       host,
       new PrivateCodexHandoffJournal(journalRoot),
       new Sha256HandoffRequestDigester(),
       Date.now() + 60_000,
-      new PrivateExecutionFence({ root: gateRoot }),
+      gate,
     );
     const message = {
       key: randomUUID(),
@@ -2129,9 +2136,7 @@ describe("persistent Codex handoff core", () => {
     expect(await route.message(message)).toMatchObject({
       status: "outcome_unknown",
     });
-    await expect(
-      fs.access(path.join(gateRoot, "execution-fence-mutation.lock")),
-    ).rejects.toMatchObject({ code: "ENOENT" });
+    expect(held).toEqual([false]);
     expect(host.calls.filter((method) => method === "turn/steer")).toHaveLength(
       1,
     );

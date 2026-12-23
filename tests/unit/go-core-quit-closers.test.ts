@@ -295,7 +295,6 @@ describe("actual MCP stop over the live connector owners", () => {
       secureMcpConnectorRuntime: () => context.secureMcpConnectorRuntime,
       desktopGoCore: () => context.desktopGoCore,
       operationsStore: () => context.operationsStore(),
-      statePaths: () => ({ secureMcpLaunch: "launch" }),
       createLifecycle: () => context.computerMcpLifecycle(),
     });
     context.stopAndConfirmComputerMcp = stopHost.stopAndConfirmComputerMcp;
@@ -344,6 +343,50 @@ describe("actual MCP stop over the live connector owners", () => {
     expect(h.core.closeComputerConnector).toHaveBeenCalledOnce();
     expect(h.confirmStop).toHaveBeenCalledOnce();
   });
+
+  // A run whose core never started and whose connector never ran.
+  function coreless(untouched: boolean) {
+    const h = harness();
+    h.context.desktopGoCore = null as never;
+    h.context.secureMcpConnectorRuntime = Object.assign(h.connector, {
+      isRunning: () => false,
+    });
+    h.confirmStop.mockRejectedValue(
+      new Error("COMPUTER_MCP_LIFECYCLE_UNAVAILABLE"),
+    );
+    const lifecycle = h.context.computerMcpLifecycle();
+    h.context.computerMcpLifecycle = () => ({
+      ...lifecycle,
+      untouched: () => untouched,
+    });
+    h.stop.resolve();
+    return h;
+  }
+
+  it("ends a Quit cleanly where nothing of the run is there to stop", async () => {
+    const h = coreless(true);
+    await expect(h.stopCurrent()).resolves.toBeUndefined();
+    expect(h.beginStop).not.toHaveBeenCalled();
+    expect(h.confirmStop).not.toHaveBeenCalled();
+    expect(h.connector.stop).not.toHaveBeenCalled();
+  });
+
+  it.each(["the owner's Stop", "a run that asked a core"])(
+    "confirms nothing without a core for %s",
+    async (which) => {
+      const h = coreless(which === "the owner's Stop");
+      const stopping = h.context.stopAndConfirmComputerMcp(
+        h.context.secureMcpConnectorRuntime,
+        null,
+        null,
+        which === "the owner's Stop" ? "owner_stop" : undefined,
+      );
+      await expect(stopping).rejects.toThrow(
+        "COMPUTER_MCP_LIFECYCLE_UNAVAILABLE",
+      );
+      expect(h.connector.stop).toHaveBeenCalledOnce();
+    },
+  );
 });
 
 describe("actual desktop Quit collection", () => {

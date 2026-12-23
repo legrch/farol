@@ -39,7 +39,6 @@ export const RecoveryReadRequestSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("archive-list"), after: cursor }),
   z.strictObject({ kind: z.literal("archive-read"), key: digest, digest }),
 ]);
-export type RecoveryReadRequest = z.infer<typeof RecoveryReadRequestSchema>;
 const result = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("archive-list"),

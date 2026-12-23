@@ -287,9 +287,6 @@ function startPorts(
     realpathSync: (value: string) => value,
     freshStartup: () => false,
     previousHostAdmissionReady: true,
-    computerMcpLifecycle: () => ({
-      withInactiveForFreshStart: (start) => start(),
-    }),
     buildIdentity: { buildId: "b".repeat(64) } as never,
     installedUpdates: { resourcesOrigin: options.resourcesOrigin } as never,
     stateRoot: "/synthetic/state",

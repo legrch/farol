@@ -56,15 +56,13 @@ describe("connector stop wiring in main", () => {
     expect(lent).toContain(lends("desktopGoCore"));
   });
 
-  it("lends the function ports and builds the concrete lifecycle in main", async () => {
+  it("lends the function ports and builds the hold on the launch root over the core", async () => {
     const { body } = await read();
-    expect(body).toContain(" operationsStore, statePaths,");
-    expect(body).toContain("createLifecycle: ports.createLifecycle,");
-    expect(await lentTo("assembleConnector")).toContain(
-      "createLifecycle: parts.createComputerLifecycle,",
+    expect(body).toContain(
+      " operationsStore, createLifecycle: ports.createLifecycle,",
     );
-    expect(entry().replace(/\s+/g, " ")).toContain(
-      "createComputerLifecycle: (secureMcpLaunch) => new PrivateMcpLifecycle(secureMcpLaunch),",
+    expect(await lentTo("assembleConnector")).toContain(
+      "createLifecycle: () => new ComputerLifetime(() => cells.desk.goCore.get()?.lifetime ?? null),",
     );
   });
 
@@ -95,8 +93,8 @@ describe("connector stop wiring in main", () => {
     expect(composition("services")).toContain(
       "stopConnector: connectorHost.stopAndConfirmComputerMcp,\n",
     );
-    expect(composition("owners")).toContain(
-      "done.connectorHost.computerMcpLifecycle",
+    expect(composition("owners").replace(/\s+/g, "")).toContain(
+      "done.connectorHost.computerMcpLifecycle().hasInterruptedShellHistory()",
     );
     expect(composition("quit")).toContain(
       "stopAndConfirmComputerMcp: connectorHost.stopAndConfirmComputerMcp,",
