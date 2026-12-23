@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"slices"
 	"sort"
 
 	recoverydomain "github.com/legrch/farol/modules/chat/domain/recovery"
@@ -70,7 +71,7 @@ func Namespaces(ctx context.Context, computer, chat, task profile.Root, steps in
 	if err := Directory(ctx, task, map[string]uint32{}); err != nil {
 		return err
 	}
-	if err := Directory(ctx, computer, kinds(recoverydomain.ComputerNames())); err != nil {
+	if err := Directory(ctx, computer, kinds(recoverydomain.ComputerNames()), recoverydomain.ComputerAside); err != nil {
 		return err
 	}
 	return Directory(ctx, chat, kinds(recoverydomain.ChatNames(steps)))
@@ -92,9 +93,10 @@ func kinds(names map[string]recoverydomain.Kind) map[string]uint32 {
 // Directory requires root to be the exact private directory it names, holding
 // exactly the expected entries, each of its expected kind (unix.S_IFREG or
 // unix.S_IFDIR): private, owned, singly linked files and private directories,
-// with every claim and lock file empty. The directory must not change while it
-// is read.
-func Directory(ctx context.Context, root profile.Root, expected map[string]uint32) (resultErr error) {
+// with every claim and lock file empty. Each optional name may be there too, as a
+// private directory whose contents are not read. The directory must not change
+// while it is read.
+func Directory(ctx context.Context, root profile.Root, expected map[string]uint32, optional ...string) (resultErr error) {
 	if ctx == nil || ctx.Err() != nil || len(expected) > 2052 {
 		return profile.Fail(profile.Refused)
 	}
@@ -115,8 +117,8 @@ func Directory(ctx context.Context, root profile.Root, expected map[string]uint3
 	if unix.Fstat(fd, &before) != nil || !validRoot(before) || unix.Lstat(root.Path, &named) != nil || !validRoot(named) {
 		return profile.Fail(profile.Refused)
 	}
-	names, err := f.Readdirnames(len(expected) + 1)
-	if err != nil && err != io.EOF || len(names) != len(expected) {
+	names, err := f.Readdirnames(len(expected) + len(optional) + 1)
+	if err != nil && err != io.EOF || len(names) > len(expected)+len(optional) {
 		return profile.Fail(profile.Refused)
 	}
 	more, endErr := f.Readdirnames(1)
@@ -124,8 +126,14 @@ func Directory(ctx context.Context, root profile.Root, expected map[string]uint3
 		return profile.Fail(profile.Refused)
 	}
 	sort.Strings(names)
+	required := 0
 	for _, name := range names {
 		kind, ok := expected[name]
+		if ok {
+			required++
+		} else if slices.Contains(optional, name) {
+			kind, ok = unix.S_IFDIR, true
+		}
 		var s unix.Stat_t
 		if !ok || unix.Fstatat(fd, name, &s, unix.AT_SYMLINK_NOFOLLOW) != nil || uint32(s.Mode)&unix.S_IFMT != kind || s.Uid != root.OwnerUID || kind == unix.S_IFREG && (uint32(s.Mode)&07777 != 0600 || s.Nlink != 1) || kind == unix.S_IFDIR && uint32(s.Mode)&07777 != 0700 {
 			return profile.Fail(profile.Refused)
@@ -134,7 +142,7 @@ func Directory(ctx context.Context, root profile.Root, expected map[string]uint3
 			return profile.Fail(profile.Refused)
 		}
 	}
-	if ctx.Err() != nil || unix.Fstat(fd, &after) != nil || !validRoot(after) || before.Mtim != after.Mtim || before.Ctim != after.Ctim || unix.Lstat(root.Path, &named) != nil || !validRoot(named) {
+	if required != len(expected) || ctx.Err() != nil || unix.Fstat(fd, &after) != nil || !validRoot(after) || before.Mtim != after.Mtim || before.Ctim != after.Ctim || unix.Lstat(root.Path, &named) != nil || !validRoot(named) {
 		return profile.Fail(profile.Refused)
 	}
 	return nil

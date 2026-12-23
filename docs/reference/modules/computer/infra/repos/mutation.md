@@ -113,9 +113,9 @@ store the next fresh start settles. Nothing reads or removes
 No other reader moves anything. The staging baseline, the closed-store and
 preserved inspections and the self-test inventory still refuse over a stage file.
 The folder journal reads only `mutations/` and refuses while the stage file of
-the record it wants is there. The closed-host recovery inventory of the Computer
-root (`ComputerNames` in Chat) admits no other name, so it refuses a profile
-whose root holds `mutations-leftovers/`.
+the record it wants is there. Chat's closed-host recovery inventory of the
+Computer root admits exactly that one name beside its own, only as a private
+directory, and never reads it.
 
 ## Preselected owner Completed observation
 
