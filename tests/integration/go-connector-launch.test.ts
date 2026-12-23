@@ -206,6 +206,14 @@ describe("Go connector launch TS loader on disposable native files", () => {
     expect(fs.readdirSync(f.root.path)).toEqual([connectorLaunchBasename]);
   });
 
+  it("refuses a launch file an older version left, and leaves it on disk", () => {
+    const root = newRoot();
+    const bytes = Buffer.from("{}");
+    const file = write(root, "computer-launch.json", bytes);
+    expect(() => loadConnectorLaunch(file)).toThrow(unavailable);
+    expect(fs.readFileSync(file)).toEqual(bytes);
+  });
+
   it("accepts 16384 bytes but rejects 16385 before opening", () => {
     const f = fixture((bytes) =>
       Buffer.concat([bytes, Buffer.alloc(16384 - bytes.length, 0x20)]),

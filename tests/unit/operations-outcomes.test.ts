@@ -25,7 +25,6 @@ import {
   type ProductTaskCommandResult,
 } from "../../src/modules/chat/contract/product-task";
 import type { ReadonlyComputerCallResponse } from "../../src/modules/computer/contract/readonly-computer-contract";
-import type { MutableComputerCallResponse } from "../../src/modules/computer/contract/mutable-computer-contract";
 import type { BackendLifecycleObservation } from "../../apps/desktop/bridge/client";
 import { configurationOperation } from "../../apps/desktop/operations/configuration";
 import { nativeRefusalReasons } from "../../apps/desktop/renderer/native-refusal";
@@ -38,8 +37,7 @@ const closedContractCoverage: [
   Mapped<Extract<ProductConfigurationResult, { ok: false }>["error"]>,
   Mapped<Extract<ProductTaskCommandResult, { ok: false }>["error"]>,
   Mapped<Extract<ReadonlyComputerCallResponse, { ok: false }>["error"]["code"]>,
-  Mapped<Extract<MutableComputerCallResponse, { ok: false }>["error"]["code"]>,
-] = [true, true, true, true, true];
+] = [true, true, true, true];
 
 const metadata = { source: "You", kind: "general.update", target: {} } as const;
 
@@ -527,7 +525,7 @@ it("cannot complete a model turn after conflicting terminal frames or a lost str
 });
 
 it("maps every declared TS contract/producer code and Go result kind exactly once", () => {
-  expect(closedContractCoverage).toEqual([true, true, true, true, true]);
+  expect(closedContractCoverage).toEqual([true, true, true, true]);
   const declared = declaredOperationOutcomes();
   const entries = Object.values(operationCodesByOutcome).flat();
   expect(new Set(entries).size).toBe(entries.length);

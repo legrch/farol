@@ -1,18 +1,14 @@
-import { Client } from "@modelcontextprotocol/client";
-import { InMemoryTransport } from "@modelcontextprotocol/server";
-import type { CodexTaskReadContext } from "../../src/modules/chat/contract/codex-task-route";
-import { createReadonlyComputerMcpServer } from "../../src/modules/computer/infra/mcp/create-readonly-computer-mcp";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { afterEach, expect, it } from "vitest";
 import { PersistentCodexHandoff } from "../../src/modules/chat/app/service/codex";
-import { AdmittedCodexTaskRoute } from "../../src/modules/chat/infra/native/admitted-codex-task-route";
 import { PrivateCodexHandoffJournal } from "../../src/modules/chat/infra/repo/journal";
 import { Sha256HandoffRequestDigester } from "../../src/modules/chat/infra/native/sha256-handoff-request-digester";
 import { taskGrantPolicy } from "../fixtures/task-policy";
 import { catalogueModel } from "../fixtures/codex-model-catalogue";
+import { modelBoundHandoff } from "../support/handoff";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -122,18 +118,7 @@ async function fixture() {
       now,
     );
   let service = makeService();
-  const route = () =>
-    new AdmittedCodexTaskRoute(
-      service,
-      {
-        ...taskGrantPolicy(policy.tasks),
-        workspaceId: "workspace",
-        projectId: "project",
-        expiresAt: time + 60_000,
-      },
-      now,
-      { message: true, continue: true },
-    );
+  const route = () => modelBoundHandoff(service, taskGrantPolicy(policy.tasks));
   const request = () => ({
     key: randomUUID(),
     workspaceId: "workspace",
@@ -407,20 +392,13 @@ it("message still refuses an explicit effort that conflicts with the issued bind
 });
 
 it.each(["create", "continue"] as const)(
-  "MCP cancellation during discovery prevents %s reservation and dispatch",
+  "cancellation during discovery prevents %s reservation and dispatch",
   async (kind) => {
     const f = await fixture();
     const parent = f.request();
     if (kind === "continue") await f.route().create(parent);
     const baseline = f.effects().length;
-    const request =
-      kind === "create"
-        ? f.request()
-        : {
-            key: randomUUID(),
-            dispatchId: parent.key,
-            message: "Continue fixture",
-          };
+    const key = randomUUID();
     let entered!: () => void;
     const started = new Promise<void>((resolve) => {
       entered = resolve;
@@ -433,94 +411,26 @@ it.each(["create", "continue"] as const)(
       entered();
       await barrier;
     };
-    const route = f.route();
-    const contexts: CodexTaskReadContext[] = [];
-    let finished!: (value: unknown) => void;
-    const completed = new Promise<unknown>((resolve) => {
-      finished = resolve;
-    });
-    const capture = async (operation: Promise<unknown>) => {
-      try {
-        const value = await operation;
-        finished(value);
-        return value;
-      } catch (error) {
-        finished(error);
-        throw error;
-      }
-    };
-    const delegated = Object.create(route) as typeof route;
-    delegated.create = async (input, context?: CodexTaskReadContext) => {
-      contexts.push(context ?? {});
-      return capture(route.create(input, context)) as ReturnType<
-        typeof route.create
-      >;
-    };
-    delegated.continue = async (input, context?: CodexTaskReadContext) => {
-      contexts.push(context ?? {});
-      return capture(route.continue(input, context)) as ReturnType<
-        typeof route.continue
-      >;
-    };
-    const server = createReadonlyComputerMcpServer(
-      {
-        execute: async () => {
-          throw Error("NO_FILESYSTEM");
-        },
-      },
-      {
-        ownerId: "fixture-owner",
-        sessionId: "fixture-session",
-        taskId: "fixture-task",
-        taskEpoch: 1,
-        participantId: "fixture-participant",
-        turnId: "fixture-turn",
-        generation: 1,
-      },
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      delegated,
-    );
-    const client = new Client({
-      name: "dispatch-cancellation-fixture",
-      version: "1",
-    });
-    const [a, b] = InMemoryTransport.createLinkedPair();
-    await Promise.all([client.connect(a), server.connect(b)]);
     const controller = new AbortController();
-    const outcome = client
-      .callTool(
-        { name: "codex_task_" + kind, arguments: request },
-        { signal: controller.signal },
-      )
-      .then(
-        (value) => ({ value }),
-        (error) => ({ error }),
-      );
-    try {
-      await started;
-      controller.abort();
-      await outcome;
-      // Let the SDK deliver the cancellation notification to the server handler.
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      release();
-      expect(await completed).toMatchObject({
-        status: "refused",
-        code: "HANDOFF_TASK_ADMISSION_DENIED",
-      });
-      expect(contexts[0]?.signal?.aborted).toBe(true);
-      expect(await f.journal.read(request.key)).toBeNull();
-      expect(f.effects()).toHaveLength(baseline);
-    } finally {
-      release();
-      controller.abort();
-      await outcome;
-      await completed;
-      await Promise.all([client.close(), server.close()]);
-    }
+    const context = { signal: controller.signal };
+    const outcome =
+      kind === "create"
+        ? f.route().create({ ...f.request(), key }, context)
+        : f
+            .route()
+            .continue(
+              { key, dispatchId: parent.key, message: "Continue fixture" },
+              context,
+            );
+    await started;
+    controller.abort();
+    release();
+    expect(await outcome).toMatchObject({
+      status: "refused",
+      code: "HANDOFF_TASK_ADMISSION_DENIED",
+    });
+    expect(await f.journal.read(key)).toBeNull();
+    expect(f.effects()).toHaveLength(baseline);
   },
 );
 

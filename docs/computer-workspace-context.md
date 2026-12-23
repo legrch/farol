@@ -1,9 +1,10 @@
 # Approved Computer workspace context
 
-The model-visible Computer MCP includes `computer_workspace_catalogue`,
-`computer_workspace_bootstrap`,
-`computer_guidance_search` and `computer_guidance_fetch`. These read-only routes
-do not enable Model or Product Agent and do not depend on a browser login.
+The model-visible Computer MCP includes `computer_workspace_catalogue` and
+`computer_workspace_bootstrap`, served by the Go core. These read-only routes do
+not enable Model or Product Agent and do not depend on a browser login. The
+TypeScript server that also offered `computer_guidance_search` and
+`computer_guidance_fetch` was removed on 2026-12-23; no product launch reached it.
 
 Call `computer_workspace_catalogue` without arguments before selecting a folder.
 It returns exact workspace IDs and task scope roots from the selected participant's
@@ -44,14 +45,6 @@ text. This is a twice-read bounded observation, not an atomic filesystem snapsho
 or a promise that a file cannot change after return. Bootstrap runs under the
 same lifecycle/admission fence as other Computer tools.
 
-Guidance is a product-owned JSON manifest embedded in the attested Computer MCP
-build (`src/modules/computer/infra/mcp/computer-guidance.json`). Search ranks
-published title/summary/keyword matches and reports `resultLimited`. Fetch
-accepts a published ID; it never reads a supplied file path. Every reference must
-name another manifest entry. Invalid, duplicate or dangling entries make the
-catalogue explicitly unavailable. Workspace instructions and private owner
-knowledge are excluded from this product guidance bundle.
-
 Filename/include discovery uses ordinary approved shell where recursive results
 are needed, for example `rg --files --glob '*.ts' --glob '!_output/**'`. Report
 its actual exit and ignore/include coverage. Directory list is bounded and
@@ -60,12 +53,8 @@ do not pretend to provide a complete physical filename inventory. Standard Git
 continues through the same approved sandboxed shell, with explicit linked-worktree
 metadata and permitted ordinary global configuration.
 
-Qualification remains layered: public in-memory MCP calls with the real safe-open
-helper prove local instruction/authority behavior; the packaged stdio fixture
-proves the sealed new Computer entry and embedded guidance. Neither establishes
-that an already-attached ChatGPT connector has refreshed its schema or that the
-owner's live workspace/task/account was exercised. Old receipts remain bound to
-their original artifacts.
+Old receipts from the removed TypeScript server remain bound to their original
+artifacts; they are no evidence about the Go route.
 
 ## TaskGrant renewal and execution leases
 

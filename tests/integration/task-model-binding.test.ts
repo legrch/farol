@@ -2,8 +2,6 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { Client } from "@modelcontextprotocol/client";
-import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { describe, expect, it } from "vitest";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
@@ -13,12 +11,11 @@ import {
   type HandoffHost,
   type HandoffWorkspace,
 } from "../../src/modules/chat/app/service/codex";
-import { AdmittedCodexTaskRoute } from "../../src/modules/chat/infra/native/admitted-codex-task-route";
 import { Sha256HandoffRequestDigester } from "../../src/modules/chat/infra/native/sha256-handoff-request-digester";
 import { PrivateCodexHandoffJournal } from "../../src/modules/chat/infra/repo/journal";
-import { createReadonlyComputerMcpServer } from "../../src/modules/computer/infra/mcp/create-readonly-computer-mcp";
 import { taskPolicy } from "../fixtures/task-policy";
 import { catalogueModel } from "../fixtures/codex-model-catalogue";
+import { modelBoundHandoff } from "../support/handoff";
 
 const workspace: HandoffWorkspace = {
   root: "/fixture/writer",
@@ -34,16 +31,14 @@ const workspace: HandoffWorkspace = {
   execution: { sandbox: "read-only", approvalPolicy: "on-request" },
 };
 
-/** Real settings store/journal and MCP transport; the provider is in memory. */
-describe("settings edit through MCP to the resolved task model", () => {
+/** Real settings store and journal; the provider is in memory. */
+describe("settings edit to the resolved task model", () => {
   it.each(["luna", "simple", "luna.v2"])(
     "reloads model data without changing the exact issued %s binding",
     async (initialAlias) => {
       const root = await fs.mkdtemp(
         path.join(os.tmpdir(), "farol-model-dispatch-"),
       );
-      const connections: Array<{ client: Client; close: () => Promise<void> }> =
-        [];
       try {
         const store = new ProductSettingsStore({
           root: path.join(root, "settings"),
@@ -156,71 +151,15 @@ describe("settings edit through MCP to the resolved task model", () => {
           },
           now,
         );
-        async function connect(continueQualified = false) {
+        async function connect() {
           const loaded = (await store.load())!;
           const resolved = resolveOwnerTaskModel(loaded, { harness: "codex" });
           if (resolved.status !== "ready")
             throw new Error("model selection unavailable");
-          const route = new AdmittedCodexTaskRoute(
-            service,
-            {
-              workspaceId: "workspace",
-              projectId: "project",
-              harness: "codex",
-              tasks: resolved.tasks,
-              configSha256: resolved.configSha256,
-              expiresAt: 2000,
-            },
-            now,
-            { message: false, continue: continueQualified },
-          );
-          const server = createReadonlyComputerMcpServer(
-            {
-              async execute() {
-                throw new Error("unexpected Computer call");
-              },
-            },
-            {
-              ownerId: "owner",
-              sessionId: "session",
-              taskId: "task",
-              taskEpoch: 1,
-              participantId: "main",
-              turnId: "turn",
-              generation: 1,
-            },
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            route,
-          );
-          const client = new Client({
-            name: "config-dispatch-fixture",
-            version: "1",
-          });
-          const [clientTransport, serverTransport] =
-            InMemoryTransport.createLinkedPair();
-          await Promise.all([
-            client.connect(clientTransport),
-            server.connect(serverTransport),
-          ]);
-          connections.push({
-            client,
-            close: async () => {
-              await client.close();
-              await server.close();
-            },
-          });
-          return client;
+          return modelBoundHandoff(service, resolved);
         }
-        const firstClient = await connect();
-        const modelsBefore = await firstClient.callTool({
-          name: "codex_task_models",
-          arguments: { fresh: true },
-        });
-        expect(modelsBefore.structuredContent).toMatchObject({
+        const original = await connect();
+        expect(await original.models()).toMatchObject({
           harness: "codex",
           catalogue: { status: "ready", source: "model/list" },
           configured: expect.arrayContaining([
@@ -237,19 +176,14 @@ describe("settings edit through MCP to the resolved task model", () => {
         });
         expect(calls.every((call) => call.method === "model/list")).toBe(true);
         const firstKey = randomUUID();
-        const created = await firstClient.callTool({
-          name: "codex_task_create",
-          arguments: {
+        expect(
+          await original.create({
             key: firstKey,
             workspaceId: "workspace",
             projectId: "project",
             message: "First fixture task",
-          },
-        });
-        expect(created.structuredContent).toEqual({
-          status: "dispatched",
-          dispatchId: firstKey,
-        });
+          }),
+        ).toMatchObject({ status: "dispatched", dispatchId: firstKey });
         const first = await journal.read(firstKey);
         expect(first?.modelBinding?.selection).toMatchObject({
           harness: "codex",
@@ -263,21 +197,16 @@ describe("settings edit through MCP to the resolved task model", () => {
           defaultEffort: "xhigh",
         };
         await store.save({ ...snapshot.settings, tasks });
-        const secondClient = await connect(true);
+        const edited = await connect();
         const secondKey = randomUUID();
-        const createdNext = await secondClient.callTool({
-          name: "codex_task_create",
-          arguments: {
+        expect(
+          await edited.create({
             key: secondKey,
             workspaceId: "workspace",
             projectId: "project",
             message: "Next fixture task",
-          },
-        });
-        expect(createdNext.structuredContent).toEqual({
-          status: "dispatched",
-          dispatchId: secondKey,
-        });
+          }),
+        ).toMatchObject({ status: "dispatched", dispatchId: secondKey });
         const second = await journal.read(secondKey);
         expect(second).toMatchObject({
           model: "replacement-from-json",
@@ -287,75 +216,36 @@ describe("settings edit through MCP to the resolved task model", () => {
           first?.modelBinding?.configSha256,
         );
 
-        const oldStatus = await secondClient.callTool({
-          name: "codex_task_status",
-          arguments: { dispatchId: firstKey },
-        });
-        expect(oldStatus.structuredContent).toEqual({
+        expect(await service.status(firstKey)).toMatchObject({
           status: "known",
           dispatchId: firstKey,
           turnStatus: "completed",
-          threadRuntime: {
-            scope: "thread",
-            source: "thread/read",
-            snapshot: "non-atomic",
-            state: "unavailable",
-          },
         });
         expect((await journal.read(firstKey))?.modelBinding).toEqual(
           first?.modelBinding,
         );
-        expect(
-          (await firstClient.listTools()).tools.map((tool) => tool.name),
-        ).not.toContain("codex_task_continue");
-        expect(
-          (await secondClient.listTools()).tools.map((tool) => tool.name),
-        ).toContain("codex_task_continue");
         const continuationKey = randomUUID();
-        const continued = await secondClient.callTool({
-          name: "codex_task_continue",
-          arguments: {
-            key: continuationKey,
-            dispatchId: firstKey,
-            message: "Continue original fixture task",
-          },
-        });
-        expect(continued.structuredContent).toEqual({
+        const continuationRequest = {
+          key: continuationKey,
+          dispatchId: firstKey,
+          message: "Continue original fixture task",
+        };
+        const continued = await edited.continue(continuationRequest);
+        expect(continued).toMatchObject({
           status: "dispatched",
           dispatchId: continuationKey,
         });
-        expect(
-          (
-            await secondClient.callTool({
-              name: "codex_task_continue",
-              arguments: {
-                key: continuationKey,
-                dispatchId: firstKey,
-                message: "Continue original fixture task",
-              },
-            })
-          ).structuredContent,
-        ).toEqual(continued.structuredContent);
+        expect(await edited.continue(continuationRequest)).toEqual(continued);
         const continuation = await journal.read(continuationKey);
         expect(continuation?.continuedFrom).toBe(firstKey);
         expect(continuation?.continuationVerified).toBe(true);
         expect(continuation?.threadId).toBe(first?.threadId);
         expect(continuation?.modelBinding).toEqual(first?.modelBinding);
-        expect(
-          (
-            await secondClient.callTool({
-              name: "codex_task_status",
-              arguments: { dispatchId: continuationKey },
-            })
-          ).structuredContent,
-        ).toMatchObject({
+        expect(await service.status(continuationKey)).toMatchObject({
           status: "known",
           dispatchId: continuationKey,
           turnStatus: "completed",
         });
-        expect(
-          (await secondClient.listTools()).tools.map((tool) => tool.name),
-        ).not.toContain("codex_task_message");
         const turns = calls.filter((call) => call.method === "turn/start");
         expect(turns).toHaveLength(3);
         expect(turns[0]?.params.model).toBe(originalModel);
@@ -377,7 +267,6 @@ describe("settings edit through MCP to the resolved task model", () => {
           calls.filter((call) => call.method === "thread/start"),
         ).toHaveLength(2);
       } finally {
-        for (const connection of connections) await connection.close();
         await fs.rm(root, { recursive: true, force: true });
       }
     },

@@ -1,6 +1,4 @@
 import { createHash } from "node:crypto";
-import { Client } from "@modelcontextprotocol/client";
-import { InMemoryTransport } from "@modelcontextprotocol/server";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -37,11 +35,6 @@ import {
   type ContextBinding,
 } from "../../../src/modules/chat/domain/context-continuity";
 import { PrivateContextStore } from "../../../src/modules/chat/infra/repo/context";
-import {
-  ReadonlyComputerCallRequestSchema,
-  type ReadonlyComputerContract,
-} from "../../../src/modules/computer/contract/readonly-computer-contract";
-import { createReadonlyComputerMcpServer } from "../../../src/modules/computer/infra/mcp/create-readonly-computer-mcp";
 import {
   EXECUTION_FENCE_DIRECTORY,
   PrivateExecutionFence,
@@ -230,67 +223,18 @@ describe("HR-011/F1 a restart during a possibly submitted summary keeps the Comp
     const fenceDirectory = path.join(launchRoot, EXECUTION_FENCE_DIRECTORY);
     const stateRoot = path.join(root, "context-continuity");
 
-    // The independent effect observer: the contract counts every call that
-    // reaches it. The connector's MCP process reads the fence on its own and
-    // outlives the desktop process that raised it.
+    // The independent effect observer: it counts every read the fence admits.
+    // The connector's process holds its own reader over the same records and
+    // outlives the desktop process that raised one.
     let contractCalls = 0;
-    const contract: ReadonlyComputerContract = {
-      async execute(value) {
-        contractCalls += 1;
-        const request = ReadonlyComputerCallRequestSchema.parse(value);
-        return {
-          ok: false,
-          correlation: {
-            ownerId: request.ownerId,
-            sessionId: request.sessionId,
-            taskId: request.taskId,
-            taskEpoch: request.taskEpoch,
-            participantId: request.participantId,
-            turnId: request.turnId,
-            generation: request.generation,
-            callId: request.callId,
-            workspaceId: request.workspaceId,
-            relativePath: request.operation.relativePath,
-            operation: request.operation,
-          },
-          error: {
-            code: "AUTHORITY_PATH_DENIED",
-            source: "owner-restriction",
-            retry: "never",
-          },
-        };
-      },
+    const connector = new PrivateExecutionFence({ root: launchRoot });
+    const computerRead = async () => {
+      const lease = await connector.acquireAdmission();
+      if (!lease.admitted) return { ok: false, error: { code: lease.code } };
+      contractCalls += 1;
+      await lease.release();
+      return { ok: true };
     };
-    const server = createReadonlyComputerMcpServer(
-      contract,
-      {
-        ownerId: "owner-desktop",
-        sessionId: "secure-mcp-session",
-        taskId: "secure-mcp-task",
-        taskEpoch: 1,
-        participantId: "secure-mcp-main",
-        turnId: "secure-mcp-turn",
-        generation: 1,
-      },
-      undefined,
-      undefined,
-      undefined,
-      new PrivateExecutionFence({ root: launchRoot }),
-    );
-    const client = new Client({ name: "farol-test", version: "1.0.0" });
-    const [clientTransport, serverTransport] =
-      InMemoryTransport.createLinkedPair();
-    await Promise.all([
-      client.connect(clientTransport),
-      server.connect(serverTransport),
-    ]);
-    const computerRead = async () =>
-      (
-        await client.callTool({
-          name: "computer_workspace_read",
-          arguments: { workspaceId: "farol", relativePath: "src/a.ts" },
-        })
-      ).structuredContent;
     const post = (
       route: RouteBRuntime,
       pathname: string,
@@ -350,164 +294,156 @@ describe("HR-011/F1 a restart during a possibly submitted summary keeps the Comp
       compaction: first.continuity,
     });
 
-    try {
-      // Positive control: before any summary the connector serves the call.
-      expect(await computerRead()).toMatchObject({
-        ok: false,
-        error: { code: "AUTHORITY_PATH_DENIED" },
-      });
-      expect(contractCalls).toBe(1);
+    // Positive control: before any summary the connector serves the call.
+    expect(await computerRead()).toEqual({ ok: true });
+    expect(contractCalls).toBe(1);
 
-      const turn = await post(
-        runtime,
-        "/responses",
-        initialRequest(threadId, "turn-recovery-1", "Work on A."),
-      );
-      expect(await turn.text()).toContain("response.completed");
+    const turn = await post(
+      runtime,
+      "/responses",
+      initialRequest(threadId, "turn-recovery-1", "Work on A."),
+    );
+    expect(await turn.text()).toContain("response.completed");
 
-      const crashed = await post(
-        runtime,
-        "/responses/compact",
-        compactionBody,
-        compactionHeaders,
-      );
-      expect(crashed.status).toBe(422);
-      expect(await crashed.text()).toContain(
-        "FAROL_COMPACTION_SUMMARY_OUTCOME_UNKNOWN",
-      );
-      expect(summaries).toBe(1);
-      // What a crash leaves behind: one raised record, one possibly sent
-      // attempt, and a connector that keeps refusing on its own.
-      await expect(recordEntries(fenceDirectory)).resolves.toHaveLength(1);
-      await runtime.close();
-      runtime = null;
-      expect(await computerRead()).toMatchObject({
-        ok: false,
-        error: { code: "COMPUTER_SUMMARY_PHASE_ACTIVE" },
-      });
-      expect(contractCalls).toBe(1);
+    const crashed = await post(
+      runtime,
+      "/responses/compact",
+      compactionBody,
+      compactionHeaders,
+    );
+    expect(crashed.status).toBe(422);
+    expect(await crashed.text()).toContain(
+      "FAROL_COMPACTION_SUMMARY_OUTCOME_UNKNOWN",
+    );
+    expect(summaries).toBe(1);
+    // What a crash leaves behind: one raised record, one possibly sent
+    // attempt, and a connector that keeps refusing on its own.
+    await expect(recordEntries(fenceDirectory)).resolves.toHaveLength(1);
+    await runtime.close();
+    runtime = null;
+    expect(await computerRead()).toMatchObject({
+      ok: false,
+      error: { code: "COMPUTER_SUMMARY_PHASE_ACTIVE" },
+    });
+    expect(contractCalls).toBe(1);
 
-      // Second life: a new process reconciles the fence with the store it
-      // finds. Nothing proved the summary over, so the record stays.
-      const secondLife: ChatGptContextSummaryRoute = {
-        runReadonlyTask: async (_prompt, _attachments, observer = {}) => {
-          summaries += 1;
-          return answer("Task A answered again.", observer);
-        },
-        observeReadonlyTask: async () => {
-          return {
-            state: "completed",
-            code: null,
-            deltaCount: 1,
-            observedCharacters: checkpointJson.length,
-            outputText: checkpointJson,
-          };
-        },
-        currentConversationUrl: () => "https://chatgpt.com/c/fence-recovery",
-        retainedConversationUrl: () => "https://chatgpt.com/c/fence-recovery",
-        resetConversation: () => undefined,
-        dispose: () => undefined,
-      };
-      const secondFence = new PrivateExecutionFence({ root: launchRoot });
-      const second = createCodexContextController({
-        ownerId: "owner-desktop",
-        providerProfileId: "profile-isolated-farol",
-        stateRoot,
-        summaryRoutes: {
-          retained: (binding) =>
-            binding.taskId === threadId ? secondLife : null,
-          createFallback: vi.fn(),
-        },
-        summaryFence: fenceOf(secondFence),
-      });
-      await expect(
-        recoverSummaryExecutionFence({
-          fence: secondFence,
-          store: second.store,
-        }),
-      ).resolves.toEqual({ status: "reconciled", unresolved: 1 });
-      await expect(recordEntries(fenceDirectory)).resolves.toHaveLength(1);
-      expect(await computerRead()).toMatchObject({
-        ok: false,
-        error: { code: "COMPUTER_SUMMARY_PHASE_ACTIVE" },
-      });
-      expect(contractCalls).toBe(1);
+    // Second life: a new process reconciles the fence with the store it
+    // finds. Nothing proved the summary over, so the record stays.
+    const secondLife: ChatGptContextSummaryRoute = {
+      runReadonlyTask: async (_prompt, _attachments, observer = {}) => {
+        summaries += 1;
+        return answer("Task A answered again.", observer);
+      },
+      observeReadonlyTask: async () => {
+        return {
+          state: "completed",
+          code: null,
+          deltaCount: 1,
+          observedCharacters: checkpointJson.length,
+          outputText: checkpointJson,
+        };
+      },
+      currentConversationUrl: () => "https://chatgpt.com/c/fence-recovery",
+      retainedConversationUrl: () => "https://chatgpt.com/c/fence-recovery",
+      resetConversation: () => undefined,
+      dispose: () => undefined,
+    };
+    const secondFence = new PrivateExecutionFence({ root: launchRoot });
+    const second = createCodexContextController({
+      ownerId: "owner-desktop",
+      providerProfileId: "profile-isolated-farol",
+      stateRoot,
+      summaryRoutes: {
+        retained: (binding) =>
+          binding.taskId === threadId ? secondLife : null,
+        createFallback: vi.fn(),
+      },
+      summaryFence: fenceOf(secondFence),
+    });
+    await expect(
+      recoverSummaryExecutionFence({
+        fence: secondFence,
+        store: second.store,
+      }),
+    ).resolves.toEqual({ status: "reconciled", unresolved: 1 });
+    await expect(recordEntries(fenceDirectory)).resolves.toHaveLength(1);
+    expect(await computerRead()).toMatchObject({
+      ok: false,
+      error: { code: "COMPUTER_SUMMARY_PHASE_ACTIVE" },
+    });
+    expect(contractCalls).toBe(1);
 
-      // Asked again, the compaction stays unknown: nothing observes the page
-      // a crash lost, and nothing submits a second summary. The connector
-      // keeps refusing exactly as long as that lasts.
-      runtime = await startRouteBRuntime({
-        ready: () => true,
-        stateRoot: root,
-        surfaces: claimedSurfaces(async () => ({
-          ok: true,
-          surface: secondLife,
-        })),
-        owner: testOwner(root),
-        compaction: second.continuity,
-      });
-      const repeated = await post(
-        runtime,
-        "/responses/compact",
-        compactionBody,
-        compactionHeaders,
-      );
-      expect(repeated.status).toBe(422);
-      expect(await repeated.text()).toContain(
-        "FAROL_COMPACTION_SUMMARY_OUTCOME_UNKNOWN",
-      );
-      expect(summaries).toBe(1);
-      expect(await computerRead()).toMatchObject({
-        ok: false,
-        error: { code: "COMPUTER_SUMMARY_PHASE_ACTIVE" },
-      });
-      expect(contractCalls).toBe(1);
+    // Asked again, the compaction stays unknown: nothing observes the page
+    // a crash lost, and nothing submits a second summary. The connector
+    // keeps refusing exactly as long as that lasts.
+    runtime = await startRouteBRuntime({
+      ready: () => true,
+      stateRoot: root,
+      surfaces: claimedSurfaces(async () => ({
+        ok: true,
+        surface: secondLife,
+      })),
+      owner: testOwner(root),
+      compaction: second.continuity,
+    });
+    const repeated = await post(
+      runtime,
+      "/responses/compact",
+      compactionBody,
+      compactionHeaders,
+    );
+    expect(repeated.status).toBe(422);
+    expect(await repeated.text()).toContain(
+      "FAROL_COMPACTION_SUMMARY_OUTCOME_UNKNOWN",
+    );
+    expect(summaries).toBe(1);
+    expect(await computerRead()).toMatchObject({
+      ok: false,
+      error: { code: "COMPUTER_SUMMARY_PHASE_ACTIVE" },
+    });
+    expect(contractCalls).toBe(1);
 
-      // Closing the task proves neither publication nor completion of its
-      // original operation. Quarantine retains both private evidence and fence.
-      const retainedSession = await second.store.load(binding(threadId));
-      if (!retainedSession?.operation)
-        throw new Error("FIXTURE_OPERATION_MISSING");
-      const operationId = retainedSession.operation.operationId;
-      const retainedAttempts = await second.store.listSummaryAttempts(
-        binding(threadId),
-      );
-      const retainedSource = await second.store.getSource(
-        binding(threadId),
-        operationId,
-      );
-      expect(retainedAttempts).toHaveLength(1);
-      expect(retainedSource).not.toBeNull();
-      await expect(
-        deleteTaskContext(second.store, binding(threadId), secondFence),
-      ).resolves.toBe("failed");
-      await expect(second.store.load(binding(threadId))).resolves.toEqual(
-        retainedSession,
-      );
-      await expect(
-        second.store.listSummaryAttempts(binding(threadId)),
-      ).resolves.toEqual(retainedAttempts);
-      await expect(
-        second.store.getSource(binding(threadId), operationId),
-      ).resolves.toEqual(retainedSource);
-      await expect(recordEntries(fenceDirectory)).resolves.toHaveLength(1);
-      expect(await computerRead()).toMatchObject({
-        ok: false,
-        error: { code: "COMPUTER_SUMMARY_PHASE_ACTIVE" },
-      });
-      expect(contractCalls).toBe(1);
-      expect(summaries).toBe(1);
-      // A later start still finds the same possibly running original.
-      await expect(
-        recoverSummaryExecutionFence({
-          fence: new PrivateExecutionFence({ root: launchRoot }),
-          store: second.store,
-        }),
-      ).resolves.toEqual({ status: "reconciled", unresolved: 1 });
-    } finally {
-      await client.close();
-      await server.close();
-    }
+    // Closing the task proves neither publication nor completion of its
+    // original operation. Quarantine retains both private evidence and fence.
+    const retainedSession = await second.store.load(binding(threadId));
+    if (!retainedSession?.operation)
+      throw new Error("FIXTURE_OPERATION_MISSING");
+    const operationId = retainedSession.operation.operationId;
+    const retainedAttempts = await second.store.listSummaryAttempts(
+      binding(threadId),
+    );
+    const retainedSource = await second.store.getSource(
+      binding(threadId),
+      operationId,
+    );
+    expect(retainedAttempts).toHaveLength(1);
+    expect(retainedSource).not.toBeNull();
+    await expect(
+      deleteTaskContext(second.store, binding(threadId), secondFence),
+    ).resolves.toBe("failed");
+    await expect(second.store.load(binding(threadId))).resolves.toEqual(
+      retainedSession,
+    );
+    await expect(
+      second.store.listSummaryAttempts(binding(threadId)),
+    ).resolves.toEqual(retainedAttempts);
+    await expect(
+      second.store.getSource(binding(threadId), operationId),
+    ).resolves.toEqual(retainedSource);
+    await expect(recordEntries(fenceDirectory)).resolves.toHaveLength(1);
+    expect(await computerRead()).toMatchObject({
+      ok: false,
+      error: { code: "COMPUTER_SUMMARY_PHASE_ACTIVE" },
+    });
+    expect(contractCalls).toBe(1);
+    expect(summaries).toBe(1);
+    // A later start still finds the same possibly running original.
+    await expect(
+      recoverSummaryExecutionFence({
+        fence: new PrivateExecutionFence({ root: launchRoot }),
+        store: second.store,
+      }),
+    ).resolves.toEqual({ status: "reconciled", unresolved: 1 });
   });
 
   it("keeps every record when the store cannot be read, drops what the store settled, and settles two summaries independently", async () => {

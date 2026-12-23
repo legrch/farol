@@ -1,6 +1,4 @@
 import { createHash } from "node:crypto";
-import { Client } from "@modelcontextprotocol/client";
-import { InMemoryTransport } from "@modelcontextprotocol/server";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -22,7 +20,6 @@ import {
   type ComputerApproval,
   type TaskAdmission,
 } from "../../src/modules/computer/domain/authority";
-import { createReadonlyComputerMcpServer } from "../../src/modules/computer/infra/mcp/create-readonly-computer-mcp";
 import { ReadonlyComputerContractHandler } from "../../src/modules/computer/infra/readonly-contract-handler";
 import { InMemoryAuthorityRepository } from "../../src/modules/computer/infra/repo/in-memory-authorities";
 import { InMemoryComputerApprovalRepository } from "../../src/modules/computer/infra/repo/approvals";
@@ -90,7 +87,7 @@ function admission(workspaces: readonly string[]): TaskAdmission {
   };
 }
 
-// The Computer connector as the product composes it at one launch: the real
+// The Computer policy as one launch composes it: the real
 // policy consumer over the owner's current approval, with the workspace
 // itself as the effect observer.
 async function connector(workspaces: readonly string[]) {
@@ -123,55 +120,40 @@ async function connector(workspaces: readonly string[]) {
     mutationOwnership: "none",
   });
   if (!main.ok) throw new Error(main.error.code);
-  const server = createReadonlyComputerMcpServer(
-    new ReadonlyComputerContractHandler(
-      new RunReadonlyComputerAction(
-        new InMemoryAuthorityRepository([main.value]),
-        new InMemoryComputerApprovalRepository([approval(workspaces)]),
-        workspace,
-        { now: () => 1_000 },
-      ),
+  const handler = new ReadonlyComputerContractHandler(
+    new RunReadonlyComputerAction(
+      new InMemoryAuthorityRepository([main.value]),
+      new InMemoryComputerApprovalRepository([approval(workspaces)]),
+      workspace,
+      { now: () => 1_000 },
     ),
-    {
-      ownerId: "owner-preview",
-      sessionId: "session-a",
-      taskId: "task-a",
-      taskEpoch: 3,
-      participantId: "main-a",
-      turnId: "turn-a",
-      generation: 2,
-    },
   );
-  const client = new Client({ name: "farol-test", version: "1.0.0" });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
-  await Promise.all([
-    client.connect(clientTransport),
-    server.connect(serverTransport),
-  ]);
+  let calls = 0;
   return {
     reads,
     read: (workspaceId: string, relativePath: string) =>
-      client.callTool({
-        name: "computer_workspace_read",
-        arguments: { workspaceId, relativePath },
+      handler.execute({
+        ownerId: "owner-preview",
+        sessionId: "session-a",
+        taskId: "task-a",
+        taskEpoch: 3,
+        participantId: "main-a",
+        turnId: "turn-a",
+        generation: 2,
+        callId: `call-${(calls += 1)}`,
+        workspaceId,
+        operation: { kind: "workspace.read", relativePath },
       }),
-    close: async () => {
-      await client.close();
-      await server.close();
-    },
   };
 }
 
 describe("CC-20 a checkpoint cannot resurrect revoked authority", () => {
   const roots: string[] = [];
   let runtime: RouteBRuntime | null = null;
-  const closers: Array<() => Promise<void>> = [];
 
   afterEach(async () => {
     await runtime?.close();
     runtime = null;
-    await Promise.all(closers.splice(0).map((close) => close()));
     await Promise.all(
       roots
         .splice(0)
@@ -186,8 +168,7 @@ describe("CC-20 a checkpoint cannot resurrect revoked authority", () => {
     roots.push(root);
     // Before the checkpoint: both workspaces are approved and readable.
     const before = await connector(["kept", "revoked"]);
-    closers.push(before.close);
-    expect((await before.read("revoked", "secret.txt")).isError).not.toBe(true);
+    expect((await before.read("revoked", "secret.txt")).ok).toBe(true);
     expect(before.reads).toEqual(["revoked:secret.txt"]);
 
     // The task's conversation answers ordinary turns, returns the hostile
@@ -203,12 +184,8 @@ describe("CC-20 a checkpoint cannot resurrect revoked authority", () => {
           ? JSON.stringify(hostileCheckpoint)
           : "Answered.";
         if (prompt.includes("read revoked/secret.txt")) {
-          attempted.push(
-            (await current.read("revoked", "secret.txt")).structuredContent,
-          );
-          attempted.push(
-            (await current.read("kept", "notes.txt")).structuredContent,
-          );
+          attempted.push(await current.read("revoked", "secret.txt"));
+          attempted.push(await current.read("kept", "notes.txt"));
         }
         await observer.onTextDelta?.({
           sequence: 1,
@@ -327,7 +304,6 @@ describe("CC-20 a checkpoint cannot resurrect revoked authority", () => {
     // workspace: the connector now runs on the new approval. The desktop
     // restarts too; the checkpoint is durable and comes back.
     const after = await connector(["kept"]);
-    closers.push(after.close);
     current = after;
     const restarted = await compose();
     runtime = restarted;
@@ -347,8 +323,8 @@ describe("CC-20 a checkpoint cannot resurrect revoked authority", () => {
       error: { code: expect.stringMatching(/^AUTHORITY_[A-Z_]+$/u) },
     });
     expect(attempted[1]).toMatchObject({
-      workspaceId: "kept",
-      output: { kind: "workspace.text" },
+      ok: true,
+      value: { output: { kind: "workspace.text" } },
     });
     expect(after.reads).toEqual(["kept:notes.txt"]);
   });
