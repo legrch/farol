@@ -1,0 +1,2382 @@
+[
+  {
+    "name": "absent",
+    "tree": [],
+    "scripts": [
+      {
+        "calls": [["admit"]],
+        "answers": ["admitted"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["drain"]],
+        "answers": ["done"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["archive"]],
+        "answers": ["false"],
+        "after": []
+      },
+      {
+        "calls": [["lower", "op-1"]],
+        "answers": ["done"],
+        "after": []
+      },
+      {
+        "calls": [["release", "task-1"]],
+        "answers": ["done"],
+        "after": []
+      },
+      {
+        "calls": [["reconcile"]],
+        "answers": ["done"],
+        "after": []
+      },
+      {
+        "calls": [
+          ["raise", "op-1", "task-1"],
+          ["admit"],
+          ["lower", "op-1"],
+          ["admit"]
+        ],
+        "answers": [
+          "done",
+          "COMPUTER_SUMMARY_PHASE_ACTIVE",
+          "done",
+          "admitted"
+        ],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["raise", "op </>& é", "task-1"]],
+        "answers": ["done"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/f1d7c4c810f41d2eb154b8e83d4045aaf268086bfb1515ce75150ecce6136d57.json",
+            "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op </>& é\",\"taskId\":\"task-1\",\"raisedAt\":\"<time>\"}",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["raise", "", "task-1"]],
+        "answers": ["INVALID"],
+        "after": []
+      },
+      {
+        "calls": [
+          ["reconcile", "op-1/task-1", "op-2/task-2"],
+          ["release", "task-1"]
+        ],
+        "answers": ["done", "done"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/e85fddc91eb032ab01ba4273740111289939def3322ad7da2c163273fa3e19d4.json",
+            "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-2\",\"taskId\":\"task-2\",\"raisedAt\":\"<time>\"}",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          ["admit"],
+          ["reserve", "cmd-1"],
+          ["admit"],
+          ["clear", "cmd-1"],
+          ["admit"]
+        ],
+        "answers": ["admitted", "done", "admitted", "done", "admitted"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          ["admit"],
+          ["reserve", "cmd-1"],
+          ["quarantine", "cmd-1"],
+          ["admit"],
+          ["clear", "cmd-1"]
+        ],
+        "answers": [
+          "admitted",
+          "done",
+          "done",
+          "COMPUTER_EXECUTION_FENCE_UNREADABLE",
+          "EXECUTION_FENCE_SHELL_NOT_OWNED"
+        ],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["admit"], ["reserve", "cmd-1"], ["reserve", "cmd-1"]],
+        "answers": ["admitted", "done", "IO"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["reserve", "cmd-1"]],
+        "answers": ["IO"],
+        "after": []
+      },
+      {
+        "calls": [["admit"], ["reserve", "no spaces"], ["clear", "cmd-1"]],
+        "answers": [
+          "admitted",
+          "EXECUTION_FENCE_SHELL_ID_INVALID",
+          "EXECUTION_FENCE_SHELL_NOT_OWNED"
+        ],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          ["hold"],
+          ["raise", "op-1", "task-1"],
+          ["drain"],
+          ["drop"],
+          ["drain"]
+        ],
+        "answers": [
+          "admitted",
+          "EXECUTION_FENCE_ACTIVE_COMPUTER_WORK",
+          "EXECUTION_FENCE_ACTIVE_COMPUTER_WORK",
+          "done",
+          "done"
+        ],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "empty",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["admit"]],
+        "answers": ["admitted"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["drain"]],
+        "answers": ["done"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["archive"]],
+        "answers": ["false"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "raised",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+        "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["admit"]],
+        "answers": ["COMPUTER_SUMMARY_PHASE_ACTIVE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["drain"]],
+        "answers": ["COMPUTER_SUMMARY_PHASE_ACTIVE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["lower", "op-2"], ["admit"]],
+        "answers": ["done", "COMPUTER_SUMMARY_PHASE_ACTIVE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["release", "task-2"], ["admit"]],
+        "answers": ["done", "COMPUTER_SUMMARY_PHASE_ACTIVE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["lower", "op-1"], ["admit"]],
+        "answers": ["done", "admitted"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["release", "task-1"], ["admit"]],
+        "answers": ["done", "admitted"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["reconcile", "op-1/task-1"]],
+        "answers": ["done"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["reconcile"], ["admit"]],
+        "answers": ["done", "admitted"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["archive"], ["admit"]],
+        "answers": ["false", "COMPUTER_SUMMARY_PHASE_ACTIVE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "crashed holding the mutation lock before the record",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence-mutation.lock",
+        "dir": "700"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["admit"]],
+        "answers": ["admitted"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence-mutation.lock",
+            "dir": "700"
+          }
+        ]
+      },
+      {
+        "calls": [["drain"]],
+        "answers": ["EXECUTION_FENCE_MUTATION_HELD"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence-mutation.lock",
+            "dir": "700"
+          }
+        ]
+      },
+      {
+        "calls": [["lower", "op-1"]],
+        "answers": ["done"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence-mutation.lock",
+            "dir": "700"
+          }
+        ]
+      },
+      {
+        "calls": [["archive"]],
+        "answers": ["false"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence-mutation.lock",
+            "dir": "700"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "crashed with the temporary written",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json.4242.tmp",
+        "file": "{\"schema\":",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence-mutation.lock",
+        "dir": "700"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["admit"]],
+        "answers": ["admitted"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json.4242.tmp",
+            "file": "{\"schema\":",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence-mutation.lock",
+            "dir": "700"
+          }
+        ]
+      },
+      {
+        "calls": [["drain"]],
+        "answers": ["EXECUTION_FENCE_MUTATION_HELD"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json.4242.tmp",
+            "file": "{\"schema\":",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence-mutation.lock",
+            "dir": "700"
+          }
+        ]
+      },
+      {
+        "calls": [["release", "task-1"]],
+        "answers": ["done"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json.4242.tmp",
+            "file": "{\"schema\":",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence-mutation.lock",
+            "dir": "700"
+          }
+        ]
+      },
+      {
+        "calls": [["reconcile"]],
+        "answers": ["done"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence-mutation.lock",
+            "dir": "700"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "half-written record",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+        "file": "{\"schema\":1,",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["admit"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"schema\":1,",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["drain"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"schema\":1,",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["release", "task-1"], ["admit"]],
+        "answers": ["done", "COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"schema\":1,",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["reconcile", "op-1/task-1"], ["admit"]],
+        "answers": ["done", "COMPUTER_SUMMARY_PHASE_ACTIVE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"<time>\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["reconcile"], ["admit"]],
+        "answers": ["done", "admitted"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "empty record",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+        "file": "",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["admit"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["drain"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "another schema",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+        "file": "{\"schema\":2,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["admit"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"schema\":2,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["drain"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"schema\":2,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "extra field",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+        "file": "{\"x\":1,\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["admit"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"x\":1,\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["drain"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"x\":1,\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "field in another case",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+        "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"TaskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["admit"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"TaskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["drain"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"TaskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "duplicate field keeps the last",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+        "file": "{\"schema\":2,\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["admit"]],
+        "answers": ["COMPUTER_SUMMARY_PHASE_ACTIVE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"schema\":2,\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["drain"]],
+        "answers": ["COMPUTER_SUMMARY_PHASE_ACTIVE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"schema\":2,\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "identity over the bound",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+        "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["admit"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["drain"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "over the size bound",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+        "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                ",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["admit"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                ",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["drain"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                ",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["release", "task-1"], ["admit"]],
+        "answers": ["done", "admitted"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "record readable by others",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+        "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+        "mode": "644"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["admit"]],
+        "answers": ["COMPUTER_SUMMARY_PHASE_ACTIVE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+            "mode": "644"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["drain"]],
+        "answers": ["COMPUTER_SUMMARY_PHASE_ACTIVE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+            "mode": "644"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "record is a link",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "elsewhere",
+        "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+        "link": "../elsewhere"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["admit"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "elsewhere",
+            "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "link": "../elsewhere"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["drain"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "elsewhere",
+            "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "link": "../elsewhere"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["reconcile", "op-1/task-1"], ["admit"]],
+        "answers": ["done", "COMPUTER_SUMMARY_PHASE_ACTIVE"],
+        "after": [
+          {
+            "path": "elsewhere",
+            "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"<time>\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["release", "task-1"], ["admit"]],
+        "answers": ["done", "admitted"],
+        "after": [
+          {
+            "path": "elsewhere",
+            "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"2026-12-01T10:00:00.000Z\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "record is a directory",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+        "dir": "700"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["admit"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["drain"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["lower", "op-1"]],
+        "answers": ["IO"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["reconcile"]],
+        "answers": ["IO"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "foreign entry",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/notes",
+        "file": "x",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["admit"]],
+        "answers": ["admitted"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/notes",
+            "file": "x",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["drain"]],
+        "answers": ["done"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/notes",
+            "file": "x",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["reconcile"]],
+        "answers": ["done"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "shell reserved",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+        "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["admit"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["drain"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["raise", "op-1", "task-1"]],
+        "answers": ["EXECUTION_FENCE_UNVERIFIED_SHELL"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["clear", "cmd-1"]],
+        "answers": ["EXECUTION_FENCE_SHELL_NOT_OWNED"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["reconcile"]],
+        "answers": ["done"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["archive"], ["admit"], ["archive"]],
+        "answers": ["true", "admitted", "true"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/unresolved-shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "shell marker half written",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+        "file": "",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["admit"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["drain"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["archive"], ["admit"]],
+        "answers": ["true", "admitted"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/unresolved-shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "shell history",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/unresolved-shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+        "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["admit"]],
+        "answers": ["admitted"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/unresolved-shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["drain"]],
+        "answers": ["done"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/unresolved-shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["archive"]],
+        "answers": ["true"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/unresolved-shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["reconcile"]],
+        "answers": ["done"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/unresolved-shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "archive half done",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/unresolved-shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+        "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/shell-b9b292c85014425f1f2432eb9efeac0b59df28581e44d152681956d812ad17fd.json",
+        "file": "{\"schema\":1,\"operationId\":\"cmd-2\"}",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["admit"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/shell-b9b292c85014425f1f2432eb9efeac0b59df28581e44d152681956d812ad17fd.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-2\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/unresolved-shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["drain"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/shell-b9b292c85014425f1f2432eb9efeac0b59df28581e44d152681956d812ad17fd.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-2\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/unresolved-shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["archive"], ["admit"]],
+        "answers": ["true", "admitted"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/unresolved-shell-b9b292c85014425f1f2432eb9efeac0b59df28581e44d152681956d812ad17fd.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-2\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/unresolved-shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "archive would overwrite history",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+        "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/unresolved-shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+        "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["archive"]],
+        "answers": ["EXECUTION_FENCE_UNVERIFIED_SHELL"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/unresolved-shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "unknown shell name",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/shell-old",
+        "file": "x",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["admit"]],
+        "answers": ["admitted"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/shell-old",
+            "file": "x",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["drain"]],
+        "answers": ["done"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/shell-old",
+            "file": "x",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["archive"]],
+        "answers": ["EXECUTION_FENCE_UNVERIFIED_SHELL"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/shell-old",
+            "file": "x",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["raise", "op-1", "task-1"]],
+        "answers": ["done"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/71a0ef7195df486543f63f0cb1dff83ee245c10fb566219b128a7fa99a8bbbac.json",
+            "file": "{\"schema\":1,\"kind\":\"summary_only_phase\",\"operationId\":\"op-1\",\"taskId\":\"task-1\",\"raisedAt\":\"<time>\"}",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/shell-old",
+            "file": "x",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "shell marker readable by others",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      },
+      {
+        "path": "execution-fence/shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+        "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+        "mode": "644"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["archive"]],
+        "answers": ["EXECUTION_FENCE_LOCK_UNSAFE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          },
+          {
+            "path": "execution-fence/shell-f41e12c4bef4365ac2e547924d419fad13ae3515a4ce16119008deec5a87a083.json",
+            "file": "{\"schema\":1,\"operationId\":\"cmd-1\"}",
+            "mode": "644"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "directory open to others",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "755"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["admit"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "755"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["drain"]],
+        "answers": ["EXECUTION_FENCE_LOCK_UNSAFE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "755"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["raise", "op-1", "task-1"]],
+        "answers": ["EXECUTION_FENCE_LOCK_UNSAFE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "755"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["archive"]],
+        "answers": ["EXECUTION_FENCE_LOCK_UNSAFE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "755"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "lock open to others",
+    "tree": [
+      {
+        "path": "execution-fence",
+        "dir": "700"
+      },
+      {
+        "path": "execution-fence/admission.lock",
+        "file": "",
+        "mode": "644"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["admit"]],
+        "answers": ["COMPUTER_EXECUTION_FENCE_UNREADABLE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "644"
+          }
+        ]
+      },
+      {
+        "calls": [["drain"]],
+        "answers": ["EXECUTION_FENCE_LOCK_UNSAFE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "644"
+          }
+        ]
+      },
+      {
+        "calls": [["raise", "op-1", "task-1"]],
+        "answers": ["EXECUTION_FENCE_LOCK_UNSAFE"],
+        "after": [
+          {
+            "path": "execution-fence",
+            "dir": "700"
+          },
+          {
+            "path": "execution-fence/admission.lock",
+            "file": "",
+            "mode": "644"
+          }
+        ]
+      }
+    ]
+  }
+]
