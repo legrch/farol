@@ -20,6 +20,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/modules/computer/app/services/resume"
+	"github.com/legrch/farol/modules/computer/desktop/policy"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
@@ -140,6 +141,9 @@ type desktop struct {
 	timers []*timer
 	// stopped closes once an owner's Stop taken during a call has been answered.
 	stopped chan struct{}
+	// beside writes once, behind a folder check's own write and before it is
+	// answered.
+	beside func()
 }
 
 type timer struct {
@@ -346,6 +350,10 @@ func (d *desktop) Verify(_ context.Context, check capability.ResumeVerification)
 	d.during("verify", call)
 	if reply == "lost" {
 		return capability.ResumeAnswer{Status: capability.RecordUnknown}
+	}
+	if write := d.beside; write != nil {
+		d.beside = nil
+		defer write()
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -740,5 +748,88 @@ func TestTheResumeAnswersAsTheDesktopDid(t *testing.T) {
 		if !named[name] {
 			t.Fatal("no such row:", name)
 		}
+	}
+}
+
+// rule is one change of the saved document by the rules its owner applies.
+func rule(t *testing.T, commands ...string) func(*document.Object) *document.Object {
+	return func(held *document.Object) *document.Object {
+		t.Helper()
+		for _, command := range commands {
+			change, err := policy.Change([]byte(command))
+			if err != nil {
+				t.Fatal(err)
+			}
+			next, err := change(held)
+			if err != nil || next.Count("revision") == held.Count("revision") {
+				t.Fatal(command, "changed nothing", err)
+			}
+			held = next
+		}
+		return held
+	}
+}
+
+// The one-write rule belongs to the checks before a plain resume. After the
+// check of a mark the saved drained runtime decides: the connection Farol
+// stopped itself comes back beside any write that leaves that drain standing,
+// under the present connector and Computer generations.
+func TestAWriteBesideTheCheckOfAMarkIsDecidedByTheDrainedRuntime(t *testing.T) {
+	var marked *document.Object
+	for _, r := range rows(t) {
+		if r.Name == "mark: owed, checked and started at launch" {
+			var input struct{ Document json.RawMessage }
+			if err := json.Unmarshal(r.Input, &input); err != nil {
+				t.Fatal(err)
+			}
+			marked = object(t, input.Document)
+		}
+	}
+	if marked == nil {
+		t.Fatal("the marked row is gone")
+	}
+	for name, row := range map[string]struct {
+		starts bool
+		write  func(*document.Object) *document.Object
+	}{
+		"a preference": {true, func(held *document.Object) *document.Object {
+			return revised(held).With("general.activityDetail", "full")
+		}},
+		"a folder's access": {false, rule(t, `{"kind":"access","input":{"workspaceId":"`+written+`","access":"read"}}`)},
+		"a folder removed":  {false, rule(t, `{"kind":"remove","input":{"workspaceId":"00000000-0000-4000-8000-000000000003"}}`)},
+		"a folder added": {false, rule(t, `{"kind":"add","input":{"id":"00000000-0000-4000-8000-000000000004",`+
+			`"home":"/home","root":"/approved/third","label":"third","access":"read",`+
+			`"rootIdentity":{"device":"5","inode":"97"}}}`)},
+		"the connector":   {false, rule(t, `{"kind":"selectTunnel","input":{"tunnelId":"tunnel_other"}}`)},
+		"its key removed": {false, rule(t, `{"kind":"recordCredential","input":{"credential":"missing"}}`)},
+		"its key replaced": {false, func(held *document.Object) *document.Object {
+			held = rule(t, `{"kind":"beginCredential","input":{}}`)(held)
+			return rule(t, fmt.Sprintf(`{"kind":"completeCredential","input":{"tunnelId":"tunnel_fixture",`+
+				`"generation":%d,"revision":%d}}`, held.Count("connectors.secureMcp.generation"), held.Count("revision")))(held)
+		}},
+		"an owner's Stop": {false, rule(t, `{"kind":"publishStop","now":"`+at+`","input":{"purpose":"stop"}}`)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			running := true
+			d := compose(t, marked, script{Facts: facts{Running: &running}})
+			defer d.close()
+			d.beside = func() { d.write(row.write) }
+			result, err := d.service.Launch(context.Background(), service.LaunchCommand{Environment: "preview",
+				BuildEnvironment: "preview", PreviousRunClean: true, Settled: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			events := d.events()
+			if !slices.Contains(events, "stop") || !slices.Contains(events, "record-drained") || d.beside != nil {
+				t.Fatal(events)
+			}
+			want := service.Passed
+			if row.starts {
+				want = service.Started
+			}
+			if result.Outcome != want || slices.Contains(events, "start repair=false resume=true") != row.starts {
+				t.Fatal(result.Outcome, events)
+			}
+		})
 	}
 }

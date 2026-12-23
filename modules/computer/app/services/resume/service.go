@@ -3,6 +3,11 @@
 // update that was called off. The desktop keeps the click, the display and the
 // facts only it knows. Nothing is ever sent to ChatGPT.
 //
+// Each folder check before a plain resume must leave exactly its own write. The
+// check of an unknown file mark is not held to that: after it the saved drained
+// runtime decides, which stands only while no write moved the folders, the
+// connector, its key or the owner's Stop.
+//
 // Runs happen one at a time, in order, on the service's one goroutine, which
 // Close ends and joins. The owner's Stop does not wait its turn: it cancels the
 // start of the run under way, and waits only while that run drains or starts.

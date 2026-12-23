@@ -331,8 +331,14 @@ of it (`connector/{resumption,resume,automatic,quiet}.ts`,
 - `Stop` takes the owner's Stop at once: it cancels the start under way and waits
   only for a drain or a start. No run that had begun starts anything afterwards.
   The caller runs the ordinary Stop and then says `Stopped`.
-- After each folder check the settings must be exactly that check's one write
-  (`settings.OwnRefresh`); any other write wins over the resume.
+- After each folder check before a plain resume the settings must be exactly
+  that check's one write (`settings.OwnRefresh`); any other write wins over the
+  resume.
+- After the check of an unknown file mark the saved drained runtime decides
+  instead: the connection comes back only while the document still says that
+  Farol drained it, under the present connector and Computer generations. A
+  changed preference leaves that standing; a changed folder, connector or key, or
+  an owner's Stop, does not.
 - A quiet drain needs both holds, nothing running or pending as read under them,
   the document its checks were made over and a confirmed stop. Only then is the
   drained record written.
