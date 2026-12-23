@@ -331,7 +331,10 @@ Computer generation, the launch folder and the closing of the saved chat.
 `desktop/tunnel` answers the tunnel and sample ports: `Owner` is the one tunnel
 owner its desktop calls reach, and `Sample` judges one probe as its observation
 does, taking none for a caller that stopped waiting. The receipt store of
-`infra/repos/receipt` answers the receipt port with `Clear`.
+`infra/repos/receipt` answers the receipt port with `Clear`. The
+original Stop owner of `app/services/connector` is the record of stops, and
+`Slot` of `infra/admission` is the task slot, which the checks and verifications
+have to take as well once they run in this process.
 
 - `Start` runs the desktop's sequence in its order: the refusals, the stop of a
   repair, the withdrawal of the live proof, the shipped client, the executable,

@@ -1,5 +1,6 @@
 // Package admission holds the production connector admission: a capacity-one
-// semaphore that serializes one connector owner.
+// semaphore that serializes one connector owner, and the connector's one task
+// slot, which is never waited for.
 package admission
 
 import (
