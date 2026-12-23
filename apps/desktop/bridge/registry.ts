@@ -170,6 +170,9 @@ export class TaskRegistryBridge {
           : null;
       },
       false,
+      // Go judges behind the effect in front of it, and a timeout ends the
+      // client, so this limit outlasts a whole save.
+      15_000,
     );
   }
 
@@ -510,6 +513,8 @@ export class TaskRegistryBridge {
     answerShape: string,
     parse: (data: unknown) => T | null,
     effect = true,
+    // A timeout ends the whole client, so a save is given its time.
+    timeoutMs = effect ? 8_000 : 5_000,
   ): Promise<RegistryAnswer<T>> {
     if (identities.some((value) => !validUnicode(value)))
       return refused("TASK_IDENTITY_INVALID");
@@ -532,8 +537,7 @@ export class TaskRegistryBridge {
       out = await this.written(method, body, {
         id,
         ...(operationId === undefined ? {} : { operationId }),
-        // A timeout ends the whole client, so a save is given its time.
-        timeoutMs: effect ? 8_000 : 5_000,
+        timeoutMs,
       });
     } catch (error) {
       if (!(error instanceof BridgeError))

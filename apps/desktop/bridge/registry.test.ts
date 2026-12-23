@@ -1,7 +1,11 @@
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
-import { BridgeError, type Client, RequestNotSentError } from "./client.ts";
+import { PassThrough } from "node:stream";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { BridgeError, Client, RequestNotSentError } from "./client.ts";
+import { Decoder, frame } from "./frame.ts";
 import {
   TaskRegistryBridge,
   taskPlans,
@@ -10,6 +14,7 @@ import {
 import type {
   Json,
   Outcome,
+  Request,
   TaskRegistryCommand,
   TaskRegistryTask,
 } from "./wire.ts";
@@ -344,6 +349,116 @@ const endings: readonly Readonly<{
     code: "task_registry_answer_unreadable",
   },
 ];
+
+// The real client over a child that answers as Go does: one request after the
+// other, a save after `saving` milliseconds.
+async function serial(saving: number) {
+  const child = Object.assign(new EventEmitter(), {
+    stdin: new PassThrough(),
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    exitCode: null,
+    signalCode: null,
+  });
+  child.stdin.once("finish", () => child.emit("close", 0, null));
+  const answers: Record<string, (body: Record<string, unknown>) => object> = {
+    "task.registry.open": () => ({
+      status: "ok",
+      data: { revision: "10", tasks: [wire("a")] },
+    }),
+    "task.registry.edit": () => ({
+      status: "ok",
+      data: { revision: "11", task: wire("a", { label: "New name" }) },
+    }),
+    "task.registry.steps": (body) =>
+      body.pending
+        ? { status: "refused", code: "TASK_OPERATION_IN_PROGRESS" }
+        : { status: "ok", data: { steps: [] } },
+  };
+  let line = Promise.resolve();
+  const take = (request: Request) => {
+    const { body, operationId } = request.params as {
+      body: Record<string, unknown>;
+      operationId?: string;
+    };
+    const reply = (result: object) =>
+      child.stdout.write(
+        frame({
+          jsonrpc: "2.0",
+          id: request.id,
+          result: {
+            requestId: request.id,
+            context,
+            ...(operationId === undefined ? {} : { operationId }),
+            ...result,
+          },
+        }),
+      );
+    if (request.method === "core.handshake") {
+      reply({
+        status: "ok",
+        data: {
+          protocolMajor: 1,
+          protocolMinor: 0,
+          buildId: "build",
+          ...context,
+          capabilities: [],
+          maxFrameBytes: 1048576,
+        },
+      });
+      return;
+    }
+    line = line.then(async () => {
+      if (request.method === "task.registry.edit")
+        await new Promise((resolve) => setTimeout(resolve, saving));
+      reply(answers[request.method]!(body));
+    });
+  };
+  const decoder = new Decoder();
+  child.stdin.on("data", (bytes: Buffer) =>
+    decoder.push(bytes, (raw) => take(raw as Request)),
+  );
+  const client = new Client(child as unknown as ChildProcessWithoutNullStreams);
+  await client.handshake(
+    {
+      protocolMajor: 1,
+      protocolMinor: 0,
+      buildId: "build",
+      profileId: "profile",
+    },
+    1000,
+  );
+  return client;
+}
+
+describe("a judgement behind a slow save", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  it("waits for it, and the client lives", async () => {
+    const client = await serial(6_000);
+    const bridge = new TaskRegistryBridge(client);
+    await bridge.open();
+    vi.useFakeTimers();
+    const saved = bridge.edit(bridge.ref("a")!, { label: "New name" });
+    const clicked = bridge.steps({
+      command: "activate",
+      task: "a",
+      closed: false,
+      demo: false,
+      pending: true,
+      writable: true,
+    });
+    await vi.advanceTimersByTimeAsync(6_000);
+    await expect(saved).resolves.toMatchObject({ status: "done" });
+    await expect(clicked).resolves.toEqual({
+      status: "refused",
+      code: "TASK_OPERATION_IN_PROGRESS",
+    });
+    expect(bridge.usable).toBe(true);
+    vi.useRealTimers();
+    await client.close();
+  });
+});
 
 describe("task registry bridge", () => {
   it("is usable until its client ends", () => {
