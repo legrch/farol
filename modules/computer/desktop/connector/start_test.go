@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -379,4 +380,133 @@ func TestAPublicationThatDoesNotAnswerSendsNoOpen(t *testing.T) {
 			t.Fatal("nothing was sent and the next open is refused", err)
 		}
 	})
+}
+
+// held is a sessions owner whose answers wait for the test. asked names each
+// call that reached it.
+type held struct {
+	Sessions
+	asked         chan string
+	answer        chan error
+	opens, closes atomic.Int32
+}
+
+func (h *held) Open(_ context.Context, command session.OpenCommand) (*session.OpenResult, error) {
+	h.opens.Add(1)
+	h.asked <- "open"
+	if err := <-h.answer; err != nil {
+		return nil, err
+	}
+	file, digest := "/launch.json", strings.Repeat("d", 64)
+	return &session.OpenResult{Opened: domain.Opened{LaunchFile: &file, LaunchSHA256: &digest,
+		Endpoint: domain.Endpoint{SocketPath: "/open.sock", Token: strings.Repeat("A", 43), Binding: domain.Binding{
+			BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: command.RuntimeID,
+			ConnectorGeneration: command.ConnectorGeneration}}}}, nil
+}
+
+func (h *held) Close(_ context.Context, command session.CloseCommand) (*session.CloseResult, error) {
+	h.closes.Add(1)
+	h.asked <- "close"
+	if err := <-h.answer; err != nil {
+		return nil, err
+	}
+	_, err := command.Acknowledge("settled")
+	return &session.CloseResult{Recovery: "settled"}, err
+}
+
+// holding is the adapter over a sessions owner that answers when told to.
+func holding(t *testing.T) (*StartSession, *held) {
+	t.Helper()
+	s, _ := started(t)
+	owner := &held{Sessions: s.Host.Sessions, asked: make(chan string, 8), answer: make(chan error)}
+	s.Host.Sessions, s.Served = owner, func(context.Context) error { return nil }
+	return s, owner
+}
+
+type closing struct {
+	closure capability.SessionClosure
+	err     error
+}
+
+func (s *StartSession) closeAside() <-chan closing {
+	done := make(chan closing, 1)
+	go func() {
+		closure, err := s.Close(context.Background())
+		done <- closing{closure, err}
+	}()
+	return done
+}
+
+func (s *StartSession) openAside(request capability.OpenRequest) <-chan error {
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.Open(context.Background(), request)
+		done <- err
+	}()
+	return done
+}
+
+// unasked is the answer of a call which must not reach the sessions owner.
+func unasked[T any](t *testing.T, owner *held, done <-chan T) T {
+	t.Helper()
+	select {
+	case answer := <-done:
+		return answer
+	case call := <-owner.asked:
+		t.Fatal("a second call was sent: " + call)
+		panic("unreachable")
+	}
+}
+
+func TestNothingIsSentBesideAnOpenUnderWay(t *testing.T) {
+	s, owner := holding(t)
+	first := s.openAside(startRequest("open", "first"))
+	<-owner.asked
+	err := unasked(t, owner, s.openAside(startRequest("second", "second")))
+	if openFailure(t, err) != (domain.OpenError{Code: codeBusy}) {
+		t.Fatal(err)
+	}
+	closed := unasked(t, owner, s.closeAside())
+	if !errors.Is(closed.err, errCloseUnconfirmed) || closed.closure.Closed {
+		t.Fatal(closed.closure, closed.err)
+	}
+	owner.answer <- nil
+	if err := <-first; err != nil || owner.opens.Load() != 1 || owner.closes.Load() != 0 {
+		t.Fatal(err, owner.opens.Load(), owner.closes.Load())
+	}
+}
+
+// A second close waits for the one under way, and then has nothing to close or
+// nothing it may ask again.
+func TestASecondCloseSendsNothing(t *testing.T) {
+	for name, lost := range map[string]error{"confirmed": nil, "lost": errors.New("lost")} {
+		s, owner := holding(t)
+		opened := s.openAside(startRequest("open", "first"))
+		<-owner.asked
+		owner.answer <- nil
+		if err := <-opened; err != nil {
+			t.Fatal(name, err)
+		}
+		first := s.closeAside()
+		<-owner.asked
+		second := s.closeAside()
+		// Nothing says that the second call has reached the lock, so it is given
+		// a moment in which it must not answer.
+		select {
+		case answered := <-second:
+			t.Fatal(name, "answered while the first close was under way", answered.closure, answered.err)
+		case <-time.After(50 * time.Millisecond):
+		}
+		owner.answer <- lost
+		one, two := <-first, unasked(t, owner, second)
+		if (one.err == nil) != (lost == nil) || one.closure.Closed != (lost == nil) {
+			t.Fatal(name, one.closure, one.err)
+		}
+		if two.closure.Closed || (lost == nil && two.err != nil) || (lost != nil && !errors.Is(two.err, errCloseUnconfirmed)) {
+			t.Fatal(name, two.closure, two.err)
+		}
+		if owner.closes.Load() != 1 {
+			t.Fatal(name, owner.closes.Load())
+		}
+	}
 }

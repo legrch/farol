@@ -61,7 +61,7 @@ type StartSession struct {
 	closes sync.Mutex
 
 	mutex sync.Mutex
-	// pending: an open or a close is being asked. blocked: one ended unknown.
+	// pending: an open is being asked. blocked: an open or a close ended unknown.
 	// refused: an open was refused before any publication, which ends the opens
 	// of this backend.
 	pending, blocked, refused bool
@@ -193,11 +193,10 @@ func (s *StartSession) Close(ctx context.Context) (capability.SessionClosure, er
 // close asks the session for one ordinary close of what was opened here.
 func (s *StartSession) close(ctx context.Context) (capability.SessionClosure, error) {
 	none := capability.SessionClosure{}
+	// A close under way needs no mark of its own: closes admits one at a time,
+	// and the session stays current, which refuses an open, until it ends.
 	s.mutex.Lock()
 	current, unknown := s.current, s.pending || s.blocked
-	if !unknown && current != nil {
-		s.pending = true
-	}
 	s.mutex.Unlock()
 	switch {
 	case unknown:
@@ -216,7 +215,6 @@ func (s *StartSession) close(ctx context.Context) (capability.SessionClosure, er
 
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	s.pending = false
 	if err != nil {
 		s.blocked = sent
 		return none, err
