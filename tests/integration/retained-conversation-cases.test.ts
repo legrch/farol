@@ -315,6 +315,7 @@ function session(
       : null,
     record: recordOf(kind),
   };
+  const { route } = more;
   const subject = createChatGptSession<string>({
     chatGptConversationStore: () => state.store,
     setChatGptConversationStore: (value: null) => {
@@ -325,11 +326,11 @@ function session(
       state.record = value;
     },
     chatGptRoute: () =>
-      more.route === null
+      route === null
         ? null
         : {
             currentConversationUrl: () =>
-              more.route === undefined ? ADDRESS : more.route.address,
+              route === undefined ? ADDRESS : route.address,
           },
     goReadonlyConversation: () => (more.busy === "conversation" ? {} : null),
     directChatStart: () => (more.busy === "start" ? {} : null),
@@ -462,7 +463,10 @@ async function recovery(
         : recordOf(loadedRecord);
   let store: unknown = null;
   let published: ChatGptConversationRecord | null = null;
-  const result = await recoverChatGptConversation({
+  const result = await recoverChatGptConversation<
+    { load(): Promise<ChatGptConversationRecord | null> },
+    ChatGptConversationRecord
+  >({
     create: () => ({
       load: async () => {
         if (loadedRecord === "failed") throw new Error("unreadable");
