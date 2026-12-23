@@ -1,0 +1,162 @@
+package audit
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/domain/audit"
+)
+
+const writer = "1790000000000-00000000-0000-4000-8000-000000000001"
+
+var start = time.UnixMilli(1_790_000_000_000)
+
+// memory is the log in memory, with the failures a disk has.
+type memory struct {
+	entries    []audit.Entry
+	labels     []audit.Label
+	counters   map[string]audit.Counters
+	excluded   []string
+	incomplete bool
+	corrupt    int64
+	appends    int
+	pruned     int
+	ids        int
+	// fail refuses an append; lose stores it and reports a failure; hide stores
+	// nothing and reports success.
+	fail, lose, hide, failPrune, failSave bool
+}
+
+func (m *memory) Append(entries []audit.Entry) error {
+	m.appends++
+	switch {
+	case m.fail:
+		return errors.New("disk full")
+	case m.hide:
+		return nil
+	}
+	m.entries = append(m.entries, entries...)
+	if m.lose {
+		return errors.New("lost after the write")
+	}
+	return nil
+}
+
+func (m *memory) Prune() error {
+	m.pruned++
+	if m.failPrune {
+		return errors.New("prune")
+	}
+	return nil
+}
+
+func (m *memory) Read(_ []audit.Label, exclude ...string) repo.AuditRead {
+	m.excluded = exclude
+	read := repo.AuditRead{Entries: slices.Clone(m.entries), Corrupt: m.corrupt, Incomplete: m.incomplete}
+	for name, counters := range m.counters {
+		if !slices.Contains(exclude, name) {
+			read.Counters.Add(counters)
+		}
+	}
+	return read
+}
+
+func (m *memory) Labels() []audit.Label { return m.labels }
+
+func (m *memory) SaveLabels(labels []audit.Label) error {
+	if m.failSave {
+		return errors.New("labels")
+	}
+	m.labels = labels
+	return nil
+}
+
+func (m *memory) SaveCounters(name string, counters audit.Counters) error {
+	if m.failSave {
+		return errors.New("counters")
+	}
+	if m.counters == nil {
+		m.counters = map[string]audit.Counters{}
+	}
+	m.counters[name] = counters
+	return nil
+}
+
+func (m *memory) Writer() string { return "owner" }
+
+func (m *memory) NewID() string {
+	m.ids++
+	text := strconv.Itoa(m.ids)
+	return "99999999-0000-4000-8000-" + strings.Repeat("0", 12-len(text)) + text
+}
+
+type clock struct{ now time.Time }
+
+func (c *clock) Now() time.Time { return c.now }
+
+func composed(t *testing.T) (*Service, *memory, *clock) {
+	t.Helper()
+	store, now := &memory{}, &clock{start}
+	return New(Dependencies{Repository: store, Clock: now, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{}}), store, now
+}
+
+func entry(t *testing.T, id int, change map[string]any) []byte {
+	t.Helper()
+	text := strconv.Itoa(id)
+	in := map[string]any{"id": "00000000-0000-4000-8000-" + strings.Repeat("0", 12-len(text)) + text, "at": start.UnixMilli() + int64(id),
+		"source": "You", "kind": "general.update", "target": map[string]any{}, "outcome": "done", "code": nil, "durationMs": 1}
+	for key, value := range change {
+		in[key] = value
+	}
+	raw, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func appended(t *testing.T, s *Service, entries ...[]byte) []string {
+	t.Helper()
+	command := AppendCommand{Writer: writer}
+	for _, each := range entries {
+		command.Items = append(command.Items, Item{Entry: each})
+	}
+	result, err := s.Append(context.Background(), command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result.Entries
+}
+
+func TestALaunchWithoutADirectoryRefusesEveryCall(t *testing.T) {
+	s := New(Dependencies{Clock: &clock{start}, Gate: &sync.Mutex{}})
+	ctx := context.Background()
+	_, a := s.Append(ctx, AppendCommand{})
+	_, b := s.Label(ctx, LabelCommand{})
+	_, c := s.Flush(ctx, FlushCommand{})
+	_, d := s.Snapshot(ctx, SnapshotQuery{})
+	_, e := s.Lookup(ctx, LookupQuery{})
+	_, f := s.Observe(ctx, ObserveCommand{})
+	for n, err := range []error{a, b, c, d, e, f} {
+		if !errors.Is(err, ErrUnavailable) {
+			t.Error(n, err)
+		}
+	}
+}
+
+func TestACanceledCallStartsNothing(t *testing.T) {
+	s, store, _ := composed(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := s.Append(ctx, AppendCommand{Items: []Item{{Entry: entry(t, 1, nil)}}}); err == nil || store.appends != 0 {
+		t.Fatal(err, store.appends)
+	}
+}
