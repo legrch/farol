@@ -148,6 +148,13 @@ nothing and is a failed check for the owner.
   withdrawal, write, readback, publication. Edit delivery and the drain call it
   in process.
 
+The writer's withdrawal does not cross an admission under way: an admission
+starts from a withdrawn fence, so nothing is served while it runs. While the
+fence is not active the withdrawal waits up to 2 s for the effects gate and holds
+it, then withdraws whatever happened. An active fence, the original stop and a
+shutdown are never waited for. An admission that finds the fence withdrawn at its
+claim is refused before Chat is asked.
+
 `tests/fixtures/settings-document-cases.json` holds calls of the former
 TypeScript writer with their answers, the order of the serving calls and the
 digest of the file. It is frozen; `tests/integration/settings` replays it.

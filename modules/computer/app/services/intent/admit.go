@@ -41,8 +41,8 @@ type AdmitResult struct{ Receipt peer.IntentReceipt }
 // Admit admits one preview: after every refusal that needs no effect it claims
 // the operation, consumes the Task and Turn IDs, admits in Chat, then in the
 // Store, and publishes the route, receipt and ceiling together at the fence it
-// started from. Whatever stops it before the claim is Refused. A failure after
-// Chat was asked leaves the outcome unknown and the root closed.
+// started from. Whatever stops it before Chat is asked, except the claim, is
+// Refused. A failure after that leaves the outcome unknown and the root closed.
 func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, error) {
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
@@ -54,6 +54,11 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 	approval, admission, participantID := proposed.approval, proposed.admission, proposed.participantID
 	if err := s.deps.Claim(cmd.OperationID); err != nil {
 		return nil, err
+	}
+	// A withdrawal that does not wait for this admission may have come since the
+	// checks: nothing was sent yet.
+	if !s.deps.Root.Inactive(fence) {
+		return nil, Refused(s.deps.Unavailable())
 	}
 	s.deps.State.Lock()
 	s.tasks[cmd.TaskID] = true

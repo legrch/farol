@@ -69,13 +69,10 @@ func checkedDocument(t *testing.T) *document.Object {
 	return d
 }
 
-// A narrowing is written and never read back. Until the file is read again no
-// approval is published or shown as served and no chat read is admitted; after
-// it the narrowed document is the one served. The file, the access Store, the
-// publication owner and the wire methods are the composed ones; only the
-// readings of the file fail.
-func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
-	ctx := context.Background()
+// writtenRoot is a private directory and a composed ingress of the computer the
+// documents name, over a real access Store.
+func writtenRoot(t *testing.T) (*ComputerIngress, *accessrepo.Store, func(string) string) {
+	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -96,6 +93,56 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return ingress, store, directory
+}
+
+// The composed writer's withdrawal lets the admission under way finish: while
+// the effects gate is held, a publication of the settings leaves the fence
+// where it is.
+func TestStartedDocumentWithdrawalWaitsForTheAdmission(t *testing.T) {
+	ctx := context.Background()
+	ingress, _, directory := writtenRoot(t)
+	runtime := &nativeRuntime{}
+	runtime.ingress = ingress
+	area := &settingsArea{launch: NativeLaunch{ComputerID: writtenComputer, SettingsMutations: true}, stores: &storageArea{buildID: strings.Repeat("c", 64)}}
+	if err := runtime.startDocument(ctx, area, directory("state")); err != nil {
+		t.Fatal(err)
+	}
+	publish := func(operation string) {
+		out, err := runtime.document.Methods()["computer.settings.document.publish"].Handle(ctx, desktop.Request{OperationID: operation, Body: json.RawMessage(`{}`)})
+		if err != nil || out == nil || out.Status != "ok" || !strings.Contains(string(out.Data), `"status":"done"`) {
+			t.Error("publication", out, err)
+		}
+	}
+	publish("first-publication")
+	fence := ingress.rootState().Revision()
+	done := make(chan struct{})
+	ingress.effects.Lock()
+	go func() {
+		defer close(done)
+		publish("crossing-publication")
+	}()
+	select {
+	case <-done:
+		t.Error("published while the gate was held")
+	case <-time.After(100 * time.Millisecond):
+	}
+	held := ingress.rootState().Revision()
+	ingress.effects.Unlock()
+	<-done
+	if held != fence || ingress.rootState().Revision() == fence {
+		t.Fatal("withdrawn across the admission", fence, held)
+	}
+}
+
+// A narrowing is written and never read back. Until the file is read again no
+// approval is published or shown as served and no chat read is admitted; after
+// it the narrowed document is the one served. The file, the access Store, the
+// publication owner and the wire methods are the composed ones; only the
+// readings of the file fail.
+func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
+	ctx := context.Background()
+	ingress, store, directory := writtenRoot(t)
 	opened, err := settingsrepo.Open(directory("state"))
 	if err != nil {
 		t.Fatal(err)

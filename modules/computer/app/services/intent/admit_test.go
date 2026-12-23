@@ -35,7 +35,7 @@ func TestAdmitOrdersClaimTombstonesChatCaptureStoreAndCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.order(t, "known", "inactive", "id", "id", "status", "claim", "shared-admit", "inactive", "current", "store-admit", "route", "status", "commit", "install")
+	w.order(t, "known", "inactive", "id", "id", "status", "claim", "inactive", "shared-admit", "inactive", "current", "store-admit", "route", "status", "commit", "install")
 	want := peer.IntentReceipt{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "id-1", TurnID: "turn", Generation: "1", OperationID: "admit", StoreRevision: "5"}
 	p, err := fixture.Captured(want)
 	if out.Receipt != want || err != nil || !p.Admitted() || !p.Routed() || !p.Activated() || !w.active || w.poisoned != 0 {
@@ -118,6 +118,26 @@ func TestAdmitKeepsTheGrantFailureAsTheRefusalsCause(t *testing.T) {
 	var grant *authority.Failure
 	if out != nil || !errors.As(err, &grant) || grant.Code != "AUTHORITY_EXPIRED" || !refusedAdmission(err, grant) || w.logged("claim") != 0 {
 		t.Fatal(err, w.log)
+	}
+}
+
+// A withdrawal that does not wait for the admission, up to the claim, is found
+// before Chat is asked: nothing was sent, and the same Task and Turn are
+// admitted afterwards.
+func TestAdmitRefusesAWithdrawalFoundAtTheClaim(t *testing.T) {
+	for _, at := range []string{"status", "claim"} {
+		w := newWorld(t)
+		w.hooks[at] = func() { w.fence++ }
+		out, err := w.service.Admit(context.Background(), admitCommand("admit"))
+		tasks, turns := intentsvc.FixtureOf(w.service).Consumed()
+		if out != nil || !refusedAdmission(err, errUnavailable) || w.logged("shared-admit") != 0 || w.poisoned != 0 || len(tasks)+len(turns) != 0 {
+			t.Fatal(at, err, w.log)
+		}
+		delete(w.hooks, at)
+		w.fence = 7
+		if _, err = w.service.Admit(context.Background(), admitCommand("again")); err != nil {
+			t.Fatal(at, err)
+		}
 	}
 }
 
