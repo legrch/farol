@@ -45,7 +45,7 @@ func effect[T any](shape string, handle func(context.Context, T) (*desktop.Outco
 
 // told is the wire spelling of what is known of the conversation.
 func told(known saved.Known) wire.ChatSaved {
-	out := wire.ChatSaved{State: string(known.State), Continuity: string(known.Continuity)}
+	out := wire.ChatSaved{View: string(known.State), Continuity: string(known.Continuity)}
 	if known.Refusal != "" {
 		refusal := string(known.Refusal)
 		out.Refusal = &refusal

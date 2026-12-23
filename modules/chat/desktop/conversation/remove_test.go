@@ -11,7 +11,7 @@ func TestRemoveAnswersDoneRefusedOrUnknown(t *testing.T) {
 		answer             repo.SavedConversationWrite
 		status, code, data string
 	}{
-		{repo.SavedConversationWritten, "ok", "", `{"state":"new","continuity":"not_observed"}`},
+		{repo.SavedConversationWritten, "ok", "", `{"view":"new","continuity":"not_observed"}`},
 		{repo.SavedConversationRefused, "refused", "CHATGPT_CONVERSATION_STATE_FAILED", ""},
 		{repo.SavedConversationUnproven, "unknown", "CHATGPT_CONVERSATION_STATE_FAILED", ""},
 	} {

@@ -12,7 +12,7 @@ func TestRetainAnswersDoneRefusedOrUnknown(t *testing.T) {
 		answer             repo.SavedConversationWrite
 		status, code, data string
 	}{
-		{repo.SavedConversationWritten, "ok", "", `{"state":"retained","continuity":"retained"}`},
+		{repo.SavedConversationWritten, "ok", "", `{"view":"retained","continuity":"retained"}`},
 		{repo.SavedConversationRefused, "refused", "CHATGPT_CONVERSATION_STATE_FAILED", ""},
 		{repo.SavedConversationUnproven, "unknown", "CHATGPT_CONVERSATION_STATE_FAILED", ""},
 	} {
@@ -26,7 +26,7 @@ func TestRetainAnswersDoneRefusedOrUnknown(t *testing.T) {
 	methods := savedMethods(t, &shelf{answer: repo.SavedConversationUnproven})
 	ask(t, methods, "recover", `{}`)
 	unsent := `{"operationId":"` + savedOperation + `","outcome":"failed_before_submit","routed":true}`
-	if status, _, data := ask(t, methods, "retain", unsent); status != "ok" || data != `{"state":"new","continuity":"not_observed"}` {
+	if status, _, data := ask(t, methods, "retain", unsent); status != "ok" || data != `{"view":"new","continuity":"not_observed"}` {
 		t.Error(status, data)
 	}
 	if status, _, _ := ask(t, methods, "retain", `{"operationId":"`+savedOperation+`","outcome":"send_requested","routed":true}`); status != "refused" {

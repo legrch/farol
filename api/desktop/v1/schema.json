@@ -7715,7 +7715,7 @@
     "ChatSaved": {
       "type": "object",
       "fields": {
-        "state": {
+        "view": {
           "type": "string",
           "values": ["new", "retained", "review_required", "unavailable"]
         },

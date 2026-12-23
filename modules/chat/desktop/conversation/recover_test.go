@@ -88,15 +88,15 @@ func TestSavedNamesNoPlace(t *testing.T) {
 func TestRecoverAnswersTheViewAndTheAddress(t *testing.T) {
 	record := &conversation.Record{State: conversation.RecordRetained, OperationID: savedOperation, Address: savedAddress}
 	status, code, data := ask(t, savedMethods(t, &shelf{record: record}), "recover", `{}`)
-	if status != "ok" || code != "" || data != `{"state":"retained","continuity":"retained","address":"`+savedAddress+`"}` {
+	if status != "ok" || code != "" || data != `{"view":"retained","continuity":"retained","address":"`+savedAddress+`"}` {
 		t.Error(status, code, data)
 	}
-	if status, _, data := ask(t, savedMethods(t, &shelf{}), "recover", `{}`); status != "ok" || data != `{"state":"new","continuity":"not_observed"}` {
+	if status, _, data := ask(t, savedMethods(t, &shelf{}), "recover", `{}`); status != "ok" || data != `{"view":"new","continuity":"not_observed"}` {
 		t.Error(status, data)
 	}
 	fixture := &conversation.Record{State: conversation.RecordRetained, Address: "http://127.0.0.1:4173/chatgpt/c/12345678"}
 	status, _, data = ask(t, savedMethods(t, &shelf{record: fixture}), "recover", `{"fixtureOrigin":"http://127.0.0.1:4173"}`)
-	if status != "ok" || data != `{"state":"retained","continuity":"retained","address":"`+fixture.Address+`"}` {
+	if status != "ok" || data != `{"view":"retained","continuity":"retained","address":"`+fixture.Address+`"}` {
 		t.Error(status, data)
 	}
 	status, code, _ = ask(t, savedMethods(t, &shelf{err: repo.ErrSavedConversationCorrupt}), "recover", `{}`)
