@@ -288,6 +288,27 @@ describe("the connection client", () => {
     expect(h.calls).toHaveLength(4);
   });
 
+  it("goes on over a listener that throws, whichever it is", async () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const h = harness();
+    const heard: string[] = [];
+    const lost = (value: { sequence: string }) => {
+      heard.push(value.sequence);
+      throw new Error("Object has been destroyed");
+    };
+    h.connection.follow(lost, lost);
+    h.calls[0]!.answer(seen("2", { reports: [report("1"), report("2")] }));
+    await settle();
+    // Both reports and the state were given, and the next one is asked for.
+    expect(heard).toEqual(["1", "2", "2"]);
+    expect(h.calls[1]).toMatchObject({ body: { after: "2" } });
+    h.calls[1]!.answer(seen("3", { running: true }));
+    await settle();
+    expect(heard.at(-1)).toBe("3");
+    expect(h.connection.seen).toMatchObject({ running: true });
+    expect(h.calls).toHaveLength(3);
+  });
+
   it("keeps what Go last showed once the core is gone", async () => {
     const h = harness();
     const read = h.connection.read();
