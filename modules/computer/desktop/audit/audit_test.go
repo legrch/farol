@@ -225,6 +225,25 @@ func (ended) ProcessEnd(_ context.Context, reference audit.Reference) (audit.Fac
 		Facts: audit.Facts{RootWaited: true, OutputDrained: true, GroupCleanup: "confirmed", DescendantCleanup: "confirmed"}}, true
 }
 
+func TestTheSocketReadsNamesAndNeverTellsThem(t *testing.T) {
+	store := &memory{}
+	log := New(composed(store), nil)
+	names := `{"workspaces":[{"id":"ws","label":"Docs"}]}`
+	if status, _, _ := call(t, log.Host(), "operation.log.labels", names); status != "ok" {
+		t.Fatal(status)
+	}
+	socket := log.Socket(desktop.Method{})
+	for _, told := range []string{`{"workspaces":[{"id":"ws","label":"Other"}]}`, `{"workspaces":[]}`} {
+		if status, code, _ := call(t, socket, "operation.log.labels", told); status != "refused" || code != "invalid_ingress_request" {
+			t.Fatal(told, status, code)
+		}
+	}
+	_, _, got := call(t, socket, "operation.log.labels", `{}`)
+	if text(got) != `{"saved":true,"workspaces":[{"id":"ws","label":"Docs"}]}` {
+		t.Fatal(text(got))
+	}
+}
+
 func TestAnEndIsObservedAfterThePublisherFlushedAndBeforeTheStop(t *testing.T) {
 	store := &memory{}
 	served := service.New(service.Dependencies{Repository: store, Ends: ended{}, Clock: clock{}, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{}})

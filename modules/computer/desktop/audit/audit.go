@@ -68,6 +68,13 @@ func (l Log) Host() map[string]desktop.Method {
 // it nothing is found.
 func (l Log) Socket(authorize desktop.Method) map[string]desktop.Method {
 	methods := l.writers()
+	// An attached process is told the names and never tells them.
+	methods["operation.log.labels"] = l.calls.timed(method("OperationLogLabelsRequest", func(ctx context.Context, request desktop.Request, value wire.OperationLogLabelsRequest) (*desktop.Outcome, error) {
+		if value.Workspaces != nil {
+			return desktop.InvalidRequest()
+		}
+		return l.label(ctx, request, value)
+	}))
 	methods["operation.log.lookup"] = l.calls.timed(method("OperationLogLookupRequest", l.lookup(authorize)))
 	methods["operation.log.flush"] = l.calls.timed(method("OperationLogFlushRequest", func(ctx context.Context, _ desktop.Request, value wire.OperationLogFlushRequest) (*desktop.Outcome, error) {
 		return l.flush(ctx, value, true)
