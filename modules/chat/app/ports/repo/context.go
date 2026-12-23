@@ -33,6 +33,11 @@ type ContextStore interface {
 	DeleteSource(ctx context.Context, binding session.Binding, operationID string) error
 }
 
+// ContextCheckpoints reads the checkpoints a context keeps.
+type ContextCheckpoints interface {
+	Checkpoint(ctx context.Context, binding session.Binding, id string) (session.Envelope, bool, error)
+}
+
 // ContextTraces is what the summary requests of one task leave beside its
 // session. Errors carry their kind as those of ContextStore do.
 type ContextTraces interface {

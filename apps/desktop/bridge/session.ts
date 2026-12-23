@@ -37,7 +37,10 @@ export type PageNote = Omit<ChatSessionNote, "ask">;
 
 /** What the desktop says of one ask; a completed turn carries its output. */
 export type ContextReply = Omit<ChatSessionAnswer, "ask" | "upload"> &
-  Readonly<{ output?: Readonly<{ output: string; facts: Json }> }>;
+  Readonly<{
+    // What the page wrote, and the checkpoint its history brought with it.
+    output?: Readonly<{ output: string; checkpoint?: Json }>;
+  }>;
 
 export type ContextLink = Readonly<{
   // The kept history of the ask's original.

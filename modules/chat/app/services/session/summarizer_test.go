@@ -212,6 +212,7 @@ type turns struct {
 	traces   *traces
 	pages    *pages
 	fence    *fence
+	kept     *memory
 	ask      session.SummaryAsk
 	original session.Original
 	s        *SummaryTurns
@@ -241,6 +242,7 @@ func newTurns(t *testing.T, source session.Source) *turns {
 			attempts: map[string]session.Attempt{}, summaries: map[string]session.Summary{},
 			retirements: map[session.Binding]session.Retirement{},
 		},
+		kept: &memory{checkpoints: map[string]session.Envelope{}},
 		ask: session.SummaryAsk{Binding: binding, Epoch: 1, Request: session.Request{
 			OperationID: "operation-1", Source: source, SourceBoundary: "boundary-1",
 		}},
@@ -252,7 +254,8 @@ func newTurns(t *testing.T, source session.Source) *turns {
 
 // restart forgets what the process held; the stored records and the fence stay.
 func (w *turns) restart() {
-	w.s = NewSummaryTurns(SummaryDependencies{Traces: w.traces, Pages: w.pages, Fence: w.fence, Gate: &sync.Mutex{}})
+	w.s = NewSummaryTurns(SummaryDependencies{Traces: w.traces, Checkpoints: w.kept, Pages: w.pages,
+		Fence: w.fence, Gate: &sync.Mutex{}})
 }
 
 func (w *turns) request() session.SummaryReceipt {
@@ -700,4 +703,47 @@ func TestSummaryRetirement(t *testing.T) {
 	for name, run := range cases {
 		t.Run(name, run)
 	}
+}
+
+// The summary's own claims never decide what is proven: the stored history
+// does, with the checkpoint it brings, as that checkpoint is stored.
+func TestSummaryIsReconciledWithWhatTheHistoryProves(t *testing.T) {
+	earlier := func(receipt string) session.Envelope {
+		return session.Envelope{
+			SchemaVersion: 1, CheckpointID: "checkpoint-earlier", OperationID: "operation-0",
+			ProviderOperationID: "provider-0", Binding: binding, Epoch: 1, Source: session.CanonicalHistory,
+			SourceBoundary: "boundary-0", SourceCursor: "cursor-0", CreatedAt: 1,
+			Provider: session.Provider{ProfileID: binding.ProviderProfileID, ModelID: binding.ModelID, Mode: binding.Mode},
+			Content: session.Content{Goal: "goal", NextSafeStep: "next",
+				CompletedWork: []session.Evidence{{Description: "sent by " + receipt, EvidenceRefs: []string{receipt}}}},
+		}
+	}
+	history := []any{session.Object{{Name: "type", Value: "function_call"}, {Name: "call_id", Value: "write-1"},
+		{Name: "name", Value: "exec"}}}
+	for name, c := range map[string]struct {
+		stored bool
+		carry  string
+	}{
+		"the checkpoint the history brought":    {carry: "receipt-brought"},
+		"the store's record of that checkpoint": {stored: true, carry: "receipt-kept"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newTurns(t, session.RetainedAgent)
+			w.original.History = history
+			if c.stored {
+				w.kept.checkpoints[binding.TaskID+"/checkpoint-earlier"] = earlier("receipt-kept")
+			}
+			w.pages.answer.Carried = earlier("receipt-brought").Value()
+			w.want(w.request(), session.ReceiptCompleted, "", 1, false)
+			content := w.traces.summaries["operation-1"].Content
+			if len(content.UnknownOutcomes) != 1 || content.UnknownOutcomes[0].OperationRef != "write-1" ||
+				len(content.CompletedWork) != 1 || content.CompletedWork[0].EvidenceRefs[0] != c.carry {
+				t.Fatalf("%+v", content)
+			}
+		})
+	}
+
+	w := newTurns(t, session.RetainedAgent)
+	w.pages.answer.Carried = session.Object{{Name: "schemaVersion", Value: float64(1)}}
+	w.want(w.request(), session.ReceiptBlocked, session.EnvelopeInvalid.Error(), 1, true)
 }

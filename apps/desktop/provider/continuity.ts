@@ -9,7 +9,6 @@ import {
   type Result,
 } from "../../../src/pkg/kernel/domain/result";
 import {
-  authoritativeHistoryFacts,
   buildHostCompactionHandoff,
   parseHostCompactionRequest,
   renderTrustedCheckpointContext,
@@ -42,11 +41,11 @@ const preparedTurnSchema = z
   .passthrough();
 
 export type HostCheckpointContent = NonNullable<
-  ReturnType<typeof summaryHistory>["previous"]
->;
+  ReturnType<typeof summaryHistory>["checkpoint"]
+>["content"];
 
 // What a summary of a history starts from: why the history cannot be carried,
-// the checkpoint it carries, and what the host's record itself proves.
+// and the checkpoint it carries. What the history itself proves is Go's to say.
 export function summaryHistory(
   history: readonly unknown[],
   contentBytes: number,
@@ -56,8 +55,7 @@ export function summaryHistory(
     !replayed.ok && replayed.error.code !== "HOST_CHECKPOINT_NOT_FOUND";
   return {
     code: unreadable ? replayed.error.code : null,
-    previous: replayed.ok ? replayed.value.checkpoint.content : null,
-    facts: () => authoritativeHistoryFacts(history, contentBytes),
+    checkpoint: replayed.ok ? replayed.value.checkpoint : null,
   };
 }
 

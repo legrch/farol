@@ -83,7 +83,7 @@ function summaryPrompt(
         typeof composeSummaryPrompt
       >[0]["source"],
       sourceBoundary: ask.boundary ?? "",
-      previousCheckpoint: carried.previous,
+      previousCheckpoint: carried.checkpoint?.content ?? null,
       history,
     }),
   };
@@ -102,17 +102,17 @@ function completed(
 ): ContextReply {
   const parsed = parseSummaryOutput(result.outputText);
   const output = parsed.ok ? JSON.stringify(parsed.candidate) : "";
-  const facts = summaryHistory(
-    history,
-    contentBytes,
-  ).facts() as unknown as Json;
+  const { checkpoint } = summaryHistory(history, contentBytes);
+  const carried = checkpoint
+    ? { checkpoint: checkpoint as unknown as Json }
+    : {};
   // An answer one upload cannot hold is no checkpoint, whatever it says: it is
   // left out, and the turn counts as completed without one.
   const fits =
-    Buffer.byteLength(JSON.stringify({ output, facts })) <= UPLOAD_BYTES;
+    Buffer.byteLength(JSON.stringify({ output, ...carried })) <= UPLOAD_BYTES;
   return {
     state: "completed",
-    output: { output: fits ? output : "", facts },
+    output: { output: fits ? output : "", ...carried },
     // What the page held as the turn ended, before anything more is awaited.
     ...present("url", result.conversationUrl),
     ...present("userId", result.turnUserId),

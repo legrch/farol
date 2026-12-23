@@ -412,7 +412,7 @@ func openChat(t *testing.T, root, output, end string) (*chatgpt, *chat.Continuit
 	t.Helper()
 	p, _ := open(t, root, 0)
 	c := &chatgpt{product: p, output: output, end: end}
-	turns := chat.NewSummaryTurns(chat.SummaryDependencies{Traces: c, Pages: c, Fence: c, Gate: &sync.Mutex{}})
+	turns := chat.NewSummaryTurns(chat.SummaryDependencies{Traces: c, Checkpoints: c, Pages: c, Fence: c, Gate: &sync.Mutex{}})
 	continuity, err := chat.NewContinuity(chat.ContinuityDependencies{
 		Owner: "owner-1", Profile: "profile-1", Store: c, Tasks: p.Store, Fences: fences{c}, Engine: turns, Codec: p, Clock: p,
 		IDs: names{}, Gate: &sync.Mutex{},

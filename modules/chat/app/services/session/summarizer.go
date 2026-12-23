@@ -38,8 +38,10 @@ const (
 // SummaryDependencies are what the summary turns need of the outside.
 type SummaryDependencies struct {
 	Traces repo.ContextTraces
-	Pages  client.ContextPages
-	Fence  client.ContextFence
+	// Checkpoints is where an earlier checkpoint's own record is read.
+	Checkpoints repo.ContextCheckpoints
+	Pages       client.ContextPages
+	Fence       client.ContextFence
 	// Gate guards the maps of these turns only. Nothing is called under it.
 	Gate owner.Gate
 }
@@ -517,6 +519,24 @@ func digestText(value string) string {
 
 func sourceCursor(url string) string { return "conversation:" + digestText(url) }
 
+// carried is the content of the checkpoint a history brings with it, or nil.
+// The store's own record of that checkpoint, where it has one, outweighs what
+// came back over the host's wire.
+func (s *SummaryTurns) carried(ctx context.Context, binding session.Binding, brought any) (*session.Content, error) {
+	if brought == nil {
+		return nil, nil
+	}
+	envelope, err := session.ValidateEnvelope(brought, contentBytes)
+	if err != nil {
+		return nil, err
+	}
+	kept, found, err := s.deps.Checkpoints.Checkpoint(context.WithoutCancel(ctx), binding, envelope.CheckpointID)
+	if err == nil && found {
+		return &kept.Content, nil
+	}
+	return &envelope.Content, nil
+}
+
 // accept judges the output of a completed turn and keeps it. The conversation
 // it is bound to is the one the turn ended in; no later read of the page is.
 func (s *SummaryTurns) accept(ctx context.Context, key summaryKey, original session.Original, answer client.PageAnswer) session.SummaryReceipt {
@@ -541,7 +561,12 @@ func (s *SummaryTurns) accept(ctx context.Context, key summaryKey, original sess
 	for i := range content.AttachmentRefs {
 		content.AttachmentRefs[i].Availability = "unavailable"
 	}
-	if content, err = session.Reconcile(content, answer.Facts, contentBytes); err != nil {
+	carried, err := s.carried(ctx, original.Binding, answer.Carried)
+	if err != nil {
+		return refuse(err.Error())
+	}
+	facts := session.Proven(original.History, carried)
+	if content, err = session.Reconcile(content, facts, contentBytes); err != nil {
 		return refuse(err.Error())
 	}
 	url := answer.Turn.URL
