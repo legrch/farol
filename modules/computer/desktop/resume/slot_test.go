@@ -197,6 +197,25 @@ func TestEveryCheckIsRefusedWhileAStartIsUnderWay(t *testing.T) {
 	}
 }
 
+// Right after a Stop ended the checks the settings still name the connector it
+// stops: a check that began then would spend its challenge for nothing.
+func TestNoCheckBeginsUntilAStopHasEnded(t *testing.T) {
+	slot := &admission.Slot{}
+	stopped := slot.Stop()
+	slot.EndChecks()
+	for _, one := range checks(t, slot)[:2] {
+		if got := one.run(func() {}); got != one.refused {
+			t.Fatal(one.name, got)
+		}
+	}
+	stopped()
+	for _, one := range checks(t, slot)[:2] {
+		if got := one.run(func() {}); got == one.refused {
+			t.Fatal(one.name, got)
+		}
+	}
+}
+
 func TestACheckThatPanicsOrLosesItsCallerFreesTheSlot(t *testing.T) {
 	c, around, _ := starts(t)
 	panics := func(name string, run func()) {

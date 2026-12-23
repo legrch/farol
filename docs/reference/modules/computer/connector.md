@@ -556,6 +556,13 @@ answers `CONNECTOR_ALREADY_RUNNING`, a change of the authority answers
 `CONNECTOR_STOP_REQUIRED` and one that drains
 `AUTHORITY_CHANGE_IN_PROGRESS`.
 
+From the beginning of a Stop until its record is written no check begins that
+could send (`Slot.Stop`): the connection check's claim and hold, the hold of kind
+`check` and `custody.Claim` are refused, so no challenge is spent for a connector
+that is being stopped. What a check already sent is still recorded. A start and a
+repair of the owner are refused meanwhile too, as saving and connecting is, with
+`CONNECTOR_ALREADY_RUNNING`, and a Stop withdraws the one it finds.
+
 The hold of a connection check ends with its confirmation, its refusal, an
 unknown or unrecorded Send, and any preparation, arming or record of a Send that
 fails or loses its caller. A repeated step of a check that already got further
