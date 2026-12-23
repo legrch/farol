@@ -121,9 +121,12 @@ func Verify(state State, cmd VerifyCommand) (Delta, error) {
 		return w
 	})
 	workspaceID := cmd.WorkspaceID
+	// Access to a folder says nothing about an earlier write, so an unknown file
+	// effect stays.
 	next.Step = snapshot.Readiness{
-		Configured: true,
-		Reachable:  snapshot.Reachable,
+		Configured:     true,
+		Reachable:      snapshot.Reachable,
+		OutcomeUnknown: state.Step.OutcomeUnknown,
 		Verified: &snapshot.Verification{
 			Profile: cmd.Profile, ConfigRevision: state.Computer.Generation, WorkspaceID: &workspaceID,
 			RuntimeGeneration: cmd.RuntimeGeneration, BuildID: cmd.BuildID, Protocol: cmd.Protocol, VerifiedAt: cmd.VerifiedAt,
@@ -132,8 +135,8 @@ func Verify(state State, cmd VerifyCommand) (Delta, error) {
 	return settle(state, advance(state, next)), nil
 }
 
-// MarkUnknown records a file effect that may have happened: the step cannot
-// claim verification until the owner has inspected the file.
+// MarkUnknown records a file effect that may have happened. It withdraws the
+// verification, and the mark it sets stays until Confirm.
 func MarkUnknown(state State, workspaceID string) (Delta, error) {
 	if find(state.Computer, workspaceID) == nil {
 		return Delta{}, FolderMissing

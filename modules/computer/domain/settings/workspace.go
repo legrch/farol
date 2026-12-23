@@ -148,13 +148,12 @@ func authorize(state State) State {
 	return state
 }
 
-// withdrawn is a Computer step whose verification no longer stands. Like the
-// desktop, a new owner choice also drops an unknown file effect.
+// withdrawn is a Computer step whose verification no longer stands. An unknown
+// file effect stays: only Confirm clears it, unlike on the desktop.
 func withdrawn(step snapshot.Readiness, needs string) snapshot.Readiness {
 	step.Reachable = snapshot.ReachUnknown
 	step.Verified = nil
 	step.NeedsAction = &needs
-	step.OutcomeUnknown = false
 	return step
 }
 
