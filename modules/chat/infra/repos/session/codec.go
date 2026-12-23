@@ -61,25 +61,6 @@ const (
 	tokenLength   = 32
 )
 
-// Variant is the shape of a compaction's original history.
-type Variant string
-
-const (
-	ReplacementHistory Variant = "unary_replacement_history"
-	CompactionItem     Variant = "streamed_compaction_item"
-)
-
-// Original is the history a compaction was asked to replace, kept as it
-// arrived.
-type Original struct {
-	OperationID    string
-	Binding        session.Binding
-	Source         session.Source
-	SourceBoundary string
-	Variant        Variant
-	History        []any
-}
-
 // Summary is validated content waiting for its checkpoint.
 type Summary struct {
 	OperationID         string
@@ -118,16 +99,9 @@ type Retirement struct {
 	SourceCursor string
 }
 
-// Admission is the one compaction admitted for an epoch and a boundary.
-type Admission struct {
-	Binding     session.Binding
-	SourceEpoch int64
-	Request     session.Request
-}
-
 // Completion proves that an admitted operation reached the next epoch.
 type Completion struct {
-	Admission        Admission
+	Admission        session.Admission
 	CheckpointID     string
 	CheckpointSHA256 string
 }
@@ -141,7 +115,7 @@ type Lease struct {
 
 // Expected is what a publication was admitted under.
 type Expected struct {
-	Source       Original
+	Source       session.Original
 	SourceSHA256 string
 	SourceEpoch  int64
 	Policy       Policy
@@ -268,7 +242,7 @@ func DecodeCheckpoint(value any, binding session.Binding, maximumContent int) (s
 
 // ---- original history --------------------------------------------------------
 
-func (o Original) value() session.Object {
+func originalValue(o session.Original) session.Object {
 	return session.Object{
 		{Name: "schemaVersion", Value: 1.0}, {Name: "operationId", Value: o.OperationID},
 		{Name: "binding", Value: o.Binding.Value()}, {Name: "source", Value: string(o.Source)},
@@ -277,12 +251,12 @@ func (o Original) value() session.Object {
 	}
 }
 
-func readOriginal(value any) (Original, bool) {
+func readOriginal(value any) (session.Original, bool) {
 	f, ok := session.Fields(value, "schemaVersion", "operationId", "binding", "source", "sourceBoundary", "variant", "history")
 	if !ok || f["schemaVersion"] != 1.0 {
-		return Original{}, false
+		return session.Original{}, false
 	}
-	var o Original
+	var o session.Original
 	var valid [6]bool
 	o.OperationID, valid[0] = session.Text(f["operationId"], identityLimit)
 	o.Binding, valid[1] = session.ReadBinding(f["binding"])
@@ -291,8 +265,8 @@ func readOriginal(value any) (Original, bool) {
 	valid[2] = o.Source.Valid()
 	o.SourceBoundary, valid[3] = session.Text(f["sourceBoundary"], identityLimit)
 	variant, _ := f["variant"].(string)
-	o.Variant = Variant(variant)
-	valid[4] = o.Variant == ReplacementHistory || o.Variant == CompactionItem
+	o.Variant = session.Variant(variant)
+	valid[4] = o.Variant == session.ReplacementHistory || o.Variant == session.CompactionItem
 	o.History, valid[5] = f["history"].([]any)
 	// Before any digest or comparison is taken over it.
 	if valid[5] = valid[5] && session.Representable(o.History); valid[5] {
@@ -301,25 +275,25 @@ func readOriginal(value any) (Original, bool) {
 	return o, valid == [6]bool{true, true, true, true, true, true} && len(o.History) <= historyLimit
 }
 
-func EncodeOriginal(original Original) ([]byte, error) {
-	read, ok := readOriginal(original.value())
+func EncodeOriginal(original session.Original) ([]byte, error) {
+	read, ok := readOriginal(originalValue(original))
 	if !ok {
 		return nil, Code(sourceCode + "_INVALID")
 	}
-	return body(sourceCode, sourceKind, "source", read.value())
+	return body(sourceCode, sourceKind, "source", originalValue(read))
 }
 
-func DecodeOriginal(value any, binding session.Binding) (Original, error) {
+func DecodeOriginal(value any, binding session.Binding) (session.Original, error) {
 	f, ok := wrapped(value, sourceKind, "source")
-	var o Original
+	var o session.Original
 	if ok {
 		o, ok = readOriginal(f["source"])
 	}
 	if !ok {
-		return Original{}, fault(value, sourceCode)
+		return session.Original{}, fault(value, sourceCode)
 	}
 	if o.Binding != binding {
-		return Original{}, sourceMismatch
+		return session.Original{}, sourceMismatch
 	}
 	return o, nil
 }
@@ -493,19 +467,19 @@ func DecodeRetirement(value any, binding session.Binding) (Retirement, error) {
 
 // ---- admission, lease and completion -----------------------------------------
 
-func (a Admission) value() session.Object {
+func admissionValue(a session.Admission) session.Object {
 	return session.Object{
 		{Name: "binding", Value: a.Binding.Value()}, {Name: "sourceEpoch", Value: float64(a.SourceEpoch)},
 		{Name: "request", Value: a.Request.Value()},
 	}
 }
 
-func readAdmission(value any) (Admission, bool) {
+func readAdmission(value any) (session.Admission, bool) {
 	f, ok := session.Fields(value, "binding", "sourceEpoch", "request")
 	if !ok {
-		return Admission{}, false
+		return session.Admission{}, false
 	}
-	var a Admission
+	var a session.Admission
 	var valid [3]bool
 	a.Binding, valid[0] = session.ReadBinding(f["binding"])
 	a.SourceEpoch, valid[1] = session.Positive(f["sourceEpoch"])
@@ -515,18 +489,18 @@ func readAdmission(value any) (Admission, bool) {
 
 // EncodeAdmission checks nothing: TypeScript writes the admission it was asked
 // for, and the session's own rules refuse an invalid request before it.
-func EncodeAdmission(admission Admission) ([]byte, error) {
-	return body(admissionCode, admissionKind, "admission", admission.value())
+func EncodeAdmission(admission session.Admission) ([]byte, error) {
+	return body(admissionCode, admissionKind, "admission", admissionValue(admission))
 }
 
-func DecodeAdmission(value any) (Admission, error) {
+func DecodeAdmission(value any) (session.Admission, error) {
 	f, ok := wrapped(value, admissionKind, "admission")
-	var a Admission
+	var a session.Admission
 	if ok {
 		a, ok = readAdmission(f["admission"])
 	}
 	if !ok {
-		return Admission{}, fault(value, admissionCode)
+		return session.Admission{}, fault(value, admissionCode)
 	}
 	return a, nil
 }
@@ -570,7 +544,7 @@ func DecodeLease(value any) (Lease, error) {
 
 func EncodeCompletion(completion Completion) ([]byte, error) {
 	return line(completionCode, completionKind,
-		session.Member{Name: "admission", Value: completion.Admission.value()},
+		session.Member{Name: "admission", Value: admissionValue(completion.Admission)},
 		session.Member{Name: "checkpointId", Value: completion.CheckpointID},
 		session.Member{Name: "checkpointSHA256", Value: completion.CheckpointSHA256})
 }
@@ -603,7 +577,7 @@ func (p Publication) Value() session.Object {
 	return session.Object{
 		{Name: "checkpoint", Value: p.Checkpoint.Value()},
 		{Name: "expected", Value: session.Object{
-			{Name: "source", Value: p.Expected.Source.value()},
+			{Name: "source", Value: originalValue(p.Expected.Source)},
 			{Name: "sourceSHA256", Value: p.Expected.SourceSHA256},
 			{Name: "sourceEpoch", Value: float64(p.Expected.SourceEpoch)},
 			{Name: "policy", Value: p.Expected.Policy.value()},
@@ -646,7 +620,7 @@ func (p publication) check(maximumContent int) (Publication, error) {
 	source := p.expected.Source
 	if envelope.Binding != source.Binding || envelope.OperationID != source.OperationID ||
 		envelope.Source != source.Source || envelope.SourceBoundary != source.SourceBoundary ||
-		envelope.Epoch != p.expected.SourceEpoch || Digest(source.value()) != p.expected.SourceSHA256 {
+		envelope.Epoch != p.expected.SourceEpoch || Digest(originalValue(source)) != p.expected.SourceSHA256 {
 		return Publication{}, publicationSource
 	}
 	return Publication{envelope, p.expected}, nil

@@ -272,13 +272,13 @@ func looseEnvelope(t *testing.T, value any) session.Envelope {
 	}
 }
 
-func looseOriginal(value any) Original {
+func looseOriginal(value any) session.Original {
 	f := members(value)
 	history, _ := f["history"].([]any)
-	return Original{
+	return session.Original{
 		OperationID: str(f["operationId"]), Binding: looseBinding(f["binding"]),
 		Source: session.Source(str(f["source"])), SourceBoundary: str(f["sourceBoundary"]),
-		Variant: Variant(str(f["variant"])), History: history,
+		Variant: session.Variant(str(f["variant"])), History: history,
 	}
 }
 
@@ -372,7 +372,7 @@ func deep(depth int) []any {
 	return []any{value}
 }
 
-func deepOriginal(t *testing.T, history []any) Original {
+func deepOriginal(t *testing.T, history []any) session.Original {
 	t.Helper()
 	original := looseOriginal(parsed(t, section(t, rows(t, "tree"), "inputs")[0]["source"]))
 	original.History = history
@@ -405,7 +405,7 @@ func TestARecordNestsNoDeeperThanItIsRead(t *testing.T) {
 			t.Fatal(err)
 		}
 		p.Expected.Source.History = history
-		p.Expected.SourceSHA256 = Digest(p.Expected.Source.value())
+		p.Expected.SourceSHA256 = Digest(originalValue(p.Expected.Source))
 		return p
 	}
 	data, _, err = EncodePublication(publication(deep(bound-2)), contentBudget)
@@ -454,7 +454,7 @@ func TestOnlyTheOrderedRepresentationIsWritten(t *testing.T) {
 		request := valid
 		request.Expected.Source.History = history
 		if name != "a cycle" {
-			request.Expected.SourceSHA256 = Digest(request.Expected.Source.value())
+			request.Expected.SourceSHA256 = Digest(originalValue(request.Expected.Source))
 		}
 		if data, sum, err := EncodePublication(request, contentBudget); data != nil || sum != "" || err != publicationInvalid {
 			t.Errorf("publication %s: %v", name, err)
@@ -515,7 +515,7 @@ func TestDecodedRecordsOwnTheirHistory(t *testing.T) {
 
 	request := decodedPublication(t)
 	request.Expected.Source.History = history()
-	request.Expected.SourceSHA256 = Digest(request.Expected.Source.value())
+	request.Expected.SourceSHA256 = Digest(originalValue(request.Expected.Source))
 	value := request.Value()
 	checked, err := CheckPublication(value, contentBudget)
 	if err != nil {

@@ -629,7 +629,7 @@ func TestWritesTheTreeTypeScriptWrites(t *testing.T) {
 	}
 	in(layout.Epochs(binding))
 	in(layout.Boundaries(binding))
-	admission := Admission{binding, 1, request}
+	admission := session.Admission{binding, 1, request}
 	for _, path := range []string{
 		filepath.Join(layout.Epochs(binding), "1.json"),
 		filepath.Join(layout.Boundaries(binding), BoundaryKey(request.Source, request.SourceBoundary)+".json"),
@@ -663,7 +663,7 @@ func TestWritesTheTreeTypeScriptWrites(t *testing.T) {
 
 	checkpoints := in(layout.Checkpoints(binding))
 	intent, _, err := EncodePublication(Publication{envelope, Expected{
-		Source: original, SourceSHA256: Digest(original.value()), SourceEpoch: 1, Policy: limits.Policy(),
+		Source: original, SourceSHA256: Digest(originalValue(original)), SourceEpoch: 1, Policy: limits.Policy(),
 	}}, limits.Content)
 	check(t, err)
 	check(t, disk.Create(layout.Publication(binding, envelope.OperationID), limits.PublicationClass(), intent, nil))
