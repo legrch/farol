@@ -367,7 +367,7 @@ It is unsigned `io.github.legrch.farol`, version `0.1.10-owner.beta.1`, build
 `12`. Matching version metadata does not make it the separately installed access
 hotfix from source `569bd4d`. This React/Go package was neither installed nor released.
 
-In the package below, the source-selected `computer.settings.snapshot` route
+In the package below, the source-selected `computer.settings.snapshot` route, since removed,
 performed one full Go native read under the current owner approval, with a fixed
 lease of at most 15 seconds and final publication/policy checks. Its closed reply
 contains only root identity, relative path, raw byte count and SHA-256. It admits
