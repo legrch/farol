@@ -133,6 +133,20 @@ export function attemptOutgrown(
   });
 }
 
+const editReceipt =
+  /^(?:settings:computer\.apply-workspace-edit|observe):(.+)$/u;
+// An edit of unknown outcome whose delivery is recorded leaves only the saved
+// file mark, which fences by itself. The edit stays unknown.
+export function deliveredUnknownEdit(intent: Intent, snapshot: WindowSnapshot) {
+  const operationId = editReceipt.exec(intent.id)?.[1];
+  return (
+    intent.state === "unknown" &&
+    intent.code === "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" &&
+    operationId !== undefined &&
+    snapshot.deliveredEdits?.includes(operationId) === true
+  );
+}
+
 export function dependencyFences(
   snapshot: WindowSnapshot,
   target: Dependency,
@@ -174,6 +188,7 @@ export function dependencyFences(
   );
   const inspect = (intent: Intent, key = intent.id, retained = true) => {
     if (attemptOutgrown(intent, snapshot, local)) return;
+    if (deliveredUnknownEdit(intent, snapshot)) return;
     if (
       recovering &&
       intent.state !== "pending" &&

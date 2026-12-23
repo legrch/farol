@@ -1,6 +1,7 @@
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ProductConfigurationCommand } from "../../src/pkg/product-settings/contract";
+import { commandAllowed } from "../../src/ui/renderer/command-eligibility";
 import { deferred } from "./fixture";
 import { change, mount, readySettings } from "./setup-fixture";
 
@@ -471,5 +472,163 @@ describe("Setup Folders page", () => {
         expect(b.disabled).toBe(true);
     }
     expect(h.button("+ Add workspace")!.disabled).toBe(true);
+  });
+});
+
+describe("Setup Folders page after an edit of unknown outcome", () => {
+  const operationId = "55555555-5555-4555-8555-555555555555";
+  const intention = `settings:computer.apply-workspace-edit:${operationId}`;
+  const apply = {
+    kind: "computer.apply-workspace-edit",
+    operationId,
+    oldText: "old",
+    newText: "new",
+  } as const;
+  const fenced = "The last action could not be confirmed.";
+
+  // The owner's window through Apply and Observe: the edit is unconfirmed,
+  // Farol has marked the folder and the result is not delivered yet.
+  async function unconfirmed(check: "checking" | "failed", reply?: "lost") {
+    const value = quiet();
+    const h = await folders(value, check);
+    const workspaceId = value.computer.workspaces[0]!.workspaceId;
+    const pending = structuredClone(value);
+    pending.revision++;
+    pending.setup.computer.outcomeUnknown = true;
+    if (check === "failed")
+      for (const folder of pending.computer.workspaces)
+        folder.accessCheck = null;
+    pending.computer.pendingEdit = {
+      operationId,
+      workspaceId,
+      relativePath: "file.txt",
+      computerGeneration: pending.computer.generation,
+      submittedAt: "2026-12-23T10:00:00.000Z",
+    };
+    const snapshot = (settings: typeof pending) => ({
+      status: "ready" as const,
+      settings,
+      ...(settings.setup.computer.outcomeUnknown ? { folderCheck: check } : {}),
+    });
+    const answer = async () => ({
+      ok: false,
+      error: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+      snapshot: snapshot(pending),
+    });
+    h.reply(async () => {
+      if (reply === "lost") throw Error("scripted lost reply");
+      return answer();
+    });
+    await act(async () => void (await h.c.configure(apply, intention)));
+    h.reply(answer);
+    await act(async () => void (await h.c.observeWorkspaceEdit(operationId)));
+    const delivered = structuredClone(pending);
+    delivered.revision++;
+    delivered.computer.pendingEdit = null;
+    const allowed = (
+      kind: ProductConfigurationCommand["kind"],
+      folder?: string,
+    ) => commandAllowed(h.c.getSnapshot(), kind, folder);
+    const acknowledge = async (lost = false) => {
+      h.reply(async () => {
+        if (lost) throw Error("scripted lost acknowledgement");
+        return { ok: true, snapshot: snapshot(delivered) };
+      });
+      await act(async () => {
+        await h.c.acknowledgeWorkspaceEdit(operationId);
+      });
+    };
+    return { h, workspaceId, delivered, allowed, acknowledge };
+  }
+
+  it("fences everything until the result is delivered", async () => {
+    const e = await unconfirmed("checking");
+    expect(e.h.c.getSnapshot().workspaceEditDelivery).toBe(operationId);
+    expect(e.allowed("computer.verify-workspace", e.workspaceId)).toBe(false);
+    expect(e.allowed("connector.stop")).toBe(false);
+  });
+
+  it("asks nothing once it is delivered, and nothing after a passed check", async () => {
+    const e = await unconfirmed("checking");
+    await e.acknowledge();
+    // The edit itself stays unknown and is not offered again.
+    expect(e.h.c.getSnapshot().intents[intention]?.state).toBe("unknown");
+    expect(e.h.host.textContent).toContain("Farol is checking folder access.");
+    // Neither the rows nor the step's own summary asks the owner anything.
+    expect(e.h.host.textContent).not.toContain("could not be confirmed");
+    expect(e.h.button("Continue")!.disabled).toBe(true);
+    expect(e.allowed("computer.verify-workspace", e.workspaceId)).toBe(true);
+    expect(e.allowed("connector.stop")).toBe(true);
+    expect(e.allowed("computer.check-folder", e.workspaceId)).toBe(false);
+    const passed = structuredClone(e.delivered);
+    passed.revision++;
+    passed.setup.computer.outcomeUnknown = false;
+    await e.h.publish(passed);
+    expect(e.h.host.textContent).not.toContain(fenced);
+    expect(e.h.host.textContent).not.toContain(
+      "Farol is checking folder access.",
+    );
+    expect(e.allowed("computer.check-folder", e.workspaceId)).toBe(true);
+    const again = await e.h.c.configure(apply, "another-apply-intention");
+    expect(again.code).toBe("WORKSPACE_EDIT_ALREADY_CONSUMED");
+  });
+
+  it("offers the ordinary check once Farol's own is exhausted", async () => {
+    const e = await unconfirmed("failed");
+    await e.acknowledge();
+    expect(e.h.host.textContent).not.toContain("could not be confirmed");
+    expect(e.h.host.textContent).toContain(
+      "Workspace access has not passed its check.",
+    );
+    expect(e.h.button("Continue")!.disabled).toBe(true);
+    const reply = vi.fn(async (_command: ProductConfigurationCommand) => ({
+      ok: true as const,
+      snapshot: e.h.configuration(),
+    }));
+    e.h.reply(reply);
+    await e.h.click("Check access");
+    await vi.waitFor(() => expect(reply).toHaveBeenCalled());
+    expect(reply.mock.calls[0]![0]).toMatchObject({
+      kind: "computer.verify-workspace",
+    });
+  });
+
+  it("keeps the fence over a lost acknowledgement", async () => {
+    const e = await unconfirmed("checking");
+    await e.acknowledge(true);
+    await e.h.publish(e.delivered);
+    expect(e.h.host.textContent).toContain(fenced);
+    expect(e.allowed("computer.verify-workspace", e.workspaceId)).toBe(false);
+    expect(e.allowed("connector.stop")).toBe(false);
+  });
+
+  it("keeps the fence when the edit left the document unacknowledged", async () => {
+    const e = await unconfirmed("checking");
+    await e.h.publish(e.delivered);
+    expect(e.h.host.textContent).toContain(fenced);
+    expect(e.allowed("computer.verify-workspace", e.workspaceId)).toBe(false);
+  });
+
+  it.each([
+    ["another edit's", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"],
+    ["a write of settings", "SETTINGS_WRITE_FAILED"],
+  ])("keeps the fence over %s unknown outcome", async (_name, code) => {
+    const e = await unconfirmed("checking");
+    await e.acknowledge();
+    e.h.reply(async () => ({
+      ok: false,
+      error: code,
+      snapshot: { status: "ready", settings: e.delivered },
+    }));
+    await act(async () => {
+      await e.h.c.observeWorkspaceEdit("66666666-6666-4666-8666-666666666666");
+    });
+    expect(e.allowed("computer.verify-workspace", e.workspaceId)).toBe(false);
+  });
+
+  it("keeps the fence over an Apply whose reply was lost", async () => {
+    const e = await unconfirmed("checking", "lost");
+    await e.acknowledge();
+    expect(e.allowed("computer.verify-workspace", e.workspaceId)).toBe(false);
   });
 });

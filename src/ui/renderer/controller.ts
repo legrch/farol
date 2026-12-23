@@ -949,6 +949,17 @@ export class WindowController implements RendererFacade {
         const delivery = workspaceEditToAcknowledge(command, outcome);
         if (delivery && this.configOrder.isLatest(order))
           this.patch({ workspaceEditDelivery: delivery });
+        if (
+          command.kind === "computer.ack-workspace-edit" &&
+          outcome.kind === "applied" &&
+          before.workspaceEditDelivery === command.operationId
+        )
+          this.patch({
+            deliveredEdits: [
+              ...(this.state.deliveredEdits ?? []),
+              command.operationId,
+            ],
+          });
         const revision = this.state.configuration
           ? configurationEvidenceRevision(
               this.state.configuration,

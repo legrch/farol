@@ -104,3 +104,8 @@ nothing and is a failed check for the owner.
   the same folder.
 - The window shows what this check says (`folderCheck` of the configuration
   snapshot: checking, waiting, failed or stop-unconfirmed). It is never saved.
+- An edit whose outcome is unknown stays unknown and is not offered again. Once
+  the window has seen its result delivery recorded, its receipt fences nothing:
+  what is left is the mark, which holds everything but the folder check and Stop.
+  A receipt without a recorded delivery, or of another unknown outcome, fences as
+  before.

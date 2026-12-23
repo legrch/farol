@@ -260,6 +260,8 @@ export type WindowSnapshot = Readonly<{
   setupCheckOrder?: Readonly<Record<string, number>>;
   shortcuts: NavigationShortcuts;
   workspaceEditDelivery: string | null;
+  /** Edits whose result delivery this window has seen recorded. */
+  deliveredEdits?: readonly string[];
   readConversation:
     import("./read-conversation-state").ReadConversationState | null;
   directChatPreview: Readonly<{
