@@ -29,10 +29,12 @@ var (
 // File is the key file of one private folder.
 type File struct {
 	root string
-	// commit is asked once the new bytes are durable beside the file, and
-	// synced once the replacement must be durable.
+	// commit is asked once the new bytes are durable beside the file, synced
+	// once the replacement must be durable, and looked between the look at a
+	// saved file and its open.
 	commit func() error
 	synced func(string) error
+	looked func()
 }
 
 var _ repo.CredentialFile = (*File)(nil)
@@ -42,7 +44,7 @@ func Open(root string) (*File, error) {
 	if !filepath.IsAbs(root) {
 		return nil, errRoot
 	}
-	return &File{root: filepath.Clean(root), commit: func() error { return nil }, synced: syncDirectory}, nil
+	return &File{root: filepath.Clean(root), commit: func() error { return nil }, synced: syncDirectory, looked: func() {}}, nil
 }
 
 func (f *File) path() string { return filepath.Join(f.root, name) }
@@ -75,11 +77,16 @@ func (f *File) check() (bool, error) {
 	case err != nil:
 		return false, err
 	}
-	held, _ := info.Sys().(*syscall.Stat_t)
-	if !info.Mode().IsRegular() || !owned(info) || held.Nlink != 1 || info.Mode().Perm()&0o077 != 0 {
+	if !private(info) {
 		return false, errUnsafe
 	}
 	return true, nil
+}
+
+// private is a regular file with one name that only its owner can reach.
+func private(info fs.FileInfo) bool {
+	held, ok := info.Sys().(*syscall.Stat_t)
+	return ok && info.Mode().IsRegular() && owned(info) && held.Nlink == 1 && info.Mode().Perm()&0o077 == 0
 }
 
 func owned(info fs.FileInfo) bool {
@@ -87,12 +94,43 @@ func owned(info fs.FileInfo) bool {
 	return ok && int(held.Uid) == os.Geteuid()
 }
 
-// Stored reports whether a key is saved.
+// Stored reports whether a key is saved: a private file which this process can
+// open. One it cannot open is an error and not an absent key. No byte of the key
+// is read, and the error names neither the path nor the key.
 func (f *File) Stored() (bool, error) {
+	stored, err := f.opens()
+	var at *fs.PathError
+	if errors.As(err, &at) {
+		return false, at.Err
+	}
+	return stored, err
+}
+
+// opens looks at the saved file and then at what an open of it gives.
+func (f *File) opens() (bool, error) {
 	if err := f.prepare(); err != nil {
 		return false, err
 	}
-	return f.check()
+	if found, err := f.check(); err != nil || !found {
+		return false, err
+	}
+	f.looked()
+	file, err := os.OpenFile(f.path(), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return false, err
+	}
+	if !private(info) {
+		return false, errUnsafe
+	}
+	return true, nil
 }
 
 // Digest identifies the saved key; it is false where none is saved. A file

@@ -268,7 +268,9 @@ verification. Nothing composes it yet: the desktop still does both.
   `desktop/start` answers the start's key port with it. `Settle` records at a
   launch whether a key is saved, where the settings say otherwise; a key file
   that cannot be read records nothing.
-- `infra/repos/custody` holds the key and claim files, `desktop/custody` answers
+- `infra/repos/custody` holds the key and claim files. A key is saved where its
+  private file opens: one that does not open is an error and not a missing key,
+  and no byte of it is read to tell. `desktop/custody` answers
   the record port over `app/services/settings`, and the package comment of the
   service states the lock order.
 
