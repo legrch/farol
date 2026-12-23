@@ -170,7 +170,8 @@ describe("the Linux lock never reaches the application", () => {
     node,
   ];
 
-  it.each([main, connector])(
+  // Each bundle that takes a lock: it proves the macOS one and the refusal.
+  it.each([main])(
     "builds %s as %s with the macOS lock alone",
     async (entry, output, options) => {
       const { verdict, inputs } = await judge(entry, output, options, []);
@@ -180,7 +181,7 @@ describe("the Linux lock never reaches the application", () => {
     },
   );
 
-  it.each([main, connector])(
+  it.each([main])(
     "refuses %s as %s built with the Linux lock substituted",
     async (entry, output, options) => {
       const { verdict, inputs } = await judge(entry, output, options, [
@@ -192,4 +193,13 @@ describe("the Linux lock never reaches the application", () => {
       );
     },
   );
+
+  // The connector's locks are the core's, so its bundle takes neither lock.
+  it("builds computer-mcp.cjs with no lock of its own", async () => {
+    const [entry, output, options] = connector;
+    const { verdict, inputs } = await judge(entry, output, options, []);
+    expect(inputs).not.toContain("src/pkg/lock/darwin.ts");
+    expect(inputs).not.toContain("src/pkg/lock/linux.ts");
+    expect(verdict).toBe("accepted");
+  });
 });
