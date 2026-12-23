@@ -2,6 +2,7 @@ package resume
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -78,6 +79,42 @@ func TestARefusedRecordIsAFailedAttemptAndNotAStopToRepeat(t *testing.T) {
 	events := w.events()
 	if strings.Count(events, "stop") != 1 || strings.Contains(events, "verify") || w.view() != connector.WaitingFolder {
 		t.Fatal(events, w.view())
+	}
+}
+
+// A configuration request under way is no fact a drain reads, yet the quiet
+// refuses over it: nothing is stopped and no row is written.
+func TestARefusedQuietStopsNothing(t *testing.T) {
+	w := compose(t, marked(ready()))
+	w.state.Running, w.configuring = true, true
+	if got := w.launch(); got != Waiting {
+		t.Fatal(got)
+	}
+	if events := w.events(); strings.Contains(events, "stop") || strings.Contains(events, "record") {
+		t.Fatal(events)
+	}
+	w.set(func() { w.configuring = false })
+	w.fire()
+	if events := w.events(); !strings.Contains(events, "stop record") {
+		t.Fatal(events)
+	}
+}
+
+// Tasks and edits stay off from before the stop until its record is written.
+func TestTheQuietStandsOverTheStopAndItsRecord(t *testing.T) {
+	w := compose(t, marked(ready()))
+	w.state.Running = true
+	var seen []int
+	stands := func() {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		seen = append(seen, w.standing)
+	}
+	w.stop = func() capability.ResumeAnswer { stands(); return stopped }
+	w.drained = stands
+	w.launch()
+	if !slices.Equal(seen, []int{1, 1}) || w.standing != 0 {
+		t.Fatal(seen, w.standing)
 	}
 }
 

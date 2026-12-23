@@ -96,6 +96,16 @@ type SessionClosure struct {
 	Binding connector.Binding
 	// Recovery is the receipt's own word on what may be opened next.
 	Recovery string
+	// OperationID names this close and Digest is that of its reply, which the
+	// original stop's journal compares.
+	OperationID, Digest string
+}
+
+// CloseOrder says under what a session is closed: the owner's own Stop, or the
+// original stop of that parent operation id. The zero value is any other.
+type CloseOrder struct {
+	OwnerStop          bool
+	OriginalStopParent string
 }
 
 // StartSession is the connector session of the Go backend.
@@ -106,8 +116,9 @@ type StartSession interface {
 	// Binding is the open session's; false where none is open.
 	Binding() (connector.Binding, bool)
 	// Close closes what the session serves and then the session. Nothing open is
-	// no error.
-	Close(context.Context) (SessionClosure, error)
+	// no error, but refuses an order under an original stop, with nothing sent.
+	// A close of unknown outcome is never sent again.
+	Close(context.Context, CloseOrder) (SessionClosure, error)
 }
 
 // StartTunnel is the tunnel client as a start runs it.

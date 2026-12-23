@@ -19,14 +19,19 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/modules/computer/app/services/authority"
 	owner "github.com/legrch/farol/modules/computer/app/services/settings"
+	"github.com/legrch/farol/modules/computer/app/services/start"
 	adapter "github.com/legrch/farol/modules/computer/desktop/authority"
+	launch "github.com/legrch/farol/modules/computer/desktop/lifecycle"
+	starting "github.com/legrch/farol/modules/computer/desktop/start"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
@@ -95,8 +100,9 @@ type bench struct {
 	lost    bool
 	asked   int
 	claimed bool
-	stopped bool
-	ids     int
+	// stops counts the lifecycle's Stops, proven names the confirmed one.
+	stops, proven int
+	ids           int
 	// generation is the running connector's, "1" where a test names none.
 	generation string
 }
@@ -214,22 +220,24 @@ func (d *bench) HasUnconfirmedStop(context.Context) (bool, error) {
 	}
 	return next == true, nil
 }
-func (d *bench) BeginStop(context.Context) error   { return d.note("lifecycle:begin") }
+func (d *bench) BeginStop(context.Context) (capability.StartRevision, error) {
+	d.stops++
+	return capability.StartRevision{Lifetime: id("a1"), Stop: d.stops}, d.note("lifecycle:begin")
+}
 func (d *bench) WaitForStop(context.Context) error { return d.note("lifecycle:wait") }
-func (d *bench) ConfirmStop(context.Context) error {
+func (d *bench) ConfirmStop(_ context.Context, seen capability.StartRevision) error {
 	err := d.note("lifecycle:confirm")
-	d.stopped = err == nil
+	if err == nil && seen.Stop == d.stops {
+		d.proven = d.stops
+	}
 	return err
 }
-func (d *bench) ConfirmedStop() (capability.ConfirmedStop, bool) {
+func (d *bench) ConfirmedStop(_ context.Context, seen capability.StartRevision) (capability.ConfirmedStop, bool) {
 	return capability.ConfirmedStop{LifecycleID: id("a1"), StopRevision: "1", PreparationRevision: "0"},
-		d.stopped && d.plan.Confirmed != "none"
+		seen.Stop != 0 && seen.Stop == d.proven && d.plan.Confirmed != "none"
 }
 
-func (d *bench) Running() bool    { return d.plan.Running }
-func (d *bench) Busy() bool       { return d.plan.Busy || d.claimed }
-func (d *bench) Starting() bool   { return d.plan.Starting }
-func (d *bench) Unresolved() bool { return d.plan.Unresolved }
+func (d *bench) Busy() bool { return d.plan.Busy || d.claimed }
 func (d *bench) Claim() (func(), bool) {
 	if d.Busy() {
 		return nil, false
@@ -237,17 +245,20 @@ func (d *bench) Claim() (func(), bool) {
 	d.claimed = true
 	return func() { d.claimed = false }, true
 }
+
+// The connector of a row's desktop: the tunnel owner and the session owner
+// under the real owner of the connector's stops.
+
 func (d *bench) Binding() (connector.Binding, bool) {
 	return connector.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "backend",
 		RuntimeID: "runtime", ConnectorGeneration: cmp.Or(d.generation, "1")}, d.plan.Binding != "none"
 }
-func (d *bench) Stop(context.Context) error { return d.note("connector:stop") }
-func (d *bench) Close(context.Context, string) (capability.Closure, error) {
+func (d *bench) close() (capability.SessionClosure, error) {
 	if err := d.note("connector:close"); err != nil {
-		return capability.Closure{}, err
+		return capability.SessionClosure{}, err
 	}
 	if d.plan.Closure == "none" {
-		return capability.Closure{}, nil
+		return capability.SessionClosure{}, nil
 	}
 	recovery := "recovery"
 	reply := wire.ComputerConnectorClosed{Recovery: &recovery, Closed: true, Binding: wire.ComputerConnectorBinding{
@@ -262,9 +273,77 @@ func (d *bench) Close(context.Context, string) (capability.Closure, error) {
 	must(d.t, err)
 	sum := sha256.Sum256(raw)
 	// "open" is a close that answered that it did not close.
-	return capability.Closure{Closed: d.plan.Closure != "open", OperationID: id("c1"), Digest: hex.EncodeToString(sum[:]),
-		BackendGeneration: reply.Binding.BackendGeneration, RuntimeID: reply.Binding.RuntimeId}, nil
+	return capability.SessionClosure{Closed: d.plan.Closure != "open", OperationID: id("c1"), Digest: hex.EncodeToString(sum[:]),
+		Binding: connector.Binding{BackendGeneration: reply.Binding.BackendGeneration, RuntimeID: reply.Binding.RuntimeId}}, nil
 }
+
+type tunnel struct {
+	capability.StartTunnel
+	d *bench
+}
+
+func (c tunnel) State() client.TunnelState {
+	return client.TunnelState{Running: c.d.plan.Running, Unresolved: c.d.plan.Unresolved}
+}
+func (c tunnel) Closing(bool) {}
+func (c tunnel) Stop() error  { return c.d.note("connector:stop") }
+
+type session struct {
+	capability.StartSession
+	d *bench
+}
+
+func (s session) Binding() (connector.Binding, bool) { return s.d.Binding() }
+func (s session) Close(context.Context, capability.CloseOrder) (capability.SessionClosure, error) {
+	return s.d.close()
+}
+
+// onDesktop is what the owner of the stops asks the desktop.
+type onDesktop struct{ capability.StartDesktop }
+
+func (onDesktop) Fresh() bool { return false }
+
+// starts is the real owner of the connector's stops. A start under way and an
+// effect of unknown outcome are the row's.
+type starts struct {
+	*start.Service
+	d *bench
+}
+
+func (s starts) State(context.Context, start.StateQuery) (*start.StateResult, error) {
+	return &start.StateResult{Starting: s.d.plan.Starting, Unresolved: s.d.plan.Unresolved}, nil
+}
+
+// over composes the connector of a change over the owner of its stops.
+func over(d *bench, lifecycle capability.StartLifecycle, stopped capability.StartTunnel, sessions capability.StartSession) adapter.Connector {
+	owner := start.New(start.Dependencies{Records: nothingShown{}, Stops: unrecorded{d}, Slot: d, Reservation: reserved{d},
+		Lifecycle: lifecycle, Tunnel: stopped, Session: sessions, Desktop: onDesktop{}, Log: unlogged{}})
+	return adapter.Connector{Tunnel: stopped, Slot: d, Session: sessions, Starts: starts{owner, d}}
+}
+
+// unrecorded is the journal as the owner of the stops looks at it, apart from
+// the steps the change is recorded to take.
+type unrecorded struct{ *bench }
+
+func (u unrecorded) Status(context.Context) (journal.StopLedger, error) {
+	return journal.StopLedger{}, nil
+}
+
+// reserved is the start owner's view of the reservation the change holds.
+type reserved struct{ d *bench }
+
+func (r reserved) HoldStart(ctx context.Context) (func(), bool) {
+	return starting.Reservation{Authority: r.d.service}.HoldStart(ctx)
+}
+func (r reserved) Held(ctx context.Context) bool {
+	return starting.Reservation{Authority: r.d.service}.Held(ctx)
+}
+
+// Revision and Prepare complete the lifecycle as a start sees it.
+func (d *bench) Revision(context.Context) (capability.StartRevision, error) {
+	return capability.StartRevision{Lifetime: id("a1"), Stop: d.stops}, nil
+}
+func (d *bench) Prepare(context.Context, string, capability.StartRevision) error { return errSynthetic }
 
 func (d *bench) Status(context.Context) (journal.StopLedger, error) {
 	if err := d.note("status"); err != nil {
@@ -349,8 +428,9 @@ func open(t *testing.T, given plan, text string) *bench {
 	at, err := time.Parse(time.RFC3339, "2026-10-04T09:00:00.000Z")
 	must(t, err)
 	deps := service.Dependencies{
-		Records: adapter.Records{Settings: d.owner}, Stops: d, Continuity: d, Lifecycle: d, Connector: d,
-		Receipts: d, Desktop: d, Now: func() time.Time { return at },
+		Records: adapter.Records{Settings: d.owner}, Stops: d, Continuity: d, Lifecycle: d,
+		Connector: over(d, d, tunnel{d: d}, session{d: d}),
+		Receipts:  d, Desktop: d, Now: func() time.Time { return at },
 		NewID: func() string { d.ids++; return id(fmt.Sprintf("%02d", d.ids)) },
 	}
 	if given.Unconfigured {
@@ -633,4 +713,63 @@ func spelled(t *testing.T, approval any) map[string]any {
 	}
 	out, _ := lower(members).(map[string]any)
 	return out
+}
+
+// overlapped is the launch root's owner; begun runs once a change's Stop of the
+// lifecycle has answered, and only the first time.
+type overlapped struct {
+	launch.Owner
+	begun func()
+}
+
+func (o *overlapped) BeginStop(ctx context.Context) (capability.StartRevision, error) {
+	revision, err := o.Owner.BeginStop(ctx)
+	if begun := o.begun; begun != nil {
+		o.begun = nil
+		begun()
+	}
+	return revision, err
+}
+
+// An owner's Stop asked while a change stops an idle connector waits for it:
+// neither takes the other's confirmation away.
+func TestAnOwnerStopOverlappingAStoppedChange(t *testing.T) {
+	var text string
+	for _, c := range load(t, "authority-change-cases.json") {
+		if c.Name == "document:ready" {
+			text = c.Text
+		}
+	}
+	synctest.Test(t, func(t *testing.T) {
+		ctx := context.Background()
+		d := open(t, plan{}, text)
+		lifetime := &overlapped{Owner: launchRoot(t, d.root)}
+		idle := over(d, lifetime, tunnel{d: d}, session{d: d})
+		stops := idle.Starts.(starts).Service
+		changes := service.New(service.Dependencies{Records: adapter.Records{Settings: d.owner}, Stops: d,
+			Continuity: d, Lifecycle: lifetime, Connector: idle, Receipts: d, Desktop: d,
+			Now: clock{}.Now, NewID: func() string { return id("01") }})
+		d.service = changes
+		var stopped *start.StopResult
+		done := make(chan struct{})
+		lifetime.begun = func() {
+			go func() {
+				defer close(done)
+				stopped, _ = stops.Stop(ctx, start.StopCommand{Owner: true})
+			}()
+			synctest.Wait()
+		}
+		command, err := document.Decode([]byte(`{"kind":"host.verify-codex"}`))
+		must(t, err)
+		object, _ := command.(*document.Object)
+		result, err := changes.Change(ctx, service.ChangeCommand{Command: object,
+			Apply: func(context.Context) (capability.Recorded, error) {
+				return capability.Recorded{Status: capability.RecordDone}, nil
+			}})
+		must(t, err)
+		<-done
+		if result.Status != service.Done || stopped.Status != start.Done {
+			t.Fatal(result.Status, result.Code, stopped.Status, stopped.Code)
+		}
+	})
 }
