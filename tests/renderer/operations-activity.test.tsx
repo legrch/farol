@@ -387,6 +387,39 @@ it("shows a slow activity read as updating, not as a failed log write", async ()
     c.dispose();
   }
 });
+it("says that an incomplete read may be missing activity", async () => {
+  const f = fixture(),
+    c = new WindowController(f.api);
+  await c.start();
+  const host = document.createElement("div"),
+    root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <OperationsActivity
+          snapshot={{
+            ...c.getSnapshot(),
+            activityDiagnostics: {
+              corruptLines: 0,
+              writeFailures: 0,
+              readIncomplete: true,
+            },
+          }}
+          facade={{} as RendererFacade}
+        />,
+      ),
+    );
+    expect(host.querySelector(".activity-status-slot")?.textContent).toBe(
+      "Some activity may be missing. See log details below.",
+    );
+    expect(host.querySelector(".activity-log-details")!.textContent).toContain(
+      "The log could not be read completely.",
+    );
+  } finally {
+    await act(async () => root.unmount());
+    c.dispose();
+  }
+});
 it("shows actionable uncertainty without exposing unmapped codes in the status", async () => {
   const f = fixture(),
     c = new WindowController(f.api);

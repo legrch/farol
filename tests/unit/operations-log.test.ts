@@ -2577,6 +2577,38 @@ it.each([
   },
 );
 
+it("answers a failed read with the last good rows and no running operation", async () => {
+  const { store, log } = setup();
+  store.begin(metadata);
+  expect(await store.flush(5000)).toBe(true);
+  const good = await store.snapshot(5000);
+  expect(good.activeLifecycleIds).toHaveLength(1);
+  for (const fail of [
+    () =>
+      Promise.resolve({
+        status: "unavailable",
+        code: "handler_backpressure",
+      } as never),
+    () => Promise.reject(new BridgeError("unknown", "transport_closed")),
+  ]) {
+    log.intercept = (method) =>
+      method === "operation.log.snapshot" ? fail() : undefined;
+    const failed = await store.snapshot(5000);
+    expect(failed).toMatchObject({
+      entries: good.entries,
+      readIncomplete: true,
+      activeLifecycleIds: [],
+    });
+    expect(failed.readPending).toBeUndefined();
+    // The next answer, an unchanged one included, is complete again.
+    log.intercept = undefined;
+    const after = await store.snapshot(5000);
+    expect(after.readIncomplete).toBeUndefined();
+    expect(after.entries).toEqual(good.entries);
+    expect(after.activeLifecycleIds).toHaveLength(1);
+  }
+});
+
 it("keeps a full queue while the core is gone, counts the loss and sends it in order after", async () => {
   const log = fakeOperationsLog();
   let attached = false;
@@ -2593,10 +2625,14 @@ it("keeps a full queue while the core is gone, counts the loss and sends it in o
   store.record(metadata, "done", null, 3);
   expect(await store.flush(20)).toBe(false);
   expect(log.calls).toEqual([]);
-  expect(await store.snapshot(10)).toMatchObject({
-    readPending: true,
-    droppedEntries: 1,
+  // Nothing is being read: what waits here is missing from the answer.
+  const without = await store.snapshot(10);
+  expect(without).toMatchObject({
+    readIncomplete: true,
+    droppedEntries: 3,
+    unrecordedUncertainEntries: 2,
   });
+  expect(without.readPending).toBeUndefined();
   attached = true;
   expect(await store.flush(5000)).toBe(true);
   expect(log.sent().map(({ entry }) => entry.outcome)).toEqual([

@@ -120,8 +120,13 @@ describe("operationsPatch", () => {
   });
   it("projects diagnostics, with a fresh object per read failure", () => {
     const patch = operationsPatch(
-      snapshot([], { corruptLines: 3, readPending: true }),
+      snapshot([], {
+        corruptLines: 3,
+        readPending: true,
+        readIncomplete: true,
+      }),
     );
+    expect(patch.activityDiagnostics?.readIncomplete).toBe(true);
     expect(patch.activityDiagnostics?.corruptLines).toBe(3);
     expect(patch.activityDiagnostics?.readPending).toBe(true);
     expect(operationsReadFailure().activityDiagnostics).toEqual({

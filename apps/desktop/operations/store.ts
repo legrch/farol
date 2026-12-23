@@ -608,14 +608,9 @@ export class OperationsStore implements OperationsRecorder {
   }
   /** Reads never wait for the queue. Slow reads return the last snapshot. */
   async snapshot(deadlineMs = 100): Promise<OperationsSnapshot> {
-    this.reading ??= this.readLog()
-      .then((value) => {
-        this.cached = value;
-        return value;
-      })
-      .finally(() => {
-        this.reading = undefined;
-      });
+    this.reading ??= this.readLog().finally(() => {
+      this.reading = undefined;
+    });
     const read = await this.within(this.reading, deadlineMs, {
       ...this.cached,
       // A deadline is not a failed write or a corrupt record.
@@ -626,6 +621,7 @@ export class OperationsStore implements OperationsRecorder {
     const untrusted =
       this.closed ||
       read.readPending === true ||
+      read.readIncomplete === true ||
       read.corruptLines > 0 ||
       diagnostics.writeFailures > 0 ||
       diagnostics.droppedEntries > 0;
@@ -645,12 +641,25 @@ export class OperationsStore implements OperationsRecorder {
   private async readLog(): Promise<LogRead> {
     try {
       // Names told and not yet sent would be missing from the answer.
-      if (this.names.length) await this.send();
+      if (this.names.length && this.link()) await this.send();
       return await this.pages();
     } catch (error) {
-      return error instanceof BridgeError && error.state === "unavailable"
-        ? { ...this.cached, readPending: true }
-        : { ...this.cached, readIncomplete: true };
+      // The last good rows, which this answer does not replace.
+      const last = { ...this.cached, readIncomplete: true };
+      // With no core to take them, what waits here is missing from it.
+      const gone =
+        !this.link() ||
+        (error instanceof BridgeError &&
+          !(error instanceof RequestNotSentError) &&
+          error.state === "unavailable");
+      if (!gone) return last;
+      return {
+        ...last,
+        droppedEntries: last.droppedEntries + this.queue.length + this.inFlight,
+        unrecordedUncertainEntries:
+          last.unrecordedUncertainEntries +
+          this.queue.filter(({ droppable }) => !droppable).length,
+      };
     }
   }
   private async page(cursor: string | undefined) {
@@ -675,10 +684,7 @@ export class OperationsStore implements OperationsRecorder {
   }
   private async pages(): Promise<LogRead> {
     const first = await this.page(undefined);
-    if (first.unchanged) {
-      const { readPending: _, ...cached } = this.cached;
-      return cached;
-    }
+    if (first.unchanged) return this.cached;
     const entries: OperationEntry[] = [];
     let corruptLines = first.corruptLines;
     for (let page = first; ; page = await this.page(page.next)) {
@@ -696,6 +702,7 @@ export class OperationsStore implements OperationsRecorder {
       ...OperationsDiagnosticsSchema.parse(first.diagnostics),
     };
     this.revision = first.revision;
+    this.cached = read;
     return read;
   }
   /** Internal lookup only. The log owner checks the caller's current path
