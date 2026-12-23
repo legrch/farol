@@ -610,7 +610,7 @@ async function play(script: Script, steps: readonly Step[]) {
     else if (step.do === "set") Object.assign(facts, step.facts);
     else if (step.do === "restart") recheck = createMarkRecheck(ports);
     else {
-      const timer = timers.findLast((candidate) => candidate.live);
+      const timer = timers.filter((candidate) => candidate.live).pop();
       if (timer) {
         timer.live = false;
         log.push("fire");
@@ -1148,25 +1148,25 @@ for (const [label, write, prior] of [
     ],
     [
       "verified by another build",
-      (s) => (s.setup.computer.verified.buildId = OLD_BUILD),
+      (s) => (s.setup.computer.verified!.buildId = OLD_BUILD),
     ],
     [
       "verified at another generation",
-      (s) => s.setup.computer.verified.configRevision--,
+      (s) => s.setup.computer.verified!.configRevision--,
     ],
     ["no check", (s) => delete written(s).accessCheck],
     [
       "a check of another build",
-      (s) => (written(s).accessCheck.buildId = OLD_BUILD),
+      (s) => (written(s).accessCheck!.buildId = OLD_BUILD),
     ],
     [
       "a check of another generation",
-      (s) => written(s).accessCheck.computerGeneration--,
+      (s) => written(s).accessCheck!.computerGeneration--,
     ],
     [
       "a check of another identity",
       (s) =>
-        (written(s).accessCheck.rootIdentity = { device: "5", inode: "99" }),
+        (written(s).accessCheck!.rootIdentity = { device: "5", inode: "99" }),
     ],
     ["another label", (s) => (written(s).label = "renamed")],
     ["another access", (s) => (written(s).access = "read")],
