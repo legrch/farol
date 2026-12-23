@@ -12,6 +12,7 @@ import {
   runMarkerPath,
   writeRunMarker,
 } from "../../src/apps/desktop/run-marker";
+import { resumeComputerConnector } from "../../apps/desktop/connector/resumption";
 
 // The real startup steps with the real Quit assembly, over a private state
 // root: a Quit arrives from the menu or the menu bar while one step is in
@@ -346,6 +347,8 @@ function fixture(
       return options.drift ?? false;
     },
     configureProduct: async () => ({ ok: true }),
+    // No saved file mark here, so the launch resume is the plain one.
+    resumeSavedConnector: resumeComputerConnector,
   };
   const signals = { ready: vi.fn(), dispose: vi.fn() };
   const start = () =>
