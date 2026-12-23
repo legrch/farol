@@ -238,3 +238,40 @@ func TestFreshHoldsTheLifetimeThroughTheAdmission(t *testing.T) {
 		t.Fatal("a fresh start acknowledged a stop", proof, err)
 	}
 }
+
+// A preparation that was counted before a confirmation and publishes after it
+// reopens the admission that confirmation spoke of.
+func TestAPreparationThatPublishesAfterAConfirmationLeavesNoProof(t *testing.T) {
+	for name, between := range map[string]bool{
+		"after the confirmation":           false,
+		"between the proof and its record": true,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, repo, _ := fixture(t)
+			stop(t, s)
+			paused, resume, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+			repo.locking = func() { close(paused); <-resume }
+			go func() { done <- prepare(s, a) }()
+			<-paused
+			finish := func() {
+				close(resume)
+				if err := <-done; err != nil {
+					t.Error(err)
+				}
+			}
+			if between {
+				repo.unlocked = finish
+			}
+			_, err := s.Confirm(ctx, ConfirmCommand{})
+			if between && !errors.Is(err, domain.ErrStop) || !between && err != nil {
+				t.Fatal(err)
+			}
+			if !between {
+				finish()
+			}
+			if proof, err := s.Proof(ctx, ProofQuery{}); err != nil || proof.Proof != nil {
+				t.Fatal("a proof beside a reopened admission", proof, err)
+			}
+		})
+	}
+}

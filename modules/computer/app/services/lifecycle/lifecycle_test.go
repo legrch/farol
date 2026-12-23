@@ -33,6 +33,9 @@ type faults struct {
 	sync, unmark, release error
 	// Each runs once: before a mark, and before the lock is given up.
 	marking, releasing func(name string)
+	// Each runs once: before the exclusive lock is asked for, and after a lock
+	// was given up.
+	locking, unlocked func()
 }
 
 type broken struct {
@@ -45,10 +48,19 @@ func (b broken) Release() error {
 		b.owner.releasing = nil
 		hook("")
 	}
-	return errors.Join(b.LifetimeLock.Release(), b.owner.release)
+	err := errors.Join(b.LifetimeLock.Release(), b.owner.release)
+	if hook := b.owner.unlocked; hook != nil {
+		b.owner.unlocked = nil
+		hook()
+	}
+	return err
 }
 
 func (f *faults) Lock(ctx context.Context, exclusive bool, wait time.Duration) (repo.LifetimeLock, error) {
+	if hook := f.locking; hook != nil && exclusive {
+		f.locking = nil
+		hook()
+	}
 	lock, err := f.Repo.Lock(ctx, exclusive, wait)
 	if err != nil {
 		return nil, err

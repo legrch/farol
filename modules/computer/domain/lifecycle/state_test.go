@@ -72,3 +72,25 @@ func TestSuperseded(t *testing.T) {
 		t.Fatal("the stop did not win")
 	}
 }
+
+// A preparation that starts to write takes back a confirmation made since it
+// was counted, and one that is still being proven.
+func TestAPublishingPreparationTakesAConfirmationBack(t *testing.T) {
+	var s State
+	s.Stop()
+	s.Prepare()
+	seen := s.Observed()
+	if err := s.Confirm(seen); err != nil {
+		t.Fatal(err)
+	}
+	s.Publish()
+	if _, ok := s.Proof(); ok {
+		t.Fatal("the confirmation stayed")
+	}
+	if err := s.Confirm(seen); !errors.Is(err, ErrStop) {
+		t.Fatal(err)
+	}
+	if err := s.Confirm(s.Observed()); err != nil {
+		t.Fatal(err)
+	}
+}

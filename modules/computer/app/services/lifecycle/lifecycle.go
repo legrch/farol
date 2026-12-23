@@ -179,6 +179,7 @@ func (s *Service) prepare(digest string, wrote *bool) error {
 			return err
 		}
 	}
+	s.with((*domain.State).Publish)
 	if err := s.revoke(wrote); err != nil {
 		return err
 	}
