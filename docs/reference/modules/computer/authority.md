@@ -68,16 +68,16 @@ left to change the folders.
 `Apply` is a change of the Go settings owner, which is the only writer of the
 document ([how the desktop asks](settings.md#how-the-desktop-asks)).
 
-| In the desktop                                                            | What it asks                                                          |
-| ------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| A settings or folder command that changes authority (`configuration/authority.ts`) | One `computer.authority.change`                              |
-| The key change, also inside save-and-connect                              | `computer.custody.configure`, under the reservation of the custody service |
-| The launch drift scan (`configuration/workspace.ts`)                      | `computer.authority.hold`, kind `scan`                                |
-| Agent admission (`configuration/host.ts`, `task/agent.ts`)                | `computer.authority.hold`, kind `agent`, and a release                |
-| Installed update (`update/host.ts`)                                       | `computer.authority.hold`, kind `update`, and a release               |
-| Health check, app choice and deep test                                    | `computer.authority.hold`, kind `check`                               |
-| Quit, installed update, Agent and a settings command under way            | `computer.desktop.facts`, pushed when they change                     |
-| ChatGPT tasks, Codex host tasks and page edits (`host/admission.ts`)      | `computer.desktop.enter` and `leave`                                  |
+| In the desktop                                                                     | What it asks                                                               |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| A settings or folder command that changes authority (`configuration/authority.ts`) | One `computer.authority.change`                                            |
+| The key change, also inside save-and-connect                                       | `computer.custody.configure`, under the reservation of the custody service |
+| The launch drift scan (`configuration/workspace.ts`)                               | `computer.authority.hold`, kind `scan`                                     |
+| Agent admission (`configuration/host.ts`, `task/agent.ts`)                         | `computer.authority.hold`, kind `agent`, and a release                     |
+| Installed update (`update/host.ts`)                                                | `computer.authority.hold`, kind `update`, and a release                    |
+| Health check, app choice and deep test                                             | `computer.authority.hold`, kind `check`                                    |
+| Quit, installed update, Agent and a settings command under way                     | `computer.desktop.facts`, pushed when they change                          |
+| ChatGPT tasks, Codex host tasks and page edits (`host/admission.ts`)               | `computer.desktop.enter` and `leave`                                       |
 
 `configuration/request.ts` runs one command of the window: it is refused after
 Quit or an installed update began, counted while it runs, and its answer is

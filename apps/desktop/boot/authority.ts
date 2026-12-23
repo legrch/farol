@@ -8,13 +8,12 @@ import {
 } from "../host/authority";
 import {
   createDesktopFacts,
-  fenceFact,
-  resourcesFact,
+  measureFacts,
   type DesktopFactsOwner,
 } from "../host/facts";
 import type { SummaryFenceRecovery } from "../recovery/fence";
+import type { createInstalledUpdateHost } from "../update/host";
 import type { DesktopBase } from "./base";
-import type { ServiceStep } from "./services";
 
 // What Go is told of the desktop, and the desktop's one way to change the
 // Computer's authority or to hold it. Everything in `later` is built after this
@@ -31,7 +30,7 @@ export type AuthorityStepPorts = Readonly<{
   codexAgentOperationActive: () => boolean;
   fenceRecovery: () => SummaryFenceRecovery | null;
   installedUpdates: () => Pick<
-    ServiceStep["installedUpdates"],
+    ReturnType<typeof createInstalledUpdateHost>,
     "resources" | "resourcesOrigin"
   >;
   e2eTunnelClientExecutable: () => string | undefined;
@@ -56,29 +55,21 @@ export function composeAuthority(
   let home: string | null = null;
   const desktopFacts = createDesktopFacts({
     link: () => cells.desk.goCore.get()?.facts ?? null,
-    measure: () => {
-      const core = cells.desk.goCore.get();
-      if (!core || home === null) return null;
-      const admission = later.desktopAdmission();
-      const updates = later.installedUpdates();
-      const fence = fenceFact(later.fenceRecovery());
-      return {
-        quit: admission.quitInProgress,
-        update: admission.installedUpdateAdmission,
-        agent: later.codexAgentOperationActive(),
-        configuring: admission.configurationRequests > 0,
-        fresh: core.independentSession,
-        ...(fence ? { fence } : {}),
-        resources: resourcesFact({
-          ...updates.resources(),
-          image: updates.resourcesOrigin?.execution,
-          home,
+    measure: () =>
+      measureFacts({
+        core: cells.desk.goCore.get(),
+        home,
+        admission: later.desktopAdmission,
+        agent: later.codexAgentOperationActive,
+        fence: later.fenceRecovery,
+        app: () => ({
+          ...later.installedUpdates().resources(),
+          image: later.installedUpdates().resourcesOrigin?.execution,
           temp: app.getPath("temp"),
           fixture: later.e2eTunnelClientExecutable(),
           runtime: cells.run.ready.get()?.identity,
         }),
-      };
-    },
+      }),
   });
   const desktopAuthority = createDesktopAuthority({
     link: () => cells.desk.goCore.get()?.documents ?? null,

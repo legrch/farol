@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createDesktopFacts,
+  measureFacts,
   resourcesFact,
   type DesktopFacts,
   type FactsLink,
@@ -201,5 +202,52 @@ describe("the resources of the running app", () => {
     });
     expect(facts).toMatchObject({ pinned: true, runtime: "sha256:r" });
     expect(facts).not.toHaveProperty("client");
+  });
+});
+
+describe("the snapshot", () => {
+  const desktop = {
+    core: { independentSession: false },
+    home: "/h",
+    admission: () => ({
+      quitInProgress: true,
+      installedUpdateAdmission: false,
+      configurationRequests: 2,
+    }),
+    agent: () => true,
+    fence: () => null,
+    app: () => ({
+      executable: "/a/Farol",
+      directory: "/a/resources",
+      image: undefined,
+      temp: "/t",
+      fixture: undefined,
+      runtime: null,
+    }),
+  };
+  it("says all the desktop knows, and no fence recovery before there was one", () => {
+    const facts = measureFacts(desktop);
+    expect(facts).toMatchObject({
+      quit: true,
+      update: false,
+      agent: true,
+      configuring: true,
+      fresh: false,
+      resources: { home: "/h", pinned: false },
+    });
+    expect(facts).not.toHaveProperty("fence");
+    expect(
+      measureFacts({
+        ...desktop,
+        fence: () =>
+          ({ status: "refused", code: "FENCE", held: true }) as never,
+      }),
+    ).toMatchObject({
+      fence: { status: "refused", code: "FENCE", held: true },
+    });
+  });
+  it("is not taken before the core and its home are known", () => {
+    expect(measureFacts({ ...desktop, core: null })).toBeNull();
+    expect(measureFacts({ ...desktop, home: null })).toBeNull();
   });
 });

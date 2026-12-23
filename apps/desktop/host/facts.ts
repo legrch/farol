@@ -84,6 +84,38 @@ export function resourcesFact(
   };
 }
 
+type AppResources = Parameters<typeof resourcesFact>[0];
+
+/** Everything Go is told, or null while a part of the first push is missing. */
+export function measureFacts(
+  desktop: Readonly<{
+    core: Readonly<{ independentSession: boolean }> | null;
+    /** The home of the tunnel client, known once the core runs. */
+    home: string | null;
+    admission: () => Readonly<{
+      quitInProgress: boolean;
+      installedUpdateAdmission: boolean;
+      configurationRequests: number;
+    }>;
+    agent: () => boolean;
+    fence: () => SummaryFenceRecovery | null;
+    app: () => Omit<AppResources, "home">;
+  }>,
+): DesktopFacts | null {
+  if (!desktop.core || desktop.home === null) return null;
+  const admission = desktop.admission();
+  const fence = fenceFact(desktop.fence());
+  return {
+    quit: admission.quitInProgress,
+    update: admission.installedUpdateAdmission,
+    agent: desktop.agent(),
+    configuring: admission.configurationRequests > 0,
+    fresh: desktop.core.independentSession,
+    ...(fence ? { fence } : {}),
+    resources: resourcesFact({ ...desktop.app(), home: desktop.home }),
+  };
+}
+
 export function createDesktopFacts(ports: DesktopFactsPorts) {
   let counter = 0n;
   // What Go last answered that it holds, and which core that was.
