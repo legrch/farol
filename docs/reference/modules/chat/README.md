@@ -89,11 +89,16 @@ finishes the compaction in another.
 only after `possible_send` is stored, and a recorded request is only observed.
 The fence comes down only when the turn is known to be over. A page sends into
 the conversation the reference names and no other, and resets it only while it
-still shows that one.
+still shows that one. An ask the desktop never took, and any lost before the
+submit, leaves the summary unsent and the session open; a submit it took stays
+unknown. A completed turn with no usable output is stored blocked first, then its
+attempt goes, then its fence. A source is retired only once the desktop says the
+stored conversation address is cleared.
 
 `Recover` is what a start makes of the store for the fence: every summary past
 `prepared` is fenced, a store that cannot be read keeps every fence, and a fence
-that cannot be reconciled is held by a sentinel record. `Shown` is what a
+that cannot be reconciled is held by a sentinel record. An attempt whose session
+is stored blocked by its completed turn is removed instead of fenced. `Shown` is what a
 restored task shows. The orphan sweep removes only contexts whose every
 operation is over.
 
