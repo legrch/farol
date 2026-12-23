@@ -154,9 +154,11 @@ it("asks the log to look up a diagnostic only once its own records are stored", 
     "operation.log.flush",
     "operation.log.lookup",
   ]);
-  expect(log.calls.at(-1)!.body).toMatchObject({ requestId, read });
-  // Nothing was counted, so there is nothing the log does not hold.
-  expect(log.calls.at(-1)!.body).not.toHaveProperty("diagnostics");
+  expect(log.calls.at(-1)!.body).toMatchObject({
+    requestId,
+    read,
+    diagnostics: { writeFailures: 0 },
+  });
   for (const status of ["unavailable", "incomplete", "not_retained"]) {
     answer = { status };
     expect(await store.lookupReadDiagnostic(requestId, read)).toEqual({
@@ -2601,6 +2603,31 @@ it("sends its counts only when one changed since it was saved", async () => {
     ["flush", undefined],
     ["append", undefined],
     ["flush", undefined],
+  ]);
+});
+
+it("sends its counts with every lookup, saved ones too", async () => {
+  const { store, log } = setup(1);
+  const read = {
+    workspaceId: "ws",
+    relativePath: "note.md",
+  } as ComputerReadRequest;
+  log.intercept = (method) =>
+    method === "operation.log.lookup"
+      ? Promise.resolve(answered({ status: "not_retained" }))
+      : undefined;
+  store.record(metadata, "unknown", null, 1);
+  store.record(metadata, "unknown", null, 2);
+  expect(await store.flush(5000)).toBe(true);
+  await store.lookupReadDiagnostic(
+    "07f13182-1414-4e08-b579-f468c6fa2e64",
+    read,
+  );
+  const lookups = log.calls.filter(
+    ({ method }) => method === "operation.log.lookup",
+  );
+  expect(lookups.map(({ body }) => body.diagnostics?.droppedEntries)).toEqual([
+    1,
   ]);
 });
 

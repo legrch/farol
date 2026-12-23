@@ -746,15 +746,14 @@ export class OperationsStore implements OperationsRecorder {
     if (!(await this.flush(lookupMs))) return { status: "incomplete" };
     const outcome = await this.ask(
       "operation.log.lookup",
-      () => {
-        const diagnostics = this.unsaved();
-        return {
-          writer: this.writer,
-          ...(diagnostics ? { diagnostics } : {}),
-          requestId,
-          read: read as unknown as Json,
-        };
-      },
+      // Always: a lookup proves something only over every count, and a saved
+      // one may no longer be on disk.
+      () => ({
+        writer: this.writer,
+        diagnostics: this.diagnostics(),
+        requestId,
+        read: read as unknown as Json,
+      }),
       until,
     );
     if (outcome?.status !== "ok") return { status: "unavailable" };

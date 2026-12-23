@@ -324,8 +324,8 @@ While no core is attached, entries wait in that queue and are sent once it is.
 A batch is kept for another attempt only when nothing of it left the process. A
 batch whose answer is lost, or that the core could not write, is counted as
 unrecorded and is never sent again. A writer sends its counters only while the
-core has not confirmed saving them; where a lookup carries none, the stored ones
-count. Logging failures never escape into operations.
+core has not confirmed saving them, and with every lookup, where they replace the
+stored ones. Logging failures never escape into operations.
 
 Quit flushes the log before it closes the core, within half of the existing
 recording reserve: the batch in flight is joined, the queue is sent, the core
