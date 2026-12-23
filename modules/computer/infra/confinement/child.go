@@ -25,6 +25,8 @@ type fencedProcess interface {
 // and an outcome that is unknown stays unknown.
 type child struct {
 	handle, scratch string
+	// remove is os.RemoveAll, except in tests.
+	remove func(string) error
 	// done closes when the command has ended and every fact is final.
 	done chan struct{}
 
@@ -46,7 +48,7 @@ type child struct {
 var _ client.Child = (*child)(nil)
 
 func newChild(handle, scratch string) *child {
-	return &child{handle: handle, scratch: scratch, done: make(chan struct{}), supervisor: process.SupervisorRunning, root: process.RootRunning,
+	return &child{handle: handle, scratch: scratch, remove: os.RemoveAll, done: make(chan struct{}), supervisor: process.SupervisorRunning, root: process.RootRunning,
 		group: process.CleanupPending, descendants: process.CleanupPending}
 }
 
@@ -153,7 +155,7 @@ func (c *child) wait() {
 	if result.Clean {
 		// No process is left that could use it, so unlike on macOS the private
 		// directory does not outlive its command.
-		_ = os.RemoveAll(c.scratch)
+		_ = c.remove(c.scratch)
 	}
 	c.mutex.Lock()
 	if result.Exited {

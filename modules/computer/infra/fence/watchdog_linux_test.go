@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -114,4 +115,62 @@ func TestTheHiddenModeNeedsTheEngine(t *testing.T) {
 	if Run([]string{"stage", "extra"}) != 2 || Run(nil) != 2 {
 		t.Fatal("extra arguments reached the stage")
 	}
+}
+
+// Every process of this command starts the next one and ends, so whoever looks
+// at the table of processes sees numbers that are gone already.
+func TestCancelEndsATreeThatKeepsForking(t *testing.T) {
+	f := fenced(t)
+	marker := fmt.Sprintf("storm-%d", os.Getpid())
+	t.Cleanup(func() { _ = os.WriteFile(filepath.Join(f.work, "stop"), nil, 0o600) })
+	f.plan.Arguments = []string{"--noprofile", "--norc", "-c",
+		`trap '' TERM; hop() { [ -e stop ] && exit; hop & }; for i in 1 2 3 4 5 6 7 8; do hop & done; echo ready; while [ ! -e stop ]; do sleep 1; done`, marker}
+	for range 3 {
+		p, stdout, _, err := f.start(t, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		eventually(t, "no start", func() bool { return stdout.String() == "ready\n" })
+		time.Sleep(200 * time.Millisecond)
+		started := time.Now()
+		if err := p.Kill(); err != nil {
+			t.Fatal(err)
+		}
+		result, err := p.Wait()
+		if err != nil {
+			t.Fatal(err)
+		}
+		complete(t, result)
+		if left := alive(marker); len(left) != 0 || time.Since(started) > patience {
+			t.Fatal("left", left, time.Since(started))
+		}
+	}
+}
+
+func TestTheSupervisorOutlastsItsPatience(t *testing.T) {
+	f := fenced(t)
+	marker := fmt.Sprintf("7%06d", os.Getpid())
+	t.Cleanup(func() {
+		for _, pid := range alive(marker) {
+			_ = unix.Kill(pid, unix.SIGKILL)
+		}
+	})
+	p, stdout, _, err := f.start(t, fmt.Sprintf(descendants, marker), lateSweep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "no start", func() bool { return stdout.String() == "ready\n" && len(alive(marker)) >= 4 })
+	if err := p.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	result, err := p.Wait()
+	if err != nil || !result.Exited || result.Clean || result.Supervised {
+		t.Fatalf("%+v %v", result, err)
+	}
+	supervisor := p.supervisor.Process.Pid
+	if len(alive(marker)) == 0 || unix.Kill(supervisor, 0) != nil {
+		t.Fatal("nothing was left to watch", alive(marker))
+	}
+	eventually(t, "a process outlived the supervisor's patience", func() bool { return len(alive(marker)) == 0 })
+	eventually(t, "the engine did not reap the supervisor", func() bool { return unix.Kill(supervisor, 0) == unix.ESRCH })
 }

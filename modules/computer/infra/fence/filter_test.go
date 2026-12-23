@@ -125,10 +125,25 @@ func TestFilterAnswersEveryRule(t *testing.T) {
 					check(denies, rule.name, other...)
 				}
 			}
-			for _, control := range fileControls {
-				check(denies, "ioctl", 3, uint64(control))
+			// Only what reads, or changes the descriptor alone, passes. The kernel
+			// ignores the high word of a request, and so does the filter.
+			for _, request := range []uint64{0x5450, 0x5451, 0x5421, 0x5452, 0x541b, 0x5401, 0x802c542a, 0x5413, 0x540f, 0x5429, 0x5411,
+				0x40049409, 0x4020940d, 0x80086601, 0x801c581f, 0xc020660b} {
+				check(actionAllow, "ioctl", 3, request)
+				check(actionAllow, "ioctl", 3, request|0xffffffff<<32)
 			}
-			check(actionAllow, "ioctl", 3, 0x5401)
+			const noTerminal = actionError | 25
+			for name, request := range map[string]uint64{"FIOSETOWN": 0x8901, "SIOCSPGRP": 0x8902, "verity": 0x40806685,
+				"btrfs snapshot": 0x50009401, "btrfs create": 0x5000940e, "btrfs destroy": 0x5000940f, "btrfs snapshot 2": 0x50009417, "btrfs create 2": 0x50009418,
+				"btrfs flags": 0x4008941a, "btrfs destroy 2": 0x5000943f, "set flags": 0x40086602, "set flags 32": 0x40046602, "set attributes": 0x401c5820,
+				"version": 0x40087602, "deduplicate": 0xc0189436, "trim": 0xc0185879, "encryption": 0x800c6613, "type": 0x5412, "console": 0x541c,
+				"terminal": 0x540e, "TCSETS": 0x5402, "window": 0x5414, "foreground": 0x5410, "pidfd namespace": 0xff01, "none": 0} {
+				if request != 0 {
+					check(noTerminal, "ioctl", 3, request)
+				}
+				check(noTerminal, "ioctl", 3, request|1<<40)
+				_ = name
+			}
 			want := uint32(denies)
 			if signals {
 				want = actionAllow
@@ -136,10 +151,29 @@ func TestFilterAnswersEveryRule(t *testing.T) {
 			for _, name := range signalling {
 				check(want, name, 4321, 9)
 			}
-			for _, control := range ownerControls {
-				check(want, "fcntl", 3, uint64(control))
+			// The same for fcntl: no owner, no signal, no lease and no notice of a
+			// directory, whatever the kernel confines.
+			for _, control := range []uint64{0, 1, 2, 3, 4, 5, 6, 7, 9, 11, 16, 36, 37, 38, 1025, 1027, 1030, 1031, 1032, 1033, 1034} {
+				check(actionAllow, "fcntl", 3, control)
 			}
-			check(actionAllow, "fcntl", 3, 1)
+			for _, control := range []uint64{8, 10, 15, 1024, 1026, 1036, 1038, 4096} {
+				check(actionError|22, "fcntl", 3, control)
+			}
+			// Attributes read by name need no right of Landlock; an open file does.
+			for _, name := range []string{"getxattr", "lgetxattr", "listxattr", "llistxattr", "getxattrat", "listxattrat"} {
+				check(actionError|errorUnsupported, name)
+			}
+			for _, name := range []string{"kcmp", "process_madvise", "process_mrelease", "quotactl", "quotactl_fd", "statmount", "listmount"} {
+				check(denies, name)
+			}
+			check(actionAllow, "migrate_pages", 0)
+			check(denies, "migrate_pages", 4321)
+			check(actionAllow, "move_pages", 0)
+			check(denies, "move_pages", 4321)
+			check(actionAllow, "get_robust_list", 0)
+			check(denies, "get_robust_list", 4321)
+			check(actionAllow, "prctl", 1)
+			check(denies, "prctl", 62)
 			// Reads, writes and the end of a process are not this filter's.
 			for _, number := range map[string][]uint32{"amd64": {0, 1, 60, 257}, "arm64": {56, 63, 64, 93}}[architecture] {
 				if got := evaluate(t, filter, m.architecture, number); got != actionAllow {

@@ -70,6 +70,54 @@ func reasonOf(err error) string {
 	return string(native.Reason)
 }
 
+func TestARefusedStartKeepsNoDirectory(t *testing.T) {
+	refuse := func(context.Context, fence.Launch) (fencedProcess, error) {
+		return nil, &fence.Refusal{Reason: fence.Confined}
+	}
+	if _, scratch, err := fencedSpawn(t, refuse); err == nil || exists(scratch) {
+		t.Error("a refused start left its directory", err)
+	}
+	// Whatever is in it was not put there by this start.
+	var kept string
+	if _, scratch, err := fencedSpawn(t, func(ctx context.Context, launch fence.Launch) (fencedProcess, error) {
+		kept = filepath.Join(launch.Plan.Scratch.Path, "file")
+		if err := os.WriteFile(kept, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return refuse(ctx, launch)
+	}); err == nil || !exists(scratch) || !exists(kept) {
+		t.Error("a directory with a file was removed", err)
+	}
+	if _, scratch, err := fencedSpawn(t, func(context.Context, fence.Launch) (fencedProcess, error) { return nil, fence.ErrUnknown }); err == nil || !exists(scratch) {
+		t.Error("an unknown start lost its directory", err)
+	}
+	double := &fencedDouble{result: ended(), ended: make(chan struct{})}
+	if _, scratch, err := fencedSpawn(t, func(context.Context, fence.Launch) (fencedProcess, error) { return double, fence.ErrUnknown }); err == nil {
+		t.Error("a possible start", err)
+	} else {
+		<-double.ended
+		time.Sleep(50 * time.Millisecond)
+		if !exists(scratch) {
+			t.Error("a possible start lost its directory")
+		}
+	}
+	// The refusal of the preparation is one as well.
+	config, command, s, invocation, identity := fenceFixture(t)
+	s.Scratch = filepath.Join(t.TempDir(), "farol-shell-1")
+	if err := os.Mkdir(s.Scratch, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s.Network = "other"
+	if selected, err := prepare(context.Background(), config, command, s, invocation, identity); selected != nil || err == nil || exists(s.Scratch) {
+		t.Error("a refused preparation left its directory", err)
+	}
+}
+
+func exists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
 func TestFencedStartTellsRefusalFromUnknown(t *testing.T) {
 	for _, reason := range []string{fence.Admission, fence.Confined, fence.Executable, fence.Workspace, fence.Cwd, fence.Directory, fence.Filesystem, fence.Helper} {
 		if child, _, err := fencedSpawn(t, func(context.Context, fence.Launch) (fencedProcess, error) {

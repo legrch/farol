@@ -35,7 +35,7 @@ func TestMain(m *testing.M) {
 		os.Exit(probe(os.Args[1:]))
 	}
 	if len(os.Args) > 2 && os.Args[1] == "engine" {
-		os.Exit(engine(os.Args[2]))
+		os.Exit(engine(os.Args[2], os.Args[3:]))
 	}
 	os.Exit(m.Run())
 }
@@ -47,6 +47,8 @@ const (
 	noFilter  = "no-filter"
 	noSweep   = "no-sweep"
 	listeners = "listeners"
+	lateSweep = "late-sweep"
+	lostStage = "lost-stage"
 )
 
 // broken takes the named rules out.
@@ -66,13 +68,27 @@ func broken(names []string) steps {
 			s.program = func(architecture string, signals bool) ([]instruction, error) {
 				filter, err := program(architecture, signals)
 				m, _ := machineFor(architecture)
-				for index := range filter {
-					if filter[index].Code == bpfEqual && filter[index].K == m.calls["seccomp"] && filter[index].Jf == 5 {
+				for index := 0; index+1 < len(filter); index++ {
+					head := filter[index].Code == bpfEqual && filter[index+1] == argument(1)
+					if head && (filter[index].K == m.calls["seccomp"] || filter[index].K == m.calls["ioctl"]) {
 						filter[index].K = lastCall // No rule for the call any more.
 					}
 				}
 				return filter, err
 			}
+		case lateSweep:
+			var first time.Time
+			sweep := s.sweep
+			s.sweep = func(signal unix.Signal) {
+				if first.IsZero() {
+					first = time.Now()
+				}
+				if time.Since(first) > patience+time.Second {
+					sweep(signal)
+				}
+			}
+		case lostStage:
+			s.become = func(int, Plan) error { return unix.Kill(os.Getpid(), unix.SIGKILL) }
 		case noSweep:
 			s.sweep = func(unix.Signal) {}
 		}
@@ -109,6 +125,19 @@ func probe(arguments []string) int {
 		if fd, err = unix.InotifyInit1(0); err == nil {
 			_, err = unix.InotifyAddWatch(fd, arguments[0], unix.IN_CREATE)
 		}
+	case "ioctl":
+		_, _, errno := unix.Syscall(unix.SYS_IOCTL, uintptr(number(0)), uintptr(number(1)), 0)
+		if err = errno; errno == 0 {
+			err = nil
+		}
+	case "verity":
+		err = sealed(arguments[0])
+	case "sigio":
+		err = signalled(number(0), number(1))
+	case "read-attribute":
+		_, err = unix.Lgetxattr(arguments[0], "user.farol", make([]byte, 100))
+	case "list-attributes":
+		_, err = unix.Listxattr(arguments[0], make([]byte, 100))
 	case "attribute":
 		err = unix.Setxattr(arguments[0], "user.farol", []byte("x"), 0)
 	case "filter":
@@ -140,6 +169,38 @@ func probe(arguments []string) int {
 	}
 	fmt.Println("allowed")
 	return 0
+}
+
+// sealed makes a file that is open for reading unchangeable for ever.
+func sealed(path string) error {
+	fd, err := unix.Open(path, unix.O_RDONLY, 0)
+	if err != nil {
+		return err
+	}
+	// struct fsverity_enable_arg: version 1, SHA-256, blocks of 4096 bytes.
+	argument := [32]uint32{1, 1, 4096}
+	_, _, errno := unix.Syscall(unix.SYS_IOCTL, uintptr(fd), unix.FS_IOC_ENABLE_VERITY, uintptr(unsafe.Pointer(&argument[0])))
+	if errno != 0 {
+		return errno
+	}
+	return nil
+}
+
+// signalled makes another process the owner of a socket that then has news.
+func signalled(request, process int) error {
+	pair, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+	if err != nil {
+		return err
+	}
+	owner, on := int32(process), int32(1)
+	if _, _, errno := unix.Syscall(unix.SYS_IOCTL, uintptr(pair[0]), uintptr(request), uintptr(unsafe.Pointer(&owner))); errno != 0 {
+		return errno
+	}
+	if _, _, errno := unix.Syscall(unix.SYS_IOCTL, uintptr(pair[0]), 0x5452 /* FIOASYNC */, uintptr(unsafe.Pointer(&on))); errno != 0 {
+		return errno
+	}
+	_, err = unix.Write(pair[1], []byte("news"))
+	return err
 }
 
 func ownFilter(flags uintptr, filter []instruction) error {
@@ -177,7 +238,7 @@ func aroundTheSupervisor(path string) error {
 }
 
 // engine starts the plan in a file and waits to be killed.
-func engine(path string) int {
+func engine(path string, without []string) int {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return 2
@@ -186,7 +247,7 @@ func engine(path string) int {
 	if json.Unmarshal(raw, &plan) != nil {
 		return 2
 	}
-	p, err := Start(context.Background(), Launch{Plan: plan, Stdout: os.Stdout, Stderr: io.Discard, Check: func() error { return nil }})
+	p, err := Start(context.Background(), Launch{Plan: plan, Stdout: os.Stdout, Stderr: io.Discard, Check: func() error { return nil }, extra: without})
 	if err != nil {
 		fmt.Println(err)
 		return 1
@@ -445,6 +506,12 @@ func eventually(t *testing.T, what string, check func() bool) {
 }
 
 func TestAKilledEngineLeavesNoProcess(t *testing.T) {
+	t.Run("at once", func(t *testing.T) { killedEngine(t) })
+	// The supervisor goes on after the engine and its own patience have ended.
+	t.Run("late", func(t *testing.T) { killedEngine(t, lateSweep) })
+}
+
+func killedEngine(t *testing.T, without ...string) {
 	f := fenced(t)
 	marker := fmt.Sprintf("3%06d", os.Getpid())
 	f.plan.Arguments = []string{"-c", "(setsid sleep " + marker + " &) ; setsid sleep " + marker + " & echo ready; sleep " + marker}
@@ -454,7 +521,7 @@ func TestAKilledEngineLeavesNoProcess(t *testing.T) {
 	}
 	plan := filepath.Join(f.base, "plan.json")
 	put(t, plan, string(raw), 0o600)
-	command := exec.Command("/proc/self/exe", "engine", plan)
+	command := exec.Command("/proc/self/exe", append([]string{"engine", plan}, without...)...)
 	stdout, err := command.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -493,4 +560,46 @@ func TestALostSupervisorIsUnknownAndEndsTheCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	eventually(t, "the command outlived its supervisor", func() bool { return len(alive(marker)) == 0 })
+}
+
+func TestALostStageIsNoStart(t *testing.T) {
+	f := fenced(t)
+	p, _, _, err := f.start(t, "touch ran", lostStage)
+	if p == nil || !errors.Is(err, ErrUnknown) {
+		t.Fatal("a stage that died before the command counts as a start", p, err)
+	}
+	if err := p.Kill(); err != nil && !errors.Is(err, ErrUnknown) {
+		t.Fatal(err)
+	}
+	if result, err := p.Wait(); err != nil || result.Exited {
+		t.Fatalf("the stage's end was told as the command's: %+v %v", result, err)
+	}
+	// A command that ends at once is a start all the same.
+	for range 20 {
+		result, _, _ := f.run(t, "exit 9")
+		complete(t, result)
+		if code(result) != 9 {
+			t.Fatal(result)
+		}
+	}
+}
+
+// The engine raises its own soft limit of open files, as every Go program does.
+func TestTheCommandGetsTheOriginalLimitOfOpenFiles(t *testing.T) {
+	f := fenced(t)
+	f.plan.Arguments = []string{"--noprofile", "--norc", "-c", "ulimit -Sn; ulimit -Hn"}
+	raw, err := json.Marshal(f.plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := filepath.Join(f.base, "plan.json")
+	put(t, plan, string(raw), 0o600)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command("/bin/bash", "-c", `ulimit -Hn 700; ulimit -Sn 300; exec "$0" engine "$1"`, self, plan).Output()
+	if err != nil || string(out) != "300\n700\n" {
+		t.Fatalf("%q %v", out, err)
+	}
 }

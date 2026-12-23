@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-func TestTreeStopsOnceThenKillsThenGivesUp(t *testing.T) {
+func TestTreeStopsOnceThenKillsUntilNothingIsLeft(t *testing.T) {
 	start := time.Unix(100, 0)
 	at := func(d time.Duration) time.Time { return start.Add(d) }
 	var x tree
@@ -17,12 +17,12 @@ func TestTreeStopsOnceThenKillsThenGivesUp(t *testing.T) {
 	for _, step := range []struct {
 		after time.Duration
 		want  verdict
-	}{{0, terminate}, {time.Millisecond, idle}, {grace - 1, idle}, {grace, kill}, {grace + 1, kill}, {patience, abandoned}} {
+	}{{0, terminate}, {time.Millisecond, idle}, {grace - 1, idle}, {grace, kill}, {grace + 1, kill}, {patience, abandoned}, {patience + 1, kill}, {time.Hour, kill}} {
 		if got := x.next(at(step.after), false); got != step.want {
 			t.Fatal(step.after, got, step.want)
 		}
 	}
-	if got := x.next(at(patience), true); got != clean {
+	if got := x.next(at(time.Hour), true); got != clean {
 		t.Fatal("an empty tree is clean", got)
 	}
 }

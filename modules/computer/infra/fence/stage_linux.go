@@ -31,11 +31,12 @@ type steps struct {
 	version  func() int
 	restrict func(rules int) error
 	program  func(architecture string, signals bool) ([]instruction, error)
+	become   func(image int, plan Plan) error
 	sweep    func(unix.Signal)
 }
 
 func enforced() steps {
-	return steps{version: landlockVersion, restrict: restrict, program: program, sweep: sweep}
+	return steps{version: landlockVersion, restrict: restrict, program: program, become: become, sweep: sweep}
 }
 
 // Run is the hidden mode of the binary. It returns only when it refused to run
@@ -212,7 +213,7 @@ func enter(s steps, plan Plan, socket *os.File) error {
 	if _, err := io.ReadFull(socket, answer[:]); err != nil || answer[0] != controlGo {
 		return nil
 	}
-	return become(image, plan)
+	return s.become(image, plan)
 }
 
 // become replaces this process. Only the three streams stay open.

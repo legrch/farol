@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -53,7 +54,7 @@ func TestFencedChildKeepsTheProcessContract(t *testing.T) {
 	}{
 		"exited":     {fence.Result{Exited: true, Code: &seven, Drained: true, Clean: true, Supervised: true}, process.SupervisorExited, process.CleanupConfirmed, process.Exited, true},
 		"signalled":  {fence.Result{Exited: true, Signal: 15, Drained: true, Clean: true, Supervised: true}, process.SupervisorExited, process.CleanupConfirmed, process.Exited, true},
-		"left":       {fence.Result{Exited: true, Code: &seven, Drained: true, Supervised: true}, process.SupervisorExited, process.CleanupUnverified, process.Exited, false},
+		"left":       {fence.Result{Exited: true, Code: &seven, Drained: true, Supervised: true}, process.SupervisorUnknown, process.CleanupUnverified, process.Unknown, false},
 		"undrained":  {fence.Result{Exited: true, Code: &seven, Supervised: true}, process.SupervisorUnknown, process.CleanupUnverified, process.Unknown, false},
 		"unobserved": {fence.Result{}, process.SupervisorUnknown, process.CleanupUnverified, process.Unknown, false},
 	} {
@@ -199,5 +200,60 @@ func TestOutputIsBoundedAndRead(t *testing.T) {
 	}
 	if out, err := c.Read(context.Background(), client.Window{StderrOffset: 2}); out != nil || err == nil {
 		t.Fatal("a window after the end")
+	}
+}
+
+// Removing a large private directory takes time. The command has ended before
+// it, and nothing that happens meanwhile is about the command.
+func TestTheEndIsKnownBeforeTheDirectoryIsGone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		started := time.Now()
+		var revoked atomic.Bool
+		double := &fencedDouble{result: ended(), kill: errors.New("must not be asked"), ended: make(chan struct{})}
+		c := newChild("process-1", "/tmp/farol-never")
+		removed := make(chan struct{})
+		release := sync.OnceFunc(func() { close(removed) })
+		defer func() { release(); synctest.Wait() }()
+		c.remove = func(string) error { <-removed; return nil }
+		c.own(double, context.Background(), systemClock{}, client.Spawn{Deadline: started.Add(time.Minute), Check: func(context.Context) error {
+			if revoked.Load() {
+				return errors.New("revoked")
+			}
+			return nil
+		}})
+		double.once.Do(func() { close(double.ended) })
+		synctest.Wait()
+		if out := observed(t, c); !out.Waited || out.ExitCode == nil || *out.ExitCode != 0 || out.Root != process.RootExited || !out.OutputDrained || out.Supervisor != process.SupervisorRunning {
+			t.Fatalf("the end is not known: %+v", out)
+		}
+		revoked.Store(true)
+		time.Sleep(2 * time.Minute)
+		answer := make(chan client.CancelStatus, 1)
+		go func() {
+			receipt, err := c.Cancel(context.Background())
+			if err != nil {
+				t.Error(err)
+			}
+			answer <- receipt.Status
+		}()
+		synctest.Wait()
+		release()
+		if status := <-answer; status != client.AlreadyTerminal {
+			t.Fatal(status)
+		}
+		if out := observed(t, c); out.TimedOut || out.CancelRequested || out.AuthorityLost || out.Completed() != process.Exited {
+			t.Fatalf("%+v", out)
+		}
+	})
+}
+
+// The command ended by itself while the stop was on its way.
+func TestAStopThatCameTooLateIsNoCancellation(t *testing.T) {
+	double := &fencedDouble{result: ended(), kill: os.ErrProcessDone, ended: make(chan struct{})}
+	c := newChild("process-1", filepath.Join(t.TempDir(), "scratch"))
+	c.own(double, context.Background(), systemClock{}, client.Spawn{Deadline: time.Now(), Check: func(context.Context) error { return nil }})
+	<-c.done
+	if out := observed(t, c); out.CancelRequested || out.TimedOut || out.Completed() != process.Exited {
+		t.Fatalf("%+v", out)
 	}
 }

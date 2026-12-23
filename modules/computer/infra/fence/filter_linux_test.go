@@ -1,12 +1,15 @@
 package fence
 
 import (
+	"errors"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -123,5 +126,72 @@ func TestTheMinimumKernelsRulesDenyEverySignal(t *testing.T) {
 	}
 	if result, stdout, stderr = f.run(t, script, minimum, noFilter); code(result) != 0 || stdout != "work\nengine\nown\n" {
 		t.Fatalf("the test would not notice: %d %q %q", code(result), stdout, stderr)
+	}
+}
+
+// Neither signals nor Landlock's scope of them are asked when a descriptor
+// signals its owner, so these run with the rules of the oldest kernel.
+func TestNoSignalLeavesThroughADescriptor(t *testing.T) {
+	f := fenced(t).withProbe(t)
+	for name, request := range map[string]string{"FIOSETOWN": "0x8901", "SIOCSPGRP": "0x8902"} {
+		ended := func(without ...string) (syscall.Signal, string) {
+			helper := exec.Command("/bin/sleep", "60")
+			if err := helper.Start(); err != nil {
+				t.Fatal(err)
+			}
+			result, stdout, _ := f.run(t, "./probe sigio "+request+" "+strconv.Itoa(helper.Process.Pid), without...)
+			complete(t, result)
+			_ = helper.Process.Kill()
+			var status *exec.ExitError
+			if err := helper.Wait(); !errors.As(err, &status) {
+				t.Fatal(err)
+			}
+			return status.Sys().(syscall.WaitStatus).Signal(), stdout
+		}
+		for _, rules := range [][]string{{minimum}, nil} {
+			if signal, stdout := ended(rules...); signal != unix.SIGKILL || stdout != "inappropriate ioctl for device\n" {
+				t.Errorf("%s %v: a process outside got %v; %q", name, rules, signal, stdout)
+			}
+		}
+		if signal, stdout := ended(minimum, noFilter); signal != unix.SIGIO || stdout != "allowed\n" {
+			t.Errorf("%s: the test would not notice: %v %q", name, signal, stdout)
+		}
+	}
+}
+
+func TestAFileOpenForReadingIsNotChanged(t *testing.T) {
+	f := fenced(t).withProbe(t)
+	f.plan.Roots = append(f.plan.Roots, identified(t, f.other, Read))
+	// The kernel looks at the descriptor first, the filter at the request.
+	for name, request := range map[string]string{"verity": "0x40806685", "btrfs snapshot": "0x50009417", "btrfs create": "0x5000940e"} {
+		if result, stdout, _ := f.run(t, "./probe ioctl -1 "+request, minimum); code(result) != 1 || stdout != "inappropriate ioctl for device\n" {
+			t.Errorf("%s: %q", name, stdout)
+		}
+		if result, stdout, _ := f.run(t, "./probe ioctl -1 "+request, minimum, noFilter); code(result) != 1 || stdout != "bad file descriptor\n" {
+			t.Errorf("%s: the test would not notice: %q", name, stdout)
+		}
+	}
+	secret := filepath.Join(f.other, "secret")
+	if _, stdout, _ := f.run(t, "./probe verity "+secret, minimum); stdout != "inappropriate ioctl for device\n" {
+		t.Errorf("%q", stdout)
+	}
+	if _, stdout, _ := f.run(t, "./probe verity "+secret, minimum, noFilter); stdout == "inappropriate ioctl for device\n" {
+		t.Log("NOT RUN on a file: this filesystem has no verity")
+	}
+}
+
+func TestAttributesOutsideAreNotRead(t *testing.T) {
+	f := fenced(t).withProbe(t)
+	secret := filepath.Join(f.other, "secret")
+	if err := unix.Setxattr(secret, "user.farol", []byte("outside"), 0); err != nil {
+		t.Skip("NOT RUN: this filesystem keeps no attributes:", err)
+	}
+	for _, call := range []string{"read-attribute ", "list-attributes "} {
+		if result, stdout, _ := f.run(t, "./probe "+call+secret, minimum); code(result) != 1 || stdout != "operation not supported\n" {
+			t.Errorf("%s: %q", call, stdout)
+		}
+		if result, stdout, _ := f.run(t, "./probe "+call+secret, minimum, noFilter); code(result) != 0 || stdout != "allowed\n" {
+			t.Errorf("%s: the test would not notice: %q", call, stdout)
+		}
 	}
 }
