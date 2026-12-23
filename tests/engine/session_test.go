@@ -113,6 +113,9 @@ func TestAConnectorSessionIsServedRecordedAndStopped(t *testing.T) {
 		t.Fatalf("the tunnel after Stop: %+v", seen.State)
 	}
 	e.close(c, "close-session")
+	if stayed := fx.markers(t); len(stayed) != 0 {
+		t.Fatalf("a member that left has a marker: %v", stayed)
+	}
 	must(t, os.WriteFile(file, []byte(before), 0600))
 	c.cutOff("computer.workspace.read", c.target(map[string]any{"workspaceId": workspaceID, "relativePath": "status.txt"}), "")
 	c.cutOff("computer.workspace.edit", c.edit("status.txt", digest(before), "draft", "published"), "edit-after-stop")
@@ -148,7 +151,11 @@ func TestAConnectorSessionIsServedRecordedAndStopped(t *testing.T) {
 	said, err := os.ReadFile(fx.home + "/tunnel-client.log")
 	must(t, err)
 	// The client is given a closed environment and only the three commands.
-	for _, want := range []string{"init --force", "--tunnel-id tunnel_journey", "run --profile farol",
+	// The client reads the saved key itself, from the file the engine names.
+	if strings.Contains(string(said), key) {
+		t.Fatalf("the key reached the client's command line:\n%s", said)
+	}
+	for _, want := range []string{"init --force", "--tunnel-id tunnel_journey", "--control-plane-api-key-ref file:", "run --profile farol",
 		"environment HOME,LANG,LC_ALL,NO_COLOR,PATH,TERM,TMPDIR,TUNNEL_CLIENT_STATE_DIR\n"} {
 		if !strings.Contains(string(said), want) {
 			t.Fatalf("the stand-in was not asked %q:\n%s", want, said)

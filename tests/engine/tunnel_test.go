@@ -53,7 +53,10 @@ func tunnelClient() int {
 	if err != nil {
 		return 1
 	}
-	if os.WriteFile(flags["--pid.file"], []byte("stand-in"), 0600) != nil || os.WriteFile(flags["--health.url-file"], []byte("http://"+listener.Addr().String()), 0600) != nil {
+	// The engine refuses an empty health file, so it appears whole.
+	written := flags["--health.url-file"] + ".new"
+	if os.WriteFile(flags["--pid.file"], []byte("stand-in"), 0600) != nil || os.WriteFile(written, []byte("http://"+listener.Addr().String()), 0600) != nil ||
+		os.Rename(written, flags["--health.url-file"]) != nil {
 		return 1
 	}
 	_ = http.Serve(listener, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -119,12 +122,21 @@ func (e *engine) observe(query wire.ComputerTunnelObserve) wire.ComputerTunnelOb
 	return data[wire.ComputerTunnelObservation](e.t, "ComputerTunnelObservation", e.ok("computer.tunnel.observe", query, ""))
 }
 
-// serveTunnel configures and starts the stand-in as the desktop's Connect does,
+// key is the connector key the owner saves, which only the engine holds.
+var key = strings.Repeat("k", 32)
+
+// serveTunnel saves the key, configures and starts the stand-in as the desktop's Connect does,
 // and answers where the client listens.
 func (e *engine) serveTunnel(client tunnel, computerGeneration string) string {
 	e.t.Helper()
+	secret := key
+	saved := data[wire.ComputerCustodyAnswer](e.t, "ComputerCustodyAnswer",
+		e.ok("computer.custody.configure", wire.ComputerCustodyConfigure{TunnelId: "tunnel_journey", Key: &secret, Reserved: true}, "save-key"))
+	if saved.Status != "done" {
+		e.t.Fatalf("save the key: %s %s", saved.Status, value(saved.Code))
+	}
 	configured := e.job("computer.tunnel.configure", "tunnel-configure", wire.ComputerTunnelConfigure{Host: client.host, Executable: client.executable,
-		TunnelId: "tunnel_journey", CredentialReference: "file:" + filepath.Join(e.fx.home, "credential"),
+		TunnelId: "tunnel_journey",
 		Electron: filepath.Join(e.fx.root, "electron"), Entry: filepath.Join(e.fx.root, "entry.js"), LaunchContract: filepath.Join(e.fx.root, "launch.json")})
 	if configured.Status != "ok" {
 		e.t.Fatalf("configure: %s %s", configured.Status, value(configured.Code))

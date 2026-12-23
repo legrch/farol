@@ -93,8 +93,16 @@ func TestAnEditIsAppliedOnceAndItsReceiptOutlivesAKill(t *testing.T) {
 	done := completed(t, c.ok("computer.workspace.edit", c.edit("status.txt", digest(before), "draft", "published"), operation), "status.txt")
 	content(t, file, after)
 	e.kill(t)
+	// The member never left: its marker stays, and the next run starts over it.
+	died := fx.markers(t)
+	if len(died) != 1 {
+		t.Fatalf("the killed member's marker: %v", died)
+	}
 
 	second, next := again(t, fx)
+	if now := fx.markers(t); len(now) != 2 || !slices.Contains(now, died[0]) {
+		t.Fatalf("members after the next start: %v, the killed one was %v", now, died)
+	}
 	kept := completed(t, next.receipt(operation, "status.txt"), "status.txt")
 	// The receipt still names the run that made the change.
 	if kept.Origin != done.Origin {

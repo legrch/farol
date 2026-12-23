@@ -499,15 +499,33 @@ type connector struct {
 	calls    int
 }
 
-// connect opens the connector for a publication and attaches to its socket as
-// the MCP adapter does.
+// prepare is the desktop's admission of the next MCP process of a launch. Each
+// launch has a contract of its own: one that was prepared is never used again.
+func (e *engine) prepare(launch, operation string) {
+	e.t.Helper()
+	now := data[wire.ComputerLaunchState](e.t, "ComputerLaunchState", e.ok("computer.launch.observe", wire.Empty{}, ""))
+	e.ok("computer.launch.prepare", wire.ComputerLaunchPrepare{Digest: launch, LifecycleId: now.LifecycleId, StopRevision: now.StopRevision}, operation)
+}
+
+// markers are the launch root's members: one that left has none.
+func (fx *fixture) markers(t *testing.T) []string {
+	t.Helper()
+	found, err := filepath.Glob(filepath.Join(fx.state, "secure-mcp-connector", "computer-authority", "mcp-lifecycle", "active-*"))
+	must(t, err)
+	return found
+}
+
+// connect prepares the launch, opens the connector for a publication, attaches
+// to its socket and joins, as the desktop and the MCP process do.
 func (e *engine) connect(publication wire.ComputerAuthorityPublication, runtime string) *connector {
 	e.t.Helper()
 	challenge := buildID
 	lifecycle := filepath.Join(e.fx.state, "mcp-"+runtime)
 	must(e.t, os.Mkdir(lifecycle, 0700))
+	launch := digest(e.lifetime + " " + runtime)
+	e.prepare(launch, "prepare-"+runtime)
 	opened := data[wire.ComputerConnectorOpened](e.t, "ComputerConnectorOpened", e.ok("computer.connector.open", wire.ComputerConnectorOpen{Publication: publication,
-		RuntimeId: runtime, ConnectorGeneration: "1", LaunchDigest: buildID, ChallengeSha256: &challenge, LifecycleRoot: &lifecycle}, "open-"+runtime))
+		RuntimeId: runtime, ConnectorGeneration: "1", LaunchDigest: launch, ChallengeSha256: &challenge, LifecycleRoot: &lifecycle}, "open-"+runtime))
 	e.sockets = append(e.sockets, filepath.Dir(opened.Endpoint.SocketPath))
 	stream, err := net.Dial("unix", opened.Endpoint.SocketPath)
 	must(e.t, err)
@@ -529,6 +547,11 @@ func (e *engine) connect(publication wire.ComputerAuthorityPublication, runtime 
 	shake := c.ok("core.handshake", wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: binding.BuildId, ProfileId: binding.ProfileId}, "")
 	c.context = &shake.Context
 	c.identity = data[wire.Identity](e.t, "Identity", shake)
+	// Nothing is served before the connection has joined.
+	if code := c.refused("computer.workspace.catalogue", c.target(nil), ""); code != "COMPUTER_MCP_MEMBER_UNJOINED" {
+		e.t.Fatalf("a call before the join: %q", code)
+	}
+	c.ok("computer.member.join", wire.ComputerMemberJoin{Digest: launch}, "")
 	return c
 }
 
@@ -580,6 +603,8 @@ func (c *connector) receipt(operation, relative string) wire.Outcome {
 // close is the desktop's Stop of the session.
 func (e *engine) close(c *connector, operation string) wire.ComputerConnectorClosed {
 	e.t.Helper()
+	// The MCP process leaves at its normal end.
+	c.ok("computer.member.leave", wire.ComputerMemberLeave{}, "")
 	reason := "owner_stop"
 	return data[wire.ComputerConnectorClosed](e.t, "ComputerConnectorClosed",
 		e.ok("computer.connector.close", wire.ComputerConnectorClose{Binding: c.opened.Endpoint.Binding, Reason: &reason}, operation))
