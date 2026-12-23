@@ -67,6 +67,32 @@ nothing. As in the TypeScript journal, the entry of a newly created record
 directory in its parent is not synced. The tests inject faults and kill
 processes; they are no power-loss or installed evidence.
 
+## Saved conversation record
+
+`domain/conversation` (`retained.go`, `canonical.go`, `session.go`) holds the
+one saved ChatGPT conversation and the policy over it, and
+`infra/repos/conversation` implements `SavedConversationStore`
+(`app/ports/repo/conversation.go`) over
+`<directory>/chatgpt-conversation.json`: the name, bytes, mode 0600 and 16 KiB
+bound of the TypeScript store. Nothing opens it: the desktop app still uses
+`src/apps/desktop/chatgpt/conversations.ts` with
+`apps/desktop/chat/{session,recover}.ts`.
+
+The record is `retained` with an address, or `unresolved` when the page gave
+none. A task that never reached the account changes nothing; every other
+outcome, an unknown one included, is saved. A start only reads: a retained
+address that is not canonical is not opened, and the file stays as it is.
+`Save` and `Clear` answer `written`, `refused` (nothing changed) or `unproven`
+(the record may have changed). Only `written` is success, and after any other
+answer the profile knows nothing of the record until the next start, so the
+write is not repeated.
+
+Golden rows recorded from the TypeScript owners state the
+[file](../../../../tests/fixtures/retained-conversation-records.json) and the
+[decisions](../../../../tests/fixtures/retained-conversation-policy.json). A
+record is read by its schema, not by a browser's URL parser: an address needs a
+scheme, and an address that is not canonical is never opened.
+
 ## Route B turns
 
 A Codex host's turns on the Farol model route (Route B) are a second product
