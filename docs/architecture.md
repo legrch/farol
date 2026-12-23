@@ -295,12 +295,6 @@ tests, and the product runtime selects the seam through both the bounded native 
 lineage check and task-menu Product Agent. Neither grants arbitrary commands, network
 access, generic handoff, nor proof of authenticated provider work.
 
-The SSE stream is bounded and delivery-aware. Capacity pressure may discard only
-events already acknowledged by the receiving client. If the unacknowledged window
-is full, that task fails closed with `EVENT_STREAM_CAPACITY_EXCEEDED`; its stream is
-closed and late subscribers receive a conflict response. No other task or the
-runtime process is stopped by that local failure.
-
 The tracked machine-readable ownership table is `resources.json` and the build copies
 it to `Contents/Resources/app/resource-manifest.json`. Tunnel, global MCP/provider
 registration, native Computer/Agent ownership, updater, and login-item identities
