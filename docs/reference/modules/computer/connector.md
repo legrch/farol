@@ -252,7 +252,8 @@ there.
 `app/services/custody` owns the control plane key and the single Send of an app
 verification. Nothing composes it yet: the desktop still does both.
 
-- `Configure` is one key change: the checks in the desktop's order, the fence
+- `Configure` is one key change: the reservation of the
+  [authority's owner](authority.md), the checks in the desktop's order, the fence
   begun in the settings document, the key file replaced, the fence settled or
   released. A key file failure before its rename keeps the old key and releases
   the fence; from the rename on it is unknown, the fence stays and nothing is

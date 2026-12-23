@@ -2,6 +2,7 @@
 
 - [Durable access](access.md)
 - [Admission](admission.md)
+- [Change of the authority](authority.md)
 - [Connector contract](connector.md)
 - [Context](context.md)
 - [Workspace discovery](discovery.md)

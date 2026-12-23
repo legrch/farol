@@ -71,7 +71,7 @@ func TestTextAndNumberBounds(t *testing.T) {
 			t.Errorf("%s: %v", row.read, ok)
 		}
 	}
-	if units("😀a") != 3 || length("😀a") != 2 || units(strings.Repeat("a", 3)) != 3 {
+	if Units("😀a") != 3 || length("😀a") != 2 || Units(strings.Repeat("a", 3)) != 3 {
 		t.Fatal("code points and code units")
 	}
 }

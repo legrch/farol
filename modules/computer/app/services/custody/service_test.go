@@ -68,6 +68,8 @@ type fake struct {
 	proof               *capability.VerificationProof
 	proofErr            error
 	onProof             func()
+	refusal             string
+	reserved            int
 }
 
 func (f *fake) Current(context.Context) *document.Object { return f.document }
@@ -146,6 +148,15 @@ func (f *fake) Claim(_ string, record []byte) error {
 	return f.claimErr
 }
 
+// ReserveKeyChange is the authority owner: refusal, where set, is its answer.
+func (f *fake) ReserveKeyChange(context.Context) (func(), capability.Recorded) {
+	if f.refusal != "" {
+		return nil, capability.Recorded{Status: capability.RecordRefused, Code: f.refusal}
+	}
+	f.reserved++
+	return func() { f.reserved-- }, capability.Recorded{Status: capability.RecordDone}
+}
+
 func (f *fake) Running() bool    { return f.running }
 func (f *fake) Unresolved() bool { return f.unresolved }
 
@@ -159,7 +170,7 @@ func (f *fake) Proof(context.Context) (*capability.VerificationProof, error) {
 
 func service(t *testing.T) (*Service, *fake) {
 	f := &fake{document: ready(t), answers: map[string]capability.RecordStatus{}, stored: true, key: firstKey}
-	return New(Dependencies{Records: f, Keys: f, Claims: f, Process: f, Proofs: f, BuildID: build,
+	return New(Dependencies{Authority: f, Records: f, Keys: f, Claims: f, Process: f, Proofs: f, BuildID: build,
 		Now:   func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
 		NewID: func() string { return "00000000-0000-4000-8000-0000000000aa" }}), f
 }

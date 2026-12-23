@@ -138,3 +138,24 @@ func TestAKeyChangeOutlivesItsCaller(t *testing.T) {
 	}
 	want(t, out.Outcome, Done, "")
 }
+
+// The authority's reservation is asked before anything of the key, held through
+// the change and released after it; a refusal is the answer and touches
+// nothing.
+func TestAKeyChangeHoldsTheAuthority(t *testing.T) {
+	s, f := service(t)
+	command := ConfigureCommand{TunnelID: "tunnel_fixture"}
+	f.refusal = "AUTHORITY_CHANGE_IN_PROGRESS"
+	out, err := s.Configure(context.Background(), command)
+	if err != nil || out.Status != Refused || out.Code != f.refusal || len(f.calls) != 0 {
+		t.Fatal(out, err, f.calls)
+	}
+	f.refusal = ""
+	during := 0
+	f.beforeStore = func() { during = f.reserved }
+	secret := connector.NewSecret(firstKey)
+	command.Key = &secret
+	if out, err = s.Configure(context.Background(), command); err != nil || out.Status != Done || during != 1 || f.reserved != 0 {
+		t.Fatal(out, err, during, f.reserved)
+	}
+}

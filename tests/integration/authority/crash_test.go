@@ -1,0 +1,379 @@
+// A process that dies after any step of a drain leaves a journal that the
+// desktop's recovery reads: computer.stop.status over the real stop journal in
+// a reopened access store names the phase that was reached, and a new change is
+// refused until the stop is complete.
+package authority_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	service "github.com/legrch/farol/modules/computer/app/services/authority"
+	connectors "github.com/legrch/farol/modules/computer/app/services/connector"
+	owner "github.com/legrch/farol/modules/computer/app/services/settings"
+	adapter "github.com/legrch/farol/modules/computer/desktop/authority"
+	"github.com/legrch/farol/modules/computer/desktop/stop"
+	"github.com/legrch/farol/modules/computer/domain/document"
+	journal "github.com/legrch/farol/modules/computer/domain/journal"
+	"github.com/legrch/farol/modules/computer/domain/settings"
+	"github.com/legrch/farol/modules/computer/infra/repos/access"
+	receipts "github.com/legrch/farol/modules/computer/infra/repos/receipt"
+	store "github.com/legrch/farol/modules/computer/infra/repos/settings"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+// steps are the durable records and effects of one drain in their order, each
+// with the phase a journal holds once it is done; empty once it is complete.
+var steps = []struct{ point, phase string }{
+	{"admission_intent", "admission_intent"},
+	{"stop_intent", "stop_intent"},
+	{"lifecycle:begin", "stop_intent"},
+	{"lifecycle:wait", "stop_intent"},
+	{"connector:stop", "stop_intent"},
+	{"connector:close", "stop_intent"},
+	{"lifecycle:confirm", "stop_intent"},
+	{"stop_ack", "stop_ack"},
+	{"settings_intent", "settings_intent"},
+	{"settings:write", "settings_intent"},
+	{"settings_ack", "settings_ack"},
+	{"cleanup_intent", "cleanup_intent"},
+	{"receipt:remove", "cleanup_intent"},
+	{"cleanup_ack", "cleanup_ack"},
+	{"prerequisite_complete", ""},
+	{"apply", ""},
+}
+
+// fuse ends the process after the step it names.
+type fuse struct {
+	at      string
+	reached []string
+}
+
+type dead struct{}
+
+func (f *fuse) after(point string) {
+	f.reached = append(f.reached, point)
+	if point == f.at {
+		panic(dead{})
+	}
+}
+
+// recorded is the real stop journal.
+type recorded struct {
+	*access.Store
+	f *fuse
+}
+
+func (r recorded) BeginStop(ctx context.Context, request journal.StopRequest) (journal.StopEntry, bool, error) {
+	entry, first, err := r.Store.BeginStop(ctx, request)
+	if err == nil {
+		r.f.after(string(entry.Phase))
+	}
+	return entry, first, err
+}
+
+func (r recorded) AdvanceStop(ctx context.Context, id string, next journal.StopEntry) error {
+	err := r.Store.AdvanceStop(ctx, id, next)
+	if err == nil {
+		r.f.after(string(next.Phase))
+	}
+	return err
+}
+
+// effects are the lifecycle and the connector of a row's desktop.
+type effects struct {
+	*bench
+	f *fuse
+}
+
+func (e effects) BeginStop(context.Context) error   { e.f.after("lifecycle:begin"); return nil }
+func (e effects) WaitForStop(context.Context) error { e.f.after("lifecycle:wait"); return nil }
+func (e effects) ConfirmStop(context.Context) error {
+	e.stopped = true
+	e.f.after("lifecycle:confirm")
+	return nil
+}
+func (e effects) Stop(context.Context) error { e.f.after("connector:stop"); return nil }
+func (e effects) Close(ctx context.Context, parentID string) (capability.Closure, error) {
+	closure, err := e.bench.Close(ctx, parentID)
+	e.f.after("connector:close")
+	return closure, err
+}
+
+type written struct {
+	*store.File
+	f *fuse
+}
+
+func (w written) SaveConditional(expected, next *document.Object, fence repo.DocumentFence) repo.DocumentWrite {
+	out := w.File.SaveConditional(expected, next, fence)
+	if out.Publication == repo.DocumentCommitted {
+		w.f.after("settings:write")
+	}
+	return out
+}
+
+type removed struct {
+	*receipts.File
+	f *fuse
+}
+
+func (r removed) Remove(ctx context.Context, parentID, effectID string) (journal.Removal, error) {
+	out, err := r.File.Remove(ctx, parentID, effectID)
+	if err == nil {
+		r.f.after("receipt:remove")
+	}
+	return out, err
+}
+
+// evidence is the connector owner that retained the close.
+type evidence struct{ running *bench }
+
+func (e evidence) CurrentStopBinding(context.Context) (connectors.StopConnectorBinding, error) {
+	binding, _ := e.running.Binding()
+	return connectors.StopConnectorBinding{BuildID: binding.BuildID, BackendGeneration: binding.BackendGeneration,
+		RuntimeID: binding.RuntimeID, ConnectorGeneration: binding.ConnectorGeneration}, nil
+}
+
+func (evidence) VerifyOriginalClose(_ context.Context, _, operation, _, backend, runtime string) error {
+	if operation != id("c1") || backend != "backend" || runtime != "runtime" {
+		return errSynthetic
+	}
+	return nil
+}
+
+type boot struct{}
+
+func (boot) Current(context.Context) (string, error) {
+	return "22222222-2222-4222-8222-222222222222", nil
+}
+
+type clock struct{}
+
+func (clock) Now() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) }
+
+var custody = access.Binding{ProfileID: "profile", OwnerID: "owner-desktop", ComputerID: "00000000-0000-4000-8000-000000000002"}
+
+// process is one lifetime of the backend over one profile. Its connector runs in
+// the first lifetime alone.
+// generation is the one the running connector was opened with.
+func process(
+	t *testing.T, root string, create bool, f *fuse, generation string,
+) (*service.Service, *connectors.OriginalStopOwner, *access.Store) {
+	t.Helper()
+	open := access.Open
+	if create {
+		open = access.Create
+	}
+	held, err := open(filepath.Join(root, "custody"), custody, clock{})
+	must(t, err)
+	continuity := &bench{t: t, root: root, generation: generation, plan: plan{Running: create}}
+	stops := connectors.NewOriginalStopOwner(recorded{held, f}, boot{}, evidence{continuity}, connectors.StopScope{
+		ProfileID: custody.ProfileID, OwnerID: custody.OwnerID, ComputerID: custody.ComputerID,
+		BackendGeneration: "backend", HostLifetimeID: "host"})
+	file, err := store.Open(filepath.Join(root, "state"))
+	must(t, err)
+	configured := owner.New(owner.Dependencies{Documents: written{file, f}, NewID: func() string { return id("aa") }})
+	_, err = configured.Initialize(context.Background(), owner.InitializeCommand{})
+	must(t, err)
+	target, err := receipts.Open(filepath.Join(root, "launch"))
+	must(t, err)
+	ids := 0
+	return service.New(service.Dependencies{
+		Records: adapter.Records{Settings: configured}, Stops: stops, Continuity: continuity,
+		Lifecycle: effects{continuity, f}, Connector: effects{continuity, f}, Receipts: removed{target, f},
+		Desktop: continuity, Now: clock{}.Now,
+		NewID: func() string { ids++; return id([]string{"01", "02", "03", "04"}[(ids-1)%4]) },
+	}), stops, held
+}
+
+// run makes one change and says whether the process died in it.
+func run(t *testing.T, s *service.Service, f *fuse, text string) (result *service.ChangeResult, died bool) {
+	t.Helper()
+	value, err := document.Decode([]byte(text))
+	must(t, err)
+	command, _ := value.(*document.Object)
+	defer func() {
+		if cause := recover(); cause != nil {
+			if _, ours := cause.(dead); !ours {
+				panic(cause)
+			}
+			died = true
+		}
+	}()
+	result, err = s.Change(context.Background(), service.ChangeCommand{Command: command,
+		Apply: func(context.Context) (capability.Recorded, error) {
+			f.after("apply")
+			return capability.Recorded{Status: capability.RecordDone}, nil
+		}})
+	must(t, err)
+	return result, false
+}
+
+// receipt is the desktop's recorded verification receipt: its bytes and the
+// digest the desktop took of it.
+func receipt(t *testing.T) (raw []byte, prior string) {
+	t.Helper()
+	text, err := os.ReadFile(fixtures + "authority-change-digests.json")
+	must(t, err)
+	var table struct {
+		Cases []struct {
+			Name               string
+			Raw                []byte
+			PriorReceiptDigest *string
+		}
+	}
+	must(t, json.Unmarshal(text, &table))
+	for _, c := range table.Cases {
+		if c.Name == "receipt:held" {
+			return c.Raw, *c.PriorReceiptDigest
+		}
+	}
+	t.Fatal("no receipt")
+	return nil, ""
+}
+
+const receiptFile = "connector-verification-receipt.json"
+
+// removalOf is what the journal holds of the removal of that receipt from the
+// profile's launch folder.
+func removalOf(t *testing.T, root, prior string) string {
+	t.Helper()
+	info, err := os.Stat(filepath.Join(root, "launch"))
+	must(t, err)
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		t.Fatal("no identity")
+	}
+	return journal.Removal{ParentOperationID: id("01"), EffectID: id("04"), Prior: prior,
+		RootDevice: strconv.FormatUint(uint64(stat.Dev), 10),
+		RootInode:  strconv.FormatUint(uint64(stat.Ino), 10)}.Digest()
+}
+
+func profile(t *testing.T) string {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	for _, name := range []string{"state", "custody", "launch"} {
+		must(t, os.Mkdir(filepath.Join(root, name), 0o700))
+	}
+	raw, _ := receipt(t)
+	must(t, os.WriteFile(filepath.Join(root, "launch", receiptFile), raw, 0o600))
+	for _, c := range load(t, "authority-change-cases.json") {
+		if c.Name == "document:ready" {
+			must(t, os.WriteFile(filepath.Join(root, "state", "config.json"), []byte(c.Text), 0o600))
+		}
+	}
+	return root
+}
+
+func saved(t *testing.T, root string) *document.Object {
+	t.Helper()
+	file, err := store.Open(filepath.Join(root, "state"))
+	must(t, err)
+	d, err := file.Load()
+	must(t, err)
+	return d
+}
+
+const folderChange = `{"kind":"computer.update-access","workspaceId":"00000000-0000-4000-8000-000000000001","access":"write"}`
+
+func TestADeathAfterEveryStepLeavesAReadableJournal(t *testing.T) {
+	whole := &fuse{}
+	s, _, held := process(t, profile(t), true, whole, "1")
+	result, _ := run(t, s, whole, folderChange)
+	must(t, held.Close())
+	var points []string
+	for _, step := range steps {
+		points = append(points, step.point)
+	}
+	if result.Status != service.Done || !slices.Equal(whole.reached, points) {
+		t.Fatal(result.Status, result.Code, whole.reached)
+	}
+	for at, step := range steps {
+		t.Run(step.point, func(t *testing.T) {
+			root := profile(t)
+			before := settings.DocumentDigest(saved(t, root))
+			f := &fuse{at: step.point}
+			s, _, held := process(t, root, true, f, "1")
+			if _, died := run(t, s, f, folderChange); !died || !slices.Equal(f.reached, points[:at+1]) {
+				t.Fatal("the process did not die there", f.reached)
+			}
+			must(t, held.Close())
+
+			next := &fuse{}
+			again, stops, reopened := process(t, root, false, next, "1")
+			defer reopened.Close()
+			answer, err := stop.ForOwner(stops).Methods()["computer.stop.status"].Handle(context.Background(),
+				desktop.Request{Body: []byte("{}")})
+			must(t, err)
+			var status struct {
+				Present, Restricted              bool
+				PendingOperationID, PendingPhase string
+			}
+			must(t, json.Unmarshal(answer.Data, &status))
+			pending := step.phase != ""
+			operation := ""
+			if pending {
+				operation = id("01")
+			}
+			if answer.Status != "ok" || !status.Present || status.Restricted != pending ||
+				status.PendingPhase != step.phase || status.PendingOperationID != operation {
+				t.Fatal("recovery reads", answer.Status, string(answer.Data))
+			}
+			// The settings moved only after their intent was recorded, and to
+			// the document it names.
+			now := settings.DocumentDigest(saved(t, root))
+			entry, err := reopened.ObserveOriginalStop(context.Background(), id("01"))
+			must(t, err)
+			if moved := at >= slices.Index(points, "settings:write"); moved != (now != before) ||
+				moved && entry.SettingsIntent.NextDigest != now {
+				t.Fatal("settings", moved, now, before)
+			}
+			// The receipt is there until its removal, and the journal holds the
+			// digest of removing that one.
+			_, err = os.Lstat(filepath.Join(root, "launch", receiptFile))
+			if left := at < slices.Index(points, "receipt:remove"); left != (err == nil) ||
+				!left && !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("receipt", left, err)
+			}
+			_, prior := receipt(t)
+			if at >= slices.Index(points, "cleanup_ack") && entry.CleanupAck.Digest != removalOf(t, root, prior) {
+				t.Fatal("removal digest", entry.CleanupAck.Digest)
+			}
+			// Until the stop is complete no new change runs.
+			got, _ := run(t, again, next, `{"kind":"computer.rename","name":"Another"}`)
+			if pending && (got.Status != service.Refused || got.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || got.Applied) ||
+				!pending && got.Status != service.Done {
+				t.Fatal("a change after the death", got.Status, got.Code)
+			}
+		})
+	}
+}
+
+// A connector opened under another generation than the saved settings name is
+// not stopped: the journal could never take the settings of that stop.
+func TestAConnectorOfAnotherGenerationIsNotStopped(t *testing.T) {
+	root := profile(t)
+	before := settings.DocumentDigest(saved(t, root))
+	f := &fuse{}
+	s, stops, held := process(t, root, true, f, "2")
+	defer held.Close()
+	result, _ := run(t, s, f, folderChange)
+	ledger, err := stops.Status(context.Background())
+	must(t, err)
+	if result.Status != service.Refused || result.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || result.Applied ||
+		len(ledger.Entries) != 0 || len(f.reached) != 0 || settings.DocumentDigest(saved(t, root)) != before {
+		t.Fatal(result.Status, result.Code, ledger.Entries, f.reached)
+	}
+}

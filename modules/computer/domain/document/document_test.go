@@ -97,7 +97,7 @@ func TestTimesAndJournalPaths(t *testing.T) {
 		"2026-02-29T00:00:00.000Z": false, "2026-02-30T00:00:00.000Z": false, "2026-10-04T24:00:00.000Z": false,
 		"2026-10-04T09:00:00Z": false, "+002026-10-04T09:00:00.000Z": false, "-000000-01-01T00:00:00.000Z": false,
 	} {
-		if canonicalTime(value) != want {
+		if CanonicalTime(value) != want {
 			t.Error(value)
 		}
 	}
@@ -147,7 +147,7 @@ func TestTimesStayWithinAJavaScriptDate(t *testing.T) {
 		"-271821-04-20T00:00:00.000Z": true, "-271821-04-19T23:59:59.999Z": false,
 		"+999999-01-01T00:00:00.000Z": false, "-999999-01-01T00:00:00.000Z": false,
 	} {
-		if canonicalTime(value) != want {
+		if CanonicalTime(value) != want {
 			t.Error(value, !want)
 		}
 	}

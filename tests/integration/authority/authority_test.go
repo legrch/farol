@@ -1,0 +1,634 @@
+// The Go owner of a change of the Computer's authority replays what the desktop
+// did, as recorded by tests/integration/authority-change-cases.test.ts: every
+// command must answer the same code, call the connector, the lifecycle, the
+// stop journal, the settings and the receipt in the same order, hand the journal
+// the same bytes and leave the same settings.
+package authority_test
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	service "github.com/legrch/farol/modules/computer/app/services/authority"
+	owner "github.com/legrch/farol/modules/computer/app/services/settings"
+	adapter "github.com/legrch/farol/modules/computer/desktop/authority"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/domain/document"
+	journal "github.com/legrch/farol/modules/computer/domain/journal"
+	"github.com/legrch/farol/modules/computer/domain/settings"
+	receipts "github.com/legrch/farol/modules/computer/infra/repos/receipt"
+	store "github.com/legrch/farol/modules/computer/infra/repos/settings"
+)
+
+const fixtures = "../../fixtures/"
+
+var errSynthetic = errors.New("SYNTHETIC_FAILURE")
+
+func id(n string) string { return "00000000-0000-4000-8000-0000000000" + n }
+
+var buildID = strings.Repeat("a", 64)
+
+type plan struct {
+	Agent, Closed, Running, Starting, Busy, Unresolved, Held, Unconfigured bool
+
+	Document, Custody, Continuity, Binding, Mismatch, Closure, Confirmed, Removal, Apply string
+
+	Unconfirmed []any
+	On          [][2]string
+	Stale       int
+}
+
+type row struct {
+	Name, Text string
+	Command    json.RawMessage
+	Plan       plan
+	R          string
+	E          []string
+	Journal    []map[string]any
+	D          string
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func load(t *testing.T, name string) []row {
+	t.Helper()
+	raw, err := os.ReadFile(fixtures + name)
+	must(t, err)
+	var table struct{ Cases []row }
+	must(t, json.Unmarshal(raw, &table))
+	return table.Cases
+}
+
+// bench is one desktop over one folder, with the faults of a row.
+type bench struct {
+	t       *testing.T
+	root    string
+	plan    plan
+	hooks   [][2]string
+	owner   *owner.Service
+	service *service.Service
+	events  []string
+	journal []map[string]any
+	save    bool
+	lost    bool
+	asked   int
+	claimed bool
+	stopped bool
+	ids     int
+	// generation is the running connector's, "1" where a test names none.
+	generation string
+}
+
+func (d *bench) file() string { return filepath.Join(d.root, "state", "config.json") }
+
+func (d *bench) digest() string {
+	raw, err := os.ReadFile(d.file())
+	must(d.t, err)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])[:16]
+}
+
+// note records one call and does what the row does at its first one.
+func (d *bench) note(event string) error {
+	written := event
+	if event == "phase:settings_intent" || event == "phase:settings_ack" {
+		written += "@" + d.digest()
+	}
+	d.events = append(d.events, written)
+	var failed error
+	for at := 0; at < len(d.hooks); {
+		if d.hooks[at][0] != event {
+			at++
+			continue
+		}
+		action := d.hooks[at][1]
+		d.hooks = slices.Delete(d.hooks, at, at+1)
+		switch action {
+		case "busy":
+			d.plan.Busy = true
+		case "starting":
+			d.plan.Starting = true
+		case "gone":
+			d.plan.Running = false
+		case "agent":
+			d.plan.Agent = true
+		case "unresolved":
+			d.plan.Unresolved = true
+		case "save":
+			d.save = true
+		case "readback":
+			d.lost = true
+		case "write":
+			d.write()
+		case "throw":
+			failed = errSynthetic
+		default:
+			d.t.Fatal("unknown action", action)
+		}
+	}
+	return failed
+}
+
+// write is another change of the settings owner.
+func (d *bench) write() {
+	general, err := document.Decode([]byte(`{"openAtLaunch":"home","sidebarDefault":"rail","activityDetail":"technical"}`))
+	must(d.t, err)
+	object, _ := general.(*document.Object)
+	result, err := d.owner.Change(context.Background(), owner.ChangeCommand{Edit: settings.General(object)})
+	must(d.t, err)
+	if result.Status != owner.Done {
+		d.t.Fatal("the other write was not made", result.Code)
+	}
+}
+
+// documents is the real store with the failures of the stop's write.
+type documents struct {
+	*store.File
+	d *bench
+}
+
+func (s documents) SaveConditional(expected, next *document.Object, fence repo.DocumentFence) repo.DocumentWrite {
+	if s.d.save {
+		s.d.save = false
+		return repo.DocumentWrite{Publication: repo.DocumentNotWritten}
+	}
+	written := s.File.SaveConditional(expected, next, fence)
+	if s.d.lost && written.Publication == repo.DocumentCommitted {
+		s.d.lost = false
+		return repo.DocumentWrite{Publication: repo.DocumentUnknown}
+	}
+	return written
+}
+
+func (d *bench) Closed() bool {
+	d.asked++
+	d.events = append(d.events, "current")
+	return d.plan.Closed || d.plan.Stale > 0 && d.asked >= d.plan.Stale
+}
+func (d *bench) AgentActive() bool           { return d.plan.Agent }
+func (d *bench) SetAgentActive(running bool) { d.plan.Agent = running }
+
+func (d *bench) Pending(context.Context) (bool, error) {
+	if err := d.note("continuity"); err != nil {
+		return true, err
+	}
+	if d.plan.Continuity == "throws" {
+		return true, errSynthetic
+	}
+	return d.plan.Continuity == "pending", nil
+}
+
+func (d *bench) HasUnconfirmedStop(context.Context) (bool, error) {
+	if err := d.note("unconfirmed"); err != nil {
+		return false, err
+	}
+	if len(d.plan.Unconfirmed) == 0 {
+		return false, nil
+	}
+	next := d.plan.Unconfirmed[0]
+	d.plan.Unconfirmed = d.plan.Unconfirmed[1:]
+	if next == "throws" {
+		return false, errSynthetic
+	}
+	return next == true, nil
+}
+func (d *bench) BeginStop(context.Context) error   { return d.note("lifecycle:begin") }
+func (d *bench) WaitForStop(context.Context) error { return d.note("lifecycle:wait") }
+func (d *bench) ConfirmStop(context.Context) error {
+	err := d.note("lifecycle:confirm")
+	d.stopped = err == nil
+	return err
+}
+func (d *bench) ConfirmedStop() (capability.ConfirmedStop, bool) {
+	return capability.ConfirmedStop{LifecycleID: id("a1"), StopRevision: "1", PreparationRevision: "0"},
+		d.stopped && d.plan.Confirmed != "none"
+}
+
+func (d *bench) Running() bool    { return d.plan.Running }
+func (d *bench) Busy() bool       { return d.plan.Busy || d.claimed }
+func (d *bench) Starting() bool   { return d.plan.Starting }
+func (d *bench) Unresolved() bool { return d.plan.Unresolved }
+func (d *bench) Claim() (func(), bool) {
+	if d.Busy() {
+		return nil, false
+	}
+	d.claimed = true
+	return func() { d.claimed = false }, true
+}
+func (d *bench) Binding() (connector.Binding, bool) {
+	return connector.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "backend",
+		RuntimeID: "runtime", ConnectorGeneration: cmp.Or(d.generation, "1")}, d.plan.Binding != "none"
+}
+func (d *bench) Stop(context.Context) error { return d.note("connector:stop") }
+func (d *bench) Close(context.Context, string) (capability.Closure, error) {
+	if err := d.note("connector:close"); err != nil {
+		return capability.Closure{}, err
+	}
+	if d.plan.Closure == "none" {
+		return capability.Closure{}, nil
+	}
+	recovery := "recovery"
+	reply := wire.ComputerConnectorClosed{Recovery: &recovery, Closed: true, Binding: wire.ComputerConnectorBinding{
+		BuildId: buildID, ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "1"}}
+	if d.plan.Closure == "runtime" {
+		reply.Binding.RuntimeId = "other"
+	}
+	if d.plan.Closure == "backend" {
+		reply.Binding.BackendGeneration = "other"
+	}
+	raw, err := json.Marshal(reply)
+	must(d.t, err)
+	sum := sha256.Sum256(raw)
+	// "open" is a close that answered that it did not close.
+	return capability.Closure{Closed: d.plan.Closure != "open", OperationID: id("c1"), Digest: hex.EncodeToString(sum[:]),
+		BackendGeneration: reply.Binding.BackendGeneration, RuntimeID: reply.Binding.RuntimeId}, nil
+}
+
+func (d *bench) Status(context.Context) (journal.StopLedger, error) {
+	if err := d.note("status"); err != nil {
+		return journal.StopLedger{}, err
+	}
+	switch d.plan.Custody {
+	case "throws":
+		return journal.StopLedger{}, errSynthetic
+	case "pending":
+		return journal.StopLedger{Entries: []journal.StopEntry{{Phase: journal.StopEffectIntent}}}, nil
+	}
+	return journal.StopLedger{}, nil
+}
+
+// handed keeps what the journal was given, without the members that it fills.
+func (d *bench) handed(value any) {
+	raw, err := json.Marshal(value)
+	must(d.t, err)
+	var members map[string]any
+	must(d.t, json.Unmarshal(raw, &members))
+	for name, member := range members {
+		if member == "" {
+			delete(members, name)
+		}
+	}
+	d.journal = append(d.journal, members)
+}
+
+func (d *bench) Begin(_ context.Context, request journal.StopRequest) (journal.StopEntry, bool, error) {
+	d.handed(request)
+	if err := d.note("admit"); err != nil {
+		return journal.StopEntry{}, false, err
+	}
+	request.RuntimeID, request.BackendGeneration, request.BuildID = "runtime", "backend", buildID
+	switch d.plan.Mismatch {
+	case "runtime":
+		request.RuntimeID = "other"
+	case "backend":
+		request.BackendGeneration = "other"
+	case "build":
+		request.BuildID = strings.Repeat("b", 64)
+	}
+	return journal.StopEntry{Request: request, Phase: journal.StopEffectIntent}, true, nil
+}
+
+func (d *bench) Advance(
+	_ context.Context, parentID string, phase journal.StopPhase, closure *journal.StopClosure,
+	intent *journal.StopSettingsPlan, saved *journal.StopSettingsReceipt, cleanup *journal.StopCleanupReceipt,
+) (journal.StopEntry, error) {
+	d.handed(struct {
+		Parent  string                       `json:"parentOperationId"`
+		Phase   journal.StopPhase            `json:"phase"`
+		Closure *journal.StopClosure         `json:"closure,omitempty"`
+		Intent  *journal.StopSettingsPlan    `json:"settingsIntent,omitempty"`
+		Saved   *journal.StopSettingsReceipt `json:"settingsAck,omitempty"`
+		Cleanup *journal.StopCleanupReceipt  `json:"cleanupAck,omitempty"`
+	}{parentID, phase, closure, intent, saved, cleanup})
+	return journal.StopEntry{Phase: phase}, d.note("phase:" + string(phase))
+}
+
+func (d *bench) Remove(_ context.Context, parentID, effectID string) (journal.Removal, error) {
+	if err := d.note("receipt:remove"); err != nil {
+		return journal.Removal{}, err
+	}
+	if d.plan.Removal == "other" {
+		parentID = id("ff")
+	}
+	return journal.Removal{ParentOperationID: parentID, EffectID: effectID, RootDevice: "1", RootInode: "2"}, nil
+}
+
+func open(t *testing.T, given plan, text string) *bench {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	d := &bench{t: t, root: root, plan: given, hooks: slices.Clone(given.On)}
+	must(t, os.Mkdir(filepath.Join(root, "state"), 0o700))
+	must(t, os.WriteFile(d.file(), []byte(text), 0o600))
+	file, err := store.Open(filepath.Join(root, "state"))
+	must(t, err)
+	d.owner = owner.New(owner.Dependencies{Documents: documents{file, d}, NewID: func() string { return id("aa") }})
+	_, err = d.owner.Initialize(context.Background(), owner.InitializeCommand{})
+	must(t, err)
+	at, err := time.Parse(time.RFC3339, "2026-10-04T09:00:00.000Z")
+	must(t, err)
+	deps := service.Dependencies{
+		Records: adapter.Records{Settings: d.owner}, Stops: d, Continuity: d, Lifecycle: d, Connector: d,
+		Receipts: d, Desktop: d, Now: func() time.Time { return at },
+		NewID: func() string { d.ids++; return id(fmt.Sprintf("%02d", d.ids)) },
+	}
+	if given.Unconfigured {
+		deps.Records = nil
+	}
+	d.service = service.New(deps)
+	return d
+}
+
+func TestAuthorityChangeRows(t *testing.T) {
+	texts, replayed := map[string]string{}, 0
+	for _, c := range load(t, "authority-change-cases.json") {
+		if name, ok := strings.CutPrefix(c.Name, "document:"); ok {
+			texts[name] = c.Text
+			continue
+		}
+		replayed++
+		t.Run(c.Name, func(t *testing.T) { replay(t, c, texts) })
+	}
+	if replayed < 100 {
+		t.Fatal("rows are missing", replayed)
+	}
+}
+
+// expected is the status the desktop's answer stands for, which it has no word
+// for: a lost write or an unconfirmed stop is unknown, and a drain that stops
+// being current is unknown once the journal was handed its stop.
+func expected(c row) service.Status {
+	switch c.R {
+	case "ok":
+		return service.Done
+	case "throws", "CONNECTOR_STOP_UNCONFIRMED", "SETTINGS_WRITE_FAILED":
+		return service.Unknown
+	case "AUTHORITY_CHANGE_IN_PROGRESS":
+		if len(c.Journal) != 0 {
+			return service.Unknown
+		}
+	}
+	return service.Refused
+}
+
+func replay(t *testing.T, c row, texts map[string]string) {
+	name := c.Plan.Document
+	if name == "" {
+		name = "ready"
+	}
+	d := open(t, c.Plan, texts[name])
+	before := d.digest()
+	ctx := context.Background()
+	if c.Plan.Held {
+		held, err := d.service.Hold(ctx, service.HoldCommand{Holder: service.ConnectorStart})
+		must(t, err)
+		defer held.Release(service.Released{})
+	}
+	value, err := document.Decode(c.Command)
+	must(t, err)
+	command, _ := value.(*document.Object)
+	keyed := command.Text("kind") == "connector.configure"
+	result, err := d.service.Change(ctx, service.ChangeCommand{Command: command,
+		Apply: func(ctx context.Context) (capability.Recorded, error) {
+			// The key change's owner asks for the authority itself.
+			if keyed {
+				release, refused := adapter.Reservation{Authority: d.service}.ReserveKeyChange(ctx)
+				if release == nil {
+					return refused, nil
+				}
+				defer release()
+			}
+			must(t, d.note("apply"))
+			switch d.plan.Apply {
+			case "throws":
+				return capability.Recorded{}, errSynthetic
+			case "refused":
+				return capability.Recorded{Status: capability.RecordRefused, Code: "WORKSPACE_NOT_FOUND"}, nil
+			}
+			return capability.Recorded{Status: capability.RecordDone}, nil
+		}})
+	must(t, err)
+	answer, wanted := result.Code, c.R
+	if result.Status == service.Done {
+		answer = "ok"
+	}
+	// A change that fails outside a drain reaches the desktop's caller as an
+	// exception; here it is an answer of unknown outcome.
+	if wanted == "throws" {
+		wanted = "SETTINGS_WRITE_FAILED"
+	}
+	if answer != wanted {
+		t.Errorf("answered %s, the desktop %s", answer, wanted)
+	}
+	if status := expected(c); result.Status != status {
+		t.Errorf("status %d, the row's answer means %d", result.Status, status)
+	}
+	events := d.events
+	if events == nil {
+		events = []string{}
+	}
+	if !slices.Equal(events, c.E) {
+		t.Errorf("called %v\nthe desktop %v", events, c.E)
+	}
+	if len(d.journal) != len(c.Journal) || len(c.Journal) > 0 && !reflect.DeepEqual(d.journal, c.Journal) {
+		t.Errorf("handed the journal %v\nthe desktop %v", d.journal, c.Journal)
+	}
+	if got := d.digest(); got != c.D {
+		written, _ := os.ReadFile(d.file())
+		t.Errorf("left other settings:\n%s", written)
+	}
+	if result.Applied != (keyed || slices.Contains(c.E, "apply")) {
+		t.Error("applied", result.Applied)
+	}
+	// The desktop advances the journal to stop_ack once its connector is
+	// confirmed stopped, and to settings_ack once the stopped settings are
+	// written: the answer says both, whatever became of the change.
+	reached := func(phase string) bool {
+		return slices.ContainsFunc(c.E, func(event string) bool { return strings.HasPrefix(event, phase) })
+	}
+	if result.ConnectorStopped != reached("phase:stop_ack") || result.SettingsStopped != reached("phase:settings_ack") {
+		t.Error("says stopped", result.ConnectorStopped, result.SettingsStopped)
+	}
+	// Refused says that nothing of the change was written or admitted.
+	if result.Status == service.Refused && (keyed || !result.Applied) && (len(d.journal) != 0 || d.digest() != before) {
+		t.Error("refused although it wrote")
+	}
+	// No reservation and no slot outlives a change.
+	if d.claimed {
+		t.Error("the connector's slot is kept")
+	}
+	again, err := d.service.Hold(ctx, service.HoldCommand{Holder: service.AgentAdmission})
+	must(t, err)
+	if (again.Release == nil) != c.Plan.Held {
+		t.Error("the reservation is kept", again.HeldBy)
+	}
+}
+
+// The journal and the desktop digest the same text alike, and derive one
+// approval from one document.
+func TestAuthorityDigestRows(t *testing.T) {
+	raw, err := os.ReadFile(fixtures + "authority-change-digests.json")
+	must(t, err)
+	var table struct {
+		Cases []struct {
+			Name                                string
+			Command                             json.RawMessage
+			CommandDigest, RequestDigest        string
+			Text, SettingsDigest, ConsentDigest string
+			Approval                            map[string]any
+			Raw                                 []byte
+			PriorReceiptDigest                  *string
+			RemovalDigest                       string
+		}
+	}
+	must(t, json.Unmarshal(raw, &table))
+	seen := map[string]int{}
+	for _, c := range table.Cases {
+		kind, _, _ := strings.Cut(c.Name, ":")
+		seen[kind]++
+		t.Run(c.Name, func(t *testing.T) {
+			switch kind {
+			case "command":
+				value, err := document.Decode(c.Command)
+				must(t, err)
+				command, _ := value.(*document.Object)
+				if got := journal.CommandDigest(command); got != c.CommandDigest {
+					t.Error("command digest", got)
+				}
+				if got := journal.RequestDigest(command, 12, 3, 2); got != c.RequestDigest {
+					t.Error("request digest", got)
+				}
+			case "settings":
+				value, err := document.Decode([]byte(c.Text))
+				must(t, err)
+				object, _ := value.(*document.Object)
+				d, err := document.Parse(object)
+				must(t, err)
+				if got := settings.DocumentDigest(d); got != c.SettingsDigest {
+					t.Error("settings digest", got)
+				}
+				if got := settings.ConsentDigest(d); got != c.ConsentDigest {
+					t.Error("consent digest", got)
+				}
+				approval, err := settings.Approval(d)
+				must(t, err)
+				if got := spelled(t, approval); !reflect.DeepEqual(got, stated(c.Approval)) {
+					t.Errorf("approval %v\nthe desktop %v", got, stated(c.Approval))
+				}
+			case "receipt":
+				root, err := filepath.EvalSymlinks(t.TempDir())
+				must(t, err)
+				must(t, os.Chmod(root, 0o700))
+				file := filepath.Join(root, "connector-verification-receipt.json")
+				if len(c.Raw) != 0 {
+					must(t, os.WriteFile(file, c.Raw, 0o600))
+				}
+				target, err := receipts.Open(root)
+				must(t, err)
+				removal, err := target.Remove(context.Background(), id("01"), id("04"))
+				must(t, err)
+				prior := ""
+				if c.PriorReceiptDigest != nil {
+					prior = *c.PriorReceiptDigest
+				}
+				if removal.Prior != prior {
+					t.Error("prior digest", removal.Prior)
+				}
+				removal.RootDevice, removal.RootInode = "1", "2"
+				if got := removal.Digest(); got != c.RemovalDigest {
+					t.Error("removal digest", got)
+				}
+				if _, err := os.Lstat(file); !errors.Is(err, os.ErrNotExist) {
+					t.Error("the receipt is left", err)
+				}
+			default:
+				t.Fatal("unknown row")
+			}
+		})
+	}
+	if seen["command"] == 0 || seen["settings"] == 0 || seen["receipt"] != 4 {
+		t.Fatal("rows are missing", seen)
+	}
+}
+
+// stated drops a Git history choice that was never made: the Go approval does
+// not keep whether an ungranted one was stated.
+func stated(approval map[string]any) map[string]any {
+	folders, _ := approval["workspaces"].([]any)
+	for _, folder := range folders {
+		if members, ok := folder.(map[string]any); ok && members["gitHistoryApproved"] == false {
+			delete(members, "gitHistoryApproved")
+		}
+	}
+	return approval
+}
+
+// spelled is the Go approval under the desktop's member names.
+func spelled(t *testing.T, approval any) map[string]any {
+	raw, err := json.Marshal(approval)
+	must(t, err)
+	var members any
+	must(t, json.Unmarshal(raw, &members))
+	var lower func(any) any
+	lower = func(value any) any {
+		switch v := value.(type) {
+		case []any:
+			out := make([]any, len(v))
+			for i := range v {
+				out[i] = lower(v[i])
+			}
+			return out
+		case map[string]any:
+			out := map[string]any{}
+			for name, member := range v {
+				switch name {
+				case "ExpiresAt":
+					continue
+				case "OwnerID":
+					name = "ownerId"
+				case "ComputerID":
+					name = "computerId"
+				case "WorkspaceID":
+					name = "workspaceId"
+				default:
+					name = strings.ToLower(name[:1]) + name[1:]
+				}
+				// A member the desktop leaves out is empty here.
+				if member == nil && (name == "gitMetadata" || name == "workspaces" || name == "excludedPaths" || name == "capabilities") {
+					if name != "gitMetadata" {
+						out[name] = []any{}
+					}
+					continue
+				}
+				if member == "" && name == "filePolicy" || member == false && name == "gitHistoryApproved" {
+					continue
+				}
+				out[name] = lower(member)
+			}
+			delete(out, "restrictionSource")
+			return out
+		}
+		return value
+	}
+	out, _ := lower(members).(map[string]any)
+	return out
+}

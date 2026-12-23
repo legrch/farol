@@ -25,3 +25,5 @@ tests/fixtures/context-*-rows.json
 tests/fixtures/settings-document-cases.json
 # Recorded from the desktop connector owners, one case per line; Go replays it.
 tests/fixtures/connector-credential-cases.json
+# One row per line: what the desktop does to change the authority, replayed by Go.
+tests/fixtures/authority-change-*.json
