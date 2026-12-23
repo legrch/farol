@@ -11,6 +11,9 @@ import (
 	"github.com/legrch/farol/modules/task/domain/registry"
 )
 
+// furthest is the last time a JavaScript Date holds, in milliseconds.
+const furthest = 8_640_000_000_000_000
+
 // widest is the largest state the domain can hold: every text at its limit, in
 // the characters that cost the most bytes in the file, and every word the
 // longest of its kind.
@@ -47,7 +50,7 @@ func widest() registry.Stored {
 func TestTheLargestLegalStateIsUnderTheReadBound(t *testing.T) {
 	// The last time a Date holds has a sign and a year of six digits, which is
 	// the longest spelling.
-	data, err := encode(widest(), time.UnixMilli(stampRange))
+	data, err := encode(widest(), time.UnixMilli(furthest))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +78,7 @@ func TestEncodeRefusesWhatTheFileCannotHold(t *testing.T) {
 		"capacity":    {registry.Stored{Tasks: []registry.Task{task, task, task, task, task, task}}, time.Now(), registry.ErrCapacity},
 		"label":       {registry.Stored{Tasks: []registry.Task{long}}, time.Now(), registry.ErrValue},
 		"not text":    {registry.Stored{Tasks: []registry.Task{broken}}, time.Now(), registry.ErrValue},
-		"after dates": {registry.Stored{}, time.UnixMilli(stampRange + 1), registry.ErrValue},
+		"after dates": {registry.Stored{}, time.UnixMilli(furthest + 1), registry.ErrValue},
 	} {
 		if data, err := encode(c.state, c.at); data != nil || !errors.Is(err, c.want) {
 			t.Error(name, err)
@@ -147,40 +150,6 @@ func TestDecodeRefusesWhatTheSchemaRefuses(t *testing.T) {
 		}
 		if state, err := decode(altered); !errors.Is(err, repo.ErrRegistryCorrupt) || state.Tasks != nil {
 			t.Error(change, err)
-		}
-	}
-}
-
-// The spellings are Date.prototype.toISOString's.
-func TestTheStamp(t *testing.T) {
-	for _, c := range []struct {
-		at   time.Time
-		want string
-	}{
-		{time.Date(2026, 9, 18, 19, 0, 0, 7_999_999, time.FixedZone("", 3*3600)), "2026-09-18T16:00:00.007Z"},
-		{time.Unix(0, -1), "1969-12-31T23:59:59.999Z"},
-		{time.Date(7, 1, 2, 3, 4, 5, 0, time.UTC), "0007-01-02T03:04:05.000Z"},
-		{time.Date(10_000, 1, 1, 0, 0, 0, 0, time.UTC), "+010000-01-01T00:00:00.000Z"},
-		{time.Date(-1, 1, 1, 0, 0, 0, 0, time.UTC), "-000001-01-01T00:00:00.000Z"},
-		{time.UnixMilli(stampRange), "+275760-09-13T00:00:00.000Z"},
-		{time.UnixMilli(-stampRange), "-271821-04-20T00:00:00.000Z"},
-	} {
-		got, ok := stamp(c.at)
-		if !ok || got != c.want || !stamped(got) {
-			t.Error(got, ok, c.want)
-		}
-	}
-	for _, at := range []time.Time{time.UnixMilli(stampRange + 1), time.UnixMilli(-stampRange - 1)} {
-		if got, ok := stamp(at); ok {
-			t.Error(got)
-		}
-	}
-	for _, value := range []string{
-		"", "+", "2026", "-000000-01-01T00:00:00.000Z", "2026-09-18T16:00:00,000Z", "2026-09-18T6:00:00.000Z",
-		"+275760-09-13T00:00:00.001Z", "2025-02-29T00:00:00.000Z",
-	} {
-		if stamped(value) {
-			t.Error("accepted", value)
 		}
 	}
 }

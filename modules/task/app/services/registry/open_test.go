@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/modules/task/infra/lease"
 	registryrepo "github.com/legrch/farol/modules/task/infra/repos/registry"
 	"github.com/legrch/farol/pkg/clock"
+	promotions "github.com/legrch/farol/pkg/lease"
 )
 
 func stored(tasks ...registry.Task) registry.Stored {
@@ -254,7 +255,7 @@ func TestAPromotionExcludesAdmission(t *testing.T) {
 	}
 	s, _ := composed(t, directory)
 	must[*OpenResult](t)(s.Open(background, OpenCommand{}))
-	promotion, err := lease.New(directory, "next-build", "promotion")
+	promotion, err := promotions.New(directory, "next-build", "promotion")
 	if err != nil {
 		t.Fatal(err)
 	}

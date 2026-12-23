@@ -391,6 +391,44 @@ nothing. As in the TypeScript journal, the entry of a newly created record
 directory in its parent is not synced. The tests inject faults and kill
 processes; they are no power-loss or installed evidence.
 
+## ChatGPT operation ledger
+
+`app/services/operation` is a Go owner of the ledger that
+`src/apps/desktop/chatgpt/journal.ts` writes: the shared
+`<state>/chatgpt-task-journal/chatgpt-task-journal.json` of the chat window's
+preview or attachment, and one `<state>/deep-test-<id>.json` per deep-test
+attempt. Nothing opens it: the TypeScript journal still writes every operation.
+The rules are in `domain/operation`, the files in `infra/repos/operation`, and
+`infra/lease` publishes `pkg/lease` as `app/ports/client.Lease`.
+`tests/fixtures/chatgpt-task-journal.json` states the steps, the refusals and the
+bytes; the TypeScript and Go tests both read it.
+
+A change is done (stored and durable), refused (`failure.Refused`, nothing
+written) or unproven (`failure.Unknown`, may be written). Done over a record that
+needed no write syncs it first; `Read` and a recovery with nothing to write do
+not, and permit no Send. A deep recovery that fails after it changed an attempt
+is unproven.
+
+A done `Intent` permits a Send only when its result is `Granted`: only for the
+call that itself stored the intent. A repeat, after a lost answer or by a second
+caller, is done and not granted. The TypeScript journal answers a repeated mark
+like the first, so its caller has to send on a grant only once it calls this
+owner. An intent that was unproven once is never answered as done in that
+process; a restart retains it as an unknown outcome. `Recover` and `RecoverDeep` each run once and open their
+journals for changes; a fresh start over any shared record leaves it closed.
+
+`Prepare` and `Intent` take the admission lease, as do a deep test's
+`Acknowledge` and recovery. `Retain`, `Discard`, the shared `Acknowledge` and the
+shared recovery take none, as in TypeScript. A new attempt is prepared only while
+the history stays within the bounds its readers refuse past.
+
+Where it differs from the TypeScript journal: a pipe in a file's place is refused
+instead of waited for, the lease is verified again directly before the rename,
+a directory that its path no longer names is refused, or unproven when it moved
+during a commit, durability is proven for a repeated answer as above, and a save
+syncs the state directory and its parent, not only the journal's own directory. The lease excludes other processes only for the
+steps that take it, so one owner writes the ledger at a time.
+
 ## Turn and five-slot scheduling
 
 `domain/turn` is pure state. Its application owner must serialize access and
