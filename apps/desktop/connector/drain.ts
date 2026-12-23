@@ -6,7 +6,7 @@ export type ComputerConnectorDrainPorts = Readonly<{
   startDeadlineAt?: number | undefined;
   waitForMcpStop(): Promise<void>;
   stopConnector(): Promise<void>;
-  closeSavedChat(): Promise<void>;
+  withdrawOwner(): Promise<void>;
   confirmStop(): Promise<void>;
 }>;
 
@@ -69,9 +69,9 @@ async function drain(ports: ComputerConnectorDrainPorts): Promise<void> {
       await ports.stopConnector();
     }
   } finally {
-    // Withdraw account admission on every stop outcome, while waiting for
-    // already admitted work. A failed MCP/connector drain remains a failure.
-    await ports.closeSavedChat();
+    // Withdraw the Go owner on every stop outcome. A failed MCP or connector
+    // drain remains a failure.
+    await ports.withdrawOwner();
   }
   await ports.confirmStop();
 }

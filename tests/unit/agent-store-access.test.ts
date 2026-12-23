@@ -11,23 +11,10 @@ import {
   credentialStorePolicy,
 } from "../../src/modules/computer/infra/native/secrets";
 import { DEFAULT_DENIED_PATHS } from "../../src/modules/computer/infra/native/readonly";
-import { buildWorkspaceShellProfile } from "../../src/modules/computer/infra/native/sandboxed-workspace-shell";
 
-// Pure policy/profile tests: no filesystem effects and no claim of native
-// Seatbelt enforcement or installed-tool qualification.
+// Pure policy tests: no filesystem effects and no claim of native Seatbelt
+// enforcement or installed-tool qualification.
 const home = "/Users/example";
-const scratch = "/fixture/scratch";
-function effective(root: string, access: "read" | "write" = "write") {
-  return { root, access, gitMetadata: undefined, gitHistoryApproved: false };
-}
-function parameters(
-  profile: ReturnType<typeof buildWorkspaceShellProfile>,
-  label: string,
-) {
-  return profile.parameters
-    .filter((value) => value.startsWith(label + "_"))
-    .map((value) => value.slice(value.indexOf("=") + 1));
-}
 
 describe("agent store owner-controlled access", () => {
   it.each([".codex", ".claude", ".Codex", ".CLAUDE"])(
@@ -86,69 +73,6 @@ describe("agent store owner-controlled access", () => {
     expect(credentialStorePolicy(home + "/" + directory, home)).toEqual({
       kind: "inside-store",
     });
-  });
-  it.each([".codex", ".claude"])(
-    "compiles the %s shell grant without a blanket denial",
-    (directory) => {
-      const root = home + "/" + directory;
-      const profile = buildWorkspaceShellProfile(
-        [effective(root)],
-        [],
-        scratch,
-        true,
-        [],
-      );
-      expect(parameters(profile, "ROOT")).toEqual([root]);
-      expect(parameters(profile, "WRITE")).toEqual([root]);
-      expect(profile.source).not.toContain(".codex");
-      expect(profile.source).not.toContain(".claude");
-      expect(profile.source).toContain(".ssh");
-      expect(profile.source).toContain("(deny default)");
-      expect(profile.source).toContain("(deny network*)");
-      expect(parameters(profile, "DENY")).toContain(root + "/.git");
-    },
-  );
-  it.each([
-    ["read", false, false],
-    ["read", true, false],
-    ["write", false, false],
-    ["write", true, true],
-  ] as const)(
-    "keeps %s access with write=%s distinct",
-    (access, write, writable) => {
-      const root = home + "/.codex/worktrees/task/repo";
-      const profile = buildWorkspaceShellProfile(
-        [effective(root, access)],
-        [],
-        scratch,
-        write,
-        [],
-      );
-      expect(parameters(profile, "ROOT")).toEqual([root]);
-      expect(parameters(profile, "WRITE")).toEqual(writable ? [root] : []);
-      // Ancestor metadata traversal is not a read/write grant for siblings.
-      expect(parameters(profile, "ROOT")).not.toContain(home);
-      expect(parameters(profile, "WRITE")).not.toContain(home);
-    },
-  );
-  it("keeps explicit owner exclusions, unrelated stores and empty scopes closed", () => {
-    const excluded = home + "/.codex/private";
-    const profile = buildWorkspaceShellProfile(
-      [effective(home)],
-      [{ path: excluded }],
-      scratch,
-      true,
-      [],
-    );
-    const denies = parameters(profile, "DENY");
-    expect(denies).toContain(excluded);
-    expect(denies).toContain(home + "/.ssh");
-    expect(denies).not.toContain(home + "/.codex");
-    expect(denies).not.toContain(home + "/.claude");
-    expect(profile.source).toContain("(deny file-read* file-write*");
-    const empty = buildWorkspaceShellProfile([], [], scratch, true, []);
-    expect(parameters(empty, "ROOT")).toEqual([]);
-    expect(parameters(empty, "WRITE")).toEqual([]);
   });
 });
 

@@ -89,7 +89,6 @@ const CATEGORY: Readonly<Record<string, string>> = {
   startup: "Startup",
   "attachment-staging": "Attachment cleanup",
   connector: "ChatGPT connection",
-  "saved-chat-bridge": "ChatGPT connection",
   "live-task-saves": "Task saving",
   "go-core": "Farol core",
   "hub-stop": "Farol core",

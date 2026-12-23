@@ -111,7 +111,7 @@ describe("one admitted workspace configuration drain", () => {
               throw new Error("synthetic MCP drain failure");
             },
             stopConnector,
-            closeSavedChat: async () => {},
+            withdrawOwner: async () => {},
             confirmStop,
           });
           return true;
@@ -152,7 +152,7 @@ describe("one admitted workspace configuration drain", () => {
           stopConnector: async () => {
             running = false;
           },
-          closeSavedChat: async () => {},
+          withdrawOwner: async () => {},
           confirmStop: async () => {
             acknowledged = true;
           },

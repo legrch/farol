@@ -13,7 +13,6 @@ const agentGuardedCommands = new Set<string>([
   "computer.update-commands",
   "computer.update-file-policy",
   "computer.verify-workspace",
-  "dev-proof.prepare",
   "host.configure-codex-tasks",
   "host.clear-codex-tasks",
 ]);
@@ -28,7 +27,6 @@ const connectorGuardedCommands = new Set<string>([
   "computer.update-commands",
   "computer.update-file-policy",
   "computer.verify-workspace",
-  "dev-proof.prepare",
   "host.select-codex",
   "host.select-discovered-codex",
   "host.verify-codex",

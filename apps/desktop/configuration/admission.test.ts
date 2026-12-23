@@ -16,7 +16,6 @@ const computerAuthorityCommands = [
   "computer.update-git-history",
   "computer.update-commands",
   "computer.update-file-policy",
-  "dev-proof.prepare",
   "host.configure-codex-tasks",
   "host.clear-codex-tasks",
 ] as const;
@@ -108,7 +107,7 @@ describe("AUTH-07 Computer authority while a native Agent runs", () => {
       }),
     ).toBe("admitted");
     expect(
-      configurationAdmission("dev-proof.run", {
+      configurationAdmission("support.export", {
         agentActive: true,
         connectorRunning: true,
       }),

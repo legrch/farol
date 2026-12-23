@@ -145,9 +145,8 @@ post-intent uncertainty. Update the misleading direct-socket test; preserve
 ordinary status and bootstrap behavior. Relevant test seams include
 `boot/computerconnectionstatus_test.go`,
 `tests/unit/go-computer-connection-status-mcp.test.ts`,
-`tests/unit/go-computer-connection-status-projection.test.ts`,
-`tests/unit/desktop-connector-verification.test.ts`, and
-`tests/integration/connector-verification-mcp.test.ts`.
+`tests/unit/go-computer-connection-status-projection.test.ts`, and
+`tests/unit/desktop-connector-verification.test.ts`.
 
 ## Browser boundary
 

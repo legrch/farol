@@ -23,7 +23,6 @@ export function composeConfiguration(
   const { cells, parts } = base;
   const {
     buildIdentity,
-    buildEnvironment,
     runtimeEnvironment,
     activeDesktopIdentity,
     statePaths,
@@ -70,7 +69,6 @@ export function composeConfiguration(
     modelLifecycle: cells.desk.modelLifecycle.get,
     summaryFenceRecovery: () => done.contextHost.recovery.get(),
     routeBRuntime: () => done.contextHost.routeB.get(),
-    savedChatBridgeRuntime: () => done.bridge.saved.get(),
     openExternal: (url) => shell.openExternal(url),
     tempPath: () => app.getPath("temp"),
     writeStderr: (text) => {
@@ -78,14 +76,12 @@ export function composeConfiguration(
     },
     desktopAdmission: done.desktopAdmission,
     buildIdentity,
-    buildEnvironment,
     runtimeEnvironment,
     activeDesktopIdentity,
     SIGN_IN_WINDOW_TITLE: base.environment.signInWindowTitle,
     directory: base.directory,
     statePaths,
     operationsStore: done.operationsStore,
-    nativeWorkspace: done.nativeWorkspace,
     verificationWorkspaceAction: done.verificationWorkspaceAction,
     liveTaskRoutes: done.liveTaskRoutes,
     taskSurfaceFailures: cells.views.taskSurfaceFailures,
@@ -152,13 +148,6 @@ export function composeConfiguration(
     exactProject: parts.exactProject,
     CodexNativeAgentHost: parts.CodexNativeAgentHost,
     PrivateAssignmentStore: parts.PrivateAssignmentStore,
-    DEV_MCP_PROOF_ALLOWED_PATH: parts.DEV_MCP_PROOF_ALLOWED_PATH,
-    DEV_MCP_PROOF_DENIED_PATH: parts.DEV_MCP_PROOF_DENIED_PATH,
-    readDevMcpProofPreparation: parts.readDevMcpProofPreparation,
-    writeDevMcpProofPreparation: parts.writeDevMcpProofPreparation,
-    createDevMcpProofFixture: parts.createDevMcpProofFixture,
-    claimDevMcpProofAttempt: parts.claimDevMcpProofAttempt,
-    readDevMcpProofReceipt: parts.readDevMcpProofReceipt,
   });
 
   return configurationHosts;
