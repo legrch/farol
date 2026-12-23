@@ -89,10 +89,11 @@ func (s *Service) initialize(ctx context.Context, command InitializeCommand) Out
 			return outcome
 		}
 	}
-	// The tunnel client of an earlier run ended with that run: its anchor ends
-	// the client's group once the core that held its pipe is gone, and this core
-	// holds the profile's store, so that one is. A write that fails leaves the
-	// unknown, and the next fresh start tries again.
+	// The tunnel client of an earlier run ends with that run. A core that closes
+	// in order ends it before it lets go of the profile's store, which this core
+	// holds, and one that is killed closes the pipe of its anchor, which kills
+	// the client's group at once. A write that fails leaves the unknown, and the
+	// next fresh start tries again.
 	if command.Fresh && s.current() != nil {
 		s.settle(ctx)
 	}

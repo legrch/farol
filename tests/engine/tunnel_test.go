@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -32,12 +33,14 @@ const standInName = "tunnel-client"
 const standInPrefix = "stand-in-"
 
 // holdName is the file in HOME that keeps the stand-in from publishing its
-// health, unreadyName the one that keeps a published stand-in from getting ready
-// and failName the one that makes writing its profile end badly.
+// health, unreadyName the one that keeps a published stand-in from getting
+// ready, failName the one that makes writing its profile end badly and deafName
+// the one that makes a stand-in ignore TERM.
 const (
 	holdName    = "hold-client"
 	unreadyName = "unready-client"
 	failName    = "fail-profile"
+	deafName    = "deaf-client"
 )
 
 // tunnelClient stands in for the tunnel-client: the three commands the engine
@@ -58,6 +61,9 @@ func tunnelClient() int {
 			return 1
 		}
 		return 0
+	}
+	if _, err := os.Lstat(filepath.Join(os.Getenv("HOME"), deafName)); err == nil {
+		signal.Ignore(syscall.SIGTERM)
 	}
 	flags := map[string]string{}
 	for i := 2; i+1 < len(os.Args); i += 2 {

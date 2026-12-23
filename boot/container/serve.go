@@ -301,7 +301,7 @@ func (r *nativeRuntime) release() error {
 		sealContexts(r.contexts), CloseTasks(r.turns, r.liveTasks),
 		desktop.Owned(r.results, (*result.Native).Close),
 		desktop.Owned(r.journal, (*chatrepo.Repository).Close),
-		desktop.Owned(r.store, (*accessrepo.Store).Close),
+		r.releaseStore,
 		desktop.Owned(r.mutationStore, (*mutationrepo.Repository).Close),
 		desktop.Owned(r.handoffRepo, (*handoffrepo.Repository).Close),
 		desktop.Owned(r.fresh, (*fresh.Session).Close),

@@ -247,12 +247,19 @@ The end of the client is known in two places, and nowhere else is `Settle`
 written:
 
 - A [fresh start](../../../../modules/computer/command/launch/launch.go) of the
-  core, when the settings are loaded and before anything serves them. The client
-  is in the group of its anchor, which ends the group once the pipe it was
-  started with closes, and a new core holds the profile's store only once the
-  old one is gone. The desktop starts every core fresh; a start in the other
-  mode settles nothing. A write that fails leaves the unknown for the next fresh
-  start.
+  core, when the settings are loaded and before anything serves them. The new
+  core holds the profile's store by then. A core that closes in order ends its
+  tunnel before it lets go of that store, and keeps the store until its process
+  ends where the client's end is not confirmed. A core that is killed loses the
+  store together with the pipe of the client's anchor, which kills its group when
+  it reads the end of that pipe. That moment is left: the client may still run
+  for as long as the system takes to wake the anchor, milliseconds that Farol
+  does not bound. The next core cannot ask about it, for it learns the tunnel's
+  folder only later, from the desktop, and no record names the anchor's group. No
+  second client starts in that moment by itself: settling resumes nothing, so the
+  owner has to ask for the connection, and opening the core and publishing take
+  longer. The desktop starts every core fresh; a start in the other mode settles
+  nothing. A write that fails leaves the unknown for the next fresh start.
 - A confirmed [Stop](#one-owner-of-every-stop) of the owner or of an update, when
   the start owner holds no effect without a known end. Quit records nothing, so
   the next start settles.

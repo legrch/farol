@@ -3,9 +3,14 @@
 package engine
 
 import (
+	"io/fs"
+	"net"
 	"os"
 	"path/filepath"
+	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -100,4 +105,81 @@ func TestTheOwnersStopSettlesAStartThatNeverGotReady(t *testing.T) {
 		t.Fatal("a start after the Stop:", got)
 	}
 	e.end(t)
+}
+
+// The desktop is gone and the engine ends by itself, with a client that does not
+// end on TERM. The profile's store stays locked for as long as that client
+// lives: the next engine takes the store and then settles.
+func TestTheStoreStaysLockedUntilTheClientEndsWithItsEngine(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	client := fx.standIn(t)
+	fx.write(t, filepath.Join("home", deafName), "")
+	e := fx.start(t)
+	e.approve(fx.workspace, "read")
+	e.push(client, 1, false)
+	e.choose(client)
+	e.connects("connect")
+	address, listens := strings.CutPrefix(fx.runs(t)[0], "http://")
+	if !listens {
+		t.Fatal("no address")
+	}
+	lock := storeLock(t, fx)
+	defer lock.Close()
+
+	// Whether the client still listened when the lock was first free.
+	outlived := make(chan bool, 1)
+	go func() {
+		for deadline := time.Now().Add(answerBound); ; time.Sleep(2 * time.Millisecond) {
+			if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil {
+				conn, err := net.DialTimeout("tcp", address, time.Second)
+				if err == nil {
+					_ = conn.Close()
+				}
+				_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+				outlived <- err == nil
+				return
+			}
+			if time.Now().After(deadline) {
+				close(outlived)
+				return
+			}
+		}
+	}()
+
+	// No flush first: only the pipe closes.
+	e.ended = true
+	must(t, e.input.Close())
+	select {
+	case <-e.exited:
+	case <-time.After(answerBound):
+		t.Fatal("the engine did not stop")
+	}
+	alive, seen := <-outlived
+	if !seen {
+		t.Fatal("the store stayed locked")
+	}
+	if alive {
+		t.Fatal("the store was free while the client ran")
+	}
+	gone(t, fx.runs(t)[0])
+}
+
+// storeLock opens the lock file of the profile's store, to ask whether the
+// engine holds it.
+func storeLock(t *testing.T, fx *fixture) *os.File {
+	t.Helper()
+	var found string
+	must(t, filepath.WalkDir(fx.profile, func(path string, entry fs.DirEntry, err error) error {
+		if err == nil && entry.Name() == "computer-access.lock" {
+			found = path
+		}
+		return err
+	}))
+	lock, err := os.OpenFile(found, os.O_RDWR, 0)
+	must(t, err)
+	if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil {
+		t.Fatal("a served engine does not hold its store")
+	}
+	return lock
 }
