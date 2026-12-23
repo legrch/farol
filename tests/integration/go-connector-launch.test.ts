@@ -1,7 +1,9 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { build } from "esbuild";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   connectorLaunchBasename,
@@ -9,6 +11,7 @@ import {
   type ConnectorLaunch,
 } from "../../apps/desktop/bridge/connector-launch.ts";
 import { connectorParent } from "../../apps/desktop/bridge/parent.ts";
+import { PrivateMcpLifecycle } from "../../src/modules/computer/infra/mcp/lifecycle.ts";
 
 // Linux is a test target: its shared temporary directory stands in for the
 // macOS one, for this file only. The application keeps "/private/tmp".
@@ -21,6 +24,8 @@ vi.mock("../../apps/desktop/bridge/parent.ts", async (original) =>
 // child, app or provider is used. Fixtures exist only inside test callbacks.
 // /usr/bin/mkfifo creates only the exact test-owned FIFO when this suite runs.
 const unavailable = "COMPUTER_MCP_GO_LAUNCH_UNAVAILABLE";
+// Bounds a Computer MCP entry that keeps serving instead of refusing its start.
+const ENTRY_DEADLINE_MS = 20_000;
 type Root = {
   path: string;
   stat: fs.BigIntStats;
@@ -386,4 +391,214 @@ describe("Go connector launch TS loader on disposable native files", () => {
     expect(stat(f.file).nlink).toBe(1n);
     expect(fs.readFileSync(f.file)).toEqual(f.bytes);
   });
+});
+
+// The launch file of the removed TypeScript route, in the canonical bytes that
+// route accepted: it admits one read of one approved folder.
+function olderLaunch(workspace: string): Buffer {
+  const canonical = (value: unknown): string => {
+    if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+    if (value === null || typeof value !== "object")
+      return JSON.stringify(value);
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonical(record[key])}`)
+      .join(",")}}`;
+  };
+  const folder = stat(workspace);
+  const expiresAt = Date.now() + 3_600_000;
+  const capabilities = ["workspace.list", "workspace.read", "workspace.search"];
+  const owner = { ownerId: "synthetic-owner" };
+  const computer = { computerId: "synthetic-computer", generation: 1 };
+  const limits = { capabilities, network: "none", commands: "none", expiresAt };
+  return Buffer.from(
+    `${canonical({
+      schema: 1,
+      approval: {
+        ...owner,
+        ...computer,
+        ...limits,
+        workspaces: [
+          {
+            workspaceId: "fixture",
+            root: workspace,
+            access: "read",
+            rootIdentity: {
+              device: String(folder.dev),
+              inode: String(folder.ino),
+            },
+          },
+        ],
+      },
+      admission: {
+        ...owner,
+        ...limits,
+        authorityId: "synthetic-authority",
+        sessionId: "synthetic-session",
+        taskId: "synthetic-task",
+        taskEpoch: 1,
+        computerId: computer.computerId,
+        computerGeneration: computer.generation,
+        workspaces: [
+          {
+            workspaceId: "fixture",
+            mode: "subtree",
+            root: workspace,
+            access: "read",
+          },
+        ],
+      },
+      delegationChain: [
+        {
+          participantId: "synthetic-participant",
+          role: "main",
+          mutationOwnership: "none",
+        },
+      ],
+      binding: {
+        participantId: "synthetic-participant",
+        turnId: "synthetic-turn",
+        generation: 1,
+      },
+    })}\n`,
+  );
+}
+
+// Records every child process and socket connection the entry starts: a
+// workspace call is one or the other.
+const recorder = `
+const fs = require("node:fs");
+for (const [owner, method] of [
+  [require("node:child_process").ChildProcess.prototype, "spawn"],
+  [require("node:net").Socket.prototype, "connect"],
+]) {
+  const real = owner[method];
+  owner[method] = function (...args) {
+    fs.appendFileSync(process.env.FAROL_TEST_CALLS, method + "\\n");
+    return real.apply(this, args);
+  };
+}
+`;
+
+const requests = [
+  {
+    id: 1,
+    method: "initialize",
+    params: {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "synthetic-host", version: "1" },
+    },
+  },
+  { method: "notifications/initialized" },
+  {
+    id: 2,
+    method: "tools/call",
+    params: {
+      name: "computer_workspace_read",
+      arguments: { workspaceId: "fixture", relativePath: "notes.txt" },
+    },
+  },
+]
+  .map((request) => `${JSON.stringify({ jsonrpc: "2.0", ...request })}\n`)
+  .join("");
+
+describe("the Computer MCP entry on a launch file an older version left", () => {
+  it("refuses to start: no MCP answer, no workspace call, the file unchanged", async () => {
+    const home = fs.realpathSync(
+      fs.mkdtempSync(path.join(os.tmpdir(), "farol-mcp-entry-")),
+    );
+    try {
+      const at = (...names: string[]) => path.join(home, ...names);
+      fs.mkdirSync(at("launch"), { mode: 0o700 });
+      fs.mkdirSync(at("workspace"), { mode: 0o700 });
+      fs.writeFileSync(at("workspace", "notes.txt"), "synthetic notes\n");
+      const file = at("launch", "computer-launch.json");
+      const bytes = olderLaunch(at("workspace"));
+      fs.writeFileSync(file, bytes, { mode: 0o600 });
+      // The older desktop prepared this lifecycle before it started the entry.
+      await new PrivateMcpLifecycle(at("launch")).prepare(
+        createHash("sha256").update(bytes).digest("hex"),
+      );
+      const launchTree = () =>
+        fs
+          .readdirSync(at("launch"), { recursive: true, encoding: "utf8" })
+          .sort();
+      const prepared = launchTree();
+      fs.writeFileSync(at("recorder.cjs"), recorder);
+      fs.writeFileSync(at("calls"), "");
+      // The production entry, bundled and placed as the package places it,
+      // with the helper the older route read workspaces through beside it.
+      await build({
+        entryPoints: [path.resolve("apps/desktop/computer-mcp/main.ts")],
+        outfile: at("computer-mcp.cjs"),
+        bundle: true,
+        platform: "node",
+        format: "cjs",
+        target: "node24",
+        logLevel: "silent",
+      });
+      fs.copyFileSync(
+        path.resolve("resources/native/safe_open.py"),
+        at("computer-safe-open.py"),
+      );
+      fs.chmodSync(at("computer-safe-open.py"), 0o644);
+
+      const child = spawn(
+        process.execPath,
+        [
+          "--require",
+          at("recorder.cjs"),
+          at("computer-mcp.cjs"),
+          "--launch-contract",
+          file,
+        ],
+        {
+          env: {
+            PATH: "/usr/bin:/bin",
+            HOME: home,
+            FAROL_TEST_CALLS: at("calls"),
+          },
+        },
+      );
+      let answered = "";
+      let failure = "";
+      child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+        answered += chunk;
+        // A served call ends the run at once; the assertions report it.
+        if (answered.includes('"id":2')) child.stdin.end();
+      });
+      child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+        failure += chunk;
+      });
+      child.stdin.on("error", () => undefined);
+      child.stdin.write(requests);
+      const deadline = setTimeout(
+        () => child.kill("SIGKILL"),
+        ENTRY_DEADLINE_MS,
+      );
+      const code = await new Promise<number | null>((resolve, reject) => {
+        child.once("error", reject);
+        child.once("close", resolve);
+      }).finally(() => clearTimeout(deadline));
+
+      expect({
+        answered,
+        calls: fs.readFileSync(at("calls"), "utf8"),
+        launch: launchTree(),
+        code,
+        failure,
+      }).toEqual({
+        answered: "",
+        calls: "",
+        launch: prepared,
+        code: 1,
+        failure: "Farol Computer MCP failed to start.\n",
+      });
+      expect(fs.readFileSync(file)).toEqual(bytes);
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
