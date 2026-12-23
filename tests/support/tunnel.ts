@@ -143,9 +143,11 @@ async function parts(root: string, spawned: (client: Client) => void) {
       await runtime.observeTransport(runtimeGeneration);
       return runtimeGeneration;
     },
-    /** Stops it, and returns once the core shows it ended and proven gone. */
+    /** Stops it as the owner does, and returns once the core shows it ended and proven gone. */
     async stop(): Promise<void> {
-      await call("computer.tunnel.stop", {});
+      const stopped = await call("computer.connector.stop", { kind: "owner" });
+      if ((stopped as { status: string }).status !== "done")
+        throw new Error("CONNECTOR_STOP_UNCONFIRMED");
       // Read apart from the queue, whose results the runtime takes.
       for (;;) {
         const { state } = await tunnel.observe({});

@@ -222,33 +222,24 @@ func TestAHoldExcludesAChangeUntilItsReleaseOrTheEndOfItsConnection(t *testing.T
 func TestOneReservationExcludesTheKeyTheFoldersAndAStart(t *testing.T) {
 	s := begin(t)
 	folder, secret := t.TempDir(), "marker-reserved-key-0123456789abcdef"
-	var seen struct{ Status, Code string }
 	key := func() string {
 		answer := ask[wire.ComputerCustodyAnswer](s, "computer.custody.configure",
 			wire.ComputerCustodyConfigure{TunnelId: "tunnel_" + strings.Repeat("b", 32), Key: &secret})
 		return answer.Status + " " + code(answer.Code)
 	}
 	verify := func() string {
-		outcome := s.send(context.Background(), "folder-"+strconv.Itoa(s.calls), "computer.folder.verify", wire.FolderVerifyRequest{WorkspaceId: "none"})
-		seen.Code = ""
-		if err := json.Unmarshal(outcome.Data, &seen); err != nil {
-			t.Fatal(outcome.Status, outcome.Code, err)
-		}
-		s.calls++
-		return seen.Status + " " + seen.Code
+		answer := ask[wire.ComputerAuthorityChanged](s, "computer.authority.change",
+			wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"none"}`, Verify: &wire.ComputerAuthorityVerify{WorkspaceId: "none"}})
+		return answer.Status + " " + code(answer.Code)
 	}
 	add := func() string {
-		outcome := s.send(context.Background(), "add-"+strconv.Itoa(s.calls), "computer.folder.add",
-			wire.FolderAddRequest{Picked: &wire.FolderPicked{Answer: "chosen", Root: &folder}})
-		seen.Code = ""
-		if err := json.Unmarshal(outcome.Data, &seen); err != nil {
-			t.Fatal(outcome.Status, outcome.Code, err)
-		}
-		s.calls++
-		return seen.Status + " " + seen.Code
+		answer := ask[wire.ComputerAuthorityChanged](s, "computer.authority.change",
+			wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace"}`, Add: &wire.ComputerAuthorityAdd{Picked: &wire.FolderPicked{Answer: "chosen", Root: &folder}}})
+		return answer.Status + " " + code(answer.Code)
 	}
-	// Nobody said yet that no Agent runs; the request's own facts say nothing.
-	if got := add(); got != "refused CODEX_HOST_TASK_IN_PROGRESS" {
+	const taken = "refused AUTHORITY_CHANGE_IN_PROGRESS"
+	// Nobody said yet what the desktop knows, so nothing is admitted.
+	if got := add(); got != taken {
 		t.Fatal(got)
 	}
 	s.push("1", false, false)
@@ -256,7 +247,6 @@ func TestOneReservationExcludesTheKeyTheFoldersAndAStart(t *testing.T) {
 	if held.Status != "done" {
 		t.Fatal(held.Status, code(held.Code))
 	}
-	const taken = "refused AUTHORITY_CHANGE_IN_PROGRESS"
 	for name, ask := range map[string]func() string{"the key": key, "a verification": verify, "an approval": add} {
 		if got := ask(); got != taken {
 			t.Error(name, got)
@@ -354,8 +344,10 @@ func TestAnUnconfirmedStopIsSettledByTheOwnersStopAlone(t *testing.T) {
 	if free == unconfirmed {
 		t.Fatal("restricted before any Stop")
 	}
-	if out := s.send(context.Background(), "raise", "computer.launch.stop", struct{}{}); out.Status != "ok" {
-		t.Fatal(out.Status, out.Code)
+	// Its deadline is over, so the Stop stands and nothing confirms it.
+	past := "1"
+	if got := ask[wire.ComputerConnectorStopped](s, "computer.connector.stop", wire.ComputerConnectorStop{Kind: "quit", DeadlineMillis: &past}); got.Status != "unknown" {
+		t.Fatal(got.Status, code(got.Code))
 	}
 	for range 2 {
 		if got := start("start"); got != unconfirmed {

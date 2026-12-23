@@ -106,7 +106,7 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 	if _, err := area.writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil {
 		return err
 	}
-	r.document = &policydesktop.Document{Owner: area.writer, Claim: policydesktop.Lifetime(), Intent: policydesktop.Intended(r.ingress.stopOwner)}
+	r.document = &policydesktop.Document{Owner: area.writer, Claim: policydesktop.Lifetime()}
 	// wire: the owner of the connector key, over that writer.
 	return r.startCustody(area, directory)
 }

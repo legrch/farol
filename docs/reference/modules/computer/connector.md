@@ -662,13 +662,13 @@ launch or receipt method.
 | ------------------------------------------------------- | ---------------------- | --------------------- |
 | `mcp-lifecycle/`                                        | `lifecycle`            | `lifecycle`           |
 | `execution-fence/` and `execution-fence-mutation.lock/` | `fence`                | `fence`               |
-| `connector-verification-receipt.json`                   | `receipt`              | `receipt`             |
+| `connector-verification-receipt.json`                   | none                   | `receipt`             |
 
 The receipt has one port, `repo.VerificationReceipt`, and one store with one
-lock, which boot composes once for the launch root. `computer.receipt.clear` and
-a start clear it. `computer.receipt.confirm` and a drain of the
-[authority](authority.md) remove it under one certificate with one digest. A
-failure is refused before the unlink and unknown from it on.
+lock, which boot composes once for the launch root and its askers use directly.
+A start clears it. A drain of the [authority](authority.md) removes it under one
+certificate with one digest. A failure is refused before the unlink and unknown
+from it on.
 
 The execution fence covers a member's call for as long as the core runs it: a
 summary phase and such a call never overlap. It does not cover a command that
@@ -677,11 +677,11 @@ shell marker for one, and no product code does, so a chat may be compacted while
 such a command still runs. TypeScript had the same gap.
 
 A Stop and a preparation or a confirmation are ordered by a revision, the
-owner's lifetime and the number of its newest Stop. A Stop answers it, the
-desktop's read of the state answers the current one, and a preparation and a
-confirmation carry the one the desktop saw last. One that is not current is
-refused and writes nothing, however late it is served, so a Stop is served while
-a preparation waits for a member to leave.
+owner's lifetime and the number of its newest Stop. A Stop answers it, a read of
+the state answers the current one, and a preparation and a confirmation carry
+the one their asker saw last. One that is not current is refused and writes
+nothing, however late it runs, so a Stop is taken while a preparation waits for
+a member to leave.
 
 - An unreadable, foreign or half-written file refuses new work and is left
   where it is. A start's fence reconciliation drops what the context store no
@@ -731,10 +731,9 @@ core, and it closes itself. The next core finds its marker and no lock.
 
 ### The desktop calls
 
-`computer.launch.{prepare,stop,wait,confirm,observe,drain,release}` and
-`computer.receipt.{clear,confirm}` are all the desktop asks. A preparation is
-served in the order of the pipe, so a Stop sent after it wins, and a second one
-revokes the first. `drain` holds the execution fence for an installed update
+`computer.launch.{observe,drain,release}` are all the desktop asks. The launch is
+prepared, stopped and confirmed inside the core, by a start and by the drains;
+a second preparation revokes the first. `drain` holds the execution fence for an installed update
 until `release`, or until the desktop connection ends. Raising, lowering,
 releasing and reconciling the fence happen inside the context owner and cross no
 pipe. A fresh start is part of the core's own start and passes an inherited Stop.
@@ -743,9 +742,8 @@ member and found no shell command unproven: the end of that Stop is known. It
 acknowledges nothing. Any other inherited Stop stays unconfirmed, and only the
 owner's Stop or a repair settles it.
 
-Without a core the desktop prepares nothing, drains nothing and proves no
-receipt cleanup. A Stop asked of a core that is gone, or whose answer was lost,
-stays unconfirmed for the run.
+Without a core the desktop drains nothing. A Stop asked of a core that is gone,
+or whose answer was lost, stays unconfirmed for the run.
 
 The closed reconciliation of the TypeScript owner was removed with it; its
 callers had been removed before. Go reads a pending `reconciling-` claim and
@@ -802,13 +800,12 @@ again.
 
 ### The desktop calls
 
-`modules/computer/desktop/tunnel` serves `computer.tunnel.{observe,stop,probe}`; the
-configuration, the check and the start of the client are Go's own, in process, and
-no wire method asks for them. A stop and a probe answer with a job; `observe` with `next`
+`modules/computer/desktop/tunnel` serves `computer.tunnel.{observe,probe}`; the
+configuration, the check, the start and the stop of the client are Go's own, in
+process, and no wire method asks for them. A probe answers with a job; `observe` with `next`
 takes its result, or a lifecycle report, from a queue, and every answer carries the
 owner's state. A refused answer says that the call changed nothing and may be asked
-again. An unknown one says that it may have. Each Stop received is counted in the
-order of the pipe.
+again. An unknown one says that it may have. Each Stop is counted.
 
 Go decides whether the process may be configured, started or stopped, how it ended
 and what a sample says of the transport; a sample of another generation than the
@@ -822,8 +819,8 @@ because its answer is late, is no evidence.
 
 `apps/desktop/connector/remote.ts` is the desktop's side. It keeps Go's last state
 for the callers that must answer at once, and what Go cannot know: that an answer
-was lost. A lost answer to a stop is unknown for the life of the process and is
-never asked again. A core that is gone leaves a tunnel it owned
+was lost. A Stop whose answer was lost is not sent again: what became of it is
+read. A core that is gone leaves a tunnel it owned
 unconfirmed, although the anchor has ended its group.
 
 Whether a launch resumes, and which folders it checks first, is the

@@ -54,17 +54,9 @@ func (a *recorder) Pick(ctx context.Context, c service.PickCommand) (*service.Pi
 	a.note(ctx, c)
 	return &service.PickResult{Outcome: a.outcome, SelectionID: "selection", DisplayPath: c.Picked.Root}, nil
 }
-func (a *recorder) Add(ctx context.Context, c service.AddCommand) (*service.AddResult, error) {
-	a.note(ctx, c)
-	return &service.AddResult{Outcome: a.outcome, WorkspaceID: "workspace"}, nil
-}
 func (a *recorder) Check(ctx context.Context, c service.CheckCommand) (*service.CheckResult, error) {
 	a.note(ctx, c)
 	return &service.CheckResult{Outcome: a.outcome}, nil
-}
-func (a *recorder) Verify(ctx context.Context, c service.VerifyCommand) (*service.VerifyResult, error) {
-	a.note(ctx, c)
-	return &service.VerifyResult{Outcome: a.outcome, WritableByOthers: true, Drift: rules.Renumbered}, nil
 }
 func (a *recorder) Withdraw(ctx context.Context, c service.WithdrawCommand) (*service.WithdrawResult, error) {
 	a.note(ctx, c)
@@ -184,7 +176,6 @@ func TestWireMapsCommandsAndAnswers(t *testing.T) {
 	chosen := service.Picked{Answer: service.PickChosen, Root: "/root", Label: "root", Identity: measured}
 	picked := `{"answer":"chosen","root":"/root","label":"root","identity":{"device":"1","inode":"2"}}`
 	deadline := func() string { return strconv.FormatInt(time.Now().Add(10*time.Second).UnixMilli(), 10) }
-	revision := uint64(9)
 	id := 0
 	send := func(method, body string) *desktop.Outcome {
 		id++
@@ -199,16 +190,7 @@ func TestWireMapsCommandsAndAnswers(t *testing.T) {
 		*got.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || *got.DisplayPath != "/root" || *got.SelectionId != "selection" {
 		t.Fatalf("%+v", got)
 	}
-	if got := decoded[wire.FolderAddAnswer](t, "FolderAddAnswer", send("computer.folder.add", `{"picked":`+picked+`,"access":"write"}`)); *got.WorkspaceId != "workspace" {
-		t.Fatalf("%+v", got)
-	}
-	send("computer.folder.add", `{"selectionId":"selection"}`)
 	decoded[wire.FolderAnswer](t, "FolderAnswer", send("computer.folder.check", `{"workspaceId":"w","checkId":"c"}`))
-	verified := decoded[wire.FolderVerifyAnswer](t, "FolderVerifyAnswer", send("computer.folder.verify",
-		`{"workspaceId":"w","expectedRevision":"9","confirms":{"device":"1","inode":"2"},"runtime":"runtime"}`))
-	if !verified.WritableByOthers || *verified.Drift != "device-renumbered" {
-		t.Fatalf("%+v", verified)
-	}
 	withdrawn := decoded[wire.FolderWithdrawAnswer](t, "FolderWithdrawAnswer", send("computer.folder.withdraw", `{}`))
 	if !withdrawn.Settled || !withdrawn.Withdrawn || withdrawn.Vanished != 1 || !reflect.DeepEqual(withdrawn.Drifts, []string{"different-object"}) || withdrawn.Unmeasured == nil {
 		t.Fatalf("%+v", withdrawn)
@@ -237,10 +219,7 @@ func TestWireMapsCommandsAndAnswers(t *testing.T) {
 
 	want := []any{
 		service.PickCommand{Facts: told, Picked: chosen},
-		service.AddCommand{Facts: told, Picked: &chosen, Access: authority.WriteAccess},
-		service.AddCommand{Facts: told, SelectionID: "selection"},
 		service.CheckCommand{WorkspaceID: "w", CheckID: "c"},
-		service.VerifyCommand{Facts: told, WorkspaceID: "w", ExpectedRevision: &revision, Confirms: &measured, Runtime: "runtime"},
 		service.WithdrawCommand{Facts: told},
 		service.ListQuery{WorkspaceID: "w", RelativePath: "."},
 		service.SearchQuery{WorkspaceID: "w", RelativePath: ".", Pattern: "x"},
@@ -293,8 +272,6 @@ func digestOf(hex byte) string {
 func TestACommandRunsUnderWhatItHolds(t *testing.T) {
 	deadline := strconv.FormatInt(time.Now().Add(10*time.Second).UnixMilli(), 10)
 	rows := map[string]struct{ body, shape, code string }{
-		"computer.folder.add":      {`{"selectionId":"selection"}`, "FolderAddAnswer", "AUTHORITY_CHANGE_IN_PROGRESS"},
-		"computer.folder.verify":   {`{"workspaceId":"w"}`, "FolderVerifyAnswer", "AUTHORITY_CHANGE_IN_PROGRESS"},
 		"computer.folder.withdraw": {`{}`, "FolderWithdrawAnswer", "AUTHORITY_CHANGE_IN_PROGRESS"},
 		"computer.folder.apply": {`{"operationId":"operation","oldText":"a","newText":"b","deadlineMillis":"` + deadline + `"}`,
 			"FolderMutationAnswer", "WORKSPACE_MUTATION_IN_PROGRESS"},

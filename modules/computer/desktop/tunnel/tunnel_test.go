@@ -160,23 +160,17 @@ func TestLongCallsAnswerAJobAndDeliverThroughTheQueue(t *testing.T) {
 	verify := true
 	digest := "digest"
 	s.done(s.call("computer.tunnel.probe", wire.ComputerTunnelProbe{Host: host, ExecutablePath: "/client", ExpectedSha256: &digest, VerifyOnly: &verify}))
-	if got := s.done(s.call("computer.tunnel.stop", wire.Empty{})); got.Status != "ok" || got.Code != nil {
-		t.Fatal(got)
-	}
-	if calls := s.owner.said(); !slices.Equal(calls, []string{"probe", "verify", "stop"}) || s.builds != 1 {
+	if calls := s.owner.said(); !slices.Equal(calls, []string{"probe", "verify"}) || s.builds != 1 {
 		t.Fatal(calls, s.builds)
-	}
-	if got := s.observe(wire.ComputerTunnelObserve{}).State.Stops; got != "1" {
-		t.Fatal(got)
 	}
 }
 
-// The desktop can read, probe and stop the client. Nothing it sends configures or
-// starts one.
-func TestTheDesktopStartsNoClient(t *testing.T) {
+// The desktop can read the client and probe a file. Nothing it sends configures,
+// starts or stops one.
+func TestTheDesktopStartsAndStopsNoClient(t *testing.T) {
 	methods := serve(t).adapter.Methods()
 	names := slices.Sorted(maps.Keys(methods))
-	if !slices.Equal(names, []string{"computer.tunnel.observe", "computer.tunnel.probe", "computer.tunnel.stop"}) {
+	if !slices.Equal(names, []string{"computer.tunnel.observe", "computer.tunnel.probe"}) {
 		t.Fatal(names)
 	}
 }
@@ -209,13 +203,6 @@ func TestEveryStateCarriesARisingRevision(t *testing.T) {
 			t.Fatal(got, last, err)
 		}
 		last = got
-	}
-}
-
-func TestAStopBeforeAnyHostHasNothingToEnd(t *testing.T) {
-	s := serve(t)
-	if got := s.done(s.call("computer.tunnel.stop", wire.Empty{})); got.Status != "ok" || s.builds != 0 {
-		t.Fatal(got, s.builds)
 	}
 }
 
@@ -285,15 +272,9 @@ func TestObserveJudgesTheSupervisedRuntime(t *testing.T) {
 	}
 }
 
-func TestReportsAndClosingCross(t *testing.T) {
+func TestReportsCross(t *testing.T) {
 	s := serve(t)
 	s.owned()
-	announce, back := true, false
-	s.observe(wire.ComputerTunnelObserve{Closing: &announce})
-	s.observe(wire.ComputerTunnelObserve{Closing: &back})
-	if len(s.owner.closing) != 2 || !s.owner.closing[0] || s.owner.closing[1] {
-		t.Fatal(s.owner.closing)
-	}
 	code := 7
 	s.report(client.TunnelReport{Source: client.TunnelClientSource, Event: "exit", Code: "CONNECTOR_TUNNEL_EXIT", Phase: client.TunnelActive, RuntimeGeneration: "generation", ExitCode: &code})
 	s.report(client.TunnelReport{Source: client.TunnelAnchorSource, Event: "cleanup-unknown", Code: "CONNECTOR_STOP_UNCONFIRMED", Unknown: true, Phase: client.TunnelClosing, RuntimeGeneration: "generation", Forced: true})

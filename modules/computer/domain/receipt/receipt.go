@@ -159,14 +159,6 @@ func (r Receipt) Judge(e Expectation) Verdict {
 	return Attached
 }
 
-// Proof is the evidence that one cleanup left no receipt in the directory it
-// held open. Digest covers every other field.
-type Proof struct {
-	ParentOperationID, EffectID, RootDevice, RootInode string
-	// PriorReceiptDigest is empty when there was no receipt.
-	PriorReceiptDigest, Readback, Digest string
-}
-
 var operationID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
 // Cleanup reports whether the two identities may name a cleanup.

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	service "github.com/legrch/farol/modules/computer/app/services/folder"
@@ -21,9 +20,7 @@ import (
 type Commands interface {
 	Discard(context.Context, service.DiscardCommand) (*service.DiscardResult, error)
 	Pick(context.Context, service.PickCommand) (*service.PickResult, error)
-	Add(context.Context, service.AddCommand) (*service.AddResult, error)
 	Check(context.Context, service.CheckCommand) (*service.CheckResult, error)
-	Verify(context.Context, service.VerifyCommand) (*service.VerifyResult, error)
 	Withdraw(context.Context, service.WithdrawCommand) (*service.WithdrawResult, error)
 	List(context.Context, service.ListQuery) (*service.ListResult, error)
 	Search(context.Context, service.SearchQuery) (*service.SearchResult, error)
@@ -50,8 +47,9 @@ type Wire struct {
 	// slot. No request says any of it. An edit under way is not in it, for every
 	// edit is made by the owner of the folders, who sees it.
 	Facts func() service.Facts
-	// Reserve holds the authority while a folder is approved, verified or
-	// withdrawn; false where another holds it.
+	// Reserve holds the authority while a folder is withdrawn; false where
+	// another holds it. A folder is approved and verified by the owner of the
+	// authority, which asks the owner of the folders itself.
 	Reserve func(context.Context) (release func(), held bool)
 	// Enter enters one edit beside the desktop's tasks; false where nothing is
 	// admitted or a drain holds edits off.
@@ -158,60 +156,12 @@ func (a Wire) pick(ctx context.Context, body wire.FolderPickRequest) (*desktop.O
 		SelectionId: optional(result.SelectionID), DisplayPath: optional(result.DisplayPath)}, nil)
 }
 
-func (a Wire) add(ctx context.Context, body wire.FolderAddRequest) (*desktop.Outcome, error) {
-	command := service.AddCommand{SelectionID: value(body.SelectionId), Access: authority.Access(value(body.Access))}
-	if body.Picked != nil {
-		chosen := asPicked(*body.Picked)
-		command.Picked = &chosen
-	}
-	result := &service.AddResult{Outcome: elsewhere()}
-	if err := a.reserved(ctx, func() (err error) {
-		command.Facts = a.Facts()
-		result, err = a.Folders.Add(ctx, command)
-		return err
-	}); err != nil {
-		return nil, err
-	}
-	state, err := a.shown(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return desktop.Result(wire.FolderAddAnswer{Status: names[result.Status], Code: optional(result.Code), State: state,
-		WorkspaceId: optional(result.WorkspaceID)}, nil)
-}
-
 func (a Wire) check(ctx context.Context, body wire.FolderCheckRequest) (*desktop.Outcome, error) {
 	result, err := a.Folders.Check(ctx, service.CheckCommand{WorkspaceID: body.WorkspaceId, CheckID: value(body.CheckId)})
 	if err != nil {
 		return nil, err
 	}
 	return a.answer(ctx, result.Outcome)
-}
-
-func (a Wire) verify(ctx context.Context, body wire.FolderVerifyRequest) (*desktop.Outcome, error) {
-	command := service.VerifyCommand{WorkspaceID: body.WorkspaceId, CheckID: value(body.CheckId),
-		Confirms: identity(body.Confirms), Runtime: value(body.Runtime)}
-	if body.ExpectedRevision != nil {
-		revision, err := strconv.ParseUint(*body.ExpectedRevision, 10, 64)
-		if err != nil {
-			return desktop.InvalidRequest()
-		}
-		command.ExpectedRevision = &revision
-	}
-	result := &service.VerifyResult{Outcome: elsewhere()}
-	if err := a.reserved(ctx, func() (err error) {
-		command.Facts = a.Facts()
-		result, err = a.Folders.Verify(ctx, command)
-		return err
-	}); err != nil {
-		return nil, err
-	}
-	state, err := a.shown(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return desktop.Result(wire.FolderVerifyAnswer{Status: names[result.Status], Code: optional(result.Code), State: state,
-		WritableByOthers: result.WritableByOthers, Drift: optional(string(result.Drift))}, nil)
 }
 
 func (a Wire) withdraw(ctx context.Context, _ wire.Empty) (*desktop.Outcome, error) {
@@ -408,9 +358,7 @@ func (a Wire) Methods() map[string]desktop.Method {
 	return map[string]desktop.Method{
 		"computer.folder.discard":     effect(a.Claim, "Empty", a.discard),
 		"computer.folder.pick":        effect(a.Claim, "FolderPickRequest", a.pick),
-		"computer.folder.add":         effect(a.Claim, "FolderAddRequest", a.add),
 		"computer.folder.check":       effect(a.Claim, "FolderCheckRequest", a.check),
-		"computer.folder.verify":      effect(a.Claim, "FolderVerifyRequest", a.verify),
 		"computer.folder.withdraw":    effect(a.Claim, "Empty", a.withdraw),
 		"computer.folder.list":        read("FolderListRequest", a.list),
 		"computer.folder.search":      read("FolderSearchRequest", a.search),

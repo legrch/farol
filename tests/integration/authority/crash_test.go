@@ -1,6 +1,6 @@
 // A process that dies after any step of a drain leaves a journal that the
-// desktop's recovery reads: computer.stop.status over the real stop journal in
-// a reopened access store names the phase that was reached, and a new change is
+// next process reads: the original stop's owner over the real stop journal in a
+// reopened access store names the phase that was reached, and a new change is
 // refused until the stop is complete.
 package authority_test
 
@@ -25,7 +25,6 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/start"
 	adapter "github.com/legrch/farol/modules/computer/desktop/authority"
 	launch "github.com/legrch/farol/modules/computer/desktop/lifecycle"
-	"github.com/legrch/farol/modules/computer/desktop/stop"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/modules/computer/domain/settings"
@@ -34,7 +33,6 @@ import (
 	markers "github.com/legrch/farol/modules/computer/infra/repos/lifecycle"
 	receipts "github.com/legrch/farol/modules/computer/infra/repos/receipt"
 	store "github.com/legrch/farol/modules/computer/infra/repos/settings"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // steps are the durable records and effects of one drain in their order, each
@@ -356,22 +354,13 @@ func TestADeathAfterEveryStepLeavesAReadableJournal(t *testing.T) {
 			next := &fuse{}
 			again, stops, reopened := process(t, root, false, next, "1")
 			defer reopened.Close()
-			answer, err := stop.ForOwner(stops).Methods()["computer.stop.status"].Handle(context.Background(),
-				desktop.Request{Body: []byte("{}")})
+			ledger, err := stops.Status(context.Background())
 			must(t, err)
-			var status struct {
-				Present, Restricted              bool
-				PendingOperationID, PendingPhase string
-			}
-			must(t, json.Unmarshal(answer.Data, &status))
 			pending := step.phase != ""
-			operation := ""
-			if pending {
-				operation = id("01")
-			}
-			if answer.Status != "ok" || !status.Present || status.Restricted != pending ||
-				status.PendingPhase != step.phase || status.PendingOperationID != operation {
-				t.Fatal("recovery reads", answer.Status, string(answer.Data))
+			phase := map[bool]string{true: step.phase, false: string(journal.StopComplete)}[pending]
+			if len(ledger.Entries) != 1 || ledger.Pending() != pending ||
+				string(ledger.Entries[0].Phase) != phase || ledger.Entries[0].Request.OperationID != id("01") {
+				t.Fatal("the next process reads", ledger)
 			}
 			// The settings moved only after their intent was recorded, and to
 			// the document it names.

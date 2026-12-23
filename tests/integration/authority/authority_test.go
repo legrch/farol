@@ -188,7 +188,13 @@ func (s documents) SaveConditional(expected, next *document.Object, fence repo.D
 	return written
 }
 
+// Closed answers the drain's questions as the rows recorded them. The admission
+// asks before a drain begins, which no row knows: there the desktop is open, and
+// the service's own tests close it.
 func (d *bench) Closed() bool {
+	if !slices.Contains(d.events, "continuity") {
+		return false
+	}
 	d.asked++
 	d.events = append(d.events, "current")
 	return d.plan.Closed || d.plan.Stale > 0 && d.asked >= d.plan.Stale

@@ -87,6 +87,12 @@ has them. A refusal shows its own code, `busy` and a held reservation read as
 reads the settings again and nothing is sent twice. Without a core all of it is
 refused.
 
+Go refuses it too: while the pushed facts say that the desktop quits, or that an
+installed update holds it, `Change`, `Reserve` and a choice of a folder answer
+`AUTHORITY_CHANGE_IN_PROGRESS` and end nothing. What was admitted before goes on
+to its end, and an update that is called off opens the admission again. `Hold`
+does not refuse, because an update that a Quit applies is held after it.
+
 The desktop keeps no reservation of its own. What stays there admits its own work
 only: Quit and an installed update close it, and the window sends one connector
 command at a time.
@@ -116,11 +122,12 @@ The key change has one owner of its reservation: `Configure` of the custody
 service asks `Reserve` before its gate, for the settings command and for
 save-and-connect alike, and releases it after the settlement
 (`desktop/authority` answers that port). `Change` only applies the command. The
-folder commands that change what is approved (`computer.folder.add`, `verify` and
-`withdraw`) hold the same reservation for the call.
+folder commands that change what is approved run under the same reservation: an
+approval and a verification are a `computer.authority.change` with `add` or
+`verify`, and `computer.folder.withdraw` holds it for the call.
 
 The desktop cannot admit, advance or refuse an original stop: the drain does, in
-Go. `computer.stop.status` is how a restart is read.
+Go, and a restart reads the stop from the same journal.
 
 ## The desktop's facts
 

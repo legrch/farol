@@ -1590,7 +1590,6 @@ func requireOwnedRoutes(t *testing.T, runtime *nativeRuntime) {
 	}
 	// The check of an unknown operation is refused by the owner itself.
 	for _, want := range []struct{ name, body, status, code string }{
-		{"computer.stop.status", `{}`, "ok", ""},
 		{"computer.check.observe", `{"operationId":"00000000-0000-4000-8000-000000000003"}`, "refused", "computer_connection_check_refused"},
 	} {
 		out, err := methods[want.name].Handle(context.Background(), desktop.Request{Body: []byte(want.body)})

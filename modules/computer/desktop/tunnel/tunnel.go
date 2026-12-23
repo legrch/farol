@@ -1,11 +1,11 @@
 // Package tunnel is the desktop adapter of the connector's tunnel client: the
 // computer.tunnel.* methods over its one owner, and the queue through which the
-// longer calls and the lifecycle reports come back. The desktop reads the client,
-// probes a file and stops what runs. It configures and starts none: a start in
-// this process does, through Client.
+// longer calls and the lifecycle reports come back. The desktop reads the client
+// and probes a file. It configures, starts and stops none: the connector's owner
+// in this process does, through Client.
 //
 // A refused answer says that the call changed nothing. An unknown one says that
-// it may have: the owner then refuses to configure, start or stop again.
+// it may have.
 package tunnel
 
 import (
@@ -83,20 +83,9 @@ func (a *Adapter) State() client.TunnelState {
 // Methods exposes the tunnel owner and its queue.
 func (a *Adapter) Methods() map[string]desktop.Method {
 	return map[string]desktop.Method{
-		"computer.tunnel.stop":    effect("Empty", a.end),
 		"computer.tunnel.probe":   read("ComputerTunnelProbe", a.probe),
 		"computer.tunnel.observe": {Concurrent: true, Handle: a.observe},
 	}
-}
-
-func effect[T any](shape string, handle func(T) (*desktop.Outcome, error)) desktop.Method {
-	return desktop.Method{Handle: func(_ context.Context, r desktop.Request) (*desktop.Outcome, error) {
-		var body T
-		if r.OperationID == "" || desktop.DecodeBody(r, shape, &body) != nil {
-			return desktop.InvalidRequest()
-		}
-		return handle(body)
-	}}
 }
 
 func read[T any](shape string, handle func(T) (*desktop.Outcome, error)) desktop.Method {
@@ -152,20 +141,6 @@ func (a *Adapter) job(run func(context.Context) wire.ComputerTunnelDone) (*deskt
 		a.queue.push(item{done: &done})
 	}()
 	return desktop.ShapedResult("ComputerTunnelJob", wire.ComputerTunnelJob{Job: number}, nil)
-}
-
-// end is Stop.
-func (a *Adapter) end(wire.Empty) (*desktop.Outcome, error) {
-	a.mutex.Lock()
-	a.stops++
-	owner := a.owner
-	a.mutex.Unlock()
-	return a.job(func(context.Context) wire.ComputerTunnelDone {
-		if owner == nil {
-			return ended(nil)
-		}
-		return ended(owner.Stop())
-	})
 }
 
 func (a *Adapter) probe(body wire.ComputerTunnelProbe) (*desktop.Outcome, error) {
@@ -225,9 +200,6 @@ func (a *Adapter) observe(ctx context.Context, r desktop.Request) (*desktop.Outc
 	if body.Next != nil && *body.Next {
 		next := a.queue.take(ctx, nextWait)
 		answer.Done, answer.Report = next.done, next.report
-	}
-	if owner != nil && body.Closing != nil {
-		owner.Closing(*body.Closing)
 	}
 	if body.Ready != nil {
 		ready := owner != nil && owner.Ready(ctx)

@@ -30,7 +30,6 @@ import (
 	auditsvc "github.com/legrch/farol/modules/computer/app/services/audit"
 	fencesvc "github.com/legrch/farol/modules/computer/app/services/fence"
 	lifecyclesvc "github.com/legrch/farol/modules/computer/app/services/lifecycle"
-	receiptsvc "github.com/legrch/farol/modules/computer/app/services/receipt"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	fencect "github.com/legrch/farol/modules/computer/contracts/fence"
 	auditdesktop "github.com/legrch/farol/modules/computer/desktop/audit"
@@ -96,7 +95,7 @@ func newLaunchOwners(directory string) (launchOwners, error) {
 	if err != nil {
 		return launchOwners{}, err
 	}
-	return launchOwners{fence, lifetime, memberdesktop.NewPipe(lifetime, fence, receiptsvc.New(receipts)), receipts}, nil
+	return launchOwners{fence, lifetime, memberdesktop.NewPipe(lifetime, fence), receipts}, nil
 }
 
 func (r *owners) openLaunchRoot(directory string) (err error) {
@@ -125,14 +124,14 @@ func dialConnector(members desktop.Sessions) func(context.Context, wire.Computer
 }
 
 // LaunchRoot is the launch root of one state directory as a composition that
-// serves a connector's member itself takes it: what the desktop asks of the
-// root, and the sessions that admit members to it.
-func LaunchRoot(directory string) (map[string]desktop.Method, desktop.Sessions, error) {
+// serves a connector's member itself takes it: the root's owner, which prepares
+// a launch for the member, and the sessions that admit members to it.
+func LaunchRoot(directory string) (memberdesktop.Owner, desktop.Sessions, error) {
 	launch, err := newLaunchOwners(directory)
 	if err != nil {
-		return nil, nil, err
+		return memberdesktop.Owner{}, nil, err
 	}
-	return launch.pipe.Methods(), launch.members(), nil
+	return memberdesktop.Owner{Custody: launch.lifetime}, launch.members(), nil
 }
 
 // ContextFences is the execution fence of one state directory as the context

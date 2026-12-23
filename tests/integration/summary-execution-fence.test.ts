@@ -177,20 +177,7 @@ describe("summary-only phase fences the Computer connector as the product compos
         },
       });
       const { controller, core } = owner;
-      // The desktop prepares the launch and the member joins it.
-      const launch = await core.request("computer.launch.observe", {});
-      expect(launch.status).toBe("ok");
-      const { lifecycleId, stopRevision } = launch.data as {
-        lifecycleId: string;
-        stopRevision: string;
-      };
-      expect(
-        await core.request(
-          "computer.launch.prepare",
-          { digest, lifecycleId, stopRevision },
-          { operationId: "prepare-fence" },
-        ),
-      ).toMatchObject({ status: "ok" });
+      // The launch is prepared as the member joins it.
       expect(
         await core.request("computer.member.join", { digest }),
       ).toMatchObject({ status: "ok" });

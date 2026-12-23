@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -17,7 +16,6 @@ import (
 	service "github.com/legrch/farol/modules/computer/app/services/settings"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	domain "github.com/legrch/farol/modules/computer/domain/document"
-	"github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -27,7 +25,6 @@ type owner struct {
 	t       *testing.T
 	asked   []string
 	outcome service.Outcome
-	stop    *service.StopCommand
 	quiet   bool
 }
 
@@ -49,16 +46,6 @@ func (o *owner) Release(_ context.Context, c service.ReleaseCommand) (*service.R
 func (o *owner) Publish(context.Context, service.PublishCommand) (*service.PublishResult, error) {
 	o.asked = append(o.asked, "publish")
 	return &service.PublishResult{Outcome: o.outcome}, nil
-}
-
-func (o *owner) Stop(ctx context.Context, c service.StopCommand) (*service.StopResult, error) {
-	o.stop = &c
-	if err := c.Admit(ctx, journal.StopSettingsPlan{EffectID: c.Selection.EffectID}); err != nil {
-		o.t.Fatal(err)
-	}
-	return &service.StopResult{Outcome: o.outcome, Receipt: journal.StopSettingsReceipt{EffectID: "effect",
-		Revision: "5", DocumentDigest: strings.Repeat("d", 64), ComputerGeneration: "1", ConnectorGeneration: "2",
-		ConsentDigest: strings.Repeat("c", 64)}}, nil
 }
 
 func (o *owner) Snapshot(context.Context, service.SnapshotQuery) (*service.SnapshotResult, error) {
@@ -100,13 +87,8 @@ func call(t *testing.T, d Document, method, operation, body string) (*desktop.Ou
 func TestDocumentMethods(t *testing.T) {
 	document := kept(t, "")
 	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Document: document, Sequence: 3}}
-	var intents []string
 	o.outcome.Served = peer.Served{Kind: peer.ServedNone}
-	d := Document{Owner: o, Claim: Lifetime(),
-		Intent: func(_ context.Context, parent string, plan journal.StopSettingsPlan) error {
-			intents = append(intents, parent+" "+plan.EffectID)
-			return nil
-		}}
+	d := Document{Owner: o, Claim: Lifetime()}
 
 	_, answer := call(t, d, "computer.settings.document.change", "op-change", `{"kind":"rename","now":"","input":"{\"name\":\"A\"}"}`)
 	if answer.Status != "done" || answer.Code != nil || answer.State.Sequence != "3" || answer.State.Document == nil ||
@@ -136,17 +118,10 @@ func TestDocumentMethods(t *testing.T) {
 	o.outcome = service.Outcome{Status: service.Done, Document: document, Sequence: 5,
 		Served: peer.Served{Kind: peer.ServedGranted, Publication: &connector.Publication{Fence: "4", StoreRevision: "6",
 			SettingsRevision: "5", Generation: "2", ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publication"}}}
-	digest := `"0000000000000000000000000000000000000000000000000000000000000000"`
-	_, answer = call(t, d, "computer.settings.document.stop", "op-stop",
-		`{"parentOperationId":"parent","effectId":"effect","expectedRevision":"4","expectedDigest":`+digest+
-			`,"computerGeneration":"1","connectorGeneration":"2","consentDigest":`+digest+`,"now":"2026-12-23T10:00:00.000Z"}`)
+	_, answer = call(t, d, "computer.settings.document.publish", "op-granted", `{}`)
 	if answer.State.Served != "granted" || answer.State.Publication == nil || answer.State.Publication.Fence != "4" ||
 		answer.State.Publication.PublishOperationId != "publication" {
 		t.Fatalf("served in the answer: %+v", answer.State)
-	}
-	if answer.Receipt == nil || answer.Receipt.Revision != "5" || o.stop.Selection.ExpectedRevision != 4 ||
-		len(intents) != 1 || intents[0] != "parent effect" {
-		t.Fatalf("a stop: %+v %+v %v", answer, o.stop, intents)
 	}
 
 	deadline := desktop.Decimal(uint64(time.Now().Add(5 * time.Second).UnixMilli()))
@@ -155,7 +130,7 @@ func TestDocumentMethods(t *testing.T) {
 	if err := json.Unmarshal(outcome.Data, &state); err != nil || state.Sequence != "6" {
 		t.Fatalf("the next state: %+v %v", state, err)
 	}
-	want := "clear op-1,release op-1,publish,watch 5"
+	want := "clear op-1,release op-1,publish,publish,watch 5"
 	if got := strings.Join(o.asked, ","); got != want {
 		t.Fatalf("asked %q", got)
 	}
@@ -221,17 +196,14 @@ func (b *blocked) Publish(context.Context, service.PublishCommand) (*service.Pub
 // method that has one. A repeated one reaches no owner and is answered with its
 // own code, which says nothing about what the first did.
 func TestDocumentEffectsAreAdmittedOnce(t *testing.T) {
-	digest := `"0000000000000000000000000000000000000000000000000000000000000000"`
 	bodies := map[string]string{
 		"computer.settings.document.change":  `{"kind":"rename","now":"","input":"{\"name\":\"A\"}"}`,
 		"computer.settings.document.clear":   `{"operationId":"guarded"}`,
 		"computer.settings.document.release": `{"operationId":"guarded"}`,
 		"computer.settings.document.publish": `{}`,
-		"computer.settings.document.stop": `{"parentOperationId":"parent","effectId":"effect","expectedRevision":"4","expectedDigest":` + digest +
-			`,"computerGeneration":"1","connectorGeneration":"2","consentDigest":` + digest + `,"now":"2026-12-23T10:00:00.000Z"}`,
 	}
 	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Sequence: 3, Served: peer.Served{Kind: peer.ServedNone}}}
-	d := Document{Owner: o, Claim: Lifetime(), Intent: func(context.Context, string, journal.StopSettingsPlan) error { return nil }}
+	d := Document{Owner: o, Claim: Lifetime()}
 	methods := d.Methods()
 	handle := func(method, operation, request string) *desktop.Outcome {
 		out, err := methods[method].Handle(t.Context(), desktop.Request{RequestID: request, OperationID: operation, Body: []byte(bodies[method])})
@@ -245,9 +217,9 @@ func TestDocumentEffectsAreAdmittedOnce(t *testing.T) {
 		if out := handle(method, operation, "first"); out.Status != "ok" {
 			t.Fatal(method, out)
 		}
-		o.asked, o.change, o.stop = nil, nil, nil
+		o.asked, o.change = nil, nil
 		if out := handle(method, operation, "second"); out.Status != "refused" || out.Code != "settings_document_repeated" ||
-			len(o.asked) != 0 || o.change != nil || o.stop != nil {
+			len(o.asked) != 0 || o.change != nil {
 			t.Fatal("repeated", method, out, o.asked)
 		}
 	}
@@ -266,25 +238,7 @@ func TestDocumentEffectsAreAdmittedOnce(t *testing.T) {
 	}
 }
 
-type stops struct{ recorded []journal.StopSettingsPlan }
-
-func (s *stops) Advance(_ context.Context, parent string, phase journal.StopPhase, _ *journal.StopClosure,
-	plan *journal.StopSettingsPlan, _ *journal.StopSettingsReceipt, _ *journal.StopCleanupReceipt) (journal.StopEntry, error) {
-	if parent != "parent" || phase != journal.StoppedSettingsIntent {
-		return journal.StopEntry{}, errors.New("another record")
-	}
-	s.recorded = append(s.recorded, *plan)
-	return journal.StopEntry{}, nil
-}
-
-func TestIntendedAndRetire(t *testing.T) {
-	record := &stops{}
-	if err := Intended(record)(t.Context(), "parent", journal.StopSettingsPlan{}); err != nil || len(record.recorded) != 1 {
-		t.Fatal(record.recorded, err)
-	}
-	if err := Intended(record)(t.Context(), "other", journal.StopSettingsPlan{}); err == nil {
-		t.Fatal("an unrecorded intent answered as recorded")
-	}
+func TestRetireQuiescesTheOwner(t *testing.T) {
 	o := &owner{t: t}
 	if err := (&Document{Owner: o}).Retire(); err != nil || !o.quiet {
 		t.Fatal(err)

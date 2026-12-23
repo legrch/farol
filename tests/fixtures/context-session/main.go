@@ -4,7 +4,8 @@
 // bridge can be held to them where `farol serve` cannot start: its native
 // profile is macOS only. With a state directory it also serves the launch root
 // under it, and admits this one connection as a member of it, whose only call
-// is a stand-in for a workspace read. No window, provider or installed profile
+// is a stand-in for a workspace read. The launch a member joins with is
+// prepared as it joins, as a start in the core prepares it. No window, provider or installed profile
 // is opened.
 package main
 
@@ -35,7 +36,7 @@ const Entries = "fixture-entries"
 // member adds the launch root under a state directory to the methods, and
 // answers what runs once every call of the connection has returned.
 func member(directory string, methods map[string]desktop.Method) (func(), error) {
-	root, members, err := container.LaunchRoot(directory)
+	launch, members, err := container.LaunchRoot(directory)
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +51,21 @@ func member(directory string, methods map[string]desktop.Method) (func(), error)
 		}
 		return desktop.ShapedResult("Empty", wire.Empty{}, nil)
 	}}})
-	maps.Copy(methods, root)
+	join := session["computer.member.join"].Handle
+	session["computer.member.join"] = desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+		var body wire.ComputerMemberJoin
+		if !desktop.DecodeRead(r, "ComputerMemberJoin", &body) {
+			return desktop.InvalidRequest()
+		}
+		seen, err := launch.Revision(ctx)
+		if err == nil {
+			err = launch.Prepare(ctx, body.Digest, seen)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return join(ctx, r)
+	}}
 	maps.Copy(methods, session)
 	return ended, nil
 }
