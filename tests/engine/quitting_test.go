@@ -21,6 +21,10 @@ import (
 // under way: eight seconds.
 const quitBound = 12 * time.Second
 
+// pageBound is above the deadline the engine gives one step of the page, twelve
+// seconds, which a Quit over a step under way waits out.
+const pageBound = 14 * time.Second
+
 // quits is that Quit, as far as the engine sees it.
 func (e *engine) quits(client tunnel) {
 	e.t.Helper()
@@ -36,7 +40,7 @@ func (e *engine) quits(client tunnel) {
 // stops the connector.
 func (e *engine) disconnects(client tunnel) {
 	e.t.Helper()
-	e.push(client, 2, true)
+	e.push(client, true)
 	until := strconv.FormatInt(time.Now().Add(8*time.Second).UnixMilli(), 10)
 	stopped := data[wire.ComputerConnectorStopped](e.t, "ComputerConnectorStopped",
 		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "quit", DeadlineMillis: &until}, "quit"))
@@ -68,7 +72,7 @@ func TestAQuitDuringATunnelStartLeavesNoClientAndTheNextOneStarts(t *testing.T) 
 			client := fx.standIn(t)
 			e := fx.start(t)
 			e.approve(fx.workspace, "read")
-			e.push(client, 1, false)
+			e.push(client, false)
 			e.choose(client)
 			hold := fx.write(t, filepath.Join("home", holdName), "")
 			connecting := e.start("computer.connector.connect", saved, "connect")
@@ -97,7 +101,7 @@ func TestAQuitDuringATunnelStartLeavesNoClientAndTheNextOneStarts(t *testing.T) 
 
 			next := fx.start(t)
 			next.publish("publish-next")
-			next.push(client, 1, false)
+			next.push(client, false)
 			if ran := fx.runs(t); len(ran) != 1 || next.connection().Running {
 				t.Fatalf("the client ran %d times before anything was asked", len(ran))
 			}
@@ -176,7 +180,7 @@ func (e *engine) checksAnew(c *connector) {
 		t.Fatalf("sent: %s %s", got.Status, value(got.Code))
 	}
 	c.ok("computer.connector.verify", wire.ComputerConnectorVerify{Challenge: now.Connectors.SecureMcp.Challenge.Value,
-		WorkspaceId: workspaceID, CallId: c.callID()}, "")
+		WorkspaceId: c.folder, CallId: c.callID()}, "")
 	if done := data[wire.ComputerCheckAdvanceResponse](t, "ComputerCheckAdvanceResponse", advance(second, "confirm", "confirm")); done.Phase != "verified" {
 		t.Fatalf("confirm: %+v", done)
 	}
@@ -186,27 +190,19 @@ func (e *engine) checksAnew(c *connector) {
 // Quit comes while a chat turn waits for the page, to prepare it or for the
 // answer of its Send. The engine does not call the turn retired: it answers that
 // the retirement is unknown, the desktop closes the pipe and the engine leaves
-// within the page's deadline. The next one asks the page for nothing of the
-// turn, shows no answer and takes a new one.
+// within its deadline for the page. The next one asks the page for nothing of
+// the turn, shows no answer and takes a new one.
 func TestAQuitWhileAChatTurnWaitsForThePageSendsNothingAgain(t *testing.T) {
 	t.Parallel()
-	const page3s = 3 * time.Second
 	for name, moment := range map[string]struct {
 		sends int
-		reach func(*page) wire.ChatHandle
+		reach func(*page)
 	}{
-		"to prepare it": {0, func(p *page) wire.ChatHandle {
-			created := p.creates("first")
-			p.e.start("chat.conversation.prepare", wire.ChatDeadline{DeadlineMillis: soon(page3s)}, "prepare-first")
-			p.asks("prepare")
-			return created
-		}},
-		"with the Send asked": {1, func(p *page) wire.ChatHandle {
-			turn := p.prepares("first")
-			p.e.start("chat.conversation.send", wire.ChatAction{HandleId: turn.HandleId, DeadlineMillis: soon(page3s)}, "send-first")
+		"to prepare it": {0, func(p *page) { p.asks("prepare") }},
+		"with the Send asked": {1, func(p *page) {
+			p.prepares()
 			p.verifies()
 			p.asks("send")
-			return turn
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -214,9 +210,11 @@ func TestAQuitWhileAChatTurnWaitsForThePageSendsNothingAgain(t *testing.T) {
 			fx := newFixture(t)
 			client := fx.standIn(t)
 			e := fx.start(t)
-			e.push(client, 1, false)
+			e.push(client, false)
 			p := &page{e: e}
-			turn := moment.reach(p)
+			turn := p.creates("first")
+			dispatched := p.dispatch(turn.HandleId, "send-first")
+			moment.reach(p)
 
 			began := time.Now()
 			e.disconnects(client)
@@ -225,19 +223,25 @@ func TestAQuitWhileAChatTurnWaitsForThePageSendsNothingAgain(t *testing.T) {
 				t.Fatalf("an engine with a turn under way is told as retired: %s", got.Data)
 			}
 			e.leaves(t)
-			if took := time.Since(began); took > quitBound {
+			if took := time.Since(began); took > pageBound {
 				t.Fatalf("Quit took %s", took)
+			} else {
+				t.Logf("Quit took %s", took)
+			}
+			// The page answered nothing: the dispatch may not say that it went well.
+			if answer, answered := e.told(dispatched); answered && answer.Status == "ok" {
+				t.Fatalf("the interrupted dispatch is told as done: %s", answer.Data)
 			}
 
+			// Anything the next run would send by itself is read here too: the
+			// Quit above leaves this test little time of its own.
 			next := &page{e: fx.start(t)}
-			next.idle()
-			next.sendsNothing(turn.HandleId, "send-after-quit")
+			next.forgets(turn.HandleId, "send-after-quit")
 			history := data[wire.ChatHistoryPage](t, "ChatHistoryPage", next.e.ok("chat.history.list", wire.ChatHistoryListRequest{}, ""))
 			if len(history.Entries) != 0 {
 				t.Fatalf("an answer is kept of a turn that had none: %+v", history)
 			}
-			next.answers("second")
-			next.idle()
+			next.answers()
 			if p.sends != moment.sends || next.sends != 1 {
 				t.Fatalf("%d sends of the first turn, %d of the next run", p.sends, next.sends)
 			}

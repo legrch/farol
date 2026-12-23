@@ -68,7 +68,7 @@ func TestAKillDuringAConnectorReadRepeatsNothing(t *testing.T) {
 	e.approve(fx.workspace, "read")
 	c := e.connect()
 	c.discover()
-	query := map[string]any{"workspaceId": workspaceID, "relativePath": "tree", "pattern": "needle"}
+	query := map[string]any{"workspaceId": fx.folder, "relativePath": "tree", "pattern": "needle"}
 	// The kill can come too late, after the search ended. That is a missed
 	// moment, not a fault of the engine: it is tried again over the next one.
 	for attempt := 1; ; attempt++ {
@@ -197,6 +197,7 @@ func TestAKillWhileACommandRunsLeavesNoProcessAndRunsItOnce(t *testing.T) {
 	fx := newFixture(t)
 	e := fx.start(t)
 	e.approve(fx.workspace, "write")
+	allowCommands(e)
 	c := e.connect()
 	c.discover()
 	first := c.command("first", killedLine)
@@ -244,9 +245,12 @@ func TestAKillWhileACommandRunsLeavesNoProcessAndRunsItOnce(t *testing.T) {
 	if old.Status == "ok" {
 		t.Fatalf("the next connector reads the killed command: %s", old.Data)
 	}
-	for _, line := range []string{killedLine, "echo run >>runs"} {
-		if got := joined.command("first", line); got.Status == "ok" {
-			t.Fatalf("the killed operation was accepted again with %q: %s", line, got.Data)
+	// The killed line meets the operation's durable reservation, and a computer
+	// that lost its commands would refuse it with another code. Any line after it
+	// meets this run's own record of the operation.
+	for _, repeat := range []struct{ line, code string }{{killedLine, "PROCESS_RESERVATION_UNKNOWN"}, {"echo run >>runs", "PROCESS_OUTCOME_UNKNOWN"}} {
+		if got := joined.command("first", repeat.line); got.Status != "unknown" || value(got.Code) != repeat.code {
+			t.Fatalf("the killed operation sent again with %q: %s %s %s", repeat.line, got.Status, value(got.Code), got.Data)
 		}
 	}
 	second := data[wire.ComputerConnectorProcessStarted](t, "ComputerConnectorProcessStarted", joined.command("second", "echo run >>again"))
@@ -264,11 +268,27 @@ func TestAKillWhileACommandRunsLeavesNoProcessAndRunsItOnce(t *testing.T) {
 	next.end(t)
 }
 
+// allowCommands is what the owner does before a command runs: a new computer
+// runs none, the fence needs the file policy of the approved roots, and a folder
+// gives a Shell only once it was verified under both.
+func allowCommands(e *engine) {
+	e.t.Helper()
+	change := func(command, kind, input string) {
+		e.t.Helper()
+		e.authority(kind, wire.ComputerAuthorityChange{Command: command,
+			Change: &wire.SettingsDocumentChange{Kind: kind, Now: "2026-12-23T00:00:00.000Z", Input: input}})
+	}
+	change(`{"kind":"computer.update-commands","commands":"workspace"}`, "commands", `{"commands":"workspace"}`)
+	change(`{"kind":"computer.update-file-policy","filePolicy":"approved-roots-v1"}`, "policy", `{"filePolicy":"approved-roots-v1"}`)
+	e.authority("verify-folder", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + e.fx.folder + `"}`,
+		Verify: &wire.ComputerAuthorityVerify{WorkspaceId: e.fx.folder}})
+}
+
 // command starts one command of the connector in the first folder.
 func (c *connector) command(operation, line string) wire.Outcome {
 	c.t.Helper()
 	return c.call("computer.process.start", wire.ComputerConnectorProcessStart{Execution: c.opened.Execution, CallId: c.callID(),
-		WorkspaceId: workspaceID, RelativeCwd: ".", Command: line, Write: true}, operation)
+		WorkspaceId: c.folder, RelativeCwd: ".", Command: line, Write: true}, operation)
 }
 
 // processState reads a Linux process: its parent and whether it still runs. One

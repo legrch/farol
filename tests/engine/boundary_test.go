@@ -23,9 +23,6 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-// otherID is the second folder of a test.
-const otherID = "00000000-0000-4000-8000-0000000000a2"
-
 // until waits for a fact to be seen.
 func until(t *testing.T, what string, seen func() bool) {
 	t.Helper()
@@ -88,62 +85,76 @@ func changed(before, now map[string]string) bool {
 	return false
 }
 
-// folders are the folders the saved document approves, by their identity.
-func folders(t *testing.T, document []byte) map[string]bool {
+// folders are the folders the saved document approves: each root and the name
+// the engine gave it.
+func folders(t *testing.T, document []byte) map[string]string {
 	t.Helper()
 	var held struct {
 		Computer struct {
-			Workspaces []struct{ WorkspaceId string }
+			Workspaces []struct{ WorkspaceId, Root string }
 		}
 	}
 	if err := json.Unmarshal(document, &held); err != nil {
 		t.Fatalf("the document is torn: %v: %q", err, document)
 	}
-	approved := map[string]bool{}
+	approved := map[string]string{}
 	for _, workspace := range held.Computer.Workspaces {
-		approved[workspace.WorkspaceId] = true
+		approved[workspace.Root] = workspace.WorkspaceId
 	}
 	return approved
 }
 
-// addition approves one more folder, as the owner does.
-func addition(t *testing.T, fx *fixture, folder string) wire.SettingsDocumentChange {
+// addition approves one more folder, through the authority as approve does.
+func addition(t *testing.T, folder string) wire.ComputerAuthorityChange {
 	t.Helper()
 	device, inode := identity(t, folder)
-	raw, err := json.Marshal(map[string]any{"id": otherID, "home": fx.home, "root": folder, "label": "Other", "access": "read",
-		"rootIdentity": map[string]string{"device": strconv.FormatUint(device, 10), "inode": strconv.FormatUint(inode, 10)}})
-	must(t, err)
-	return wire.SettingsDocumentChange{Kind: "add", Now: "2026-12-23T00:00:00.000Z", Input: string(raw)}
+	root, label, access := folder, "Other", "read"
+	return wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace"}`,
+		Add: &wire.ComputerAuthorityAdd{Access: &access, Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label,
+			Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(device, 10), Inode: strconv.FormatUint(inode, 10)}}}}
 }
 
-func removal() wire.SettingsDocumentChange {
-	return wire.SettingsDocumentChange{Kind: "remove", Now: "2026-12-23T00:00:01.000Z", Input: `{"workspaceId":"` + otherID + `"}`}
+// removal takes the folder of that name away, as takeAway does the first one.
+func removal(id string) wire.ComputerAuthorityChange {
+	return (&fixture{folder: id}).takeAway()
 }
 
-// reaches requires that the connector serves the first folder, and the other one
-// exactly where it is approved.
-func (c *connector) reaches(approved bool) {
+// reaches requires that the connector serves the first folder, and a second one
+// exactly where approved says so. other is the second folder's name, empty when
+// it never had one.
+func (c *connector) reaches(other string, approved bool) {
 	c.t.Helper()
 	c.discover()
 	if got := c.read("status.txt"); got.Text != before {
 		c.t.Fatalf("the first folder reads %q", got.Text)
 	}
-	other := c.target(map[string]any{"workspaceId": otherID, "relativePath": "other.txt"})
-	if !approved {
-		c.refused("computer.workspace.read", other, "")
+	catalogue := data[wire.ComputerCatalogueResponse](c.t, "ComputerCatalogueResponse",
+		c.ok("computer.workspace.catalogue", c.target(nil), ""))
+	var listed []json.RawMessage
+	must(c.t, json.Unmarshal(catalogue.Workspaces, &listed))
+	if wanted := map[bool]int{false: 1, true: 2}[approved]; len(listed) != wanted {
+		c.t.Fatalf("the connector lists %d folders, wanted %d: %s", len(listed), wanted, catalogue.Workspaces)
+	}
+	if other == "" {
 		return
 	}
-	c.ok("computer.workspace.bootstrap", c.target(map[string]any{"workspaceId": otherID, "relativeDirectory": "."}), "")
-	other = c.target(map[string]any{"workspaceId": otherID, "relativePath": "other.txt"})
-	if got := data[wire.ComputerReadResponse](c.t, "ComputerReadResponse", c.ok("computer.workspace.read", other, "")); got.Text != after {
+	request := func() map[string]any {
+		return c.target(map[string]any{"workspaceId": other, "relativePath": "other.txt"})
+	}
+	if !approved {
+		c.refused("computer.workspace.read", request(), "")
+		return
+	}
+	c.ok("computer.workspace.bootstrap", c.target(map[string]any{"workspaceId": other, "relativeDirectory": "."}), "")
+	if got := data[wire.ComputerReadResponse](c.t, "ComputerReadResponse", c.ok("computer.workspace.read", request(), "")); got.Text != after {
 		c.t.Fatalf("the other folder reads %q", got.Text)
 	}
 }
 
 // The engine dies while a folder is added or removed: at the first file it
 // writes for the change, or as the document is replaced. The next one reads a
-// document that is wholly the old or wholly the new one, serves what that
-// document says and takes the next change.
+// document that is wholly the old or wholly the new one, publishes and serves
+// what that document says and takes the next change.
 func TestAKillDuringAFolderChangeLeavesOneWholeDocument(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []string{"add", "remove"} {
@@ -155,16 +166,16 @@ func TestAKillDuringAFolderChangeLeavesOneWholeDocument(t *testing.T) {
 				other := filepath.Dir(fx.write(t, "other/other.txt", after))
 				e := fx.start(t)
 				e.approve(fx.workspace, "read")
-				asked := addition(t, fx, other)
+				asked, id := addition(t, other), ""
 				if kind == "remove" {
-					e.ok("computer.settings.document.change", asked, "add-other")
-					asked = removal()
+					id = value(e.authority("add-other", asked).WorkspaceId)
+					asked = removal(id)
 				}
 				document := filepath.Join(fx.state, "config.json")
 				old, err := os.ReadFile(document)
 				must(t, err)
 				files := fx.files()
-				changing := e.start("computer.settings.document.change", asked, "change")
+				changing := e.start("computer.authority.change", asked, "change")
 				until(t, "the change at the "+moment, func() bool {
 					if moment == "first write" {
 						return changed(files, fx.files())
@@ -176,40 +187,47 @@ func TestAKillDuringAFolderChangeLeavesOneWholeDocument(t *testing.T) {
 				answer, answered := e.told(changing)
 				saved, err := os.ReadFile(document)
 				must(t, err)
-				applied := folders(t, saved)[otherID] == (kind == "add")
+				applied := (folders(t, saved)[other] != "") == (kind == "add")
 				if !applied && !bytes.Equal(saved, old) {
 					t.Fatalf("neither the old nor the new document: %v was %v\n%s\nwas %s", folders(t, saved), folders(t, old), saved, old)
 				}
-				if answered && answer.Status == "ok" && !applied {
-					t.Fatalf("told as answered and not saved: %s", answer.Data)
+				done := answered && answer.Status == "ok" && e.changed(answer).Status == "done"
+				if done && !applied {
+					t.Fatalf("told as done and not saved: %s", answer.Data)
 				}
-				t.Logf("killed with the change applied: %t, answered: %t", applied, answered)
+				t.Logf("killed with the change applied: %t, told as done: %t", applied, done)
 				// A kill inside the replacement leaves its sibling, which cannot be
 				// hit on demand: it is planted.
 				leftover := filepath.Join(fx.state, ".config.json.00000000-0000-4000-8000-0000000000ee.tmp")
 				must(t, os.WriteFile(leftover, []byte("{"), 0600))
 
 				next := fx.start(t)
-				_, shown := next.publish("publish-next")
-				approved := folders(t, shown)[otherID]
-				if approved != folders(t, saved)[otherID] || !folders(t, shown)[workspaceID] {
-					t.Fatalf("the next engine shows other folders: %v, saved %v", folders(t, shown), folders(t, saved))
+				state, shown := next.publish("publish-next")
+				held := folders(t, shown)
+				if state.Served != "granted" || held[other] != folders(t, saved)[other] || held[fx.workspace] != fx.folder {
+					t.Fatalf("the next engine shows %s %v, saved %v", state.Served, held, folders(t, saved))
+				}
+				if held[other] != "" {
+					id = held[other]
 				}
 				c := next.connect()
-				c.reaches(approved)
+				c.reaches(id, held[other] != "")
 				next.close(c, "stop")
-				then := removal()
-				if !approved {
-					then = addition(t, fx, other)
+				then := removal(held[other])
+				if held[other] == "" {
+					then = addition(t, other)
 				}
-				state, _ := next.document(next.ok("computer.settings.document.change", then, "then"))
-				if state.Served != "granted" {
-					t.Fatalf("the next change is not served: %s", state.Served)
+				made := next.authority("then", then)
+				if made.State.Served != "granted" || made.State.Publication == nil {
+					t.Fatalf("the next change is not served: %s", made.State.Served)
+				}
+				if held[other] == "" {
+					id = value(made.WorkspaceId)
 				}
 				if got := next.starts("start", "again"); got != "done" {
 					t.Fatal("the start after the next change:", got)
 				}
-				next.joins().reaches(!approved)
+				next.joins().reaches(id, held[other] == "")
 				next.end(t)
 			})
 		}
@@ -227,17 +245,13 @@ func (p *page) creates(name string) wire.ChatHandle {
 			ConfigSHA256: buildID, TranslationId: "configured", Resolved: selection}}, "create-"+name))
 }
 
-// prepares takes a chat turn of this run to its prepared page.
-func (p *page) prepares(name string) wire.ChatHandle {
+// prepares answers the request for a page, with which a dispatch begins.
+func (p *page) prepares() {
 	p.e.t.Helper()
-	created := p.creates(name)
-	prepare := p.e.start("chat.conversation.prepare", wire.ChatDeadline{DeadlineMillis: soon(10 * time.Second)}, "prepare-"+name)
 	serve(p, "prepare", func(asked wire.BrowserPrepare) any {
 		return wire.BrowserPrepared{Readiness: "ready", Binding: wire.BrowserBinding{ProviderState: "home", Lease: asked.Lease,
 			ViewId: "controlled-view", ViewGeneration: asked.Lease.SlotGeneration, DocumentGeneration: asked.Lease.SlotGeneration}}
 	})
-	p.done(prepare)
-	return created
 }
 
 // verifies answers the check the engine asks for ahead of a Send.
@@ -260,16 +274,10 @@ func (p *page) asks(kind string) {
 }
 
 // answers is one whole turn of this run: sent once and read.
-func (p *page) answers(name string) {
+func (p *page) answers() {
 	t := p.e.t
 	t.Helper()
-	turn := p.prepares(name)
-	sending := p.e.start("chat.conversation.send", action(turn.HandleId), "send-"+name)
-	p.verifies()
-	serve(p, "send", func(asked wire.BrowserSend) any {
-		return wire.BrowserSent{Binding: asked.Binding, VerificationId: asked.Verification.EvidenceId, Status: "submitted"}
-	})
-	p.done(sending)
+	turn := p.turn("submitted")
 	p.observe(turn.HandleId, "accepted")
 	p.observe(turn.HandleId, "answer-delta")
 	p.observe(turn.HandleId, "completed")
@@ -279,8 +287,8 @@ func (p *page) answers(name string) {
 	}
 }
 
-// The engine dies before the message of a chat turn was asked to be sent, while
-// the page checks it, or with the Send asked and not answered. The next one
+// The engine dies with a chat turn queued, while the page prepares it, while the
+// page checks its Send, or with the Send asked and not answered. The next one
 // sends nothing by itself and nothing of that turn, shows no answer of it, and
 // takes a new turn.
 func TestAKillAroundAChatSendNeverSendsItAgain(t *testing.T) {
@@ -289,13 +297,19 @@ func TestAKillAroundAChatSendNeverSendsItAgain(t *testing.T) {
 		sends int
 		reach func(*page, string)
 	}{
-		"after the page was prepared": {0, func(*page, string) {}},
+		"queued and not dispatched": {0, func(*page, string) {}},
+		"while the page prepares it": {0, func(p *page, handle string) {
+			p.dispatch(handle, "send-first")
+			p.asks("prepare")
+		}},
 		"while the page checks the Send": {0, func(p *page, handle string) {
-			p.e.start("chat.conversation.send", action(handle), "send-first")
+			p.dispatch(handle, "send-first")
+			p.prepares()
 			p.asks("verify-send")
 		}},
 		"with the Send asked": {1, func(p *page, handle string) {
-			p.e.start("chat.conversation.send", action(handle), "send-first")
+			p.dispatch(handle, "send-first")
+			p.prepares()
 			p.verifies()
 			p.asks("send")
 		}},
@@ -305,7 +319,7 @@ func TestAKillAroundAChatSendNeverSendsItAgain(t *testing.T) {
 			fx := newFixture(t)
 			e := fx.start(t)
 			p := &page{e: e}
-			turn := p.prepares("first")
+			turn := p.creates("first")
 			moment.reach(p, turn.HandleId)
 			if p.sends != moment.sends {
 				t.Fatalf("%d sends before the kill", p.sends)
@@ -314,7 +328,7 @@ func TestAKillAroundAChatSendNeverSendsItAgain(t *testing.T) {
 
 			next := &page{e: fx.start(t)}
 			next.idle()
-			next.sendsNothing(turn.HandleId, "send-after-restart")
+			next.forgets(turn.HandleId, "send-after-restart")
 			// Nothing of the turn is told either: it has no state and no answer here.
 			named := wire.ChatHandleRequest{HandleId: turn.HandleId}
 			for _, method := range []string{"submission", "state", "result"} {
@@ -324,7 +338,7 @@ func TestAKillAroundAChatSendNeverSendsItAgain(t *testing.T) {
 			if len(history.Entries) != 0 {
 				t.Fatalf("an answer is kept of a turn that had none: %+v", history)
 			}
-			next.answers("second")
+			next.answers()
 			next.idle()
 			if p.sends != moment.sends || next.sends != 1 {
 				t.Fatalf("%d sends of the first turn, %d of the next run", p.sends, next.sends)
