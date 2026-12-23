@@ -98,7 +98,7 @@ func originalStopSelection() journal.StopRequest {
 		CommandKind:   "computer.update-access", Purpose: "workspace-change",
 		WorkspaceID: "workspace", Root: "/Users/example/approved",
 		ConsentDigest:    strings.Repeat("d", 64),
-		ExpectedRevision: "3", ComputerGeneration: "4", ConnectorGeneration: "99",
+		ExpectedRevision: "3", ComputerGeneration: "4", ConnectorGeneration: "5",
 		SettingsDigest:   strings.Repeat("e", 64),
 		StopEffectID:     stopTestEffect,
 		SettingsEffectID: "55555555-5555-4555-8555-555555555555",
@@ -288,5 +288,14 @@ func TestOriginalCleanupAndTerminalRequireFreshGoConnectorClosureWitness(t *test
 	if terminal, err := owner.Advance(ctx, stopTestParent, journal.StopComplete, nil, nil, nil, nil); err != nil ||
 		terminal.Phase != journal.StopComplete || connector.verifyCalls < 4 {
 		t.Fatal("known cleanup and original Go closure failed terminal", err)
+	}
+}
+
+func TestOriginalStopOwnerRefusesAnotherConnectorGeneration(t *testing.T) {
+	owner, store, _ := originalStopService()
+	other := originalStopSelection()
+	other.ConnectorGeneration = "99"
+	if _, first, err := owner.Begin(context.Background(), other); !errors.Is(err, journal.ErrStopRefused) || first || store.begins != 0 {
+		t.Fatal("another generation was recorded", err)
 	}
 }

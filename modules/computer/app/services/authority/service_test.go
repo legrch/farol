@@ -1,6 +1,7 @@
 package authority
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -62,6 +63,7 @@ type world struct {
 	closed, agent, running, busy, starting, unresolved bool
 	pending, continuity, unconfirmed                   bool
 	claimed                                            bool
+	generation                                         string
 	stopped                                            journal.StopRequest
 }
 
@@ -157,8 +159,8 @@ func (w *world) Claim() (func(), bool) {
 	return func() { w.claimed = false }, true
 }
 func (w *world) Binding() (connector.Binding, bool) {
-	return connector.Binding{BuildID: strings.Repeat("a", 64), BackendGeneration: "backend", RuntimeID: "runtime"},
-		!w.failures["binding"]
+	return connector.Binding{BuildID: strings.Repeat("a", 64), BackendGeneration: "backend", RuntimeID: "runtime",
+		ConnectorGeneration: cmp.Or(w.generation, "1")}, !w.failures["binding"]
 }
 
 func (w *world) Close(context.Context, string) (capability.Closure, error) {

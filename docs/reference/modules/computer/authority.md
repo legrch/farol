@@ -37,6 +37,10 @@ again while the desktop still does this, and are frozen at the switch.
 
 Where Go differs, on purpose:
 
+- A drain of a connector opened under another generation than the saved settings
+  name is refused with nothing stopped. The journal could never take the
+  settings of that stop, and the original-stop owner refuses the generation
+  where it used to replace it, for the desktop's admission too.
 - A change that fails outside a drain is an unknown `SETTINGS_WRITE_FAILED`. The
   desktop lets the failure reach its caller as an exception.
 - The answer carries a status besides the code. It is refused only while the

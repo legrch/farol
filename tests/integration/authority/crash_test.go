@@ -134,11 +134,12 @@ func (r removed) Remove(ctx context.Context, parentID, effectID string) (journal
 }
 
 // evidence is the connector owner that retained the close.
-type evidence struct{}
+type evidence struct{ running *bench }
 
-func (evidence) CurrentStopBinding(context.Context) (connectors.StopConnectorBinding, error) {
-	return connectors.StopConnectorBinding{BuildID: buildID, BackendGeneration: "backend", RuntimeID: "runtime",
-		ConnectorGeneration: "1"}, nil
+func (e evidence) CurrentStopBinding(context.Context) (connectors.StopConnectorBinding, error) {
+	binding, _ := e.running.Binding()
+	return connectors.StopConnectorBinding{BuildID: binding.BuildID, BackendGeneration: binding.BackendGeneration,
+		RuntimeID: binding.RuntimeID, ConnectorGeneration: binding.ConnectorGeneration}, nil
 }
 
 func (evidence) VerifyOriginalClose(_ context.Context, _, operation, _, backend, runtime string) error {
@@ -162,7 +163,10 @@ var custody = access.Binding{ProfileID: "profile", OwnerID: "owner-desktop", Com
 
 // process is one lifetime of the backend over one profile. Its connector runs in
 // the first lifetime alone.
-func process(t *testing.T, root string, create bool, f *fuse) (*service.Service, *connectors.OriginalStopOwner, *access.Store) {
+// generation is the one the running connector was opened with.
+func process(
+	t *testing.T, root string, create bool, f *fuse, generation string,
+) (*service.Service, *connectors.OriginalStopOwner, *access.Store) {
 	t.Helper()
 	open := access.Open
 	if create {
@@ -170,7 +174,8 @@ func process(t *testing.T, root string, create bool, f *fuse) (*service.Service,
 	}
 	held, err := open(filepath.Join(root, "custody"), custody, clock{})
 	must(t, err)
-	stops := connectors.NewOriginalStopOwner(recorded{held, f}, boot{}, evidence{}, connectors.StopScope{
+	continuity := &bench{t: t, root: root, generation: generation, plan: plan{Running: create}}
+	stops := connectors.NewOriginalStopOwner(recorded{held, f}, boot{}, evidence{continuity}, connectors.StopScope{
 		ProfileID: custody.ProfileID, OwnerID: custody.OwnerID, ComputerID: custody.ComputerID,
 		BackendGeneration: "backend", HostLifetimeID: "host"})
 	file, err := store.Open(filepath.Join(root, "state"))
@@ -180,7 +185,6 @@ func process(t *testing.T, root string, create bool, f *fuse) (*service.Service,
 	must(t, err)
 	target, err := receipts.Open(filepath.Join(root, "launch"))
 	must(t, err)
-	continuity := &bench{t: t, root: root, plan: plan{Running: create}}
 	ids := 0
 	return service.New(service.Dependencies{
 		Records: adapter.Records{Settings: configured}, Stops: stops, Continuity: continuity,
@@ -241,7 +245,7 @@ const folderChange = `{"kind":"computer.update-access","workspaceId":"00000000-0
 
 func TestADeathAfterEveryStepLeavesAReadableJournal(t *testing.T) {
 	whole := &fuse{}
-	s, _, held := process(t, profile(t), true, whole)
+	s, _, held := process(t, profile(t), true, whole, "1")
 	result, _ := run(t, s, whole, folderChange)
 	must(t, held.Close())
 	var points []string
@@ -256,14 +260,14 @@ func TestADeathAfterEveryStepLeavesAReadableJournal(t *testing.T) {
 			root := profile(t)
 			before := settings.DocumentDigest(saved(t, root))
 			f := &fuse{at: step.point}
-			s, _, held := process(t, root, true, f)
+			s, _, held := process(t, root, true, f, "1")
 			if _, died := run(t, s, f, folderChange); !died || !slices.Equal(f.reached, points[:at+1]) {
 				t.Fatal("the process did not die there", f.reached)
 			}
 			must(t, held.Close())
 
 			next := &fuse{}
-			again, stops, reopened := process(t, root, false, next)
+			again, stops, reopened := process(t, root, false, next, "1")
 			defer reopened.Close()
 			answer, err := stop.ForOwner(stops).Methods()["computer.stop.status"].Handle(context.Background(),
 				desktop.Request{Body: []byte("{}")})
@@ -298,5 +302,22 @@ func TestADeathAfterEveryStepLeavesAReadableJournal(t *testing.T) {
 				t.Fatal("a change after the death", got.Status, got.Code)
 			}
 		})
+	}
+}
+
+// A connector opened under another generation than the saved settings name is
+// not stopped: the journal could never take the settings of that stop.
+func TestAConnectorOfAnotherGenerationIsNotStopped(t *testing.T) {
+	root := profile(t)
+	before := settings.DocumentDigest(saved(t, root))
+	f := &fuse{}
+	s, stops, held := process(t, root, true, f, "2")
+	defer held.Close()
+	result, _ := run(t, s, f, folderChange)
+	ledger, err := stops.Status(context.Background())
+	must(t, err)
+	if result.Status != service.Refused || result.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || result.Applied ||
+		len(ledger.Entries) != 0 || len(f.reached) != 0 || settings.DocumentDigest(saved(t, root)) != before {
+		t.Fatal(result.Status, result.Code, ledger.Entries, f.reached)
 	}
 }

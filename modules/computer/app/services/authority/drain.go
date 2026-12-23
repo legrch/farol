@@ -69,6 +69,12 @@ func (s *Service) drained(
 	if named && target == nil || !bound || !s.deps.Connector.Running() {
 		return s.refused(ctx, codeTransition)
 	}
+	// The journal takes the settings of a stop only under the generation of the
+	// connector it stopped. A connector of another one is not stopped: the
+	// settings could never follow.
+	if binding.ConnectorGeneration != strconv.FormatUint(saved.Count("connectors.secureMcp.generation"), 10) {
+		return s.refused(ctx, codeTransition)
+	}
 	d := &drain{s: s, result: result, binding: binding, consent: settings.ConsentDigest(saved), revision: saved.Count("revision"),
 		computer: saved.Count("computer.generation"), connector: saved.Count("connectors.secureMcp.generation")}
 	number := func(n uint64) string { return strconv.FormatUint(n, 10) }

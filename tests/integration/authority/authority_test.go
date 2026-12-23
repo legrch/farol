@@ -6,6 +6,7 @@
 package authority_test
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -94,6 +95,8 @@ type bench struct {
 	claimed bool
 	stopped bool
 	ids     int
+	// generation is the running connector's, "1" where a test names none.
+	generation string
 }
 
 func (d *bench) file() string { return filepath.Join(d.root, "state", "config.json") }
@@ -234,7 +237,7 @@ func (d *bench) Claim() (func(), bool) {
 }
 func (d *bench) Binding() (connector.Binding, bool) {
 	return connector.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "backend",
-		RuntimeID: "runtime", ConnectorGeneration: "1"}, d.plan.Binding != "none"
+		RuntimeID: "runtime", ConnectorGeneration: cmp.Or(d.generation, "1")}, d.plan.Binding != "none"
 }
 func (d *bench) Stop(context.Context) error { return d.note("connector:stop") }
 func (d *bench) Close(context.Context, string) (capability.Closure, error) {

@@ -134,6 +134,7 @@ func TestADrainIsRefusedBeforeAnythingIsAdmitted(t *testing.T) {
 		"continuity":  func(w *world) { w.continuity = true },
 		"unread":      func(w *world) { w.failures["continuity"] = true },
 		"no binding":  func(w *world) { w.failures["binding"] = true },
+		"generation":  func(w *world) { w.generation = "2" },
 		"gone":        func(w *world) { w.on["continuity"] = func() { w.running = false } },
 		"no settings": func(w *world) { w.saved = nil },
 	} {
