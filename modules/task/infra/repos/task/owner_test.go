@@ -248,8 +248,11 @@ func TestSendableRefusesOnlyWhatCannotBeUndone(t *testing.T) {
 		if got := r.Sendable(task.Create); got != create {
 			t.Fatal("create", got, "want", create)
 		}
-		if got := r.Sendable(task.Cancel); got != cancel {
-			t.Fatal("cancel", got, "want", cancel)
+		// A delivery outlives the closed admission exactly as a cancellation does.
+		for _, action := range []task.Action{task.Cancel, task.Deliver} {
+			if got := r.Sendable(action); got != cancel {
+				t.Fatal(action, got, "want", cancel)
+			}
 		}
 	}
 	t.Run("admitted", func(t *testing.T) {
@@ -340,6 +343,43 @@ func TestAdmittedCancellationIsSentOverAWithdrawnRoute(t *testing.T) {
 		s *tasksvc.Service
 		a *cancelWait
 	}
+	// A revocation fences first and then waits for the writer, which here is the
+	// cancellation's own publication.
+	revoking := func(t *testing.T, x rig) {
+		version := func() uint64 {
+			x.r.owner.gate.Lock()
+			defer x.r.owner.gate.Unlock()
+			return x.r.owner.version
+		}
+		ran := false
+		t.Cleanup(func() {
+			if !ran {
+				t.Error("the cancellation was never published")
+			}
+		})
+		x.m.publishing = func() {
+			ran = true
+			done := make(chan struct{})
+			t.Cleanup(func() {
+				select {
+				case <-done:
+				case <-time.After(10 * time.Second):
+					t.Error("revocation did not end")
+				}
+			})
+			before := version()
+			go func() {
+				defer close(done)
+				revoke(t, x.r)
+			}()
+			for deadline := time.Now().Add(3 * time.Second); version() == before; time.Sleep(time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Error("revocation did not fence during the write")
+					return
+				}
+			}
+		}
+	}
 	for name, c := range map[string]struct {
 		before, during func(*testing.T, rig)
 		sent           bool
@@ -355,8 +395,10 @@ func TestAdmittedCancellationIsSentOverAWithdrawnRoute(t *testing.T) {
 				t.Error("expired read did not fence the route", err)
 			}
 		}, sent: true},
-		"revoked-during-the-wait": {during: func(t *testing.T, x rig) { revoke(t, x.r) }, sent: true},
-		"fenced-during-the-wait":  {during: func(_ *testing.T, x rig) { x.r.Fence() }, sent: true},
+		"fenced-during-the-write":  {before: func(_ *testing.T, x rig) { x.m.publishing = x.r.Fence }, sent: true},
+		"revoked-during-the-write": {before: revoking, sent: true},
+		"revoked-during-the-wait":  {during: func(t *testing.T, x rig) { revoke(t, x.r) }, sent: true},
+		"fenced-during-the-wait":   {during: func(_ *testing.T, x rig) { x.r.Fence() }, sent: true},
 		"journal-fenced-during-the-wait": {during: func(_ *testing.T, x rig) {
 			x.m.uncertain = true
 			_, _ = x.j.Read(filesystemCtx, "task")

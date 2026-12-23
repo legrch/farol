@@ -20,11 +20,11 @@ type slot struct {
 	err                                error
 }
 
-// ClaimCommand selects one published read. Published states that the source is
-// this lifetime's own owner and backend.
+// ClaimCommand selects one published read. Origin is that of the source; only
+// this lifetime's own is claimed.
 type ClaimCommand struct {
-	Published bool
-	Source    clientport.ProfileSource
+	Origin clientport.ProfileOrigin
+	Source clientport.ProfileSource
 }
 
 type ClaimResult struct{ Reader any }
@@ -36,7 +36,7 @@ func (s *Service) Claim(ctx context.Context, c ClaimCommand) (*ClaimResult, erro
 	if err := s.available(ctx); err != nil {
 		return nil, err
 	}
-	if !c.Published {
+	if !s.own(c.Origin) {
 		return nil, task.ErrIdentity
 	}
 	seal, err := c.Source.Seal(ctx)

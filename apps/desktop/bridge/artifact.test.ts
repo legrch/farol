@@ -62,6 +62,40 @@ describe("compiled core expectation", () => {
     expect(() => select(change)).toThrow("core_host_build_mismatch");
   });
 
+  const declared = (goos: string, goarch: string) => ({
+    ...declaration(),
+    build: { ...declaration().build, platform: { goos, goarch } },
+  });
+  const on = (platform: string, arch: string, goos: string, goarch: string) => {
+    Object.defineProperty(process, "platform", { value: platform });
+    Object.defineProperty(process, "arch", { value: arch });
+    return () =>
+      desktopCoreExpectation({
+        compiledArtifact: declared(goos, goarch),
+        build: build as never,
+      });
+  };
+
+  it.each([
+    ["darwin", "x64", "darwin", "amd64"],
+    ["linux", "arm64", "linux", "arm64"],
+    ["linux", "x64", "linux", "amd64"],
+    ["win32", "x64", "windows", "amd64"],
+  ])("matches host %s/%s with Go's %s/%s", (platform, arch, goos, goarch) => {
+    expect(on(platform, arch, goos, goarch)()).toEqual(declared(goos, goarch));
+  });
+
+  it.each([
+    ["freebsd", "arm64", "linux", "arm64"],
+    ["linux", "ia32", "linux", "amd64"],
+    ["linux", "amd64", "linux", "amd64"],
+    ["windows", "x64", "windows", "amd64"],
+  ])("refuses the unmapped host %s/%s", (platform, arch, goos, goarch) => {
+    expect(on(platform, arch, goos, goarch)).toThrow(
+      "core_host_build_mismatch",
+    );
+  });
+
   it.each(["platform", "arch"] as const)("refuses another host %s", (key) => {
     Object.defineProperty(process, key, { value: "other" });
     expect(() => select()).toThrow("core_host_build_mismatch");

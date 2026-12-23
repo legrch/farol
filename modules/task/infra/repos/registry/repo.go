@@ -20,8 +20,10 @@ const (
 	fileName = "live-tasks.json"
 	// maxBytes is what every reader of the file reads at most.
 	maxBytes = 128 * 1024
-	// A second owner is told so after a few short attempts, never waited out.
-	attempts = 4
+	// A second owner is told so after a tenth of a second of short attempts, never
+	// waited out. A lock that was just released can look taken for up to 35 ms
+	// while its former holder is starting a child.
+	attempts = 21
 	pause    = 5 * time.Millisecond
 )
 

@@ -7,6 +7,20 @@ import {
 import { BridgeError } from "./client.ts";
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
 
+// A declaration names the host as Go does, Node by other words. A name that is
+// not listed matches no declaration.
+const goNames = {
+  platform: new Map([
+    ["darwin", "darwin"],
+    ["linux", "linux"],
+    ["win32", "windows"],
+  ]),
+  arch: new Map([
+    ["arm64", "arm64"],
+    ["x64", "amd64"],
+  ]),
+};
+
 // Identical build/declaration selection for normal and recovery composition.
 // Neither observed disk bytes nor wire identity can mint compiled expectations.
 export function desktopCoreExpectation(
@@ -21,8 +35,8 @@ export function desktopCoreExpectation(
     expected.build.buildId !== selection.build.buildId ||
     expected.build.sourceSHA !== selection.build.sourceCommit ||
     expected.build.sourceTreeDigest !== selection.build.sourceTreeDigest ||
-    expected.build.platform.goos !== process.platform ||
-    expected.build.platform.goarch !== process.arch
+    expected.build.platform.goos !== goNames.platform.get(process.platform) ||
+    expected.build.platform.goarch !== goNames.arch.get(process.arch)
   )
     throw new BridgeError("refused", "core_host_build_mismatch");
   return expected;

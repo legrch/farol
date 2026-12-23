@@ -11,7 +11,7 @@ import {
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { lockSupported, openLock, openLockSync } from "./open.ts";
 
@@ -41,6 +41,13 @@ async function take(file: string, lock: "shared" | "exclusive") {
   const handle = await openLock(file, create, lock, 0o600);
   handles.push(handle);
   return handle;
+}
+
+// A child this process is just starting holds copies of its descriptors until it
+// executes, so a lock whose last holder closed can look taken for some
+// milliseconds more. Only a take after a release waits for that.
+async function takeReleased(file: string, lock: "shared" | "exclusive") {
+  await vi.waitFor(() => take(file, lock), { timeout: 2_000, interval: 5 });
 }
 
 // Descriptors of this process that name the lock file.
@@ -111,7 +118,7 @@ describe("kernel lock", () => {
       expect(descriptors(file)).toBe(1);
       await holder.close();
       handles.splice(0);
-      await take(file, second);
+      await takeReleased(file, second);
     },
   );
 
@@ -128,7 +135,7 @@ describe("kernel lock", () => {
     } finally {
       closeSync(second);
     }
-    await take(file, "exclusive");
+    await takeReleased(file, "exclusive");
   });
 
   it("holds across processes until the holder is killed", async () => {
@@ -138,7 +145,7 @@ describe("kernel lock", () => {
       code: "EAGAIN",
     });
     await stop(holder);
-    await take(file, "exclusive");
+    await takeReleased(file, "exclusive");
   });
 
   it("refuses a symbolic link and leaves its target unlocked", async () => {

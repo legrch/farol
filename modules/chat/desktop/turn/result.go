@@ -37,6 +37,9 @@ func (s *Ingress) serveResult(ctx context.Context, r desktop.Request) (*desktop.
 		return desktop.InvalidRequest()
 	}
 	v, e := h.Conversation.Result(ctx)
+	if busy(e) {
+		return busyRead()
+	}
 	if e != nil {
 		return nil, e
 	}
@@ -52,7 +55,12 @@ func (s *Ingress) serveEvents(ctx context.Context, r desktop.Request) (*desktop.
 	if e != nil {
 		return desktop.InvalidRequest()
 	}
+	// An empty batch would read as "no frames yet" beside a finished turn, so a
+	// busy read is refused and the caller asks again at the same cursor.
 	v, e := h.Conversation.Events(ctx, desktop.Uint(in.AfterSequence))
+	if busy(e) {
+		return busyRead()
+	}
 	if e != nil {
 		return nil, e
 	}

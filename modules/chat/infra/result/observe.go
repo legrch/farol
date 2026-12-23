@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/chat/app/ports/store"
@@ -218,7 +217,7 @@ func (a *Archive) listArchive(ctx context.Context, selection store.ArchiveListSe
 // A visitor streams qualified metadata to the retired namespace projection.
 // It never escapes the original read-only claim or exposes unverified text.
 func (a *Archive) observeArchive(ctx context.Context, selection store.ArchiveListSelection, visit func(store.ArchiveSummary) error) (result *store.ArchivePage, err error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, a.limit)
 	defer cancel()
 	disk, err := openArchiveDisk(ctx, a.root)
 	if err != nil {
@@ -331,7 +330,7 @@ func (a *Archive) observeArchive(ctx context.Context, selection store.ArchiveLis
 }
 
 func (a *Archive) readArchive(ctx context.Context, selection store.ArchiveReadSelection) (result *store.ArchivedReply, err error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, a.limit)
 	defer cancel()
 	disk, err := openArchiveDisk(ctx, a.root)
 	if err != nil {

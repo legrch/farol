@@ -408,8 +408,10 @@ func (m *CredentialManager) Acquire(ctx context.Context, s domaininference.Selec
 	if err := m.cas(ctx, reserved, next); err != nil {
 		// Even a known local CAS conflict cannot recover the provider's newly
 		// rotated token. Fence this original identity without another write.
+		// The old token may already be dead, so the loss is an unknown refresh,
+		// whatever the store answered.
 		m.poison(s)
-		return domaininference.Credential{}, err
+		return domaininference.Credential{}, domaininference.CredentialRefreshUnknown
 	}
 	m.witness(s, next)
 	if err := m.current(ctx, s); err != nil {

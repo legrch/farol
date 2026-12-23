@@ -8,11 +8,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/modules/chat/infra/native/fresh"
+	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
 
@@ -436,4 +439,186 @@ func TestNativeResultLateFenceAfterKnownCommitPersistsAndClosePreserves(t *testi
 	if opened, err := NewNative(context.Background(), context.Background(), root, scopeFixture(), TextLimits(), "open"); opened != nil || !errors.Is(err, Unknown) {
 		t.Fatal("late marker reopened", err)
 	}
+}
+
+// rootEntries lists everything under a Chat root, so that a refusal can be held
+// to have created nothing.
+func rootEntries(t *testing.T, path string) []string {
+	t.Helper()
+	var names []string
+	if err := filepath.WalkDir(path, func(p string, _ os.DirEntry, err error) error {
+		names = append(names, p)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return names
+}
+
+// rootLock takes a flock on the Chat root itself, on an open file of its own as
+// another process would, and answers with its release.
+func rootLock(t *testing.T, path string, how int) (func(), bool) {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unix.Flock(int(f.Fd()), how|unix.LOCK_NB) != nil {
+		_ = f.Close()
+		return nil, false
+	}
+	return func() { _ = f.Close() }, true
+}
+
+func freshRoot(t *testing.T, path, profileID string) profile.Root {
+	t.Helper()
+	var s unix.Stat_t
+	if err := unix.Lstat(path, &s); err != nil {
+		t.Fatal(err)
+	}
+	return profile.Root{Path: path, ProfileID: profileID, Device: uint64(s.Dev), Inode: uint64(s.Ino), OwnerUID: s.Uid, Mode: uint32(s.Mode)}
+}
+
+// freshOnly leaves what an earlier fresh session leaves in an unused root, then
+// drops the named entry.
+func freshOnly(t *testing.T, root profile.Root, drop string) {
+	t.Helper()
+	s, err := fresh.Acquire(context.Background(), root, "earlier")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if drop == "" {
+		return
+	}
+	matches, err := filepath.Glob(filepath.Join(root.Path, drop))
+	if err != nil || len(matches) != 1 {
+		t.Fatal("fresh entry missing", matches, err)
+	}
+	for _, p := range matches {
+		if err = os.RemoveAll(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A fresh session and this ordinary owner exclude each other before either
+// creates anything.
+func TestOrdinaryOwnerAndFreshSessionExcludeEachOther(t *testing.T) {
+	setup := func(t *testing.T) (Root, string) {
+		root := nativeResultRoot(t)
+		return root, root.Path
+	}
+	refused := func(t *testing.T, path string) {
+		t.Helper()
+		before := rootEntries(t, path)
+		s := freshRoot(t, path, "profile")
+		root := Root{Path: path, ProfileID: s.ProfileID, Identity: journal.Root{Device: s.Device, Inode: s.Inode, OwnerUID: s.OwnerUID}}
+		n, err := NewNative(context.Background(), context.Background(), root, scopeFixture(), TextLimits(), "create")
+		if n != nil {
+			_ = n.Close()
+		}
+		var failed *Failure
+		if !errors.As(err, &failed) || failed.Code != Refused || failed.OutcomeUnknown {
+			t.Fatal("want a known refusal", err)
+		}
+		if after := rootEntries(t, path); !slices.Equal(before, after) {
+			t.Fatal("refused owner changed the root", before, after)
+		}
+	}
+	t.Run("fresh session first", func(t *testing.T) {
+		root, path := setup(t)
+		s, err := fresh.Acquire(context.Background(), freshRoot(t, path, root.ProfileID), "generation")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		refused(t, path)
+		if err = s.Verify(); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("ordinary owner first", func(t *testing.T) {
+		root, path := setup(t)
+		closeOwner := func() func() {
+			n := nativeResultOwner(t, root, scopeFixture(), TextLimits(), "create")
+			return func() { _ = n }
+		}()
+		defer closeOwner()
+		before := rootEntries(t, path)
+		s, err := fresh.Acquire(context.Background(), freshRoot(t, path, root.ProfileID), "generation")
+		if s != nil || err == nil {
+			t.Fatal("fresh session admitted beside an ordinary owner", err)
+		}
+		if after := rootEntries(t, path); !slices.Equal(before, after) {
+			t.Fatal("refused fresh session changed the root", before, after)
+		}
+	})
+	t.Run("fresh session before its claim", func(t *testing.T) {
+		_, path := setup(t)
+		release, ok := rootLock(t, path, unix.LOCK_EX)
+		if !ok {
+			t.Fatal("unused root is locked")
+		}
+		defer release()
+		refused(t, path)
+	})
+	for name, drop := range map[string]string{"claim and session": "", "claim alone": "fresh-" + strings.Repeat("?", 64), "session alone": "fresh-session.claim"} {
+		t.Run("fresh only root, "+name, func(t *testing.T) {
+			root, path := setup(t)
+			freshOnly(t, freshRoot(t, path, root.ProfileID), drop)
+			refused(t, path)
+			s, err := fresh.Acquire(context.Background(), freshRoot(t, path, root.ProfileID), "generation")
+			if err != nil {
+				t.Fatal("fresh session refused after an ordinary open", err)
+			}
+			if err = s.Close(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	t.Run("lock ends with the descriptor", func(t *testing.T) {
+		root, path := setup(t)
+		for _, mode := range []string{"create", "open"} {
+			n, err := NewNative(context.Background(), context.Background(), root, scopeFixture(), TextLimits(), mode)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Only an owner that may create a claim holds the root; one that
+			// takes an existing claim is excluded by that claim itself.
+			release, ok := rootLock(t, path, unix.LOCK_EX)
+			if ok {
+				release()
+			}
+			if ok != (mode == "open") {
+				t.Fatal("unexpected root lock", mode, ok)
+			}
+			if err = n.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if release, ok = rootLock(t, path, unix.LOCK_EX); !ok {
+				t.Fatal("closed owner still holds the root", mode)
+			}
+			release()
+		}
+		root, path = setup(t)
+		n, err := NewNative(context.Background(), context.Background(), root, scopeFixture(), TextLimits(), "create")
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A dead process: its descriptors go and nothing else happens.
+		d := n.disk.(*resultDisk)
+		for _, fd := range []int{d.claim, d.dir, d.rootFD} {
+			if err = unix.Close(fd); err != nil {
+				t.Fatal(err)
+			}
+		}
+		release, ok := rootLock(t, path, unix.LOCK_EX)
+		if !ok {
+			t.Fatal("dead owner still holds the root")
+		}
+		release()
+	})
 }

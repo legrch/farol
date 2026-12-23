@@ -8,8 +8,9 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
+// Approval and revocation leave the pipe reader as resolution does.
 func (a *Adapter) approval() desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+	return desktop.Method{Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.ChatReadIntentAccountApprove
 		if r.OperationID == "" || desktop.DecodeBody(r, "ChatReadIntentAccountApprove", &in) != nil {
 			return desktop.InvalidRequest()
@@ -36,7 +37,7 @@ func (a *Adapter) Approve(ctx context.Context, operation string, in wire.ChatRea
 }
 
 func (a *Adapter) revocation() desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+	return desktop.Method{Concurrent: true, Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		var in wire.ChatReadIntentAccountRevoke
 		if r.OperationID == "" || desktop.DecodeBody(r, "ChatReadIntentAccountRevoke", &in) != nil {
 			return desktop.InvalidRequest()

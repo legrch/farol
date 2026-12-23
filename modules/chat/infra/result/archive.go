@@ -2,6 +2,7 @@ package result
 
 import (
 	"context"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	opaque "github.com/legrch/farol/pkg/kernel/domain/id"
@@ -10,9 +11,24 @@ import (
 // Archive is an existing-only observation adapter, selected before any owner
 // constructor. NewArchive performs no IO and cannot reopen a mutable Native.
 // Its responses are stored data; only the caller supplies current read authority.
-type Archive struct{ root Root }
+type Archive struct {
+	root  Root
+	limit time.Duration
+}
 
-func NewArchive(root Root) *Archive { return &Archive{root: root} }
+// ArchiveOptions bounds what one Archive spends. The zero value is the product's.
+type ArchiveOptions struct {
+	// Limit ends one list or read that is still working, which then answers
+	// Unavailable. Zero or less takes five seconds.
+	Limit time.Duration
+}
+
+func NewArchive(root Root, options ArchiveOptions) *Archive {
+	if options.Limit <= 0 {
+		options.Limit = 5 * time.Second
+	}
+	return &Archive{root: root, limit: options.Limit}
+}
 
 func (a *Archive) ListStoredReplies(ctx context.Context, selection store.ArchiveListSelection) (*store.ArchivePage, error) {
 	if a == nil || nilContext(ctx) || ctx.Err() != nil || selection.ProfileID != a.root.ProfileID || !opaque.Valid(selection.ProfileID) || !opaque.Valid(selection.OwnerID) || selection.After != "" && !validResultKey(selection.After) {

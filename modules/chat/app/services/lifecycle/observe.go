@@ -2,15 +2,23 @@ package lifecycle
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/modules/chat/domain/browser"
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
+// rereadKey marks the write of one browser event. The browser serves that event
+// again until it is taken, so a write that finds the journal held has nothing to
+// fence.
+type rereadKey struct{}
+
 // Observe takes ONE bounded page with ONE semantic event. There is no background
 // poller, clock, loop or replacement executor. Existing events/result are read
 // separately; a lost observation never dispatches another Send. Publication of
 // domain metadata, semantic state and each complete frame group is fenced.
+// Busy takes nothing that is not already written: the next observation asks for
+// the same event.
 func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil || deadline == 0 {
 		return Invalid
@@ -43,18 +51,24 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 	}
 	s.deps.Gate.Lock()
 	current, snapshotErr := s.queue.Snapshot(identity(h.fixed))
-	if s.unknown || s.retiring || s.retired != nil || s.pending != nil || ctx.Err() != nil || snapshotErr != nil || current != before || h.sourceSequence != request.AfterSequence {
+	if s.unknown || s.retiring || s.retired != nil || ctx.Err() != nil || snapshotErr != nil || current.Binding != before.Binding || h.sourceSequence != request.AfterSequence {
 		s.unknown = true
 		s.deps.Gate.Unlock()
 		return Unsettled
 	}
-	state, frames := h.output, h.frames.Clone()
+	// The event was only read, so another writer or a turn that moved under the
+	// read leaves nothing uncertain.
+	if s.pending != nil || current != before {
+		s.deps.Gate.Unlock()
+		return Busy
+	}
+	state, frames, quiescence := h.output, h.frames.Clone(), h.quiescence
 	s.deps.Gate.Unlock()
 	if len(reply.Events) == 0 {
 		return nil
 	}
 	event := reply.Events[0]
-	internal := context.WithValue(ctx, observationKey{}, h)
+	internal := context.WithValue(context.WithValue(ctx, observationKey{}, h), rereadKey{}, h)
 	duplicate := false
 	// Stage the complete semantic/event candidate before journal IO. Overflow or
 	// changed content is sticky and never turns into retryable provider work.
@@ -127,19 +141,28 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 	case browser.AwaitingOwner:
 		view, err = s.transition(internal, h, Change{Action: AwaitOwner, Binding: before.Binding})
 	case browser.Quiescent:
-		view, err = s.transition(internal, h, Change{Action: Settle, Quiescence: turn.QuiescenceEvidence{Binding: before.Binding, ResultID: before.Result.ID, Sequence: event.Sequence, Confirmed: true}})
+		// This event's settlement is already written when its release found the
+		// journal held.
+		evidence := turn.QuiescenceEvidence{Binding: before.Binding, ResultID: before.Result.ID, Sequence: event.Sequence, Confirmed: true}
+		if quiescence != evidence {
+			view, err = s.transition(internal, h, Change{Action: Settle, Quiescence: evidence})
+		}
+	}
+	if err == nil && event.Kind == browser.Quiescent {
+		err = s.releaseIfReady(internal, h, *view)
+	}
+	// Only stage answers Busy, ahead of its journal write.
+	if errors.Is(err, Busy) {
+		return Busy
 	}
 	if err != nil {
 		return s.observationFailure(h)
 	}
-	if event.Kind == browser.Quiescent {
-		if err := s.releaseIfReady(internal, h, *view); err != nil {
-			return s.observationFailure(h)
-		}
-	}
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
-	if s.unknown || ctx.Err() != nil || s.pending != nil || s.retiring || s.retired != nil {
+	// The event is written by now, so another writer's pending entry does not
+	// keep it from being published.
+	if s.unknown || ctx.Err() != nil || s.retiring || s.retired != nil {
 		s.unknown = true
 		return Unsettled
 	}

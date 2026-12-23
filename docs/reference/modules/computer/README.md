@@ -9,6 +9,7 @@
 - [Migration map](migration.md)
 - [Workspace mutation](mutation.md)
 - [Search](search.md)
+- [Settings rules](settings.md)
 - [Process infrastructure](infra/process.md)
 - [Mutation repository](infra/repos/mutation.md)
 

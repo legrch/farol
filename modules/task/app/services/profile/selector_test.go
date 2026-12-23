@@ -399,12 +399,15 @@ func (p *publishedFixture) Follow(ctx context.Context, available func(context.Co
 	return p.f.turn().Selection, func() (client.ProfileAuthority, error) { return p.f.authority, nil }, nil
 }
 
+// ownOrigin names the profile, backend and owner of the fixture's lifetime.
+var ownOrigin = client.ProfileOrigin{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner"}
+
 func TestPublishedRefusesAWithdrawnLifetimeThenAForeignPublication(t *testing.T) {
 	f := newSelectorFixture(t)
 	ctx := context.Background()
 	source := &publishedFixture{f: f}
 	in := f.turn()
-	command := PublishedCommand{Published: true, Source: source, ChatHandle: "chat", Parent: in.Parent}
+	command := PublishedCommand{Origin: ownOrigin, Source: source, ChatHandle: "chat", Parent: in.Parent}
 	out, err := f.selector.Published(ctx, command)
 	if err != nil || source.follows != 1 || source.available != nil {
 		t.Fatal(out, err, source.available)
@@ -414,10 +417,22 @@ func TestPublishedRefusesAWithdrawnLifetimeThenAForeignPublication(t *testing.T)
 	} else if _, joined := got.Authority.(*Source); !joined {
 		t.Fatal("published authority was not joined to its parent")
 	}
+	// A command built for another lifetime is not this one's, whoever built it.
 	foreign := command
-	foreign.Published = false
-	_, err = f.selector.Published(ctx, foreign)
-	wantClassified(t, err, task.ErrIdentity)
+	source.follows = 0
+	for _, origin := range []client.ProfileOrigin{
+		{},
+		{ProfileID: "other", BackendGeneration: "generation", OwnerID: "owner"},
+		{ProfileID: "profile", BackendGeneration: "restarted", OwnerID: "owner"},
+		{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "other"},
+	} {
+		foreign.Origin = origin
+		_, err = f.selector.Published(ctx, foreign)
+		wantClassified(t, err, task.ErrIdentity)
+	}
+	if source.follows != 0 {
+		t.Fatal("a foreign publication was read", source.follows)
+	}
 	broken := errors.New("broken")
 	source.followErr = broken
 	_, err = f.selector.Published(ctx, command)

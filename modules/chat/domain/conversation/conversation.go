@@ -1,5 +1,6 @@
-// Package conversation holds the target of one saved conversation and the
-// metadata a finished one retains.
+// Package conversation holds the target of one saved conversation, the metadata
+// a finished one retains, and the one conversation address a profile keeps with
+// the policy over it.
 package conversation
 
 import (

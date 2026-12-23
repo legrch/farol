@@ -233,7 +233,7 @@ func TestCredentialManagerRefreshReadyRequiresOriginalFinalReceiptAcrossRestart(
 					t.Fatal("same live owner lost known final receipt")
 				}
 			} else {
-				requireCredentialError(t, err, domaininference.PersistenceUnknown)
+				requireCredentialError(t, err, domaininference.CredentialRefreshUnknown)
 				reads := store.reads
 				_, err := m.Acquire(context.Background(), s)
 				requireCredentialError(t, err, domaininference.CredentialRefreshUnknown)
@@ -307,7 +307,7 @@ func TestCredentialManagerTrustedOwnerRequalificationUsesNewEpoch(t *testing.T) 
 	m, store, provider, policy, s := credentialFixture(t)
 	store.mode[2] = "error"
 	_, err := m.Acquire(context.Background(), s)
-	requireCredentialError(t, err, domaininference.PersistenceUnknown)
+	requireCredentialError(t, err, domaininference.CredentialRefreshUnknown)
 	// This is an explicitly injected trusted owner result, not read-back
 	// reconciliation by CredentialManager. The test asserts the required new
 	// epoch/revision and independently validated consent-origin provenance.
@@ -479,7 +479,12 @@ func TestCredentialManagerUncertainCASNeverReplays(t *testing.T) {
 				m, store, provider, _, s := credentialFixture(t)
 				store.mode[phase] = mode
 				_, err := m.Acquire(context.Background(), s)
-				requireCredentialError(t, err, domaininference.PersistenceUnknown)
+				// Only the second write follows a rotation.
+				want := domaininference.PersistenceUnknown
+				if phase == 2 {
+					want = domaininference.CredentialRefreshUnknown
+				}
+				requireCredentialError(t, err, want)
 				_, err = m.Acquire(context.Background(), s)
 				requireCredentialError(t, err, domaininference.CredentialRefreshUnknown)
 				wantCalls := phase - 1
@@ -505,7 +510,7 @@ func TestCredentialManagerRotationSettlementConflictIsSticky(t *testing.T) {
 	m, store, provider, _, s := credentialFixture(t)
 	store.mode[2] = "conflict"
 	_, err := m.Acquire(context.Background(), s)
-	requireCredentialError(t, err, domaininference.Conflict)
+	requireCredentialError(t, err, domaininference.CredentialRefreshUnknown)
 	_, err = m.Acquire(context.Background(), s)
 	requireCredentialError(t, err, domaininference.CredentialRefreshUnknown)
 	if provider.count() != 1 || len(store.writes) != 2 {

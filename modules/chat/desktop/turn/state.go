@@ -24,5 +24,8 @@ func (s *Ingress) serveState(ctx context.Context, r desktop.Request) (*desktop.O
 		out = wire.ChatState{Handle: h.Wire(), ConversationId: state.ConversationID, Phase: state.Phase, HasResult: state.HasResult, DeliveryAcknowledged: state.DeliveryAcknowledged, LifecycleSettled: state.LifecycleSettled, Released: state.Released, FollowReady: state.FollowReady}
 		return nil
 	})
+	if busy(err) {
+		return busyRead()
+	}
 	return desktop.ShapedResult("ChatState", out, err)
 }

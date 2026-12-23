@@ -819,6 +819,47 @@ describe("Go Chat BrowserDriver — strict physical doubles, CPU only", () => {
     expect(repeat).toEqual(commentary);
     expect(f.api.observe).toHaveBeenCalledTimes(2);
   });
+  it("serves an accepted event that follows awaiting-owner again until a bound read takes it", async () => {
+    const f = fixture();
+    await f.start();
+    const origin = clone(f.binding);
+    const read = (afterSequence: string, binding = origin) =>
+      f.driver.observe({
+        binding,
+        afterSequence,
+        limit: 1,
+        deadlineMillis: "14000",
+      });
+    vi.mocked(f.api.observe).mockResolvedValueOnce({
+      state: "awaiting-owner",
+      code: "PHYSICAL_COMPOSER_BUSY",
+    });
+    expect((await read("0")).events[0]).toMatchObject({
+      kind: "awaiting-owner",
+      sequence: "1",
+    });
+    const accepted = await read("1");
+    expect(accepted.events[0]).toMatchObject({
+      kind: "accepted",
+      sequence: "2",
+    });
+    // The owner found its journal busy, so it asks at the same cursor again.
+    expect(await read("1")).toEqual(accepted);
+    await expect(read("0")).rejects.toThrow("binding_mismatch");
+    const bound = {
+      ...origin,
+      providerState: "bound" as const,
+      conversationId: "cid",
+    };
+    f.tick(500);
+    expect((await read("2", bound)).events[0]).toMatchObject({
+      kind: "commentary",
+      sequence: "3",
+    });
+    await expect(read("1")).rejects.toThrow("binding_mismatch");
+    await expect(read("2")).rejects.toThrow("binding_mismatch");
+    expect(f.api.observe).toHaveBeenCalledTimes(3);
+  });
   it("handles terminal paging and remount without re-emitting a semantic unit", async () => {
     const f = fixture();
     await f.start();

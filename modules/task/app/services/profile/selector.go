@@ -140,11 +140,11 @@ func (s *Selector) Current(ctx context.Context, c CurrentCommand) (*BeginResult,
 	return s.Begin(ctx, BeginCommand{Selection: c.Selection, Authority: source, Delivery: c.Delivery, ChatHandle: c.ChatHandle, Parent: c.Parent})
 }
 
-// PublishedCommand joins a live publication to its initiating Chat turn.
-// Published says the publication belongs to this backend and owner; composition
-// derives it from the lifetime's own peer and owner, never from a request.
+// PublishedCommand joins a live publication to its initiating Chat turn. Origin
+// is that of the publication: composition reads it from the publication, never
+// from a request, and only this lifetime's own is selected over.
 type PublishedCommand struct {
-	Published  bool
+	Origin     client.ProfileOrigin
 	Source     client.ProfilePublication
 	Delivery   peer.Delivery
 	ChatHandle string
@@ -157,7 +157,7 @@ func (s *Selector) Published(ctx context.Context, c PublishedCommand) (*BeginRes
 	if err := s.Ready(ctx); err != nil {
 		return nil, err
 	}
-	if !c.Published {
+	if !s.profile.own(c.Origin) {
 		return nil, s.profile.d.Classify(task.ErrIdentity)
 	}
 	selected, authority, err := c.Source.Follow(ctx, s.profile.available)

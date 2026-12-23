@@ -42,11 +42,11 @@ func (s *Service) Close(ctx context.Context, _ CloseCommand) (*CloseResult, erro
 	for client := range s.clients {
 		clients = append(clients, client)
 	}
+	failures := append([]error(nil), s.unclosed...)
 	s.d.Gate.Unlock()
 	for _, route := range routes {
 		route.Fence()
 	}
-	var failures []error
 	for _, client := range clients {
 		failures = append(failures, client.Close(ctx))
 	}

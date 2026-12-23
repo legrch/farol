@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { isDeepStrictEqual } from "node:util";
-import type { ChatBridge } from "../bridge/chat.ts";
+import { readWhileBusy, type ChatBridge } from "../bridge/chat.ts";
 import type { ChatCallerBridge } from "../bridge/caller.ts";
 import { BridgeError } from "../bridge/client.ts";
 import {
@@ -329,9 +329,23 @@ export function createGoChatResponses(
       c.fence.signal.addEventListener("abort", done, { once: true });
       if (!current(c)) done();
     });
+  // A read that met another journal write is asked again at the pump's pace,
+  // inside its step deadline, unless the connection is withdrawn meanwhile.
+  const read = <T>(c: Connection, ask: () => Promise<T>) =>
+    readWhileBusy(
+      ask,
+      async () => {
+        await pause(c);
+        if (!current(c)) fail("FAROL_HOST_DELIVERY_LOST");
+      },
+      Number(deadline()),
+    );
   const drainFrames = async (c: Connection, beforeBegin = false) => {
-    if (!c.handle) fail("FAROL_GO_HANDLE_MISSING");
-    const batch = await options.chat.events(c.handle.handleId, c.cursor);
+    const handle = c.handle;
+    if (!handle) fail("FAROL_GO_HANDLE_MISSING");
+    const batch = await read(c, () =>
+      options.chat.events(handle.handleId, c.cursor),
+    );
     let terminal = false;
     for (const frame of batch.frames) {
       if (!current(c) || (c.barrier && !beforeBegin)) return false;
@@ -378,7 +392,9 @@ export function createGoChatResponses(
           if (terminal) {
             // Result is published only at a terminal Go frame; pending/running
             // Result reads return Unsettled, not an observable request state.
-            const result = await options.chat.result(handle.handleId);
+            const result = await read(c, () =>
+              options.chat.result(handle.handleId),
+            );
             if (!isDeepStrictEqual(result.handle, handle))
               fail("FAROL_GO_HANDLE_CROSSED");
             if (result.complete) c.completed?.();

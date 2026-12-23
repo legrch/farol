@@ -74,3 +74,20 @@ func TestRevokeWithoutTaskIsNotFound(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A launch whose route closed while its intention was being written never
+// reaches the provider: the write stays, the outcome is unknown.
+func TestAdmitWithholdsALaunchWhoseRouteClosedDuringItsWrite(t *testing.T) {
+	j, m := filesystemFixture(t)
+	o, _ := New(j, "task")
+	r, _ := o.Select(ownerSelection())
+	i, next := filesystemCreate(task.Codex)
+	m.publishing = r.Fence
+	if out, err := r.Admit(filesystemCtx, i, 0, next); out != nil || !errors.Is(err, task.ErrUnknown) {
+		t.Fatal("launch admitted over a closed route", out, err)
+	}
+	if op, err := j.Lookup(filesystemCtx, i.OperationID); err != nil || op == nil || op.Settled {
+		t.Fatal("pending intention", op, err)
+	}
+	reservationCurrent(t, r, false)
+}

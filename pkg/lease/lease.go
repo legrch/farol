@@ -1,8 +1,8 @@
 // Package lease holds the product's promotion lease: a kernel lock on the one
 // file <state directory>/promotion.lease, which apps/desktop/update/lease.ts
 // takes too, with the same record in it. A holder excludes every other one, in
-// this process or another, and a holder that dies loses the lock. Nothing opens
-// it yet.
+// this process or another, and a holder that dies loses the lock. A module
+// publishes it as its own port in its infra.
 package lease
 
 import (
@@ -28,9 +28,11 @@ var (
 
 const (
 	fileName = "promotion.lease"
-	// A shared-lock probe holds the file for a moment; a few short attempts
-	// pass it without ever waiting long for a real holder.
-	attempts        = 4
+	// A lock that was just released can still look taken while a child that its
+	// holder is starting keeps a copy of the descriptor: up to 35 ms, measured.
+	// A tenth of a second of short attempts passes that, and a real holder is
+	// still answered busy soon.
+	attempts        = 21
 	pause           = 5 * time.Millisecond
 	generationLimit = 200
 )

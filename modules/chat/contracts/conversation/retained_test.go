@@ -153,6 +153,27 @@ func newRetainedFixture(t *testing.T) *retainedFixture {
 
 func newRetainedFixtureWithResolution(t *testing.T, configured bool) *retainedFixture {
 	t.Helper()
+	return newRetainedFixtureAfter(t, configured, nil)
+}
+
+// unlockHook runs released each time the Chat owner lets its gate go.
+type unlockHook struct {
+	sync.Mutex
+	released func()
+}
+
+func (g *unlockHook) Unlock() {
+	g.Mutex.Unlock()
+	if g.released != nil {
+		g.released()
+	}
+}
+
+// after runs on the old owner once its turn is settled, before it retires.
+type afterTurn func(*lifecycle.Service, *unlockHook, *retainedJournal, *lifecycle.Conversation, capability.ConversationInput)
+
+func newRetainedFixtureAfter(t *testing.T, configured bool, after afterTurn) *retainedFixture {
+	t.Helper()
 	ctx := context.Background()
 	parent, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -186,9 +207,10 @@ func newRetainedFixtureWithResolution(t *testing.T, configured bool) *retainedFi
 	oldJournal := &retainedJournal{root: bound.ChatRoot}
 	r := &retainedResults{root: bound.ChatRoot}
 	deps := func(j *retainedJournal, b client.Browser) lifecycle.Dependencies {
-		return lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: r, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}}
+		return lifecycle.Dependencies{Gate: &unlockHook{}, Journal: j, Browser: b, Results: r, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}}
 	}
-	old, err := lifecycle.New(ctx, domainjournal.Scope{ProfileID: "profile", BackendGeneration: "old-backend"}, deps(oldJournal, &browser{}))
+	oldDeps := deps(oldJournal, &browser{})
+	old, err := lifecycle.New(ctx, domainjournal.Scope{ProfileID: "profile", BackendGeneration: "old-backend"}, oldDeps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,6 +242,9 @@ func newRetainedFixtureWithResolution(t *testing.T, configured bool) *retainedFi
 	}
 	if err = c.Observe(ctx, 100); err != nil {
 		t.Fatal(err)
+	}
+	if after != nil {
+		after(old, oldDeps.Gate.(*unlockHook), oldJournal, c, i)
 	}
 	proof, err := retired(old, ctx)
 	if err != nil {
@@ -725,4 +750,47 @@ func TestContinueRetainedAuthorizedKeepsTheHandleOfARefusedQueueing(t *testing.T
 	fillQueue(t, f.facade, f.input)
 	h, err := f.facade.ContinueRetainedAuthorized(context.Background(), f.history, "conversation", f.input, retainedGuard)
 	assertRefusedQueueing(t, h, err)
+}
+
+// A restart keeps no "latest turn" of its own: the journal tells a turn that was
+// never queued from a completed one, so the conversation continues from the
+// same predecessor.
+func TestContinueRetainedAfterASuccessorThatWasNeverQueued(t *testing.T) {
+	f := newRetainedFixtureAfter(t, false, func(old *lifecycle.Service, gate *unlockHook, j *retainedJournal, c *lifecycle.Conversation, i capability.ConversationInput) {
+		lose := func(operation, turnID string) *lifecycle.Conversation {
+			t.Helper()
+			next := i
+			next.Binding.OperationID, next.Binding.TurnID = operation, turnID
+			next.Binding.TurnGeneration++
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			// Cancel the call once its admission is published, before the
+			// queueing: the turn stays admitted.
+			admitted := j.revision + 1
+			gate.released = func() {
+				if j.revision == admitted {
+					cancel()
+				}
+			}
+			out, err := old.FollowConversation(ctx, lifecycle.FollowConversationCommand{Previous: c, Input: next})
+			gate.released = nil
+			if out == nil || err != lifecycle.Cancelled || j.revision != admitted {
+				t.Fatal("the Follow was not left unqueued", out, err)
+			}
+			return out.Conversation
+		}
+		// One is given up by its caller, the other is left as it is: retirement
+		// records both.
+		if err := lose("lost-operation", "lost-turn").Cancel(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		lose("again-operation", "again-turn")
+	})
+	h, err := f.facade.ContinueRetainedAuthorized(context.Background(), f.history, "conversation", f.input, retainedGuard)
+	if err != nil || h == nil {
+		t.Fatal("the predecessor was lost after the restart", err)
+	}
+	if _, err := f.facade.PrepareNext(context.Background(), 100); err != nil || f.browser.target.PreviousUserTurnID != "user" || f.browser.target.PreviousReplyID != "reply" {
+		t.Fatal("continued from another turn", f.browser.target, err)
+	}
 }
