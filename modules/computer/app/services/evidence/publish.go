@@ -1,0 +1,146 @@
+package evidence
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"time"
+
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/domain/audit"
+	"github.com/legrch/farol/modules/computer/domain/document"
+	"github.com/legrch/farol/modules/computer/domain/evidence"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
+)
+
+// codeFailed is the code of a report that did not reach its file, codeUnknown
+// that of one which may have.
+const (
+	codeFailed  = "SUPPORT_EXPORT_FAILED"
+	codeUnknown = "SUPPORT_EXPORT_OUTCOME_UNKNOWN"
+)
+
+// answerLimit is how long a publication is waited for. The desktop's request
+// ends after 30 seconds and takes the whole connection with it.
+const answerLimit = 20 * time.Second
+
+// stalledLimit bounds the publications under way, so that those a folder never
+// answers cannot pile up.
+const stalledLimit = 4
+
+// PublishCommand is the file the owner chose, what only the desktop knows of
+// itself and its part of the operations log: the name it records under, the
+// counts of what it could not record and the operations it has under way.
+type PublishCommand struct {
+	Target   string
+	Facts    evidence.Facts
+	Writer   string
+	Counters audit.Counters
+	Active   []string
+}
+
+// PublishResult names the written file and its bytes.
+type PublishResult struct {
+	FileName string
+	Bytes    uint32
+	SHA256   string
+}
+
+// Publish builds the report and writes it once. The work has its own goroutine,
+// for a folder that does not answer must not hold the caller. At the limit, or
+// when the caller leaves, one decision is taken: a write that has not begun to
+// put its file in place is given up and publishes nothing any more, and the
+// outcome of one that has is unknown.
+func (s *Service) Publish(ctx context.Context, cmd PublishCommand) (*PublishResult, error) {
+	if ctx == nil || ctx.Err() != nil {
+		return nil, failure.New(failure.Refused, codeFailed)
+	}
+	select {
+	case s.writing <- struct{}{}:
+	default:
+		return nil, failure.New(failure.Refused, codeFailed)
+	}
+	expired, stop := s.Timers.Timer(answerLimit)
+	defer stop()
+	working, leave := context.WithCancel(ctx)
+	defer leave()
+	// The one place of the decision: whoever takes it first has made it.
+	decided := make(chan struct{}, 1)
+	decide := func() bool {
+		select {
+		case decided <- struct{}{}:
+			return true
+		default:
+			return false
+		}
+	}
+	type answer struct {
+		result *PublishResult
+		err    error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		result, err := s.publish(working, cmd, decide)
+		<-s.writing
+		done <- answer{result, err}
+	}()
+	select {
+	case got := <-done:
+		return got.result, got.err
+	case <-expired:
+	case <-ctx.Done():
+	}
+	if decide() {
+		return nil, failure.New(failure.Refused, codeFailed)
+	}
+	select {
+	case got := <-done:
+		return got.result, got.err
+	default:
+		return nil, failure.New(failure.Unknown, codeUnknown)
+	}
+}
+
+// publish reads the owners, builds the report and hands it to the writer.
+func (s *Service) publish(ctx context.Context, cmd PublishCommand, decide func() bool) (*PublishResult, error) {
+	var settings evidence.Settings
+	var err error
+	if settings.Document, settings.Code, err = s.Settings.Shown(ctx); err != nil {
+		settings = evidence.Settings{Code: evidence.CodeSettingsUnread}
+	}
+	content, err := evidence.Report(cmd.Facts, s.operations(ctx, cmd, settings.Labels()), settings)
+	if err != nil {
+		return nil, err
+	}
+	name, err := s.Files.Replace(ctx, cmd.Target, content, decide)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(content)
+	return &PublishResult{FileName: name, Bytes: uint32(len(content)), SHA256: hex.EncodeToString(sum[:])}, nil
+}
+
+// operations is the log beside the desktop's own counts. A log that cannot be
+// read leaves a report that says its read is incomplete.
+func (s *Service) operations(ctx context.Context, cmd PublishCommand, labels []audit.Label) *evidence.Operations {
+	read, err := s.Log.Retained(ctx, cmd.Writer, labels)
+	out := &evidence.Operations{Entries: read.Entries, Counters: read.Counters, Corrupt: read.Corrupt,
+		Incomplete: read.Incomplete || err != nil, Active: cmd.Active}
+	out.Counters.Add(cmd.Counters)
+	return out
+}
+
+// Unread stands for the log and the settings where no core holds them: a report
+// made over it says that neither was read, and keeps the desktop's own counts.
+type Unread struct{}
+
+var errUnread = errors.New("support_owner_unread")
+
+// Retained reads no log.
+func (Unread) Retained(context.Context, string, []audit.Label) (repo.AuditRead, error) {
+	return repo.AuditRead{}, errUnread
+}
+
+// Shown reads no settings.
+func (Unread) Shown(context.Context) (*document.Object, string, error) { return nil, "", errUnread }

@@ -1,0 +1,156 @@
+{
+ "facts": {
+  "generatedAt": "2026-12-23T11:00:00.000Z",
+  "build": {
+   "schema": 1,
+   "product": "Farol",
+   "version": "0.2.7-owner.beta.3",
+   "bundleId": "io.github.legrch.farol",
+   "updateChannel": "github-owner-beta",
+   "buildVersion": "42",
+   "builtAt": "2026-12-20T09:00:00.000Z",
+   "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "sourceTreeDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "sourceDirty": false,
+   "buildId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "runtime": {
+   "state": "ready",
+   "identity": "farol-runtime"
+  },
+  "capabilities": {
+   "nativeFilesystem": true,
+   "nativeAgent": true,
+   "liveProvider": false
+  },
+  "embedded": {
+   "node": "24.20.0",
+   "electron": "44.4.1",
+   "chrome": "150.0.0.0"
+  },
+  "tasks": {
+   "total": 5,
+   "running": 2,
+   "waiting": 1,
+   "failed": 1
+  }
+ },
+ "settings": {
+  "schema": 1,
+  "revision": 41,
+  "general": {
+   "openAtLaunch": "activity",
+   "sidebarDefault": "rail",
+   "activityDetail": "technical"
+  },
+  "computer": {
+   "computerId": "00000001-0000-4000-8000-000000000001",
+   "generation": 7,
+   "name": "This Mac",
+   "commands": "none",
+   "workspaces": [
+    {
+     "workspaceId": "00000101-0000-4000-8000-000000000101",
+     "root": "/synthetic/docs",
+     "label": "Docs <&> «é» 🙂",
+     "access": "read",
+     "excludedPaths": [
+      "/synthetic/docs/secret",
+      "/synthetic/docs/tmp"
+     ]
+    },
+    {
+     "workspaceId": "00000102-0000-4000-8000-000000000102",
+     "root": "/synthetic/code",
+     "label": "Code",
+     "access": "write",
+     "excludedPaths": [
+      "/synthetic/code/node_modules"
+     ]
+    },
+    {
+     "workspaceId": "00000103-0000-4000-8000-000000000103",
+     "root": "/synthetic/notes",
+     "label": "Notes",
+     "access": "read",
+     "excludedPaths": []
+    }
+   ],
+   "pendingEdit": null
+  },
+  "nativeHosts": {
+   "generation": 1,
+   "codex": null,
+   "taskRoute": null
+  },
+  "connectors": {
+   "secureMcp": {
+    "generation": 1,
+    "profile": "farol",
+    "tunnelId": null,
+    "tunnelClient": null,
+    "credential": "missing",
+    "runtime": null,
+    "challenge": null,
+    "attachment": null,
+    "lastVerifiedAttachment": null
+   }
+  },
+  "setup": {
+   "journey": {
+    "currentStep": "chatgpt",
+    "dismissed": false
+   },
+   "chatgpt": {
+    "visited": true,
+    "skipped": false,
+    "configured": true,
+    "reachable": "reachable",
+    "verified": null,
+    "needsAction": "Sign in.",
+    "unavailable": null,
+    "outcomeUnknown": true
+   },
+   "computer": {
+    "visited": true,
+    "skipped": true,
+    "configured": false,
+    "reachable": "unreachable",
+    "verified": null,
+    "needsAction": "Add a read-only workspace.",
+    "unavailable": null,
+    "outcomeUnknown": false
+   },
+   "connect": {
+    "visited": false,
+    "skipped": false,
+    "configured": false,
+    "reachable": "unknown",
+    "verified": null,
+    "needsAction": "Configure the Farol-only Computer connection.",
+    "unavailable": null,
+    "outcomeUnknown": false
+   },
+   "hosts": {
+    "visited": false,
+    "skipped": false,
+    "configured": false,
+    "reachable": "unknown",
+    "verified": null,
+    "needsAction": "Review one scoped native host integration.",
+    "unavailable": null,
+    "outcomeUnknown": false
+   },
+   "verify": {
+    "visited": false,
+    "skipped": false,
+    "configured": false,
+    "reachable": "unknown",
+    "verified": null,
+    "needsAction": "Run each configured capability check.",
+    "unavailable": "Not here.",
+    "outcomeUnknown": true
+   }
+  }
+ }
+}

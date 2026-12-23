@@ -34,3 +34,11 @@ export class RequestNotSentError extends BridgeError {
     super(code === "backpressure" ? "unavailable" : "refused", code);
   }
 }
+// Nothing ran for a request that was refused here, or that no core was there to
+// take.
+export const notSent = (error: unknown): boolean =>
+  error instanceof RequestNotSentError ||
+  (error instanceof BridgeError &&
+    (error.state === "refused" ||
+      error.code === "handshake_required" ||
+      (error.state === "unavailable" && error.code === "backend_unavailable")));

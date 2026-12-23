@@ -1,3 +1,4 @@
+import { fencesNothing } from "../../../src/ui/renderer/command-eligibility";
 import type { Intent, WindowSnapshot } from "../../../src/ui/renderer/contract";
 
 export type UnresolvedAction = Readonly<{
@@ -27,6 +28,7 @@ export function unresolvedActions(
     .filter(
       (intent) =>
         unresolved(intent) &&
+        !fencesNothing(intent.id) &&
         !(
           intent.state === "pending" &&
           intent.inFlight === true &&
@@ -55,6 +57,8 @@ export function unresolvedActions(
     // Older builds recorded inconclusive pure page reads as uncertain effects.
     // Keep their original Activity records; there is no action to replay here.
     if (entry.kind === "chatgpt.observe-sign-in") continue;
+    // An export's record says what became of a file, not of anything of Farol.
+    if (entry.kind === "support.export") continue;
     // This exact legacy busy response refused opening a second browser. Keep
     // the Activity bytes; it is not an unfinished provider action.
     if (

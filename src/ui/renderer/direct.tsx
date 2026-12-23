@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { RendererFacade, WindowSnapshot } from "./contract";
 import { conversationDraftKey } from "./conversation-draft";
+import { fencingIntents } from "./command-eligibility";
 import { ReadConversationPromptSchema } from "../../pkg/product-settings/conversation";
 
 function fenced(snapshot: WindowSnapshot): boolean {
@@ -11,7 +12,7 @@ function fenced(snapshot: WindowSnapshot): boolean {
     snapshot.readPreview !== null ||
     snapshot.readConversation !== null ||
     snapshot.configuration.settings.setup.chatgpt.outcomeUnknown ||
-    Object.values(snapshot.intents).some(
+    fencingIntents(snapshot).some(
       (i) => i.state === "pending" || i.state === "unknown",
     )
   );

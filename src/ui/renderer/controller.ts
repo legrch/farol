@@ -1,6 +1,8 @@
 import {
   browserPresentationAllowed,
   credentialRecoveryMatches,
+  fencesNothing,
+  supportExportAdmitted,
 } from "./command-eligibility";
 import { OperationsSnapshotSchema } from "../../../apps/desktop/renderer/operations-contract";
 import { ConnectionStatusClock } from "./connection/clock";
@@ -738,7 +740,9 @@ export class WindowController implements RendererFacade {
     const admitted = () =>
       presentationOnly
         ? browserPresentationAllowed(this.state)
-        : this.state.status === "current";
+        : fencesNothing(key)
+          ? supportExportAdmitted(this.state)
+          : this.state.status === "current";
     const previous =
       this.commands.get(key) ??
       (setupOperationId

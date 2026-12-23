@@ -35,3 +35,5 @@ modules/computer/domain/audit/testdata/desktop-*.json
 # Recorded from the desktop operation observers, one case per line; Go replays it.
 tests/fixtures/connector-log-cases.json
 tests/fixtures/connector-log-reports.json
+# The support report as the desktop wrote it, byte for byte; Go compares it.
+modules/computer/domain/evidence/testdata/

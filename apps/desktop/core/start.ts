@@ -58,6 +58,21 @@ function startObservedDesktopGoCore(
   );
 }
 
+// Where the launched executable is declared: an installed update runs from its
+// own directory.
+export function coreArtifactRoot(
+  ports: Pick<
+    GoCoreStartPorts,
+    "installedUpdates" | "directory" | "runtimeEnvironment"
+  >,
+): string {
+  return desktopCoreArtifactRoot(
+    ports.installedUpdates.resourcesOrigin?.execution.directory ??
+      ports.directory,
+    ports.runtimeEnvironment,
+  );
+}
+
 export function startGoCore(ports: GoCoreStartPorts): Promise<DesktopGoCore> {
   const fresh = ports.freshStartup();
   return startObservedDesktopGoCore(ports, {
@@ -81,11 +96,7 @@ export function startGoCore(ports: GoCoreStartPorts): Promise<DesktopGoCore> {
     build: ports.buildIdentity,
     // The attested path must remain immutable through spawn and lifetime.
     // Shared installation paths are writable by other administrator accounts.
-    artifactRoot: desktopCoreArtifactRoot(
-      ports.installedUpdates.resourcesOrigin?.execution.directory ??
-        ports.directory,
-      ports.runtimeEnvironment,
-    ),
+    artifactRoot: coreArtifactRoot(ports),
     stateRoot: ports.stateRoot,
     home: ports.home(),
     settings: ports.settings,

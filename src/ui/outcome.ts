@@ -99,6 +99,7 @@ export function configurationEffectOutcome(
     "SETTINGS_WRITE_FAILED",
     "CHATGPT_ACCOUNT_APPROVAL_UNCONFIRMED",
     "CHATGPT_CONVERSATION_UNCONFIRMED",
+    "SUPPORT_EXPORT_OUTCOME_UNKNOWN",
   ].includes(outcome.result.error)
     ? "unknown"
     : "refused";

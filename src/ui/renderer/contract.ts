@@ -124,6 +124,12 @@ export type Intent = Readonly<{
     requestId: number;
     originalCode: string | null;
   }>;
+  /** What a support export saved, whatever became of the settings since. */
+  supportFile?: Readonly<{
+    fileName: string;
+    bytes: number;
+    withoutCore?: true;
+  }>;
   /** Original command progress, independent of ambient snapshot ordering. */
   connectorSetup?: ConnectorSetupReceipt;
   /** This explicit check's result, never a current-document or account grant. */

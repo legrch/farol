@@ -158,7 +158,9 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
   async function configureAdmittedProduct(
     command: ProductConfigurationCommand,
   ): Promise<ProductConfigurationResult> {
-    if (!configuration()) return configurationFailure("SETTINGS_UNAVAILABLE");
+    // The support report is wanted when the settings are not there.
+    if (!configuration() && command.kind !== "support.export")
+      return configurationFailure("SETTINGS_UNAVAILABLE");
     // These legacy checks hard-code a model the owner no longer permits.
     // Refuse before starting a host or changing verification evidence; retain
     // the old reader and the separate cleanup route for existing assignments.

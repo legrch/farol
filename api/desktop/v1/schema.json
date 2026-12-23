@@ -236,6 +236,7 @@
     "operation.log.lookup": "read",
     "operation.log.flush": "read",
     "operation.log.interrupted": "read",
+    "computer.support.export": "effect",
     "computer.desktop.facts": "effect",
     "computer.desktop.enter": "effect",
     "computer.desktop.leave": "effect"
@@ -9073,6 +9074,80 @@
       "type": "object",
       "fields": {
         "operationId": { "type": "id" }
+      }
+    },
+    "SupportExportRequest": {
+      "type": "object",
+      "fields": {
+        "target": { "type": "string", "minBytes": 1, "maxBytes": 4096 },
+        "generatedAt": { "type": "utc" },
+        "build": { "type": "SupportBuild" },
+        "runtimeState": { "type": "text", "values": ["starting", "ready"] },
+        "runtimeIdentity": {
+          "type": "string",
+          "optional": true,
+          "maxBytes": 512
+        },
+        "nativeFilesystem": { "type": "boolean" },
+        "nativeAgent": { "type": "boolean" },
+        "liveProvider": { "type": "boolean" },
+        "node": { "type": "string", "maxBytes": 128 },
+        "electron": { "type": "string", "optional": true, "maxBytes": 128 },
+        "chrome": { "type": "string", "optional": true, "maxBytes": 128 },
+        "tasksTotal": { "type": "uint32" },
+        "tasksRunning": { "type": "uint32" },
+        "tasksWaiting": { "type": "uint32" },
+        "tasksFailed": { "type": "uint32" },
+        "writer": { "type": "text" },
+        "unmappedCodes": { "type": "uint32" },
+        "writeFailures": { "type": "uint32" },
+        "droppedEntries": { "type": "uint32" },
+        "unrecordedUncertainEntries": { "type": "uint32" },
+        "rejectedMetadata": { "type": "uint32" },
+        "recentRejections": { "type": "SupportRejection[]", "maxItems": 5 },
+        "activeLifecycles": { "type": "SupportLifecycle[]", "maxItems": 4096 }
+      }
+    },
+    "SupportBuild": {
+      "type": "object",
+      "fields": {
+        "schema": { "type": "uint32", "minimum": 1, "maximum": 1 },
+        "product": { "type": "string", "maxBytes": 32 },
+        "version": { "type": "string", "maxBytes": 128 },
+        "bundleId": { "type": "string", "maxBytes": 128 },
+        "updateChannel": { "type": "string", "maxBytes": 64 },
+        "buildVersion": { "type": "string", "optional": true, "maxBytes": 16 },
+        "builtAt": { "type": "utc" },
+        "sourceCommit": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+        "sourceTreeDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "sourceDirty": { "type": "boolean" },
+        "buildId": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
+    "SupportRejection": {
+      "type": "object",
+      "fields": {
+        "kind": { "type": "string", "maxBytes": 320 },
+        "issues": { "type": "SupportIssue[]", "maxItems": 4 }
+      }
+    },
+    "SupportIssue": {
+      "type": "object",
+      "fields": {
+        "path": { "type": "string", "maxBytes": 480 },
+        "code": { "type": "string", "maxBytes": 160 }
+      }
+    },
+    "SupportLifecycle": {
+      "type": "object",
+      "fields": { "id": { "type": "id" } }
+    },
+    "SupportExportResponse": {
+      "type": "object",
+      "fields": {
+        "fileName": { "type": "string", "minBytes": 1, "maxBytes": 1024 },
+        "bytes": { "type": "uint32" },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
       }
     }
   }

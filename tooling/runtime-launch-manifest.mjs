@@ -300,6 +300,15 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       ["farol-backend"],
     ),
     launch(
+      "desktop.support-export-go",
+      "apps/desktop/bridge/evidence.ts",
+      "writeSupport",
+      "spawn",
+      "executable",
+      "app-owned-go-executable",
+      ["farol-backend"],
+    ),
+    launch(
       "task.go-proxy",
       "modules/task/infra/clients/codex/process.go",
       "nativeBoundary.Launch",

@@ -101,6 +101,35 @@ describe("configuration pipeline", () => {
     expect(result).toEqual({ ok: false, error: "SETTINGS_UNAVAILABLE" });
   });
 
+  it("runs a support export without settings and as no request anything waits for", async () => {
+    const { ports, admission } = makePorts({ configuration: () => null });
+    let requests = -1;
+    ports.configureAdmittedProduct.mockImplementationOnce(async () => {
+      requests = admission.configurationRequests;
+      return {
+        ok: true,
+        snapshot: { status: "error", error: "SETTINGS_READ_FAILED" },
+      };
+    });
+    const pipeline = createConfigurationPipeline(
+      ports as unknown as ConfigurationPipelinePorts,
+    );
+    await expect(
+      pipeline.configureNewProductRequest({ kind: "support.export" }),
+    ).resolves.toMatchObject({ ok: true });
+    expect(requests).toBe(0);
+    expect(ports.deliverConfigurationReply).toHaveBeenCalledWith(
+      "support.export",
+      expect.anything(),
+    );
+
+    admission.beginQuit();
+    await expect(
+      pipeline.configureNewProductRequest({ kind: "support.export" }),
+    ).resolves.toMatchObject({ error: "AUTHORITY_CHANGE_IN_PROGRESS" });
+    expect(ports.configureAdmittedProduct).toHaveBeenCalledTimes(1);
+  });
+
   it("returns SETTINGS_INPUT_INVALID for invalid input", async () => {
     const { ports } = makePorts();
     const pipeline = createConfigurationPipeline(

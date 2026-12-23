@@ -36,7 +36,6 @@ import {
 import { runRouteBHostCheck } from "../runtime/check";
 import { ROUTE_B_MODEL } from "../runtime/route";
 import { computerConnectorAdmission } from "../recovery/fence";
-import { writeSupportExport } from "../../../src/apps/desktop/support-export";
 import { channels } from "../../../src/pkg/ipc/channels";
 import type {
   ProductConfigurationCommand,
@@ -187,6 +186,7 @@ export type ConfigurationAssemblyPorts = Readonly<
       env: NodeJS.ProcessEnv;
       configuration: () => ProductConfigurationService | null;
       desktopGoCore: () => DesktopGoCore | null;
+      supportWithoutCore: Support["supportWithoutCore"];
       window: () => BrowserWindow | null;
       chatGptRoute: () => ChatGptRoute | null;
       directChatStart: () => ReturnType<Chatgpt["directChatStart"]>;
@@ -496,7 +496,8 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       selectedSupportExportTarget: ports.selectedSupportExportTarget,
       productTasksState: ports.productTasksState,
       operationsStore,
-      writeSupportExport,
+      desktopGoCore,
+      supportWithoutCore: ports.supportWithoutCore,
       buildIdentity: ports.buildIdentity,
       runtimeState: ports.runtimeState,
       runtime: ports.runtime,
