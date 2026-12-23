@@ -22,9 +22,8 @@ import (
 )
 
 const (
-	withdrawn   = "CONNECTOR_ADMISSION_WITHDRAWN"
-	unusable    = "CONNECTOR_RUNTIME_OPTIONS_INVALID"
-	unconfirmed = "CONNECTOR_STOP_UNCONFIRMED"
+	withdrawn = "CONNECTOR_ADMISSION_WITHDRAWN"
+	unusable  = "CONNECTOR_RUNTIME_OPTIONS_INVALID"
 )
 
 var errStopped = failure.New(failure.Refused, withdrawn)
