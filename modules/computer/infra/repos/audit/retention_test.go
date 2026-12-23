@@ -41,6 +41,39 @@ func TestOldAndOverBudgetSegmentsGoWithTheirIndexes(t *testing.T) {
 	}
 }
 
+func TestAMissingDamagedOrStaleIndexIsWrittenAgain(t *testing.T) {
+	directory := private(t)
+	r := New(directory, audit.Kept, clockAt(start))
+	if err := r.Append([]audit.Entry{entryAt(1, start-audit.Day.Milliseconds()), entryAt(2, start)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Prune(); err != nil {
+		t.Fatal(err)
+	}
+	index := segments(t, directory)[0] + ".index.json"
+	want, err := os.ReadFile(index)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, damage := range []string{"", "not json", `{"minAt":1,"maxAt":2,"count":9}`} {
+		if damage == "" {
+			err = os.Remove(index)
+		} else {
+			err = os.WriteFile(index, []byte(damage), 0o600)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A new owner holds no earlier read of this segment.
+		if err := New(directory, audit.Kept, clockAt(start)).Prune(); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := os.ReadFile(index); err != nil || string(got) != string(want) {
+			t.Fatalf("%q left %s %v", damage, got, err)
+		}
+	}
+}
+
 // The existing rule, kept: an oversized segment counts as a full log of unknown
 // age, so it sorts newest and every readable segment goes while it stays. Only
 // its byte size can remove it. A known defect, not changed by the move.
