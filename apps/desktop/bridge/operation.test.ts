@@ -165,6 +165,84 @@ describe("the operation ledger bridge", () => {
     ).toEqual({ status: "unknown", code: failed });
   });
 
+  // Each command ends in one phase; a done answer in another proves nothing.
+  const completed = {
+    state: "completed",
+    deltaCount: "0",
+    observedCharacters: "0",
+    attachmentCount: "0",
+    totalBytes: "0",
+  };
+  const retained = { phase: "result_retained", result: completed };
+  const sent = {
+    state: "completed",
+    code: null,
+    deltaCount: 0,
+    observedCharacters: 0,
+  } as const;
+  const ends = {
+    prepare: [
+      each.prepare,
+      held(),
+      [
+        held({ phase: "dispatch_intent" }),
+        held(retained),
+        held({ result: completed }),
+        held({ kind: "attachment" }),
+      ],
+    ],
+    intent: [
+      each.intent,
+      { granted: true, record: held({ phase: "dispatch_intent" }) },
+      [
+        { granted: true, record: held() },
+        { granted: true, record: held(retained) },
+        {
+          granted: true,
+          record: held({ phase: "dispatch_intent", result: completed }),
+        },
+        { granted: false, record: held({ phase: "delivery_acknowledged" }) },
+      ],
+    ],
+    retain: [
+      (b: OperationLedgerBridge) => b.retain(null, id, sent, false),
+      held(retained),
+      [
+        held(),
+        held({ phase: "dispatch_intent" }),
+        held({ phase: "result_retained" }),
+        held({
+          ...retained,
+          result: { ...completed, state: "outcome_unknown" },
+        }),
+      ],
+    ],
+    acknowledge: [
+      each.acknowledge,
+      held({ ...retained, phase: "delivery_acknowledged" }),
+      [held(), held(retained)],
+    ],
+    discard: [
+      (b: OperationLedgerBridge) => b.discard(null, id),
+      held({ phase: "delivery_acknowledged" }),
+      [held(), held({ phase: "dispatch_intent" })],
+    ],
+  } as const;
+
+  it.each(Object.entries(ends))(
+    "takes a %s answer in another phase as unknown",
+    async (_name, [call, right, wrong]) => {
+      expect(await call(core(ok(right)).bridge)).toMatchObject({
+        status: "done",
+      });
+      for (const answer of wrong)
+        expect(await call(core(ok(answer)).bridge)).toEqual({
+          status: "unknown",
+          code: failed,
+        });
+    },
+  );
+
   it("sends nothing without a core or with a value no record holds", async () => {
     const c = core(ok(held()));
     expect(await c.bridge.prepare("short", id, "readonly")).toEqual({
