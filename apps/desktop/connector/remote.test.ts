@@ -158,12 +158,14 @@ function core() {
 function runtime(
   host: ReturnType<typeof core>,
   observed: ConnectorRuntimeLifecycleObservation[] = [],
+  recheckExecution?: () => Promise<void>,
 ) {
   return new SecureMcpConnectorRuntime(
     {
       root: "/private/connector",
       homePath: "/private/home",
       tempPath: "/private/tmp",
+      ...(recheckExecution ? { recheckExecution } : {}),
     },
     {
       core: () => host.link,
@@ -552,6 +554,93 @@ describe("the desktop's side of Go's tunnel", () => {
     expect(result.state).toBe("outcome_unknown");
     expect(await second.start(start)).toEqual(result);
     expect(started.sent("start")).toHaveLength(1);
+  });
+
+  // A resource recheck that the test holds, once it says so.
+  function recheck() {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const gate = {
+      hold: false,
+      release: () => release(),
+      run: () => (gate.hold ? held : Promise.resolve()),
+    };
+    return gate;
+  }
+
+  it.each([
+    ["configure", false],
+    ["configure", true],
+    ["start", false],
+    ["start", true],
+  ] as const)(
+    "refuses a %s from before a Stop, core bound: %s",
+    async (effect, bound) => {
+      const host = core();
+      const gate = recheck();
+      const tunnel = runtime(host, [], gate.run);
+      if (bound) await tunnel.doctor(configuration);
+      gate.hold = true;
+      const asked =
+        effect === "start"
+          ? tunnel.start(start)
+          : tunnel.configure(configuration);
+      const refused = expect(asked).rejects.toThrow(
+        "CONNECTOR_ADMISSION_WITHDRAWN",
+      );
+      await tunnel.stop();
+      gate.release();
+      await refused;
+      expect(host.sent(effect)).toEqual([]);
+    },
+  );
+
+  it("sends the count of Stops it knew when the start was asked", async () => {
+    const host = core();
+    const gate = recheck();
+    const tunnel = runtime(host, [], gate.run);
+    await tunnel.doctor(configuration);
+    gate.hold = true;
+    const starting = tunnel.start(start);
+    // Go counts a Stop that this runtime was not asked for, and a read says so.
+    host.state.stops = "1";
+    host.answers.ready = false;
+    host.answers.verdict = "unreachable";
+    expect((await tunnel.observeTransport(sha("d"))).verdict).toBe(
+      "unreachable",
+    );
+    gate.release();
+    await starting.catch(() => undefined);
+    expect(host.sent("start")[0]!.body).toMatchObject({ stops: "0" });
+  });
+
+  it("says no yes after a Stop, and leaves the answer to Go", async () => {
+    const host = core();
+    const tunnel = runtime(host);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    host.on("start", { ...ready, asks: true, held });
+    let settled = false;
+    const starting = tunnel.start(start).finally(() => (settled = true));
+    const refused = expect(starting).rejects.toThrow(
+      "CONNECTOR_ADMISSION_WITHDRAWN",
+    );
+    await vi.waitFor(() => expect(host.sent("start")).toHaveLength(1));
+    host.on("stop", stopped);
+    const stopping = tunnel.stop();
+    release();
+    await vi.waitFor(() => expect(host.sent("withdraw")).toHaveLength(1));
+    expect(host.sent("admit")).toEqual([]);
+    expect(settled).toBe(false);
+    host.queue.push({
+      done: {
+        job: "1",
+        status: "refused",
+        code: "CONNECTOR_ADMISSION_WITHDRAWN",
+      },
+    });
+    await refused;
+    await stopping;
   });
 
   it("observes an exit, its report and what Go judges", async () => {

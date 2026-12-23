@@ -150,6 +150,8 @@ export class SecureMcpConnectorRuntime {
   private bound: TunnelLink | null = null;
   private lost: Effect | null = null;
   private uncertainStart: ConnectorStartResult | null = null;
+  // Stops asked of this runtime. A call from before the last one is older.
+  private stopsAsked = 0;
   private starting = 0;
   private readonly waiting = new Map<
     string,
@@ -168,13 +170,14 @@ export class SecureMcpConnectorRuntime {
   ) {}
 
   async configure(input: ConfigureInput): Promise<void> {
+    const unstopped = this.unstopped();
     if (this.lost !== null)
       throw new ConnectorRuntimeEffectUnknown(
         "CONNECTOR_CONFIGURE_OUTCOME_UNKNOWN",
       );
-    admitted(input.beforeEffect);
+    admitted(unstopped, input.beforeEffect);
     await this.options.recheckExecution?.();
-    admitted(input.beforeEffect);
+    admitted(unstopped, input.beforeEffect);
     const link = this.link();
     if (!link) throw new Error("CONNECTOR_CONFIGURE_FAILED");
     // The write may be under way when admission goes, so the answer is still
@@ -198,6 +201,7 @@ export class SecureMcpConnectorRuntime {
           },
           admitted,
         ),
+      unstopped,
       input.beforeEffect,
     );
     if (done.status === "ok") return;
@@ -219,7 +223,7 @@ export class SecureMcpConnectorRuntime {
       beforeEffect?: () => void;
     }>,
   ): Promise<void> {
-    admitted(input.beforeEffect);
+    admitted(this.unstopped(), input.beforeEffect);
     const link = this.link();
     if (!link) throw new Error("CONNECTOR_DOCTOR_FAILED");
     const done = await this.call(link, null, () =>
@@ -235,10 +239,13 @@ export class SecureMcpConnectorRuntime {
   }
 
   async start(input: StartInput): Promise<ConnectorStartResult> {
+    const unstopped = this.unstopped();
+    // The count of Stops that Go had named when the start was asked.
+    const known = { core: this.bound, stops: this.state.stops };
     // A lost start is not authority to launch another child. Return the
     // original identity even when a later caller supplies new input.
     if (this.uncertainStart) return this.uncertainStart;
-    admitted(input.beforeEffect);
+    admitted(unstopped, input.beforeEffect);
     if (this.lost === "configure")
       throw new Error("CONNECTOR_CONFIGURE_OUTCOME_UNKNOWN");
     const notStarted: ConnectorStartResult = {
@@ -251,9 +258,12 @@ export class SecureMcpConnectorRuntime {
     } catch {
       return notStarted;
     }
-    admitted(input.beforeEffect);
+    admitted(unstopped, input.beforeEffect);
     const link = this.link();
     if (!link) return notStarted;
+    // Another core counts from its own start.
+    const stops =
+      known.core && known.core !== link ? this.state.stops : known.stops;
     this.starting++;
     // Withdrawal ends the wait, not the ownership: the start stays Go's to
     // finish, and Stop's to end.
@@ -274,10 +284,11 @@ export class SecureMcpConnectorRuntime {
               buildId: input.buildId,
               launchContractSha256: input.launchContractSha256,
               // Go withdraws this start once it has seen a later Stop.
-              stops: this.state.stops,
+              stops,
             },
             admitted,
           ),
+        unstopped,
         input.beforeEffect,
         reject,
       )
@@ -388,6 +399,7 @@ export class SecureMcpConnectorRuntime {
   }
 
   async stop(): Promise<void> {
+    this.stopsAsked++;
     if (this.lost !== null) throw new Error("CONNECTOR_STOP_UNCONFIRMED");
     // Nothing was ever asked of a core, so no tunnel of this process exists.
     if (!this.bound) return;
@@ -473,6 +485,12 @@ export class SecureMcpConnectorRuntime {
     };
   }
 
+  // Answers whether no Stop was asked since this call of it.
+  private unstopped(): () => boolean {
+    const asked = this.stopsAsked;
+    return () => this.stopsAsked === asked;
+  }
+
   private owned(): boolean {
     return this.state.running || this.starting > 0;
   }
@@ -496,11 +514,13 @@ export class SecureMcpConnectorRuntime {
   // One effect under the caller's admission. Go prepares it and then asks for
   // the yes for its job. The admission is asked right before each try to send
   // that yes, as before each try of the call itself; once it is gone no yes is
-  // sent and Go is told. `left` hears the caller's error.
+  // sent and Go is told. `left` hears the caller's error. After a Stop was asked
+  // nothing more is sent either, and Go answers the job.
   private admittedCall(
     link: TunnelLink,
     effect: Effect,
     submit: (admitted: Admission) => Promise<TunnelSubmission>,
+    unstopped: () => boolean,
     beforeEffect: (() => void) | undefined,
     left?: (error: unknown) => void,
   ): Promise<Ended> {
@@ -509,7 +529,7 @@ export class SecureMcpConnectorRuntime {
     const withdraw = () => {
       if (job !== undefined) void link.tunnel.withdraw({ job });
     };
-    const admitted = () => {
+    const present = () => {
       if (gone) return false;
       try {
         beforeEffect?.();
@@ -522,8 +542,9 @@ export class SecureMcpConnectorRuntime {
         return false;
       }
     };
+    const admitted = () => unstopped() && present();
     // Only to end the wait early: no effect depends on it.
-    const timer = beforeEffect && setInterval(admitted, withdrawalPollMillis);
+    const timer = beforeEffect && setInterval(present, withdrawalPollMillis);
     const yes = async (named: string) => {
       const answer = await link.tunnel.admit({ job: named }, admitted);
       // A yes whose answer was lost may have been taken.
@@ -687,8 +708,9 @@ export class SecureMcpConnectorRuntime {
   }
 }
 
-function admitted(beforeEffect?: () => void): void {
+function admitted(unstopped: () => boolean, beforeEffect?: () => void): void {
   try {
+    if (!unstopped()) throw new Error("stopped");
     beforeEffect?.();
   } catch {
     throw new Error("CONNECTOR_ADMISSION_WITHDRAWN");
