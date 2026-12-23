@@ -9,6 +9,18 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	chatsaved "github.com/legrch/farol/modules/chat/app/services/conversation"
+	chatoperation "github.com/legrch/farol/modules/chat/app/services/operation"
+	chattask "github.com/legrch/farol/modules/chat/app/services/task"
+	savedwire "github.com/legrch/farol/modules/chat/desktop/conversation"
+	operationdesktop "github.com/legrch/farol/modules/chat/desktop/operation"
+	taskdesktop "github.com/legrch/farol/modules/chat/desktop/task"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
+	"github.com/legrch/farol/modules/chat/domain/operation"
+	turnclock "github.com/legrch/farol/modules/chat/infra/clock"
+	"github.com/legrch/farol/modules/chat/infra/gate"
+	stagingrepo "github.com/legrch/farol/modules/chat/infra/repos/staging"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	execution "github.com/legrch/farol/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
@@ -323,4 +335,66 @@ func (r *nativeRuntime) ReadSelectedCodex(ctx context.Context, request thread.Re
 func (r *nativeRuntime) closeCodexRead() error {
 	_, err := r.codexRead.Close(context.Background(), selection.CloseCommand{})
 	return err
+}
+
+// taskLedger is the shared journal as the prepared task records its operation.
+type taskLedger struct{ ledger *chatoperation.Service }
+
+func (l taskLedger) Prepare(ctx context.Context, id string) error {
+	_, err := l.ledger.Prepare(ctx, chatoperation.PrepareCommand{ID: id, Kind: operation.Attachment})
+	return err
+}
+
+func (l taskLedger) Intent(ctx context.Context, id string) (bool, error) {
+	got, err := l.ledger.Intent(ctx, chatoperation.IntentCommand{ID: id})
+	if err != nil {
+		return false, err
+	}
+	return got.Granted, nil
+}
+
+func (l taskLedger) Discard(ctx context.Context, id string) error {
+	_, err := l.ledger.Discard(ctx, chatoperation.DiscardCommand{ID: id})
+	return err
+}
+
+func (l taskLedger) Retain(ctx context.Context, id string, result operation.Result) (operation.Record, error) {
+	got, err := l.ledger.Retain(ctx, chatoperation.RetainCommand{ID: id, Result: result})
+	if err != nil {
+		return operation.Record{}, err
+	}
+	return got.Record, nil
+}
+
+// taskSaved keeps the conversation that a finished task leaves.
+type taskSaved struct{ saved *chatsaved.Service }
+
+func (t taskSaved) Retain(ctx context.Context, id string, outcome conversation.Outcome, page client.Shown) (client.Known, error) {
+	got, err := t.saved.Retain(ctx, chatsaved.RetainCommand{OperationID: id, Outcome: outcome, Routed: page.Routed, Address: page.Address})
+	if err != nil {
+		return client.Known{}, err
+	}
+	return got.Known, nil
+}
+
+// preparedTask is the one owner of the prepared ChatGPT task, with its private
+// copies in the state directory. It touches nothing until the host asks; a
+// launch without a state directory has none, and its calls are refused.
+func preparedTask(state func(func(string) error) error, ledger *chatoperation.Service, saved *chatsaved.Service) (owned *chattask.Service, err error) {
+	err = state(func(directory string) error {
+		copies, err := stagingrepo.New(directory)
+		if err != nil {
+			return err
+		}
+		owned, err = chattask.New(chattask.Dependencies{Gate: gate.New(), Ledger: taskLedger{ledger}, Saved: taskSaved{saved}, Files: copies, Clock: turnclock.System{}, Log: log.Default()})
+		return err
+	})
+	return owned, err
+}
+
+// preparedMethods are its methods.
+func preparedMethods(prepared *chattask.Service) func() map[string]desktop.Method {
+	return func() map[string]desktop.Method {
+		return taskdesktop.Methods(prepared, taskdesktop.Mapping{Saved: savedwire.Told, Record: operationdesktop.Record})
+	}
 }

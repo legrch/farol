@@ -167,16 +167,16 @@ function ledgerFake(events: string[]) {
     value: value as never,
   });
   return ledgerBridge({
-    prepare: async (_attempt, operationId, kind) => {
-      events.push(`ledger.prepare:${operationId}:${kind}`);
+    begin: async (operationId, test) => {
+      events.push(`check.begin:${operationId}:${test}`);
       return done();
     },
-    intent: async (_attempt, operationId) => {
-      events.push(`ledger.intent:${operationId}`);
-      return done({ record: {}, granted: true });
+    intent: async (operationId) => {
+      events.push(`check.intent:${operationId}`);
+      return done({ granted: true });
     },
-    retain: async (_attempt, operationId, result) => {
-      events.push(`ledger.retain:${operationId}:${JSON.stringify(result)}`);
+    finish: async (operationId, result) => {
+      events.push(`check.finish:${operationId}:${JSON.stringify(result)}`);
       return done({ loaded: true });
     },
     acknowledge: async (_attempt, operationId) => {
@@ -2904,7 +2904,7 @@ describe("chatgpt.prepare-readonly-task", () => {
       relativePath: "docs/readme.md",
       facts: taskFacts(s.state.snapshot as never, fixtureBuildId),
     });
-    expect(s.state.ledger!.prepare).not.toHaveBeenCalled();
+    expect(s.state.ledger!.begin).not.toHaveBeenCalled();
     expect(s.task.go.prepare).not.toHaveBeenCalled();
     expect(s.state.pendingReadonly).toEqual({
       operationId: s.core.prepareReadonlyTask.mock.calls[0]![0].operationId,

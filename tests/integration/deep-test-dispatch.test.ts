@@ -22,7 +22,7 @@ import { createConfigurationChatgpt } from "../../apps/desktop/configuration/cha
 // or installation.
 const fixture = deepFixture;
 
-it("sends a connection prompt without file operations", async () => {
+it("sends the connection prompt that Go wrote", async () => {
   const f = await fixture();
   expect(await f.run(randomUUID(), "", "connection")).toMatchObject({
     ok: true,
@@ -30,12 +30,10 @@ it("sends a connection prompt without file operations", async () => {
   });
   expect(f.send).toHaveBeenCalledTimes(1);
   const prompt = f.send.mock.calls[0]![0];
-  expect(prompt).toContain("computer_connection_status");
-  expect(prompt).toContain("do not read or change files");
-  expect(prompt).not.toContain("computer_workspace_write");
+  expect(prompt).toMatch(/^connection check through Farol: /u);
 });
 
-it("sends the bounded prompt once and retains the exact result", async () => {
+it("sends the prompt that Go wrote once and retains the exact result", async () => {
   const f = await fixture();
   const id = randomUUID();
   expect(await f.run(id, "")).toMatchObject({
@@ -44,17 +42,7 @@ it("sends the bounded prompt once and retains the exact result", async () => {
   });
   expect(f.send).toHaveBeenCalledTimes(1);
   const prompt = f.send.mock.calls[0]![0];
-  expect(prompt).toContain(`farol-deep-test-${id}.txt`);
-  expect(prompt).toContain("expectedSha256: null (create-only)");
-  expect(prompt).toContain(
-    "Do not list or read that nonexistent test path before creating it",
-  );
-  expect(prompt).toContain("Never clean up after an unknown effect");
-  expect(prompt).toContain("For shell smoke");
-  expect(prompt).toContain("Treat cleanup as a separate case");
-  expect(prompt).toContain("write:true and pinned /bin/rm");
-  expect(prompt).toContain("do not use globs or recursive removal");
-  expect(prompt).toContain("not an atomic compare-and-delete");
+  expect(prompt).toBe(`deep check through Farol: ${id}`);
   expect(f.ledger.record(id)).toMatchObject({
     phase: "result_retained",
     result: { state: "send_requested" },

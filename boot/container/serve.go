@@ -7,6 +7,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
+	"github.com/legrch/farol/modules/chat/app/services/check"
 	chatsaved "github.com/legrch/farol/modules/chat/app/services/conversation"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
@@ -23,7 +24,6 @@ import (
 	operationdesktop "github.com/legrch/farol/modules/chat/desktop/operation"
 	routedesktop "github.com/legrch/farol/modules/chat/desktop/route"
 	sessiondesktop "github.com/legrch/farol/modules/chat/desktop/session"
-	taskdesktop "github.com/legrch/farol/modules/chat/desktop/task"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/infra/native/fresh"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
@@ -99,6 +99,7 @@ type owners struct {
 	operations               *chatoperation.Service
 	savedChat                *chatsaved.Service
 	prepared                 *chattask.Service
+	checks                   *check.Service
 	reads                    *chatread.Service
 	turns                    *routedesktop.Turns
 	contexts                 *contextdesktop.Adapter
@@ -380,9 +381,8 @@ func (r *nativeRuntime) methods() (map[string]desktop.Method, error) {
 		desktop.When(r.launch.pipe != nil, r.launch.pipe.Methods), r.ingress.Methods(), taskregistry.Methods(r.liveTasks), r.turns.Methods(), r.contexts.Methods(), desktop.When(r.connector != nil, func() map[string]desktop.Method { return r.ingress.selfTest(r.connector).Beside(r.connector.Methods()) }), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
 		desktop.When(r.operations != nil, func() map[string]desktop.Method { return operationdesktop.Methods(r.operations) }),
 		desktop.When(r.savedChat != nil, func() map[string]desktop.Method { return conversation.Saved(r.savedChat) }),
-		desktop.When(r.prepared != nil, func() map[string]desktop.Method {
-			return taskdesktop.Methods(r.prepared, taskdesktop.Mapping{Saved: conversation.Told, Record: operationdesktop.Record})
-		}),
+		desktop.When(r.prepared != nil, preparedMethods(r.prepared)),
+		desktop.When(r.checks != nil, checkMethods(r.checks)),
 		desktop.When(r.reads != nil, readOnlyMethods(r.reads)),
 		desktop.When(r.retirement != nil, r.retirementMethods),
 		desktop.When(r.fresh != nil, r.freshSessionMethods),

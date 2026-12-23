@@ -9,8 +9,10 @@ import { BridgeError, RequestNotSentError } from "./errors.ts";
 import { neverSent } from "./registry.ts";
 import {
   validate,
+  type ChatCheckBegin,
+  type ChatCheckBegun,
+  type ChatCheckIntended,
   type ChatOperationFound,
-  type ChatOperationIntent,
   type ChatOperationRecord,
   type ChatOperationRecovered,
   type Json,
@@ -28,20 +30,13 @@ export type LedgerAnswer<T> =
 export type OperationRecord = ChatGptTaskJournalRecord;
 /** The deep-test attempt whose journal is meant; null is the shared journal. */
 export type OperationAttempt = string | null;
-export type OperationResult = Readonly<{
-  state: ChatGptTaskJournalResult["state"];
-  code: string | null;
-  deltaCount: number;
-  observedCharacters: number;
-  attachmentCount?: number;
-  totalBytes?: number;
-  stagingCleanup?: ChatGptTaskJournalResult["stagingCleanup"];
-}>;
-export type OperationIntent = Readonly<{
-  record: OperationRecord;
-  // This call stored the intent: it permits the one Send.
-  granted: boolean;
-}>;
+/** How the page of a check ended. */
+export type CheckResult = Readonly<
+  Pick<
+    ChatGptTaskJournalResult,
+    "state" | "code" | "deltaCount" | "observedCharacters"
+  >
+>;
 
 const failed = "CHATGPT_TASK_JOURNAL_FAILED";
 // How long a pipe that did not take a call is waited for.
@@ -57,65 +52,55 @@ export class OperationLedgerBridge {
     private readonly client: Pick<Client, "request" | "verifiedContext">,
   ) {}
 
-  prepare(
-    attempt: OperationAttempt,
+  /** Records a check in a journal of its own, and only then has its message. */
+  begin(
     operationId: string,
-    kind: OperationRecord["kind"],
-  ): Promise<LedgerAnswer<OperationRecord>> {
-    return this.record(
-      "prepare",
-      "ChatOperationPrepare",
-      attempt,
-      { operationId, kind },
-      (held) => inPhase(held, "prepared") && held.kind === kind,
+    test: ChatCheckBegin["test"],
+    appName: string,
+  ): Promise<LedgerAnswer<ChatCheckBegun>> {
+    return this.check(
+      "begin",
+      "ChatCheckBegin",
+      { operationId, test, appName },
+      "ChatCheckBegun",
+      (data) => data as ChatCheckBegun,
     );
   }
 
-  intent(
-    attempt: OperationAttempt,
-    operationId: string,
-  ): Promise<LedgerAnswer<OperationIntent>> {
-    return this.send(
+  /** Only a done, granted answer permits the one Send of a check. */
+  intent(operationId: string): Promise<LedgerAnswer<ChatCheckIntended>> {
+    return this.check(
       "intent",
-      "ChatOperationKey",
-      { ...journal(attempt), operationId },
-      "ChatOperationIntent",
-      (data) => {
-        const { record, granted } = data as ChatOperationIntent;
-        const held = parseRecord(record, attempt, operationId);
-        return held === null || !inPhase(held, "dispatch_intent")
-          ? null
-          : { record: held, granted };
-      },
+      "ChatCheckIntent",
+      { operationId },
+      "ChatCheckIntended",
+      (data) => data as ChatCheckIntended,
     );
   }
 
-  retain(
-    attempt: OperationAttempt,
+  /** How the page of a check ended. Go knows whether it was sent. */
+  finish(
     operationId: string,
-    result: OperationResult,
-    beforeDispatch: boolean,
+    result: CheckResult,
   ): Promise<LedgerAnswer<OperationRecord>> {
-    const cleanup = result.stagingCleanup ?? null;
-    return this.record(
-      "retain",
-      "ChatOperationRetain",
-      attempt,
+    return this.check(
+      "finish",
+      "ChatCheckFinish",
       {
         operationId,
-        beforeDispatch,
-        result: {
-          state: result.state,
-          ...(result.code === null ? {} : { code: result.code }),
-          deltaCount: String(result.deltaCount),
-          observedCharacters: String(result.observedCharacters),
-          attachmentCount: String(result.attachmentCount ?? 0),
-          totalBytes: String(result.totalBytes ?? 0),
-          ...(cleanup === null ? {} : { stagingCleanup: cleanup }),
-        },
+        state: result.state,
+        ...(result.code === null ? {} : { code: result.code }),
+        deltaCount: String(result.deltaCount),
+        observedCharacters: String(result.observedCharacters),
       },
-      (held) =>
-        held.phase === "result_retained" && held.result?.state === result.state,
+      "ChatOperationRecord",
+      (data) =>
+        retainedRecord(
+          data as ChatOperationRecord,
+          operationId,
+          operationId,
+          result.state,
+        ),
     );
   }
 
@@ -179,7 +164,7 @@ export class OperationLedgerBridge {
   // A done answer whose record contradicts its command proves nothing: it is
   // taken as unknown, which permits nothing.
   private record(
-    name: "prepare" | "retain" | "acknowledge",
+    name: "acknowledge",
     shape: string,
     attempt: OperationAttempt,
     body: Readonly<{ operationId: string } & Record<string, Json>>,
@@ -199,6 +184,24 @@ export class OperationLedgerBridge {
         return held !== null && ends(held) ? held : null;
       },
     );
+  }
+
+  private check<T>(
+    name: "begin" | "intent" | "finish",
+    shape: string,
+    body: Json,
+    answerShape: string,
+    parse: (data: unknown) => T | null,
+  ): Promise<LedgerAnswer<T>> {
+    return askOnce(this.client, {
+      method: `chat.check.${name}`,
+      shape,
+      body,
+      answerShape,
+      parse,
+      effect: true,
+      failed,
+    });
   }
 
   private send<T>(
@@ -315,17 +318,13 @@ export function retainedRecord(
   record: ChatOperationRecord,
   attempt: OperationAttempt,
   operationId: string,
-  state: OperationResult["state"],
+  state: ChatGptTaskJournalResult["state"],
 ): OperationRecord | null {
   const held = parseRecord(record, attempt, operationId);
   return held?.phase === "result_retained" && held.result?.state === state
     ? held
     : null;
 }
-
-// The phase, with no result yet.
-const inPhase = (held: OperationRecord, phase: OperationRecord["phase"]) =>
-  held.phase === phase && held.result === null;
 
 const journal = (attempt: OperationAttempt) =>
   attempt === null ? {} : { attempt };

@@ -199,12 +199,12 @@
     "task.registry.close": "effect",
     "task.registry.drain": "effect",
     "task.registry.steps": "read",
-    "chat.operation.prepare": "effect",
-    "chat.operation.intent": "effect",
-    "chat.operation.retain": "effect",
     "chat.operation.acknowledge": "effect",
     "chat.operation.recover": "effect",
     "chat.operation.read": "read",
+    "chat.check.begin": "effect",
+    "chat.check.intent": "effect",
+    "chat.check.finish": "effect",
     "chat.task.recover": "effect",
     "chat.task.current": "read",
     "chat.task.prepare": "effect",
@@ -8637,19 +8637,6 @@
         "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 }
       }
     },
-    "ChatOperationPrepare": {
-      "type": "object",
-      "fields": {
-        "attempt": {
-          "type": "string",
-          "minBytes": 36,
-          "maxBytes": 36,
-          "optional": true
-        },
-        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
-        "kind": { "type": "string", "values": ["readonly", "attachment"] }
-      }
-    },
     "ChatOperationResult": {
       "type": "object",
       "fields": {
@@ -8680,23 +8667,6 @@
         }
       }
     },
-    "ChatOperationRetain": {
-      "type": "object",
-      "fields": {
-        "attempt": {
-          "type": "string",
-          "minBytes": 36,
-          "maxBytes": 36,
-          "optional": true
-        },
-        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
-        "result": { "type": "ChatOperationResult" },
-        "beforeDispatch": {
-          "type": "boolean",
-          "description": "The operation stopped before its intent, so nothing was sent."
-        }
-      }
-    },
     "ChatOperationRecord": {
       "type": "object",
       "fields": {
@@ -8716,16 +8686,6 @@
         "result": { "type": "ChatOperationResult", "optional": true }
       }
     },
-    "ChatOperationIntent": {
-      "type": "object",
-      "fields": {
-        "record": { "type": "ChatOperationRecord" },
-        "granted": {
-          "type": "boolean",
-          "description": "This call stored the intent: it permits the one Send."
-        }
-      }
-    },
     "ChatOperationFound": {
       "type": "object",
       "fields": {
@@ -8743,6 +8703,64 @@
       "type": "object",
       "fields": {
         "records": { "type": "ChatOperationRecord[]", "maxItems": 256 }
+      }
+    },
+    "ChatCheckBegin": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "test": { "type": "string", "values": ["connection", "deep"] },
+        "appName": { "type": "string", "minBytes": 1, "maxBytes": 64 }
+      }
+    },
+    "ChatCheckBegun": {
+      "type": "object",
+      "fields": {
+        "prompt": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 8192,
+          "description": "What the page is given. Nothing is sent before a granted intent."
+        }
+      }
+    },
+    "ChatCheckIntent": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 }
+      }
+    },
+    "ChatCheckIntended": {
+      "type": "object",
+      "fields": {
+        "granted": {
+          "type": "boolean",
+          "description": "This call stored the intent: it permits the one Send."
+        }
+      }
+    },
+    "ChatCheckFinish": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "state": {
+          "type": "string",
+          "values": [
+            "completed",
+            "send_requested",
+            "not_authenticated",
+            "failed_before_submit",
+            "outcome_unknown"
+          ]
+        },
+        "code": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 120,
+          "optional": true
+        },
+        "deltaCount": { "type": "decimal" },
+        "observedCharacters": { "type": "decimal" }
       }
     },
     "ChatTaskRecover": { "type": "object", "fields": {} },

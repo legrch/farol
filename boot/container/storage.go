@@ -10,12 +10,14 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/app/services/check"
 	chatsaved "github.com/legrch/farol/modules/chat/app/services/conversation"
 	"github.com/legrch/farol/modules/chat/app/services/dispatch"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chatoperation "github.com/legrch/farol/modules/chat/app/services/operation"
 	chattask "github.com/legrch/farol/modules/chat/app/services/task"
-	"github.com/legrch/farol/modules/chat/domain/conversation"
+	checkdesktop "github.com/legrch/farol/modules/chat/desktop/check"
+	operationdesktop "github.com/legrch/farol/modules/chat/desktop/operation"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/operation"
 	preparedtask "github.com/legrch/farol/modules/chat/domain/task"
@@ -27,7 +29,6 @@ import (
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	operationrepo "github.com/legrch/farol/modules/chat/infra/repos/operation"
-	stagingrepo "github.com/legrch/farol/modules/chat/infra/repos/staging"
 	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
 	auditsvc "github.com/legrch/farol/modules/computer/app/services/audit"
@@ -290,8 +291,8 @@ func savedChat(state func(func(string) error) error, ledger *chatoperation.Servi
 }
 
 // openOperations wires the ledger of one-shot ChatGPT operations and, beside it,
-// the owners of the saved conversation, of the prepared task and of the read-only
-// one. All act when asked.
+// the owners of the saved conversation, of the prepared task, of the manual check
+// and of the read-only task. All act when asked.
 func (r *owners) openOperations(state func(func(string) error) error, buildID string) (err error) {
 	r.operations, err = chatOperations(state, buildID)
 	if err != nil {
@@ -305,63 +306,53 @@ func (r *owners) openOperations(state func(func(string) error) error, buildID st
 	if err != nil {
 		return err
 	}
+	r.checks, err = manualCheck(state, r.operations)
+	if err != nil {
+		return err
+	}
 	r.reads, err = readOnlyTask(state, r.prepared, r.conversations, r.ingress)
 	return err
 }
 
-// taskLedger is the shared journal as the prepared task records its operation.
-type taskLedger struct{ ledger *chatoperation.Service }
+// attemptLedger is the journal of one check, named as the check is.
+type attemptLedger struct{ ledger *chatoperation.Service }
 
-func (l taskLedger) Prepare(ctx context.Context, id string) error {
-	_, err := l.ledger.Prepare(ctx, chatoperation.PrepareCommand{ID: id, Kind: operation.Attachment})
+func (l attemptLedger) Prepare(ctx context.Context, id string) error {
+	_, err := l.ledger.Prepare(ctx, chatoperation.PrepareCommand{Journal: operation.Journal{Attempt: id}, ID: id, Kind: operation.Readonly})
 	return err
 }
 
-func (l taskLedger) Intent(ctx context.Context, id string) (bool, error) {
-	got, err := l.ledger.Intent(ctx, chatoperation.IntentCommand{ID: id})
+func (l attemptLedger) Intent(ctx context.Context, id string) (bool, error) {
+	got, err := l.ledger.Intent(ctx, chatoperation.IntentCommand{Journal: operation.Journal{Attempt: id}, ID: id})
 	if err != nil {
 		return false, err
 	}
 	return got.Granted, nil
 }
 
-func (l taskLedger) Discard(ctx context.Context, id string) error {
-	_, err := l.ledger.Discard(ctx, chatoperation.DiscardCommand{ID: id})
-	return err
-}
-
-func (l taskLedger) Retain(ctx context.Context, id string, result operation.Result) (operation.Record, error) {
-	got, err := l.ledger.Retain(ctx, chatoperation.RetainCommand{ID: id, Result: result})
+func (l attemptLedger) Retain(ctx context.Context, id string, intended bool, result operation.Result) (operation.Record, error) {
+	got, err := l.ledger.Retain(ctx, chatoperation.RetainCommand{Journal: operation.Journal{Attempt: id}, ID: id, Result: result, BeforeDispatch: !intended})
 	if err != nil {
 		return operation.Record{}, err
 	}
 	return got.Record, nil
 }
 
-// taskSaved keeps the conversation that a finished task leaves.
-type taskSaved struct{ saved *chatsaved.Service }
-
-func (t taskSaved) Retain(ctx context.Context, id string, outcome conversation.Outcome, page client.Shown) (client.Known, error) {
-	got, err := t.saved.Retain(ctx, chatsaved.RetainCommand{OperationID: id, Outcome: outcome, Routed: page.Routed, Address: page.Address})
-	if err != nil {
-		return client.Known{}, err
-	}
-	return got.Known, nil
-}
-
-// preparedTask is the one owner of the prepared ChatGPT task, with its private
-// copies in the state directory. It touches nothing until the host asks; a
-// launch without a state directory has none, and its calls are refused.
-func preparedTask(state func(func(string) error) error, ledger *chatoperation.Service, saved *chatsaved.Service) (owned *chattask.Service, err error) {
-	err = state(func(directory string) error {
-		copies, err := stagingrepo.New(directory)
-		if err != nil {
-			return err
-		}
-		owned, err = chattask.New(chattask.Dependencies{Gate: gate.New(), Ledger: taskLedger{ledger}, Saved: taskSaved{saved}, Files: copies, Clock: turnclock.System{}, Log: log.Default()})
+// manualCheck is the one owner of the check that the owner of the app starts by
+// hand. A launch without a state directory has none, and its calls are refused.
+func manualCheck(state func(func(string) error) error, ledger *chatoperation.Service) (owned *check.Service, err error) {
+	err = state(func(string) error {
+		owned, err = check.New(check.Dependencies{Gate: gate.New(), Ledger: attemptLedger{ledger}})
 		return err
 	})
 	return owned, err
+}
+
+// checkMethods are its methods.
+func checkMethods(owned *check.Service) func() map[string]desktop.Method {
+	return func() map[string]desktop.Method {
+		return checkdesktop.Methods(owned, checkdesktop.Mapping{Record: operationdesktop.Record})
+	}
 }
 
 // readTasks is the owner of the prepared task as the read-only operation uses it.

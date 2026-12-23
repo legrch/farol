@@ -9,8 +9,8 @@ func TestAnAbsentAttemptIsTheSharedJournal(t *testing.T) {
 	}
 }
 
-func TestATooLargeCountIsNotClipped(t *testing.T) {
-	if count("18446744073709551615") >= 0 || count("9") != 9 || value(nil) != "" || optional("") != nil {
+func TestAnAbsentTextIsEmpty(t *testing.T) {
+	if value(nil) != "" || optional("") != nil {
 		t.Fatal("mapping")
 	}
 }

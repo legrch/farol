@@ -672,14 +672,16 @@ steps that take it, so one owner writes the ledger at a time.
 
 ### The desktop side
 
-`desktop/operation` serves `chat.operation.*`; a launch without a state directory
-has none of them. Its `prepare` and `intent` take the journal of a deep-test
-attempt only: the shared journal's preview and intent are written by the prepared
-task's owner, in process. `apps/desktop/chat/ledger.ts` is the one caller in the
-app:
+`desktop/operation` serves `chat.operation.*`, which recover, read and
+acknowledge; a launch without a state directory has none of them. What is
+prepared, sent and retained is written in process: in the shared journal by the
+prepared task's owner, and in the journal of a deep-test attempt by
+`app/services/check`, which `desktop/check` serves as `chat.check.*` (see
+[one-shot operations](oneshot.md#deep-test-and-connection-test)).
+`apps/desktop/chat/ledger.ts` is the one caller of both in the app:
 
 - a Send follows only a granted answer to the call that stored its intent: a
-  deep test's `intent`, an attachment task's `chat.task.submit`; any other answer
+  deep test's `chat.check.intent`, an attachment task's `chat.task.submit`; any other answer
   that is not a plain refusal drops the preview and is reported as unconfirmed;
 - a done answer whose record is not in the phase its command ends in is unknown;
   a cancelled preview keeps refused and unknown apart up to the window;

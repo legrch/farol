@@ -319,7 +319,7 @@ async function granted(
   operationId: string,
 ) {
   const answers = [
-    await ledger.permit(null, operationId),
+    await ledger.permit(operationId),
     await submit(host, operationId),
   ] as const;
   return (
@@ -486,17 +486,19 @@ it.each([false, true])(
       const attempt = deep ? operationId : null;
       await run(at, async (ledger, _bridge, host) => {
         await recover(ledger);
-        if (deep) done(await ledger.prepare(attempt, operationId, "readonly"));
+        if (deep)
+          expect(
+            done(await ledger.begin(operationId, "deep", "Farol")).prompt,
+          ).toContain(`farol-deep-test-${operationId}.txt`);
         else done(await attach(host, at, operationId));
         if (stoppedIn === "prepared") return;
         if (deep)
-          expect(await ledger.permit(attempt, operationId)).toEqual({
+          expect(await ledger.permit(operationId)).toEqual({
             status: "done",
           });
         else expect(done(await submit(host, operationId)).granted).toBe(true);
         if (stoppedIn === "dispatch_intent") return;
-        if (deep)
-          done(await ledger.retain(attempt, operationId, completed, false));
+        if (deep) done(await ledger.finish(operationId, completed));
         else done((await ends(ledger, host, operationId)).record);
         if (stoppedIn === "result_retained") return;
         done(await ledger.acknowledge(attempt, operationId));
@@ -512,9 +514,7 @@ it.each([false, true])(
           expect(waiting?.result).toMatchObject(completed);
         else expect(waiting).toBeNull();
         if (deep)
-          expect((await ledger.permit(attempt, operationId)).status).not.toBe(
-            "done",
-          );
+          expect((await ledger.permit(operationId)).status).not.toBe("done");
         else expect(await granted(ledger, host, operationId)).toBe(false);
       });
     }
