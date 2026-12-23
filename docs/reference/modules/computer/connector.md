@@ -156,10 +156,11 @@ connector. A failed or uncertain start retains its slot and cannot be upgraded
 to clean by a later shutdown. Root withdraws ingress before shutdown IO; shutdown
 cancels liveness before waiting for the bounded effect gate.
 
-The TypeScript host adapter retains exact original open/close replies. The socket
-adapter authenticates the selected binding and then performs the canonical
-handshake. It bounds pending calls, request history, frames and writes, and never
-reconnects or retries automatically. Transport loss cannot become a known result.
+The start owner in Go opens and closes the session; the desktop asks neither and
+keeps no reply of them. The socket adapter of the MCP process authenticates the
+selected binding and then performs the canonical handshake. It bounds pending
+calls, request history, frames and writes, and never reconnects or retries
+automatically. Transport loss cannot become a known result.
 The normal desktop now selects `computer-go-launch.json`. The MCP entrypoint
 loads that protected launch once, joins the existing adapter drain lifecycle and
 connects to this exact backend. It never constructs a workspace helper, shell or
