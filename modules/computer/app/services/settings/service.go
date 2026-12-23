@@ -56,6 +56,7 @@ var (
 	errLease      = errors.New("WORKSPACE_MUTATION_PROMOTION_PENDING")
 	errQuit       = errors.New("AUTHORITY_CHANGE_IN_PROGRESS")
 	errReadBack   = errors.New("SETTINGS_READ_BACK_FAILED")
+	errMissing    = errors.New("the settings document of an approved profile is missing")
 	errTasks      = errors.New("TASK_CURRENT_SETTINGS_UNAVAILABLE")
 )
 
@@ -84,9 +85,11 @@ type Outcome struct {
 // nothing excludes a guarded edit from an update.
 type Dependencies struct {
 	Documents repo.Documents
-	Tasks     peer.DocumentTasks
-	Models    peer.DocumentModels
-	Leases    peer.DocumentLeases
+	// History is asked before a first document is saved over none.
+	History repo.DocumentHistory
+	Tasks   peer.DocumentTasks
+	Models  peer.DocumentModels
+	Leases  peer.DocumentLeases
 	// NewID names the computer of a first run.
 	NewID func() string
 	// Delivery says a guarded edit's delivery uses this writer, so that a lost
@@ -230,6 +233,11 @@ func (s *Service) lost() bool {
 func (s *Service) adopt(d *document.Object) bool {
 	s.mu.lock()
 	defer s.mu.unlock()
+	return s.take(d)
+}
+
+// take is adopt for a caller that holds mu.
+func (s *Service) take(d *document.Object) bool {
 	if s.fenced {
 		return false
 	}
@@ -237,6 +245,26 @@ func (s *Service) adopt(d *document.Object) bool {
 	s.unread = false
 	s.mark()
 	return true
+}
+
+// reread adopts a document read again after a write, as a load reads it: what
+// a load withdraws is withdrawn, under the floor, and nothing is migrated or
+// written. The floor and the adoption are one.
+func (s *Service) reread(d *document.Object) bool {
+	s.mu.lock()
+	defer s.mu.unlock()
+	return s.take(s.invalidated(d))
+}
+
+// invalidated is the document without what settings of an older build may not
+// grant, under the floor that keeps it so. The caller holds mu.
+func (s *Service) invalidated(d *document.Object) *document.Object {
+	if !s.fenced && settings.Withdrawable(d) {
+		without := settings.Withdrawn(d)
+		s.floor = settings.Floor(d, without, s.floor)
+		d = without
+	}
+	return settings.Floored(d, s.floor)
 }
 
 // readable says the held document may be judged, served and saved over. After a
@@ -251,7 +279,7 @@ func (s *Service) readable() bool {
 	if err != nil || saved == nil {
 		return false
 	}
-	return s.adopt(s.floored(saved))
+	return s.reread(saved)
 }
 
 // lose records a write whose outcome is unknown. It takes no turn: a fence

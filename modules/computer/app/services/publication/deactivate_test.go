@@ -160,3 +160,64 @@ func TestDeactivateAfterAdmissionDoesNotWaitWithoutOne(t *testing.T) {
 		t.Fatal(out, err)
 	}
 }
+
+// From before its wait a withdrawal stands: nothing is current and nothing is
+// activated, while the fence stays where the admission under way started. Only
+// a publication at a later fence ends it.
+func TestAWithdrawalUnderWayActivatesNothing(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	h.timers.armed = make(chan time.Duration, 8)
+	h.svc.revision = 3
+	h.effects.Lock()
+	done := make(chan error, 1)
+	go func() {
+		_, err := h.svc.DeactivateAfterAdmission(ctx, DeactivateAfterAdmissionCommand{OperationID: "op"})
+		done <- err
+	}()
+	<-h.timers.armed
+	<-h.timers.armed
+	withdrawing := func() bool {
+		out, err := h.svc.Withdrawing(ctx, WithdrawingQuery{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.Withdrawing
+	}
+	active := func() bool {
+		out, err := h.svc.Active(ctx, ActiveQuery{Fence: 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.Active
+	}
+	if !withdrawing() {
+		t.Fatal("no withdrawal stands during the wait")
+	}
+	if _, err := h.svc.Commit(ctx, CommitCommand{Fence: 3, Activate: true}); err != nil || h.svc.active || h.svc.unknown {
+		t.Fatal("the settling admission", err, h.svc.active)
+	}
+	if _, err := h.svc.Activate(ctx, ActivateCommand{Fence: 3}); err != nil || h.svc.active {
+		t.Fatal("activation", err, h.svc.active)
+	}
+	// Even an active bit serves no reader.
+	h.svc.active = true
+	if active() {
+		t.Fatal("current beside a withdrawal")
+	}
+	h.svc.active = false
+	h.effects.Unlock()
+	h.timers.expire()
+	if err := <-done; err != nil || h.svc.revision != 4 {
+		t.Fatal(err, h.svc.revision)
+	}
+	// A publication that was under way when the withdrawal began ends nothing.
+	h.svc.published(3)
+	if !withdrawing() {
+		t.Fatal("ended by an older publication")
+	}
+	h.svc.published(4)
+	if withdrawing() {
+		t.Fatal("not ended by a fresh publication")
+	}
+}

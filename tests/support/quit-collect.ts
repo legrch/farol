@@ -31,7 +31,6 @@ export function collectFromContext(
       hostCheckClients: context.hostCheckClients,
       secureMcpConnectorRuntime: () => context.secureMcpConnectorRuntime,
       desktopGoCore: () => context.desktopGoCore,
-      savedBridge: context.bridge.saved,
       closeTaskSaves: async (deadlineAt) =>
         context.closeTaskSaves?.(deadlineAt),
       commandsEnded: () => Promise.resolve(),

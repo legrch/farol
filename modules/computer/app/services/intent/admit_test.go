@@ -80,6 +80,7 @@ func TestAdmitRefusesBeforeItClaims(t *testing.T) {
 		"no context":        {func(_ *world, _ *intentsvc.AdmitCommand, ctx *context.Context) { *ctx = nil }, errUnavailable},
 		"cancelled":         {func(_ *world, _ *intentsvc.AdmitCommand, ctx *context.Context) { *ctx = cancelled }, errUnavailable},
 		"invalid":           {command(func(c *intentsvc.AdmitCommand) { c.Invalid = true }), errUnavailable},
+		"withdrawing":       {root(func(w *world) { w.withdrawing = true }), errUnavailable},
 		"unpublished":       {root(func(w *world) { w.unpublished = true }), errUnavailable},
 		"other publication": {command(func(c *intentsvc.AdmitCommand) { c.Publication.StoreRevision = "3" }), errUnavailable},
 		"active":            {root(func(w *world) { w.active = true }), errUnavailable},

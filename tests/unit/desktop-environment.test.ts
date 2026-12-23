@@ -15,7 +15,6 @@ import {
   desktopEnvironment,
   desktopIdentity,
   desktopProfileEnvironment,
-  isolatedDevMcpProofAllowed,
 } from "../../apps/desktop/host/settings";
 
 import { selectBootIdentity } from "../../apps/desktop/host/identity";
@@ -389,20 +388,6 @@ describe("desktop environment identity", () => {
     expect(desktopCodexConfigPath("preview", preview, "/Users/owner")).toBe(
       "/Users/owner/.codex/config.toml",
     );
-  });
-
-  it("keeps fixture proof mutations outside production state", () => {
-    const build = desktopEnvironment("dev");
-    const production = desktopProfileEnvironment(
-      "preview",
-      undefined,
-      undefined,
-    );
-    const isolated = desktopProfileEnvironment(build, undefined, "1");
-    expect(isolatedDevMcpProofAllowed(build, production)).toBe(false);
-    expect(isolatedDevMcpProofAllowed(build, isolated)).toBe(true);
-    expect(isolatedDevMcpProofAllowed("preview", "preview")).toBe(false);
-    expect(isolatedDevMcpProofAllowed("preview", "dev")).toBe(false);
   });
 
   it("preserves explicit acceptance and ordinary packaged profile selection", () => {

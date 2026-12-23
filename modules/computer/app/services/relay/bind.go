@@ -77,7 +77,7 @@ func (s *Service) bind(ctx context.Context, operation string, binding peer.Inten
 	if err = current.Check(ctx, binding); err != nil {
 		return nil, err
 	}
-	if !s.deps.Root.Inactive(fence) {
+	if !s.deps.Root.Inactive(fence) || s.deps.Root.Withdrawing() {
 		return nil, s.deps.Unavailable()
 	}
 	if err = s.deps.Claim(operation); err != nil {

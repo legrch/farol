@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash } from "node:crypto";
 import { constants as fsConstants, type Stats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -13,16 +13,6 @@ const MAXIMUM_BYTES = 16 * 1_024;
 
 const IdentifierSchema = z.string().min(1).max(120);
 const Sha256Schema = z.string().regex(/^[a-f0-9]{64}$/u);
-const ChallengeSchema = z
-  .string()
-  .min(1)
-  .max(160)
-  .refine((value) =>
-    [...value].every((character) => {
-      const code = character.codePointAt(0);
-      return code !== undefined && code >= 33 && code <= 126;
-    }),
-  );
 const TimestampSchema = z.string().refine((value) => {
   const parsed = new Date(value);
   return !Number.isNaN(parsed.valueOf()) && parsed.toISOString() === value;
@@ -52,32 +42,6 @@ export const ConnectorVerificationReceiptSchema = BindingSchema.extend({
 export type ConnectorVerificationReceipt = z.infer<
   typeof ConnectorVerificationReceiptSchema
 >;
-
-export type ConnectorVerificationRecordInput = Readonly<{
-  challenge: string;
-  binding: z.infer<typeof BindingSchema>;
-  callId: string;
-  workspaceId: string;
-  entryCount: number;
-  truncated: boolean;
-}>;
-
-export interface ConnectorVerificationRecorder {
-  accepts(challenge: string): boolean;
-  record(input: ConnectorVerificationRecordInput): Promise<
-    Readonly<{
-      receipt: ConnectorVerificationReceipt;
-      receiptSha256: string;
-    }>
-  >;
-}
-
-type RecorderOptions = Readonly<{
-  root: string;
-  challengeSha256: string;
-}>;
-
-type RecorderDependencies = Readonly<{ now?: () => number }>;
 
 function receiptError(code: string): never {
   throw new Error(code);
@@ -129,99 +93,6 @@ async function syncRoot(root: string): Promise<void> {
     await directory.sync();
   } finally {
     await directory.close();
-  }
-}
-
-export class PrivateConnectorVerificationRecorder implements ConnectorVerificationRecorder {
-  private readonly now: () => number;
-  private readonly expectedDigest: Buffer;
-
-  constructor(
-    private readonly options: RecorderOptions,
-    dependencies: RecorderDependencies = {},
-  ) {
-    assertRoot(options.root);
-    this.expectedDigest = Buffer.from(
-      Sha256Schema.parse(options.challengeSha256),
-      "hex",
-    );
-    this.now = dependencies.now ?? Date.now;
-  }
-
-  accepts(challenge: string): boolean {
-    const parsed = ChallengeSchema.safeParse(challenge);
-    if (!parsed.success) return false;
-    const observed = createHash("sha256").update(parsed.data).digest();
-    return timingSafeEqual(this.expectedDigest, observed);
-  }
-
-  async record(input: ConnectorVerificationRecordInput): Promise<
-    Readonly<{
-      receipt: ConnectorVerificationReceipt;
-      receiptSha256: string;
-    }>
-  > {
-    const parsed = z
-      .strictObject({
-        challenge: ChallengeSchema,
-        binding: BindingSchema,
-        callId: IdentifierSchema,
-        workspaceId: IdentifierSchema,
-        entryCount: z.number().int().nonnegative().max(500),
-        truncated: z.boolean(),
-      })
-      .safeParse(input);
-    if (!parsed.success) receiptError("CONNECTOR_VERIFICATION_INPUT_INVALID");
-    if (!this.accepts(parsed.data.challenge)) {
-      receiptError("CONNECTOR_VERIFICATION_CHALLENGE_MISMATCH");
-    }
-    await ensureRoot(this.options.root);
-    const receipt = ConnectorVerificationReceiptSchema.parse({
-      schema: 1,
-      challengeSha256: this.options.challengeSha256,
-      ...parsed.data.binding,
-      callIdSha256: createHash("sha256")
-        .update(parsed.data.callId)
-        .digest("hex"),
-      workspaceId: parsed.data.workspaceId,
-      operation: "workspace.list",
-      entryCount: parsed.data.entryCount,
-      truncated: parsed.data.truncated,
-      recordedAt: new Date(this.now()).toISOString(),
-    });
-    const serialized = `${JSON.stringify(receipt, null, 2)}\n`;
-    const target = path.join(
-      this.options.root,
-      CONNECTOR_VERIFICATION_RECEIPT_BASENAME,
-    );
-    let handle;
-    try {
-      handle = await fs.open(
-        target,
-        fsConstants.O_WRONLY |
-          fsConstants.O_CREAT |
-          fsConstants.O_EXCL |
-          NO_FOLLOW |
-          CLOSE_ON_EXEC,
-        0o600,
-      );
-      await handle.writeFile(serialized, "utf8");
-      await handle.sync();
-      await handle.close();
-      handle = undefined;
-      await syncRoot(this.options.root);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "EEXIST") {
-        receiptError("CONNECTOR_VERIFICATION_ALREADY_RECORDED");
-      }
-      throw error;
-    } finally {
-      await handle?.close().catch(() => undefined);
-    }
-    return {
-      receipt,
-      receiptSha256: createHash("sha256").update(serialized).digest("hex"),
-    };
   }
 }
 

@@ -76,7 +76,7 @@ it.skipIf(process.platform !== "darwin")(
                 startInFlight: null,
                 waitForMcpStop: () => lifecycle.waitForStop(),
                 stopConnector: () => runtime.stop(),
-                closeSavedChat: async () => {},
+                withdrawOwner: async () => {},
                 confirmStop: () => lifecycle.confirmStop(),
               });
               return draining;

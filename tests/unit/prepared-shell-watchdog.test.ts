@@ -1,7 +1,6 @@
 import { EventEmitter } from "node:events";
 import vm from "node:vm";
 import { describe, expect, it, vi } from "vitest";
-import { SandboxedWorkspaceShell } from "../../src/modules/computer/infra/native/sandboxed-workspace-shell";
 import { SHELL_WATCHDOG_SOURCE } from "../../src/modules/computer/infra/native/watchdog";
 
 // Pure VM: synthetic IPC, child, clock and self-group signals. This proves no
@@ -1233,87 +1232,5 @@ describe("legacy synchronous spawn refusal without native effects", () => {
     expect(f.messages).toEqual([]);
     expect(f.timers.size).toBe(0);
     expect(f.signals).toEqual([]);
-  });
-
-  it("refuses a NUL command before execution admission or dispatch reservation", async () => {
-    const admitExecution = vi.fn(async () => {
-      throw Error("UNEXPECTED_ADMISSION");
-    });
-    const reserve = vi.fn();
-    const dispatch = vi.fn();
-    type Args = ConstructorParameters<typeof SandboxedWorkspaceShell>;
-    // These unused values cannot qualify authority: this fixture proves only
-    // refusal before the authority or any workspace/native effect is accessed.
-    const shell = new SandboxedWorkspaceShell(
-      {} as Args[0],
-      {} as Args[1],
-      {} as Args[2],
-      "/unused/private",
-      () => 1000,
-      "/unused/home",
-      { admitExecution },
-    );
-    const input = {
-      operationId: "synthetic-nul-command",
-      workspaceId: "unused-workspace",
-      relativeCwd: ".",
-      command: "synthetic\0command",
-      stdin: "permitted\0stdin",
-      timeoutMs: 1000,
-      write: false,
-    };
-    expect(
-      await shell.start(input, undefined, dispatch, undefined, reserve),
-    ).toEqual({
-      ok: false,
-      error: { code: "SHELL_INPUT_INVALID", retry: "never" },
-    });
-    expect(admitExecution).not.toHaveBeenCalled();
-    expect(dispatch).not.toHaveBeenCalled();
-    expect(reserve).not.toHaveBeenCalled();
-    expect(
-      await shell.start({ ...input, command: "synthetic command" }),
-    ).toEqual({
-      ok: false,
-      error: { code: "SHELL_AUTHORITY_REVOKED", retry: "never" },
-    });
-    expect(admitExecution).toHaveBeenCalledTimes(1);
-  });
-
-  it("revalidates a command changed during the original execution admission", async () => {
-    type Args = ConstructorParameters<typeof SandboxedWorkspaceShell>;
-    const input = {
-      operationId: "synthetic-changed-command",
-      workspaceId: "unused-workspace",
-      relativeCwd: ".",
-      command: "synthetic command",
-      timeoutMs: 1000,
-      write: false,
-    };
-    const approval = {} as Args[0];
-    const participant = {} as Args[1];
-    const admitExecution = vi.fn(async () => {
-      input.command = "synthetic\0command";
-      return {
-        approval,
-        participant,
-        deadlineAt: 16000,
-        current: async () => true,
-      };
-    });
-    const shell = new SandboxedWorkspaceShell(
-      approval,
-      participant,
-      {} as Args[2],
-      "/unused/private",
-      () => 1000,
-      "/unused/home",
-      { admitExecution },
-    );
-    expect(await shell.start(input)).toEqual({
-      ok: false,
-      error: { code: "SHELL_INPUT_INVALID", retry: "never" },
-    });
-    expect(admitExecution).toHaveBeenCalledTimes(1);
   });
 });

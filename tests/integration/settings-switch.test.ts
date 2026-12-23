@@ -118,6 +118,23 @@ describe("an approval Go withdraws around its own write", () => {
 // The model policy is the owner's own text: its numbers and its depth are not
 // the wire's to judge.
 describe("a document the wire could not carry as values", () => {
+  // Written as text into a frame, every "<" took six bytes and every backslash
+  // four: a document near the file's limit did not fit.
+  it("is shown and written over when it is near the file's limit", async () => {
+    const root = await directory();
+    const service = await served(root);
+    const tasks = { text: `${"<".repeat(200_000)}${"\\".repeat(20_000)}` };
+    await service.seed({ ...ready(service), tasks });
+
+    expect((await fs.stat(file(root))).size).toBeGreaterThan(240_000);
+    expect(ready(service).tasks).toEqual(tasks);
+    await expect(rail(service)).resolves.toMatchObject({ ok: true });
+    await expect(service.core!.documents.publish()).resolves.toMatchObject({
+      status: "done",
+    });
+    expect(ready(service).tasks).toEqual(tasks);
+  });
+
   it("is shown and written over as the file holds it", async () => {
     const root = await directory();
     const service = await served(root);

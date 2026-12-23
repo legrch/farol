@@ -48,11 +48,6 @@ export function ownerLaunchEnvironment(environment = process.env) {
   ) {
     launchEnvironment.LC_ALL = environment.LC_ALL;
   }
-  // Deliberate per-launch owner opt-in for the account-writing saved-chat
-  // preview. No other inherited the product/E2E seam crosses this allowlist.
-  if (environment.FAROL_SAVED_CHAT_PREVIEW === "1") {
-    launchEnvironment.FAROL_SAVED_CHAT_PREVIEW = "1";
-  }
   return launchEnvironment;
 }
 

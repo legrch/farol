@@ -1,6 +1,10 @@
 package repo
 
-import "github.com/legrch/farol/modules/computer/domain/document"
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/computer/domain/document"
+)
 
 // Documents is the file of the owner's settings document.
 type Documents interface {
@@ -13,6 +17,13 @@ type Documents interface {
 	SaveConditional(expected, next *document.Object, fence DocumentFence) DocumentWrite
 	// Fence refuses every later write.
 	Fence()
+}
+
+// DocumentHistory is the durable sign, outside the document, that this profile
+// was set up: a document that is missing then was lost, not never written.
+type DocumentHistory interface {
+	// Approved is true once an approval was ever held, a withdrawn one too.
+	Approved(context.Context) (bool, error)
 }
 
 // DocumentFence is the last checks of one write. Each may refuse it, and the

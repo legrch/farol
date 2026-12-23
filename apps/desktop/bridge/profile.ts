@@ -255,7 +255,8 @@ const nodeBoundary: ProfileBoundary = {
   open: (path) => {
     const { O_RDONLY, O_DIRECTORY, O_NOFOLLOW } = fs.constants;
     if (
-      process.platform !== "darwin" ||
+      // The hosts pkg/profile has a native producer for; Go refuses the rest too.
+      (process.platform !== "darwin" && process.platform !== "linux") ||
       ![O_RDONLY, O_DIRECTORY, O_NOFOLLOW].every(
         (flag) => typeof flag === "number" && Number.isSafeInteger(flag),
       ) ||

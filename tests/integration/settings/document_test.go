@@ -155,6 +155,9 @@ func (d *desktop) Changed(context.Context, *document.Object, *document.Object) (
 
 func (d *desktop) Ready(context.Context, uint64, any) bool { return true }
 
+// Approved is a profile's first run here.
+func (d *desktop) Approved(context.Context) (bool, error) { return false, nil }
+
 func (d *desktop) start(ctx context.Context) service.Status {
 	file, err := store.Open(d.root)
 	if err != nil {
@@ -162,7 +165,7 @@ func (d *desktop) start(ctx context.Context) service.Status {
 	}
 	d.file = file
 	d.service = service.New(service.Dependencies{
-		Documents: faults{file, d}, Tasks: d, Models: d, Delivery: true, WithTimeout: context.WithTimeout,
+		Documents: faults{file, d}, History: d, Tasks: d, Models: d, Delivery: true, WithTimeout: context.WithTimeout,
 		NewID: func() string { return d.newID },
 	})
 	loaded := answered(d.service.Initialize(ctx, service.InitializeCommand{})).Status

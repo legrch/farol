@@ -233,31 +233,6 @@ export const ProductConfigurationEvidenceSchema = z.discriminatedUnion("kind", [
     challengeSha256: Sha256Schema,
     receiptSha256: Sha256Schema,
   }),
-  z.strictObject({
-    kind: z.literal("dev-proof.prepared"),
-    proofId: IdentifierSchema,
-    workspaceId: IdentifierSchema,
-    computerGeneration: z.number().int().positive(),
-    buildId: Sha256Schema,
-    allowedPath: z.literal("sentinel.txt"),
-    deniedPath: z.literal("outside-link.txt"),
-  }),
-  z.strictObject({
-    kind: z.literal("dev-proof.verified"),
-    proofId: IdentifierSchema,
-    workspaceId: IdentifierSchema,
-    environment: z.literal("dev"),
-    runtimeGeneration: Sha256Schema,
-    computerGeneration: z.number().int().positive(),
-    buildId: Sha256Schema,
-    sentinelSha256: Sha256Schema,
-    answerSha256: Sha256Schema,
-    receiptSha256: Sha256Schema,
-    outsideGrantError: z
-      .string()
-      .regex(/^[A-Z][A-Z0-9_]*$/u)
-      .max(120),
-  }),
   CodexAgentVerificationFieldsSchema.extend({
     kind: z.literal("host.codex-agent-lineage"),
   }),

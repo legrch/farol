@@ -2,7 +2,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { readCodexThreadRuntime } from "../../src/modules/chat/app/service/read-codex-thread-runtime";
-import { CodexThreadRuntimeSchema } from "../../src/modules/chat/contract/codex-task-route";
 
 const snapshot = {
   scope: "thread",
@@ -18,7 +17,6 @@ describe("closed thread runtime observation", () => {
         privatePayload: "not forwarded",
       });
       expect(result).toEqual({ ...snapshot, state });
-      expect(CodexThreadRuntimeSchema.safeParse(result).success).toBe(true);
     },
   );
   it.each([
@@ -29,7 +27,6 @@ describe("closed thread runtime observation", () => {
   ])("reads active flags %j without granting a decision", ({ activeFlags }) => {
     const result = readCodexThreadRuntime({ type: "active", activeFlags });
     expect(result).toEqual({ ...snapshot, state: "active", activeFlags });
-    expect(CodexThreadRuntimeSchema.safeParse(result).success).toBe(true);
   });
   it("does not expose or retain the provider's mutable array", () => {
     const input = {
@@ -70,19 +67,6 @@ describe("closed thread runtime observation", () => {
     { type: "idle", activeFlags: [] },
   ])("refuses malformed or unsupported status %j", (value) => {
     expect(readCodexThreadRuntime(value)).toBeNull();
-  });
-  it.each([
-    { ...snapshot, state: "active" },
-    {
-      ...snapshot,
-      state: "active",
-      activeFlags: ["waitingOnApproval", "waitingOnApproval"],
-    },
-    { ...snapshot, state: "idle", activeFlags: [] },
-    { ...snapshot, state: "idle", payload: "private" },
-    { ...snapshot, scope: "turn", state: "idle" },
-  ])("refuses invalid public metadata %j", (value) => {
-    expect(CodexThreadRuntimeSchema.safeParse(value).success).toBe(false);
   });
   it.skipIf(!process.env.FAROL_CODEX_SCHEMA_ROOT)(
     "matches the selected saved CLI schema without launching a host",
