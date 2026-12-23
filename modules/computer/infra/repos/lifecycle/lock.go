@@ -3,7 +3,6 @@ package lifecycle
 import (
 	"context"
 	"errors"
-	"os"
 	"sync"
 	"time"
 
@@ -22,15 +21,17 @@ const (
 	between  = 25 * time.Millisecond
 )
 
-// lease gives the lock up once.
+// lease gives the lock up once. It holds the bare descriptor: nothing that the
+// collector finalizes may own the lock, so a lease that is dropped keeps it
+// until the process ends.
 type lease struct {
 	once sync.Once
-	file *os.File
+	fd   int
 	err  error
 }
 
 func (l *lease) Release() error {
-	l.once.Do(func() { l.err = l.file.Close() })
+	l.once.Do(func() { l.err = unix.Close(l.fd) })
 	return l.err
 }
 
@@ -49,9 +50,9 @@ func (r *Repo) Lock(ctx context.Context, exclusive bool, wait time.Duration) (re
 		how = unix.LOCK_EX
 	}
 	for deadline := time.Now().Add(wait); ; {
-		file, err := r.take(how)
+		fd, err := r.take(how)
 		if err == nil {
-			return &lease{file: file}, nil
+			return &lease{fd: fd}, nil
 		}
 		if !errors.Is(err, unix.EWOULDBLOCK) || !time.Now().Before(deadline) {
 			return nil, domain.Unverified(err)
@@ -67,7 +68,8 @@ func (r *Repo) Lock(ctx context.Context, exclusive bool, wait time.Duration) (re
 }
 
 // take opens the lock file anew, locks it without waiting and judges it.
-func (r *Repo) take(how int) (file *os.File, err error) {
+func (r *Repo) take(how int) (locked int, err error) {
+	locked = -1
 	err = r.in(unix.O_NOFOLLOW, func(dir int) error {
 		fd, err := unix.Openat(dir, domain.Lock, unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0o600)
 		if err != nil {
@@ -80,11 +82,11 @@ func (r *Repo) take(how int) (file *os.File, err error) {
 		if err != nil || kind(info) != unix.S_IFREG || info.Nlink != 1 || !owned(info) {
 			return errors.Join(domain.ErrLock, err, unix.Close(fd))
 		}
-		file = os.NewFile(uintptr(fd), domain.Lock)
+		locked = fd
 		return nil
 	})
-	if err != nil && file != nil {
-		return nil, errors.Join(err, file.Close())
+	if err != nil && locked >= 0 {
+		return -1, errors.Join(err, unix.Close(locked))
 	}
-	return file, err
+	return locked, err
 }

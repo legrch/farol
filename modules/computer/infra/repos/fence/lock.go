@@ -66,7 +66,7 @@ func (r *Repo) Admission(ctx context.Context, exclusive bool) (repo.FenceLock, b
 		how = unix.LOCK_EX
 	}
 	for attempt := 1; ; attempt++ {
-		file, err := r.take(how)
+		fd, err := r.take(how)
 		if errors.Is(err, unix.EWOULDBLOCK) {
 			if attempt == attempts {
 				return nil, true, nil
@@ -79,15 +79,18 @@ func (r *Repo) Admission(ctx context.Context, exclusive bool) (repo.FenceLock, b
 		if err != nil {
 			return nil, false, err
 		}
-		if !regular(int(file.Fd())) {
-			return nil, false, errors.Join(domain.ErrLock, file.Close())
+		if !regular(fd) {
+			return nil, false, errors.Join(domain.ErrLock, unix.Close(fd))
 		}
-		return &lease{release: file.Close}, false, nil
+		// The lease closes over the bare descriptor: nothing that the collector
+		// finalizes may own the lock.
+		return &lease{release: func() error { return unix.Close(fd) }}, false, nil
 	}
 }
 
 // take opens the admission file anew and locks it without waiting.
-func (r *Repo) take(how int) (file *os.File, err error) {
+func (r *Repo) take(how int) (locked int, err error) {
+	locked = -1
 	err = r.in(func(dir int) error {
 		fd, err := unix.Openat(dir, domain.Admission, unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0o600)
 		if err != nil {
@@ -96,13 +99,13 @@ func (r *Repo) take(how int) (file *os.File, err error) {
 		if err := unix.Flock(fd, how|unix.LOCK_NB); err != nil {
 			return errors.Join(err, unix.Close(fd))
 		}
-		file = os.NewFile(uintptr(fd), domain.Admission)
+		locked = fd
 		return nil
 	})
-	if err != nil && file != nil {
-		return nil, errors.Join(err, file.Close())
+	if err != nil && locked >= 0 {
+		return -1, errors.Join(err, unix.Close(locked))
 	}
-	return file, err
+	return locked, err
 }
 
 // Mutation makes the directory that only one raise at a time can make. It is

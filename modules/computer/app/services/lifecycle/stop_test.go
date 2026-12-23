@@ -10,7 +10,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -23,39 +25,63 @@ import (
 )
 
 // TestMain also runs the test binary as a Computer MCP process: it joins the
-// prepared contract and lives until it is killed.
+// prepared contract and lives until it is killed. It keeps no reference to its
+// membership and collects garbage, as a caller that dropped it would.
 func TestMain(m *testing.M) {
 	root := os.Getenv("LIFETIME_MEMBER_ROOT")
 	if root == "" {
 		os.Exit(m.Run())
 	}
-	history, err := files.New(root)
-	if err != nil {
-		os.Exit(2)
+	if code := serve(root, os.Getenv("LIFETIME_MEMBER_LEAVE") != ""); code != 0 {
+		os.Exit(code)
 	}
-	repo, err := markers.New(root)
-	if err != nil {
-		os.Exit(2)
-	}
-	s, err := New(repo, fence.Borrow(fence.New(history, time.Now)))
-	if err != nil {
-		os.Exit(3)
-	}
-	if _, err := s.Join(ctx, JoinCommand{Digest: a}); err != nil {
-		os.Exit(4)
-	}
+	collect()
 	_, _ = os.Stdout.WriteString("joined\n")
 	_, _ = io.Copy(io.Discard, os.Stdin)
 	os.Exit(0)
 }
 
-func TestAStopIsProvenOnlyOnceTheOtherProcessIsGone(t *testing.T) {
-	s, repo, root := fixture(t)
-	if err := prepare(s, a); err != nil {
-		t.Fatal(err)
+// serve joins, and may fail to leave. It returns nothing that holds the member.
+func serve(root string, leave bool) int {
+	history, err := files.New(root)
+	if err != nil {
+		return 2
 	}
+	repo, err := markers.New(root)
+	if err != nil {
+		return 2
+	}
+	faulty := &faults{Repo: repo}
+	s, err := New(faulty, fence.Borrow(fence.New(history, time.Now)))
+	if err != nil {
+		return 3
+	}
+	joined, err := s.Join(ctx, JoinCommand{Digest: a})
+	if err != nil {
+		return 4
+	}
+	if leave {
+		faulty.unmark = errDisk
+		if _, err := s.Leave(ctx, LeaveCommand{Member: joined.Member}); err == nil {
+			return 5
+		}
+	}
+	return 0
+}
+
+// collect runs the collector and lets what it queued run.
+func collect() {
+	for range 2 {
+		runtime.GC()
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// process starts another member of the root and returns how to kill it.
+func process(t *testing.T, root string, environment ...string) (kill func()) {
+	t.Helper()
 	child := exec.Command(os.Args[0], "-test.run=^$")
-	child.Env = append(os.Environ(), "LIFETIME_MEMBER_ROOT="+root)
+	child.Env = append(append(os.Environ(), "LIFETIME_MEMBER_ROOT="+root), environment...)
 	input, err := child.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -67,14 +93,48 @@ func TestAStopIsProvenOnlyOnceTheOtherProcessIsGone(t *testing.T) {
 	if err := child.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
+	kill = sync.OnceFunc(func() {
 		_ = child.Process.Kill()
 		_ = child.Wait()
 		_ = input.Close()
 	})
+	t.Cleanup(kill)
 	if line, err := bufio.NewReader(output).ReadString('\n'); err != nil || line != "joined\n" {
 		t.Fatal(line, err)
 	}
+	return kill
+}
+
+// The lifetime is the process's: nothing the program drops may give it up.
+func TestADroppedMemberKeepsTheLifetimeUntilItsProcessEnds(t *testing.T) {
+	for name, environment := range map[string][]string{
+		"dropped":              nil,
+		"after a failed leave": {"LIFETIME_MEMBER_LEAVE=fail"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _, root := fixture(t)
+			if err := prepare(s, a); err != nil {
+				t.Fatal(err)
+			}
+			kill := process(t, root, environment...)
+			stop(t, s)
+			if _, err := s.Wait(ctx, WaitCommand{Patience: time.Millisecond}); !errors.Is(err, domain.ErrMember) {
+				t.Fatal("a living process lost its lifetime", err)
+			}
+			kill()
+			if _, err := s.Wait(ctx, WaitCommand{}); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestAStopIsProvenOnlyOnceTheOtherProcessIsGone(t *testing.T) {
+	s, repo, root := fixture(t)
+	if err := prepare(s, a); err != nil {
+		t.Fatal(err)
+	}
+	kill := process(t, root)
 	stop(t, s)
 	short := time.Millisecond
 	if _, err := s.Wait(ctx, WaitCommand{Patience: short}); !errors.Is(err, domain.ErrMember) {
@@ -89,10 +149,7 @@ func TestAStopIsProvenOnlyOnceTheOtherProcessIsGone(t *testing.T) {
 	if got := observe(t, s); !got.Unconfirmed {
 		t.Fatal(got)
 	}
-	if err := child.Process.Kill(); err != nil {
-		t.Fatal(err)
-	}
-	_ = child.Wait()
+	kill()
 	if _, err := s.Wait(ctx, WaitCommand{}); err != nil {
 		t.Fatal(err)
 	}
