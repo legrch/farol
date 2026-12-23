@@ -2,7 +2,11 @@ package custody
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -113,5 +117,52 @@ func TestAFailedWriteIsNotDone(t *testing.T) {
 	recorded := out.BeginCredential(context.Background())
 	if recorded.Status == capability.RecordDone || recorded.Code != "SETTINGS_WRITE_FAILED" {
 		t.Fatal(recorded.Status, recorded.Code)
+	}
+}
+
+// challenged is the recorded document whose runtime waits for one challenge,
+// with a second configured folder.
+func challenged(t *testing.T) *document.Object {
+	t.Helper()
+	raw, err := os.ReadFile("../../../../tests/fixtures/connector-credential-cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var table struct{ Cases []struct{ Name, Text string } }
+	if err := json.Unmarshal(raw, &table); err != nil {
+		t.Fatal(err)
+	}
+	at := slices.IndexFunc(table.Cases, func(c struct{ Name, Text string }) bool { return c.Name == "document:challenge" })
+	value, err := document.Decode([]byte(table.Cases[at].Text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	object, _ := value.(*document.Object)
+	folders := object.List("computer.workspaces")
+	first, _ := folders[0].(*document.Object)
+	second := first.With("workspaceId", "00000000-0000-4000-8000-000000000009").With("root", "/tmp/farol-other-fixture")
+	return object.With("computer.workspaces", append(folders, second))
+}
+
+func TestAnAttachmentIsRecordedOnlyForTheSelectedFolder(t *testing.T) {
+	ctx := context.Background()
+	selected, unselected := "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000009"
+	proof := connector.AttachmentProof{RuntimeGeneration: strings.Repeat("b", 64), ComputerGeneration: 1,
+		BuildID: strings.Repeat("a", 64), ChallengeSHA256: strings.Repeat("c", 64), ReceiptSHA256: strings.Repeat("d", 64)}
+	for folder, want := range map[string]capability.RecordStatus{unselected: capability.RecordRefused, selected: capability.RecordDone} {
+		file := &memory{saved: challenged(t)}
+		owner := app.New(app.Dependencies{Documents: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
+		if _, err := owner.Initialize(ctx, app.InitializeCommand{}); err != nil {
+			t.Fatal(err)
+		}
+		proof.WorkspaceID = &folder
+		before := file.saved
+		recorded := Records{Settings: owner}.Attach(ctx, proof, time.Unix(0, 0))
+		if recorded.Status != want {
+			t.Fatal(folder, recorded.Status, recorded.Code)
+		}
+		if want == capability.RecordRefused && file.saved != before {
+			t.Fatal("a proof of an unselected folder was written")
+		}
 	}
 }

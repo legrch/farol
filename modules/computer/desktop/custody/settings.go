@@ -108,6 +108,12 @@ func (r Records) ClearPending(ctx context.Context, expected connector.PendingExp
 func (r Records) Attach(ctx context.Context, proof connector.AttachmentProof, at time.Time) capability.Recorded {
 	now := at.UTC().Format("2006-01-02T15:04:05.000Z")
 	command := rule(func(s connector.Settings) (connector.Delta, error) { return connector.Attach(s, proof, now) })
-	command.Require, command.Proven = func(*document.Object) bool { return true }, true
+	// The selection may have moved since the proof was read: the writer asks in
+	// its own turn.
+	command.Require = func(d *document.Object) bool {
+		held, err := settings.Held(d)
+		return err == nil && held.Computer.Selected(proof.WorkspaceID)
+	}
+	command.Proven = true
 	return r.change(ctx, command)
 }

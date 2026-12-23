@@ -16,6 +16,12 @@ func (c Computer) Selection() (*string, bool) {
 	return verified.WorkspaceID, true
 }
 
+// Selected reports that the connection is for exactly this workspace now.
+func (c Computer) Selected(workspaceID *string) bool {
+	selection, ok := c.Selection()
+	return ok && same(selection, workspaceID)
+}
+
 // SelectedApp is the ChatGPT app the owner chose for the current tunnel and
 // connector generation. It routes a check and proves nothing.
 func (c Connector) SelectedApp() (string, bool) {

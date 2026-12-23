@@ -30,7 +30,13 @@ func TestSelectionNeedsACurrentVerification(t *testing.T) {
 	if id, ok := settings.Computer.Selection(); !ok || *id != *scope.WorkspaceID {
 		t.Error("the verified folder is selected")
 	}
+	if !settings.Computer.Selected(scope.WorkspaceID) || settings.Computer.Selected(nil) {
+		t.Error("only the verified folder is the selected one")
+	}
 	settings.Computer.Generation++
+	if settings.Computer.Selected(scope.WorkspaceID) {
+		t.Error("a stale verification selects no folder")
+	}
 	if _, ok := settings.Computer.Selection(); ok {
 		t.Error("a stale verification selects nothing")
 	}

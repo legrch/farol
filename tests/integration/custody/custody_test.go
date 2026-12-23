@@ -600,3 +600,26 @@ func TestAChallengeReplacedDuringTheClaimIsNotMarkedPending(t *testing.T) {
 		t.Fatal("the claim was not kept")
 	}
 }
+
+func TestASelectionThatMovedDuringTheProofRecordsNothing(t *testing.T) {
+	const other = "00000000-0000-4000-8000-000000000009"
+	d, _ := prepared(t, func(object *document.Object) *document.Object {
+		folders := object.List("computer.workspaces")
+		first, _ := folders[0].(*document.Object)
+		second := first.With("workspaceId", other).With("root", "/tmp/farol-other-fixture")
+		return object.With("computer.workspaces", append(folders, second))
+	})
+	var moved string
+	d.proving = func() {
+		d.edit("setup.computer.verified.workspaceId", other)
+		moved = d.digest("state", "config.json")
+	}
+	attached, err := d.service.Attach(context.Background(), service.AttachCommand{})
+	must(t, err)
+	if attached.Status != service.Refused || attached.Code != "CONNECTOR_APP_VERIFICATION_STATE_CHANGED" || attached.Evidence != nil {
+		t.Fatal("the proof of an unselected folder was attached", attached.Status, attached.Code)
+	}
+	if moved == "" || d.digest("state", "config.json") != moved {
+		t.Fatal("the attachment was written")
+	}
+}

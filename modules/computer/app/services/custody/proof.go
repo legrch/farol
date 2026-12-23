@@ -55,7 +55,7 @@ func (s *Service) attach(ctx context.Context, command AttachCommand) (Outcome, *
 		return s.done(ctx), &Evidence{RuntimeGeneration: held.RuntimeGeneration, ComputerGeneration: held.ComputerGeneration,
 			WorkspaceID: held.WorkspaceID, ChallengeSHA256: held.ChallengeSHA256, ReceiptSHA256: held.ReceiptSHA256}
 	}
-	if command.Wanted != nil && !selects(record, command.Wanted.WorkspaceID) {
+	if command.Wanted != nil && !record.Computer.Selected(command.Wanted.WorkspaceID) {
 		return s.refused(ctx, codeInvalid), nil
 	}
 	runtime, challenge := record.Connector.Runtime, record.Connector.Challenge
@@ -72,7 +72,7 @@ func (s *Service) attach(ctx context.Context, command AttachCommand) (Outcome, *
 		proof.BuildID != s.deps.BuildID ||
 		proof.ConnectorGeneration != strconv.FormatUint(record.Connector.Generation, 10) ||
 		command.Wanted != nil && !equal(proof.WorkspaceID, command.Wanted.WorkspaceID) ||
-		!selects(record, proof.WorkspaceID):
+		!record.Computer.Selected(proof.WorkspaceID):
 		return s.refused(ctx, codeInvalid), nil
 	}
 	// The proof was read beside every other writer: the document is looked at
@@ -86,6 +86,7 @@ func (s *Service) attach(ctx context.Context, command AttachCommand) (Outcome, *
 		after.Connector.Generation != record.Connector.Generation ||
 		after.Connector.Runtime == nil || after.Connector.Runtime.RuntimeGeneration != runtime.RuntimeGeneration ||
 		after.Connector.Challenge == nil || after.Connector.Challenge.ChallengeSHA256 != challenge.ChallengeSHA256 ||
+		!after.Computer.Selected(proof.WorkspaceID) ||
 		command.Scope != nil && !command.Scope.Current(after) {
 		return s.refused(ctx, codeChanged), nil
 	}
@@ -99,12 +100,6 @@ func (s *Service) attach(ctx context.Context, command AttachCommand) (Outcome, *
 	}
 	return s.done(ctx), &Evidence{RuntimeGeneration: runtime.RuntimeGeneration, ComputerGeneration: runtime.ComputerGeneration,
 		WorkspaceID: proof.WorkspaceID, ChallengeSHA256: proof.ChallengeSHA256, ReceiptSHA256: proof.ReceiptSHA256}
-}
-
-// selects reports that the connection is for exactly this workspace now.
-func selects(record connector.Settings, workspaceID *string) bool {
-	selection, ok := record.Computer.Selection()
-	return ok && equal(selection, workspaceID)
 }
 
 func equal(a, b *string) bool {

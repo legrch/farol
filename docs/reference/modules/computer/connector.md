@@ -284,6 +284,9 @@ Where Go differs, on purpose:
   still sees the claimed scope and the separate check's conditions. The desktop
   compares the runtime generation alone there. A refusal is answered as unknown
   and keeps the claim.
+- `Attach` records a proof only for the folder that is still selected, asked
+  after the proof was read and again in the settings owner's turn. The desktop
+  does not look again when the check names no scope.
 - A claim or pending record of unknown outcome is answered as unknown, although
   its code, `CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE`, reads as a refusal
   in the window. The switch maps the status, not the code.
