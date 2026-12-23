@@ -106,7 +106,7 @@ describe("ChatGPT session wiring in main", () => {
       "admissionFailure()",
       "continuity()",
       "preSubmitObservation(code)",
-      "retain(operationId, taskState)",
+      "retain(...task)",
       "journalObservation(result)",
       "selectedAttachmentPaths()",
     ])

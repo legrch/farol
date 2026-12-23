@@ -24,6 +24,7 @@ import {
 import type { BrowserDriver } from "../../apps/desktop/bridge/browser.ts";
 import { BridgeError } from "../../apps/desktop/bridge/client.ts";
 import type { ChatCreate, ChatHandle } from "../../apps/desktop/bridge/wire.ts";
+import { readForIntent } from "../support/read-intent";
 
 // Independently pinned producer declarations are compiled by the harness runner
 // only after the existing clean-source/build/input/core attestation gates pass.
@@ -67,8 +68,7 @@ let host: DesktopGoCore | undefined;
 let startAttempted = false;
 let closeAttempted = false;
 const computerAttempts = new Set<string>();
-let computerRead:
-  Awaited<ReturnType<DesktopGoCore["readForIntent"]>> | undefined;
+let computerRead: Awaited<ReturnType<typeof readForIntent>> | undefined;
 let violation: string | null = null;
 const receipt = {
   classification: "controlled-offline-production-composition",
@@ -406,7 +406,8 @@ async function dispatch(command: Command): Promise<unknown> {
       assert.ok(config.workspaceRoot, "CONTROLLED_WORKSPACE_REQUIRED");
       assert.equal(computerAttempts.has(command.kind), false, "NO_READ_REPLAY");
       computerAttempts.add(command.kind);
-      computerRead = await host.readForIntent(
+      computerRead = await readForIntent(
+        host,
         randomUUID(),
         "controlled-workspace",
         "note.md",
@@ -443,7 +444,8 @@ async function dispatch(command: Command): Promise<unknown> {
         );
       }
       const document = currentSettings();
-      const read = await host.readForIntent(
+      const read = await readForIntent(
+        host,
         randomUUID(),
         "controlled-workspace",
         command.kind === "computer-excluded-read" ? "excluded.md" : "note.md",

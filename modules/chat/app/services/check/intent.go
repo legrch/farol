@@ -1,0 +1,35 @@
+package check
+
+import "context"
+
+// IntentCommand asks for the one Send, directly before the page's click.
+type IntentCommand struct{ ID string }
+
+// IntentResult permits the one Send where it is Granted.
+type IntentResult struct{ Granted bool }
+
+// Intent stores the durable mark that must precede the Send. It is granted once:
+// a repeat is not, since the Send may already be on its way.
+func (s *Service) Intent(ctx context.Context, cmd IntentCommand) (*IntentResult, error) {
+	unlock, err := s.lock(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	switch {
+	case s.held == "" || s.held != cmd.ID:
+		return nil, ErrUnavailable
+	case s.doubted:
+		return nil, ErrUnconfirmed
+	case s.intended:
+		return &IntentResult{}, nil
+	}
+	granted, err := s.parts.Ledger.Intent(ctx, cmd.ID)
+	if err != nil {
+		return nil, s.failed(err)
+	}
+	// An intent that this call did not store is another's: nothing here knows
+	// what came of it.
+	s.intended, s.doubted = granted, !granted
+	return &IntentResult{Granted: granted}, nil
+}

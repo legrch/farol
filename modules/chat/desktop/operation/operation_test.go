@@ -19,12 +19,10 @@ import (
 const (
 	one   = "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90"
 	other = "7c2e9d14-8b5f-4a36-a0d7-13f4c9e82b6a"
-
-	key = `{"operationId":"` + one + `"}`
-	// A preview and its key in the journal of one deep test attempt.
-	attempted  = `{"attempt":"` + one + `","operationId":"` + one + `","kind":"readonly"}`
-	attemptKey = `{"attempt":"` + one + `","operationId":"` + one + `"}`
+	key   = `{"operationId":"` + one + `"}`
 )
+
+var shared operation.Journal
 
 type silent struct{}
 
@@ -58,18 +56,26 @@ func serve(t *testing.T, directory string) host {
 	return host{t, service, Methods(service)}
 }
 
-// preview and sent write the shared journal as the task owner does: in process.
-func (h host) preview() {
+// preview, sent and retained write a journal as the owners of the operations do:
+// in process.
+func (h host) preview(journal operation.Journal, id string) {
 	h.t.Helper()
-	if _, err := h.ledger.Prepare(context.Background(), ledger.PrepareCommand{ID: one, Kind: operation.Readonly}); err != nil {
+	if _, err := h.ledger.Prepare(context.Background(), ledger.PrepareCommand{Journal: journal, ID: id, Kind: operation.Readonly}); err != nil {
 		h.t.Fatal(err)
 	}
 }
 
-func (h host) sent() {
+func (h host) sent(journal operation.Journal, id string) {
 	h.t.Helper()
-	if got, err := h.ledger.Intent(context.Background(), ledger.IntentCommand{ID: one}); err != nil || !got.Granted {
+	if got, err := h.ledger.Intent(context.Background(), ledger.IntentCommand{Journal: journal, ID: id}); err != nil || !got.Granted {
 		h.t.Fatal(got, err)
+	}
+}
+
+func (h host) retained() {
+	h.t.Helper()
+	if _, err := h.ledger.Retain(context.Background(), ledger.RetainCommand{ID: one, Result: operation.Result{State: operation.Completed}}); err != nil {
+		h.t.Fatal(err)
 	}
 }
 
@@ -133,15 +139,9 @@ func (h host) record(method, body string) (answer wire.ChatOperationRecord) {
 	return answer
 }
 
-func (h host) intent(body string) (answer wire.ChatOperationIntent) {
-	h.t.Helper()
-	h.ok("chat.operation.intent", body, "ChatOperationIntent", &answer)
-	return answer
-}
-
 func TestEveryMethodIsKnownAndRefusesAMalformedRequest(t *testing.T) {
 	h := serve(t, private(t))
-	if len(h.methods) != 6 {
+	if len(h.methods) != 3 {
 		t.Fatal(len(h.methods))
 	}
 	for name, method := range h.methods {

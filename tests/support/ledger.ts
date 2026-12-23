@@ -12,9 +12,9 @@ export function ledgerBridge(script: Partial<LedgerBridge> = {}) {
   const done = (value: unknown) => async () =>
     ({ status: "done", value }) as never;
   return {
-    prepare: vi.fn(script.prepare ?? done({})),
-    intent: vi.fn(script.intent ?? done({ record: {}, granted: true })),
-    retain: vi.fn(script.retain ?? done({})),
+    begin: vi.fn(script.begin ?? done({ prompt: "prompt" })),
+    intent: vi.fn(script.intent ?? done({ granted: true })),
+    finish: vi.fn(script.finish ?? done({})),
     acknowledge: vi.fn(script.acknowledge ?? done({})),
     recover: vi.fn(script.recover ?? done([])),
     read: vi.fn(script.read ?? done(null)),
@@ -77,49 +77,40 @@ export function memoryLedger() {
   }
 
   const bridge: LedgerBridge = {
-    prepare: (attempt, operationId, kind) =>
-      answer("prepare", () => {
-        const held = records.get(key(attempt));
-        if (held && (attempt || held.phase !== "delivery_acknowledged"))
-          return null;
-        const record: OperationRecord = {
+    begin: (operationId, test, appName) =>
+      answer("begin", () => {
+        if (records.has(operationId)) return null;
+        records.set(operationId, {
           schema: 1,
           operationId,
-          kind,
+          kind: "readonly",
           phase: "prepared",
           createdAt: stamp,
           updatedAt: stamp,
           result: null,
-        };
-        records.set(key(attempt), record);
-        return record;
+        });
+        return { prompt: `${test} check through ${appName}: ${operationId}` };
       }),
-    intent: (attempt, operationId) =>
+    intent: (operationId) =>
       answer("intent", () => {
-        const stored = records.get(key(attempt));
-        if (stored?.phase === "dispatch_intent")
-          return { record: stored, granted: false };
-        const record = move(attempt, operationId, ["prepared"], {
+        if (records.get(operationId)?.phase === "dispatch_intent")
+          return { granted: false };
+        const record = move(operationId, operationId, ["prepared"], {
           phase: "dispatch_intent",
         });
-        return record && { record, granted: true };
+        return record && { granted: true };
       }),
-    retain: (attempt, operationId, result, beforeDispatch) =>
-      answer("retain", () =>
-        move(
-          attempt,
-          operationId,
-          [beforeDispatch ? "prepared" : "dispatch_intent"],
-          {
-            phase: "result_retained",
-            result: {
-              attachmentCount: 0,
-              totalBytes: 0,
-              stagingCleanup: null,
-              ...result,
-            },
+    finish: (operationId, result) =>
+      answer("finish", () =>
+        move(operationId, operationId, ["prepared", "dispatch_intent"], {
+          phase: "result_retained",
+          result: {
+            attachmentCount: 0,
+            totalBytes: 0,
+            stagingCleanup: null,
+            ...result,
           },
-        ),
+        }),
       ),
     acknowledge: (attempt, operationId) =>
       answer("acknowledge", () =>

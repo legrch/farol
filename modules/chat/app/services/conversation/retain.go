@@ -3,6 +3,7 @@ package conversation
 import (
 	"context"
 
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/domain/conversation"
 )
@@ -18,7 +19,7 @@ type RetainCommand struct {
 
 // RetainResult is the conversation afterwards. Its Continuity is the finished
 // task's answer, which is unavailable also where its page was gone.
-type RetainResult struct{ Known }
+type RetainResult struct{ client.Known }
 
 // Retain keeps of a finished task what its outcome asks for. An address the
 // next start would not open is refused and the earlier file stays. A write that

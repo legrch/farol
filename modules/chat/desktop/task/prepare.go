@@ -16,7 +16,7 @@ func prepare(owner *service.Service) desktop.Method {
 	method := effect("ChatTaskPrepare", func(ctx context.Context, body wire.ChatTaskPrepare) (*desktop.Outcome, error) {
 		command := service.PrepareCommand{
 			ID: body.OperationId, Kind: operation.Kind(body.Kind),
-			Workspace: value(body.WorkspaceId), Shown: value(body.ShownId), Facts: taken(body.Facts),
+			Workspace: value(body.WorkspaceId), Shown: value(body.ShownId), Facts: Facts(body.Facts),
 		}
 		if body.Paths != nil {
 			for _, selected := range *body.Paths {

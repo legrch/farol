@@ -19,7 +19,6 @@ type Saved = Pick<
 >;
 type View = ReturnType<Saved["view"]>;
 
-const operationId = "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11";
 const conversationUrl = "https://chatgpt.com/c/abc";
 
 function journalResult(
@@ -240,59 +239,68 @@ describe("journal observation", () => {
 });
 
 describe("conversation retention", () => {
+  // The one command that finishes the task, with the page it is given.
+  const finishing = () => vi.fn(async () => null);
+
   it.each([
     "completed",
     "outcome_unknown",
     "not_authenticated",
     "failed_before_submit",
   ] as const)(
-    "tells Go how the task ended (%s) and what the page showed",
+    "finishes a task that ended %s with what the page shows",
     async (outcome) => {
-      const { subject, retain } = build();
-      await expect(subject.retain(operationId, outcome)).resolves.toBe(
-        "retained",
+      const { subject, retain } = build({
+        retain: async (_outcome, send) => (await send(true), "retained"),
+      });
+      const finish = finishing();
+      await expect(subject.retain(outcome, finish)).resolves.toBe("retained");
+      expect(retain).toHaveBeenCalledExactlyOnceWith(
+        outcome,
+        expect.any(Function),
       );
-      expect(retain.mock.calls).toEqual([
-        [{ operationId, outcome, routed: true, address: conversationUrl }],
-      ]);
+      expect(finish).toHaveBeenCalledExactlyOnceWith({
+        routed: true,
+        address: conversationUrl,
+      });
     },
   );
 
-  it("names no address the route does not have", async () => {
-    const { subject, retain } = build({
-      route: { currentConversationUrl: () => null },
-    });
-    await subject.retain(operationId, "completed");
-    expect(retain.mock.calls).toEqual([
-      [{ operationId, outcome: "completed", routed: true }],
-    ]);
-  });
-
-  it("says that the page is gone", async () => {
-    const { subject, retain } = build({
-      route: null,
-      retain: () => Promise.resolve("unavailable"),
-    });
-    await expect(subject.retain(operationId, "completed")).resolves.toBe(
-      "unavailable",
-    );
-    expect(retain.mock.calls).toEqual([
-      [{ operationId, outcome: "completed", routed: false }],
-    ]);
-  });
-
-  it("lets a route that cannot answer reject, with Go not asked", async () => {
-    const { subject, retain } = build({
-      route: {
+  it.each([
+    [
+      "names no address the route does not have",
+      { currentConversationUrl: () => null },
+      { routed: true },
+    ],
+    ["says that the page is gone", null, { routed: false }],
+    [
+      "takes a route that cannot answer for a page that is gone",
+      {
         currentConversationUrl: () => {
           throw new Error("ROUTE_GONE");
         },
       },
+      { routed: false },
+    ],
+  ])("%s", async (_name, route, page) => {
+    const { subject } = build({
+      route,
+      retain: async (_outcome, send) => (await send(true), "unavailable"),
     });
-    await expect(subject.retain(operationId, "completed")).rejects.toThrow(
-      "ROUTE_GONE",
+    const finish = finishing();
+    await expect(subject.retain("completed", finish)).resolves.toBe(
+      "unavailable",
     );
-    expect(retain).not.toHaveBeenCalled();
+    expect(finish).toHaveBeenCalledExactlyOnceWith(page);
+  });
+
+  it("gives no page where the conversation may not be changed", async () => {
+    const { subject } = build({
+      retain: async (_outcome, send) => (await send(false), "unavailable"),
+    });
+    const finish = finishing();
+    await subject.retain("completed", finish);
+    expect(finish).toHaveBeenCalledExactlyOnceWith(null);
   });
 });
 

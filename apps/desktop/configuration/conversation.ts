@@ -128,7 +128,7 @@ export function createChatgptConversation(ports: ConversationPorts) {
         const model = selected.snapshot;
         const operationId = command.operationId;
         const sessionId = randomUUID();
-        const client = new ReadConversationClient(null, core.chat);
+        const client = new ReadConversationClient(core.chat);
         const current = () => {
           const now = configuration()?.snapshot();
           return (

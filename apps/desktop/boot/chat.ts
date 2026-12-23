@@ -42,7 +42,6 @@ export function composeChat(
   // See apps/desktop/chat/assembly.ts.
   const chatTasks = assembleChatTasks({
     chatTask: cells.chatTask,
-    preparedTasks: services.preparedTasks,
     retainedConversation: services.retainedConversation,
     chatGptRoute: cells.chat.route.get,
     goReadonlyConversation: cells.chat.readonlyConversation.get,

@@ -7,6 +7,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	ledger "github.com/legrch/farol/modules/chat/app/services/operation"
+	"github.com/legrch/farol/modules/chat/domain/operation"
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
@@ -15,11 +16,11 @@ import (
 func TestARestartAnswersWhatWaitsForDelivery(t *testing.T) {
 	directory := private(t)
 	h := started(t, directory)
-	h.preview()
-	h.sent()
-	attempt := `{"attempt":"` + other + `","operationId":"` + other + `"}`
-	h.record("chat.operation.prepare", `{"attempt":"`+other+`","operationId":"`+other+`","kind":"readonly"}`)
-	h.intent(attempt)
+	h.preview(shared, one)
+	h.sent(shared, one)
+	attempt := operation.Journal{Attempt: other}
+	h.preview(attempt, other)
+	h.sent(attempt, other)
 
 	again := serve(t, directory)
 	for body, id := range map[string]string{`{"deep":false,"fresh":false}`: one, `{"deep":true,"fresh":false}`: other} {
@@ -46,9 +47,9 @@ func TestAFreshStartAnswersNothingAndOpensOnlyASettledJournal(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			directory := private(t)
 			h := started(t, directory)
-			h.preview()
+			h.preview(shared, one)
 			if row.sent {
-				h.sent()
+				h.sent(shared, one)
 			}
 			fresh := serve(t, directory)
 			var answer wire.ChatOperationRecovered

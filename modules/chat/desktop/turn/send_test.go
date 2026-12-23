@@ -124,3 +124,27 @@ func TestObserveDuringAnotherWriteAnswersNothingNew(t *testing.T) {
 		t.Fatal("the next observation did not read", f.physical.observes)
 	}
 }
+
+// The sender of queued turns takes the same two steps, by the turn's own name.
+func TestTheSendersStepsAreThoseOfTheMethods(t *testing.T) {
+	ctx := context.Background()
+	deadline := uint64(time.Now().Add(10 * time.Second).UnixMilli())
+	f := newChatFixture(t)
+	h, err := f.ingress.create(ctx, "sender", chatInput(false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if handle, full, err := f.ingress.Next(ctx, deadline); err != nil || full || handle != h.HandleId {
+		t.Fatal(handle, full, err)
+	}
+	if err := f.ingress.Send(ctx, "absent", deadline); err != errHandleRefused {
+		t.Fatal(err)
+	}
+	if err := f.ingress.Send(ctx, h.HandleId, deadline); err != nil || f.physical.sends != 1 {
+		t.Fatal(err, f.physical.sends)
+	}
+	// Nothing is queued any more, which is no full house.
+	if handle, full, err := f.ingress.Next(ctx, deadline); err == nil || full || handle != "" {
+		t.Fatal(handle, full, err)
+	}
+}

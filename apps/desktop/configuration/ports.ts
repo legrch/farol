@@ -23,7 +23,8 @@ import type {
   ReadConversationClient,
   ReadConversationProjection,
 } from "../bridge/conversation";
-import type { ChatComputerAdmissionResponse } from "../bridge/wire";
+import type { RetainedAnswer } from "../bridge/retained";
+import type { ChatTaskPage } from "../bridge/wire";
 import type { DesktopGoCore } from "../core/host";
 import type { captureChatStartupProfile } from "../chat/startup";
 import type { DesktopAdmission } from "../host/admission";
@@ -42,16 +43,13 @@ export type ChatgptConfigurationCommand = Exclude<
 // The previews on screen: what each shows and what drives the page. Go holds the
 // task itself and alone says whether it may still be sent.
 export type PendingChatGptReadonlyTask = Readonly<{
-  goAdmission: ChatComputerAdmissionResponse;
   operationId: string;
   workspaceId: string;
   workspaceLabel: string;
   relativePath: string;
   bytes: number;
   contextCharacters: number;
-  contextTruncated: boolean;
   excludedPaths: readonly string[];
-  prompt: string;
   /** As Go said it, for the preview only. */
   expiresAt: string;
   /** The saved conversation as the preview was begun over it. */
@@ -61,7 +59,6 @@ export type PendingChatGptReadonlyTask = Readonly<{
 export type PendingChatGptAttachmentTask = Readonly<{
   operationId: string;
   attachments: StagedChatGptAttachments;
-  prompt: string;
   expiresAt: string;
   /** The saved conversation as the preview was begun over it. */
   conversationMark: number;
@@ -107,8 +104,16 @@ type ChatStartupProfile = ReturnType<typeof captureChatStartupProfile>;
 // late getter, setter or callback, bound to its real receiver at call time; the
 // module copies no state and constructs no owner of its own. A constant main
 // owns (map, ledger, registry) is passed by reference.
-/** kept: Go did not take its admission back, so the preview stays. */
-export type ReadonlyDiscard = Readonly<{ status: "done" | "kept" }>;
+/** kept: Go did not give the preview up, so it stays; the code says why. */
+export type ReadonlyDiscard =
+  | Readonly<{ status: "done" }>
+  | Readonly<{
+      status: "kept";
+      code:
+        | "CHATGPT_CONVERSATION_REFUSED"
+        | "CHATGPT_TASK_IN_PROGRESS"
+        | "CHATGPT_TASK_REQUIRES_REVIEW";
+    }>;
 
 export type ConfigurationChatgptPorts = Readonly<{
   configuration: () => ProductConfigurationService | null;
@@ -177,8 +182,8 @@ export type ConfigurationChatgptPorts = Readonly<{
   chatGptConversationContinuity: () => ConversationContinuity;
   chatGptConversationAdmissionFailure: () => ProductConfigurationResult | null;
   retainChatGptConversation: (
-    operationId: string,
     taskState: ConversationTaskState,
+    finish: (page: ChatTaskPage | null) => Promise<RetainedAnswer | null>,
   ) => Promise<ConversationContinuity>;
   chatGptJournalObservation: (result: ChatGptTaskJournalResult) => unknown;
   chatGptAppPreSubmitObservation: (code: string | null) => unknown;
@@ -192,8 +197,8 @@ export type ConfigurationChatgptPorts = Readonly<{
     pending: PendingChatGptReadonlyTask,
   ) => Promise<ReadonlyDiscard>;
   withdrawGoReadonlyAdmission: (
-    admission: ChatComputerAdmissionResponse | undefined,
-  ) => Promise<boolean>;
+    operationId: string,
+  ) => Promise<ReadonlyDiscard>;
   readonlyAccountCurrent: (
     pending: PendingChatGptReadonlyTask,
     route: ChatGptRoute,

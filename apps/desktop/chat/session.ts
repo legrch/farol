@@ -3,6 +3,8 @@ import type { BrowserWindow, OpenDialogOptions } from "electron";
 import { z } from "zod";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/record";
+import type { RetainedAnswer } from "../bridge/retained";
+import type { ChatTaskFinish, ChatTaskPage } from "../bridge/wire";
 import type { RetainedConversation } from "./retained";
 
 // The ChatGPT conversation the owner is continuing and the journal beside it:
@@ -94,23 +96,30 @@ export function createChatGptSession<Failure>(
     };
   }
 
-  // Go decides what of it is kept and whether that succeeded.
-  async function retainChatGptConversation(
-    operationId: string,
-    taskState:
-      | "completed"
-      | "not_authenticated"
-      | "failed_before_submit"
-      | "outcome_unknown",
+  // What the page of a finished task shows. One that cannot answer is gone.
+  function shownPage(): ChatTaskPage {
+    try {
+      const route = chatGptRoute();
+      const address = route?.currentConversationUrl() ?? null;
+      return {
+        routed: route !== null,
+        ...(address === null ? {} : { address }),
+      };
+    } catch {
+      return { routed: false };
+    }
+  }
+
+  // Go decides what of it is kept and whether that succeeded. `finish` is the
+  // one command that ends the task; it is given no page where the saved
+  // conversation may not be changed any more.
+  function retainChatGptConversation(
+    outcome: ChatTaskFinish["state"],
+    finish: (page: ChatTaskPage | null) => Promise<RetainedAnswer | null>,
   ): Promise<ReturnType<RetainedConversation["continuity"]>> {
-    const route = chatGptRoute();
-    const address = route?.currentConversationUrl() ?? null;
-    return retainedConversation.retain({
-      operationId,
-      outcome: taskState,
-      routed: route !== null,
-      ...(address === null ? {} : { address }),
-    });
+    return retainedConversation.retain(outcome, (keep) =>
+      finish(keep ? shownPage() : null),
+    );
   }
 
   function chatGptJournalObservation(result: ChatGptTaskJournalResult) {

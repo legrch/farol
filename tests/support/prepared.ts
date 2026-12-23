@@ -1,7 +1,10 @@
 import { vi } from "vitest";
 import type { LedgerAnswer } from "../../apps/desktop/bridge/operation";
+import type { TaskFinished } from "../../apps/desktop/bridge/prepared";
 import type {
+  ChatTaskFinish,
   ChatTaskPrepared,
+  ChatTaskSubmitted,
   ChatTaskVerdict,
 } from "../../apps/desktop/bridge/wire";
 import { createOperationLedger } from "../../apps/desktop/chat/ledger";
@@ -47,6 +50,41 @@ export const prepared: ChatTaskPrepared = {
   ],
 };
 
+/** A permit of the one Send, over those copies. */
+export const permitted: ChatTaskSubmitted = {
+  granted: true,
+  send: { prompt: "prompt text", files: prepared.files },
+};
+
+/** What Go kept of a task that ended so. */
+export const finished = (
+  command: ChatTaskFinish,
+  over: Partial<TaskFinished> = {},
+): TaskFinished => ({
+  removed: true,
+  saved: command.page
+    ? done({ view: "retained", continuity: "retained" })
+    : null,
+  record: done({
+    schema: 1,
+    operationId: command.operationId,
+    kind: "attachment",
+    phase: "result_retained",
+    createdAt: "2026-12-23T00:00:00.000Z",
+    updatedAt: "2026-12-23T00:00:00.000Z",
+    result: {
+      state: command.state,
+      code: command.code ?? null,
+      deltaCount: Number(command.deltaCount),
+      observedCharacters: Number(command.observedCharacters),
+      attachmentCount: 2,
+      totalBytes: 12,
+      stagingCleanup: "removed",
+    },
+  }),
+  ...over,
+});
+
 export function preparedBridge(script: Partial<PreparedBridge> = {}) {
   return {
     recover: vi.fn<PreparedBridge["recover"]>(
@@ -59,7 +97,10 @@ export function preparedBridge(script: Partial<PreparedBridge> = {}) {
       script.prepare ?? (async () => done(prepared)),
     ),
     submit: vi.fn<PreparedBridge["submit"]>(
-      script.submit ?? (async () => done({ granted: true, drop: false })),
+      script.submit ?? (async () => done(permitted)),
+    ),
+    finish: vi.fn<PreparedBridge["finish"]>(
+      script.finish ?? (async (command) => done(finished(command))),
     ),
     cancel: vi.fn<PreparedBridge["cancel"]>(
       script.cancel ?? (async () => done({ removed: true })),

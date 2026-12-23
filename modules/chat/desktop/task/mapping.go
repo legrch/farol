@@ -6,8 +6,8 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// facts takes over what only the desktop knows.
-func taken(body wire.ChatTaskFacts) task.Facts {
+// Facts takes over what only the desktop knows.
+func Facts(body wire.ChatTaskFacts) task.Facts {
 	out := task.Facts{Build: body.BuildId}
 	held := body.Settings
 	if held == nil {

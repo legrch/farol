@@ -68,8 +68,8 @@ describe("runManualDeepTest", () => {
     });
     expect(f.send).toHaveBeenCalledTimes(1);
     const prompt = f.send.mock.calls[0]![0];
-    expect(prompt).toContain("Run a manual Deep test using the selected Farol");
-    expect(prompt).toContain(`farol-deep-test-${id}.txt`);
+    // Go's message for this check, as it came.
+    expect(prompt).toBe(`deep check through Farol: ${id}`);
     expect(f.route.runReadonlyTask).toHaveBeenCalledWith(
       prompt,
       [],
@@ -91,15 +91,13 @@ describe("runManualDeepTest", () => {
     expect(f.admission.occupied("connector-task")).toBe(false);
   });
 
-  it("sends the connection prompt without file operations", async () => {
+  it("asks for the connection prompt", async () => {
     const f = await deepFixture();
     expect(await f.run(randomUUID(), "", "connection")).toMatchObject({
       ok: true,
     });
     const prompt = f.send.mock.calls[0]![0];
-    expect(prompt).toContain("computer_connection_status");
-    expect(prompt).toContain("do not read or change files");
-    expect(prompt).not.toContain("computer_workspace_write");
+    expect(prompt).toMatch(/^connection check through Farol: /u);
   });
 
   it("holds both host admissions, as a manual diagnostic, through the in-flight request", async () => {
@@ -573,13 +571,13 @@ describe("runManualDeepTest", () => {
       expect(await f.run(id)).toMatchObject({ ok: true });
       seen.push(phase(f, id));
       expect(seen).toEqual(["prepared", "dispatch_intent", "result_retained"]);
-      expect(f.ledger.calls).toEqual(["prepare", "intent", "retain"]);
+      expect(f.ledger.calls).toEqual(["begin", "intent", "finish"]);
     });
 
     it("refuses before preparing when the ledger refuses", async () => {
       const f = await deepFixture();
       const id = randomUUID();
-      f.ledger.faults.set("prepare", "refused");
+      f.ledger.faults.set("begin", "refused");
       expect(await f.run(id)).toEqual(journalFailed);
       expect(phase(f, id)).toBeNull();
       expect(f.state.recoveryReady).toBe(true);
@@ -617,7 +615,7 @@ describe("runManualDeepTest", () => {
         phase: "result_retained",
         result: { state: "failed_before_submit" },
       });
-      expect(f.ledger.calls).toEqual(["prepare", "retain"]);
+      expect(f.ledger.calls).toEqual(["begin", "finish"]);
     });
 
     it("retains a refusal after intent when the binding changes before the click", async () => {
@@ -644,7 +642,7 @@ describe("runManualDeepTest", () => {
       expect(f.ledger.record(id)).toMatchObject({
         phase: "result_retained",
       });
-      expect(f.ledger.calls).toEqual(["prepare", "intent", "retain"]);
+      expect(f.ledger.calls).toEqual(["begin", "intent", "finish"]);
     });
 
     it("refuses the dispatch intent when the state changed after preparation", async () => {
@@ -820,15 +818,15 @@ describe("acknowledgeDeepTest", () => {
 describe("deep test against a ledger that does not answer done", () => {
   const unconfirmed = { ok: false, error: "CHATGPT_CONVERSATION_UNCONFIRMED" };
   it.each([
-    ["prepare", "refused", journalFailed, true, null, 0],
-    ["prepare", "unknown", unconfirmed, false, null, 0],
-    ["prepare", "lost", unconfirmed, false, "prepared", 0],
+    ["begin", "refused", journalFailed, true, null, 0],
+    ["begin", "unknown", unconfirmed, false, null, 0],
+    ["begin", "lost", unconfirmed, false, "prepared", 0],
     ["intent", "refused", unconfirmed, false, "prepared", 0],
     ["intent", "unknown", unconfirmed, false, "prepared", 0],
     ["intent", "lost", unconfirmed, false, "dispatch_intent", 0],
-    ["retain", "refused", unconfirmed, false, "dispatch_intent", 1],
-    ["retain", "unknown", unconfirmed, false, "dispatch_intent", 1],
-    ["retain", "lost", unconfirmed, false, "result_retained", 1],
+    ["finish", "refused", unconfirmed, false, "dispatch_intent", 1],
+    ["finish", "unknown", unconfirmed, false, "dispatch_intent", 1],
+    ["finish", "lost", unconfirmed, false, "result_retained", 1],
   ] as const)(
     "%s answered %s",
     async (step, fault, answer, ready, held, sends) => {
@@ -847,12 +845,12 @@ describe("deep test against a ledger that does not answer done", () => {
   it("touches no route when the target changed while the attempt was stored", async () => {
     const f = await deepFixture();
     const id = randomUUID();
-    const prepare = f.ledger.bridge.prepare;
+    const begin = f.ledger.bridge.begin;
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
-    f.ledger.bridge.prepare = async (...args) => {
+    f.ledger.bridge.begin = async (...args) => {
       await held;
-      return prepare(...args);
+      return begin(...args);
     };
     const running = f.run(id);
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -863,7 +861,7 @@ describe("deep test against a ledger that does not answer done", () => {
       evidence: { state: "failed_before_submit" },
     });
     expect(f.route.runReadonlyTask).not.toHaveBeenCalled();
-    expect(f.ledger.calls).toEqual(["prepare", "retain"]);
+    expect(f.ledger.calls).toEqual(["begin", "finish"]);
     expect(phase(f, id)).toBe("result_retained");
   });
 
@@ -871,7 +869,7 @@ describe("deep test against a ledger that does not answer done", () => {
     const f = await deepFixture();
     const id = randomUUID();
     f.route.runReadonlyTask.mockImplementationOnce(async (_p, _a, observer) => {
-      await f.operationLedger.permit(id, id);
+      await f.operationLedger.permit(id);
       await (observer as DeepObserver).onDispatchIntent();
       f.send("never");
       return sendRequested;

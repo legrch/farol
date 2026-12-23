@@ -55,17 +55,6 @@ describe("retained account IPC replies", () => {
       current: () => current,
       read,
       approve: rpc,
-      admission: {
-        ownerId: "owner",
-        sessionId: "session",
-        taskId: "task",
-        taskEpoch: "1",
-        participantId: "participant",
-        turnId: "turn",
-        generation: "1",
-        admissionOperationId: "read",
-        storeRevision: "1",
-      },
     });
     const observed = await confirmation.inspect();
     const command = { ...approve, confirmationId: observed.confirmationId };

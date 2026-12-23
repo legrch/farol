@@ -132,6 +132,7 @@ export const unknownCodes = [
   "computer_original_stop_refusal_crossed",
   "host_core_closing",
   "host_original_stop_unavailable",
+  "read_chat_owner_crossed",
   "host_original_stop_connector_unavailable",
   "CONTINUITY_PUBLICATION_FENCED",
   "ORIGINAL_STOP_SETTINGS_FENCED",

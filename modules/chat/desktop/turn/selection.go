@@ -16,8 +16,8 @@ func Resolution(s wire.BrowserResolution) conversation.ModelResolution {
 	return conversation.ModelResolution{RequestedAlias: s.RequestedAlias, RequestedExecutor: s.RequestedExecutor, RequestedEffort: s.RequestedEffort, RequestedMode: s.RequestedMode, Resolved: Selection(s.Resolved), ConfigSHA256: s.ConfigSHA256, TranslationID: s.TranslationId}
 }
 
-// wireCapture renders the captured selection of a start.
-func wireCapture(capture client.ModelSelectionCapture) (wire.BrowserSelection, wire.BrowserResolution, wire.BrowserRequiredControls) {
+// WireCapture renders the captured selection of a start.
+func WireCapture(capture client.ModelSelectionCapture) (wire.BrowserSelection, wire.BrowserResolution, wire.BrowserRequiredControls) {
 	selection := capture.Selection
 	resolved := wire.BrowserSelection{Provider: selection.Provider, Alias: selection.Alias, AccountId: selection.AccountID, ModelId: selection.ModelID, Effort: selection.Effort, Mode: selection.Mode, ToolsEnabled: selection.ToolsEnabled, ConnectorId: selection.ConnectorID, ConnectorGrantId: selection.ConnectorGrantID}
 	r := capture.Resolution

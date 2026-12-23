@@ -83,6 +83,20 @@ func (h *Holder) Selected() (*Route, error) {
 	return h.route, nil
 }
 
+// Read reads one file over the installed route, for a caller in this process. It
+// passes the same admission as the read method.
+func (h *Holder) Read(ctx context.Context, in workspacect.ReadRequest) (*workspacect.ReadResponse, error) {
+	route, err := h.Selected()
+	if err != nil {
+		return nil, err
+	}
+	contract, err := route.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Read)
+	if err != nil {
+		return nil, err
+	}
+	return contract.Read(ctx, in)
+}
+
 // RouteFailure is a route's refusal in the workspace vocabulary. No
 // unclassified error establishes an absent owner or replay.
 func RouteFailure(err error) error {

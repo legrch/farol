@@ -12,6 +12,16 @@ func (s *Ingress) serveSend(ctx context.Context, r desktop.Request) (*desktop.Ou
 	return s.serveAction(ctx, r, Handle.Send)
 }
 
+// Send sends the message of one retained turn, with the check it was retained
+// with ahead of it.
+func (s *Ingress) Send(ctx context.Context, handle string, deadline uint64) error {
+	h, err := s.Get(handle)
+	if err != nil {
+		return err
+	}
+	return h.Send(ctx, deadline)
+}
+
 func (s *Ingress) serveObserve(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 	return s.serveAction(ctx, r, func(h Handle, ctx context.Context, deadline uint64) error {
 		// A busy observation took nothing that is not written and its event is

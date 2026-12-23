@@ -13,7 +13,6 @@ import {
   type Client,
   type NativeCodexReadSelection,
 } from "../bridge/client.ts";
-import { ComputerBridge } from "../bridge/computer.ts";
 import { SelfTestManager } from "../bridge/manager.ts";
 import { SelfTestObserver } from "../bridge/observer.ts";
 import type { SelfTestSelection } from "../bridge/diagnostic.ts";
@@ -23,7 +22,7 @@ import { ChatBridge } from "../bridge/chat.ts";
 import { ChatHistoryBridge } from "../bridge/history.ts";
 import { RecoveryArchiveReader } from "../recovery/archive.ts";
 import { ChatComputerBridge } from "../bridge/workspace.ts";
-import { ReadIntentBridge } from "../bridge/intent.ts";
+import { ReadonlyTaskBridge } from "../bridge/readonly.ts";
 import { TaskModelPolicyBridge } from "../bridge/policy.ts";
 import { TaskModelCatalogueBridge } from "../bridge/catalogue.ts";
 import { CodexDiscoveryBridge } from "../bridge/discovery.ts";
@@ -41,13 +40,9 @@ import { SettingsDocuments, SettingsPolicyBridge } from "../bridge/settings.ts";
 import { TunnelBridge } from "../bridge/tunnel.ts";
 import { LifetimeBridge } from "../bridge/lifetime.ts";
 import {
+  type ChatReadonlyPrepare,
   type Context,
   type CoreRetirementAcknowledged,
-  type ChatComputerAdmissionResponse,
-  type ChatReadIntentPromote,
-  type ChatReadIntentResolve,
-  type ChatReadIntentAccountApprove,
-  type ChatReadIntentAccountRevoke,
   type ComputerConnectorBinding,
   type ComputerStopAdmitRequest,
   type ComputerStopAdvanceRequest,
@@ -136,9 +131,9 @@ export class DesktopGoCore {
   private readonly continuity: ContinuityStatusBridge;
   private readonly originalStop: OriginalStopBridge;
   private readonly connectionCheck: ConnectionCheckBridge;
-  private readonly computer: ComputerBridge;
   private readonly connector: ConnectorHostBridge | undefined;
-  private readonly readIntent: ReadIntentBridge;
+  // The read-only ChatGPT task, which Go alone reads, holds and sends.
+  private readonly readonlyTasks: ReadonlyTaskBridge;
   private readonly historyBridge: ChatHistoryBridge;
   private readonly retiredArchiveReader: RecoveryArchiveReader;
   private readonly taskModelPolicy: TaskModelPolicyBridge;
@@ -189,12 +184,11 @@ export class DesktopGoCore {
     this.continuity = new ContinuityStatusBridge(client);
     this.originalStop = new OriginalStopBridge(client);
     this.connectionCheck = new ConnectionCheckBridge(client);
-    this.computer = new ComputerBridge(client);
     this.connector =
       buildId === undefined
         ? undefined
         : new ConnectorHostBridge(client, client.verifiedContext, buildId);
-    this.readIntent = new ReadIntentBridge(client);
+    this.readonlyTasks = new ReadonlyTaskBridge(client);
     this.historyBridge = new ChatHistoryBridge(client);
     this.retiredArchiveReader = new RecoveryArchiveReader(
       client,
@@ -353,34 +347,20 @@ export class DesktopGoCore {
     if (status === "refused" && this.documents.fault !== undefined) return;
     throw unpublished(status);
   }
-  async readForIntent(
-    operationId: string,
-    workspaceId: string,
-    relativePath: string,
+  // One preview of a picked file. The approval is published first, because the
+  // read intent Go admits uses a publication up.
+  async prepareReadonlyTask(
+    command: Omit<ChatReadonlyPrepare, "publication" | "sessionId" | "turnId">,
   ) {
     await this.publishCurrent();
-    const admission = await this.authority.admitRead({
-      sessionId: this.sessionId,
-      taskId: operationId,
-      turnId: randomUUID(),
-      workspaceIds: [workspaceId],
-    });
-    const result = await this.computer.read(
-      {
-        ownerId: admission.ownerId,
-        sessionId: admission.sessionId,
-        taskId: admission.taskId,
-        taskEpoch: admission.taskEpoch,
-        participantId: admission.participantId,
-        turnId: admission.turnId,
-        generation: admission.generation,
-        callId: randomUUID(),
-        workspaceId,
-        relativePath,
-      },
-      { requestId: randomUUID(), context: this.client.verifiedContext },
+    return this.authority.spend((publication) =>
+      this.readonlyTasks.prepare({
+        ...command,
+        sessionId: this.sessionId,
+        turnId: randomUUID(),
+        publication,
+      }),
     );
-    return { admission, result };
   }
   listSettingsWorkspace(
     computerGeneration: number,
@@ -621,30 +601,14 @@ export class DesktopGoCore {
       return this.selfTests.observe(workspaceId, selection);
     return this.selfTestObserver().observe(workspaceId, selection);
   }
-  promoteReadIntent(input: ChatReadIntentPromote) {
+  /** The commands on the preview that is held. */
+  get readonlyTask(): Pick<
+    ReadonlyTaskBridge,
+    "approve" | "discard" | "submit"
+  > {
     if (this.closeResult)
-      throw new BridgeError("unavailable", "host_read_intent_unavailable");
-    return this.readIntent.promote(input);
-  }
-  resolveReadIntent(input: ChatReadIntentResolve) {
-    if (this.closeResult)
-      throw new BridgeError("unavailable", "host_read_intent_unavailable");
-    return this.readIntent.resolve(input);
-  }
-  approveReadAccount(input: ChatReadIntentAccountApprove) {
-    if (this.closeResult)
-      throw new BridgeError("unavailable", "host_read_intent_unavailable");
-    return this.readIntent.approveAccount(input);
-  }
-  revokeReadAccount(input: ChatReadIntentAccountRevoke) {
-    if (this.closeResult)
-      throw new BridgeError("unavailable", "host_read_intent_unavailable");
-    return this.readIntent.revokeAccount(input);
-  }
-  withdrawReadIntent(admission: ChatComputerAdmissionResponse) {
-    if (this.closeResult)
-      throw new BridgeError("unavailable", "host_read_intent_unavailable");
-    return this.readIntent.withdraw(admission);
+      throw new BridgeError("unavailable", "host_readonly_task_unavailable");
+    return this.readonlyTasks;
   }
   // Exact child closure remains distinct from module/journal clean retirement.
   close(): Promise<void> {

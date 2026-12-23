@@ -1,13 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { BridgeError, type Client } from "../bridge/client";
+import type { LedgerAnswer } from "../bridge/operation";
 import {
   validate,
   validUnicode,
   type Context,
   type Json,
   type ComputerAuthorityPublication,
-  type ChatComputerAdmissionRequest,
-  type ChatComputerAdmissionResponse,
   type ComputerSettingsListResponse,
 } from "../bridge/wire";
 
@@ -24,9 +23,6 @@ function settingsEntry(value: unknown): value is string {
     Buffer.byteLength(name, "utf8") <= 255
   );
 }
-
-// Go's refusal of exactly the admission sent: it claimed and admitted nothing.
-class AdmissionRefused extends BridgeError {}
 
 // Trusted desktop composition only. Go owns approval, its publication, live
 // admission and durable effects. This adapter holds what the settings writer
@@ -69,55 +65,28 @@ export class GoComputerAuthority {
     this.ownerPublication = known;
   }
 
-  async admitRead(
-    intent: Omit<ChatComputerAdmissionRequest, "publication">,
-  ): Promise<ChatComputerAdmissionResponse> {
+  // Lends the publication to the one admission Go makes under it, which uses it
+  // up. An answer that was lost may have admitted: nothing else is asked of this
+  // authority then.
+  async spend<T>(
+    admit: (
+      publication: ComputerAuthorityPublication,
+    ) => Promise<LedgerAnswer<T>>,
+  ): Promise<LedgerAnswer<T>> {
     if (this.blocked || this.pending || !this.publication)
       throw new BridgeError("unavailable", "computer_publication_unavailable");
     const publication = this.publication;
-    const request = {
-      ...intent,
-      workspaceIds: [...intent.workspaceIds],
-      publication,
-    };
-    if (!validate("ChatComputerAdmissionRequest", request))
-      throw new BridgeError("refused", "invalid_read_intent");
     this.pending = true;
+    let known = false;
     try {
-      const operation = randomUUID();
-      const admitted = await this.effect<ChatComputerAdmissionResponse>(
-        "chat.turn",
-        request as unknown as Json,
-        "ChatComputerAdmissionResponse",
-        operation,
-      );
-      if (
-        admitted.ownerId !== "owner-desktop" ||
-        admitted.sessionId !== request.sessionId ||
-        admitted.taskId !== request.taskId ||
-        admitted.turnId !== request.turnId ||
-        admitted.taskEpoch !== "1" ||
-        admitted.generation !== "1" ||
-        admitted.admissionOperationId !== operation ||
-        BigInt(admitted.storeRevision) !==
-          BigInt(request.publication.storeRevision) + 1n
-      )
-        throw new BridgeError("unknown", "crossed_computer_admission");
-      // This acknowledgement describes the actual Go-created owner. It does not
-      // grant authority locally; each subsequent Computer call is checked in Go.
+      const answer = await admit({ ...publication });
+      known = answer.status !== "unknown";
+      return answer;
+    } finally {
       this.pending = false;
+      if (!known) this.blocked = true;
+      // A newer one served meanwhile stays usable.
       if (this.publication === publication) this.publication = undefined;
-      return Object.freeze({ ...admitted });
-    } catch (error) {
-      if (!(error instanceof AdmissionRefused)) {
-        this.blocked = true;
-        throw error;
-      }
-      // Only this admission ends. The publication it used is spent; a newer one
-      // served meanwhile stays usable.
-      this.pending = false;
-      if (this.publication === publication) this.publication = undefined;
-      throw error;
     }
   }
 
@@ -248,43 +217,6 @@ export class GoComputerAuthority {
       throw error;
     } finally {
       this.settingsInFlight = false;
-    }
-  }
-
-  private async effect<T>(
-    method: string,
-    body: Json,
-    schema: string,
-    operation = randomUUID(),
-  ): Promise<T> {
-    const id = randomUUID();
-    try {
-      const outcome = await this.client.request(method, body, {
-        id,
-        operationId: operation,
-      });
-      if (
-        !validate("Outcome", outcome) ||
-        outcome.requestId !== id ||
-        outcome.operationId !== operation ||
-        outcome.context.profileId !== this.context.profileId ||
-        outcome.context.backendGeneration !== this.context.backendGeneration
-      )
-        throw new BridgeError("unknown", "crossed_computer_acknowledgement");
-      if (outcome.status !== "ok") {
-        const Failure =
-          outcome.status === "refused" ? AdmissionRefused : BridgeError;
-        throw new Failure(
-          outcome.status,
-          outcome.code ?? "computer_publication_failed",
-        );
-      }
-      if (outcome.code !== undefined || !validate(schema, outcome.data))
-        throw new BridgeError("unknown", "invalid_computer_acknowledgement");
-      return outcome.data as T;
-    } catch (error) {
-      if (!(error instanceof AdmissionRefused)) this.blocked = true;
-      throw error;
     }
   }
 }
