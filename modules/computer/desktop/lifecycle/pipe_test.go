@@ -19,6 +19,7 @@ import (
 	app "github.com/legrch/farol/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/modules/computer/app/services/receipt"
 	execution "github.com/legrch/farol/modules/computer/domain/fence"
+	domain "github.com/legrch/farol/modules/computer/domain/lifecycle"
 	markers "github.com/legrch/farol/modules/computer/infra/repos/lifecycle"
 	files "github.com/legrch/farol/modules/computer/infra/repos/receipt"
 	"github.com/legrch/farol/pkg/ipc"
@@ -416,14 +417,25 @@ func TestAFreshStartPassesAnInheritedStop(t *testing.T) {
 		_, said := ask("computer.launch.observe", struct{}{})
 		return strings.Contains(said, `"unconfirmed":true`)
 	}
-	if err := pipe.Begin(ctx, false); err != nil || !unconfirmed() {
+	started := 0
+	start := func(context.Context) error { started++; return nil }
+	if err := pipe.Begin(ctx, false, start); err != nil || !unconfirmed() {
 		t.Fatal("an ordinary start passed the Stop", err)
 	}
-	if err := pipe.Begin(ctx, true); err != nil || unconfirmed() {
+	held := func(context.Context) error {
+		if _, err := lifetime.Join(ctx, app.JoinCommand{Digest: a}); !errors.Is(err, domain.ErrMember) {
+			t.Fatal("a member was not kept out of the start", err)
+		}
+		return errDisk
+	}
+	if err := pipe.Begin(ctx, true, held); !errors.Is(err, errDisk) || !unconfirmed() {
+		t.Fatal("a failed start passed the Stop", err)
+	}
+	if err := pipe.Begin(ctx, true, start); err != nil || unconfirmed() {
 		t.Fatal("a fresh start left the Stop unconfirmed", err)
 	}
 	// A launch without a state directory has no root to pass anything in.
-	if err := (*Pipe)(nil).Begin(ctx, true); err != nil {
-		t.Fatal(err)
+	if err := (*Pipe)(nil).Begin(ctx, true, start); err != nil || started != 3 {
+		t.Fatal(started, err)
 	}
 }

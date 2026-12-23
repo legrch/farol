@@ -52,14 +52,14 @@ func NewPipe(lifetime Custody, raised Drains, receipts Receipts) *Pipe {
 	return &Pipe{lifetime: lifetime, fence: raised, receipts: receipts}
 }
 
-// Begin is the core's own start over the launch root. A fresh one goes past an
-// inherited Stop before anything is served. The core holds its profile claim by
-// then, so the old owner is already excluded and nothing is left to admit.
-func (p *Pipe) Begin(ctx context.Context, fresh bool) error {
+// Begin runs the core's own start over the launch root. A fresh one first goes
+// past an inherited Stop, and keeps every member out from before start creates
+// anything until it has returned. Any other one just runs.
+func (p *Pipe) Begin(ctx context.Context, fresh bool, start func(context.Context) error) error {
 	if p == nil || !fresh {
-		return nil
+		return start(ctx)
 	}
-	_, err := p.lifetime.Fresh(ctx, app.FreshCommand{Admit: func(context.Context) error { return nil }})
+	_, err := p.lifetime.Fresh(ctx, app.FreshCommand{Admit: start})
 	return err
 }
 

@@ -120,137 +120,135 @@ func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*delegati
 // opened is in owners before the next step that can fail. The areas exist only
 // while this runs.
 func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation string) error {
-	lifetime := r.lifetime.Context()
-	scope := journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}
-	peer := wire.Context{ProfileId: launch.Profile.ProfileID, BackendGeneration: generation}
-	stores := &storageArea{buildID: r.buildID, generation: generation, launch: launch, owned: &r.owners}
-	chats := &chatArea{lifetime: lifetime, launch: launch, scope: scope, peer: peer, stores: stores, owned: &r.owners,
-		drain: r.drainSession, freeze: r.freezeForRetirement, release: r.closeCodexRead}
-	computers := &computerArea{lifetime: lifetime, buildID: r.buildID, launch: launch, peer: peer, stores: stores, owned: &r.owners}
-	settings := &settingsArea{lifetime: lifetime, launch: launch, peer: peer, stores: stores, computers: computers, owned: &r.owners}
-	tasks := &taskArea{lifetime: lifetime, owned: &r.owners}
-
-	// verify: the profile roots.
-	var err error
-	stores.computer, stores.chat, err = r.profile.Roots()
-	if err != nil {
-		return err
-	}
-	// open: the Access Store.
-	r.store, err = accessrepo.OpenMode(launch.StoreMode, stores.computer.Path, stores.binding(), accessrepo.Clock{})
-	if err != nil {
-		return err
-	}
-	// open: the claim of a fresh session, which selects Chat's root.
-	r.fresh, stores.chat, err = fresh.Start(ctx, launch.StartupMode, stores.chat, generation)
-	if err != nil {
-		return err
-	}
-	// wire: the close of a fresh session.
-	r.session = chats.session()
-	// open: the Chat journal, over its handoff when this launch has one.
-	err = stores.openJournal(ctx, chats)
-	if err != nil {
-		return err
-	}
-	// verify: the profile roots, again.
-	if _, _, err := r.profile.Roots(); err != nil {
-		return err
-	}
-	// wire: the browser exchange and Chat's browser over it.
-	r.browser, err = chats.exchange()
-	if err != nil {
-		return err
-	}
-	physical, err := chats.physical()
-	if err != nil {
-		return err
-	}
-	// open: the result store.
-	r.results, err = chats.openResults(ctx)
-	if err != nil {
-		return err
-	}
-	// start: the Chat lifecycle, which opens its journal.
-	r.chat, err = chats.startLifecycle(ctx, physical)
-	if err != nil {
-		return err
-	}
-	// wire: the conversation ingress.
-	r.conversations, err = chats.conversations()
-	if err != nil {
-		return err
-	}
-	// verify: the file policies.
-	computers.files, err = computers.readPolicies()
-	if err != nil {
-		return err
-	}
 	// wire: the owners of the launch root that the connector and the context
 	// owner share.
-	err = launch.State(r.openLaunchRoot)
+	err := launch.State(r.openLaunchRoot)
 	if err != nil {
 		return err
 	}
-	// verify: a fresh session goes past an inherited Stop of the launch root.
-	err = r.launch.pipe.Begin(ctx, r.fresh != nil)
-	if err != nil {
-		return err
-	}
-	// wire: Computer's ingress and connector.
-	r.ingress, err = computers.ingress()
-	if err != nil {
-		return err
-	}
-	r.connector, err = computers.connector()
-	if err != nil {
-		return err
-	}
-	// connect: the Stop and connection check owners and the one Chat/Computer
-	// join, which shares Chat with the read intents.
-	r.ingress.stopOwner = computers.stopOwner()
-	r.ingress.checkOwner = computers.checkOwner()
-	r.chatComputer, err = NewChatComputerIngress(r.conversations, r.ingress)
-	if err != nil {
-		return err
-	}
-	// open: the Settings mutation route, when the launch qualified one.
-	err = launch.Settings(func() error { return r.startSettings(ctx, settings) })
-	if err != nil {
-		return err
-	}
-	// wire: Chat's history, when this start serves one.
-	err = chats.openHistory()
-	if err != nil {
-		return err
-	}
-	// wire and connect: the selected Codex read and its offer to the connector,
-	// when the launch selected one.
-	launch.CodexRead.Compose(func(read delegation.ReadLaunch) {
-		tasks.read = read
-		r.codexRead = tasks.codexRead()
-		r.ingress.codexRead = selectedRead(read.HostID, thread.ReaderFunc(r.ReadSelectedCodex))
+	// verify: a fresh session goes past an inherited Stop of the launch root
+	// before anything below creates a thing, and holds it until all of it ran.
+	return r.launch.pipe.Begin(ctx, launch.StartupMode == "fresh", func(ctx context.Context) error {
+		lifetime := r.lifetime.Context()
+		scope := journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}
+		peer := wire.Context{ProfileId: launch.Profile.ProfileID, BackendGeneration: generation}
+		stores := &storageArea{buildID: r.buildID, generation: generation, launch: launch, owned: &r.owners}
+		chats := &chatArea{lifetime: lifetime, launch: launch, scope: scope, peer: peer, stores: stores, owned: &r.owners,
+			drain: r.drainSession, freeze: r.freezeForRetirement, release: r.closeCodexRead}
+		computers := &computerArea{lifetime: lifetime, buildID: r.buildID, launch: launch, peer: peer, stores: stores, owned: &r.owners}
+		settings := &settingsArea{lifetime: lifetime, launch: launch, peer: peer, stores: stores, computers: computers, owned: &r.owners}
+		tasks := &taskArea{lifetime: lifetime, owned: &r.owners}
+
+		// verify: the profile roots.
+		stores.computer, stores.chat, err = r.profile.Roots()
+		if err != nil {
+			return err
+		}
+		// open: the Access Store.
+		r.store, err = accessrepo.OpenMode(launch.StoreMode, stores.computer.Path, stores.binding(), accessrepo.Clock{})
+		if err != nil {
+			return err
+		}
+		// open: the claim of a fresh session, which selects Chat's root.
+		r.fresh, stores.chat, err = fresh.Start(ctx, launch.StartupMode, stores.chat, generation)
+		if err != nil {
+			return err
+		}
+		// wire: the close of a fresh session.
+		r.session = chats.session()
+		// open: the Chat journal, over its handoff when this launch has one.
+		err = stores.openJournal(ctx, chats)
+		if err != nil {
+			return err
+		}
+		// verify: the profile roots, again.
+		if _, _, err := r.profile.Roots(); err != nil {
+			return err
+		}
+		// wire: the browser exchange and Chat's browser over it.
+		r.browser, err = chats.exchange()
+		if err != nil {
+			return err
+		}
+		physical, err := chats.physical()
+		if err != nil {
+			return err
+		}
+		// open: the result store.
+		r.results, err = chats.openResults(ctx)
+		if err != nil {
+			return err
+		}
+		// start: the Chat lifecycle, which opens its journal.
+		r.chat, err = chats.startLifecycle(ctx, physical)
+		if err != nil {
+			return err
+		}
+		// wire: the conversation ingress.
+		r.conversations, err = chats.conversations()
+		if err != nil {
+			return err
+		}
+		// verify: the file policies.
+		computers.files, err = computers.readPolicies()
+		if err != nil {
+			return err
+		}
+		// wire: Computer's ingress and connector.
+		r.ingress, err = computers.ingress()
+		if err != nil {
+			return err
+		}
+		r.connector, err = computers.connector()
+		if err != nil {
+			return err
+		}
+		// connect: the Stop and connection check owners and the one Chat/Computer
+		// join, which shares Chat with the read intents.
+		r.ingress.stopOwner = computers.stopOwner()
+		r.ingress.checkOwner = computers.checkOwner()
+		r.chatComputer, err = NewChatComputerIngress(r.conversations, r.ingress)
+		if err != nil {
+			return err
+		}
+		// open: the Settings mutation route, when the launch qualified one.
+		err = launch.Settings(func() error { return r.startSettings(ctx, settings) })
+		if err != nil {
+			return err
+		}
+		// wire: Chat's history, when this start serves one.
+		err = chats.openHistory()
+		if err != nil {
+			return err
+		}
+		// wire and connect: the selected Codex read and its offer to the connector,
+		// when the launch selected one.
+		launch.CodexRead.Compose(func(read delegation.ReadLaunch) {
+			tasks.read = read
+			r.codexRead = tasks.codexRead()
+			r.ingress.codexRead = selectedRead(read.HostID, thread.ReaderFunc(r.ReadSelectedCodex))
+		})
+		// wire: the owner of the live tasks. Nothing is opened until the host asks.
+		// wire: with the Route B turns, which write nothing before an admission.
+		r.liveTasks, r.turns, r.contexts, err = liveTurns(tasks, launch.State, r.buildID, r.launch.fences)
+		if err != nil {
+			return err
+		}
+		// wire: the ledger of one-shot ChatGPT operations and, beside it, the owner of
+		// the saved conversation. Both read when asked.
+		r.operations, err = chatOperations(launch.State, r.buildID)
+		if err != nil {
+			return err
+		}
+		r.savedChat, err = savedChat(launch.State, r.operations)
+		if err != nil {
+			return err
+		}
+		// wire: the installed updater. Nothing runs until the host opens it.
+		r.updates = new(releaseArea).updates()
+		// verify: a fresh session still holds its claim.
+		return r.fresh.Reverify()
 	})
-	// wire: the owner of the live tasks. Nothing is opened until the host asks.
-	// wire: with the Route B turns, which write nothing before an admission.
-	r.liveTasks, r.turns, r.contexts, err = liveTurns(tasks, launch.State, r.buildID, r.launch.fences)
-	if err != nil {
-		return err
-	}
-	// wire: the ledger of one-shot ChatGPT operations and, beside it, the owner of
-	// the saved conversation. Both read when asked.
-	r.operations, err = chatOperations(launch.State, r.buildID)
-	if err != nil {
-		return err
-	}
-	r.savedChat, err = savedChat(launch.State, r.operations)
-	if err != nil {
-		return err
-	}
-	// wire: the installed updater. Nothing runs until the host opens it.
-	r.updates = new(releaseArea).updates()
-	// verify: a fresh session still holds its claim.
-	return r.fresh.Reverify()
 }
 
 // Close releases only this lifetime's descriptors once. It neither unlinks a

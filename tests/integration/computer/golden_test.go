@@ -316,7 +316,7 @@ func lifecycle(t *testing.T, root string) owner {
 			}
 			return "stop=" + strconv.Itoa(result.Proof.Stop) + " preparation=" + strconv.Itoa(result.Proof.Preparation)
 		case "fresh":
-			_, err := current.Fresh(ctx, lifetimes.FreshCommand{Admit: func(context.Context) error {
+			_, err := current.Fresh(ctx, lifetimes.FreshCommand{Patience: short, Admit: func(context.Context) error {
 				if first == "fail" {
 					return errAdmission
 				}

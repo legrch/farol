@@ -170,6 +170,8 @@ func (s *Service) Confirm(ctx context.Context, cmd ConfirmCommand) (*ConfirmResu
 type FreshCommand struct {
 	// Admit starts the new native owner while every member stays excluded.
 	Admit func(context.Context) error
+	// Patience is how long a member that is just leaving is waited for.
+	Patience time.Duration
 }
 
 // FreshResult says whether a shell command was ever interrupted.
@@ -179,7 +181,11 @@ type FreshResult struct{ Interrupted bool }
 // revoked, never replayed or settled; no old Quit or Stop is acknowledged and
 // no history is removed. A failure means the new owner must not be used.
 func (s *Service) Fresh(ctx context.Context, cmd FreshCommand) (*FreshResult, error) {
-	lock, err := s.files.Lock(ctx, true, 0)
+	wait := cmd.Patience
+	if wait <= 0 {
+		wait = patience
+	}
+	lock, err := s.files.Lock(ctx, true, wait)
 	if err != nil {
 		return nil, domain.Refused(err)
 	}
