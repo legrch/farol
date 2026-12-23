@@ -13,10 +13,36 @@ import (
 
 var errStopUnconfirmed = failure.New(failure.Unknown, "CONNECTOR_STOP_UNCONFIRMED")
 
+// A configuration or a start after a Stop whose end is unknown: nothing is run,
+// and the code says why.
+var errStartUnstopped = failure.New(failure.Refused, errStopUnconfirmed.Code())
+
 // Stop ends the owned group and withdraws a start that has spawned nothing. It
 // does not wait for a preparation or a configuration. An unresolved start or
-// configuration refuses: there is no group whose end would settle it.
+// configuration refuses: there is no group whose end would settle it. A Stop
+// that ended unknown is final: every later one answers the same and signals
+// nothing.
 func (s *Supervisor) Stop() error {
+	s.stopping.Lock()
+	defer s.stopping.Unlock()
+	s.mutex.Lock()
+	unstopped := s.unstopped
+	s.mutex.Unlock()
+	if unstopped {
+		return errStopUnconfirmed
+	}
+	err := s.Shutdown()
+	if err != nil {
+		s.mutex.Lock()
+		s.unstopped = true
+		s.mutex.Unlock()
+	}
+	return err
+}
+
+// Shutdown is the owner's own close: it tries the end however an earlier Stop
+// came out.
+func (s *Supervisor) Shutdown() error {
 	s.mutex.Lock()
 	if !s.settleStartHeld() {
 		s.mutex.Unlock()

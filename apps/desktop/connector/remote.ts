@@ -248,6 +248,7 @@ export class SecureMcpConnectorRuntime {
     admitted(unstopped, input.beforeEffect);
     if (this.lost === "configure")
       throw new Error("CONNECTOR_CONFIGURE_OUTCOME_UNKNOWN");
+    if (this.lost === "stop") throw new Error("CONNECTOR_STOP_UNCONFIRMED");
     const notStarted: ConnectorStartResult = {
       state: "unreachable",
       runtimeGeneration: generation(input),
@@ -410,6 +411,8 @@ export class SecureMcpConnectorRuntime {
       return;
     }
     const done = await this.call(link, "stop", () => link.tunnel.stop());
+    // An end that Go could not prove is as final as a lost answer.
+    if (done.status === "unknown") this.lost ??= "stop";
     if (done.status !== "ok") throw new Error("CONNECTOR_STOP_UNCONFIRMED");
   }
 

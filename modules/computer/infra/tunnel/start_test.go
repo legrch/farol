@@ -240,8 +240,12 @@ func TestStartReportsAnUnprovenEndAsUnknown(t *testing.T) {
 	if err := h.supervisor.Stop(); !errors.Is(err, errStopUnconfirmed) {
 		t.Fatalf("stop: %v", err)
 	}
+	// The unknown Stop is final; the owner's own close still ends the group.
 	blind.Store(false)
-	must(t, h.supervisor.Stop())
+	if err := h.supervisor.Stop(); !errors.Is(err, errStopUnconfirmed) || !h.supervisor.State().Unresolved {
+		t.Fatalf("later stop: %v", err)
+	}
+	must(t, h.supervisor.Shutdown())
 }
 
 // A start whose own outcome is unknown latches for the life of the supervisor.

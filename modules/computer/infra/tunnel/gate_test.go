@@ -282,7 +282,12 @@ func TestStopWaitsOnlyABoundedTimeForASpawn(t *testing.T) {
 		}
 		release()
 		must(t, within(t, "start", started))
-		must(t, h.supervisor.Stop())
+		// The unknown Stop is final; only the owner's own close ends the spawn.
+		refusal := within(t, "later stop", later(h.supervisor.Stop))
+		if !errors.Is(refusal, errStopUnconfirmed) || !h.supervisor.State().Running {
+			t.Fatal(refusal)
+		}
+		must(t, h.supervisor.Shutdown())
 	})
 	t.Run("settled", func(t *testing.T) {
 		h, waiting, release, started := setup(t, time.Minute)

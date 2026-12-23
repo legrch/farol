@@ -46,6 +46,8 @@ func (s *Supervisor) claimStart(withdraw context.CancelFunc) (*claim, *client.Tu
 		return nil, &unresolved, nil
 	case s.unconfigured:
 		return nil, nil, errStartUnconfigured
+	case s.unstopped:
+		return nil, nil, errStartUnstopped
 	case s.claim != nil:
 		return nil, nil, errAlreadyRunning
 	}
@@ -59,6 +61,8 @@ func (s *Supervisor) claimConfiguration() (*claim, error) {
 	switch {
 	case s.unconfigured:
 		return nil, errConfigureUnknown
+	case s.unstopped:
+		return nil, errStartUnstopped
 	case s.uncertain != nil || s.claim != nil:
 		return nil, errAlreadyRunning
 	}

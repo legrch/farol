@@ -166,7 +166,7 @@ func newHarness(t *testing.T, mode string) *harness {
 // clean stops what the supervisor still owns and signals nothing itself: a
 // remembered number may be another process's by now. A leftover fails the test.
 func (h *harness) clean() {
-	_ = h.supervisor.Stop()
+	_ = h.supervisor.Shutdown()
 	h.mutex.Lock()
 	defer h.mutex.Unlock()
 	for _, group := range h.groups {

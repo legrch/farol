@@ -164,6 +164,8 @@ type Tunnel interface {
 	// once begun is finished. It does not wait for a preparation: a start that
 	// has spawned nothing is withdrawn and never spawns.
 	Stop() error
+	// Shutdown is the owner's own close. It ends what Stop left unconfirmed.
+	Shutdown() error
 	State() TunnelState
 	// Ready is one readiness probe of the running tunnel.
 	Ready(context.Context) bool

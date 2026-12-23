@@ -86,6 +86,7 @@ func (o *owner) hold(ctx context.Context, check func(context.Context) error) {
 	}
 }
 func (o *owner) Stop() error               { o.call("stop"); return o.err }
+func (o *owner) Shutdown() error           { o.call("shutdown"); return o.err }
 func (o *owner) State() client.TunnelState { return o.state }
 func (o *owner) Ready(context.Context) bool {
 	o.call("ready")
@@ -474,7 +475,7 @@ func TestCloseEndsTheTunnelAndTakesNoMoreWork(t *testing.T) {
 	if err := s.adapter.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if calls := s.owner.said(); calls[len(calls)-1] != "stop" {
+	if calls := s.owner.said(); calls[len(calls)-1] != "shutdown" {
 		t.Fatal(calls)
 	}
 	if out := s.call("computer.tunnel.configure", wire.ComputerTunnelConfigure{Host: host}); out.Status != "refused" {

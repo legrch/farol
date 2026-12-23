@@ -63,10 +63,10 @@ type limits struct {
 
 // Supervisor owns at most one tunnel-client. What may change that passes one
 // gate, the claim: it is free, configuring, preparing a start or spawning it.
-// Beside it, a tunnel is owned (current), a start is unresolved (uncertain) or
-// a configuration is (unconfigured).
+// Beside it, a tunnel is owned (current), a start is unresolved (uncertain), a
+// configuration is (unconfigured) or a Stop ended unknown (unstopped).
 //
-// Lock order: a run's ending, then mutex. mutex is never held across IO or a
+// Lock order: stopping, a run's ending, then mutex. mutex is never held across IO or a
 // call, and no ending is taken while it is held. The claim is not a lock:
 // nothing waits for it, save Stop for a spawn, and never with mutex held.
 type Supervisor struct {
@@ -74,11 +74,16 @@ type Supervisor struct {
 	system system
 	limits limits
 
+	// stopping orders the public Stops, so that none signals after one that
+	// ended unknown.
+	stopping sync.Mutex
+
 	mutex        sync.Mutex
 	claim        *claim
 	current      *run
 	uncertain    *client.TunnelStarted
 	unconfigured bool
+	unstopped    bool
 }
 
 var _ client.Tunnel = (*Supervisor)(nil)
@@ -131,7 +136,7 @@ func New(config Config) (*Supervisor, error) {
 func (s *Supervisor) State() client.TunnelState {
 	s.mutex.Lock()
 	current := s.current
-	state := client.TunnelState{Running: s.uncertain != nil, Unresolved: s.uncertain != nil || s.unconfigured}
+	state := client.TunnelState{Running: s.uncertain != nil, Unresolved: s.uncertain != nil || s.unconfigured || s.unstopped}
 	lost := false
 	if current != nil {
 		state.RuntimeGeneration, state.Exit, lost = current.generation, detached(current.exit), current.lost

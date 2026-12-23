@@ -604,8 +604,7 @@ describe("the desktop's side of Go's tunnel", () => {
     const starting = tunnel.start(start);
     // Go counts a Stop that this runtime was not asked for, and a read says so.
     host.state.stops = "1";
-    host.answers.ready = false;
-    host.answers.verdict = "unreachable";
+    Object.assign(host.answers, { ready: false, verdict: "unreachable" });
     expect((await tunnel.observeTransport(sha("d"))).verdict).toBe(
       "unreachable",
     );
@@ -642,6 +641,33 @@ describe("the desktop's side of Go's tunnel", () => {
     await refused;
     await stopping;
   });
+
+  it.each(["delivered", "lost"])(
+    "keeps a Stop with a %s unknown end final",
+    async (how) => {
+      const host = core();
+      const tunnel = runtime(host);
+      host.on("start", ready);
+      await tunnel.start(start);
+      host.on("stop", {
+        done:
+          how === "lost"
+            ? "lost"
+            : { status: "unknown", code: "CONNECTOR_STOP_UNCONFIRMED" },
+      });
+      await expect(tunnel.stop()).rejects.toThrow("CONNECTOR_STOP_UNCONFIRMED");
+      expect(tunnel.hasUnresolvedEffect()).toBe(true);
+      const sent = host.calls.length;
+      await expect(tunnel.stop()).rejects.toThrow("CONNECTOR_STOP_UNCONFIRMED");
+      await expect(tunnel.start(start)).rejects.toThrow(
+        "CONNECTOR_STOP_UNCONFIRMED",
+      );
+      await expect(tunnel.configure(configuration)).rejects.toBeInstanceOf(
+        ConnectorRuntimeEffectUnknown,
+      );
+      expect(host.calls).toHaveLength(sent);
+    },
+  );
 
   it("observes an exit, its report and what Go judges", async () => {
     const host = core();

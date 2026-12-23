@@ -458,7 +458,7 @@ func (a *Adapter) Close() error {
 	a.cancel()
 	var err error
 	if owner != nil {
-		err = owner.Stop()
+		err = owner.Shutdown()
 	}
 	a.jobs.Wait()
 	return err
