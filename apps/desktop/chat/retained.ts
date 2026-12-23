@@ -30,6 +30,10 @@ export type RetainedConversation = Readonly<{
   continuity(): ChatSaved["continuity"];
   /** Why a new task is not admitted over the record; null admits. */
   refusal(): NonNullable<Known["refusal"]> | null;
+  /** Taken where a preview is begun, for `holds`. */
+  mark(): number;
+  /** A preview begun at `mark` may be sent: nothing refuses a task and the record has not changed. */
+  holds(mark: number): boolean;
   /** The start's one read: the retained address to open, or null for home. */
   recover(fixtureOrigin: string | null): Promise<string | null>;
   /** What the finished task reports of the conversation. */
@@ -54,6 +58,12 @@ export function createRetainedConversation(
   bridge: () => RetainedBridge | null,
 ): RetainedConversation {
   let known = UNKNOWN;
+  // How often what is known was set.
+  let changes = 0;
+  const keep = (next: Known) => {
+    known = next;
+    changes += 1;
+  };
   // A change was answered unknown. That is final for this run: no further
   // change leaves and no answer replaces what is shown.
   let unconfirmed = false;
@@ -93,11 +103,11 @@ export function createRetainedConversation(
     const answer = await call(send);
     // One that was already under way may answer after the unknown one.
     if (answer.status === "done") {
-      if (!unconfirmed) known = answer.value;
+      if (!unconfirmed) keep(answer.value);
     } else if (answer.status === "unknown") {
       unconfirmed = true;
-      known = UNKNOWN;
-    } else if (!refusedKeeps) known = UNKNOWN;
+      keep(UNKNOWN);
+    } else if (!refusedKeeps) keep(UNKNOWN);
     return answer;
   }
 
@@ -111,11 +121,12 @@ export function createRetainedConversation(
     view: () => known.view,
     continuity,
     refusal: () => known.refusal ?? null,
+    mark: () => changes,
+    holds: (mark) => !known.refusal && mark === changes,
     // It writes nothing of the record, so a lost answer owes nothing.
     recover: async (fixtureOrigin) => {
       const answer = await call((go) => go.recover(fixtureOrigin));
-      known =
-        answer.status === "done" && !unconfirmed ? answer.value : UNKNOWN;
+      keep(answer.status === "done" && !unconfirmed ? answer.value : UNKNOWN);
       return answer.status === "done" ? (answer.value.address ?? null) : null;
     },
     // A record that was not saved leaves the conversation unavailable, also

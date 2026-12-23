@@ -53,6 +53,7 @@ export type ReadonlyPorts = Pick<
   | "setRecoverableChatGptTask"
   | "setRecoverableChatGptObservationPersisted"
   | "operationLedger"
+  | "retainedConversation"
   | "desktopAdmission"
   | "readonlyAccountConfirmations"
   | "buildIdentity"
@@ -99,6 +100,7 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
     setRecoverableChatGptTask,
     setRecoverableChatGptObservationPersisted,
     operationLedger,
+    retainedConversation,
     desktopAdmission,
     readonlyAccountConfirmations,
     buildIdentity,
@@ -139,7 +141,8 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
         if (pendingChatGptAttachmentTask()) {
           return configurationFailure("CHATGPT_TASK_PREVIEW_PENDING");
         }
-        const chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
+        const conversationMark = retainedConversation.mark();
+        let chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
         try {
           const snapshot = configuration()!.snapshot();
           if (snapshot.status !== "ready") {
@@ -173,6 +176,7 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
           if (pending) {
             const pendingStillCurrent =
               Date.now() < pending.expiresAt &&
+              retainedConversation.holds(pending.conversationMark) &&
               pending.computerGeneration ===
                 snapshot.settings.computer.generation &&
               isDeepStrictEqual(
@@ -194,6 +198,10 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
               return configurationFailure(discardFailure(discarded));
             }
           }
+          // An open picker holds nothing: the owner may reset meanwhile, and
+          // then nothing picked for the old record is previewed.
+          const replaced = pendingChatGptReadonlyTask();
+          chatAdmission.release();
           const relativePath = await selectedWorkspaceFile(workspace, {
             title: "Choose a text file for the read-only ChatGPT task",
             buttonLabel: "Use Selected File",
@@ -203,6 +211,22 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
           }
           if (relativePath === "invalid") {
             return configurationFailure("WORKSPACE_FILE_SELECTION_INVALID");
+          }
+          if (desktopAdmission.occupied("chatgpt-task")) {
+            return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
+          }
+          chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
+          if (!retainedConversation.holds(conversationMark)) {
+            return configurationFailure(
+              retainedConversation.refusal() ?? "CHATGPT_TASK_PREVIEW_EXPIRED",
+            );
+          }
+          // Another preparation published while this picker was open.
+          if (
+            pendingChatGptReadonlyTask() !== replaced ||
+            pendingChatGptAttachmentTask()
+          ) {
+            return configurationFailure("CHATGPT_TASK_PREVIEW_PENDING");
           }
           // The user selected this file for this new pending operation. Bind its
           // identity before the read; demo IDs and settings do not admit a turn.
@@ -288,6 +312,7 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
             prompt: prompt.text,
             chatGptVerification,
             expiresAt,
+            conversationMark,
           });
           return ProductConfigurationResultSchema.parse({
             ok: true,
@@ -411,6 +436,17 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
             }
             return configurationFailure("WORKSPACE_VERIFICATION_REQUIRED");
           }
+          // Asked again here: the record may have changed, or stopped being
+          // proven, since the preview was made.
+          if (!retainedConversation.holds(pending.conversationMark)) {
+            const discarded = await discardPreparedReadonlyTask(pending);
+            if (discarded.status !== "done") {
+              return configurationFailure(discardFailure(discarded));
+            }
+            return configurationFailure(
+              retainedConversation.refusal() ?? "CHATGPT_TASK_PREVIEW_EXPIRED",
+            );
+          }
           if (pending.goAdmission) {
             if (!ReadConversationPromptSchema.safeParse(pending.prompt).success)
               return configurationFailure("CHATGPT_PROMPT_TOO_LARGE");
@@ -514,20 +550,18 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
           setPendingChatGptReadonlyTask(null);
           let task: Awaited<ReturnType<ChatGptRoute["runReadonlyTask"]>>;
           try {
-            try {
-              task = await chatGptRoute()!.runReadonlyTask(pending.prompt, [], {
-                beforeSend: () => operationLedger.open(),
-              });
-            } catch {
-              task = {
-                state: "outcome_unknown",
-                code: "CHATGPT_TASK_ERROR",
-                deltaCount: 0,
-                observedCharacters: 0,
-              };
-            }
-          } finally {
-            chatAdmission.release();
+            task = await chatGptRoute()!.runReadonlyTask(pending.prompt, [], {
+              beforeSend: () =>
+                operationLedger.open() &&
+                retainedConversation.holds(pending.conversationMark),
+            });
+          } catch {
+            task = {
+              state: "outcome_unknown",
+              code: "CHATGPT_TASK_ERROR",
+              deltaCount: 0,
+              observedCharacters: 0,
+            };
           }
           const journalResult = {
             state: task.state,

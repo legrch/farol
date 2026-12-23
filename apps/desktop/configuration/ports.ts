@@ -63,6 +63,8 @@ export type PendingChatGptReadonlyTask = Readonly<{
   prompt: string;
   chatGptVerification: ChatGptVerification;
   expiresAt: number;
+  /** The saved conversation as the preview was begun over it. */
+  conversationMark: number;
 }>;
 
 export type PendingChatGptAttachmentTask = Readonly<{
@@ -71,6 +73,8 @@ export type PendingChatGptAttachmentTask = Readonly<{
   prompt: string;
   chatGptVerification: ChatGptVerification;
   expiresAt: number;
+  /** The saved conversation as the preview was begun over it. */
+  conversationMark: number;
 }>;
 
 // One window's original transport client, not a second model/task registry.
@@ -149,7 +153,10 @@ export type ConfigurationChatgptPorts = Readonly<{
   setRecoverableChatGptTask: (value: ChatGptTaskJournalRecord | null) => void;
   recoverableChatGptObservationPersisted: () => boolean;
   setRecoverableChatGptObservationPersisted: (value: boolean) => void;
-  retainedConversation: Pick<RetainedConversation, "remove">;
+  retainedConversation: Pick<
+    RetainedConversation,
+    "remove" | "refusal" | "mark" | "holds"
+  >;
   operationLedger: OperationLedger;
   chatGptSignInGeneration: () => number;
   setChatGptSignInGeneration: (value: number) => void;

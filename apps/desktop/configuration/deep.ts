@@ -325,6 +325,15 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
         connectorAppBindingCurrent(latest.settings, expected)
       );
     };
+    // The challenge above may have been awaited: ask for the lane and for the
+    // saved conversation again.
+    if (
+      desktopAdmission.occupied("chatgpt-task") ||
+      desktopAdmission.occupied("connector-task")
+    )
+      return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
+    const changed = chatGptConversationAdmissionFailure();
+    if (changed) return changed;
     const chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
     const connectorAdmission = desktopAdmission.reserveAdmitted(
       "connector-task",

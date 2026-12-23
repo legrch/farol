@@ -320,14 +320,21 @@ export function createChatgptConversation(ports: ConversationPorts) {
         ) {
           return configurationFailure("CHATGPT_TASK_REQUIRES_REVIEW");
         }
-        // The page is left only when Go proved the record gone.
-        if (!chatGptRoute() || !(await retainedConversation.remove())) {
-          return configurationFailure("CHATGPT_CONVERSATION_STATE_FAILED");
-        }
+        // Reset, preparation and a submit take the one lane in turn, so no
+        // task is admitted over a record that is being removed.
+        const chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
         try {
-          chatGptRoute()!.resetConversation();
-        } catch {
-          return configurationFailure("CHATGPT_CONVERSATION_STATE_FAILED");
+          // The page is left only when Go proved the record gone.
+          if (!chatGptRoute() || !(await retainedConversation.remove())) {
+            return configurationFailure("CHATGPT_CONVERSATION_STATE_FAILED");
+          }
+          try {
+            chatGptRoute()!.resetConversation();
+          } catch {
+            return configurationFailure("CHATGPT_CONVERSATION_STATE_FAILED");
+          }
+        } finally {
+          chatAdmission.release();
         }
         return ProductConfigurationResultSchema.parse({
           ok: true,

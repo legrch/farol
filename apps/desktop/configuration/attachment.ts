@@ -33,6 +33,7 @@ export type AttachmentPorts = Pick<
   | "setRecoverableChatGptTask"
   | "setRecoverableChatGptObservationPersisted"
   | "operationLedger"
+  | "retainedConversation"
   | "attachmentStagingReady"
   | "setAttachmentStagingReady"
   | "desktopAdmission"
@@ -62,6 +63,7 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
     setRecoverableChatGptTask,
     setRecoverableChatGptObservationPersisted,
     operationLedger,
+    retainedConversation,
     attachmentStagingReady,
     setAttachmentStagingReady,
     desktopAdmission,
@@ -94,6 +96,7 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
         }
         const conversationFailure = chatGptConversationAdmissionFailure();
         if (conversationFailure) return conversationFailure;
+        const conversationMark = retainedConversation.mark();
         if (!attachmentStagingReady()) {
           return configurationFailure("CHATGPT_ATTACHMENT_STAGING_FAILED");
         }
@@ -111,84 +114,107 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
         if (!verification) {
           return configurationFailure("CHATGPT_CONNECTION_NOT_VERIFIED");
         }
-        const existing = pendingChatGptAttachmentTask();
-        if (existing) {
-          const current =
-            Date.now() < existing.expiresAt &&
-            isDeepStrictEqual(existing.chatGptVerification, verification);
-          if (current) {
-            return ProductConfigurationResultSchema.parse({
-              ok: true,
-              snapshot,
-              evidence: chatGptAttachmentTaskPreview(existing),
-            });
-          }
-          setPendingChatGptAttachmentTask(null);
-          try {
-            await discardChatGptAttachments(
-              statePaths().attachmentStaging,
+        let chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
+        try {
+          const existing = pendingChatGptAttachmentTask();
+          if (existing) {
+            const current =
+              Date.now() < existing.expiresAt &&
+              retainedConversation.holds(existing.conversationMark) &&
+              isDeepStrictEqual(existing.chatGptVerification, verification);
+            if (current) {
+              return ProductConfigurationResultSchema.parse({
+                ok: true,
+                snapshot,
+                evidence: chatGptAttachmentTaskPreview(existing),
+              });
+            }
+            setPendingChatGptAttachmentTask(null);
+            try {
+              await discardChatGptAttachments(
+                statePaths().attachmentStaging,
+                existing.operationId,
+              );
+            } catch {
+              setAttachmentStagingReady(false);
+              return configurationFailure("CHATGPT_ATTACHMENT_STAGING_FAILED");
+            }
+            const discarded = await discardPreparedChatGptTask(
               existing.operationId,
             );
-          } catch {
-            setAttachmentStagingReady(false);
-            return configurationFailure("CHATGPT_ATTACHMENT_STAGING_FAILED");
+            if (discarded.status !== "done") {
+              return configurationFailure(ledgerFailure(discarded));
+            }
           }
-          const discarded = await discardPreparedChatGptTask(
-            existing.operationId,
+          // An open picker holds nothing: the owner may reset meanwhile, and
+          // then nothing picked for the old record is previewed.
+          chatAdmission.release();
+          const selected = await selectedChatGptAttachmentPaths();
+          if (selected === "cancelled") {
+            return configurationFailure("CHATGPT_ATTACHMENT_PICKER_CANCELLED");
+          }
+          if (selected === "invalid") {
+            return configurationFailure("CHATGPT_ATTACHMENT_SELECTION_INVALID");
+          }
+          if (desktopAdmission.occupied("chatgpt-task")) {
+            return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
+          }
+          chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
+          if (!retainedConversation.holds(conversationMark)) {
+            return configurationFailure(
+              retainedConversation.refusal() ??
+                "CHATGPT_ATTACHMENT_PREVIEW_EXPIRED",
+            );
+          }
+          if (pendingChatGptReadonlyTask() || pendingChatGptAttachmentTask()) {
+            return configurationFailure("CHATGPT_ATTACHMENT_PREVIEW_PENDING");
+          }
+          const operationId = randomUUID();
+          let attachments: StagedChatGptAttachments;
+          try {
+            attachments = await stageChatGptAttachments({
+              root: statePaths().attachmentStaging,
+              operationId,
+              paths: selected,
+            });
+          } catch (error) {
+            return attachmentStagingFailure(error);
+          }
+          const prompt = buildChatGptAttachmentTaskPrompt({
+            attachments: attachments.attachments,
+          });
+          const prepared = await operationLedger.prepare(
+            null,
+            operationId,
+            "attachment",
           );
-          if (discarded.status !== "done") {
-            return configurationFailure(ledgerFailure(discarded));
+          if (prepared.status !== "done") {
+            await discardChatGptAttachments(
+              statePaths().attachmentStaging,
+              operationId,
+            ).catch(() => {
+              setAttachmentStagingReady(false);
+            });
+            return configurationFailure(ledgerFailure(prepared));
           }
-        }
-        const selected = await selectedChatGptAttachmentPaths();
-        if (selected === "cancelled") {
-          return configurationFailure("CHATGPT_ATTACHMENT_PICKER_CANCELLED");
-        }
-        if (selected === "invalid") {
-          return configurationFailure("CHATGPT_ATTACHMENT_SELECTION_INVALID");
-        }
-        const operationId = randomUUID();
-        let attachments: StagedChatGptAttachments;
-        try {
-          attachments = await stageChatGptAttachments({
-            root: statePaths().attachmentStaging,
+          setPendingChatGptAttachmentTask({
             operationId,
-            paths: selected,
+            attachments,
+            prompt: prompt.text,
+            chatGptVerification: verification,
+            expiresAt: Date.now() + 10 * 60_000,
+            conversationMark,
           });
-        } catch (error) {
-          return attachmentStagingFailure(error);
-        }
-        const prompt = buildChatGptAttachmentTaskPrompt({
-          attachments: attachments.attachments,
-        });
-        const prepared = await operationLedger.prepare(
-          null,
-          operationId,
-          "attachment",
-        );
-        if (prepared.status !== "done") {
-          await discardChatGptAttachments(
-            statePaths().attachmentStaging,
-            operationId,
-          ).catch(() => {
-            setAttachmentStagingReady(false);
+          return ProductConfigurationResultSchema.parse({
+            ok: true,
+            snapshot,
+            evidence: chatGptAttachmentTaskPreview(
+              pendingChatGptAttachmentTask()!,
+            ),
           });
-          return configurationFailure(ledgerFailure(prepared));
+        } finally {
+          chatAdmission.release();
         }
-        setPendingChatGptAttachmentTask({
-          operationId,
-          attachments,
-          prompt: prompt.text,
-          chatGptVerification: verification,
-          expiresAt: Date.now() + 10 * 60_000,
-        });
-        return ProductConfigurationResultSchema.parse({
-          ok: true,
-          snapshot,
-          evidence: chatGptAttachmentTaskPreview(
-            pendingChatGptAttachmentTask()!,
-          ),
-        });
       }
       case "chatgpt.submit-attachment-task": {
         if (!chatGptRoute()) {
@@ -264,6 +290,27 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
             }
             return attachmentStagingFailure(error);
           }
+          // Asked again here: the record may have changed, or stopped being
+          // proven, since the preview was made.
+          if (!retainedConversation.holds(pending.conversationMark)) {
+            setPendingChatGptAttachmentTask(null);
+            await discardChatGptAttachments(
+              statePaths().attachmentStaging,
+              pending.operationId,
+            ).catch(() => {
+              setAttachmentStagingReady(false);
+            });
+            const discarded = await discardPreparedChatGptTask(
+              pending.operationId,
+            );
+            if (discarded.status !== "done") {
+              return configurationFailure(ledgerFailure(discarded));
+            }
+            return configurationFailure(
+              retainedConversation.refusal() ??
+                "CHATGPT_ATTACHMENT_PREVIEW_EXPIRED",
+            );
+          }
           const permit = await operationLedger.permit(
             null,
             pending.operationId,
@@ -291,7 +338,11 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
               task = await chatGptRoute()!.runReadonlyTask(
                 pending.prompt,
                 pending.attachments.attachments,
-                { beforeSend: () => operationLedger.open() },
+                {
+                  beforeSend: () =>
+                    operationLedger.open() &&
+                    retainedConversation.holds(pending.conversationMark),
+                },
               );
             } catch {
               task = {
@@ -311,7 +362,6 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
               setAttachmentStagingReady(false);
               stagingCleanup = "pending_startup_cleanup";
             }
-            chatAdmission.release();
           }
           const journalResult = {
             state: task.state,

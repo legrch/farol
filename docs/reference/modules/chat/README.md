@@ -165,6 +165,14 @@ change leaves, no later answer replaces what is shown, and Quit and an update
 stay unconfirmed. Quit waits for the calls under way. A running conversation is still
 the desktop's own reason to refuse a new task.
 
+Reset, preparation and submit take the one `chatgpt-task` lane
+(`host/admission.ts`): a reset until the page is reset, a submit until its task
+has its record. An open file picker holds nothing, so the owner may reset under
+it; the preview is then not published. A preview keeps the record's mark from
+where it was begun. Just before the dispatch intent is asked for, and again at
+the last look before the click, a Send is refused if the record refuses a task
+or has changed since.
+
 Golden rows recorded from the TypeScript owners before they were deleted are
 frozen: the
 [file](../../../../tests/fixtures/retained-conversation-records.json) and the

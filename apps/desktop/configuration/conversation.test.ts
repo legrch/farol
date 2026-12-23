@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { scriptedChatgptPorts } from "../../../tests/support/chatgpt-configuration-ports";
+import {
+  scriptedChatgptPorts,
+  steadyRecord,
+} from "../../../tests/support/chatgpt-configuration-ports";
 import { ledgerBridge } from "../../../tests/support/ledger";
 import { createOperationLedger } from "../chat/ledger";
 import {
@@ -62,7 +65,7 @@ function scene() {
     setRecoverableChatGptObservationPersisted: (value) => {
       state.persisted = value;
     },
-    retainedConversation: retained,
+    retainedConversation: steadyRecord(retained.remove),
     operationLedger: createOperationLedger(() => ledger),
     desktopAdmission: base.admission,
     configurationFailure: base.failure,
