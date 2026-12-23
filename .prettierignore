@@ -34,3 +34,4 @@ tests/fixtures/connector-resume-cases.json
 modules/computer/domain/audit/testdata/desktop-*.json
 # Recorded from the desktop operation observers, one case per line; Go replays it.
 tests/fixtures/connector-log-cases.json
+tests/fixtures/connector-log-reports.json
