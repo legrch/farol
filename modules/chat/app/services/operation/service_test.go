@@ -535,10 +535,10 @@ func TestTheLeaseAroundAStep(t *testing.T) {
 		want  error
 		saves bool
 	}{
-		"cannot be used":  {&lending{err: client.ErrLeaseUnavailable}, service.ErrUnavailable, false},
+		"cannot be used":  {&lending{err: client.ErrLeaseUnavailable}, service.ErrExcluded, false},
 		"busy":            {&lending{busy: true}, service.ErrExcluded, false},
 		"lost on arrival": {&lending{verify: client.ErrLeaseLost}, service.ErrExcluded, false},
-		"unverifiable":    {&lending{verify: broken}, service.ErrUnavailable, false},
+		"unverifiable":    {&lending{verify: broken}, service.ErrExcluded, false},
 		"not released":    {&lending{release: broken}, nil, true},
 	} {
 		d := profile(t)

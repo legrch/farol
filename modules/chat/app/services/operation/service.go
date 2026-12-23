@@ -104,15 +104,14 @@ func (s *Service) step(ctx context.Context, c change) (next operation.Record, wr
 	var hold client.Hold
 	if c.leased {
 		held, busy, err := s.parts.Lease.Acquire(ctx)
-		if err != nil {
-			return none, false, ErrUnavailable
-		}
-		if busy {
+		// As in the TypeScript host, a lease that cannot be used admits nothing,
+		// like one an update holds.
+		if err != nil || busy {
 			return none, false, ErrExcluded
 		}
 		defer s.release(held)
-		if err := held.Verify(); err != nil {
-			return none, false, unsaved(err)
+		if held.Verify() != nil {
+			return none, false, ErrExcluded
 		}
 		hold = held
 	}

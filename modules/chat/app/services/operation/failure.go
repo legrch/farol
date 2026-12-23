@@ -16,7 +16,8 @@ var (
 	// ErrUnsafe and ErrCorrupt: the stored ledger is refused as it is.
 	ErrUnsafe  = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_UNSAFE")
 	ErrCorrupt = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_CORRUPT")
-	// ErrExcluded: an update holds the admission lease, or took it over.
+	// ErrExcluded: an update holds the admission lease or took it over, or the
+	// lease cannot be used.
 	ErrExcluded = failure.New(failure.Refused, "CHATGPT_TASK_PROMOTION_PENDING")
 	// ErrHistory: the history of deep tests cannot take another attempt.
 	ErrHistory = failure.New(failure.Refused, "DEEP_TEST_UNAVAILABLE")
