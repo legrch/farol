@@ -14,6 +14,25 @@ func TestATaskExpiresAtItsMomentAndNotBefore(t *testing.T) {
 	}
 }
 
+// The monotonic clock stands still while the Mac sleeps and the wall clock may
+// be set back: what has passed on either one ends the task.
+func TestEitherClockEndsATask(t *testing.T) {
+	for _, row := range []struct {
+		name            string
+		monotonic, wall time.Duration
+		ended           bool
+	}{
+		{"time is left on both", time.Minute, time.Minute, false},
+		{"the wall clock jumped forward over a sleep", 9 * time.Minute, -6 * time.Hour, true},
+		{"the wall clock was set back", 0, time.Hour, true},
+		{"the wall clock reached the moment", time.Minute, 0, true},
+	} {
+		if passed(row.monotonic, row.wall) != row.ended {
+			t.Error(row.name)
+		}
+	}
+}
+
 func TestAWorkspaceIsVerifiedOnlyUnderTheSettingsItWasCheckedUnder(t *testing.T) {
 	s := Settings{Generation: "3", Verified: "a", VerifiedGeneration: "3", Workspaces: []Workspace{{ID: "a"}}}
 	if !s.verified("a") || s.verified("b") {

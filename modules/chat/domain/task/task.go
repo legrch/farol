@@ -25,16 +25,25 @@ type Task struct {
 	Account, Generation string
 	// Files are the private copies of an attachment task.
 	Files []File
-	// Until is read against the clock that made it, so that a changed wall clock
-	// moves no lifetime.
+	// Until is the moment the task ends, with the monotonic reading of the clock
+	// that made it: see Expired.
 	Until time.Time
 	// Sent: the intent was granted, so the copies may be on their way and the
 	// ledger's record is no longer a preview.
 	Sent bool
 }
 
-// Expired reports that the task can no longer be sent.
-func (t Task) Expired(at time.Time) bool { return !at.Before(t.Until) }
+// Expired reports that the task can no longer be sent: its time has passed on
+// the monotonic clock or on the wall clock.
+func (t Task) Expired(at time.Time) bool {
+	return passed(t.Until.Sub(at), t.Until.Round(0).Sub(at.Round(0)))
+}
+
+// passed judges what is left on each clock. The monotonic one stands still while
+// the machine sleeps, so it alone would let a preview of noon be sent in the
+// evening; the wall one can be set back, so it alone would let one be sent for
+// ever.
+func passed(monotonic, wall time.Duration) bool { return monotonic <= 0 || wall <= 0 }
 
 // Facts are what only the desktop knows when it asks: its build and what the
 // saved settings say now. Settings is nil while they cannot be read.

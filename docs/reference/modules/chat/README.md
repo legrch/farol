@@ -685,8 +685,10 @@ for the tools that run without a core; its schema is
 `app/services/task` holds the one task the owner is looking at, read-only or
 attachment, and `desktop/task` serves it as `chat.task.*`. The rules are in
 `domain/task`. The task is in memory only: a restart forgets it, and nothing was
-sent. It lives ten minutes by Go's monotonic clock and is expired at that moment,
-not after it. The desktop's `expiresAt` is what the preview shows.
+sent. It lives ten minutes and is expired at that moment, not after it, by Go's
+monotonic clock or by the wall clock, whichever gets there first: the monotonic
+one stands still while the Mac sleeps, and a wall clock set back lengthens
+nothing. The desktop's `expiresAt` is what the preview shows.
 
 The desktop sends the facts only it knows with every question: its build and
 what the saved settings say now (review required, the digest of the verified
