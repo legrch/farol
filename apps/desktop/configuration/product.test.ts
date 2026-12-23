@@ -275,13 +275,7 @@ describe("the requests", () => {
     ["general", (s) => s.updateGeneral({ a: 1 }), { a: 1 }],
     ["selectClient", (s) => s.recordSecureMcpTunnelClient({ a: 1 }), { a: 1 }],
     ["selectApp", (s) => s.selectSecureMcpChatGptApp({ a: 1 }), { a: 1 }],
-    ["observeRuntime", (s) => s.recordSecureMcpRuntime({ a: 1 }), { a: 1 }],
     ["prepareChallenge", (s) => s.recordSecureMcpChallenge({ a: 1 }), { a: 1 }],
-    [
-      "publishStop",
-      (s) => s.recordSecureMcpStopped(undefined, "update"),
-      { purpose: "update" },
-    ],
     [
       "add",
       (s) => s.addReadonlyWorkspace({ root: "/r" }),

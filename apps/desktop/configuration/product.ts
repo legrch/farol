@@ -198,26 +198,8 @@ export class ProductConfigurationService {
     return this.ask("selectApp", input);
   }
 
-  async recordSecureMcpRuntime(input: unknown): Promise<MutationResult> {
-    return this.ask("observeRuntime", input);
-  }
-
   async recordSecureMcpChallenge(input: unknown): Promise<MutationResult> {
     return this.ask("prepareChallenge", input);
-  }
-
-  async recordSecureMcpStopped(
-    resumeRefusal?:
-      | "TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE"
-      | "TUNNEL_CLIENT_EXECUTABLE_UNSAFE",
-    purpose: "stop" | "update" = "stop",
-    expectedRevision?: number,
-  ): Promise<MutationResult> {
-    return this.ask("publishStop", {
-      refusal: resumeRefusal,
-      purpose,
-      revision: expectedRevision,
-    });
   }
 
   async addReadonlyWorkspace(input: unknown): Promise<MutationResult> {

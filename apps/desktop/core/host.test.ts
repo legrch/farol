@@ -473,7 +473,7 @@ describe("normal Go host startup", () => {
     const old = { canRetire: () => true };
     internal.selfTests = old;
     internal.selfTestBinding = { generation: 1 };
-    internal.connector = { availableBinding: { generation: 2 } };
+    internal.connector = { currentBinding: { generation: 2 } };
     expect(internal.selfTestManager()).not.toBe(old);
   });
 
@@ -531,7 +531,7 @@ describe("normal Go host startup", () => {
     const old = { canRetire: () => false };
     internal.selfTests = old;
     internal.selfTestBinding = { generation: 1 };
-    internal.connector = { availableBinding: { generation: 2 } };
+    internal.connector = { currentBinding: { generation: 2 } };
     expect(() => internal.selfTestManager()).toThrow(
       "self_test_original_unconfirmed",
     );

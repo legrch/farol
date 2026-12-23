@@ -2297,7 +2297,7 @@ it.each([
   },
 );
 
-it("caps unanswered diagnostics without blocking original close or weakening one-shot IDs", async () => {
+it("caps unanswered diagnostics without blocking the original Stop or weakening one-shot IDs", async () => {
   const f = await healthPipePeer();
   const held: Request[] = [];
   try {
@@ -2325,18 +2325,18 @@ it("caps unanswered diagnostics without blocking original close or weakening one
     await expect(f.client.request("core.status", {})).resolves.toMatchObject({
       status: "ok",
     });
-    const close = f.client.request(
-      "computer.connector.close",
-      { binding: endpoint().binding } as unknown as Json,
-      { id: "original-close", operationId: "close-operation" },
+    const stop = f.client.request(
+      "computer.connector.stop",
+      { kind: "owner" },
+      { id: "original-stop", operationId: "stop-operation" },
     );
     const request = f.calls.at(-1)!;
-    // The live close cannot be submitted twice under its caller ID.
+    // The live Stop cannot be submitted twice under its caller ID.
     await expect(
       f.client.request(
-        "computer.connector.close",
-        { binding: endpoint().binding } as unknown as Json,
-        { id: "original-close", operationId: "close-operation" },
+        "computer.connector.stop",
+        { kind: "owner" },
+        { id: "original-stop", operationId: "stop-operation" },
       ),
     ).rejects.toMatchObject({ code: "duplicate_request_id" });
     f.receive({
@@ -2345,15 +2345,15 @@ it("caps unanswered diagnostics without blocking original close or weakening one
       result: {
         status: "ok",
         requestId: request.id,
-        operationId: "close-operation",
+        operationId: "stop-operation",
         context,
-        data: { binding: endpoint().binding, closed: true },
+        data: { status: "done", state: { sequence: "1", served: "none" } },
       },
     });
-    await expect(close).resolves.toMatchObject({
+    await expect(stop).resolves.toMatchObject({
       status: "ok",
-      operationId: "close-operation",
-      requestId: "original-close",
+      operationId: "stop-operation",
+      requestId: "original-stop",
     });
     // A reply releases only its own diagnostic slot. No original work is retried.
     f.receive(diagnosticReply(held[0]!));
@@ -2366,7 +2366,7 @@ it("caps unanswered diagnostics without blocking original close or weakening one
     await expect(resumed).resolves.toMatchObject({ status: "ok" });
     expect(f.client.verifiedContext).toEqual(context);
     expect(
-      f.calls.filter((call) => call.method === "computer.connector.close"),
+      f.calls.filter((call) => call.method === "computer.connector.stop"),
     ).toHaveLength(1);
   } finally {
     await f.client.close();

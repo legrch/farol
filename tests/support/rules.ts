@@ -255,6 +255,22 @@ export class RuledConfigurationService extends ProductConfigurationService {
     return this.ask("uncertain", { workspaceId });
   }
 
+  /** Records what runs, as Go's owner of the starts does. */
+  recordSecureMcpRuntime(input: unknown) {
+    return this.ask("observeRuntime", input);
+  }
+
+  /** Records the connector as stopped, as Go's own drains do. */
+  recordSecureMcpStopped(
+    refusal?:
+      | "TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE"
+      | "TUNNEL_CLIENT_EXECUTABLE_UNSAFE",
+    purpose: "stop" | "update" = "stop",
+    revision?: number,
+  ) {
+    return this.ask("publishStop", { refusal, purpose, revision });
+  }
+
   /** One folder command, asked of the core as the desktop asks it. */
   folder<A extends OwnerAnswer>(name: FolderName, body: object) {
     return askFolder<A>(this.core!.documents, name, body, 30_000);

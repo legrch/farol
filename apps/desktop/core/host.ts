@@ -416,28 +416,6 @@ export class DesktopGoCore {
       throw new BridgeError("unavailable", "host_settings_policy_unavailable");
     return this.settingsPolicy.decide(revision, facts, command);
   }
-  openComputerConnector(
-    runtimeId: string,
-    launchDigest: string,
-    challengeSha256: string,
-    lifecycleRoot: string,
-    recoveryFrom?: ComputerConnectorBinding,
-  ) {
-    if (this.closeResult || !this.connector)
-      throw new BridgeError("unavailable", "host_connector_unavailable");
-    const settings = this.settings();
-    return this.connector.open({
-      publication: this.authority.settingsMutationPublication(
-        settings.computer.generation,
-      ),
-      runtimeId,
-      connectorGeneration: String(settings.connectors.secureMcp.generation),
-      launchDigest,
-      challengeSha256,
-      lifecycleRoot,
-      ...(recoveryFrom ? { recoveryFrom } : {}),
-    });
-  }
   currentComputerConnectorBinding() {
     return this.backendAvailable ? this.connector?.currentBinding : undefined;
   }
@@ -460,24 +438,6 @@ export class DesktopGoCore {
     return this.backendAvailable
       ? this.connector?.ownerStoppedBinding
       : undefined;
-  }
-  closeComputerConnector(
-    reason?: "owner_stop",
-    originalStopParent?: string,
-  ): Promise<void> {
-    if (
-      originalStopParent !== undefined &&
-      (!this.connector || this.closeResult)
-    )
-      return Promise.reject(
-        new BridgeError(
-          "unavailable",
-          "host_original_stop_connector_unavailable",
-        ),
-      );
-    return (
-      this.connector?.close(reason, originalStopParent) ?? Promise.resolve()
-    );
   }
   observeComputerConnectorOwnerStoppedHealth(
     binding: Readonly<ComputerConnectorBinding>,
@@ -523,11 +483,11 @@ export class DesktopGoCore {
 
   private selfTestManager(): SelfTestManager {
     this.settingsMutationProfile();
-    if (!this.connector || !this.connector.availableBinding)
+    if (!this.connector || !this.connector.currentBinding)
       throw new BridgeError("unavailable", "host_connector_unavailable");
     if (
       this.selfTests &&
-      !isDeepStrictEqual(this.connector.availableBinding, this.selfTestBinding)
+      !isDeepStrictEqual(this.connector.currentBinding, this.selfTestBinding)
     ) {
       if (!this.selfTests.canRetire())
         throw new BridgeError("unavailable", "self_test_original_unconfirmed");
@@ -536,7 +496,7 @@ export class DesktopGoCore {
     }
     if (!this.selfTests) {
       const originalBinding = Object.freeze({
-        ...this.connector.availableBinding,
+        ...this.connector.currentBinding,
       });
       this.selfTestBinding = originalBinding;
       this.selfTests = new SelfTestManager(
@@ -545,8 +505,8 @@ export class DesktopGoCore {
         () => {
           this.settingsMutationProfile();
           if (
-            !this.connector?.availableBinding ||
-            !isDeepStrictEqual(this.connector.availableBinding, originalBinding)
+            !this.connector?.currentBinding ||
+            !isDeepStrictEqual(this.connector.currentBinding, originalBinding)
           )
             throw new BridgeError("unavailable", "host_connector_unavailable");
         },
@@ -560,7 +520,7 @@ export class DesktopGoCore {
   }
   private selfTestObserver(): SelfTestObserver {
     this.settingsMutationProfile();
-    const original = this.connector?.availableBinding;
+    const original = this.connector?.currentBinding;
     if (!original)
       throw new BridgeError("unavailable", "host_connector_unavailable");
     const binding = Object.freeze({ ...original });
@@ -570,8 +530,8 @@ export class DesktopGoCore {
       () => {
         this.settingsMutationProfile();
         if (
-          !this.connector?.availableBinding ||
-          !isDeepStrictEqual(this.connector.availableBinding, binding)
+          !this.connector?.currentBinding ||
+          !isDeepStrictEqual(this.connector.currentBinding, binding)
         )
           throw new BridgeError("unavailable", "host_connector_unavailable");
       },
@@ -599,7 +559,7 @@ export class DesktopGoCore {
     if (
       this.selfTests &&
       this.selfTestBinding &&
-      isDeepStrictEqual(this.connector?.availableBinding, this.selfTestBinding)
+      isDeepStrictEqual(this.connector?.currentBinding, this.selfTestBinding)
     )
       return this.selfTests.observe(workspaceId, selection);
     return this.selfTestObserver().observe(workspaceId, selection);
@@ -646,13 +606,7 @@ export class DesktopGoCore {
     // turns, and is joined before EOF wherever the other polls are.
     const turnsPolled = this.routeTurns?.close();
     const contextPolled = this.contextSession?.close();
-    try {
-      await this.connector?.close();
-    } catch (error) {
-      retirementError = error;
-    }
     if (
-      retirementError === undefined &&
       retire &&
       this.completeRetirement &&
       this.browserConnected &&

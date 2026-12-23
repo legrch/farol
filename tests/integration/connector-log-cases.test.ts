@@ -2,16 +2,15 @@
 // for Go to replay (`tests/integration/log`): the log owner makes from these
 // reports the rows of `tests/fixtures/connector-log-cases.json`, which its own
 // connector writer makes too. The real observer, recorder and store run; only
-// the pipe to the log is a fake.
+// the pipe to the log is a fake. The passive checks are Go's alone now, so the
+// changes the desktop once reported of them are stated here.
 import { describe, expect, it } from "vitest";
 
-import { passiveHealthObserver } from "../../apps/desktop/operations/health";
 import { observeOperation } from "../../apps/desktop/operations/observe";
 import { OperationsStore } from "../../apps/desktop/operations/store";
 import type { OperationMetadata } from "../../apps/desktop/renderer/operations-contract";
 import { expectGoldenTable } from "../support/golden";
 
-type Sample = Readonly<{ runtime: string; state: string }>;
 type Report = Readonly<{
   durationMs: number;
   lifecycle?: Readonly<{ id: string; phase: string }>;
@@ -192,41 +191,25 @@ async function cases(): Promise<Case[]> {
         async () => value,
       ),
     );
-  // The passive checks: a row for each change of one connector's health. An
-  // empty state is a check that took no sample.
-  const samples: Sample[] = [
-    "a healthy",
-    "a failed",
-    "a failed",
-    "a ",
-    "a unknown",
-    "a healthy",
-    "a healthy",
-    "a failed",
-    "b healthy",
-    "b unknown",
-    "c failed",
-  ].map((sample) => {
-    const [runtime = "", state = ""] = sample.split(" ");
-    return { runtime, state };
-  });
-  const connectors = new Map<string, object>();
+  // The changes that passive checks found: of one connector, then of a second
+  // and of a third.
   rows.push({
     name: "passive health changes",
     reports: await reported(async (store) => {
-      const observe = passiveHealthObserver<object>(store);
-      for (const { runtime, state } of samples) {
-        const connector = connectors.get(runtime) ?? {};
-        connectors.set(runtime, connector);
-        await observe(
-          connector,
-          async () => {
-            if (state === "unknown") throw new Error("unreadable");
-            return state === "" ? null : state === "healthy";
-          },
-          () => true,
-        ).catch(() => undefined);
-      }
+      for (const [outcome, code] of [
+        ["failed", "CONNECTION_HEALTH_FAILED"],
+        ["unknown", "OPERATION_OUTCOME_UNKNOWN"],
+        ["done", null],
+        ["failed", "CONNECTION_HEALTH_FAILED"],
+        ["unknown", "OPERATION_OUTCOME_UNKNOWN"],
+        ["failed", "CONNECTION_HEALTH_FAILED"],
+      ] as const)
+        store.record(
+          { source: "Setup", kind: "connection.health", target: {} },
+          outcome,
+          code,
+          0,
+        );
     }),
   });
   return rows;

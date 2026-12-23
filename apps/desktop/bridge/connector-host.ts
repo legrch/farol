@@ -6,230 +6,38 @@ import type {
   ComputerConnectorSession,
 } from "./wire.ts";
 import { randomUUID } from "node:crypto";
-import path from "node:path";
 import { BridgeError, type Client } from "./client.ts";
 import { ConnectorVerificationBridge } from "./verification.ts";
 import {
   validate,
   type Context,
   type Json,
-  type ComputerConnectorOpen,
-  type ComputerConnectorOpened,
-  type ComputerConnectorClosed,
   type ComputerConnectorPollingSamples,
   type ComputerConnectorPollingState,
 } from "./wire.ts";
 
-type ConnectorHostMethod =
-  "computer.connector.open" | "computer.connector.close";
-
-export type ConnectorClosureReceipt = Readonly<{
-  requestId: string;
-  operationId: string;
-  reason?: "owner_stop";
-  originalStopParent?: string;
-  result: Readonly<ComputerConnectorClosed>;
-}>;
-
-// Identity of the original attempt, never permission to replay. "known" means
-// only the exact Go refusal before publication; transport refusals stay unknown.
-export class ConnectorHostError extends BridgeError {
-  constructor(
-    state: BridgeError["state"],
-    code: string,
-    readonly method: ConnectorHostMethod,
-    readonly requestId: string,
-    readonly operationId: string,
-    readonly outcome: "known" | "unknown",
-  ) {
-    super(state, code);
-    Object.freeze(this);
-  }
-}
-
-// Preserve fixed diagnostics, never arbitrary exception text, wire error
-// messages, response data, endpoint credentials or an unsanitized cause.
-const failureCodes = new Set([
-  "connector_open_refused_before_publication",
-  "connector_open_unconfirmed",
-  "connector_open_crossed",
-  "connector_launch_unconfirmed",
-  "connector_close_unconfirmed",
-  "connector_close_crossed",
-  "response_timeout",
-  "transport_failed",
-  "transport_ended",
-  "truncated_frame",
-  "backend_unavailable",
-  "client_closed",
-  "backpressure",
-  "protocol_violation",
-  "invalid_response",
-  "crossed_response_id",
-  "crossed_response_context",
-]);
-
-function failure(
-  error: unknown,
-  method: ConnectorHostMethod,
-  requestId: string,
-  operationId: string,
-  outcome: "known" | "unknown" = "unknown",
-): ConnectorHostError {
-  return new ConnectorHostError(
-    error instanceof BridgeError ? error.state : "unknown",
-    error instanceof BridgeError && failureCodes.has(error.code)
-      ? error.code
-      : method === "computer.connector.open"
-        ? "connector_open_unconfirmed"
-        : "connector_close_unconfirmed",
-    method,
-    requestId,
-    operationId,
-    outcome,
-  );
-}
-
-// Inherited host pipe only. This adapter retains exact original replies; Go owns
-// admission, policy and endpoint lifetime. No status-based recovery or replay.
+// Inherited host pipe only. The connector's owner in Go opens and closes the
+// session; this adapter reads the one that owner shows and answers nothing of
+// a session that moved on while it was read. No recovery and no replay.
 export class ConnectorHostBridge {
-  private current: ComputerConnectorOpened | undefined;
-  private pending = false;
-  private closeInFlight: Promise<void> | undefined;
-  private blocked = false;
-  private refusedBeforePublication = false;
-  private proof: ConnectorVerificationBridge | undefined;
-  private closure: ConnectorClosureReceipt | undefined;
-  private closureConsumed = false;
   constructor(
     private readonly client: Pick<Client, "request">,
     private readonly context: Context,
     private readonly buildId: string,
-    // The session Go opened itself, as its newest observation shows it.
+    // The session as Go's newest observation shows it.
     private readonly session: () =>
-      Readonly<ComputerConnectorSession> | undefined = () => undefined,
+      Readonly<ComputerConnectorSession> | undefined,
   ) {
     if (!validate("Context", context) || !validate("text", buildId))
       throw new BridgeError("refused", "invalid_connector_host");
     this.context = Object.freeze({ ...context });
-  }
-  async open(input: ComputerConnectorOpen): Promise<ComputerConnectorOpened> {
-    if (this.refusedBeforePublication)
-      throw new BridgeError(
-        "refused",
-        "connector_open_refused_before_publication",
-      );
-    if (this.pending || this.blocked || this.current)
-      throw new BridgeError("unavailable", "connector_host_unavailable");
-    if (!validate("ComputerConnectorOpen", input))
-      throw new BridgeError("refused", "invalid_connector_open");
-    if (
-      input.recoveryFrom &&
-      (this.closureConsumed ||
-        this.closure?.result.recovery !== "settled" ||
-        Object.entries(this.closure.result.binding).some(
-          ([key, value]) =>
-            input.recoveryFrom![key as keyof typeof input.recoveryFrom] !==
-            value,
-        ))
-    )
-      throw new BridgeError("refused", "connector_recovery_unavailable");
-    const body = Object.freeze({
-      ...input,
-      publication: Object.freeze({ ...input.publication }),
-      ...(input.recoveryFrom
-        ? { recoveryFrom: Object.freeze({ ...input.recoveryFrom }) }
-        : {}),
-    });
-    // Keep the original acknowledgement observable, but never reuse it for
-    // another admission after an Open attempt, including a lost reply.
-    if (this.closure) this.closureConsumed = true;
-    this.pending = true;
-    const id = randomUUID();
-    const operationId = randomUUID();
-    try {
-      const out = await this.client.request(
-        "computer.connector.open",
-        body as unknown as Json,
-        { id, operationId, timeoutMs: 5000 },
-      );
-      if (
-        !validate("Outcome", out) ||
-        out.requestId !== id ||
-        out.operationId !== operationId ||
-        out.context.profileId !== this.context.profileId ||
-        out.context.backendGeneration !== this.context.backendGeneration
-      )
-        throw new BridgeError("unknown", "connector_open_unconfirmed");
-      if (
-        out.status === "refused" &&
-        out.code === "connector_open_refused_before_publication" &&
-        !Object.hasOwn(out, "data")
-      ) {
-        // Only this original Go outcome proves no connector was published.
-        // The claim stays consumed: close is a no-op, and open stays refused.
-        this.refusedBeforePublication = true;
-        throw new BridgeError("refused", out.code);
-      }
-      if (out.status !== "ok" || !validate("ComputerConnectorOpened", out.data))
-        throw new BridgeError("unknown", "connector_open_unconfirmed");
-      const value = out.data as unknown as ComputerConnectorOpened;
-      const b = value.endpoint.binding;
-      if (
-        value.admissionOperationId !== operationId ||
-        b.buildId !== this.buildId ||
-        b.profileId !== this.context.profileId ||
-        b.backendGeneration !== this.context.backendGeneration ||
-        b.runtimeId !== body.runtimeId ||
-        b.connectorGeneration !== body.connectorGeneration
-      )
-        throw new BridgeError("unknown", "connector_open_crossed");
-      if (
-        body.lifecycleRoot !== undefined &&
-        (value.launchFile !==
-          path.join(
-            path.dirname(value.endpoint.socketPath),
-            "computer-go-launch.json",
-          ) ||
-          value.launchSha256 === undefined)
-      )
-        throw new BridgeError("unknown", "connector_launch_unconfirmed");
-      this.current = Object.freeze({
-        ...value,
-        execution: Object.freeze({ ...value.execution }),
-        endpoint: Object.freeze({
-          ...value.endpoint,
-          binding: Object.freeze({ ...b }),
-        }),
-      });
-      this.proof =
-        body.challengeSha256 === undefined
-          ? undefined
-          : new ConnectorVerificationBridge(
-              this.client,
-              this.current,
-              body.challengeSha256,
-            );
-      return this.current;
-    } catch (error) {
-      if (!this.refusedBeforePublication) this.blocked = true;
-      throw failure(
-        error,
-        "computer.connector.open",
-        id,
-        operationId,
-        this.refusedBeforePublication ? "known" : "unknown",
-      );
-    } finally {
-      this.pending = false;
-    }
   }
   async observeHealth(
     expectedInstanceId: string,
     snapshot?: ComputerConnectorHealthSnapshot,
   ): Promise<ComputerConnectorHealthState> {
     const original = this.currentBinding;
-    if (!original || this.blocked || this.pending || this.closeInFlight)
+    if (!original)
       throw new BridgeError("unavailable", "connector_health_unavailable");
     // A detached validated copy prevents caller mutation during the request.
     const body: unknown = JSON.parse(
@@ -248,12 +56,7 @@ export class ConnectorHostBridge {
       body as Json,
       { id, timeoutMs: 5000 },
     );
-    if (
-      this.currentBinding !== original ||
-      this.blocked ||
-      this.pending ||
-      this.closeInFlight
-    )
+    if (this.currentBinding !== original)
       throw new BridgeError("unavailable", "connector_health_unavailable");
     if (
       !validate("Outcome", outcome) ||
@@ -290,13 +93,7 @@ export class ConnectorHostBridge {
     samples: ComputerConnectorPollingSamples,
   ): Promise<ComputerConnectorPollingState> {
     const original = this.currentBinding;
-    if (
-      !original ||
-      this.blocked ||
-      this.pending ||
-      this.closeInFlight ||
-      !validate("ComputerConnectorPollingSamples", samples)
-    )
+    if (!original || !validate("ComputerConnectorPollingSamples", samples))
       throw new BridgeError("unavailable", "connector_polling_unavailable");
     const id = randomUUID();
     const body = {
@@ -308,7 +105,7 @@ export class ConnectorHostBridge {
       body as unknown as Json,
       { id, timeoutMs: 5000 },
     );
-    if (this.currentBinding !== original || this.blocked || this.closeInFlight)
+    if (this.currentBinding !== original)
       throw new BridgeError("unavailable", "connector_polling_unavailable");
     if (
       !validate("Outcome", outcome) ||
@@ -347,49 +144,29 @@ export class ConnectorHostBridge {
   }
 
   async verification() {
-    const held = this.verifier();
-    if (!held || this.pending || this.blocked)
+    return this.verified((proof) => proof.observe());
+  }
+  async expectStatusCheck(checkId: string) {
+    return this.verified((proof) => proof.expectStatusCheck(checkId));
+  }
+  private async verified<T>(
+    read: (proof: ConnectorVerificationBridge) => Promise<T>,
+  ): Promise<T> {
+    const binding = this.currentBinding;
+    if (!binding)
       throw new BridgeError(
         "unavailable",
         "connector_verification_unavailable",
       );
-    const result = await held.proof.observe();
-    if (this.currentBinding !== held.binding || this.pending || this.blocked)
+    const result = await read(
+      new ConnectorVerificationBridge(this.client, { binding }),
+    );
+    if (this.currentBinding !== binding)
       throw new BridgeError(
         "unavailable",
         "connector_verification_unavailable",
       );
     return result;
-  }
-  async expectStatusCheck(checkId: string) {
-    const held = this.verifier();
-    if (!held || this.pending || this.blocked)
-      throw new BridgeError(
-        "unavailable",
-        "connector_verification_unavailable",
-      );
-    await held.proof.expectStatusCheck(checkId);
-    if (this.currentBinding !== held.binding || this.pending || this.blocked)
-      throw new BridgeError(
-        "unavailable",
-        "connector_verification_unavailable",
-      );
-  }
-  private verifier() {
-    if (this.current)
-      return (
-        this.proof && {
-          binding: this.current.endpoint.binding,
-          proof: this.proof,
-        }
-      );
-    const binding = this.observed(true)?.binding;
-    return (
-      binding && {
-        binding,
-        proof: new ConnectorVerificationBridge(this.client, { binding }),
-      }
-    );
   }
   private observed(open: boolean) {
     const session = this.session();
@@ -400,22 +177,10 @@ export class ConnectorHostBridge {
       : undefined;
   }
   get currentBinding() {
-    return this.current?.endpoint.binding ?? this.observed(true)?.binding;
-  }
-  // A retained binding is evidence, not a live admission while closing or
-  // after an unknown lifecycle outcome.
-  get availableBinding() {
-    return this.pending || this.blocked || this.closeInFlight
-      ? undefined
-      : this.currentBinding;
-  }
-  get closureReceipt(): ConnectorClosureReceipt | undefined {
-    return this.closure;
+    return this.observed(true)?.binding;
   }
   /** The session the owner's Stop closed, for its negative observation only. */
   get ownerStoppedBinding() {
-    if (this.current || this.pending || this.blocked || this.closeInFlight)
-      return undefined;
     const closed = this.observed(false);
     return closed?.ended === "owner" ? closed.binding : undefined;
   }
@@ -479,87 +244,5 @@ export class ConnectorHostBridge {
       ...value,
       binding: Object.freeze({ ...value.binding }),
     });
-  }
-
-  close(reason?: "owner_stop", originalStopParent?: string): Promise<void> {
-    // Join the original request, including its exact failure, before checking
-    // pending: an in-flight open still has no close promise and remains fenced.
-    if (this.closeInFlight) return this.closeInFlight;
-    if (this.blocked || this.pending)
-      return Promise.reject(
-        new BridgeError("unknown", "connector_close_unconfirmed"),
-      );
-    const current = this.current;
-    if (!current) {
-      if (originalStopParent !== undefined)
-        return Promise.reject(
-          new BridgeError("refused", "connector_original_stop_absent"),
-        );
-      return Promise.resolve();
-    }
-    this.pending = true;
-    this.closeInFlight = this.closeCurrent(
-      current,
-      reason,
-      originalStopParent,
-    ).finally(() => {
-      this.pending = false;
-      this.closeInFlight = undefined;
-    });
-    return this.closeInFlight;
-  }
-  private async closeCurrent(
-    current: ComputerConnectorOpened,
-    reason?: "owner_stop",
-    originalStopParent?: string,
-  ): Promise<void> {
-    const id = randomUUID(),
-      operationId = randomUUID();
-    try {
-      const out = await this.client.request(
-        "computer.connector.close",
-        {
-          binding: current.endpoint.binding,
-          ...(reason ? { reason } : {}),
-          ...(originalStopParent ? { originalStopParent } : {}),
-        } as unknown as Json,
-        { id, operationId, timeoutMs: 6000 },
-      );
-      if (
-        !validate("Outcome", out) ||
-        out.status !== "ok" ||
-        out.requestId !== id ||
-        out.operationId !== operationId ||
-        out.context.profileId !== this.context.profileId ||
-        out.context.backendGeneration !== this.context.backendGeneration ||
-        !validate("ComputerConnectorClosed", out.data)
-      )
-        throw new BridgeError("unknown", "connector_close_unconfirmed");
-      const closed = out.data as unknown as ComputerConnectorClosed;
-      if (
-        !closed.closed ||
-        Object.entries(current.endpoint.binding).some(
-          ([key, value]) =>
-            closed.binding[key as keyof typeof closed.binding] !== value,
-        )
-      )
-        throw new BridgeError("unknown", "connector_close_crossed");
-      this.current = undefined;
-      this.proof = undefined;
-      this.closure = Object.freeze({
-        requestId: id,
-        operationId,
-        ...(reason ? { reason } : {}),
-        ...(originalStopParent ? { originalStopParent } : {}),
-        result: Object.freeze({
-          ...closed,
-          binding: Object.freeze({ ...closed.binding }),
-        }),
-      });
-      this.closureConsumed = false;
-    } catch (error) {
-      this.blocked = true;
-      throw failure(error, "computer.connector.close", id, operationId);
-    }
   }
 }
