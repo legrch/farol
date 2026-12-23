@@ -12,7 +12,7 @@ import {
   createQuietConnector,
   type QuietConnectorPorts,
 } from "../connector/quiet";
-import { connectorResumable, type MarkStep } from "../connector/resumption";
+import { askConnectorResumable, type MarkStep } from "../connector/resumption";
 import type { DesktopAdmission } from "../host/admission";
 import { classifyWorkspaceRootDrift } from "./drift";
 import type { ProductConfigurationService } from "./product";
@@ -217,13 +217,17 @@ export function createMarkRecheck(ports: MarkRecheckPorts) {
     if (!measured || (drift !== "same" && drift !== "device-renumbered"))
       return giveUp(current);
     const settings = marked();
-    // A connection that could not be given back is left running.
-    if (
-      !settings ||
-      busy(settings) ||
-      (ports.connector()?.isRunning() && !connectorResumable(settings))
-    )
-      return wait(current);
+    if (!settings || busy(settings)) return wait(current);
+    // A connection that could not be given back is left running. Go answers
+    // that, and what was busy is asked again after it has.
+    if (ports.connector()?.isRunning()) {
+      const returns = await askConnectorResumable(ports.rules, settings).catch(
+        () => false,
+      );
+      const now = marked();
+      if (!returns || now?.revision !== settings.revision || busy(now))
+        return wait(current);
+    }
     const drained = await drain(current);
     if (drained === "unconfirmed") return unconfirmed(current);
     const before = marked();

@@ -90,23 +90,6 @@ export function drainedRuntime(settings: ProductSettings): boolean {
   );
 }
 
-// Whether a running connector could be given back: a previously ready or drained
-// route with its saved selection intact.
-export function connectorResumable(settings: ProductSettings): boolean {
-  const connector = settings.connectors.secureMcp;
-  return (
-    settings.nativeHosts.taskRoute === null &&
-    settings.computer.pendingEdit === null &&
-    connector.credential === "stored" &&
-    connector.tunnelId !== null &&
-    connector.tunnelClient !== null &&
-    (connector.runtime?.state === "ready" || drainedRuntime(settings)) &&
-    connector.runtime?.connectorGeneration === connector.generation &&
-    connector.runtime.computerGeneration === settings.computer.generation &&
-    !connectorRuntimeUncertain(settings)
-  );
-}
-
 /** What one launch knows about resuming the saved connection. */
 export type ResumeLaunch = Readonly<{
   environment: "dev" | "preview" | "owner-preview";
@@ -153,6 +136,32 @@ export async function planConnectorResume(
   return ruling.status === "answered"
     ? answered.parse(JSON.parse(ruling.patch))
     : none;
+}
+
+/**
+ * Asks Go whether the saved connection could be given back, whatever the
+ * folders say: what Farol needs to know before it stops a running connector.
+ */
+export async function askConnectorResumable(
+  rules: SettingsRules,
+  settings: ProductSettings,
+): Promise<boolean> {
+  const ruling = await rules(
+    settings.revision,
+    settingsFacts(settings),
+    settingsCommand({
+      kind: "resumable",
+      input: {
+        taskRoute: settings.nativeHosts.taskRoute !== null,
+        pendingEdit: settings.computer.pendingEdit !== null,
+      },
+    }),
+  );
+  return (
+    ruling.status === "answered" &&
+    z.strictObject({ resumable: z.boolean() }).parse(JSON.parse(ruling.patch))
+      .resumable
+  );
 }
 
 // Re-verification can legitimately change effective Shell authority: workspaces

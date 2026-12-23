@@ -123,3 +123,20 @@ func resume(read facts, raw json.RawMessage) (any, error) {
 	}
 	return answer, nil
 }
+
+// given says whether the saved connection itself could be given back.
+type given struct {
+	Resumable bool `json:"resumable"`
+}
+
+func resumable(read facts, raw json.RawMessage) (any, error) {
+	var in struct {
+		TaskRoute   bool `json:"taskRoute"`
+		PendingEdit bool `json:"pendingEdit"`
+	}
+	if strict(raw, &in) != nil {
+		return nil, errInput
+	}
+	return given{connector.Resumable(connector.Restorable{Settings: read.record(),
+		TaskRoute: in.TaskRoute, PendingEdit: in.PendingEdit})}, nil
+}

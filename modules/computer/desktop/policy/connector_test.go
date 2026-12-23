@@ -120,9 +120,9 @@ func TestResumeRowsThroughTheAdapter(t *testing.T) {
 	}
 }
 
-// After a marked folder's check the plan leaves that folder out, and a stop made
-// for the check stands in for a clean previous run.
-func TestTheResumeAfterAMarkCheck(t *testing.T) {
+// Farol asks about a running connector before it stops one, and after a marked
+// folder's check the plan leaves that folder out.
+func TestTheResumeQuestionsOfAMarkCheck(t *testing.T) {
 	var table struct {
 		Cases []struct {
 			Name, Op string
@@ -138,9 +138,14 @@ func TestTheResumeAfterAMarkCheck(t *testing.T) {
 		facts := widen(saved["settings"].(map[string]any))
 		step := facts["step"].(map[string]any)
 		step["configured"], step["skipped"], step["visited"] = false, false, false
-		step["reachable"], step["outcomeUnknown"] = saved["computerReachable"], false
+		step["reachable"], step["outcomeUnknown"] = saved["computerReachable"], true
 		step["needsAction"], step["unavailable"] = nil, nil
-		answer, err := apply(t, facts, "resume", map[string]any{"environment": "preview", "buildEnvironment": "preview",
+		answer, err := apply(t, facts, "resumable", map[string]any{"taskRoute": false, "pendingEdit": false})
+		if err != nil || !reflect.DeepEqual(answer, map[string]any{"resumable": true}) {
+			t.Fatal(answer, err)
+		}
+		step["outcomeUnknown"] = false
+		answer, err = apply(t, facts, "resume", map[string]any{"environment": "preview", "buildEnvironment": "preview",
 			"previousRunClean": false, "checked": map[string]any{"restore": true}, "taskRoute": false,
 			"pendingEdit": false, "buildId": "another"})
 		if err != nil || !reflect.DeepEqual(answer, map[string]any{"resume": true, "order": []any{}}) {

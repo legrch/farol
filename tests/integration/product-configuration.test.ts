@@ -33,7 +33,7 @@ import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
 
 import { taskPolicy, fixtureTaskModelPolicy } from "../fixtures/task-policy";
 import {
-  connectorResumable,
+  askConnectorResumable,
   resumeComputerConnector,
   planConnectorResume,
 } from "../../apps/desktop/connector/resumption";
@@ -839,7 +839,7 @@ describe("unknown file mark and the saved connector", () => {
     const settings = checked.snapshot.settings;
     expect(settings.setup.computer.outcomeUnknown).toBe(false);
     expect(settings.setup.connect.unavailable).toBe("CONNECTOR_UPDATE_DRAINED");
-    expect(connectorResumable(settings)).toBe(true);
+    expect(await askConnectorResumable(goSettingsRules, settings)).toBe(true);
   });
 
   it("keeps an owner's own authority change withdrawing the runtime", async () => {

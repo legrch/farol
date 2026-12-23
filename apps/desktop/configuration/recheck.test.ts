@@ -449,6 +449,30 @@ describe("unknown file mark: after an edit", () => {
     expect(w.marked()).toBe(false);
   });
 
+  it("asks again what is busy once Go has answered, before it stops anything", async () => {
+    const w = await edited({ running: true });
+    w.ports.rules = async (...question) => {
+      const answer = await rules(...question);
+      w.state.agent = true;
+      return answer;
+    };
+    await w.command("computer.list-workspace");
+    await flush();
+    expect(w.log).toEqual([]);
+    expect(await w.view()).toBe("waiting");
+  });
+
+  it("leaves the connector running while Go cannot be asked", async () => {
+    const w = await edited({ running: true });
+    w.ports.rules = async () => {
+      throw new Error("host_settings_policy_unavailable");
+    };
+    await w.command("computer.list-workspace");
+    await flush();
+    expect(w.log).toEqual([]);
+    expect(await w.view()).toBe("waiting");
+  });
+
   it("goes on to no plain resume once the mark has gone", async () => {
     const w = world({ marked: false });
     await w.launch({ mayContinue: false });
