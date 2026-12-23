@@ -617,7 +617,8 @@ update that was called off.
   once another write has moved it, nothing is spent, stopped or withdrawn, and a
   write among the withdrawals ends them. Farol looks again.
 - `CalledOff` gives the connection back for exactly the record the update's drain
-  published, once.
+  published, once. It is refused, and the drain kept, while Go still takes the
+  desktop as closed: the desktop then tells its facts again and asks once more.
 - The ports are in `app/ports/capability/resume.go`; `desktop/resume` answers the
   record port over `app/services/settings`. Its folder check is the owner's
   ordinary `computer.verify-workspace`: admitted by the
