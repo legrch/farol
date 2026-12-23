@@ -440,7 +440,7 @@ func TestADeathAfterEveryStepOfTheOwnersStop(t *testing.T) {
 		lifetime := marked{launchRoot(t, root), f}
 		return start.New(start.Dependencies{Records: nothingShown{}, Stops: stops, Lifecycle: lifetime,
 			Tunnel: stoppable{tunnel{d: desktop}, f}, Session: closable{session{d: desktop}, f},
-			Desktop: onDesktop{}}), lifetime, held
+			Desktop: onDesktop{}, Log: unlogged{}}), lifetime, held
 	}
 	for at, step := range steps {
 		t.Run(step, func(t *testing.T) {
@@ -486,3 +486,11 @@ func TestADeathAfterEveryStepOfTheOwnersStop(t *testing.T) {
 type nothingShown struct{ capability.StartRecords }
 
 func (nothingShown) Current(context.Context) *document.Object { return nil }
+
+// unlogged drops the rows of the operations log.
+type unlogged struct{}
+
+func (unlogged) Begin(context.Context, capability.ConnectorOperation) func(context.Context, capability.ConnectorEnd) {
+	return func(context.Context, capability.ConnectorEnd) {}
+}
+func (unlogged) Sampled(context.Context, capability.ConnectorSample) {}

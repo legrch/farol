@@ -14,16 +14,20 @@
 // a recovery, a drain, an original stop, the owner's Stop and Quit run the same
 // ordered halt, one at a time.
 //
+// It writes the connector's rows of the operations log: of a start or a repair
+// that is its own command, of the owner's Stop and of a drain's, and of each
+// change of the running connector's health.
+//
 // One start runs at a time, under the reservation of the authority owner and
 // the connector's one slot; a second is refused at once, and so is every start
 // while the ordinary Stop runs. The order is the reservation, then the slot,
 // neither ever waited for, then the turn of a halt, then one at a time the locks
 // of the ports: the settings owner's turn, the stop journal's, the lifecycle's,
-// the session's, the tunnel's, the key's or the receipt's. The turn is waited
-// for: the Stop takes it with no hold, and waits inside it for the start under
-// way, so whatever a start asks of it gives up once the start is withdrawn. mu
-// guards this service's own memory and is held across no port call. No lock is
-// held over an effect except the slot and the turn.
+// the session's, the tunnel's, the key's, the receipt's or the operations log's.
+// The turn is waited for: the Stop takes it with no hold, and waits inside it for
+// the start under way, so whatever a start asks of it gives up once the start is
+// withdrawn. mu guards this service's own memory and is held across no port call.
+// No lock is held over an effect except the slot and the turn.
 package start
 
 import (
@@ -96,6 +100,8 @@ type Dependencies struct {
 	Keys        capability.StartKeys
 	Receipts    capability.StartReceipts
 	Desktop     capability.StartDesktop
+	// Log takes the rows of the operations log about the connector.
+	Log capability.ConnectorLog
 	// Shipped is the tunnel client this app carries, to which a saved choice
 	// that differs is rebound; nil where a test fixture chooses the client.
 	Shipped *client.TunnelExecutable

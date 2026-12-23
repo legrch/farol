@@ -124,9 +124,10 @@ type KeyReservation interface {
 
 // Admissions is what the desktop's own admissions say, as this process holds
 // it. Closed and AgentActive answer from memory, without a lock: a drain asks
-// them inside the settings turn. A change runs as long as a stop takes, so the
-// transport serves change, hold, release and facts as Concurrent methods: none
-// waits behind another.
+// them inside the settings turn. The facts are pushed by computer.desktop.facts,
+// served in the order it was sent. A change runs as long as a stop takes, so the
+// transport serves change, hold and release as Concurrent methods: none waits
+// behind another, and none holds a push back.
 type Admissions interface {
 	// Closed reports a Quit or an installed update. It is set before Quit goes
 	// on.

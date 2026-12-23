@@ -1,10 +1,10 @@
 // Package host is the desktop route of the facts only the desktop knows: one
 // method pushes them whole, two enter and leave a task or an edit.
 //
-// None of the three waits for anything, and all are served in the order they
-// were sent: a push that follows the answer of another command is taken after
-// it, and a leave after its enter. None can be refused for being busy with
-// another call, a Quit's push included.
+// The three handlers never block and are never refused for backpressure, but
+// each is served after every earlier request that is not Concurrent: a push that
+// follows the answer of another command is taken after it, and a leave after its
+// enter. So a long call must stay Concurrent, or a Quit's push waits behind it.
 package host
 
 import (

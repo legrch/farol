@@ -421,10 +421,17 @@ the tunnel is stopped and the session closed whatever the lifecycle said.
   passed before the confirmation still stops and closes, and answers unknown.
   It records nothing of the runtime and clears no receipt: the command that asks
   it does.
+- `Drain` is the halt a resume asks under its own holds.
 - `Halt` is the halt under an original stop. The journal records that stop under
   the turn of the halt, so that no other stop runs between the record and the
   close.
 - A halt which waits for another gives up once its start is withdrawn.
+
+The start owner writes the connector's rows of the operations log through
+`ConnectorLog`: of a start or a repair that is its own command (not of one inside
+a change that holds already), of the owner's Stop and of a drain's, and of each
+change of the running connector's health. A stop's row is opened past every look
+that may refuse, right before the halt, so a refused one leaves none.
 
 `StartSession` sends the close of each, with the owner's reason or the original
 stop's parent, and answers the operation and the digest of the reply. Where no
@@ -437,6 +444,8 @@ Where Go differs from the desktop, on purpose:
   joined.
 - After Quit's deadline the tunnel is still stopped and the session closed. The
   desktop leaves both to the retirement of the core.
+- A Quit, a repair, a recovery, a withdrawn challenge and an original stop write
+  no `connection.stop` row. The desktop writes one for each.
 
 ### The switch
 
@@ -456,10 +465,6 @@ without an owner in Go, or with one that lacks a call:
 
 - of the [desktop's facts](authority.md#the-desktops-facts), the recheck of the
   installed image alone;
-- the call of `ConnectorLog` for the rows of a start, a repair, the owner's Stop
-  and a health change. The port and its writer over the operations log
-  (`desktop/audit`) exist and replay what the desktop writes
-  (`tests/integration/log`);
 - the task slot in the checks and verifications, which do not claim it yet.
 
 ## The Go owner of the automatic resume (not yet called)

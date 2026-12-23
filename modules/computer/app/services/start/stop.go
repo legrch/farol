@@ -65,7 +65,7 @@ func (s *Service) stopNow(until context.Context, owner bool) Outcome {
 	_, _ = s.Withdraw(kept, WithdrawCommand{})
 	if s.take(until) {
 		defer s.turn.unlock()
-		asked := order{ordinary: true, under: under, owner: owner}
+		asked := order{ordinary: true, under: under, owner: owner, row: owner}
 		switch _, end := s.ordered(until, asked, new(capability.StartRevision)); end {
 		case haltConfirmed:
 			return s.answer(kept, Done, "")
@@ -163,10 +163,22 @@ type order struct {
 	// under way; under says there was one when it was asked, owner that the
 	// owner asked for it.
 	ordinary, under, owner bool
+	// row marks a halt with a row of its own in the operations log: the
+	// owner's Stop and a drain's.
+	row bool
 	// parent is the original stop it runs under, and admit records that stop;
 	// false asks nothing.
 	parent string
 	admit  func(context.Context) bool
+}
+
+// stopEnd is a stop's end as the operations log says it. One that is not
+// confirmed is never told as one of a known end.
+func stopEnd(end halting) capability.ConnectorEnd {
+	if end == haltConfirmed {
+		return capability.ConnectorEnd{}
+	}
+	return capability.ConnectorEnd{Code: string(connector.RefusedStopUnconfirmed), Lost: true}
 }
 
 // take gets the one turn of a halt, waiting for another's until ctx ends. A free
@@ -185,15 +197,21 @@ func (s *Service) take(ctx context.Context) bool {
 	}
 }
 
-// halt is the halt of a caller which holds the reservation and the slot. Ending
-// ctx ends its waiting for another halt, never a halt it began. The revision of
-// its Stop is left in seen: what follows is ordered against it.
+// halt is the halt of a caller which holds the reservation and the slot, part of
+// that caller's work and without a row of its own. Ending ctx ends its waiting
+// for another halt, never a halt it began. The revision of its Stop is left in
+// seen: what follows is ordered against it.
 func (s *Service) halt(ctx context.Context, seen *capability.StartRevision) (capability.SessionClosure, halting) {
+	return s.turned(ctx, order{}, seen)
+}
+
+// turned runs the halt once it has the turn.
+func (s *Service) turned(ctx context.Context, asked order, seen *capability.StartRevision) (capability.SessionClosure, halting) {
 	if !s.take(ctx) {
 		return capability.SessionClosure{}, haltYielded
 	}
 	defer s.turn.unlock()
-	return s.ordered(context.WithoutCancel(ctx), order{}, seen)
+	return s.ordered(context.WithoutCancel(ctx), asked, seen)
 }
 
 // settle withdraws what is under way and waits for its end until ctx ends.
@@ -219,7 +237,7 @@ func (s *Service) settle(ctx context.Context) error {
 // the start and the members, and a halt whose until ended before the
 // confirmation is not confirmed. Everything else gets a context nothing ends
 // and is waited for within its owner's bound.
-func (s *Service) ordered(until context.Context, asked order, seen *capability.StartRevision) (capability.SessionClosure, halting) {
+func (s *Service) ordered(until context.Context, asked order, seen *capability.StartRevision) (closure capability.SessionClosure, end halting) {
 	kept := context.WithoutCancel(until)
 	// The original stop restricts every halt but its own.
 	if asked.parent == "" && !s.stopClear(kept) || asked.admit != nil && !asked.admit(kept) {
@@ -236,6 +254,12 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 		}
 		closure, err := s.deps.Session.Close(kept, session)
 		return closure, ended(err == nil)
+	}
+	// Opened only here, past every look that may refuse: a halt that asked
+	// nothing leaves no row, however often it is tried.
+	if asked.row {
+		told := s.deps.Log.Begin(kept, capability.ConnectorOperation{Kind: capability.LogStop, Source: capability.LogOwner})
+		defer func() { told(kept, stopEnd(end)) }()
 	}
 	// Publishing the durable Stop can end the tunnel before Stop is asked: its
 	// owner is told first, and told again where the stop failed.

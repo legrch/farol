@@ -122,9 +122,7 @@ func (s *Service) drain(decided *document.Object, returns bool) (drain, *documen
 	// Neither Close nor the owner's Stop interrupts a stop or its record.
 	kept := context.WithoutCancel(s.ctx)
 	if state.Running {
-		ended := s.deps.Log.Begin(kept, capability.ConnectorOperation{Kind: capability.LogStop, Source: capability.LogOwner})
 		answer := s.deps.Connector.Stop(kept)
-		ended(kept, stopEnd(answer))
 		switch {
 		// Nothing was sent: the connector runs as before.
 		case answer.Status == capability.RecordRefused:
@@ -142,22 +140,6 @@ func (s *Service) drain(decided *document.Object, returns bool) (drain, *documen
 		return drainUnsaved, nil
 	}
 	return drainUnknown, nil
-}
-
-// stopEnd is a drain's stop as the operations log says it. A stop whose end is
-// not known is never told as one of a known end.
-func stopEnd(answer capability.ResumeAnswer) capability.ConnectorEnd {
-	if succeeded(answer) {
-		return capability.ConnectorEnd{}
-	}
-	if answer.Status == capability.RecordRefused {
-		return capability.ConnectorEnd{Code: answer.Code}
-	}
-	code := answer.Code
-	if code == "" {
-		code = "CONNECTOR_STOP_UNCONFIRMED"
-	}
-	return capability.ConnectorEnd{Code: code, Lost: true}
 }
 
 // restoring notes that a confirmed stop of a running connector was Farol's, so

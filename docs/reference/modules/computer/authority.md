@@ -134,7 +134,9 @@ only user. `computer.stop.status` stays: it is how a restart is read.
   nothing is entered and no Agent or configuration request is under way, and
   until the stop and its record end every new entry is `busy`.
 - The three methods are not `Concurrent`: they are served in the order they were
-  sent and never refused for backpressure.
+  sent and never refused for backpressure. Their handlers never block, but each is
+  served after every earlier request that is not `Concurrent`, so a long call must
+  stay `Concurrent`.
 - The tunnel client's paths are refused for an app that runs from a private copy
   of the installed image (`pinned`): the copy is rechecked by the digest of its
   tree, which only the desktop computes today. Go needs an `InstalledImage`

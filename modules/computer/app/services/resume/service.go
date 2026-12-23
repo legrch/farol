@@ -68,8 +68,6 @@ type Dependencies struct {
 	Folders   capability.ResumeFolders
 	Roots     capability.ResumeRoots
 	Desktop   capability.ResumeDesktop
-	// Log takes the row of a drain's stop.
-	Log capability.ConnectorLog
 	// Authority is the authority reservation as a connector start takes it, and
 	// Slot the connector's one operation.
 	Authority, Slot capability.ResumeHold

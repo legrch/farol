@@ -3,7 +3,6 @@ package resume
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -95,8 +94,6 @@ type world struct {
 	configuring bool
 	// standing counts the quiets not yet released.
 	standing int
-	// rows are the rows of the operations log.
-	rows []string
 	// taken are the holds somebody else has.
 	taken   map[string]bool
 	missing bool
@@ -127,7 +124,7 @@ type waiting struct {
 func compose(t *testing.T, held *document.Object) *world {
 	w := &world{t: t, held: held, taken: map[string]bool{}, inode: "98",
 		recorded: capability.RecordDone, withdraw: capability.RecordDone}
-	w.service = New(Dependencies{Records: w, Checks: w, Connector: w, Folders: w, Roots: w, Desktop: w, Log: w,
+	w.service = New(Dependencies{Records: w, Checks: w, Connector: w, Folders: w, Roots: w, Desktop: w,
 		Authority: &hold{w, "authority"}, Slot: &hold{w, "slot"}, Timers: w, BuildID: build})
 	t.Cleanup(w.close)
 	return w
@@ -327,20 +324,6 @@ func (w *world) Quiet() (func(), bool) {
 		w.standing--
 	}, true
 }
-
-// Begin keeps the rows apart from the log of what was asked.
-func (w *world) Begin(_ context.Context, operation capability.ConnectorOperation) func(context.Context, capability.ConnectorEnd) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.rows = append(w.rows, operation.Source+" "+operation.Kind+" pending")
-	return func(_ context.Context, end capability.ConnectorEnd) {
-		w.mu.Lock()
-		defer w.mu.Unlock()
-		w.rows = append(w.rows, fmt.Sprintf("%s %q %v", operation.Kind, end.Code, end.Lost))
-	}
-}
-
-func (w *world) Sampled(context.Context, capability.ConnectorSample) {}
 
 type hold struct {
 	w    *world

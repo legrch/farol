@@ -27,26 +27,66 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 	// Registered before the reservation is asked: a Withdraw from here on
 	// cancels this attempt, and its Settled waits for the attempt's end.
 	run, done, begun := s.begin(ctx)
-	if !begun {
-		return &StartResult{s.refused(ctx, connector.RefusedRunning)}, nil
+	if begun {
+		defer done()
 	}
-	defer done()
+	ended := s.row(ctx, command)
+	if !begun {
+		return &StartResult{ended(s.refused(ctx, connector.RefusedRunning))}, nil
+	}
+	return &StartResult{ended(s.admitted(ctx, run, command))}, nil
+}
+
+// row opens the row of a start or a repair and answers what writes its end. A
+// start with Held is part of its caller's change, which has a row of its own.
+func (s *Service) row(ctx context.Context, command StartCommand) func(Outcome) Outcome {
+	if command.Held {
+		return func(outcome Outcome) Outcome { return outcome }
+	}
+	operation := capability.ConnectorOperation{Kind: capability.LogStart, Source: capability.LogOwner}
+	if command.Repair {
+		operation.Kind = capability.LogRepair
+	}
+	if command.Resume {
+		operation.Source = capability.LogFarol
+	}
+	kept := context.WithoutCancel(ctx)
+	ended := s.deps.Log.Begin(kept, operation)
+	return func(outcome Outcome) Outcome {
+		ended(kept, startEnd(outcome))
+		return outcome
+	}
+}
+
+// startEnd is a start's end as the operations log says it. What was not done is
+// never told without a code: the log reads that as done.
+func startEnd(outcome Outcome) capability.ConnectorEnd {
+	end := capability.ConnectorEnd{Code: outcome.Code, Lost: outcome.Attempt != nil && outcome.Attempt.Unknown}
+	if outcome.Status != Done && end.Code == "" {
+		end.Code = string(connector.RefusedStart)
+	}
+	return end
+}
+
+// admitted takes the reservation and the slot, unless the caller holds them,
+// and runs the start under them.
+func (s *Service) admitted(ctx context.Context, run *attempt, command StartCommand) Outcome {
 	if !command.Held {
 		if s.deps.Slot.Busy() {
-			return &StartResult{s.refused(ctx, connector.RefusedRunning)}, nil
+			return s.refused(ctx, connector.RefusedRunning)
 		}
 		end, held := s.deps.Reservation.HoldStart(ctx)
 		if !held {
-			return &StartResult{s.refused(ctx, connector.RefusedAuthority)}, nil
+			return s.refused(ctx, connector.RefusedAuthority)
 		}
 		defer end()
 		release, claimed := s.deps.Slot.Claim()
 		if !claimed {
-			return &StartResult{s.refused(ctx, connector.RefusedRunning)}, nil
+			return s.refused(ctx, connector.RefusedRunning)
 		}
 		defer release()
 	}
-	return &StartResult{run.start(command.Repair, command.Resume)}, nil
+	return run.start(command.Repair, command.Resume)
 }
 
 // attempt is one start under way.

@@ -457,3 +457,89 @@ func TestAStopNobodyConfirmedRestrictsAPlainStart(t *testing.T) {
 		t.Fatal(next.Code, w.calls())
 	}
 }
+
+const (
+	stopRow        = "You connection.stop pending"
+	stopDone       = `connection.stop "" false`
+	stopUnanswered = `connection.stop "CONNECTOR_STOP_UNCONFIRMED" true`
+)
+
+// A drain is looked at again and again: one which asks nothing must leave
+// nothing, or its rows would evict the history.
+func TestRepeatedRefusedLooksWriteNoRow(t *testing.T) {
+	for name, given := range map[string]func(*world){
+		"without the holds": func(*world) {},
+		"an original stop":  func(w *world) { w.reserved, w.claimed, w.answers["original-stop"] = true, true, "restricted" },
+		"an unread journal": func(w *world) { w.reserved, w.claimed, w.answers["original-stop"] = true, true, "fail" },
+		"recorded meanwhile": func(w *world) {
+			w.reserved, w.claimed = true, true
+			// The second look is the halt's own.
+			w.hooks["original-stop"] = func() { w.answers["original-stop"] = "restricted" }
+		},
+	} {
+		w, s := connected(t)
+		given(w)
+		for range 3 {
+			clear(w.answers)
+			if name == "an original stop" {
+				w.answers["original-stop"] = "restricted"
+			} else if name == "an unread journal" {
+				w.answers["original-stop"] = "fail"
+			}
+			if outcome := drained(t, s, context.Background()); outcome.Status != Refused || outcome.Code == "" {
+				t.Fatal(name, outcome.Status, outcome.Code)
+			}
+		}
+		w.wrote(t)
+		if w.called("begin-stop") || w.called("close-session") {
+			t.Fatal(name, w.calls())
+		}
+	}
+	w, s := connected(t)
+	w.answers["original-stop"] = "restricted"
+	stop(t, s, context.Background(), StopCommand{Owner: true})
+	w.wrote(t)
+}
+
+func TestTheRowOfAStopSaysWhatItCameTo(t *testing.T) {
+	for name, one := range map[string]struct {
+		drain, owner bool
+	}{"the owner's": {owner: true}, "a drain's": {drain: true}} {
+		for fails, end := range map[string]string{"": stopDone, "close-session": stopUnanswered, "tunnel-stop": stopUnanswered} {
+			w, s := connected(t)
+			w.reserved, w.claimed = one.drain, one.drain
+			w.answers[fails] = "fail"
+			// The row is opened before the first effect.
+			w.hooks["row"] = func() {
+				if w.called("closing") {
+					t.Error("a row opened after the halt began", w.calls())
+				}
+			}
+			if one.drain {
+				drained(t, s, context.Background())
+			} else {
+				stop(t, s, context.Background(), StopCommand{Owner: one.owner})
+			}
+			t.Log(name, fails)
+			w.wrote(t, stopRow, end)
+		}
+	}
+}
+
+// Quit's Stop, a fresh session's short way and the halt of an original stop
+// write no row here.
+func TestAStopWithoutARow(t *testing.T) {
+	w, s := connected(t)
+	stop(t, s, context.Background(), StopCommand{})
+	w.wrote(t)
+
+	w, s = newWorld(t, "stopped")
+	w.fresh, w.binding = true, nil
+	stop(t, s, context.Background(), StopCommand{Owner: true})
+	w.wrote(t)
+
+	w, s = connected(t)
+	w.reserved, w.claimed = true, true
+	halted(t, s, HaltCommand{Parent: "parent", Admit: func(context.Context) bool { return true }})
+	w.wrote(t)
+}
