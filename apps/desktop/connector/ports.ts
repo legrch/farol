@@ -14,6 +14,7 @@ export type ConnectorSupervisorPorts = Readonly<{
   installedUpdateAdmission(): boolean;
   connectorTaskAdmission(): boolean;
   connectorTaskAdmissionPurpose(): "manual-diagnostic" | null;
+  workspaceMutationAdmission(): boolean;
   operationsStore(): OperationsStore;
   /** `buildIdentity.buildId` of this process. */
   buildId: string;

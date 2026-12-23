@@ -196,7 +196,12 @@ export class DesktopGoCore {
     this.connector =
       buildId === undefined
         ? undefined
-        : new ConnectorHostBridge(client, client.verifiedContext, buildId);
+        : new ConnectorHostBridge(
+            client,
+            client.verifiedContext,
+            buildId,
+            () => this.connection.session,
+          );
     this.readIntent = new ReadIntentBridge(client);
     this.historyBridge = new ChatHistoryBridge(client);
     this.retiredArchiveReader = new RecoveryArchiveReader(
@@ -457,7 +462,7 @@ export class DesktopGoCore {
     });
   }
   currentComputerConnectorBinding() {
-    return this.connector?.currentBinding;
+    return this.backendAvailable ? this.connector?.currentBinding : undefined;
   }
   // Launch qualification only; workspace/task grants still decide each command.
   get shellAvailable(): boolean {
@@ -477,9 +482,9 @@ export class DesktopGoCore {
   computerConnectorClosureReceipt() {
     return this.connector?.closureReceipt;
   }
-  computerConnectorOwnerStoppedReceipt() {
+  computerConnectorOwnerStoppedBinding() {
     return this.backendAvailable
-      ? this.connector?.ownerStoppedReceipt
+      ? this.connector?.ownerStoppedBinding
       : undefined;
   }
   closeComputerConnector(
@@ -501,11 +506,11 @@ export class DesktopGoCore {
     );
   }
   observeComputerConnectorOwnerStoppedHealth(
-    receipt: import("../bridge/connector-host.ts").ConnectorClosureReceipt,
+    binding: Readonly<ComputerConnectorBinding>,
   ) {
     if (!this.backendAvailable || !this.connector)
       throw new BridgeError("unavailable", "host_connector_unavailable");
-    return this.connector.observeOwnerStoppedHealth(receipt);
+    return this.connector.observeOwnerStoppedHealth(binding);
   }
   observeComputerConnectorHealth(
     expectedInstanceId: string,

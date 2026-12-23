@@ -501,9 +501,23 @@ outcome leaves it `true` while `running` is already `false`.
 | `change` | A change of the authority, a drain of Farol's own, or a repair       |
 | `lost`   | A recovery of a lost transport, or a start whose record was not kept |
 
-The desktop does not read `session` yet. Until it does it has no binding: the
-health view, `check-health`'s polling evidence, the connection check and the app
-verification refuse, and the owner-stopped view is gone.
+The desktop holds no binding of its own for a session Go opened. It reads the
+one in the newest observation each time: of an `open` session only while
+`running` is also true, never once the core is gone, and only of this core and
+build (`bridge/connection.ts`, `bridge/connector-host.ts`). The health view,
+`check-health`'s polling evidence, the connection check, the app verification and
+the self test use it, and refuse without it. The owner-stopped view is drawn from
+a closed session whose `ended` is `owner`, over Go's stopped health answer for
+that binding, which Go gives only while the session's recovery is settled.
+
+Of such a session the desktop knows the binding alone. It compares the binding
+of a verification receipt, and leaves the execution and the challenge the receipt
+names to Go, which holds both.
+
+A lost save-and-connect answer is unknown and nothing is sent again. The window
+shows the key saved only where no key was stored before and one is shown for that
+tunnel now; a replaced key looks the same either way, and a missing one may still
+be written.
 
 ### The task slot in checks and verifications
 

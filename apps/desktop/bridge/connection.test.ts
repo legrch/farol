@@ -296,4 +296,70 @@ describe("the connection client", () => {
     h.end();
     expect(h.connection.seen).toMatchObject({ running: true });
   });
+
+  const session = {
+    binding: report("1").binding,
+    open: true,
+  } as const;
+
+  it("shows one session object per answer, only as long as it is shown", async () => {
+    const h = harness();
+    expect(h.connection.session).toBeUndefined();
+    const look = async (over: Partial<ComputerConnectorObserved>) => {
+      const read = h.connection.read();
+      h.calls
+        .at(-1)!
+        .answer(seen(String(h.calls.length), { running: true, ...over }));
+      await read;
+    };
+    await look({ session });
+    const first = h.connection.session;
+    expect(first).toEqual(session);
+    expect(Object.isFrozen(first!.binding)).toBe(true);
+    await look({ session, busy: true });
+    expect(h.connection.session).toBe(first);
+    // Open and not running: a start under way, or a close of unknown outcome.
+    await look({ session, running: false });
+    expect(h.connection.session).toBeUndefined();
+    await look({
+      session: { ...session, open: false, ended: "owner" },
+      running: false,
+    });
+    expect(h.connection.session).toMatchObject({
+      open: false,
+      ended: "owner",
+    });
+    expect(h.connection.session).not.toBe(first);
+    await look({});
+    expect(h.connection.session).toBeUndefined();
+  });
+
+  it.each(["profileId", "backendGeneration"] as const)(
+    "shows no session of another %s",
+    async (field) => {
+      const h = harness();
+      const read = h.connection.read();
+      h.calls[0]!.answer(
+        seen("1", {
+          running: true,
+          session: {
+            ...session,
+            binding: { ...session.binding, [field]: "other" },
+          },
+        }),
+      );
+      await read;
+      expect(h.connection.session).toBeUndefined();
+    },
+  );
+
+  it("shows no session once the core is gone", async () => {
+    const h = harness();
+    const read = h.connection.read();
+    h.calls[0]!.answer(seen("1", { session, running: true }));
+    await read;
+    expect(h.connection.session).toBeDefined();
+    h.end();
+    expect(h.connection.session).toBeUndefined();
+  });
 });

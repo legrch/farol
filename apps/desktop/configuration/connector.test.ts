@@ -1,10 +1,13 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProductSettingsStore } from "./product";
-import { RuledConfigurationService as ProductConfigurationService } from "../../../tests/support/rules";
+import {
+  buildEngine,
+  RuledConfigurationService as ProductConfigurationService,
+} from "../../../tests/support/rules";
 import type { CustodyReply } from "../bridge/settings";
 import { mappedOperationOutcome } from "../renderer/operation-outcomes";
 import { fixtureTaskModelPolicy } from "../../../tests/fixtures/task-policy";
@@ -23,6 +26,7 @@ import {
   createConfigurationConnector,
   type ConfigurationConnectorPorts,
 } from "./connector";
+import { ConnectorHostBridge } from "../bridge/connector-host";
 import { ConnectionBridge } from "../bridge/connection";
 import { createConnectorCommands } from "../connector/command";
 import { commandAllowed } from "../../../src/ui/renderer/command-eligibility";
@@ -210,7 +214,9 @@ afterEach(async () => {
   );
 });
 
-async function harness() {
+// `recovered` stands the harness up as a launch Go can start a connector for:
+// its execution fence recovered, its engine of the window's build.
+async function harness({ recovered = false } = {}) {
   const base = await fs.realpath(
     await fs.mkdtemp(path.join(os.tmpdir(), "farol-connector-key-")),
   );
@@ -232,12 +238,16 @@ async function harness() {
     id: () => `00000000-0000-4000-8000-${String(++sequence).padStart(12, "0")}`,
   });
   services.push(service);
+  // A tunnel is started only by an engine of a hex build, the window's own.
+  const buildId = "a".repeat(64);
+  // Go shows the owner's Stop only in a profile whose ledger it can settle.
+  if (recovered)
+    service.engine = { ...buildEngine(base, buildId), mutations: true };
   await service.initialize();
   const asked = vi.spyOn(service, "custody");
   const facts = { running: false, unresolved: false };
   const admission = admissionFixture({}).desktopAdmission;
   const authorityTransitions = new AuthorityTransitionReservation();
-  const buildId = "a".repeat(64);
   const failure = (error: string) =>
     ProductConfigurationResultSchema.parse({
       ok: false,
@@ -256,15 +266,17 @@ async function harness() {
         refresh: () => core.documents.refresh(),
       }),
     };
+    // Newer than what the core was told as it was opened.
     await core.client.request(
       "computer.desktop.facts",
       {
-        counter: "1",
+        counter: "2",
         quit: false,
         update: false,
         agent: false,
         configuring: false,
         fresh: true,
+        ...(recovered ? { fence: { status: "reconciled" } } : {}),
         resources: {
           executable: process.execPath,
           directory: base,
@@ -329,6 +341,7 @@ async function harness() {
       runtimeKey,
     });
   return {
+    base,
     service,
     handler,
     facts,
@@ -371,6 +384,32 @@ async function harness() {
   };
 }
 
+// A local script as tunnel-client: it listens on loopback only and takes no
+// tunnel, account or key. Every command but `run` succeeds and does nothing.
+async function standInTunnelClient(directory: string) {
+  const executablePath = path.join(directory, "tunnel-client");
+  const body = [
+    `#!${process.execPath}`,
+    'if (process.argv[2] !== "run") process.exit(0);',
+    'const fs = require("node:fs");',
+    "const option = (name) => process.argv[process.argv.indexOf(name) + 1];",
+    'fs.writeFileSync(option("--pid.file"), String(process.pid));',
+    'const server = require("node:http").createServer((request, response) => response.end("ok"));',
+    'server.listen(0, "127.0.0.1", () => {',
+    '  const file = option("--health.url-file");',
+    '  fs.writeFileSync(file + ".tmp", `http://127.0.0.1:${server.address().port}\\n`, { mode: 0o600 });',
+    '  fs.renameSync(file + ".tmp", file);',
+    "});",
+  ].join("\n");
+  await fs.writeFile(executablePath, body, { mode: 0o700 });
+  return {
+    executablePath,
+    executableSha256: createHash("sha256").update(body).digest("hex"),
+    version: "0.0.16",
+    protocol: "openai-tunnel-client/v1",
+  };
+}
+
 function connected(snapshot: ProductConfigurationSnapshot) {
   if (snapshot.status !== "ready") throw new Error("settings missing");
   const { setup, connectors, revision } = snapshot.settings;
@@ -394,24 +433,24 @@ describe("a connector key change over the real core", () => {
     expect(h.recoveryChanged).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["without the desktop's reservation", {}, "AUTHORITY_CHANGE_IN_PROGRESS"],
-    ["while the desktop runs it", { running: true }, "CONNECTOR_STOP_REQUIRED"],
-    [
-      "over a lost answer of the process",
-      { unresolved: true },
-      "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-    ],
-  ] as const)("is refused %s and writes no key", async (name, facts, error) => {
+  // Go judges this from what it holds itself, not from what a request says.
+  // That a connector which runs or lost an answer keeps its key is Go's
+  // TestTheProcessIsWhatItsOwnersHold; the running one is also tried below.
+  it("is refused while another holds the authority and writes no key", async () => {
     const h = await harness();
-    Object.assign(h.facts, facts);
+    const held = await h.service.core!.client.request(
+      "computer.authority.hold",
+      { kind: "update" },
+      { id: randomUUID(), operationId: randomUUID() },
+    );
+    expect(held.data).toMatchObject({ status: "done" });
     const before = h.service.snapshot();
 
-    const reply = name.startsWith("without")
-      ? await h.configure(NEW_KEY)
-      : await h.reserved(NEW_KEY);
+    expect(await h.reserved(NEW_KEY)).toMatchObject({
+      ok: false,
+      error: "AUTHORITY_CHANGE_IN_PROGRESS",
+    });
 
-    expect(reply).toMatchObject({ ok: false, error });
     await expect(fs.stat(h.keyFile)).rejects.toMatchObject({ code: "ENOENT" });
     expect(h.service.snapshot()).toEqual(before);
   });
@@ -435,6 +474,71 @@ describe("a connector key change over the real core", () => {
     });
     expect(JSON.stringify(reply)).not.toContain(NEW_KEY);
   });
+
+  it("starts the saved connector over a stand-in tunnel client and stops it", async () => {
+    const h = await harness({ recovered: true });
+    expect(
+      await h.service.recordSecureMcpTunnelClient(
+        await standInTunnelClient(h.base),
+      ),
+    ).toMatchObject({ ok: true });
+
+    const reply = await h.saveAndConnect(NEW_KEY);
+
+    expect(reply.connectorSetup).toMatchObject({
+      state: "completed",
+      credentials: "saved",
+      connection: "connected",
+    });
+    expect(connected(reply.snapshot).runtime).toMatchObject({
+      state: "ready",
+    });
+    expect(await h.connection()!.read()).toMatchObject({
+      running: true,
+      unresolved: false,
+      starting: false,
+      session: { open: true },
+    });
+    // A running connector keeps its key, though the desktop's own state here
+    // says that nothing runs.
+    expect(await h.reserved(`${NEW_KEY}-second`)).toMatchObject({
+      ok: false,
+      error: "CONNECTOR_STOP_REQUIRED",
+    });
+    expect(await fs.readFile(h.keyFile, "utf8")).toBe(NEW_KEY);
+    // What the window reads of the connector, over the session Go shows.
+    const client = h.service.core!.client;
+    const views = new ConnectorHostBridge(
+      client,
+      client.verifiedContext,
+      connected(reply.snapshot).runtime!.buildId,
+      () => h.connection()!.session,
+    );
+    const open = views.currentBinding!;
+    expect(open).toBeDefined();
+    await expect(views.observeHealth(open.runtimeId)).resolves.toMatchObject({
+      binding: open,
+    });
+    await expect(views.observePolling({ cycles: "1" })).resolves.toMatchObject({
+      binding: open,
+    });
+    await expect(views.verification()).resolves.toMatchObject({
+      binding: open,
+    });
+
+    expect(await h.commands.stop()).toMatchObject({ ok: true });
+
+    expect(await h.connection()!.read()).toMatchObject({
+      running: false,
+      unresolved: false,
+      session: { open: false, ended: "owner" },
+    });
+    expect(connected(h.service.snapshot()).runtime).toBeNull();
+    expect(views.currentBinding).toBeUndefined();
+    await expect(
+      views.observeOwnerStoppedHealth(views.ownerStoppedBinding!),
+    ).resolves.toMatchObject({ state: "stopped", reason: "owner_stopped" });
+  }, 300_000);
 
   it("asks Go's start and stop and reads what Go shows", async () => {
     const h = await harness();

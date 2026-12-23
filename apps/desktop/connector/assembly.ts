@@ -106,6 +106,8 @@ export function assembleConnector<L extends ConnectorLifecycle>(
     connectorTaskAdmission: () => desktopAdmission.occupied("connector-task"),
     connectorTaskAdmissionPurpose: () =>
       desktopAdmission.connectorTaskAdmissionPurpose,
+    workspaceMutationAdmission: () =>
+      desktopAdmission.occupied("workspace-mutation"),
     operationsStore,
     buildId: buildIdentity.buildId,
     isolatedE2EHome: ports.isolatedE2EHome,
