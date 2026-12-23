@@ -467,6 +467,45 @@ describe("workspace shell authority", () => {
     });
   });
 
+  it.each([
+    [2, "confirmed"],
+    [Infinity, "unverified"],
+  ] as const)(
+    "asks again while the ended group is not reaped yet: %s refused probes end %s",
+    async (refused, groupCleanup) => {
+      const { shell } = await fixture();
+      const kill = process.kill.bind(process);
+      let probes = 0;
+      const spy = vi
+        .spyOn(process, "kill")
+        .mockImplementation((pid, signal) => {
+          if (pid < 0 && signal === 0 && probes < refused) {
+            probes += 1;
+            throw Object.assign(new Error("kill EPERM"), { code: "EPERM" });
+          }
+          return kill(pid, signal);
+        });
+      try {
+        const started = await shell.start({
+          operationId: "unreaped-group",
+          workspaceId: "fixture",
+          relativeCwd: ".",
+          command: "true",
+          timeoutMs: 5_000,
+          write: false,
+        });
+        expect(started).toMatchObject({ ok: true });
+        if (!started.ok) throw new Error(started.error.code);
+        expect(await complete(shell, started.value.handle)).toMatchObject({
+          groupCleanup,
+        });
+        expect(probes).toBe(refused === Infinity ? 20 : refused);
+      } finally {
+        spy.mockRestore();
+      }
+    },
+  );
+
   it("rejects a cancelled call before reserving or starting an operation", async () => {
     const { shell, workspace } = await fixture();
     const controller = new AbortController();

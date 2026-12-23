@@ -27,6 +27,8 @@ type filesystemMemory struct {
 	uncertain, failBefore, failAfter bool
 	unreadable                       bool
 	reads, writes                    int
+	// publishing runs once, inside the next publication.
+	publishing func()
 }
 
 func (m *filesystemMemory) Read() ([]byte, bool, error) {
@@ -38,6 +40,10 @@ func (m *filesystemMemory) Read() ([]byte, bool, error) {
 }
 func (m *filesystemMemory) Publish(data []byte) error {
 	m.writes++
+	if hook := m.publishing; hook != nil {
+		m.publishing = nil
+		hook()
+	}
 	if m.failBefore {
 		m.uncertain = true
 		return task.ErrUnknown

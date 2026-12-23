@@ -160,7 +160,7 @@ only: no prompt, argument, output or answer text enters it. A refusal is a
 | `peer.Tasks`                  | the task registry: begin, launch, settle, and a Cancel      |
 | `client.Page`                 | ask a thread's page to stop its turn                        |
 | `client.Host`                 | hear an expiry, a close or an unannounced task change       |
-| `client.Clock`                | the time and one alarm for each admitted turn's lifetime    |
+| `client.Clock`                | the time, an alarm per admitted turn and per owing thread   |
 | `client.CallEntropy`          | what makes a tool call ID unguessable                       |
 | `client.Log`, the domain gate | fixed words about a failed effect; serialize the transition |
 
@@ -173,7 +173,9 @@ the adapter can do its own work between the steps:
   turn and its record is released, since nothing was sent. After an unproven
   answer that names the admission, the service also asks the registry to settle
   that epoch. An admission that is still being written is named later: the
-  service then settles it, and the thread takes no turn until it has.
+  service then settles it, and the thread takes no turn until it has. A thread
+  that still owes the registry a write begins nothing either, and the refused
+  turn takes no epoch, so a Stop still out for the turn before keeps counting.
 - `Start` asks the registry to launch the turn. No Send is granted before the
   launch is proven, and one that is not ends the turn as a page run that
   submitted nothing.
@@ -201,16 +203,34 @@ and heard `outcome_unknown`. Without a ticket nothing is clicked and the answer 
 `Settle` releases the record when the rules say so, then writes the registry, and
 only then answers the host, with whether the delivered context is to be
 acknowledged. A write that fails does not change that answer: a record that stays
-refuses a repeat of the turn, and a task left running is restored as unknown at a
-later start. The registry gets every settled turn, as unknown where the rules
-leave the task untouched.
+refuses a repeat of the turn, and a registry write is owed or given up as below.
+The registry gets every settled turn, as unknown where the rules leave the task
+untouched.
+
+A settlement or a Cancel's result refused with `TASK_STATE_UNAVAILABLE` was not
+stored and may be later. Nobody else can ask for it again, so the service owes it:
+
+- it is sent before anything else the thread would write, and a later write that
+  cannot pass it waits behind it in order. While something is owed, `Begin` and
+  `Start` are refused with that code, and while a Cancel's result is owed no
+  ticket is taken and no Stop asked, since a newer ticket makes the registry
+  refuse the result;
+- an alarm sends it again after 2 seconds, then after twice as long each time, up
+  to 30 seconds, and `Close` sends it once;
+- every other refusal is final, and a write that may have been stored is never
+  sent again;
+- a thread owes at most the settlement and the Cancel's result of its ended turn.
+
+What is still owed when the process ends is lost: a task left running is restored
+as unknown at a later start.
 
 `Lost` takes only the response that is open: a report after its `Finish` changes
 nothing. An admitted turn is published with its deadline before its alarm is
 armed, and one already due expires at once.
 
 `Drain` refuses new work. `Close` drains, ends the open host sides, ends the page
-attempts, which then count as unknown, and disarms the alarms. It returns once
+attempts, which then count as unknown, disarms the alarms and sends once what is
+owed. It returns once
 that is done or its context has ended, and says which: a registry call that is
 out or waiting its turn is neither cancelled nor overtaken, so an unconfirmed
 `Close` leaves the service closed and can be asked again. A call that was still
@@ -224,6 +244,9 @@ What the service needs of the task registry:
 
 - Every call answers in finite time, as unreadable if it must, and as refused
   only when it will write nothing, also later.
+- A settlement or a Cancel's result it did not store, and may store later, is
+  refused with `TASK_STATE_UNAVAILABLE`, and the same one is taken when it comes
+  again.
 - The calls of one thread reach it one at a time, in the order of the transitions
   that decided them.
 - `Begin` admits the task when the thread has none and names that admission;
@@ -278,8 +301,8 @@ with `chat.route.next`: a `stop` to answer with `chat.route.stopped`, or an
 Stop waits at most 150 seconds, the longest Cancel of the desktop app and a
 margin, and is otherwise unknown; one `chat.route.cancel` waits at most 25
 seconds of that. `changed` says that the task registry may hold a change no
-answer announced: after the write of a Cancel, and after any task write that
-outlasted its bound. At most one is queued.
+answer announced: after the write of a Cancel, after an owed write, and after any
+task write that outlasted its bound. At most one is queued.
 
 The turn service lives over the live task service of the run, through
 `modules/task/contracts/turn` and `infra/peer/task`, which gives each registry
@@ -468,6 +491,21 @@ characters and malformed UTF-8 are refused. `ValidateObserveResponse` in
 rejects oversized pages, invalid UTF-8/kinds, wrong binding, non-contiguous sequence
 and gaps before application; Core independently bounds the encoded wire frame. Cancellation
 requested, confirmed terminal, already terminal and unknown are distinct.
+
+An observation only reads. While another journal write is pending, or when the
+turn moved under the read, the owner answers `CHAT_LIFECYCLE_BUSY` and keeps its
+browser cursor, so the next observation asks for the same event; the desktop
+adapter answers such an observation like one with no news. An event whose write is
+already confirmed is published even then, and a quiescent event whose release
+found the journal held is read again without a second settlement. A write that was
+started and not confirmed stays unknown.
+
+The reads that follow an observation meet the same pending write and change
+nothing. The desktop adapter answers a busy state, event or result read as a
+refusal with `CHAT_LIFECYCLE_BUSY`, never as an empty batch, which would read as
+a finished turn without its frames. A desktop poll asks such a read again at its
+own pace, at the same cursor and within its step deadline. Sends, cancellations
+and acknowledgements are never asked again.
 
 After K0, the application owner must freeze mappings with Desktop, validate every
 unknown boundary response, reject stale/gap events, require durable intent before

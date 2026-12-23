@@ -8,6 +8,11 @@ import { lockSupported, openLock } from "../../../../pkg/lock/open.ts";
 
 export const EXECUTION_FENCE_DIRECTORY = "execution-fence";
 const ADMISSION_LOCK = "admission.lock";
+// A lock that was just released can look taken for up to 35 ms (measured) while
+// a child this process is starting holds a copy of the descriptor. A tenth of a
+// second of short retries absorbs that; a real holder is still refused soon.
+const LOCK_ATTEMPTS = 21;
+const LOCK_RETRY_MS = 5;
 const SHELL_MARKER = /^shell-[a-f0-9]{64}\.json$/u;
 const SHELL_HISTORY = /^unresolved-shell-[a-f0-9]{64}\.json$/u;
 // The admission lock's inode is never removed: unlinking a held lock would
@@ -218,7 +223,7 @@ export class PrivateExecutionFence implements ExecutionFenceReader {
     ) {
       throw new Error("EXECUTION_FENCE_LOCK_UNSAFE");
     }
-    for (let attempt = 0; attempt < 4; attempt += 1) {
+    for (let attempt = 1; attempt <= LOCK_ATTEMPTS; attempt += 1) {
       let handle: fs.FileHandle;
       try {
         handle = await openLock(
@@ -230,8 +235,8 @@ export class PrivateExecutionFence implements ExecutionFenceReader {
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
         if (code !== "EAGAIN" && code !== "EWOULDBLOCK") throw error;
-        if (attempt === 3) return null;
-        await new Promise((resolve) => setTimeout(resolve, 5));
+        if (attempt === LOCK_ATTEMPTS) return null;
+        await new Promise((resolve) => setTimeout(resolve, LOCK_RETRY_MS));
         continue;
       }
       try {
@@ -489,7 +494,8 @@ export class PrivateExecutionFence implements ExecutionFenceReader {
       if (
         keep.has(entry) ||
         entry === ADMISSION_LOCK ||
-        SHELL_MARKER.test(entry)
+        SHELL_MARKER.test(entry) ||
+        SHELL_HISTORY.test(entry)
       )
         continue;
       await fs.rm(path.join(this.directory, entry), { force: true });

@@ -1,8 +1,11 @@
 package relay
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
@@ -40,12 +43,22 @@ func mutationResult(attempted capability.RelayOperation, outcome capability.Rela
 		switch input := in.Operation.(type) {
 		case mutationct.Write:
 			kind, path, before = "write", input.RelativePath, input.ExpectedSHA256
-			if receipt.Replacements != 0 {
+			digest := sha256.Sum256([]byte(input.Content))
+			if receipt.Replacements != 0 || receipt.Bytes != uint64(len(input.Content)) || receipt.AfterSHA256 != hex.EncodeToString(digest[:]) {
 				return invalid()
 			}
 		case mutationct.Edit:
 			kind, path, before = "edit", input.RelativePath, &input.ExpectedSHA256
-			if receipt.Replacements < 1 {
+			// The size and hash of an edited file depend on the old text, which
+			// this adapter never sees. The request fixes the count, and the file
+			// holds at least every new text, whose line ends may have grown.
+			var least int
+			for _, edit := range input.Edits {
+				least += len(strings.ReplaceAll(edit.NewText, "\r\n", "\n"))
+			}
+			empty := sha256.Sum256(nil)
+			if len(input.Edits) == 0 || uint64(receipt.Replacements) != uint64(len(input.Edits)) || receipt.Bytes < uint64(least) ||
+				(receipt.Bytes == 0) != (receipt.AfterSHA256 == hex.EncodeToString(empty[:])) {
 				return invalid()
 			}
 		default:

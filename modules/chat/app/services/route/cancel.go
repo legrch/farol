@@ -123,23 +123,38 @@ func (s *Service) attempt(ctx context.Context, task peer.TaskTurn, request turn.
 	close(out.done)
 }
 
+// startCancel takes the ticket of a Cancel. It runs in the thread's line. None
+// is asked while a Cancel's result is owed: the registry refuses that result
+// once a newer ticket is out.
 func (s *Service) startCancel(ctx context.Context, task peer.TaskTurn) peer.TaskTicket {
-	ticket := s.parts.Tasks.StartCancel(context.WithoutCancel(ctx), task)
+	if s.owesCancel(task.Thread) {
+		s.repay(task.Thread)
+	}
+	ticket := peer.TaskTicket{Answer: behind}
+	if !s.owesCancel(task.Thread) {
+		ticket = s.parts.Tasks.StartCancel(context.WithoutCancel(ctx), task)
+	}
 	if ticket.Answer.Outcome != peer.TaskDone {
 		s.parts.Log.Println("route task cancel was not started")
 	}
 	return ticket
 }
 
-// finishCancel writes a Cancel's result under its ticket, if there is one.
+// finishCancel writes a Cancel's result under its ticket, if there is one, or
+// keeps it as owed. It runs in the thread's line.
 func (s *Service) finishCancel(ctx context.Context, ticket peer.TaskTicket, task peer.TaskTurn, now uint64, result turn.Write) {
 	if ticket.Answer.Outcome != peer.TaskDone {
 		return
 	}
 	cancel := peer.TaskCancel{Turn: task, Ticket: ticket.Ticket, Now: now, Result: result}
-	if s.parts.Tasks.FinishCancel(context.WithoutCancel(ctx), cancel).Outcome != peer.TaskDone {
-		s.parts.Log.Println("route task cancel was not written")
-	}
+	ctx = context.WithoutCancel(ctx)
+	s.pay(task.Thread, owed{cancel: true, send: func() peer.TaskAnswer {
+		answer := s.parts.Tasks.FinishCancel(ctx, cancel)
+		if answer.Outcome != peer.TaskDone {
+			s.parts.Log.Println("route task cancel was not written")
+		}
+		return answer
+	}})
 	// Whoever asked may have had its answer before this write.
 	s.parts.Host.Changed()
 }

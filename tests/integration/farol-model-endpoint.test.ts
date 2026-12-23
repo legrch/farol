@@ -3,7 +3,7 @@ import net from "node:net";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   FAROL_MODEL_IDENTITY_PATH,
@@ -25,6 +25,7 @@ const endpoints: FarolModelEndpoint[] = [];
 const MODEL = "legacy-route/mind";
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await Promise.all(endpoints.splice(0).map((endpoint) => endpoint.stop()));
   await Promise.all(
     roots
@@ -628,7 +629,8 @@ describe("Farol Model loopback endpoint", () => {
   });
 
   it("S35-TA-2 a sealed endpoint cannot be restarted, and seals stay set across a stop", async () => {
-    const { endpoint, port, token } = await started();
+    const listeners = vi.spyOn(http, "createServer");
+    const { endpoint } = await started();
     endpoint.seal();
     await endpoint.stop();
 
@@ -636,29 +638,26 @@ describe("Farol Model loopback endpoint", () => {
       "FAROL_MODEL_ENDPOINT_SEALED",
     );
     expect(endpoint.isSealed).toBe(true);
-    // Nothing on the port any more, and nothing that could put it back.
-    await expect(
-      post(port, codexRequest(), { authorization: `Bearer ${token}` }),
-    ).rejects.toThrow();
+    // Nothing listening any more, and nothing that could put it back.
+    expect(listeners).toHaveBeenCalledTimes(1);
+    expect((listeners.mock.results[0]!.value as http.Server).listening).toBe(
+      false,
+    );
   });
 
+  // The endpoint's own listener is inspected, not its port: a released port
+  // belongs to whoever binds it next, so connecting to it proves nothing.
   it("S35-TA-2 stop() resolves only once the port has actually stopped accepting connections", async () => {
-    const { endpoint, port } = await started();
+    const listeners = vi.spyOn(http, "createServer");
+    const { endpoint } = await started();
+    const server = listeners.mock.results[0]!.value as http.Server;
+    expect(server.listening).toBe(true);
 
     await endpoint.stop();
 
-    // The moment `stop()` resolved, a fresh connection must be refused —
-    // not merely "the endpoint says it stopped".
-    await expect(
-      new Promise((resolve, reject) => {
-        const socket = net.connect({ host: "127.0.0.1", port });
-        socket.once("connect", () => {
-          socket.destroy();
-          reject(new Error("the port was still accepting connections"));
-        });
-        socket.once("error", () => resolve(undefined));
-      }),
-    ).resolves.toBeUndefined();
+    // The moment `stop()` resolved, the listener must be gone — not merely
+    // "the endpoint says it stopped".
+    expect(server.listening).toBe(false);
     expect(endpoint.port).toBeUndefined();
     // Idempotent: a second stop is a no-op, not a second close.
     await expect(endpoint.stop()).resolves.toBeUndefined();

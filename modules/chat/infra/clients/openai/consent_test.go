@@ -341,6 +341,8 @@ func TestProductionCompositionSelectionAndPrivateGrantWithdrawal(t *testing.T) {
 // Controlled secret-owner ports preserve full CAS semantics. They use only
 // synthetic credentials and inspect the actual operation context deadline.
 type compositionStore struct {
+	// lose names the write whose receipt never arrives.
+	lose int
 	sync.Mutex
 	record inferencesvc.CredentialRecord
 	writes int
@@ -375,6 +377,9 @@ func (s *compositionStore) CompareAndSwap(ctx context.Context, revision uint64, 
 	}
 	s.writes++
 	s.record = next
+	if s.writes == s.lose {
+		return nil, errors.New("synthetic private store detail")
+	}
 	r := next
 	r.RequestedScopes = append([]string(nil), next.RequestedScopes...)
 	r.GrantedScopes = append([]string(nil), next.GrantedScopes...)
@@ -436,7 +441,7 @@ func composedCredentialManager(t *testing.T, f *composed) (*inferencesvc.Credent
 }
 
 func TestProductionCompositionRealCredentialRotationAndLostReply(t *testing.T) {
-	for _, stage := range []string{"known rotation", "lost rotation reply", "account changes during refresh"} {
+	for _, stage := range []string{"known rotation", "lost rotation reply", "account changes during refresh", "lost final write"} {
 		t.Run(stage, func(t *testing.T) {
 			f := newComposed(t)
 			_, store, provider := composedCredentialManager(t, f)
@@ -445,6 +450,8 @@ func TestProductionCompositionRealCredentialRotationAndLostReply(t *testing.T) {
 				provider.err = errors.New("synthetic private provider detail")
 			case "account changes during refresh":
 				provider.after = f.selected.change
+			case "lost final write":
+				store.lose = 2
 			}
 			got := inferred(f.service, context.Background(), f.binding, f.input)
 			if provider.calls != 1 {
@@ -457,7 +464,7 @@ func TestProductionCompositionRealCredentialRotationAndLostReply(t *testing.T) {
 			} else if got.State != inference.NotSent || got.Text != "" || f.http.calls != 0 || f.publication.count != 0 {
 				t.Fatalf("uncertain/withdrawn refresh authorized inference: %+v", got)
 			}
-			if stage == "lost rotation reply" && got.Code != inference.CredentialRefreshUnknown {
+			if (stage == "lost rotation reply" || stage == "lost final write") && got.Code != inference.CredentialRefreshUnknown {
 				t.Fatal("refresh uncertainty collapsed")
 			}
 			_ = inferred(f.service, context.Background(), f.binding, f.input)

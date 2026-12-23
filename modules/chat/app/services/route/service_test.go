@@ -278,7 +278,10 @@ func (r *registry) FinishCancel(_ context.Context, c peer.TaskCancel) peer.TaskA
 		return peer.TaskAnswer{Outcome: peer.TaskRefused}
 	}
 	held, taken := r.tasks[c.Turn.Thread], r.tickets[n]
-	if answer.Outcome == peer.TaskRefused || held.admission != taken.admission || c.Now != taken.epoch ||
+	if answer.Outcome == peer.TaskRefused {
+		return answer
+	}
+	if held.admission != taken.admission || c.Now != taken.epoch ||
 		taken.epoch < held.epoch || taken.settled || (c.Result == turn.TaskUnknown && held.settled) {
 		return peer.TaskAnswer{Outcome: peer.TaskRefused}
 	}

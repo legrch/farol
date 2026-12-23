@@ -26,8 +26,9 @@ type SettleResult struct {
 // is acknowledged, are returned after both. A release or registry write that
 // fails does not change that answer.
 //
-// A record that stays refuses a repeat of the turn. A registry write that was
-// not made leaves the task running, which a later start restores as unknown.
+// A record that stays refuses a repeat of the turn. A registry write that
+// certainly was not stored, and may be later, is owed and sent again. One that
+// stays unmade leaves the task running, which a later start restores as unknown.
 func (s *Service) Settle(ctx context.Context, cmd SettleCommand) (*SettleResult, error) {
 	s.parts.Gate.Lock()
 	if s.at(cmd.Turn, started) == nil {

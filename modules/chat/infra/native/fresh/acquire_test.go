@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -352,4 +353,106 @@ func TestAcquireRefusesAnUnexplainedEntryInALateBatch(t *testing.T) {
 	acquireRefused(t, root, "generation")
 	nothingCreated(t, root)
 	allFree(t, root, "fresh-session.claim")
+}
+
+// An ordinary owner holds the Chat root shared from before its first create, so
+// a session refuses beside it while the root still looks unused.
+func TestAcquireRefusesBesideAnOrdinaryOwnerWithoutCreating(t *testing.T) {
+	root := claimRoot(t)
+	f, err := os.Open(root.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err = unix.Flock(int(f.Fd()), unix.LOCK_SH|unix.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	acquireRefused(t, root, "generation")
+	if entries, err := os.ReadDir(root.Path); err != nil || len(entries) != 0 {
+		t.Fatal("refused session created state", entries, err)
+	}
+}
+
+func TestAcquireHoldsTheRootExclusivelyUntilClose(t *testing.T) {
+	root := claimRoot(t)
+	s, err := Acquire(context.Background(), root, "generation")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(root.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if unix.Flock(int(f.Fd()), unix.LOCK_SH|unix.LOCK_NB) == nil {
+		t.Fatal("an ordinary owner could join a live session")
+	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err = unix.Flock(int(f.Fd()), unix.LOCK_SH|unix.LOCK_NB); err != nil {
+		t.Fatal("closed session still holds the root", err)
+	}
+}
+
+// A refusal must not leave the session claim behind: in a root without legacy
+// claims that claim alone would refuse every ordinary owner from then on.
+func TestAcquireRefusesBeforeCreatingItsClaim(t *testing.T) {
+	for name, tc := range map[string]struct {
+		legacy []string
+		file   string
+	}{
+		"unrelated file": {file: "journal"},
+		"partial claims": {legacy: []string{"chat-handoff.claim"}},
+		"results claim":  {legacy: []string{filepath.Join("chat-results", "chat-results.claim")}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := claimRoot(t, tc.legacy...)
+			if tc.file != "" {
+				if err := os.WriteFile(filepath.Join(root.Path, tc.file), nil, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			acquireRefused(t, root, "generation")
+			if _, err := os.Lstat(filepath.Join(root.Path, "fresh-session.claim")); !os.IsNotExist(err) {
+				t.Fatal("refused session created its claim", err)
+			}
+		})
+	}
+}
+
+// swapping replaces the root at the first look at the context after the root's
+// lock is taken and before the session claim exists: the listing made there.
+type swapping struct {
+	context.Context
+	reads int
+	swap  func()
+}
+
+func (c *swapping) Err() error {
+	if c.reads++; c.reads == 2 {
+		c.swap()
+	}
+	return nil
+}
+
+// What was locked is what gets written: a root that takes the locked one's name
+// is left as it is.
+func TestAcquireWritesNothingIntoAReplacedRoot(t *testing.T) {
+	root := claimRoot(t)
+	ctx := &swapping{Context: context.Background(), swap: func() {
+		if err := os.Rename(root.Path, root.Path+".locked"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(root.Path, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	s, err := Acquire(ctx, root, "generation")
+	if s != nil || !errors.Is(err, errClaimUnconfirmed) {
+		t.Fatal("replaced root admitted", err)
+	}
+	if entries, err := os.ReadDir(root.Path); err != nil || len(entries) != 0 {
+		t.Fatal("replacement was written to", entries, err)
+	}
 }

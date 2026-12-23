@@ -20,8 +20,13 @@ import (
 // written is an attempt of input's write and the response that answers it.
 func written(action mutationct.Operation) (*Operation, Outcome) {
 	in := mutationct.ExecuteRequest{OperationID: "operation", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", Generation: 2, CallID: "call", WorkspaceID: "work", Operation: action}
+	content := ""
+	if write, ok := action.(mutationct.Write); ok {
+		content = write.Content
+	}
+	digest := sha256.Sum256([]byte(content))
 	out := &mutationct.ExecuteResponse{OperationID: "operation", WorkspaceID: "work", CallID: "call", TurnID: "turn", Generation: 2, Phase: "completed", Publication: "durable",
-		Receipt: &mutationct.Receipt{Operation: "write", RelativePath: "note.md", Bytes: 4, AfterSHA256: strings.Repeat("d", 64)}}
+		Receipt: &mutationct.Receipt{Operation: "write", RelativePath: "note.md", Bytes: uint64(len(content)), AfterSHA256: hex.EncodeToString(digest[:])}}
 	return &Operation{request: in}, Outcome{Response: out}
 }
 
@@ -37,6 +42,7 @@ func TestMutateEncodesWhatItVerifiedAndBindsItsReceipt(t *testing.T) {
 		if edit, ok := seen.(mutationct.Edit); ok {
 			answered.Response.Receipt.Operation, answered.Response.Receipt.Replacements = "edit", 1
 			answered.Response.Receipt.BeforeSHA256 = &edit.ExpectedSHA256
+			answered.Response.Receipt.Bytes, answered.Response.Receipt.AfterSHA256 = 3, strings.Repeat("d", 64)
 		}
 		if err := c.Verify(attempted, answered); err != nil {
 			return err
@@ -121,4 +127,25 @@ func decode(t *testing.T, raw []byte) wire.ChatComputerOutput {
 		t.Fatal(err)
 	}
 	return out
+}
+
+// A receipt that contradicts its request leaves the file possibly changed: the
+// call ends as an error, which the channel reports as unknown, and nothing is
+// sealed.
+func TestMutateSealsNothingForAReceiptOfOtherContent(t *testing.T) {
+	sealed := false
+	o := &owner{mutate: func(c relaysvc.MutateCommand) error {
+		attempted, answered := written(c.Mutation.(*Mutation).input)
+		answered.Response.Receipt.Bytes++
+		if err := c.Verify(attempted, answered); err != nil {
+			return err
+		}
+		sealed = true
+		return nil
+	}}
+	write := wire.ChatComputerWrite{HandleId: "handle", CallId: "call", RelayBinding: input().RelayBinding, RequestSHA256: input().RequestSHA256, WorkspaceId: "work", RelativePath: "note.md", Content: "test"}
+	out, err := New(o, host).Methods()["chat.computer.write"].Handle(context.Background(), request("operation", write))
+	if out != nil || err != errResultCrossed || sealed || o.calls != 1 {
+		t.Fatal(out, err, sealed, o.calls)
+	}
 }

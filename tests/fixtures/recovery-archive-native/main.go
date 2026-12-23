@@ -81,7 +81,7 @@ func main() {
 	}
 	must(owner.Fence(ctx))
 	must(owner.Close())
-	archive := result.NewArchive(root)
+	archive := result.NewArchive(root, result.ArchiveOptions{})
 	seen := 0
 	for after := ""; ; {
 		page, err := archive.ListStoredReplies(ctx, store.ArchiveListSelection{ProfileID: profileID, OwnerID: "owner-desktop", After: after})
