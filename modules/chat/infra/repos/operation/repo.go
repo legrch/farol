@@ -1,6 +1,6 @@
 // Package operation keeps the ledger of one-shot ChatGPT operations in the files
-// that src/apps/desktop/chatgpt/journal.ts writes: the same directories, names,
-// modes, checks and bytes; tests/fixtures/chatgpt-task-journal.json states them.
+// that every build so far has written: the same directories, names, modes, checks
+// and bytes; tests/fixtures/chatgpt-task-journal.json states them.
 // The files hold phases and counts only, never prompt or answer text.
 //
 // Save and Persist answer done only after syncing, besides the journal's own
@@ -8,9 +8,6 @@
 // have made: the state directory, for the shared journal's, and its parent, the
 // profile, for the state directory's. Every call does, whoever made them. The
 // profile and everything above it are taken as durable.
-//
-// Nothing opens this repository yet: the TypeScript journal still writes every
-// operation of the product.
 package operation
 
 import (

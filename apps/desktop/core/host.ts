@@ -23,13 +23,14 @@ import { ChatBridge } from "../bridge/chat.ts";
 import { ChatHistoryBridge } from "../bridge/history.ts";
 import { RecoveryArchiveReader } from "../recovery/archive.ts";
 import { ChatComputerBridge } from "../bridge/workspace.ts";
-import { ChatCallerBridge } from "../bridge/caller.ts";
 import { ReadIntentBridge } from "../bridge/intent.ts";
 import { SettingsDeliveryBridge } from "../bridge/delivery.ts";
 import { TaskModelPolicyBridge } from "../bridge/policy.ts";
 import { TaskModelCatalogueBridge } from "../bridge/catalogue.ts";
 import { TaskCurrentSettingsBridge } from "../bridge/current.ts";
 import { TaskRegistryBridge } from "../bridge/registry.ts";
+import { OperationLedgerBridge } from "../bridge/operation.ts";
+import { RetainedConversationBridge } from "../bridge/retained.ts";
 import { RouteTurnBridge, type RouteTurnCallbacks } from "../bridge/route.ts";
 import {
   ContextSessionBridge,
@@ -151,6 +152,10 @@ export class DesktopGoCore {
   private readonly settingsPolicy: SettingsPolicyBridge;
   // The live tasks' owner; nothing is touched until it is asked to open.
   readonly liveTasks: TaskRegistryBridge;
+  // The ledger of one-shot ChatGPT operations; it is recovered once, at start.
+  readonly operations: OperationLedgerBridge;
+  // The saved ChatGPT conversation, which Go alone reads and writes.
+  readonly retainedConversation: RetainedConversationBridge;
   private routeTurns: RouteTurnBridge | undefined;
   private contextSession: ContextSessionBridge | undefined;
   private selfTests: SelfTestManager | undefined;
@@ -161,7 +166,6 @@ export class DesktopGoCore {
   private pump: BrowserPump | undefined;
   private chatBridge: ChatBridge | undefined;
   private chatComputerBridge: ChatComputerBridge | undefined;
-  private chatCallerBridge: ChatCallerBridge | undefined;
   private closeResult: Promise<void> | undefined;
   private browserConnected = false;
   constructor(
@@ -198,6 +202,8 @@ export class DesktopGoCore {
     this.taskModelCatalogue = new TaskModelCatalogueBridge(client);
     this.taskCurrentSettings = new TaskCurrentSettingsBridge(client);
     this.liveTasks = new TaskRegistryBridge(client);
+    this.operations = new OperationLedgerBridge(client);
+    this.retainedConversation = new RetainedConversationBridge(client);
   }
   connectSettingsStore(
     driver: (profileId: string) => SettingsStoreDriver,
@@ -239,7 +245,6 @@ export class DesktopGoCore {
     });
     this.chatBridge = new ChatBridge(this.client);
     this.chatComputerBridge = new ChatComputerBridge(this.client);
-    this.chatCallerBridge = new ChatCallerBridge(this.client);
     this.pump.start();
     this.browserConnected = true;
   }
@@ -285,15 +290,6 @@ export class DesktopGoCore {
     )
       throw new BridgeError("unavailable", "host_chat_unavailable");
     return this.chatComputerBridge;
-  }
-  get chatCaller(): ChatCallerBridge {
-    if (
-      !this.chatCallerBridge ||
-      this.closeResult ||
-      this.pump?.state !== "running"
-    )
-      throw new BridgeError("unavailable", "host_chat_unavailable");
-    return this.chatCallerBridge;
   }
   withdraw() {
     return this.authority.withdraw();

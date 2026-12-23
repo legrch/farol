@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { scriptedChatgptPorts } from "../../../tests/support/chatgpt-configuration-ports";
+import {
+  scriptedChatgptPorts,
+  steadyRecord,
+} from "../../../tests/support/chatgpt-configuration-ports";
 import {
   failureOf,
   sliceScene,
@@ -25,6 +28,7 @@ function scene() {
     base.events.push(`discard:${id}`);
   });
   const ports = scriptedChatgptPorts({
+    retainedConversation: steadyRecord(),
     configuration: () => base.configuration as never,
     chatGptRoute: () => state.route as never,
     pendingChatGptReadonlyTask: () => state.pendingReadonly as never,
@@ -44,7 +48,9 @@ function scene() {
     chatGptConversationAdmissionFailure: () => state.conversationFailure,
     discardPreparedChatGptTask: async (id) => {
       base.events.push(`journal.discard:${id}`);
-      return state.journalDiscards;
+      return state.journalDiscards
+        ? { status: "done" }
+        : { status: "refused", code: "CHATGPT_TASK_JOURNAL_FAILED" };
     },
     discardChatGptAttachments: discard as never,
   });
@@ -63,6 +69,7 @@ function pending(expiresAt: number): PendingChatGptAttachmentTask {
     prompt: "prompt",
     chatGptVerification: {} as never,
     expiresAt,
+    conversationMark: 0,
   };
 }
 

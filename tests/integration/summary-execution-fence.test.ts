@@ -222,7 +222,6 @@ describe("summary-only phase fences the Computer connector as the product compos
       const { controller } = owner;
       runtime = await startRouteBRuntime({
         ready: () => true,
-        stateRoot: root,
         surfaces: claimedSurfaces(async (id) => ({
           ok: true,
           surface: id === threadId ? taskA : neighbour,

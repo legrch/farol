@@ -10,8 +10,14 @@
 > API and the stored-reply reader of that window are historical. Still live:
 > independent fresh admission, the stored-reply archive reader
 > (`apps/desktop/recovery/archive.ts`, `apps/desktop/renderer/recovery/archive.tsx`)
-> shown from the chat history, and the operator-run closed preserved recovery
-> commands in `tooling/`.
+> shown from the chat history.
+>
+> Since 2026-12-23 the one-off recovery hosts and their operator commands in
+> `tooling/` are removed too (closed-Computer, empty, installed and preserved
+> Chat). The Go recovery commands remain, with no TypeScript caller. A retained
+> `farol-state/go-core.empty-recovery.pending` still stops startup with
+> `DESKTOP_EMPTY_RECOVERY_PENDING`, and no shipped command completes it: keep the
+> profile bytes.
 
 An unconfirmed predecessor still fences consumption of its Chat journal and
 replay of its effects. Independent fresh admission, described below, creates a
@@ -110,12 +116,11 @@ route. Apply it only under a separately scoped runtime grant:
    handoff/ACK/terminal witnesses. An old UNKNOWN attempt is not SAFE_TO_APPLY.
    If the native contract cannot qualify the actual state, stop with its exact
    blocker; do not remove markers, waive descendants or repair journals.
-3. If separately admitted, use only the operator-run closed preserved recovery
-   command once, with its exact selection and original identity checks. The
-   removed startup preserving-maintenance path is not available. Preserve the
-   original failed run and UNKNOWN. An ambiguous result stops this route without
-   retry. Read-only Recovery availability remains separate from
-   `primary-started` or successful retirement.
+3. No operator recovery command and no startup preserving-maintenance path
+   remain, so such a step needs its own reviewed change first. Preserve the
+   original failed run and UNKNOWN. An ambiguous result is never retried.
+   Read-only Recovery availability remains separate from `primary-started` or
+   successful retirement.
 4. Build only after the existing shared-output ownership preflight admits the
    exact checkout/profile and no original writer owns those outputs. Do not
    bypass `DEV_BUILD_LIVE_OUTPUTS_REFUSED`, substitute another profile to hide

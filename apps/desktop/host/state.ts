@@ -3,13 +3,8 @@ import { AuthorityTransitionReservation } from "./transition";
 import type { PrivateConnectorKeyStore } from "../connector/key";
 import type { SecureMcpConnectorRuntime } from "../connector/runtime";
 import type { ProductConfigurationCommand } from "../../../src/pkg/product-settings/contract";
-import type {
-  ChatGptConversationRecord,
-  PrivateChatGptConversationStore,
-} from "../../../src/apps/desktop/chatgpt/conversations";
-import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt/journal";
+import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt/record";
 import type { ChatGptSignInOutcomeDiagnostic } from "../../../src/apps/desktop/chatgpt/route";
-import type { PrivateChatGptTaskJournal } from "../../../src/apps/desktop/chatgpt/journal";
 import type { PrivateProductAgentStore } from "../task/inputs";
 import type { ProductTaskCommandResult } from "../../../src/modules/chat/contract/product-task";
 import type {
@@ -125,7 +120,7 @@ export function signInCells() {
 
 /**
  * What startup recovery read back and later commands settle: the unfinished
- * task, the deep tests and the retained conversation.
+ * task and the deep tests.
  */
 export function recoveryCells() {
   return {
@@ -135,8 +130,6 @@ export function recoveryCells() {
     deepTests: createCell<readonly ChatGptTaskJournalRecord[]>([]),
     /** False until the recorded deep tests were read back successfully. */
     deepTestsReady: createCell(false),
-    conversation: createCell<ChatGptConversationRecord | null>(null),
-    conversationStore: createCell<PrivateChatGptConversationStore | null>(null),
   };
 }
 
@@ -172,7 +165,6 @@ export function chatTaskCells() {
     attachmentTask: createSlot<PendingChatGptAttachmentTask>(),
     stagingReady: createCell(true),
     stagingCleanups: createCleanups(),
-    journal: createCell<PrivateChatGptTaskJournal | null>(null),
   };
 }
 

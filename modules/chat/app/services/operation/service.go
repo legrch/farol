@@ -1,7 +1,6 @@
 // Package operation is the one owner of the ledger of one-shot ChatGPT
 // operations: what a preview, an attachment or a deep test of the chat window
-// has promised to send, sent and delivered. The desktop app does not call it
-// yet: the TypeScript journal still decides every operation.
+// has promised to send, sent and delivered.
 //
 // A change has three answers. A result is done: the record is stored and
 // durable. A failure of kind failure.Refused wrote nothing. One of kind
@@ -70,6 +69,12 @@ type change struct {
 	// leased holds the admission lease from before the read to after the save:
 	// the steps that add to what an update waits for.
 	leased bool
+	// hold, if given, is that lease already taken for several steps.
+	hold client.Hold
+	// preview takes the lease for a record that is read as a preview, and reads
+	// it again under it: an intent takes the lease too, so that none comes
+	// between that read and the save.
+	preview bool
 	// intent marks the step that a Send waits for, which a doubt holds back.
 	intent bool
 	// admit, if given, is asked under the lease before the record is read.
@@ -112,18 +117,13 @@ func (s *Service) apply(ctx context.Context, id string, c change) (answer operat
 // record was left as it is. The gate is held.
 func (s *Service) step(ctx context.Context, c change) (next operation.Record, wrote bool, err error) {
 	var none operation.Record
-	var hold client.Hold
-	if c.leased {
-		held, busy, err := s.parts.Lease.Acquire(ctx)
-		// As in the TypeScript host, a lease that cannot be used admits nothing,
-		// like one an update holds.
-		if err != nil || busy {
-			return none, false, ErrExcluded
+	hold := c.hold
+	if c.leased && hold == nil {
+		held, err := s.exclude(ctx)
+		if err != nil {
+			return none, false, err
 		}
 		defer s.release(held)
-		if held.Verify() != nil {
-			return none, false, ErrExcluded
-		}
 		hold = held
 	}
 	if c.admit != nil {
@@ -132,6 +132,15 @@ func (s *Service) step(ctx context.Context, c change) (next operation.Record, wr
 		}
 	}
 	held, found, err := s.parts.Records.Load(ctx, c.journal)
+	if err == nil && c.preview && hold == nil && found && held.Phase == operation.Prepared {
+		taken, excluded := s.exclude(ctx)
+		if excluded != nil {
+			return none, false, excluded
+		}
+		defer s.release(taken)
+		hold = taken
+		held, found, err = s.parts.Records.Load(ctx, c.journal)
+	}
 	if err != nil {
 		return none, false, unread(err)
 	}
@@ -149,6 +158,20 @@ func (s *Service) step(ctx context.Context, c change) (next operation.Record, wr
 		return none, false, ErrUnconfirmed
 	}
 	return next, true, nil
+}
+
+// exclude takes the admission lease. A lease that cannot be used
+// admits nothing, like one an update holds.
+func (s *Service) exclude(ctx context.Context) (client.Hold, error) {
+	held, busy, err := s.parts.Lease.Acquire(ctx)
+	if err != nil || busy {
+		return nil, ErrExcluded
+	}
+	if held.Verify() != nil {
+		s.release(held)
+		return nil, ErrExcluded
+	}
+	return held, nil
 }
 
 // release gives the lease up. A failure here comes after the step was decided,

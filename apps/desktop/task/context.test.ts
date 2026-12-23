@@ -412,7 +412,7 @@ describe("Route B runtime start", () => {
     expect(h.host.routeB.get()).toBeNull();
   });
 
-  it("starts once over the state root, the surfaces and the continuity", async () => {
+  it("starts once over the surfaces and the continuity", async () => {
     const root = await privateTemp();
     const h = build({ root });
     await h.host.initializeCodexContextController();
@@ -420,7 +420,6 @@ describe("Route B runtime start", () => {
     expect(h.host.routeB.get()).toBe(h.runtime);
     expect(h.runtimeStarts).toHaveLength(1);
     expect(h.runtimeStarts[0]).toEqual({
-      stateRoot: path.join(root, "state"),
       surfaces: h.routeBTaskSurfaces,
       owner: h.turnOwner,
       ready: h.writable,

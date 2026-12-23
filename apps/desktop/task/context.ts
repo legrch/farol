@@ -159,7 +159,6 @@ export function createContextHost(ports: ContextHostPorts) {
     try {
       routeBRuntime.set(
         await startRouteBRuntime({
-          stateRoot: statePaths().state,
           owner: routeTurnOwner(),
           surfaces: routeBTaskSurfaces,
           ready: writable,

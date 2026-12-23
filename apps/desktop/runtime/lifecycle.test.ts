@@ -258,7 +258,6 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     );
     route = await startRouteBRuntime({
       ready: () => true,
-      stateRoot: root,
       surfaces: lifecycle,
       owner: writingOwner(decided, {
         claimed: (threadId) => {

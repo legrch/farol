@@ -78,7 +78,7 @@ function composeDesktop(base: DesktopBase): DesktopSteps {
       requestSettings: shell.requestSettings,
     },
   );
-  const chat: ChatStep = composeChat(base);
+  const chat: ChatStep = composeChat(base, services);
   const views: ViewStep = composeViews(
     base,
     { ...tasks, ...shell, ...services, ...navigation },

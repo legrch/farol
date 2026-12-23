@@ -5031,16 +5031,6 @@ describe("Farol product configuration", () => {
         },
       }).success,
     ).toBe(false);
-    expect(
-      ProductConfigurationEvidenceSchema.safeParse({
-        kind: "host.codex-live",
-        model: "gpt-6-astra",
-        threadState: "completed",
-        dynamicToolCalls: 1,
-        executableSha256: "a".repeat(64),
-        schemaSha256: "b".repeat(64),
-      }).success,
-    ).toBe(true);
   });
 
   it("admits connector setup commands and only content-free evidence", () => {

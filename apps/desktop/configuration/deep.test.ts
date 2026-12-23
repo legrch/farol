@@ -1,8 +1,6 @@
 import { randomUUID } from "node:crypto";
-import fs from "node:fs/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  cleanupDeepFixtures,
   deepFixture,
   sendRequested,
   type DeepFixture,
@@ -14,9 +12,9 @@ import {
   fixtureWorkspaceId,
 } from "../../../tests/fixtures/guided-onboarding";
 
-// These scripted ports cover refusal order, the layout wait, journal order and
-// result handling only. The journal is real and disposable; the route, connector
-// and every main-owned helper are scripted. They do not qualify a ChatGPT page,
+// These scripted ports cover refusal order, the layout wait, ledger order and
+// result handling only. The ledger is in memory; the route, connector and every
+// main-owned helper are scripted. They do not qualify a ChatGPT page,
 // a live provider, a native connector or an installation.
 let consoleError: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
@@ -25,7 +23,6 @@ beforeEach(() => {
 afterEach(async () => {
   consoleError.mockRestore();
   vi.useRealTimers();
-  await cleanupDeepFixtures();
 });
 
 const inProgress = { ok: false, error: "CHATGPT_TASK_IN_PROGRESS" };
@@ -37,8 +34,8 @@ function expectNoSend(f: DeepFixture) {
   expect(f.route.runReadonlyTask).not.toHaveBeenCalled();
 }
 
-async function phase(f: DeepFixture, id: string) {
-  return (await f.journal(id).load())?.phase ?? null;
+function phase(f: DeepFixture, id: string) {
+  return f.ledger.record(id)?.phase ?? null;
 }
 
 type Settings = DeepFixture["settings"];
@@ -83,7 +80,7 @@ describe("runManualDeepTest", () => {
       "ordinary",
       { name: "Farol" },
     );
-    expect(await f.journal(id).load()).toMatchObject({
+    expect(f.ledger.record(id)).toMatchObject({
       phase: "result_retained",
       result: { state: "send_requested", code: null },
     });
@@ -249,7 +246,7 @@ describe("runManualDeepTest", () => {
         expect(consoleError).toHaveBeenCalledWith(
           expect.stringContaining("FAROL_DEEP_TEST_REFUSED"),
         );
-        expect(await fs.readdir(f.stateRoot)).toEqual([]);
+        expect(f.ledger.calls).toEqual([]);
         expect(f.admission.occupied("chatgpt-task")).toBe(
           _name === "chatgpt task occupied",
         );
@@ -265,6 +262,43 @@ describe("runManualDeepTest", () => {
       f.state.conversationFailure = failure;
       expect(await f.run(randomUUID(), "")).toBe(failure);
       expectNoSend(f);
+    });
+
+    it("asks again for a conversation started while the challenge was stored", async () => {
+      const f = await deepFixture();
+      f.state.attachment = null;
+      f.recordSecureMcpChallenge.mockImplementationOnce(async () => {
+        f.state.conversationFailure = inProgress;
+        return {
+          ok: true,
+          snapshot: {
+            status: "ready",
+            settings: {
+              ...f.settings,
+              connectors: {
+                ...f.settings.connectors,
+                secureMcp: {
+                  ...connector(f),
+                  challenge: {
+                    value: "challenge-value",
+                    challengeSha256: "e".repeat(64),
+                    runtimeGeneration: connector(f).runtime!.runtimeGeneration,
+                    computerGeneration:
+                      connector(f).runtime!.computerGeneration,
+                    buildId: connector(f).runtime!.buildId,
+                    preparedAt: "2026-11-24T10:00:00.000Z",
+                  },
+                  attachment: null,
+                },
+              },
+            },
+          },
+        };
+      });
+      expect(await f.run(randomUUID(), "")).toBe(inProgress);
+      expectNoSend(f);
+      expect(f.admission.occupied("chatgpt-task")).toBe(false);
+      expect(f.admission.occupied("connector-task")).toBe(false);
     });
 
     it.each([
@@ -522,32 +556,32 @@ describe("runManualDeepTest", () => {
     });
   });
 
-  describe("journal and dispatch order", () => {
-    it("prepares, marks intent, then retains the result, each under the promotion lease", async () => {
+  describe("ledger and dispatch order", () => {
+    it("prepares, marks intent, then retains the result", async () => {
       const f = await deepFixture();
       const id = randomUUID();
       const seen: (string | null)[] = [];
       f.route.runReadonlyTask.mockImplementationOnce(
         async (_p, _a, observer) => {
-          seen.push(await phase(f, id));
+          seen.push(phase(f, id));
           await (observer as DeepObserver).onDispatchIntent();
-          seen.push(await phase(f, id));
+          seen.push(phase(f, id));
           return sendRequested;
         },
       );
-      expect(await phase(f, id)).toBeNull();
+      expect(phase(f, id)).toBeNull();
       expect(await f.run(id)).toMatchObject({ ok: true });
-      seen.push(await phase(f, id));
+      seen.push(phase(f, id));
       expect(seen).toEqual(["prepared", "dispatch_intent", "result_retained"]);
-      expect(f.events).toEqual(["lease", "lease"]);
+      expect(f.ledger.calls).toEqual(["prepare", "intent", "retain"]);
     });
 
-    it("refuses before preparing when the promotion lease is held", async () => {
+    it("refuses before preparing when the ledger refuses", async () => {
       const f = await deepFixture();
       const id = randomUUID();
-      f.state.leaseRefused = true;
+      f.ledger.faults.set("prepare", "refused");
       expect(await f.run(id)).toEqual(journalFailed);
-      expect(await phase(f, id)).toBeNull();
+      expect(phase(f, id)).toBeNull();
       expect(f.state.recoveryReady).toBe(true);
       expectNoSend(f);
       expect(f.admission.occupied("chatgpt-task")).toBe(false);
@@ -559,7 +593,7 @@ describe("runManualDeepTest", () => {
       const id = randomUUID();
       f.state.bindingCurrent = false;
       expect(await f.run(id)).toEqual(journalFailed);
-      expect(await phase(f, id)).toBeNull();
+      expect(phase(f, id)).toBeNull();
       expectNoSend(f);
     });
 
@@ -579,11 +613,11 @@ describe("runManualDeepTest", () => {
           code: "CHATGPT_COMPOSER_DRAFT_PRESENT",
         },
       });
-      expect(await f.journal(id).load()).toMatchObject({
+      expect(f.ledger.record(id)).toMatchObject({
         phase: "result_retained",
         result: { state: "failed_before_submit" },
       });
-      expect(f.events).toEqual(["lease"]);
+      expect(f.ledger.calls).toEqual(["prepare", "retain"]);
     });
 
     it("retains a refusal after intent when the binding changes before the click", async () => {
@@ -607,10 +641,10 @@ describe("runManualDeepTest", () => {
         evidence: { state: "failed_before_submit" },
       });
       expect(f.send).not.toHaveBeenCalled();
-      expect(await f.journal(id).load()).toMatchObject({
+      expect(f.ledger.record(id)).toMatchObject({
         phase: "result_retained",
       });
-      expect(f.events).toEqual(["lease", "lease"]);
+      expect(f.ledger.calls).toEqual(["prepare", "intent", "retain"]);
     });
 
     it("refuses the dispatch intent when the state changed after preparation", async () => {
@@ -627,7 +661,7 @@ describe("runManualDeepTest", () => {
         ok: false,
         error: "CHATGPT_CONVERSATION_UNCONFIRMED",
       });
-      expect(await phase(f, id)).toBe("prepared");
+      expect(phase(f, id)).toBe("prepared");
       expect(f.state.recoveryReady).toBe(false);
       expect(f.send).not.toHaveBeenCalled();
       expect(f.admission.occupied("chatgpt-task")).toBe(false);
@@ -651,13 +685,13 @@ describe("runManualDeepTest", () => {
         ok: true,
         evidence: { state: "outcome_unknown", code: "CHATGPT_TASK_ERROR" },
       });
-      expect(await f.journal(id).load()).toMatchObject({
+      expect(f.ledger.record(id)).toMatchObject({
         phase: "result_retained",
         result: { state: "outcome_unknown" },
       });
       expect(await f.run(id)).toEqual(journalFailed);
       expect(f.route.runReadonlyTask).toHaveBeenCalledTimes(1);
-      expect(await f.journal(id).load()).toMatchObject({
+      expect(f.ledger.record(id)).toMatchObject({
         result: { state: "outcome_unknown" },
       });
     });
@@ -671,7 +705,7 @@ describe("runManualDeepTest", () => {
         error: "CHATGPT_CONVERSATION_UNCONFIRMED",
       });
       expect(f.state.recoveryReady).toBe(false);
-      expect(await phase(f, id)).toBe("prepared");
+      expect(phase(f, id)).toBe("prepared");
       expect(f.admission.occupied("chatgpt-task")).toBe(false);
       expect(f.admission.occupied("connector-task")).toBe(false);
       expect(await f.run()).toEqual(inProgress);
@@ -730,7 +764,7 @@ describe("acknowledgeDeepTest", () => {
     await f.run(id);
     arrange(f);
     expect(await f.deep.acknowledgeDeepTest(id)).toEqual(inProgress);
-    expect(await phase(f, id)).toBe("result_retained");
+    expect(phase(f, id)).toBe("result_retained");
   });
 
   it("reports an unknown or not-retained attempt as not found", async () => {
@@ -755,14 +789,14 @@ describe("acknowledgeDeepTest", () => {
     const f = await deepFixture();
     const first = randomUUID();
     await f.run(first);
-    f.events.length = 0;
+    f.ledger.calls.length = 0;
     const result = await f.deep.acknowledgeDeepTest(first);
     expect(result).toMatchObject({
       ok: true,
       evidence: { kind: "chatgpt.deep-test-status", attempts: [] },
     });
-    expect(f.events).toEqual(["lease"]);
-    expect(await phase(f, first)).toBe("delivery_acknowledged");
+    expect(f.ledger.calls).toEqual(["acknowledge"]);
+    expect(phase(f, first)).toBe("delivery_acknowledged");
     expect(f.state.recoverable).toEqual([]);
   });
 
@@ -770,13 +804,80 @@ describe("acknowledgeDeepTest", () => {
     const f = await deepFixture();
     const id = randomUUID();
     await f.run(id);
-    f.state.leaseRefused = true;
+    f.ledger.faults.set("acknowledge", "refused");
     expect(await f.deep.acknowledgeDeepTest(id)).toEqual({
       ok: false,
       error: "CHATGPT_CONVERSATION_UNCONFIRMED",
     });
     expect(f.state.recoveryReady).toBe(false);
-    expect(await phase(f, id)).toBe("result_retained");
+    expect(phase(f, id)).toBe("result_retained");
     expect(f.state.recoverable).toHaveLength(1);
+  });
+});
+
+// What each answer of the ledger leaves: a Send goes out only on a granted
+// intent, and nothing that may be stored is answered as refused.
+describe("deep test against a ledger that does not answer done", () => {
+  const unconfirmed = { ok: false, error: "CHATGPT_CONVERSATION_UNCONFIRMED" };
+  it.each([
+    ["prepare", "refused", journalFailed, true, null, 0],
+    ["prepare", "unknown", unconfirmed, false, null, 0],
+    ["prepare", "lost", unconfirmed, false, "prepared", 0],
+    ["intent", "refused", unconfirmed, false, "prepared", 0],
+    ["intent", "unknown", unconfirmed, false, "prepared", 0],
+    ["intent", "lost", unconfirmed, false, "dispatch_intent", 0],
+    ["retain", "refused", unconfirmed, false, "dispatch_intent", 1],
+    ["retain", "unknown", unconfirmed, false, "dispatch_intent", 1],
+    ["retain", "lost", unconfirmed, false, "result_retained", 1],
+  ] as const)(
+    "%s answered %s",
+    async (step, fault, answer, ready, held, sends) => {
+      const f = await deepFixture();
+      const id = randomUUID();
+      f.ledger.faults.set(step, fault);
+      expect(await f.run(id)).toEqual(answer);
+      expect(f.state.recoveryReady).toBe(ready);
+      expect(phase(f, id)).toBe(held);
+      expect(f.send).toHaveBeenCalledTimes(sends);
+      expect(f.state.recoverable).toEqual([]);
+      expect(await f.operationLedger.saved()).toBe(fault === "refused");
+    },
+  );
+
+  it("touches no route when the target changed while the attempt was stored", async () => {
+    const f = await deepFixture();
+    const id = randomUUID();
+    const prepare = f.ledger.bridge.prepare;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    f.ledger.bridge.prepare = async (...args) => {
+      await held;
+      return prepare(...args);
+    };
+    const running = f.run(id);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    f.state.section = "computer";
+    release();
+    expect(await running).toMatchObject({
+      ok: true,
+      evidence: { state: "failed_before_submit" },
+    });
+    expect(f.route.runReadonlyTask).not.toHaveBeenCalled();
+    expect(f.ledger.calls).toEqual(["prepare", "retain"]);
+    expect(phase(f, id)).toBe("result_retained");
+  });
+
+  it("sends nothing on an intent that another call stored", async () => {
+    const f = await deepFixture();
+    const id = randomUUID();
+    f.route.runReadonlyTask.mockImplementationOnce(async (_p, _a, observer) => {
+      await f.operationLedger.permit(id, id);
+      await (observer as DeepObserver).onDispatchIntent();
+      f.send("never");
+      return sendRequested;
+    });
+    expect(await f.run(id)).toEqual(unconfirmed);
+    expect(f.send).not.toHaveBeenCalled();
+    expect(phase(f, id)).toBe("dispatch_intent");
   });
 });

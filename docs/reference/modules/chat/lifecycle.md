@@ -476,31 +476,13 @@ digest, the complete selected owner-mutation set and future maintenance
 identities remain independently supplied and verified. The known-scope
 observation and preparation entries retain their existing requirements.
 
-The explicitly selected previous-session composition retains its guarded
-preserving-maintenance path before a read-only or successor child. Ordinary
-compiled-Go startup selects the separate current-claim path described in
-[Startup recovery](../../../startup-recovery.md#independent-fresh-admission); it
-does not call this previous-session composition or Consume. It borrows the
-original admission handle and full verifier; the enclosing Electron owner
-retains release and proves current singleton ownership and absence of admitted
-current runtime work. The collector selects an existing profile, physical roots,
-raw access digest, every owner mutation binding/full-byte digest and the original
-run/config/optional Quit snapshots. It neither filters uncertain phases nor
-derives the old generation. A changed namespace or pinned object refuses the
-snapshot. Canonical Go discovery and the later separately fenced observation
-and preparation still own journal qualification and maintenance policy.
-
-The existing legacy Desktop record reader is shared as typed
-`apps/desktop/update/obligations.ts`; its CLI import remains a
-compatibility entry. Both consumers use the same original writer schemas,
-decode limits, two-read comparison and pending-work policy. Native Go journal
-policy is unchanged. The startup handoff retains the original full verifier
-after archive-pin verification, immediately before the final pending-intent
-rename. A late installed-replacement or current-host failure preserves that
-pending fence. The caller may then offer the existing saved Settings/read-only
-composition without retrying maintenance. Successful preparation permits a new
-cold generation while retaining the predecessor's ACK/terminal as unobserved;
-it never writes a successful predecessor Quit.
+Since 2026-12-23 no TypeScript host starts these commands: the closed Dev and
+installed recovery hosts, their `tooling/` entries and their Desktop adapters
+(`apps/desktop/bridge/{empty,preserved,inspection,recovery}.ts`) are removed, and
+startup never selected them. The Go commands stay, with their own tests. A
+retained `farol-state/go-core.empty-recovery.pending` still stops startup with
+`DESKTOP_EMPTY_RECOVERY_PENDING`; retired Chat archives and UNKNOWN records stay
+where they are.
 
 Go readonly preparation owns its Go admission without creating a duplicate legacy
 Desktop journal entry. Legacy preparation and cancellation still use the original
@@ -512,69 +494,6 @@ earlier release wrote stays in its archive.
 Legacy record opens use nonblocking file descriptors so an unsafe FIFO is refused
 without waiting for another process. Disposable filesystem tests preserve these
 fixtures and qualify neither a live provider nor installed recovery.
-
-The initial application wiring retains the existing Dev-only Go command scope.
-Real disposable selection/final-file/lease tests and controlled composition
-checks do not qualify Electron recovery, retained-history availability after a
-writable restart, installed command scope, production use or beta acceptance.
-Those remain separate native integration gates.
-
-Discovery returns the same metadata-only inspection envelope with
-`recoveryAuthorized: false`. Its host adapter permits only the observed current
-generation and canonical digests to change; profile, physical roots and future
-identities remain exact. It requires the original request write, one bounded
-strict reply and the same child's successful normal close. Forced or missing
-close, crossed scope, extra data and deadline loss remain unconfirmed, without a
-replacement call. Native library tests retain nonempty results, UNKNOWN,
-completed File records and physical custody, including refusal under held
-claims and visitor failure. These library and CPU adapter checks do not establish
-actual CLI-child execution, current Electron host exclusion or automatic startup
-recovery. Those remain separate native selection gates.
-
-`TestNativePreservedProfileDiscoveryWithBuiltCore` is a separate opt-in gate
-requiring a clean source-matched attested build and both `-ingress-native` and
-`-preserved-profile-native`. It observes actual CLI children through the host
-adapter on fresh retained profiles with empty and completed-File mutation sets,
-checks canonical scope/digests and byte/physical custody, and requalifies built
-resources afterward. A compiled test binary or unflagged skip is not this gate.
-Browser and Settings remain controlled fixtures; no current Electron host
-exclusion, preparation or automatic writable recovery is selected by this test.
-
-The separate closed Dev host composes observation, preparation and the existing
-terminal/marker completion under the same promotion and Computer drain leases.
-`tooling/recover-empty-chat.mjs --preserve-nonempty` retains the existing exact
-source/build/profile and selected run/config checks. A selected historical Quit
-remains pinned by exact bytes and digest; an omitted Quit selection instead
-requires repeated confirmed absence of `last-quit.json`. It preserves old ACK
-and terminal facts as unobserved, pins the original archive across relocation,
-and moves the original marker/intent only after the new child's completion.
-The absent-Quit branch first observes the canonical Go selection, then uses the
-existing native MCP stop and schema-2 crash reconciliation before preparation
-can archive Chat. Exact retained run/config digests identify the failed run;
-the original promotion and Computer exclusions and repeated canonical host
-proofs remain prerequisites. The existing closed-Computer durable-work guard
-must also admit the connector-owned mutation and delegation journals. The separate Go snapshot
-does not inspect those namespaces. Every host proof repeats that read-only guard
-under the original exclusions, including inside native MCP reconciliation.
-Inactive markers retain their bytes and physical
-identity in the selected MCP journal archive, with historical stop explicitly
-unconfirmed. Unsafe markers, retained shell groups and unavailable lifetime
-claims refuse before Chat preparation. Only the current maintenance lifetime
-confirms its own stop. This branch never invents a failed-Quit digest; repeated
-native zero-wait idle checks accompany the existing proofs.
-Its completion records `originalQuitScope: "absent"`, with no retained Quit or
-upgrade of historical ACK/terminal facts. CPU port tests cover ordering,
-appearing Quit receipts and failed proofs. The explicit
-`TestNativePreservedProfileHostWithBuiltCore` gate requires an attested clean
-build and both `-ingress-native` and `-preserved-profile-native`; compilation or
-an unflagged skip is not native acceptance. It includes both historical Quit
-scopes, absent-Quit cold File/Chat with and without inactive MCP markers, exact
-schema-2 journal custody, and refusal of unsafe or leased MCP instances and
-prepared/outcome-unknown connector mutations. Refusal cases preserve private
-bytes and physical custody. Browser, Settings and original desktop history stay
-controlled fixtures. Normal UI access to
-retired history, automatic startup selection and actual Electron writable
-recovery remain separate acceptance work.
 
 ## Terminal record and host confirmation
 
@@ -629,8 +548,7 @@ Limits of the proof:
   its own terminal.
 - The host and the Go binary of one app ship together. A mixed pair refuses
   before any handoff effect: an old binary rejects the unknown flag, and a new
-  binary requires it. `tooling/complete-known-empty-chat.mjs` pins one older
-  backend, so it can no longer complete the single incident it was written for.
+  binary requires it.
 
 ## Checks and integration handoff
 

@@ -306,7 +306,6 @@ async function main() {
   });
   routeRuntime = await production.startRouteBRuntime({
     ready: () => true,
-    stateRoot,
     surfaces: production.claimedSurfaces(async () => ({ ok: true, surface })),
     owner: production.testOwner(stateRoot),
     compaction: {
