@@ -4,8 +4,8 @@
 // real farol binary, starts it the way the desktop does (private pipes, a
 // qualified profile, the handshake) and walks the product's main path over the
 // published wire and the connector's private socket. No desktop, browser,
-// network, account or installed state takes part; consent, the browser page and
-// the MCP adapter are the test's own.
+// network, account or installed state takes part; consent, the browser page, the
+// MCP adapter and the tunnel client are the test's own.
 package engine
 
 import (
@@ -46,6 +46,10 @@ const (
 var binary string
 
 func TestMain(m *testing.M) {
+	// Run as a copy under the client's name, this binary is the stand-in.
+	if filepath.Base(os.Args[0]) == standInName {
+		os.Exit(tunnelClient())
+	}
 	flag.Parse()
 	os.Exit(run(m))
 }
