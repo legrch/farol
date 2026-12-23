@@ -91,6 +91,16 @@ repeats the context once. Nothing wires it yet.
 `tests/integration/continuity` ends a process after each write and effect and
 finishes the compaction in another.
 
+`SummaryTurns`, in the same package, is the Go port of the summary driver
+(`src/apps/desktop/chatgpt/summary.ts`) and the engine of continuity. It drives
+pages through `ContextPages` and the connector's fence through `ContextFence`.
+A prompt leaves only after `possible_send` is stored, and a recorded request is
+only observed. The fence comes down only when the turn is known to be over. A
+page that stands in for the desktop must send into the conversation the
+reference names and no other, and reset it only while it still shows that one.
+Nothing wires it yet: there is no `chat.session.*` method and the desktop still
+runs the TypeScript driver.
+
 ## Route B turn records
 
 `infra/repos/admission` implements the passive `TurnAdmissionStore` port

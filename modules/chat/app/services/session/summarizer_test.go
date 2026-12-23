@@ -1,0 +1,442 @@
+package session
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/domain/session"
+)
+
+// traces keeps what a summary turn records; fail names one call that fails.
+type traces struct {
+	attempts    map[string]session.Attempt
+	summaries   map[string]session.Summary
+	retirements map[session.Binding]session.Retirement
+	fail        string
+}
+
+func (t *traces) err(call string) error {
+	if t.fail == call {
+		return failed
+	}
+	return nil
+}
+
+func (t *traces) Attempt(_ context.Context, _ session.Binding, op string) (session.Attempt, bool, error) {
+	a, ok := t.attempts[op]
+	return a, ok, t.err("attempt")
+}
+
+func (t *traces) PutAttempt(_ context.Context, a session.Attempt) error {
+	if err := t.err("put " + string(a.Phase)); err != nil {
+		return err
+	}
+	t.attempts[a.OperationID] = a
+	return nil
+}
+
+func (t *traces) DeleteAttempt(_ context.Context, _ session.Binding, op string) error {
+	if err := t.err("deleteAttempt"); err != nil {
+		return err
+	}
+	delete(t.attempts, op)
+	return nil
+}
+
+func (t *traces) Summary(_ context.Context, _ session.Binding, op string) (session.Summary, bool, error) {
+	s, ok := t.summaries[op]
+	return s, ok, t.err("summary")
+}
+
+func (t *traces) PutSummary(_ context.Context, s session.Summary) error {
+	if err := t.err("putSummary"); err != nil {
+		return err
+	}
+	t.summaries[s.OperationID] = s
+	return nil
+}
+
+func (t *traces) DeleteSummary(_ context.Context, _ session.Binding, op string) error {
+	delete(t.summaries, op)
+	return t.err("deleteSummary")
+}
+
+func (t *traces) Retirement(_ context.Context, b session.Binding) (session.Retirement, bool, error) {
+	r, ok := t.retirements[b]
+	return r, ok, t.err("retirement")
+}
+
+func (t *traces) PutRetirement(_ context.Context, r session.Retirement) error {
+	if err := t.err("putRetirement"); err != nil {
+		return err
+	}
+	t.retirements[r.Binding] = r
+	return nil
+}
+
+// pages is the desktop's side of the summary turns.
+type pages struct {
+	view       client.PageView
+	moved      string // the conversation shown once the fence is up
+	gone       bool
+	refusal    string
+	sends      int
+	observes   int
+	resets     []string
+	disposed   int
+	answer     client.PageAnswer
+	lost       bool // the answer to a sent prompt never arrives
+	unobserved bool
+}
+
+func (p *pages) Check(context.Context, session.Original) (string, error) { return p.refusal, nil }
+
+func (p *pages) Open(context.Context, client.PageRef) (client.PageView, bool, error) {
+	return p.view, !p.gone, nil
+}
+
+func (p *pages) Send(_ context.Context, _ client.PageRef, _ session.Original, note func(client.PageTurn) error) (client.PageAnswer, error) {
+	if err := note(client.PageTurn{}); err != nil {
+		return client.PageAnswer{}, err
+	}
+	p.sends++
+	if err := note(client.PageTurn{UserID: "user-1"}); err != nil {
+		return client.PageAnswer{}, err
+	}
+	if p.lost {
+		return client.PageAnswer{}, failed
+	}
+	return p.answer, nil
+}
+
+func (p *pages) Observe(context.Context, client.PageRef, session.Original, client.PageTurn) (client.PageAnswer, error) {
+	p.observes++
+	if p.unobserved {
+		return client.PageAnswer{}, failed
+	}
+	return p.answer, nil
+}
+
+func (p *pages) Reset(_ context.Context, ref client.PageRef) (bool, error) {
+	p.resets = append(p.resets, ref.URL)
+	return true, nil
+}
+
+func (p *pages) Dispose(context.Context, client.PageRef) error {
+	p.disposed++
+	return nil
+}
+
+type fence struct {
+	raised map[string]bool
+	pages  *pages
+	fail   bool
+}
+
+func (f *fence) Raise(_ context.Context, op, _ string) error {
+	if f.fail {
+		return failed
+	}
+	f.raised[op] = true
+	if f.pages.moved != "" {
+		f.pages.view = client.PageView{Current: f.pages.moved}
+	}
+	return nil
+}
+
+func (f *fence) Lower(_ context.Context, op string) error {
+	delete(f.raised, op)
+	return nil
+}
+
+const conversation = "https://chatgpt.com/c/one"
+
+type turns struct {
+	t        *testing.T
+	traces   *traces
+	pages    *pages
+	fence    *fence
+	ask      session.SummaryAsk
+	original session.Original
+	s        *SummaryTurns
+}
+
+func summaryOutput() string {
+	content := session.Content{Goal: "goal", NextSafeStep: "next"}
+	return string(session.Encode(content.Value()))
+}
+
+func newTurns(t *testing.T, source session.Source) *turns {
+	p := &pages{
+		view:   client.PageView{Current: conversation, Retained: conversation},
+		answer: client.PageAnswer{State: client.PageCompleted, Output: summaryOutput()},
+	}
+	w := &turns{
+		t: t, pages: p, fence: &fence{raised: map[string]bool{}, pages: p},
+		traces: &traces{
+			attempts: map[string]session.Attempt{}, summaries: map[string]session.Summary{},
+			retirements: map[session.Binding]session.Retirement{},
+		},
+		ask: session.SummaryAsk{Binding: binding, Epoch: 1, Request: session.Request{
+			OperationID: "operation-1", Source: source, SourceBoundary: "boundary-1",
+		}},
+		original: session.Original{OperationID: "operation-1", Binding: binding, Source: source, SourceBoundary: "boundary-1"},
+	}
+	w.restart()
+	return w
+}
+
+// restart forgets what the process held; the stored records and the fence stay.
+func (w *turns) restart() {
+	w.s = NewSummaryTurns(SummaryDependencies{Traces: w.traces, Pages: w.pages, Fence: w.fence, Gate: &sync.Mutex{}})
+}
+
+func (w *turns) request() session.SummaryReceipt {
+	w.t.Helper()
+	receipt, err := w.s.Request(context.Background(), w.ask, w.original)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return receipt
+}
+
+func (w *turns) observe() session.SummaryReceipt {
+	w.t.Helper()
+	receipt, err := w.s.Observe(context.Background(), w.ask, w.original)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return receipt
+}
+
+// want states the receipt, how many prompts left and whether the fence stands.
+func (w *turns) want(receipt session.SummaryReceipt, outcome session.Outcome, code string, sends int, raised bool) {
+	w.t.Helper()
+	if receipt.Outcome != outcome || receipt.Code != code || w.pages.sends != sends || w.fence.raised["operation-1"] != raised {
+		w.t.Fatalf("got %s %q sends %d raised %v, want %s %q %d %v", receipt.Outcome, receipt.Code,
+			w.pages.sends, w.fence.raised["operation-1"], outcome, code, sends, raised)
+	}
+}
+
+func TestSummaryTurns(t *testing.T) {
+	cases := map[string]func(*testing.T){
+		"sends once, keeps the summary and lowers the fence": func(t *testing.T) {
+			w := newTurns(t, session.RetainedAgent)
+			first := w.request()
+			w.want(first, session.ReceiptCompleted, "", 1, false)
+			if len(w.traces.attempts) != 0 || first.SourceCursor != sourceCursor(conversation) ||
+				!strings.HasPrefix(first.ProviderOperationID, "summary-") || len(first.ProviderOperationID) != 48 {
+				t.Fatal(first)
+			}
+			w.restart()
+			w.want(w.request(), session.ReceiptCompleted, "", 1, false)
+		},
+		"a lost answer keeps the fence and no later call sends again": func(t *testing.T) {
+			w := newTurns(t, session.RetainedAgent)
+			w.pages.lost, w.pages.unobserved = true, true
+			w.want(w.request(), session.ReceiptUnknown, unresolved, 1, true)
+			w.want(w.request(), session.ReceiptUnknown, unresolved, 1, true)
+			w.restart()
+			w.want(w.request(), session.ReceiptUnknown, unresolved, 1, true)
+			w.want(w.observe(), session.ReceiptUnknown, unresolved, 1, true)
+			if w.traces.attempts["operation-1"].Phase == session.Prepared {
+				t.Fatal("the attempt says nothing left")
+			}
+		},
+		"an unknown turn keeps the fence until its correlated answer is read": func(t *testing.T) {
+			w := newTurns(t, session.RetainedAgent)
+			w.pages.answer = client.PageAnswer{State: client.PageUnknown, Turn: client.PageTurn{UserID: "user-1"}}
+			w.want(w.request(), session.ReceiptUnknown, unresolved, 1, true)
+			if a := w.traces.attempts["operation-1"]; a.Phase != session.SentUnknown || stated(a.TurnUserID) != "user-1" {
+				t.Fatal(a)
+			}
+			w.restart()
+			w.want(w.observe(), session.ReceiptUnknown, unresolved, 1, true)
+			w.pages.answer = client.PageAnswer{State: client.PageCompleted, Output: summaryOutput()}
+			w.want(w.observe(), session.ReceiptCompleted, "", 1, false)
+			if w.pages.observes != 2 {
+				t.Fatal(w.pages.observes)
+			}
+		},
+		"a usage limit after the send stays unknown": func(t *testing.T) {
+			w := newTurns(t, session.RetainedAgent)
+			w.pages.answer = client.PageAnswer{State: client.PageUnknown, Code: "CHATGPT_USAGE_LIMITED"}
+			w.want(w.request(), session.ReceiptUnknown, summaryUsageLimited, 1, true)
+		},
+		"nothing leaves when the possible send cannot be recorded": func(t *testing.T) {
+			w := newTurns(t, session.RetainedAgent)
+			w.traces.fail = "put possible_send"
+			w.want(w.request(), session.ReceiptUnknown, unresolved, 0, true)
+			w.traces.fail = ""
+			// The record still says nothing left. The fence waits for the
+			// restart to reconcile it, as the TypeScript driver's did.
+			w.want(w.request(), session.ReceiptNotSubmitted, summaryNotSubmitted, 0, true)
+		},
+		"a prepared attempt was never sent": func(t *testing.T) {
+			w := newTurns(t, session.RetainedAgent)
+			w.traces.attempts["operation-1"] = session.Attempt{OperationID: "operation-1", Binding: binding, Phase: session.Prepared}
+			w.want(w.request(), session.ReceiptNotSubmitted, summaryNotSubmitted, 0, false)
+			if len(w.traces.attempts) != 0 {
+				t.Fatal(w.traces.attempts)
+			}
+		},
+		"a turn refused before the submit is taken back with its page": func(t *testing.T) {
+			for state, code := range map[client.PageState]string{
+				client.PageNotSubmitted: "CHATGPT_USAGE_LIMITED", client.PageSignedOut: summarySignIn,
+			} {
+				w := newTurns(t, session.CanonicalHistory)
+				w.pages.answer = client.PageAnswer{State: state, Code: "CHATGPT_USAGE_LIMITED"}
+				w.want(w.request(), session.ReceiptNotSubmitted, code, 1, false)
+				if len(w.traces.attempts) != 0 || w.pages.disposed != 1 {
+					t.Fatal(w.traces.attempts, w.pages.disposed)
+				}
+			}
+		},
+		"nothing is sent without a prompt, a page, a record or a fence": func(t *testing.T) {
+			for code, arrange := range map[string]func(*turns){
+				"HOST_CHECKPOINT_INVALID": func(w *turns) { w.pages.refusal = "HOST_CHECKPOINT_INVALID" },
+				summarySourceAbsent:       func(w *turns) { w.pages.gone = true },
+				summaryStoreFailed:        func(w *turns) { w.traces.fail = "put prepared" },
+				summaryFenceAbsent:        func(w *turns) { w.fence.fail = true },
+			} {
+				w := newTurns(t, session.RetainedAgent)
+				arrange(w)
+				w.want(w.request(), session.ReceiptBlocked, code, 0, false)
+				if len(w.traces.attempts) != 0 {
+					t.Fatal(code, w.traces.attempts)
+				}
+			}
+		},
+		"a page that moved gets no prompt": func(t *testing.T) {
+			w := newTurns(t, session.RetainedAgent)
+			w.pages.moved = "https://chatgpt.com/c/two"
+			w.want(w.request(), session.ReceiptNotSubmitted, summarySourceMoved, 0, false)
+		},
+		"a source that does not fit its request is refused": func(t *testing.T) {
+			w := newTurns(t, session.RetainedAgent)
+			w.original.SourceBoundary = "other"
+			w.want(w.request(), session.ReceiptBlocked, summaryCapability, 0, false)
+			w.want(w.observe(), session.ReceiptBlocked, summaryCapability, 0, false)
+		},
+		"output that is no checkpoint blocks once the turn is over": func(t *testing.T) {
+			for _, output := range []string{"not json", "{}"} {
+				w := newTurns(t, session.CanonicalHistory)
+				w.pages.answer.Output = output
+				w.want(w.request(), session.ReceiptBlocked, "CHECKPOINT_CONTENT_INVALID", 1, false)
+				if w.pages.disposed != 1 {
+					t.Fatal("the owned page stayed")
+				}
+			}
+		},
+		"a summary without a conversation has no cursor": func(t *testing.T) {
+			w := newTurns(t, session.RetainedAgent)
+			w.pages.view = client.PageView{}
+			w.want(w.request(), session.ReceiptBlocked, summaryCursorMissing, 1, false)
+		},
+		"a summary that could not be kept is answered from memory": func(t *testing.T) {
+			w := newTurns(t, session.RetainedAgent)
+			w.traces.fail = "putSummary"
+			w.want(w.request(), session.ReceiptCompleted, "", 1, false)
+			w.traces.fail = ""
+			w.want(w.observe(), session.ReceiptCompleted, "", 1, false)
+			if len(w.traces.summaries) != 1 || w.pages.observes != 0 {
+				t.Fatal(w.traces.summaries, w.pages.observes)
+			}
+		},
+		"takes the retained page only when it holds a conversation": func(t *testing.T) {
+			w := newTurns(t, session.RetainedAgent)
+			for want, view := range map[session.Source]client.PageView{
+				session.RetainedAgent: {Retained: conversation}, session.CanonicalHistory: {},
+			} {
+				w.pages.view = view
+				got, err := w.s.Select(context.Background(), binding, "", nil)
+				if err != nil || got != want {
+					t.Fatal(got, err)
+				}
+			}
+		},
+	}
+	for name, run := range cases {
+		t.Run(name, run)
+	}
+}
+
+func TestSummaryRetirement(t *testing.T) {
+	retire := func(w *turns) session.Receipt {
+		w.t.Helper()
+		receipt, err := w.s.Retire(context.Background(),
+			session.RetirementAsk{Binding: binding, Epoch: 1, OperationID: "operation-1"}, w.original)
+		if err != nil {
+			w.t.Fatal(err)
+		}
+		return receipt
+	}
+	completed := func(t *testing.T, source session.Source) *turns {
+		w := newTurns(t, source)
+		w.request()
+		return w
+	}
+	cases := map[string]func(*testing.T){
+		"resets the retained page only from the summarized conversation": func(t *testing.T) {
+			w := completed(t, session.RetainedAgent)
+			if r := retire(w); r.Outcome != session.ReceiptRetired || !slices.Equal(w.pages.resets, []string{conversation}) ||
+				len(w.traces.summaries) != 0 || w.traces.retirements[binding].SourceCursor != sourceCursor(conversation) {
+				t.Fatal(r, w.pages.resets)
+			}
+		},
+		"never resets a newer conversation": func(t *testing.T) {
+			w := completed(t, session.RetainedAgent)
+			w.pages.view = client.PageView{Current: "https://chatgpt.com/c/two"}
+			if r := retire(w); r.Code != retirementSuperseded || len(w.pages.resets) != 0 || len(w.traces.summaries) != 1 {
+				t.Fatal(r)
+			}
+		},
+		"finishes a committed retirement of an empty page": func(t *testing.T) {
+			w := completed(t, session.RetainedAgent)
+			w.traces.retirements[binding] = session.Retirement{OperationID: "operation-1", Binding: binding, Epoch: 1, SourceCursor: "c"}
+			w.pages.view = client.PageView{}
+			if r := retire(w); r.Outcome != session.ReceiptRetired || len(w.pages.resets) != 0 {
+				t.Fatal(r)
+			}
+		},
+		"proves nothing without the retained page or its conversation": func(t *testing.T) {
+			for _, arrange := range []func(*turns){
+				func(w *turns) { w.pages.gone = true; w.restart() },
+				func(w *turns) { w.pages.view = client.PageView{} },
+			} {
+				w := completed(t, session.RetainedAgent)
+				arrange(w)
+				if r := retire(w); r.Outcome != session.ReceiptUnknown || r.Code != retirementUnknown || len(w.traces.summaries) != 1 {
+					t.Fatal(r)
+				}
+			}
+		},
+		"does not reset before the proof is durable": func(t *testing.T) {
+			w := completed(t, session.RetainedAgent)
+			w.traces.fail = "putRetirement"
+			if r := retire(w); r.Code != retirementStoreFailed || len(w.pages.resets) != 0 {
+				t.Fatal(r)
+			}
+		},
+		"disposes of the page the operation owns": func(t *testing.T) {
+			w := completed(t, session.CanonicalHistory)
+			if r := retire(w); r.Outcome != session.ReceiptRetired || w.pages.disposed != 1 || len(w.pages.resets) != 0 {
+				t.Fatal(r, w.pages.disposed)
+			}
+		},
+		"refuses a source of another operation": func(t *testing.T) {
+			w := completed(t, session.RetainedAgent)
+			w.original.OperationID = "other"
+			if r := retire(w); r.Code != summaryMismatch {
+				t.Fatal(r)
+			}
+		},
+	}
+	for name, run := range cases {
+		t.Run(name, run)
+	}
+}

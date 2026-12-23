@@ -32,3 +32,17 @@ type ContextStore interface {
 	// DeleteSource is refused while the operation is not proven over.
 	DeleteSource(ctx context.Context, binding session.Binding, operationID string) error
 }
+
+// ContextTraces is what the summary requests of one task leave beside its
+// session. Errors carry their kind as those of ContextStore do.
+type ContextTraces interface {
+	Attempt(ctx context.Context, binding session.Binding, operationID string) (session.Attempt, bool, error)
+	// PutAttempt only moves an attempt forward.
+	PutAttempt(ctx context.Context, attempt session.Attempt) error
+	DeleteAttempt(ctx context.Context, binding session.Binding, operationID string) error
+	Summary(ctx context.Context, binding session.Binding, operationID string) (session.Summary, bool, error)
+	PutSummary(ctx context.Context, summary session.Summary) error
+	DeleteSummary(ctx context.Context, binding session.Binding, operationID string) error
+	Retirement(ctx context.Context, binding session.Binding) (session.Retirement, bool, error)
+	PutRetirement(ctx context.Context, retirement session.Retirement) error
+}

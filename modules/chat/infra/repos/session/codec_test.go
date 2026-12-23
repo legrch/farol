@@ -304,7 +304,7 @@ func looseAttempt(value any) Attempt {
 
 func looseRetirement(value any) Retirement {
 	f := members(value)
-	return Retirement{str(f["operationId"]), looseBinding(f["binding"]), number(f["epoch"]), str(f["sourceCursor"])}
+	return Retirement{OperationID: str(f["operationId"]), Binding: looseBinding(f["binding"]), Epoch: number(f["epoch"]), SourceCursor: str(f["sourceCursor"])}
 }
 
 // What each write of the TypeScript store puts on disk, or why it refuses.

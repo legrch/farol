@@ -52,3 +52,68 @@ type ContextClock interface{ Now() time.Time }
 
 // ContextIDs names a new checkpoint.
 type ContextIDs interface{ Checkpoint() (string, error) }
+
+// PageRef names the page of one summary operation. URL is the conversation the
+// call is about: the one to reopen, to send into or to detach; empty when none.
+type PageRef struct {
+	Binding     session.Binding
+	OperationID string
+	Source      session.Source
+	URL         string
+}
+
+// PageView is the conversation a page shows now and the one it would return
+// to; each is empty when there is none.
+type PageView struct{ Current, Retained string }
+
+// PageTurn correlates the turn of a summary on its page.
+type PageTurn struct{ UserID, AssistantID string }
+
+// PageState is how a summary turn ended on its page.
+type PageState string
+
+const (
+	// PageNotSubmitted and PageSignedOut: the prompt certainly never left.
+	PageNotSubmitted PageState = "not_submitted"
+	PageSignedOut    PageState = "not_authenticated"
+	PageUnknown      PageState = "outcome_unknown"
+	PageCompleted    PageState = "completed"
+)
+
+// PageAnswer is what a page says of a summary turn. Output is the text of a
+// completed one, and Facts what the host's own record proves beside it.
+type PageAnswer struct {
+	State  PageState
+	Code   string
+	Turn   PageTurn
+	Output string
+	Facts  session.Facts
+}
+
+// ContextPages drives the pages summaries are asked on. It decides nothing:
+// every phase is recorded by its caller.
+type ContextPages interface {
+	// Check composes the summary prompt of an original and answers the code
+	// that refuses it, or nothing. It sends nothing.
+	Check(context.Context, session.Original) (string, error)
+	// Open takes the page of an operation, again when it is held already, and
+	// says what it shows. found is false when there is no such page.
+	Open(context.Context, PageRef) (view PageView, found bool, err error)
+	// Send submits the summary prompt into the conversation of the reference
+	// and no other. It asks note before anything can leave, and again with what
+	// correlates the turn: when note fails, nothing more is submitted.
+	Send(ctx context.Context, page PageRef, original session.Original, note func(PageTurn) error) (PageAnswer, error)
+	// Observe reads a turn that was sent. It never submits.
+	Observe(context.Context, PageRef, session.Original, PageTurn) (PageAnswer, error)
+	// Reset detaches the page from the conversation of the reference. It
+	// answers false, and changes nothing, when the page shows another one.
+	Reset(context.Context, PageRef) (bool, error)
+	Dispose(context.Context, PageRef) error
+}
+
+// ContextFence is the Computer connector's execution fence: no ordinary tool
+// runs while one is raised.
+type ContextFence interface {
+	Raise(ctx context.Context, operationID, taskID string) error
+	Lower(ctx context.Context, operationID string) error
+}
