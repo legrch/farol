@@ -13,3 +13,4 @@ tests/fixtures/release-updater-cases.json
 tests/fixtures/release-update-wire.json
 # Recorded from the TypeScript owners, one row per line; Go replays them.
 tests/fixtures/connector-record-cases.json
+tests/fixtures/connector-verdict-cases.json

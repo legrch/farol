@@ -26,7 +26,7 @@ type Stop struct {
 // never readiness or a proof, and never over an unknown outcome.
 func PublishStop(settings Settings, stop Stop, now string) (Delta, error) {
 	if stop.Revision != nil && settings.Revision != *stop.Revision {
-		return Delta{}, RefusedSuperseded
+		return Delta{}, RefusedAuthority
 	}
 	if settings.Uncertain() {
 		return Delta{}, RefusedUnknown

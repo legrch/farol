@@ -1,0 +1,64 @@
+package connector
+
+import "testing"
+
+func TestAdmissionAnswersLikeTheDesktop(t *testing.T) {
+	answers(t, "admit", func(t *testing.T, input struct {
+		Settings Settings  `json:"settings"`
+		Gate     StartGate `json:"gate"`
+	}) any {
+		err := AdmitStart(input.Settings, input.Gate)
+		if err == nil {
+			err = AdmitLaunch(input.Settings)
+		}
+		return refused(t, err)
+	})
+}
+
+func TestAdmitLaunchRefusesAnUncertainConnectorByItself(t *testing.T) {
+	// The start asks AdmitStart first; a repair asks this one again later.
+	if err := AdmitLaunch(Settings{Connect: Readiness{OutcomeUnknown: true}}); err != error(RefusedUnknown) {
+		t.Fatal(err)
+	}
+}
+
+func TestClassifyStartAnswersLikeTheDesktop(t *testing.T) {
+	answers(t, "fault", func(t *testing.T, input struct {
+		Settings Settings   `json:"settings"`
+		Fault    StartFault `json:"fault"`
+	}) any {
+		return ClassifyStart(input.Fault)
+	})
+}
+
+func TestAnUnclassifiedStartEndsUnknown(t *testing.T) {
+	want := StartOutcome{Runtime: RuntimeUnknown, Refusal: RefusedUnknown}
+	for _, fault := range []StartFault{{}, {Stage: "later"}, {Stage: StageObserved}, {Stage: StageObserved, Observed: "later"}} {
+		if got := ClassifyStart(fault); got != want {
+			t.Errorf("%+v: %+v", fault, got)
+		}
+	}
+}
+
+func TestGenerationsAndIntentKeepTheDesktopBytes(t *testing.T) {
+	answers(t, "attempt", func(t *testing.T, input Attempt) any {
+		return map[string]any{"generation": input.Generation()}
+	})
+	answers(t, "lostOpen", func(t *testing.T, input struct {
+		RequestID   string `json:"requestId"`
+		OperationID string `json:"operationId"`
+	}) any {
+		return map[string]any{"generation": LostOpenGeneration(input.RequestID, input.OperationID)}
+	})
+	answers(t, "intent", func(t *testing.T, input struct {
+		Intent
+		// The value behind ChallengeSHA256, which TypeScript needs to run.
+		Challenge string `json:"challenge"`
+	}) any {
+		digest, err := input.Digest()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return map[string]any{"digest": digest}
+	})
+}

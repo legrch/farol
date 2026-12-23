@@ -145,9 +145,27 @@ type Readiness struct {
 	Recovery       string        `json:"recovery,omitempty"`
 }
 
-// Workspace is one approved folder.
+// RootIdentity is the folder the owner approved, by device and inode.
+type RootIdentity struct {
+	Device string `json:"device"`
+	Inode  string `json:"inode"`
+}
+
+// AccessCheck is what the last folder check saw.
+type AccessCheck struct {
+	BuildID            string       `json:"buildId"`
+	ComputerGeneration uint64       `json:"computerGeneration"`
+	VerifiedAt         string       `json:"verifiedAt"`
+	RootIdentity       RootIdentity `json:"rootIdentity"`
+}
+
+// Workspace is one approved folder. One saved before folder identities existed
+// has no RootIdentity and carries no authority. Only the resume rules read the
+// identity and the check.
 type Workspace struct {
-	WorkspaceID string `json:"workspaceId"`
+	WorkspaceID  string        `json:"workspaceId"`
+	RootIdentity *RootIdentity `json:"rootIdentity,omitempty"`
+	AccessCheck  *AccessCheck  `json:"accessCheck,omitempty"`
 }
 
 // Computer is what the connector rules read of the Computer settings.

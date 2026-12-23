@@ -70,6 +70,9 @@ func TestEveryRefusalHasARow(t *testing.T) {
 		note(input)
 		note(row.Answer)
 	}
+	for _, row := range verdictRows(t) {
+		note(row.Answer)
+	}
 	slices.Sort(recorded)
 	if declared := declaredRefusals(t); !slices.Equal(declared, recorded) {
 		t.Fatalf("declared %v\nrecorded %v", declared, recorded)

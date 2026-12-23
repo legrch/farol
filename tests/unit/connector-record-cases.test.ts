@@ -10,14 +10,45 @@ import {
   ProductConfigurationService,
   type ProductSettingsStore,
 } from "../../apps/desktop/configuration/product";
-import {
-  defaultSettings,
-  invalidateStaleConnectorRuntime,
-} from "../../src/apps/desktop/settings/rules";
+import { invalidateStaleConnectorRuntime } from "../../src/apps/desktop/settings/rules";
 import {
   ProductSettingsSchema,
   type ProductSettings,
 } from "../../src/pkg/product-settings/contract";
+import {
+  type Facts,
+  type Change,
+  NOW,
+  uuid,
+  workspaceId,
+  otherWorkspaceId,
+  challengeValue,
+  sha,
+  RUNTIME,
+  BUILD,
+  RECEIPT,
+  CHALLENGE,
+  client,
+  app,
+  runtime,
+  unknownRuntime,
+  challenge,
+  attachment,
+  verification,
+  computerCheck,
+  facts,
+  empty,
+  configured,
+  ready,
+  challenged,
+  attached,
+  unkept,
+  unknownFlag,
+  unknownProcess,
+  pendingApp,
+  folders,
+  product,
+} from "../support/connector";
 import { expectGoldenTable } from "../support/golden";
 
 // Golden rows for the connector record rules. The answers come from the current
@@ -25,190 +56,6 @@ import { expectGoldenTable } from "../support/golden";
 // transform and commit together) over an in-memory store, and the exported pure
 // functions where there is no method. modules/computer/domain/connector replays
 // the same file. No disk, process, Go core, key store or provider takes part.
-
-type Connector = ProductSettings["connectors"]["secureMcp"];
-type Connect = ProductSettings["setup"]["connect"];
-type Verification = ProductSettings["setup"]["computer"]["verified"];
-
-/** The settings facts both sides read, in the names the Go rules use. */
-type Facts = Readonly<{
-  revision: number;
-  computer: Readonly<{
-    generation: number;
-    workspaces: readonly Readonly<{ workspaceId: string }>[];
-    verified: Verification;
-  }>;
-  connector: Connector;
-  connect: Connect;
-}>;
-
-const NOW = "2026-12-23T10:00:00.000Z";
-const EARLIER = "2026-12-22T09:00:00.000Z";
-const uuid = "12345678-1234-4234-8234-123456789abc";
-const workspaceId = "32345678-1234-4234-8234-123456789abc";
-const otherWorkspaceId = "42345678-1234-4234-8234-123456789abc";
-const challengeValue = "22345678-1234-4234-8234-123456789abc";
-const sha = (character: string) => character.repeat(64);
-const RUNTIME = sha("1");
-const BUILD = sha("2");
-const RECEIPT = sha("3");
-// sha256 of challengeValue, as withSecureMcpChallenge computes it.
-const CHALLENGE =
-  "eb4b9770929a2b4263749867d680da9894e6c27b9c1bef026d09054c721e6c57";
-
-const client = {
-  executablePath: "/fixture/bin/tunnel-client",
-  executableSha256: sha("a"),
-  version: "1.2.3",
-  protocol: "openai-tunnel-client/v1",
-} as const;
-const app = {
-  name: "Farol Computer",
-  tunnelId: "tunnel-1",
-  connectorGeneration: 2,
-};
-
-const runtime = (overrides: Record<string, unknown> = {}) => ({
-  state: "ready" as const,
-  connectorGeneration: 2,
-  runtimeGeneration: RUNTIME,
-  computerGeneration: 1,
-  buildId: BUILD,
-  observedAt: EARLIER,
-  ...overrides,
-});
-const unknownRuntime = () => runtime({ state: "outcome_unknown" });
-const challenge = (overrides: Record<string, unknown> = {}) => ({
-  value: challengeValue,
-  challengeSha256: CHALLENGE,
-  runtimeGeneration: RUNTIME,
-  computerGeneration: 1,
-  buildId: BUILD,
-  preparedAt: EARLIER,
-  ...overrides,
-});
-const attachment = (overrides: Record<string, unknown> = {}) => ({
-  tunnelId: "tunnel-1",
-  workspaceId: null,
-  connectorGeneration: 2,
-  runtimeGeneration: RUNTIME,
-  computerGeneration: 1,
-  buildId: BUILD,
-  challengeSha256: CHALLENGE,
-  receiptSha256: RECEIPT,
-  verifiedAt: EARLIER,
-  ...overrides,
-});
-const verification = (overrides: Record<string, unknown> = {}) => ({
-  profile: "farol",
-  configRevision: 2,
-  workspaceId: null,
-  runtimeGeneration: RUNTIME,
-  buildId: BUILD,
-  protocol: client.protocol,
-  verifiedAt: EARLIER,
-  ...overrides,
-});
-const computerCheck = (overrides: Record<string, unknown> = {}) =>
-  verification({ configRevision: 1, workspaceId, ...overrides });
-
-type Change = Readonly<{
-  revision?: number;
-  computer?: Partial<Facts["computer"]>;
-  connector?: Partial<Connector>;
-  connect?: Partial<Connect>;
-}>;
-
-function facts(base: Facts, ...changes: Change[]): Facts {
-  return changes.reduce<Facts>(
-    (current, change) => ({
-      revision: change.revision ?? current.revision,
-      computer: { ...current.computer, ...change.computer },
-      connector: { ...current.connector, ...change.connector },
-      connect: { ...current.connect, ...change.connect },
-    }),
-    base,
-  );
-}
-
-const defaults = defaultSettings(() => uuid);
-const empty: Facts = {
-  revision: 1,
-  computer: { generation: 1, workspaces: [], verified: null },
-  connector: defaults.connectors.secureMcp,
-  connect: defaults.setup.connect,
-};
-const configured = facts(empty, {
-  revision: 5,
-  connector: {
-    generation: 2,
-    tunnelId: "tunnel-1",
-    tunnelClient: { ...client, verifiedAt: EARLIER },
-    credential: "stored",
-  },
-});
-const ready = facts(configured, { connector: { runtime: runtime() } });
-const challenged = facts(ready, { connector: { challenge: challenge() } });
-const attached = facts(ready, {
-  connector: {
-    attachment: attachment(),
-    lastVerifiedAttachment: attachment(),
-  },
-  connect: {
-    visited: true,
-    configured: true,
-    reachable: "reachable",
-    verified: verification(),
-    needsAction: null,
-  },
-});
-// The only proof an older profile holds: a live attachment with no copy.
-const unkept = facts(attached, {
-  connector: { lastVerifiedAttachment: null },
-});
-const unknownFlag = { connect: { outcomeUnknown: true } };
-const unknownProcess: Change = {
-  connector: { runtime: unknownRuntime() },
-  connect: { outcomeUnknown: true },
-};
-const pendingApp: Change = {
-  connector: { appVerificationPending: true },
-  connect: { outcomeUnknown: true },
-};
-const folders = {
-  computer: {
-    workspaces: [{ workspaceId }],
-    verified: computerCheck(),
-  },
-};
-
-function product(value: Facts): ProductSettings {
-  return ProductSettingsSchema.parse({
-    ...defaults,
-    revision: value.revision,
-    computer: {
-      ...defaults.computer,
-      generation: value.computer.generation,
-      workspaces: value.computer.workspaces.map((workspace, index) => ({
-        workspaceId: workspace.workspaceId,
-        root: `/fixture/workspaces/${index}`,
-        label: `Folder ${index}`,
-        access: "read",
-        excludedPaths: [],
-        rootIdentity: { device: "1", inode: String(index + 2) },
-      })),
-    },
-    connectors: { secureMcp: value.connector },
-    setup: {
-      ...defaults.setup,
-      computer: {
-        ...defaults.setup.computer,
-        verified: value.computer.verified,
-      },
-      connect: value.connect,
-    },
-  });
-}
 
 /** The fields that differ, in the shape of the Go Delta. */
 function delta(before: ProductSettings, after: ProductSettings) {

@@ -20,3 +20,23 @@ func SelectApp(settings Settings, selection AppSelection) (Delta, error) {
 	}
 	return Apply(settings, next, false)
 }
+
+// RestartedApp is the choice a ready restart carries into its new generation,
+// nil when there is nothing to save. The choice only routes a check; the proof
+// is never carried.
+func RestartedApp(settings Settings) *AppSelection {
+	connector := settings.Connector
+	selected, runtime := connector.ChatGPTApp, connector.Runtime
+	if selected == nil || connector.TunnelID == nil || selected.TunnelID != *connector.TunnelID ||
+		// The generation it already has needs no write; a later one is not ours.
+		selected.ConnectorGeneration >= connector.Generation ||
+		connector.AppPending() || settings.Connect.OutcomeUnknown ||
+		runtime == nil || runtime.State != RuntimeReady ||
+		runtime.ConnectorGeneration != connector.Generation ||
+		runtime.ComputerGeneration != settings.Computer.Generation {
+		return nil
+	}
+	carried := *selected
+	carried.ConnectorGeneration = connector.Generation
+	return &carried
+}

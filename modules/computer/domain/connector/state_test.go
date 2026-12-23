@@ -1,8 +1,9 @@
 package connector
 
-// The rules replay tests/fixtures/connector-record-cases.json, which
-// tests/unit/connector-record-cases.test.ts generates from the desktop's
-// current TypeScript owner. Each rule's test runs the rows of its operation.
+// The rules replay two tables that TypeScript tests generate from the desktop's
+// current owners: tests/fixtures/connector-record-cases.json (the record
+// transforms) and connector-verdict-cases.json (the decisions). Each rule's test
+// runs the rows of its operation.
 
 import (
 	"bytes"
@@ -137,6 +138,80 @@ func TestEveryRecordOperationIsReplayed(t *testing.T) {
 	}
 	slices.Sort(seen)
 	if !slices.Equal(seen, recordOperations) {
+		t.Fatalf("operations %v", seen)
+	}
+}
+
+const verdictTable = "../../../../tests/fixtures/connector-verdict-cases.json"
+
+type verdictRow struct {
+	Name   string          `json:"name"`
+	Op     string          `json:"op"`
+	Input  json.RawMessage `json:"input"`
+	Answer any             `json:"answer"`
+}
+
+var verdictOperations = []string{
+	"acknowledge", "admit", "attempt", "drain", "fault", "intent", "lostOpen",
+	"order", "recovery", "refresh", "restartedApp", "resume", "transport",
+}
+
+func verdictRows(t *testing.T) []verdictRow {
+	t.Helper()
+	var rows []verdictRow
+	loadRows(t, verdictTable, "farol.connector-verdict-cases/1", &rows)
+	if len(rows) == 0 {
+		t.Fatal("no rows")
+	}
+	return rows
+}
+
+// answers runs every row of one decision and holds it to the recorded answer.
+func answers[I any](t *testing.T, op string, decide func(*testing.T, I) any) {
+	t.Helper()
+	ran := 0
+	for _, row := range verdictRows(t) {
+		if row.Op != op {
+			continue
+		}
+		ran++
+		t.Run(row.Name, func(t *testing.T) {
+			var input I
+			decodeExact(t, row.Input, &input)
+			if got := generic(t, decide(t, input)); !reflect.DeepEqual(got, row.Answer) {
+				gotText, _ := json.Marshal(got)
+				wantText, _ := json.Marshal(row.Answer)
+				t.Errorf("answer\n got %s\nwant %s", gotText, wantText)
+			}
+		})
+	}
+	if ran == 0 {
+		t.Fatalf("no rows for %s", op)
+	}
+}
+
+// refused is the answer of a rule that either refuses or admits.
+func refused(t *testing.T, err error) any {
+	t.Helper()
+	if err == nil {
+		return map[string]any{}
+	}
+	var refusal Refusal
+	if !errors.As(err, &refusal) {
+		t.Fatalf("unclassified: %v", err)
+	}
+	return map[string]any{"refusal": string(refusal)}
+}
+
+func TestEveryVerdictOperationIsReplayed(t *testing.T) {
+	seen := []string{}
+	for _, row := range verdictRows(t) {
+		if !slices.Contains(seen, row.Op) {
+			seen = append(seen, row.Op)
+		}
+	}
+	slices.Sort(seen)
+	if !slices.Equal(seen, verdictOperations) {
 		t.Fatalf("operations %v", seen)
 	}
 }

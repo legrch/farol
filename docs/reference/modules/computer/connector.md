@@ -224,11 +224,19 @@ that never erases an unknown outcome. Each rule takes values, the caller's time
 included, and returns the changed fields or a classified refusal. It writes
 nothing: the desktop stays the only writer of `config.json`.
 
+The same package states the connector's decisions: the transport verdict, the
+close acknowledgement and the refusal of an unsettled recovery, what a start
+refuses before and after it has effects, what a failed or finished start step
+records, and what may be resumed after a launch or an abandoned update. An
+effect that may have happened stays unknown: it is never read or recorded as
+unreachable.
+
 The desktop does not call these rules yet; TypeScript still decides. The rows of
-`tests/fixtures/connector-record-cases.json` are generated from the current
-TypeScript owner and replayed by Go, so the two cannot drift apart unnoticed.
-Regenerate them with `FAROL_WRITE_FIXTURES=1` on
-`tests/unit/connector-record-cases.test.ts`.
+`tests/fixtures/connector-record-cases.json` and
+`tests/fixtures/connector-verdict-cases.json` are generated from the current
+TypeScript owners and replayed by Go, so the two cannot drift apart unnoticed.
+Regenerate them with `FAROL_WRITE_FIXTURES=1` on the test of the same name under
+`tests/unit/`.
 
 ## Closed MCP reconciliation provenance
 
