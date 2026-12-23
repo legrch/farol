@@ -1,8 +1,10 @@
 package fence
 
 // The seccomp filter closes what Landlock leaves open: every socket, the calls
-// that change a file's metadata by name, kernel objects shared by one user, and
-// signals where the kernel cannot scope them. It is computed here without any
+// that read or change a file's metadata by name, kernel objects shared by one
+// user, and signals where the kernel cannot scope them. ioctl and fcntl carry
+// many calls each, so for them it lists what is allowed. The table in
+// docs/reference/modules/computer/infra/process.md gives the reason of each. It is computed here without any
 // system interface so that every platform can test it.
 
 // instruction is one classic BPF instruction, laid out as struct sock_filter.
@@ -29,6 +31,8 @@ const (
 
 const (
 	errorPermission  = 1
+	errorInvalid     = 22
+	errorNoTerminal  = 25
 	errorNoCall      = 38
 	errorUnsupported = 95
 )
@@ -73,9 +77,10 @@ var denied = []string{
 	"io_uring_setup", "io_uring_enter", "io_uring_register",
 	// Other processes and their descriptors.
 	"ptrace", "process_vm_readv", "process_vm_writev", "pidfd_getfd", "perf_event_open", "bpf", "userfaultfd",
+	"kcmp", "process_madvise", "process_mrelease",
 	// Another view of the file tree, or a way around it.
 	"mount", "umount2", "pivot_root", "chroot", "move_mount", "open_tree", "open_tree_attr", "fsopen", "fsconfig", "fsmount", "fspick",
-	"mount_setattr", "unshare", "setns", "name_to_handle_at", "open_by_handle_at",
+	"mount_setattr", "unshare", "setns", "name_to_handle_at", "open_by_handle_at", "statmount", "listmount", "quotactl", "quotactl_fd",
 	// Watching a directory tells its names without a right to read it.
 	"fanotify_init", "fanotify_mark", "inotify_add_watch",
 	// Objects every process of one user shares.
@@ -83,8 +88,11 @@ var denied = []string{
 	"msgget", "msgsnd", "msgrcv", "msgctl", "mq_open", "mq_unlink", "syslog",
 }
 
-// unsupported answers as a filesystem without the feature does.
-var unsupported = []string{"setxattr", "lsetxattr", "fsetxattr", "removexattr", "lremovexattr", "fremovexattr", "setxattrat", "removexattrat"}
+// unsupported answers as a filesystem without the feature does. Landlock has no
+// right for attributes, so reading them by name would reach every file; the
+// descriptor forms stay, because opening the file was checked.
+var unsupported = []string{"setxattr", "lsetxattr", "fsetxattr", "removexattr", "lremovexattr", "fremovexattr", "setxattrat", "removexattrat",
+	"getxattr", "lgetxattr", "listxattr", "llistxattr", "getxattrat", "listxattrat"}
 
 // notified are the metadata changes. Landlock has no right for them, so the
 // supervisor carries out each one itself, below a writable tree only.
@@ -98,18 +106,32 @@ var ownOnly = []struct {
 }{
 	{"prlimit64", []uint32{0}}, {"sched_setaffinity", []uint32{0}}, {"sched_setparam", []uint32{0}}, {"sched_setscheduler", []uint32{0}},
 	{"sched_setattr", []uint32{0}}, {"setpriority", []uint32{0, 0}}, {"ioprio_set", []uint32{1, 0}},
+	{"migrate_pages", []uint32{0}}, {"move_pages", []uint32{0}}, {"get_robust_list", []uint32{0}},
 }
 
 // signalling are the calls that reach another process where the kernel cannot
 // confine signals to the tree.
-var signalling = []string{"kill", "tkill", "tgkill", "rt_sigqueueinfo", "rt_tgsigqueueinfo", "pidfd_send_signal", "process_mrelease"}
+var signalling = []string{"kill", "tkill", "tgkill", "rt_sigqueueinfo", "rt_tgsigqueueinfo", "pidfd_send_signal"}
 
-// fileControls change a file through a descriptor that is only open for reading;
-// the last two type into a terminal.
-var fileControls = []uint32{0x40086602, 0x40046602, 0x401c5820, 0x40087602, 0x5412, 0x541c}
+// deviceControls are the ioctl requests that read, or that change nothing but
+// the descriptor or its open file; the two clones write, and need the file open
+// for writing. Any other one answers "not a terminal", as a file without the request does: among them are
+// some that change a file through a descriptor open for reading, make another
+// process the owner of a socket, or type into a terminal.
+var deviceControls = []uint32{
+	0x5450, 0x5451, 0x5421, 0x5452, 0x541b, // FIONCLEX, FIOCLEX, FIONBIO, FIOASYNC, FIONREAD
+	0x5401, 0x802c542a, 0x5413, 0x540f, 0x5429, 0x5411, // TCGETS, TCGETS2, TIOCGWINSZ, TIOCGPGRP, TIOCGSID, TIOCOUTQ
+	0x40049409, 0x4020940d, // FICLONE, FICLONERANGE
+	0x80086601, 0x801c581f, 0xc020660b, // FS_IOC_GETFLAGS, FS_IOC_FSGETXATTR, FS_IOC_FIEMAP
+}
 
-// ownerControls let a descriptor send a chosen signal to a chosen process.
-var ownerControls = []uint32{8, 10, 15}
+// descriptorControls are the fcntl commands: duplicates, flags, locks, the size
+// of a pipe, seals and the questions. An owner or a signal of a descriptor, a
+// lease and a notice of a directory are missing.
+var descriptorControls = []uint32{0, 1, 2, 3, 4, 5, 6, 7, 9, 11, 16, 36, 37, 38, 1025, 1027, 1028, 1030, 1031, 1032, 1033, 1034}
+
+// scheduleSharing is the prctl that puts another process into a core group.
+const scheduleSharing = 62
 
 // namespaces are the clone flags that open a new one.
 const namespaces = 0x7e020000
@@ -154,10 +176,11 @@ func program(architecture string, signals bool) ([]instruction, error) {
 		}
 		b.call(rule.name, append(block, answer(actionAllow), answer(actionError|errorPermission))...)
 	}
-	b.selected("ioctl", fileControls)
+	b.only("ioctl", deviceControls, errorNoTerminal)
+	b.only("fcntl", descriptorControls, errorInvalid)
+	b.call("prctl", argument(0), instruction{bpfEqual, 0, 1, scheduleSharing}, answer(actionError|errorPermission), answer(actionAllow))
 	if !signals {
 		b.always(signalling, actionError|errorPermission)
-		b.selected("fcntl", ownerControls)
 	}
 	b.add(answer(actionAllow))
 	if b.missing != "" {
@@ -203,13 +226,14 @@ func (b *builder) always(names []string, action uint32) {
 	}
 }
 
-// selected denies name when its second argument is one of values.
-func (b *builder) selected(name string, values []uint32) {
+// only allows name when its second argument is one of values. The kernel reads
+// that argument as 32 bits, and argument loads the same ones.
+func (b *builder) only(name string, values []uint32, refusal uint32) {
 	block := []instruction{argument(1)}
 	for i, value := range values {
 		block = append(block, instruction{bpfEqual, uint8(len(values) - i), 0, value})
 	}
-	b.call(name, append(block, answer(actionAllow), answer(actionError|errorPermission))...)
+	b.call(name, append(block, answer(actionError|refusal), answer(actionAllow))...)
 }
 
 var callsAbsentARM64 = map[string]bool{"chmod": true, "chown": true, "lchown": true, "utime": true, "utimes": true, "futimesat": true}
@@ -226,7 +250,10 @@ var callsAMD64 = map[string]uint32{
 	"setxattr": 188, "lsetxattr": 189, "fsetxattr": 190, "removexattr": 197, "lremovexattr": 198, "fremovexattr": 199, "setxattrat": 463, "removexattrat": 466,
 	"chmod": 90, "fchmod": 91, "fchmodat": 268, "fchmodat2": 452, "chown": 92, "lchown": 94, "fchown": 93, "fchownat": 260,
 	"utime": 132, "utimes": 235, "futimesat": 261, "utimensat": 280,
-	"clone": 56, "clone3": 435, "ioctl": 16, "fcntl": 72, "seccomp": 317,
+	"getxattr": 191, "lgetxattr": 192, "listxattr": 194, "llistxattr": 195, "getxattrat": 464, "listxattrat": 465,
+	"kcmp": 312, "process_madvise": 440, "statmount": 457, "listmount": 458, "quotactl": 179, "quotactl_fd": 443,
+	"migrate_pages": 256, "move_pages": 279, "get_robust_list": 274,
+	"clone": 56, "clone3": 435, "ioctl": 16, "fcntl": 72, "seccomp": 317, "prctl": 157,
 	"prlimit64": 302, "sched_setaffinity": 203, "sched_setparam": 142, "sched_setscheduler": 144, "sched_setattr": 314, "ioprio_set": 251, "setpriority": 141,
 	"kill": 62, "tkill": 200, "tgkill": 234, "rt_sigqueueinfo": 129, "rt_tgsigqueueinfo": 297, "pidfd_send_signal": 424, "process_mrelease": 448,
 }
@@ -242,7 +269,10 @@ var callsARM64 = map[string]uint32{
 	"semtimedop": 192, "msgget": 186, "msgsnd": 189, "msgrcv": 188, "msgctl": 187, "mq_open": 180, "mq_unlink": 181, "syslog": 116,
 	"setxattr": 5, "lsetxattr": 6, "fsetxattr": 7, "removexattr": 14, "lremovexattr": 15, "fremovexattr": 16, "setxattrat": 463, "removexattrat": 466,
 	"fchmod": 52, "fchmodat": 53, "fchmodat2": 452, "fchown": 55, "fchownat": 54, "utimensat": 88,
-	"clone": 220, "clone3": 435, "ioctl": 29, "fcntl": 25, "seccomp": 277,
+	"getxattr": 8, "lgetxattr": 9, "listxattr": 11, "llistxattr": 12, "getxattrat": 464, "listxattrat": 465,
+	"kcmp": 272, "process_madvise": 440, "statmount": 457, "listmount": 458, "quotactl": 60, "quotactl_fd": 443,
+	"migrate_pages": 238, "move_pages": 239, "get_robust_list": 100,
+	"clone": 220, "clone3": 435, "ioctl": 29, "fcntl": 25, "seccomp": 277, "prctl": 167,
 	"prlimit64": 261, "sched_setaffinity": 122, "sched_setparam": 118, "sched_setscheduler": 119, "sched_setattr": 274, "ioprio_set": 30, "setpriority": 140,
 	"kill": 129, "tkill": 130, "tgkill": 131, "rt_sigqueueinfo": 138, "rt_tgsigqueueinfo": 240, "pidfd_send_signal": 424, "process_mrelease": 448,
 }

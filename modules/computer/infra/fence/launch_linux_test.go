@@ -79,18 +79,16 @@ func broken(names []string) steps {
 		case lateSweep:
 			var first time.Time
 			sweep := s.sweep
-			s.sweep = func(signal unix.Signal) {
+			s.sweep = func(signal unix.Signal, done map[int]bool) bool {
 				if first.IsZero() {
 					first = time.Now()
 				}
-				if time.Since(first) > patience+time.Second {
-					sweep(signal)
-				}
+				return time.Since(first) > patience+time.Second && sweep(signal, done)
 			}
 		case lostStage:
 			s.become = func(int, Plan) error { return unix.Kill(os.Getpid(), unix.SIGKILL) }
 		case noSweep:
-			s.sweep = func(unix.Signal) {}
+			s.sweep = func(unix.Signal, map[int]bool) bool { return false }
 		}
 	}
 	return s

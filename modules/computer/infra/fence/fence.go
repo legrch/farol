@@ -52,6 +52,7 @@ type Result struct {
 	Drained bool
 	// Clean reports that no process of the command's tree was left.
 	Clean bool
-	// Supervised reports a supervisor that finished its own work.
+	// Supervised reports a supervisor that finished its own work, which is a
+	// clean tree: one that still has processes to end goes on without the engine.
 	Supervised bool
 }

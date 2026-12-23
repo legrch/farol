@@ -153,7 +153,7 @@ func TestFilterAnswersEveryRule(t *testing.T) {
 			}
 			// The same for fcntl: no owner, no signal, no lease and no notice of a
 			// directory, whatever the kernel confines.
-			for _, control := range []uint64{0, 1, 2, 3, 4, 5, 6, 7, 9, 11, 16, 36, 37, 38, 1025, 1027, 1030, 1031, 1032, 1033, 1034} {
+			for _, control := range []uint64{0, 1, 2, 3, 4, 5, 6, 7, 9, 11, 16, 36, 37, 38, 1025, 1027, 1028, 1030, 1031, 1032, 1033, 1034} {
 				check(actionAllow, "fcntl", 3, control)
 			}
 			for _, control := range []uint64{8, 10, 15, 1024, 1026, 1036, 1038, 4096} {
@@ -209,7 +209,7 @@ func TestFilterNeedsAKnownMachine(t *testing.T) {
 
 // A call without a number would be a rule that silently does nothing.
 func TestFilterNamesHaveNumbers(t *testing.T) {
-	names := slices.Concat(denied, unsupported, notified, signalling, []string{"clone", "clone3", "socketpair", "ioctl", "fcntl", "seccomp"})
+	names := slices.Concat(denied, unsupported, notified, signalling, []string{"clone", "clone3", "socketpair", "ioctl", "fcntl", "seccomp", "prctl"})
 	for _, rule := range ownOnly {
 		names = append(names, rule.name)
 	}

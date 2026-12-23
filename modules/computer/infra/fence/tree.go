@@ -9,7 +9,8 @@ import (
 const (
 	// grace is what an ordinary process gets between TERM and KILL, as on macOS.
 	grace = 500 * time.Millisecond
-	// patience bounds the whole stop. After it the tree is reported as not clean.
+	// patience is how long the engine waits for the end of a tree. After it the
+	// tree is reported as not clean, and the supervisor goes on without it.
 	patience = 5 * time.Second
 )
 
@@ -24,7 +25,7 @@ const (
 	kill
 	// clean ends the supervision with no process left.
 	clean
-	// abandoned ends it with processes that would not go.
+	// abandoned tells the engine, once, that processes would not go.
 	abandoned
 )
 
@@ -32,8 +33,8 @@ const (
 // reaper of all of them: an orphan of any depth becomes its child, so having no
 // child left proves that nothing of the command is left.
 type tree struct {
-	exited, stopping, asked bool
-	since                   time.Time
+	exited, stopping, asked, told bool
+	since                         time.Time
 }
 
 // stop begins the one stop; a second request joins it.
@@ -58,7 +59,8 @@ func (t *tree) next(now time.Time, alone bool) verdict {
 	case !t.asked:
 		t.asked = true
 		return terminate
-	case now.Sub(t.since) >= patience:
+	case !t.told && now.Sub(t.since) >= patience:
+		t.told = true
 		return abandoned
 	case now.Sub(t.since) >= grace:
 		return kill

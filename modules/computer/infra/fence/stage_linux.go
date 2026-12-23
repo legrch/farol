@@ -32,7 +32,7 @@ type steps struct {
 	restrict func(rules int) error
 	program  func(architecture string, signals bool) ([]instruction, error)
 	become   func(image int, plan Plan) error
-	sweep    func(unix.Signal)
+	sweep    func(unix.Signal, map[int]bool) bool
 }
 
 func enforced() steps {
@@ -84,6 +84,10 @@ func stage(s steps) int {
 	parent := os.Getppid()
 	// The death signal is this thread's, which the command inherits.
 	if unix.Prctl(unix.PR_SET_PDEATHSIG, uintptr(unix.SIGKILL), 0, 0, 0) != nil || os.Getppid() != parent {
+		return 2
+	}
+	// The supervisor tells by this name whether an ended stage was the command.
+	if os.WriteFile("/proc/self/comm", []byte(stageName), 0) != nil {
 		return 2
 	}
 	var plan Plan
@@ -227,6 +231,12 @@ func become(image int, plan Plan) error {
 		return refuse(Admission)
 	}
 	if unix.CloseRange(3, math.MaxUint32, unix.CLOSE_RANGE_CLOEXEC) != nil {
+		return refuse(Helper)
+	}
+	// A Go program raises its soft limit of open files and gives the original one
+	// back only in syscall.Exec, which knows no descriptor. No program has an
+	// empty name, so this call does that and nothing else.
+	if syscall.Exec("", []string{""}, nil) != unix.ENOENT {
 		return refuse(Helper)
 	}
 	var empty [1]byte

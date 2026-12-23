@@ -18,8 +18,9 @@ type Process struct {
 
 	setup    chan report
 	stopping chan struct{}
-	ended    chan struct{} // closed after the supervisor's last report
+	ended    chan struct{} // closed after the supervisor's final report
 	result   Result        // read after ended
+	settled  bool          // read after ended
 
 	streams []*os.File
 	copied  chan bool
@@ -119,6 +120,8 @@ func (p *Process) spawn(launch Launch) (reports, input *os.File, err error) {
 	return reports, input, p.supervisor.Start()
 }
 
+// receive reads up to the final report. The one of a tree that is not clean is
+// final too: the supervisor goes on alone, and is reaped whenever it ends.
 func (p *Process) receive(reports *os.File) {
 	defer close(p.ended)
 	defer reports.Close()
@@ -132,7 +135,8 @@ func (p *Process) receive(reports *os.File) {
 		case reportExited:
 			p.result.Exited, p.result.Code, p.result.Signal = true, r.Code, r.Signal
 		case reportSettled:
-			p.result.Supervised, p.result.Clean = true, r.Clean
+			p.settled, p.result.Clean = true, r.Clean
+			return
 		case reportStopping:
 			if !stopping {
 				stopping = true
@@ -201,7 +205,7 @@ func (p *Process) Kill() error {
 		return nil
 	default:
 	}
-	if p.result.Supervised && p.result.Exited {
+	if p.result.Clean && p.result.Exited {
 		return os.ErrProcessDone
 	}
 	return ErrUnknown
@@ -210,11 +214,14 @@ func (p *Process) Kill() error {
 // Wait returns once, when the tree has ended and the output is read.
 func (p *Process) Wait() (Result, error) {
 	<-p.ended
-	err := p.supervisor.Wait()
-	p.control.Close()
 	result := p.result
-	result.Supervised = result.Supervised && err == nil
-	result.Clean = result.Clean && result.Supervised
+	if p.settled && !result.Clean {
+		go func() { _ = p.supervisor.Wait() }()
+	} else {
+		result.Supervised = p.supervisor.Wait() == nil && result.Clean
+		result.Clean = result.Supervised
+	}
+	p.control.Close()
 	// Without a process there is no writer. One that was left may hold a pipe
 	// for ever, so its output counts as not drained.
 	limit := time.After(time.Second)

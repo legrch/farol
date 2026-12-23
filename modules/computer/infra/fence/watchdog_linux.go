@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -105,17 +106,27 @@ func supervise(s steps, extra []string) int {
 		end()
 		return lost()
 	}
-	if kind, reason, _ := hear(pair[0]); kind == stageRefused {
+	kind, reason, _ = hear(pair[0])
+	runtime.KeepAlive(stage) // Its finalizer would close the socket under hear.
+	if kind == stageRefused {
 		end()
 		return refused(reason)
 	}
-	send(report{State: reportStarted})
-	return watch(s, root, plan.Budget, control, reaped, send)
+	// The end of the stream is the command, or a stage that died before it.
+	var t tree
+	if kind == 0 && became(root) {
+		send(report{State: reportStarted})
+	} else {
+		send(report{State: reportLost})
+		// Whatever there is ends, and no end of it is told as the command's.
+		t.exited = true
+	}
+	return watch(s, t, root, plan.Budget, control, reaped, send)
 }
 
 // watch is the command's lifetime. Children are reaped and signalled in this
 // one loop, so a number it signals still names the child it saw.
-func watch(s steps, root int, budget time.Duration, control io.Reader, reaped <-chan os.Signal, send func(report)) int {
+func watch(s steps, t tree, root int, budget time.Duration, control io.Reader, reaped <-chan os.Signal, send func(report)) int {
 	orders := make(chan byte)
 	go func() {
 		defer close(orders)
@@ -128,9 +139,10 @@ func watch(s steps, root int, budget time.Duration, control io.Reader, reaped <-
 		}
 	}()
 	deadline := time.After(budget)
-	var t tree
+	// asked and killed are the children that have the one or the other signal.
+	asked, killed := map[int]bool{}, map[int]bool{}
 	for {
-		alone := false
+		alone, moved := false, false
 		for {
 			var status unix.WaitStatus
 			pid, err := unix.Wait4(-1, &status, unix.WNOHANG|unix.WALL, nil)
@@ -141,6 +153,8 @@ func watch(s steps, root int, budget time.Duration, control io.Reader, reaped <-
 			if err != nil || pid == 0 {
 				break
 			}
+			delete(asked, pid)
+			delete(killed, pid)
 			if pid == root && !t.exited {
 				t.exited = true
 				r := report{State: reportExited}
@@ -155,23 +169,30 @@ func watch(s steps, root int, budget time.Duration, control io.Reader, reaped <-
 		}
 		switch t.next(time.Now(), alone) {
 		case clean:
-			send(report{State: reportSettled, Clean: true})
+			if !t.told {
+				send(report{State: reportSettled, Clean: true})
+			}
 			return 0
 		case abandoned:
+			// The engine stops waiting. This process stays: it is the only one
+			// that can still end them.
 			send(report{State: reportSettled})
-			return 0
+			moved = true
 		case terminate:
 			if t.exited {
-				s.sweep(unix.SIGTERM)
+				s.sweep(unix.SIGTERM, asked)
 			} else {
 				// The unreaped leader keeps the number of its own group.
 				_ = unix.Kill(-root, unix.SIGTERM)
 			}
 		case kill:
-			s.sweep(unix.SIGKILL)
+			moved = s.sweep(unix.SIGKILL, killed)
+		}
+		if moved {
+			continue // A tree that still changes gets no time to grow.
 		}
 		pause := 100 * time.Millisecond
-		if t.stopping {
+		if t.stopping && !t.told {
 			pause = 5 * time.Millisecond
 		}
 		select {
