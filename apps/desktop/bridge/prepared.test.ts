@@ -117,9 +117,10 @@ describe("the prepared task bridge", () => {
 
   it("takes a submit denied for a reason as answered", async () => {
     const data = { granted: false, drop: false, code: "SETTINGS_UNAVAILABLE" };
-    expect(
-      await core(ok(data)).bridge.submit({ operationId, facts }),
-    ).toEqual({ status: "done", value: data });
+    expect(await core(ok(data)).bridge.submit({ operationId, facts })).toEqual({
+      status: "done",
+      value: data,
+    });
   });
 
   // A timeout ends the whole client, and the question waits its turn behind a

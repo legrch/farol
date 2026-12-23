@@ -58,10 +58,8 @@ export function composeServices(
     operationLedger,
     cells.chatTask.stagingCleanups,
     () =>
-      (
-        cells.chatTask.readonlyTask.get() ??
-        cells.chatTask.attachmentTask.get()
-      )?.operationId,
+      (cells.chatTask.readonlyTask.get() ?? cells.chatTask.attachmentTask.get())
+        ?.operationId,
   );
   // Go's saved conversation, as it last answered it.
   const retainedConversation = createRetainedConversation(
