@@ -112,6 +112,19 @@ func TestQuitAfterTheLastStepSendsNoStart(t *testing.T) {
 	}
 }
 
+func TestAWithdrawalWhileTheTunnelPreparesSpawnsNothing(t *testing.T) {
+	w, s := newWorld(t, "stopped")
+	w.hooks["preparing"] = func() {
+		if _, err := s.Withdraw(context.Background(), WithdrawCommand{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	outcome := run(t, s, StartCommand{})
+	if outcome.Code != string(connector.RefusedStart) || w.called("start") || w.runtime(t) != nil {
+		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
+}
+
 func TestAStartOfUnknownFateIsRecordedAsUnknown(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	w.answers["start"] = "lost"

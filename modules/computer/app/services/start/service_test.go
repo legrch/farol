@@ -269,6 +269,10 @@ func (c tunnels) Configure(ctx context.Context, configuration client.TunnelConfi
 }
 func (c tunnels) Doctor(context.Context, client.TunnelDoctor) error { return c.w.port("doctor") }
 func (c tunnels) Start(ctx context.Context, start client.TunnelStart) (*client.TunnelStarted, error) {
+	// The owner prepares before it asks its last question.
+	if hook := c.w.hooks["preparing"]; hook != nil {
+		hook()
+	}
 	if err := start.Confirm(ctx); err != nil {
 		return nil, err
 	}
