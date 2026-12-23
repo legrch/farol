@@ -5,6 +5,7 @@
 package evidence
 
 import (
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 )
@@ -14,10 +15,17 @@ type Dependencies struct {
 	Log      peer.EvidenceLog
 	Settings peer.EvidenceSettings
 	Files    repo.Evidence
+	Timers   client.Timers
 }
 
 // Service publishes support reports.
-type Service struct{ Dependencies }
+type Service struct {
+	Dependencies
+	// writing holds one place for each publication under way.
+	writing chan struct{}
+}
 
 // New composes the service; it touches nothing until it is called.
-func New(d Dependencies) *Service { return &Service{Dependencies: d} }
+func New(d Dependencies) *Service {
+	return &Service{Dependencies: d, writing: make(chan struct{}, stalledLimit)}
+}

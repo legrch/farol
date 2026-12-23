@@ -51,7 +51,7 @@ func (f File) at(name string) error {
 }
 
 // Replace puts content at target with mode 0600 and answers its name.
-func (f File) Replace(ctx context.Context, target string, content []byte) (string, error) {
+func (f File) Replace(ctx context.Context, target string, content []byte, publish func() bool) (string, error) {
 	// The folder is taken as written, not cleaned: ".." after a link means the
 	// link's parent.
 	folder, name := filepath.Split(target)
@@ -78,7 +78,7 @@ func (f File) Replace(ctx context.Context, target string, content []byte) (strin
 	if err := replaceable(fd, name); err != nil {
 		return "", err
 	}
-	staged, err := f.stage(fd, content)
+	staged, err := f.stage(ctx, fd, content)
 	if err != nil {
 		return "", err
 	}
@@ -99,6 +99,10 @@ func (f File) Replace(ctx context.Context, target string, content []byte) (strin
 	}
 	if err := replaceable(fd, name); err != nil {
 		return "", err
+	}
+	// The caller decides once whether the report may still appear.
+	if !publish() {
+		return "", unchanged()
 	}
 	if err := errors.Join(f.at("rename"), unix.Renameat(fd, staged, fd, name)); err != nil {
 		return "", uncertain()
@@ -126,8 +130,9 @@ func replaceable(folder int, name string) error {
 }
 
 // stage writes the synced private sibling the rename publishes, and leaves
-// nothing where it fails.
-func (f File) stage(folder int, content []byte) (string, error) {
+// nothing where it fails or where ctx has ended: a call into a folder that
+// does not answer may return long after its caller left.
+func (f File) stage(ctx context.Context, folder int, content []byte) (string, error) {
 	staged, err := descriptor.Name(".farol-support-", 16, ".tmp")
 	if err != nil || f.at("create") != nil {
 		return "", unchanged()
@@ -140,13 +145,16 @@ func (f File) stage(folder int, content []byte) (string, error) {
 	// The mode is set on the descriptor: the umask may have taken bits away.
 	err = errors.Join(f.at("mode"), file.Chmod(0o600))
 	if err == nil {
-		err = f.at("write")
+		err = errors.Join(f.at("write"), ctx.Err())
 	}
 	if err == nil {
 		_, err = file.Write(content)
 	}
 	if err == nil {
-		err = errors.Join(f.at("sync"), file.Sync())
+		err = errors.Join(f.at("sync"), ctx.Err())
+	}
+	if err == nil {
+		err = file.Sync()
 	}
 	if closed := errors.Join(f.at("close"), file.Close()); err == nil {
 		err = closed

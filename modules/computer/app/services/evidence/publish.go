@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"sync/atomic"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/domain/audit"
 	"github.com/legrch/farol/modules/computer/domain/evidence"
@@ -12,6 +14,14 @@ import (
 
 // codeFailed is the one code of a report that did not reach its file.
 const codeFailed = "SUPPORT_EXPORT_FAILED"
+
+// answerLimit is how long a publication is waited for. The desktop's request
+// ends after 30 seconds and takes the whole connection with it.
+const answerLimit = 20 * time.Second
+
+// stalledLimit bounds the publications under way, so that those a folder never
+// answers cannot pile up.
+const stalledLimit = 4
 
 // PublishCommand is the file the owner chose, what only the desktop knows of
 // itself and its part of the operations log: the name it records under, the
@@ -31,11 +41,55 @@ type PublishResult struct {
 	SHA256   string
 }
 
-// Publish builds the report and writes it once.
+// Publish builds the report and writes it once. The work has its own goroutine,
+// for a folder that does not answer must not hold the caller. At the limit, or
+// when the caller leaves, one decision is taken: a write that has not begun to
+// put its file in place is given up and publishes nothing any more, and the
+// outcome of one that has is unknown.
 func (s *Service) Publish(ctx context.Context, cmd PublishCommand) (*PublishResult, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, failure.New(failure.Refused, codeFailed)
 	}
+	select {
+	case s.writing <- struct{}{}:
+	default:
+		return nil, failure.New(failure.Refused, codeFailed)
+	}
+	expired, stop := s.Timers.Timer(answerLimit)
+	defer stop()
+	working, leave := context.WithCancel(ctx)
+	defer leave()
+	var decided atomic.Bool
+	decide := func() bool { return decided.CompareAndSwap(false, true) }
+	type answer struct {
+		result *PublishResult
+		err    error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		result, err := s.publish(working, cmd, decide)
+		<-s.writing
+		done <- answer{result, err}
+	}()
+	select {
+	case got := <-done:
+		return got.result, got.err
+	case <-expired:
+	case <-ctx.Done():
+	}
+	if decide() {
+		return nil, failure.New(failure.Refused, codeFailed)
+	}
+	select {
+	case got := <-done:
+		return got.result, got.err
+	default:
+		return nil, failure.New(failure.Unknown, codeFailed)
+	}
+}
+
+// publish reads the owners, builds the report and hands it to the writer.
+func (s *Service) publish(ctx context.Context, cmd PublishCommand, decide func() bool) (*PublishResult, error) {
 	var settings evidence.Settings
 	var err error
 	if settings.Document, settings.Code, err = s.Settings.Shown(ctx); err != nil {
@@ -45,7 +99,7 @@ func (s *Service) Publish(ctx context.Context, cmd PublishCommand) (*PublishResu
 	if err != nil {
 		return nil, err
 	}
-	name, err := s.Files.Replace(ctx, cmd.Target, content)
+	name, err := s.Files.Replace(ctx, cmd.Target, content, decide)
 	if err != nil {
 		return nil, err
 	}

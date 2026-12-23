@@ -432,6 +432,16 @@ nothing; from the rename on the outcome is unknown. Desktop shows either as
 `SUPPORT_EXPORT_FAILED` and does not ask again. No path or content of a report is
 logged. Without a core there is no export.
 
+A chosen folder may stop answering, and the desktop's request would end after 30
+seconds and take the whole connection with it. So the report is built and written
+in a goroutine of its own and waited for 20 seconds, or until the core is told to
+end. Then one decision is taken: a write that has not begun to rename is given up,
+publishes nothing any more, removes its staged file as soon as the call it is in
+returns and is answered as refused; one that has begun is unknown. At most four
+writes are under way at once and the next is refused. A core that ends while a
+write is stalled does not wait for it, which can leave the staged
+`.farol-support-*.tmp` file in that folder.
+
 ## Evidence limits
 
 The Go tests of `modules/computer` cover admission, names, retention, rotation,

@@ -6,14 +6,18 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/audit"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	"github.com/legrch/farol/modules/computer/domain/evidence"
+	"github.com/legrch/farol/pkg/fake"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 type owners struct {
@@ -40,7 +44,8 @@ func (o *owners) Shown(context.Context) (*document.Object, string, error) {
 	return o.document, o.code, o.shownErr
 }
 
-func (o *owners) Replace(_ context.Context, target string, content []byte) (string, error) {
+func (o *owners) Replace(_ context.Context, target string, content []byte, publish func() bool) (string, error) {
+	publish()
 	o.writes++
 	o.target, o.written = target, content
 	return "support.json", o.writeErr
@@ -48,7 +53,7 @@ func (o *owners) Replace(_ context.Context, target string, content []byte) (stri
 
 func publish(t *testing.T, o *owners, cmd PublishCommand) (map[string]any, *PublishResult, error) {
 	t.Helper()
-	result, err := New(Dependencies{Log: o, Settings: o, Files: o}).Publish(context.Background(), cmd)
+	result, err := New(Dependencies{Log: o, Settings: o, Files: o, Timers: &fake.Timers{}}).Publish(context.Background(), cmd)
 	var report map[string]any
 	if o.written != nil && json.Unmarshal(o.written, &report) != nil {
 		t.Fatal(string(o.written))
@@ -122,7 +127,120 @@ func TestPublishKeepsTheClassOfAFailure(t *testing.T) {
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	o = &owners{}
-	if result, err := New(Dependencies{Log: o, Settings: o, Files: o}).Publish(ended, PublishCommand{}); result != nil || err == nil || o.writes != 0 {
+	if result, err := New(Dependencies{Log: o, Settings: o, Files: o, Timers: &fake.Timers{}}).Publish(ended, PublishCommand{}); result != nil || err == nil || o.writes != 0 {
 		t.Fatal(result, err, o.writes)
+	}
+}
+
+// folderThatHangs stops a write before or after it asks to put the file in
+// place, until the test releases it.
+type folderThatHangs struct {
+	after    bool
+	entered  chan struct{}
+	release  chan struct{}
+	returned chan bool
+}
+
+func hangs(after bool) *folderThatHangs {
+	return &folderThatHangs{after: after, entered: make(chan struct{}, 8), release: make(chan struct{}), returned: make(chan bool, 8)}
+}
+
+func (f *folderThatHangs) Replace(_ context.Context, _ string, _ []byte, publish func() bool) (string, error) {
+	var may bool
+	if f.after {
+		may = publish()
+	}
+	f.entered <- struct{}{}
+	<-f.release
+	if !f.after {
+		may = publish()
+	}
+	f.returned <- may
+	return "support.json", nil
+}
+
+type published struct {
+	result *PublishResult
+	err    error
+}
+
+func start(service *Service, ctx context.Context) <-chan published {
+	out := make(chan published, 1)
+	go func() {
+		result, err := service.Publish(ctx, PublishCommand{})
+		out <- published{result, err}
+	}()
+	return out
+}
+
+func kindOf(t *testing.T, got published, kind failure.Kind, code string) {
+	t.Helper()
+	var coded *failure.Error
+	if got.result != nil || !errors.As(got.err, &coded) || coded.Kind() != kind || coded.Code() != code {
+		t.Fatal(got.result, got.err)
+	}
+}
+
+func TestPublishAnswersForAFolderThatDoesNot(t *testing.T) {
+	for name, c := range map[string]struct {
+		after, leaves bool
+		kind          failure.Kind
+		code          string
+	}{
+		"limit before the decision": {false, false, failure.Refused, codeFailed},
+		"limit after the decision":  {true, false, failure.Unknown, codeFailed},
+		"caller left before it":     {false, true, failure.Refused, codeFailed},
+		"caller left after it":      {true, true, failure.Unknown, codeFailed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			o, files, timers := &owners{}, hangs(c.after), &fake.Timers{}
+			service := New(Dependencies{Log: o, Settings: o, Files: files, Timers: timers})
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			answer := start(service, ctx)
+			<-files.entered
+			if c.leaves {
+				cancel()
+			} else if !timers.Fire(0, time.Time{}) {
+				t.Fatal("no limit")
+			}
+			kindOf(t, <-answer, c.kind, c.code)
+			if !slices.Equal(timers.Durations(), []time.Duration{20 * time.Second}) || !timers.Stopped(0) {
+				t.Fatal(timers.Durations())
+			}
+			close(files.release)
+			// Given up before the decision, the write is told no when it asks.
+			if may := <-files.returned; may != c.after {
+				t.Fatal("may still publish", may)
+			}
+		})
+	}
+}
+
+// Four folders that do not answer are the most that are held; the next is
+// refused before anything is read, and a place is free again when one returns.
+func TestPublishHoldsAtMostFourStalledWrites(t *testing.T) {
+	o, files, timers := &owners{}, hangs(true), &fake.Timers{}
+	service := New(Dependencies{Log: o, Settings: o, Files: files, Timers: timers})
+	for i := range 4 {
+		answer := start(service, context.Background())
+		<-files.entered
+		timers.Fire(i, time.Time{})
+		kindOf(t, <-answer, failure.Unknown, codeFailed)
+	}
+	kindOf(t, <-start(service, context.Background()), failure.Refused, codeFailed)
+	if len(files.entered) != 0 || len(timers.Durations()) != 4 {
+		t.Fatal("a fifth began", timers.Durations())
+	}
+	files.release <- struct{}{}
+	<-files.returned
+	for len(service.writing) == 4 {
+		runtime.Gosched()
+	}
+	answer := start(service, context.Background())
+	<-files.entered
+	close(files.release)
+	if got := <-answer; got.err != nil || got.result.FileName != "support.json" {
+		t.Fatal(got.err)
 	}
 }

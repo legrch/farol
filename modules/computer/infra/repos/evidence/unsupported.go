@@ -15,6 +15,6 @@ type File struct{}
 var _ repo.Evidence = File{}
 
 // Replace refuses before any effect.
-func (File) Replace(context.Context, string, []byte) (string, error) {
+func (File) Replace(context.Context, string, []byte, func() bool) (string, error) {
 	return "", failure.New(failure.Refused, "SUPPORT_EXPORT_FAILED")
 }

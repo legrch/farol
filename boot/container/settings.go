@@ -41,6 +41,7 @@ import (
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 	taskid "github.com/legrch/farol/modules/task/infra/id"
 	"github.com/legrch/farol/pkg/assembly"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -303,6 +304,6 @@ func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error
 func (o *owners) supportOver(log *auditsvc.Service) func() map[string]desktop.Method {
 	return func() map[string]desktop.Method {
 		return evidencedesktop.Methods(evidencesvc.New(evidencesvc.Dependencies{Log: evidencedesktop.Log{Service: log},
-			Settings: evidencedesktop.Settings{Owner: o.document.Owner}, Files: evidencerepo.File{}}), o.document.Claim)
+			Settings: evidencedesktop.Settings{Owner: o.document.Owner}, Files: evidencerepo.File{}, Timers: systemclock.System{}}), o.document.Claim)
 	}
 }

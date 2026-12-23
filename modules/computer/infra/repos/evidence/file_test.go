@@ -21,6 +21,9 @@ const (
 	report = "the report\n"
 )
 
+// yes lets the file be put in place.
+func yes() bool { return true }
+
 func folder(t *testing.T) string {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
@@ -78,7 +81,7 @@ func TestReplaceWritesAPrivateFile(t *testing.T) {
 			}
 			mask := unix.Umask(0o277)
 			defer unix.Umask(mask)
-			written, err := File{}.Replace(context.Background(), target, []byte(report))
+			written, err := File{}.Replace(context.Background(), target, []byte(report), yes)
 			if err != nil || written != "support.json" || content(t, target) != report {
 				t.Fatal(written, err)
 			}
@@ -101,7 +104,7 @@ func TestReplaceResolvesTheFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	// ".." after a link is the parent of what the link names.
-	if _, err := (File{}).Replace(context.Background(), root+"/alias/../support.json", []byte(report)); err != nil {
+	if _, err := (File{}).Replace(context.Background(), root+"/alias/../support.json", []byte(report), yes); err != nil {
 		t.Fatal(err)
 	}
 	if content(t, filepath.Join(root, "real", "support.json")) != report {
@@ -143,7 +146,7 @@ func TestReplaceRefusesAnUnsafeTarget(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = File{}.Replace(context.Background(), target, []byte(report))
+			_, err = File{}.Replace(context.Background(), target, []byte(report), yes)
 			refused(t, err, failure.Refused, codeUnsafe, root)
 			after, err := os.Lstat(target)
 			if err != nil || after.Mode() != mode.Mode() || !slices.Equal(names(t, root), before) {
@@ -157,11 +160,11 @@ func TestReplaceRefusesABadTargetOrFolder(t *testing.T) {
 	root := folder(t)
 	put(t, filepath.Join(root, "file"), old)
 	for _, target := range []string{"support.json", "", root + "/", root + "/.", root + "/..", root + "/a\x00b"} {
-		_, err := File{}.Replace(context.Background(), target, []byte(report))
+		_, err := File{}.Replace(context.Background(), target, []byte(report), yes)
 		refused(t, err, failure.Refused, codeUnsafe, root)
 	}
 	for _, target := range []string{filepath.Join(root, "missing", "support.json"), filepath.Join(root, "file", "support.json")} {
-		_, err := File{}.Replace(context.Background(), target, []byte(report))
+		_, err := File{}.Replace(context.Background(), target, []byte(report), yes)
 		refused(t, err, failure.Refused, codeFailed, root)
 	}
 }
@@ -176,7 +179,7 @@ func TestReplaceRefusesAnotherUsersFolder(t *testing.T) {
 	if err != nil || !info.IsDir() {
 		t.Skip("no folder of another user")
 	}
-	_, err = File{}.Replace(context.Background(), "/usr/farol-support-test.json", []byte(report))
+	_, err = File{}.Replace(context.Background(), "/usr/farol-support-test.json", []byte(report), yes)
 	refused(t, err, failure.Refused, codeUnsafe, "/usr")
 }
 
@@ -194,7 +197,7 @@ func TestReplaceFailsAtEachStep(t *testing.T) {
 				}
 				return nil
 			}}
-			_, err := file.Replace(context.Background(), target, []byte(report))
+			_, err := file.Replace(context.Background(), target, []byte(report), yes)
 			kind, want := failure.Refused, old
 			switch step {
 			case "rename":
@@ -220,7 +223,7 @@ func TestReplaceStopsForACallerThatLeft(t *testing.T) {
 	target := filepath.Join(root, "support.json")
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := File{}.Replace(ended, target, []byte(report))
+	_, err := File{}.Replace(ended, target, []byte(report), yes)
 	refused(t, err, failure.Refused, codeFailed, root)
 	if len(names(t, root)) != 0 {
 		t.Fatal(names(t, root))
@@ -262,7 +265,7 @@ func TestReplaceRefusesAChangeUnderIt(t *testing.T) {
 				}
 				return nil
 			}}
-			_, err := file.Replace(context.Background(), target, []byte(report))
+			_, err := file.Replace(context.Background(), target, []byte(report), yes)
 			refused(t, err, failure.Refused, codeUnsafe, root)
 			for _, directory := range []string{chosen, chosen + ".moved"} {
 				entries, err := os.ReadDir(directory)
@@ -277,6 +280,69 @@ func TestReplaceRefusesAChangeUnderIt(t *testing.T) {
 						t.Fatal("the old file changed")
 					}
 				}
+			}
+		})
+	}
+}
+
+// The decision is asked once, after every check and with the staged file
+// ready. A refused one leaves the old target and nothing staged.
+func TestReplaceAsksBeforeItPutsTheFileInPlace(t *testing.T) {
+	for name, may := range map[string]bool{"yes": true, "no": false} {
+		t.Run(name, func(t *testing.T) {
+			root := folder(t)
+			target := filepath.Join(root, "support.json")
+			put(t, target, old)
+			asked := 0
+			_, err := File{}.Replace(context.Background(), target, []byte(report), func() bool {
+				asked++
+				if content(t, target) != old || len(names(t, root)) != 2 {
+					t.Fatal("asked too early or too late", names(t, root))
+				}
+				return may
+			})
+			want := report
+			if !may {
+				want = old
+				refused(t, err, failure.Refused, codeFailed, root)
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			if asked != 1 || content(t, target) != want || !slices.Equal(names(t, root), []string{"support.json"}) {
+				t.Fatal(asked, content(t, target), names(t, root))
+			}
+		})
+	}
+}
+
+// A call that returns after the caller left is followed by nothing but the
+// removal of what was staged.
+func TestReplaceRemovesTheStagedFileWhenAStalledStepReturns(t *testing.T) {
+	for _, stalled := range []string{"mode", "write", "sync", "close", "publish"} {
+		t.Run(stalled, func(t *testing.T) {
+			root := folder(t)
+			target := filepath.Join(root, "support.json")
+			put(t, target, old)
+			left, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			after := []string{}
+			file := File{step: func(name string) error {
+				if len(after) != 0 || name == stalled {
+					after = append(after, name)
+				}
+				if name == stalled {
+					cancel()
+				}
+				return nil
+			}}
+			_, err := file.Replace(left, target, []byte(report), func() bool {
+				t.Fatal("asked after the caller left")
+				return false
+			})
+			refused(t, err, failure.Refused, codeFailed, root)
+			if content(t, target) != old || !slices.Equal(names(t, root), []string{"support.json"}) ||
+				slices.Contains(after, "rename") {
+				t.Fatal(after, content(t, target), names(t, root))
 			}
 		})
 	}
