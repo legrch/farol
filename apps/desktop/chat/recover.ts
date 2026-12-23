@@ -1,8 +1,8 @@
 // ChatGPT state recovery at startup: the operation ledger's journals, which Go
 // recovers once and before anything can send. Main keeps every owner; each step
-// reports its
-// outcome and no failure aborts startup, because each falls back to an empty
-// state that the rest of the profile already handles. Nothing here retries.
+// reports its outcome and no failure aborts startup, because each falls back to
+// an empty state that the rest of the profile already handles. Nothing here
+// retries.
 //
 import type { OperationRecord } from "../bridge/operation";
 import type { OperationLedger } from "./ledger";
