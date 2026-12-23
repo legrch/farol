@@ -7,7 +7,6 @@ import {
   desktopEnvironment,
   desktopIdentity,
   desktopUserDataPath,
-  isolatedDevMcpProofAllowed,
 } from "../../apps/desktop/host/settings";
 
 // Source/contract witnesses only: no Electron, filesystem ownership, account,
@@ -55,10 +54,6 @@ describe("owner Preview runtime isolation", () => {
         }),
       ).toThrow("DESKTOP_ACCEPTANCE_PROFILE_CONFLICT");
     }
-    expect(isolatedDevMcpProofAllowed("owner-preview", "owner-preview")).toBe(
-      false,
-    );
-    expect(isolatedDevMcpProofAllowed("dev", "owner-preview")).toBe(false);
     expect(() =>
       desktopAppDataPath("owner-preview", appData, {
         enabled: true,

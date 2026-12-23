@@ -1,19 +1,16 @@
 import { drainComputerConnector } from "./drain";
 import type { SecureMcpConnectorRuntime } from "./remote";
 import type { DesktopGoCore } from "../core/host";
-import type { Cell } from "../host/cell";
 import { observeOperation } from "../operations/observe";
 import type { OperationsStore } from "../operations/store";
-import type { SavedChatBridgeRuntime } from "../runtime/bridge";
 
 // Stopping the one Secure MCP connector and confirming that it stopped: the
 // private lifecycle that start and stop share, and the ordered stop path that
-// drains an in-flight start, stops the connector, closes the saved chat and the
-// Go owner, then confirms the lifecycle. Main keeps every owner; each `let`
+// drains an in-flight start, stops the connector and the Go owner, then confirms
+// the lifecycle. Main keeps every owner; each `let`
 // there is a late getter here, so the optional arguments default to the live
-// owners at the moment of the call, never at the moment this is built. The
-// saved chat is the bridge's own cell: the compare-and-clear runs against it at
-// the same moment as before. Nothing here retries a stop or reinterprets a
+// owners at the moment of the call, never at the moment this is built. Nothing
+// here retries a stop or reinterprets a
 // failure: an unconfirmed stop is thrown, never acknowledged.
 
 // The three calls the stop path makes on the private lifecycle. Main's own
@@ -27,7 +24,6 @@ export type StopLifecycle = Readonly<{
 export type ConnectorStopPorts<L extends StopLifecycle> = Readonly<{
   secureMcpConnectorRuntime: () => SecureMcpConnectorRuntime | null;
   desktopGoCore: () => DesktopGoCore | null;
-  saved: Pick<Cell<SavedChatBridgeRuntime | null>, "get" | "set">;
   operationsStore: () => OperationsStore;
   statePaths: () => Readonly<{ secureMcpLaunch: string }>;
   // The concrete lifecycle is a module class; main builds it.
@@ -40,7 +36,6 @@ export function createConnectorStop<L extends StopLifecycle>(
   const {
     secureMcpConnectorRuntime,
     desktopGoCore,
-    saved,
     operationsStore,
     statePaths,
     createLifecycle,
@@ -59,7 +54,6 @@ export function createConnectorStop<L extends StopLifecycle>(
     connector = secureMcpConnectorRuntime(),
     inFlightStart: Promise<void> | null = null,
     core = desktopGoCore(),
-    savedChat = saved.get(),
     reason?: "owner_stop",
     originalStopParent?: string,
     quitStartDeadlineAt?: number,
@@ -79,8 +73,7 @@ export function createConnectorStop<L extends StopLifecycle>(
       if (originalStopParent !== undefined)
         throw new Error("CONNECTOR_STOP_UNCONFIRMED");
       // This run never owned the retained legacy tunnel. Close only its current
-      // native connector/account ports; old lifecycle markers remain history.
-      await savedChat?.close();
+      // native connector port; old lifecycle markers remain history.
       await core.closeComputerConnector(reason);
       return;
     }
@@ -96,23 +89,14 @@ export function createConnectorStop<L extends StopLifecycle>(
             startDeadlineAt: quitStartDeadlineAt,
             waitForMcpStop: () => lifecycle.waitForStop(),
             stopConnector: () => connector.stop(),
-            closeSavedChat: async () => {
-              // Wait for admitted account work before closing its Browser endpoint.
-              try {
-                if (savedChat) {
-                  await savedChat.close();
-                  if (saved.get() === savedChat) saved.set(null);
-                }
-              } finally {
-                // Withdraw the original Go owner even when the old adapter drain fails.
-                // A failure remains unconfirmed; it cannot authorize a new launch.
-                if (
-                  quitStartDeadlineAt !== undefined &&
-                  Date.now() >= quitStartDeadlineAt
-                )
-                  throw new Error("CONNECTOR_STOP_UNCONFIRMED");
-                await core?.closeComputerConnector(reason, originalStopParent);
-              }
+            withdrawOwner: async () => {
+              // A failure remains unconfirmed; it cannot authorize a new launch.
+              if (
+                quitStartDeadlineAt !== undefined &&
+                Date.now() >= quitStartDeadlineAt
+              )
+                throw new Error("CONNECTOR_STOP_UNCONFIRMED");
+              await core?.closeComputerConnector(reason, originalStopParent);
             },
             confirmStop: () => lifecycle.confirmStop(),
           }),

@@ -22,7 +22,7 @@ import type {
   ChatGptReadonlyTaskResult,
   ChatGptTaskObserver,
 } from "../../src/apps/desktop/chatgpt/route";
-import { CodexCallerRelayClient } from "../../apps/desktop/computer-mcp/codex-caller-relay-client";
+import { CodexCallerRelayClient } from "../support/relay";
 import {
   startCodexCallerRelay,
   type CodexCallerRelayRuntime,

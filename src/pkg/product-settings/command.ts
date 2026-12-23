@@ -132,8 +132,6 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
   SecureMcpAppSelectionSchema.extend({
     kind: z.literal("connector.select-chatgpt-app"),
   }),
-  z.strictObject({ kind: z.literal("dev-proof.prepare") }),
-  z.strictObject({ kind: z.literal("dev-proof.run") }),
   z.strictObject({ kind: z.literal("chatgpt.prepare-attachment-task") }),
   z.strictObject({ kind: z.literal("chatgpt.recover-task-result") }),
   z.strictObject({
