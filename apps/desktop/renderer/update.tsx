@@ -93,7 +93,7 @@ export function Update({
                     update.code,
                   )
               : update.phase === "unavailable"
-                ? updateResultMessage("unavailable")
+                ? updateResultMessage("unavailable", false, update.code)
                 : update.phase === "recovery"
                   ? "The update didn’t finish. Check Diagnostics to confirm the installed application."
                   : update.phase === "applying"

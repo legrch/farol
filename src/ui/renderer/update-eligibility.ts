@@ -73,6 +73,7 @@ export function automaticUpdateAvailable(snapshot: WindowSnapshot): boolean {
     quitIntent?.state !== "unknown" &&
     snapshot.intents.update?.state !== "pending" &&
     snapshot.intents.update?.state !== "unknown" &&
+    update.phase !== "unavailable" &&
     update.phase !== "checking" &&
     update.phase !== "downloading" &&
     update.phase !== "applying" &&

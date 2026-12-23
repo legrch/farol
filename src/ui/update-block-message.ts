@@ -67,6 +67,8 @@ export function updateResultMessage(
   recoveryRequired = false,
   code?: string,
 ): string {
+  if (code === "UPDATE_RESTART_REQUIRED")
+    return "Updates are unavailable until you restart Farol.";
   if (phase === "unavailable")
     return "Farol cannot confirm update availability in this session. Review Diagnostics before another check.";
   if (code === "UPDATE_NETWORK_FAILURE")

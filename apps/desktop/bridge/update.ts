@@ -338,6 +338,8 @@ export class UpdateDriver {
   private cancelled = false;
   private noticeTimedOut = false;
   private handedOff = false;
+  // Lost with nothing left to reconcile: the view only asks for a restart.
+  private restartRequired = false;
   private writing = false;
   private commands = 0;
   private readonly taken = new Set<string>();
@@ -404,7 +406,9 @@ export class UpdateDriver {
   }
 
   ownerHandoffSafe(): boolean {
-    return this.safe && !this.lost && !this.isClosing() && !this.noticeTimedOut;
+    // A window opened after the loss binds to the view that asks for a restart.
+    const owned = this.restartRequired || (this.safe && !this.lost);
+    return owned && !this.isClosing() && !this.noticeTimedOut;
   }
 
   automaticUpdatePreference(): AutomaticUpdatePreference {
@@ -1395,7 +1399,14 @@ export class UpdateDriver {
     this.cancel();
     const before = JSON.stringify(this.snapshot());
     this.forget();
-    if (this.isClosing() || JSON.stringify(this.snapshot()) === before) return;
+    const unchanged = JSON.stringify(this.snapshot()) === before;
+    if (this.isClosing()) return;
+    // Where the loss left nothing unknown and no helper took over, a shown
+    // button would do nothing and settle as applied.
+    if (unchanged && !this.handedOff && reconciled(this.view)) {
+      this.view = { phase: "unavailable", code: "UPDATE_RESTART_REQUIRED" };
+      this.restartRequired = true;
+    } else if (unchanged) return;
     try {
       this.ports.publish(this.snapshot());
     } catch {
@@ -1457,6 +1468,24 @@ export class UpdateDriver {
       "UPDATE_QUIT_PREFERENCE_UNREADABLE",
     ) as InstallOnQuitPreference;
   }
+}
+
+/** A view that holds no outcome still to be reconciled. */
+function reconciled(view: UpdateView): boolean {
+  if (view.phase === "applying" || view.phase === "recovery") return false;
+  if (
+    view.phase === "failed" &&
+    (view.recoveryRequired || updateOutcomeUnresolved(view.code))
+  )
+    return false;
+  // The browser's state is not an outcome of the updater.
+  if (
+    view.phase === "ready" &&
+    view.blockedBy !== "UPDATE_BROWSER_STATE_UNKNOWN" &&
+    updateOutcomeUnresolved(view.blockedBy)
+  )
+    return false;
+  return !("notice" in view && updateOutcomeUnresolved(view.notice?.blockedBy));
 }
 
 // What is left unknown of an operation. The outstanding effect tells which one,

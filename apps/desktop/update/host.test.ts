@@ -2,7 +2,12 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { InstalledUpdaterPorts } from "../../../src/modules/release/contract/updater";
+import { UpdateDriver } from "../bridge/update";
+import type { Outcome } from "../bridge/wire";
 import { DesktopAdmission } from "../host/admission";
+import { initial } from "../renderer/snapshot";
+import { createUpdateIntents } from "../renderer/updates/intents";
 import { AuthorityTransitionReservation } from "../host/transition";
 import { TaskMutationGate } from "../task/gate";
 import type { InstalledUpdateRuntimeOptions } from "./runtime";
@@ -191,6 +196,93 @@ describe("installed update host", () => {
     f.admission.beginQuit();
     await f.host.command({ kind: "check" });
     expect(f.updater.manualCheck).toHaveBeenCalledOnce();
+  });
+
+  // The window still shows the ready package it was last given.
+  it("settles a restart after a lost core as refused, not applied", async () => {
+    const state = {
+      initializing: false,
+      view: {
+        phase: "ready",
+        version: "2.0.0",
+        deferred: false,
+      },
+      quit: { status: "idle" },
+      handoffSafe: true,
+      pending: 0,
+      lost: false,
+    };
+    const reply = (value: object) =>
+      ({
+        requestId: "request",
+        context: { profileId: "profile", backendGeneration: "1" },
+        ...value,
+      }) as unknown as Outcome;
+    let lose!: () => void;
+    let published = false;
+    const driver = new UpdateDriver(
+      {
+        request: async (method) => {
+          if (method !== "release.update.next")
+            return reply({ status: "ok", data: state });
+          if (!published) {
+            published = true;
+            const effect = { effect: "1", kind: "publish", view: state.view };
+            return reply({ status: "ok", data: { effect } });
+          }
+          return new Promise<Outcome>((resolve) => {
+            lose = () =>
+              resolve(
+                reply({ status: "unavailable", code: "update_unavailable" }),
+              );
+          });
+        },
+      },
+      {
+        publish: (view: InstalledUpdateView) => f.runtime().publish(view),
+        cancelPending: () => {},
+      } as unknown as InstalledUpdaterPorts,
+    );
+    const f = fixture();
+    let captured!: InstalledUpdateRuntimeOptions;
+    vi.mocked(f.ports.createRuntime).mockImplementation(async (options) => {
+      captured = options;
+      return driver;
+    });
+    f.runtime = () => captured;
+    await f.host.initialize();
+    await vi.waitFor(() =>
+      expect(f.host.view).toMatchObject({ phase: "ready" }),
+    );
+    const stale = f.host.view;
+    lose();
+    await vi.waitFor(() =>
+      expect(f.host.view).toMatchObject({ phase: "unavailable" }),
+    );
+    const intents = createUpdateIntents({
+      api: {
+        installedUpdate: (command: unknown) => f.host.command(command),
+      } as never,
+      snapshot: () => ({
+        ...initial,
+        status: "current",
+        environment: "preview",
+        runtime: "ready",
+        buildId: "3".repeat(64),
+        update: stale,
+      }),
+      dispatch: async (_key, _payload, run) => run(),
+      adopt: () => {},
+      revision: () => 0,
+    });
+    await expect(
+      intents.update("restart-confirmed", "2.0.0"),
+    ).resolves.toStrictEqual({
+      id: "update",
+      state: "refused",
+      code: "UPDATE_RESTART_REQUIRED",
+    });
+    expect(driver.ownerHandoffSafe()).toBe(true);
   });
 
   it("gives the runtime the core that started, once", async () => {

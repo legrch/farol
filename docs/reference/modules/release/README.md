@@ -245,7 +245,8 @@ when the updater is made, which is after startup launched the core: a started
 core gets the driver, and a run without one (none built, or startup did not
 reach it) gets the class, so that such a build can still update itself. The
 choice is never a fallback from a Go operation: a core lost later leaves updates
-unavailable until a restart, and what was already sent stays unknown. The two
+unavailable until a restart
+([lost channel](#driver)), and what was already sent stays unknown. The two
 never run in one process. Records, verifier, helper, lease and packaged entries
 are shared, so a rollback is an older build. The supervised route runs with the
 app closed and keeps the class.
@@ -286,7 +287,10 @@ left to finish, `cancelPending` is asked once, and an effect that was held, or
 answered and not yet seen in a view, leaves the unknown state of the "handed
 out" column above. Never `idle` or `refused`. A helper's acceptance counts once
 Go took the answer: from then on the view stays `applying`, and before that the
-hand-off is unknown.
+hand-off is unknown. Where the loss leaves nothing unknown, no hand-off was
+accepted and the shown view holds no outcome to reconcile, the view becomes
+`unavailable` `UPDATE_RESTART_REQUIRED`: later commands change nothing and
+settle as refused, and a window opened afterwards binds to it.
 
 **Commands** that outlive their request are never sent again: `status` is watched
 until nothing is held and Go rests, or the owner is closing. `close` and `quit`

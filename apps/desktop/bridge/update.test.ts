@@ -1027,14 +1027,17 @@ describe("release update driver over a pipe", () => {
     const next = await wire.take("next");
     void wire.driver.check(true);
     const check = await wire.take("check");
-    const before = wire.driver.snapshot();
     check.reply(lostChannel);
     next.reply(
       ok({ effect: { effect: "3", kind: "restart", package: named } }),
     );
     await settle();
     expect(wire.ports.restart).not.toHaveBeenCalled();
-    expect(wire.driver.snapshot()).toStrictEqual(before);
+    // Nothing is unknown: the ready package is simply out of reach.
+    expect(wire.driver.snapshot()).toMatchObject({
+      phase: "unavailable",
+      code: "UPDATE_RESTART_REQUIRED",
+    });
     expect(wire.sent("answer")).toHaveLength(2);
   });
 
@@ -1164,7 +1167,7 @@ describe("release update driver over a pipe", () => {
     expect(wire.ports.cancelPending).not.toHaveBeenCalled();
   });
 
-  it("leaves what was published when the publication's answer is lost", async () => {
+  it("asks for a restart when a publication's answer is lost", async () => {
     const wire = pipe();
     await wire.ready(choices);
     wire.state = atRest({ ...choices, view: offered });
@@ -1172,7 +1175,10 @@ describe("release update driver over a pipe", () => {
     const answer = await wire.take("answer");
     answer.fail(new Error("pipe closed"));
     await settle();
-    expect(wire.driver.snapshot()).toMatchObject(offered);
+    expect(wire.driver.snapshot()).toMatchObject({
+      phase: "unavailable",
+      code: "UPDATE_RESTART_REQUIRED",
+    });
     expect(wire.ports.cancelPending).toHaveBeenCalledTimes(1);
     expect(wire.sent("answer")).toHaveLength(1);
   });
@@ -1530,6 +1536,50 @@ describe("release update driver over a pipe", () => {
       });
     },
   );
+
+  const restart = { phase: "unavailable", code: "UPDATE_RESTART_REQUIRED" };
+  const readyView = { phase: "ready", version: "2.0.0", deferred: false };
+
+  // Nothing was under way, so nothing is unknown; but nothing can be asked for
+  // either, and a button that does nothing would settle as applied.
+  it.each([
+    ["idle", { phase: "idle" }],
+    ["available", offered],
+    ["ready", readyView],
+    ["failed", failed("UPDATE_CHECK_FAILED", false)],
+  ])("asks for a restart when the core is lost at %s", async (_name, view) => {
+    const wire = pipe();
+    await wire.ready({ ...choices, view });
+    expect(wire.driver.ownerHandoffSafe()).toBe(true);
+    await wire.lose();
+    expect(wire.driver.snapshot()).toMatchObject(restart);
+    expect(wire.ports.publish).toHaveBeenLastCalledWith(wire.driver.snapshot());
+    // A window opened now binds to that view.
+    expect(wire.driver.ownerHandoffSafe()).toBe(true);
+    const requests = wire.log.length;
+    await wire.driver.check(true);
+    await wire.driver.download();
+    await wire.driver.restart();
+    await wire.driver.later();
+    expect(wire.driver.snapshot()).toMatchObject(restart);
+    expect(wire.log).toHaveLength(requests);
+  });
+
+  it.each([
+    ["a recovery", failed("UPDATE_VERIFICATION_RECOVERY_REQUIRED")],
+    ["an unknown outcome", failed("UPDATE_SKIP_OUTCOME_UNKNOWN", false)],
+    [
+      "an unknown handoff",
+      { ...readyView, blockedBy: "UPDATE_HANDOFF_UNKNOWN" },
+    ],
+    ["an unknown notice", { ...offered, ...noticeLost }],
+  ])("keeps %s that was shown when the core is lost", async (_name, view) => {
+    const wire = pipe();
+    await wire.ready({ ...choices, view });
+    await wire.lose();
+    expect(wire.driver.snapshot()).toMatchObject(view);
+    expect(wire.driver.ownerHandoffSafe()).toBe(false);
+  });
 
   it("never calls a Quit whose channel was lost skipped", async () => {
     const wire = pipe();

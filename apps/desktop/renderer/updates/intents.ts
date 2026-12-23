@@ -79,6 +79,18 @@ export function createUpdateIntents(ports: UpdateIntentPorts): UpdateIntents {
     });
   }
 
+  // The updater takes no command any more, so this one changed nothing.
+  function refusedUnavailable(
+    id: string,
+    value: unknown,
+    revision: number,
+  ): Intent | null {
+    const view = InstalledUpdateViewSchema.safeParse(value);
+    if (!view.success || view.data.phase !== "unavailable") return null;
+    if (ports.revision() === revision) ports.adopt(view.data);
+    return { id, state: "refused", code: view.data.code };
+  }
+
   function invokeTrackedUpdate(
     command: Parameters<PreloadApi["installedUpdate"]>[0],
     operationId: string,
@@ -122,15 +134,13 @@ export function createUpdateIntents(ports: UpdateIntentPorts): UpdateIntents {
         { action, noticeKey },
         async (operationId) => {
           const revision = ports.revision();
-          const value = InstalledUpdateViewSchema.safeParse(
-            await invokeTrackedUpdate(
-              {
-                kind: "notice-seen",
-                noticeKey: notice.key,
-              },
-              operationId,
-            ),
+          const reply = await invokeTrackedUpdate(
+            { kind: "notice-seen", noticeKey: notice.key },
+            operationId,
           );
+          const refused = refusedUnavailable("update-notice", reply, revision);
+          if (refused) return refused;
+          const value = InstalledUpdateViewSchema.safeParse(reply);
           if (
             !value.success ||
             !("notice" in value.data) ||
@@ -253,16 +263,17 @@ export function createUpdateIntents(ports: UpdateIntentPorts): UpdateIntents {
       return Promise.resolve({ id: key, state: "applied", code: null });
     return dispatchUpdate(key, enabled, async (operationId) => {
       const revision = ports.revision();
-      const parsed = InstalledUpdateViewSchema.safeParse(
-        await invokeTrackedUpdate(
-          {
-            kind: "set-automatic-update-preference",
-            enabled,
-            scope: "download-and-install",
-          },
-          operationId,
-        ),
+      const reply = await invokeTrackedUpdate(
+        {
+          kind: "set-automatic-update-preference",
+          enabled,
+          scope: "download-and-install",
+        },
+        operationId,
       );
+      const refused = refusedUnavailable(key, reply, revision);
+      if (refused) return refused;
+      const parsed = InstalledUpdateViewSchema.safeParse(reply);
       if (!parsed.success || !parsed.data.automaticUpdatePreference)
         return {
           id: key,
@@ -316,15 +327,13 @@ export function createUpdateIntents(ports: UpdateIntentPorts): UpdateIntents {
           code: "UPDATE_QUIT_PREFERENCE_UNAVAILABLE",
         };
       const revision = ports.revision();
-      const parsed = InstalledUpdateViewSchema.safeParse(
-        await invokeTrackedUpdate(
-          {
-            kind: "set-install-on-quit-preference",
-            enabled,
-          },
-          operationId,
-        ),
+      const reply = await invokeTrackedUpdate(
+        { kind: "set-install-on-quit-preference", enabled },
+        operationId,
       );
+      const refused = refusedUnavailable(key, reply, revision);
+      if (refused) return refused;
+      const parsed = InstalledUpdateViewSchema.safeParse(reply);
       if (!parsed.success || !parsed.data.installOnQuitPreference)
         return {
           id: key,
