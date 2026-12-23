@@ -1,6 +1,6 @@
 import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
 import type { ProductConfigurationService } from "../configuration/product";
-import type { DesktopAdmission } from "../host/admission";
+import type { DesktopAdmission, DesktopReservation } from "../host/admission";
 import type { AuthorityTransitionReservation } from "../host/transition";
 import type { SecureMcpConnectorRuntime } from "./runtime";
 
@@ -13,7 +13,7 @@ export type QuietConnectorPorts = Readonly<{
     ProductConfigurationService,
     "snapshot" | "recordSecureMcpDrained"
   > | null;
-  desktopAdmission: Pick<DesktopAdmission, "occupied" | "reserveAdmitted">;
+  desktopAdmission: Pick<DesktopAdmission, "occupied" | "acquire">;
   authorityTransitions: Pick<
     AuthorityTransitionReservation,
     "current" | "tryReserve"
@@ -65,8 +65,10 @@ export function createQuietConnector(ports: QuietConnectorPorts) {
     if (!running && !ready) return "done";
     const transition = ports.authorityTransitions.tryReserve("connector-start");
     if (!transition) return "busy";
-    const admission = ports.desktopAdmission.reserveAdmitted("connector-task");
+    let admission: DesktopReservation | null = null;
     try {
+      admission = ports.desktopAdmission.acquire("connector-task");
+      if (!admission) return "busy";
       return await held(async () => {
         if (running) {
           try {
@@ -80,7 +82,7 @@ export function createQuietConnector(ports: QuietConnectorPorts) {
         return saved.ok ? "done" : "unsaved";
       });
     } finally {
-      admission.release();
+      admission?.release();
       transition.release();
     }
   }

@@ -806,6 +806,32 @@ describe("unknown file mark: the owner's Stop", () => {
     expect(w.log).not.toContain("cancel-start");
   });
 
+  it("holds nothing when the measurement fails while the owner stops", async () => {
+    const w = await edited({ running: true });
+    const measured = held<typeof identity | null>();
+    w.ports.measuredRootIdentity = () => measured.promise;
+    await w.command("computer.list-workspace");
+    await flush();
+    const stopping = held<{ ok: boolean }>();
+    let lane = { release: () => {} };
+    const stopped = w.command("connector.stop", () => {
+      lane = w.desktopAdmission.reserveAdmitted("connector-task");
+      return stopping.promise;
+    });
+    measured.resolve(null);
+    await flush();
+    expect(w.authorityTransitions.current()).toBeNull();
+    expect(w.log).toEqual([]);
+    expect(await w.view()).toBe("waiting");
+    lane.release();
+    w.state.running = false;
+    stopping.resolve({ ok: true });
+    expect(await stopped).toMatchObject({ ok: true });
+    await flush();
+    expect(w.authorityTransitions.current()).toBeNull();
+    expect(w.desktopAdmission.occupied("connector-task")).toBe(false);
+  });
+
   it("leaves the owner's own start to the ordinary refusal", async () => {
     const w = world({ marked: false });
     await w.launch({ mayContinue: false });

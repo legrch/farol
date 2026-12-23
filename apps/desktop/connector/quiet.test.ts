@@ -101,6 +101,18 @@ describe("the confirmed drain Farol makes for itself", () => {
     expect(free(unsaved)).toBe(true);
   });
 
+  it("releases the first reservation when the connector's lane is taken", async () => {
+    const f = build({ running: true });
+    // The owner's Stop holds the lane.
+    const lane = f.admission.reserveAdmitted("connector-task");
+    expect(await f.drain()).toBe("busy");
+    expect(f.log).toEqual([]);
+    expect(f.transitions.current()).toBeNull();
+    lane.release();
+    expect(await f.drain()).toBe("done");
+    expect(free(f)).toBe(true);
+  });
+
   it("is busy while another authority change holds the reservation", async () => {
     const f = build({ running: true });
     f.transitions.tryReserve("authority-change");
