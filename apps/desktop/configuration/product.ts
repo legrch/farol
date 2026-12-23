@@ -1210,9 +1210,9 @@ export class ProductConfigurationService {
     return this.exclusive(async () => {
       const original = this.current;
       if (original === null) return this.failure("SETTINGS_UNAVAILABLE");
+      if (!this.settingsRules) return this.failure("SETTINGS_UNAVAILABLE");
       let patch: string;
       try {
-        if (!this.settingsRules) throw new Error("SETTINGS_RULES_UNAVAILABLE");
         const before = this.fenceTaskSource(original);
         const ruling = await this.settingsRules(
           before.revision,
