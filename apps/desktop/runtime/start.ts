@@ -3,9 +3,9 @@ import type { DesktopIdentity } from "../host/settings";
 
 // The local runtime step of startup: the installed execution resources are
 // rechecked and the shell is ready. The runtime is this process: nothing is
-// spawned or served. A refused
-// recheck rejects, which ends startup at its boundary; a Quit or update that
-// arrives while it waits leaves the state at starting.
+// spawned or served. A refused recheck rejects, which ends startup at its
+// boundary; a Quit or update that arrives while it waits leaves the state at
+// starting.
 
 /** What a ready runtime is known by; folder checks and reports record it. */
 export type RuntimeReady = Readonly<{
