@@ -84,8 +84,8 @@ type Unsettled struct{ cause error }
 func (e *Unsettled) Error() string { return e.cause.Error() }
 func (e *Unsettled) Unwrap() error { return e.cause }
 
-// Unread is an Apply that ended on the first read of the store: nothing was
-// saved or sent, and the next call reads again.
+// Unread is an Apply that ended while the owner was still reading the store:
+// nothing was saved or sent, and the next call reads again.
 type Unread struct{ cause error }
 
 func (e *Unread) Error() string { return e.cause.Error() }
@@ -103,7 +103,7 @@ func (d *Delivery) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult, e
 		return nil, ErrConsumed
 	}
 	if err := d.initialize(ctx); err != nil {
-		// Only a failed read leaves the owner unattempted.
+		// Only a failed or cut off read leaves the owner unattempted.
 		if !d.initialAttempted {
 			err = &Unread{cause: err}
 		}
@@ -187,8 +187,10 @@ func (d *Delivery) FreezeForRetirement(ctx context.Context, _ FreezeForRetiremen
 	return &FreezeForRetirementResult{}, nil
 }
 
-// initialize reads the store until one read succeeds. What that read holds then
-// decides for this lifetime, a refusal of it included.
+// initialize reads the store, and reconciles a retained pending over a second
+// read, until both succeed. What was read then decides for this lifetime, a
+// refusal of it included. A read that failed or was cut off decides nothing and
+// leaves nothing behind.
 func (d *Delivery) initialize(ctx context.Context) error {
 	if d.initialAttempted {
 		return d.initialErr
@@ -198,26 +200,32 @@ func (d *Delivery) initialize(ctx context.Context) error {
 		// A load is a pure read, so its failure says nothing lasting.
 		return err
 	}
-	d.initialAttempted, d.initialErr = true, ErrFenced
 	identity := d.dependencies.Identity
 	if snapshot.Current.ProfileID != identity.ProfileID || snapshot.Current.OwnerID != identity.OwnerID || snapshot.Current.ComputerID != identity.ComputerID {
+		d.initialAttempted, d.initialErr = true, ErrFenced
 		return d.initialErr
 	}
-	d.service, err = New(snapshot.Current, d.dependencies.Store, reservation{d}, d.dependencies.Clock, d.dependencies.ServiceGate)
+	service, err := New(snapshot.Current, d.dependencies.Store, reservation{d}, d.dependencies.Clock, d.dependencies.ServiceGate)
 	if err != nil {
-		d.initialErr = err
+		d.initialAttempted, d.initialErr = true, err
 		return err
 	}
 	// Reconcile retained pending before this new owner can prove retirement.
 	// This is exact observation only; neither edits nor permits are reconstructed.
 	if snapshot.Pending != nil {
-		if _, err = d.service.observe(ctx, *snapshot.Pending); err != nil {
-			d.initialErr = err
+		_, err = service.observe(ctx, *snapshot.Pending)
+		if err != nil && !refusedRecord(err) {
 			return err
 		}
 	}
-	d.initialErr = nil
-	return nil
+	d.service, d.initialAttempted, d.initialErr = service, true, err
+	return err
+}
+
+// refusedRecord is an answer about what was read, which reading it again would
+// not change.
+func refusedRecord(err error) bool {
+	return errors.Is(err, ErrInvalid) || errors.Is(err, ErrConflict) || errors.Is(err, ErrFenced)
 }
 
 // offer registers one receipt ID per pending before the outcome crosses the wire,
