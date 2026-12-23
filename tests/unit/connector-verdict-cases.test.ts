@@ -482,6 +482,8 @@ async function answer(row: Row): Promise<object> {
     case "refresh": {
       const value = input as Resume;
       const after = document(value.after);
+      // The write lands while the folder is checked, as the product's does.
+      let written = false;
       const status = await resumeComputerConnector(
         {
           ...clean,
@@ -497,15 +499,21 @@ async function answer(row: Row): Promise<object> {
         {
           current: () => ({
             status: "ready",
-            settings: {
-              ...after,
-              computer: value.afterRecord as ProductSettings["computer"],
-            },
+            settings: written
+              ? {
+                  ...after,
+                  computer: value.afterRecord as ProductSettings["computer"],
+                }
+              : {
+                  ...document(value.before),
+                  computer: value.beforeRecord as ProductSettings["computer"],
+                },
           }),
           rules: goSettingsRules,
           mayContinue: () => true,
           verifyWorkspace: async (id) => {
             expect(id).toBe(value.workspaceId);
+            written = true;
             return { ok: true };
           },
           start: async () => ({ ok: true }),
