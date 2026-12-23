@@ -321,7 +321,19 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
               }
             : {}),
         });
-        if (!judged.ok) return taskFailure(judged.code as TaskCommandError);
+        // Showing a held task's page stores nothing, so an open desktop shows
+        // it also where the Go core that would judge it is gone.
+        const shown =
+          !judged.ok &&
+          judged.unanswered &&
+          data.kind === "task.activate" &&
+          !desktop.closed &&
+          !desktop.demo &&
+          !desktop.pending &&
+          owner.ref(data.taskId) !== null;
+        if (!judged.ok && !shown) {
+          return taskFailure(judged.code as TaskCommandError);
+        }
       }
       if (command.data.kind === "task.activate") {
         setSelectedTaskId(command.data.taskId);

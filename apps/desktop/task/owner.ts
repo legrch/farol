@@ -58,7 +58,12 @@ export type TaskQuery = TaskRegistryCommand;
 
 export type TaskSteps =
   | Readonly<{ ok: true; steps: readonly string[] }>
-  | Readonly<{ ok: false; code: string }>;
+  | Readonly<{
+      ok: false;
+      code: string;
+      // Go did not judge: no answer came, so nothing is known to be refused.
+      unanswered: boolean;
+    }>;
 
 /**
  * Go's judgement of a command: the steps to take, or why none is taken. An
@@ -70,10 +75,9 @@ export async function taskSteps(
 ): Promise<TaskSteps> {
   const answer = await owner.steps(query);
   if (answer.status === "done") return { ok: true, steps: answer.value };
-  return {
-    ok: false,
-    code: answer.status === "refused" ? answer.code : "TASK_STATE_UNAVAILABLE",
-  };
+  return answer.status === "refused"
+    ? { ok: false, code: answer.code, unanswered: false }
+    : { ok: false, code: "TASK_STATE_UNAVAILABLE", unanswered: true };
 }
 
 export interface TaskOwner {

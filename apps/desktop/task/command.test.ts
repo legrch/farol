@@ -559,7 +559,7 @@ describe("the refusal guards at the top", () => {
       );
       const id = h.state.selected;
       for (const command of [
-        { kind: "task.activate", taskId: id },
+        { kind: "task.activate", taskId: "nope" },
         { kind: "task.pin", taskId: id, pinned: true },
         { kind: "task.cancel", taskId: id },
         { kind: "task.close", taskId: id },
@@ -572,6 +572,58 @@ describe("the refusal guards at the top", () => {
       expect(h.gate.inFlight()).toBe(false);
     },
   );
+
+  it.each(["unavailable", "unknown"] as const)(
+    "shows a held task's page where Go's judgement is %s",
+    async (status) => {
+      const [first, second] = [task(1), task(2)];
+      const h = await build({ tasks: [first, second], withStore: false });
+      vi.spyOn(h.owner, "steps").mockResolvedValue(
+        status === "unknown"
+          ? { status, code: "TASK_STATE_UNCONFIRMED", seen: null }
+          : { status, code: "TASK_STATE_UNAVAILABLE" },
+      );
+      await expect(
+        h.run({ kind: "task.activate", taskId: second.taskId }),
+      ).resolves.toEqual({ ok: true, selectedTaskId: second.taskId });
+      // The page is shown and nothing is stored.
+      expect(h.events).toContain(`open:${second.taskId}`);
+      expect(h.events).not.toContain("persist");
+      expect(h.gate.inFlight()).toBe(false);
+    },
+  );
+
+  it("shows no page over a lost judgement where the desktop takes no command", async () => {
+    const h = await build({ tasks: [task(1)] });
+    vi.spyOn(h.owner, "steps").mockResolvedValue({
+      status: "unavailable",
+      code: "TASK_STATE_UNAVAILABLE",
+    });
+    const activate = { kind: "task.activate", taskId: h.state.selected };
+    h.state.admissionClosed = true;
+    await expect(h.run(activate)).resolves.toEqual(
+      h.failure("TASK_STATE_UNAVAILABLE"),
+    );
+    h.state.admissionClosed = false;
+    const held = h.gate.tryEnter()!;
+    await expect(h.run(activate)).resolves.toEqual(
+      h.failure("TASK_STATE_UNAVAILABLE"),
+    );
+    held.release();
+    expect(h.events.filter((event) => event !== "admission")).toEqual([]);
+  });
+
+  it("shows no page that Go refused", async () => {
+    const h = await build({ tasks: [task(1)] });
+    vi.spyOn(h.owner, "steps").mockResolvedValue({
+      status: "refused",
+      code: "TASK_NOT_FOUND",
+    });
+    await expect(
+      h.run({ kind: "task.activate", taskId: h.state.selected }),
+    ).resolves.toEqual(h.failure("TASK_NOT_FOUND"));
+    expect(h.events.filter((event) => event !== "admission")).toEqual([]);
+  });
 
   it("refuses when the claim itself is lost between the check and the entry", async () => {
     const lost = { tryEnter: () => null };
