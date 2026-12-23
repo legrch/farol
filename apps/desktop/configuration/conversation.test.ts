@@ -35,7 +35,7 @@ function scene() {
   const retained = {
     remove: vi.fn(async () => {
       base.events.push("record.remove");
-      return true;
+      return { dismissed: null };
     }),
   };
   const ledger = ledgerBridge({

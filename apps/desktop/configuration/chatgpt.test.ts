@@ -280,7 +280,7 @@ function scene(options: { legacy?: boolean } = {}) {
         dismissed: null,
       }),
     ),
-    record: steadyRecord(() =>
+    record: steadyRecord((): Promise<{ dismissed: string | null } | null> =>
       state.removeRecord(),
     ) as ConfigurationChatgptPorts["retainedConversation"],
     conversation: "untouched" as unknown,
@@ -3972,12 +3972,14 @@ describe("the saved conversation between a preview and its Send", () => {
 
   // The desktop's real rule of which conversation admits a task.
   function answersForTheConversation(s: Scene) {
-    s.state.admissionFailure = createChatGptSession({
-      goReadonlyConversation: () => s.state.goReadonlyConversation,
-      directChatStart: () => s.state.directChatStart,
-      retainedConversation: s.state.record,
-      configurationFailure: s.failure,
-    } as never).admissionFailure;
+    s.state.admissionFailure = createChatGptSession<ProductConfigurationResult>(
+      {
+        goReadonlyConversation: () => s.state.goReadonlyConversation,
+        directChatStart: () => s.state.directChatStart,
+        retainedConversation: s.state.record,
+        configurationFailure: s.failure,
+      } as never,
+    ).admissionFailure;
   }
 
   async function converse(s: Scene) {

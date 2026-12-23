@@ -276,6 +276,7 @@ it.each(["chatgpt.submit-attachment-task", "chatgpt.submit-readonly-task"])(
     const handler = createConfigurationChatgpt(
       scriptedChatgptPorts({
         retainedConversation: steadyRecord(),
+        chatGptConversationAdmissionFailure: () => null,
         chatGptRoute: () => route as never,
         desktopAdmission: context.desktopAdmission,
         pendingChatGptAttachmentTask: () =>
