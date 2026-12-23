@@ -5,10 +5,8 @@ import { randomUUID } from "node:crypto";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { describe, expect, it } from "vitest";
-import {
-  ProductConfigurationService,
-  ProductSettingsStore,
-} from "../../apps/desktop/configuration/product";
+import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
+import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
 import { resolveOwnerTaskModel } from "../../apps/desktop/configuration/owner";
 import {
   PersistentCodexHandoff,

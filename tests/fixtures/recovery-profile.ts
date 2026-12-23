@@ -8,6 +8,8 @@ import {
 } from "../../apps/desktop/bridge/attested";
 import { openNativeProfileStorage } from "../../apps/desktop/bridge/storage";
 import { qualifyProfileLaunch } from "../../apps/desktop/bridge/profile";
+import { spawnCore } from "../../apps/desktop/bridge/client";
+import { SettingsPolicyBridge } from "../../apps/desktop/bridge/settings";
 import { GoComputerAuthority } from "../../apps/desktop/core/authority";
 import {
   ProductConfigurationService,
@@ -41,8 +43,19 @@ export async function prepareRecoverySettings(input: RecoveryFixtureInput) {
   );
   const physical = await fs.lstat(input.workspace, { bigint: true });
   const store = new ProductSettingsStore({ root: input.stateRoot });
+  // The settings rules come from the same core build, served without a profile.
+  const artifact = parseCoreArtifactDeclaration(input.core);
+  const rules = await spawnCore(
+    path.join(input.artifactRoot, artifact.binary.path),
+    "settings-rules",
+    artifact.build.buildId,
+    15_000,
+  );
+  const policy = new SettingsPolicyBridge(rules);
   const service = new ProductConfigurationService(store, {
     homeDirectory: input.home,
+    settingsRules: (revision, facts, command) =>
+      policy.decide(revision, facts, command),
   });
   await service.initialize();
   const added = await service.addReadonlyWorkspace({
@@ -50,6 +63,7 @@ export async function prepareRecoverySettings(input: RecoveryFixtureInput) {
     label: "Recovery fixture",
     rootIdentity: { device: String(physical.dev), inode: String(physical.ino) },
   });
+  await rules.close();
   assert.ok(added.ok && added.snapshot.status === "ready");
   const settings = added.snapshot.settings;
   return {

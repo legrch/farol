@@ -5,10 +5,8 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { afterEach, expect, it } from "vitest";
 
-import {
-  ProductConfigurationService,
-  ProductSettingsStore,
-} from "../../apps/desktop/configuration/product";
+import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
+import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
 import { selectedCodexTaskRouteLaunch } from "../../apps/desktop/connector/contract";
 import { computerLaunch } from "../fixtures/computer-launch";
 import { materializeReadonlyComputerLaunch } from "../../src/modules/computer/infra/mcp/launch-contract";

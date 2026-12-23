@@ -10,10 +10,8 @@ import type {
   SettingsStoreDriver,
   SettingsStorePump,
 } from "../../apps/desktop/bridge/settings.ts";
-import {
-  ProductConfigurationService,
-  ProductSettingsStore,
-} from "../../apps/desktop/configuration/product.ts";
+import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
+import { RuledConfigurationService as ProductConfigurationService } from "../support/rules.ts";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
 
 // Actual desktop composition, service, pump and connector bridge; only persistence,

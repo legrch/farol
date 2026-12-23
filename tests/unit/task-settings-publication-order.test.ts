@@ -1,10 +1,8 @@
 import { fixtureTaskSettingsCompare } from "../fixtures/task-settings-projection.ts";
 import { setImmediate } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  ProductConfigurationService,
-  ProductSettingsStore,
-} from "../../apps/desktop/configuration/product";
+import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
+import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
 import { TaskExecutionSettingsSchema } from "../../src/pkg/owner-config/contract";
 import {
   ProductSettingsSchema,
