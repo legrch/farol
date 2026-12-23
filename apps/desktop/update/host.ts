@@ -232,9 +232,15 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
           // Hide embedded input before any asynchronous probe; IPC and configuration
           // admission above stay reserved through the final helper handoff.
           host.applyLayout();
-          const transition = await host.authority.hold("update");
-          if (!transition.held || !(await host.admission.told())) {
-            if (transition.held) await transition.release();
+          // A question that is lost proves nothing, so the update waits; it is no
+          // reason for this desktop to stay closed.
+          const held = await host.authority.hold("update").catch(() => null);
+          const transition = held?.held ? held : null;
+          if (
+            !transition ||
+            !(await host.admission.told().catch(() => false))
+          ) {
+            await transition?.release().catch(() => undefined);
             taskClaim.release();
             updateAdmission.release();
             host.applyLayout();

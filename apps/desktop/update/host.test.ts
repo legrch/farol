@@ -399,6 +399,32 @@ describe("installed update host", () => {
     expect(h.reached).toHaveBeenCalled();
   });
 
+  it.each(["hold", "told"] as const)(
+    "gives everything back where the question of %s is lost",
+    async (lost) => {
+      const f = fixture();
+      const release = vi.fn(async () => undefined);
+      vi.spyOn(f.ports.authority, "hold").mockImplementation(async () => {
+        if (lost === "hold") throw new Error("lost");
+        return { held: true, release };
+      });
+      if (lost === "told")
+        vi.spyOn(f.admission, "told").mockRejectedValueOnce(new Error("lost"));
+      const host = createInstalledUpdateHost(f.ports);
+      hosts.push(host);
+      await host.initialize();
+      // An update may be asked for again: nothing was started under it.
+      await expect(
+        f.runtime().acquireAdmission(async () => true),
+      ).resolves.toEqual({ ok: false, code: "UPDATE_WORK_PENDING" });
+      expect(f.admission.installedUpdateAdmission).toBe(false);
+      expect(release).toHaveBeenCalledTimes(lost === "told" ? 1 : 0);
+      const claim = f.tasks.tryEnter();
+      expect(claim).not.toBeNull();
+      claim!.release();
+    },
+  );
+
   it("holds the update when a save cannot be shown to be kept", async () => {
     const h = await atTheSaveWait(async () => false);
     await expect(h.admit()).resolves.toEqual({

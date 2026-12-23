@@ -194,6 +194,26 @@ export function createConfigurationConnector(
     }
   }
 
+  // One check of this window, under its lane and Go's hold. Whatever becomes of
+  // the hold, the lane is given back.
+  async function underCheck(
+    work: () => Promise<ProductConfigurationResult>,
+  ): Promise<ProductConfigurationResult> {
+    const connectorAdmission =
+      desktopAdmission.reserveAdmitted("connector-task");
+    try {
+      const covered = await authority.hold("check");
+      if (!covered.held) return configurationFailure(authorityFailure(covered));
+      try {
+        return await work();
+      } finally {
+        await covered.release();
+      }
+    } finally {
+      connectorAdmission.release();
+    }
+  }
+
   // Main retains parsed-command admission and its settings-availability guard.
   async function configureAdmittedConnector(
     command: ConnectorConfigurationCommand,
@@ -259,23 +279,15 @@ export function createConfigurationConnector(
           desktopAdmission.occupied("connector-task")
         )
           return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
-        const connectorAdmission =
-          desktopAdmission.reserveAdmitted("connector-task");
-        const covered = await authority.hold("check");
-        try {
-          if (!covered.held)
-            return configurationFailure(authorityFailure(covered));
-          return ProductConfigurationResultSchema.parse(
+        return underCheck(async () =>
+          ProductConfigurationResultSchema.parse(
             await configuration()!.selectSecureMcpChatGptApp({
               name: command.name,
               tunnelId: command.tunnelId,
               connectorGeneration: command.connectorGeneration,
             }),
-          );
-        } finally {
-          if (covered.held) await covered.release();
-          connectorAdmission.release();
-        }
+          ),
+        );
       }
       case "connector.start":
         return connectorCommands().start(false);
@@ -286,15 +298,10 @@ export function createConfigurationConnector(
           return configurationFailure("SETTINGS_UNAVAILABLE");
         if (desktopAdmission.occupied("connector-task"))
           return configurationFailure("CONNECTOR_ALREADY_RUNNING");
-        const connectorAdmission =
-          desktopAdmission.reserveAdmitted("connector-task");
         const originalConnector = secureMcpConnectorRuntime()!;
         const originalCore = desktopGoCore();
         const originalOwner = configuration()!;
-        const covered = await authority.hold("check");
-        try {
-          if (!covered.held)
-            return configurationFailure(authorityFailure(covered));
+        return underCheck(async () => {
           const before = configuration()!.snapshot();
           if (before.status !== "ready")
             return configurationFailure("SETTINGS_UNAVAILABLE");
@@ -410,10 +417,7 @@ export function createConfigurationConnector(
               buildId: current.buildId,
             },
           });
-        } finally {
-          if (covered.held) await covered.release();
-          connectorAdmission.release();
-        }
+        });
       }
       case "connector.check-attachment":
         return checkSecureMcpAttachment();
