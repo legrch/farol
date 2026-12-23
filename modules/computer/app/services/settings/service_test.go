@@ -41,6 +41,10 @@ type world struct {
 	onFence func()
 	// served says an approval is served: a withdrawal ends it, also a failed one.
 	served bool
+	// published is the document of the last publication, judged the revision
+	// the model policy was last asked about.
+	published *document.Object
+	judged    uint64
 	// bounded says the last withdrawal had a deadline of its own.
 	bounded bool
 }
@@ -123,8 +127,9 @@ func (w *world) Withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
 	return w, nil
 }
 
-func (w *world) Publish(context.Context, *document.Object) error {
+func (w *world) Publish(_ context.Context, d *document.Object) error {
 	w.asked = append(w.asked, "publish")
+	w.published = d
 	w.served = w.publish == nil
 	return w.publish
 }
@@ -133,7 +138,10 @@ func (w *world) Changed(context.Context, *document.Object, *document.Object) (bo
 	return w.moved, w.tasks
 }
 
-func (w *world) Ready(context.Context, uint64, any) bool { return w.ready }
+func (w *world) Ready(_ context.Context, revision uint64, _ any) bool {
+	w.judged = revision
+	return w.ready
+}
 
 func (w *world) Acquire(context.Context) (peer.DocumentLease, error) {
 	if w.held {

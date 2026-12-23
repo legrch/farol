@@ -2,10 +2,14 @@ package settings
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/document"
+	"github.com/legrch/farol/modules/computer/domain/journal"
+	rules "github.com/legrch/farol/modules/computer/domain/settings"
 )
 
 func TestAMovedApprovalIsWithdrawnBeforeTheWriteAndPublishedAfterIt(t *testing.T) {
@@ -217,5 +221,136 @@ func TestAWithdrawnApprovalIsAlwaysShown(t *testing.T) {
 				t.Error("not shown", withdrawn, after, w.served)
 			}
 		})
+	}
+}
+
+// excludes says a document holds the narrowing of narrow.
+func excludes(d *document.Object) bool {
+	folders := d.List("computer.workspaces")
+	if len(folders) != 1 {
+		return false
+	}
+	folder, _ := folders[0].(*document.Object)
+	return len(folder.List("excludedPaths")) == 1
+}
+
+// A write that was submitted and never read back leaves the old document shown
+// and nothing more: nothing is judged, served or saved over it until the file
+// was read. Every turn that wants to reads it once, and the change is not sent
+// again.
+func TestAWriteNeverReadBackIsNotWrittenOver(t *testing.T) {
+	unrelated := ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {
+		return d.With("revision", d.Count("revision")+1).With("general.openAtLaunch", "computer"), nil
+	}}
+	ctx := context.Background()
+	stop := func(s *Service, d *document.Object) StopResult {
+		result, err := s.Stop(ctx, StopCommand{
+			Selection: rules.Selection{EffectID: "e", ExpectedRevision: d.Count("revision"), ExpectedDigest: rules.DocumentDigest(d),
+				ComputerGeneration: d.Count("computer.generation"), ConnectorGeneration: 1, ConsentDigest: rules.ConsentDigest(d)},
+			Rule: func(d *document.Object) (*document.Object, error) {
+				return d.With("revision", d.Count("revision")+1).With("setup.connect.configured", false), nil
+			},
+			Current: func() bool { return true },
+			Admit:   func(context.Context, journal.StopSettingsPlan) error { return nil },
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return *result
+	}
+	for name, row := range map[string]struct {
+		// act is one turn; done says it was admitted.
+		act func(*testing.T, *Service, *world) (done bool)
+		// writes says it saves a document of its own.
+		writes bool
+	}{
+		"publish": {func(t *testing.T, s *Service, w *world) bool {
+			result, err := s.Publish(ctx, PublishCommand{})
+			if err != nil || result.Status == Done && !excludes(w.published) {
+				t.Fatal("served another document", err)
+			}
+			return result.Status == Done
+		}, false},
+		"change": {func(t *testing.T, s *Service, _ *world) bool {
+			return change(t, s, unrelated).Status == Done
+		}, true},
+		// The revision the owner approved over is the one of the document read.
+		"route": {func(t *testing.T, s *Service, w *world) bool {
+			if _, err := s.Route(ctx, RouteCommand{Route: document.New(), Now: "2026-10-04T09:00:00.000Z"}); err != nil {
+				t.Fatal(err)
+			}
+			return w.judged == w.file.Count("revision")
+		}, false},
+		"clear": {func(t *testing.T, s *Service, _ *world) bool {
+			result, err := s.Clear(ctx, ClearCommand{OperationID: "none"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			// There is nothing to clear: the answer of a read document.
+			return result.Code == "WORKSPACE_MUTATION_NOT_PENDING"
+		}, false},
+		"stop": {func(t *testing.T, s *Service, w *world) bool {
+			return stop(s, w.file).Status == Done
+		}, true},
+		"delivery read": {func(t *testing.T, s *Service, _ *world) bool {
+			result, err := s.Read(ctx, ReadQuery{Scope: scope})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return result.Status == "ok"
+		}, false},
+		"delivery write": {func(t *testing.T, s *Service, w *world) bool {
+			expected, err := rules.Project(w.file, scope)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return replace(t, s, ReplaceCommand{Expected: expected, Next: pending(), Invalidate: true}).Publication == repo.DocumentCommitted
+		}, true},
+	} {
+		for _, readable := range []bool{true, false} {
+			t.Run(fmt.Sprint(name, " readable ", readable), func(t *testing.T) {
+				s, w := open(t, verified(t))
+				w.ready, w.loads = true, 2
+				got := change(t, s, ChangeCommand{Edit: narrow})
+				outcome(t, got, Unknown, "SETTINGS_WRITE_FAILED")
+				if excludes(got.Document) || !excludes(w.file) || w.order() != "withdraw save" {
+					t.Fatal("the old document is not shown over the saved one")
+				}
+				saved := w.file
+				if !readable {
+					w.loads = 1
+					if row.act(t, s, w) || w.file != saved || w.served || w.order() != "" {
+						t.Fatal("admitted over a document never read back")
+					}
+					return
+				}
+				if !row.act(t, s, w) || !excludes(w.file) || !row.writes && w.file != saved {
+					t.Fatal("not admitted over the document read", w.order())
+				}
+				shown, err := s.Snapshot(ctx, SnapshotQuery{})
+				if err != nil || !excludes(shown.Document) || strings.Count(w.order(), "save") > 1 {
+					t.Fatal("the file is not what is shown", err)
+				}
+			})
+		}
+	}
+}
+
+// The reproduction: a publication and then an unrelated change after the write
+// that was never read back serve nothing old and keep the narrowing.
+func TestTheNarrowingSurvivesAPublicationAndAnotherChange(t *testing.T) {
+	s, w := open(t, verified(t))
+	w.loads = 2
+	outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Unknown, "SETTINGS_WRITE_FAILED")
+	published, err := s.Publish(context.Background(), PublishCommand{})
+	if err != nil || published.Status != Done || !excludes(w.published) {
+		t.Fatal("served the approval from before the narrowing", published.Status, err)
+	}
+	got := change(t, s, ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {
+		return d.With("revision", d.Count("revision")+1).With("general.openAtLaunch", "computer"), nil
+	}})
+	outcome(t, got, Done, "")
+	if !excludes(w.file) || w.file.Text("general.openAtLaunch") != "computer" {
+		t.Fatal("the narrowing was written over")
 	}
 }

@@ -152,12 +152,16 @@ nothing and is a failed check for the owner.
 TypeScript writer with their answers, the order of the serving calls and the
 digest of the file. It is frozen; `tests/integration/settings` replays it.
 
+A write that was submitted and never read back leaves the document from before
+it shown, and nothing more. The approval stays withdrawn, and nothing is judged,
+served or saved over that document: the next publication, change, stop, clear or
+delivery reads the file once more first and is refused while it cannot. The
+change itself is never sent again.
+
 Kept as the desktop had it, though a reader of this page would not expect it:
 
-- An ordinary change has no durable fence. If the write and its readback both
-  fail, the writer keeps the document read before, and a later change writes over
-  what the file then holds. Only a credential settlement and the delivery and
-  stop writes compare with the file first.
+- An ordinary change has no durable fence. Only a credential settlement and the
+  delivery and stop writes compare with the file first.
 - A delivery replacement runs only the generation, runtime and attachment rules,
   not the other invalidations or the unknown-outcome refusal.
 - The published approval leaves an unstated Git history choice out, so stating

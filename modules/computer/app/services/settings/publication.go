@@ -81,6 +81,9 @@ type PublishResult struct{ Outcome }
 func (s *Service) Publish(ctx context.Context, _ PublishCommand) (*PublishResult, error) {
 	s.turn.lock()
 	defer s.turn.unlock()
+	if !s.readable() {
+		return &PublishResult{s.refused(codeReadFailed)}, nil
+	}
 	current := s.current()
 	if current == nil || s.lost() || s.authority == nil {
 		return &PublishResult{s.refused(codeUnavailable)}, nil
@@ -123,9 +126,9 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 		return s.refused(codeInvalid)
 	}
 	var publisher peer.DocumentPublisher
-	// called: the writer was asked. attempted: the file may have been replaced,
-	// or a serving call may have taken effect.
-	var called, attempted, reading bool
+	// called: the writer was asked. sent: the file may have been replaced.
+	// attempted: that, or a serving call may have taken effect.
+	var called, sent, attempted, reading bool
 	publish := func(saved *document.Object) error {
 		if s.lost() {
 			return settings.WriteUnknown
@@ -165,7 +168,7 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 			return err
 		}
 		called = true
-		submitted, err := s.deps.Documents.Save(candidate, repo.DocumentFence{
+		sent, err = s.deps.Documents.Save(candidate, repo.DocumentFence{
 			BeforeWrite: func() error {
 				if w.fence.BeforeWrite != nil {
 					if err := w.fence.BeforeWrite(); err != nil {
@@ -184,7 +187,7 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 				return nil
 			},
 		})
-		attempted = attempted || submitted
+		attempted = attempted || sent
 		if err != nil {
 			return err
 		}
@@ -219,7 +222,8 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 		return failed(codeWriteFailed)
 	}
 	// The save may have landed before its readback failed: what the file holds
-	// is the truth, and the document read before is only a fallback.
+	// is the truth, and the document read before is only a fallback. After a
+	// sent save it is only what is shown.
 	reloaded, loadErr := s.deps.Documents.Load()
 	if loadErr != nil {
 		reloaded = nil
@@ -229,13 +233,15 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 	if fallback == nil && errors.As(err, &moved) {
 		fallback = moved.durable
 	}
+	unread := false
 	if fallback == nil {
-		fallback = before
+		fallback, unread = before, sent
 	}
 	if !s.adopt(s.floored(fallback)) {
 		s.lose()
 		return failed(codeWriteFailed)
 	}
+	s.unread = unread
 	// A credential settlement only: the fallback read returning exactly the
 	// saved document is the proof the first readback would have given. A write
 	// that withdrew authority keeps the stricter rule.

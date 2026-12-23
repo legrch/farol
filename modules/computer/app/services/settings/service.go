@@ -114,8 +114,11 @@ type Service struct {
 	authority peer.DocumentAuthority
 	// withdrawn says the approval is withdrawn and no publication used it.
 	withdrawn bool
-	cut       *cut
-	leases    map[string]peer.DocumentLease
+	// unread says a write was submitted and the file was never read back: the
+	// document held is then only what is shown.
+	unread bool
+	cut    *cut
+	leases map[string]peer.DocumentLease
 }
 
 // cut is the one withdrawal a fence makes, with its answer.
@@ -219,8 +222,24 @@ func (s *Service) adopt(d *document.Object) bool {
 		return false
 	}
 	s.held, s.fault = d, ""
+	s.unread = false
 	s.mark()
 	return true
+}
+
+// readable says the held document may be judged, served and saved over. After a
+// write that was never read back the file is read once more; the change itself
+// is never sent again. The caller holds the turn.
+func (s *Service) readable() bool {
+	// A lost writer holds no document, and every caller refuses that itself.
+	if !s.unread || s.lost() {
+		return true
+	}
+	saved, err := s.deps.Documents.Load()
+	if err != nil || saved == nil {
+		return false
+	}
+	return s.adopt(s.floored(saved))
 }
 
 // lose records a write whose outcome is unknown. It takes no turn: a fence

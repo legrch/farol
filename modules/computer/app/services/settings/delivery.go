@@ -28,6 +28,9 @@ func (s *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 	s.turn.lock()
 	defer s.turn.unlock()
 	unavailable := &ReadResult{Status: "unavailable"}
+	if !s.readable() {
+		return unavailable, nil
+	}
 	current := s.current()
 	if s.lost() || current == nil || ctx.Err() != nil {
 		return unavailable, nil
@@ -75,6 +78,9 @@ func (s *Service) Replace(ctx context.Context, command ReplaceCommand) (*Replace
 func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceResult {
 	if s.lost() {
 		return publication(repo.DocumentUnknown)
+	}
+	if !s.readable() {
+		return publication(repo.DocumentNotWritten)
 	}
 	original := s.current()
 	if original == nil || ctx.Err() != nil {
