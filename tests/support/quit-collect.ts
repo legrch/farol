@@ -29,6 +29,8 @@ export function collectFromContext(
       takePersistedProductAgentExpiry: () =>
         take(context, "persistedProductAgentExpiry"),
       hostCheckClients: context.hostCheckClients,
+      told: async () => true,
+      toldQuitBudgetMs: 2_000,
       secureMcpConnectorRuntime: () => context.secureMcpConnectorRuntime,
       desktopGoCore: () => context.desktopGoCore,
       closeTaskSaves: async (deadlineAt) =>

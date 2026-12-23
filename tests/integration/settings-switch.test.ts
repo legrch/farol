@@ -16,7 +16,6 @@ import {
   ProductSettingsStore,
 } from "../../apps/desktop/configuration/product";
 import { DesktopGoCore } from "../../apps/desktop/core/host";
-import { DesktopAdmission } from "../../apps/desktop/host/admission";
 import {
   acquirePromotionLease,
   releasePromotionLease,
@@ -26,6 +25,7 @@ import {
   startSettingsCore,
   stopSettingsCore,
 } from "../support/rules";
+import { openAdmission, openAuthority } from "../support/desktop-admission";
 
 const roots: string[] = [];
 const services: RuledConfigurationService[] = [];
@@ -376,7 +376,7 @@ describe("a file that cannot be read", () => {
 
 const idle = () => false;
 const admission = () =>
-  new DesktopAdmission({
+  openAdmission({
     chatGptReadonlyTask: idle,
     directChatStart: idle,
     chatGptAttachmentTask: idle,
@@ -514,6 +514,7 @@ describe("a guarded edit and an installed update", () => {
         }),
         folderLink: () => host.documents,
         codexAgentOperationActive: idle,
+        authority: openAuthority(),
         desktopAdmission: admission(),
         secureMcpConnectorRuntime: () => null,
         runtime: () => null,

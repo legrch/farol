@@ -487,7 +487,14 @@ function main(
     configuration: () => ({
       snapshot: () => ({ status: "ready", settings: agentSettings() }),
     }),
-    authorityTransitions: () => ({ tryReserve: () => null }),
+    authority: () => ({
+      hold: async () => ({
+        held: false,
+        status: "refused",
+        code: "AUTHORITY_CHANGE_IN_PROGRESS",
+      }),
+    }),
+    agentChanged: () => undefined,
     contextOwnerId: "owner",
     contextProviderProfileId: "profile",
     contextModel: "model",

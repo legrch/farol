@@ -96,15 +96,16 @@ function fixture(log: string[] = []) {
       return state.reply;
     }),
   };
-  const withReservation = vi.fn(
-    async (kind: string, work: () => Promise<unknown>) => {
-      log.push(`reserve:${kind}`);
-      if (!state.admitted) return { admitted: false, heldBy: "connect" };
-      const value = await work();
-      log.push("release");
-      return { admitted: true, value };
-    },
-  );
+  const hold = vi.fn(async (kind: string) => {
+    log.push(`hold:${kind}`);
+    return state.admitted
+      ? { held: true, release: async () => void log.push("release") }
+      : {
+          held: false,
+          status: "refused",
+          code: "AUTHORITY_CHANGE_IN_PROGRESS",
+        };
+  });
   const showOpenDialog = vi.fn(async (_owner: unknown, _options: unknown) => ({
     canceled: state.dialogCanceled,
     filePaths: state.dialogPaths,
@@ -118,7 +119,7 @@ function fixture(log: string[] = []) {
   }));
   const ports = {
     folderLink: () => (state.served ? link : null),
-    authorityTransitions: { withReservation },
+    authority: { hold },
     desktopAdmission: {
       closed: () => state.closed,
       occupied: (kind: string) =>
@@ -139,7 +140,6 @@ function fixture(log: string[] = []) {
     state,
     log,
     link,
-    withReservation,
     showOpenDialog,
     showMessageBox,
     discoverExecutables,
@@ -186,15 +186,11 @@ describe("withdrawDriftedWorkspaceChecksAtLaunch", () => {
   const drift = (found: object) =>
     "FAROL_WORKSPACE_ROOT_DRIFT:" + JSON.stringify(found);
 
-  it("asks Go once, inside the authority reservation, and resumes when settled", async () => {
+  it("asks Go once, while it holds the authority, and resumes when settled", async () => {
     const warn = warnings();
     const s = fixture();
     expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(true);
-    expect(s.log).toEqual([
-      "reserve:authority-change",
-      "computer.folder.withdraw",
-      "release",
-    ]);
+    expect(s.log).toEqual(["hold:scan", "computer.folder.withdraw", "release"]);
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -286,14 +282,14 @@ describe("withdrawDriftedWorkspaceChecksAtLaunch", () => {
     );
   });
 
-  it("asks nothing while another authority change holds the reservation", async () => {
+  it("asks nothing while Go does not hold the authority for it", async () => {
     const warn = warnings();
     const s = fixture();
     s.state.admitted = false;
     expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(
       false,
     );
-    expect(s.log).toEqual(["reserve:authority-change"]);
+    expect(s.log).toEqual(["hold:scan"]);
     expect(warn).toHaveBeenCalledWith(
       drift({
         workspaces: 0,

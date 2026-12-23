@@ -47,7 +47,7 @@ describe("workspace host wiring in main", () => {
     const { body } = await read();
     // Built after the composition, so read on first use.
     expect(body).toContain(
-      " authorityTransitions: () => cells.authority.transitions, desktopAdmission: later.desktopAdmission, codexAgentOperationActive: tasks.codexAgentOperationActive,",
+      " authority: () => done.desktopAuthority, desktopAdmission: later.desktopAdmission, codexAgentOperationActive: tasks.codexAgentOperationActive,",
     );
     expect(body).toContain(" discoverExecutables,");
     expect(composition("host")).toContain(

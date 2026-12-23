@@ -27,7 +27,6 @@ import {
   createConnectorStart,
   type ConnectorStartPorts,
 } from "../../apps/desktop/connector/start";
-import { DesktopAdmission } from "../../apps/desktop/host/admission";
 import { AuthorityTransitionReservation } from "../../apps/desktop/host/transition";
 import {
   restartedConnectorAppSelection,
@@ -64,6 +63,7 @@ import {
   type Folder,
 } from "../support/connector";
 import { expectGoldenTable } from "../support/golden";
+import { openAdmission } from "../support/desktop-admission";
 
 // Golden rows for the connector's decisions: the transport verdict, the close
 // acknowledgement, what a start refuses and records, and what may be resumed.
@@ -131,7 +131,7 @@ async function run(settings: Facts, script: Script) {
     "00000000-0000-4000-8000-000000000001",
     "00000000-0000-4000-8000-000000000002",
   ];
-  const admission = new DesktopAdmission({
+  const admission = openAdmission({
     chatGptReadonlyTask: () => false,
     directChatStart: () => false,
     chatGptAttachmentTask: () => false,

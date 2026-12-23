@@ -1,7 +1,19 @@
+import type { DesktopFactsOwner, Entry } from "./facts";
+
 export type DesktopWork =
   "chatgpt-task" | "connector-task" | "codex-host-task" | "workspace-mutation";
 
+type Refused = Extract<Entry, { entered: false }>["code"];
+
 export type DesktopReservation = Readonly<{ release(): void }>;
+export type WorkReservation = DesktopReservation &
+  Readonly<{
+    /**
+     * Go's own admission of the work, asked as it was reserved: null once Go
+     * has it, otherwise why not, and then nothing of the work may be done.
+     */
+    refusal(): Promise<Refused | null>;
+  }>;
 export type ConnectorPurpose = "manual-diagnostic" | null;
 
 export type DesktopPendingWork = Readonly<{
@@ -21,7 +33,10 @@ export class DesktopAdmission {
   private readonly work = new Map<DesktopWork, DesktopReservation>();
   private purpose: ConnectorPurpose = null;
 
-  constructor(private readonly pending: DesktopPendingWork) {}
+  constructor(
+    private readonly pending: DesktopPendingWork,
+    private readonly facts: Pick<DesktopFactsOwner, "changed" | "enter">,
+  ) {}
 
   closed(): boolean {
     return this.quitting || this.update !== null;
@@ -29,6 +44,12 @@ export class DesktopAdmission {
 
   beginQuit(): void {
     this.quitting = true;
+    void this.facts.changed();
+  }
+
+  /** Whether Go holds what this admission now says, once it answered. */
+  told(): Promise<boolean> {
+    return this.facts.changed();
   }
 
   get quitInProgress(): boolean {
@@ -56,7 +77,7 @@ export class DesktopAdmission {
   acquire(
     kind: DesktopWork,
     purpose: ConnectorPurpose = null,
-  ): DesktopReservation | null {
+  ): WorkReservation | null {
     if (this.closed() || this.work.has(kind)) return null;
     return this.reserveAdmitted(kind, purpose);
   }
@@ -67,13 +88,22 @@ export class DesktopAdmission {
   reserveAdmitted(
     kind: DesktopWork,
     purpose: ConnectorPurpose = null,
-  ): DesktopReservation {
+  ): WorkReservation {
     if (this.work.has(kind)) throw new Error("DESKTOP_WORK_ALREADY_RESERVED");
+    // The connector's task is Go's to admit where its effect is asked.
+    const entry = kind === "connector-task" ? null : this.facts.enter(kind);
     const reservation = {
+      refusal: async () => {
+        const entered = await entry;
+        return !entered || entered.entered ? null : entered.code;
+      },
       release: () => {
         if (this.work.get(kind) !== reservation) return;
         this.work.delete(kind);
         if (kind === "connector-task") this.purpose = null;
+        void entry?.then((entered) => {
+          if (entered.entered) void entered.leave();
+        });
       },
     };
     this.work.set(kind, reservation);
@@ -87,19 +117,24 @@ export class DesktopAdmission {
     if (this.update !== null) return null;
     const reservation = {
       release: () => {
-        if (this.update === reservation) this.update = null;
+        if (this.update !== reservation) return;
+        this.update = null;
+        void this.facts.changed();
       },
     };
     this.update = reservation;
+    void this.facts.changed();
     return reservation;
   }
 
   async withConfigurationRequest<T>(request: () => Promise<T>): Promise<T> {
     this.requests += 1;
+    if (this.requests === 1) void this.facts.changed();
     try {
       return await request();
     } finally {
       this.requests -= 1;
+      if (this.requests === 0) void this.facts.changed();
     }
   }
 

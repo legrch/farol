@@ -2,7 +2,6 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DesktopAdmission } from "../host/admission";
 import { AuthorityTransitionReservation } from "../host/transition";
 import { TaskMutationGate } from "../task/gate";
 import type { InstalledUpdateRuntimeOptions } from "./runtime";
@@ -18,6 +17,10 @@ import {
   type InstalledUpdateHostPorts,
   type InstalledUpdateOwner,
 } from "./host";
+import {
+  openAdmission,
+  openAuthority,
+} from "../../../tests/support/desktop-admission";
 
 // Composition with scripted runtime/browser ports. No helper, installed image,
 // real provider or production profile is exercised here; the cases about the
@@ -38,7 +41,7 @@ function fixture(
   },
 ) {
   vi.useFakeTimers();
-  const admission = new DesktopAdmission({
+  const admission = openAdmission({
     chatGptReadonlyTask: () => false,
     directChatStart: () => false,
     chatGptAttachmentTask: () => false,
@@ -94,7 +97,7 @@ function fixture(
         throw new Error("Unexpected scripted drain");
       },
     }),
-    authorityTransitions: transition,
+    authority: openAuthority(transition),
     taskMutations: () => tasks,
     connector: () => null,
     routes: () => [],

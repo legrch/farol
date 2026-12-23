@@ -3,6 +3,7 @@ import { publishManualInstallStartupProof } from "../update/proof";
 import { createGracefulQuitSignals } from "../quit/signal";
 import { runPrimaryStartup } from "../host/primary";
 import { createBase, type DesktopBase, type DesktopInputs } from "./base";
+import { composeAuthority, type AuthorityStep } from "./authority";
 import { composeChat, type ChatStep } from "./chat";
 import { composeConfiguration } from "./configuration";
 import type { DesktopSteps } from "./steps";
@@ -29,7 +30,14 @@ export function composeDesktopHost(inputs: DesktopInputs) {
 }
 
 function composeDesktop(base: DesktopBase): DesktopSteps {
-  const tasks: TaskStep = composeTasks(base, {
+  const authority: AuthorityStep = composeAuthority(base, {
+    desktopAdmission: () => services.desktopAdmission,
+    codexAgentOperationActive: () => tasks.codexAgentOperationActive(),
+    fenceRecovery: () => tasks.contextHost.recovery.get(),
+    installedUpdates: () => services.installedUpdates,
+    e2eTunnelClientExecutable: () => status.e2eTunnelClientExecutable(),
+  });
+  const tasks: TaskStep = composeTasks(base, authority, {
     resourceDirectory: () => services.installedUpdates.resources().directory,
     callerRelay: () => services.bridge.relay.get(),
     desktopAdmission: () => services.desktopAdmission,
@@ -61,7 +69,7 @@ function composeDesktop(base: DesktopBase): DesktopSteps {
   });
   const services: ServiceStep = composeServices(
     base,
-    { ...tasks, ...shell },
+    { ...authority, ...tasks, ...shell },
     {
       e2eTunnelClientExecutable: () => status.e2eTunnelClientExecutable(),
       verifyTunnelClientExecutable: (...args) =>
@@ -86,6 +94,7 @@ function composeDesktop(base: DesktopBase): DesktopSteps {
     ...navigation,
   });
   const earlier = {
+    ...authority,
     ...tasks,
     ...shell,
     ...services,

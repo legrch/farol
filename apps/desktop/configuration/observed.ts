@@ -6,7 +6,7 @@ import {
   type ProductConfigurationCommand,
   type ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
-import { changesComputerAuthority } from "./admission";
+import { changesComputerAuthority } from "./authority";
 import { ConnectorSetupReplies } from "../connector/setup";
 import type { ReadAccountCommands } from "../chat/commands";
 

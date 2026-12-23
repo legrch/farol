@@ -11,6 +11,7 @@ import { QUIT_PANEL_SIZE, createQuitProgressWindow } from "../quit/panel";
 import { createQuitTerminal } from "../quit/terminal";
 import { prepareAfterStartup } from "../quit/startup";
 import type { QuitTrace } from "../quit/trace";
+import type { DesktopAdmission } from "./admission";
 import type { Cell } from "./cell";
 import { quitClaim, type ClaimPorts } from "./claim";
 import { quitCollect, type CollectPorts } from "./collect";
@@ -33,6 +34,9 @@ const CONNECTOR_START_QUIT_BUDGET_MS = 8_000;
 // Quit goes on without them.
 const TASK_SAVE_QUIT_BUDGET_MS = 8_000;
 
+// For Go's answer that it admits nothing more; the stop does not depend on it.
+const FACTS_QUIT_BUDGET_MS = 2_000;
+
 type DrainOptions = Parameters<typeof createQuitDrain>[0];
 
 /** A cell Quit only reads and empties. */
@@ -41,7 +45,10 @@ type Claimed<T> = Readonly<{ get: () => T; set: (value: null) => void }>;
 export type QuitPorts = Readonly<
   Omit<
     ClaimPorts,
-    "connectorStartCancellation" | "installedUpdates" | "process"
+    | "connectorStartCancellation"
+    | "desktopAdmission"
+    | "installedUpdates"
+    | "process"
   > &
     Omit<
       CollectPorts,
@@ -53,6 +60,8 @@ export type QuitPorts = Readonly<
       | "startupConfirmed"
       | "takeRelay"
       | "takeRouteB"
+      | "told"
+      | "toldQuitBudgetMs"
       | "taskSaveQuitBudgetMs"
     > &
     Pick<RecordPorts, "operationsLog"> & {
@@ -77,6 +86,7 @@ export type QuitPorts = Readonly<
       selectedVisibleTestPlacement: (
         size: typeof QUIT_PANEL_SIZE,
       ) => Readonly<{ bounds: Electron.Rectangle }>;
+      desktopAdmission: Pick<DesktopAdmission, "beginQuit" | "told">;
       /** Quit's diagnostic trace; absent when it could not be opened. */
       trace: () => QuitTrace | null;
       /** Written by the record step, read by the terminal and the exit. */
@@ -268,6 +278,8 @@ export function assembleQuit(ports: QuitPorts): void {
       takeProductAgent: ports.takeProductAgent,
       takePersistedProductAgentExpiry: ports.takePersistedProductAgentExpiry,
       hostCheckClients: ports.hostCheckClients,
+      told: () => ports.desktopAdmission.told(),
+      toldQuitBudgetMs: FACTS_QUIT_BUDGET_MS,
       secureMcpConnectorRuntime: ports.secureMcpConnectorRuntime,
       desktopGoCore: ports.desktopGoCore,
       closeTaskSaves: ports.closeTaskSaves,

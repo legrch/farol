@@ -16,6 +16,7 @@ import { createUpdateDockAttention } from "../update/attention";
 import { ComputerLifetime } from "../connector/lifetime";
 import { createInstalledUpdateHost } from "../update/host";
 import { configurationNotice } from "../window/notify";
+import type { AuthorityStep } from "./authority";
 import type { DesktopBase } from "./base";
 import type { ShellStep } from "./shell";
 import type { TaskStep } from "./tasks";
@@ -33,7 +34,7 @@ export type ServiceStepPorts = Pick<
 
 export function composeServices(
   base: DesktopBase,
-  done: TaskStep & ShellStep,
+  done: AuthorityStep & TaskStep & ShellStep,
   later: ServiceStepPorts,
 ) {
   const { cells, parts } = base;
@@ -65,15 +66,18 @@ export function composeServices(
     () => cells.desk.goCore.get()?.retainedConversation ?? null,
   );
   // Pending owners are read lazily; construction does not observe later state.
-  const desktopAdmission = new DesktopAdmission({
-    chatGptReadonlyTask: () => cells.chatTask.readonlyTask.get() !== null,
-    directChatStart: () => cells.chat.directStart.get() !== null,
-    chatGptAttachmentTask: () => cells.chatTask.attachmentTask.get() !== null,
-    workspaceEdit: () => cells.work.edit.get() !== null,
-    codexAgent: () => done.codexAgentOperationActive(),
-    hostCheck: () => cells.work.hostCheckClients.size > 0,
-    connectorStart: () => cells.connector.startInFlight.get() !== null,
-  });
+  const desktopAdmission = new DesktopAdmission(
+    {
+      chatGptReadonlyTask: () => cells.chatTask.readonlyTask.get() !== null,
+      directChatStart: () => cells.chat.directStart.get() !== null,
+      chatGptAttachmentTask: () => cells.chatTask.attachmentTask.get() !== null,
+      workspaceEdit: () => cells.work.edit.get() !== null,
+      codexAgent: () => done.codexAgentOperationActive(),
+      hostCheck: () => cells.work.hostCheckClients.size > 0,
+      connectorStart: () => cells.connector.startInFlight.get() !== null,
+    },
+    done.desktopFacts,
+  );
   // The connector host; see apps/desktop/connector/assembly. Supervision is
   // built here, where its status tracker always was, and reads each owner below
   // when a predicate runs.
@@ -143,7 +147,7 @@ export function composeServices(
     configurationChanged: configurationNotice(cells.view.window.get),
     admission: desktopAdmission,
     configuration: cells.desk.configuration.get,
-    authorityTransitions: cells.authority.transitions,
+    authority: done.desktopAuthority,
     taskMutations: () => done.taskMutations,
     connector: cells.connector.runtime.get,
     routes: () => [

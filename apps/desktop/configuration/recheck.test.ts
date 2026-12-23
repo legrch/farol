@@ -7,9 +7,9 @@ import {
   type ProductConfigurationSnapshot,
   type ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
-import { DesktopAdmission } from "../host/admission";
 import { AuthorityTransitionReservation } from "../host/transition";
 import { createMarkRecheck, type MarkRecheckPorts } from "./recheck";
+import { openAdmission } from "../../../tests/support/desktop-admission";
 
 // The check over fake owners and the real admission and transition
 // reservations: the fake connector start and Stop take and refuse them as the
@@ -163,7 +163,7 @@ function world(options: { running?: boolean; marked?: boolean } = {}) {
   const timers: (() => void)[] = [];
   const cancelled: number[] = [];
   const views: (string | undefined)[] = [];
-  const desktopAdmission = new DesktopAdmission(pendingWork());
+  const desktopAdmission = openAdmission(pendingWork());
   const authorityTransitions = new AuthorityTransitionReservation();
   const snapshot = (): ProductConfigurationSnapshot => ({
     status: "ready",

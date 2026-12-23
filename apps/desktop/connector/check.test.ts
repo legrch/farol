@@ -7,12 +7,12 @@ import {
 } from "../../../tests/fixtures/guided-onboarding";
 import { connectorCheckHost } from "../../../tests/support/connector-check-ports";
 import { ConnectionCheckRefusal, connectionCheckDigest } from "./connection";
-import { DesktopAdmission } from "../host/admission";
 import {
   connectorAppBindingCurrent,
   createConnectorCheck,
   type ConnectorAppVerificationBinding,
 } from "./check";
+import { openAdmission } from "../../../tests/support/desktop-admission";
 
 // The explicit check coordinator is scripted: its own claim/prepare/advance
 // protocol is tested with the coordinator. This file covers what the host adds
@@ -178,7 +178,7 @@ function build(mode: "pending" | "attached" = "pending") {
     isRunning: vi.fn(() => true),
     hasUnresolvedEffect: vi.fn(() => false),
   };
-  const admission = new DesktopAdmission({
+  const admission = openAdmission({
     chatGptReadonlyTask: () => false,
     directChatStart: () => false,
     chatGptAttachmentTask: () => false,

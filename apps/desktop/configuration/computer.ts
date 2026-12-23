@@ -12,6 +12,7 @@ import {
   type ApprovedProductWorkspace,
 } from "../../../src/pkg/product-settings/contract";
 import type { VerifiedProductWorkspaceResult } from "../../../src/apps/desktop/workspace-descriptor";
+import type { AuthorityCommands } from "./authority";
 import type { createFolderCommands } from "./folder";
 
 export type ComputerConfigurationCommand = Extract<
@@ -74,6 +75,7 @@ export type ConfigurationComputerPorts = Readonly<{
     ReturnType<typeof createFolderCommands>,
     "configureAdmittedFolder"
   >;
+  authority: AuthorityCommands;
   verifiedProductWorkspace: (
     workspaceId: string,
   ) => VerifiedProductWorkspaceResult;
@@ -97,6 +99,7 @@ export function createConfigurationComputer(
     configuration,
     configurationFailure,
     folders,
+    authority,
     verifiedProductWorkspace,
     compiledGoCore,
     verificationWorkspaceAction,
@@ -109,13 +112,11 @@ export function createConfigurationComputer(
     if (!configuration()) return configurationFailure("SETTINGS_UNAVAILABLE");
     switch (command.kind) {
       case "computer.rename":
-        return ProductConfigurationResultSchema.parse(
-          await configuration()!.renameComputer(command.name),
-        );
+        return authority.change(command, "rename", { name: command.name });
       case "computer.remove-workspace":
-        return ProductConfigurationResultSchema.parse(
-          await configuration()!.removeWorkspace(command.workspaceId),
-        );
+        return authority.change(command, "remove", {
+          workspaceId: command.workspaceId,
+        });
       case "computer.update-exclusions": {
         const snapshot = configuration()!.snapshot();
         const workspace =
@@ -125,37 +126,31 @@ export function createConfigurationComputer(
               )
             : undefined;
         if (!workspace) return configurationFailure("WORKSPACE_NOT_FOUND");
-        return ProductConfigurationResultSchema.parse(
-          await configuration()!.updateWorkspaceExclusions(
-            workspace.workspaceId,
-            command.excludedPaths.map((relative) =>
-              path.join(workspace.root, ...relative.split("/")),
-            ),
+        return authority.change(command, "exclude", {
+          workspaceId: workspace.workspaceId,
+          excludedPaths: command.excludedPaths.map((relative) =>
+            path.join(workspace.root, ...relative.split("/")),
           ),
-        );
+        });
       }
       case "computer.update-access":
-        return ProductConfigurationResultSchema.parse(
-          await configuration()!.updateWorkspaceAccess(
-            command.workspaceId,
-            command.access,
-          ),
-        );
+        return authority.change(command, "access", {
+          workspaceId: command.workspaceId,
+          access: command.access,
+        });
       case "computer.update-git-history":
-        return ProductConfigurationResultSchema.parse(
-          await configuration()!.updateWorkspaceGitHistory(
-            command.workspaceId,
-            command.approved,
-          ),
-        );
+        return authority.change(command, "history", {
+          workspaceId: command.workspaceId,
+          approved: command.approved,
+        });
       case "computer.update-commands":
-        return ProductConfigurationResultSchema.parse(
-          await configuration()!.updateComputerCommands(command.commands),
-        );
+        return authority.change(command, "commands", {
+          commands: command.commands,
+        });
       case "computer.update-file-policy":
-        return ProductConfigurationResultSchema.parse(
-          await configuration()!.updateComputerFilePolicy(command.filePolicy),
-        );
+        return authority.change(command, "policy", {
+          filePolicy: command.filePolicy,
+        });
       case "computer.choose-workspace":
       case "computer.add-workspace":
       case "computer.check-folder":

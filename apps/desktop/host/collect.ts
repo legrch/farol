@@ -1,5 +1,5 @@
 import type { PreparedTasks } from "../chat/prepared";
-import type { OwnedCloser } from "../quit/drain";
+import { withinQuitDeadline, type OwnedCloser } from "../quit/drain";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import { goCoreQuitClosers } from "../go-core-quit-closers";
 import type { DesktopGoCore } from "../core/host";
@@ -38,6 +38,9 @@ export type CollectPorts = Readonly<{
     timer: NodeJS.Timeout;
   }> | null;
   hostCheckClients: Iterable<Closeable>;
+  /** Whether Go was told of this Quit and admits nothing new. */
+  told: () => Promise<boolean>;
+  toldQuitBudgetMs: number;
   secureMcpConnectorRuntime: () => SecureMcpConnectorRuntime | null;
   desktopGoCore: () => DesktopGoCore | null;
   /** Waits for the admitted turns' ends and the live tasks' commands, drains
@@ -155,15 +158,22 @@ export function quitCollect(
       const inFlightStart = ports.connectorStartInFlight();
       beforeCore = {
         name: "connector",
-        close: () =>
-          ports.stopAndConfirmComputerMcp(
+        close: async () => {
+          // A core that does not answer is stopped all the same.
+          await withinQuitDeadline(
+            ports.told(),
+            Math.min(context.deadlineAt, ports.now() + ports.toldQuitBudgetMs),
+            "quit_facts_unconfirmed",
+          ).catch(() => undefined);
+          await ports.stopAndConfirmComputerMcp(
             connector,
             inFlightStart,
             core,
             undefined,
             undefined,
             quitStartDeadlineAt,
-          ),
+          );
+        },
       };
     }
     // The routes are disposed and Route B is closed below, which starts the end

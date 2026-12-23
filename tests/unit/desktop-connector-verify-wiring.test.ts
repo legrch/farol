@@ -82,7 +82,7 @@ describe("connector verify wiring in main", () => {
       expect(lent).toContain(` ${name}: base.${name},`);
     const services = composition("services");
     expect(services).toContain(
-      "const desktopAdmission = new DesktopAdmission({",
+      "const desktopAdmission = new DesktopAdmission(",
     );
     // The boot identity fixes the runtime environment once, at import time.
     expect(services).toMatch(

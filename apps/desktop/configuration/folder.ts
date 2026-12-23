@@ -10,7 +10,7 @@ import type {
   SettingsDocuments,
 } from "../bridge/settings";
 import type {
-  FolderAddAnswer,
+  ComputerAuthorityChanged,
   FolderFacts,
   FolderListAnswer,
   FolderMutation,
@@ -20,12 +20,13 @@ import type {
   FolderPreview,
   FolderPreviewAnswer,
   FolderSearchAnswer,
-  FolderVerifyAnswer,
   FolderWithdrawAnswer,
   Json,
 } from "../bridge/wire";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import type { DesktopAdmission } from "../host/admission";
+import type { AuthorityEffect, DesktopAuthority } from "../host/authority";
+import { authorityFailure } from "./authority";
 import type { ProductConfigurationService } from "./product";
 
 // The desktop's side of the folder commands. Go alone judges and records them;
@@ -89,6 +90,7 @@ export type FolderCommandPorts = FolderFactPorts &
     configuration: () => Pick<ProductConfigurationService, "snapshot"> | null;
     configurationFailure: (error: Refused) => ProductConfigurationResult;
     folderLink: () => FolderLink | null;
+    authority: Pick<DesktopAuthority, "change">;
     desktopAdmission: Pick<
       DesktopAdmission,
       "occupied" | "closed" | "reserveAdmitted"
@@ -131,9 +133,7 @@ const withdrawalPauseMs = 100;
 export type FolderName =
   | "discard"
   | "pick"
-  | "add"
   | "check"
-  | "verify"
   | "withdraw"
   | "list"
   | "search"
@@ -150,9 +150,7 @@ const shapes: Readonly<
 > = {
   discard: { body: "FolderRequest", answer: "FolderAnswer" },
   pick: { body: "FolderPickRequest", answer: "FolderPickAnswer" },
-  add: { body: "FolderAddRequest", answer: "FolderAddAnswer" },
   check: { body: "FolderCheckRequest", answer: "FolderAnswer" },
-  verify: { body: "FolderVerifyRequest", answer: "FolderVerifyAnswer" },
   withdraw: { body: "FolderRequest", answer: "FolderWithdrawAnswer" },
   list: { body: "FolderListRequest", answer: "FolderListAnswer" },
   search: { body: "FolderSearchRequest", answer: "FolderSearchAnswer" },
@@ -258,9 +256,6 @@ function mutation(found: FolderMutation): Evidence {
 }
 
 export function createFolderCommands(ports: FolderCommandPorts) {
-  // Set by Farol's own check that may or may not have been recorded.
-  let unconfirmed = false;
-
   const facts = () => folderFacts(ports);
 
   function ok(evidence?: Evidence): ProductConfigurationResult {
@@ -307,6 +302,30 @@ export function createFolderCommands(ports: FolderCommandPorts) {
     return { failure: failed(reply, lostAs), reply };
   }
 
+  // One of the two commands that change the authority. An answer of done with a
+  // code says what of it could not be recorded.
+  async function change(
+    command: Extract<
+      FolderCommand,
+      { kind: "computer.add-workspace" | "computer.verify-workspace" }
+    >,
+    effect: AuthorityEffect,
+  ): Promise<
+    | { answer: ComputerAuthorityChanged; failure?: undefined }
+    | {
+        failure: ProductConfigurationResult;
+        answer?: ComputerAuthorityChanged | undefined;
+      }
+  > {
+    const reply = await ports.authority.change(command, effect);
+    if (reply.status === "done" && reply.code === undefined && reply.answer)
+      return { answer: reply.answer };
+    return {
+      failure: ports.configurationFailure(authorityFailure(reply)),
+      answer: reply.answer,
+    };
+  }
+
   function forget(operationId: string): void {
     if (ports.getPreviewedEdit()?.operationId === operationId)
       ports.setPreviewedEdit(null);
@@ -339,16 +358,14 @@ export function createFolderCommands(ports: FolderCommandPorts) {
         return ports.configurationFailure("CODEX_HOST_TASK_IN_PROGRESS");
       chosen = picked(await ports.selectedWorkspace());
     }
-    const added = await ask<FolderAddAnswer>(
-      "add",
-      {
-        facts: facts(),
-        ...(chosen ? { picked: chosen } : { selectionId: command.selectionId }),
+    const added = await change(command, {
+      add: {
+        ...(chosen
+          ? { picked: chosen }
+          : { selectionId: command.selectionId! }),
         ...(command.access === undefined ? {} : { access: command.access }),
       },
-      lost.saved,
-      recordMillis,
-    );
+    });
     if (added.failure) return added.failure;
     return ok({
       kind: "computer.workspace-selection",
@@ -359,38 +376,27 @@ export function createFolderCommands(ports: FolderCommandPorts) {
   async function verify(
     command: Extract<FolderCommand, { kind: "computer.verify-workspace" }>,
   ): Promise<ProductConfigurationResult> {
+    // Farol's own check of a saved mark is Go's to ask, under what it saved.
+    if (command.confirms !== undefined)
+      return ports.configurationFailure("SETTINGS_INPUT_INVALID");
     const identity = ports.runtime()?.identity;
-    const verified = await ask<FolderVerifyAnswer>(
-      "verify",
-      {
-        facts: facts(),
+    const verified = await change(command, {
+      verify: {
         workspaceId: command.workspaceId,
         ...(command.checkId === undefined ? {} : { checkId: command.checkId }),
         ...(command.expectedRevision === undefined
           ? {}
           : { expectedRevision: String(command.expectedRevision) }),
-        ...(command.confirms
-          ? { confirms: command.confirms.rootIdentity }
-          : {}),
         ...(identity ? { runtime: identity } : {}),
       },
-      lost.saved,
-      recordMillis,
-    );
-    const answer = verified.failure ? verified.reply?.answer : verified.answer;
+    });
     // Diagnostic only: the folder at the path is the folder.
-    if (
-      answer?.drift === "device-renumbered" ||
-      answer?.drift === "different-object"
-    )
+    const drift = verified.answer?.drift;
+    if (drift === "device-renumbered" || drift === "different-object")
       console.warn(
-        `FAROL_WORKSPACE_ROOT_OBSERVED:${JSON.stringify({ drift: answer.drift })}`,
+        `FAROL_WORKSPACE_ROOT_OBSERVED:${JSON.stringify({ drift })}`,
       );
-    if (verified.failure) {
-      if (command.confirms && verified.reply?.status === "unknown")
-        unconfirmed = true;
-      return verified.failure;
-    }
+    if (verified.failure) return verified.failure;
     return ok({
       kind: "computer.workspace-inspection",
       workspaceId: command.workspaceId,
@@ -454,6 +460,9 @@ export function createFolderCommands(ports: FolderCommandPorts) {
       : ports.desktopAdmission.reserveAdmitted("workspace-mutation");
     let applied;
     try {
+      // The edit did not run, so its preview stays.
+      const refused = await reservation?.refusal();
+      if (refused) return ports.configurationFailure(refused);
       applied = await ask<FolderMutationAnswer>(
         "apply",
         {
@@ -601,12 +610,5 @@ export function createFolderCommands(ports: FolderCommandPorts) {
     }
   }
 
-  /** Whether Farol's own check since the last call may have been recorded. */
-  function takeUnconfirmedCheck(): boolean {
-    const taken = unconfirmed;
-    unconfirmed = false;
-    return taken;
-  }
-
-  return Object.freeze({ configureAdmittedFolder, takeUnconfirmedCheck });
+  return Object.freeze({ configureAdmittedFolder });
 }

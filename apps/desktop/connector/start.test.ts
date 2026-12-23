@@ -9,7 +9,6 @@ import { ConnectorHostError } from "../bridge/connector-host";
 import { ProductSettingsStore } from "../configuration/product";
 import { RuledConfigurationService as ProductConfigurationService } from "../../../tests/support/rules";
 import { guidedSettingsFixture } from "../../../tests/fixtures/guided-onboarding";
-import { DesktopAdmission } from "../host/admission";
 import { TUNNEL_CLIENT } from "../tunnel-client-contract";
 import { mappedOperationOutcome } from "../renderer/operation-outcomes";
 import {
@@ -17,6 +16,7 @@ import {
   reportConnectorTransport,
   type ConnectorStartPorts,
 } from "./start";
+import { openAdmission } from "../../../tests/support/desktop-admission";
 
 // Partial Settings fixtures: schema validation is outside this sequencing test.
 vi.mock("../../../src/pkg/product-settings/contract", async (original) => {
@@ -83,7 +83,7 @@ function build(options: Options = {}) {
     events.push(name);
     await hooks[name]?.();
   };
-  const admission = new DesktopAdmission({
+  const admission = openAdmission({
     chatGptReadonlyTask: () => false,
     directChatStart: () => false,
     chatGptAttachmentTask: () => false,
@@ -518,6 +518,7 @@ describe("startSecureMcpConnectorObserved", () => {
       (kind, purpose) => {
         const reservation = reserveAdmitted(kind, purpose);
         return {
+          ...reservation,
           release: () => {
             released.push(`admission:${kind}`);
             reservation.release();

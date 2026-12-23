@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
-import { DesktopAdmission } from "../host/admission";
 import { AuthorityTransitionReservation } from "../host/transition";
 import { createQuietConnector } from "./quiet";
+import { openAdmission } from "../../../tests/support/desktop-admission";
 
 function build(
   options: Readonly<{
@@ -13,7 +13,7 @@ function build(
   }> = {},
 ) {
   const log: string[] = [];
-  const admission = new DesktopAdmission({
+  const admission = openAdmission({
     chatGptReadonlyTask: () => false,
     directChatStart: () => false,
     chatGptAttachmentTask: () => false,

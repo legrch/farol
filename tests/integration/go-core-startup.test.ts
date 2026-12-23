@@ -10,13 +10,13 @@ import {
 import type { GoComputerAuthority } from "../../apps/desktop/core/authority";
 import type { BrowserDriver } from "../../apps/desktop/bridge/browser";
 import { createFolderCommands } from "../../apps/desktop/configuration/folder";
-import { DesktopAdmission } from "../../apps/desktop/host/admission";
-import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/settings";
+import { ownerSettingsComputerApproval } from "../support/approval";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
 } from "../../apps/desktop/configuration/product";
 import type { BuildIdentity } from "../../src/pkg/build-info/identity";
+import { openAdmission, coreAuthority } from "../support/desktop-admission";
 
 // Real host composition, serialized pipes, Go process and disposable stores.
 // The build declaration is synthetic test input, not package attestation. No
@@ -49,7 +49,8 @@ function folderCommands(
     }),
     folderLink: () => host.documents,
     codexAgentOperationActive: idle,
-    desktopAdmission: new DesktopAdmission({
+    authority: coreAuthority(host),
+    desktopAdmission: openAdmission({
       chatGptReadonlyTask: idle,
       directChatStart: idle,
       chatGptAttachmentTask: idle,

@@ -16,7 +16,6 @@ import {
   NativeReadonlyWorkspace,
   SAFE_OPEN_HELPER,
 } from "../../modules/computer/infra/native/readonly";
-import { ownerComputerConsentDigest } from "../../modules/computer/infra/repo/consent";
 import { UPDATE_IDLE_CHECK_MS } from "../../modules/release/contract/updater";
 import {
   announceDrainedQuit,
@@ -58,7 +57,6 @@ const host = composeDesktopHost({
     ReadCodexModelCatalogue,
     PhysicalCodexHandoffAuthority,
     exactProject,
-    ownerComputerConsentDigest,
   },
 });
 

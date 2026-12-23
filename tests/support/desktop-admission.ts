@@ -1,8 +1,84 @@
 import {
   DesktopAdmission,
+  type DesktopPendingWork,
   type DesktopReservation,
   type DesktopWork,
 } from "../../apps/desktop/host/admission";
+import type { DesktopGoCore } from "../../apps/desktop/core/host";
+import {
+  createDesktopAuthority,
+  type DesktopAuthority,
+} from "../../apps/desktop/host/authority";
+import { createCell } from "../../apps/desktop/host/cell";
+import {
+  createDesktopFacts,
+  type DesktopFactsOwner,
+} from "../../apps/desktop/host/facts";
+import { AuthorityTransitionReservation } from "../../apps/desktop/host/transition";
+
+/** A Go that takes every push and admits every entry. */
+export function openFacts(): DesktopFactsOwner {
+  return {
+    changed: async () => true,
+    again: async () => true,
+    enter: async () => ({ entered: true, leave: async () => undefined }),
+  };
+}
+
+/** The real admission owner over that Go. */
+export function openAdmission(pending: DesktopPendingWork): DesktopAdmission {
+  return new DesktopAdmission(pending, openFacts());
+}
+
+/** The desktop's authority over a real core, with nothing under way. */
+export function coreAuthority(
+  host: Pick<DesktopGoCore, "documents" | "facts">,
+): DesktopAuthority {
+  return createDesktopAuthority({
+    link: () => host.documents,
+    facts: createDesktopFacts({
+      link: () => host.facts,
+      measure: () => ({
+        quit: false,
+        update: false,
+        agent: false,
+        configuring: false,
+        fresh: true,
+      }),
+    }),
+    activeKind: createCell<null>(null) as never,
+    agentRunning: () => false,
+    transitions: new AuthorityTransitionReservation(),
+    connectorTask: () => false,
+    warn: () => undefined,
+  });
+}
+
+/** A Go that is asked for no change and grants every hold its reservation admits. */
+export function openAuthority(
+  transitions = new AuthorityTransitionReservation(),
+): DesktopAuthority {
+  return {
+    change: async () => {
+      throw new Error("no change of the authority was expected");
+    },
+    hold: async (kind) => {
+      const own =
+        kind === "check"
+          ? { release: () => undefined }
+          : transitions.tryReserve(
+              kind === "agent" ? "agent-admission" : "authority-change",
+            );
+      return own
+        ? { held: true, release: async () => own.release() }
+        : {
+            held: false,
+            status: "refused",
+            code: "AUTHORITY_CHANGE_IN_PROGRESS",
+          };
+    },
+  };
+}
 
 // Keep existing characterization fixtures' controls while running the real
 // admission owner. This adapter is test-only; it grants no host authority.
@@ -12,7 +88,7 @@ export function admissionFixture<T extends object>(
   if ("desktopAdmission" in fixture)
     return fixture as T & { desktopAdmission: DesktopAdmission };
   const state = fixture as Record<string, unknown>;
-  const admission = new DesktopAdmission({
+  const admission = openAdmission({
     chatGptReadonlyTask: () => Boolean(state.pendingChatGptReadonlyTask),
     directChatStart: () => Boolean(state.directChatStart),
     chatGptAttachmentTask: () => Boolean(state.pendingChatGptAttachmentTask),

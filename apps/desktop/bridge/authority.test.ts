@@ -1,0 +1,212 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { changeAuthority, holdAuthority } from "./authority.ts";
+import {
+  BridgeError,
+  ReadExpiredError,
+  RequestNotSentError,
+  type Client,
+} from "./client.ts";
+import { SettingsDocuments } from "./settings.ts";
+import type { Context, Json, Outcome, SettingsDocumentState } from "./wire.ts";
+
+const peer: Context = { profileId: "profile", backendGeneration: "backend" };
+const state = (sequence: string): SettingsDocumentState => ({
+  sequence,
+  document: JSON.stringify({ revision: Number(sequence) }),
+  served: "none",
+});
+const body = {
+  command: '{"kind":"computer.rename","name":"a"}',
+  change: { kind: "rename", now: "2026-12-23T10:00:00.000Z", input: "{}" },
+};
+
+/** Each call takes the next scripted answer; one too many fails the test. */
+function harness(...script: ((options: Asked) => unknown)[]) {
+  const calls: { method: string; body: Json }[] = [];
+  const served: string[] = [];
+  const client = {
+    verifiedContext: peer,
+    request: (async (method: string, sent: Json, options: Asked) => {
+      calls.push({ method, body: sent });
+      return script.shift()!(options);
+    }) as unknown as Client["request"],
+  };
+  const link = new SettingsDocuments(client, (item) =>
+    served.push(item.sequence),
+  );
+  return { link, calls, served };
+}
+type Asked = {
+  id: string;
+  operationId: string;
+  late?: (outcome: Outcome) => void;
+};
+const outcome = (options: Asked, rest: object): Outcome =>
+  ({
+    status: "ok",
+    requestId: options.id,
+    operationId: options.operationId,
+    context: peer,
+    ...rest,
+  }) as Outcome;
+const answers = (data: object) => (options: Asked) =>
+  outcome(options, { data: data as Json });
+const refuses = (code: string) => (options: Asked) =>
+  outcome(options, { status: "refused", code });
+// Every handler of the core was taken.
+const crowded = (options: Asked) =>
+  outcome(options, { status: "unavailable", code: "handler_backpressure" });
+const fails = (error: unknown) => () => {
+  throw error;
+};
+const changed = (rest: object = {}) => ({
+  status: "done",
+  stopped: false,
+  recorded: false,
+  state: state("4"),
+  ...rest,
+});
+
+afterEach(() => vi.useRealTimers());
+
+describe("a change of the authority on the pipe", () => {
+  it("is asked once and shows the document it answers", async () => {
+    const h = harness(answers(changed()));
+    const reply = await changeAuthority(h.link, body);
+    expect(reply).toMatchObject({ status: "done", answer: changed() });
+    expect(h.calls).toEqual([{ method: "computer.authority.change", body }]);
+    expect(h.served).toEqual(["4"]);
+  });
+
+  it.each(["refused", "unknown"] as const)(
+    "keeps Go's own answer apart: %s",
+    async (status) => {
+      const h = harness(
+        answers(changed({ status, code: "AUTHORITY_CHANGE_IN_PROGRESS" })),
+      );
+      await expect(changeAuthority(h.link, body)).resolves.toMatchObject({
+        status,
+        code: "AUTHORITY_CHANGE_IN_PROGRESS",
+      });
+      expect(h.calls).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    ["a lost answer", fails(new BridgeError("unknown", "backend_exited"))],
+    [
+      "an operation Go has already seen",
+      refuses("computer_authority_repeated"),
+    ],
+    ["an answer of another shape", answers({ status: "done" })],
+    ["one that did not answer in time", fails(new ReadExpiredError())],
+  ])(
+    "never reads %s as a refusal, and asks no second time",
+    async (_, script) => {
+      const h = harness(script);
+      const reply = await changeAuthority(h.link, body);
+      expect(reply.status).toBe("unknown");
+      expect(h.calls).toHaveLength(1);
+    },
+  );
+
+  it("refuses what provably never ran, without a second call", async () => {
+    for (const script of [fails(new RequestNotSentError()), crowded]) {
+      const h = harness(script);
+      const reply = await changeAuthority(h.link, body);
+      expect(reply).toMatchObject({ status: "refused", unrun: true });
+      expect(h.calls).toHaveLength(1);
+    }
+    await expect(changeAuthority(null, body)).resolves.toMatchObject({
+      status: "refused",
+      code: "SETTINGS_UNAVAILABLE",
+      unrun: true,
+    });
+  });
+
+  it("still shows the settings of an answer that came too late", async () => {
+    let late: ((value: Outcome) => void) | undefined;
+    let asked: Asked | undefined;
+    const h = harness((options) => {
+      asked = options;
+      late = options.late;
+      throw new ReadExpiredError();
+    });
+    await changeAuthority(h.link, body);
+    expect(h.served).toEqual([]);
+    late!(outcome(asked!, { data: changed() as unknown as Json }));
+    expect(h.served).toEqual(["4"]);
+    expect(h.calls).toHaveLength(1);
+  });
+});
+
+describe("a hold of the authority on the pipe", () => {
+  const granted = { status: "done", id: "hold-1", state: state("4") };
+  const freed = answers({ status: "done", state: state("4") });
+
+  it("is released once, with what the caller says of the Agent", async () => {
+    const h = harness(answers(granted), freed);
+    const held = await holdAuthority(h.link, "agent");
+    if (!held.held) throw new Error("not held");
+    await Promise.all([held.release(true), held.release(false)]);
+    expect(h.calls).toEqual([
+      { method: "computer.authority.hold", body: { kind: "agent" } },
+      {
+        method: "computer.authority.release",
+        body: { id: "hold-1", agentRunning: true },
+      },
+    ]);
+  });
+
+  it("says who holds it where Go refused", async () => {
+    const h = harness(
+      answers({
+        status: "refused",
+        code: "AUTHORITY_CHANGE_IN_PROGRESS",
+        heldBy: "authority-change",
+        running: "computer.rename",
+        state: state("4"),
+      }),
+    );
+    await expect(holdAuthority(h.link, "agent")).resolves.toEqual({
+      held: false,
+      status: "refused",
+      code: "AUTHORITY_CHANGE_IN_PROGRESS",
+      heldBy: "authority-change",
+      running: "computer.rename",
+    });
+  });
+
+  it("is not held after a lost answer or without a core", async () => {
+    const h = harness(fails(new BridgeError("unknown", "backend_exited")));
+    await expect(holdAuthority(h.link, "update")).resolves.toMatchObject({
+      held: false,
+      status: "unknown",
+    });
+    expect(h.calls).toHaveLength(1);
+    await expect(holdAuthority(null, "update")).resolves.toMatchObject({
+      held: false,
+      status: "refused",
+    });
+  });
+
+  it("asks a release again only while it provably never ran", async () => {
+    vi.useFakeTimers();
+    const h = harness(answers(granted), crowded, freed);
+    const held = await holdAuthority(h.link, "scan");
+    if (!held.held) throw new Error("not held");
+    const ended = held.release();
+    await vi.runAllTimersAsync();
+    await ended;
+    expect(h.calls).toHaveLength(3);
+
+    const lost = harness(
+      answers(granted),
+      fails(new BridgeError("unknown", "timed_out")),
+    );
+    const other = await holdAuthority(lost.link, "scan");
+    if (!other.held) throw new Error("not held");
+    await other.release();
+    expect(lost.calls).toHaveLength(2);
+  });
+});

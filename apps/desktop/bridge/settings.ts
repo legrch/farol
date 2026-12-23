@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { BridgeError, RequestNotSentError, type Client } from "./client.ts";
+import { ReadExpiredError } from "./errors.ts";
 import {
   validate,
   type ComputerCustodyAnswer,
@@ -66,6 +67,8 @@ const custodyShapes: Readonly<Record<keyof CustodyCalls, string>> = {
 const repeated = new Set([
   "settings_document_repeated",
   "computer_custody_repeated",
+  "computer_authority_repeated",
+  "computer_connection_repeated",
 ]);
 
 /** How a call without an owner's answer was lost. */
@@ -240,12 +243,14 @@ export class SettingsDocuments {
    * is made once: refused means nothing was done, unknown that it may have
    * been. An answer that carries the document shows it before the caller reads
    * the settings again. A query changes nothing and takes no operation ID.
+   * A late call outlives its time: its answer is unknown then, the core goes on,
+   * and the settings its answer brings are still shown.
    */
   async ask<A extends OwnerAnswer>(
     method: string,
     body: Json,
     shapes: Readonly<{ body: string; answer: string }>,
-    call: Readonly<{ effect: boolean; timeoutMs: number }>,
+    call: Readonly<{ effect: boolean; timeoutMs: number; late?: boolean }>,
   ): Promise<SettingsReply & CallLoss & Readonly<{ answer?: A }>> {
     if (!validate(shapes.body, body))
       return refusedReply("SETTINGS_INPUT_INVALID");
@@ -257,10 +262,22 @@ export class SettingsDocuments {
         id,
         ...(operationId === undefined ? {} : { operationId }),
         timeoutMs: call.timeoutMs,
+        ...(call.late
+          ? {
+              late: (outcome: Outcome) => {
+                if (
+                  this.answers(outcome, id, operationId) &&
+                  outcome.status === "ok" &&
+                  validate(shapes.answer, outcome.data)
+                )
+                  this.adopt((outcome.data as unknown as A).state!);
+              },
+            }
+          : {}),
       });
     } catch (error) {
       return {
-        ...(notSent(error)
+        ...(!(error instanceof ReadExpiredError) && notSent(error)
           ? { ...refusedReply("SETTINGS_UNAVAILABLE"), unrun: true as const }
           : unknownReply),
         ...(this.gone() ? { gone: true as const } : {}),

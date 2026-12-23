@@ -24,8 +24,6 @@
 // whichever path produces the session, and however it ends, the reservation
 // closes when it does.
 
-import type { AuthorityTransitionHandle } from "../../../apps/desktop/host/transition";
-
 export type AgentCheckActivation<Session, Refusal> =
   | Readonly<{ active: true; session: Session }>
   | Readonly<{ active: false; refusal: Refusal }>;
@@ -39,7 +37,7 @@ export type AgentCheckActivation<Session, Refusal> =
  * and on a throw.
  */
 export async function activateAgentCheckSession<Session, Refusal>(
-  admission: AuthorityTransitionHandle,
+  admission: Readonly<{ release: () => Promise<void> }>,
   existing: Session | null,
   launch: () => Promise<AgentCheckActivation<Session, Refusal>>,
 ): Promise<AgentCheckActivation<Session, Refusal>> {
@@ -48,6 +46,6 @@ export async function activateAgentCheckSession<Session, Refusal>(
       ? await launch()
       : { active: true, session: existing };
   } finally {
-    admission.release();
+    await admission.release();
   }
 }

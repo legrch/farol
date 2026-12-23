@@ -189,8 +189,10 @@ describe("Route B and context host wiring in main", () => {
     // The task step is composed before any startup step can run.
     expect(composition("tasks")).toContain("const tasks = assembleTasks({");
     const host = composition("host");
-    expect(host.indexOf("composeTasks(base, {")).toBeGreaterThanOrEqual(0);
-    expect(host.indexOf("composeTasks(base, {")).toBeLessThan(
+    expect(
+      host.indexOf("composeTasks(base, authority, {"),
+    ).toBeGreaterThanOrEqual(0);
+    expect(host.indexOf("composeTasks(base, authority, {")).toBeLessThan(
       host.indexOf("startDesktop("),
     );
   });

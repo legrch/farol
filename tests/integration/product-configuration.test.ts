@@ -23,7 +23,7 @@ import {
   type ProductConfigurationSnapshot,
   type ProductSettings,
 } from "../../src/pkg/product-settings/contract";
-import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/settings";
+import { ownerSettingsComputerApproval } from "../support/approval";
 import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
 
 import { taskPolicy, fixtureTaskModelPolicy } from "../fixtures/task-policy";
@@ -42,11 +42,8 @@ const roots: string[] = [];
 function launchCheck(service: ProductConfigurationService): Promise<boolean> {
   const host = createWorkspaceHost({
     folderLink: () => service.core!.documents,
-    authorityTransitions: {
-      withReservation: async (_kind: string, work: () => Promise<unknown>) => ({
-        admitted: true,
-        value: await work(),
-      }),
+    authority: {
+      hold: async () => ({ held: true, release: async () => undefined }),
     },
     desktopAdmission: { closed: () => false, occupied: () => false },
     codexAgentOperationActive: () => false,

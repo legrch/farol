@@ -21,7 +21,6 @@ import {
   createUpdateAbortConnectorRecovery,
   isOwnVerificationRefresh,
 } from "../../apps/desktop/connector/resumption";
-import { DesktopAdmission } from "../../apps/desktop/host/admission";
 import { AuthorityTransitionReservation } from "../../apps/desktop/host/transition";
 import {
   ProductSettingsSchema,
@@ -31,6 +30,7 @@ import {
 } from "../../src/pkg/product-settings/contract";
 import { expectGoldenTable } from "../support/golden";
 import { goSettingsRules, withRecord } from "../support/rules";
+import { openAdmission } from "../support/desktop-admission";
 
 const BUILD = "a".repeat(64);
 const OLD_BUILD = "d".repeat(64);
@@ -286,7 +286,7 @@ async function play(script: Script, steps: readonly Step[]) {
     settings: structuredClone(settings),
   });
   const transitions = new AuthorityTransitionReservation();
-  const admission = new DesktopAdmission({
+  const admission = openAdmission({
     chatGptReadonlyTask: () => false,
     directChatStart: () => false,
     chatGptAttachmentTask: () => false,
@@ -422,6 +422,7 @@ async function play(script: Script, steps: readonly Step[]) {
         if (!held) return null;
         log.push("hold:slot");
         return {
+          ...held,
           release: () => {
             log.push("release:slot");
             held.release();

@@ -45,6 +45,8 @@ function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
     takeProductAgent: () => null,
     takePersistedProductAgentExpiry: () => null,
     hostCheckClients: [],
+    told: async () => true,
+    toldQuitBudgetMs: 50,
     secureMcpConnectorRuntime: () => null,
     desktopGoCore: () => null,
     connectorStartInFlight: () => null,
@@ -378,6 +380,42 @@ describe("quitCollect", () => {
     ]);
     await expect(closers[2]!.close()).rejects.toThrow("unconfirmed");
     expect(stop.mock.calls[0]?.[5]).toBe(5_000);
+  });
+});
+
+describe("quitCollect and what Go is told", () => {
+  const run = async (told: () => Promise<boolean>) => {
+    const log: string[] = [];
+    const closers = quitCollect(
+      ports(log, {
+        now: () => Date.now(),
+        told,
+        secureMcpConnectorRuntime: () => ({}) as never,
+        stopAndConfirmComputerMcp: async () => void log.push("stop"),
+      }),
+    )({ deadlineAt: Date.now() + 5_000 });
+    const close = closers.find((closer) => closer.name === "connector")!;
+    return { log, closed: close.close() };
+  };
+
+  it("stops the connector only once Go admits nothing more", async () => {
+    let answer!: (value: boolean) => void;
+    const h = await run(() => new Promise((resolve) => (answer = resolve)));
+    await Promise.resolve();
+    expect(h.log).not.toContain("stop");
+    answer(true);
+    await h.closed;
+    expect(h.log).toContain("stop");
+  });
+
+  it.each([
+    ["never answers", () => new Promise<boolean>(() => {})],
+    ["fails", () => Promise.reject(new Error("gone"))],
+    ["is not proven told", async () => false],
+  ])("stops it all the same where Go %s", async (_name, told) => {
+    const h = await run(told);
+    await h.closed;
+    expect(h.log).toContain("stop");
   });
 });
 

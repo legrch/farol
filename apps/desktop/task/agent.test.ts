@@ -23,6 +23,7 @@ import {
   type ProductAgentSession,
 } from "./agent";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
+import { openAuthority } from "../../../tests/support/desktop-admission";
 
 // The native Product Agent host over the local task owner and a real registry, a real private Agent
 // store in a temporary root, the real transition reservation and the real task
@@ -376,7 +377,7 @@ async function build(
     productAgentStore: () => state.store,
     owner,
     taskMutations: gate,
-    authorityTransitions: reservation,
+    authority: openAuthority(reservation),
     activeProductAgentSession: () => state.session,
     setActiveProductAgentSession: (value) => {
       log(`session:${value ? "set" : "null"}`);

@@ -37,6 +37,7 @@ const defaults: ConfigurationDeepPorts = {
   connectorStartInFlight: fn("connectorStartInFlight"),
   summaryFenceRecovery: fn("summaryFenceRecovery"),
   desktopAdmission: trap("desktopAdmission"),
+  authority: trap("authority"),
   operationLedger: trap("operationLedger"),
   buildIdentity: trap("buildIdentity"),
   configurationFailure: fn("configurationFailure"),

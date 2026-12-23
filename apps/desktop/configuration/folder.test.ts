@@ -61,6 +61,7 @@ function fixture(replies: Record<string, Reply | Reply[]> = {}) {
     served: true,
     agent: false,
     editing: false,
+    fence: null as "AUTHORITY_CHANGE_IN_PROGRESS" | null,
     previewed: null as { operationId: string } | null,
     selected: "cancelled" as
       | "cancelled"
@@ -108,6 +109,15 @@ function fixture(replies: Record<string, Reply | Reply[]> = {}) {
     configurationFailure: (error) =>
       ProductConfigurationResultSchema.parse({ ok: false, error, snapshot }),
     folderLink: () => (state.served ? (link as never) : null),
+    // A change of the authority is one call of its own; see host/authority.
+    authority: {
+      change: async (command, effect) => {
+        if (!state.served)
+          return { status: "refused", code: "SETTINGS_UNAVAILABLE" };
+        asked.push({ name: command.kind, body: { ...effect } });
+        return (replies.change ?? { status: "done", answer: {} }) as never;
+      },
+    },
     codexAgentOperationActive: () => state.agent,
     desktopAdmission: {
       closed: () => false,
@@ -116,6 +126,7 @@ function fixture(replies: Record<string, Reply | Reply[]> = {}) {
         log.push(`reserve:${kind}`);
         state.editing = true;
         return {
+          refusal: async () => state.fence,
           release: () => {
             log.push("release");
             state.editing = false;
@@ -203,11 +214,10 @@ const commands: [FolderCommand, string][] = [
 ];
 
 const everyName = [
+  "change",
   "discard",
   "pick",
-  "add",
   "check",
-  "verify",
   "list",
   "search",
   "prepare",
@@ -306,7 +316,7 @@ describe("choosing a folder", () => {
   });
 
   it("adds by the pick Go keeps, or by a folder chosen at the add", async () => {
-    const f = fixture({ add: done({ workspaceId }) });
+    const f = fixture({ change: done({ workspaceId }) });
     await f.run({
       kind: "computer.add-workspace",
       selectionId: operationId,
@@ -315,8 +325,8 @@ describe("choosing a folder", () => {
     expect(f.selectedWorkspace).not.toHaveBeenCalled();
     await f.run({ kind: "computer.add-workspace" });
     expect(f.asked.map((call) => call.body)).toEqual([
-      { facts, selectionId: operationId, access: "write" },
-      { facts, picked: { answer: "cancelled" } },
+      { add: { selectionId: operationId, access: "write" } },
+      { add: { picked: { answer: "cancelled" } } },
     ]);
   });
 
@@ -332,17 +342,17 @@ describe("choosing a folder", () => {
 });
 
 describe("a folder check", () => {
-  it("shows what Go found, and passes a confirmation and a revision", async () => {
+  it("shows what Go found, and passes the check and its revision", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const f = fixture({
-      verify: done({ writableByOthers: true, drift: "device-renumbered" }),
+      change: done({ writableByOthers: true, drift: "device-renumbered" }),
     });
     await expect(
       f.run({
         kind: "computer.verify-workspace",
         workspaceId,
+        checkId: operationId,
         expectedRevision: 9,
-        confirms: { rootIdentity: { device: "1", inode: "2" } },
       }),
     ).resolves.toMatchObject({
       ok: true,
@@ -352,40 +362,52 @@ describe("a folder check", () => {
         writableByOthers: true,
       },
     });
-    expect(f.asked[0]!.body).toEqual({
-      facts,
-      workspaceId,
-      expectedRevision: "9",
-      confirms: { device: "1", inode: "2" },
-      runtime: "runtime:build",
-    });
-    expect(f.shapes).toEqual([]);
+    expect(f.asked).toEqual([
+      {
+        name: "computer.verify-workspace",
+        body: {
+          verify: {
+            workspaceId,
+            checkId: operationId,
+            expectedRevision: "9",
+            runtime: "runtime:build",
+          },
+        },
+      },
+    ]);
     expect(warn).toHaveBeenCalledExactlyOnceWith(
       `FAROL_WORKSPACE_ROOT_OBSERVED:${JSON.stringify({ drift: "device-renumbered" })}`,
     );
-    expect(f.commands.takeUnconfirmedCheck()).toBe(false);
     warn.mockRestore();
   });
 
-  it.each<[string, Reply["status"], boolean, boolean]>([
-    ["Farol's own, lost", "unknown", true, true],
-    ["Farol's own, refused", "refused", true, false],
-    ["the owner's, lost", "unknown", false, false],
-  ])(
-    "is remembered as maybe recorded only where it was %s",
-    async (_name, status, own, remembered) => {
-      const f = fixture({ verify: { status } });
-      await f.run({
+  it("asks nothing for a check of a saved mark, which is Go's own", async () => {
+    const f = fixture();
+    await expect(
+      f.run({
         kind: "computer.verify-workspace",
         workspaceId,
-        ...(own
-          ? { confirms: { rootIdentity: { device: "1", inode: "2" } } }
-          : {}),
-      });
-      expect(f.commands.takeUnconfirmedCheck()).toBe(remembered);
-      expect(f.commands.takeUnconfirmedCheck()).toBe(false);
-    },
-  );
+        confirms: { rootIdentity: { device: "1", inode: "2" } },
+      }),
+    ).resolves.toMatchObject({ ok: false, error: "SETTINGS_INPUT_INVALID" });
+    expect(f.asked).toEqual([]);
+  });
+
+  it("is no success where Go names what it could not record", async () => {
+    const f = fixture({
+      change: {
+        status: "done",
+        code: "WORKSPACE_VERIFICATION_FAILED",
+        answer: { status: "done", code: "WORKSPACE_VERIFICATION_FAILED" },
+      },
+    });
+    await expect(
+      f.run({ kind: "computer.verify-workspace", workspaceId }),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: "WORKSPACE_VERIFICATION_FAILED",
+    });
+  });
 });
 
 describe("reading a folder", () => {

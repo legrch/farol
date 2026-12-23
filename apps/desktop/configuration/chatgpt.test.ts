@@ -38,7 +38,6 @@ import {
 import type { AccountObservationConfirmation } from "../chat/confirmation";
 import { BridgeError } from "../bridge/client";
 import type { ReadConversationClient } from "../bridge/conversation";
-import { DesktopAdmission } from "../host/admission";
 // <task-import>
 import type { ReadAccountConfirmation } from "../chat/verification";
 // </task-import>
@@ -50,6 +49,7 @@ import {
   type PendingChatGptAttachmentTask,
   type PendingChatGptReadonlyTask,
 } from "./chatgpt";
+import { openAdmission } from "../../../tests/support/desktop-admission";
 
 // These scripted ports cover command routing, refusal order, reservation order
 // and one-shot handling only. They do not qualify a real ChatGPT page, the Go
@@ -191,7 +191,7 @@ const unanswered = {
 // `events` records the order of the effects that matter.
 function scene() {
   const events: string[] = [];
-  const admission = new DesktopAdmission({
+  const admission = openAdmission({
     chatGptReadonlyTask: () => false,
     directChatStart: () => false,
     chatGptAttachmentTask: () => false,

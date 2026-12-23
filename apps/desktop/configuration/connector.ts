@@ -14,6 +14,8 @@ import {
   type SeparateAppVerificationScope,
 } from "../../../src/pkg/product-settings/contract";
 import type { DesktopAdmission } from "../host/admission";
+import type { DesktopAuthority } from "../host/authority";
+import { authorityFailure } from "./authority";
 import type { DesktopGoCore } from "../core/host";
 import { unrecordedEffect } from "../connector/unrecorded";
 import { PollingObservationExpiredError } from "../bridge/client";
@@ -53,6 +55,7 @@ export type ConfigurationConnectorPorts = Pick<
       "occupied" | "reserveAdmitted" | "closed" | "withConfigurationRequest"
     >;
     authorityTransitions: AuthorityTransitionReservation;
+    authority: Pick<DesktopAuthority, "hold">;
     setActiveAuthorityChangeKind: (
       value: ProductConfigurationCommand["kind"] | null,
     ) => void;
@@ -116,6 +119,7 @@ export function createConfigurationConnector(
 ) {
   const {
     authorityTransitions,
+    authority,
     setActiveAuthorityChangeKind,
     observeConnectorStart,
     startAdmittedSecureMcpConnector,
@@ -243,6 +247,44 @@ export function createConfigurationConnector(
     return ProductConfigurationResultSchema.parse(result);
   }
 
+  // Credential replacement crosses the Settings and private-file writers.
+  // Serialize it with connector start and authority changes from admission
+  // through the terminal Settings result, without starting a second drain. It
+  // never bypasses an unfinished original Stop.
+  async function replaceConnectorKey(
+    command: Extract<
+      ConnectorConfigurationCommand,
+      { kind: "connector.configure" }
+    >,
+  ): Promise<ProductConfigurationResult> {
+    const reserved = await authorityTransitions.withReservation(
+      "authority-change",
+      async () => {
+        if (desktopAdmission.occupied("connector-task"))
+          return configurationFailure("CONNECTOR_ALREADY_RUNNING");
+        const connectorAdmission =
+          desktopAdmission.reserveAdmitted("connector-task");
+        setActiveAuthorityChangeKind(command.kind);
+        try {
+          try {
+            const custody = await desktopGoCore()?.observeOriginalStop();
+            if (!custody || custody.restricted)
+              return configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS");
+          } catch {
+            return configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS");
+          }
+          return await changeConnectorKey(command);
+        } finally {
+          connectorAdmission.release();
+          setActiveAuthorityChangeKind(null);
+        }
+      },
+    );
+    return reserved.admitted
+      ? reserved.value
+      : configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS");
+  }
+
   // Main retains parsed-command admission and its settings-availability guard.
   async function configureAdmittedConnector(
     command: ConnectorConfigurationCommand,
@@ -301,7 +343,7 @@ export function createConfigurationConnector(
         // Combined requests enter only through the retained, reservation-owned route.
         return configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS");
       case "connector.configure":
-        return changeConnectorKey(command);
+        return replaceConnectorKey(command);
       case "connector.select-chatgpt-app": {
         if (
           desktopAdmission.occupied("chatgpt-task") ||
@@ -310,7 +352,10 @@ export function createConfigurationConnector(
           return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
         const connectorAdmission =
           desktopAdmission.reserveAdmitted("connector-task");
+        const covered = await authority.hold("check");
         try {
+          if (!covered.held)
+            return configurationFailure(authorityFailure(covered));
           return ProductConfigurationResultSchema.parse(
             await configuration()!.selectSecureMcpChatGptApp({
               name: command.name,
@@ -319,6 +364,7 @@ export function createConfigurationConnector(
             }),
           );
         } finally {
+          if (covered.held) await covered.release();
           connectorAdmission.release();
         }
       }
@@ -336,7 +382,10 @@ export function createConfigurationConnector(
         const originalConnector = secureMcpConnectorRuntime()!;
         const originalCore = desktopGoCore();
         const originalOwner = configuration()!;
+        const covered = await authority.hold("check");
         try {
+          if (!covered.held)
+            return configurationFailure(authorityFailure(covered));
           const before = configuration()!.snapshot();
           if (before.status !== "ready")
             return configurationFailure("SETTINGS_UNAVAILABLE");
@@ -457,6 +506,7 @@ export function createConfigurationConnector(
             },
           });
         } finally {
+          if (covered.held) await covered.release();
           connectorAdmission.release();
         }
       }

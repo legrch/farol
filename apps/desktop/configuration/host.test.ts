@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { AuthorityTransitionReservation } from "../host/transition";
 import { codexTaskRouteFailureCode } from "../../../src/apps/desktop/codex-task-route-error";
-import { admissionFixture } from "../../../tests/support/desktop-admission";
+import {
+  admissionFixture,
+  openAuthority,
+} from "../../../tests/support/desktop-admission";
 import {
   fixtureBuildId,
   fixtureWorkspaceId,
@@ -128,6 +131,7 @@ function scene() {
   const state: {
     snapshot: Snapshot;
     agentActive: boolean;
+    connectorRunning: boolean;
     productSession: object | null;
     pendingTask: string | null;
     activeCheck: unknown;
@@ -137,6 +141,7 @@ function scene() {
   } = {
     snapshot: ready(),
     agentActive: false,
+    connectorRunning: false,
     productSession: null,
     pendingTask: null,
     activeCheck: null,
@@ -276,9 +281,23 @@ function scene() {
     hostCheckClients,
     buildIdentity: () => ({ buildId: fixtureBuildId, version: "9.9.9" }),
     desktopAdmission,
-    authorityTransitions,
+    authority: openAuthority(authorityTransitions),
+    // Go's change of the document, as what each command asks of it.
+    authorityCommands: {
+      change: async (
+        _command: unknown,
+        kind: string,
+        input: object,
+        revision?: number,
+      ) =>
+        kind === "codexRoute"
+          ? configuration.recordCodexTaskRoute(input, revision)
+          : kind === "clearCodexRoute"
+            ? configuration.clearCodexTaskRoute()
+            : configuration.clearCodexHost(),
+    },
+    connectorRunning: () => state.connectorRunning,
     configurationFailure: failure,
-    transitionRefusal: () => failure("AUTHORITY_CHANGE_IN_PROGRESS"),
     codexAgentOperationActive: vi.fn(() => state.agentActive),
     selectedCodexExecutable,
     e2eCodexExecutable: vi.fn((): string | undefined => undefined),
@@ -404,6 +423,7 @@ describe("host.select-codex", () => {
     const result = await s.run({ kind: "host.select-codex" });
     expect(result).toMatchObject({ ok: true });
     expect(s.verifyCodexExecutable).toHaveBeenCalledExactlyOnceWith(
+      { kind: "host.select-codex" },
       "/fixture/picked",
     );
   });
@@ -497,6 +517,7 @@ describe("host.select-discovered-codex", () => {
       "/fixture/x",
     );
     expect(s.verifyCodexExecutable).toHaveBeenCalledExactlyOnceWith(
+      select,
       "/fixture/candidate",
       { canonicalPath: "/fixture/candidate", sha256: sha("c") },
     );
@@ -531,9 +552,24 @@ describe("host.verify-codex", () => {
       ok: true,
     });
     expect(s.verifyCodexExecutable).toHaveBeenCalledExactlyOnceWith(
+      { kind: "host.verify-codex" },
       "/fixture/codex",
     );
   });
+
+  it.each(["host.select-codex", "host.verify-codex", "host.remove-codex"])(
+    "%s opens nothing while the connector runs",
+    async (kind) => {
+      const s = scene();
+      s.state.connectorRunning = true;
+      expect(await s.run({ kind })).toMatchObject({
+        error: "CONNECTOR_STOP_REQUIRED",
+      });
+      expect(s.selectedCodexExecutable).not.toHaveBeenCalled();
+      expect(s.verifyCodexExecutable).not.toHaveBeenCalled();
+      expect(s.configuration.clearCodexHost).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("host.refresh-codex-task-models", () => {

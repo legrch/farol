@@ -31,7 +31,8 @@ type SurfacePorts = TaskSurfacePorts<ProductTaskCommandResult>;
 type DemoPorts = Parameters<typeof createProductTasksState>[0];
 export type TaskAssemblyPorts = Pick<
   NativeAssemblyPorts,
-  | "authorityTransitions"
+  | "authority"
+  | "agentChanged"
   | "buildIdentity"
   | "configuration"
   | "nativeWorkspace"
@@ -253,7 +254,8 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     agent,
     owner: taskOwner,
     taskMutations,
-    authorityTransitions: ports.authorityTransitions,
+    authority: ports.authority,
+    agentChanged: ports.agentChanged,
     taskFailure,
     taskSuccess,
     publishTasksState,

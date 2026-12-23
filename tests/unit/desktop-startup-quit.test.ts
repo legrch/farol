@@ -5,7 +5,6 @@ import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startDesktop } from "../../apps/desktop/boot/startup";
-import { DesktopAdmission } from "../../apps/desktop/host/admission";
 import { runPrimaryStartup } from "../../apps/desktop/host/primary";
 import { hostCells } from "../../apps/desktop/host/state";
 import {
@@ -24,6 +23,7 @@ import {
 import { ledgerBridge } from "../support/ledger";
 import { done as answered, preparedBridge } from "../support/prepared";
 import { createPreparedTasks } from "../../apps/desktop/chat/prepared";
+import { openAdmission, openFacts } from "../support/desktop-admission";
 
 // The real startup steps with the real Quit assembly, over a private state
 // root: a Quit arrives from the menu or the menu bar while one step is in
@@ -268,7 +268,7 @@ function fixture(
       isolatedE2EHome: undefined,
     },
   };
-  const desktopAdmission = new DesktopAdmission({} as never);
+  const desktopAdmission = openAdmission({} as never);
   const opened =
     (name: string, work: Promise<unknown> = Promise.resolve()) =>
     async () => {
@@ -299,6 +299,11 @@ function fixture(
   });
   const done = {
     desktopAdmission,
+    desktopFacts: openFacts(),
+    openDesktopFacts: async () => {
+      log.push("facts");
+      return true;
+    },
     instance: () => ({
       listenForSecondInstance: () => {},
       isPrimaryReady: () =>

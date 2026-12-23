@@ -728,7 +728,7 @@ it("forgets a finished result that a reset dismissed", async () => {
         retainedConversation: owner,
         desktopAdmission: {
           occupied: () => false,
-          reserveAdmitted: () => ({ release() {} }),
+          reserveAdmitted: () => ({ refusal: async () => null, release() {} }),
         } as never,
         configuration: () =>
           ({

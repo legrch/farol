@@ -25,10 +25,7 @@ function fixture() {
     env: {} as Record<string, string | undefined>,
   };
   const authority = {
-    withReservation: vi.fn(async (_kind: string, work: () => Promise<void>) => {
-      await work();
-      return { admitted: true };
-    }),
+    hold: vi.fn(async () => ({ held: true, release: async () => undefined })),
   };
   const admission = { occupied: () => false, closed: () => false };
   const nativeWorkspace = { execute: vi.fn() };
@@ -43,7 +40,7 @@ function fixture() {
   const ports = {
     configuration,
     configurationFailure: (error: string) => ({ ok: false, error }),
-    authorityTransitions: vi.fn(() => authority),
+    authority: vi.fn(() => authority),
     desktopAdmission: vi.fn(() => admission),
     codexAgentOperationActive: () => false,
     secureMcpConnectorRuntime: () => null,
@@ -68,7 +65,7 @@ const labels = { title: "Attach", buttonLabel: "Use" };
 describe("shell workspace owners", () => {
   it("reads nothing main declares later until the first call", () => {
     const { ports } = fixture();
-    expect(ports.authorityTransitions).not.toHaveBeenCalled();
+    expect(ports.authority).not.toHaveBeenCalled();
     expect(ports.desktopAdmission).not.toHaveBeenCalled();
     expect(ports.configuration).not.toHaveBeenCalled();
   });
@@ -77,7 +74,7 @@ describe("shell workspace owners", () => {
     const { shell, ports } = fixture();
     await shell.measuredRootIdentity("/missing-farol-root");
     await shell.measuredRootIdentity("/missing-farol-root");
-    expect(ports.authorityTransitions).toHaveBeenCalledOnce();
+    expect(ports.authority).toHaveBeenCalledOnce();
     expect(ports.desktopAdmission).toHaveBeenCalledOnce();
   });
 

@@ -39,6 +39,7 @@ import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contrac
 import { SettingsDocuments, SettingsPolicyBridge } from "../bridge/settings.ts";
 import { TunnelBridge } from "../bridge/tunnel.ts";
 import { LifetimeBridge } from "../bridge/lifetime.ts";
+import { DesktopFactsBridge } from "../bridge/facts.ts";
 import {
   type Context,
   type CoreRetirementAcknowledged,
@@ -151,6 +152,8 @@ export class DesktopGoCore {
   readonly tunnel: TunnelBridge;
   // Go's owner of the Computer launch root: Stop, drain and receipt.
   readonly lifetime: LifetimeBridge;
+  // What only the desktop knows, pushed to Go and held there with this core.
+  readonly facts: DesktopFactsBridge;
   // The ledger of one-shot ChatGPT operations; it is recovered once, at start.
   readonly operations: OperationLedgerBridge;
   // The prepared ChatGPT task, which Go alone holds and judges.
@@ -204,6 +207,7 @@ export class DesktopGoCore {
     this.liveTasks = new TaskRegistryBridge(client);
     this.tunnel = new TunnelBridge(client);
     this.lifetime = new LifetimeBridge(client);
+    this.facts = new DesktopFactsBridge(client);
     this.operations = new OperationLedgerBridge(client);
     this.preparedTasks = new PreparedTaskBridge(client);
     this.retainedConversation = new RetainedConversationBridge(client);
@@ -292,8 +296,8 @@ export class DesktopGoCore {
       throw new BridgeError("unavailable", "host_core_closing");
     return this.continuity.observe();
   }
-  // The trusted Desktop owns original effect calls; protected C7 Go custody
-  // owns the phases. These methods are never exposed to the renderer.
+  // Go owns the original stop; this reads whether one is still pending. Never
+  // exposed to the renderer.
   observeOriginalStop() {
     if (this.closeResult)
       throw new BridgeError("unavailable", "host_original_stop_unavailable");

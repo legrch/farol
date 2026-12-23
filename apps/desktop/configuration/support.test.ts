@@ -9,12 +9,12 @@ import {
   ProductSettingsSchema,
   type ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
-import { DesktopAdmission } from "../host/admission";
 import {
   createConfigurationSupport,
   type ConfigurationSupportPorts,
   type SupportConfigurationCommand,
 } from "./support";
+import { openAdmission } from "../../../tests/support/desktop-admission";
 
 // The completion predicate is the one pure collaborator these tests need to
 // observe rather than re-derive: it records the context the handler builds and
@@ -186,7 +186,7 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
     observeSignInStatus,
     isCurrentSignInStatus,
   } as unknown as Route;
-  const admission = new DesktopAdmission({
+  const admission = openAdmission({
     chatGptReadonlyTask: () => false,
     directChatStart: () => false,
     chatGptAttachmentTask: () => false,

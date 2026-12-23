@@ -85,7 +85,7 @@ describe("executable host wiring in main", () => {
       'function selectedCodexExecutable(): Promise< string | "cancelled" | "invalid" > { return executableHost().selectedCodexExecutable(); }',
     );
     expect(flat).toContain(
-      "return executableHost().verifyCodexExecutable( executablePath, expectedDiscovery, ); }",
+      "return executableHost().verifyCodexExecutable(...args); }",
     );
     expect(flat).toContain(
       'function e2eTunnelClientExecutable(): string | "invalid" | undefined { return executableHost().e2eTunnelClientExecutable(); }',

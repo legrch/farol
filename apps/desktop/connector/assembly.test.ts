@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { AuthorityTransitionReservation } from "../host/transition";
-import { DesktopAdmission } from "../host/admission";
 import { connectorCells } from "../host/state";
 import { assembleConnector, type ConnectorAssemblyPorts } from "./assembly";
 import { createConnectorCheck } from "./check";
 import { createConnectorStart } from "./start";
 import { createConnectorStop } from "./stop";
 import { createConnectorVerify } from "./verify";
+import { openAdmission } from "../../../tests/support/desktop-admission";
 
 vi.mock("electron", () => ({ app: {}, BrowserWindow: class {}, screen: {} }));
 // The real factories, observed: how often each host is built, and from what.
@@ -29,7 +29,7 @@ vi.mock("./verify", async (original) => {
 
 function fixture() {
   const state = connectorCells();
-  const desktopAdmission = new DesktopAdmission({
+  const desktopAdmission = openAdmission({
     chatGptReadonlyTask: () => false,
     directChatStart: () => false,
     chatGptAttachmentTask: () => false,

@@ -111,7 +111,7 @@ describe("connector stop wiring in main", () => {
       "const { computerMcpLifecycle, stopAndConfirmComputerMcp } = connector;",
     );
     expect(configuration).toContain(
-      " computerMcpLifecycle, stopAndConfirmComputerMcp,",
+      " stopAndConfirmComputerMcp, computerMcpLifecycle,",
     );
   });
 });

@@ -19,7 +19,6 @@ import { ConnectorRuntimeEffectUnknown } from "../../apps/desktop/connector/remo
 import { createConnectorStart } from "../../apps/desktop/connector/start";
 import { createConnectorStop } from "../../apps/desktop/connector/stop";
 import { connectorTransport } from "../../apps/desktop/connector/supervisor";
-import { DesktopAdmission } from "../../apps/desktop/host/admission";
 import { createExecutableHost } from "../../apps/desktop/host/executable";
 import { AuthorityTransitionReservation } from "../../apps/desktop/host/transition";
 import { TUNNEL_CLIENT } from "../../apps/desktop/tunnel-client-contract";
@@ -34,6 +33,7 @@ import {
 import { expectGoldenTable } from "../support/golden";
 import { SettingsFaults } from "../support/recorders";
 import { RuledConfigurationService } from "../support/rules";
+import { openAdmission } from "../support/desktop-admission";
 
 const NOW = "2026-10-04T09:00:00.000Z";
 const DIRECTORY = "/controlled/app";
@@ -492,7 +492,7 @@ class Desktop {
     const self = this;
     const runtime = this.runtime();
     const core = this.core();
-    const admission = new DesktopAdmission({
+    const admission = openAdmission({
       chatGptReadonlyTask: () => false,
       directChatStart: () => false,
       chatGptAttachmentTask: () => false,

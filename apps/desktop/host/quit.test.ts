@@ -152,6 +152,7 @@ async function fixture(
         quitting = true;
         log.push("claim");
       },
+      told: async () => true,
     },
     cancelConnectorResume: mark("cancel-resume"),
     connectorStartCancellation: () => null,

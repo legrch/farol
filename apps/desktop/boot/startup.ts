@@ -126,6 +126,9 @@ export async function startDesktop(
     proceed();
     await presentDesktop(base, done, configuration, proceed);
     proceed();
+    // The recovery of the execution fence and the local runtime are there now.
+    await done.desktopFacts.changed();
+    proceed();
     followWindow(base, done);
     armSignals(base, done, quitSignals);
     // A reboot can renumber the startup volume; with path-bound approval that

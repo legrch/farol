@@ -4,7 +4,7 @@ import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import type { TaskMutationGate } from "../task/gate";
-import type { AuthorityTransitionReservation } from "../host/transition";
+import type { DesktopAuthority } from "../host/authority";
 import type { DesktopAdmission } from "../host/admission";
 import type { OperationsRecorder } from "../renderer/operations-contract";
 import { createQuitUpdatePreparation } from "../quit/preparation";
@@ -88,13 +88,13 @@ export type InstalledUpdateHostPorts = Readonly<{
   configurationChanged(): void;
   admission: Pick<
     DesktopAdmission,
-    "quitInProgress" | "updateBlocker" | "enterUpdate"
+    "quitInProgress" | "updateBlocker" | "enterUpdate" | "told"
   >;
   configuration(): Pick<
     ProductConfigurationService,
     "snapshot" | "recordSecureMcpDrained"
   > | null;
-  authorityTransitions: AuthorityTransitionReservation;
+  authority: Pick<DesktopAuthority, "hold">;
   taskMutations(): Pick<TaskMutationGate, "tryEnter">;
   connector(): Pick<SecureMcpConnectorRuntime, "isRunning"> | null;
   routes(): Iterable<UpdateRoute>;
@@ -229,23 +229,26 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
           const snapshot = host.configuration()?.snapshot();
           if (!snapshot || snapshot.status !== "ready")
             return { ok: false, code: "UPDATE_STATE_UNREADABLE" };
-          const transition =
-            host.authorityTransitions.tryReserve("authority-change");
-          if (!transition) return { ok: false, code: "UPDATE_WORK_PENDING" };
           const taskClaim = host.taskMutations().tryEnter();
-          if (!taskClaim) {
-            transition.release();
-            return { ok: false, code: "UPDATE_WORK_PENDING" };
-          }
+          if (!taskClaim) return { ok: false, code: "UPDATE_WORK_PENDING" };
+          // The desktop closes before anything is awaited, and Go before the
+          // hold: nothing new is admitted on either side from here.
           const updateAdmission = host.admission.enterUpdate();
           if (!updateAdmission) {
             taskClaim.release();
-            transition.release();
             return { ok: false, code: "UPDATE_WORK_PENDING" };
           }
           // Hide embedded input before any asynchronous probe; IPC and configuration
           // admission above stay reserved through the final helper handoff.
           host.applyLayout();
+          const transition = await host.authority.hold("update");
+          if (!transition.held || !(await host.admission.told())) {
+            if (transition.held) await transition.release();
+            taskClaim.release();
+            updateAdmission.release();
+            host.applyLayout();
+            return { ok: false, code: "UPDATE_WORK_PENDING" };
+          }
           const browserAdmissions: Array<
             Extract<
               Awaited<ReturnType<ChatGptRoute["acquireUpdateIdle"]>>,
@@ -275,8 +278,9 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
                 throw new Error("UPDATE_BROWSER_RELEASE_UNCONFIRMED");
               if (lease) await releasePromotionLease(lease);
               taskClaim.release();
-              transition.release();
+              await transition.release();
               updateAdmission.release();
+              await host.admission.told();
               host.applyLayout();
             },
             resumeConnector: async () => {

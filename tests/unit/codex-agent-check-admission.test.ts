@@ -48,14 +48,15 @@ function productAgentOpenAdmitted(
 
 function reserved(): Readonly<{
   transitions: AuthorityTransitionReservation;
-  admission: NonNullable<
-    ReturnType<AuthorityTransitionReservation["tryReserve"]>
-  >;
+  admission: Readonly<{ release: () => Promise<void> }>;
 }> {
   const transitions = new AuthorityTransitionReservation();
   const admission = transitions.tryReserve("agent-admission");
   expect(admission).not.toBeNull();
-  return { transitions, admission: admission! };
+  return {
+    transitions,
+    admission: { release: async () => admission!.release() },
+  };
 }
 
 describe("S35-Q1 native Agent check authority admission", () => {
