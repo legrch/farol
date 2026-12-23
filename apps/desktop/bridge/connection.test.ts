@@ -1,0 +1,288 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ConnectionBridge } from "./connection.ts";
+import { SettingsDocuments } from "./settings.ts";
+import { BridgeError, ReadExpiredError, type Client } from "./client.ts";
+import { RequestNotSentError } from "./client.ts";
+import type {
+  ComputerConnectorObserved,
+  ComputerConnectorReport,
+  Context,
+  Json,
+  Outcome,
+  SettingsDocumentState,
+} from "./wire.ts";
+
+// A scripted peer: no core, pipe or file. What the connection client asks, what
+// it makes of each answer and what it asks after a lost one.
+const peer: Context = { profileId: "profile", backendGeneration: "backend" };
+
+afterEach(() => vi.useRealTimers());
+
+type Call = Readonly<{
+  method: string;
+  body: Json;
+  operationId?: string | undefined;
+  timeoutMs: number;
+  answer: (data: unknown, outcome?: Partial<Outcome>) => void;
+  late: (data: unknown) => void;
+  fail: (error: unknown) => void;
+}>;
+
+function harness() {
+  const calls: Call[] = [];
+  const shown: string[] = [];
+  let alive = true;
+  const client = {
+    get verifiedContext() {
+      if (!alive) throw new BridgeError("unavailable", "backend_unavailable");
+      return peer;
+    },
+    request: ((
+      method: string,
+      body: Json,
+      options: {
+        id: string;
+        operationId?: string;
+        timeoutMs: number;
+        late?: (outcome: Outcome) => void;
+      },
+    ) =>
+      new Promise((resolve, reject) => {
+        const outcome = (data: unknown, over?: Partial<Outcome>) =>
+          ({
+            status: "ok",
+            requestId: options.id,
+            ...(options.operationId
+              ? { operationId: options.operationId }
+              : {}),
+            context: peer,
+            data,
+            ...over,
+          }) as Outcome;
+        calls.push({
+          method,
+          body,
+          operationId: options.operationId,
+          timeoutMs: options.timeoutMs,
+          answer: (data, over) => resolve(outcome(data, over)),
+          late: (data) => options.late?.(outcome(data)),
+          fail: reject,
+        });
+      })) as Client["request"],
+  };
+  const documents = new SettingsDocuments(client, (state) =>
+    shown.push(state.sequence),
+  );
+  const connection = new ConnectionBridge(client, documents);
+  const of = (method: string) =>
+    calls.filter((item) => item.method === `computer.${method}`);
+  return {
+    connection,
+    calls,
+    of,
+    shown,
+    end: () => {
+      alive = false;
+    },
+  };
+}
+
+const state = (sequence: string): SettingsDocumentState => ({
+  sequence,
+  document: JSON.stringify({ revision: Number(sequence) }),
+  served: "none",
+});
+const seen = (
+  sequence: string,
+  over: Partial<ComputerConnectorObserved> = {},
+): ComputerConnectorObserved => ({
+  sequence,
+  running: false,
+  unresolved: false,
+  starting: false,
+  busy: false,
+  reserved: false,
+  reports: [],
+  ...over,
+});
+const report = (sequence: string): ComputerConnectorReport => ({
+  sequence,
+  binding: {
+    buildId: "a".repeat(64),
+    profileId: "profile",
+    backendGeneration: "backend",
+    runtimeId: "runtime",
+    connectorGeneration: "1",
+  },
+  computerGeneration: "2",
+  connectorGeneration: "1",
+  code: "CONNECTOR_TUNNEL_EXITED",
+});
+const started = (status = "done", code?: string) => ({
+  status,
+  ...(code ? { code } : {}),
+  state: state("3"),
+});
+const settle = async () => {
+  for (let turn = 0; turn < 40; turn += 1) await Promise.resolve();
+};
+
+describe("the connection client", () => {
+  it("asks one start once and shows the settings of its answer", async () => {
+    const h = harness();
+    const reply = h.connection.start("repair");
+    expect(h.calls).toHaveLength(1);
+    expect(h.calls[0]).toMatchObject({
+      method: "computer.connector.start",
+      body: { kind: "repair" },
+      timeoutMs: 30000,
+    });
+    expect(h.calls[0]!.operationId).toBeDefined();
+    h.calls[0]!.answer(started("refused", "CONNECTOR_ALREADY_RUNNING"));
+    await expect(reply).resolves.toMatchObject({
+      status: "refused",
+      code: "CONNECTOR_ALREADY_RUNNING",
+    });
+    expect(h.shown).toEqual(["3"]);
+    expect(h.calls).toHaveLength(1);
+  });
+
+  it("reads the state after a lost answer and never asks again", async () => {
+    const h = harness();
+    const reply = h.connection.start("start");
+    h.calls[0]!.fail(new BridgeError("unknown", "response_timeout"));
+    await settle();
+    expect(h.of("connector.observe")).toHaveLength(1);
+    expect(h.of("connector.observe")[0]).toMatchObject({
+      body: { after: "0" },
+    });
+    expect(h.of("connector.observe")[0]!.operationId).toBeUndefined();
+    h.of("connector.observe")[0]!.answer(seen("4", { running: true }));
+    await expect(reply).resolves.toEqual({ status: "unknown" });
+    expect(h.connection.seen).toMatchObject({ running: true });
+    expect(h.of("connector.start")).toHaveLength(1);
+  });
+
+  it.each([
+    ["a repeated operation", "computer_connection_repeated", "unknown"],
+    ["an answer Go could not give", undefined, "unknown"],
+  ])("keeps %s unknown", async (_name, code, status) => {
+    const h = harness();
+    const reply = h.connection.stop("owner");
+    h.calls[0]!.answer(undefined, {
+      status: status as Outcome["status"],
+      ...(code ? { code } : {}),
+    });
+    await settle();
+    h.of("connector.observe")[0]!.answer(seen("1"));
+    await expect(reply).resolves.toEqual({ status: "unknown" });
+    expect(h.of("connector.stop")).toHaveLength(1);
+  });
+
+  it("calls a command that never left a refusal", async () => {
+    const h = harness();
+    const reply = h.connection.start("start");
+    h.calls[0]!.fail(new RequestNotSentError());
+    await expect(reply).resolves.toEqual({
+      status: "refused",
+      code: "SETTINGS_UNAVAILABLE",
+      unrun: true,
+    });
+    expect(h.calls).toHaveLength(1);
+  });
+
+  it("waits past the client's own wait for the same answer", async () => {
+    const h = harness();
+    const reply = h.connection.connect({ tunnelId: "tunnel_1", key: "secret" });
+    h.calls[0]!.fail(new ReadExpiredError());
+    await settle();
+    h.calls[0]!.late({ status: "done", step: "complete", state: state("3") });
+    await expect(reply).resolves.toMatchObject({
+      status: "done",
+      answer: { step: "complete" },
+    });
+    expect(h.calls).toHaveLength(1);
+  });
+
+  it("is unknown when the core ends under a long command", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    const reply = h.connection.start("start");
+    h.calls[0]!.fail(new ReadExpiredError());
+    await settle();
+    h.end();
+    await vi.advanceTimersByTimeAsync(500);
+    await expect(reply).resolves.toEqual({ status: "unknown", gone: true });
+    expect(h.calls).toHaveLength(1);
+  });
+
+  it("bounds a Stop with a deadline to it", async () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const h = harness();
+    const reply = h.connection.stop("quit", 1_005_000);
+    expect(h.calls[0]).toMatchObject({
+      body: { kind: "quit", deadlineMillis: "1005000" },
+      timeoutMs: 7000,
+    });
+    h.calls[0]!.answer({ status: "done", state: state("2") });
+    await expect(reply).resolves.toMatchObject({ status: "done" });
+  });
+
+  it("sends the events of the host in their order", async () => {
+    const h = harness();
+    const slept = h.connection.signal("sleep");
+    const woke = h.connection.signal("wake");
+    await settle();
+    expect(h.calls.map((item) => item.body)).toEqual([{ kind: "sleep" }]);
+    h.calls[0]!.answer({ status: "done" });
+    await settle();
+    expect(h.calls.map((item) => item.body)).toEqual([
+      { kind: "sleep" },
+      { kind: "wake" },
+    ]);
+    h.calls[1]!.answer({ status: "done" });
+    await expect(slept).resolves.toMatchObject({ status: "done" });
+    await expect(woke).resolves.toMatchObject({ status: "done" });
+  });
+
+  it("holds the newest state and gives each report once", async () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const h = harness();
+    const states: string[] = [];
+    const reports: string[] = [];
+    h.connection.follow(
+      (value) => states.push(value.sequence),
+      (value) => reports.push(value.sequence),
+    );
+    expect(h.calls[0]).toMatchObject({
+      method: "computer.connector.observe",
+      body: { after: "0", deadlineMillis: "1014000" },
+    });
+    h.calls[0]!.answer(seen("2", { reports: [report("1")] }));
+    await settle();
+    expect(h.calls[1]).toMatchObject({ body: { after: "2" } });
+    h.calls[1]!.answer(seen("5", { reports: [report("1"), report("2")] }));
+    await settle();
+    expect(states).toEqual(["2", "5"]);
+    expect(reports).toEqual(["1", "2"]);
+    // A state that did not move is asked about again only after a pause.
+    h.calls[2]!.answer(seen("5"));
+    await settle();
+    expect(h.calls).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.calls).toHaveLength(4);
+    const ended = h.connection.unfollow();
+    h.calls[3]!.fail(new BridgeError("unknown", "client_closed"));
+    await ended;
+    expect(h.calls).toHaveLength(4);
+  });
+
+  it("shows nothing once the core is gone", async () => {
+    const h = harness();
+    const read = h.connection.read();
+    h.calls[0]!.answer(seen("1", { running: true }));
+    await expect(read).resolves.toMatchObject({ running: true });
+    h.end();
+    expect(h.connection.seen).toBeUndefined();
+  });
+});

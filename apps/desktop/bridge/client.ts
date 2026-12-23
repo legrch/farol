@@ -108,7 +108,11 @@ export class Client {
   // backpressure.
   private expiredReads = new Map<
     string,
-    Readonly<{ callerId: string; late: (outcome: Outcome) => void }>
+    Readonly<{
+      callerId: string;
+      operationId?: string;
+      late: (outcome: Outcome) => void;
+    }>
   >();
   // Every wire request carries the next sequence of its lane under this
   // connection nonce: ordinary calls share one lane, each registered read-only
@@ -293,8 +297,9 @@ export class Client {
       timeoutMs?: number;
       // Trusted host budget only; never sent as transport or provider authority.
       deadlineAtMillis?: number;
-      // For a read that may take long: its expiry ends this call only, and a
-      // later answer goes here.
+      // For a call that may take long, a read or a command whose owner works
+      // to its own end: its expiry ends this call only, and a later answer
+      // goes here.
       late?: (outcome: Outcome) => void;
     } = {},
   ): Promise<Outcome> {
@@ -462,6 +467,9 @@ export class Client {
           this.expiredReads.set(wireId, {
             callerId: pending.callerId,
             late: pending.late,
+            ...(pending.operationId === undefined
+              ? {}
+              : { operationId: pending.operationId }),
           });
           pending.reject(new ReadExpiredError());
           return;
@@ -575,7 +583,7 @@ export class Client {
       if (
         !result ||
         result.requestId !== response.id ||
-        result.operationId !== undefined ||
+        result.operationId !== overdue.operationId ||
         (this.context &&
           (result.context.profileId !== this.context.profileId ||
             result.context.backendGeneration !==
