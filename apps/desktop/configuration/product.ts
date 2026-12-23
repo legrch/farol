@@ -82,11 +82,9 @@ import {
   type OriginalStopSelection,
 } from "./stop";
 import {
-  lastVerifiedAttachmentCapturable,
   legacyAppPendingSeparable,
   legacyVerificationWithdrawalPending,
   taskSourceWithdrawalFloor,
-  withLastVerifiedAttachment,
   withLastVerifiedAttachmentKept,
   withLegacyAppPendingSeparated,
   withLegacyVerificationWithdrawn,
@@ -299,14 +297,16 @@ export class ProductConfigurationService {
         this.current = this.fenceTaskSource(invalidated);
       }
     }
-    // Older Dev profiles stored only the live attachment. Capture a valid
-    // saved proof before a later runtime restart clears that live field.
-    const attachment = lastVerifiedAttachmentCapturable(this.current);
-    if (attachment !== null) {
-      await this.mutate((settings) =>
-        withLastVerifiedAttachment(settings, attachment),
-      );
-    }
+  }
+
+  // An older profile holds only its live proof. Go keeps it as the last
+  // verified one, once the core is attached and before anything can clear the
+  // live field. A refusal or no answer leaves the file for the next start, and
+  // nothing reads as verified because of it.
+  async captureLiveAttachment(): Promise<MutationResult> {
+    return this.ruled(() => ({ kind: "capture", input: {} }), {
+      skipUnchanged: true,
+    });
   }
 
   snapshot(): ProductConfigurationSnapshot {

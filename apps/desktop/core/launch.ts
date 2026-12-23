@@ -7,8 +7,8 @@ type Settings = Extract<
 
 /**
  * Brings the Go core up at startup: the process, its audit and its settings
- * link, in that order. Nothing runs without a compiled declaration and ready
- * settings.
+ * link, in that order, then the one settings record that waits for the core.
+ * Nothing runs without a compiled declaration and ready settings.
  */
 export async function launchGoCore(
   ports: Readonly<{
@@ -23,6 +23,8 @@ export async function launchGoCore(
     shellAvailable: () => boolean;
     info: (line: string) => void;
     connectSettings: () => Promise<void>;
+    /** The first write over the attached core; see captureLiveAttachment. */
+    capture: () => Promise<unknown>;
   }>,
 ): Promise<void> {
   // Configuration faults remain observable in the recovery UI. Without the
@@ -51,4 +53,6 @@ export async function launchGoCore(
         }),
     );
   await ports.connectSettings();
+  ports.proceed();
+  await ports.capture();
 }

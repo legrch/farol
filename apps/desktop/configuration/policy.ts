@@ -39,7 +39,8 @@ export type SettingsChange = Readonly<
           | "attach"
           | "recordPending"
           | "clearPending"
-          | "publishStop";
+          | "publishStop"
+          | "capture";
         input: object;
       }
   )

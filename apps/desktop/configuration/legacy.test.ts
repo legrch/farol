@@ -11,7 +11,6 @@ import {
   legacyAppPendingSeparable,
   legacyVerificationWithdrawalPending,
   taskSourceWithdrawalFloor,
-  withLastVerifiedAttachment,
   withLastVerifiedAttachmentKept,
   withLegacyAppPendingSeparated,
   withLegacyVerificationWithdrawn,
@@ -539,26 +538,6 @@ describe("last verified attachment capture", () => {
     ],
   ])("captures nothing for %s", (_, settings) => {
     expect(lastVerifiedAttachmentCapturable(settings)).toBeNull();
-  });
-
-  it("records the captured proof without touching the live attachment", () => {
-    const before = liveAttachmentOnly();
-    const attachment = lastVerifiedAttachmentCapturable(before);
-    expect(attachment).not.toBeNull();
-    const next = withLastVerifiedAttachment(
-      before,
-      attachment as SecureMcpAttachment,
-    );
-    expect(next.revision).toBe(before.revision + 1);
-    expect(next.connectors.secureMcp.lastVerifiedAttachment).toEqual(
-      attachmentRecord(),
-    );
-    expect(next.connectors.secureMcp.attachment).toBe(
-      before.connectors.secureMcp.attachment,
-    );
-    expect(next.setup).toBe(before.setup);
-    ProductSettingsSchema.parse(next);
-    expect(lastVerifiedAttachmentCapturable(next)).toBeNull();
   });
 });
 
