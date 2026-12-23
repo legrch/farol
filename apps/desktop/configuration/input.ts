@@ -80,10 +80,9 @@ export type SettingsDeliveryStore = Readonly<{
   fence(): Promise<void>;
 }>;
 
-// The same cross-process exclusion the Go task registry and the
-// ChatGPT journals use (see `host/fence.ts`), structurally duplicated here
-// rather than imported: both shapes are simple ports, and a guarded edit has
-// its own fence and its own refusal. Whichever side actually holds the lease wins; the loser gets its
+// The same cross-process exclusion the Go task registry and the ChatGPT
+// operation ledger take (see `update/lease.ts`): a guarded edit has its own
+// port and its own refusal. Whichever side actually holds the lease wins; the loser gets its
 // own refusal.
 export type WorkspaceEditLeaseHold = Readonly<{
   release(): Promise<void>;

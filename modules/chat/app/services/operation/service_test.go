@@ -275,9 +275,8 @@ func recovered(t *testing.T, s *service.Service, journal operation.Journal) stri
 	return string(result.Outstanding[0].Phase)
 }
 
-// The table src/apps/desktop/chatgpt/journal.test.ts holds the TypeScript writer
-// to: under the same clocks the same steps are refused alike and leave the same
-// bytes.
+// The table states the steps of the builds before this one: under the same clocks
+// the same steps are refused alike and leave the same bytes.
 func TestTheSharedSequences(t *testing.T) {
 	for _, c := range table(t) {
 		t.Run(c.Name, func(t *testing.T) {

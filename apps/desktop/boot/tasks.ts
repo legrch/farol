@@ -51,7 +51,6 @@ export function composeTasks(base: DesktopBase, later: TaskStepPorts) {
   const tasks = assembleTasks({
     desktopGoCore: cells.desk.goCore.get,
     agent: cells.agent,
-    userData: () => app.getPath("userData"),
     env: process.env,
     statePaths,
     demoMode,

@@ -131,7 +131,6 @@ export const nativeLockFiles = Object.freeze([
   "apps/desktop/recovery/fence.test.ts",
   "apps/desktop/runtime/lifecycle.test.ts",
   "apps/desktop/update/lease.test.ts",
-  "src/apps/desktop/chatgpt/lease.test.ts",
   "src/modules/computer/infra/mcp/fence.test.ts",
   "src/modules/computer/infra/mcp/lifecycle.test.ts",
   "src/pkg/lock/darwin.test.ts",

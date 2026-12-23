@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  ChatGptTaskJournalRecordSchema,
-  deepTestJournalFileName,
-} from "./record";
+import { ChatGptTaskJournalRecordSchema } from "./record";
 
 const id = "465a9d2b-2080-4324-8d68-190efb462e01";
 const record = {
@@ -31,10 +28,5 @@ describe("ChatGPT journal record shape", () => {
       ChatGptTaskJournalRecordSchema.safeParse({ ...record, ...change })
         .success,
     ).toBe(false);
-  });
-
-  it("names a deep-test file only for an operation UUID", () => {
-    expect(deepTestJournalFileName(id)).toBe(`deep-test-${id}.json`);
-    expect(() => deepTestJournalFileName("../../escape")).toThrow();
   });
 });

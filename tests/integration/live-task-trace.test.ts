@@ -474,7 +474,6 @@ function main(
     taskState,
     agent,
     desktopGoCore: () => (core ? desk : null),
-    userData: () => root,
     env: {},
     statePaths: () => ({
       liveTasks: path.join(root, "tasks"),
