@@ -26,7 +26,8 @@ type ListResult struct {
 	GitMetadata *store.GitMetadata
 }
 
-// List dispatches exactly one native listing between two current-approval reads.
+// List dispatches exactly one native listing between two current-approval reads;
+// an inspection of a workspace root asks once more before it reads Git.
 // The fixed lease gates dispatch and disclosure through the injected clock. It
 // does not create an ambient timer or promise to interrupt blocked native IO;
 // native execution retains the caller's cancellation context.
@@ -127,6 +128,10 @@ func (s *Service) directory(ctx context.Context, query ListQuery, inspectOnly bo
 	}
 	var metadata *store.GitMetadata
 	if inspectOnly && query.RelativePath == "." {
+		// The Git layout is a second read, so it is admitted like the first.
+		if err = s.stillAdmitted(ctx, initial, query.WorkspaceID, target, deadline, nil); err != nil {
+			return nil, err
+		}
 		if metadata, err = s.discover(ctx, witnessedRoot(binding), historyApproved); err != nil {
 			return nil, err
 		}
@@ -143,7 +148,21 @@ func (s *Service) directory(ctx context.Context, query ListQuery, inspectOnly bo
 		}
 	}
 	var result *ListResult
-	err = s.withCurrent(ctx, func(current authority.Approval) error {
+	err = s.stillAdmitted(ctx, initial, query.WorkspaceID, target, deadline, func() {
+		result = &ListResult{WorkspaceID: query.WorkspaceID, RelativePath: query.RelativePath,
+			Root: witnessedRoot(binding), WritableByOthers: binding.WritableByOthers, Entries: slices.Clone(entries), Truncated: truncated,
+			GitMetadata: metadata}
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+// stillAdmitted asks the lease and the current approval again, running admitted
+// while that approval is held.
+func (s *Service) stillAdmitted(ctx context.Context, initial authority.Approval, workspaceID, target string, deadline time.Time, admitted func()) error {
+	err := s.withCurrent(ctx, func(current authority.Approval) error {
 		now := s.clock.Now()
 		if err := liveLease(ctx, now, deadline); err != nil {
 			return err
@@ -151,22 +170,19 @@ func (s *Service) directory(ctx context.Context, query ListQuery, inspectOnly bo
 		if !authority.SameApprovalPolicy(initial, current) {
 			return authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-approval")
 		}
-		if err := authority.AuthorizeOwnerList(current, query.WorkspaceID, target, now); err != nil {
+		if err := authority.AuthorizeOwnerList(current, workspaceID, target, now); err != nil {
 			return err
 		}
-		result = &ListResult{WorkspaceID: query.WorkspaceID, RelativePath: query.RelativePath,
-			Root: witnessedRoot(binding), WritableByOthers: binding.WritableByOthers, Entries: slices.Clone(entries), Truncated: truncated,
-			GitMetadata: metadata}
+		if admitted != nil {
+			admitted()
+		}
 		return nil
 	})
 	// A successful callback is insufficient: the enclosing port must also succeed.
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if err := liveLease(ctx, s.clock.Now(), deadline); err != nil {
-		return nil, err
-	}
-	return result, nil
+	return liveLease(ctx, s.clock.Now(), deadline)
 }
 
 // discover reads the Git layout of the inspected root. A layout that is not

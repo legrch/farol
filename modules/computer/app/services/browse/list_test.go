@@ -394,7 +394,7 @@ func TestInspectChecksWithoutListing(t *testing.T) {
 	native := &inspected{Workspace: f.native, approvals: &f.currentCalls}
 	f.service.native = native
 	out, err := f.service.Inspect(context.Background(), InspectQuery(request()))
-	if err != nil || out == nil || out.Root != (port.Root{Path: "/work", Device: "56", Inode: "78"}) || len(out.Entries) != 0 || out.Truncated || f.native.calls != 0 || f.currentCalls != 2 {
+	if err != nil || out == nil || out.Root != (port.Root{Path: "/work", Device: "56", Inode: "78"}) || len(out.Entries) != 0 || out.Truncated || f.native.calls != 0 || f.currentCalls != 3 {
 		t.Fatalf("%+v %v", out, err)
 	}
 	if !slices.Equal(native.at, []int{1}) {
@@ -481,6 +481,7 @@ type inspected struct {
 	git       *store.GitMetadata
 	gitErr    error
 	asked     []gitAsk
+	during    func()
 }
 
 type gitAsk struct {
@@ -495,8 +496,37 @@ func (n *inspected) GitMetadata(_ context.Context, root port.Root, history bool)
 
 func (n *inspected) Inspect(_ context.Context, r store.ListRequest) (*store.DirectoryBinding, error) {
 	n.at = append(n.at, *n.approvals)
+	if n.during != nil {
+		n.during()
+	}
 	return &store.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot,
 		ApprovedPhysical: port.Root{Path: r.Workspace.Root, Device: "56", Inode: "78"}}, nil
+}
+
+// The Git layout is a second read of the disk. It starts only while the lease
+// is open and the approval that admitted the inspection still stands.
+func TestInspectAsksAgainBeforeTheGitRead(t *testing.T) {
+	cases := []struct {
+		name, code string
+		change     func(*fixture)
+	}{
+		{"lease over", "AUTHORITY_EXPIRED", func(f *fixture) { f.clock.now = f.clock.now.Add(15 * time.Second) }},
+		{"approval expired", "AUTHORITY_EXPIRED", func(f *fixture) { f.approval.ExpiresAt = f.clock.now }},
+		{"approval withdrawn", "AUTHORITY_COMPUTER_MISMATCH", func(f *fixture) { f.approval.Capabilities = nil }},
+		{"new generation", "AUTHORITY_COMPUTER_MISMATCH", func(f *fixture) { f.approval.Generation++ }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture()
+			native := &inspected{Workspace: f.native, approvals: &f.currentCalls, during: func() { tc.change(f) }}
+			f.service.native = native
+			out, err := f.service.Inspect(context.Background(), InspectQuery(request()))
+			if out != nil || len(native.asked) != 0 {
+				t.Fatalf("answered %+v after %v Git reads", out, native.asked)
+			}
+			assertFailure(t, nil, err, tc.code)
+		})
+	}
 }
 
 func TestFilePolicySettingsListAndVerificationSnapshotPropagation(t *testing.T) {
