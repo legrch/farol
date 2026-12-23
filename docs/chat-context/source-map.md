@@ -46,9 +46,9 @@ evidence. Those semantics do not qualify new exact scoped grouping. Reuse the
 owner's observations through an explicit validating mapping; do not present a
 text-only or lossy old checkpoint as an exact source snapshot.
 
-`apps/desktop/provider/checkpoint.ts` already makes one
-`thread/compact/start` request and separately waits for qualified completion
-notifications. Immediate RPC ACK is not completion. Keep its timeout/failed
+The deleted one-shot TypeScript adapter (`apps/desktop/provider/checkpoint.ts`)
+made one `thread/compact/start` request and separately waited for qualified
+completion notifications. Immediate RPC ACK is not completion. Keep its timeout/failed
 result and original operation identity; a portable controlled adapter test does
 not qualify provider-native compaction or authorize a second live call.
 
