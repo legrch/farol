@@ -349,7 +349,7 @@ func (e *engine) stop(t *testing.T) {
 	acknowledged := data[wire.CoreRetirementAcknowledged](t, "CoreRetirementAcknowledged",
 		e.ok("core.retirement.ack", wire.CoreRetirementACK{HandoffId: handoff, ReceiptDigest: prepared.ReceiptDigest}, "ack-"+handoff))
 	e.end(t)
-	if e.exit != nil {
+	if t.Failed() {
 		t.Fatal("no clean exit to record")
 	}
 	e.record(t, acknowledged)
@@ -395,6 +395,27 @@ func (e *engine) end(t *testing.T) {
 	t.Helper()
 	e.ended = true
 	e.peer.t = t
+	// Set before the flush, which may end the test: the pipe still closes and
+	// the engine is waited for, or killed. Its standard error is read only once
+	// the exit was received.
+	defer func() {
+		_ = e.input.Close()
+		select {
+		case <-e.exited:
+			if e.exit != nil {
+				t.Errorf("the engine ended with %v: %s", e.exit, e.stderr)
+			}
+			return
+		case <-time.After(answerBound):
+			_ = e.command.Process.Kill()
+		}
+		select {
+		case <-e.exited:
+			t.Errorf("the engine did not stop: %s", e.stderr)
+		case <-time.After(answerBound):
+			t.Error("the engine did not stop and was not reaped")
+		}
+	}()
 	select {
 	case <-e.exited:
 	default:
@@ -402,16 +423,6 @@ func (e *engine) end(t *testing.T) {
 			closing := true
 			e.call("operation.log.flush", wire.OperationLogFlushRequest{Writer: "desktop", Closing: &closing}, "")
 		}
-	}
-	_ = e.input.Close()
-	select {
-	case <-e.exited:
-		if e.exit != nil {
-			t.Errorf("the engine ended with %v: %s", e.exit, e.stderr)
-		}
-	case <-time.After(answerBound):
-		_ = e.command.Process.Kill()
-		t.Errorf("the engine did not stop: %s", e.stderr)
 	}
 }
 
@@ -497,6 +508,8 @@ func (e *engine) connect(publication wire.ComputerAuthorityPublication, runtime 
 	stream, err := net.Dial("unix", opened.Endpoint.SocketPath)
 	must(e.t, err)
 	e.t.Cleanup(func() { _ = stream.Close() })
+	// The hello is read on this goroutine; the peer bounds what follows.
+	must(e.t, stream.SetDeadline(time.Now().Add(answerBound)))
 	hello, err := json.Marshal(wire.ComputerConnectorHello{Binding: opened.Endpoint.Binding, Token: opened.Endpoint.Token})
 	must(e.t, err)
 	must(e.t, ipc.WriteFrame(stream, hello))
@@ -507,6 +520,7 @@ func (e *engine) connect(publication wire.ComputerAuthorityPublication, runtime 
 	if binding != opened.Endpoint.Binding {
 		e.t.Fatalf("the socket answered another binding: %+v", binding)
 	}
+	must(e.t, stream.SetDeadline(time.Time{}))
 	c := &connector{peer: newPeer(e.t, stream, stream), opened: opened, stream: stream}
 	shake := c.ok("core.handshake", wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: binding.BuildId, ProfileId: binding.ProfileId}, "")
 	c.context = &shake.Context

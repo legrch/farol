@@ -67,8 +67,8 @@ func completed(t *testing.T, outcome wire.Outcome, file string) wire.ComputerCon
 
 // unrepeated requires that the same operation, sent again over the content it
 // would apply to, changes nothing and never answers that it ran. The original
-// content is put back first, so that only the operation's own identity can stop a second
-// application.
+// content is put back first, so that only the operation's own identity can stop
+// a second application: the same edit under a new operation is then applied.
 func unrepeated(t *testing.T, c *connector, file string) {
 	t.Helper()
 	must(t, os.WriteFile(file, []byte(before), 0600))
@@ -78,6 +78,13 @@ func unrepeated(t *testing.T, c *connector, file string) {
 		t.Fatalf("the repeated operation answered %s %s: %s", outcome.Status, value(outcome.Code), outcome.Data)
 	}
 	t.Logf("the repeated operation answers %s %s", outcome.Status, value(outcome.Code))
+	control := "control-" + c.opened.Endpoint.Binding.RuntimeId
+	applied := data[wire.ComputerConnectorMutationResponse](t, "ComputerConnectorMutationResponse",
+		c.ok("computer.workspace.edit", c.edit("status.txt", digest(before), "draft", "published"), control))
+	if applied.Phase != "completed" || applied.OperationId != control {
+		t.Fatalf("the same edit under a new operation was not applied: %+v", applied)
+	}
+	content(t, file, after)
 }
 
 func TestAnEditIsAppliedOnceAndItsReceiptOutlivesAKill(t *testing.T) {
