@@ -320,8 +320,8 @@ readiness time that is left. The key reaches the client only as a
 run by path, so a file replaced between the check and the launch is not detected.
 
 `tests/fixtures/tunnel-command.json`, `tunnel-endpoint.json` and
-`tunnel-health.json` are recorded from the TypeScript functions by their tests and
-replayed by the Go package.
+`tunnel-health.json` were recorded from the TypeScript functions this package
+replaced. The Go package replays them.
 
 ### The desktop calls
 

@@ -1,7 +1,3 @@
-import {
-  readConnectorHealth,
-  connectorHealthWire,
-} from "../../apps/desktop/connector/health.ts";
 import { expect, it } from "vitest";
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
@@ -100,8 +96,15 @@ it("observes and controls the original fixture in the runtime's nested state sto
       metricsRequests: 7,
       lastMode: "hold",
     });
-    // Actual bounded loopback HTTP into the production parser/wire mapping;
-    // all upstream states/times are synthetic, with no Go policy/UI claim.
+    // The report Go reads, over actual loopback HTTP; all upstream states and
+    // times are synthetic. Go's own tests judge how such a report is read.
+    const readReport = async () => {
+      const response = await fetch(url + "health?details=true", {
+        signal: AbortSignal.timeout(1000),
+      });
+      const text = await response.text();
+      return response.ok ? text : null;
+    };
     for (const mode of [
       "recent",
       "stale",
@@ -112,33 +115,33 @@ it("observes and controls the original fixture in the runtime's nested state sto
       "auth401",
     ]) {
       await store.controlHealth(mode);
-      const health = await readConnectorHealth(url);
-      expect(health).not.toBeNull();
-      expect(connectorHealthWire(health)).not.toBeNull();
-      expect(health.runtimeInstanceId).toBe((await store.receipts())[0].id);
+      const report = JSON.parse(await readReport());
+      const control = report.components["control-plane"];
+      expect(report.schema_version).toBe(1);
+      expect(report.runtime.instance_id).toBe((await store.receipts())[0].id);
       if (mode === "http503" || mode === "http504")
-        expect(health.controlPlane.details.httpStatus).toBe(
-          Number(mode.slice(4)),
-        );
-      if (mode === "auth401")
-        expect(health.controlPlane.details.httpStatus).toBe(401);
+        expect(control.details.http_status).toBe(Number(mode.slice(4)));
+      if (mode === "auth401") expect(control.details.http_status).toBe(401);
       if (mode === "first-poll") {
-        expect(health.controlPlane.status).toBe("unknown");
+        expect(control.status).toBe("unknown");
         expect(
-          health.snapshotAtMillis - health.controlPlane.observedAtMillis,
+          Date.parse(report.snapshot_at) - Date.parse(control.observed_at),
         ).toBe(60000);
       }
     }
     await store.controlHealth("future-failure");
-    const unsupportedFailure = await readConnectorHealth(url);
-    expect(unsupportedFailure.controlPlane.details).toBeNull();
     expect(
-      connectorHealthWire(unsupportedFailure).controlPlane,
-    ).not.toHaveProperty("details");
-    for (const mode of ["malformed", "unsupported", "missing", "hold"]) {
-      await store.controlHealth(mode);
-      expect(await readConnectorHealth(url)).toBeNull();
-    }
+      JSON.parse(await readReport()).components["control-plane"].details
+        .failure_category,
+    ).toBe("future_error");
+    await store.controlHealth("malformed");
+    expect(await readReport()).toBe("not-json");
+    await store.controlHealth("unsupported");
+    expect(JSON.parse(await readReport()).schema_version).toBe(99);
+    await store.controlHealth("missing");
+    expect(await readReport()).toBeNull();
+    await store.controlHealth("hold");
+    await expect(readReport()).rejects.toThrow();
     expect((await store.receipts())[0]).toMatchObject({
       pid: child.pid,
       phase: "running",
