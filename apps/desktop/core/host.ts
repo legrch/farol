@@ -31,6 +31,10 @@ import { TaskModelCatalogueBridge } from "../bridge/catalogue.ts";
 import { TaskCurrentSettingsBridge } from "../bridge/current.ts";
 import { TaskRegistryBridge } from "../bridge/registry.ts";
 import { RouteTurnBridge, type RouteTurnCallbacks } from "../bridge/route.ts";
+import {
+  ContextSessionBridge,
+  type ContextSessionCallbacks,
+} from "../bridge/session.ts";
 import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contract";
 import {
   SettingsPolicyBridge,
@@ -148,6 +152,7 @@ export class DesktopGoCore {
   // The live tasks' owner; nothing is touched until it is asked to open.
   readonly liveTasks: TaskRegistryBridge;
   private routeTurns: RouteTurnBridge | undefined;
+  private contextSession: ContextSessionBridge | undefined;
   private selfTests: SelfTestManager | undefined;
   private selfTestBinding: Readonly<ComputerConnectorBinding> | undefined;
   private settingsStorePump: SettingsStorePump | undefined;
@@ -213,6 +218,17 @@ export class DesktopGoCore {
     this.routeTurns = new RouteTurnBridge(this.client, callbacks);
     if (this.closeResult) void this.routeTurns.close();
     return this.routeTurns;
+  }
+  // The one bridge of this client to Go's context owner, as for the turns.
+  connectContextSession(
+    callbacks: ContextSessionCallbacks,
+  ): ContextSessionBridge {
+    if (this.contextSession) {
+      throw new Error("CONTEXT_SESSION_ALREADY_CONNECTED");
+    }
+    this.contextSession = new ContextSessionBridge(this.client, callbacks);
+    if (this.closeResult) void this.contextSession.close();
+    return this.contextSession;
   }
   connectBrowser(connection: DesktopBrowserConnection): void {
     if (this.browser || this.closeResult)
@@ -722,6 +738,7 @@ export class DesktopGoCore {
     // No further poll leaves. The one that is out returns when Go seals its
     // turns, and is joined before EOF wherever the other polls are.
     const turnsPolled = this.routeTurns?.close();
+    const contextPolled = this.contextSession?.close();
     try {
       await this.connector?.close();
     } catch (error) {
@@ -745,6 +762,7 @@ export class DesktopGoCore {
         // Go has stopped idle polls after actual owner retirement. Preserve the
         // pipe for explicit ACK; do not use transport loss to stop this pump.
         await turnsPolled;
+        await contextPolled;
         await this.pump?.stop();
         if (this.pump && this.pump.state !== "stopped")
           throw new BridgeError(
@@ -786,6 +804,7 @@ export class DesktopGoCore {
         // Join every poll before EOF can cancel a still-writing Go poll worker.
         await Promise.all([
           turnsPolled,
+          contextPolled,
           this.pump?.stop(),
           this.settingsStorePump?.stop(),
         ]);

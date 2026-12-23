@@ -18,7 +18,6 @@ import { createProductTasksState } from "../shell/demo";
 import { tasksOf } from "./owner";
 import { assembleTaskDispatch, type DispatchAssemblyPorts } from "./dispatch";
 import { assembleProductAgent, type NativeAssemblyPorts } from "./native";
-import type { ContextBinding } from "./context";
 import { createRemoteTaskOwner } from "./remote";
 import { createTaskRoutes, type TaskRoutesPorts } from "./route";
 import { createTaskSurface, type TaskSurfacePorts } from "./surface";
@@ -62,7 +61,7 @@ export type TaskAssemblyPorts = Pick<
     // there is none.
     desktopGoCore: () => Pick<
       DesktopGoCore,
-      "liveTasks" | "connectRouteTurns"
+      "liveTasks" | "connectRouteTurns" | "connectContextSession"
     > | null;
     agent: ReturnType<typeof agentCells>;
     userData: () => string;
@@ -196,14 +195,35 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     await taskOwner.open();
   }
 
-  // Quit: no Route B turn is claimed from here on, and the saves close behind
-  // the ends of those claimed before.
-  function stopTaskAdmission(): void {
-    void thread.routeTurns.close();
+  // Quit: no Route B turn is claimed and no compaction starts from here on,
+  // and the saves close behind the ends of those begun before.
+  let contextDrained: Promise<void> | null = null;
+  function drainContext(): Promise<void> {
+    return (contextDrained ??=
+      thread.contextHost.controller.get()?.drain() ?? Promise.resolve());
   }
 
+  function stopTaskAdmission(): void {
+    void thread.routeTurns.close();
+    void drainContext();
+  }
+
+  // A compaction still open near the deadline stays unknown with its fence
+  // raised: it does not fail the saves of the tasks.
   function closeLiveTaskSaves(deadlineAt: number): Promise<void> {
-    return taskOwner.seal(deadlineAt, thread.routeTurns.close());
+    let timer: NodeJS.Timeout | undefined;
+    const bounded = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, Math.max(0, deadlineAt - Date.now() - 1_000));
+    });
+    const context = Promise.race([drainContext(), bounded])
+      .catch(() => undefined)
+      .finally(() => clearTimeout(timer));
+    return taskOwner.seal(
+      deadlineAt,
+      Promise.all([thread.routeTurns.close(), context]).then(
+        ([written]) => written,
+      ),
+    );
   }
 
   function createManagedChatGptRoute(
@@ -221,13 +241,10 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
   }
 
   function createContextSummaryFallbackRoute(
-    binding: ContextBinding,
+    task: Readonly<{ taskId: string }>,
     recoveredConversationUrl?: string,
   ): ChatGptRoute {
-    return taskRoutes().contextSummaryFallback(
-      binding,
-      recoveredConversationUrl,
-    );
+    return taskRoutes().contextSummaryFallback(task, recoveredConversationUrl);
   }
 
   function publishTasksState(): void {
@@ -279,6 +296,8 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     owner: taskOwner,
     connectRouteTurns: (callbacks) =>
       ports.desktopGoCore()?.connectRouteTurns(callbacks) ?? null,
+    connectContextSession: (callbacks) =>
+      ports.desktopGoCore()?.connectContextSession(callbacks) ?? null,
     tasksChanged: taskOwner.refresh,
     tasksLoaded: taskOwner.loaded,
     writable: taskOwner.writable,
@@ -331,7 +350,6 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     taskMutations,
     ...native,
     contextHost: thread.contextHost,
-    contextBinding: thread.contextHost.binding,
     productTasksState,
     initializeLiveTaskState,
     stopTaskAdmission,

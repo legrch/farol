@@ -572,6 +572,23 @@ describe("normal Go host startup", () => {
     );
   });
 
+  it("hands out one context session bridge, closed with the core", async () => {
+    const f = transport();
+    const host = new DesktopGoCore(f.client, () => settings);
+    const callbacks = {
+      ask: async () => ({}),
+      view: () => undefined,
+      lost: () => undefined,
+    };
+    const bridge = host.connectContextSession(callbacks);
+    expect(() => host.connectContextSession(callbacks)).toThrow(
+      "CONTEXT_SESSION_ALREADY_CONNECTED",
+    );
+    await host.close();
+    await bridge.poll();
+    expect(f.events).not.toContain("chat.session.next");
+  });
+
   it("keeps an unresolved self-test manager on a connector binding change", () => {
     const f = transport();
     const host = new DesktopGoCore(f.client, () => settings);

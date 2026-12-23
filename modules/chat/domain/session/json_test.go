@@ -15,7 +15,7 @@ import (
 	"testing"
 )
 
-// The rows are computed by the TypeScript in tests/unit/context-*-rows.test.ts.
+// The rows were recorded from the TypeScript this package replaced.
 // They hold lone surrogates, so this package's own Parse reads them.
 func rows(t *testing.T, name string) map[string]any {
 	t.Helper()

@@ -2,10 +2,12 @@ package container
 
 import (
 	"context"
+	"errors"
 	"log"
 	"maps"
 	"path/filepath"
 	"sync"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/capabilities/consent"
@@ -23,6 +25,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/services/start"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
+	contextdesktop "github.com/legrch/farol/modules/chat/desktop/continuity"
 	retirementdesktop "github.com/legrch/farol/modules/chat/desktop/retirement"
 	routedesktop "github.com/legrch/farol/modules/chat/desktop/route"
 	sessiondesktop "github.com/legrch/farol/modules/chat/desktop/session"
@@ -39,6 +42,7 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/model"
 	turntasks "github.com/legrch/farol/modules/chat/infra/peer/task"
 	"github.com/legrch/farol/modules/chat/infra/repos/admission"
+	contextrepo "github.com/legrch/farol/modules/chat/infra/repos/session"
 	"github.com/legrch/farol/modules/chat/infra/result"
 	"github.com/legrch/farol/modules/chat/infra/sse"
 	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
@@ -286,15 +290,59 @@ func Turns(state func(func(string) error) error, tasks *registry.Service, clock 
 	return routedesktop.New(turns, queue, calls), nil
 }
 
-// liveTurns is the live tasks of a run and the Route B turns over them. The
+// Contexts is the owner of the context of task conversations of one launch, as
+// the desktop app reaches it. It is the only one that opens the context store.
+// A launch without a state directory has no store, and every chat.session call
+// is then refused as unavailable.
+func Contexts(state func(func(string) error) error) (*contextdesktop.Adapter, error) {
+	var build contextdesktop.Build
+	err := state(func(directory string) error {
+		// The name the desktop app's store had: an old profile opens.
+		store, err := contextrepo.New(filepath.Join(directory, "context-continuity"), contextrepo.Defaults())
+		if err != nil {
+			return err
+		}
+		build = func(owner, profile string, ports contextdesktop.Ports) (contextdesktop.Contexts, error) {
+			turns := chatsession.NewSummaryTurns(chatsession.SummaryDependencies{
+				Traces: store, Pages: ports.Pages, Fence: ports.Fences, Gate: gate.New()})
+			return chatsession.NewContinuity(chatsession.ContinuityDependencies{Owner: owner, Profile: profile,
+				Store: store, Tasks: store, Fences: ports.Fences, Engine: turns, Codec: ports.Codec,
+				Clock: turnclock.System{}, IDs: contextrepo.IDs{}, Gate: gate.New(), Persisted: ports.Persisted})
+		}
+		return nil
+	})
+	return contextdesktop.New(build), err
+}
+
+// sealContexts is the close step of that owner: no wait on the desktop is left
+// and no write of the store follows.
+func sealContexts(contexts *contextdesktop.Adapter) desktop.Step {
+	return func() error {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		return contexts.Seal(ctx)
+	}
+}
+
+// sealWriters ends what still writes turn records, tasks and contexts.
+func sealWriters(ctx context.Context, turns *routedesktop.Turns, contexts *contextdesktop.Adapter) error {
+	return errors.Join(turns.Seal(ctx), contexts.Seal(ctx))
+}
+
+// liveTurns is the live tasks of a run, the Route B turns over them and the
+// context owner beside them. The
 // tasks are answered also when the turns cannot be built, for the close.
-func liveTurns(tasks *taskArea, state func(func(string) error) error, buildID string) (*registry.Service, *routedesktop.Turns, error) {
+func liveTurns(tasks *taskArea, state func(func(string) error) error, buildID string) (*registry.Service, *routedesktop.Turns, *contextdesktop.Adapter, error) {
 	live, err := tasks.liveTasks(state, buildID)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	turns, err := Turns(state, live, turnclock.System{})
-	return live, turns, err
+	if err != nil {
+		return live, turns, nil, err
+	}
+	contexts, err := Contexts(state)
+	return live, turns, contexts, err
 }
 
 // CloseTasks closes the turns and then gives up the live tasks, in that order: a
