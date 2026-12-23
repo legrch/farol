@@ -33,14 +33,15 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 
 // send takes at most two page steps. The turn counts as sent before its page is
 // asked. A step that was begun outlives its caller, so that what came of it is
-// written; the page's own deadline and the end of its pipe bound it.
+// written; the page's own deadline and the end of its pipe bound it. No step
+// begins for a caller that is gone: the turn stays queued.
 func (s *Service) send(ctx context.Context, wanted string) (bool, error) {
-	if err := ctx.Err(); err != nil {
-		return false, err
-	}
-	ctx = context.WithoutCancel(ctx)
+	step := context.WithoutCancel(ctx)
 	if !s.reserved[wanted] {
-		handle, full, err := s.parts.Turns.Next(ctx, s.deadline())
+		if ctx.Err() != nil {
+			return false, nil
+		}
+		handle, full, err := s.parts.Turns.Next(step, s.deadline())
 		if err != nil || full {
 			return false, err
 		}
@@ -54,9 +55,15 @@ func (s *Service) send(ctx context.Context, wanted string) (bool, error) {
 			return false, nil
 		}
 	}
+	// The caller may have left while the page was prepared. The page stays the
+	// turn's.
+	if ctx.Err() != nil {
+		s.reserved[wanted] = true
+		return false, nil
+	}
 	delete(s.reserved, wanted)
 	s.record(wanted, nil)
-	return true, s.parts.Turns.Send(ctx, wanted, s.deadline())
+	return true, s.parts.Turns.Send(step, wanted, s.deadline())
 }
 
 // attempt is what came of an earlier Send.

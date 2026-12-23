@@ -8,6 +8,7 @@ package cli
 import (
 	"io"
 	"os"
+	"os/signal"
 	"syscall"
 	"time"
 
@@ -103,6 +104,27 @@ func (p *Pipe) Close() error {
 		return io.ErrClosedPipe
 	}
 	return nil
+}
+
+// BrokenPipeIsAnError notifies SIGPIPE until the returned function runs. Go
+// ends a process that writes to a broken pipe on descriptor 1 or 2 with
+// SIGPIPE unless the program notifies it; notified, the write returns EPIPE.
+// The returned function stops the notification and drains it, restoring the
+// default. The signal is notified, never ignored, so that a child of this
+// process does not inherit it ignored.
+func BrokenPipeIsAnError() func() {
+	pipe := make(chan os.Signal, 1)
+	signal.Notify(pipe, syscall.SIGPIPE)
+	return func() {
+		signal.Stop(pipe)
+		for {
+			select {
+			case <-pipe:
+			default:
+				return
+			}
+		}
+	}
 }
 
 // stream reports whether a stat mode names a pipe or a socket.

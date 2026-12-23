@@ -326,9 +326,12 @@ When the pipe to the desktop ends, no page answer can come, so every wait for th
 page ends then and not at its deadline. A cut Prepare or VerifySend settles
 nothing: the intent stays pending, here and in the journal. A cut Send is
 committed as unknown. A cut Observe keeps what is known. None of these is a fault
-of the owner by itself; a write that is not confirmed still is. A begun dispatch
-and a read observation outlive the cancellation of their request, so that these
-writes happen before the process leaves.
+of the owner by itself; a write that is not confirmed still is. A begun page step
+of a dispatch and a read observation outlive the cancellation of their request,
+so that these writes happen before the process leaves; no further step begins for
+a request that was cancelled, and the turn stays queued. The serve command takes
+SIGPIPE, so a desktop that closed both ends of its pipe cannot end the process
+before that.
 
 Desktop must enforce its lease, backend/view/document generations, conversation,
 byte/sequence bounds and the absolute deadline at its actual IO boundary. The

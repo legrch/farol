@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
@@ -82,6 +83,51 @@ func TestAPipeClosedWhileAChatTurnWaitsForThePageEndsTheEngineAtOnce(t *testing.
 			next.e.end(t)
 		})
 	}
+}
+
+// A desktop that crashed closes both ends of the pipe, so an answer can find its
+// end closed before the engine reads the end of the requests. That is an error of
+// the write and no signal that ends the engine: the Send that was asked is still
+// written as unknown, and the engine tells of the lost answer.
+func TestACrashedDesktopDoesNotEndTheEngineBeforeItSaves(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	e := fx.start(t)
+	p := &page{e: e}
+	turn := p.waitsAt("send")
+
+	// The answers' end closes first, so that the reply to this request breaks
+	// for sure; the engine reads the end of the requests only after it.
+	e.ended = true
+	must(t, e.output.Close())
+	began := time.Now()
+	e.peer.start("core.status", wire.Empty{}, "")
+	must(t, e.input.Close())
+	select {
+	case <-e.exited:
+	case <-time.After(answerBound):
+		t.Fatal("the engine did not leave")
+	}
+	took := time.Since(began)
+	t.Logf("the engine left %s after both ends closed with %v", took, e.exit)
+	if status := e.command.ProcessState.Sys().(syscall.WaitStatus); status.Signaled() {
+		t.Errorf("the engine was ended by %v", status.Signal())
+	} else if status.ExitStatus() != 1 {
+		t.Errorf("exit %d: %s", status.ExitStatus(), e.stderr)
+	}
+	if took > closingBound {
+		t.Errorf("the engine left after %s", took)
+	}
+	if !fx.journals(t, `"send-settled"`) || !fx.journals(t, `"SEND_OUTCOME_UNKNOWN"`) {
+		t.Error("the asked Send is not written as unknown")
+	}
+
+	next := &page{e: fx.start(t)}
+	next.forgets(turn.HandleId, "send-after-crash")
+	if p.sends != 1 || next.sends != 0 {
+		t.Fatalf("%d sends of the first run, %d of the next", p.sends, next.sends)
+	}
+	next.e.end(t)
 }
 
 // waitsAt dispatches a new turn and answers the page up to the given command,

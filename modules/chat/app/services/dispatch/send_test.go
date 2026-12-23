@@ -122,7 +122,7 @@ func TestAQuestionDuringAStepIsAnsweredAtOnce(t *testing.T) {
 }
 
 // The end of the caller's pipe does not stop a step that was begun: what came of
-// the Send is written under its context. A step not yet begun does not begin.
+// the Send is written under its context.
 func TestABegunSendOutlivesItsCaller(t *testing.T) {
 	turns := &page{next: "one"}
 	service := sender(t, turns)
@@ -134,9 +134,30 @@ func TestABegunSendOutlivesItsCaller(t *testing.T) {
 	if sent, err := service.Send(ctx, SendCommand{Handle: "one"}); err != nil || !sent.Sent || kept.ended != nil {
 		t.Fatal(sent, err, kept.ended)
 	}
-	turns.next, turns.said = "two", nil
-	if _, err := service.Send(ctx, SendCommand{Handle: "two"}); !errors.Is(err, context.Canceled) || len(turns.said) != 0 {
-		t.Fatal(err, turns.said)
+}
+
+// No further step begins for a caller that is gone. A page that was prepared for
+// it is written and stays the turn's: a later Send uses it, and no other.
+func TestNoStepBeginsForACallerThatIsGone(t *testing.T) {
+	turns := &page{next: "one"}
+	service := sender(t, turns)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	turns.asking = cancel
+	for range 2 {
+		if sent, err := service.Send(ctx, SendCommand{Handle: "one"}); err != nil || sent.Sent {
+			t.Fatal(sent, err)
+		}
+	}
+	if !reflect.DeepEqual(turns.said, []string{"next"}) {
+		t.Fatal(turns.said)
+	}
+	turns.asking = nil
+	if sent, err := service.Send(context.Background(), SendCommand{Handle: "one"}); err != nil || !sent.Sent {
+		t.Fatal(sent, err)
+	}
+	if !reflect.DeepEqual(turns.said, []string{"next", "send one"}) {
+		t.Fatal(turns.said)
 	}
 }
 
