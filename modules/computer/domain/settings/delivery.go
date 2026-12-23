@@ -9,7 +9,7 @@ import (
 
 // Unsupported is a document the edit delivery slot cannot be read from: the
 // historical journal is never shown as an empty slot.
-var Unsupported = errors.New("SETTINGS_STORE_UNSUPPORTED")
+var Unsupported = errors.New("settings document has no delivery slot")
 
 const goOwner = "go-owner-v2"
 

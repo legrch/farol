@@ -566,7 +566,7 @@ async function enrich(desktop: Desktop): Promise<void> {
   await call("recordSecureMcpCredential", "stored");
   await call("recordSecureMcpRuntime", runtime(view(), "ready"));
   await call("selectSecureMcpChatGptApp", {
-    name: "Farol",
+    name: "Canary",
     tunnelId: "tunnel_fixture",
     connectorGeneration: view().connectors.secureMcp.generation,
   });
@@ -878,7 +878,7 @@ const MOVES: readonly Move[] = [
       "selectSecureMcpChatGptApp",
       [
         {
-          name: r.pick(["Farol", "Farol Dev"]),
+          name: r.pick(["Canary", "Canary Dev"]),
           tunnelId: s.connectors.secureMcp.tunnelId ?? "tunnel_fixture",
           connectorGeneration: stale(s.connectors.secureMcp.generation, r),
         },
@@ -1093,7 +1093,7 @@ const MOVES: readonly Move[] = [
   ],
   [
     3,
-    (d, s, r) => {
+    (_d, s, r) => {
       const chosen = selection(s, 600 + r.int(50));
       if (r.chance(0.1)) chosen.expectedDigest = hex("0");
       if (r.chance(0.05)) chosen.consentDigest = hex("0");

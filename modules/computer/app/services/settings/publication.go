@@ -25,7 +25,7 @@ type writing struct {
 // settlement was admitted against. It carries what the check read.
 type sourceChanged struct{ durable *document.Object }
 
-func (sourceChanged) Error() string { return "SETTINGS_SOURCE_CHANGED" }
+func (sourceChanged) Error() string { return "settings file moved on" }
 
 // moves reports that a change moves what is being served: the approval, or what
 // running Tasks were given.

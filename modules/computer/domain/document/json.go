@@ -15,7 +15,7 @@ import (
 )
 
 // ErrSyntax is text that is not one JSON document.
-var ErrSyntax = errors.New("SETTINGS_DOCUMENT_SYNTAX")
+var ErrSyntax = errors.New("settings document is not JSON")
 
 // Object keeps the order of its keys, which the file's bytes depend on. It is
 // never changed in place once shared: With and Without copy.

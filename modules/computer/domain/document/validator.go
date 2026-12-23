@@ -9,7 +9,7 @@ import (
 )
 
 // ErrShape is a document the schema refuses.
-var ErrShape = errors.New("SETTINGS_DOCUMENT_SHAPE")
+var ErrShape = errors.New("settings document has another shape")
 
 // A check reads one member as the desktop's zod schema did. present is false
 // for an absent key; keep is false when the result leaves the key out.
