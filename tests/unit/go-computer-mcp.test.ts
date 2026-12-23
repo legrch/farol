@@ -1,9 +1,6 @@
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { OperationsStore } from "../../apps/desktop/operations/store";
+import { fakeOperationsLog } from "../support/operations-log";
 import { ConnectorProcessBridge } from "../../apps/desktop/bridge/process";
-import { createHash } from "node:crypto";
 import { Client } from "@modelcontextprotocol/client";
 import {
   InMemoryTransport,
@@ -2183,9 +2180,6 @@ it.each([
   async (relativePath) => {
     const record = vi.fn();
     const recorder = createTotalOperationsRecorder({ record });
-    recorder.setWorkspaceLabels([
-      { workspaceId: "workspace", label: "Owner Docs" },
-    ]);
     const { client, request } = await setup({
       operations: recorder,
       respond: async () => {
@@ -2202,13 +2196,8 @@ it.each([
       source: "ChatGPT",
       kind: "computer_workspace_read",
       requestId: (result.structuredContent as { requestId: string }).requestId,
-      target: {
-        workspace: "Owner Docs",
-        workspaceIdentity: createHash("sha256")
-          .update("workspace")
-          .digest("hex"),
-        relativePath,
-      },
+      // The log owner names the workspace from this ID as it stores the entry.
+      target: { workspace: "workspace", relativePath },
     });
     expect(record.mock.calls[0]![1]).toBe("refused");
   },
@@ -2294,9 +2283,6 @@ it.each(
       cancel: refused,
     };
     const recorder = createTotalOperationsRecorder({ record });
-    recorder.setWorkspaceLabels([
-      { workspaceId: "workspace", label: "Owner Docs" },
-    ]);
     const { client, tools } = await setup({
       operations: recorder,
       respond: refused,
@@ -2338,28 +2324,12 @@ it.each(
     expect(record).toHaveBeenCalledOnce();
     const [metadata, outcome, code, durationMs] = record.mock.calls[0]!;
     const { workspace, relativePath, ...rest } = target;
+    // The ID goes to the log owner as given; only that owner names it, and it
+    // drops the path under a workspace it does not know.
     const safeTarget = {
       ...rest,
-      ...(workspace === undefined
-        ? {}
-        : {
-            workspace:
-              workspaceId === "workspace"
-                ? "Owner Docs"
-                : "[unknown workspace]",
-          }),
-      ...(workspace !== undefined && workspaceId === "workspace"
-        ? {
-            workspaceIdentity: createHash("sha256")
-              .update("workspace")
-              .digest("hex"),
-          }
-        : {}),
-      ...(workspace !== undefined &&
-      workspaceId === "workspace" &&
-      relativePath !== undefined
-        ? { relativePath }
-        : {}),
+      ...(workspace === undefined ? {} : { workspace: workspaceId }),
+      ...(relativePath === undefined ? {} : { relativePath }),
       ...(target.command === undefined
         ? {}
         : { command: target.command === "git" ? "git" : "other" }),
@@ -2391,7 +2361,13 @@ it.each(
       at: 0,
     });
     expect(entry.target).toEqual(safeTarget);
-    expect(JSON.stringify(record.mock.calls)).not.toMatch(
+    // The ID itself is sent, never stored; nothing else of the call may follow.
+    expect(
+      JSON.stringify(record.mock.calls).replaceAll(
+        JSON.stringify(workspaceId),
+        '""',
+      ),
+    ).not.toMatch(
       /My private sentence|PRIVATE-CANARY|PRIVATE-STDIN|PRIVATE-OUTPUT|private-challenge|secret|"(?:content|text|stdin|stdout|stderr|arguments|edits|pattern)":/,
     );
   },
@@ -2483,10 +2459,8 @@ it.each([
 ])(
   "carries a native refusal through MCP to the durable journal: %s",
   async (reason) => {
-    const directory = fs.mkdtempSync(
-      path.join(os.tmpdir(), "farol-native-refusal-"),
-    );
-    const store = new OperationsStore(directory);
+    const log = fakeOperationsLog();
+    const store = new OperationsStore(() => log.link);
     try {
       const processRequest = vi.fn(
         async (
@@ -2561,7 +2535,6 @@ it.each([
       expect(snapshot.writeFailures).toBe(0);
     } finally {
       await store.shutdown(5000);
-      fs.rmSync(directory, { recursive: true, force: true });
     }
   },
 );

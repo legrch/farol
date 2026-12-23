@@ -11,7 +11,7 @@ import {
   waitForInstanceAcknowledgement,
   writeInstanceAcknowledgement,
 } from "../host/peer";
-import { probeTunnelClient } from "../connector/executable";
+import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import { InstalledUpdateCommandSchema } from "../../../src/modules/release/contract/installed";
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
 import { signInOutcomeRecorder } from "../chat/outcome";
@@ -57,7 +57,7 @@ export function composeStatus(
     ViewStep,
   later: StatusStepPorts,
 ) {
-  const { cells, parts, directory } = base;
+  const { cells, directory } = base;
   const {
     buildIdentity,
     buildEnvironment,
@@ -231,6 +231,12 @@ export function composeStatus(
       operationsStore: done.operationsStore,
     });
 
+  // Go asks the picked file; without its runtime nothing is run and the host
+  // answers that the probe failed.
+  const probeTunnelClient: SecureMcpConnectorRuntime["probe"] = (input) =>
+    cells.connector.runtime.get()?.probe(input) ??
+    Promise.reject(new Error("connector_runtime_unavailable"));
+
   function executableHost() {
     return (executableHostCache ??= createExecutableHost({
       configuration: cells.desk.configuration.get,
@@ -255,9 +261,7 @@ export function composeStatus(
       demoMode,
       taskOwner: done.taskOwner,
       contextHost: done.contextHost,
-      contextBinding: done.contextBinding,
       contextModel: base.contextModel,
-      buildHostCompactionHandoff: parts.buildHostCompactionHandoff,
     }));
   }
   let contextFixtureCache: ReturnType<typeof createContextFixture> | null =

@@ -61,7 +61,7 @@ export type TaskDrained = Readonly<{
 }>;
 
 // Calls the client may make without an answer having taken them.
-const neverSent = new Set([
+export const neverSent = new Set([
   "reserved_request_id",
   "duplicate_request_id",
   "invalid_deadline",

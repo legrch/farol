@@ -1,8 +1,7 @@
 // Package turn is the Chat desktop adapter of live conversation turns. It owns
 // the handle registry, so it serves every chat.conversation method over an
-// admitted handle and, through Caller, the chat.caller methods of the external
-// tool round on such a handle: it parses, calls the Chat contracts and
-// application and maps their answers.
+// admitted handle: it parses, calls the Chat contracts and application and maps
+// their answers.
 package turn
 
 import (

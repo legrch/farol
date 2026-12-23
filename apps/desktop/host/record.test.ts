@@ -4,18 +4,14 @@ import { createQuitTerminal } from "../quit/terminal";
 import { recordQuit, type RecordPorts } from "./record";
 
 // Quit's record step over recording owners. The log is the order of every
-// effect; the cases pin which failures are swallowed (journal and audit
+// effect; the cases pin which failures are swallowed (journal
 // diagnostics) and which end the step (the receipt, the marker removal), and
 // that the owner write and the marker stage follow the receipt.
 
 const drained = { drained: true, unconfirmed: [] } as const;
 const undrained = { drained: false, unconfirmed: ["go-core"] } as const;
 
-function fixture(
-  overrides: Partial<RecordPorts> = {},
-  withLog = true,
-  withAudit = true,
-) {
+function fixture(overrides: Partial<RecordPorts> = {}, withLog = true) {
   const log: string[] = [];
   const quitDrained: boolean[] = [];
   const quitRecorded: boolean[] = [];
@@ -26,15 +22,6 @@ function fixture(
         ? {
             shutdown: async (ms) => {
               log.push(`shutdown:${ms}`);
-              return true;
-            },
-          }
-        : undefined,
-    processAuditCollector: () =>
-      withAudit
-        ? {
-            drain: async (ms) => {
-              log.push(`drain:${ms}`);
               return true;
             },
           }
@@ -72,11 +59,10 @@ function fixture(
 }
 
 describe("quit record step", () => {
-  it("drains the audit, flushes the journal, writes the receipt, then the marker", async () => {
+  it("flushes the journal, writes the receipt, then the marker", async () => {
     const f = fixture();
     await f.record(drained);
     expect(f.log).toEqual([
-      "drain:500",
       "shutdown:1000",
       "receipt:true",
       "owner:true",
@@ -89,7 +75,6 @@ describe("quit record step", () => {
     const f = fixture();
     await f.record(undrained);
     expect(f.log).toEqual([
-      "drain:500",
       "shutdown:1000",
       "receipt:false",
       "owner:false",
@@ -98,53 +83,11 @@ describe("quit record step", () => {
     expect(f.quitDrained).toEqual([false]);
   });
 
-  it("skips both flushes when no journal was ever opened", async () => {
+  it("skips the flush when no journal was ever opened", async () => {
     const f = fixture({}, false);
     await f.record(drained);
     expect(f.log[0]).toBe("receipt:true");
-    expect(f.log).not.toContain("drain:500");
-  });
-
-  it("flushes the journal alone when there is no audit collector", async () => {
-    const f = fixture({}, true, false);
-    await f.record(drained);
-    expect(f.log.slice(0, 2)).toEqual(["shutdown:1000", "receipt:true"]);
-  });
-
-  it("warns on an unconfirmed audit drain and still flushes the journal", async () => {
-    const f = fixture({
-      processAuditCollector: () => ({ drain: async () => false }),
-    });
-    await f.record(drained);
-    expect(f.log.slice(0, 3)).toEqual([
-      "warn:FAROL_PROCESS_AUDIT_DRAIN_UNCONFIRMED",
-      "shutdown:1000",
-      "receipt:true",
-    ]);
-  });
-
-  it("flushes the journal after a throwing audit drain, without a warning", async () => {
-    const f = fixture({
-      processAuditCollector: () => ({
-        drain: async () => {
-          throw new Error("audit");
-        },
-      }),
-    });
-    await f.record(drained);
-    expect(f.log.slice(0, 2)).toEqual(["shutdown:1000", "receipt:true"]);
-    expect(f.log.some((entry) => entry.startsWith("warn:"))).toBe(false);
-  });
-
-  it("flushes the journal when the audit warning itself throws", async () => {
-    const f = fixture({
-      processAuditCollector: () => ({ drain: async () => false }),
-      warn: () => {
-        throw new Error("closed stderr");
-      },
-    });
-    await f.record(drained);
-    expect(f.log.slice(0, 2)).toEqual(["shutdown:1000", "receipt:true"]);
+    expect(f.log).not.toContain("shutdown:1000");
   });
 
   it.each(["false", "throw"])(
@@ -159,8 +102,7 @@ describe("quit record step", () => {
         }),
       });
       await f.record(undrained);
-      expect(f.log.slice(0, 3)).toEqual([
-        "drain:500",
+      expect(f.log.slice(0, 2)).toEqual([
         "warn:FAROL_OPERATIONS_LOG_FLUSH_UNCONFIRMED",
         "receipt:false",
       ]);
@@ -245,16 +187,13 @@ describe("quit record step", () => {
     expect(f.log).toContain("marker");
   });
 
-  it("spends the recording reserve as a quarter then a half", async () => {
-    const drain = vi.fn(async () => true);
+  it("spends half of the recording reserve on the flush", async () => {
     const shutdown = vi.fn(async () => true);
     const f = fixture({
       recordReserveMs: 800,
-      processAuditCollector: () => ({ drain }),
       operationsLog: () => ({ shutdown }),
     });
     await f.record(undrained);
-    expect(drain).toHaveBeenCalledExactlyOnceWith(200);
     expect(shutdown).toHaveBeenCalledExactlyOnceWith(400);
   });
 
@@ -344,7 +283,7 @@ describe("Force Quit during the record step", () => {
     f.force();
     await vi.advanceTimersByTimeAsync(100);
     await recorded;
-    expect(f.log).toEqual(["drain:500", "shutdown"]);
+    expect(f.log).toEqual(["shutdown"]);
     expect(f.quitRecorded).toEqual([]);
     expect(f.terminate).toHaveBeenCalledOnce();
   });

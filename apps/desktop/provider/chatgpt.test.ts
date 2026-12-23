@@ -1554,44 +1554,6 @@ describe("Farol Codex to ChatGPT provider transport", () => {
     expect(conversation.run).not.toHaveBeenCalled();
   });
 
-  it("prepares nothing on the Go transport while the tasks are not open", async () => {
-    const admit = vi.fn(async () => "admitted" as const);
-    const hold = vi.fn(() => () => undefined);
-    const prepareTurn = vi.fn();
-    const prepared: unknown[] = [];
-    runtime = await startCodexChatGptProvider({
-      ready: () => false,
-      model: "chatgpt",
-      token: "route-b-test-token",
-      goResponses: {
-        serve: async ({ prepareInitial }) => {
-          prepared.push(await prepareInitial());
-        },
-        owns: () => false,
-        activeResponses: 0,
-        close: async () => undefined,
-      },
-      compaction: { compact: vi.fn(), prepareTurn },
-      threads: { hold },
-      turns: { admit, release: async () => undefined },
-    });
-    const response = await fetch(`${runtime.baseUrl}/v1/responses`, {
-      method: "POST",
-      headers: {
-        authorization: "Bearer route-b-test-token",
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(requestBody("chatgpt")),
-    });
-    expect(response.status).toBe(503);
-    await expect(response.json()).resolves.toEqual({
-      error: { code: "TASK_STATE_UNAVAILABLE" },
-    });
-    expect(prepared).toEqual([null]);
-    for (const effect of [admit, hold, prepareTurn])
-      expect(effect).not.toHaveBeenCalled();
-  });
-
   it("rejects compound IDs and unregistered pins on the canonical HTTP route before dispatch", async () => {
     const conversation: CodexChatGptConversation = { run: vi.fn() };
     const admit = vi.fn(async () => "admitted" as const);

@@ -1,6 +1,6 @@
 // One durable critical phase under the cross-process admission lease of
-// `lease.ts`. The live task registry and the ChatGPT journals run their writes
-// through it; each operation takes its own hold.
+// `lease.ts`, for a write made by this process; each operation takes its own
+// hold. The live task registry and the ChatGPT operation ledger take it in Go.
 //
 // S35-03/2: a lease that is only ever checked, never held, excludes
 // nothing — a promotion could take the lease and validate drained in the

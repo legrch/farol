@@ -77,8 +77,6 @@ describe("recovery cells", () => {
     expect(recovery.observationPersisted.get()).toBe(false);
     expect(recovery.deepTests.get()).toEqual([]);
     expect(recovery.deepTestsReady.get()).toBe(false);
-    expect(recovery.conversation.get()).toBeNull();
-    expect(recovery.conversationStore.get()).toBeNull();
   });
 });
 
@@ -102,12 +100,11 @@ describe("agent cells", () => {
 });
 
 describe("chat task cells", () => {
-  it("starts with nothing pending, staging ready and no journal", () => {
+  it("starts with nothing pending and staging ready", () => {
     const chatTask = chatTaskCells();
     expect(chatTask.readonlyTask.get()).toBeNull();
     expect(chatTask.attachmentTask.take()).toBeNull();
     expect(chatTask.stagingReady.get()).toBe(true);
-    expect(chatTask.journal.get()).toBeNull();
   });
 });
 

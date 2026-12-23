@@ -1,6 +1,6 @@
 package session
 
-// The cases are those of tests/integration/context-continuity.test.ts, under
+// The cases are those the TypeScript compaction use case was held to, under
 // their names.
 
 import (
@@ -234,6 +234,10 @@ func (o *outside) Observe(context.Context, session.SummaryAsk) (session.SummaryR
 		return *o.seen, err
 	}
 	return o.summary, err
+}
+
+func (o *outside) Conclude(context.Context, session.SummaryAsk) error {
+	return o.effect("conclude")
 }
 
 func (o *outside) Preflight(context.Context, session.Envelope) (session.Receipt, error) {

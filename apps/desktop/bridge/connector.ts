@@ -101,6 +101,14 @@ const workspaceMethods = new Set([
   "computer.connector.catalogueverify",
   "computer.connector.verification",
 ]);
+// The operations log, which this process writes through the backend. Recording
+// is not an effect of this connector: each answer says what became of it.
+const logMethods = new Set([
+  "operation.log.append",
+  "operation.log.labels",
+  "operation.log.lookup",
+  "operation.log.flush",
+]);
 const effectMethods = new Set([
   "computer.workspace.write",
   "computer.workspace.edit",
@@ -243,6 +251,7 @@ export class SocketConnectorClient {
     const selectedRead = method === "task.codex.selected.read";
     if (
       (!workspaceMethods.has(method) &&
+        !logMethods.has(method) &&
         !effect &&
         !processMethod &&
         !selectedRead) ||

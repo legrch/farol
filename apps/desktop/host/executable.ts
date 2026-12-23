@@ -2,8 +2,7 @@ import path from "node:path";
 import type { BrowserWindow, OpenDialogOptions } from "electron";
 import type { probeCodexHost } from "../provider/probe";
 import type { ProductConfigurationService } from "../configuration/product";
-import type { SecureMcpConnectorRuntime } from "../connector/runtime";
-import type { probeTunnelClient } from "../connector/executable";
+import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
@@ -41,7 +40,7 @@ export type ExecutableHostPorts = Readonly<{
     error: Extract<ProductConfigurationResult, { ok: false }>["error"],
   ) => ProductConfigurationResult;
   probeCodexHost: typeof probeCodexHost;
-  probeTunnelClient: typeof probeTunnelClient;
+  probeTunnelClient: SecureMcpConnectorRuntime["probe"];
   env: Readonly<Record<string, string | undefined>>;
 }>;
 

@@ -23,12 +23,12 @@ import {
   verifyStagedChatGptAttachments,
 } from "../../../src/apps/desktop/chatgpt/staging";
 import { runCodexChatGptHostRoute } from "../provider/route";
-import { runCodexHostSmoke } from "../../../src/apps/desktop/codex-host-smoke";
 import { probeCodexHost } from "../provider/probe";
 import { runCodexNativeAgentCheck } from "../../../src/apps/desktop/codex-native-agent-check";
 import { CodexAgentWorkspaceProbe } from "../task/probe";
 import { launchCodexAppServer } from "../provider/process";
 import { configurationAdmission } from "./admission";
+import { coreSettingsRules } from "./policy";
 import { createMarkRecheck } from "./recheck";
 import { createConfigurationReplyFault } from "./fault";
 import { currentConnectorAttachment } from "../connector/wait";
@@ -122,6 +122,8 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "withdrawGoReadonlyAdmission"
       | "readonlyAccountCurrent"
       | "selectedChatGptAttachmentPaths"
+      | "operationLedger"
+      | "retainedConversation"
     > &
     Pick<
       Computer,
@@ -194,10 +196,7 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "taskSurfaceFailures"
       | "openExternal"
     > &
-    Pick<
-      Deep,
-      "section" | "shellOverlay" | "promotionFence" | "currentSurfaceLayout"
-    > &
+    Pick<Deep, "section" | "shellOverlay" | "currentSurfaceLayout"> &
     Pick<
       DevProof,
       | "claimDevMcpProofAttempt"
@@ -230,7 +229,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       desktopGoCore: () => DesktopGoCore | null;
       window: () => BrowserWindow | null;
       chatGptRoute: () => ChatGptRoute | null;
-      chatGptTaskJournal: () => ReturnType<Chatgpt["chatGptTaskJournal"]>;
       directChatStart: () => ReturnType<Chatgpt["directChatStart"]>;
       goReadonlyConversation: () => ReturnType<
         Chatgpt["goReadonlyConversation"]
@@ -315,6 +313,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       connectorStartInFlight,
       connector: secureMcpConnectorRuntime,
       coreAvailable: () => desktopGoCore() !== null,
+      rules: coreSettingsRules(desktopGoCore),
       measuredRootIdentity: ports.measuredRootIdentity,
       command: (command) => configurationDispatch().configureProduct(command),
       stopConnector: () =>
@@ -497,7 +496,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       chatGptTaskAdmissionReady: ports.chatGptTaskAdmissionReady,
       runRouteBHostCheck,
       runCodexChatGptHostRoute,
-      runCodexHostSmoke,
       runCodexNativeAgentCheck,
       launchCodexAppServer,
       codexHostRuntimeRoot: ports.codexHostRuntimeRoot,
@@ -592,9 +590,8 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       connectorStartInFlight,
       summaryFenceRecovery: ports.summaryFenceRecovery,
       desktopAdmission,
-      promotionFence: ports.promotionFence,
+      operationLedger: ports.operationLedger,
       buildIdentity: ports.buildIdentity,
-      statePaths,
       configurationFailure,
       chatGptConversationAdmissionFailure:
         ports.chatGptConversationAdmissionFailure,
@@ -631,9 +628,8 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       recoverableChatGptObservationPersisted: recovery.observationPersisted.get,
       setRecoverableChatGptObservationPersisted:
         recovery.observationPersisted.set,
-      chatGptConversationStore: recovery.conversationStore.get,
-      setChatGptConversation: recovery.conversation.set,
-      chatGptTaskJournal: ports.chatGptTaskJournal,
+      retainedConversation: ports.retainedConversation,
+      operationLedger: ports.operationLedger,
       chatGptSignInGeneration: signIn.generation.get,
       setChatGptSignInGeneration: signIn.generation.set,
       chatGptSignInOpenGeneration: signIn.openGeneration.get,
@@ -648,7 +644,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       desktopAdmission,
       chatGptSignInBlocked: ports.chatGptSignInBlocked,
       liveTaskRoutes: ports.liveTaskRoutes,
-      promotionFence: ports.promotionFence,
       readonlyAccountConfirmations: ports.readonlyAccountConfirmations,
       buildIdentity: ports.buildIdentity,
       activeDesktopIdentity: ports.activeDesktopIdentity,

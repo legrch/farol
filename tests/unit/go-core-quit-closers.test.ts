@@ -87,7 +87,6 @@ describe("actual Quit record composition flushes final operation observations", 
       warn = vi.fn();
     const record = recordQuit({
       operationsLog: () => (shutdown ? { shutdown } : undefined),
-      processAuditCollector: () => undefined,
       recordReserveMs: 2_000,
       warn,
       recordQuitReceipt: receipt,

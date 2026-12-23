@@ -39,6 +39,7 @@ export function operationsPatch(result: Operations): Partial<WindowSnapshot> {
     })),
     activityDiagnostics: {
       readPending: result.readPending === true,
+      readIncomplete: result.readIncomplete === true,
       corruptLines: result.corruptLines,
       writeFailures: result.writeFailures,
       droppedEntries: result.droppedEntries,

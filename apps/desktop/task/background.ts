@@ -9,9 +9,9 @@ import { productAgentScopeMatchesWorkspace } from "./scope";
 // which no test loads, so every call site building this security-relevant
 // context was unpinnable by construction. A test could only replicate the
 // checks and assert on the copy — an independent review already rejected
-// exactly that kind of test. Same reason `journalUnderPromotionLease`, the
-// registry's two durable writes, and the Computer workspace composition were
-// moved out: a replica in a test proves only that the replica is right.
+// exactly that kind of test. Same reason the registry's two durable writes and
+// the Computer workspace composition were moved out: a replica in a test proves
+// only that the replica is right.
 //
 // This is the native Product Agent's freshness gate. It sits on the local
 // trust boundary: a silent wrong answer here means a native Agent runs

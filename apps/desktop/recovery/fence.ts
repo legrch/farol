@@ -1,29 +1,5 @@
-import type {
-  PrivateContextStore,
-  StoredContextSummaryAttempt,
-} from "../../../src/modules/chat/infra/repo/context";
-
-export type SummaryFenceRecoveryPorts = Readonly<{
-  fence: Readonly<{
-    raise(
-      input: Readonly<{ operationId: string; taskId: string }>,
-    ): Promise<void>;
-    reconcile(
-      unresolved: ReadonlyArray<
-        Readonly<{ operationId: string; taskId: string }>
-      >,
-    ): Promise<void>;
-  }>;
-  store: Pick<PrivateContextStore, "listTaskBindings" | "listSummaryAttempts">;
-}>;
-
-// The record the desktop raises when reconciliation could not materialize
-// every required fence: it holds the connector closed until a later start
-// reconciles for real, which removes it as stale.
-export const FENCE_RECOVERY_SENTINEL = Object.freeze({
-  operationId: "farol-fence-recovery-unreconciled",
-  taskId: "farol-desktop",
-});
+// What Go's reconciliation at a start concluded about the Computer
+// connector's execution fence, and whether the connector may be exposed.
 
 export type SummaryFenceRecovery =
   | Readonly<{ status: "reconciled"; unresolved: number }>
@@ -39,64 +15,6 @@ export type SummaryFenceRecovery =
       // written and the launch root is not usable.
       held: boolean;
     }>;
-
-// Whether a summary may still be running on its page after the process that
-// submitted it is gone: it was possibly sent and no terminal outcome was
-// recorded. A prepared attempt never reached the page.
-function unresolved(attempt: StoredContextSummaryAttempt): boolean {
-  return attempt.phase !== "prepared";
-}
-
-/**
- * At a start, the Computer connector's execution fence is reconciled with
- * the summaries the private context store still holds as possibly running.
- * A summary a crash interrupted may be summarizing on its page right now;
- * its fence outlives the restart until the store proves the operation over.
- * A store that cannot be read proves nothing, so every raised fence is kept
- * as it is, and the connector keeps refusing until a later start can read
- * it; nothing is opened on the strength of a new process. A fence that could
- * not be reconciled is held closed by a sentinel record rather than left to
- * whatever the crash and a partial repair left behind.
- */
-export async function recoverSummaryExecutionFence(
-  ports: SummaryFenceRecoveryPorts,
-): Promise<SummaryFenceRecovery> {
-  const operations: Array<Readonly<{ operationId: string; taskId: string }>> =
-    [];
-  try {
-    for (const task of await ports.store.listTaskBindings()) {
-      if (!task.readable) {
-        return { status: "kept", code: "CONTEXT_TASK_UNREADABLE" };
-      }
-      for (const attempt of await ports.store.listSummaryAttempts(
-        task.binding,
-      )) {
-        if (!unresolved(attempt)) continue;
-        operations.push({
-          operationId: attempt.operationId,
-          taskId: task.binding.taskId,
-        });
-      }
-    }
-  } catch {
-    return { status: "kept", code: "CONTEXT_STORE_UNREADABLE" };
-  }
-  try {
-    await ports.fence.reconcile(operations);
-  } catch {
-    // A reconciliation that could not materialize every required record
-    // must not leave the connector open: the sentinel record refuses every
-    // Computer tool until a later start reconciles for real.
-    let held = true;
-    try {
-      await ports.fence.raise(FENCE_RECOVERY_SENTINEL);
-    } catch {
-      held = false;
-    }
-    return { status: "kept", code: "EXECUTION_FENCE_UNRECONCILED", held };
-  }
-  return { status: "reconciled", unresolved: operations.length };
-}
 
 export type ComputerConnectorAdmission =
   | Readonly<{ admissible: true }>

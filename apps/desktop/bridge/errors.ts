@@ -18,6 +18,13 @@ export class HealthObservationExpiredError extends BridgeError {
     super("refused", "connector_health_expired");
   }
 }
+// A read of the tunnel's queue that was not answered in time. Only the read
+// ended: its answer, when it comes, is still delivered.
+export class ReadExpiredError extends BridgeError {
+  constructor() {
+    super("refused", "tunnel_read_expired");
+  }
+}
 // A local refusal before stdin.write, not a remote outcome or a pipe error.
 // Keep this distinct from an identically named provider/protocol failure.
 export class RequestNotSentError extends BridgeError {

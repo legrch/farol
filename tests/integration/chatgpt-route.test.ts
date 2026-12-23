@@ -5576,6 +5576,10 @@ describe("ChatGPT route streaming observation", () => {
       deltaCount: 2,
       observedCharacters: 5,
       outputText: "Hello",
+      turnUserId: "user-current",
+      turnAssistantId: "assistant-current",
+      // The page has no conversation of its own here.
+      conversationUrl: null,
     });
     expect(deltas).toEqual([
       {
@@ -5965,6 +5969,7 @@ describe("ChatGPT route streaming observation", () => {
       outputText: "Recovered summary",
       turnUserId: "user-current",
       turnAssistantId: "assistant-current",
+      conversationUrl: null,
     });
     expect(executeJavaScript).toHaveBeenCalledTimes(4);
     expect(

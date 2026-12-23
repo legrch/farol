@@ -1,3 +1,5 @@
+import type { SettingsRules } from "./policy";
+import { goSettingsRules } from "../../../tests/support/rules";
 import { describe, expect, it } from "vitest";
 import {
   ProductSettingsSchema,
@@ -229,6 +231,7 @@ function world(options: { running?: boolean; marked?: boolean } = {}) {
       hasUnresolvedEffect: () => state.unresolved,
     }),
     coreAvailable: () => state.core,
+    rules,
     measuredRootIdentity: async () => state.measured,
     command: async (command) => {
       commands.push(command);
@@ -284,6 +287,7 @@ function world(options: { running?: boolean; marked?: boolean } = {}) {
         snapshot: snapshot(),
       },
       {
+        rules,
         current: snapshot,
         mayContinue: () => input.mayContinue ?? true,
         verifyWorkspace: (workspaceId) =>
@@ -344,9 +348,22 @@ function world(options: { running?: boolean; marked?: boolean } = {}) {
 }
 
 // The check runs after the command's reply, on its own.
+// Go's rules are asked over real frames, so a turn count alone says nothing
+// while a question is out.
+let asking = 0;
+const rules: SettingsRules = async (...question) => {
+  asking++;
+  try {
+    return await goSettingsRules(...question);
+  } finally {
+    asking--;
+  }
+};
 const flush = async () => {
-  for (let turn = 0; turn < 30; turn++)
-    await new Promise((resolve) => setImmediate(resolve));
+  do
+    for (let turn = 0; turn < 30; turn++)
+      await new Promise((resolve) => setImmediate(resolve));
+  while (asking > 0);
 };
 
 function held<T>() {

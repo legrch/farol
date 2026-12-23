@@ -1,5 +1,5 @@
 import type { ProductConfigurationService } from "../configuration/product";
-import type { SecureMcpConnectorRuntime } from "./runtime";
+import type { SecureMcpConnectorRuntime } from "./remote";
 import type { ComputerConnectorBinding } from "../bridge/wire";
 import type { DesktopGoCore } from "../core/host";
 import type { OwnerStopPresentation } from "../owner-stop-presentation";

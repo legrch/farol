@@ -3,7 +3,12 @@ import type {
   ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
 import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
-import { identityBoundWorkspaces } from "../host/workspaces";
+import { z } from "zod";
+import {
+  settingsCommand,
+  settingsFacts,
+  type SettingsRules,
+} from "../configuration/policy";
 
 /** Restore a confirmed, same-session update drain only after admission releases.
  * This never retries a task, a refused start, or an unknown stop/helper effect.
@@ -85,10 +90,8 @@ export function drainedRuntime(settings: ProductSettings): boolean {
   );
 }
 
-// The connector half of the resume rule: a previously ready Computer-only
-// route with its saved selection intact. An explicit Stop clears the saved
-// runtime, so it is not one. The unknown-file-mark check asks the same, because
-// the mark is about the folder, not the connection.
+// Whether a running connector could be given back: a previously ready or drained
+// route with its saved selection intact.
 export function connectorResumable(settings: ProductSettings): boolean {
   const connector = settings.connectors.secureMcp;
   return (
@@ -104,38 +107,52 @@ export function connectorResumable(settings: ProductSettings): boolean {
   );
 }
 
-// Resume only a previously ready Computer-only route after confirmed shutdown,
-// including a generation-bound update drain that withdrew its live proof.
-// The ordinary Dev or preview identity must match its build: a development
-// build using the preview profile cannot inherit that profile's connection.
-// Unknown recovery and selected Codex routes require their own deliberate
-// admission, never a startup replay.
-export function shouldResumeComputerConnector(
-  input: Readonly<{
-    environment: "dev" | "preview" | "owner-preview";
-    buildEnvironment: "dev" | "preview" | "owner-preview";
-    previousRunClean: boolean;
-    snapshot: ProductConfigurationSnapshot;
-  }>,
-): boolean {
-  if (
-    input.environment !== input.buildEnvironment ||
-    !input.previousRunClean ||
-    input.snapshot.status !== "ready"
-  )
-    return false;
-  const settings = input.snapshot.settings;
-  const verification = settings.setup.computer.verified;
-  return (
-    connectorResumable(settings) &&
-    !settings.setup.computer.outcomeUnknown &&
-    (settings.computer.workspaces.length === 0 ||
-      (settings.setup.computer.reachable === "reachable" &&
-        verification?.configRevision === settings.computer.generation &&
-        identityBoundWorkspaces(settings.computer.workspaces).some(
-          (workspace) => workspace.workspaceId === verification.workspaceId,
-        )))
+/** What one launch knows about resuming the saved connection. */
+export type ResumeLaunch = Readonly<{
+  environment: "dev" | "preview" | "owner-preview";
+  buildEnvironment: "dev" | "preview" | "owner-preview";
+  previousRunClean: boolean;
+  buildId: string;
+  snapshot: ProductConfigurationSnapshot;
+  /** Set once the marked folder has passed its check in this resume. */
+  checked?: Readonly<{ restore: boolean }>;
+}>;
+
+const answered = z.strictObject({
+  resume: z.boolean(),
+  order: z.array(z.string()),
+});
+
+/**
+ * Asks Go whether this launch resumes, and which folders it checks again
+ * first, in order. A refused answer resumes nothing.
+ */
+export async function planConnectorResume(
+  rules: SettingsRules,
+  launch: ResumeLaunch,
+): Promise<Readonly<{ resume: boolean; order: readonly string[] }>> {
+  const none = { resume: false, order: [] };
+  if (launch.snapshot.status !== "ready") return none;
+  const settings = launch.snapshot.settings;
+  const ruling = await rules(
+    settings.revision,
+    settingsFacts(settings),
+    settingsCommand({
+      kind: "resume",
+      input: {
+        environment: launch.environment,
+        buildEnvironment: launch.buildEnvironment,
+        previousRunClean: launch.previousRunClean,
+        taskRoute: settings.nativeHosts.taskRoute !== null,
+        pendingEdit: settings.computer.pendingEdit !== null,
+        buildId: launch.buildId,
+        checked: launch.checked ?? null,
+      },
+    }),
   );
+  return ruling.status === "answered"
+    ? answered.parse(JSON.parse(ruling.patch))
+    : none;
 }
 
 // Re-verification can legitimately change effective Shell authority: workspaces
@@ -268,11 +285,10 @@ export type MarkStep =
  * Otherwise a stale secondary workspace would prevent the shared Shell scope.
  */
 export async function resumeComputerConnector(
-  input: Parameters<typeof shouldResumeComputerConnector>[0] & {
-    buildId: string;
-  },
+  input: ResumeLaunch,
   ports: Readonly<{
     checkMark?(): Promise<MarkStep>;
+    rules: SettingsRules;
     current(): ProductConfigurationSnapshot;
     mayContinue(): boolean;
     verifyWorkspace(workspaceId: string): Promise<{ ok: boolean }>;
@@ -289,56 +305,48 @@ export async function resumeComputerConnector(
 > {
   const mark = (await ports.checkMark?.()) ?? null;
   if (typeof mark === "string") return mark;
-  const state = mark
-    ? {
-        ...input,
-        previousRunClean: input.previousRunClean || mark.restore,
-        snapshot: ports.current(),
-      }
-    : input;
   // After a passed check a resume that has nothing to start is still a pass.
   const idle = mark ? "passed" : "skipped";
   const failed = mark ? "check-failed" : "verification-refused";
-  if (!ports.mayContinue() || !shouldResumeComputerConnector(state))
+  if (!ports.mayContinue()) return idle;
+  const launch = mark
+    ? {
+        ...input,
+        snapshot: ports.current(),
+        checked: { restore: mark.restore },
+      }
+    : input;
+  const sent =
+    launch.snapshot.status === "ready"
+      ? launch.snapshot.settings.revision
+      : null;
+  const plan = await planConnectorResume(ports.rules, launch);
+  if (
+    !ports.mayContinue() ||
+    !plan.resume ||
+    launch.snapshot.status !== "ready"
+  )
     return idle;
-  if (state.snapshot.status !== "ready") return idle;
-  const settings = state.snapshot.settings;
-  const verified = settings.setup.computer.verified;
-  const workspaces = identityBoundWorkspaces(settings.computer.workspaces);
-  // A new build: the whole selection, or after the marked folder's own check
-  // the other folders that still carry an old one.
-  const stale = mark
-    ? workspaces.some(
-        (workspace) =>
-          workspace.accessCheck &&
-          workspace.accessCheck.buildId !== input.buildId,
+  // The plan is about the settings that were sent. A write since then, a task
+  // route chosen meanwhile included, leaves nothing to check or start.
+  const asked = ports.current();
+  if (asked.status !== "ready" || asked.settings.revision !== sent) return idle;
+  let before = structuredClone(launch.snapshot.settings);
+  for (const workspaceId of plan.order) {
+    const result = await ports.verifyWorkspace(workspaceId);
+    if (!result.ok || !ports.mayContinue()) return failed;
+    const current = ports.current();
+    if (
+      current.status !== "ready" ||
+      !isOwnVerificationRefresh(
+        before,
+        current.settings,
+        workspaceId,
+        input.buildId,
       )
-    : settings.computer.workspaces.length > 0 &&
-      verified?.buildId !== input.buildId;
-  if (stale) {
-    if (!verified || verified.workspaceId === null) return idle;
-    const selectedId = verified.workspaceId;
-    const ids = workspaces
-      .filter((workspace) => workspace.workspaceId !== selectedId)
-      .map((workspace) => workspace.workspaceId);
-    if (!mark) ids.push(selectedId);
-    let before = structuredClone(settings);
-    for (const workspaceId of ids) {
-      const result = await ports.verifyWorkspace(workspaceId);
-      if (!result.ok || !ports.mayContinue()) return failed;
-      const current = ports.current();
-      if (
-        current.status !== "ready" ||
-        !isOwnVerificationRefresh(
-          before,
-          current.settings,
-          workspaceId,
-          input.buildId,
-        )
-      )
-        return failed;
-      before = structuredClone(current.settings);
-    }
+    )
+      return failed;
+    before = structuredClone(current.settings);
   }
   if (!ports.mayContinue()) return "start-refused";
   return (await ports.start()).ok ? "started" : "start-refused";

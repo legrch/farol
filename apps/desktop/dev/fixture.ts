@@ -1,48 +1,14 @@
 import type { CodexContextController } from "../provider/context";
 import { taskOf, type TaskOwner } from "../task/owner";
-import type { Result } from "../../../src/pkg/kernel/domain/result";
 import type { Cell } from "../host/cell";
-import type { ContextBinding } from "../task/context";
 
 // The E2E-only context fixture: the canned history a compaction is run over,
 // and the two control commands that compact it or confirm its hand-off. It
 // refuses outside an E2E run and in demo mode, before it reads any task or the
 // controller. Main keeps every owner: the live task registry and the context
-// host are shared by reference, the controller is read from the host's cell at
-// the call, and the binding, the model and the codec stay the context
-// module's own, handed over as ports. Nothing in this module holds state.
-
-type Source = NonNullable<
-  Awaited<ReturnType<CodexContextController["store"]["getSource"]>>
->;
-
-// What the codec needs from the stored source and what it hands back. The
-// module owns the codec, so this folder states only the shape it reads.
-type HandoffBuilder = (
-  request: Readonly<{
-    variant: Source["variant"];
-    identity: Readonly<{
-      threadId: string;
-      turnId: string;
-      modelId: ContextBinding["modelId"];
-    }>;
-    sourceBoundary: Source["sourceBoundary"];
-    history: Source["history"];
-  }>,
-  candidate: unknown,
-  options: Readonly<{
-    maximumCheckpointContentBytes: number;
-    retainedTailMaximumBytes: number;
-    maximumHandoffBytes: number;
-  }>,
-) => Result<
-  | Readonly<{
-      variant: "unary_replacement_history";
-      response: Readonly<{ output: readonly unknown[] }>;
-    }>
-  | Readonly<{ variant: "streamed_compaction_item"; item: unknown }>,
-  string
->;
+// host are shared by reference and the controller is read from the host's cell
+// at the call. Nothing in this module holds state: a confirmation asks for the
+// same compaction again, which Go answers from what it stored.
 
 export type ContextFixturePorts = Readonly<{
   env: Readonly<Record<string, string | undefined>>;
@@ -51,21 +17,11 @@ export type ContextFixturePorts = Readonly<{
   contextHost: Readonly<{
     controller: Pick<Cell<CodexContextController | null>, "get">;
   }>;
-  contextBinding: (taskId: string) => ContextBinding;
-  contextModel: ContextBinding["modelId"];
-  buildHostCompactionHandoff: HandoffBuilder;
+  contextModel: string;
 }>;
 
 export function createContextFixture(ports: ContextFixturePorts) {
-  const {
-    env,
-    demoMode,
-    taskOwner,
-    contextHost,
-    contextBinding,
-    contextModel,
-    buildHostCompactionHandoff,
-  } = ports;
+  const { env, demoMode, taskOwner, contextHost, contextModel } = ports;
 
   function contextFixtureHistory(epoch: number): readonly unknown[] {
     return [
@@ -114,78 +70,54 @@ export function createContextFixture(ports: ContextFixturePorts) {
     if (!task || task.provider !== "chatgpt" || !controller) {
       return { error: "CONTEXT_FIXTURE_UNAVAILABLE" };
     }
-    const binding = contextBinding(taskId);
+    const context = task.context;
+    const offered = context?.phase === "handoff_offered";
+    if (action === "confirm-context-fixture" && !offered) {
+      return { error: "CONTEXT_FIXTURE_CONFIRMATION_UNAVAILABLE" };
+    }
+    // A confirmation names the compaction by the epoch that offered it.
+    const confirming = action === "confirm-context-fixture";
+    const epoch =
+      context && (context.phase === "active" || (confirming && offered))
+        ? context.epoch
+        : 1;
+    const compacted = await controller.continuity.compact({
+      endpoint: "responses_compact",
+      body: {
+        model: contextModel,
+        input: contextFixtureHistory(epoch),
+      },
+      metadataHeader: JSON.stringify({
+        thread_id: taskId,
+        turn_id: `${task.turnId}-context-compact-${epoch}`,
+      }),
+    });
+    if (!compacted.ok) return { error: compacted.error.code };
+    // A task's phase is what its owner was told, which arrives after the
+    // compaction's answer is sent.
+    await controller.viewed();
     if (action === "compact-context-fixture") {
-      const epoch = task.context?.phase === "active" ? task.context.epoch : 1;
-      const compacted = await controller.continuity.compact({
-        endpoint: "responses_compact",
-        body: {
-          model: contextModel,
-          input: contextFixtureHistory(epoch),
-        },
-        metadataHeader: JSON.stringify({
-          thread_id: taskId,
-          turn_id: `${task.turnId}-context-compact-${epoch}`,
-        }),
-      });
-      return compacted.ok
-        ? {
-            ok: true,
-            phase: taskOf(taskOwner, taskId)?.context?.phase ?? null,
-          }
-        : { error: compacted.error.code };
+      return {
+        ok: true,
+        phase: taskOf(taskOwner, taskId)?.context?.phase ?? null,
+      };
     }
-
-    const session = await controller.store.load(binding);
-    const operation = session?.operation;
-    if (
-      !session ||
-      session.phase !== "handoff_offered" ||
-      !operation?.checkpointId
-    ) {
-      return { error: "CONTEXT_FIXTURE_CONFIRMATION_UNAVAILABLE" };
-    }
-    const [checkpoint, source] = await Promise.all([
-      controller.store.get(binding, operation.checkpointId),
-      controller.store.getSource(binding, operation.operationId),
-    ]);
-    if (!checkpoint || !source) {
-      return { error: "CONTEXT_FIXTURE_CONFIRMATION_UNAVAILABLE" };
-    }
-    const handoff = buildHostCompactionHandoff(
-      {
-        variant: source.variant,
-        identity: {
-          threadId: taskId,
-          turnId: `${task.turnId}-context-compact-${session.epoch}`,
-          modelId: contextModel,
-        },
-        sourceBoundary: source.sourceBoundary,
-        history: source.history,
-      },
-      checkpoint,
-      {
-        maximumCheckpointContentBytes: 256 * 1_024,
-        retainedTailMaximumBytes: 64 * 1_024,
-        maximumHandoffBytes: 128 * 1_024,
-      },
-    );
-    if (!handoff.ok) return { error: handoff.error.code };
-    const input =
-      handoff.value.variant === "unary_replacement_history"
-        ? handoff.value.response.output
-        : [handoff.value.item];
+    const handoff = compacted.value;
     const confirmed = await controller.continuity.prepareTurn({
       body: {
         model: contextModel,
-        input,
+        input:
+          handoff.variant === "unary_replacement_history"
+            ? handoff.response.output
+            : [handoff.item],
         client_metadata: {
           session_id: taskId,
           thread_id: taskId,
-          turn_id: `${task.turnId}-context-confirm-${session.epoch}`,
+          turn_id: `${task.turnId}-context-confirm-${epoch}`,
         },
       },
     });
+    if (confirmed.ok) await controller.viewed();
     return confirmed.ok
       ? {
           ok: true,

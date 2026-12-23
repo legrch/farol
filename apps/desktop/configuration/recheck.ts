@@ -30,7 +30,10 @@ const attemptsPerMark = 2;
 const freeMoves = 3;
 
 export type MarkRecheckPorts = Omit<QuietConnectorPorts, "configuration"> &
-  Pick<AutomaticResumePorts, "startConnector" | "cancelConnectorStart"> &
+  Pick<
+    AutomaticResumePorts,
+    "rules" | "startConnector" | "cancelConnectorStart"
+  > &
   Readonly<{
     configuration: () => Pick<
       ProductConfigurationService,
@@ -84,6 +87,7 @@ export function createMarkRecheck(ports: MarkRecheckPorts) {
   let mark: Mark | null = null;
   const quiet = createQuietConnector(ports);
   const automatic = createAutomaticResume({
+    rules: ports.rules,
     snapshot: () => ports.configuration()?.snapshot(),
     closed: () => ports.desktopAdmission.closed(),
     verifyWorkspace: (workspaceId) =>

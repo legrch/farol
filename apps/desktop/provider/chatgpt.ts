@@ -19,7 +19,6 @@ import {
   type CodexNativeToolRequest,
   type ResolvedCodexNativeToolCall,
 } from "./registry";
-import type { ProviderTurnAdmission, ProviderTurnJournal } from "./journal";
 import type { VisibleOutputItem } from "../../../src/apps/desktop/chatgpt/output";
 import {
   CHATGPT_MODEL_ID,
@@ -57,12 +56,7 @@ import type {
   Verdict,
 } from "./owner.ts";
 import { ANSWER_MS, ask, type Answer } from "./ask.ts";
-import {
-  admissionCode,
-  continuationCode,
-  goRefusal,
-  toolCatalogueCode,
-} from "./outcome.ts";
+import { continuationCode, toolCatalogueCode } from "./outcome.ts";
 import {
   bindingFingerprint,
   identityFromRequest,
@@ -87,13 +81,6 @@ import {
   toolNames,
   turnMetadataKeys,
 } from "./shape.ts";
-import {
-  extractGoChatRequestSelection,
-  goChatRequestIntentSHA256,
-  type GoChatRequestSelection,
-  type GoChatResponses,
-  type GoChatPreparedInput,
-} from "../chat/responses.ts";
 
 // The longest prompt a Route B turn sends into one ChatGPT message.
 export function streamedCompactionRequest(
@@ -216,36 +203,12 @@ type ProviderOptions = Readonly<{
   // Farol's tasks are open. A new initial request is refused while they are
   // not, before anything is written for it.
   ready: () => boolean;
-}> &
-  (
-    | Readonly<{
-        conversation: CodexChatGptConversation;
-        // Every decision about a turn of the conversation.
-        owner: RouteTurnOwner;
-        // How long one answer of the owner is waited for.
-        answerMs?: number;
-        goResponses?: never;
-        turns?: never;
-        threads?: never;
-      }>
-    | Readonly<{
-        // Selected once at startup, instead of the conversation.
-        goResponses: GoChatResponses;
-        // Durable identity of every admitted initial request.
-        turns: ProviderTurnJournal;
-        // Marks the thread of an initial request as in use from before its
-        // context is prepared until it is prepared, or refused. Releasing
-        // twice is harmless.
-        threads?: Readonly<{
-          hold(
-            identity: CodexChatGptTurnInput["identity"],
-          ): (() => void) | null;
-        }>;
-        conversation?: never;
-        owner?: never;
-        answerMs?: never;
-      }>
-  );
+  conversation: CodexChatGptConversation;
+  // Every decision about a turn of the conversation.
+  owner: RouteTurnOwner;
+  // How long one answer of the owner is waited for.
+  answerMs?: number;
+}>;
 
 type IssuedToolCall = ResolvedCodexNativeToolCall & {
   callId: string;
@@ -870,57 +833,6 @@ async function handleResponses(
   }
   const identity = identityFromRequest(parsed.data);
   const key = turnKey(identity);
-  if (options.goResponses) {
-    try {
-      const requestSelection = extractGoChatRequestSelection(parsed.data);
-      await options.goResponses.serve({
-        key,
-        identity,
-        request: parsed.data,
-        response,
-        prepareInitial: async () => {
-          if (!options.ready()) {
-            const code = "TASK_STATE_UNAVAILABLE";
-            onRefusal(code);
-            refusal(response, 503, code);
-            return null;
-          }
-          const release = options.threads
-            ? options.threads.hold(identity)
-            : () => undefined;
-          if (!release) {
-            const code = "FAROL_COMPACTION_TURN_ACTIVE";
-            onRefusal(code);
-            refusal(response, 409, code);
-            return null;
-          }
-          try {
-            return await prepareGoInput(
-              raw,
-              parsed.data,
-              key,
-              response,
-              options,
-              onRefusal,
-              requestSelection,
-            );
-          } finally {
-            release();
-          }
-        },
-        onToolCall: onToolCallObserved,
-      });
-    } catch (error) {
-      if (!response.headersSent && !response.destroyed) {
-        const { code, status } = goRefusal(error);
-        onRefusal(code);
-        refusal(response, status, code);
-        return;
-      }
-      throw error;
-    }
-    return;
-  }
   const answerMs = options.answerMs ?? ANSWER_MS;
   const received = await ask(
     options.owner.receive({
@@ -1048,46 +960,6 @@ function intentOf(data: ResponseRequest): string {
   );
 }
 
-async function prepareGoInput(
-  raw: unknown,
-  data: ResponseRequest,
-  key: string,
-  response: ServerResponse,
-  options: Extract<ProviderOptions, { goResponses: GoChatResponses }>,
-  onRefusal: (code: string) => void,
-  requestSelection: GoChatRequestSelection,
-): Promise<GoChatPreparedInput | null> {
-  const intentSHA256 = goChatRequestIntentSHA256(data, requestSelection);
-  const prepared = await prepareInput(
-    raw,
-    data,
-    options,
-    onRefusal,
-    (status, code) => refusal(response, status, code),
-  );
-  if (!prepared) return null;
-  return {
-    ...prepared,
-    admit: async () => {
-      let admission: ProviderTurnAdmission;
-      try {
-        admission = await options.turns.admit(key, intentSHA256);
-      } catch {
-        onRefusal("FAROL_TURN_JOURNAL_UNAVAILABLE");
-        refusal(response, 503, "FAROL_TURN_JOURNAL_UNAVAILABLE");
-        return false;
-      }
-      if (admission !== "admitted") {
-        const code = admissionCode(admission);
-        onRefusal(code);
-        refusal(response, 409, code);
-        return false;
-      }
-      return true;
-    },
-  };
-}
-
 // A host may repeat an initial request after a terminal answer, a lost stream
 // or a restart. The logical request is recorded durably, with its immutable
 // intent, after every local refusal and before anything reaches ChatGPT, so a
@@ -1101,7 +973,7 @@ async function serveInitialRequest(
   ref: TurnRef,
   round: RoundRef | undefined,
   response: ServerResponse,
-  options: Extract<ProviderOptions, { owner: RouteTurnOwner }>,
+  options: ProviderOptions,
   turns: Map<TurnRef, ActiveProviderTurn>,
   onToolCallObserved: () => void,
   onRefusal: (code: string) => void,
@@ -1284,8 +1156,8 @@ export async function startCodexChatGptProvider(
     (options.model !== CHATGPT_MODEL_ID &&
       options.model !== "legacy-route/mind" &&
       options.model !== "legacy-route/drive") ||
-    Boolean(options.conversation) === Boolean(options.goResponses) ||
-    Boolean(options.conversation) !== Boolean(options.owner) ||
+    !options.conversation ||
+    !options.owner ||
     options.token.length < 16 ||
     options.token.length > 512 ||
     /[\r\n]/u.test(options.token)
@@ -1311,9 +1183,7 @@ export async function startCodexChatGptProvider(
   let lastRequestKindCompaction = false;
   let lastRequestKindShape: string[] = [];
   const turns = new Map<TurnRef, ActiveProviderTurn>();
-  options.owner?.watch((ref, round, code) =>
-    turns.get(ref)?.ended(round, code),
-  );
+  options.owner.watch((ref, round, code) => turns.get(ref)?.ended(round, code));
   // Turn requests being handled; those without a response yet are refused by
   // a close.
   const requests = new Set<ServerResponse>();
@@ -1375,7 +1245,7 @@ export async function startCodexChatGptProvider(
           return;
         }
         responseRequests += 1;
-        if (options.owner) requests.add(response);
+        requests.add(response);
         try {
           await handleResponses(
             body.value,
@@ -1422,7 +1292,7 @@ export async function startCodexChatGptProvider(
       responseRequests,
       unauthorizedRequests,
       failedRequests,
-      activeTurns: options.goResponses?.activeResponses ?? turns.size,
+      activeTurns: turns.size,
       toolCalls,
       compactionRequests,
       lastRefusalCode,
@@ -1446,10 +1316,9 @@ export async function startCodexChatGptProvider(
           refusal(response, 409, "FAROL_PROVIDER_CLOSED");
         }
       }
-      await options.goResponses?.close();
       // Nothing is awaited until the connections are gone, so no host of an
       // unfinished turn hears an end.
-      const closing = options.owner?.close() ?? Promise.resolve();
+      const closing = options.owner.close();
       for (const turn of [...turns.values()]) turn.close(closing);
       turns.clear();
       server.closeAllConnections();

@@ -1,8 +1,8 @@
 // Package operation holds the rules of the ledger of one-shot ChatGPT
 // operations: what a record may say, which step may follow which, what a
-// restart makes of each phase and what an update must wait for. They are those
-// of the TypeScript journal (src/apps/desktop/chatgpt/journal.ts and
-// record.ts), which still decides every operation of the product.
+// restart makes of each phase and what an update must wait for. They decide
+// every operation of the product; the desktop's update tooling reads the same
+// records with src/apps/desktop/chatgpt/record.ts and writes none.
 //
 // It is not domain/journal, the content-free lifecycle journal of the turns
 // Chat runs itself, nor domain/turn: an operation here has one Send, no queue,
@@ -22,8 +22,7 @@ var (
 	ErrConflict   = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_CONFLICT")
 	ErrTransition = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_TRANSITION")
 	ErrNotFound   = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_NOT_FOUND")
-	// ErrValue: a value that no record can hold. The TypeScript writer refuses
-	// it in its schema, without a code of its own.
+	// ErrValue: a value that no record can hold. It has no code of its own.
 	ErrValue = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_FAILED")
 )
 

@@ -2,7 +2,7 @@ import type { ProductSettings } from "../../../src/pkg/product-settings/contract
 import type { ProductConfigurationService } from "../configuration/product";
 import type { DesktopAdmission, DesktopReservation } from "../host/admission";
 import type { AuthorityTransitionReservation } from "../host/transition";
-import type { SecureMcpConnectorRuntime } from "./runtime";
+import type { SecureMcpConnectorRuntime } from "./remote";
 
 // When Farol may stop the connector for work of its own, and that stop: nothing
 // of the profile running, the confirmed drain under both reservations, and the

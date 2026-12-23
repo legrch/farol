@@ -1,4 +1,5 @@
 import { app, session } from "electron";
+import { coreSettingsRules } from "../configuration/policy";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { GracefulQuitSignals } from "../quit/signal";
 import { e2eDrainedExitObservation } from "../bridge/bootstrap";
@@ -47,7 +48,6 @@ export function armQuit(
       cells.connector.startupResumeCancelled.set(true);
     },
     connectorStartCancellation: cells.connector.startCancellation.get,
-    processAuditObserver: cells.desk.processAuditObserver.get,
     connectorTransportWatch: connectorHost.connectorTransportWatch,
     connectorTransportTimer: connectorHost.connectorTransportTimer,
     connectorConnection: connectorHost.connectorConnection,
@@ -55,7 +55,6 @@ export function armQuit(
     connectorStatusTimer: connectorHost.connectorStatusTimer,
     installedUpdates: done.installedUpdates,
     operationsLog: done.openedOperationsStore,
-    processAuditCollector: cells.desk.processAuditCollector.get,
     takeAttachmentTask: cells.chatTask.attachmentTask.take,
     stagingCleanups: cells.chatTask.stagingCleanups,
     takeAgentCheck: cells.agent.check.take,
@@ -65,12 +64,27 @@ export function armQuit(
     secureMcpConnectorRuntime: cells.connector.runtime.get,
     desktopGoCore: cells.desk.goCore.get,
     savedBridge: done.bridge.saved,
-    stopTaskAdmission: done.stopTaskAdmission,
-    closeTaskSaves: done.closeLiveTaskSaves,
+    stopTaskAdmission: () => {
+      done.operationLedger.stop();
+      done.stopTaskAdmission();
+    },
+    // One order inside one deadline, ahead of the core's close: the admitted
+    // commands and the task saves, then the conversation their tasks are kept
+    // in, then the ledger.
+    closeTaskSaves: (deadlineAt) =>
+      done.operationLedger.seal(
+        deadlineAt,
+        done.retainedConversation.seal(
+          deadlineAt,
+          done.operationLedger.ended(
+            deadlineAt,
+            done.closeLiveTaskSaves(deadlineAt),
+          ),
+        ),
+      ),
     connectorStartInFlight: cells.connector.startInFlight.get,
     startupConnectionChecking: cells.connector.startupChecking.get,
     stopAndConfirmComputerMcp: connectorHost.stopAndConfirmComputerMcp,
-    operationsStore: done.operationsStore,
     takeModelLifecycle: cells.desk.modelLifecycle.take,
     routeB: done.contextHost.routeB,
     relay: done.bridge.relay,
@@ -118,6 +132,7 @@ export function resumeConnector(
       previousRunClean: admission.previousHostAdmissionReady,
     },
     driftSettled,
+    rules: coreSettingsRules(cells.desk.goCore.get),
     snapshot: () => configuration.snapshot(),
     cancelled: cells.connector.startupResumeCancelled.get,
     desktopAdmission: done.desktopAdmission,

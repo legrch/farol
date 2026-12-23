@@ -37,7 +37,7 @@ export type WorkspaceCommandPorts = Readonly<{
   ) => ProductConfigurationResult;
   desktopGoCore: () => Pick<
     DesktopGoCore,
-    "inspectSettingsWorkspace" | "listSettingsWorkspace"
+    "inspectSettingsWorkspace" | "listSettingsWorkspace" | "operationsLink"
   > | null;
   compiledGoCore: () => unknown;
   nativeWorkspace: ConstructorParameters<typeof CodexAgentWorkspaceProbe>[1];

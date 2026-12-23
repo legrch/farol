@@ -131,8 +131,8 @@ describe("ChatGPT read-only host wiring in main", () => {
     expect(source).toContain(
       'import { assembleChatTasks } from "../chat/assembly";',
     );
-    expect(owner).toContain(
-      'import { createReadonlyHost, type ReadonlyHostPorts } from "./readonly";',
+    expect(flat(owner)).toContain(
+      'import { createReadonlyHost, type ReadonlyDiscard, type ReadonlyHostPorts, } from "./readonly";',
     );
   });
 
