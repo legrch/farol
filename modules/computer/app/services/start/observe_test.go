@@ -299,3 +299,29 @@ func TestAnObservationDuringASleepReturnsAtOnce(t *testing.T) {
 	<-first
 	<-asleep
 }
+
+// Every sample taken is told, for the log to keep the changes; one never taken
+// or expired is not.
+func TestEachSampleOfHealthIsTold(t *testing.T) {
+	for verdict, state := range map[connector.Verdict]string{
+		connector.TransportHealthy: "healthy", connector.TransportExited: "failed",
+		connector.TransportUnknown: "failed",
+	} {
+		w, s, original := lost(t)
+		w.verdicts = repeated(verdict, 1)
+		observe(t, s)
+		if len(w.rows) == 0 || w.rows[0] != original.RuntimeGeneration+" "+state {
+			t.Fatal(verdict, w.rows)
+		}
+	}
+	w, s, original := lost(t)
+	w.verdicts = []connector.Verdict{connector.TransportUnreachable, connector.TransportHealthy}
+	observe(t, s)
+	w.wrote(t, original.RuntimeGeneration+" failed", original.RuntimeGeneration+" healthy")
+
+	w, s, _ = lost(t)
+	w.verdicts = repeated(connector.TransportExited, 1)
+	w.hooks["sample"] = func() { signal(t, s, Invalidated) }
+	observe(t, s)
+	w.wrote(t)
+}

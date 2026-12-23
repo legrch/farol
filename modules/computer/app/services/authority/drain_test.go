@@ -17,7 +17,7 @@ const folders = `{"kind":"computer.update-commands","commands":"verification"}`
 // every place where it asks whether it is still current.
 var order = []string{
 	"unconfirmed", "continuity", "current", "current", "unconfirmed", "current", "admit",
-	"begin", "wait", "tunnel", "close", "confirm", "stop_ack", "current", "current",
+	"halt", "stop_ack", "current", "current",
 	"current", "current", "settings_intent", "current", "current", "write", "current", "settings_ack",
 	"current", "cleanup_intent", "remove", "cleanup_ack", "prerequisite_complete", "current",
 	"current", "apply", "current",
@@ -69,16 +69,6 @@ func TestNoStepFollowsAFailedOne(t *testing.T) {
 			t.Error(step, "says", got.ConnectorStopped, got.SettingsStopped)
 		}
 		want := slices.Clone(order[:at+1])
-		// A connector that could not be stopped is still closed, and then
-		// nothing is confirmed.
-		switch step {
-		case "begin":
-			want = append(want, "tunnel", "close")
-		case "wait":
-			want = append(want, "tunnel", "close")
-		case "tunnel":
-			want = append(want, "close")
-		}
 		// It is asked once more after the phase that failed.
 		if !slices.Equal(w.asked, append(want, "current")) {
 			t.Error(step, w.asked)

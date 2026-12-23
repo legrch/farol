@@ -108,8 +108,13 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	if ledger.Pending() {
 		return s.refused(ctx, codeTransition)
 	}
-	if s.deps.Lifecycle.BeginStop(ctx) != nil || s.deps.Lifecycle.ConfirmStop(ctx) != nil {
+	asked, err := s.deps.Connector.StopIdle(ctx)
+	if err != nil {
 		return s.unknown(ctx, codeUnconfirmed)
+	}
+	// Its own looks found an original stop or a tunnel: nothing was asked.
+	if !asked {
+		return s.refused(ctx, codeTransition)
 	}
 	return apply()
 }

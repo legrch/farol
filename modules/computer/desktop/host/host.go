@@ -1,0 +1,124 @@
+// Package host is the desktop route of the facts only the desktop knows: one
+// method pushes them whole, two enter and leave a task or an edit.
+//
+// The three handlers never block and are never refused for backpressure, but
+// each is served after every earlier request that is not Concurrent: a push that
+// follows the answer of another command is taken after it, and a leave after its
+// enter. So a long call must stay Concurrent, or a Quit's push waits behind it.
+package host
+
+import (
+	"context"
+	"encoding/json"
+	"strconv"
+	"sync"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	app "github.com/legrch/farol/modules/computer/app/services/host"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/pkg/kernel/domain/fence"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+// codeRepeated answers an envelope operation ID already consumed.
+const codeRepeated = "computer_desktop_repeated"
+
+type adapter struct {
+	owner *app.Service
+	mu    sync.Mutex
+	// claimed holds every envelope operation ID of this backend lifetime.
+	claimed *fence.Fence
+}
+
+// Methods exposes the three methods over one owner of the facts.
+func Methods(owner *app.Service) map[string]desktop.Method {
+	a := &adapter{owner: owner, claimed: fence.New()}
+	return map[string]desktop.Method{
+		"computer.desktop.facts": a.method("ComputerDesktopFactsRequest", a.push),
+		"computer.desktop.enter": a.method("ComputerDesktopEnterRequest", a.enter),
+		"computer.desktop.leave": a.method("ComputerDesktopLeaveRequest", a.leave),
+	}
+}
+
+// method checks the request and consumes its operation ID before serve has any
+// effect.
+func (a *adapter) method(shape string, serve func(context.Context, json.RawMessage) (*desktop.Outcome, error)) desktop.Method {
+	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+		if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate(shape, r.Body) != nil {
+			return desktop.InvalidRequest()
+		}
+		a.mu.Lock()
+		err := a.claimed.Claim(r.OperationID)
+		a.mu.Unlock()
+		if err != nil {
+			return &desktop.Outcome{Status: "unknown", Code: codeRepeated}, nil
+		}
+		return serve(ctx, r.Body)
+	}}
+}
+
+func answered(body any) (*desktop.Outcome, error) {
+	data, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	return &desktop.Outcome{Status: "ok", Data: data}, nil
+}
+
+func (a *adapter) push(ctx context.Context, raw json.RawMessage) (*desktop.Outcome, error) {
+	var request wire.ComputerDesktopFactsRequest
+	if json.Unmarshal(raw, &request) != nil {
+		return desktop.InvalidRequest()
+	}
+	counter, err := strconv.ParseUint(request.Counter, 10, 64)
+	if err != nil {
+		return desktop.InvalidRequest()
+	}
+	snapshot := app.Snapshot{Quit: request.Quit, Update: request.Update, Agent: request.Agent,
+		Configuring: request.Configuring, Fresh: request.Fresh}
+	if fenced := request.Fence; fenced != nil {
+		recovery := &connector.FenceRecovery{Status: fenced.Status}
+		if fenced.Code != nil {
+			recovery.Code = *fenced.Code
+		}
+		if fenced.Held != nil {
+			recovery.Held = *fenced.Held
+		}
+		snapshot.Fence = recovery
+	}
+	if told := request.Resources; told != nil {
+		snapshot.Resources = &app.Resources{Executable: told.Executable, Directory: told.Directory, Pinned: told.Pinned}
+	}
+	pushed, err := a.owner.Push(ctx, app.PushCommand{Counter: counter, Snapshot: snapshot})
+	if err != nil {
+		return nil, err
+	}
+	return answered(wire.ComputerDesktopFactsResponse{Applied: pushed.Applied})
+}
+
+func (a *adapter) enter(ctx context.Context, raw json.RawMessage) (*desktop.Outcome, error) {
+	var request wire.ComputerDesktopEnterRequest
+	if json.Unmarshal(raw, &request) != nil {
+		return desktop.InvalidRequest()
+	}
+	entered, err := a.owner.Enter(ctx, app.EnterCommand{Operation: request.OperationId, Kind: app.Kind(request.Kind)})
+	if err != nil {
+		return nil, err
+	}
+	if entered.Admission == app.Conflict {
+		return desktop.InvalidRequest()
+	}
+	return answered(wire.ComputerDesktopEnterResponse{Admission: string(entered.Admission)})
+}
+
+func (a *adapter) leave(ctx context.Context, raw json.RawMessage) (*desktop.Outcome, error) {
+	var request wire.ComputerDesktopLeaveRequest
+	if json.Unmarshal(raw, &request) != nil {
+		return desktop.InvalidRequest()
+	}
+	if _, err := a.owner.Leave(ctx, app.LeaveCommand{Operation: request.OperationId}); err != nil {
+		return nil, err
+	}
+	return answered(wire.Empty{})
+}

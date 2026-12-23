@@ -43,15 +43,21 @@ func (h Host) Close(ctx context.Context, operation string, in wire.ComputerConne
 		OwnerID: id.OwnerID, ComputerID: id.ComputerID, Ledger: h.Home.Ledger(),
 		Acknowledge: func(recovery string) (string, error) {
 			result = &wire.ComputerConnectorClosed{Binding: in.Binding, Closed: true, Recovery: &recovery}
-			bytes, err := json.Marshal(result)
-			if err != nil {
-				return "", err
-			}
-			d := sha256.Sum256(bytes)
-			return hex.EncodeToString(d[:]), nil
+			return closedDigest(result)
 		}})
 	if err != nil {
 		return nil, err
 	}
 	return result, nil
+}
+
+// closedDigest is the digest of a Close reply's wire bytes: what the session
+// retains, what an original stop's journal is handed and what it compares.
+func closedDigest(reply *wire.ComputerConnectorClosed) (string, error) {
+	bytes, err := json.Marshal(reply)
+	if err != nil {
+		return "", err
+	}
+	d := sha256.Sum256(bytes)
+	return hex.EncodeToString(d[:]), nil
 }

@@ -3,6 +3,7 @@ package start
 import (
 	"context"
 
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 )
 
@@ -109,9 +110,14 @@ func (s *Service) check(ctx context.Context, result *ObserveResult) {
 		if !current() {
 			return
 		}
+		asked := s.deps.Now()
 		verdict, sampled := s.deps.Samples.Sample(ctx, original.RuntimeGeneration)
 		if !current() {
 			return
+		}
+		if sampled {
+			s.deps.Log.Sampled(ctx, capability.ConnectorSample{
+				Runtime: original.RuntimeGeneration, State: health(verdict), Took: s.deps.Now().Sub(asked)})
 		}
 		switch connector.Judge(verdict, sampled, number) {
 		case connector.MoveLeave:
@@ -135,6 +141,15 @@ func (s *Service) check(ctx context.Context, result *ObserveResult) {
 			return
 		}
 	}
+}
+
+// health is a sample as the operations log counts it: what is not healthy
+// failed its check.
+func health(verdict connector.Verdict) string {
+	if verdict == connector.TransportHealthy {
+		return capability.SampleHealthy
+	}
+	return capability.SampleFailed
 }
 
 // claim spends a runtime for the observation made under epoch, unless that
