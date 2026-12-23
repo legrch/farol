@@ -117,3 +117,13 @@ type ContextFence interface {
 	Raise(ctx context.Context, operationID, taskID string) error
 	Lower(ctx context.Context, operationID string) error
 }
+
+// FencedSummary is a summary that may still be running on its page.
+type FencedSummary struct{ OperationID, TaskID string }
+
+// ContextFences is the fence as a start reconciles it: after Reconcile exactly
+// the named summaries are fenced.
+type ContextFences interface {
+	ContextFence
+	Reconcile(context.Context, []FencedSummary) error
+}

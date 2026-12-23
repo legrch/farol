@@ -67,6 +67,8 @@ type (
 	Progress   = session.Progress
 	Attempt    = session.Attempt
 	Retirement = session.Retirement
+	// TaskBinding is a task directory read this way.
+	TaskBinding = session.TaskBinding
 )
 
 const (
@@ -101,14 +103,6 @@ type Expected struct {
 type Publication struct {
 	Checkpoint session.Envelope
 	Expected   Expected
-}
-
-// TaskBinding is a task directory by the binding its session names, or its key
-// alone when that session cannot say.
-type TaskBinding struct {
-	Readable bool
-	Binding  session.Binding
-	Key      string
 }
 
 func nullable(s *string) any {

@@ -42,3 +42,11 @@ type Retirement struct {
 	Epoch        int64
 	SourceCursor string
 }
+
+// TaskBinding is a task's stored context by the binding its session names, or
+// its key alone when that session cannot say.
+type TaskBinding struct {
+	Readable bool
+	Binding  Binding
+	Key      string
+}

@@ -101,6 +101,12 @@ reference names and no other, and reset it only while it still shows that one.
 Nothing wires it yet: there is no `chat.session.*` method and the desktop still
 runs the TypeScript driver.
 
+`Recover` is what a start makes of the store for the fence
+(`apps/desktop/recovery/fence.ts`): every summary past `prepared` is fenced, a
+store that cannot be read keeps every fence, and a fence that cannot be
+reconciled is held by a sentinel record. `Shown` is what a restored task shows
+(`apps/desktop/task/state.ts`). The orphan sweep is the store's own `Sweep`.
+
 ## Route B turn records
 
 `infra/repos/admission` implements the passive `TurnAdmissionStore` port

@@ -46,3 +46,10 @@ type ContextTraces interface {
 	Retirement(ctx context.Context, binding session.Binding) (session.Retirement, bool, error)
 	PutRetirement(ctx context.Context, retirement session.Retirement) error
 }
+
+// ContextTasks is what a start reads of every stored context. One that cannot
+// be read is an error or an unreadable entry, never a missing one.
+type ContextTasks interface {
+	Tasks(ctx context.Context) ([]session.TaskBinding, error)
+	Attempts(ctx context.Context, binding session.Binding) ([]session.Attempt, error)
+}
