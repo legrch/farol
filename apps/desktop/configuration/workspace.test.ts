@@ -20,14 +20,6 @@ import { createWorkspaceHost, type WorkspaceHostPorts } from "./workspace";
 // call, not at construction. No window, dialog, settings file or reservation is
 // real; the folder measurements are.
 
-type Workspace = Readonly<{
-  workspaceId: string;
-  root: string;
-  rootIdentity?: Readonly<{ device: string; inode: string }>;
-}>;
-
-type Result = { ok: true } | { ok: false; error: string };
-
 const roots: string[] = [];
 
 async function scratch(): Promise<string> {
@@ -49,19 +41,46 @@ async function identityOf(root: string) {
   return { device: String(measured.dev), inode: String(measured.ino) };
 }
 
+type Reply = {
+  status: "done" | "refused" | "unknown";
+  code?: string;
+  answer?: {
+    status: string;
+    settled: boolean;
+    withdrawn: boolean;
+    vanished: number;
+    drifts: string[];
+    unmeasured: string[];
+    code?: string;
+  };
+};
+
+function answered(
+  status: "done" | "refused",
+  found: Partial<NonNullable<Reply["answer"]>> = {},
+): Reply {
+  const answer = {
+    status,
+    settled: status === "done",
+    withdrawn: status === "done",
+    vanished: 0,
+    drifts: [],
+    unmeasured: [],
+    ...found,
+  };
+  return { status, ...(found.code ? { code: found.code } : {}), answer };
+}
+
 function fixture(log: string[] = []) {
   const state = {
-    workspaces: [] as Workspace[],
-    snapshotStatus: "ready" as "ready" | "error",
+    reply: answered("done"),
+    served: true,
     closed: false,
     occupiedConnector: false,
+    editing: false,
     agentActive: false,
     connectorRunning: false,
     admitted: true,
-    withdraw: (async () => ({ ok: true })) as (
-      found: readonly unknown[],
-    ) => Promise<Result>,
-    present: true,
     env: {} as Record<string, string | undefined>,
     window: { isDestroyed: () => false } as {
       isDestroyed: () => boolean;
@@ -71,24 +90,11 @@ function fixture(log: string[] = []) {
     dialogPaths: [] as string[],
     dialogCanceled: false,
   };
-  const withdrawCalls: unknown[][] = [];
-  const configuration = {
-    snapshot: () => {
-      log.push("snapshot");
-      return state.snapshotStatus === "ready"
-        ? {
-            status: "ready" as const,
-            settings: { computer: { workspaces: state.workspaces } },
-          }
-        : { status: "error" as const };
-    },
-    withdrawDriftedWorkspaceChecks: vi.fn(
-      async (found: readonly unknown[], open: () => boolean) => {
-        log.push(`withdraw:open=${String(open())}`);
-        withdrawCalls.push([...found]);
-        return state.withdraw(found);
-      },
-    ),
+  const link = {
+    ask: vi.fn(async (method: string, _body: unknown) => {
+      log.push(method);
+      return state.reply;
+    }),
   };
   const withReservation = vi.fn(
     async (kind: string, work: () => Promise<unknown>) => {
@@ -106,27 +112,23 @@ function fixture(log: string[] = []) {
   const showMessageBox = vi.fn(async (_owner: unknown, _options: unknown) => ({
     response: state.dialogResponse,
   }));
-  const evidence = vi.fn((_settings: unknown, workspaceId: string) => {
-    log.push(`evidence:${workspaceId}`);
-    return `evidence-of-${workspaceId}`;
-  });
   const discoverExecutables = vi.fn(async (_kind: string) => ({
     candidates: state.discovered,
     searched: [],
   }));
   const ports = {
-    configuration: () => (state.present ? configuration : null),
+    folderLink: () => (state.served ? link : null),
     authorityTransitions: { withReservation },
     desktopAdmission: {
       closed: () => state.closed,
       occupied: (kind: string) =>
-        kind === "connector-task" && state.occupiedConnector,
+        (kind === "connector-task" && state.occupiedConnector) ||
+        (kind === "workspace-mutation" && state.editing),
     },
     codexAgentOperationActive: () => state.agentActive,
     secureMcpConnectorRuntime: () => ({
       isRunning: () => state.connectorRunning,
     }),
-    workspaceCheckEvidence: evidence,
     window: () => state.window,
     showOpenDialog,
     showMessageBox,
@@ -136,12 +138,10 @@ function fixture(log: string[] = []) {
   return {
     state,
     log,
-    configuration,
-    withdrawCalls,
+    link,
     withReservation,
     showOpenDialog,
     showMessageBox,
-    evidence,
     discoverExecutables,
     ports: ports as unknown as WorkspaceHostPorts,
     subject: createWorkspaceHost(ports as unknown as WorkspaceHostPorts),
@@ -183,345 +183,124 @@ describe("measuredRootIdentity", () => {
 });
 
 describe("withdrawDriftedWorkspaceChecksAtLaunch", () => {
-  async function bound(
-    s: ReturnType<typeof fixture>,
-    id: string,
-    root: string,
-    identity?: { device: string; inode: string },
-  ) {
-    s.state.workspaces.push({
-      workspaceId: id,
-      root,
-      rootIdentity: identity ?? (await identityOf(root)),
-    });
-  }
+  const drift = (found: object) =>
+    "FAROL_WORKSPACE_ROOT_DRIFT:" + JSON.stringify(found);
 
-  it("has nothing to scan without a settings service, and takes no reservation", async () => {
-    const s = fixture();
-    s.state.present = false;
-    expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(true);
-    expect(s.withReservation).not.toHaveBeenCalled();
-  });
-
-  it("keeps a folder at the same path with the same identity, and writes nothing", async () => {
-    const root = await scratch();
+  it("asks Go once, inside the authority reservation, and resumes when settled", async () => {
     const warn = warnings();
     const s = fixture();
-    await bound(s, "w1", root);
     expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(true);
-    expect(
-      s.configuration.withdrawDriftedWorkspaceChecks,
-    ).not.toHaveBeenCalled();
+    expect(s.log).toEqual([
+      "reserve:authority-change",
+      "computer.folder.withdraw",
+      "release",
+    ]);
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it("keeps a check whose folder was replaced at the same path, and only observes it", async () => {
-    const root = await scratch();
-    const warn = warnings();
+  it("passes what only the desktop knows", async () => {
     const s = fixture();
-    const now = await identityOf(root);
-    await bound(s, "w1", root, { device: now.device, inode: "1" });
-    expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(true);
-    expect(
-      s.configuration.withdrawDriftedWorkspaceChecks,
-    ).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(
-      `FAROL_WORKSPACE_ROOT_OBSERVED:${JSON.stringify({ drift: "different-object" })}`,
-    );
+    Object.assign(s.state, {
+      closed: true,
+      agentActive: true,
+      editing: true,
+      connectorRunning: true,
+    });
+    await s.subject.withdrawDriftedWorkspaceChecksAtLaunch();
+    expect(s.link.ask.mock.calls[0]![1]).toEqual({
+      facts: { agent: true, connecting: true, closed: true, editing: true },
+    });
   });
 
-  it("keeps a check whose device was renumbered, and only observes it", async () => {
-    const root = await scratch();
+  it("names each drift and the vanished folders Go withdrew", async () => {
     const warn = warnings();
     const s = fixture();
-    const now = await identityOf(root);
-    await bound(s, "w1", root, { device: `${now.device}0`, inode: now.inode });
+    s.state.reply = answered("done", {
+      drifts: ["device-renumbered", "unmeasured"],
+      vanished: 1,
+    });
     expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(true);
-    expect(
-      s.configuration.withdrawDriftedWorkspaceChecks,
-    ).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledWith(
+    expect(warn.mock.calls.map(([line]) => line)).toEqual([
       `FAROL_WORKSPACE_ROOT_OBSERVED:${JSON.stringify({ drift: "device-renumbered" })}`,
-    );
-  });
-
-  it("withdraws a folder that is gone, with the evidence read before it was measured", async () => {
-    const parent = await scratch();
-    const missing = path.join(parent, "gone");
-    const warn = warnings();
-    const log: string[] = [];
-    const s = fixture(log);
-    await bound(s, "w1", missing, { device: "5", inode: "9" });
-    expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(true);
-    expect(s.withdrawCalls).toEqual([
-      [
-        {
-          workspaceId: "w1",
-          root: missing,
-          rootIdentity: { device: "5", inode: "9" },
-          observed: "evidence-of-w1",
-        },
-      ],
-    ]);
-    expect(log).toEqual([
-      "reserve:authority-change",
-      "snapshot",
-      "evidence:w1",
-      "withdraw:open=true",
-      "release",
-    ]);
-    expect(warn).toHaveBeenCalledWith(
       `FAROL_WORKSPACE_ROOT_OBSERVED:${JSON.stringify({ drift: "unmeasured" })}`,
-    );
-    expect(warn).toHaveBeenCalledWith(
-      "FAROL_WORKSPACE_ROOT_DRIFT:" +
-        JSON.stringify({ workspaces: 1, withdrawn: true }),
-    );
-  });
-
-  it("withdraws a folder now reached through a linked ancestor", async () => {
-    const parent = await scratch();
-    await mkdir(path.join(parent, "real", "project"), { recursive: true });
-    await symlink(path.join(parent, "real"), path.join(parent, "linked"));
-    const through = path.join(parent, "linked", "project");
-    warnings();
-    const s = fixture();
-    await bound(s, "w1", through);
-    expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(true);
-    expect(s.withdrawCalls).toHaveLength(1);
-    expect(s.withdrawCalls[0]).toMatchObject([
-      { workspaceId: "w1", root: through },
+      drift({ workspaces: 1, withdrawn: true }),
     ]);
   });
 
-  it("skips a folder with no recorded identity, and gathers every vanished one in one write", async () => {
-    const parent = await scratch();
-    const kept = path.join(parent, "kept");
-    await mkdir(kept);
-    warnings();
-    const s = fixture();
-    s.state.workspaces.push({
-      workspaceId: "unbound",
-      root: path.join(parent, "x"),
-    });
-    await bound(s, "keep", kept);
-    await bound(s, "a", path.join(parent, "a"), { device: "1", inode: "1" });
-    await bound(s, "b", path.join(parent, "b"), { device: "1", inode: "2" });
-    expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(true);
-    expect(
-      s.configuration.withdrawDriftedWorkspaceChecks,
-    ).toHaveBeenCalledTimes(1);
-    expect(
-      s.withdrawCalls[0]?.map((entry) => (entry as Workspace).workspaceId),
-    ).toEqual(["a", "b"]);
-    expect(s.evidence).not.toHaveBeenCalledWith(expect.anything(), "unbound");
-  });
-
-  it("refuses to resume when settings are not ready, writing nothing", async () => {
-    const s = fixture();
-    s.state.snapshotStatus = "error";
-    expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(
-      false,
-    );
-    expect(
-      s.configuration.withdrawDriftedWorkspaceChecks,
-    ).not.toHaveBeenCalled();
-  });
-
-  it("leaves settings alone and refuses to resume when Quit closed admission during the scan", async () => {
-    const parent = await scratch();
+  it("does not resume when Go left a vanished folder's evidence", async () => {
     const warn = warnings();
     const s = fixture();
-    await bound(s, "w1", path.join(parent, "gone"), {
-      device: "1",
-      inode: "1",
+    s.state.reply = answered("refused", {
+      code: "CONNECTOR_STOP_REQUIRED",
+      vanished: 1,
     });
-    s.state.closed = true;
     expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(
       false,
     );
-    expect(
-      s.configuration.withdrawDriftedWorkspaceChecks,
-    ).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledWith(
-      "FAROL_WORKSPACE_ROOT_DRIFT:" +
-        JSON.stringify({
-          workspaces: 1,
-          withdrawn: false,
-          code: "AUTHORITY_CHANGE_IN_PROGRESS",
-        }),
+      drift({
+        workspaces: 1,
+        withdrawn: false,
+        code: "CONNECTOR_STOP_REQUIRED",
+      }),
     );
   });
 
   it.each([
     [
-      "an active Agent",
-      (s: ReturnType<typeof fixture>) => (s.state.agentActive = true),
+      "the answer was lost",
+      { status: "unknown" } as Reply,
+      "SETTINGS_WRITE_FAILED",
     ],
     [
-      "a connector task",
-      (s: ReturnType<typeof fixture>) => (s.state.occupiedConnector = true),
+      "the call was refused",
+      { status: "refused", code: "SETTINGS_UNAVAILABLE" } as Reply,
+      "SETTINGS_UNAVAILABLE",
     ],
-    [
-      "a running connector",
-      (s: ReturnType<typeof fixture>) => (s.state.connectorRunning = true),
-    ],
-  ])(
-    "leaves settings alone while %s still carries the grant",
-    async (_name, arm) => {
-      const parent = await scratch();
-      const warn = warnings();
-      const s = fixture();
-      await bound(s, "w1", path.join(parent, "gone"), {
-        device: "1",
-        inode: "1",
-      });
-      arm(s);
-      expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(
-        false,
-      );
-      expect(
-        s.configuration.withdrawDriftedWorkspaceChecks,
-      ).not.toHaveBeenCalled();
-      expect(warn).toHaveBeenCalledWith(
-        "FAROL_WORKSPACE_ROOT_DRIFT:" +
-          JSON.stringify({
-            workspaces: 1,
-            withdrawn: false,
-            code: "CONNECTOR_STOP_REQUIRED",
-          }),
-      );
-    },
-  );
-
-  it("checks admission before the connector and Agent, so a closed Quit wins", async () => {
-    const parent = await scratch();
-    warnings();
+  ])("neither resumes nor asks again when %s", async (_name, reply, code) => {
+    const warn = warnings();
     const s = fixture();
-    await bound(s, "w1", path.join(parent, "gone"), {
-      device: "1",
-      inode: "1",
-    });
-    s.state.closed = true;
-    s.state.agentActive = true;
-    await s.subject.withdrawDriftedWorkspaceChecksAtLaunch();
-    expect(console.warn).toHaveBeenCalledWith(
-      expect.stringContaining('"code":"AUTHORITY_CHANGE_IN_PROGRESS"'),
+    s.state.reply = reply;
+    expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(
+      false,
+    );
+    expect(s.link.ask).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith(
+      drift({ workspaces: 0, withdrawn: false, code }),
     );
   });
 
-  it("refuses to resume when a competing authority change holds the reservation", async () => {
+  it("does not resume without a core", async () => {
+    const warn = warnings();
+    const s = fixture();
+    s.state.served = false;
+    expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(
+      false,
+    );
+    expect(warn).toHaveBeenCalledWith(
+      drift({
+        workspaces: 0,
+        withdrawn: false,
+        code: "SETTINGS_UNAVAILABLE",
+      }),
+    );
+  });
+
+  it("asks nothing while another authority change holds the reservation", async () => {
     const warn = warnings();
     const s = fixture();
     s.state.admitted = false;
     expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(
       false,
     );
-    // Nothing was measured: the scan never started.
     expect(s.log).toEqual(["reserve:authority-change"]);
-    expect(
-      s.configuration.withdrawDriftedWorkspaceChecks,
-    ).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledWith(
-      "FAROL_WORKSPACE_ROOT_DRIFT:" +
-        JSON.stringify({
-          workspaces: 0,
-          withdrawn: false,
-          code: "AUTHORITY_CHANGE_IN_PROGRESS",
-        }),
+      drift({
+        workspaces: 0,
+        withdrawn: false,
+        code: "AUTHORITY_CHANGE_IN_PROGRESS",
+      }),
     );
-  });
-
-  it("reports the settings error and refuses to resume when the withdrawal fails", async () => {
-    const parent = await scratch();
-    const warn = warnings();
-    const s = fixture();
-    await bound(s, "w1", path.join(parent, "gone"), {
-      device: "1",
-      inode: "1",
-    });
-    s.state.withdraw = async () => ({ ok: false, error: "SETTINGS_BUSY" });
-    expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(
-      false,
-    );
-    expect(warn).toHaveBeenCalledWith(
-      "FAROL_WORKSPACE_ROOT_DRIFT:" +
-        JSON.stringify({
-          workspaces: 1,
-          withdrawn: false,
-          code: "SETTINGS_BUSY",
-        }),
-    );
-  });
-
-  it("classifies a thrown write as a failed write, never a withdrawal", async () => {
-    const parent = await scratch();
-    const warn = warnings();
-    const s = fixture();
-    await bound(s, "w1", path.join(parent, "gone"), {
-      device: "1",
-      inode: "1",
-    });
-    s.state.withdraw = async () => {
-      throw new Error("disk");
-    };
-    expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(
-      false,
-    );
-    expect(warn).toHaveBeenCalledWith(
-      "FAROL_WORKSPACE_ROOT_DRIFT:" +
-        JSON.stringify({
-          workspaces: 1,
-          withdrawn: false,
-          code: "SETTINGS_WRITE_FAILED",
-        }),
-    );
-  });
-
-  it("treats a settings service gone since the scan as a failed write", async () => {
-    const parent = await scratch();
-    const warn = warnings();
-    const s = fixture();
-    await bound(s, "w1", path.join(parent, "gone"), {
-      device: "1",
-      inode: "1",
-    });
-    // The scan's first read sees the service; the write's read does not.
-    let reads = 0;
-    const ports = {
-      ...s.ports,
-      configuration: () => (reads++ === 0 ? s.configuration : null),
-    } as unknown as WorkspaceHostPorts;
-    const subject = createWorkspaceHost(ports);
-    expect(await subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(false);
-    expect(
-      s.configuration.withdrawDriftedWorkspaceChecks,
-    ).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledWith(
-      "FAROL_WORKSPACE_ROOT_DRIFT:" +
-        JSON.stringify({
-          workspaces: 1,
-          withdrawn: false,
-          code: "SETTINGS_WRITE_FAILED",
-        }),
-    );
-  });
-
-  it("passes the Quit fence to the write, so it is checked again at the write", async () => {
-    const parent = await scratch();
-    warnings();
-    const s = fixture();
-    await bound(s, "w1", path.join(parent, "gone"), {
-      device: "1",
-      inode: "1",
-    });
-    await s.subject.withdrawDriftedWorkspaceChecksAtLaunch();
-    const fence =
-      s.configuration.withdrawDriftedWorkspaceChecks.mock.calls[0]?.[1];
-    expect(fence?.()).toBe(true);
-    s.state.closed = true;
-    expect(fence?.()).toBe(false);
   });
 });
 
@@ -766,7 +545,7 @@ describe("construction", () => {
     };
     createWorkspaceHost({
       ...base,
-      configuration: spy("configuration", null),
+      folderLink: spy("link", null),
       window: spy("window", null),
       secureMcpConnectorRuntime: spy("connector", null),
       codexAgentOperationActive: spy("agent", false) as () => boolean,

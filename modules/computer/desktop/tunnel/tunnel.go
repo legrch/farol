@@ -531,6 +531,19 @@ func (a *Adapter) Close() error {
 	return err
 }
 
+// Running reports a tunnel client under way, as the folder commands ask before
+// they withdraw or verify a folder. Without an owner there is none, as where no
+// tunnel was joined at all.
+func (a *Adapter) Running() bool {
+	if a == nil {
+		return false
+	}
+	a.mutex.Lock()
+	owner := a.owner
+	a.mutex.Unlock()
+	return owner != nil && owner.State().Running
+}
+
 // text is an optional field: empty is left out.
 func text(value string) *string {
 	if value == "" {

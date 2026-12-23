@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
@@ -8,8 +8,9 @@ import {
   type DesktopGoCore,
 } from "../../apps/desktop/core/host";
 import type { GoComputerAuthority } from "../../apps/desktop/core/authority";
-import type { SettingsStorePending } from "../../apps/desktop/bridge/wire";
 import type { BrowserDriver } from "../../apps/desktop/bridge/browser";
+import { createFolderCommands } from "../../apps/desktop/configuration/folder";
+import { DesktopAdmission } from "../../apps/desktop/host/admission";
 import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/settings";
 import {
   ProductConfigurationService,
@@ -31,6 +32,54 @@ const connectSettings = (
   host: DesktopGoCore,
   configuration: ProductConfigurationService,
 ) => configuration.attachDocuments(host.documents);
+// The folder commands as the desktop runs them over a started host, with
+// `file` as what the owner picks for an edit.
+function folderCommands(
+  host: DesktopGoCore,
+  configuration: ProductConfigurationService,
+  file: string,
+) {
+  const idle = () => false;
+  return createFolderCommands({
+    configuration: () => configuration,
+    configurationFailure: (error) => ({
+      ok: false,
+      error,
+      snapshot: configuration.snapshot(),
+    }),
+    folderLink: () => host.documents,
+    codexAgentOperationActive: idle,
+    desktopAdmission: new DesktopAdmission({
+      chatGptReadonlyTask: idle,
+      directChatStart: idle,
+      chatGptAttachmentTask: idle,
+      workspaceEdit: idle,
+      codexAgent: idle,
+      hostCheck: idle,
+      connectorStart: idle,
+    }),
+    secureMcpConnectorRuntime: () => null,
+    runtime: () => null,
+    selectedWorkspace: async () => "cancelled",
+    pickedWorkspaceFile: async () => ({ path: file }),
+    getPreviewedEdit: () => null,
+    setPreviewedEdit: () => undefined,
+  }).configureAdmittedFolder;
+}
+
+async function previewed(
+  folder: ReturnType<typeof folderCommands>,
+  workspaceId: string,
+) {
+  const result = await folder({
+    kind: "computer.prepare-workspace-edit",
+    workspaceId,
+  });
+  if (!result.ok || result.evidence?.kind !== "computer.workspace-edit-preview")
+    throw new Error(result.ok ? "preview missing" : result.error);
+  return result.evidence;
+}
+
 let root: string;
 let artifactRoot: string;
 let artifact: unknown;
@@ -401,24 +450,33 @@ it("saves Go pending before one native edit and reopens to exact Go result ACK",
   expect(
     (await configuration.updateWorkspaceAccess(workspaceId, "write")).ok,
   ).toBe(true);
-  const operationId = randomUUID(),
-    generation = settings().computer.generation;
-  const { offered, journal, entries, saved } = await (async () => {
+  const folder = folderCommands(host, configuration, target);
+  const { operationId, offered, journal, entries, saved } = await (async () => {
     try {
-      const offered = await host.editSettingsWorkspace(
-        operationId,
-        generation,
-        workspaceId,
-        "note.md",
-        beforeHash,
-        "old",
-        "new",
-      );
-      expect(offered.state).toBe("offered");
-      expect(offered.result?.phase).toBe("completed");
-      expect(offered.retention).toBe("durable");
+      await expect(
+        folder({ kind: "computer.verify-workspace", workspaceId }),
+      ).resolves.toMatchObject({ ok: true });
+      const generation = settings().computer.generation;
+      const preview = await previewed(folder, workspaceId);
+      expect(preview.beforeSha256).toBe(beforeHash);
+      const apply = () =>
+        folder({
+          kind: "computer.apply-workspace-edit",
+          operationId: preview.operationId,
+          oldText: "old",
+          newText: "new",
+        });
+      const offered = await apply();
+      expect(offered).toMatchObject({
+        ok: true,
+        evidence: {
+          kind: "computer.workspace-mutation",
+          resultRetention: "durable",
+          redelivered: false,
+        },
+      });
       expect(settings().computer.pendingEdit).toMatchObject({
-        operationId,
+        operationId: preview.operationId,
         profileId: host.settingsMutationProfile(),
         computerGeneration: generation,
         beforeSha256: beforeHash,
@@ -428,18 +486,15 @@ it("saves Go pending before one native edit and reopens to exact Go result ACK",
       const entries = fs.readdirSync(journal);
       expect(entries).toHaveLength(1);
       const saved = fs.readFileSync(path.join(journal, entries[0]!));
-      await expect(
-        host.editSettingsWorkspace(
-          operationId,
-          generation,
-          workspaceId,
-          "note.md",
-          beforeHash,
-          "old",
-          "new",
-        ),
-      ).rejects.toBeDefined();
-      return { offered, journal, entries, saved };
+      // The preview is spent: nothing is sent a second time.
+      await expect(apply()).resolves.toMatchObject({ ok: false });
+      return {
+        operationId: preview.operationId,
+        offered,
+        journal,
+        entries,
+        saved,
+      };
     } finally {
       await host.close(); // Known durable effect may retain unacknowledged delivery.
     }
@@ -449,16 +504,20 @@ it("saves Go pending before one native edit and reopens to exact Go result ACK",
   const next = await startDesktopGoCore(selected);
   connectSettings(next, configuration);
   try {
-    const observed = await next.observeSettingsMutation(
-      offered.pending as SettingsStorePending,
-    );
-    expect(observed.pending).toEqual(offered.pending);
-    expect(observed.result).toEqual(offered.result);
-    expect(observed.receiptId).not.toBe(offered.receiptId);
+    const later = folderCommands(next, configuration, target);
+    const observed = await later({
+      kind: "computer.observe-workspace-edit",
+      operationId,
+    });
+    if (!offered.ok || !observed.ok) throw new Error("outcome missing");
+    expect(observed.evidence).toEqual({
+      ...offered.evidence,
+      redelivered: true,
+    });
     const revision = settings().revision;
-    expect(
-      (await next.acknowledgeSettingsMutation(operationId)).acknowledged,
-    ).toBe(true);
+    await expect(
+      later({ kind: "computer.ack-workspace-edit", operationId }),
+    ).resolves.toMatchObject({ ok: true });
     expect(settings().computer.pendingEdit).toBeNull();
     expect(settings().revision).toBe(revision + 1);
     expect(fs.readdirSync(journal)).toEqual(entries);
@@ -573,10 +632,15 @@ it("publishes the unknown file mark of a Shell folder to the real access store a
   try {
     expect(f.shell()).toBe(true);
     const generation = f.settings().computer.generation;
-    const marked = await f
-      .service()
-      .recordComputerMutationOutcomeUnknown(f.workspaceId);
-    expect(marked).toMatchObject({ ok: true });
+    await expect(
+      f
+        .host()
+        .documents.change(
+          "uncertain",
+          new Date().toISOString(),
+          JSON.stringify({ workspaceId: f.workspaceId }),
+        ),
+    ).resolves.toMatchObject({ status: "done" });
     expect(f.settings().setup.computer.outcomeUnknown).toBe(true);
     expect(f.shell()).toBe(false);
     expect(f.settings().computer.generation).toBe(generation + 1);
@@ -598,35 +662,36 @@ it("offers, acknowledges and checks an unknown edit of a Shell folder through th
   cleanupConfirmed = false;
   const f = await shellFolder("edit");
   try {
-    const operationId = randomUUID();
+    const note = path.join(f.workspace, "note.md");
     const generation = f.settings().computer.generation;
-    const offered = await f.host().editSettingsWorkspace(
-      operationId,
-      generation,
-      f.workspaceId,
-      "note.md",
-      createHash("sha256")
-        .update(fs.readFileSync(path.join(f.workspace, "note.md")))
-        .digest("hex"),
-      "old",
-      "new",
-    );
-    expect(offered.state).toBe("offered");
+    const folder = folderCommands(f.host(), f.service(), note);
+    const { operationId } = await previewed(folder, f.workspaceId);
+    await expect(
+      folder({
+        kind: "computer.apply-workspace-edit",
+        operationId,
+        oldText: "old",
+        newText: "new",
+      }),
+    ).resolves.toMatchObject({ ok: true });
     // Without its journal entry the edit's outcome cannot be known again.
     const journal = path.join(f.stateRoot, "go-core", "computer", "mutations");
     await f.reopen();
     for (const entry of fs.readdirSync(journal))
       fs.rmSync(path.join(journal, entry));
-    const observed = await f
-      .host()
-      .observeSettingsMutation(offered.pending as SettingsStorePending);
-    expect(observed.result?.phase).toBe("outcome_unknown");
+    const later = folderCommands(f.host(), f.service(), note);
+    await expect(
+      later({ kind: "computer.observe-workspace-edit", operationId }),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+    });
     expect(f.settings().setup.computer.outcomeUnknown).toBe(true);
     expect(f.shell()).toBe(false);
     expect(f.settings().computer.generation).toBe(generation + 1);
-    expect(
-      (await f.host().acknowledgeSettingsMutation(operationId)).acknowledged,
-    ).toBe(true);
+    await expect(
+      later({ kind: "computer.ack-workspace-edit", operationId }),
+    ).resolves.toMatchObject({ ok: true });
     expect(f.settings().computer.pendingEdit).toBeNull();
     expect(await f.verify()).toMatchObject({ ok: true });
     expect(f.shell()).toBe(true);

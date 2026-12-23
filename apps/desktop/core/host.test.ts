@@ -289,76 +289,6 @@ function transport(fault?: Fault) {
             truncated: false,
           };
           break;
-        case "computer.settings.snapshot":
-          data = {
-            ...input,
-            root: { path: "/synthetic/work", device: "1", inode: "2" },
-            bytes: 5,
-            sha256: "b".repeat(64),
-          };
-          break;
-        case "computer.settings.search":
-          data = {
-            ...input,
-            root: { path: "/synthetic/work", device: "1", inode: "2" },
-            matches: [
-              {
-                path: "note.md",
-                line: "1",
-                text: "retained",
-                truncated: false,
-              },
-            ],
-            resultLimited: false,
-            scanLimited: false,
-          };
-          break;
-        case "computer.settings.delivery.apply":
-        case "computer.settings.delivery.observe": {
-          const edit = input.request as Record<string, Json> | undefined;
-          const pending = edit
-            ? {
-                backend: "go-owner-v2",
-                operationId: options.operationId!,
-                profileId: context.profileId,
-                workspaceId: edit.workspaceId!,
-                relativePath: edit.relativePath!,
-                computerGeneration: (edit.publication as Record<string, Json>)
-                  .generation!,
-                beforeSHA256: edit.expectedSHA256!,
-                submittedAt: "2026-10-04T00:00:00.123456789Z",
-              }
-            : (input.pending as Record<string, Json>);
-          data = {
-            state: "offered",
-            pending,
-            receiptId: "delivery-receipt",
-            retention: "durable",
-            result: {
-              operationId: pending.operationId!,
-              workspaceId: pending.workspaceId!,
-              computerGeneration: pending.computerGeneration!,
-              phase: "completed",
-              publication: "durable",
-              receipt: {
-                operation: "edit",
-                relativePath: pending.relativePath!,
-                bytes: "8",
-                replacements: 1,
-                beforeSHA256: pending.beforeSHA256!,
-                afterSHA256: "c".repeat(64),
-              },
-            },
-          };
-          break;
-        }
-        case "computer.settings.delivery.ack":
-          data = {
-            receiptId: input.receiptId!,
-            pending: input.pending!,
-            acknowledged: true,
-          };
-          break;
         case "chat.readintent.account.approve":
           data = {
             admission: input.admission!,
@@ -1598,78 +1528,12 @@ it("preserves unknown post-connect startup cleanup on later Quit", async () => {
 });
 
 describe("normal host Go Settings mutation route", () => {
-  it("uses the captured owner publication, retains exact profile and observes after withdrawal", async () => {
-    const f = transport();
-    const host = new DesktopGoCore(f.client, () => settings, undefined, true);
-    await host.publishCurrent();
-    host.documents.follow(() => {});
-    expect(host.settingsMutationProfile()).toBe(context.profileId);
-    const workspaceId = settings.computer.workspaces[0]!.workspaceId;
-    const result = await host.editSettingsWorkspace(
-      "00000000-0000-4000-8000-00000000000e",
-      7,
-      workspaceId,
-      "note.md",
-      "b".repeat(64),
-      "old",
-      "new",
-    );
-    expect(result.result?.phase).toBe("completed");
-    await expect(
-      host.editSettingsWorkspace(
-        "00000000-0000-4000-8000-00000000000e",
-        7,
-        workspaceId,
-        "note.md",
-        "b".repeat(64),
-        "old",
-        "new",
-      ),
-    ).rejects.toBeDefined();
-    const waits = () =>
-      f.events.filter((name) => name.endsWith("document.next")).length;
-    const waited = waits();
-    f.withdraw();
-    await vi.waitFor(() => expect(waits()).toBe(waited + 1));
-    const before = f.events.length;
-    const read = result.pending;
-    expect(await host.observeSettingsMutation(read)).toEqual(result);
-    const calls = f.request.mock.calls.length;
-    expect(() =>
-      host.observeSettingsMutation({ ...read, profileId: "another-profile" }),
-    ).toThrow("host_mutation_profile_crossed");
-    expect(f.request).toHaveBeenCalledTimes(calls);
-    // Each delivery call ends with one read of what Go wrote meanwhile.
-    expect(f.events.slice(before)).toEqual([
-      "computer.settings.delivery.observe",
-      "computer.settings.document.next",
-    ]);
-    expect(f.events.slice(0, 4)).toEqual([
-      "computer.settings.document.publish",
-      "computer.settings.document.next",
-      "computer.settings.delivery.apply",
-      "computer.settings.document.next",
-    ]);
-    expect(ports.legacyRead).not.toHaveBeenCalled();
-    await host.close();
-  });
   it("does not enable writes for a legacy profile or infer readiness from settings", async () => {
     const f = transport();
     const host = new DesktopGoCore(f.client, () => settings);
     expect(() => host.settingsMutationProfile()).toThrow(
       "host_mutation_storage_unavailable",
     );
-    expect(() =>
-      host.editSettingsWorkspace(
-        "edit",
-        7,
-        "work",
-        "note.md",
-        "b".repeat(64),
-        "old",
-        "new",
-      ),
-    ).toThrow("host_mutation_storage_unavailable");
     expect(f.request).not.toHaveBeenCalled();
     await host.close();
   });

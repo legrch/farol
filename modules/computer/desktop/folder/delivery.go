@@ -115,3 +115,16 @@ func NewEdits(mutations Mutations, slots Slots, published Published) (Edits, err
 	}
 	return Edits{Delivery: composed, Publication: published.Publication}, nil
 }
+
+// EditsOf is NewEdits for a launch whose mutation owner is optional. Without one
+// there is no edit, and the commands refuse it before anything is saved.
+func EditsOf[M interface {
+	comparable
+	Mutations
+}](mutations M, slots Slots, published Published) (Edits, error) {
+	var none M
+	if mutations == none {
+		return Edits{}, nil
+	}
+	return NewEdits(mutations, slots, published)
+}

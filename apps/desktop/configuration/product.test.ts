@@ -62,8 +62,6 @@ function core(answer: () => SettingsReply | Promise<SettingsReply>) {
   let sequence = 0;
   const link = {
     change: vi.fn<SettingsLink["change"]>(async () => answer()),
-    clear: vi.fn<SettingsLink["clear"]>(async () => answer()),
-    release: vi.fn<SettingsLink["release"]>(async () => answer()),
     stopped: vi.fn<SettingsLink["stopped"]>(async () => answer()),
     custody: vi.fn(async (): Promise<CustodyReply> => answer()),
     follow: ((follower: typeof show) => {
@@ -146,7 +144,7 @@ describe("before the core runs", () => {
     const before = view.snapshot();
     for (const result of [
       await view.updateGeneral({}),
-      await view.clearPendingWorkspaceEdit(id),
+      await view.renameComputer("Nobody"),
     ])
       expect(result).toEqual({
         ok: false,
@@ -156,7 +154,6 @@ describe("before the core runs", () => {
     await expect(
       view.commitOriginalStoppedSettings(id, selection, () => true),
     ).resolves.toEqual({ status: "not_written" });
-    await view.releaseWorkspaceEditLease(id);
   });
 });
 
@@ -338,11 +335,6 @@ describe("the requests", () => {
       },
     ],
     [
-      "uncertain",
-      (s) => s.recordComputerMutationOutcomeUnknown("w"),
-      { workspaceId: "w" },
-    ],
-    [
       "observeChatGpt",
       (s) => s.recordChatGptObservation({ state: "signed_out" }),
       { observation: { state: "signed_out" }, preserve: false },
@@ -422,49 +414,6 @@ describe("the requests", () => {
     ]);
   });
 
-  it("asks a drift withdrawal only while the caller still admits it", async () => {
-    const h = await attached();
-    const drifted = [
-      {
-        workspaceId: "w",
-        root: "/r",
-        rootIdentity: identity,
-        observed: '{"e":1}',
-      },
-    ];
-    await expect(
-      h.view.withdrawDriftedWorkspaceChecks(drifted, () => false),
-    ).resolves.toMatchObject({
-      ok: false,
-      error: "AUTHORITY_CHANGE_IN_PROGRESS",
-    });
-    await expect(
-      h.view.withdrawDriftedWorkspaceChecks([]),
-    ).resolves.toMatchObject({ ok: false });
-    await expect(
-      h.view.withdrawDriftedWorkspaceChecks([
-        { ...drifted[0]!, observed: "{" },
-      ]),
-    ).resolves.toMatchObject({ ok: false, error: "WORKSPACE_ROOT_CHANGED" });
-    expect(h.link.change).not.toHaveBeenCalled();
-    await h.view.withdrawDriftedWorkspaceChecks(drifted);
-    expect(h.asked()).toEqual([
-      {
-        kind: "drift",
-        input: {
-          drifted: [
-            {
-              workspaceId: "w",
-              root: "/r",
-              rootIdentity: identity,
-              evidence: { e: 1 },
-            },
-          ],
-        },
-      },
-    ]);
-  });
-
   it.each<[SettingsReply, string]>([
     [{ status: "done", receipt }, "committed"],
     [{ status: "done" }, "unknown"],
@@ -493,14 +442,6 @@ describe("the requests", () => {
       h.view.commitOriginalStoppedSettings(id, selection, () => false),
     ).resolves.toEqual({ status: "not_written" });
     expect(h.link.stopped).not.toHaveBeenCalled();
-  });
-
-  it("names the older record to clear and the hold to give up", async () => {
-    const h = await attached();
-    await h.view.clearPendingWorkspaceEdit("older");
-    await h.view.releaseWorkspaceEditLease("held");
-    expect(h.link.clear).toHaveBeenCalledExactlyOnceWith("older");
-    expect(h.link.release).toHaveBeenCalledExactlyOnceWith("held");
   });
 });
 

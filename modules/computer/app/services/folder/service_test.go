@@ -7,6 +7,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -41,6 +42,10 @@ type world struct {
 	now                time.Time
 	ids                int
 	calls              []string
+	// hung are roots whose measurement returns only when its channel closes, and
+	// looked counts the measurements that reached them.
+	hung   map[string]chan struct{}
+	looked atomic.Int32
 	// during runs while a folder is read.
 	during func()
 	// landed are the writes that reach the document though their answer is
@@ -175,6 +180,10 @@ func (w *world) ClearEdit(context.Context, string) capability.Recorded {
 func (w *world) ReleaseEdit(context.Context, string) { w.note("release") }
 
 func (w *world) Identity(root string) (authority.RootIdentity, error) {
+	if mounted := w.hung[root]; mounted != nil {
+		w.looked.Add(1)
+		<-mounted
+	}
 	if err := w.failing[root]; err != nil {
 		return authority.RootIdentity{}, err
 	}

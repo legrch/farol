@@ -11,7 +11,7 @@ import (
 	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
 	custodysvc "github.com/legrch/farol/modules/computer/app/services/custody"
-	"github.com/legrch/farol/modules/computer/app/services/delivery"
+	foldersvc "github.com/legrch/farol/modules/computer/app/services/folder"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	settingssvc "github.com/legrch/farol/modules/computer/app/services/settings"
@@ -19,6 +19,7 @@ import (
 	browsect "github.com/legrch/farol/modules/computer/contracts/browse"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	custodydesktop "github.com/legrch/farol/modules/computer/desktop/custody"
+	folderdesktop "github.com/legrch/farol/modules/computer/desktop/folder"
 	policydesktop "github.com/legrch/farol/modules/computer/desktop/policy"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	startdesktop "github.com/legrch/farol/modules/computer/desktop/start"
@@ -28,6 +29,7 @@ import (
 	computerlease "github.com/legrch/farol/modules/computer/infra/lease"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	custodyrepo "github.com/legrch/farol/modules/computer/infra/repos/custody"
+	folderrepo "github.com/legrch/farol/modules/computer/infra/repos/folder"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	settingsrepo "github.com/legrch/farol/modules/computer/infra/repos/settings"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
@@ -48,9 +50,8 @@ type settingsArea struct {
 	computers *computerArea
 	owned     *owners
 
-	writer     *settingssvc.Service
-	owners     assembly.Lazy[*settingsdesktop.Owner]
-	deliveries assembly.Lazy[*delivery.Delivery]
+	writer *settingssvc.Service
+	owners assembly.Lazy[*settingsdesktop.Owner]
 }
 
 // selection is whose settled mutations the journal is read for.
@@ -78,15 +79,6 @@ func (a *settingsArea) mutations() (*settingsdesktop.Owner, error) {
 // configureSelfTest gives the self-test its baseline, stage owner and lifetime.
 func (a *settingsArea) configureSelfTest(baseline bool) {
 	_, _ = a.owned.mutations.SelfTest.Configure(context.Background(), selftestsvc.ConfigureCommand{Baseline: baseline, Owner: a.owned.stageOwner, Lifetime: a.lifetime})
-}
-
-// delivery is pending edit delivery from the mutation owner to the settings
-// writer.
-func (a *settingsArea) delivery() (*delivery.Delivery, error) {
-	return a.deliveries.Get(func() (*delivery.Delivery, error) {
-		scope := settings.Scope{ProfileID: a.launch.Profile.ProfileID, OwnerID: a.launch.OwnerID}
-		return a.owned.mutations.Delivery(policydesktop.Slots{Owner: a.writer, Scope: scope})
-	})
 }
 
 // startDocument composes the one writer of the settings document in this state
@@ -142,8 +134,9 @@ func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error
 }
 
 // Connect joins the backend's tunnel owner with this runtime before anything is
-// served: the key's owner asks what the tunnel holds, and a configuration of
-// the tunnel asks it for the saved key.
+// served: the key's owner asks what the tunnel holds, the folder commands
+// whether its client runs, and a configuration of the tunnel asks for the saved
+// key.
 func (r *nativeRuntime) Connect(tunnel *tunneldesktop.Adapter) {
 	r.tunnel = tunnel
 	tunnel.Key(startdesktop.Keys{Custody: r.custody.Custody})
@@ -218,9 +211,9 @@ func Tunnel() *tunneldesktop.Adapter {
 }
 
 // startSettings is the Settings step of the start: the mutation journal, the
-// stage owner, the mutation owner, pending edit delivery and the Shell
-// selection. External MCP and Settings share that journal, native owner,
-// retained attempt map and retirement fence; no second executor opens.
+// stage owner, the mutation owner and the Shell selection. External MCP and
+// Settings share that journal, native owner, retained attempt map and retirement
+// fence; no second executor opens.
 func (r *nativeRuntime) startSettings(ctx context.Context, settings *settingsArea) (err error) {
 	// open: the mutation journal.
 	r.mutationStore, err = mutationrepo.New(ctx, settings.stores.mutationRoot())
@@ -244,15 +237,6 @@ func (r *nativeRuntime) startSettings(ctx context.Context, settings *settingsAre
 	}
 	// start: the custody of the self-test.
 	settings.configureSelfTest(baseline)
-	// wire: pending edit delivery. A start without a state directory has no
-	// settings writer to deliver to.
-	err = settings.launch.State(func(string) (err error) {
-		r.settingsDelivery, err = settings.delivery()
-		return err
-	})
-	if err != nil {
-		return err
-	}
 	// verify: the profile roots, again.
 	if _, _, err := r.profile.Roots(); err != nil {
 		return err
@@ -260,5 +244,51 @@ func (r *nativeRuntime) startSettings(ctx context.Context, settings *settingsAre
 	// connect: the connector reads both when it is called, never during start.
 	r.ingress.mutations = r.mutations
 	r.ingress.processes = settings.readShell()
+	return nil
+}
+
+// openSettings opens the settings document when this start serves a state
+// directory, its mutation route when the launch qualified one, and the folder
+// commands over both.
+func (r *nativeRuntime) openSettings(ctx context.Context, area *settingsArea) error {
+	err := area.launch.State(func(directory string) error { return r.startDocument(ctx, area, directory) })
+	if err != nil {
+		return err
+	}
+	err = area.launch.Settings(func() error { return r.startSettings(ctx, area) })
+	if err != nil {
+		return err
+	}
+	return area.launch.State(func(directory string) error { return r.startFolders(area, directory) })
+}
+
+// folderConnector reads the tunnel when it is asked, which is after Connect.
+type folderConnector struct{ runtime *nativeRuntime }
+
+// Running reports a tunnel client under way, false where no tunnel was joined.
+func (c folderConnector) Running() bool { return c.runtime.tunnel.Running() }
+
+// startFolders composes the folder commands of a launch that serves a settings
+// document: its writer records them and the published approval serves their
+// reads. Where the launch also has a mutation owner, that owner's one delivery
+// takes their edit, and retirement freezes it; elsewhere an edit is refused
+// before anything is saved.
+func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error {
+	published := folderdesktop.Published{Root: r.ingress.root, Native: r.ingress.native, Clock: r.ingress.publicationClock}
+	edits, err := folderdesktop.EditsOf(r.mutations, folderdesktop.Slots{Settings: area.writer,
+		Scope: settings.Scope{ProfileID: area.launch.Profile.ProfileID, OwnerID: area.launch.OwnerID}}, published)
+	if err != nil {
+		return err
+	}
+	r.settingsDelivery = edits.Delivery
+	commands := foldersvc.New(foldersvc.Dependencies{
+		Records: folderdesktop.Records{Settings: area.writer}, Roots: folderrepo.Roots{},
+		Browser: folderdesktop.Browse{Open: published.Open}, Edits: edits,
+		// The desktop's own journal of the edits it admitted before this core did.
+		Journal:   folderrepo.Journal{Root: filepath.Join(directory, "workspace-mutations")},
+		Connector: folderConnector{r}, BuildID: r.buildID, Home: area.launch.Home, Now: time.Now,
+		NewID: folderdesktop.NewID, WithTimeout: context.WithTimeout,
+	})
+	r.folders = &folderdesktop.Wire{Folders: commands, Shown: r.document.Shown, Claim: r.document.Claim}
 	return nil
 }

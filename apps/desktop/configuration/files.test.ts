@@ -9,7 +9,6 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SettingsDeliveryResult } from "../bridge/wire";
 import {
   ProductConfigurationResultSchema,
   ProductSettingsSchema,
@@ -26,7 +25,6 @@ import { createWorkspaceCommands, type WorkspaceCommandPorts } from "./files";
 // folders the picked file is measured against are real.
 
 const workspaceId = "00000000-0000-4000-8000-000000000001";
-const operationId = "00000000-0000-4000-8000-000000000003";
 const roots: string[] = [];
 
 async function scratch(): Promise<string> {
@@ -117,7 +115,6 @@ type Failure = { ok: false; error: string };
 type Fixture = {
   settings: ProductSettings | null;
   core: {
-    inspectSettingsWorkspace: ReturnType<typeof vi.fn>;
     listSettingsWorkspace: ReturnType<typeof vi.fn>;
   } | null;
   compiledGoCore: unknown;
@@ -248,37 +245,6 @@ describe("failure mappers", () => {
     });
   });
 
-  const mutation: [string, string][] = [
-    ...[
-      "WORKSPACE_PATH_REFUSED",
-      "WORKSPACE_ROOT_CHANGED",
-      "WORKSPACE_NOT_FOUND",
-      "WORKSPACE_NOT_A_FILE",
-      "WORKSPACE_FILE_TOO_LARGE",
-      "WORKSPACE_NOT_TEXT",
-      "WORKSPACE_MUTATION_CONFLICT",
-      "WORKSPACE_EDIT_NO_MATCH",
-      "WORKSPACE_EDIT_NOT_UNIQUE",
-      "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
-    ].map((code): [string, string] => [code, code]),
-    ["COMPUTER_MUTATION_OPERATION_CONFLICT", "WORKSPACE_MUTATION_CONFLICT"],
-    ["AUTHORITY_CAPABILITY_DENIED", "WORKSPACE_WRITE_APPROVAL_REQUIRED"],
-    [
-      "AUTHORITY_MUTATION_OWNERSHIP_DENIED",
-      "WORKSPACE_WRITE_APPROVAL_REQUIRED",
-    ],
-    ["AUTHORITY_PATH_DENIED", "WORKSPACE_WRITE_APPROVAL_REQUIRED"],
-    ["", "WORKSPACE_MUTATION_FAILED"],
-    ["WORKSPACE_COMMAND_TIMEOUT", "WORKSPACE_MUTATION_FAILED"],
-  ];
-  it.each(mutation)("a mutation maps %j to %s", (code, expected) => {
-    const { commands } = build();
-    expect(commands.workspaceMutationFailure(code)).toEqual({
-      ok: false,
-      error: expected,
-    });
-  });
-
   // The stub above only records the code. In main, configurationFailure parses
   // it through the real result schema, which throws on a code outside its
   // closed enum, so every code a mapper can emit must be one it accepts.
@@ -297,7 +263,6 @@ describe("failure mappers", () => {
         commands.workspaceReadFailure(code),
       ),
       ...command.map(([code]) => commands.workspaceCommandFailure(code)),
-      ...mutation.map(([code]) => commands.workspaceMutationFailure(code)),
     ];
     for (const result of emitted) {
       expect(result.ok).toBe(false);
@@ -425,6 +390,38 @@ describe("selected file", () => {
   });
 });
 
+describe("picked file", () => {
+  it("answers the absolute path chosen, inside the root or not", async () => {
+    const root = await scratch();
+    const chosen = path.join(root, "..", "elsewhere.txt");
+    const { commands, showOpenDialog } = build({
+      dialog: { canceled: false, filePaths: [chosen] },
+    });
+    // Go judges whether the path lies inside the folder.
+    await expect(commands.pickedWorkspaceFile(root, labels)).resolves.toEqual({
+      path: path.resolve(chosen),
+    });
+    expect(showOpenDialog).toHaveBeenCalledOnce();
+  });
+
+  it("is cancelled or invalid as the choice was", async () => {
+    const root = await scratch();
+    await expect(
+      build({
+        dialog: { canceled: true, filePaths: [] },
+      }).commands.pickedWorkspaceFile(root, labels),
+    ).resolves.toBe("cancelled");
+    await expect(
+      build({ window: null }).commands.pickedWorkspaceFile(root, labels),
+    ).resolves.toBe("invalid");
+    await expect(
+      build({
+        dialog: { canceled: false, filePaths: ["relative.txt"] },
+      }).commands.pickedWorkspaceFile(root, labels),
+    ).resolves.toBe("invalid");
+  });
+});
+
 describe("verified workspace", () => {
   it("is not found with no configuration or an unknown id", async () => {
     const { commands } = build();
@@ -520,7 +517,7 @@ describe("verified workspace", () => {
   });
 });
 
-describe("inspect and list", () => {
+describe("list", () => {
   function core(root: string, extra: Record<string, unknown> = {}) {
     const rootRecord = { path: root, device: "1", inode: "2" };
     return {
@@ -536,138 +533,6 @@ describe("inspect and list", () => {
   const settingsAt = (root: string, generation = 5) =>
     settingsOf({ root, generation, verifiedRevision: null, identity: true });
   const target = (root: string) => ({ workspaceId, root });
-
-  it("inspects: ok when path, identity and generation hold", async () => {
-    const root = await scratch();
-    const fake = core(root);
-    const { commands } = build({ core: fake, settings: settingsAt(root) });
-    await expect(
-      commands.inspectOwnerWorkspace(
-        5,
-        target(root),
-        { device: "1", inode: "2" },
-        "act",
-      ),
-    ).resolves.toEqual({ ok: true });
-    expect(fake.inspectSettingsWorkspace).toHaveBeenCalledWith(
-      5,
-      workspaceId,
-      ".",
-    );
-    // A null identity compares the path only.
-    await expect(
-      commands.inspectOwnerWorkspace(5, target(root), null, "act"),
-    ).resolves.toEqual({ ok: true });
-  });
-
-  it("inspects: passes writableByOthers through only when true", async () => {
-    const root = await scratch();
-    const fake = core(root);
-    const { commands } = build({ core: fake, settings: settingsAt(root) });
-    fake.inspectSettingsWorkspace.mockImplementation(async () => ({
-      root: { path: root, device: "1", inode: "2" },
-      writableByOthers: true,
-    }));
-    await expect(
-      commands.inspectOwnerWorkspace(5, target(root), null, "act"),
-    ).resolves.toEqual({ ok: true, writableByOthers: true });
-  });
-
-  it("inspects: passes on the Git layout Go named", async () => {
-    const root = await scratch();
-    const fake = core(root);
-    const { commands } = build({ core: fake, settings: settingsAt(root) });
-    const gitMetadata = {
-      gitDirectory: "/main/.git/worktrees/checkout",
-      commonDirectory: "/main/.git",
-    };
-    fake.inspectSettingsWorkspace.mockImplementation(async () => ({
-      root: { path: root, device: "1", inode: "2" },
-      gitMetadata,
-    }));
-    await expect(
-      commands.inspectOwnerWorkspace(5, target(root), null, "act"),
-    ).resolves.toEqual({ ok: true, gitMetadata });
-  });
-
-  it("inspects: no Go core is a read failure", async () => {
-    const root = await scratch();
-    const { commands } = build({ settings: settingsAt(root) });
-    await expect(
-      commands.inspectOwnerWorkspace(5, target(root), null, "act"),
-    ).resolves.toEqual({ ok: false, code: "WORKSPACE_READ_FAILED" });
-  });
-
-  it("inspects: a moved path, a measured identity, a generation or settings that changed refuse", async () => {
-    const root = await scratch();
-    const other = await scratch();
-    const cases: [string, Parameters<typeof build>[0], unknown][] = [
-      ["path", { core: core(other), settings: settingsAt(root) }, null],
-      [
-        "identity device",
-        { core: core(root), settings: settingsAt(root) },
-        { device: "9", inode: "2" },
-      ],
-      [
-        "identity inode",
-        { core: core(root), settings: settingsAt(root) },
-        { device: "1", inode: "9" },
-      ],
-      ["generation", { core: core(root), settings: settingsAt(root, 6) }, null],
-      ["settings", { core: core(root), settings: null }, null],
-    ];
-    for (const [name, initial, identity] of cases) {
-      const { commands } = build(initial);
-      await expect(
-        commands.inspectOwnerWorkspace(
-          5,
-          target(root),
-          identity as { device: string; inode: string } | null,
-          "act",
-        ),
-        name,
-      ).resolves.toEqual({ ok: false, code: "WORKSPACE_ROOT_CHANGED" });
-    }
-  });
-
-  it("inspects: rechecks the settings after the Go call returns", async () => {
-    const root = await scratch();
-    const fake = core(root);
-    const fixture = build({ core: fake, settings: settingsAt(root) });
-    fake.inspectSettingsWorkspace.mockImplementation(async () => {
-      fixture.state.settings = settingsAt(root, 6);
-      return { root: { path: root, device: "1", inode: "2" } };
-    });
-    await expect(
-      fixture.commands.inspectOwnerWorkspace(5, target(root), null, "act"),
-    ).resolves.toEqual({ ok: false, code: "WORKSPACE_ROOT_CHANGED" });
-  });
-
-  it("inspects: a classified failure keeps its code, any other is a read failure, and both report", async () => {
-    const root = await scratch();
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    for (const [error, code] of [
-      [
-        Object.assign(new Error("x"), { code: "WORKSPACE_NOT_FOUND" }),
-        "WORKSPACE_NOT_FOUND",
-      ],
-      [new Error("boom"), "WORKSPACE_READ_FAILED"],
-    ] as const) {
-      const fake = core(root);
-      fake.inspectSettingsWorkspace.mockRejectedValue(error);
-      const { commands } = build({ core: fake, settings: settingsAt(root) });
-      await expect(
-        commands.inspectOwnerWorkspace(5, target(root), null, "settings.check"),
-      ).resolves.toEqual({ ok: false, code });
-    }
-    expect(warn).toHaveBeenCalledTimes(2);
-    expect(warn.mock.calls[0]![0]).toBe("farol.computer-check-refused");
-    expect(JSON.parse(String(warn.mock.calls[0]![1]))).toMatchObject({
-      action: "settings.check",
-      stage: "go-settings-inspect",
-      cause: "WORKSPACE_NOT_FOUND",
-    });
-  });
 
   it("lists: entries and truncation pass through, the saved identity is ignored", async () => {
     const root = await scratch();
@@ -781,7 +646,6 @@ describe("Codex agent check workspace", () => {
 
   it("lists through the Go settings list in a Go build, at the check's generation", async () => {
     const core = {
-      inspectSettingsWorkspace: vi.fn(),
       listSettingsWorkspace: vi.fn(async () => ({
         root: { path: "/workspace/primary", device: "1", inode: "2" },
         entries: ["a"],
@@ -821,116 +685,5 @@ describe("Codex agent check workspace", () => {
       error: { code: "WORKSPACE_HELPER_FAILED", retry: "never" },
     });
     expect(fixture.nativeWorkspace.execute).not.toHaveBeenCalled();
-  });
-});
-
-describe("Go workspace edit result", () => {
-  const receipt = {
-    relativePath: "src/a.ts",
-    operation: "edit",
-    bytes: "12",
-    replacements: 1,
-    beforeSHA256: "a".repeat(64),
-    afterSHA256: "b".repeat(64),
-  };
-  const delivery = (
-    overrides: Record<string, unknown> = {},
-  ): SettingsDeliveryResult =>
-    ({
-      state: "offered",
-      pending: {},
-      retention: "durable",
-      result: {
-        operationId,
-        workspaceId,
-        computerGeneration: "7",
-        phase: "completed",
-        publication: "durable",
-        receipt,
-      },
-      ...overrides,
-    }) as unknown as SettingsDeliveryResult;
-  const ready = () =>
-    build({
-      settings: settingsOf({
-        root: "/workspace/primary",
-        generation: 7,
-        verifiedRevision: null,
-        identity: true,
-      }),
-    });
-
-  it("is unavailable with no configuration", () => {
-    const { commands } = build();
-    expect(commands.goWorkspaceEditResult(delivery(), false)).toEqual({
-      ok: false,
-      error: "SETTINGS_UNAVAILABLE",
-    });
-  });
-
-  it("reports a pending delivery as in progress", () => {
-    const { commands } = ready();
-    expect(
-      commands.goWorkspaceEditResult(delivery({ state: "pending" }), false),
-    ).toEqual({ ok: false, error: "WORKSPACE_MUTATION_IN_PROGRESS" });
-  });
-
-  it("maps a failed or unknown outcome through the mutation mapper", () => {
-    const { commands } = ready();
-    for (const [phase, code, expected] of [
-      ["failed", "WORKSPACE_EDIT_NO_MATCH", "WORKSPACE_EDIT_NO_MATCH"],
-      ["failed", "AUTHORITY_PATH_DENIED", "WORKSPACE_WRITE_APPROVAL_REQUIRED"],
-      ["failed", "UNMAPPED", "WORKSPACE_MUTATION_FAILED"],
-      [
-        "outcome_unknown",
-        "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
-        "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
-      ],
-    ] as const) {
-      const result = delivery({
-        result: {
-          operationId,
-          workspaceId,
-          computerGeneration: "7",
-          phase,
-          publication: "durable",
-          failure: { code },
-        },
-      });
-      expect(commands.goWorkspaceEditResult(result, false), code).toEqual({
-        ok: false,
-        error: expected,
-      });
-    }
-  });
-
-  it("projects a completed edit with the snapshot and the retained evidence", () => {
-    const { commands } = ready();
-    for (const redelivered of [false, true]) {
-      const result = commands.goWorkspaceEditResult(delivery(), redelivered);
-      expect(result).toMatchObject({
-        ok: true,
-        snapshot: { status: "ready" },
-        evidence: {
-          kind: "computer.workspace-mutation",
-          operationId,
-          workspaceId,
-          relativePath: "src/a.ts",
-          operation: "edit",
-          bytes: 12,
-          replacements: 1,
-          beforeSha256: "a".repeat(64),
-          afterSha256: "b".repeat(64),
-          resultRetention: "durable",
-          redelivered,
-        },
-      });
-    }
-    expect(
-      commands.goWorkspaceEditResult(
-        delivery({ retention: "memory_only" }),
-        false,
-      ),
-    ).toMatchObject({ evidence: { resultRetention: "memory_only" } });
   });
 });

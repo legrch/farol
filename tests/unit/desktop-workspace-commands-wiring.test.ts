@@ -29,14 +29,11 @@ async function read(): Promise<{ source: string; flat: string; body: string }> {
 
 const wrapped = [
   "verifiedProductWorkspace",
+  "pickedWorkspaceFile",
   "selectedWorkspaceFile",
   "workspaceReadFailure",
   "codexAgentCheckWorkspace",
-  "inspectOwnerWorkspace",
-  "listOwnerWorkspace",
   "workspaceCommandFailure",
-  "workspaceMutationFailure",
-  "goWorkspaceEditResult",
 ] as const;
 
 describe("workspace commands wiring in main", () => {
@@ -117,7 +114,7 @@ describe("workspace commands wiring in main", () => {
   });
 
   it("still lends the wrappers to every consumer by their old names", async () => {
-    // The Computer step takes all of them: the composition lends each to the
+    // The configuration step takes them: the composition lends each to the
     // configuration assembly, which hands it on under the same name.
     const configuration = (
       await readFile(configurationAssemblySource, "utf8")
@@ -126,14 +123,11 @@ describe("workspace commands wiring in main", () => {
     for (const name of [
       "selectedWorkspace",
       "measuredRootIdentity",
-      "inspectOwnerWorkspace",
+      "pickedWorkspaceFile",
       "workspaceReadFailure",
       "verifiedProductWorkspace",
-      "listOwnerWorkspace",
       "verificationWorkspaceAction",
       "selectedWorkspaceFile",
-      "goWorkspaceEditResult",
-      "workspaceMutationFailure",
       "workspaceCommandFailure",
       "codexAgentCheckWorkspace",
       "selectedChatGptAttachmentPaths",
@@ -146,7 +140,7 @@ describe("workspace commands wiring in main", () => {
     );
     expect(lent).toContain(lends("desktopGoCore"));
     expect(configuration).toContain(
-      " selectedWorkspace: ports.selectedWorkspace, measuredRootIdentity: ports.measuredRootIdentity, inspectOwnerWorkspace: ports.inspectOwnerWorkspace, buildIdentity, workspaceReadFailure: ports.workspaceReadFailure,",
+      " selectedWorkspace: ports.selectedWorkspace, pickedWorkspaceFile: ports.pickedWorkspaceFile,",
     );
   });
 });
