@@ -58,8 +58,9 @@ func (s *Service) present(decided *document.Object) *document.Object {
 // drain stops a running connector and saves that it is owed back; so is a saved
 // ready one that is not running. decided is the document the caller's checks
 // were made over, and returns says that a running connector may be stopped for
-// them.
-func (s *Service) drain(decided *document.Object, returns bool) drain {
+// them. Where it is done it answers the document it leaves: decided, or the one
+// its record published.
+func (s *Service) drain(decided *document.Object, returns bool) (drain, *document.Object) {
 	ready := func(held *document.Object) bool {
 		return held.Text("connectors.secureMcp.runtime.state") == string(connector.RuntimeReady)
 	}
@@ -68,28 +69,28 @@ func (s *Service) drain(decided *document.Object, returns bool) drain {
 	state, held := s.deps.Connector.State(), s.present(decided)
 	switch {
 	case held == nil || state.Running && !returns:
-		return drainBusy
+		return drainBusy, nil
 	case !state.Running && !state.Unresolved && !ready(held):
-		return drainDone
+		return drainDone, held
 	}
 	// An owner's Stop waits until the holds are given back again, so the part is
 	// opened before them and ended after them.
 	s.mu.lock()
 	if s.closed || s.stopping > 0 {
 		s.mu.unlock()
-		return drainBusy
+		return drainBusy, nil
 	}
 	end := s.begin(func() {})
 	s.mu.unlock()
 	defer end()
 	authority, ok := s.deps.Authority.Hold()
 	if !ok {
-		return drainBusy
+		return drainBusy, nil
 	}
 	defer authority()
 	slot, ok := s.deps.Slot.Hold()
 	if !ok {
-		return drainBusy
+		return drainBusy, nil
 	}
 	defer slot()
 	// Everything is decided on what is read under the holds: a start may have
@@ -101,28 +102,29 @@ func (s *Service) drain(decided *document.Object, returns bool) drain {
 	s.mu.unlock()
 	switch {
 	case overtaken || facts.Closed || held == nil || !work(held, state, facts).Quiet() || state.Running && !returns:
-		return drainBusy
+		return drainBusy, nil
 	// An effect without a confirmed end: nothing says that the connector stopped.
 	case state.Unresolved:
-		return drainUnconfirmed
+		return drainUnconfirmed, nil
 	case !state.Running && !ready(held):
-		return drainDone
+		return drainDone, held
 	}
 	// Neither Close nor the owner's Stop interrupts a stop or its record.
 	kept := context.WithoutCancel(s.ctx)
 	if state.Running {
 		if s.deps.Connector.Stop(kept) != nil {
-			return drainUnconfirmed
+			return drainUnconfirmed, nil
 		}
 		s.restoring()
 	}
-	switch s.deps.Records.RecordDrained(kept).Status {
+	recorded := s.deps.Records.RecordDrained(kept)
+	switch recorded.Status {
 	case capability.RecordDone:
-		return drainDone
+		return drainDone, recorded.Document
 	case capability.RecordRefused:
-		return drainUnsaved
+		return drainUnsaved, nil
 	}
-	return drainUnknown
+	return drainUnknown, nil
 }
 
 // restoring notes that a confirmed stop of a running connector was Farol's, so

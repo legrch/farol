@@ -102,6 +102,9 @@ type world struct {
 	withdraw capability.RecordStatus
 	// reading runs before a document is answered.
 	reading func()
+	// measuring runs while the folder is measured, drained and withdrawing
+	// behind the write of the drained record and of a withdrawal.
+	measuring, drained, withdrawing func()
 	// taking runs while a hold is being taken: after every look that came before
 	// it, before every look under it.
 	taking func(name string)
@@ -174,6 +177,9 @@ func (w *world) Current(context.Context) *document.Object {
 // RecordDrained writes what Go's stop rule publishes for a drain.
 func (w *world) RecordDrained(context.Context) capability.Recorded {
 	w.note("record")
+	if w.drained != nil {
+		defer w.drained()
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.recorded != capability.RecordDone {
@@ -191,6 +197,9 @@ func (w *world) RecordDrained(context.Context) capability.Recorded {
 
 func (w *world) Check(_ context.Context, command settings.CheckCommand) capability.Recorded {
 	w.note("withdraw:" + command.WorkspaceID)
+	if w.withdrawing != nil {
+		defer w.withdrawing()
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if command.Success {
@@ -275,6 +284,9 @@ func refuses(context.Context) capability.ResumeAnswer {
 
 func (w *world) Identity(string) (authority.RootIdentity, error) {
 	w.note("measure")
+	if w.measuring != nil {
+		w.measuring()
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.missing {

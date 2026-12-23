@@ -421,7 +421,7 @@ func (d *desktop) Check(_ context.Context, command settings.CheckCommand) capabi
 			return folder.Without("accessCheck")
 		})
 	})
-	return capability.Recorded{Status: capability.RecordDone}
+	return capability.Recorded{Status: capability.RecordDone, Document: d.Current(context.Background())}
 }
 
 func (d *desktop) State() capability.ResumeState {

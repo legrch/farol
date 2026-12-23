@@ -207,6 +207,78 @@ func TestALostReplyOfAWrittenCheckIsFoundInTheDocument(t *testing.T) {
 	w.expect("start")
 }
 
+// replaced is the document with another directory bound for the marked folder.
+func replaced(d *document.Object) *document.Object {
+	workspaces := []any{}
+	for _, member := range d.List("computer.workspaces") {
+		folder := member.(*document.Object)
+		if folder.Text("workspaceId") == "written" {
+			folder = folder.With("root", "/elsewhere").With("rootIdentity",
+				document.New(document.Pair{Key: "device", Value: "5"}, document.Pair{Key: "inode", Value: "99"}))
+		}
+		workspaces = append(workspaces, folder)
+	}
+	return revised(d).With("computer.workspaces", workspaces)
+}
+
+// A measurement of a folder that the settings have left since says nothing about
+// the present ones: nothing is spent, stopped or withdrawn.
+func TestAMeasurementOfAMovedDocumentDecidesNothing(t *testing.T) {
+	for name, write := range map[string]func(*document.Object) *document.Object{
+		"the settings": revised,
+		"the folder":   replaced,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := compose(t, marked(ready()))
+			w.state.Running, w.inode = true, "99"
+			w.measuring = func() {
+				w.measuring = nil
+				w.write(write)
+			}
+			if got := w.launch(); got != Waiting {
+				t.Fatal(got)
+			}
+			w.expect("measure wait changed")
+			// The check was not spent: the present folders are measured and checked.
+			w.set(func() { w.inode = "98" })
+			w.fire()
+			if events := w.events(); !strings.Contains(events, "verify:") || strings.Contains(events, "withdraw") {
+				t.Fatal(events)
+			}
+		})
+	}
+}
+
+// Only the withdrawals' own writes may move the document while they are sent.
+func TestAWriteAmongTheWithdrawalsEndsThem(t *testing.T) {
+	for name, row := range map[string]struct {
+		hook func(*world) *func()
+		sent string
+	}{
+		"behind the drained record": {func(w *world) *func() { return &w.drained }, ""},
+		"between two":               {func(w *world) *func() { return &w.withdrawing }, "withdraw:other "},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := compose(t, marked(ready()))
+			w.state.Running, w.inode = true, "99"
+			hook := row.hook(w)
+			*hook = func() {
+				*hook = nil
+				w.write(revised)
+			}
+			if got := w.launch(); got != Waiting || w.view() != connector.WaitingFolder {
+				t.Fatal(got, w.view())
+			}
+			w.expect("measure hold:authority hold:slot stop record release:slot release:authority " +
+				row.sent + "wait changed")
+			w.fire()
+			if w.view() != connector.FailedFolder {
+				t.Fatal(w.view(), w.events())
+			}
+		})
+	}
+}
+
 func TestNoStopBehindAConnectionThatCouldNotComeBack(t *testing.T) {
 	w := compose(t, marked(ready()).With("connectors.secureMcp.runtime", nil))
 	w.state.Running = true

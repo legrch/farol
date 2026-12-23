@@ -342,6 +342,9 @@ of it (`connector/{resumption,resume,automatic,quiet}.ts`,
 - A quiet drain needs both holds, nothing running or pending as read under them,
   the document its checks were made over and a confirmed stop. Only then is the
   drained record written.
+- A failed measurement or check decides only over the document it was made over:
+  once another write has moved it, nothing is spent, stopped or withdrawn, and a
+  write among the withdrawals ends them. Farol looks again.
 - `CalledOff` gives the connection back for exactly the record the update's drain
   published, once.
 - The ports are in `app/ports/capability/resume.go`; `desktop/resume` answers the

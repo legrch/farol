@@ -125,19 +125,19 @@ func (s *Service) reverify() reverified {
 		return s.wait()
 	}
 	if s.mark.Spent() {
-		return s.giveUp()
+		return s.giveUp(first)
 	}
 	s.show(connector.CheckingFolder)
 	computer, err := settings.Folders(first)
 	folder, chosen := settings.Reverified(computer.Workspaces, s.mark.Folder)
 	if err != nil || !chosen {
-		return s.giveUp()
+		return s.giveUp(first)
 	}
 	// Another directory at the path is the owner's to judge. A device number
 	// alone moves at every reboot, and the check's path-bound rule ignores it.
 	measured, err := s.deps.Roots.Identity(folder.Root)
 	if err != nil || measured.Inode != folder.RootIdentity.Inode {
-		return s.giveUp()
+		return s.giveUp(first)
 	}
 	held := s.marked()
 	if held == nil || s.busy(held) {
@@ -146,7 +146,7 @@ func (s *Service) reverify() reverified {
 	// A connection that could not be given back is left running, and nothing is
 	// stopped once the document that chose the folder has moved.
 	saved, err := settings.Restorable(first)
-	stopped := s.drain(first, err == nil && connector.Resumable(saved))
+	stopped, _ := s.drain(first, err == nil && connector.Resumable(saved))
 	switch stopped {
 	case drainUnconfirmed:
 		return s.unconfirmed()
@@ -180,7 +180,7 @@ func (s *Service) reverify() reverified {
 	after := s.current()
 	s.mark.Failed(answer.Code, after == nil || after.Count("revision") != revision)
 	if s.mark.Spent() {
-		return s.giveUp()
+		return s.giveUp(after)
 	}
 	s.pause(true)
 	return reverified{outcome: CheckFailed}
@@ -188,15 +188,21 @@ func (s *Service) reverify() reverified {
 
 // giveUp: the last answer is a failure, so the folders lose their checks and
 // the window shows the ordinary access problem and its ordinary check action.
-// A refused withdrawal is owed until it is recorded; the mark stays.
-func (s *Service) giveUp() reverified {
-	s.mark.Spend()
+// A refused withdrawal is owed until it is recorded; the mark stays. decided is
+// the document the answer was given over: once another write has moved it,
+// nothing is spent, stopped or withdrawn.
+func (s *Service) giveUp(decided *document.Object) reverified {
 	held := s.marked()
-	if held == nil || s.busy(held) {
+	if held == nil || decided == nil || held.Count("revision") != decided.Count("revision") {
+		return s.wait()
+	}
+	s.mark.Spend()
+	if s.busy(held) {
 		return s.wait()
 	}
 	// No check is withdrawn while a connector still holds the grant.
-	switch s.drain(held, true) {
+	stopped, left := s.drain(held, true)
+	switch stopped {
 	case drainUnconfirmed:
 		return s.unconfirmed()
 	case drainBusy, drainUnsaved:
@@ -209,9 +215,14 @@ func (s *Service) giveUp() reverified {
 		return s.wait()
 	}
 	for _, folder := range computer.Workspaces {
-		now := s.marked()
-		if now == nil || folder.RootIdentity == nil || folder.AccessCheck == nil {
+		if folder.RootIdentity == nil || folder.AccessCheck == nil {
 			continue
+		}
+		// left follows the revisions of the drain's record and of each
+		// withdrawal: anything else that moved the document ends them.
+		now := s.marked()
+		if now == nil || left == nil || now.Count("revision") != left.Count("revision") {
+			return s.wait()
 		}
 		recorded := s.deps.Checks.Check(context.WithoutCancel(s.ctx), settings.CheckCommand{
 			WorkspaceID: folder.WorkspaceID, ExpectedGeneration: now.Count("computer.generation"),
@@ -223,6 +234,7 @@ func (s *Service) giveUp() reverified {
 		case capability.RecordUnknown:
 			return s.unknown()
 		}
+		left = recorded.Document
 	}
 	s.show(connector.FailedFolder)
 	return reverified{outcome: CheckFailed}
