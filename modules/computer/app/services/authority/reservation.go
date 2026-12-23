@@ -56,6 +56,19 @@ func (s *Service) Hold(_ context.Context, command HoldCommand) (*HoldResult, err
 	return &HoldResult{Release: release, Held: held}, nil
 }
 
+// TakenQuery asks whether the reservation is held, and takes nothing.
+type TakenQuery struct{}
+
+// TakenResult says whether somebody holds it now.
+type TakenResult struct{ Taken bool }
+
+// Taken answers without waiting for the reservation.
+func (s *Service) Taken(context.Context, TakenQuery) (*TakenResult, error) {
+	s.mu.lock()
+	defer s.mu.unlock()
+	return &TakenResult{Taken: s.current != 0}, nil
+}
+
 // try takes the reservation where it is free.
 func (s *Service) try(holder Holder, command admission.Command) (func(Released), Held) {
 	s.mu.lock()

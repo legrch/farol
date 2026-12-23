@@ -322,7 +322,7 @@ ChatGPT page, its admissions and the 45 second app receipt wait
 a lost transport and the supervision that decides one. Nothing composes it yet:
 the desktop still does all of it. Its ports are in
 `app/ports/capability/start.go`; `desktop/start` answers the record port over
-`app/services/settings`.
+`app/services/settings` and the reservation port over `app/services/authority`.
 
 - `Start` runs the desktop's sequence in its order: the refusals, the stop of a
   repair, the withdrawal of the live proof, the shipped client, the executable,
@@ -396,7 +396,6 @@ recovery functions of `connector/supervisor.ts`, and their tests.
 `connector/unrecorded.ts` stays while the desktop's Stop uses it. The ports still
 without an owner in Go, or with one that lacks a call:
 
-- the authority reservation has no question whether it is held;
 - the lifecycle owner, with a revision of its Stops that a preparation and a
   confirmation name;
 - an in-process session: the publication and lifecycle root of an open, the
