@@ -154,7 +154,7 @@ func (s *Service) change(ctx context.Context, command ChangeCommand) Outcome {
 	s.mark()
 	shown := s.shown()
 	s.mu.unlock()
-	outcome.Document, outcome.Sequence = shown.Document, shown.Sequence
+	outcome.Document, outcome.Sequence, outcome.Error, outcome.Served = shown.Document, shown.Sequence, shown.Error, shown.Served
 	return outcome
 }
 
