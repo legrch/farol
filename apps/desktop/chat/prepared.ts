@@ -154,7 +154,11 @@ export function createPreparedTasks(
         })
         .catch(() => undefined);
     },
-    current: (query) => asked((go) => go.current(naming(query))),
+    // The question writes nothing, so a lost answer is no unconfirmed outcome.
+    current: async (query) => {
+      const answer = await asked((go) => go.current(naming(query)));
+      return answer.status === "done" ? answer : none;
+    },
     prepare: async (command) => {
       if (!ledger.open()) return none;
       const send = () => asked((go) => go.prepare(naming(command)));

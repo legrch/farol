@@ -37,7 +37,18 @@ describe("the desktop's side of the prepared task", () => {
     },
   );
 
-  it.each(["current", "prepare", "submit", "cancel"] as const)(
+  // The question writes nothing: no answer to it leaves anything unconfirmed.
+  it.each([
+    ["a thrown current", () => Promise.reject(new Error("lost"))],
+    ["a lost current", async () => unknown as never],
+  ])("takes %s as a plain refusal", async (_name, answer) => {
+    const go = preparedBridge();
+    go.current.mockImplementation(answer);
+    expect(await calls.current(make(go).tasks)).toEqual(refused);
+    expect(go.current).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["prepare", "submit", "cancel"] as const)(
     "takes a thrown %s as unknown and sends it once",
     async (name) => {
       const go = preparedBridge();

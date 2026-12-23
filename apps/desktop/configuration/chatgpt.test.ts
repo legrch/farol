@@ -2732,8 +2732,9 @@ describe("chatgpt.prepare-readonly-task", () => {
     expect(s.task.pick).not.toHaveBeenCalled();
   });
 
+  // The question writes nothing: a lost answer is nothing unconfirmed.
   it.each([
-    ["was not answered", unanswered, "CHATGPT_CONVERSATION_UNCONFIRMED"],
+    ["was not answered", unanswered, "CHATGPT_TASK_JOURNAL_FAILED"],
     ["was refused", refused(), "CHATGPT_TASK_JOURNAL_FAILED"],
   ])("picks nothing when the question %s", async (_name, answer, code) => {
     const s = scene();
@@ -3190,9 +3191,7 @@ describe("chatgpt.submit-readonly-task", () => {
     const s = scene();
     approved(s);
     s.task.go.current.mockResolvedValue(unanswered);
-    expect(failureOf(await s.run(submit))).toBe(
-      "CHATGPT_CONVERSATION_UNCONFIRMED",
-    );
+    expect(failureOf(await s.run(submit))).toBe("CHATGPT_TASK_JOURNAL_FAILED");
     expect(s.state.pendingReadonly).not.toBeNull();
     expect(s.clientScript.start).not.toHaveBeenCalled();
   });
