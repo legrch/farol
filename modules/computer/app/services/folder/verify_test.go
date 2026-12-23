@@ -111,3 +111,30 @@ func TestAnUnattendedCheckNeverBinds(t *testing.T) {
 		}
 	}
 }
+
+// A read that may have written a renewal of the approval ends the command as
+// unknown, whatever code it carries: nothing is recorded or withdrawn over it.
+func TestAnUnknownInspectionRecordsAndWithdrawsNothing(t *testing.T) {
+	ctx := context.Background()
+	for name, row := range map[string]struct {
+		failed error
+		code   string
+	}{
+		"lost":                       {&rules.Failure{Code: rules.CodeReadFailed, Unknown: true}, rules.CodeReadFailed},
+		"a code that would withdraw": {&rules.Failure{Code: rules.CodeRootChanged, Unknown: true}, rules.CodeRootChanged},
+		"unclassified":               {errors.New("SYNTHETIC_LOST"), rules.CodeReadFailed},
+	} {
+		w, s := opened(t, "ready")
+		w.failed = row.failed
+		checked := must[*CheckResult](t)(s.Check(ctx, CheckCommand{WorkspaceID: folderA})).Outcome
+		verified := verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome
+		if checked != (Outcome{Status: Unknown, Code: row.code}) || verified != checked ||
+			w.called("check") != 0 || w.called("verify") != 0 || w.called("withdraw") != 0 {
+			t.Error(name, checked, verified, w.calls)
+		}
+		// A binding already written does not turn the unknown into an answer.
+		if bound := verify(t, s, VerifyCommand{WorkspaceID: folderB}).Outcome; bound.Status != Unknown || w.called("bind") != 1 {
+			t.Error(name, "bound", bound, w.calls)
+		}
+	}
+}

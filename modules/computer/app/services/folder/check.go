@@ -24,18 +24,21 @@ func find(state settings.State, workspaceID string) *snapshot.Workspace {
 
 // inspect reads an approved folder under the generation it was asked at and
 // against a measurement of this attempt, never the saved pair. The code is
-// empty where the folder stands.
-func (s *Service) inspect(ctx context.Context, generation uint64, w snapshot.Workspace, measured authority.RootIdentity) (capability.FolderInspection, string) {
+// empty where the folder stands. lost says the read may not have reached its
+// end: it may have written a renewal of the approval, so the command that asked
+// is unknown and records and withdraws nothing.
+func (s *Service) inspect(ctx context.Context, generation uint64, w snapshot.Workspace, measured authority.RootIdentity) (seen capability.FolderInspection, code string, lost bool) {
 	found, err := s.deps.Browser.Inspect(ctx, capability.FolderScope{Generation: generation, WorkspaceID: w.WorkspaceID, RelativePath: "."})
 	if err != nil {
-		return capability.FolderInspection{}, cause(err)
+		var failure *rules.Failure
+		return seen, cause(err), !errors.As(err, &failure) || failure.Unknown
 	}
 	current, shown := s.state(ctx)
 	if found == nil || found.Root != (capability.FolderRoot{Path: w.Root, Device: measured.Device, Inode: measured.Inode}) ||
 		!shown || current.Computer.Generation != generation {
-		return capability.FolderInspection{}, rules.CodeRootChanged
+		return seen, rules.CodeRootChanged, false
 	}
-	return *found, ""
+	return *found, "", false
 }
 
 // CheckCommand checks access to one approved folder. CheckID correlates the
@@ -64,9 +67,11 @@ func (s *Service) Check(ctx context.Context, command CheckCommand) (*CheckResult
 	code, writable := rules.CodeNotFound, false
 	switch measured, err := s.deps.Roots.Identity(w.Root); {
 	case err == nil:
-		var seen capability.FolderInspection
-		seen, code = s.inspect(ctx, generation, *w, measured)
-		writable = seen.WritableByOthers
+		seen, found, lost := s.inspect(ctx, generation, *w, measured)
+		if lost {
+			return &CheckResult{unknown(rules.Reads.Code(found))}, nil
+		}
+		code, writable = found, seen.WritableByOthers
 	// Not measured is not gone: a recorded refusal would withdraw the evidence.
 	case !errors.Is(err, repo.RootGone):
 		return refuse(rules.CodeReadFailed)

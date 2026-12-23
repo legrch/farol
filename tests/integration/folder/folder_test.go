@@ -669,6 +669,11 @@ var pathBound = map[string]string{
 "expiresAt":"2026-10-04T09:10:00.000Z"}`,
 }
 
+// unrecorded is the row where the desktop recorded a failed check over a read
+// that may not have ended, and so may have renewed the approval. Go answers
+// unknown and records nothing.
+const unrecorded = "a check whose inspection is unknown"
+
 // expected is the recorded row as Go has to answer it, with the differences
 // that are decided.
 func expected(t *testing.T, name string, steps []row, step row) (string, []string, map[string]any) {
@@ -681,6 +686,8 @@ func expected(t *testing.T, name string, steps []row, step row) (string, []strin
 		must(t, json.Unmarshal([]byte(answer), &shown))
 	}
 	switch {
+	case name == unrecorded:
+		events = slices.DeleteFunc(slices.Clone(events), func(e string) bool { return e == "check" })
 	case reserved[name]:
 		word = "ok"
 		events = []string{"measure:/farol-folders/a", "inspect:1:00000000-0000-4000-8000-000000000001", "measure:/farol-folders/a", "running", "verify"}
@@ -753,6 +760,12 @@ func TestFolderRows(t *testing.T) {
 				d.save, d.readback, d.unreadable = false, false, false
 				at := fmt.Sprintf("step %d %s", i, step.Op)
 				word, events, shown := expected(t, c.Name, c.Steps, step)
+				if c.Name == unrecorded {
+					if answer.outcome.Status != service.Unknown {
+						t.Fatal(at, "is not unknown", answer.outcome)
+					}
+					step.D = before
+				}
 				got := answer.word()
 				if step.Op == "launch" && got == "" {
 					got = "ok"
