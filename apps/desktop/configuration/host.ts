@@ -266,7 +266,7 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
           const discovered =
             testExecutable === undefined
               ? await discoverExecutables("codex", desktopGoCore())
-              : { candidates: [], searched: [] };
+              : { candidates: [], searched: [], incomplete: undefined };
           return ProductConfigurationResultSchema.parse({
             ok: true,
             snapshot: configuration()!.snapshot(),
@@ -274,6 +274,7 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
               kind: "host.codex-discovery",
               candidates: discovered.candidates,
               searched: discovered.searched,
+              ...(discovered.incomplete ? { incomplete: true } : {}),
             },
           });
         } catch {

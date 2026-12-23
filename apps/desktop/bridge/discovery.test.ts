@@ -50,6 +50,13 @@ describe("the Codex search over the core", () => {
     );
   });
 
+  it("says that a search was not finished", async () => {
+    const { discovery } = bridge({ data: { ...answer, incomplete: true } });
+    await expect(discovery.discover()).resolves.toMatchObject({
+      incomplete: true,
+    });
+  });
+
   it.each([
     ["another request", { requestId: "other" }],
     ["another backend", { context: { ...context, backendGeneration: "x" } }],

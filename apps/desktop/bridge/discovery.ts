@@ -48,6 +48,7 @@ export class CodexDiscoveryBridge {
         return { ...candidate, bytes: size };
       }),
       searched: [...answer.searched],
+      ...(answer.incomplete ? { incomplete: true as const } : {}),
     };
   }
 }

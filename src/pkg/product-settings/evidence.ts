@@ -180,6 +180,8 @@ export const ProductConfigurationEvidenceSchema = z.discriminatedUnion("kind", [
     kind: z.literal("host.codex-discovery"),
     candidates: z.array(DiscoveryCandidateSchema).max(32),
     searched: z.array(CanonicalAbsolutePathSchema).max(32),
+    // Present when some place was not judged in time.
+    incomplete: z.literal(true).optional(),
   }),
   z.strictObject({
     kind: z.literal("connector.client-discovery"),

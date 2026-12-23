@@ -48,11 +48,20 @@ func TestARunThatDidNotSucceedProvesNothing(t *testing.T) {
 	if got := failing.Inspect(context.Background(), "/c"); got != (codex.Inspection{}) {
 		t.Fatal(got)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	late := Codesign{run: func(context.Context, []string) (string, bool) { return "TeamIdentifier=2DC432GLL2\n", true }}
-	if got := late.Inspect(ctx, "/c"); got != (codex.Inspection{}) {
-		t.Fatal("answer after the deadline counted", got)
+}
+
+func TestAFirstRunThatTimedOutEndsTheQuestions(t *testing.T) {
+	asked := 0
+	// The answer comes only after the bound, and claims success.
+	hanging := Codesign{run: func(ctx context.Context, _ []string) (string, bool) {
+		asked++
+		<-ctx.Done()
+		return "TeamIdentifier=2DC432GLL2\n", true
+	}}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+	defer cancel()
+	if got := hanging.Inspect(ctx, "/c"); got != (codex.Inspection{}) || asked != 1 {
+		t.Fatal(got, asked)
 	}
 }
 

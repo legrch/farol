@@ -440,6 +440,19 @@ describe("reverifyDiscoveredCandidate", () => {
     verdict,
   });
 
+  it("refuses a candidate that an unfinished search did not reach", async () => {
+    const s = fixture();
+    s.discoverExecutables.mockResolvedValueOnce({
+      candidates: [],
+      searched: [],
+      incomplete: true,
+    } as never);
+    expect(
+      await s.subject.reverifyDiscoveredCandidate("codex", "/bin/codex"),
+    ).toBe("stale");
+    expect(s.showMessageBox).not.toHaveBeenCalled();
+  });
+
   it("accepts a path discovery still offers, after discovering again itself", async () => {
     const s = fixture();
     const offered = candidate("/bin/codex", "offer");

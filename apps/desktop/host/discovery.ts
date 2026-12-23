@@ -49,6 +49,8 @@ export type DiscoveryResult = Readonly<{
   candidates: readonly DiscoveryCandidate[];
   /** Every fixed path or listed directory discovery touched, found or not. */
   searched: readonly string[];
+  /** Present when some place was not judged in time. */
+  incomplete?: true;
 }>;
 
 export type CodexDiscoveryLink = Readonly<{

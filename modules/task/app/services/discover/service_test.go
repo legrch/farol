@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -210,30 +211,120 @@ func TestDiscoverRefusesANameThatMovedUnderTheSignature(t *testing.T) {
 	}
 }
 
-func TestDiscoverOffersNothingItCouldNotJudgeInTime(t *testing.T) {
-	r := one(signed)
-	var given time.Duration
-	s := New(Dependencies{Places: places("", "x86"), Files: r, Signatures: r,
-		WithTimeout: func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
-			given = d
-			ctx, cancel := context.WithCancel(ctx)
-			cancel()
-			return ctx, cancel
-		}})
+// clocks hands out the bounds the service asks for and lets a test end one.
+type clocks struct {
+	bounds  []time.Duration
+	cancels []context.CancelFunc
+}
+
+func (c *clocks) with(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(ctx)
+	c.bounds, c.cancels = append(c.bounds, d), append(c.cancels, cancel)
+	return ctx, cancel
+}
+
+// hanging ends a bound instead of answering about "/slow".
+type hanging struct {
+	*recorded
+	end func()
+}
+
+func (h hanging) Inspect(ctx context.Context, path string) codex.Inspection {
+	answer := h.recorded.Inspect(ctx, path)
+	if path == "/slow" {
+		h.end()
+	}
+	return answer
+}
+
+const (
+	chatgpt = "/Applications/ChatGPT.app/Contents/Resources/codex"
+	app     = "/Applications/Codex.app/Contents/Resources/codex"
+	local   = "/usr/local/bin/codex"
+)
+
+// Two names of one file that does not answer, between two good files.
+func slow() *recorded {
+	good := `{"ok":true,"bytes":1,"sha256":"%s"},{"ok":true,"bytes":1,"sha256":"%s"}`
+	signature := `{"verified":true,"trustedOpenAI":true}`
+	return one(`{"nodes":{` +
+		`"` + chatgpt + `":{"kind":"link","to":"/first"},"` + app + `":{"kind":"link","to":"/slow"},` +
+		`"` + brew + `":{"kind":"link","to":"/slow"},"` + local + `":{"kind":"link","to":"/last"}},` +
+		`"files":{"/first":[` + fmt.Sprintf(good, "a", "a") + `],"/slow":[` + fmt.Sprintf(good, "b", "b") + `],"/last":[` + fmt.Sprintf(good, "c", "c") + `]},` +
+		`"signatures":{"/first":` + signature + `,"/slow":` + signature + `,"/last":` + signature + `}}`)
+}
+
+func paths(result *DiscoverResult) []string {
+	found := []string{}
+	for _, c := range result.Candidates {
+		found = append(found, c.Path+" "+string(c.Verdict))
+	}
+	return found
+}
+
+func TestDiscoverKeepsWhatItFinishedWhenTheTimeEnds(t *testing.T) {
+	r, c := slow(), &clocks{}
+	s := New(Dependencies{Places: places("", "x86"), Files: r, Signatures: hanging{r, func() { c.cancels[0]() }}, WithTimeout: c.with})
 	result, err := s.Discover(context.Background(), DiscoverQuery{})
-	if !errors.Is(err, ErrIncomplete) || result != nil || given != budget || budget >= 30*time.Second {
-		t.Fatal(result, err, given)
+	if err != nil || !result.Incomplete || !slices.Equal(paths(result), []string{"/first offer"}) ||
+		!slices.Equal(result.Searched, []string{chatgpt}) || r.read["/last"] != 0 {
+		t.Fatal(result, err, r.read)
+	}
+	if c.bounds[0] != budget || c.bounds[1] != candidateBudget || budget >= 30*time.Second || candidateBudget >= budget {
+		t.Fatal(c.bounds)
 	}
 }
 
-func TestDiscoverRefusesAnUnboundedSearch(t *testing.T) {
-	r := one(`{"listings":{"/d":[]}}`)
-	for range maximumPlaces + 1 {
-		r.s.Listings["/d"] = append(r.s.Listings["/d"], fmt.Sprintf("v%d", len(r.s.Listings["/d"])))
+func TestDiscoverLeavesOutOnlyTheFileThatDidNotAnswer(t *testing.T) {
+	r, c := slow(), &clocks{}
+	s := New(Dependencies{Places: places("", "x86"), Files: r, Signatures: hanging{r, func() { c.cancels[len(c.cancels)-1]() }}, WithTimeout: c.with})
+	result, err := s.Discover(context.Background(), DiscoverQuery{})
+	// The second name of the slow file does not wait for it again.
+	if err != nil || !result.Incomplete || !slices.Equal(paths(result), []string{"/first offer", "/last offer"}) ||
+		!slices.Equal(result.Searched, []string{chatgpt, local}) || r.asked != 3 {
+		t.Fatal(result, err, r.asked)
 	}
-	s := service(codex.Places{Listings: []codex.Listing{{Directory: "/d", Prefix: "v", Suffix: "codex"}}}, r)
-	if _, err := s.Discover(context.Background(), DiscoverQuery{}); !errors.Is(err, ErrIncomplete) {
-		t.Fatal(err)
+}
+
+// moving leads the first name elsewhere once the signature was asked.
+type moving struct{ *recorded }
+
+func (m moving) Resolve(name string) (string, codex.Refusal) {
+	if name == brew && m.asked > 0 {
+		return "/elsewhere", ""
+	}
+	return m.recorded.Resolve(name)
+}
+
+func TestDiscoverOffersAStableNameOfAFileWhoseOtherNameMoved(t *testing.T) {
+	r := one(signed)
+	r.s.Nodes[local] = r.s.Nodes[brew]
+	s := New(Dependencies{Places: places("", "x86"), Files: moving{r}, Signatures: r, WithTimeout: context.WithTimeout})
+	result, err := s.Discover(context.Background(), DiscoverQuery{})
+	if err != nil || result.Incomplete || len(result.Candidates) != 1 || result.Candidates[0].Requested != local ||
+		result.Candidates[0].Verdict != codex.Offer {
+		t.Fatal(result, err)
+	}
+}
+
+func TestDiscoverRefusesMorePlacesThanAnAnswerMayName(t *testing.T) {
+	listing := codex.Places{Listings: []codex.Listing{{Directory: "/d", Prefix: "v", Suffix: "codex"}}}
+	// The listed directory is named too.
+	for versions, refused := range map[int]bool{maximumPlaces - 1: false, maximumPlaces: true} {
+		r := one(`{"listings":{"/d":[]}}`)
+		for i := range versions {
+			r.s.Listings["/d"] = append(r.s.Listings["/d"], fmt.Sprintf("v%d", i))
+		}
+		result, err := service(listing, r).Discover(context.Background(), DiscoverQuery{})
+		if errors.Is(err, ErrUnbounded) != refused || (result == nil) != refused {
+			t.Fatal(versions, result, err)
+		}
+		if !refused && len(result.Searched) != maximumPlaces {
+			t.Fatal(len(result.Searched))
+		}
+	}
+	if maximumPlaces != 32 {
+		t.Fatal("the evidence schema accepts 32")
 	}
 }
 

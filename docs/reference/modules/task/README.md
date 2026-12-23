@@ -555,20 +555,29 @@ its owner confirmation (`apps/desktop/update/reverify.ts`) stays.
 
 - Places: `ChatGPT.app` and `Codex.app` resources, the two Homebrew `bin` paths,
   and one level of `~/.nvm/versions/node` with the vendored binary of this
-  architecture. More than 128 places refuse the whole search.
-- A file is refused when it is not a regular file, is owned by another account
-  than the effective one or root, is group or world writable, is empty or above
-  512 MiB, cannot be resolved or read, or changes during the search. Identity is
+  architecture. The limit is 32 searched names, the listed directory included:
+  what the window's evidence schema accepts. Above it the whole search is
+  refused.
+- A path is the one the platform stores (`F_GETPATH` on macOS), so a link that
+  spells its target in another case gives what the probe compares with. A file
+  is refused when it is not a regular file, is owned by another account than the
+  effective one or root, is group or world writable, is empty or above 512 MiB,
+  cannot be resolved, opened or read, or changes during the search. Identity is
   device, inode, size, modification and status time, and SHA-256; it must be the
-  same before and after the signature check, and the name must still lead to it.
+  same before and after the signature check, and each name must still lead to it.
 - `offer` needs both an intact signature and a match of the OpenAI team
   requirement by `/usr/bin/codesign`. Everything else that was read is
   `needs-owner-choice`. Outside macOS the port answers "not supported", so
   nothing is offered without the owner.
-- One file behind several names is shown once, with its strongest proof.
-- The search is bounded at 25 seconds and each signature run at 5. A search that
-  did not finish offers nothing (`CODEX_HOST_DISCOVERY_FAILED`), as does a
-  missing or restarting core; there is no desktop fallback.
+- One file behind several names is read once and shown once, with the strongest
+  proof of any of its names.
+- The search is bounded at 25 seconds, one file at 10 and each signature run at 5;
+  after a first run that timed out the other questions are not asked. A file that
+  was not finished in time, and every place not reached, is left out, and the
+  answer says `incomplete`. A choice of a candidate that was not reached again is
+  refused as stale.
+- A missing or restarting core offers nothing
+  (`CODEX_HOST_DISCOVERY_FAILED`); there is no desktop fallback.
 
 `app/services/discover/testdata/decisions.json` holds the decisions of the
 removed TypeScript discovery and is frozen. Go replays it; the one difference is

@@ -33,14 +33,19 @@ func (Executables) Entry(name string) codex.Entry {
 	return codex.Other
 }
 
-// Resolve follows every link of the name.
+// Resolve follows every link of the name and spells the file as the platform
+// stores it, which is what the probe compares with.
 func (Executables) Resolve(name string) (string, codex.Refusal) {
 	var target unix.Stat_t
 	if err := unix.Stat(name, &target); errors.Is(err, unix.ELOOP) {
 		return "", codex.SymlinkLoop
 	}
-	canonical, err := filepath.EvalSymlinks(name)
-	if err != nil || !filepath.IsAbs(canonical) {
+	resolved, err := filepath.EvalSymlinks(name)
+	if err != nil || !filepath.IsAbs(resolved) {
+		return "", codex.Unreadable
+	}
+	canonical, err := stored(resolved)
+	if err != nil {
 		return "", codex.Unreadable
 	}
 	return canonical, ""

@@ -1904,11 +1904,15 @@
       "fields": {
         "candidates": {
           "type": "TaskCodexCandidate[]",
-          "maxItems": 128
+          "maxItems": 32
         },
         "searched": {
           "type": "text[]",
-          "maxItems": 256
+          "maxItems": 32
+        },
+        "incomplete": {
+          "type": "boolean",
+          "optional": true
         }
       }
     },

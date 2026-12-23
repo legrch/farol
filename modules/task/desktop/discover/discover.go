@@ -63,6 +63,9 @@ func answer(result *app.DiscoverResult) (*desktop.Outcome, error) {
 		}
 		response.Searched = append(response.Searched, path)
 	}
+	if result.Incomplete {
+		response.Incomplete = &result.Incomplete
+	}
 	raw, err := json.Marshal(response)
 	if err != nil || wire.Validate("TaskCodexDiscoverResponse", raw) != nil {
 		return unavailable()
@@ -71,5 +74,5 @@ func answer(result *app.DiscoverResult) (*desktop.Outcome, error) {
 }
 
 func unavailable() (*desktop.Outcome, error) {
-	return &desktop.Outcome{Status: "unavailable", Code: app.ErrIncomplete.Error()}, nil
+	return &desktop.Outcome{Status: "unavailable", Code: app.ErrUnbounded.Error()}, nil
 }

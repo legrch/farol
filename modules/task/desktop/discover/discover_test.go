@@ -52,6 +52,14 @@ func TestTheAnswerCarriesWhatWasProvenAndNothingElse(t *testing.T) {
 	}
 }
 
+func TestAnUnfinishedSearchSaysSo(t *testing.T) {
+	found := &answering{result: &app.DiscoverResult{Incomplete: true}}
+	outcome := call(t, found, desktop.Request{Body: json.RawMessage(`{}`)})
+	if outcome.Status != "ok" || string(outcome.Data) != `{"candidates":[],"searched":[],"incomplete":true}` {
+		t.Fatal(outcome.Status, string(outcome.Data))
+	}
+}
+
 func TestAReadWithAPathOrAnEffectIsRefusedBeforeLooking(t *testing.T) {
 	found := &answering{}
 	for _, request := range []desktop.Request{
@@ -72,7 +80,7 @@ func TestWhatCannotBeToldIsNotOffered(t *testing.T) {
 	badPath, badSource := candidate, candidate
 	badPath.Path, badSource.Source = "/a\xff", "elsewhere"
 	for name, found := range map[string]*answering{
-		"incomplete":   {err: app.ErrIncomplete},
+		"unbounded":    {err: app.ErrUnbounded},
 		"failure":      {err: errors.New("anything")},
 		"not text":     {result: &app.DiscoverResult{Candidates: []codex.Candidate{badPath}}},
 		"bad searched": {result: &app.DiscoverResult{Searched: []string{"\xff"}}},

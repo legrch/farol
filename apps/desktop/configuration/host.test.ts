@@ -447,6 +447,19 @@ describe("host.discover-codex", () => {
     expect(s.verifyCodexExecutable).not.toHaveBeenCalled();
   });
 
+  it("says in the evidence that a search was not finished", async () => {
+    const s = scene();
+    s.boundary.discoverExecutables.mockResolvedValue({
+      candidates: [],
+      searched: [],
+      incomplete: true,
+    } as never);
+    expect(await s.run({ kind: "host.discover-codex" })).toMatchObject({
+      ok: true,
+      evidence: { kind: "host.codex-discovery", incomplete: true },
+    });
+  });
+
   it("classifies a discovery failure", async () => {
     const s = scene();
     s.boundary.discoverExecutables.mockRejectedValue(new Error("boom"));
