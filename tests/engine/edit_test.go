@@ -5,8 +5,11 @@ package engine
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -99,8 +102,8 @@ func TestAnEditIsAppliedOnceAndItsReceiptOutlivesAKill(t *testing.T) {
 }
 
 // The engine dies as soon as the file changes and before its answer is read.
-// The next run holds the receipt, or says it does not know, or does not start at
-// all over a record it was still writing; it never applies the operation a
+// The next run starts, even over a record that was still being written, and
+// holds the receipt or says it does not know; it never applies the operation a
 // second time.
 func TestAKillAtTheMomentOfAnEditNeverRepeatsIt(t *testing.T) {
 	t.Parallel()
@@ -119,13 +122,7 @@ func TestAKillAtTheMomentOfAnEditNeverRepeatsIt(t *testing.T) {
 	}
 	e.kill(t)
 	content(t, file, after)
-
-	if len(staged(t, fx)) != 0 {
-		// The kill fell inside the write of the receipt: the case below.
-		refusesOverAStage(t, fx)
-		content(t, file, after)
-		return
-	}
+	left := staged(t, fx, "mutations")
 	_, next := again(t, fx)
 	outcome := next.receipt(operation, "status.txt")
 	switch {
@@ -142,14 +139,23 @@ func TestAKillAtTheMomentOfAnEditNeverRepeatsIt(t *testing.T) {
 	default:
 		t.Fatalf("an applied edit reads as %s %s", outcome.Status, value(outcome.Code))
 	}
+	// What the kill left is out of the journal and kept.
+	if len(staged(t, fx, "mutations")) != 0 || !slices.Equal(staged(t, fx, "mutations-leftovers"), left) {
+		t.Fatalf("left %v, kept %v", left, staged(t, fx, "mutations-leftovers"))
+	}
+	t.Logf("the kill left %v", left)
 	content(t, file, after)
 	unrepeated(t, next, file)
 }
 
-// staged lists the journal writer's leftover temporaries.
-func staged(t *testing.T, fx *fixture) []string {
+// staged lists the journal writer's leftover temporaries in one directory of
+// the profile's Computer root.
+func staged(t *testing.T, fx *fixture, directory string) []string {
 	t.Helper()
-	entries, err := os.ReadDir(filepath.Join(fx.profile, "computer", "mutations"))
+	entries, err := os.ReadDir(filepath.Join(fx.profile, "computer", directory))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
 	must(t, err)
 	var found []string
 	for _, entry := range entries {
@@ -160,22 +166,10 @@ func staged(t *testing.T, fx *fixture) []string {
 	return found
 }
 
-func refusesOverAStage(t *testing.T, fx *fixture) {
-	t.Helper()
-	said := fx.refusesToStart(t)
-	for _, code := range []string{"FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED", "COMPUTER_MUTATION_STORE_NOT_SETTLED"} {
-		if !strings.Contains(said, code) {
-			t.Fatalf("the refusal does not name %s: %s", code, said)
-		}
-	}
-	t.Logf("the engine refuses to start over %v", staged(t, fx))
-}
-
-// A kill inside the journal's own write leaves its temporary behind. The engine
-// then refuses the fresh start, and keeps refusing: nothing removes the file.
-// This records what the engine does today; the temporary is planted, because the
-// moment cannot be hit on demand.
-func TestALeftoverJournalTemporaryStopsTheNextStart(t *testing.T) {
+// A kill inside the journal's own write leaves its temporary behind. The next
+// start sets it aside, reads the published record and repeats nothing. The
+// temporary is planted, because the moment cannot be hit on demand.
+func TestALeftoverJournalTemporaryIsSetAsideByTheNextStart(t *testing.T) {
 	t.Parallel()
 	fx, e, c, file := writing(t)
 	completed(t, c.ok("computer.workspace.edit", c.edit("status.txt", digest(before), "draft", "published"), operation), "status.txt")
@@ -188,7 +182,17 @@ func TestALeftoverJournalTemporaryStopsTheNextStart(t *testing.T) {
 	}
 	leftover := "." + records[0].Name() + ".tmp-0011223344556677"
 	must(t, os.WriteFile(filepath.Join(journal, leftover), []byte("{"), 0600))
-	refusesOverAStage(t, fx)
-	refusesOverAStage(t, fx)
-	content(t, file, after)
+
+	second, next := again(t, fx)
+	if left := staged(t, fx, "mutations"); len(left) != 0 {
+		t.Fatalf("left in the journal: %v", left)
+	}
+	content(t, filepath.Join(fx.profile, "computer", "mutations-leftovers", leftover), "{")
+	completed(t, next.receipt(operation, "status.txt"), "status.txt")
+	unrepeated(t, next, file)
+	// And the start after that one has nothing left to do.
+	second.kill(t)
+	_, last := again(t, fx)
+	completed(t, last.receipt(operation, "status.txt"), "status.txt")
+	content(t, filepath.Join(fx.profile, "computer", "mutations-leftovers", leftover), "{")
 }

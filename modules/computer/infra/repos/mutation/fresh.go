@@ -17,6 +17,9 @@ func (r *Repository) FreshHistory(ctx context.Context, fresh bool, selection Set
 	if !fresh {
 		return false, nil
 	}
+	if err := r.setAsideStages(ctx); err != nil {
+		return false, errors.Join(errProcessSafetyUnconfirmed, settledRefusal(), err)
+	}
 	unknown, err := r.InspectFreshProcesses(ctx, selection)
 	if err != nil {
 		return false, errors.Join(errProcessSafetyUnconfirmed, err)

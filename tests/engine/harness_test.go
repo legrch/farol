@@ -270,7 +270,7 @@ type engine struct {
 // storage. The first run creates the profile's stores; after a retired engine
 // the desktop confirms its drain, and after any other end it can only ask for a
 // fresh session. Nothing of the test's environment reaches the engine.
-func (fx *fixture) serve(ctx context.Context, lifetime string) *exec.Cmd {
+func (fx *fixture) serve(lifetime string) *exec.Cmd {
 	mode, flags := "open", []string{}
 	switch fx.before {
 	case never:
@@ -285,29 +285,10 @@ func (fx *fixture) serve(ctx context.Context, lifetime string) *exec.Cmd {
 		"--owner", ownerID, "--computer", computerID, "--home", fx.home, "--store-mode", mode,
 		"--host-lifetime", lifetime, "--child-launch", lifetime + "-1", "--settings-mutations",
 		"--state-directory", fx.state}
-	command := exec.CommandContext(ctx, binary, append(arguments, flags...)...)
+	command := exec.Command(binary, append(arguments, flags...)...)
 	command.Env = []string{"HOME=" + fx.home, "PATH=/usr/bin:/bin"}
 	command.Dir = fx.home
 	return command
-}
-
-// refusesToStart is a next start that ends by itself; the result is what it
-// said on its standard error.
-func (fx *fixture) refusesToStart(t *testing.T) string {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), answerBound)
-	defer cancel()
-	command := fx.serve(ctx, "host-refused")
-	said := &bytes.Buffer{}
-	command.Stderr = said
-	// The pipe stays open: the engine must not leave for the end of its input.
-	input, err := command.StdinPipe()
-	must(t, err)
-	defer input.Close()
-	if err := command.Run(); err == nil || ctx.Err() != nil {
-		t.Fatalf("the engine did not refuse to start: %v %s", err, said)
-	}
-	return said.String()
 }
 
 // start launches serve and completes the handshake.
@@ -316,7 +297,7 @@ func (fx *fixture) start(t *testing.T) *engine {
 	e := &engine{fx: fx, stderr: &bytes.Buffer{}, exited: make(chan struct{})}
 	lifetime := "host-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	e.lifetime = lifetime
-	e.command = fx.serve(context.Background(), lifetime)
+	e.command = fx.serve(lifetime)
 	fx.before = dirty
 	e.command.Stderr = e.stderr
 	input, err := e.command.StdinPipe()
