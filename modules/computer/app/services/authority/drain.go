@@ -19,6 +19,8 @@ import (
 // cleanup_ack, prerequisite_complete, and only then the change.
 type drain struct {
 	s *Service
+	// result is told what was stopped as it happens.
+	result *ChangeResult
 	// The settings the change was admitted over, as current reads them.
 	revision, computer, connector uint64
 	consent                       string
@@ -40,7 +42,9 @@ const (
 	unconfirmed
 )
 
-func (s *Service) drained(ctx context.Context, command *document.Object, apply func() Outcome) Outcome {
+func (s *Service) drained(
+	ctx context.Context, command *document.Object, result *ChangeResult, apply func() Outcome,
+) Outcome {
 	saved := s.deps.Records.Current(ctx)
 	if saved == nil || s.deps.Connector.Busy() || s.deps.Connector.Starting() {
 		return s.refused(ctx, codeTransition)
@@ -65,7 +69,7 @@ func (s *Service) drained(ctx context.Context, command *document.Object, apply f
 	if named && target == nil || !bound || !s.deps.Connector.Running() {
 		return s.refused(ctx, codeTransition)
 	}
-	d := &drain{s: s, binding: binding, consent: settings.ConsentDigest(saved), revision: saved.Count("revision"),
+	d := &drain{s: s, result: result, binding: binding, consent: settings.ConsentDigest(saved), revision: saved.Count("revision"),
 		computer: saved.Count("computer.generation"), connector: saved.Count("connectors.secureMcp.generation")}
 	number := func(n uint64) string { return strconv.FormatUint(n, 10) }
 	d.request = journal.StopRequest{
@@ -169,6 +173,7 @@ func (d *drain) stop(ctx context.Context) step {
 	if !ok || closure.RuntimeID != admitted.RuntimeID || closure.BackendGeneration != admitted.BackendGeneration {
 		return unconfirmed
 	}
+	d.result.ConnectorStopped = true
 	return d.advance(ctx, journal.StopAcknowledged, &journal.StopClosure{
 		EffectID: d.request.StopEffectID, BackendGeneration: admitted.BackendGeneration, RuntimeID: admitted.RuntimeID,
 		LifecycleID: stopped.LifecycleID, StopRevision: stopped.StopRevision, PreparationRevision: stopped.PreparationRevision,
@@ -206,7 +211,11 @@ func (d *drain) record(ctx context.Context) step {
 		},
 		Current: func() bool { return d.holds(ctx) },
 	})
-	if recorded.Status != Done || d.advance(ctx, journal.StoppedSettingsAcknowledged, nil, nil, &receipt, nil) != confirmed {
+	if recorded.Status != Done {
+		return unconfirmed
+	}
+	d.result.SettingsStopped = true
+	if d.advance(ctx, journal.StoppedSettingsAcknowledged, nil, nil, &receipt, nil) != confirmed {
 		return unconfirmed
 	}
 	revision, err := strconv.ParseUint(receipt.Revision, 10, 64)

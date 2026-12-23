@@ -131,6 +131,15 @@ func TestAChangeWithoutACommandOrItsFunctionIsInvalid(t *testing.T) {
 	}
 }
 
+func TestAChangeThatAnswersNoStatusIsUnknown(t *testing.T) {
+	s, _ := open(t)
+	got, err := s.Change(context.Background(), ChangeCommand{Command: command(t, rename),
+		Apply: func(context.Context) (capability.Recorded, error) { return capability.Recorded{}, nil }})
+	if err != nil || got.Status != Unknown || got.Code != codeWrite || !got.Applied {
+		t.Fatal(got, err)
+	}
+}
+
 func TestAnAdmittedChangeOutlivesItsCaller(t *testing.T) {
 	s, w := open(t)
 	ctx, cancel := context.WithCancel(context.Background())

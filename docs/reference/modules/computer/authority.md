@@ -8,8 +8,12 @@ stopped settings and applies the change. Nothing composes it yet: the desktop
 still does all of this (`configuration/{admission,pipeline,quiesce,drain}.ts`).
 
 - `Change` takes the parsed command and the function that applies it. It answers
-  done, refused (the change is not applied and nothing of it was written or sent)
-  or unknown. Unknown is never retried and no step is repeated.
+  done, refused (the change is not applied and nothing of the change itself was
+  written or sent) or unknown. Unknown is never retried and no step is repeated.
+  A change that answers none of the three is an unknown `SETTINGS_WRITE_FAILED`.
+- The answer of a drain also says whether the connector was confirmed stopped
+  and whether the stopped settings were written. Both can be true where the
+  change was then refused or lost.
 - `domain/admission` is the table of command kinds: what refuses each one, which
   change the authority and which stop a running connector themselves.
 - One reservation has one holder: an authority change, a connector start or an

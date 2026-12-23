@@ -23,6 +23,10 @@ type ChangeCommand struct {
 type ChangeResult struct {
 	Outcome
 	Applied bool
+	// ConnectorStopped and SettingsStopped say what a drain did before the
+	// change, whatever became of the change: the connector was confirmed
+	// stopped, and the stopped settings were written.
+	ConnectorStopped, SettingsStopped bool
 	Held
 }
 
@@ -55,7 +59,12 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		if err != nil {
 			return s.unknown(ctx, codeWrite)
 		}
-		return Outcome{Status: recorded.Status, Code: recorded.Code, Document: recorded.Document}
+		switch recorded.Status {
+		case Done, Refused, Unknown:
+			return Outcome{Status: recorded.Status, Code: recorded.Code, Document: recorded.Document}
+		}
+		// An answer that says nothing says nothing about the file.
+		return s.unknown(ctx, codeWrite)
 	}
 	if kind == admission.Configure {
 		// The key change crosses the settings and the private file: it excludes
@@ -94,7 +103,7 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		case admission.Unconfirmed:
 			return s.unknown(ctx, codeUnconfirmed)
 		case admission.Drain:
-			return s.drained(ctx, command.Command, apply)
+			return s.drained(ctx, command.Command, result, apply)
 		}
 	}
 	ledger, err := s.deps.Stops.Status(ctx)

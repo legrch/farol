@@ -1,10 +1,12 @@
 package authority
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	"github.com/legrch/farol/modules/computer/domain/settings"
 )
@@ -61,6 +63,10 @@ func TestNoStepFollowsAFailedOne(t *testing.T) {
 		}
 		if got.Status != Unknown || got.Code != code || got.Applied {
 			t.Error(step, got.Status, got.Code, got.Applied)
+		}
+		if got.ConnectorStopped != (at >= slices.Index(order, "stop_ack")) ||
+			got.SettingsStopped != (at >= slices.Index(order, "settings_ack")) {
+			t.Error(step, "says", got.ConnectorStopped, got.SettingsStopped)
 		}
 		want := slices.Clone(order[:at+1])
 		// A connector that could not be stopped is still closed, and then
@@ -142,5 +148,19 @@ func TestADrainIsRefusedBeforeAnythingIsAdmitted(t *testing.T) {
 	got := change(t, s, w, `{"kind":"computer.remove-workspace","workspaceId":"00000000-0000-4000-8000-000000000066"}`)
 	if got.Status != Refused || got.Code != codeTransition || slices.Contains(w.asked, "admit") {
 		t.Error("a folder that is not saved", got.Status, got.Code, w.asked)
+	}
+}
+
+// The answer of the change is not the answer of the whole operation: a drain
+// that stopped the connector says so also where the change was then refused.
+func TestARefusedChangeAfterADrainSaysWhatWasStopped(t *testing.T) {
+	s, w := drainable(t)
+	got, err := s.Change(context.Background(), ChangeCommand{Command: command(t, folders),
+		Apply: func(context.Context) (capability.Recorded, error) {
+			return capability.Recorded{Status: capability.RecordRefused, Code: "WORKSPACE_NOT_FOUND"}, w.reached("apply")
+		}})
+	if err != nil || got.Status != Refused || got.Code != "WORKSPACE_NOT_FOUND" || !got.Applied ||
+		!got.ConnectorStopped || !got.SettingsStopped {
+		t.Fatal(got, err)
 	}
 }

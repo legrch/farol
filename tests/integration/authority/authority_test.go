@@ -426,6 +426,15 @@ func replay(t *testing.T, c row, texts map[string]string) {
 	if result.Applied != slices.Contains(c.E, "apply") {
 		t.Error("applied", result.Applied)
 	}
+	// The desktop advances the journal to stop_ack once its connector is
+	// confirmed stopped, and to settings_ack once the stopped settings are
+	// written: the answer says both, whatever became of the change.
+	reached := func(phase string) bool {
+		return slices.ContainsFunc(c.E, func(event string) bool { return strings.HasPrefix(event, phase) })
+	}
+	if result.ConnectorStopped != reached("phase:stop_ack") || result.SettingsStopped != reached("phase:settings_ack") {
+		t.Error("says stopped", result.ConnectorStopped, result.SettingsStopped)
+	}
 	// Refused says that nothing of the change was written or admitted.
 	if result.Status == service.Refused && !result.Applied && (len(d.journal) != 0 || d.digest() != before) {
 		t.Error("refused although it wrote")

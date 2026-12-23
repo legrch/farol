@@ -2,7 +2,9 @@
 // change may run now, the stop of the connector where it must be stopped, the
 // durable record of each step of that stop, the stopped settings and the change
 // itself. Every answer is done, refused (the change is not applied and nothing
-// of it was written or sent) or unknown. Unknown is never retried and no step is
+// of the change itself was written or sent) or unknown. A drain may have stopped
+// the connector and written the stopped settings before its change is refused or
+// lost: the answer says both apart. Unknown is never retried and no step is
 // repeated: the stop journal says where it stood.
 //
 // One reservation admits one holder at a time and is only ever tried, never
