@@ -78,8 +78,6 @@
     "computer.folder.observe": "effect",
     "computer.folder.acknowledge": "effect",
     "computer.settings.list": "read",
-    "computer.settings.edit": "effect",
-    "computer.settings.mutation.read": "read",
     "chat.conversation.state": "read",
     "chat.history.list": "read",
     "chat.history.result": "read",
