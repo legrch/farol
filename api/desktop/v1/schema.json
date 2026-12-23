@@ -9280,6 +9280,18 @@
         "disposition": { "type": "text", "optional": true }
       }
     },
+    "ComputerConnectorSession": {
+      "type": "object",
+      "fields": {
+        "binding": { "type": "ComputerConnectorBinding" },
+        "open": { "type": "boolean" },
+        "ended": {
+          "type": "text",
+          "values": ["owner", "quit", "update", "change", "lost"],
+          "optional": true
+        }
+      }
+    },
     "ComputerConnectorObserved": {
       "type": "object",
       "fields": {
@@ -9295,6 +9307,7 @@
           "values": ["checking", "waiting", "failed", "stop-unconfirmed"],
           "optional": true
         },
+        "session": { "type": "ComputerConnectorSession", "optional": true },
         "reports": { "type": "ComputerConnectorReport[]", "maxItems": 8 }
       }
     },
