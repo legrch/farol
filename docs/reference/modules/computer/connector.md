@@ -312,7 +312,8 @@ and its `VerificationProofs` over the connector session. It deletes
 `connector/{key,attempt,credential}.ts`, the retained fence of
 `configuration/connector.ts`, the attachment rules of `connector/check.ts` and
 the connector writers of `configuration/product.ts`. The native consent, the
-ChatGPT page, its admissions and the 90 second receipt wait stay.
+ChatGPT page, its admissions and the 45 second app receipt wait
+(`connector/wait.ts`) stay.
 
 ## Closed MCP reconciliation provenance
 
