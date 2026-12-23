@@ -33,7 +33,7 @@ func Serve(ctx context.Context, profileID string, in io.ReadCloser, out io.Write
 	return serve(ctx, profileID, nil, in, out)
 }
 
-func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], in io.ReadCloser, out io.WriteCloser) error {
+func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], in io.ReadCloser, out io.WriteCloser) (result error) {
 	var bytes [16]byte
 	if _, err := rand.Read(bytes[:]); err != nil {
 		return err
@@ -46,7 +46,12 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 	tunnel := container.Tunnel()
 	// The anchor ends the tunnel's group when this process ends, however it
 	// ends; closing also joins the calls under way.
-	defer func() { _ = tunnel.Close() }()
+	defer func() {
+		// A failed close joins the result and hides nothing that came before.
+		if err := tunnel.Close(); err != nil {
+			result = errors.Join(result, err)
+		}
+	}()
 	return launchcommand.Host(ctx, launch, generation, NewNativeRuntime, func(native map[string]desktop.Method) error {
 		methods, err := desktop.Merge(tasks, container.SettingsPolicyMethods(), tunnel.Methods(), native)
 		if err != nil {
