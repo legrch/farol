@@ -42,6 +42,10 @@ func method[T any](shape string, serve func(context.Context, desktop.Request, T)
 // stopBound is how long a closing backend waits for the background turn.
 const stopBound = 2 * time.Second
 
+// closingBound is how long the closing flush waits for it: the writer's own
+// wait for the answer is as short.
+const closingBound = 500 * time.Millisecond
+
 // Host is what the desktop's own pipe calls. Only its closing flush ends the
 // background work.
 func (l Log) Host() map[string]desktop.Method {
@@ -50,7 +54,7 @@ func (l Log) Host() map[string]desktop.Method {
 	methods["operation.log.flush"] = method("OperationLogFlushRequest", func(ctx context.Context, _ desktop.Request, value wire.OperationLogFlushRequest) (*desktop.Outcome, error) {
 		// The work ends first, so that what it appends is on disk before the
 		// answer.
-		drained := value.Closing == nil || !*value.Closing || l.Runner.Stop(ctx)
+		drained := value.Closing == nil || !*value.Closing || l.stop(ctx, closingBound)
 		return l.calls.within(ctx, func(ctx context.Context) (*desktop.Outcome, error) {
 			if value.Closing != nil && *value.Closing {
 				// The core's stop begins here. A start that is not written is
@@ -107,10 +111,13 @@ func (l Log) Stopped(confirmed bool) {
 }
 
 // Close ends the background work of a closing backend.
-func (l Log) Close() {
-	ctx, cancel := context.WithTimeout(context.Background(), stopBound)
+func (l Log) Close() { l.stop(context.Background(), stopBound) }
+
+// stop ends the background work, reporting whether it ended within bound.
+func (l Log) stop(ctx context.Context, bound time.Duration) bool {
+	ctx, cancel := context.WithTimeout(ctx, bound)
 	defer cancel()
-	l.Runner.Stop(ctx)
+	return l.Runner.Stop(ctx)
 }
 
 func (l Log) append(ctx context.Context, _ desktop.Request, value wire.OperationLogAppendRequest) (*desktop.Outcome, error) {

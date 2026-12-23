@@ -285,3 +285,23 @@ func TestAnEndIsObservedAfterThePublisherFlushedAndBeforeTheStop(t *testing.T) {
 		t.Fatalf("%+v", store.entries[0].Target)
 	}
 }
+
+func TestTheClosingFlushWaitsOnlyShortlyForTheBackgroundWork(t *testing.T) {
+	entered, release := make(chan struct{}), make(chan struct{})
+	defer close(release)
+	var once sync.Once
+	runner := start(context.Background(), time.Millisecond, func(context.Context) {
+		once.Do(func() { close(entered) })
+		<-release
+	})
+	<-entered
+	log := New(composed(&memory{}), runner)
+	began := time.Now()
+	status, code, got := call(t, log.Host(), "operation.log.flush", `{"writer":"`+writer+`","closing":true}`)
+	if status != "ok" || text(got) != `{"drained":false,"saved":true}` {
+		t.Fatal(status, code, text(got))
+	}
+	if waited := time.Since(began); waited < closingBound || waited > closingBound+2*time.Second {
+		t.Fatal(waited)
+	}
+}
