@@ -923,3 +923,68 @@ describe("apply-workspace-edit lease cleanup", () => {
     expect(replacementService.leaseRelease).not.toHaveBeenCalled();
   });
 });
+
+describe("Farol's own workspace check", () => {
+  const workspaceId = "00000000-0000-4000-8000-000000000001";
+  const identity = { device: "1", inode: "2" };
+  async function verify(options: {
+    owner?: boolean;
+    measured?: { device: string; inode: string } | null;
+  }) {
+    const workspace = {
+      workspaceId,
+      root: "/tmp/project",
+      label: "project",
+      access: "read" as const,
+      excludedPaths: [],
+      rootIdentity: identity,
+    };
+    const settings = settingsWithWorkspace(workspace);
+    const configuration = {
+      snapshot: () => ({ status: "ready" as const, settings }),
+      bindWorkspaceRootIdentity: vi.fn(),
+      recordComputerVerification: vi.fn(async () => ({
+        ok: true,
+        snapshot: { status: "ready" as const, settings },
+      })),
+      withdrawDriftedWorkspaceChecks: vi.fn(async () => ({ ok: true })),
+    };
+    const ports = makePorts({
+      configuration: () => configuration,
+      measuredRootIdentity: vi.fn(async () =>
+        options.measured === undefined ? identity : options.measured,
+      ),
+      inspectOwnerWorkspace: vi.fn(async () => ({ ok: true as const })),
+      secureMcpConnectorRuntime: () => ({ isRunning: () => false }),
+    });
+    const result = await createConfigurationComputer(
+      ports,
+    ).configureAdmittedComputer({
+      kind: "computer.verify-workspace",
+      workspaceId,
+      ...(options.owner ? {} : { confirms: { rootIdentity: identity } }),
+    } as ComputerConfigurationCommand);
+    return { result, ports, configuration };
+  }
+
+  it.each([{ device: "1", inode: "3" }, { device: "9", inode: "2" }, null])(
+    "records nothing once the path holds %o, not what it measured",
+    async (measured) => {
+      const { result, ports, configuration } = await verify({ measured });
+      expect(result).toMatchObject({ error: "WORKSPACE_ROOT_CHANGED" });
+      expect(ports.inspectOwnerWorkspace).not.toHaveBeenCalled();
+      expect(configuration.recordComputerVerification).not.toHaveBeenCalled();
+      expect(
+        configuration.withdrawDriftedWorkspaceChecks,
+      ).not.toHaveBeenCalled();
+    },
+  );
+
+  it("leaves the owner's check its own rule over another folder", async () => {
+    const { configuration } = await verify({
+      owner: true,
+      measured: { device: "1", inode: "3" },
+    });
+    expect(configuration.recordComputerVerification).toHaveBeenCalledOnce();
+  });
+});

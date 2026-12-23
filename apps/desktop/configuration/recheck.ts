@@ -204,11 +204,11 @@ export function createMarkRecheck(ports: MarkRecheckPorts) {
     if (!folder?.rootIdentity) return giveUp(current);
     // Another directory at the path is the owner's to judge. A device number
     // alone moves at every reboot, and the check's path-bound rule ignores it.
-    const drift = classifyWorkspaceRootDrift(
-      folder.rootIdentity,
-      await ports.measuredRootIdentity(folder.root).catch(() => null),
-    );
-    if (drift !== "same" && drift !== "device-renumbered")
+    const measured = await ports
+      .measuredRootIdentity(folder.root)
+      .catch(() => null);
+    const drift = classifyWorkspaceRootDrift(folder.rootIdentity, measured);
+    if (!measured || (drift !== "same" && drift !== "device-renumbered"))
       return giveUp(current);
     const settings = marked();
     // A connection that could not be given back is left running.
@@ -230,6 +230,7 @@ export function createMarkRecheck(ports: MarkRecheckPorts) {
               kind: "computer.verify-workspace",
               workspaceId: folder.workspaceId,
               expectedRevision: before.revision,
+              confirms: { rootIdentity: measured },
             })
             .catch(() => ({ ok: false, error: undefined }))
         : { ok: false, error: undefined };

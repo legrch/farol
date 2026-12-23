@@ -394,6 +394,8 @@ describe("unknown file mark: after an edit", () => {
         kind: "computer.verify-workspace",
         workspaceId: written,
         expectedRevision: revision + 1,
+        // It confirms what it measured and grants nothing.
+        confirms: { rootIdentity: w.folderOf(written).rootIdentity },
       },
     ]);
     expect(w.log).toEqual([

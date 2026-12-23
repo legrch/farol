@@ -378,6 +378,12 @@ export function createConfigurationComputer(
             ? workspaceCheckEvidence(snapshot.settings, workspace.workspaceId)
             : null;
         const measured = await measuredRootIdentity(workspace.root);
+        const own = command.confirms?.rootIdentity;
+        if (
+          own &&
+          (measured?.device !== own.device || measured.inode !== own.inode)
+        )
+          return configurationFailure("WORKSPACE_ROOT_CHANGED");
         const bound = workspace.rootIdentity;
         // A refused check of a bound folder also withdraws its stale "Works"
         // evidence, so the row cannot keep claiming access Go will refuse.

@@ -25,6 +25,7 @@ import {
   SeparateAppVerificationScopeSchema,
 } from "./connector.ts";
 import { ProductGeneralSettingsSchema } from "./settings.ts";
+import { WorkspaceRootIdentitySchema } from "./workspace.ts";
 import { SetupStepIdSchema } from "./setup.ts";
 
 export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
@@ -263,6 +264,10 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
     // Only narrows: the result is recorded over this exact document or not at
     // all, so a write recorded while the folder is checked is not settled.
     expectedRevision: z.number().int().positive().optional(),
+    // Farol's own check: the folder has to be the one it measured.
+    confirms: z
+      .strictObject({ rootIdentity: WorkspaceRootIdentitySchema })
+      .optional(),
   }),
   z.strictObject({
     kind: z.literal("computer.list-workspace"),
