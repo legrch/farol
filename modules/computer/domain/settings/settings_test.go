@@ -25,8 +25,6 @@ type row struct {
 	Refusal   Refusal         `json:"refusal"`
 	Unchanged bool            `json:"unchanged"`
 	Patch     json.RawMessage `json:"patch"`
-	// Difference names why Go answers otherwise than the recorded desktop.
-	Difference string `json:"difference"`
 }
 
 type savedState struct {
@@ -366,43 +364,11 @@ func TestRulesReplayDesktopRows(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := decoded(t, r.Patch)
-			if r.Difference != "" {
-				want = deliberate(t, r.Difference, want.(map[string]any))
-			}
 			if !reflect.DeepEqual(decoded(t, got), want) {
 				t.Fatalf("patch\n got %s\nwant %v", got, want)
 			}
 		})
 	}
-}
-
-// deliberate turns the desktop's answer into Go's where they differ on purpose:
-// Go keeps an unknown file effect that the desktop drops.
-func deliberate(t *testing.T, difference string, want map[string]any) map[string]any {
-	t.Helper()
-	step, ok := want["step"].(map[string]any)
-	if !ok || step["outcomeUnknown"] != false {
-		t.Fatal("the desktop drops no mark in this row")
-	}
-	delete(step, "outcomeUnknown")
-	if len(step) == 0 {
-		delete(want, "step")
-	}
-	switch difference {
-	case "change-keeps-unknown-effect":
-	case "unknown-effect-withholds-shell":
-		// No Shell appears, so the generation and its evidence stay at 3.
-		if want["generation"] != 4.0 {
-			t.Fatal("the desktop moves no generation in this row")
-		}
-		delete(want, "generation")
-		check := want["folders"].([]any)[0].(map[string]any)["accessCheck"].(map[string]any)
-		check["computerGeneration"] = 3.0
-		step["verified"].(map[string]any)["configRevision"] = 3.0
-	default:
-		t.Fatalf("unknown difference %q", difference)
-	}
-	return want
 }
 
 // A refusal declared here without a desktop row would be a rule nothing pins.

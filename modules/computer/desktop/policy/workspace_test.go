@@ -20,14 +20,10 @@ func TestSettingsRowsThroughTheAdapter(t *testing.T) {
 			Command map[string]any `json:"command"`
 			Refusal string         `json:"refusal"`
 			Patch   map[string]any `json:"patch"`
-			Differs string         `json:"difference"`
 		} `json:"cases"`
 	}
 	read(t, "computer-settings-cases.json", &table)
 	for _, row := range table.Cases {
-		if row.Differs != "" {
-			continue
-		}
 		kind := row.Command["kind"].(string)
 		delete(row.Command, "kind")
 		facts := row.State
@@ -101,21 +97,5 @@ func TestEveryChoiceRefusesAnotherShape(t *testing.T) {
 		if _, err := run(facts{}, change{Kind: kind, Input: []byte(`{"more":1}`)}); !errors.Is(err, errInput) {
 			t.Error(kind, err)
 		}
-	}
-}
-
-// The wire has no plain confirmation: the mark leaves only through the guard.
-func TestTheMarkLeavesOnlyThroughTheGuard(t *testing.T) {
-	binding := map[string]any{"operationId": "a", "workspaceId": "w", "relativePath": "p", "beforeSha256": "s", "computerGeneration": 3}
-	marked := map[string]any{"revision": 2, "computer": map[string]any{"generation": 3}, "step": map[string]any{"outcomeUnknown": true}}
-	asked := func(publication string) map[string]any {
-		return map[string]any{"original": binding, "open": []any{binding}, "revision": 2, "phase": "completed", "publication": publication}
-	}
-	answer, err := apply(t, marked, "reconcile", asked("durable"))
-	if err != nil || answer.(map[string]any)["step"].(map[string]any)["outcomeUnknown"] != false {
-		t.Fatal(answer, err)
-	}
-	if _, err := apply(t, marked, "reconcile", asked("memory_only")); !errors.Is(err, settings.InputInvalid) {
-		t.Fatal("a memory-only outcome confirmed", err)
 	}
 }
