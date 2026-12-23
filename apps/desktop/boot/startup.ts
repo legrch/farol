@@ -120,22 +120,9 @@ export async function startDesktop(
     // admission take the same lease. No nested owner or second lock is used.
     const configuration = await openConfiguration(base);
     proceed();
-    const credentialStore = await startOwners(
-      base,
-      done,
-      admission,
-      configuration,
-      proceed,
-    );
+    await startOwners(base, done, admission, configuration, proceed);
     proceed();
-    await recoverChat(
-      base,
-      done,
-      admission,
-      configuration,
-      credentialStore,
-      proceed,
-    );
+    await recoverChat(base, done, admission, configuration, proceed);
     proceed();
     await presentDesktop(base, done, configuration, proceed);
     proceed();

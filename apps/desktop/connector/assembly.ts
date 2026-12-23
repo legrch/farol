@@ -2,11 +2,7 @@ import type { BrowserWindow, MessageBoxOptions, PowerMonitor } from "electron";
 import { randomUUID } from "node:crypto";
 import type { AuthorityTransitionReservation } from "../host/transition";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
-import {
-  confirmSeparateAppVerificationAttempt,
-  connectorAppVerificationAttemptExists,
-  prepareConnectorAppVerificationAttempt,
-} from "./attempt";
+import { confirmSeparateAppVerificationAttempt } from "./attempt";
 import { waitForConnectorAppReceipt } from "./wait";
 import { connectorVerificationProof } from "./proof";
 import type { ProductConfigurationService } from "../configuration/product";
@@ -174,7 +170,6 @@ export function assembleConnector<L extends ConnectorLifecycle>(
   function connectorStart() {
     return (connectorStartCache ??= createConnectorStart({
       configuration: ports.configuration,
-      connectorCredentialStore: state.credentialStore.get,
       secureMcpConnectorRuntime: state.runtime.get,
       desktopGoCore: ports.desktopGoCore,
       summaryFenceRecovery: ports.summaryFenceRecovery,
@@ -230,10 +225,8 @@ export function assembleConnector<L extends ConnectorLifecycle>(
       buildIdentity,
       randomUUID,
       connectorVerificationProof,
-      statePaths,
       configurationFailure,
       embeddedBrowserEnabled,
-      connectorAppVerificationAttemptExists,
       connectorConnection: supervisor.connectorConnection,
       currentConnectionStatus: supervisor.currentConnectionStatus,
     }));
@@ -253,7 +246,6 @@ export function assembleConnector<L extends ConnectorLifecycle>(
       buildIdentity,
       runtimeEnvironment: ports.runtimeEnvironment,
       randomUUID,
-      statePaths,
       configurationFailure,
       embeddedBrowserEnabled,
       chatGptTaskAdmissionReady: ports.chatGptTaskAdmissionReady,
@@ -262,9 +254,7 @@ export function assembleConnector<L extends ConnectorLifecycle>(
       connectorConnection: supervisor.connectorConnection,
       currentConnectionStatus: supervisor.currentConnectionStatus,
       connectorVerificationProof,
-      connectorAppVerificationAttemptExists,
       confirmSeparateAppVerificationAttempt,
-      prepareConnectorAppVerificationAttempt,
       prepareConnectorCheckDocument,
       waitForConnectorAppReceipt,
     }));

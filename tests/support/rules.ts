@@ -14,6 +14,7 @@ import {
   type SettingsReply,
 } from "../../apps/desktop/bridge/settings";
 import type { SettingsRules } from "../../apps/desktop/configuration/policy";
+import type { MutationResult } from "../../apps/desktop/configuration/input";
 import {
   ProductConfigurationService,
   type ProductConfigurationDependencies,
@@ -139,6 +140,7 @@ export class RuledConfigurationService extends ProductConfigurationService {
           ? this.intercept(kind, send, { now, input })
           : send();
       },
+      custody: (call, body) => this.core!.documents.custody(call, body),
       clear: (id) => this.write(() => this.core!.documents.clear(id)),
       release: (id) => this.core!.documents.release(id),
       stopped: (input) =>
@@ -149,6 +151,18 @@ export class RuledConfigurationService extends ProductConfigurationService {
         this.core!.documents.follow(...follower);
       },
     });
+  }
+
+  /**
+   * The connector record, written by the change Go's rules name. The desktop no
+   * longer sends these: a test uses them to stand up a connector.
+   */
+  connectorRecord(kind: string, input: unknown): Promise<MutationResult> {
+    return (
+      this as unknown as {
+        ask(kind: string, input: unknown): Promise<MutationResult>;
+      }
+    ).ask(kind, input);
   }
 
   private write(send: () => Promise<SettingsReply>): Promise<SettingsReply> {

@@ -132,7 +132,6 @@ describe("connector supervisor wiring in main", () => {
       expect(lent).toContain(lends(name));
     }
     for (const [name, cell] of Object.entries({
-      connectorCredentialStore: "credentialStore",
       secureMcpConnectorRuntime: "runtime",
       connectorStartCancellation: "startCancellation",
     }))

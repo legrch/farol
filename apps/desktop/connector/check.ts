@@ -1,7 +1,6 @@
 import type { BrowserWindow } from "electron";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { currentConnectorAttachment } from "./wait";
-import type { connectorAppVerificationAttemptExists } from "./attempt";
 import type { connectorVerificationProof as connectorVerificationProofReader } from "./proof";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { SecureMcpConnectorRuntime } from "./remote";
@@ -69,6 +68,22 @@ export function connectorCheckWorkspace(
     : (settings.computer.workspaces[0]?.workspaceId ?? null);
 }
 
+// The binding as Go's owner of the app verification reads it.
+export function connectorAppScope(binding: ConnectorAppVerificationBinding) {
+  return {
+    tunnelId: binding.tunnelId,
+    connectorGeneration: String(binding.connectorGeneration),
+    computerGeneration: String(binding.computerGeneration),
+    runtimeGeneration: binding.runtimeGeneration,
+    challengeSha256: binding.challengeSha256,
+    buildId: binding.buildId,
+    ...(binding.workspaceId === null
+      ? {}
+      : { workspaceId: binding.workspaceId }),
+    ...(binding.appName === undefined ? {} : { appName: binding.appName }),
+  };
+}
+
 // `workspaceOf` defaults to the strict selection every other caller relies on;
 // only the explicit connection check passes its own fallback.
 export function connectorAppBindingCurrent(
@@ -116,12 +131,10 @@ export type ConnectorCheckPorts = Readonly<{
   buildIdentity: Readonly<{ buildId: string }>;
   randomUUID: () => string;
   connectorVerificationProof: typeof connectorVerificationProofReader;
-  statePaths: () => Readonly<{ secureMcpLaunch: string }>;
   configurationFailure: (
     code: Extract<ProductConfigurationResult, { ok: false }>["error"],
   ) => ProductConfigurationResult;
   embeddedBrowserEnabled: () => boolean;
-  connectorAppVerificationAttemptExists: typeof connectorAppVerificationAttemptExists;
   connectorConnection: Pick<Supervisor["connectorConnection"], "sample">;
   currentConnectionStatus: Supervisor["currentConnectionStatus"];
 }>;
@@ -139,10 +152,8 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
     buildIdentity,
     randomUUID,
     connectorVerificationProof,
-    statePaths,
     configurationFailure,
     embeddedBrowserEnabled,
-    connectorAppVerificationAttemptExists,
     connectorConnection,
     currentConnectionStatus,
   } = ports;
@@ -169,121 +180,45 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
     }
   }
 
-  // The read and the single write of the attachment. The caller holds connector
-  // admission: checkSecureMcpAttachment reserves its own, and an explicit
-  // connection check already holds the one its Send runs under.
+  // Go records the attachment: it reads the current slot's proof and writes the
+  // one change under its own rules. The caller holds connector admission:
+  // checkSecureMcpAttachment reserves its own, and an explicit connection check
+  // already holds the one its Send runs under.
   async function recordSecureMcpAttachment(
     expectedWorkspaceId?: string | null,
     expectedBinding?: ConnectorAppVerificationBinding,
   ): Promise<ProductConfigurationResult> {
-    if (!configuration() || !secureMcpConnectorRuntime()) {
+    const config = configuration();
+    const runtime = secureMcpConnectorRuntime();
+    if (!config || !runtime) {
       return configurationFailure("SETTINGS_UNAVAILABLE");
     }
-    {
-      const snapshot = configuration()!.snapshot();
-      if (snapshot.status !== "ready") {
-        return configurationFailure("SETTINGS_UNAVAILABLE");
-      }
-      if (
-        expectedBinding &&
-        !connectorAppBindingCurrent(snapshot.settings, expectedBinding)
-      ) {
-        return configurationFailure("CONNECTOR_APP_VERIFICATION_STATE_CHANGED");
-      }
-      const connector = snapshot.settings.connectors.secureMcp;
-      const runtime = connector.runtime;
-      const challenge = connector.challenge;
-      const existing = currentConnectorAttachment(
-        snapshot.settings,
-        buildIdentity.buildId,
-        expectedWorkspaceId,
-      );
-      if (existing) {
-        return ProductConfigurationResultSchema.parse({
-          ok: true,
-          snapshot,
-          evidence: {
-            kind: "connector.attachment",
-            runtimeGeneration: existing.runtimeGeneration,
-            computerGeneration: existing.computerGeneration,
-            workspaceId: existing.workspaceId,
-            challengeSha256: existing.challengeSha256,
-            receiptSha256: existing.receiptSha256,
-          },
-        });
-      }
-      if (
-        expectedWorkspaceId !== undefined &&
-        connectorWorkspaceSelection(snapshot.settings) !== expectedWorkspaceId
-      ) {
-        return configurationFailure("CONNECTOR_ATTACHMENT_INVALID");
-      }
-      if (
-        runtime?.state !== "ready" ||
-        challenge === null ||
-        !secureMcpConnectorRuntime()!.isRunning()
-      ) {
-        return configurationFailure("CONNECTOR_CHALLENGE_UNAVAILABLE");
-      }
-      const core = desktopGoCore();
-      if (!core) return configurationFailure("CONNECTOR_ATTACHMENT_INVALID");
-      let observed;
-      try {
-        observed = await core.observeComputerConnectorVerification();
-      } catch {
-        return configurationFailure("CONNECTOR_ATTACHMENT_INVALID");
-      }
-      const proof = connectorVerificationProof(observed);
-      if (!proof) return configurationFailure("CONNECTOR_ATTACHMENT_NOT_FOUND");
-      const { receipt, workspaceId } = proof;
-      if (
-        !observed.receiptSha256 ||
-        receipt.challengeSha256 !== challenge.challengeSha256 ||
-        receipt.binding.buildId !== buildIdentity.buildId ||
-        receipt.binding.connectorGeneration !== String(connector.generation) ||
-        (expectedWorkspaceId !== undefined &&
-          workspaceId !== expectedWorkspaceId) ||
-        connectorWorkspaceSelection(snapshot.settings) !== workspaceId
-      )
-        return configurationFailure("CONNECTOR_ATTACHMENT_INVALID");
-      const latest = configuration()!.snapshot();
-      if (
-        latest.status !== "ready" ||
-        desktopGoCore() !== core ||
-        latest.settings.computer.generation !==
-          snapshot.settings.computer.generation ||
-        latest.settings.connectors.secureMcp.generation !==
-          connector.generation ||
-        latest.settings.connectors.secureMcp.runtime?.runtimeGeneration !==
-          runtime.runtimeGeneration ||
-        latest.settings.connectors.secureMcp.challenge?.challengeSha256 !==
-          challenge.challengeSha256 ||
-        (expectedBinding &&
-          !connectorAppBindingCurrent(latest.settings, expectedBinding))
-      )
-        return configurationFailure("CONNECTOR_APP_VERIFICATION_STATE_CHANGED");
-      const receiptSha256 = observed.receiptSha256;
-      const attached = await configuration()!.recordSecureMcpAttachment({
-        workspaceId,
-        runtimeGeneration: runtime.runtimeGeneration,
-        computerGeneration: runtime.computerGeneration,
-        buildId: runtime.buildId,
-        challengeSha256: receipt.challengeSha256,
-        receiptSha256,
-      });
-      if (!attached.ok) return ProductConfigurationResultSchema.parse(attached);
-      return ProductConfigurationResultSchema.parse({
-        ...attached,
-        evidence: {
-          kind: "connector.attachment",
-          runtimeGeneration: runtime.runtimeGeneration,
-          computerGeneration: runtime.computerGeneration,
-          workspaceId,
-          challengeSha256: receipt.challengeSha256,
-          receiptSha256,
-        },
-      });
-    }
+    const { result, answer } = await config.custody("attach", {
+      ...(expectedWorkspaceId === undefined
+        ? {}
+        : {
+            wanted:
+              expectedWorkspaceId === null
+                ? {}
+                : { workspaceId: expectedWorkspaceId },
+          }),
+      ...(expectedBinding ? { scope: connectorAppScope(expectedBinding) } : {}),
+      running: runtime.isRunning(),
+    });
+    if (!result.ok) return ProductConfigurationResultSchema.parse(result);
+    const attached = answer.evidence;
+    if (!attached) return configurationFailure("CONNECTOR_ATTACHMENT_INVALID");
+    return ProductConfigurationResultSchema.parse({
+      ...result,
+      evidence: {
+        kind: "connector.attachment",
+        runtimeGeneration: attached.runtimeGeneration,
+        computerGeneration: Number(attached.computerGeneration),
+        workspaceId: attached.workspaceId ?? null,
+        challengeSha256: attached.challengeSha256,
+        receiptSha256: attached.receiptSha256,
+      },
+    });
   }
 
   // Explicit connection checks and already-attached Setup verification share the
@@ -496,18 +431,20 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
             appName,
           };
           expected = binding;
-          // Read legacy custody, never delete, renew or claim it in TS. Go performs
-          // the exclusive schema-3 publication immediately before dispatch intent.
-          if (
-            !proof &&
-            (await connectorAppVerificationAttemptExists(
-              statePaths().secureMcpLaunch,
+          // Ask whether the app verification consumed this challenge; this check
+          // claims nothing. Go performs its own exclusive publication immediately
+          // before dispatch intent.
+          if (!proof) {
+            const { answer } = await config.custody("attempted", {
               challengeSha256,
-            ))
-          )
-            throw new ConnectionCheckRefusal(
-              "CONNECTION_CHECK_ALREADY_ATTEMPTED",
-            );
+            });
+            if (answer.status !== "done")
+              throw new Error("CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE");
+            if (answer.attempted)
+              throw new ConnectionCheckRefusal(
+                "CONNECTION_CHECK_ALREADY_ATTEMPTED",
+              );
+          }
           return {
             selection: {
               mode: proof ? ("status" as const) : ("bootstrap" as const),

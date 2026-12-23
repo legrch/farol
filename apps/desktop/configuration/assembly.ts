@@ -410,10 +410,8 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
         connector.start().observeConnectorStart(work),
       startAdmittedSecureMcpConnector: (...args) =>
         connector.start().startAdmittedSecureMcpConnector(...args),
-      configureAdmittedProduct,
       deliverConfigurationReply,
       configuration,
-      connectorCredentialStore: connectorState.credentialStore.get,
       secureMcpConnectorRuntime,
       desktopGoCore,
       buildIdentity,

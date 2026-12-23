@@ -210,7 +210,6 @@ it("cancelled Main admission does not continue into connector effects after its 
       installedUpdateAdmission: false,
       desktopGoCore: { observeOriginalStop: () => admitted.promise },
       configuration: { snapshot },
-      connectorCredentialStore: {},
       secureMcpConnectorRuntime: { hasUnresolvedEffect: () => false },
       summaryFenceRecovery: {},
       transitionRefusal: () => ({ ok: false, error: "TRANSITION" }),

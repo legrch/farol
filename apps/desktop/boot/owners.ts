@@ -1,6 +1,5 @@
 import { app } from "electron";
 import { realpathSync } from "node:fs";
-import { PrivateConnectorKeyStore } from "../connector/key";
 import { runDesktopStartupBoundary } from "../host/reason";
 import { FarolModelLifecycle } from "../../../src/apps/desktop/farol-model-lifecycle";
 import {
@@ -138,10 +137,6 @@ export async function startOwners(
       root: statePaths().productAgentInputs,
     }),
   );
-  const credentialStore = new PrivateConnectorKeyStore({
-    root: statePaths().secureMcpCredential,
-  });
-  cells.connector.credentialStore.set(credentialStore);
   const homePath = await done.codexHostProcessHomePath();
   proceed();
   const connectorRuntime = new SecureMcpConnectorRuntime(
@@ -189,5 +184,4 @@ export async function startOwners(
         () => done.contextHost.routeB.get()?.endpoint ?? null,
       ),
   });
-  return credentialStore;
 }

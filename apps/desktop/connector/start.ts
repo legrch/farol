@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import type { AuthorityTransitionReservation } from "../host/transition";
-import type { PrivateConnectorKeyStore } from "./key";
 import type { ProductConfigurationService } from "../configuration/product";
 import {
   ConnectorRuntimeEffectUnknown,
@@ -47,7 +46,6 @@ type Supervisor = ReturnType<typeof connectorSupervisor>;
 
 export type ConnectorStartPorts = Readonly<{
   configuration: () => ProductConfigurationService | null;
-  connectorCredentialStore: () => PrivateConnectorKeyStore | null;
   secureMcpConnectorRuntime: () => SecureMcpConnectorRuntime | null;
   desktopGoCore: () => DesktopGoCore | null;
   summaryFenceRecovery: () => SummaryFenceRecovery | null;
@@ -127,7 +125,6 @@ export function reportConnectorTransport(
 export function createConnectorStart(ports: ConnectorStartPorts) {
   const {
     configuration,
-    connectorCredentialStore,
     secureMcpConnectorRuntime,
     desktopGoCore,
     summaryFenceRecovery,
@@ -277,11 +274,7 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
       return configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS");
     }
     if (!startPermitted()) return startRefusal();
-    if (
-      !configuration() ||
-      !connectorCredentialStore() ||
-      !secureMcpConnectorRuntime()
-    ) {
+    if (!configuration() || !secureMcpConnectorRuntime()) {
       return configurationFailure("SETTINGS_UNAVAILABLE");
     }
     if (secureMcpConnectorRuntime()!.hasUnresolvedEffect())
@@ -385,18 +378,20 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
       }
       return configurationFailure(refusal);
     }
-    let credentialReference: string;
+    // The tunnel is told the saved key inside Go. This only asks, before
+    // anything is opened, whether one is saved; Go records what its file holds.
     if (!startPermitted()) return startRefusal();
-    try {
-      credentialReference = await connectorCredentialStore()!.reference();
-    } catch (error) {
-      const code = error instanceof Error ? error.message : "";
-      if (code === "CONNECTOR_CREDENTIAL_MISSING") {
-        await configuration()!.recordSecureMcpCredential("missing");
-        return configurationFailure("CONNECTOR_CREDENTIAL_REQUIRED");
-      }
-      return configurationFailure("CONNECTOR_CREDENTIAL_STORE_FAILED");
-    }
+    // Nothing said of a key is not a missing key: its file cannot be read, or
+    // Go did not answer, which is the ordinary settings error.
+    const { answer: key } = await configuration()!.custody("settle", {});
+    if (key.stored === false)
+      return configurationFailure("CONNECTOR_CREDENTIAL_REQUIRED");
+    if (key.stored !== true)
+      return configurationFailure(
+        key.code === "CONNECTOR_CREDENTIAL_STORE_FAILED"
+          ? "CONNECTOR_CREDENTIAL_STORE_FAILED"
+          : "SETTINGS_UNAVAILABLE",
+      );
 
     if (!startPermitted()) return startRefusal();
     const runtimeId = randomUUID();
@@ -500,7 +495,6 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
         executablePath: connector.tunnelClient.executablePath,
         executableSha256: connector.tunnelClient.executableSha256,
         tunnelId: connector.tunnelId,
-        credentialReference,
         mcp: {
           electronPath: resources.executable,
           entryPath: path.join(resources.directory, "computer-mcp.cjs"),

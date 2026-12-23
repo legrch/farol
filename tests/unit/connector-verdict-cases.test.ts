@@ -140,14 +140,29 @@ async function run(settings: Facts, script: Script) {
     hostCheck: () => false,
     connectorStart: () => false,
   });
+  // The key's owner answers as Go does over the row's key file: an absent key
+  // is recorded as missing, and an unreadable one says nothing of a key.
+  service.custody = async () => {
+    const absent = fault?.code === "CONNECTOR_CREDENTIAL_MISSING";
+    if (at("credential") && absent)
+      await service.connectorRecord("recordCredential", {
+        credential: "missing",
+      });
+    const result = { ok: true as const, snapshot: service.snapshot() };
+    return {
+      result,
+      answer: !at("credential")
+        ? { status: "done" as const, stored: true }
+        : absent
+          ? { status: "done" as const, stored: false }
+          : {
+              status: "refused" as const,
+              code: "CONNECTOR_CREDENTIAL_STORE_FAILED",
+            },
+    };
+  };
   const ports = {
     configuration: () => service,
-    connectorCredentialStore: () => ({
-      reference: async () => {
-        if (at("credential")) throw failure();
-        return "fixture-key-reference";
-      },
-    }),
     secureMcpConnectorRuntime: () => ({
       hasUnresolvedEffect: () => gate.unresolved === true,
       isRunning: () => gate.running === true,
@@ -1258,7 +1273,6 @@ describe("connector verdict cases", () => {
       "CONNECTOR_ADMISSION_WITHDRAWN",
       "CONNECTOR_ALREADY_RUNNING",
       "CONNECTOR_CONFIGURE_FAILED",
-      "CONNECTOR_CREDENTIAL_MISSING",
       "CONNECTOR_CREDENTIAL_REQUIRED",
       "CONNECTOR_CREDENTIAL_STORE_FAILED",
       "CONNECTOR_DOCTOR_FAILED",

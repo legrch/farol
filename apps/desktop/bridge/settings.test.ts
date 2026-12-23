@@ -100,7 +100,6 @@ describe("the settings document bridge", () => {
     await expect(reply).resolves.toEqual({
       status: "done",
       code: undefined,
-      sourceChanged: undefined,
       receipt: undefined,
     });
     expect(h.shown).toEqual(["2"]);
@@ -213,6 +212,62 @@ describe("the settings document bridge", () => {
       code: "settings_document_repeated",
     });
     await expect(reply).resolves.toEqual({ status: "unknown" });
+  });
+
+  // The key's owner: one request each, and only the question is a read.
+  it("asks the key's owner once and reads what it answers", async () => {
+    const h = harness();
+    h.follow();
+    const custody = (name: string) =>
+      h.calls.filter((item) => item.method === `computer.custody.${name}`);
+    const saved = h.documents.custody("configure", {
+      tunnelId: "t",
+      reserved: true,
+      running: false,
+      unresolved: false,
+    });
+    expect(custody("configure")[0]!.operationId).toEqual(expect.any(String));
+    custody("configure")[0]!.answer(done("2"));
+    await expect(saved).resolves.toEqual({
+      status: "done",
+      code: undefined,
+      recovery: null,
+      stored: undefined,
+      attempted: undefined,
+      evidence: undefined,
+    });
+    expect(h.shown).toEqual(["2"]);
+
+    const asked = h.documents.custody("attempted", {
+      challengeSha256: "a".repeat(64),
+    });
+    expect(custody("attempted")[0]!.operationId).toBeUndefined();
+    custody("attempted")[0]!.answer({
+      data: {
+        status: "done",
+        state: state("2"),
+        attempted: true,
+      } as unknown as Json,
+    });
+    await expect(asked).resolves.toMatchObject({ attempted: true });
+
+    // A consumed operation says nothing about the key, and a lost answer
+    // leaves the recovery unsaid.
+    for (const lose of [
+      (call: Call) =>
+        call.answer({ status: "refused", code: "computer_custody_repeated" }),
+      (call: Call) =>
+        call.fail(new BridgeError("unknown", "deadline_exceeded")),
+    ]) {
+      const reply = h.documents.custody("settle", {});
+      lose(custody("settle").at(-1)!);
+      await expect(reply).resolves.toEqual({ status: "unknown" });
+    }
+    expect(custody("settle")).toHaveLength(2);
+    await expect(
+      h.documents.custody("attempted", { challengeSha256: 1 } as never),
+    ).resolves.toEqual({ status: "refused", code: "SETTINGS_INPUT_INVALID" });
+    expect(custody("attempted")).toHaveLength(1);
   });
 
   // A hold that is not given up keeps an installed update out. Giving it up is

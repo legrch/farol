@@ -6,14 +6,22 @@ import {
   settingsError,
 } from "../../../src/apps/desktop/settings/rules";
 import {
+  ProductConfigurationResultSchema,
   ProductConfigurationSnapshotSchema,
   ProductSettingsSchema,
+  type ProductConfigurationResult,
   type ProductConfigurationSnapshot,
   type ProductSettings,
   type WorkspaceGitMetadata,
   type WorkspaceRootIdentity,
 } from "../../../src/pkg/product-settings/contract";
-import type { SettingsDocuments, SettingsReply } from "../bridge/settings";
+import type {
+  CustodyCalls,
+  CustodyReply,
+  SettingsDocuments,
+  SettingsReply,
+} from "../bridge/settings";
+import { unrecordedEffect } from "../connector/unrecorded";
 import type {
   TaskModelPolicyResolution,
   TaskModelPolicyResolver,
@@ -51,10 +59,14 @@ export type {
 /** What the service asks of the core; see bridge/settings. */
 export type SettingsLink = Pick<
   SettingsDocuments,
-  "change" | "clear" | "release" | "stopped" | "follow"
+  "change" | "clear" | "release" | "stopped" | "follow" | "custody"
 >;
 
 type Refused = Extract<MutationResult, { ok: false }>["error"];
+type CustodyRefused = Extract<
+  ProductConfigurationResult,
+  { ok: false }
+>["error"];
 
 // The codes the renderer knows. Another refusal reads as unavailable.
 const REFUSALS: readonly Refused[] = [
@@ -73,17 +85,39 @@ const REFUSALS: readonly Refused[] = [
   "WORKSPACE_MUTATION_PROMOTION_PENDING",
 ];
 
+// What a lost or unknown answer of each command of the key's owner reads as,
+// where its own code would read as a refusal.
+const CUSTODY_UNKNOWN = {
+  configure: "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
+  attempted: "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE",
+  claim: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
+  clear: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
+  attach: "SETTINGS_WRITE_FAILED",
+  settle: "SETTINGS_WRITE_FAILED",
+} as const satisfies Record<keyof CustodyCalls, CustodyRefused>;
+
+// A code of the key's owner that the renderer knows.
+function custodyFailure(
+  call: keyof CustodyCalls,
+  reply: CustodyReply,
+): CustodyRefused {
+  const known =
+    ProductConfigurationResultSchema.options[1].shape.error.safeParse(
+      reply.code,
+    ).data;
+  if (reply.status === "refused") return known ?? "SETTINGS_UNAVAILABLE";
+  return unrecordedEffect(
+    known ?? CUSTODY_UNKNOWN[call],
+    CUSTODY_UNKNOWN[call],
+  );
+}
+
 // An unknown answer never reads as a refusal: the change may be saved.
 function failureOf(reply: SettingsReply): Refused {
   const known = REFUSALS.find((code) => code === reply.code);
   if (reply.status === "refused") return known ?? "SETTINGS_UNAVAILABLE";
   return known?.endsWith("_OUTCOME_UNKNOWN") ? known : "SETTINGS_WRITE_FAILED";
 }
-
-// A settlement result that also says the durable document had moved on, so the
-// credential owner can drop recovery it can no longer prove it owns.
-export type CredentialSettlementResult = MutationResult &
-  Readonly<{ durableSourceChanged?: true }>;
 
 const members = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value)
@@ -171,46 +205,8 @@ export class ProductConfigurationService {
     return this.ask("selectClient", input);
   }
 
-  async configureSecureMcpTunnel(input: unknown): Promise<MutationResult> {
-    return this.ask("selectTunnel", input);
-  }
-
-  // The credential file is a separate durable writer. Go fences connector use
-  // before its replacement begins.
-  async beginSecureMcpCredentialChange(): Promise<MutationResult> {
-    return this.ask("beginCredential", {});
-  }
-
-  async completeSecureMcpCredentialChange(
-    input: unknown,
-    expectedGeneration: number,
-    expectedRevision?: number,
-  ): Promise<CredentialSettlementResult> {
-    return this.settle("completeCredential", {
-      ...members(input),
-      generation: expectedGeneration,
-      revision: expectedRevision,
-    });
-  }
-
-  async releaseSecureMcpCredentialChange(expected: {
-    generation: number;
-    revision: number;
-  }): Promise<CredentialSettlementResult> {
-    return this.settle("releaseCredential", {
-      generation: expected.generation,
-      revision: expected.revision,
-    });
-  }
-
   async selectSecureMcpChatGptApp(input: unknown): Promise<MutationResult> {
     return this.ask("selectApp", input);
-  }
-
-  async recordSecureMcpCredential(
-    credential: unknown,
-  ): Promise<MutationResult> {
-    return this.ask("recordCredential", { credential });
   }
 
   async recordSecureMcpRuntime(input: unknown): Promise<MutationResult> {
@@ -219,10 +215,6 @@ export class ProductConfigurationService {
 
   async recordSecureMcpChallenge(input: unknown): Promise<MutationResult> {
     return this.ask("prepareChallenge", input);
-  }
-
-  async recordSecureMcpAttachment(input: unknown): Promise<MutationResult> {
-    return this.ask("attach", input);
   }
 
   // The one stopped publication of the original durable stop. Go records the
@@ -333,34 +325,6 @@ export class ProductConfigurationService {
 
   async updateComputerFilePolicy(input: unknown): Promise<MutationResult> {
     return this.ask("policy", { filePolicy: input });
-  }
-
-  async recordSecureMcpAppPending(
-    runtimeGeneration: string,
-  ): Promise<MutationResult> {
-    return this.ask("recordPending", { runtimeGeneration });
-  }
-
-  async clearSecureMcpAppPendingBeforeSubmit(
-    expected: Readonly<{
-      tunnelId: string;
-      connectorGeneration: number;
-      computerGeneration: number;
-      runtimeGeneration: string;
-      challengeSha256: string;
-      buildId: string;
-      workspaceId: string | null;
-    }>,
-  ): Promise<MutationResult> {
-    return this.ask("clearPending", {
-      tunnelId: expected.tunnelId,
-      connectorGeneration: expected.connectorGeneration,
-      computerGeneration: expected.computerGeneration,
-      runtimeGeneration: expected.runtimeGeneration,
-      challengeSha256: expected.challengeSha256,
-      buildId: expected.buildId,
-      workspaceId: expected.workspaceId,
-    });
   }
 
   async recordFolderAccessCheck(
@@ -493,6 +457,32 @@ export class ProductConfigurationService {
 
   async recordCodexHost(input: unknown): Promise<MutationResult> {
     return this.ask("codexHost", input);
+  }
+
+  // One command of Go's owner of the connector key, with what it answered
+  // beside the settings. It takes the same turn as a change of the document.
+  custody<Call extends keyof CustodyCalls>(
+    call: Call,
+    body: CustodyCalls[Call],
+  ): Promise<
+    Readonly<{ result: ProductConfigurationResult; answer: CustodyReply }>
+  > {
+    return this.exclusive(async () => {
+      const answer: CustodyReply = this.link
+        ? await this.link.custody(call, body)
+        : { status: "refused", code: "SETTINGS_UNAVAILABLE" };
+      return {
+        result:
+          answer.status === "done"
+            ? { ok: true, snapshot: this.snapshot() }
+            : {
+                ok: false,
+                error: custodyFailure(call, answer),
+                snapshot: this.snapshot(),
+              },
+        answer,
+      };
+    });
   }
 
   // A read over the revision shown: no adapter recomputes policy when Go is
@@ -631,28 +621,6 @@ export class ProductConfigurationService {
           options.revision,
         ),
       );
-    });
-  }
-
-  // A credential settlement is admitted against a shown document; Go writes it
-  // only over that same durable one.
-  private settle(
-    kind: string,
-    input: object,
-  ): Promise<CredentialSettlementResult> {
-    return this.exclusive(async () => {
-      if (this.held === null)
-        return this.failure("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
-      if (!this.link) return this.failure("SETTINGS_UNAVAILABLE");
-      const reply = await this.link.change(
-        kind,
-        this.now(),
-        JSON.stringify(input),
-      );
-      const result = this.result(reply);
-      return reply.sourceChanged
-        ? { ...result, durableSourceChanged: true as const }
-        : result;
     });
   }
 
