@@ -17,7 +17,7 @@ import {
   ProductSettingsStore,
 } from "../../apps/desktop/configuration/product";
 import type { BuildIdentity } from "../../src/pkg/build-info/identity";
-import { readForIntent } from "../support/read-intent";
+import { previewForIntent } from "../support/read-intent";
 
 // Real host composition, serialized pipes, Go process and disposable stores.
 // The build declaration is synthetic test input, not package attestation. No
@@ -192,7 +192,7 @@ it("starts the normal host with fresh default settings before any workspace is c
   try {
     expect(host.chat).toBeDefined();
     await expect(
-      readForIntent(host, "before-setup", "absent", "note.md"),
+      previewForIntent(host, "absent", "note.md"),
     ).rejects.toMatchObject({
       code: "computer_publication_unavailable",
     });
@@ -200,6 +200,7 @@ it("starts the normal host with fresh default settings before any workspace is c
     const workspace = path.join(root, "workspace");
     fs.mkdirSync(workspace, { mode: 0o700 });
     fs.writeFileSync(path.join(workspace, "note.md"), "Configured Go read.\n");
+    fs.writeFileSync(path.join(workspace, "private.md"), "Excluded.\n");
     const stat = fs.lstatSync(workspace, { bigint: true });
     const added = await configuration.addReadonlyWorkspace({
       root: workspace,
@@ -208,16 +209,27 @@ it("starts the normal host with fresh default settings before any workspace is c
     });
     expect(added.ok).toBe(true);
     const workspaceId = settings().computer.workspaces[0]!.workspaceId;
-    const read = await readForIntent(
-      host,
-      "after-setup",
-      workspaceId,
-      "note.md",
-    );
-    expect(read.result).toMatchObject({
-      status: "ok",
-      data: { text: "Configured Go read.\n" },
+    // Go read the whole configured file.
+    const readWhole = {
+      status: "done",
+      value: { bytes: "20", contextCharacters: 20 },
+    };
+    const read = await previewForIntent(host, workspaceId, "note.md");
+    expect(read.answer).toMatchObject(readWhole);
+    expect(await host.readonlyTask.discard(read.operationId)).toMatchObject({
+      status: "done",
     });
+    // An excluded file of the folder is not read, and no preview is kept.
+    expect(
+      (
+        await configuration.updateWorkspaceExclusions(workspaceId, [
+          path.join(workspace, "private.md"),
+        ])
+      ).ok,
+    ).toBe(true);
+    expect(
+      (await previewForIntent(host, workspaceId, "private.md")).answer,
+    ).toEqual({ status: "refused", code: "AUTHORITY_PATH_DENIED" });
     // A settings change reaches Go between the publication and the admission,
     // and the desktop has not heard of it: Go refuses the admission, which
     // changed nothing, so the next read is served.
@@ -247,31 +259,24 @@ it("starts the normal host with fresh default settings before any workspace is c
           unheard.mockRestore();
         }
       });
-    await expect(
-      readForIntent(host, "crossed-change", workspaceId, "note.md"),
-    ).rejects.toMatchObject({
-      state: "refused",
-      code: "COMPUTER_ADMISSION_REFUSED",
-    });
+    expect(
+      (await previewForIntent(host, workspaceId, "note.md")).answer,
+    ).toEqual({ status: "refused", code: "CHATGPT_TASK_REQUIRES_REVIEW" });
     crossed.mockRestore();
     expect(
-      (await readForIntent(host, "after-change", workspaceId, "note.md"))
-        .result,
-    ).toMatchObject({
-      status: "ok",
-      data: { text: "Configured Go read.\n" },
-    });
+      (await previewForIntent(host, workspaceId, "note.md")).answer,
+    ).toMatchObject(readWhole);
     const secondId = settings().computer.workspaces[1]!.workspaceId;
     expect((await configuration.removeWorkspace(secondId)).ok).toBe(true);
     expect((await configuration.removeWorkspace(workspaceId)).ok).toBe(true);
     await expect(
-      readForIntent(host, "after-removal", workspaceId, "note.md"),
+      previewForIntent(host, workspaceId, "note.md"),
     ).rejects.toMatchObject({
       code: "computer_publication_unavailable",
     });
     expect(browserCalls).toBe(0);
   } finally {
-    // This read still owns a Chat admission. Cleanup closes the child but must
+    // The held preview still owns a Chat admission. Cleanup closes the child but must
     // not misreport that unsettled owner as eligible for successor retirement.
     await expect(host.close()).rejects.toMatchObject({
       code: "core_retirement_prepare_unconfirmed",

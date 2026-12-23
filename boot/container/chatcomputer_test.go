@@ -79,6 +79,7 @@ type chatComputerPhysical struct {
 	prepares      int
 	distinctViews bool
 	verifyHook    func()
+	prompt        string // of the last Send
 }
 
 func (p *chatComputerPhysical) Exchange(_ context.Context, c bridge.Command) (bridge.Reply, error) {
@@ -108,6 +109,7 @@ func (p *chatComputerPhysical) Exchange(_ context.Context, c bridge.Command) (br
 		return bridge.VerifiedReply{Verification: bridge.Verification{Account: p.account, Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: bridge.SelectionFacts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: 1}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
 	case bridge.SendCommand:
 		p.sends++
+		p.prompt = r.Prompt
 		return bridge.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
 	case bridge.ObserveCommand:
 		p.observes++

@@ -2,22 +2,27 @@ package container
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
-	"strconv"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/modules/chat/app/services/selection"
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/modules/chat/domain/journal"
+	rules "github.com/legrch/farol/modules/chat/domain/read"
 	"github.com/legrch/farol/modules/chat/infra/browser"
 	chatcodec "github.com/legrch/farol/modules/chat/infra/codec"
 	"github.com/legrch/farol/modules/chat/infra/gate"
@@ -27,19 +32,20 @@ import (
 	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
 	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	intentdesktop "github.com/legrch/farol/modules/computer/desktop/intent"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	intentdomain "github.com/legrch/farol/modules/computer/domain/intent"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
 
 // Real app/facade/ingress composition with injected Computer, persistence and
 // physical browser ports. This is neither native storage nor a live provider.
-func readIntentUnapprovedFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, wire.ChatComputerAdmissionResponse) {
+func readIntentUnapprovedFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, computerpeer.IntentReceipt) {
 	f, computer, admission, _ := readIntentUnapprovedWireFixture(t)
 	return f, computer, admission
 }
 
-func readIntentUnapprovedWireFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, wire.ChatComputerAdmissionResponse, *ChatComputerIngress) {
+func readIntentUnapprovedWireFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, computerpeer.IntentReceipt, *ChatComputerIngress) {
 	t.Helper()
 	f := newChatComputerFixture(t)
 	computer, _, native, _ := f.computer(t)
@@ -50,15 +56,15 @@ func readIntentUnapprovedWireFixture(t *testing.T) (*chatComputerFixture, *Compu
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := computer.Admit(context.Background(), "original-read-admission", wire.ChatComputerAdmissionRequest{
+	a, err := computer.Admit(context.Background(), "original-read-admission", readIntentAdmission{
 		Publication: computer.receipt(), SessionId: "session", TaskId: "original-read-task", TurnId: "original-read-turn", WorkspaceIds: []string{"work"},
 	})
 	if err != nil || a == nil {
 		t.Fatal("read admission", a, err)
 	}
 	read := computerInvoke(t, computer.Methods()["computer.workspace.read"], wire.ComputerReadRequest{
-		OwnerId: a.OwnerId, SessionId: a.SessionId, TaskId: a.TaskId, TaskEpoch: a.TaskEpoch,
-		ParticipantId: a.ParticipantId, TurnId: a.TurnId, Generation: a.Generation,
+		OwnerId: a.OwnerID, SessionId: a.SessionID, TaskId: a.TaskID, TaskEpoch: a.TaskEpoch,
+		ParticipantId: a.ParticipantID, TurnId: a.TurnID, Generation: a.Generation,
 		CallId: "selected-file-read", WorkspaceId: "work", RelativePath: "note.md",
 	})
 	if read.Status != "ok" || native.calls != 1 || f.physical.sends != 0 {
@@ -67,7 +73,7 @@ func readIntentUnapprovedWireFixture(t *testing.T) (*chatComputerFixture, *Compu
 	return f, computer, *a, relay
 }
 
-func readIntentFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, wire.ChatComputerAdmissionResponse) {
+func readIntentFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, computerpeer.IntentReceipt) {
 	t.Helper()
 	f, computer, a := readIntentUnapprovedFixture(t)
 	approveReadAccountFixture(t, computer, a)
@@ -76,12 +82,12 @@ func readIntentFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, wi
 	return f, computer, a
 }
 
-func readIntentPromotion(a wire.ChatComputerAdmissionResponse) wire.ChatReadIntentPromote {
+func readIntentPromotion(a computerpeer.IntentReceipt) readPromotion {
 	in := chatComputerInput(false)
 	in.Selection.AccountId = strings.Repeat("c", 64)
 	in.Resolution.Resolved = in.Selection
 	in.Resolution.ConfigSHA256 = "5bf5b497b199cfac19cccadec8ca426f7da9cbbe97b96eeec15364b138809e3e"
-	return wire.ChatReadIntentPromote{Admission: a, Selection: in.Selection, Resolution: in.Resolution, Required: in.Required, Prompt: "Explain the selected text: test"}
+	return readPromotion{Admission: a, Selection: in.Selection, Resolution: in.Resolution, Required: in.Required, Prompt: "Explain the selected text: test"}
 }
 
 func TestReadIntentSameOwnerPromotionAndFollow(t *testing.T) {
@@ -92,7 +98,7 @@ func TestReadIntentSameOwnerPromotionAndFollow(t *testing.T) {
 	if err != nil || h == nil {
 		t.Fatal("promote", h, err)
 	}
-	if h.Binding.TaskId != a.TaskId || h.Binding.TurnId != a.TurnId || h.Binding.OperationId != a.AdmissionOperationId || h.Binding.ParticipantId != a.ParticipantId || f.count("admit") != 1 || f.physical.sends != 0 {
+	if h.Binding.TaskId != a.TaskID || h.Binding.TurnId != a.TurnID || h.Binding.OperationId != a.OperationID || h.Binding.ParticipantId != a.ParticipantID || f.count("admit") != 1 || f.physical.sends != 0 {
 		t.Fatal("promotion replaced owner or sent", h)
 	}
 	entries := len(f.journal.entries)
@@ -106,7 +112,7 @@ func TestReadIntentSameOwnerPromotionAndFollow(t *testing.T) {
 		t.Fatal("known replay created another owner or write", again, err)
 	}
 	p, err := f.ingress.Facade().PrepareNext(ctx, 10000)
-	if err != nil || p.Binding.OperationID != a.AdmissionOperationId {
+	if err != nil || p.Binding.OperationID != a.OperationID {
 		t.Fatal("prepare original", p, err)
 	}
 	actual, err := f.ingress.Get(h.HandleId)
@@ -144,7 +150,7 @@ func TestReadIntentSameOwnerPromotionAndFollow(t *testing.T) {
 	next.Selection, next.Resolution = in.Selection, in.Resolution
 	next.PreviousHandle = &h.HandleId
 	follow, err := turndesktop.FixtureOf(f.ingress.Ingress).Create(ctx, "next-turn", next)
-	if err != nil || follow.Binding.TaskId != a.TaskId || follow.Binding.ParticipantId != a.ParticipantId || follow.Binding.TurnId == a.TurnId || follow.Binding.OperationId == a.AdmissionOperationId {
+	if err != nil || follow.Binding.TaskId != a.TaskID || follow.Binding.ParticipantId != a.ParticipantID || follow.Binding.TurnId == a.TurnID || follow.Binding.OperationId == a.OperationID {
 		t.Fatal("same conversation follow", follow, err)
 	}
 	preparedFollow, err := f.ingress.Facade().PrepareNext(ctx, 10000)
@@ -195,13 +201,13 @@ func TestReadIntentRechecksAuthorityAfterQueueBeforeSend(t *testing.T) {
 func TestReadIntentExplicitWithdrawalClosesCapturedAdmission(t *testing.T) {
 	f, computer, a := readIntentFixture(t)
 	ctx := context.Background()
-	r, err := computer.withdrawRead(ctx, "explicit-discard", wire.ChatReadIntentWithdraw{Admission: a})
+	r, err := computer.withdrawRead(ctx, "explicit-discard", readWithdrawal{Admission: a})
 	if err != nil || r == nil || r.Admission != a || f.physical.sends != 0 || f.count("cancel") != 1 || f.count("acknowledge") != 1 {
 		t.Fatal("withdraw", r, err)
 	}
 	claims, entries := computer.claims().Len(), len(f.journal.entries)
 	for _, command := range []string{"explicit-discard", "duplicate-discard"} {
-		v, err := computer.withdrawRead(ctx, command, wire.ChatReadIntentWithdraw{Admission: a})
+		v, err := computer.withdrawRead(ctx, command, readWithdrawal{Admission: a})
 		if err != nil || v == nil || *v != *r || computer.claims().Len() != claims || len(f.journal.entries) != entries {
 			t.Fatal("known withdrawal replay mutated claims or owner", v, err)
 		}
@@ -216,7 +222,7 @@ func TestReadIntentExplicitWithdrawalClosesCapturedAdmission(t *testing.T) {
 func TestReadIntentLatePromotionPreservesKnownWithdrawal(t *testing.T) {
 	f, computer, a := readIntentFixture(t)
 	ctx := context.Background()
-	command := wire.ChatReadIntentWithdraw{Admission: a}
+	command := readWithdrawal{Admission: a}
 	first, err := computer.withdrawRead(ctx, "original-discard", command)
 	if err != nil || first == nil {
 		t.Fatal("withdraw", first, err)
@@ -226,7 +232,7 @@ func TestReadIntentLatePromotionPreservesKnownWithdrawal(t *testing.T) {
 	if handle != nil || promoteErr == nil || computer.claims().Len() != claims || len(f.journal.entries) != entries || f.physical.sends != 0 {
 		t.Fatal("late promotion had an effect", handle, promoteErr, computer.claims().Len()-claims, len(f.journal.entries)-entries, f.physical.sends)
 	}
-	outcome, err := readAccountOutcome("ChatHandle", handle, promoteErr)
+	outcome, err := readAccountOutcome(promoteErr)
 	if err != nil || outcome == nil || outcome.Status != "refused" || outcome.Code != "read_intent_withdrawn" {
 		t.Fatal("late promotion is not a known refusal", outcome, err)
 	}
@@ -249,11 +255,11 @@ func TestReadIntentWithdrawalWorksWithManySettledClaims(t *testing.T) {
 			t.Fatal("claim refused", i, err)
 		}
 	}
-	r, err := computer.withdrawRead(ctx, "withdraw-with-many", wire.ChatReadIntentWithdraw{Admission: a})
+	r, err := computer.withdrawRead(ctx, "withdraw-with-many", readWithdrawal{Admission: a})
 	if err != nil || r == nil || r.Admission != a || f.physical.sends != 0 || f.count("cancel") != 1 || f.count("acknowledge") != 1 {
 		t.Fatal("withdrawal refused with settled claims present", r, err)
 	}
-	if v, err := computer.withdrawRead(ctx, "withdraw-again", wire.ChatReadIntentWithdraw{Admission: a}); err != nil || v == nil || *v != *r {
+	if v, err := computer.withdrawRead(ctx, "withdraw-again", readWithdrawal{Admission: a}); err != nil || v == nil || *v != *r {
 		t.Fatal("known withdrawal replay refused", v, err)
 	}
 	if got, err := computer.Deactivate(ctx, "deactivate-with-many"); err != nil || got == nil {
@@ -309,7 +315,7 @@ func TestReadIntentRevokedDuringVerifyNeverPhysicallySends(t *testing.T) {
 }
 
 func TestReadIntentCrossedReceiptCannotSelectActualOwner(t *testing.T) {
-	for _, field := range []string{"OwnerId", "SessionId", "TaskId", "TaskEpoch", "ParticipantId", "TurnId", "Generation", "AdmissionOperationId", "StoreRevision"} {
+	for _, field := range []string{"OwnerID", "SessionID", "TaskID", "TaskEpoch", "ParticipantID", "TurnID", "Generation", "OperationID", "StoreRevision"} {
 		t.Run(field, func(t *testing.T) {
 			f, computer, a := readIntentFixture(t)
 			v := reflect.ValueOf(&a).Elem().FieldByName(field)
@@ -333,7 +339,7 @@ func TestReadIntentUnknownPromotionCannotDispatchOrWithdraw(t *testing.T) {
 	if err == nil || h != nil {
 		t.Fatal("uncertain promotion accepted", h, err)
 	}
-	if out, mapped := readAccountOutcome("ChatHandle", h, err); mapped == nil {
+	if out, mapped := readAccountOutcome(err); mapped == nil {
 		t.Fatal("uncertain promotion became known", out)
 	}
 	// The Computer root itself is fenced, not only the Chat owner.
@@ -346,7 +352,7 @@ func TestReadIntentUnknownPromotionCannotDispatchOrWithdraw(t *testing.T) {
 	if h, err := computer.promoteRead(context.Background(), "replacement", readIntentPromotion(a)); err == nil || h != nil {
 		t.Fatal("unknown promotion retried")
 	}
-	if r, err := computer.withdrawRead(context.Background(), "cleanup", wire.ChatReadIntentWithdraw{Admission: a}); err == nil || r != nil || len(f.journal.entries) != before || f.physical.sends != 0 {
+	if r, err := computer.withdrawRead(context.Background(), "cleanup", readWithdrawal{Admission: a}); err == nil || r != nil || len(f.journal.entries) != before || f.physical.sends != 0 {
 		t.Fatal("unknown owner replayed or cleaned", r, err)
 	}
 }
@@ -362,56 +368,8 @@ func TestReadIntentWithdrawnAuthorityPreventsPromotion(t *testing.T) {
 	}
 	// Revocation does not silently discard the user's intent. Its actual owner
 	// can still be explicitly withdrawn without another admission or Send.
-	if _, err := computer.withdrawRead(context.Background(), "discard-stale-preview", wire.ChatReadIntentWithdraw{Admission: a}); err != nil {
+	if _, err := computer.withdrawRead(context.Background(), "discard-stale-preview", readWithdrawal{Admission: a}); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestReadIntentFramedReadPromotionAndWithdrawal(t *testing.T) {
-	for _, promote := range []bool{false, true} {
-		t.Run(map[bool]string{false: "withdraw", true: "promote"}[promote], func(t *testing.T) {
-			f := newChatComputerFixture(t)
-			computer, _, native, _ := f.computer(t)
-			computer.known().Publication.SettingsRevision = "1"
-			computer.known().Publication.PublishOperationID = "publication"
-			computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
-			peer := chatComputerWireConnect(t, f, computer)
-			a := taskWireTestData[wire.ChatComputerAdmissionResponse](t, peer.call("chat.turn", "wire-read-admission", chatComputerWireJSON(t, wire.ChatComputerAdmissionRequest{
-				Publication: computer.receipt(), SessionId: "session", TaskId: "wire-task", TurnId: "wire-turn", WorkspaceIds: []string{"work"},
-			})), "ChatComputerAdmissionResponse")
-			read := taskWireTestData[wire.ComputerReadResponse](t, peer.call("computer.workspace.read", "", chatComputerWireJSON(t, wire.ComputerReadRequest{
-				OwnerId: a.OwnerId, SessionId: a.SessionId, TaskId: a.TaskId, TaskEpoch: a.TaskEpoch, ParticipantId: a.ParticipantId,
-				TurnId: a.TurnId, Generation: a.Generation, CallId: "file-read", WorkspaceId: "work", RelativePath: "note.md",
-			})), "ComputerReadResponse")
-			if read.Text != "test" || native.calls != 1 {
-				t.Fatal("read result", read)
-			}
-			if promote {
-				computer.setAccountClock(&accountSendClock{now: 1})
-				_ = taskWireTestData[wire.ChatReadIntentAccountApproved](t, peer.call("chat.readintent.account.approve", "wire-account", chatComputerWireJSON(t, readAccountInput(a))), "ChatReadIntentAccountApproved")
-				_ = taskWireTestData[wire.ChatReadIntentResolved](t, peer.call("chat.readintent.resolve", "wire-resolve", chatComputerWireJSON(t, readSelectionInput(a))), "ChatReadIntentResolved")
-				h := taskWireTestData[wire.ChatHandle](t, peer.call("chat.readintent.promote", "wire-send", chatComputerWireJSON(t, readIntentPromotion(a))), "ChatHandle")
-				if h.Binding.OperationId != a.AdmissionOperationId || f.count("promote-conversation") != 1 {
-					t.Fatal("promotion mapping", h)
-				}
-			} else {
-				out := taskWireTestData[wire.ChatReadIntentWithdrawn](t, peer.call("chat.readintent.withdraw", "wire-discard", chatComputerWireJSON(t, wire.ChatReadIntentWithdraw{Admission: a})), "ChatReadIntentWithdrawn")
-				if out.Admission != a || f.count("cancel") != 1 || f.count("acknowledge") != 1 {
-					t.Fatal("withdrawal mapping", out)
-				}
-				claims := computer.claims().Len()
-				late := peer.call("chat.readintent.promote", "wire-late-send", chatComputerWireJSON(t, readIntentPromotion(a)))
-				if late.Result == nil || late.Result.Status != "refused" || late.Result.Code == nil || *late.Result.Code != "read_intent_withdrawn" || computer.claims().Len() != claims {
-					t.Fatal("late framed promotion", late)
-				}
-				if err := computer.claim("unrelated-operation"); err != nil {
-					t.Fatal("late framed promotion closed the root", err)
-				}
-			}
-			if f.physical.sends != 0 {
-				t.Fatal("transport dispatched provider")
-			}
-		})
 	}
 }
 
@@ -420,11 +378,12 @@ func TestReadIntentFramedReadPromotionAndWithdrawal(t *testing.T) {
 // route, Chat's turns and the pipe.
 type readOnlyPeer struct {
 	*taskWireTestPeer
-	f     *chatComputerFixture
-	store *chatComputerStore
-	files *computerWorkspaceFixture
-	facts wire.ChatTaskFacts
-	at    wire.ComputerAuthorityPublication
+	ingress *ComputerIngress
+	f       *chatComputerFixture
+	store   *chatComputerStore
+	files   *computerWorkspaceFixture
+	facts   wire.ChatTaskFacts
+	at      wire.ComputerAuthorityPublication
 }
 
 const readOnlyTaskID = "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90"
@@ -444,10 +403,14 @@ func newReadOnlyPeer(t *testing.T) *readOnlyPeer {
 	if err := r.openOperations(state, "test"); err != nil {
 		t.Fatal(err)
 	}
+	return &readOnlyPeer{taskWireTestPeer: chatComputerWireConnectOwned(t, f, computer, &r), ingress: computer, f: f, store: store, files: native, at: computer.receipt(), facts: readOnlyFacts()}
+}
+
+// readOnlyFacts is the desktop's saying of a verified setup over "work".
+func readOnlyFacts() wire.ChatTaskFacts {
 	account, build, work, generation := strings.Repeat("c", 64), "test", "work", "3"
-	return &readOnlyPeer{taskWireTestPeer: chatComputerWireConnectOwned(t, f, computer, &r), f: f, store: store, files: native, at: computer.receipt(),
-		facts: wire.ChatTaskFacts{BuildId: "test", Settings: &wire.ChatTaskSettings{Account: &account, AccountBuildId: &build, ComputerGeneration: "3",
-			VerifiedWorkspaceId: &work, VerifiedGeneration: &generation, Workspaces: []wire.ChatTaskWorkspace{{WorkspaceId: "work", Identified: true}}}}}
+	return wire.ChatTaskFacts{BuildId: "test", Settings: &wire.ChatTaskSettings{Account: &account, AccountBuildId: &build, ComputerGeneration: "3",
+		VerifiedWorkspaceId: &work, VerifiedGeneration: &generation, Workspaces: []wire.ChatTaskWorkspace{{WorkspaceId: "work", Identified: true}}}}
 }
 
 func (p *readOnlyPeer) prepare() wire.ChatReadonlyPrepared {
@@ -457,13 +420,13 @@ func (p *readOnlyPeer) prepare() wire.ChatReadonlyPrepared {
 }
 
 func (p *readOnlyPeer) approve() {
-	in := readAccountInput(wire.ChatComputerAdmissionResponse{})
+	in := readAccountInput(computerpeer.IntentReceipt{})
 	taskWireTestData[wire.Empty](p.t, p.call("chat.readonly.approve", "readonly-approve", chatComputerWireJSON(p.t, wire.ChatReadonlyApprove{
 		OperationId: readOnlyTaskID, ConfirmedPrincipalKey: in.ConfirmedPrincipalKey, Observation: in.Observation})), "Empty")
 }
 
 func (p *readOnlyPeer) asked(operation string) wire.Response {
-	in := readSelectionInput(wire.ChatComputerAdmissionResponse{})
+	in := readSelectionInput(computerpeer.IntentReceipt{})
 	return p.call("chat.readonly.submit", operation, chatComputerWireJSON(p.t, wire.ChatReadonlySubmit{
 		OperationId: readOnlyTaskID, Facts: p.facts, Saved: true, Confirmed: true, Policy: in.Policy, Profiles: in.Profiles, Requested: in.Requested}))
 }
@@ -488,6 +451,11 @@ func TestAReadOnlyTaskIsSentOnceOverTheRealOwners(t *testing.T) {
 	if p.f.physical.sends != 1 || p.f.count("promote-conversation") != 1 || p.f.count("dispatch") != 1 {
 		t.Fatal(p.f.physical.sends, p.f.count("dispatch"))
 	}
+	// The turn is the admission's own, and its message has the text Go read.
+	wanted, err := rules.Compose("Work", "note.md", "test")
+	if err != nil || got.Started.Handle.Binding.OperationId != "readonly-prepare" || p.f.physical.prompt != wanted.Text {
+		t.Fatal(got.Started.Handle.Binding.OperationId, p.f.physical.prompt, err)
+	}
 	// Neither the task nor its turn is sent again.
 	if again := p.asked("send-again"); again.Result == nil || again.Result.Status != "unknown" || again.Result.Code == nil || *again.Result.Code != "CHATGPT_CONVERSATION_UNCONFIRMED" {
 		t.Fatal(again)
@@ -511,6 +479,29 @@ func TestADiscardedReadOnlyTaskLeavesNoIntent(t *testing.T) {
 	}
 	if got := p.submit("late"); got.Code == nil || *got.Code != "CHATGPT_TASK_PREVIEW_NOT_FOUND" || p.f.physical.prepares != 0 {
 		t.Fatal(got)
+	}
+	// A late Send of a discarded preview leaves the root usable.
+	if err := p.ingress.claim("unrelated-operation"); err != nil || p.f.physical.sends != 0 {
+		t.Fatal("the root was closed", err)
+	}
+}
+
+// An unsupported model is a known refusal of the Send, which queues nothing and
+// keeps the preview.
+func TestAReadOnlyTaskOfAnUnsupportedModelIsNotSent(t *testing.T) {
+	p := newReadOnlyPeer(t)
+	p.prepare()
+	p.approve()
+	in := readSelectionInput(computerpeer.IntentReceipt{})
+	in.Profiles[0].RuntimeModel = "unsupported"
+	writes := len(p.f.journal.entries)
+	got := taskWireTestData[wire.ChatReadonlySubmitted](t, p.call("chat.readonly.submit", "unsupported", chatComputerWireJSON(t, wire.ChatReadonlySubmit{
+		OperationId: readOnlyTaskID, Facts: p.facts, Saved: true, Confirmed: true, Policy: in.Policy, Profiles: in.Profiles, Requested: in.Requested})), "ChatReadonlySubmitted")
+	if got.Code == nil || *got.Code != "CHATGPT_CONVERSATION_REFUSED" || got.Started != nil || got.Dropped || len(p.f.journal.entries) != writes || p.f.physical.sends != 0 {
+		t.Fatal(got)
+	}
+	if again := p.submit("supported"); again.Code != nil || !again.Sent || p.f.physical.sends != 1 {
+		t.Fatal(again)
 	}
 }
 
@@ -630,8 +621,8 @@ func TestChatStateRefusesAnEffectEnvelopeOrUnknownHandle(t *testing.T) {
 
 // readIntentClass renders an outcome as a caller sees it: a known refusal, an
 // unknown outcome with its error string, or success.
-func readIntentClass(value any, err error) string {
-	outcome, mapped := readAccountOutcome("Empty", wire.Empty{}, err)
+func readIntentClass(_ any, err error) string {
+	outcome, mapped := readAccountOutcome(err)
 	switch {
 	case mapped != nil:
 		return "unknown " + mapped.Error()
@@ -678,7 +669,7 @@ func TestReadIntentRefusalOrderAndClasses(t *testing.T) {
 	ctx := context.Background()
 	type owner struct {
 		computer *ComputerIngress
-		receipt  wire.ChatComputerAdmissionResponse
+		receipt  computerpeer.IntentReceipt
 		approval string
 	}
 	approve := func(t *testing.T, o *owner) {
@@ -686,12 +677,12 @@ func TestReadIntentRefusalOrderAndClasses(t *testing.T) {
 	}
 	resolve := func(t *testing.T, o *owner) { resolveReadSelectionFixture(t, o.computer, o.receipt) }
 	withdraw := func(t *testing.T, o *owner) {
-		if _, err := o.computer.withdrawRead(ctx, "setup-withdraw", wire.ChatReadIntentWithdraw{Admission: o.receipt}); err != nil {
+		if _, err := o.computer.withdrawRead(ctx, "setup-withdraw", readWithdrawal{Admission: o.receipt}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	revoke := func(t *testing.T, o *owner) {
-		if _, err := o.computer.revokeReadAccount(ctx, "setup-revoke", wire.ChatReadIntentAccountRevoke{Admission: o.receipt, ApprovalId: o.approval}); err != nil {
+		if _, err := o.computer.revokeReadAccount(ctx, "setup-revoke", readRevocation{Admission: o.receipt, ApprovalId: o.approval}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -705,7 +696,7 @@ func TestReadIntentRefusalOrderAndClasses(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	doApprove := func(edit func(*wire.ChatReadIntentAccountApprove)) func(*owner) string {
+	doApprove := func(edit func(*readAccountConfirmation)) func(*owner) string {
 		return func(o *owner) string {
 			in := readAccountInput(o.receipt)
 			if edit != nil {
@@ -715,7 +706,7 @@ func TestReadIntentRefusalOrderAndClasses(t *testing.T) {
 			return readIntentClass(v, err)
 		}
 	}
-	doResolve := func(edit func(*wire.ChatReadIntentResolve)) func(*owner) string {
+	doResolve := func(edit func(*readSelection)) func(*owner) string {
 		return func(o *owner) string {
 			in := readSelectionInput(o.receipt)
 			if edit != nil {
@@ -725,7 +716,7 @@ func TestReadIntentRefusalOrderAndClasses(t *testing.T) {
 			return readIntentClass(v, err)
 		}
 	}
-	doPromote := func(edit func(*wire.ChatReadIntentPromote)) func(*owner) string {
+	doPromote := func(edit func(*readPromotion)) func(*owner) string {
 		return func(o *owner) string {
 			in := readIntentPromotion(o.receipt)
 			if edit != nil {
@@ -736,11 +727,11 @@ func TestReadIntentRefusalOrderAndClasses(t *testing.T) {
 		}
 	}
 	doWithdraw := func(o *owner) string {
-		v, err := o.computer.withdrawRead(ctx, "probe", wire.ChatReadIntentWithdraw{Admission: o.receipt})
+		v, err := o.computer.withdrawRead(ctx, "probe", readWithdrawal{Admission: o.receipt})
 		return readIntentClass(v, err)
 	}
 	doRevoke := func(o *owner) string {
-		v, err := o.computer.revokeReadAccount(ctx, "probe", wire.ChatReadIntentAccountRevoke{Admission: o.receipt, ApprovalId: o.approval})
+		v, err := o.computer.revokeReadAccount(ctx, "probe", readRevocation{Admission: o.receipt, ApprovalId: o.approval})
 		return readIntentClass(v, err)
 	}
 	crossed := func(o *owner) { o.receipt.StoreRevision = "999" }
@@ -756,29 +747,28 @@ func TestReadIntentRefusalOrderAndClasses(t *testing.T) {
 		{"promote a withdrawn preview before its revocation", []step{approve, revoke, withdraw}, doPromote(nil), "refused read_intent_withdrawn", false},
 		{"promote a revoked account before its selection", []step{approve, revoke}, doPromote(nil), "refused read_intent_account_not_approved", false},
 		{"promote without a resolution", []step{approve}, doPromote(nil), "refused read_intent_selection_not_owned", false},
-		{"promote a changed replay", []step{approve, resolve, promote}, doPromote(func(in *wire.ChatReadIntentPromote) { in.Prompt = "other" }), "unknown read_intent_conflict", false},
+		{"promote a changed replay", []step{approve, resolve, promote}, doPromote(func(in *readPromotion) { in.Prompt = "other" }), "unknown read_intent_conflict", false},
 		{"promote an exact replay after revocation", []step{approve, resolve, promote, revoke}, doPromote(nil), "ok", false},
 		{"promote an exact replay after deactivation", []step{approve, resolve, promote, deactivate}, doPromote(nil), "ok", false},
 		{"promote after deactivation", []step{approve, resolve, deactivate}, doPromote(nil), "unknown read_intent_authority_withdrawn", true},
-		{"promote invalid", nil, doPromote(func(in *wire.ChatReadIntentPromote) { in.Prompt = "" }), "unknown read_intent_invalid", false},
 		{"approve a withdrawn exact replay", []step{approve, withdraw}, doApprove(nil), "refused read_intent_account_retired", false},
 		{"approve a revoked exact replay", []step{approve, revoke}, doApprove(nil), "refused read_intent_account_retired", false},
-		{"approve a changed replay", []step{approve}, doApprove(func(in *wire.ChatReadIntentAccountApprove) { in.Observation.ExpiresAtMillis = "99" }), "refused read_intent_account_conflict", false},
+		{"approve a changed replay", []step{approve}, doApprove(func(in *readAccountConfirmation) { in.Observation.ExpiresAtMillis = "99" }), "refused read_intent_account_conflict", false},
 		{"approve an exact replay after promotion", []step{approve, resolve, promote}, doApprove(nil), "ok", false},
 		{"approve an exact replay after deactivation", []step{approve, deactivate}, doApprove(nil), "ok", false},
 		{"approve after deactivation", []step{deactivate}, doApprove(nil), "refused read_intent_authority_withdrawn", false},
 		{"approve invalid before lookup", nil, func(o *owner) string {
 			crossed(o)
-			return doApprove(func(in *wire.ChatReadIntentAccountApprove) { in.ConfirmedPrincipalKey = strings.Repeat("d", 64) })(o)
+			return doApprove(func(in *readAccountConfirmation) { in.ConfirmedPrincipalKey = strings.Repeat("d", 64) })(o)
 		}, "refused read_intent_account_invalid", false},
 		{"approve crossed", nil, func(o *owner) string { crossed(o); return doApprove(nil)(o) }, "unknown read_intent_not_owned", false},
 		{"resolve a revoked exact replay", []step{approve, resolve, revoke}, doResolve(nil), "refused read_intent_account_not_approved", false},
 		{"resolve a withdrawn exact replay", []step{approve, resolve, withdraw}, doResolve(nil), "refused read_intent_account_not_approved", false},
-		{"resolve a changed replay", []step{approve, resolve}, doResolve(func(in *wire.ChatReadIntentResolve) { in.Profiles[0].Id = "other" }), "refused read_intent_selection_conflict", false},
+		{"resolve a changed replay", []step{approve, resolve}, doResolve(func(in *readSelection) { in.Profiles[0].Id = "other" }), "refused read_intent_selection_conflict", false},
 		{"resolve an exact replay after promotion", []step{approve, resolve, promote}, doResolve(nil), "ok", false},
 		{"resolve an exact replay after deactivation", []step{approve, resolve, deactivate}, doResolve(nil), "ok", false},
 		{"resolve after deactivation", []step{approve, deactivate}, doResolve(nil), "refused read_intent_authority_withdrawn", false},
-		{"resolve invalid policy", []step{approve}, doResolve(func(in *wire.ChatReadIntentResolve) {
+		{"resolve invalid policy", []step{approve}, doResolve(func(in *readSelection) {
 			in.Policy.Harnesses = append(in.Policy.Harnesses, in.Policy.Harnesses[0])
 		}), "refused read_intent_selection_invalid", false},
 		{"resolve crossed", []step{approve}, func(o *owner) string { crossed(o); return doResolve(nil)(o) }, "unknown read_intent_not_owned", false},
@@ -818,7 +808,7 @@ func TestReadIntentLateOutcomesAfterTheClaim(t *testing.T) {
 	type late struct {
 		ctx      context.Context
 		computer *ComputerIngress
-		receipt  wire.ChatComputerAdmissionResponse
+		receipt  computerpeer.IntentReceipt
 		approval string
 	}
 	approve := func(l late) string {
@@ -834,11 +824,11 @@ func TestReadIntentLateOutcomesAfterTheClaim(t *testing.T) {
 		return readIntentClass(v, err)
 	}
 	withdraw := func(l late) string {
-		v, err := l.computer.withdrawRead(l.ctx, "probe", wire.ChatReadIntentWithdraw{Admission: l.receipt})
+		v, err := l.computer.withdrawRead(l.ctx, "probe", readWithdrawal{Admission: l.receipt})
 		return readIntentClass(v, err)
 	}
 	revoke := func(l late) string {
-		v, err := l.computer.revokeReadAccount(l.ctx, "probe", wire.ChatReadIntentAccountRevoke{Admission: l.receipt, ApprovalId: l.approval})
+		v, err := l.computer.revokeReadAccount(l.ctx, "probe", readRevocation{Admission: l.receipt, ApprovalId: l.approval})
 		return readIntentClass(v, err)
 	}
 	for _, test := range []struct {
@@ -891,8 +881,8 @@ func TestReadIntentLateOutcomesAfterTheClaim(t *testing.T) {
 // and the Chat owner is captured before the Store admission. Neither is undone
 // by a failure of the step that follows.
 func TestReadIntentAdmissionConsumesBeforeChatAndCapturesBeforeStore(t *testing.T) {
-	admit := func(computer *ComputerIngress, operation, task, turn string) (*wire.ChatComputerAdmissionResponse, error) {
-		return computer.Admit(context.Background(), operation, wire.ChatComputerAdmissionRequest{
+	admit := func(computer *ComputerIngress, operation, task, turn string) (*computerpeer.IntentReceipt, error) {
+		return computer.Admit(context.Background(), operation, readIntentAdmission{
 			Publication: computer.receipt(), SessionId: "session", TaskId: task, TurnId: turn, WorkspaceIds: []string{"work"},
 		})
 	}
@@ -946,7 +936,7 @@ func TestReadIntentAdmissionConsumesBeforeChatAndCapturesBeforeStore(t *testing.
 // sharedReadIntent is a resolved read intent over the composed Chat facade and
 // turn registry, as shareChat builds them, with a seam after the turn is
 // registered and one around the question Chat asks while it queues the turn.
-func sharedReadIntent(t *testing.T, registered func(string), asked func(func() bool) bool) (*chatComputerFixture, *ComputerIngress, wire.ChatReadIntentPromote) {
+func sharedReadIntent(t *testing.T, registered func(string), asked func(func() bool) bool) (*chatComputerFixture, *ComputerIngress, readPromotion) {
 	t.Helper()
 	ctx := context.Background()
 	f := newChatComputerFixture(t)
@@ -969,7 +959,7 @@ func sharedReadIntent(t *testing.T, registered func(string), asked func(func() b
 	if _, err := computer.intents.Share(ctx, intentsvc.ShareCommand{Chat: installed}); err != nil {
 		t.Fatal(err)
 	}
-	a, err := computer.Admit(ctx, "admission", wire.ChatComputerAdmissionRequest{Publication: computer.receipt(), SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{"work"}})
+	a, err := computer.Admit(ctx, "admission", readIntentAdmission{Publication: computer.receipt(), SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{"work"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1008,31 +998,31 @@ func (t askedTurn) Confirm(ctx context.Context, live func() bool) error {
 	return t.IntentTurn.Confirm(ctx, func() bool { return t.asked(live) })
 }
 
-func readIntentPrepare(f *chatComputerFixture, operation string) (*desktop.Outcome, error) {
-	deadline := desktop.Decimal(uint64(time.Now().Add(10 * time.Second).UnixMilli()))
-	body := []byte(`{"deadlineMillis":"` + string(deadline) + `"}`)
-	return f.ingress.Methods()["chat.conversation.prepare"].Handle(context.Background(), desktop.Request{RequestID: operation, OperationID: operation, Body: body})
+// readIntentPrepare gives the oldest queued turn its page, which is the first
+// half of chat.conversation.dispatch.
+func readIntentPrepare(f *chatComputerFixture) (string, error) {
+	handle, full, err := f.ingress.Next(context.Background(), uint64(time.Now().Add(10*time.Second).UnixMilli()))
+	if err == nil && full {
+		err = errors.New("every page is in use")
+	}
+	return handle, err
 }
 
 // readIntentPrepared is the turn that the next preparation went to.
-func readIntentPrepared(t *testing.T, f *chatComputerFixture, operation string) wire.ChatHandle {
+func readIntentPrepared(t *testing.T, f *chatComputerFixture) string {
 	t.Helper()
-	out, err := readIntentPrepare(f, operation)
-	if err != nil || out == nil || out.Status != "ok" {
-		t.Fatal("prepare", out, err)
+	handle, err := readIntentPrepare(f)
+	if err != nil {
+		t.Fatal("prepare", err)
 	}
-	var prepared wire.ChatPrepared
-	if err := json.Unmarshal(out.Data, &prepared); err != nil {
-		t.Fatal(err)
-	}
-	return prepared.Handle
+	return handle
 }
 
 func readIntentNothingQueued(t *testing.T, f *chatComputerFixture) {
 	t.Helper()
 	var failure *conversation.Failure
-	if out, err := readIntentPrepare(f, "prepare-none"); out != nil || !errors.As(err, &failure) || failure.Code != "CHAT_NOT_FOUND" {
-		t.Fatal("a turn was still queued", out, err)
+	if handle, err := readIntentPrepare(f); handle != "" || !errors.As(err, &failure) || failure.Code != "CHAT_NOT_FOUND" {
+		t.Fatal("a turn was still queued", handle, err)
 	}
 }
 
@@ -1105,7 +1095,7 @@ func TestReadIntentPromotionWaitsOutAnotherConversationsWrite(t *testing.T) {
 			if err != nil || h == nil || computer.rootState().Unknown() || len(f.journal.entries) != held+1 || f.journal.entries[held].Kind != "promote-conversation" {
 				t.Fatal("promotion spoiled", h, err, len(f.journal.entries), held)
 			}
-			if first, second := readIntentPrepared(t, f, "prepare-0"), readIntentPrepared(t, f, "prepare-1"); first != other || second != *h {
+			if first, second := readIntentPrepared(t, f), readIntentPrepared(t, f); first != other.HandleId || second != h.HandleId {
 				t.Fatal("preparation order", first, second)
 			}
 		})
@@ -1155,13 +1145,13 @@ func TestReadIntentPromotionGivesUpOnAWriteThatNeverFinishes(t *testing.T) {
 			if got := readIntentClass(r.handle, r.err); got != want || computer.rootState().Unknown() != unknown || f.count("promote-conversation") != 0 {
 				t.Fatal("outcome", got, f.count("promote-conversation"))
 			}
-			if got := readIntentPrepared(t, f, "prepare-other"); got != other {
+			if got := readIntentPrepared(t, f); got != other.HandleId {
 				t.Fatal("preparation", got, other)
 			}
 			readIntentNothingQueued(t, f)
 			if step == "stage" {
 				h, err := computer.promoteRead(context.Background(), "promote-again", in)
-				if err != nil || h == nil || readIntentPrepared(t, f, "prepare-again") != *h {
+				if err != nil || h == nil || readIntentPrepared(t, f) != h.HandleId {
 					t.Fatal("refused promotion not repeatable", h, err)
 				}
 			}
@@ -1172,9 +1162,9 @@ func TestReadIntentPromotionGivesUpOnAWriteThatNeverFinishes(t *testing.T) {
 	}
 }
 
-// Promotion waits for Chat's writer, which here only a browser reply on the same
-// pipe releases. Promotion leaves the pipe reader, so the reply is read, both
-// requests finish and nothing is poisoned.
+// The promotion inside chat.readonly.submit waits for Chat's writer, which here
+// only a browser reply on the same pipe releases. submit leaves the pipe reader,
+// so the reply is read, both requests finish and nothing is poisoned.
 func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -1207,22 +1197,18 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 	computer.known().Publication.SettingsRevision = "1"
 	computer.known().Publication.PublishOperationID = "publication"
 	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
+	computer.setAccountClock(&accountSendClock{now: 1})
 	// The composed runtime: the relay shares Chat before the first admission.
 	relay, err := NewChatComputerIngress(f.ingress, computer)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := computer.Admit(ctx, "admission", wire.ChatComputerAdmissionRequest{Publication: computer.receipt(), SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{"work"}})
-	if err != nil {
+	served := owners{conversations: f.ingress, ingress: computer, browser: exchange, chatComputer: relay}
+	directory := t.TempDir()
+	if err := served.openOperations(func(open func(string) error) error { return open(directory) }, "test"); err != nil {
 		t.Fatal(err)
 	}
-	approveReadAccountFixture(t, computer, *a)
-	resolveReadSelectionFixture(t, computer, *a)
-	methods, err := (&nativeRuntime{owners: owners{conversations: f.ingress, ingress: computer, browser: exchange, chatComputer: relay}}).Methods()
-	if err != nil {
-		t.Fatal(err)
-	}
-	earlier, err := turndesktop.FixtureOf(f.ingress.Ingress).Create(ctx, "earlier", chatComputerInput(false))
+	methods, err := (&nativeRuntime{owners: served}).Methods()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1273,32 +1259,89 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 			}
 		}
 	}
-	soon := func() string {
-		return desktop.Decimal(uint64(time.Now().Add(4 * time.Second).UnixMilli()))
-	}
-	prepare := send("chat.conversation.prepare", "prepare", wire.ChatDeadline{DeadlineMillis: soon()})
-	var next wire.BrowserNextResult
-	if err := json.Unmarshal(await(send("chat.browser.next", "", wire.BrowserNext{DeadlineMillis: soon()})).Data, &next); err != nil || next.Command == nil || next.Command.Kind != "prepare" {
-		t.Fatal("browser command", next, err)
-	}
-	var command wire.BrowserPrepare
-	if err := json.Unmarshal(next.Command.Body, &command); err != nil {
-		t.Fatal(err)
-	}
-	// The preparation now holds Chat's writer until the browser answers.
-	promotion := send("chat.readintent.promote", "promote", readIntentPromotion(*a))
-	body, err := json.Marshal(wire.BrowserPrepared{Readiness: "ready", Binding: wire.BrowserBinding{ProviderState: "home", Lease: command.Lease, ViewId: "view", ViewGeneration: command.Lease.SlotGeneration, DocumentGeneration: command.Lease.SlotGeneration}})
+	await(send("chat.readonly.prepare", "readonly-prepare", wire.ChatReadonlyPrepare{
+		OperationId: readOnlyTaskID, SessionId: "session", TurnId: "readonly-turn", WorkspaceId: "work", WorkspaceLabel: "Work", RelativePath: "note.md", Publication: computer.receipt(), Facts: readOnlyFacts()}))
+	account := readAccountInput(computerpeer.IntentReceipt{})
+	await(send("chat.readonly.approve", "readonly-approve", wire.ChatReadonlyApprove{OperationId: readOnlyTaskID, ConfirmedPrincipalKey: account.ConfirmedPrincipalKey, Observation: account.Observation}))
+	earlier, err := turndesktop.FixtureOf(f.ingress.Ingress).Create(ctx, "earlier", chatComputerInput(false))
 	if err != nil {
 		t.Fatal(err)
 	}
-	answer := send("chat.browser.reply", next.Command.CommandId, wire.BrowserReply{CommandId: next.Command.CommandId, Kind: next.Command.Kind, Body: body})
-	var prepared wire.ChatPrepared
-	if err := json.Unmarshal(await(prepare).Data, &prepared); err != nil || prepared.Handle != *earlier {
-		t.Fatal(prepared, err)
+	soon := func() string {
+		return desktop.Decimal(uint64(time.Now().Add(4 * time.Second).UnixMilli()))
 	}
-	await(promotion)
-	await(answer)
-	if computer.rootState().Unknown() || f.count("prepared") != 1 || f.count("promote-conversation") != 1 {
+	// command is the next one for the page, and answer replies to it as a page
+	// that does what it is asked, returning the operation it was for.
+	command := func() *wire.BrowserCommand {
+		var next wire.BrowserNextResult
+		if err := json.Unmarshal(await(send("chat.browser.next", "", wire.BrowserNext{DeadlineMillis: soon()})).Data, &next); err != nil || next.Command == nil {
+			t.Fatal("no browser command", err)
+		}
+		return next.Command
+	}
+	decode := func(c *wire.BrowserCommand, into any) {
+		if err := json.Unmarshal(c.Body, into); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fact := func(value string) wire.BrowserControlFact {
+		return wire.BrowserControlFact{Source: "public-control", Value: value, Literal: value}
+	}
+	var sends []string
+	answer := func(c *wire.BrowserCommand) string {
+		var answered any
+		switch c.Kind {
+		case "prepare":
+			var asked wire.BrowserPrepare
+			decode(c, &asked)
+			answered = wire.BrowserPrepared{Readiness: "ready", Binding: wire.BrowserBinding{ProviderState: "home", Lease: asked.Lease, ViewId: "view-" + asked.Lease.Identity.OperationId, ViewGeneration: asked.Lease.SlotGeneration, DocumentGeneration: asked.Lease.SlotGeneration}}
+		case "verify-send":
+			var check wire.BrowserVerifySend
+			decode(c, &check)
+			answered = wire.BrowserVerified{Verification: wire.BrowserVerification{Binding: check.Binding, Pinned: check.Requested, Required: check.Required,
+				Observed:           wire.BrowserSelectionFacts{Model: fact(check.Requested.ModelId), Effort: fact(check.Requested.Effort), Mode: fact(check.Requested.Mode), Connector: wire.BrowserControlFact{Source: "unknown"}, ObservedAtMillis: "1"},
+				PreviousUserTurnId: check.PreviousUserTurnId, PreviousReplyId: check.PreviousReplyId, IntentDigest: check.IntentDigest, EvidenceId: "proof-" + check.Binding.Lease.Identity.OperationId}}
+			// The read-only turn is sent only for the account that was approved.
+			if seen := readAccountInput(computerpeer.IntentReceipt{}).Observation; check.Requested.AccountId == seen.PrincipalKey {
+				verified := answered.(wire.BrowserVerified)
+				verified.Verification.Account = &seen
+				answered = verified
+			}
+		case "send":
+			var physical wire.BrowserSend
+			decode(c, &physical)
+			sends = append(sends, physical.Binding.Lease.Identity.OperationId)
+			answered = wire.BrowserSent{Binding: physical.Binding, VerificationId: physical.Verification.EvidenceId, Status: "submitted"}
+		default:
+			t.Fatal("unasked browser command", c.Kind)
+		}
+		body, err := json.Marshal(answered)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return send("chat.browser.reply", c.CommandId, wire.BrowserReply{CommandId: c.CommandId, Kind: c.Kind, Body: body})
+	}
+	dispatch := send("chat.conversation.dispatch", "dispatch", wire.ChatDispatch{HandleId: earlier.HandleId})
+	held := command()
+	if held.Kind != "prepare" {
+		t.Fatal("first command", held.Kind)
+	}
+	// The preparation now holds Chat's writer until the browser answers.
+	model := readSelectionInput(computerpeer.IntentReceipt{})
+	promotion := send("chat.readonly.submit", "submit", wire.ChatReadonlySubmit{OperationId: readOnlyTaskID, Facts: readOnlyFacts(), Saved: true, Confirmed: true, Policy: model.Policy, Profiles: model.Profiles, Requested: model.Requested})
+	await(answer(held))
+	for len(sends) < 2 {
+		await(answer(command()))
+	}
+	var submitted wire.ChatReadonlySubmitted
+	if err := json.Unmarshal(await(promotion).Data, &submitted); err != nil || submitted.Started == nil || !submitted.Sent {
+		t.Fatal(submitted, err)
+	}
+	var dispatched wire.ChatDispatched
+	if err := json.Unmarshal(await(dispatch).Data, &dispatched); err != nil || !dispatched.Sent || !slices.Equal(sends, []string{earlier.Binding.OperationId, "readonly-prepare"}) {
+		t.Fatal("the earlier turn went first", dispatched, sends, err)
+	}
+	if computer.rootState().Unknown() || f.count("prepared") != 2 || f.count("promote-conversation") != 1 || f.count("dispatch") != 2 {
 		t.Fatal("poisoned or unqueued", f.count("prepared"), f.count("promote-conversation"))
 	}
 }
@@ -1319,8 +1362,8 @@ func TestReadIntentPromotionInterruptedBeforeTheHandleStaysUnconfirmed(t *testin
 				if wait == "answer" {
 					asked = func(live func() bool) bool {
 						var failure *conversation.Failure
-						if out, err := readIntentPrepare(f, "prepare-during"); out != nil || !errors.As(err, &failure) || failure.Code != "CHAT_LIFECYCLE_BUSY" {
-							t.Error("preparation while Chat asks", out, err)
+						if handle, err := readIntentPrepare(f); handle != "" || !errors.As(err, &failure) || failure.Code != "CHAT_LIFECYCLE_BUSY" {
+							t.Error("preparation while Chat asks", handle, err)
 						}
 						during()
 						return live()
@@ -1376,8 +1419,8 @@ func TestReadIntentPromotionInterruptedBeforeTheHandleStaysUnconfirmed(t *testin
 					t.Fatal(err)
 				}
 				for n, own := range []*wire.ChatHandle{earlier, later} {
-					if got := readIntentPrepared(t, f, "prepare-"+strconv.Itoa(n)); got != *own {
-						t.Fatal("preparation taken by another turn", n, got, *own)
+					if got := readIntentPrepared(t, f); got != own.HandleId {
+						t.Fatal("preparation taken by another turn", n, got, own.HandleId)
 					}
 				}
 				readIntentNothingQueued(t, f)
@@ -1397,32 +1440,164 @@ func TestReadIntentPromotionInterruptedBeforeTheHandleStaysUnconfirmed(t *testin
 	}
 }
 
-// The read intents moved to the computer module. These keep the composition
-// tests' calls, and their view of the captured previews, over the same root.
-func (s *ComputerIngress) Admit(ctx context.Context, operation string, in wire.ChatComputerAdmissionRequest) (*wire.ChatComputerAdmissionResponse, error) {
-	return s.intentDesktop().Admit(ctx, operation, in)
+// The requests these tests make of the read intents' owner. Production reaches
+// the same owner in process, through chat.readonly.*.
+type (
+	readIntentAdmission struct {
+		Publication               wire.ComputerAuthorityPublication
+		SessionId, TaskId, TurnId string
+		WorkspaceIds              []string
+	}
+	readAccountConfirmation struct {
+		Admission             computerpeer.IntentReceipt
+		Observation           wire.BrowserAccountObservation
+		ConfirmedPrincipalKey string
+	}
+	readApproved struct {
+		Admission                computerpeer.IntentReceipt
+		ApprovalId, PrincipalKey string
+	}
+	readRevocation struct {
+		Admission  computerpeer.IntentReceipt
+		ApprovalId string
+	}
+	readSelection struct {
+		Admission computerpeer.IntentReceipt
+		Policy    wire.ChatModelPolicy
+		Requested wire.ChatModelRequest
+		Profiles  []wire.ChatBrowserModelProfile
+	}
+	readResolved struct {
+		Admission  computerpeer.IntentReceipt
+		Selection  wire.BrowserSelection
+		Resolution wire.BrowserResolution
+		Required   wire.BrowserRequiredControls
+	}
+	readPromotion struct {
+		Admission  computerpeer.IntentReceipt
+		Selection  wire.BrowserSelection
+		Resolution wire.BrowserResolution
+		Required   wire.BrowserRequiredControls
+		Prompt     string
+	}
+	readWithdrawal struct{ Admission computerpeer.IntentReceipt }
+	readWithdrawn  struct{ Admission computerpeer.IntentReceipt }
+)
+
+func (s *ComputerIngress) Admit(ctx context.Context, operation string, in readIntentAdmission) (*computerpeer.IntentReceipt, error) {
+	raw, err := json.Marshal(in)
+	if err != nil {
+		return nil, err
+	}
+	digest := sha256.Sum256(raw)
+	out, err := s.intents.Admit(ctx, intentsvc.AdmitCommand{OperationID: operation, Publication: connectordesktop.PublicationFromWire(in.Publication),
+		SessionID: in.SessionId, TaskID: in.TaskId, TurnID: in.TurnId, WorkspaceIDs: in.WorkspaceIds, Digest: hex.EncodeToString(digest[:])})
+	if err != nil {
+		return nil, err
+	}
+	return &out.Receipt, nil
 }
-func (s *ComputerIngress) approveReadAccount(ctx context.Context, operation string, in wire.ChatReadIntentAccountApprove) (*wire.ChatReadIntentAccountApproved, error) {
-	return s.intentDesktop().Approve(ctx, operation, in)
+func (s *ComputerIngress) approveReadAccount(ctx context.Context, operation string, in readAccountConfirmation) (*readApproved, error) {
+	seen := in.Observation
+	out, err := s.intents.Approve(ctx, intentsvc.ApproveCommand{OperationID: operation, Receipt: in.Admission,
+		Approval: intentsvc.Approval{ConfirmedPrincipalKey: in.ConfirmedPrincipalKey, State: seen.State, Source: seen.Source, PrincipalKey: seen.PrincipalKey, ObservedAtMillis: seen.ObservedAtMillis, ExpiresAtMillis: seen.ExpiresAtMillis}})
+	if err != nil {
+		return nil, err
+	}
+	return &readApproved{Admission: in.Admission, ApprovalId: out.Approved.ApprovalID, PrincipalKey: out.Approved.PrincipalKey}, nil
 }
-func (s *ComputerIngress) revokeReadAccount(ctx context.Context, operation string, in wire.ChatReadIntentAccountRevoke) (*wire.ChatReadIntentWithdrawn, error) {
-	return s.intentDesktop().Revoke(ctx, operation, in)
+func (s *ComputerIngress) revokeReadAccount(ctx context.Context, operation string, in readRevocation) (*readWithdrawn, error) {
+	if _, err := s.intents.Revoke(ctx, intentsvc.RevokeCommand{OperationID: operation, Receipt: in.Admission, ApprovalID: in.ApprovalId}); err != nil {
+		return nil, err
+	}
+	return &readWithdrawn{Admission: in.Admission}, nil
 }
-func (s *ComputerIngress) resolveRead(ctx context.Context, operation string, in wire.ChatReadIntentResolve) (*wire.ChatReadIntentResolved, error) {
-	return s.intentDesktop().Resolve(ctx, operation, in)
+
+// resolveRead resolves as the read-only task does: the wire arrays mapped by
+// Chat's policy mapping and resolved by Chat's resolver.
+func (s *ComputerIngress) resolveRead(ctx context.Context, operation string, in readSelection) (*readResolved, error) {
+	raw, err := json.Marshal(in)
+	if err != nil {
+		return nil, err
+	}
+	requested := in.Requested
+	out, err := s.intents.Resolve(ctx, intentsvc.ResolveCommand{OperationID: operation, Receipt: in.Admission, Digest: sha256.Sum256(raw),
+		Request: computerpeer.IntentRequest{Harness: requested.Harness, Model: requested.Model, Effort: requested.Effort, Mode: requested.Mode},
+		Catalogue: func() (computerpeer.IntentCatalogue, error) {
+			policy, profiles, err := turndesktop.ModelPolicy(in.Policy, in.Profiles)
+			if err != nil {
+				return nil, err
+			}
+			return readCatalogue{policy, profiles}, nil
+		},
+		Valid: func(computerpeer.IntentCapture) bool { return true }})
+	if err != nil {
+		return nil, err
+	}
+	c := out.Capture
+	r := c.Resolution
+	return &readResolved{Admission: in.Admission, Selection: wire.BrowserSelection(wireReadSelection(c.Selection)),
+		Resolution: wire.BrowserResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: wireReadSelection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationId: r.TranslationID},
+		Required:   wire.BrowserRequiredControls{Model: c.Required.Model, Effort: c.Required.Effort, Mode: c.Required.Mode, Connector: c.Required.Connector}}, nil
 }
-func (s *ComputerIngress) promoteRead(ctx context.Context, operation string, in wire.ChatReadIntentPromote) (*wire.ChatHandle, error) {
-	return s.intentDesktop().Promote(ctx, operation, in)
+
+type readCatalogue struct {
+	policy   client.ModelPolicy
+	profiles []client.BrowserModelProfile
 }
-func (s *ComputerIngress) withdrawRead(ctx context.Context, operation string, in wire.ChatReadIntentWithdraw) (*wire.ChatReadIntentWithdrawn, error) {
-	return s.intentDesktop().Withdraw(ctx, operation, in)
+
+func (c readCatalogue) Resolve(requested computerpeer.IntentRequest, account string) (*computerpeer.IntentCapture, error) {
+	out, err := selection.Resolver{Digests: intent.SHA256{}}.Resolve(c.policy, client.ModelRequest{Harness: requested.Harness, Model: requested.Model, Effort: requested.Effort, RequestedMode: requested.Mode}, c.profiles, account)
+	if err != nil {
+		return nil, err
+	}
+	r := out.Resolution
+	return &computerpeer.IntentCapture{Selection: computerpeer.IntentSelection(out.Selection),
+		Resolution: computerpeer.IntentResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: computerpeer.IntentSelection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationID},
+		Required:   computerpeer.IntentControls(out.Required)}, nil
 }
-func readAccountOutcome(shape string, value any, err error) (*desktop.Outcome, error) {
-	return intentdesktop.Outcome(shape, value, err)
+
+func wireReadSelection(s computerpeer.IntentSelection) wire.BrowserSelection {
+	return wire.BrowserSelection{Provider: s.Provider, Alias: s.Alias, AccountId: s.AccountID, ModelId: s.ModelID, Effort: s.Effort, Mode: s.Mode, ToolsEnabled: s.ToolsEnabled, ConnectorId: s.ConnectorID, ConnectorGrantId: s.ConnectorGrantID}
+}
+func portReadSelection(s wire.BrowserSelection) computerpeer.IntentSelection {
+	return computerpeer.IntentSelection{Provider: s.Provider, Alias: s.Alias, AccountID: s.AccountId, ModelID: s.ModelId, Effort: s.Effort, Mode: s.Mode, ToolsEnabled: s.ToolsEnabled, ConnectorID: s.ConnectorId, ConnectorGrantID: s.ConnectorGrantId}
+}
+
+func (s *ComputerIngress) promoteRead(ctx context.Context, operation string, in readPromotion) (*wire.ChatHandle, error) {
+	r := in.Resolution
+	out, err := s.intents.Promote(ctx, intentsvc.PromoteCommand{OperationID: operation, Receipt: in.Admission,
+		Promotion: computerpeer.IntentPromotion{Prompt: in.Prompt, Selection: portReadSelection(in.Selection),
+			Resolution: computerpeer.IntentResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: portReadSelection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationId},
+			Required:   computerpeer.IntentControls{Model: in.Required.Model, Effort: in.Required.Effort, Mode: in.Required.Mode, Connector: in.Required.Connector}}})
+	if err != nil {
+		return nil, err
+	}
+	b := out.Handle.Binding
+	return &wire.ChatHandle{HandleId: out.Handle.ID, Binding: wire.ChatTurnBinding{ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerId: b.OwnerID, SessionId: b.SessionID, TaskId: b.TaskID, TaskEpoch: desktop.Decimal(b.TaskEpoch), ParticipantId: b.ParticipantID, TurnId: b.TurnID, OperationId: b.OperationID, TurnGeneration: desktop.Decimal(b.TurnGeneration)}}, nil
+}
+func (s *ComputerIngress) withdrawRead(ctx context.Context, operation string, in readWithdrawal) (*readWithdrawn, error) {
+	if _, err := s.intents.Withdraw(ctx, intentsvc.WithdrawCommand{OperationID: operation, Receipt: in.Admission}); err != nil {
+		return nil, err
+	}
+	return &readWithdrawn{Admission: in.Admission}, nil
+}
+
+// readAccountOutcome renders what came of a call as its caller may rely on it:
+// only an explicit refusal is known, and any other failure stays unknown.
+func readAccountOutcome(err error) (*desktop.Outcome, error) {
+	var refusal intentdomain.Refusal
+	if errors.As(err, &refusal) {
+		return &desktop.Outcome{Status: "refused", Code: refusal.Error()}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &desktop.Outcome{Status: "ok"}, nil
 }
 func (s *ComputerIngress) reads() intentsvc.Fixture { return intentsvc.FixtureOf(s.intents) }
-func (s *ComputerIngress) capturedRead(a wire.ChatComputerAdmissionResponse) (intentsvc.Preview, error) {
-	return s.reads().Captured(computerpeer.IntentReceipt{OwnerID: a.OwnerId, SessionID: a.SessionId, TaskID: a.TaskId, TaskEpoch: a.TaskEpoch, ParticipantID: a.ParticipantId, TurnID: a.TurnId, Generation: a.Generation, OperationID: a.AdmissionOperationId, StoreRevision: a.StoreRevision})
+func (s *ComputerIngress) capturedRead(a computerpeer.IntentReceipt) (intentsvc.Preview, error) {
+	return s.reads().Captured(a)
 }
 func (s *ComputerIngress) setAccountClock(clock computerpeer.IntentClock) {
 	s.reads().SetApprovals(clock)

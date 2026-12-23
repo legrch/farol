@@ -2,25 +2,25 @@ package container
 
 import (
 	"context"
-	"encoding/json"
 	"reflect"
 	"testing"
 
+	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
+
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // Real selection policy and original lifecycle owner; journal, native Computer
 // and browser boundaries remain injected. No runtime/provider proof is implied.
-func readSelectionInput(a wire.ChatComputerAdmissionResponse) wire.ChatReadIntentResolve {
+func readSelectionInput(a computerpeer.IntentReceipt) readSelection {
 	low, standard := "low", "standard"
-	return wire.ChatReadIntentResolve{Admission: a,
+	return readSelection{Admission: a,
 		Policy:    wire.ChatModelPolicy{DefaultHarness: "browser", Harnesses: []wire.ChatHarnessPolicy{{Name: "browser", DefaultModel: "chatgpt", Models: []wire.ChatConfiguredModel{{Alias: "chatgpt", Model: "controlled-model", DefaultEffort: &low}}}}},
 		Requested: wire.ChatModelRequest{Effort: &low, Mode: &standard},
 		Profiles:  []wire.ChatBrowserModelProfile{{Id: "configured", Executor: "browser", RuntimeModel: "controlled-model", ModelId: "controlled-model", DefaultEffort: "low", Mode: "standard", Efforts: []wire.ChatModelEffort{{Requested: "low", Resolved: "low"}}, Required: wire.BrowserRequiredControls{Model: true, Effort: true, Mode: true}}},
 	}
 }
-func resolveReadSelectionFixture(t *testing.T, s *ComputerIngress, a wire.ChatComputerAdmissionResponse) wire.ChatReadIntentResolved {
+func resolveReadSelectionFixture(t *testing.T, s *ComputerIngress, a computerpeer.IntentReceipt) readResolved {
 	t.Helper()
 	got, err := s.resolveRead(context.Background(), "resolve-original-selection", readSelectionInput(a))
 	expected := readIntentPromotion(a)
@@ -58,7 +58,7 @@ func TestReadIntentSelectionKnownRefusalAllowsExactWithdrawal(t *testing.T) {
 	if out, err := s.resolveRead(ctx, "unsupported-model-effort", in); err == nil || out != nil {
 		t.Fatal("unsupported model effort resolved", out, err)
 	}
-	got, err := s.withdrawRead(ctx, "discard-refused-selection", wire.ChatReadIntentWithdraw{Admission: a})
+	got, err := s.withdrawRead(ctx, "discard-refused-selection", readWithdrawal{Admission: a})
 	if err != nil || got == nil || got.Admission != a || f.physical.sends != 0 || f.count("cancel") != 1 || f.count("acknowledge") != 1 {
 		t.Fatal("exact refusal withdrawal", got, err)
 	}
@@ -154,15 +154,15 @@ func TestReadIntentSelectionRefusesInvalidPolicyBeforeClaim(t *testing.T) {
 			case "connector":
 				in.Profiles[0].Required.Connector = true
 			case "owner":
-				in.Admission.OwnerId = "crossed"
+				in.Admission.OwnerID = "crossed"
 			case "task":
-				in.Admission.TaskId = "crossed"
+				in.Admission.TaskID = "crossed"
 			case "withdrawn":
-				if _, err := s.withdrawRead(ctx, "withdraw", wire.ChatReadIntentWithdraw{Admission: a}); err != nil {
+				if _, err := s.withdrawRead(ctx, "withdraw", readWithdrawal{Admission: a}); err != nil {
 					t.Fatal(err)
 				}
 			case "revoked":
-				if _, err := s.revokeReadAccount(ctx, "revoke", wire.ChatReadIntentAccountRevoke{Admission: a, ApprovalId: approval.ApprovalId}); err != nil {
+				if _, err := s.revokeReadAccount(ctx, "revoke", readRevocation{Admission: a, ApprovalId: approval.ApprovalId}); err != nil {
 					t.Fatal(err)
 				}
 			case "authority":
@@ -183,27 +183,20 @@ func TestReadIntentSelectionRefusesInvalidPolicyBeforeClaim(t *testing.T) {
 		})
 	}
 }
-func TestReadIntentSelectionWireRefusalIsClassified(t *testing.T) {
+func TestReadIntentSelectionRefusalIsClassified(t *testing.T) {
 	f, s, a := readIntentUnapprovedFixture(t)
 	approveReadAccountFixture(t, s, a)
 	in := readSelectionInput(a)
 	in.Profiles[0].RuntimeModel = "unsupported"
-	r := s.Methods()["chat.readintent.resolve"]
-	raw, err := json.Marshal(in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := r.Handle(context.Background(), desktop.Request{RequestID: "resolve", OperationID: "unsupported-selection", Body: raw})
-	if err != nil || out == nil {
-		t.Fatal(out, err)
-	}
-	if out.Status != "refused" || out.Code != "CHAT_MODEL_PROFILE_UNSUPPORTED" || f.physical.sends != 0 {
-		t.Fatal(out)
+	got, err := s.resolveRead(context.Background(), "unsupported-selection", in)
+	out, mapped := readAccountOutcome(err)
+	if got != nil || mapped != nil || out.Status != "refused" || out.Code != "CHAT_MODEL_PROFILE_UNSUPPORTED" || f.physical.sends != 0 {
+		t.Fatal(got, out, mapped)
 	}
 }
 
 // Keep the expected bytes independent from resolver internals. The canonical
-// policy hash above is also exercised by the framed read/promote integration.
+// policy hash above is also exercised by the chat.readonly journeys.
 func TestReadSelectionFixtureHasFullProof(t *testing.T) {
 	f, s, a := readIntentFixture(t)
 	c, err := s.resolveRead(context.Background(), "fixture-proof", readSelectionInput(a))
