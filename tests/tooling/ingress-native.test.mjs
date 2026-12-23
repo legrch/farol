@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   ingressNativeArgs,
   ingressNativeCounts,
+  ingressNativeEnv,
   ingressNativeFailures,
   ingressNativePackages,
 } from "../../tooling/check-ingress-native.mjs";
@@ -84,6 +85,34 @@ describe("the gated boot tests", () => {
         lines([...passing(), ...finished(container, "fail")]),
       ),
     ).toThrow("INGRESS_NATIVE_FAILED");
+  });
+
+  it("does not let one package hide another that only skipped", () => {
+    const output = lines([
+      ...test(boot, "TestNativeChat", "pass"),
+      ...finished(boot),
+      ...test(container, "TestShell", "skip", "a_test.go:1: macOS only\n"),
+      ...finished(container),
+    ]);
+    expect(() => ingressNativeCounts(output)).toThrow(
+      "INGRESS_NATIVE_NOTHING_PASSED:" + container,
+    );
+  });
+
+  it("keeps only the build options of an inherited GOFLAGS", () => {
+    const inherited =
+      "-run=TestNothing --skip=Native -short -mod=mod '-tags=a b' -count=0 -failfast -buildvcs=false -list=. -exec=true -n";
+    const env = ingressNativeEnv({ HOME: "/h", GOFLAGS: "-run=x" }, inherited);
+    expect(env).toEqual({
+      HOME: "/h",
+      GOFLAGS: "-buildvcs=auto -mod=mod '-tags=a b' -buildvcs=false",
+    });
+  });
+
+  // An empty variable would let `go env -w` settings apply again.
+  it("never leaves GOFLAGS empty", () => {
+    for (const inherited of ["", "-run=TestNothing"])
+      expect(ingressNativeEnv({}, inherited).GOFLAGS).toBe("-buildvcs=auto");
   });
 
   it("prints what the failed tests and builds said and nothing else", () => {

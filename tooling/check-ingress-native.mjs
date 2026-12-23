@@ -1,7 +1,7 @@
 // The boot tests behind `-ingress-native`: real descriptors, pipes, sockets and
 // stores over disposable profiles. A plain `go test` skips them, so the core
 // gate runs their two packages again with the flag.
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { goCounts } from "./test-scopes.mjs";
 
@@ -23,6 +23,30 @@ export const ingressNativeArgs = Object.freeze([
   "-ingress-native",
 ]);
 
+// The GOFLAGS that shape a build. Every other flag is dropped: -run, -skip,
+// -short and their like would leave gated tests out of a green run.
+const buildFlags = new Set([
+  "buildvcs",
+  "mod",
+  "modcacherw",
+  "modfile",
+  "overlay",
+  "tags",
+  "trimpath",
+]);
+
+/**
+ * The environment of the run, from the GOFLAGS in effect. The result is never
+ * empty, because go then falls back to what `go env -w` stored.
+ */
+export function ingressNativeEnv(env, goflags) {
+  const kept = (goflags.match(/'[^']*'|"[^"]*"|\S+/gu) ?? []).filter((flag) =>
+    buildFlags.has(/^["']?--?([^="']+)/u.exec(flag)?.[1]),
+  );
+  // Go's own default, so that the later flags of the user still win.
+  return { ...env, GOFLAGS: ["-buildvcs=auto", ...kept].join(" ") };
+}
+
 const events = (output) =>
   output
     .split("\n")
@@ -39,6 +63,14 @@ export function ingressNativeCounts(output) {
   if (counts.failed || !counts.reportedSuccess)
     throw Error("INGRESS_NATIVE_FAILED");
   const run = events(output);
+  for (const name of ingressNativePackages)
+    if (
+      !run.some(
+        (event) =>
+          event.Package === name && event.Test && event.Action === "pass",
+      )
+    )
+      throw Error("INGRESS_NATIVE_NOTHING_PASSED:" + name);
   const skipped = new Set(
     run
       .filter((event) => event.Test && event.Action === "skip")
@@ -74,7 +106,10 @@ export function ingressNativeFailures(output) {
 }
 
 function main() {
+  // `go env` also reads the stored settings, which the environment does not show.
+  const goflags = execFileSync("go", ["env", "GOFLAGS"], { encoding: "utf8" });
   const run = spawnSync("go", ingressNativeArgs, {
+    env: ingressNativeEnv(process.env, goflags.trim()),
     encoding: "utf8",
     maxBuffer: 256 * 1024 * 1024,
     stdio: ["ignore", "pipe", "inherit"],
