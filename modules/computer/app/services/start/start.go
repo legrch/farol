@@ -56,7 +56,7 @@ type attempt struct {
 	// stops counts the lifecycle stops this start knows of.
 	stops uint64
 	// from and observed are a recovery's: the closed binding, and whether what
-	// it saw still stands.
+	// it saw still stands, which decides up to the launch.
 	from     *connector.Binding
 	observed func() bool
 	// effected says that something was sent or written, sent that the tunnel
@@ -64,14 +64,20 @@ type attempt struct {
 	effected, sent bool
 }
 
+// recovered says that the observation of a recovery does not forbid going on.
+// Once the client is started it decides nothing: nobody stops anything when it
+// expires, so the start is one like any other.
 func (a *attempt) recovered() bool {
-	return a.from == nil || a.observed != nil && a.observed()
+	return a.from == nil || a.sent || a.observed != nil && a.observed()
 }
 
-// reaches says that a Quit or a lost recovery did not overtake the start. It is
-// what the tunnel owner asks while it works: a cancellation is not in it, so
-// that what was dispatched is waited for and recorded.
-func (a *attempt) reaches() bool { return !a.s.deps.Desktop.Closed() && a.recovered() }
+// alive says that no Quit overtook the start. It is what the tunnel owner asks
+// while it waits for the client: neither a cancellation nor an expiry is in it,
+// so that what was dispatched is waited for and recorded.
+func (a *attempt) alive() bool { return !a.s.deps.Desktop.Closed() }
+
+// reaches adds that no lost recovery overtook it either.
+func (a *attempt) reaches() bool { return a.alive() && a.recovered() }
 
 // permitted is asked right before each effect.
 func (a *attempt) permitted() bool { return a.ctx.Err() == nil && a.reaches() }
@@ -422,8 +428,8 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 		Executable: selected, ConnectorGeneration: generation, ComputerGeneration: computer,
 		BuildID: deps.BuildID, LaunchContractSHA256: opened.LaunchSHA256,
 		// Confirm is the last question before the one attempt, so it hears a
-		// cancellation; Check is asked during the wait too.
-		Check: question(a.reaches), Confirm: question(a.permitted),
+		// cancellation and an expiry; Check is asked during the wait too.
+		Check: question(a.alive), Confirm: question(a.permitted),
 	})
 	a.sent = err == nil || failure.Of(err) == failure.Unknown
 	if err != nil {

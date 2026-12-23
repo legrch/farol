@@ -109,3 +109,41 @@ func TestSleepPausesBetweenTheRecordedStopAndTheOpen(t *testing.T) {
 		}
 	}
 }
+
+// The observation of a recovery decides up to the launch. Once the client is
+// started the start goes to its recorded end, whatever expires meanwhile.
+func TestAnObservationThatExpiresAfterTheLaunchKeepsTheSuccessor(t *testing.T) {
+	for _, event := range []Signal{Suspended, Invalidated, Suppressed} {
+		w, s, _ := lost(t)
+		w.verdicts = repeated(connector.TransportExited, 1)
+		w.hooks["start"] = func() { signal(t, s, event) }
+		result := observe(t, s)
+		if len(result.Reports) != 1 || result.Reports[0].Code != codeRecovered {
+			t.Fatal(event, result.Reports, w.calls())
+		}
+		if runtime := w.runtime(t); runtime == nil || runtime.State != connector.RuntimeReady || !w.called("challenge") {
+			t.Fatal(event, runtime, w.calls())
+		}
+		// Nobody has to stop it: it is supervised like any other.
+		delete(w.hooks, "start")
+		signal(t, s, Resumed)
+		w.verdicts = repeated(connector.TransportHealthy, 1)
+		observe(t, s)
+		if samples(w) != 2 {
+			t.Fatal(event, w.calls())
+		}
+	}
+}
+
+func TestAnObservationThatExpiresBeforeTheLaunchStartsNothing(t *testing.T) {
+	for _, event := range []Signal{Suspended, Invalidated, Suppressed} {
+		w, s, _ := lost(t)
+		w.verdicts = repeated(connector.TransportExited, 1)
+		w.hooks["preparing"] = func() { signal(t, s, event) }
+		result := observe(t, s)
+		if len(result.Reports) != 1 || result.Reports[0].Code != string(connector.RefusedAuthority) ||
+			w.called("start") || w.runtime(t) != nil {
+			t.Fatal(event, result.Reports, w.calls())
+		}
+	}
+}

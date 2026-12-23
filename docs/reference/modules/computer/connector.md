@@ -335,7 +335,9 @@ the desktop still does all of it. Its ports are in
   start that ended unreachable or in an error.
 - `Recover` proves the old session closed, records it stopped at the expected
   revision and starts from the old binding. Sleep may pause it only between that
-  record and the open.
+  record and the open. What the supervision saw decides up to the launch: once
+  the client is started, an expiry ends nothing, and the successor is recorded
+  and challenged as any start is.
 - `Observe` and `Signal` are the supervision: the samples and their delays are a
   rule of `domain/connector`, the timer and the power events are the caller's.
 
