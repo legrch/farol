@@ -79,12 +79,12 @@ func (w *world) reached(point string) error {
 
 func (w *world) Current(context.Context) *document.Object { return w.saved }
 
-// Stop is the settings owner's turn: current, the intent, the write and current
-// again.
+// Stop is the settings owner's turn: it asks whether the stop is current before
+// and after the intent, twice at the write and once after it.
 func (w *world) Stop(ctx context.Context, stopped capability.StoppedPublication) (capability.Recorded, journal.StopSettingsReceipt) {
 	lost := capability.Recorded{Status: capability.RecordUnknown, Code: codeWrite}
 	refused := capability.Recorded{Status: capability.RecordRefused, Code: codeWrite}
-	if !stopped.Current() {
+	if !stopped.Current() || !stopped.Current() {
 		return refused, journal.StopSettingsReceipt{}
 	}
 	next := w.saved.With("revision", w.saved.Count("revision")+1)
@@ -92,7 +92,7 @@ func (w *world) Stop(ctx context.Context, stopped capability.StoppedPublication)
 	if stopped.Admit(ctx, plan) != nil {
 		return lost, journal.StopSettingsReceipt{}
 	}
-	if w.reached("write") != nil {
+	if !stopped.Current() || !stopped.Current() || w.reached("write") != nil {
 		return refused, journal.StopSettingsReceipt{}
 	}
 	w.saved = next
@@ -156,7 +156,11 @@ func (w *world) Close(context.Context, string) (capability.Closure, error) {
 		w.reached("close")
 }
 
-func (w *world) Closed() bool      { return w.closed }
+// Closed is the question whether a drain is still current: each one is noted.
+func (w *world) Closed() bool {
+	w.asked = append(w.asked, "current")
+	return w.closed
+}
 func (w *world) AgentActive() bool { return w.agent }
 
 func (w *world) Remove(_ context.Context, parentID, effectID string) (journal.Removal, error) {

@@ -11,13 +11,14 @@ import (
 
 const folders = `{"kind":"computer.update-commands","commands":"verification"}`
 
-// The one order of a drain, from the admission of the stop to the change.
+// The one order of a drain, from the admission of the stop to the change, with
+// every place where it asks whether it is still current.
 var order = []string{
-	"unconfirmed", "continuity", "unconfirmed", "admit",
-	"begin", "wait", "tunnel", "close", "confirm", "stop_ack",
-	"settings_intent", "write", "settings_ack",
-	"cleanup_intent", "remove", "cleanup_ack", "prerequisite_complete",
-	"apply",
+	"unconfirmed", "continuity", "current", "current", "unconfirmed", "current", "admit",
+	"begin", "wait", "tunnel", "close", "confirm", "stop_ack", "current", "current",
+	"current", "current", "settings_intent", "current", "current", "write", "current", "settings_ack",
+	"current", "cleanup_intent", "remove", "cleanup_ack", "prerequisite_complete", "current",
+	"current", "apply", "current",
 }
 
 func drainable(t *testing.T) (*Service, *world) {
@@ -47,29 +48,33 @@ func TestADrainKeepsItsOrder(t *testing.T) {
 // A step that fails ends the drain there: the change is not applied, no later
 // step runs and the answer is unknown once the stop was admitted.
 func TestNoStepFollowsAFailedOne(t *testing.T) {
-	for _, step := range order[3 : len(order)-1] {
+	for at, step := range order {
+		if at < slices.Index(order, "admit") || step == "current" || step == "apply" {
+			continue
+		}
 		s, w := drainable(t)
 		w.failures[step] = true
 		got := change(t, s, w, folders)
 		code := codeUnconfirmed
-		if at := slices.Index(order, step); at >= slices.Index(order, "settings_intent") {
+		if at >= slices.Index(order, "settings_intent") {
 			code = codeWrite
 		}
 		if got.Status != Unknown || got.Code != code || got.Applied {
 			t.Error(step, got.Status, got.Code, got.Applied)
 		}
-		want := order[:slices.Index(order, step)+1]
+		want := slices.Clone(order[:at+1])
 		// A connector that could not be stopped is still closed, and then
 		// nothing is confirmed.
 		switch step {
 		case "begin":
-			want = append(slices.Clone(want), "close")
+			want = append(want, "close")
 		case "wait":
-			want = append(slices.Clone(want), "tunnel", "close")
+			want = append(want, "tunnel", "close")
 		case "tunnel":
-			want = append(slices.Clone(want), "close")
+			want = append(want, "close")
 		}
-		if !slices.Equal(w.asked, want) {
+		// It is asked once more after the phase that failed.
+		if !slices.Equal(w.asked, append(want, "current")) {
 			t.Error(step, w.asked)
 		}
 	}
