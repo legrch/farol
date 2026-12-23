@@ -80,9 +80,11 @@ type gate chan struct{}
 func (g gate) lock()   { g <- struct{}{} }
 func (g gate) unlock() { <-g }
 
-// run is one turn of the queue. outcome is read once done is closed.
+// run is one turn of the queue. work is given the owner's Stops counted as the
+// turn began, before anything was asked: one taken since refuses its start.
+// outcome is read once done is closed.
 type run struct {
-	work    func() Outcome
+	work    func(stops uint64) Outcome
 	outcome Outcome
 	done    chan struct{}
 }
@@ -146,14 +148,14 @@ func (s *Service) serve() {
 			}
 			return
 		}
-		suspended := s.suspended
+		suspended, stops := s.suspended, s.stops
 		var next *run
 		if !suspended && len(s.queue) > 0 {
 			next, s.queue = s.queue[0], s.queue[1:]
 		}
 		s.mu.unlock()
 		if next != nil {
-			next.outcome = next.work()
+			next.outcome = next.work(stops)
 			close(next.done)
 			continue
 		}
@@ -169,11 +171,11 @@ func (s *Service) serve() {
 		case <-s.due:
 			s.due, s.stopDue = nil, nil
 			s.mu.lock()
-			held := s.suspended || s.closed
+			held, stops := s.suspended || s.closed, s.stops
 			s.mu.unlock()
 			if !held {
 				s.mark.pause = nil
-				s.again()
+				s.again(stops)
 			}
 		}
 	}
@@ -199,7 +201,7 @@ func (s *Service) poke() {
 
 // enqueue takes a turn for work, or answers nil once Close was taken. The
 // caller holds mu.
-func (s *Service) enqueue(work func() Outcome) *run {
+func (s *Service) enqueue(work func(uint64) Outcome) *run {
 	if s.closed {
 		return nil
 	}
@@ -259,7 +261,7 @@ type IdleResult struct{}
 // Idle returns once every run queued before it has ended.
 func (s *Service) Idle(ctx context.Context, _ IdleQuery) (*IdleResult, error) {
 	s.mu.lock()
-	turn := s.enqueue(func() Outcome { return Skipped })
+	turn := s.enqueue(func(uint64) Outcome { return Skipped })
 	s.mu.unlock()
 	if _, err := await(ctx, turn); err != nil {
 		return nil, err

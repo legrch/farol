@@ -27,7 +27,7 @@ func (s *Service) Launch(ctx context.Context, command LaunchCommand) (*LaunchRes
 	var turn *run
 	if s.launch == nil {
 		s.launch = &command
-		turn = s.enqueue(func() Outcome { return s.look(true) })
+		turn = s.enqueue(func(stops uint64) Outcome { return s.look(true, stops) })
 	}
 	s.mu.unlock()
 	outcome, err := await(ctx, turn)
@@ -58,28 +58,27 @@ func (s *Service) observe() {
 	if s.launch == nil || s.observing {
 		return
 	}
-	s.observing = s.enqueue(func() Outcome {
+	s.observing = s.enqueue(func(stops uint64) Outcome {
 		s.mu.lock()
 		s.observing = false
 		s.mu.unlock()
-		return s.again()
+		return s.again(stops)
 	}) != nil
 }
 
 // again is a run after the launch: only a file mark gives it something to do.
-func (s *Service) again() Outcome {
+func (s *Service) again(stops uint64) Outcome {
 	if s.current() == nil {
 		return Skipped
 	}
-	return s.look(false)
+	return s.look(false, stops)
 }
 
 // look is one run: the step over the mark, then the resume. On the service's
 // goroutine.
-func (s *Service) look(atLaunch bool) Outcome {
-	// A Stop taken from here on refuses this run's start.
+func (s *Service) look(atLaunch bool, stops uint64) Outcome {
 	s.mu.lock()
-	stops, launch := s.stops, *s.launch
+	launch := *s.launch
 	s.mu.unlock()
 	marked := s.reverify()
 	if marked.outcome != "" {

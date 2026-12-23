@@ -25,7 +25,7 @@ type CalledOffResult struct{ Outcome Outcome }
 // update made, once. Any later write wins.
 func (s *Service) CalledOff(ctx context.Context, command CalledOffCommand) (*CalledOffResult, error) {
 	s.mu.lock()
-	turn := s.enqueue(func() Outcome { return s.restore(command) })
+	turn := s.enqueue(func(stops uint64) Outcome { return s.restore(command, stops) })
 	s.mu.unlock()
 	outcome, err := await(ctx, turn)
 	if err != nil {
@@ -34,10 +34,7 @@ func (s *Service) CalledOff(ctx context.Context, command CalledOffCommand) (*Cal
 	return &CalledOffResult{outcome}, nil
 }
 
-func (s *Service) restore(command CalledOffCommand) Outcome {
-	s.mu.lock()
-	stops := s.stops
-	s.mu.unlock()
+func (s *Service) restore(command CalledOffCommand, stops uint64) Outcome {
 	held := s.current()
 	if command.Before == nil || command.Stopped == nil || held == nil {
 		return Skipped
