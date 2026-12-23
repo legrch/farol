@@ -353,7 +353,13 @@ export class ProductConfigurationService {
   // before its replacement begins, so a crash or failed post-rename sync
   // cannot leave an old Settings admission pointing at new secret bytes.
   async beginSecureMcpCredentialChange(): Promise<MutationResult> {
-    return this.ruled(() => ({ kind: "beginCredential", input: {} }));
+    // The key is replaced only behind a fence this answer really raised.
+    return this.ruled(() => ({ kind: "beginCredential", input: {} }), {
+      holds: (next, before) =>
+        next.setup.connect.outcomeUnknown &&
+        next.connectors.secureMcp.generation ===
+          before.connectors.secureMcp.generation + 1,
+    });
   }
 
   // Only the host that has completed the exact credential write may clear
@@ -1259,6 +1265,8 @@ export class ProductConfigurationService {
       skipUnchanged?: boolean;
       // The caller's admission, asked again once Go has answered.
       admit?: () => boolean;
+      // What the answered document must hold to be this change's answer.
+      holds?: (next: ProductSettings, before: ProductSettings) => boolean;
       fence?: StoreWriteFence;
       provenPending?: boolean;
       adopt?: boolean;
@@ -1269,6 +1277,7 @@ export class ProductConfigurationService {
       if (original === null) return this.failure("SETTINGS_UNAVAILABLE");
       if (!this.settingsRules) return this.failure("SETTINGS_UNAVAILABLE");
       let patch: string;
+      let next: ProductSettings;
       try {
         const before = this.fenceTaskSource(original);
         const ruling = await this.settingsRules(
@@ -1279,6 +1288,9 @@ export class ProductConfigurationService {
         if (ruling.status === "refused")
           return this.failure(ruledRefusal(ruling.code));
         patch = ruling.patch;
+        next = withPatch(before, patch);
+        if (options.holds && !options.holds(next, before))
+          return this.failure("SETTINGS_UNAVAILABLE");
       } catch {
         return this.failure("SETTINGS_UNAVAILABLE");
       }
@@ -1289,7 +1301,7 @@ export class ProductConfigurationService {
       if (options.skipUnchanged && patch === "{}")
         return { ok: true, snapshot: this.snapshot() };
       return this.commit(
-        (settings) => withPatch(settings, patch),
+        () => next,
         options.fence,
         false,
         options.provenPending,

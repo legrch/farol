@@ -1294,3 +1294,31 @@ describe("Save over lost settings rules", () => {
     expect(h.storeSpy).not.toHaveBeenCalled();
   });
 });
+
+describe("Save over an answer that is not the rule's", () => {
+  const fenced = (revision: number, more: object) =>
+    JSON.stringify({ revision, ...more });
+
+  it.each<[string, (revision: number) => string]>([
+    ["a list", () => "[]"],
+    ["nothing", () => "{}"],
+    ["an unknown field", (r) => fenced(r + 1, { extra: true })],
+    ["a skipped revision", (r) => fenced(r + 2, {})],
+    ["no fence", (r) => fenced(r + 1, {})],
+  ])("writes nothing and never calls the key store on %s", async (_, patch) => {
+    const h = await harness();
+    const before = await h.settings.load();
+    h.rules.ask = async (revision) => ({
+      status: "answered",
+      patch: patch(revision),
+    });
+
+    expect(await h.configure(NEW_KEY)).toMatchObject({
+      ok: false,
+      error: "SETTINGS_UNAVAILABLE",
+    });
+    expect(h.storeSpy).not.toHaveBeenCalled();
+    expect(await h.key()).toBe(OLD_KEY);
+    expect(await h.settings.load()).toEqual(before);
+  });
+});

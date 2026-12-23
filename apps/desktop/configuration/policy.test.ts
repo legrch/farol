@@ -260,6 +260,18 @@ describe("the desktop's side of the rules", () => {
     expect(facts).not.toContain("pendingEdit");
   });
 
+  it.each([
+    ["a list", "[]"],
+    ["an unknown field", '{"extra":1}'],
+    ["an unknown step field", '{"step":{"visited":true}}'],
+    ["a wrong type", '{"generation":"2"}'],
+    ["a skipped revision", '{"revision":3}'],
+    ["a changed folder it does not hold", '{"folders":[{"workspaceId":"a"}]}'],
+    ["a removed folder it does not hold", '{"removed":"a"}'],
+  ])("refuses %s", (_, patch) => {
+    expect(() => withPatch(settings(), patch)).toThrow();
+  });
+
   it("writes an answer's fields and leaves the rest", () => {
     const current = settings();
     expect(withPatch(current, "{}")).toBe(current);

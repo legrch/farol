@@ -1,4 +1,11 @@
-import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
+import { z } from "zod";
+import { SecureMcpConnectorSchema } from "../../../src/pkg/product-settings/connector";
+import {
+  ProductSettingsSchema,
+  type ProductSettings,
+} from "../../../src/pkg/product-settings/contract";
+import { SetupReadinessSchema } from "../../../src/pkg/product-settings/setup";
+import { ApprovedProductWorkspaceSchema } from "../../../src/pkg/product-settings/workspace";
 
 // The desktop's side of Go's settings and connector record rules: what it sends
 // of the current document, the one change it asks for, and how the answered
@@ -94,21 +101,72 @@ export function settingsCommand(change: SettingsChange): string {
 
 type Fields = Record<string, unknown>;
 
-// An absent field is unchanged and null clears it.
-type Patch = Readonly<{
-  revision?: number;
-  generation?: number;
-  name?: string;
-  commands?: string;
-  filePolicy?: string;
-  added?: Fields;
-  removed?: string;
-  folders?: readonly (Fields & { workspaceId: string })[];
-  step?: Fields;
-  dropRuntime?: true;
-  connector?: Fields;
-  connect?: Fields;
-}>;
+const computer = ProductSettingsSchema.shape.computer.shape;
+const folder = ApprovedProductWorkspaceSchema.shape;
+const record = SecureMcpConnectorSchema.shape;
+
+const added = z.strictObject({
+  workspaceId: folder.workspaceId,
+  root: folder.root,
+  label: folder.label,
+  access: folder.access,
+  excludedPaths: folder.excludedPaths,
+  rootIdentity: folder.rootIdentity,
+  gitMetadata: folder.gitMetadata,
+  gitHistoryApproved: folder.gitHistoryApproved,
+  accessCheck: folder.accessCheck,
+});
+
+const changedFolder = z.strictObject({
+  workspaceId: folder.workspaceId,
+  access: folder.access.optional(),
+  excludedPaths: folder.excludedPaths.optional(),
+  gitHistoryApproved: folder.gitHistoryApproved,
+  rootIdentity: folder.rootIdentity,
+  gitMetadata: folder.gitMetadata.unwrap().nullable().optional(),
+  accessCheck: folder.accessCheck,
+});
+
+// The one shape Go may answer with. An absent field is unchanged and null
+// clears it; anything else is no answer at all.
+export const SettingsPatchSchema = z.strictObject({
+  revision: z.number().int().positive().optional(),
+  generation: computer.generation.optional(),
+  name: computer.name.optional(),
+  commands: computer.commands.removeDefault().optional(),
+  filePolicy: computer.filePolicy,
+  added: added.optional(),
+  removed: folder.workspaceId.optional(),
+  folders: z.array(changedFolder).optional(),
+  step: SetupReadinessSchema.pick({
+    configured: true,
+    reachable: true,
+    outcomeUnknown: true,
+    verified: true,
+    needsAction: true,
+    unavailable: true,
+  })
+    .partial()
+    .optional(),
+  dropRuntime: z.literal(true).optional(),
+  connector: z
+    .strictObject({
+      generation: record.generation.optional(),
+      tunnelId: record.tunnelId.optional(),
+      tunnelClient: record.tunnelClient.optional(),
+      credential: record.credential.optional(),
+      chatgptApp: record.chatgptApp,
+      appVerificationPending: z.boolean().nullable().optional(),
+      runtime: record.runtime.optional(),
+      challenge: record.challenge.removeDefault().optional(),
+      attachment: record.attachment.optional(),
+      lastVerifiedAttachment: record.lastVerifiedAttachment
+        .removeDefault()
+        .optional(),
+    })
+    .optional(),
+  connect: SetupReadinessSchema.optional(),
+});
 
 // Fields the file leaves out instead of writing null.
 const omitted = new Set([
@@ -123,12 +181,30 @@ function assign(into: Fields, changes: Fields): void {
     else into[name] = value;
 }
 
-/** The document with Go's answer in it; the same object when nothing changes. */
+/**
+ * The document with Go's answer in it; the same object when nothing changes. It
+ * throws on an answer outside the closed shape, for a folder the document does
+ * not hold, or with a revision that is neither this one nor the next.
+ */
 export function withPatch(
   settings: ProductSettings,
   raw: string,
 ): ProductSettings {
-  const patch = JSON.parse(raw) as Patch;
+  const patch = SettingsPatchSchema.parse(JSON.parse(raw));
+  if (
+    patch.revision !== undefined &&
+    patch.revision !== settings.revision &&
+    patch.revision !== settings.revision + 1
+  )
+    throw new Error("SETTINGS_PATCH_REVISION");
+  const held = (id: string) => {
+    const found = settings.computer.workspaces.some(
+      (item) => item.workspaceId === id,
+    );
+    if (!found) throw new Error("SETTINGS_PATCH_FOLDER");
+  };
+  if (patch.removed !== undefined) held(patch.removed);
+  patch.folders?.forEach((item) => held(item.workspaceId));
   if (Object.keys(patch).length === 0) return settings;
   const next = structuredClone(settings);
   const computer = next.computer as unknown as Fields;
@@ -141,7 +217,7 @@ export function withPatch(
       (item) => item.workspaceId !== patch.removed,
     );
   if (patch.added !== undefined) {
-    const { accessCheck, ...added } = patch.added;
+    const { accessCheck, ...added } = patch.added as Fields;
     // A folder that was never checked has no check at all.
     workspaces = [
       ...workspaces,
