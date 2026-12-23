@@ -201,6 +201,31 @@ describe("Quit", () => {
     ).rejects.toThrow("CHATGPT_TASK_JOURNAL_FAILED");
   });
 
+  it("waits for every call it sends, whenever it is made", async () => {
+    for (let tick = 0; tick < 16; tick += 1) {
+      let answer!: (value: never) => void;
+      let sent = false;
+      const { owner } = ledger({
+        retain: () => new Promise((resolve) => (answer = resolve)),
+        acknowledge: () => {
+          sent = true;
+          return new Promise(() => undefined);
+        },
+      });
+      void owner.retain(null, id, {} as never, false);
+      const closed = vi.fn();
+      void owner
+        .seal(Date.now() + 40, Promise.resolve())
+        .then(closed, () => undefined);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      answer({ status: "done", value: {} } as never);
+      for (let passed = 0; passed < tick; passed += 1) await null;
+      void owner.acknowledge(null, id);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (sent) expect(closed, `tick ${tick}`).not.toHaveBeenCalled();
+    }
+  });
+
   it("keeps the failure of the saves beside it", async () => {
     const { owner } = ledger();
     await expect(

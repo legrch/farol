@@ -115,10 +115,12 @@ export function createOperationLedger(
     while (flying.size > 0) await Promise.all(flying);
   }
 
-  // A command makes its calls one after another: both sets must be empty.
-  async function ended(): Promise<void> {
+  // A command makes its calls one after another: both sets must be empty. No
+  // more is taken in the tick that saw them so: nothing slips in unwaited.
+  async function end(): Promise<void> {
     while (admitted.size + flying.size > 0)
       await Promise.all([...admitted, ...flying]);
+    sealed = true;
   }
 
   return {
@@ -175,7 +177,7 @@ export function createOperationLedger(
       // The tasks' saves end first, so a result their turns report still leaves.
       const [others] = await Promise.allSettled([beside]);
       try {
-        await withinQuitDeadline(ended(), deadlineAt, FAILED);
+        await withinQuitDeadline(end(), deadlineAt, FAILED);
       } finally {
         sealed = true;
       }
