@@ -1,7 +1,7 @@
-// The Go owner of the settings document replays what the desktop did, as
-// recorded in tests/fixtures/settings-document-cases.json by
-// tests/integration/settings-document-cases.test.ts: every call must answer the
-// same code, ask the serving authority the same things in the same order, leave
+// The Go owner of the settings document replays what the desktop did while it
+// wrote the file itself, as recorded in
+// tests/fixtures/settings-document-cases.json. The recording is frozen: its
+// generator went with that writer. Every call must answer the same code, ask the serving authority the same things in the same order, leave
 // the same bytes in config.json and show the same document.
 package settings_test
 

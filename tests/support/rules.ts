@@ -1,37 +1,58 @@
-// Go's settings and connector record rules as the product asks for them: the
-// real `farol serve`, built from this tree, over the real frames. It runs on
-// Linux too: a serve without a native launch needs no profile.
+// The desktop's settings owners as the product composes them: the real `farol
+// serve`, built from this tree, over the real frames. The questions Go answers
+// need no native launch; the settings document needs one over its state
+// directory, as the desktop starts it. Both run on Linux too.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import os from "node:os";
 import path from "node:path";
-import { afterAll } from "vitest";
+import { afterAll, beforeAll } from "vitest";
 
 import { spawnCore, type Client } from "../../apps/desktop/bridge/client";
-import { SettingsPolicyBridge } from "../../apps/desktop/bridge/settings";
+import {
+  SettingsPolicyBridge,
+  type SettingsReply,
+} from "../../apps/desktop/bridge/settings";
 import type { SettingsRules } from "../../apps/desktop/configuration/policy";
 import {
   ProductConfigurationService,
   type ProductConfigurationDependencies,
+  type SettingsLink,
   type ProductSettingsStore,
 } from "../../apps/desktop/configuration/product";
+import { openSettingsCore, writeSettings, type SettingsCore } from "./settings";
 
-let core: Promise<Client> | undefined;
-let directory: string | undefined;
+let binary: string | undefined;
+let rules: Promise<Client> | undefined;
+const cores = new Set<SettingsCore>();
+const directories: string[] = [];
 
-async function start(): Promise<Client> {
-  directory = realpathSync(mkdtempSync(path.join(tmpdir(), "farol-rules-")));
-  const executable = path.join(directory, "farol");
-  execFileSync("go", ["build", "-o", executable, "./cmd/farol"], {
-    cwd: path.resolve(import.meta.dirname, "../.."),
-  });
-  return spawnCore(executable, "settings-rules", "development", 15_000);
+function scratch(prefix: string): string {
+  const directory = realpathSync(mkdtempSync(path.join(os.tmpdir(), prefix)));
+  directories.push(directory);
+  return directory;
 }
 
+function executable(): string {
+  if (!binary) {
+    binary = path.join(scratch("farol-rules-"), "farol");
+    execFileSync("go", ["build", "-o", binary, "./cmd/farol"], {
+      cwd: path.resolve(import.meta.dirname, "../.."),
+    });
+  }
+  return binary;
+}
+
+// The first build may outlast a single test's time.
+beforeAll(() => void executable(), 300_000);
+
 afterAll(async () => {
-  await (await core?.catch(() => undefined))?.close();
-  core = undefined;
-  if (directory) rmSync(directory, { recursive: true, force: true });
+  for (const core of [...cores]) await stopSettingsCore(core);
+  await (await rules?.catch(() => undefined))?.close();
+  rules = undefined;
+  binary = undefined;
+  for (const directory of directories.splice(0))
+    rmSync(directory, { recursive: true, force: true });
 }, 30_000);
 
 export const goSettingsRules: SettingsRules = async (
@@ -39,18 +60,105 @@ export const goSettingsRules: SettingsRules = async (
   facts,
   command,
 ) =>
-  new SettingsPolicyBridge(await (core ??= start())).decide(
-    revision,
-    facts,
-    command,
-  );
+  new SettingsPolicyBridge(
+    await (rules ??= spawnCore(
+      executable(),
+      "settings-rules",
+      "development",
+      15_000,
+    )),
+  ).decide(revision, facts, command);
 
-/** The Settings service with Go's rules, as the desktop composes it. */
+/** One core serving the settings document of a state directory. */
+export async function startSettingsCore(
+  stateDirectory: string,
+  computerId?: string,
+  options: Readonly<{ mutations?: boolean }> = {},
+): Promise<SettingsCore> {
+  const core = await openSettingsCore({
+    executable: executable(),
+    stateDirectory,
+    ...(computerId ? { computerId } : {}),
+    ...options,
+  });
+  cores.add(core);
+  return core;
+}
+
+export async function stopSettingsCore(core: SettingsCore): Promise<void> {
+  if (cores.delete(core)) await core.close();
+}
+
+type Follower = Parameters<SettingsLink["follow"]>;
+
+/** Answers one change in place of the core, or around it. */
+export type ChangeFault = (
+  kind: string,
+  send: () => Promise<SettingsReply>,
+) => Promise<SettingsReply>;
+
+/**
+ * The Settings service as the desktop composes it: started from the saved file,
+ * then attached to a core over the same state directory.
+ */
 export class RuledConfigurationService extends ProductConfigurationService {
+  private readonly stateRoot: string;
+  private follower: Follower | undefined;
+  core: SettingsCore | undefined;
+  /** Set to lose or spoil the answers of chosen changes. */
+  intercept: ChangeFault | undefined;
+
   constructor(
     store: ProductSettingsStore,
     dependencies: ProductConfigurationDependencies = {},
   ) {
-    super(store, { settingsRules: goSettingsRules, ...dependencies });
+    super(store, dependencies);
+    this.stateRoot = (
+      store as unknown as { options: { root: string } }
+    ).options.root;
+  }
+
+  override async initialize(): Promise<void> {
+    await super.initialize();
+    if (this.core) return;
+    await this.startCore();
+    this.attachDocuments({
+      change: (kind, now, input, revision) => {
+        const send = () =>
+          this.core!.documents.change(kind, now, input, revision);
+        return this.intercept ? this.intercept(kind, send) : send();
+      },
+      clear: (id) => this.core!.documents.clear(id),
+      release: (id) => this.core!.documents.release(id),
+      stopped: (input) => this.core!.documents.stopped(input),
+      follow: (...follower) => {
+        this.follower = follower;
+        this.core!.documents.follow(...follower);
+      },
+    });
+  }
+
+  private async startCore(): Promise<void> {
+    const snapshot = this.snapshot();
+    this.core = await startSettingsCore(
+      this.stateRoot,
+      snapshot.status === "ready"
+        ? snapshot.settings.computer.computerId
+        : undefined,
+    );
+    if (this.follower) this.core.documents.follow(...this.follower);
+    await this.core.documents.publish();
+  }
+
+  /** Ends the core, as a lost or closed one would. */
+  async stopCore(): Promise<void> {
+    if (this.core) await stopSettingsCore(this.core);
+  }
+
+  /** Replaces the saved document while no core holds it, then starts one. */
+  async seed(document: unknown): Promise<void> {
+    await this.stopCore();
+    writeSettings(this.stateRoot, document);
+    await this.startCore();
   }
 }

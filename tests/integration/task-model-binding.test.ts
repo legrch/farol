@@ -39,8 +39,8 @@ describe("settings edit through MCP to the resolved task model", () => {
   it.each(["luna", "simple", "luna.v2"])(
     "reloads model data without changing the exact issued %s binding",
     async (initialAlias) => {
-      const root = await fs.mkdtemp(
-        path.join(os.tmpdir(), "farol-model-dispatch-"),
+      const root = await fs.realpath(
+        await fs.mkdtemp(path.join(os.tmpdir(), "farol-model-dispatch-")),
       );
       const connections: Array<{ client: Client; close: () => Promise<void> }> =
         [];
@@ -63,7 +63,7 @@ describe("settings edit through MCP to the resolved task model", () => {
           tasks.harnesses.codex!.models[initialAlias]!.model;
         const originalEffort =
           tasks.harnesses.codex!.models[initialAlias]!.defaultEffort;
-        await store.save({ ...snapshot.settings, tasks });
+        await configuration.seed({ ...snapshot.settings, tasks });
         const journal = new PrivateCodexHandoffJournal(
           path.join(root, "handoffs"),
         );
@@ -157,7 +157,7 @@ describe("settings edit through MCP to the resolved task model", () => {
           now,
         );
         async function connect(continueQualified = false) {
-          const loaded = (await store.load())!;
+          const loaded = (await store.loadExisting())!;
           const resolved = resolveOwnerTaskModel(loaded, { harness: "codex" });
           if (resolved.status !== "ready")
             throw new Error("model selection unavailable");
@@ -262,7 +262,7 @@ describe("settings edit through MCP to the resolved task model", () => {
           model: "replacement-from-json",
           defaultEffort: "xhigh",
         };
-        await store.save({ ...snapshot.settings, tasks });
+        await configuration.seed({ ...snapshot.settings, tasks });
         const secondClient = await connect(true);
         const secondKey = randomUUID();
         const createdNext = await secondClient.callTool({

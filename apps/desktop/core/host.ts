@@ -27,7 +27,6 @@ import { ReadIntentBridge } from "../bridge/intent.ts";
 import { SettingsDeliveryBridge } from "../bridge/delivery.ts";
 import { TaskModelPolicyBridge } from "../bridge/policy.ts";
 import { TaskModelCatalogueBridge } from "../bridge/catalogue.ts";
-import { TaskCurrentSettingsBridge } from "../bridge/current.ts";
 import { TaskRegistryBridge } from "../bridge/registry.ts";
 import { OperationLedgerBridge } from "../bridge/operation.ts";
 import { RetainedConversationBridge } from "../bridge/retained.ts";
@@ -37,11 +36,7 @@ import {
   type ContextSessionCallbacks,
 } from "../bridge/session.ts";
 import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contract";
-import {
-  SettingsPolicyBridge,
-  SettingsStorePump,
-  type SettingsStoreDriver,
-} from "../bridge/settings.ts";
+import { SettingsDocuments, SettingsPolicyBridge } from "../bridge/settings.ts";
 import { TunnelBridge } from "../bridge/tunnel.ts";
 import {
   type Context,
@@ -148,8 +143,9 @@ export class DesktopGoCore {
   private readonly settingsDelivery: SettingsDeliveryBridge;
   private readonly taskModelPolicy: TaskModelPolicyBridge;
   private readonly taskModelCatalogue: TaskModelCatalogueBridge;
-  private readonly taskCurrentSettings: TaskCurrentSettingsBridge;
   private readonly settingsPolicy: SettingsPolicyBridge;
+  // Go's settings document: the changes asked of it and the states it shows.
+  readonly documents: SettingsDocuments;
   // The live tasks' owner; nothing is touched until it is asked to open.
   readonly liveTasks: TaskRegistryBridge;
   // Go's owner of the one tunnel client, which lives and ends with this core.
@@ -162,7 +158,6 @@ export class DesktopGoCore {
   private contextSession: ContextSessionBridge | undefined;
   private selfTests: SelfTestManager | undefined;
   private selfTestBinding: Readonly<ComputerConnectorBinding> | undefined;
-  private settingsStorePump: SettingsStorePump | undefined;
   private readonly sessionId = randomUUID();
   private browser: DesktopBrowserConnection | undefined;
   private pump: BrowserPump | undefined;
@@ -182,6 +177,9 @@ export class DesktopGoCore {
     private readonly freshSession = false,
   ) {
     this.authority = new GoComputerAuthority(client, client.verifiedContext);
+    this.documents = new SettingsDocuments(client, (state) =>
+      this.authority.serve(state.served, state.publication),
+    );
     this.continuity = new ContinuityStatusBridge(client);
     this.originalStop = new OriginalStopBridge(client);
     this.connectionCheck = new ConnectionCheckBridge(client);
@@ -201,23 +199,10 @@ export class DesktopGoCore {
     this.settingsPolicy = new SettingsPolicyBridge(client);
     this.taskModelPolicy = new TaskModelPolicyBridge(client);
     this.taskModelCatalogue = new TaskModelCatalogueBridge(client);
-    this.taskCurrentSettings = new TaskCurrentSettingsBridge(client);
     this.liveTasks = new TaskRegistryBridge(client);
     this.tunnel = new TunnelBridge(client);
     this.operations = new OperationLedgerBridge(client);
     this.retainedConversation = new RetainedConversationBridge(client);
-  }
-  connectSettingsStore(
-    driver: (profileId: string) => SettingsStoreDriver,
-  ): void {
-    if (this.closeResult || this.settingsStorePump)
-      throw new BridgeError("refused", "host_settings_store_unavailable");
-    if (!this.hasMutationStorage) return;
-    this.settingsStorePump = new SettingsStorePump(
-      this.client,
-      driver(this.client.verifiedContext.profileId),
-    );
-    this.settingsStorePump.start();
   }
   // The one bridge of this client to Go's Route B turns: a second consumer
   // would take items of the first. Closing the core ends its polling.
@@ -297,9 +282,6 @@ export class DesktopGoCore {
       throw new BridgeError("unavailable", "host_chat_unavailable");
     return this.chatComputerBridge;
   }
-  withdraw() {
-    return this.authority.withdraw();
-  }
   // Cannot clear a pending original WAL; caller must refuse before stop/Settings.
   async observeComputerContinuity() {
     if (this.closeResult)
@@ -350,11 +332,14 @@ export class DesktopGoCore {
       throw new BridgeError("unavailable", "host_original_stop_unavailable");
     return this.originalStop.refuse(id);
   }
+  // Go serves the approval of the document it holds, under its own turn.
   async publishCurrent(): Promise<void> {
-    const publication = await this.withdraw();
-    // Re-read only after withdrawal. A settings mutation withdraws the same
-    // fence before its durable save; racing old publication cannot activate it.
-    await publication.publish(this.settings());
+    const reply = await this.documents.publish();
+    if (reply.status !== "done")
+      throw new BridgeError(
+        reply.status === "unknown" ? "unknown" : "refused",
+        "computer_publication_failed",
+      );
   }
   async readForIntent(
     operationId: string,
@@ -460,11 +445,6 @@ export class DesktopGoCore {
     if (this.closeResult)
       throw new BridgeError("unavailable", "host_settings_policy_unavailable");
     return this.settingsPolicy.decide(revision, facts, command);
-  }
-  compareTaskSettings(before: ProductSettings, candidate: ProductSettings) {
-    if (this.closeResult)
-      throw new BridgeError("unavailable", "host_task_settings_unavailable");
-    return this.taskCurrentSettings.compare(before, candidate);
   }
   openComputerConnector(
     runtimeId: string,
@@ -582,7 +562,7 @@ export class DesktopGoCore {
     if (
       this.closeResult ||
       !this.hasMutationStorage ||
-      this.settingsStorePump?.state !== "running"
+      this.documents.state !== "running"
     )
       throw new BridgeError("unavailable", "host_mutation_storage_unavailable");
     return this.client.verifiedContext.profileId;
@@ -681,23 +661,34 @@ export class DesktopGoCore {
     newText: string,
   ) {
     this.settingsMutationProfile();
-    return this.settingsDelivery.apply(operationId, {
-      publication:
-        this.authority.settingsMutationPublication(computerGeneration),
-      workspaceId,
-      relativePath,
-      expectedSHA256,
-      edits: [{ oldText, newText }],
-    });
+    return this.thenShown(
+      this.settingsDelivery.apply(operationId, {
+        publication:
+          this.authority.settingsMutationPublication(computerGeneration),
+        workspaceId,
+        relativePath,
+        expectedSHA256,
+        edits: [{ oldText, newText }],
+      }),
+    );
   }
   observeSettingsMutation(input: SettingsStorePending) {
     if (this.settingsMutationProfile() !== input.profileId)
       throw new BridgeError("refused", "host_mutation_profile_crossed");
-    return this.settingsDelivery.observe(input);
+    return this.thenShown(this.settingsDelivery.observe(input));
   }
   acknowledgeSettingsMutation(operationId: string) {
     this.settingsMutationProfile();
-    return this.settingsDelivery.acknowledge(operationId);
+    return this.thenShown(this.settingsDelivery.acknowledge(operationId));
+  }
+  // Go writes the pending edit and its outcome itself during these calls: they
+  // are shown before the caller reads the settings again.
+  private async thenShown<T>(call: Promise<T>): Promise<T> {
+    try {
+      return await call;
+    } finally {
+      await this.documents.refresh();
+    }
   }
   promoteReadIntent(input: ChatReadIntentPromote) {
     if (this.closeResult)
@@ -771,11 +762,8 @@ export class DesktopGoCore {
             "unknown",
             "core_retirement_browser_unconfirmed",
           );
-        await this.settingsStorePump?.stop();
-        if (
-          this.settingsStorePump &&
-          this.settingsStorePump.state !== "stopped"
-        )
+        await this.documents.stop();
+        if (this.documents.state !== "stopped")
           throw new BridgeError(
             "unknown",
             "core_retirement_settings_unconfirmed",
@@ -808,11 +796,11 @@ export class DesktopGoCore {
           turnsPolled,
           contextPolled,
           this.pump?.stop(),
-          this.settingsStorePump?.stop(),
+          this.documents.stop(),
         ]);
         if (
           (this.pump && this.pump.state !== "stopped") ||
-          (this.settingsStorePump && this.settingsStorePump.state !== "stopped")
+          this.documents.state !== "stopped"
         )
           throw new BridgeError("unknown", "fresh_session_drain_unconfirmed");
       } catch (error) {
@@ -829,7 +817,7 @@ export class DesktopGoCore {
     // Do not wait up to its deadline before starting exact child cleanup.
     const results = await Promise.allSettled([
       this.pump?.stop(),
-      this.settingsStorePump?.stop(),
+      this.documents.stop(),
       this.freshSession
         ? this.client.closeAndObserve().then((terminal) => {
             confirmFreshTerminal(terminal);

@@ -10,53 +10,26 @@ import {
 import type { SettingsStorePending } from "../../apps/desktop/bridge/wire";
 import type { BrowserDriver } from "../../apps/desktop/bridge/browser";
 import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/settings";
-import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
-import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
+import {
+  ProductConfigurationService,
+  ProductSettingsStore,
+} from "../../apps/desktop/configuration/product";
 import type { BuildIdentity } from "../../src/pkg/build-info/identity";
 
 // Real host composition, serialized pipes, Go process and disposable stores.
 // The build declaration is synthetic test input, not package attestation. No
 // Electron window, provider or owner profile is exercised. Empty-owner reopen
 // uses actual origin retirement and child terminal observation through the host.
-const comparisonHosts = new WeakMap<
-  ProductConfigurationService,
-  DesktopGoCore
->();
-function settingsOwner(
-  stateRoot: string,
-  home: string,
-): ProductConfigurationService {
-  const owner = new ProductConfigurationService(
+const settingsOwner = (stateRoot: string, home: string) =>
+  new ProductConfigurationService(
     new ProductSettingsStore({ root: stateRoot }),
-    {
-      homeDirectory: home,
-      taskSettingsCompare: (before, candidate) => {
-        const host = comparisonHosts.get(owner);
-        if (!host) throw new Error("TASK_CURRENT_SETTINGS_UNAVAILABLE");
-        return host.compareTaskSettings(before, candidate);
-      },
-    },
+    { homeDirectory: home },
   );
-  return owner;
-}
-function connectSettings(
+// The host's core is the only writer of the settings the desktop shows.
+const connectSettings = (
   host: DesktopGoCore,
   configuration: ProductConfigurationService,
-) {
-  configuration.attachComputerAuthority(() => host.withdraw());
-  comparisonHosts.set(configuration, host);
-  host.connectSettingsStore((profileId) => {
-    const store = configuration.attachSettingsDeliveryStore({
-      profileId,
-      ownerId: "owner-desktop",
-    });
-    return {
-      read: (input) => store.read(input.deadlineMillis),
-      replace: (input) => store.replace(input.change, input.deadlineMillis),
-      fence: () => store.fence(),
-    };
-  });
-}
+) => configuration.attachDocuments(host.documents);
 let root: string;
 let artifactRoot: string;
 let artifact: unknown;
@@ -157,6 +130,7 @@ it("starts the normal host with fresh default settings before any workspace is c
   };
   const host = await startDesktopGoCore({
     previousHostDrainConfirmed: true,
+    liveTasks: true,
     compiledArtifact: artifact,
     build,
     artifactRoot,
@@ -246,6 +220,7 @@ it("reopens the exact empty profile across actual graceful child lifetimes", asy
     }
     const host = await startDesktopGoCore({
       previousHostDrainConfirmed: true,
+      liveTasks: true,
       compiledArtifact: artifact,
       build,
       artifactRoot,
@@ -302,6 +277,7 @@ it("cleans a post-connect startup abort without publishing a retirement", async 
   };
   const selected = {
     previousHostDrainConfirmed: true,
+    liveTasks: true,
     compiledArtifact: artifact,
     build,
     artifactRoot,
@@ -344,20 +320,6 @@ it("saves Go pending before one native edit and reopens to exact Go result ACK",
     if (v.status !== "ready") throw new Error("SETTINGS_UNAVAILABLE");
     return v.settings;
   };
-  const stat = fs.lstatSync(workspace, { bigint: true });
-  expect(
-    (
-      await configuration.addReadonlyWorkspace({
-        root: workspace,
-        label: "Disposable edit",
-        rootIdentity: { device: String(stat.dev), inode: String(stat.ino) },
-      })
-    ).ok,
-  ).toBe(true);
-  const workspaceId = settings().computer.workspaces[0]!.workspaceId;
-  expect(
-    (await configuration.updateWorkspaceAccess(workspaceId, "write")).ok,
-  ).toBe(true);
   let providerCalls = 0;
   const forbidden = async (): Promise<never> => {
     providerCalls++;
@@ -373,6 +335,7 @@ it("saves Go pending before one native edit and reopens to exact Go result ACK",
   };
   const selected = {
     previousHostDrainConfirmed: true,
+    liveTasks: true,
     compiledArtifact: artifact,
     build,
     artifactRoot,
@@ -383,6 +346,20 @@ it("saves Go pending before one native edit and reopens to exact Go result ACK",
   };
   const host = await startDesktopGoCore(selected);
   connectSettings(host, configuration);
+  const stat = fs.lstatSync(workspace, { bigint: true });
+  expect(
+    (
+      await configuration.addReadonlyWorkspace({
+        root: workspace,
+        label: "Disposable edit",
+        rootIdentity: { device: String(stat.dev), inode: String(stat.ino) },
+      })
+    ).ok,
+  ).toBe(true);
+  const workspaceId = settings().computer.workspaces[0]!.workspaceId;
+  expect(
+    (await configuration.updateWorkspaceAccess(workspaceId, "write")).ok,
+  ).toBe(true);
   const operationId = randomUUID(),
     generation = settings().computer.generation;
   const { offered, journal, entries, saved } = await (async () => {
@@ -484,6 +461,7 @@ async function shellFolder(name: string) {
   };
   const selected = {
     previousHostDrainConfirmed: true,
+    liveTasks: true,
     compiledArtifact: artifact,
     build,
     artifactRoot,

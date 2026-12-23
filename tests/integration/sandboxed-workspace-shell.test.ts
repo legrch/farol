@@ -19,7 +19,7 @@ import {
 import { SandboxedWorkspaceShell } from "../../src/modules/computer/infra/native/sandboxed-workspace-shell";
 import { SHELL_WATCHDOG_SOURCE } from "../../src/modules/computer/infra/native/watchdog";
 import { createReadonlyComputerMcpServer } from "../../src/modules/computer/infra/mcp/create-readonly-computer-mcp";
-import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
+import { writeSettings } from "../support/settings";
 import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
 import { CurrentOwnerComputerApprovals } from "../../src/modules/computer/infra/repo/current-owner-computer-approvals";
 import { PrivateExecutionFence } from "../../src/modules/computer/infra/mcp/fence";
@@ -290,8 +290,7 @@ describe("workspace shell authority", () => {
         },
       },
     });
-    const store = new ProductSettingsStore({ root: ownerRoot });
-    await store.save(settings);
+    writeSettings(ownerRoot, settings);
     const approvals = new CurrentOwnerComputerApprovals(
       {
         root: ownerRoot,
@@ -317,7 +316,7 @@ describe("workspace shell authority", () => {
           if (replacements === 0) {
             replacements++;
             settings.revision++;
-            await store.save(settings);
+            writeSettings(ownerRoot, settings);
           }
           return text;
         });
@@ -328,7 +327,7 @@ describe("workspace shell authority", () => {
     expect(replacements).toBe(1);
     expect(current).toEqual({ ...initial, expiresAt: current?.expiresAt });
     settings.computer.generation++;
-    await store.save(settings);
+    writeSettings(ownerRoot, settings);
     const revoked = await approvals.get(settings.computer.computerId);
     expect(revoked?.generation).toBe(settings.computer.generation);
     expect(revoked?.capabilities).not.toContain("workspace.shell");

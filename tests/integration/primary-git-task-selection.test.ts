@@ -63,7 +63,7 @@ it("carries an explicitly approved primary checkout from folder verification to 
     throw new Error("fixture settings unavailable");
   const workspaceId = "00000000-0000-4000-8000-000000000002";
   // Host fields are fixture evidence only; this test never connects or runs a model.
-  await store.save({
+  await seed.seed({
     ...initial.settings,
     revision: initial.settings.revision + 1,
     tasks: taskPolicy(),

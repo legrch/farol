@@ -127,7 +127,6 @@ export async function startOwners(
           core: cells.desk.goCore.get,
           window: cells.view.window.get,
           admissionClosed: () => done.desktopAdmission.closed(),
-          ownerId: "owner-desktop",
           configurationChanged: channels.configurationChanged,
         }),
       ),

@@ -23,6 +23,7 @@ type Owner interface {
 	Stop(context.Context, service.StopCommand) (*service.StopResult, error)
 	Snapshot(context.Context, service.SnapshotQuery) (*service.SnapshotResult, error)
 	Watch(context.Context, service.WatchQuery) (*service.WatchResult, error)
+	Quiesce(context.Context, service.QuiesceCommand) (*service.QuiesceResult, error)
 }
 
 // Document is the desktop route of the settings document: one method for a
@@ -210,7 +211,32 @@ func (d Document) next(ctx context.Context, request desktop.Request) (*desktop.O
 	if err != nil {
 		return nil, err
 	}
+	// A retiring owner is waited for no longer.
+	if shown.Quiet {
+		return &desktop.Outcome{Status: "unavailable", Code: "settings_document_quiet"}, nil
+	}
 	return desktop.Result(d.state(shown.Sequence, shown.Document, shown.Error), nil)
+}
+
+// Retire ends the waiting of the desktop for the next state, for a runtime
+// that retires or closes.
+func (d *Document) Retire() error {
+	_, err := d.Owner.Quiesce(context.Background(), service.QuiesceCommand{})
+	return err
+}
+
+// Journal is the durable record of an original stop.
+type Journal interface {
+	Advance(context.Context, string, journal.StopPhase, *journal.StopClosure, *journal.StopSettingsPlan,
+		*journal.StopSettingsReceipt, *journal.StopCleanupReceipt) (journal.StopEntry, error)
+}
+
+// Intended records a stop's settings intent in that journal.
+func Intended(stops Journal) func(context.Context, string, journal.StopSettingsPlan) error {
+	return func(ctx context.Context, parent string, plan journal.StopSettingsPlan) error {
+		_, err := stops.Advance(ctx, parent, journal.StoppedSettingsIntent, nil, &plan, nil, nil)
+		return err
+	}
 }
 
 // Methods are the document's methods. A change waits for the owner's turn, so

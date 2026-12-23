@@ -132,15 +132,10 @@ async function run<T>(
   fresh = false,
 ): Promise<T> {
   // A core retires only with its settings store connected, as at a real start.
-  let held: DesktopGoCore | undefined;
   const configuration: ProductConfigurationService =
     new ProductConfigurationService(
       new ProductSettingsStore({ root: at.state }),
-      {
-        homeDirectory: at.home,
-        taskSettingsCompare: (before, candidate) =>
-          held!.compareTaskSettings(before, candidate),
-      },
+      { homeDirectory: at.home },
     );
   await configuration.initialize();
   const settings = () => {
@@ -176,19 +171,7 @@ async function run<T>(
       withdraw: () => undefined,
     }),
   });
-  held = host;
-  configuration.attachComputerAuthority(() => host.withdraw());
-  host.connectSettingsStore((profileId) => {
-    const store = configuration.attachSettingsDeliveryStore({
-      profileId,
-      ownerId: "owner-desktop",
-    });
-    return {
-      read: (input) => store.read(input.deadlineMillis),
-      replace: (input) => store.replace(input.change, input.deadlineMillis),
-      fence: () => store.fence(),
-    };
-  });
+  configuration.attachDocuments(host.documents);
   try {
     return await work(
       createOperationLedger(() => host.operations),

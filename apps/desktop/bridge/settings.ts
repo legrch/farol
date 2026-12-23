@@ -1,357 +1,235 @@
 import { randomUUID } from "node:crypto";
-import { BridgeError, type Client } from "./client.ts";
+import { BridgeError, RequestNotSentError, type Client } from "./client.ts";
 import {
   validate,
   type ComputerSettingsPolicyResponse,
-  type Context,
+  type ComputerStopSettingsAck,
   type Json,
   type Outcome,
-  type SettingsStoreCommand,
-  type SettingsStoreNextResult,
-  type SettingsStorePending,
-  type SettingsStoreRead,
-  type SettingsStoreReadResult,
-  type SettingsStoreReplace,
-  type SettingsStoreReplaceResult,
-  type SettingsStoreSnapshot,
+  type SettingsDocumentAnswer,
+  type SettingsDocumentState,
+  type SettingsDocumentStop,
 } from "./wire.ts";
 
-// The host must latch loss synchronously in fence(), before its first await.
-// Go owns delivery decisions; this port supplies physical storage only.
-export interface SettingsStoreDriver {
-  read(input: SettingsStoreRead): Promise<SettingsStoreReadResult>;
-  replace(input: SettingsStoreReplace): Promise<SettingsStoreReplaceResult>;
-  fence(): Promise<void>;
-}
+// The desktop's side of the settings document. Go is its only writer and the
+// only judge of it: this asks for one change at a time, gets done, refused
+// (nothing was written) or unknown, and shows whatever state Go answers or
+// announces. A request is made once and never again.
 
-const budgetMillis = 15000;
-type FenceState = "none" | "pending" | "confirmed" | "failed";
+export type SettingsReply = Readonly<{
+  status: "done" | "refused" | "unknown";
+  code?: string | undefined;
+  /** A credential settlement found another durable document. */
+  sourceChanged?: boolean | undefined;
+  /** What a stopped document was published as. */
+  receipt?: ComputerStopSettingsAck | undefined;
+}>;
 
-// One handshaken peer, one physical call at a time, one attempt per command.
-// Loss is permanent, including a known write whose reply ACK was lost.
-//
-// Go mints each command ID at random and never reissues it, so a second
-// delivery is a replay. A command's ID is retained while it runs and, once it
-// settles, until its own deadline plus one budget. After that an exact replay
-// fails its expired deadline before any storage call, so memory is bounded by
-// live and recent commands rather than by the pump's lifetime.
-export class SettingsStorePump {
+const changeMillis = 16000;
+const waitMillis = 15000;
+
+const refusedReply = (code: string): SettingsReply => ({
+  status: "refused",
+  code,
+});
+const unknownReply: SettingsReply = { status: "unknown" };
+
+// Only a request that provably never left is a refusal.
+const notSent = (error: unknown): boolean =>
+  error instanceof RequestNotSentError ||
+  (error instanceof BridgeError &&
+    (error.state === "refused" ||
+      error.code === "handshake_required" ||
+      (error.state === "unavailable" && error.code === "backend_unavailable")));
+
+export class SettingsDocuments {
+  private sequence = 0n;
+  private latest: SettingsDocumentState | undefined;
+  private show: ((state: SettingsDocumentState) => void) | undefined;
+  private announced: (() => void) | undefined;
   private stateValue: "idle" | "running" | "stopped" | "unknown" = "idle";
-  // Insertion order is settlement order for settled IDs (undefined while live).
-  private readonly consumed = new Map<string, bigint | undefined>();
-  private context: Readonly<Context> | undefined;
   private loop: Promise<void> | undefined;
-  private stopPromise: Promise<void> | undefined;
   private stopRequested = false;
-  private activeCommand = false;
-  private interrupt: (() => void) | undefined;
-  private fenceStateValue: FenceState = "none";
-  private fenceErrorValue: unknown;
-  private fenceWait: Promise<void> | undefined;
 
   constructor(
     private readonly client: Pick<Client, "request" | "verifiedContext">,
-    private readonly driver: SettingsStoreDriver,
+    /** What the owner's publication serves, at every newer state. */
+    private readonly served: (state: SettingsDocumentState) => void,
   ) {}
 
   get state() {
     return this.stateValue;
   }
-  // Retained diagnostics: late success never clears unknown, and failure is
-  // never retried. A pending fence is not proof of clean retirement.
-  get fenceState(): FenceState {
-    return this.fenceStateValue;
-  }
-  get fenceError(): unknown {
-    return this.fenceErrorValue;
-  }
 
-  start(): void {
-    if (this.stateValue !== "idle" || this.stopRequested)
-      throw new BridgeError("refused", "settings_store_pump_already_started");
-    const context = this.client.verifiedContext;
-    if (!validate("Context", context))
-      throw new BridgeError("refused", "settings_store_context_invalid");
-    this.context = Object.freeze({ ...context });
+  // Shows every newer state from now on, the last one known first, and waits
+  // for the writes Go makes on its own.
+  follow(
+    show: (state: SettingsDocumentState) => void,
+    announced: () => void = () => {},
+  ): void {
+    if (this.show || this.stopRequested)
+      throw new BridgeError("refused", "host_settings_store_unavailable");
+    this.show = show;
+    this.announced = announced;
+    if (this.latest) show(this.latest);
     this.stateValue = "running";
-    this.loop = this.poll();
+    this.loop = this.wait();
   }
 
-  stop(): Promise<void> {
-    if (this.stopPromise) return this.stopPromise;
+  // The core ends the wait when it retires; closing the client does otherwise.
+  async stop(): Promise<void> {
     this.stopRequested = true;
-    this.ensureFence();
-    if (this.activeCommand) this.lose();
-    this.stopPromise = this.retire();
-    return this.stopPromise;
-  }
-
-  private async retire(): Promise<void> {
-    // Go owner retirement followed by exchange quiescence wakes the normal
-    // poll. This pump does not close/reconnect the shared client.
     await this.loop;
-    if (this.stateValue !== "unknown") await this.fenceWait;
-    if (this.stateValue !== "unknown") {
-      if (this.fenceStateValue === "confirmed") this.stateValue = "stopped";
-      else this.lose();
-    }
+    if (this.stateValue !== "unknown") this.stateValue = "stopped";
   }
 
-  private lose(interrupt = true): void {
-    this.stateValue = "unknown";
-    this.ensureFence();
-    if (interrupt) this.interrupt?.();
-  }
-
-  private ensureFence(): void {
-    if (this.fenceStateValue !== "none") return;
-    this.fenceStateValue = "pending"; // Consume before calling host code.
-    let finish!: () => void;
-    this.fenceWait = new Promise<void>((resolve) => {
-      finish = resolve;
-    });
-    const timer = setTimeout(() => {
-      this.lose();
-      finish();
-    }, budgetMillis);
-    const failed = (error: unknown): void => {
-      clearTimeout(timer);
-      this.fenceErrorValue = error;
-      this.fenceStateValue = "failed";
-      this.lose();
-      finish();
-    };
-    try {
-      // Deliberately invoke inline: queued host writes must see the latch in
-      // the same timeout/stop turn, not after a promise continuation.
-      void this.driver.fence().then(() => {
-        clearTimeout(timer);
-        this.fenceStateValue = "confirmed";
-        finish();
-      }, failed);
-    } catch (error) {
-      failed(error);
-    }
-  }
-
-  private async within<T>(
-    deadline: bigint,
-    call: () => Promise<T>,
-    reconcileIdle?: (result: T) => boolean,
-  ): Promise<T> {
-    const remaining = deadline - BigInt(Date.now());
-    if (remaining <= 0n || remaining > BigInt(budgetMillis)) {
-      this.lose();
-      throw new BridgeError("unknown", "settings_store_deadline_invalid");
-    }
-    let interrupt!: () => void;
-    const lost = new Promise<never>((_, reject) => {
-      interrupt = () =>
-        reject(new BridgeError("unknown", "settings_store_exchange_lost"));
-    });
-    this.interrupt = interrupt;
-    let timeoutCheck: ReturnType<typeof setImmediate> | undefined;
-    const timer = setTimeout(() => {
-      // Reconcile only the original poll response after queued IO has run.
-      // No second poll or physical storage call is issued in this turn.
-      if (reconcileIdle) timeoutCheck = setImmediate(() => this.lose());
-      else this.lose();
-    }, Number(remaining));
-    try {
-      // Attach both race handlers even when host code throws synchronously.
-      let work: Promise<T>;
-      try {
-        work = call();
-      } catch (error) {
-        work = Promise.reject(error);
-      }
-      const result = await Promise.race([work, lost]);
-      if (BigInt(Date.now()) >= deadline && !reconcileIdle?.(result)) {
-        this.lose();
-        throw new BridgeError("unknown", "settings_store_response_late");
-      }
-      return result;
-    } finally {
-      clearTimeout(timer);
-      clearImmediate(timeoutCheck);
-      if (this.interrupt === interrupt) this.interrupt = undefined;
-    }
-  }
-
-  private samePeer(context: Readonly<Context>): boolean {
-    return (
-      context.profileId === this.context?.profileId &&
-      context.backendGeneration === this.context.backendGeneration
+  change(
+    kind: string,
+    now: string,
+    input: string,
+    revision?: number,
+  ): Promise<SettingsReply> {
+    return this.effect(
+      "change",
+      {
+        kind,
+        now,
+        input,
+        ...(revision === undefined ? {} : { revision: String(revision) }),
+      },
+      "SettingsDocumentChange",
     );
   }
 
-  private validOutcome(
-    outcome: Outcome,
-    id: string,
-    operationId?: string,
-  ): boolean {
+  /** Clears the pending edit of an older delivery. */
+  clear(operationId: string): Promise<SettingsReply> {
+    return this.effect("clear", { operationId }, "SettingsDocumentOperation");
+  }
+
+  /** Gives up the hold of a guarded edit. */
+  release(operationId: string): Promise<SettingsReply> {
+    return this.effect("release", { operationId }, "SettingsDocumentOperation");
+  }
+
+  /** Serves the approval of the saved document anew. */
+  publish(): Promise<SettingsReply> {
+    return this.effect("publish", {}, "Empty");
+  }
+
+  stopped(input: SettingsDocumentStop): Promise<SettingsReply> {
+    return this.effect(
+      "stop",
+      input as unknown as Json,
+      "SettingsDocumentStop",
+    );
+  }
+
+  /** Reads what Go shows now, after another call during which Go wrote. */
+  async refresh(): Promise<void> {
+    if (this.stateValue !== "running") return;
+    try {
+      await this.next("0");
+    } catch {
+      // The wait brings the same state.
+    }
+  }
+
+  private async effect(
+    method: string,
+    body: Json,
+    shape: string,
+  ): Promise<SettingsReply> {
+    if (!validate(shape, body)) return refusedReply("SETTINGS_INPUT_INVALID");
+    const id = randomUUID();
+    const operationId = randomUUID();
+    let outcome: Outcome;
+    try {
+      outcome = await this.client.request(
+        `computer.settings.document.${method}`,
+        body,
+        { id, operationId, timeoutMs: changeMillis },
+      );
+    } catch (error) {
+      return notSent(error)
+        ? refusedReply("SETTINGS_UNAVAILABLE")
+        : unknownReply;
+    }
+    if (!this.answers(outcome, id, operationId)) return unknownReply;
+    if (outcome.status === "refused")
+      return refusedReply("SETTINGS_INPUT_INVALID");
+    if (outcome.status === "unavailable")
+      return refusedReply("SETTINGS_UNAVAILABLE");
+    if (
+      outcome.status !== "ok" ||
+      !validate("SettingsDocumentAnswer", outcome.data)
+    )
+      return unknownReply;
+    const answer = outcome.data as unknown as SettingsDocumentAnswer;
+    this.adopt(answer.state);
+    return {
+      status: answer.status as SettingsReply["status"],
+      code: answer.code,
+      sourceChanged: answer.sourceChanged,
+      receipt: answer.receipt,
+    };
+  }
+
+  private answers(outcome: Outcome, id: string, operationId?: string): boolean {
+    const context = this.client.verifiedContext;
     return (
       validate("Outcome", outcome) &&
-      outcome.status === "ok" &&
       outcome.requestId === id &&
       outcome.operationId === operationId &&
-      this.samePeer(outcome.context) &&
-      this.samePeer(this.client.verifiedContext)
+      outcome.context.profileId === context.profileId &&
+      outcome.context.backendGeneration === context.backendGeneration
     );
   }
 
-  private async poll(): Promise<void> {
-    try {
-      while (!this.stopRequested && this.stateValue === "running") {
-        if (!this.samePeer(this.client.verifiedContext))
-          throw new BridgeError("unknown", "settings_store_peer_changed");
-        const id = randomUUID();
-        const now = Date.now();
-        const result = await this.within(
-          BigInt(now + budgetMillis),
-          () =>
-            this.client.request(
-              "computer.settings.store.next",
-              { deadlineMillis: String(now + 14000) },
-              { id, timeoutMs: budgetMillis },
-            ),
-          (result) =>
-            this.validOutcome(result, id) &&
-            validate("SettingsStoreNextResult", result.data) &&
-            (result.data as unknown as SettingsStoreNextResult).command ===
-              undefined,
-        );
-        if (
-          !this.validOutcome(result, id) ||
-          !validate("SettingsStoreNextResult", result.data)
-        )
-          throw new BridgeError("unknown", "settings_store_poll_invalid");
-        const command = (result.data as unknown as SettingsStoreNextResult)
-          .command;
-        if (!command) continue;
-        this.activeCommand = true;
-        try {
-          this.forgetSettled();
-          if (
-            this.stopRequested ||
-            this.stateValue !== "running" ||
-            this.consumed.has(command.commandId)
-          )
-            throw new BridgeError(
-              "unknown",
-              "settings_store_command_interrupted",
-            );
-          this.consumed.set(command.commandId, undefined);
-          await this.execute(command);
-        } finally {
-          this.activeCommand = false;
-        }
-      }
-    } catch {
-      this.lose();
-    }
+  // A state is applied only when it is newer than the one shown: a late answer
+  // behind a newer notice changes nothing.
+  private adopt(state: SettingsDocumentState): boolean {
+    const sequence = BigInt(state.sequence);
+    if (sequence <= this.sequence) return false;
+    this.sequence = sequence;
+    this.latest = state;
+    this.served(state);
+    this.show?.(state);
+    return true;
   }
 
-  // Drop settled IDs whose window has passed, oldest settlement first. A live
-  // ID, or one still inside its window, stops the sweep; it never drops early.
-  private forgetSettled(): void {
-    const now = BigInt(Date.now());
-    for (const [id, until] of this.consumed) {
-      if (until === undefined || until > now) return;
-      this.consumed.delete(id);
-    }
-  }
-
-  private positiveSafe(value: string): boolean {
-    const n = BigInt(value);
-    return n > 0n && n <= BigInt(Number.MAX_SAFE_INTEGER);
-  }
-
-  private validPending(pending: SettingsStorePending | undefined): boolean {
-    return (
-      !pending ||
-      (pending.profileId === this.context?.profileId &&
-        this.positiveSafe(pending.computerGeneration))
-    );
-  }
-
-  private validSnapshot(snapshot: SettingsStoreSnapshot): boolean {
-    return (
-      snapshot.current.profileId === this.context?.profileId &&
-      this.positiveSafe(snapshot.revision) &&
-      this.positiveSafe(snapshot.current.generation) &&
-      this.validPending(snapshot.pending)
-    );
-  }
-
-  private async execute(command: SettingsStoreCommand): Promise<void> {
-    const read = command.kind === "read";
-    if (
-      !validate(
-        read ? "SettingsStoreRead" : "SettingsStoreReplace",
-        command.body,
-      )
-    )
-      throw new BridgeError("unknown", "settings_store_command_invalid");
-    const input = command.body as unknown as
-      SettingsStoreRead | SettingsStoreReplace;
-    if (
-      !this.samePeer(this.client.verifiedContext) ||
-      (!read &&
-        (!this.validSnapshot((input as SettingsStoreReplace).change.expected) ||
-          !this.validPending((input as SettingsStoreReplace).change.next)))
-    )
-      throw new BridgeError("unknown", "settings_store_command_scope");
-    const deadline = BigInt(input.deadlineMillis);
-    const answer = await this.within<
-      SettingsStoreReadResult | SettingsStoreReplaceResult
-    >(deadline, () =>
-      read
-        ? this.driver.read(input)
-        : this.driver.replace(input as SettingsStoreReplace),
-    );
-    if (
-      this.stopRequested ||
-      this.stateValue !== "running" ||
-      BigInt(Date.now()) >= deadline ||
-      !this.samePeer(this.client.verifiedContext) ||
-      !validate(
-        read ? "SettingsStoreReadResult" : "SettingsStoreReplaceResult",
-        answer,
-      ) ||
-      (answer.status === (read ? "ok" : "committed")) !==
-        (answer.snapshot !== undefined) ||
-      (answer.snapshot !== undefined && !this.validSnapshot(answer.snapshot))
-    )
-      throw new BridgeError("unknown", "settings_store_answer_invalid");
-    // Report the original unknown once to Go, while fencing host IO immediately.
-    // Even a valid ACK cannot revive this pump or dispatch another command.
-    if (answer.status === "unknown") this.lose(false);
+  // One read of the newest state after a sequence. It answers false once a
+  // retiring core is waited for no longer, and throws on anything else.
+  private async next(after: string): Promise<boolean> {
     const id = randomUUID();
-    const result = await this.within(deadline, () =>
-      this.client.request(
-        "computer.settings.store.reply",
-        {
-          commandId: command.commandId,
-          kind: command.kind,
-          body: answer as unknown as Json,
-        },
-        {
-          id,
-          operationId: command.commandId,
-          timeoutMs: Number(deadline - BigInt(Date.now())),
-        },
-      ),
+    const outcome = await this.client.request(
+      "computer.settings.document.next",
+      { after, deadlineMillis: String(Date.now() + waitMillis - 1000) },
+      { id, timeoutMs: waitMillis },
     );
+    if (!this.answers(outcome, id))
+      throw new BridgeError("unknown", "settings_document_crossed");
+    if (outcome.code === "settings_document_quiet") return false;
     if (
-      this.stopRequested ||
-      BigInt(Date.now()) >= deadline ||
-      !this.validOutcome(result, id, command.commandId) ||
-      !validate("Empty", result.data)
+      outcome.status !== "ok" ||
+      !validate("SettingsDocumentState", outcome.data)
     )
-      throw new BridgeError("unknown", "settings_store_reply_ack_unknown");
-    this.consumed.delete(command.commandId);
-    this.consumed.set(command.commandId, deadline + BigInt(budgetMillis));
+      throw new BridgeError("unknown", "settings_document_crossed");
+    if (this.adopt(outcome.data as unknown as SettingsDocumentState))
+      this.announced?.();
+    return true;
+  }
+
+  private async wait(): Promise<void> {
+    try {
+      while (!this.stopRequested)
+        if (!(await this.next(String(this.sequence)))) break;
+      this.stateValue = "stopped";
+    } catch {
+      // What was shown stays; the next answer or start shows what is saved.
+      // Only the original wait's own answer is a clean end, also while
+      // stopping.
+      this.stateValue = "unknown";
+    }
   }
 }
 

@@ -2,7 +2,6 @@ package container
 
 import (
 	"context"
-	"errors"
 	"log"
 	"path/filepath"
 	"sync"
@@ -18,6 +17,7 @@ import (
 	processct "github.com/legrch/farol/modules/computer/contracts/process"
 	publicationct "github.com/legrch/farol/modules/computer/contracts/publication"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	policydesktop "github.com/legrch/farol/modules/computer/desktop/policy"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	reservationpeer "github.com/legrch/farol/modules/computer/infra/peer/reservation"
@@ -65,18 +65,20 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// TaskMethods is the Task half of the serve registry: model policy, model
-// catalogue and current settings. They need no native runtime, so a launch-less
-// serve registers them too. Any shared name refuses the whole registry.
-func TaskMethods() (map[string]desktop.Method, error) {
+// TaskMethods is the Task half of the serve registry: model policy and model
+// catalogue. They need no native runtime, so a launch-less serve registers them
+// too.
+func TaskMethods() map[string]desktop.Method {
 	decoder := modelnative.JSONDecoder{}
 	service := modelapp.New(decoder, modelnative.SHA256Digester{}, []string{"codex"})
-	current := settingsct.New(settingsapp.New(settingsnative.JSONDecoder{}, settings.Policy(service), settingsnative.JSONComparator{}))
-	methods, err := desktop.Merge(model.Methods(modelct.New(service), modelct.NewCatalogue(modelapp.NewCatalogue(service, decoder))), settings.Methods(current))
-	if err != nil {
-		return nil, errors.New("task_method_conflict")
-	}
-	return methods, nil
+	return model.Methods(modelct.New(service), modelct.NewCatalogue(modelapp.NewCatalogue(service, decoder)))
+}
+
+// taskReaders answers in process what the settings writer asks of Task.
+func taskReaders() (policydesktop.Tasks, policydesktop.Models) {
+	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
+	current := settingsct.New(settingsapp.New(settingsnative.JSONDecoder{}, settings.Policy(policy), settingsnative.JSONComparator{}))
+	return policydesktop.Tasks{Compare: settings.Compared(current)}, policydesktop.Models{Resolve: model.Ready(modelct.New(policy))}
 }
 
 func newTaskCurrentSource() *sourcect.Contract {

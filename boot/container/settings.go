@@ -3,6 +3,7 @@ package container
 import (
 	"context"
 	"os"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
@@ -11,14 +12,19 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+	settingssvc "github.com/legrch/farol/modules/computer/app/services/settings"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	browsect "github.com/legrch/farol/modules/computer/contracts/browse"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	policydesktop "github.com/legrch/farol/modules/computer/desktop/policy"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	tunneldesktop "github.com/legrch/farol/modules/computer/desktop/tunnel"
+	"github.com/legrch/farol/modules/computer/domain/settings"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
+	computerlease "github.com/legrch/farol/modules/computer/infra/lease"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	settingsrepo "github.com/legrch/farol/modules/computer/infra/repos/settings"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
 	tunnelinfra "github.com/legrch/farol/modules/computer/infra/tunnel"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
@@ -36,8 +42,8 @@ type settingsArea struct {
 	computers *computerArea
 	owned     *owners
 
+	writer     *settingssvc.Service
 	owners     assembly.Lazy[*settingsdesktop.Owner]
-	exchanges  assembly.Lazy[*settingsdesktop.Exchange]
 	deliveries assembly.Lazy[*delivery.Delivery]
 }
 
@@ -68,20 +74,43 @@ func (a *settingsArea) configureSelfTest(baseline bool) {
 	_, _ = a.owned.mutations.SelfTest.Configure(context.Background(), selftestsvc.ConfigureCommand{Baseline: baseline, Owner: a.owned.stageOwner, Lifetime: a.lifetime})
 }
 
-// exchange is the host's half of the Settings store.
-func (a *settingsArea) exchange() (*settingsdesktop.Exchange, error) {
-	return a.exchanges.Get(func() (*settingsdesktop.Exchange, error) { return settingsdesktop.NewExchange(a.lifetime, a.peer) })
-}
-
-// delivery is pending edit delivery from the mutation owner to that store.
+// delivery is pending edit delivery from the mutation owner to the settings
+// writer.
 func (a *settingsArea) delivery() (*delivery.Delivery, error) {
 	return a.deliveries.Get(func() (*delivery.Delivery, error) {
-		store, err := a.exchange()
-		if err != nil {
-			return nil, err
-		}
-		return a.owned.mutations.Delivery(store)
+		scope := settings.Scope{ProfileID: a.launch.Profile.ProfileID, OwnerID: a.launch.OwnerID}
+		return a.owned.mutations.Delivery(policydesktop.Slots{Owner: a.writer, Scope: scope})
 	})
+}
+
+// startDocument composes the one writer of the settings document in this state
+// directory, which migrates it before the first command. A file that cannot be
+// read does not fail the start: the writer answers why.
+func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, directory string) error {
+	// open: the file and the lease of a guarded edit.
+	files, err := settingsrepo.Open(directory)
+	if err != nil {
+		return err
+	}
+	leases, err := computerlease.NewAdmission(directory, area.stores.buildID)
+	if err != nil {
+		return err
+	}
+	// wire: the writer over Task's readers. A first run names this computer.
+	tasks, models := taskReaders()
+	area.writer = settingssvc.New(settingssvc.Dependencies{Documents: files, Tasks: tasks, Models: models, Leases: leases,
+		NewID: func() string { return area.launch.ComputerID }, Delivery: area.launch.SettingsMutations, WithTimeout: context.WithTimeout})
+	// start: the reading, with what an older file needs.
+	if _, err := area.writer.Initialize(ctx, settingssvc.InitializeCommand{}); err != nil {
+		return err
+	}
+	// connect: the authority of the approval the writer publishes.
+	served := &policydesktop.Authority{Deactivate: r.ingress.Deactivate, Publish: r.ingress.publisher().Approved, NewID: desktop.NewID, Now: time.Now}
+	if _, err := area.writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil {
+		return err
+	}
+	r.document = &policydesktop.Document{Owner: area.writer, Served: served.Served, Intent: policydesktop.Intended(r.ingress.stopOwner)}
+	return nil
 }
 
 // readShell verifies the launch's trusted Shell support and selects it; a
@@ -179,12 +208,12 @@ func (r *nativeRuntime) startSettings(ctx context.Context, settings *settingsAre
 	}
 	// start: the custody of the self-test.
 	settings.configureSelfTest(baseline)
-	// wire: the Settings exchange and pending edit delivery.
-	r.settingsStore, err = settings.exchange()
-	if err != nil {
+	// wire: pending edit delivery. A start without a state directory has no
+	// settings writer to deliver to.
+	err = settings.launch.State(func(string) (err error) {
+		r.settingsDelivery, err = settings.delivery()
 		return err
-	}
-	r.settingsDelivery, err = settings.delivery()
+	})
 	if err != nil {
 		return err
 	}

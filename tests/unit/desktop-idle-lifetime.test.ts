@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
@@ -11,8 +12,7 @@ import type {
   ComputerConnectorHealthRequest,
   Request,
 } from "../../apps/desktop/bridge/wire.ts";
-import { SettingsStorePump } from "../../apps/desktop/bridge/settings.ts";
-import { GoComputerAuthority } from "../../apps/desktop/core/authority.ts";
+import { SettingsDocuments } from "../../apps/desktop/bridge/settings.ts";
 
 const healthBody = {
   binding: {
@@ -35,7 +35,11 @@ async function peer(heldMethods: readonly string[] = []) {
   const context = { profileId: "profile", backendGeneration: "backend" };
   const calls: Request[] = [];
   const answered = new Set<Request>();
-  const reply = (request: Request, data?: unknown) => {
+  const reply = (
+    request: Request,
+    data?: unknown,
+    refusal?: { status: "unavailable"; code: string },
+  ) => {
     if (answered.has(request)) return;
     answered.add(request);
     child.stdout.write(
@@ -43,50 +47,52 @@ async function peer(heldMethods: readonly string[] = []) {
         jsonrpc: "2.0",
         id: request.id,
         result: {
-          status: "ok",
+          ...(refusal ?? { status: "ok" }),
           requestId: request.id,
           context,
           ...(request.params.operationId === undefined
             ? {}
             : { operationId: request.params.operationId }),
-          data:
-            data ??
-            (request.method === "core.handshake"
-              ? {
-                  protocolMajor: 1,
-                  protocolMinor: 0,
-                  buildId: "build",
-                  ...context,
-                  capabilities: [],
-                  maxFrameBytes: 1048576,
-                }
-              : request.method === "core.retirement.prepare"
-                ? {
-                    handoffId: (request.params.body as { handoffId: string })
-                      .handoffId,
-                    receiptDigest: "a".repeat(64),
-                  }
-                : request.method === "computer.authority.deactivate"
-                  ? { fence: "1", storeRevision: "0" }
-                  : request.method === "computer.connector.health"
-                    ? {
-                        binding: (
-                          request.params
-                            .body as unknown as ComputerConnectorHealthRequest
-                        ).binding,
-                        expectedInstanceId: (
-                          request.params
-                            .body as unknown as ComputerConnectorHealthRequest
-                        ).expectedInstanceId,
-                        state: "unobserved",
-                        reason: "missing_snapshot",
-                        localReady: false,
-                      }
-                    : {}),
+          ...(refusal ? {} : { data: answer(request, data) }),
         },
       }),
     );
   };
+  const answer = (request: Request, data: unknown) =>
+    data ??
+    (request.method === "core.handshake"
+      ? {
+          protocolMajor: 1,
+          protocolMinor: 0,
+          buildId: "build",
+          ...context,
+          capabilities: [],
+          maxFrameBytes: 1048576,
+        }
+      : request.method === "core.retirement.prepare"
+        ? {
+            handoffId: (request.params.body as { handoffId: string }).handoffId,
+            receiptDigest: "a".repeat(64),
+          }
+        : request.method === "computer.settings.document.next"
+          ? { sequence: "1", served: "none" }
+          : request.method === "computer.authority.deactivate"
+            ? { fence: "1", storeRevision: "0" }
+            : request.method === "computer.connector.health"
+              ? {
+                  binding: (
+                    request.params
+                      .body as unknown as ComputerConnectorHealthRequest
+                  ).binding,
+                  expectedInstanceId: (
+                    request.params
+                      .body as unknown as ComputerConnectorHealthRequest
+                  ).expectedInstanceId,
+                  state: "unobserved",
+                  reason: "missing_snapshot",
+                  localReady: false,
+                }
+              : {});
   const decoder = new Decoder();
   child.stdin.on("data", (bytes: Buffer) =>
     decoder.push(bytes, (value) => {
@@ -108,7 +114,13 @@ async function peer(heldMethods: readonly string[] = []) {
   return { client, calls, reply };
 }
 
-it.each(["computer.settings.store.next", "chat.browser.next"])(
+const settingsWait = "computer.settings.document.next";
+const waitBody = (method: string, deadline: number) => ({
+  ...(method === settingsWait ? { after: "0" } : {}),
+  deadlineMillis: String(deadline),
+});
+
+it.each([settingsWait, "chat.browser.next"])(
   "observes the original %s poll during the IO turn after its timer",
   async (method) => {
     const f = await peer([method]);
@@ -116,13 +128,13 @@ it.each(["computer.settings.store.next", "chat.browser.next"])(
     try {
       const original = f.client.request(
         method,
-        { deadlineMillis: String(Date.now() + 90) },
+        waitBody(method, Date.now() + 90),
         { timeoutMs: 100 },
       );
       vi.advanceTimersByTime(100);
       expect(f.client.verifiedContext.backendGeneration).toBe("backend");
       f.reply(f.calls.at(-1)!);
-      await expect(original).resolves.toMatchObject({ status: "ok", data: {} });
+      await expect(original).resolves.toMatchObject({ status: "ok" });
       vi.advanceTimersByTime(1);
       await expect(f.client.request("core.status", {})).resolves.toMatchObject({
         status: "ok",
@@ -135,7 +147,7 @@ it.each(["computer.settings.store.next", "chat.browser.next"])(
   },
 );
 
-it.each(["computer.settings.store.next", "chat.browser.next", "core.status"])(
+it.each([settingsWait, "chat.browser.next", "core.status"])(
   "still fences a missing original %s response without resending",
   async (method) => {
     const f = await peer([method]);
@@ -143,9 +155,7 @@ it.each(["computer.settings.store.next", "chat.browser.next", "core.status"])(
     try {
       const original = f.client.request(
         method,
-        method !== "core.status"
-          ? { deadlineMillis: String(Date.now() + 90) }
-          : {},
+        method !== "core.status" ? waitBody(method, Date.now() + 90) : {},
         { timeoutMs: 100 },
       );
       const rejected = expect(original).rejects.toMatchObject({
@@ -164,27 +174,11 @@ it.each(["computer.settings.store.next", "chat.browser.next", "core.status"])(
 );
 
 it.each([true, false])(
-  "retires the running Settings pump beyond the former request cap only after the original withdrawal ACK (valid=%s)",
-  async (valid) => {
-    const { client, calls, reply } = await peer([
-      "computer.settings.store.next",
-      "computer.authority.deactivate",
-    ]);
-    const authority = new GoComputerAuthority(client, client.verifiedContext);
-    let fences = 0;
-    const pump = new SettingsStorePump(client, {
-      read: async () => {
-        throw new Error("unexpected_read");
-      },
-      replace: async () => {
-        throw new Error("unexpected_replace");
-      },
-      fence: async () => {
-        fences++;
-        await authority.withdraw();
-      },
-    });
-    pump.start();
+  "ends the running Settings wait beyond the former request cap only on its original answer (quiet=%s)",
+  async (quiet) => {
+    const { client, calls, reply } = await peer([settingsWait]);
+    const documents = new SettingsDocuments(client, () => {});
+    documents.follow(() => {});
     try {
       // The former 4088-request ordinary cap no longer exists.
       for (let i = 0; i < 5000; i++)
@@ -194,49 +188,40 @@ it.each([true, false])(
         { handoffId: "handoff" },
         { operationId: "prepare" },
       );
-      const stopped = pump.stop();
-      expect(pump.stop()).toBe(stopped);
-      expect(pump.state).toBe("running");
-      expect(pump.fenceState).toBe("pending");
-      const withdrawal = calls.filter(
-        (call) => call.method === "computer.authority.deactivate",
-      );
-      expect(withdrawal).toHaveLength(1);
-      reply(
-        calls.find((call) => call.method === "computer.settings.store.next")!,
-      );
+      const stopped = documents.stop();
       await new Promise<void>((resolve) => setImmediate(resolve));
-      expect(pump.fenceState).toBe("pending");
-      expect(pump.state).toBe("running");
-      reply(withdrawal[0]!, valid ? { fence: "1", storeRevision: "0" } : {});
+      expect(documents.state).toBe("running");
+      const waits = calls.filter((call) => call.method === settingsWait);
+      expect(waits).toHaveLength(1);
+      reply(
+        waits[0]!,
+        quiet ? undefined : {},
+        quiet
+          ? { status: "unavailable", code: "settings_document_quiet" }
+          : undefined,
+      );
       await stopped;
-      expect(fences).toBe(1);
-      expect(pump.state).toBe(valid ? "stopped" : "unknown");
-      expect(pump.fenceState).toBe(valid ? "confirmed" : "failed");
-      await pump.stop();
-      expect(fences).toBe(1);
-      if (valid) {
-        await client.request(
-          "computer.connector.close",
-          {},
-          { operationId: "close" },
-        );
-        await client.request("core.retirement.ack", {}, { operationId: "ack" });
-      }
-      expect(
-        calls.filter((call) => call.method === "core.retirement.ack"),
-      ).toHaveLength(valid ? 1 : 0);
-      expect(
-        calls.filter((call) => call.method === "computer.authority.deactivate"),
-      ).toHaveLength(1);
+      expect(documents.state).toBe(quiet ? "stopped" : "unknown");
+      await documents.stop();
+      await client.request("core.retirement.ack", {}, { operationId: "ack" });
+      expect(calls.filter((call) => call.method === settingsWait)).toHaveLength(
+        1,
+      );
     } finally {
       for (const call of calls) reply(call);
-      await pump.stop();
+      await documents.stop();
       await client.close();
     }
   },
   30000,
 );
+
+const withdraw = (client: Client) =>
+  client.request(
+    "computer.authority.deactivate",
+    {},
+    { operationId: randomUUID() },
+  );
 
 it("keeps ordinary withdrawals and the retirement exchange admissible beyond the former request cap", async () => {
   const { client, calls } = await peer();
@@ -245,9 +230,8 @@ it("keeps ordinary withdrawals and the retirement exchange admissible beyond the
       await client.request("core.status", {}, { id: `status-${i}` });
     const before = calls.length;
     // Without a lifetime history there is no retirement reserve to protect:
-    // repeatable Settings withdrawals and the retirement exchange all run.
-    for (let i = 0; i < 8; i++)
-      await new GoComputerAuthority(client, client.verifiedContext).withdraw();
+    // repeatable withdrawals and the retirement exchange all run.
+    for (let i = 0; i < 8; i++) await withdraw(client);
     await client.request(
       "computer.connector.close",
       {},
@@ -258,7 +242,7 @@ it("keeps ordinary withdrawals and the retirement exchange admissible beyond the
       { handoffId: "handoff" },
       { operationId: "prepare" },
     );
-    await new GoComputerAuthority(client, client.verifiedContext).withdraw();
+    await withdraw(client);
     await client.request("core.retirement.ack", {}, { operationId: "ack" });
     expect(calls.slice(before).map((call) => call.method)).toEqual([
       ...Array.from({ length: 8 }, () => "computer.authority.deactivate"),
@@ -296,7 +280,7 @@ it.each([
       reply(calls.at(-1)!, data);
       await preparation;
       const before = calls.length;
-      await new GoComputerAuthority(client, client.verifiedContext).withdraw();
+      await withdraw(client);
       expect(calls.slice(before).map((call) => call.method)).toEqual([
         "computer.authority.deactivate",
       ]);
@@ -313,7 +297,7 @@ it("keeps all three ordered reads and ordinary calls alive beyond the old stream
     for (let i = 0; i < 6001; i++) {
       for (const method of [
         "chat.browser.next",
-        "computer.settings.store.next",
+        settingsWait,
         "computer.connector.health",
       ]) {
         const id = `${method}-${i}`;
@@ -323,7 +307,7 @@ it("keeps all three ordered reads and ordinary calls alive beyond the old stream
               method,
               method === "computer.connector.health"
                 ? healthBody
-                : { deadlineMillis: String(Date.now() + 14000) },
+                : waitBody(method, Date.now() + 14000),
               { id },
             )
           ).requestId,

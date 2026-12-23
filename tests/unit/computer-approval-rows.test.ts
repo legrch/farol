@@ -1,12 +1,8 @@
 // Golden rows for the Go approval rules (modules/computer/domain/approval).
-// This file drives the current TypeScript derivation, publisher and consent
-// digest, and its output is tests/fixtures/computer-approval-cases.json, which
+// This file drives the current TypeScript derivation and consent digest, and its output is tests/fixtures/computer-approval-cases.json, which
 // the Go test replays. Never edit the fixture by hand: regenerate it with
 // `npx vitest run tests/unit/computer-approval-rows.test.ts -u`.
-import { describe, expect, it, vi } from "vitest";
-import { GoComputerAuthority } from "../../apps/desktop/core/authority";
-import type { Client } from "../../apps/desktop/bridge/client";
-import type { Json } from "../../apps/desktop/bridge/wire";
+import { describe, expect, it } from "vitest";
 import type { ComputerApproval } from "../../src/modules/computer/domain/authority";
 import {
   ownerComputerConsentDigest,
@@ -206,48 +202,15 @@ const cases: ReadonlyArray<readonly [string, Change, number?]> = [
   ],
 ];
 
-async function published(settings: ProductSettings, now: number) {
-  let sent: unknown;
-  const request = vi.fn<Client["request"]>(async (method, body, options) => {
-    const input = body as Record<string, Json>;
-    if (method === "computer.authority.publish") sent = input.approval;
-    return {
-      requestId: options!.id!,
-      operationId: options!.operationId!,
-      context: { profileId: "profile", backendGeneration: "backend" },
-      status: "ok",
-      data:
-        method === "computer.authority.deactivate"
-          ? { fence: "1", storeRevision: "0" }
-          : {
-              fence: input.fence!,
-              storeRevision: "1",
-              settingsRevision: input.settingsRevision!,
-              generation: String(
-                (input.approval as Record<string, Json>).generation,
-              ),
-              approvalDigest: "a".repeat(64),
-              publishOperationId: options!.operationId!,
-            },
-    } as never;
-  });
-  const owner = new GoComputerAuthority(
-    { request },
-    { profileId: "profile", backendGeneration: "backend" },
-    () => now,
-    "computer",
-  );
-  await (await owner.withdraw()).publish(settings);
-  return sent;
-}
-
 async function row([name, change, now = 1_000]: (typeof cases)[number]) {
   const draft = base();
   change(draft);
   const settings = ProductSettingsSchema.parse(draft);
   const approval = ownerSettingsComputerApproval(settings, now);
-  const sent = await published(settings, now);
-  if (sent !== undefined) expect(sent).toEqual(approval);
+  // Configured but unbound folders are not an explicit empty selection, so
+  // nothing is published for them. Go's settings authority holds that rule.
+  const published =
+    settings.computer.workspaces.length === 0 || approval.workspaces.length > 0;
   const { computer, setup } = settings;
   return {
     name,
@@ -276,7 +239,7 @@ async function row([name, change, now = 1_000]: (typeof cases)[number]) {
         buildId: setup.computer.verified.buildId,
       },
     },
-    published: sent !== undefined,
+    published,
     approval: JSON.stringify(approval),
     consent: JSON.stringify(ownerComputerConsentProjection(settings)),
     consentDigest: ownerComputerConsentDigest(settings),

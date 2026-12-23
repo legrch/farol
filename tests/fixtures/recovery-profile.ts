@@ -8,9 +8,8 @@ import {
 } from "../../apps/desktop/bridge/attested";
 import { openNativeProfileStorage } from "../../apps/desktop/bridge/storage";
 import { qualifyProfileLaunch } from "../../apps/desktop/bridge/profile";
-import { spawnCore } from "../../apps/desktop/bridge/client";
-import { SettingsPolicyBridge } from "../../apps/desktop/bridge/settings";
-import { GoComputerAuthority } from "../../apps/desktop/core/authority";
+import { SettingsDocuments } from "../../apps/desktop/bridge/settings";
+import { openSettingsCore } from "../support/settings";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
@@ -43,27 +42,27 @@ export async function prepareRecoverySettings(input: RecoveryFixtureInput) {
   );
   const physical = await fs.lstat(input.workspace, { bigint: true });
   const store = new ProductSettingsStore({ root: input.stateRoot });
-  // The settings rules come from the same core build, served without a profile.
+  // Go writes the document: a core of the same build, with a disposable
+  // profile of its own, serves the state directory while it is seeded.
   const artifact = parseCoreArtifactDeclaration(input.core);
-  const rules = await spawnCore(
-    path.join(input.artifactRoot, artifact.binary.path),
-    "settings-rules",
-    artifact.build.buildId,
-    15_000,
-  );
-  const policy = new SettingsPolicyBridge(rules);
+  const seed = await openSettingsCore({
+    executable: path.join(input.artifactRoot, artifact.binary.path),
+    buildId: artifact.build.buildId,
+    stateDirectory: input.stateRoot,
+    home: input.home,
+  });
   const service = new ProductConfigurationService(store, {
     homeDirectory: input.home,
-    settingsRules: (revision, facts, command) =>
-      policy.decide(revision, facts, command),
   });
   await service.initialize();
+  service.attachDocuments(seed.documents);
+  assert.equal((await seed.documents.publish()).status, "done");
   const added = await service.addReadonlyWorkspace({
     root: input.workspace,
     label: "Recovery fixture",
     rootIdentity: { device: String(physical.dev), inode: String(physical.ino) },
   });
-  await rules.close();
+  await seed.close();
   assert.ok(added.ok && added.snapshot.status === "ready");
   const settings = added.snapshot.settings;
   return {
@@ -118,6 +117,7 @@ export async function seedRecoveryProfile(input: RecoveryFixtureInput) {
       computerId: settings.computer.computerId,
       storeMode: "create",
       settingsMutations: storage.settingsMutations,
+      stateDirectory: input.stateRoot,
       previousHostDrainConfirmed: true,
       hostLifetimeId: randomUUID(),
       childLaunchId: randomUUID(),
@@ -128,8 +128,9 @@ export async function seedRecoveryProfile(input: RecoveryFixtureInput) {
   }
   const generation = client.verifiedContext.backendGeneration;
   try {
-    const authority = new GoComputerAuthority(client, client.verifiedContext);
-    await (await authority.withdraw()).publish(settings);
+    // The core serves the saved approval into its own profile.
+    const documents = new SettingsDocuments(client, () => {});
+    assert.equal((await documents.publish()).status, "done");
   } finally {
     await client.close();
   }

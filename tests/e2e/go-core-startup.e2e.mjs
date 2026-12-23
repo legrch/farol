@@ -606,7 +606,7 @@ async function attest(selected) {
       "apps/desktop/core/authority.ts",
       "apps/desktop/bridge/delivery.ts",
       "apps/desktop/bridge/settings.ts",
-      "apps/desktop/configuration/document.ts",
+      "apps/desktop/configuration/product.ts",
       "src/modules/computer/infra/repo/settings.ts",
     ].map((inputPath) => {
       const input = ledger.find(
@@ -2358,8 +2358,8 @@ async function native(selected, inputs, report, save) {
                 "modules/computer/app/services/edit/edit.go",
                 "modules/computer/app/services/edit/observe.go",
                 "modules/computer/app/services/operation/registry.go",
-                "modules/computer/desktop/settings/exchange.go",
-                "modules/computer/desktop/settings/polling.go",
+                "modules/computer/desktop/policy/document.go",
+                "modules/computer/desktop/policy/delivery.go",
                 "modules/computer/desktop/settings/mapping.go",
                 "modules/computer/desktop/settings/delivery.go",
                 "modules/computer/desktop/settings/deadline.go",

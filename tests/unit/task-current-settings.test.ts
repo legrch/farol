@@ -1,8 +1,5 @@
-import {
-  currentTaskSettingsFixture as fixture,
-  taskSettingsChanges as projectedChanges,
-} from "../fixtures/task-settings-cases.ts";
-import { taskSettingsProjection } from "../fixtures/task-settings-projection.ts";
+import { currentTaskSettingsFixture as fixture } from "../fixtures/task-settings-cases.ts";
+import { taskSettingsFacts } from "../fixtures/task-settings-projection.ts";
 import { describe, expect, it, vi } from "vitest";
 import {
   codexTaskCurrentSource,
@@ -507,94 +504,6 @@ describe("current saved Task Codex source", () => {
   });
 });
 
-describe("clock-free Task pre-write metadata", () => {
-  it.each(projectedChanges)(
-    "notices %s before save even when the positive DTO is unavailable",
-    (_name, edit) => {
-      const before = fixture(),
-        after = structuredClone(before);
-      edit(after);
-      expect(taskSettingsProjection(after)).not.toEqual(
-        taskSettingsProjection(before),
-      );
-    },
-  );
-  it("keeps Task metadata changes visible while both inputs are unavailable", () => {
-    const before = fixture();
-    host(before).taskSource = null;
-    const after = structuredClone(before);
-    route(after).socketPath = "/fixture/changed.sock";
-    expect(codexTaskCurrentSource(before, now)).toBeUndefined();
-    expect(codexTaskCurrentSource(after, now)).toBeUndefined();
-    expect(taskSettingsProjection(after)).not.toEqual(
-      taskSettingsProjection(before),
-    );
-  });
-  it("ignores revision/UI labels and clock, normalizes insertion order and exclusion order", () => {
-    const before = fixture(),
-      after = structuredClone(before);
-    after.revision++;
-    after.general.activityDetail = "technical";
-    after.computer.name = "Renamed";
-    workspace(after).label = "Renamed writer";
-    after.setup.computer.needsAction = "Changed UI wording";
-    after.setup.computer.visited = false;
-    expect(taskSettingsProjection(after)).toEqual(
-      taskSettingsProjection(before),
-    );
-    const p = policy(after);
-    p.harnesses = { codex: p.harnesses.codex!, other: p.harnesses.other! };
-    p.harnesses.codex!.models = {
-      spare: p.harnesses.codex!.models.spare!,
-      preferred: p.harnesses.codex!.models.preferred!,
-    };
-    after.tasks = p;
-    expect(taskSettingsProjection(after)).toEqual(
-      taskSettingsProjection(before),
-    );
-    workspace(before).excludedPaths = [
-      "/fixture/writer/z",
-      "/fixture/writer/a",
-    ];
-    workspace(after).excludedPaths = ["/fixture/writer/a", "/fixture/writer/z"];
-    expect(taskSettingsProjection(after)).toEqual(
-      taskSettingsProjection(before),
-    );
-  });
-  it("does not read ambient time, mutate inputs or alias returned snapshots", () => {
-    const s = fixture(),
-      original = structuredClone(s);
-    const clock = vi.spyOn(Date, "now").mockImplementation(() => {
-      throw new Error("ambient_clock_forbidden");
-    });
-    try {
-      const projection = taskSettingsProjection(s),
-        snapshot = structuredClone(projection);
-      const source = codexTaskCurrentSource(s, now),
-        sourceCopy = structuredClone(source);
-      expect(s).toEqual(original);
-      route(s).projectIdentity.inode = "200";
-      followup(s).contract.schemaSha256 = sha("f");
-      expect(projection).toEqual(snapshot);
-      expect(source).toEqual(sourceCopy);
-    } finally {
-      clock.mockRestore();
-    }
-  });
-  it("marks invalid settings and preserves absence rather than inventing a positive snapshot", () => {
-    const s = fixture();
-    s.nativeHosts.taskRoute = null;
-    s.nativeHosts.codex = null;
-    expect(taskSettingsProjection(s)).toMatchObject({
-      nativeHosts: { route: null, host: null },
-      computer: { unique: false, selectedWorkspaceId: null, workspaces: [] },
-    });
-    expect(taskSettingsProjection(null as unknown as ProductSettings)).toEqual({
-      status: "settings-invalid",
-    });
-  });
-});
-
 describe("exact Codex read current source", () => {
   const threadId = "10000000-0000-4000-8000-000000000004";
   function selected(): ProductSettings {
@@ -692,9 +601,7 @@ describe("exact Codex read current source", () => {
       expect(codexTaskCurrentSource(after, now)).toEqual(
         codexTaskCurrentSource(before, now),
       );
-      expect(taskSettingsProjection(after)).not.toEqual(
-        taskSettingsProjection(before),
-      );
+      expect(taskSettingsFacts(after)).not.toEqual(taskSettingsFacts(before));
       expect(codexTaskReadCurrentSource(after, now)).not.toEqual(snapshot);
       expect(snapshot?.reference).toEqual({ threadId, turnId: "turn-exact" });
     },
@@ -707,9 +614,7 @@ describe("exact Codex read current source", () => {
     route(after).observeTurnId = "turn-later";
     expect(codexTaskReadCurrentSource(before, now)).toBeUndefined();
     expect(codexTaskReadCurrentSource(after, now)).toBeUndefined();
-    expect(taskSettingsProjection(after)).not.toEqual(
-      taskSettingsProjection(before),
-    );
+    expect(taskSettingsFacts(after)).not.toEqual(taskSettingsFacts(before));
   });
 
   it("binds policy changes and never reads ambient time, mutates or aliases settings", () => {

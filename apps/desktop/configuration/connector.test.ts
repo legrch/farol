@@ -5,12 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PrivateConnectorKeyStore } from "../connector/key";
 import { ProductSettingsStore } from "./product";
 import {
-  goSettingsRules,
   RuledConfigurationService as ProductConfigurationService,
+  type ChangeFault,
 } from "../../../tests/support/rules";
-import type { SettingsRules } from "./policy";
 import { mappedOperationOutcome } from "../renderer/operation-outcomes";
-import { fixtureTaskSettingsCompare } from "../../../tests/fixtures/task-settings-projection";
 import { fixtureTaskModelPolicy } from "../../../tests/fixtures/task-policy";
 import { AuthorityTransitionReservation } from "../host/transition";
 import { admissionFixture } from "../../../tests/support/desktop-admission";
@@ -275,8 +273,6 @@ afterEach(async () => {
 });
 
 async function harness() {
-  // The settings rules, Go's until a test loses them.
-  const rules: { ask: SettingsRules } = { ask: goSettingsRules };
   const base = await fs.mkdtemp(
     path.join(os.tmpdir(), "farol-connector-fence-"),
   );
@@ -286,10 +282,8 @@ async function harness() {
   let sequence = 0;
   const service = new ProductConfigurationService(settings, {
     taskModelPolicy: fixtureTaskModelPolicy,
-    taskSettingsCompare: fixtureTaskSettingsCompare,
     now: () => "2026-09-16T10:00:00.000Z",
     id: () => `00000000-0000-4000-8000-${String(++sequence).padStart(12, "0")}`,
-    settingsRules: (...args) => rules.ask(...args),
   });
   await service.initialize();
   const hooks: { beforeCommit: () => Promise<void> } = {
@@ -347,12 +341,10 @@ async function harness() {
   await service.configureSecureMcpTunnel({ tunnelId: "original" });
   await service.recordSecureMcpCredential("stored");
   const keyFile = path.join(keyRoot, "control-plane-api-key");
-  // The real read, bound before any test replaces `settings.load`.
-  const load = settings.load.bind(settings);
+  // What Go saved.
+  const load = () => settings.loadExisting();
   return {
     load,
-    rules,
-    settings,
     service,
     credentials,
     handler,
@@ -389,56 +381,40 @@ async function harness() {
   };
 }
 
-// The key is stored but the completion save is refused: the fence stays and
-// the credential owner holds the proof that the new key is the stored one.
+type Harness = Awaited<ReturnType<typeof harness>>;
+
+const refused = (code: string) => ({ status: "refused" as const, code });
+
+// Answers the first change of one kind as the fault says; the rest are Go's.
+function once(h: Harness, kind: string, fault: ChangeFault) {
+  h.service.intercept = async (asked, send) => {
+    if (asked !== kind) return send();
+    h.service.intercept = undefined;
+    return fault(asked, send);
+  };
+}
+
+// The change is refused before anything is written.
+const refuse = (h: Harness, kind: string) =>
+  once(h, kind, async () => refused("SETTINGS_WRITE_FAILED"));
+
+// The key is stored but the completion is refused: the fence stays and the
+// credential owner holds the proof that the new key is the stored one.
 async function failedCompletion() {
   const h = await harness();
-  const save = h.settings.save.bind(h.settings);
-  let saves = 0;
-  vi.spyOn(h.settings, "save").mockImplementation(async (...args) => {
-    if (++saves === 2) throw new Error("synthetic completion save failure");
-    return save(...args);
-  });
+  refuse(h, "completeCredential");
   const failed = await h.configure(NEW_KEY);
   expect(failed).toMatchObject({ ok: false, error: "SETTINGS_WRITE_FAILED" });
   expect(connectState(failed.snapshot).outcomeUnknown).toBe(true);
   return h;
 }
 
-// An unrelated Settings write persists the next revision, but its readback and
-// the fallback load both fail, so the service's cache stays one revision behind
-// the disk. Returns the durable document that the cache has not seen.
-async function newerDurableRevision(h: Awaited<ReturnType<typeof harness>>) {
-  const before = h.service.snapshot();
-  if (before.status !== "ready") throw new Error("settings missing");
-  vi.spyOn(h.settings, "load")
-    .mockRejectedValueOnce(new Error("synthetic readback failure"))
-    .mockRejectedValueOnce(new Error("synthetic fallback failure"));
-  const written = await h.service.updateGeneral({
-    ...before.settings.general,
-    sidebarDefault:
-      before.settings.general.sidebarDefault === "rail" ? "full" : "rail",
-  });
-  expect(written).toMatchObject({ ok: false, error: "SETTINGS_WRITE_FAILED" });
-  const durable = await h.settings.load();
-  if (durable === null) throw new Error("settings missing");
-  expect(durable.revision).toBe(before.settings.revision + 1);
-  const cached = h.service.snapshot();
-  if (cached.status !== "ready") throw new Error("settings missing");
-  expect(cached.settings.revision).toBe(before.settings.revision);
-  return durable;
-}
-
-// Fails only the second Settings read from now on: the settlement's durable
-// check reads once and sees the newer document, then the reload that follows
-// fails, so nothing but the classified mismatch tells the owner what happened.
-function failSecondRead(h: Awaited<ReturnType<typeof harness>>) {
-  let reads = 0;
-  vi.spyOn(h.settings, "load").mockImplementation(async () => {
-    if (++reads === 2) throw new Error("synthetic reload failure");
-    return h.load();
-  });
-}
+// Go found another durable document than the settlement was admitted against.
+const movedOn = (h: Harness, kind: string) =>
+  once(h, kind, async () => ({
+    ...refused("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"),
+    sourceChanged: true,
+  }));
 
 function connectState(snapshot: ProductConfigurationSnapshot) {
   if (snapshot.status !== "ready") throw new Error("settings missing");
@@ -446,11 +422,12 @@ function connectState(snapshot: ProductConfigurationSnapshot) {
 }
 
 describe("credential replacement fence settlement", () => {
-  it("(a) releases the fence when the first Settings readback after the begin write fails", async () => {
+  it("(a) releases the fence when the begin write lands and its answer says it failed", async () => {
     const h = await harness();
-    vi.spyOn(h.settings, "load").mockRejectedValueOnce(
-      new Error("synthetic first readback failure"),
-    );
+    once(h, "beginCredential", async (_kind, send) => {
+      await send();
+      return { status: "unknown" };
+    });
 
     const failed = await h.configure(NEW_KEY);
 
@@ -490,13 +467,7 @@ describe("credential replacement fence settlement", () => {
 
   it("(c) lets a retry settle the known-new key when the completion save fails", async () => {
     const h = await harness();
-    const save = h.settings.save.bind(h.settings);
-    let saves = 0;
-    vi.spyOn(h.settings, "save").mockImplementation(async (...args) => {
-      // The begin write lands; the completion write is refused outright.
-      if (++saves === 2) throw new Error("synthetic completion save failure");
-      return save(...args);
-    });
+    refuse(h, "completeCredential");
 
     const failed = await h.configure(NEW_KEY);
 
@@ -520,12 +491,7 @@ describe("credential replacement fence settlement", () => {
 
   it("(c) refuses to settle when the stored key is no longer the one that was written", async () => {
     const h = await harness();
-    const save = h.settings.save.bind(h.settings);
-    let saves = 0;
-    vi.spyOn(h.settings, "save").mockImplementation(async (...args) => {
-      if (++saves === 2) throw new Error("synthetic completion save failure");
-      return save(...args);
-    });
+    refuse(h, "completeCredential");
     await h.configure(NEW_KEY);
     // Another writer replaced the file after the first attempt.
     await fs.writeFile(h.keyFile, OTHER_KEY, { mode: 0o600 });
@@ -541,12 +507,7 @@ describe("credential replacement fence settlement", () => {
 
   it("(c) refuses to settle a retry that submits a different key", async () => {
     const h = await harness();
-    const save = h.settings.save.bind(h.settings);
-    let saves = 0;
-    vi.spyOn(h.settings, "save").mockImplementation(async (...args) => {
-      if (++saves === 2) throw new Error("synthetic completion save failure");
-      return save(...args);
-    });
+    refuse(h, "completeCredential");
     await h.configure(NEW_KEY);
 
     const retried = await h.configure(OTHER_KEY);
@@ -564,13 +525,7 @@ describe("credential replacement fence settlement", () => {
     h.hooks.beforeCommit = async () => {
       throw new Error("synthetic failure before rename");
     };
-    const save = h.settings.save.bind(h.settings);
-    let saves = 0;
-    vi.spyOn(h.settings, "save").mockImplementation(async (...args) => {
-      // begin lands; the release write is refused outright.
-      if (++saves === 2) throw new Error("synthetic release save failure");
-      return save(...args);
-    });
+    refuse(h, "releaseCredential");
 
     const failed = await h.configure(NEW_KEY);
 
@@ -669,16 +624,16 @@ describe("credential replacement fence settlement", () => {
 
   it("(a) settles through the Setup form's save-and-connect retry after a failed release", async () => {
     const h = await harness();
-    const save = h.settings.save.bind(h.settings);
-    let saves = 0;
-    vi.spyOn(h.settings, "save").mockImplementation(async (...args) => {
-      // begin lands, its first readback fails, and the release write is refused.
-      if (++saves === 2) throw new Error("synthetic release save failure");
-      return save(...args);
-    });
-    vi.spyOn(h.settings, "load").mockRejectedValueOnce(
-      new Error("synthetic first readback failure"),
-    );
+    // begin lands but answers unknown, and the release is refused.
+    h.service.intercept = async (kind, send) => {
+      if (kind === "beginCredential") {
+        await send();
+        return { status: "unknown" };
+      }
+      if (kind !== "releaseCredential") return send();
+      h.service.intercept = undefined;
+      return refused("SETTINGS_WRITE_FAILED");
+    };
     const failed = await h.configure(NEW_KEY);
     expect(connectState(failed.snapshot).outcomeUnknown).toBe(true);
     expect(h.storeSpy).not.toHaveBeenCalled();
@@ -748,12 +703,7 @@ describe("credential replacement fence settlement", () => {
     h.hooks.beforeCommit = async () => {
       throw new Error("synthetic failure before rename");
     };
-    const save = h.settings.save.bind(h.settings);
-    let saves = 0;
-    vi.spyOn(h.settings, "save").mockImplementation(async (...args) => {
-      if (++saves === 2) throw new Error("synthetic release save failure");
-      return save(...args);
-    });
+    refuse(h, "releaseCredential");
     await h.configure(NEW_KEY);
     const before = h.service.snapshot();
     if (before.status !== "ready") throw new Error("settings missing");
@@ -775,110 +725,46 @@ describe("credential replacement fence settlement", () => {
     expect(await h.key()).toBe(OLD_KEY);
   });
 
-  it("(c) never completes over a newer durable revision the cache has not seen", async () => {
+  it("(c) drops the retained completion once Go finds another durable document", async () => {
     const h = await failedCompletion();
-    const durable = await newerDurableRevision(h);
+    movedOn(h, "completeCredential");
 
     const retried = await h.configure(NEW_KEY);
 
     expect(retried.ok).toBe(false);
-    // The file is exactly what the unrelated write left, fence included.
-    expect(await h.settings.load()).toEqual(durable);
-    expect(durable.setup.connect.outcomeUnknown).toBe(true);
-    // The retained recovery can no longer prove it owns the fence.
-    expect(await h.configure(NEW_KEY)).toMatchObject({
-      ok: false,
-      error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-    });
-    expect(await h.settings.load()).toEqual(durable);
-    expect(h.storeSpy).toHaveBeenCalledOnce();
-  });
-
-  it("(b) never releases over a newer durable revision the cache has not seen", async () => {
-    const h = await harness();
-    h.hooks.beforeCommit = async () => {
-      throw new Error("synthetic failure before rename");
-    };
-    const save = h.settings.save.bind(h.settings);
-    let saves = 0;
-    vi.spyOn(h.settings, "save").mockImplementation(async (...args) => {
-      if (++saves === 2) throw new Error("synthetic release save failure");
-      return save(...args);
-    });
-    await h.configure(NEW_KEY);
-    h.hooks.beforeCommit = async () => undefined;
-    const durable = await newerDurableRevision(h);
-
-    const retried = await h.configure(NEW_KEY);
-
-    expect(retried.ok).toBe(false);
-    expect(await h.settings.load()).toEqual(durable);
-    expect(durable.setup.connect.outcomeUnknown).toBe(true);
-    expect(await h.key()).toBe(OLD_KEY);
-    expect(await h.configure(NEW_KEY)).toMatchObject({
-      ok: false,
-      error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-    });
-  });
-
-  it("(c) drops the retained completion when the reload after a durable mismatch also fails", async () => {
-    const h = await failedCompletion();
-    const durable = await newerDurableRevision(h);
-    failSecondRead(h);
-
-    const retried = await h.configure(NEW_KEY);
-
-    expect(retried.ok).toBe(false);
-    expect(await h.settings.load()).toEqual(durable);
-    // The service adopts the document the check already read, not the stale cache.
-    const cached = h.service.snapshot();
-    if (cached.status !== "ready") throw new Error("settings missing");
-    expect(cached.settings.revision).toBe(durable.revision);
     expect(await h.configure(NEW_KEY)).toMatchObject({
       ok: false,
       error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
     });
     expect(h.storeSpy).toHaveBeenCalledOnce();
+    expect(connectState(h.service.snapshot()).outcomeUnknown).toBe(true);
   });
 
-  it("(b) drops the retained release when the reload after a durable mismatch also fails", async () => {
+  it("(b) drops the retained release once Go finds another durable document", async () => {
     const h = await harness();
     h.hooks.beforeCommit = async () => {
       throw new Error("synthetic failure before rename");
     };
-    const save = h.settings.save.bind(h.settings);
-    let saves = 0;
-    vi.spyOn(h.settings, "save").mockImplementation(async (...args) => {
-      if (++saves === 2) throw new Error("synthetic release save failure");
-      return save(...args);
-    });
+    refuse(h, "releaseCredential");
     await h.configure(NEW_KEY);
     h.hooks.beforeCommit = async () => undefined;
-    const durable = await newerDurableRevision(h);
-    failSecondRead(h);
+    movedOn(h, "releaseCredential");
 
     const retried = await h.configure(NEW_KEY);
 
     expect(retried.ok).toBe(false);
-    expect(await h.settings.load()).toEqual(durable);
-    const cached = h.service.snapshot();
-    if (cached.status !== "ready") throw new Error("settings missing");
-    expect(cached.settings.revision).toBe(durable.revision);
+    expect(await h.key()).toBe(OLD_KEY);
     expect(await h.configure(NEW_KEY)).toMatchObject({
       ok: false,
       error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
     });
-    expect(await h.key()).toBe(OLD_KEY);
   });
 });
 
 // The fenced document the retained recovery is bound to, as the window reads it.
 // `tunnelId` is the tunnel a stored key was written for; a release-only
 // recovery names none.
-function fencedDocument(
-  h: Awaited<ReturnType<typeof harness>>,
-  tunnelId: string | null,
-) {
+function fencedDocument(h: Harness, tunnelId: string | null) {
   const snapshot = h.service.snapshot();
   if (snapshot.status !== "ready") throw new Error("settings missing");
   return {
@@ -888,19 +774,19 @@ function fencedDocument(
   };
 }
 
-// The begin write lands, its first readback fails and the release write is
-// refused: the owner holds a retained release for the fenced document.
+// The begin write lands but answers unknown and the release is refused: the
+// owner holds a retained release for the fenced document.
 async function failedRelease() {
   const h = await harness();
-  const save = h.settings.save.bind(h.settings);
-  let saves = 0;
-  vi.spyOn(h.settings, "save").mockImplementation(async (...args) => {
-    if (++saves === 2) throw new Error("synthetic release save failure");
-    return save(...args);
-  });
-  vi.spyOn(h.settings, "load").mockRejectedValueOnce(
-    new Error("synthetic first readback failure"),
-  );
+  h.service.intercept = async (kind, send) => {
+    if (kind === "beginCredential") {
+      await send();
+      return { status: "unknown" };
+    }
+    if (kind !== "releaseCredential") return send();
+    h.service.intercept = undefined;
+    return refused("SETTINGS_WRITE_FAILED");
+  };
   const failed = await h.configure(NEW_KEY);
   expect(connectState(failed.snapshot).outcomeUnknown).toBe(true);
   return h;
@@ -1140,69 +1026,10 @@ describe("a save-and-connect retry carries the fence identity it recovers", () =
 
 // The completion save lands, then only its first readback fails. What the
 // fallback read returns decides whether Settings may report the key as saved.
-describe("a completion whose first readback fails after the save landed", () => {
-  type Harness = Awaited<ReturnType<typeof harness>>;
-  function failFirstReadbackAfterCompletion(
-    h: Harness,
-    fallback: "exact" | "different" | "fails",
-  ) {
-    const save = h.settings.save.bind(h.settings);
-    let saves = 0;
-    let armed = false;
-    let reads = 0;
-    vi.spyOn(h.settings, "save").mockImplementation(async (...args) => {
-      await save(...args);
-      // The begin write is the first save; the completion write is the second.
-      if (++saves === 2) armed = true;
-    });
-    vi.spyOn(h.settings, "load").mockImplementation(async () => {
-      if (!armed) return h.load();
-      reads += 1;
-      if (reads === 1) throw new Error("synthetic first readback failure");
-      if (reads === 2 && fallback === "fails")
-        throw new Error("synthetic fallback failure");
-      const document = await h.load();
-      return reads === 2 && fallback === "different" && document
-        ? { ...document, revision: document.revision + 1 }
-        : document;
-    });
-  }
-
-  it("records credentials saved and leaves Setup unlocked when the fallback returns the exact document", async () => {
+describe("a completion whose answer is lost", () => {
+  it("keeps the credential step unconfirmed and the recovery held", async () => {
     const h = await harness();
-    failFirstReadbackAfterCompletion(h, "exact");
-
-    const reply = await h.saveAndConnect(NEW_KEY);
-
-    expect(reply).toMatchObject({
-      connectorSetup: { credentials: "saved" },
-    });
-    expect(await h.key()).toBe(NEW_KEY);
-    expect(connectState(h.service.snapshot()).outcomeUnknown).toBe(false);
-    expect(h.handler.credentialRecovery()).toBeNull();
-    // The combined command moved on to its connection step.
-    expect(h.start).toHaveBeenCalledOnce();
-
-    // Nothing is locked in this window: the next save is an ordinary one.
-    vi.restoreAllMocks();
-    expect((await h.configure(OTHER_KEY)).ok).toBe(true);
-    expect(await h.key()).toBe(OTHER_KEY);
-  });
-
-  it("keeps the credential step unconfirmed when the fallback returns a different document", async () => {
-    const h = await harness();
-    failFirstReadbackAfterCompletion(h, "different");
-
-    const reply = await h.saveAndConnect(NEW_KEY);
-
-    expect(reply).toMatchObject({ ok: false, error: "SETTINGS_WRITE_FAILED" });
-    expect(reply.connectorSetup?.credentials).not.toBe("saved");
-    expect(h.start).not.toHaveBeenCalled();
-  });
-
-  it("keeps the credential step unconfirmed and the fence held when the fallback fails", async () => {
-    const h = await harness();
-    failFirstReadbackAfterCompletion(h, "fails");
+    once(h, "completeCredential", async () => ({ status: "unknown" }));
 
     const reply = await h.saveAndConnect(NEW_KEY);
 
@@ -1214,9 +1041,9 @@ describe("a completion whose first readback fails after the save landed", () => 
   });
 });
 
-describe("Save over lost settings rules", () => {
-  const lose = (h: Awaited<ReturnType<typeof harness>>) => {
-    h.rules.ask = () => Promise.reject(new Error("core lost"));
+describe("Save over a lost core", () => {
+  const lose = (h: Harness) => {
+    h.service.intercept = async () => refused("SETTINGS_UNAVAILABLE");
   };
   const unknown = (result: ProductConfigurationResult) => {
     expect(result).toMatchObject({
@@ -1241,7 +1068,7 @@ describe("Save over lost settings rules", () => {
 
     // Still lost, the retry settles nothing and says the same.
     unknown(await h.configure(NEW_KEY));
-    h.rules.ask = goSettingsRules;
+    h.service.intercept = undefined;
     expect((await h.configure(NEW_KEY)).ok).toBe(true);
   });
 
@@ -1275,11 +1102,11 @@ describe("Save over lost settings rules", () => {
 
   it("answers unknown after the tunnel alone was saved", async () => {
     const h = await harness();
-    h.rules.ask = async (...args) => {
-      const answer = await goSettingsRules(...args);
+    once(h, "selectTunnel", async (_kind, send) => {
+      const reply = await send();
       lose(h);
-      return answer;
-    };
+      return reply;
+    });
 
     unknown(await h.configure(null));
   });
@@ -1292,47 +1119,5 @@ describe("Save over lost settings rules", () => {
       error: "SETTINGS_UNAVAILABLE",
     });
     expect(h.storeSpy).not.toHaveBeenCalled();
-  });
-});
-
-describe("Save over an answer that is not the rule's", () => {
-  type Answer = { revision: number; connect: { outcomeUnknown: boolean } };
-
-  // Each case spoils Go's real answer in one way only.
-  it.each<[string, (answer: Answer) => unknown]>([
-    ["a list", () => []],
-    ["nothing", () => ({})],
-    ["an unknown field", (answer) => ({ ...answer, extra: true })],
-    [
-      "a skipped revision",
-      (answer) => ({ ...answer, revision: answer.revision + 1 }),
-    ],
-    [
-      "no fence",
-      (answer) => ({
-        ...answer,
-        connect: { ...answer.connect, outcomeUnknown: false },
-      }),
-    ],
-  ])("writes nothing and never calls the key store on %s", async (_, spoil) => {
-    const h = await harness();
-    const before = await h.settings.load();
-    const ask = h.rules.ask;
-    h.rules.ask = async (...request) => {
-      const ruling = await ask(...request);
-      if (ruling.status !== "answered") return ruling;
-      return {
-        status: "answered",
-        patch: JSON.stringify(spoil(JSON.parse(ruling.patch) as Answer)),
-      };
-    };
-
-    expect(await h.configure(NEW_KEY)).toMatchObject({
-      ok: false,
-      error: "SETTINGS_UNAVAILABLE",
-    });
-    expect(h.storeSpy).not.toHaveBeenCalled();
-    expect(await h.key()).toBe(OLD_KEY);
-    expect(await h.settings.load()).toEqual(before);
   });
 });

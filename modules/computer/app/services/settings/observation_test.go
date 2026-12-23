@@ -38,7 +38,7 @@ func TestWatch(t *testing.T) {
 		}
 		_, _ = s.Quiesce(t.Context(), QuiesceCommand{})
 		last, _ := s.Watch(t.Context(), WatchQuery{After: 1 << 60})
-		if last == nil {
+		if last == nil || !last.Quiet {
 			t.Fatal("a quiet owner keeps a caller waiting")
 		}
 	})

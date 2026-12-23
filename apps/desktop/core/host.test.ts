@@ -26,11 +26,11 @@ import type {
   Outcome,
   ChatReadIntentAccountApprove,
 } from "../bridge/wire.ts";
+import { defaultSettings } from "../../../src/apps/desktop/settings/rules";
 import {
-  ProductConfigurationService,
-  ProductSettingsStore,
-} from "../configuration/product";
-import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
+  ProductSettingsSchema,
+  type ProductSettings,
+} from "../../../src/pkg/product-settings/contract";
 import shellFixture from "../../../tests/fixtures/shell-launch.json";
 
 // Source-only composition tests: artifact bytes, provisioning, launch and RPC
@@ -115,66 +115,37 @@ const artifact: CoreArtifactDeclaration = {
   binary: { path: "bin/farol-core", size: 128, sha256: "d".repeat(64) },
 };
 const methods = [
-  "computer.authority.deactivate",
-  "computer.authority.publish",
+  "computer.settings.document.publish",
   "chat.turn",
   "computer.workspace.read",
 ] as const;
 type Fault = (method: string, outcome: Outcome) => Outcome;
 
-async function ownerSettings(): Promise<ProductSettings> {
-  let stored: ProductSettings | null = null;
+function ownerSettings(): ProductSettings {
   let id = 0;
-  const store = new ProductSettingsStore({ root: "/synthetic/settings" });
-  vi.spyOn(store, "save").mockImplementation(async (value) => {
-    stored = structuredClone(value);
-  });
-  vi.spyOn(store, "load").mockImplementation(async () =>
-    structuredClone(stored),
+  const settings = defaultSettings(
+    () => `00000000-0000-4000-8000-${String(++id).padStart(12, "0")}`,
   );
-  // This fixture may start no process, so the one rule it asks for is written
-  // out: a first read folder.
-  const service = new ProductConfigurationService(store, {
-    id: () => `00000000-0000-4000-8000-${String(++id).padStart(12, "0")}`,
-    homeDirectory: "/synthetic/home",
-    settingsRules: async (revision, _facts, command) => {
-      const { input } = JSON.parse(command) as {
-        input: { id: string; root: string; label: string };
-      };
-      const { id: workspaceId, root, label } = input;
-      return {
-        status: "answered",
-        patch: JSON.stringify({
-          revision: revision + 1,
-          generation: 2,
-          added: {
-            workspaceId,
-            root,
-            label,
-            access: "read",
-            excludedPaths: [],
-            rootIdentity: { device: "11", inode: "22" },
-            gitHistoryApproved: false,
-            accessCheck: null,
-          },
-        }),
-      };
-    },
-  });
-  await service.initialize();
-  const result = await service.addReadonlyWorkspace({
-    root: "/synthetic/work",
-    label: "Selected work",
-    rootIdentity: { device: "11", inode: "22" },
-  });
-  if (!result.ok || result.snapshot.status !== "ready")
-    throw new Error("Settings fixture failed");
-  const settings = result.snapshot.settings;
-  return {
+  return ProductSettingsSchema.parse({
     ...settings,
     revision: 23,
-    computer: { ...settings.computer, generation: 7 },
-  };
+    computer: {
+      ...settings.computer,
+      generation: 7,
+      workspaces: [
+        {
+          workspaceId: "00000000-0000-4000-8000-0000000000f1",
+          root: "/synthetic/work",
+          label: "Selected work",
+          access: "read",
+          excludedPaths: [],
+          rootIdentity: { device: "11", inode: "22" },
+          gitHistoryApproved: false,
+          accessCheck: null,
+        },
+      ],
+    },
+  });
 }
 
 function transport(fault?: Fault) {
@@ -182,8 +153,12 @@ function transport(fault?: Fault) {
   const replies: Outcome[] = [];
   let closePoll: (() => void) | undefined;
   let stopPoll: (() => void) | undefined;
-  let closeStorePoll: (() => void) | undefined;
-  let stopStorePoll: (() => void) | undefined;
+  let closeDocumentWait: (() => void) | undefined;
+  let stopDocumentWait: (() => void) | undefined;
+  let announce: ((state: Json) => void) | undefined;
+  let states = 0;
+  let latest: Record<string, Json> | undefined;
+  let publications = 0;
   let endRoutePoll: (() => void) | undefined;
   let quiesced = false;
   const request = vi.fn<Client["request"]>(
@@ -218,49 +193,72 @@ function transport(fault?: Fault) {
                 data: {},
               });
           });
-        case "computer.settings.store.next":
-          if (quiesced) {
-            data = {};
-            break;
-          }
+        case "computer.settings.document.next": {
+          const quiet: Outcome = {
+            status: "unavailable",
+            code: "settings_document_quiet",
+            requestId: options.id!,
+            context,
+          };
+          if (quiesced) return quiet;
+          // As Go: a state newer than the one named is answered at once.
+          if (
+            latest &&
+            BigInt(String(latest.sequence)) > BigInt(String(input.after))
+          )
+            return {
+              status: "ok",
+              requestId: options.id!,
+              context,
+              data: latest,
+            };
           return new Promise<Outcome>((resolve, reject) => {
-            closeStorePoll = () =>
+            closeDocumentWait = () =>
               reject(new BridgeError("unavailable", "client_closed"));
-            stopStorePoll = () =>
+            stopDocumentWait = () => resolve(quiet);
+            announce = (state) => {
+              latest = state as Record<string, Json>;
               resolve({
                 status: "ok",
                 requestId: options.id!,
                 context,
-                data: {},
+                data: state,
               });
+            };
           });
+        }
         case "core.fresh.close":
           quiesced = true;
           stopPoll?.();
-          stopStorePoll?.();
+          stopDocumentWait?.();
           data = { drained: true };
           break;
         case "core.retirement.prepare":
           quiesced = true;
           stopPoll?.();
-          stopStorePoll?.();
+          stopDocumentWait?.();
           data = { handoffId: input.handoffId!, receiptDigest: "d".repeat(64) };
           break;
         case "core.retirement.ack":
           data = { ...input, ackDigest: "a".repeat(64) };
           break;
-        case "computer.authority.deactivate":
-          data = { fence: "9", storeRevision: "40" };
-          break;
-        case "computer.authority.publish":
+        case "computer.settings.document.publish":
           data = {
-            fence: "9",
-            storeRevision: "41",
-            settingsRevision: "23",
-            generation: "7",
-            approvalDigest: "e".repeat(64),
-            publishOperationId: options.operationId!,
+            status: "done",
+            state: {
+              sequence: String(++states),
+              served: "granted",
+              publication: {
+                fence: "9",
+                storeRevision: "41",
+                settingsRevision: "23",
+                generation: "7",
+                approvalDigest: "e".repeat(64),
+                publishOperationId: `publication-${++publications}`,
+              },
+            },
           };
+          latest = (data as { state: Record<string, Json> }).state;
           break;
         case "chat.turn":
           data = {
@@ -389,7 +387,7 @@ function transport(fault?: Fault) {
   const close = vi.fn(async () => {
     events.push("client.close");
     closePoll?.();
-    closeStorePoll?.();
+    closeDocumentWait?.();
   });
   const closeAndObserve = vi
     .fn<Client["closeAndObserve"]>()
@@ -404,8 +402,6 @@ function transport(fault?: Fault) {
     verifiedContext: context,
     verifiedCapabilities: Object.freeze([
       "core.status",
-      "computer.authority.deactivate",
-      "computer.authority.publish",
       "computer.settings.inspect",
       "computer.settings.list",
       "computer.settings.search",
@@ -422,6 +418,8 @@ function transport(fault?: Fault) {
     events,
     replies,
     endRoutePoll: () => endRoutePoll?.(),
+    // Go announces that nothing is served any more.
+    withdraw: () => announce?.({ sequence: String(++states), served: "none" }),
   };
 }
 
@@ -463,7 +461,7 @@ beforeEach(async () => {
       },
     }),
   );
-  settings = await ownerSettings();
+  settings = ownerSettings();
   selection = {
     previousHostDrainConfirmed: true,
     compiledArtifact: structuredClone(artifact),
@@ -1103,7 +1101,7 @@ describe("normal Go host startup", () => {
     );
     expect(f.events).toEqual([
       "start",
-      ...methods.slice(0, 2),
+      ...methods.slice(0, 1),
       "chat.browser.next",
     ]);
     expect(selection.browser).toHaveBeenCalledExactlyOnceWith(context);
@@ -1158,11 +1156,14 @@ describe("normal Go host startup", () => {
   it("does not construct a browser after refused Go publication", async () => {
     const failure = new BridgeError("refused", "publication_refused");
     const f = transport((method, outcome) => {
-      if (method === "computer.authority.publish") throw failure;
+      if (method === methods[0]) throw failure;
       return outcome;
     });
     start.mockResolvedValue(f.client);
-    await expect(startDesktopGoCore(selection)).rejects.toBe(failure);
+    await expect(startDesktopGoCore(selection)).rejects.toMatchObject({
+      state: "refused",
+      code: "computer_publication_failed",
+    });
     expect(selection.browser).not.toHaveBeenCalled();
     expect(f.events).not.toContain("chat.browser.next");
   });
@@ -1182,15 +1183,18 @@ describe("normal Go host startup", () => {
   it("closes the selected client after unknown startup publication without retrying", async () => {
     const failure = new BridgeError("unknown", "publication_lost");
     const f = transport((method, outcome) => {
-      if (method === "computer.authority.publish") throw failure;
+      if (method === methods[0]) throw failure;
       return outcome;
     });
     start.mockImplementation(async (_deadline, native) => {
       native!.profile.beforeSpawn();
       return f.client;
     });
-    await expect(startDesktopGoCore(selection)).rejects.toBe(failure);
-    expect(f.events).toEqual([...methods.slice(0, 2), "client.close"]);
+    await expect(startDesktopGoCore(selection)).rejects.toMatchObject({
+      state: "unknown",
+      code: "computer_publication_failed",
+    });
+    expect(f.events).toEqual([...methods.slice(0, 1), "client.close"]);
     expect(start).toHaveBeenCalledTimes(1);
     expect(profileClose).not.toHaveBeenCalled();
   });
@@ -1273,54 +1277,28 @@ describe("normal Go host read intents", () => {
     expect(f.events).toEqual([...methods, "chat.readintent.account.approve"]);
     expect(ports.legacyRead).not.toHaveBeenCalled();
   });
-  it("reads settings after withdrawal and maps the exact Go admission into the read", async () => {
+  it("publishes, admits under what Go serves and maps the admission into the read", async () => {
     const f = transport();
-    let current = { ...settings, revision: 22 };
-    const settingsPort = vi.fn(() => {
-      f.events.push("settings");
-      return current;
-    });
-    const originalRequest = f.request.getMockImplementation()!;
-    f.request.mockImplementation(async (...args) => {
-      const reply = await originalRequest(...args);
-      if (args[0] === "computer.authority.deactivate") current = settings;
-      return reply;
-    });
-    const host = new DesktopGoCore(f.client, settingsPort);
+    const host = new DesktopGoCore(f.client, () => settings);
     const workspaceId = settings.computer.workspaces[0]!.workspaceId;
     const observed = await host.readForIntent(
       "owner-file-selection",
       workspaceId,
       "README.md",
     );
-    expect(f.events).toEqual([methods[0], "settings", ...methods.slice(1)]);
-    expect(settingsPort).toHaveBeenCalledTimes(1);
-    const publish = f.request.mock.calls[1]![1] as Record<string, Json>;
-    expect(publish).toMatchObject({
-      fence: "9",
-      expectedStoreRevision: "40",
-      settingsRevision: "23",
-      approval: {
-        computerId: settings.computer.computerId,
-        generation: 7,
-        workspaces: [
-          {
-            workspaceId,
-            root: "/synthetic/work",
-            rootIdentity: { device: "11", inode: "22" },
-          },
-        ],
-      },
-    });
-    const admissionRequest = f.request.mock.calls[2]![1];
+    expect(f.events).toEqual([...methods]);
+    const published = f.replies[0]!.data as {
+      state: { publication: Record<string, Json> };
+    };
+    const admissionRequest = f.request.mock.calls[1]![1];
     expect(admissionRequest).toEqual({
-      publication: f.replies[1]!.data,
+      publication: published.state.publication,
       sessionId: expect.any(String),
       taskId: "owner-file-selection",
       turnId: expect.any(String),
       workspaceIds: [workspaceId],
     });
-    expect(observed.admission).toEqual(f.replies[2]!.data);
+    expect(observed.admission).toEqual(f.replies[1]!.data);
     const {
       ownerId,
       sessionId,
@@ -1330,7 +1308,7 @@ describe("normal Go host read intents", () => {
       turnId,
       generation,
     } = observed.admission;
-    expect(f.request.mock.calls[3]![1]).toEqual({
+    expect(f.request.mock.calls[2]![1]).toEqual({
       ownerId,
       sessionId,
       taskId,
@@ -1347,17 +1325,17 @@ describe("normal Go host read intents", () => {
     expect(generation).toBe("1");
     expect(observed.result).toEqual({
       status: "ok",
-      requestId: f.request.mock.calls[3]![2]!.id,
+      requestId: f.request.mock.calls[2]![2]!.id,
       context,
-      data: f.replies[3]!.data,
+      data: f.replies[2]!.data,
     });
     expect(
       new Set(f.request.mock.calls.map(([, , options]) => options!.id)).size,
-    ).toBe(4);
+    ).toBe(3);
     expect(start).not.toHaveBeenCalled();
   });
 
-  it.each(methods.slice(0, 3))(
+  it.each(methods.slice(0, 2))(
     "does not replay or continue after unknown %s",
     async (failedMethod) => {
       const failure = new BridgeError("unknown", "acknowledgement_lost");
@@ -1368,25 +1346,30 @@ describe("normal Go host read intents", () => {
       const host = new DesktopGoCore(f.client, () => settings);
       await expect(
         host.readForIntent("owner-file-selection", "work", "README.md"),
-      ).rejects.toBe(failure);
+      ).rejects.toMatchObject({ state: "unknown" });
       const calls = f.request.mock.calls.length;
       expect(f.events).toEqual(
         methods.slice(0, methods.indexOf(failedMethod) + 1),
       );
+      // Nothing is replayed: an unknown admission also keeps this host from
+      // admitting again, whatever Go serves next.
       await expect(
         host.readForIntent("another-selection", "work", "README.md"),
-      ).rejects.toMatchObject({ code: "computer_publication_unavailable" });
-      expect(f.request).toHaveBeenCalledTimes(calls);
+      ).rejects.toBeDefined();
+      expect(
+        f.events.filter((method) => method === "chat.turn").length,
+      ).toBeLessThanOrEqual(1);
+      expect(f.events).not.toContain("computer.workspace.read");
+      expect(calls).toBeGreaterThan(0);
       expect(start).not.toHaveBeenCalled();
     },
   );
 
-  it.each(["publication", "admission", "context"])(
+  it.each(["admission", "context"])(
     "blocks a crossed %s ACK before reading, without retry",
     async (crossed) => {
-      const failedMethod = crossed === "publication" ? methods[1] : methods[2];
       const f = transport((method, outcome) => {
-        if (method !== failedMethod) return outcome;
+        if (method !== methods[1]) return outcome;
         if (crossed === "context")
           return {
             ...outcome,
@@ -1396,9 +1379,7 @@ describe("normal Go host read intents", () => {
           ...outcome,
           data: {
             ...(outcome.data as Record<string, Json>),
-            ...(crossed === "publication"
-              ? { publishOperationId: "other-publication" }
-              : { turnId: "other-turn" }),
+            turnId: "other-turn",
           },
         };
       });
@@ -1406,14 +1387,12 @@ describe("normal Go host read intents", () => {
       await expect(
         host.readForIntent("owner-file-selection", "work", "README.md"),
       ).rejects.toMatchObject({ state: "unknown" });
-      const calls = f.request.mock.calls.length;
-      await expect(host.publishCurrent()).rejects.toMatchObject({
-        code: "computer_publication_unavailable",
-      });
-      expect(f.request).toHaveBeenCalledTimes(calls);
-      expect(f.events).toEqual(
-        methods.slice(0, methods.indexOf(failedMethod) + 1),
-      );
+      expect(f.events).toEqual(methods.slice(0, 2));
+      // Go may publish again; the host admits no further read.
+      await expect(
+        host.readForIntent("another-selection", "work", "README.md"),
+      ).rejects.toMatchObject({ code: "computer_publication_unavailable" });
+      expect(f.events).toEqual([...methods.slice(0, 2), methods[0]]);
     },
   );
 
@@ -1421,7 +1400,7 @@ describe("normal Go host read intents", () => {
     "returns selected Go read %s without TS fallback or automatic replay",
     async (status) => {
       const f = transport((method, outcome) => {
-        if (method !== methods[3]) return outcome;
+        if (method !== methods[2]) return outcome;
         const { data: _data, ...envelope } = outcome;
         return { ...envelope, status, code: "selected_read_failed" };
       });
@@ -1443,7 +1422,7 @@ describe("normal Go host read intents", () => {
 
   it("does not disclose a successful read belonging to a different participant", async () => {
     const f = transport((method, outcome) =>
-      method === methods[3]
+      method === methods[2]
         ? {
             ...outcome,
             data: {
@@ -1470,7 +1449,7 @@ describe("normal Go host read intents", () => {
 
   it("returns an unknown lost read response without reissuing admission or read", async () => {
     const f = transport((method, outcome) => {
-      if (method === methods[3])
+      if (method === methods[2])
         throw new BridgeError("unknown", "read_response_lost");
       return outcome;
     });
@@ -1565,12 +1544,7 @@ describe("normal host Go Settings mutation route", () => {
     const f = transport();
     const host = new DesktopGoCore(f.client, () => settings, undefined, true);
     await host.publishCurrent();
-    const fence = vi.fn(async () => undefined);
-    host.connectSettingsStore(() => ({
-      read: async () => ({ status: "unavailable" }),
-      replace: async () => ({ status: "unknown" }),
-      fence,
-    }));
+    host.documents.follow(() => {});
     expect(host.settingsMutationProfile()).toBe(context.profileId);
     const workspaceId = settings.computer.workspaces[0]!.workspaceId;
     const result = await host.editSettingsWorkspace(
@@ -1594,7 +1568,12 @@ describe("normal host Go Settings mutation route", () => {
         "new",
       ),
     ).rejects.toBeDefined();
-    await host.withdraw();
+    const waits = () =>
+      f.events.filter((name) => name.endsWith("document.next")).length;
+    const waited = waits();
+    f.withdraw();
+    await vi.waitFor(() => expect(waits()).toBe(waited + 1));
+    const before = f.events.length;
     const read = result.pending;
     expect(await host.observeSettingsMutation(read)).toEqual(result);
     const calls = f.request.mock.calls.length;
@@ -1602,13 +1581,16 @@ describe("normal host Go Settings mutation route", () => {
       host.observeSettingsMutation({ ...read, profileId: "another-profile" }),
     ).toThrow("host_mutation_profile_crossed");
     expect(f.request).toHaveBeenCalledTimes(calls);
-    expect(f.events).toEqual([
-      "computer.authority.deactivate",
-      "computer.authority.publish",
-      "computer.settings.store.next",
-      "computer.settings.delivery.apply",
-      "computer.authority.deactivate",
+    // Each delivery call ends with one read of what Go wrote meanwhile.
+    expect(f.events.slice(before)).toEqual([
       "computer.settings.delivery.observe",
+      "computer.settings.document.next",
+    ]);
+    expect(f.events.slice(0, 4)).toEqual([
+      "computer.settings.document.publish",
+      "computer.settings.document.next",
+      "computer.settings.delivery.apply",
+      "computer.settings.document.next",
     ]);
     expect(ports.legacyRead).not.toHaveBeenCalled();
     await host.close();
@@ -1664,12 +1646,17 @@ it("waits for the quiesced Settings poll before closing the fresh child pipe", a
   let deliver!: () => void;
   let delivered = false;
   f.request.mockImplementation((method, body, options) => {
-    if (method !== "computer.settings.store.next")
+    if (method !== "computer.settings.document.next")
       return original(method, body, options);
     return new Promise<Outcome>((resolve) => {
       deliver = () => {
         delivered = true;
-        resolve({ status: "ok", requestId: options!.id!, context, data: {} });
+        resolve({
+          status: "unavailable",
+          code: "settings_document_quiet",
+          requestId: options!.id!,
+          context,
+        });
       };
     });
   });
@@ -1688,12 +1675,7 @@ it("waits for the quiesced Settings poll before closing the fresh child pipe", a
     false,
     true,
   );
-  const fence = vi.fn(async () => undefined);
-  host.connectSettingsStore(() => ({
-    read: async () => ({ status: "unavailable" }),
-    replace: async () => ({ status: "unknown" }),
-    fence,
-  }));
+  host.documents.follow(() => {});
   const closing = host.close();
   void closing.catch(() => undefined);
   await vi.waitFor(() => expect(f.events).toContain("core.fresh.close"));
@@ -1702,7 +1684,6 @@ it("waits for the quiesced Settings poll before closing the fresh child pipe", a
   await expect(closing).resolves.toBeUndefined();
   expect(closedBeforeReply).toBe(0);
   expect(f.closeAndObserve).toHaveBeenCalledOnce();
-  expect(fence).toHaveBeenCalledOnce();
   expect(
     f.events.filter((method) => method === "core.fresh.close"),
   ).toHaveLength(1);

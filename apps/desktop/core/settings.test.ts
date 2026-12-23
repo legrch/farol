@@ -6,30 +6,15 @@ import {
   type SettingsWindow,
 } from "./settings";
 
-type Driver = {
-  read: (input: { deadlineMillis: number }) => unknown;
-  replace: (input: { change: unknown; deadlineMillis: number }) => unknown;
-  fence: () => unknown;
-};
-
 function harness() {
-  const store = {
-    read: vi.fn(() => "read"),
-    replace: vi.fn(() => "replace"),
-    fence: vi.fn(() => "fenced"),
-  };
+  let announced: (() => void) | undefined;
   const owner = {
-    attachComputerAuthority: vi.fn(),
-    attachSettingsDeliveryStore: vi.fn(() => store),
-  };
-  let driver: Driver | undefined;
-  const withdraw = vi.fn();
-  const core = {
-    withdraw,
-    connectSettingsStore: vi.fn((make: (profileId: string) => Driver) => {
-      driver = make("profile-1");
+    attachDocuments: vi.fn((_link: unknown, changed?: () => void) => {
+      announced = changed;
     }),
   };
+  const documents = {};
+  const core = { documents };
   const send = vi.fn();
   const win = { isDestroyed: () => false, webContents: { send } };
   const state = {
@@ -43,38 +28,24 @@ function harness() {
     core: () => state.core,
     window: () => state.window,
     admissionClosed: () => state.closed,
-    ownerId: "owner-desktop",
     configurationChanged: "configuration:changed",
   });
-  return { store, owner, core, withdraw, send, win, state, driver: driver! };
+  return { owner, documents, send, state, announced: () => announced!() };
 }
 
 describe("go settings boundary", () => {
-  it("binds the computer authority to the core's withdrawal", () => {
-    const { owner, withdraw } = harness();
-    const [bind] = owner.attachComputerAuthority.mock.calls[0]! as unknown as [
-      () => void,
-    ];
-    bind();
-    expect(withdraw).toHaveBeenCalledTimes(1);
+  it("attaches the core's document to the settings owner", () => {
+    const h = harness();
+    expect(h.owner.attachDocuments).toHaveBeenCalledExactlyOnceWith(
+      h.documents,
+      expect.any(Function),
+    );
   });
 
-  it("attaches the delivery store for the core's profile and delegates", () => {
-    const { owner, store, driver } = harness();
-    expect(owner.attachSettingsDeliveryStore).toHaveBeenCalledWith({
-      profileId: "profile-1",
-      ownerId: "owner-desktop",
-    });
-    expect(driver.read({ deadlineMillis: 5 })).toBe("read");
-    expect(store.read).toHaveBeenCalledWith(5);
-    expect(driver.replace({ change: "c", deadlineMillis: 6 })).toBe("replace");
-    expect(store.replace).toHaveBeenCalledWith("c", 6);
-  });
-
-  it("notifies the renderer after a fence while everything is still current", () => {
-    const { driver, send } = harness();
-    expect(driver.fence()).toBe("fenced");
-    expect(send).toHaveBeenCalledWith("configuration:changed");
+  it("tells the renderer of a write Go made while everything is current", () => {
+    const h = harness();
+    h.announced();
+    expect(h.send).toHaveBeenCalledExactlyOnceWith("configuration:changed");
   });
 
   it.each([
@@ -92,41 +63,26 @@ describe("go settings boundary", () => {
       (s: ReturnType<typeof harness>) => (s.state.core = {} as SettingsCore),
     ],
     ["window gone", (s: ReturnType<typeof harness>) => (s.state.window = null)],
-  ])("keeps the outcome and stays silent when %s", (_name, change) => {
+    [
+      "window destroyed",
+      (s: ReturnType<typeof harness>) =>
+        (s.state.window = {
+          isDestroyed: () => true,
+          webContents: { send: s.send },
+        }),
+    ],
+  ])("stays silent when %s", (_name, change) => {
     const h = harness();
-    h.store.fence.mockImplementation(() => {
-      change(h);
-      return "fenced";
-    });
-    expect(h.driver.fence()).toBe("fenced");
+    change(h);
+    h.announced();
     expect(h.send).not.toHaveBeenCalled();
   });
 
-  it("stays silent when the window was swapped during the fence", () => {
-    const h = harness();
-    h.store.fence.mockImplementation(() => {
-      h.state.window = {
-        isDestroyed: () => false,
-        webContents: { send: h.send },
-      };
-      return "fenced";
-    });
-    h.driver.fence();
-    expect(h.send).not.toHaveBeenCalled();
-  });
-
-  it("does not notify a destroyed window", () => {
-    const h = harness();
-    h.state.window = { isDestroyed: () => true, webContents: { send: h.send } };
-    expect(h.driver.fence()).toBe("fenced");
-    expect(h.send).not.toHaveBeenCalled();
-  });
-
-  it("never lets a failed renderer delivery replace the fence outcome", () => {
+  it("never lets a failed renderer delivery reach the wait", () => {
     const h = harness();
     h.send.mockImplementation(() => {
       throw new Error("destroyed");
     });
-    expect(h.driver.fence()).toBe("fenced");
+    expect(() => h.announced()).not.toThrow();
   });
 });

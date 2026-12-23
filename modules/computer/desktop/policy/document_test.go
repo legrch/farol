@@ -3,6 +3,7 @@ package policy
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"strings"
 	"testing"
@@ -21,6 +22,7 @@ type owner struct {
 	asked   []string
 	outcome service.Outcome
 	stop    *service.StopCommand
+	quiet   bool
 }
 
 func (o *owner) Change(ctx context.Context, c service.ChangeCommand) (*service.ChangeResult, error) {
@@ -57,12 +59,17 @@ func (o *owner) Snapshot(context.Context, service.SnapshotQuery) (*service.Snaps
 	return &service.SnapshotResult{Error: "SETTINGS_CORRUPT", Sequence: 9}, nil
 }
 
+func (o *owner) Quiesce(context.Context, service.QuiesceCommand) (*service.QuiesceResult, error) {
+	o.quiet = true
+	return &service.QuiesceResult{}, nil
+}
+
 func (o *owner) Watch(ctx context.Context, q service.WatchQuery) (*service.WatchResult, error) {
 	o.asked = append(o.asked, "watch "+strconv.FormatUint(q.After, 10))
 	if _, limited := ctx.Deadline(); !limited {
 		o.t.Error("a wait without an end")
 	}
-	return &service.WatchResult{SnapshotResult: service.SnapshotResult{Document: kept(o.t, ""), Sequence: q.After + 1}}, nil
+	return &service.WatchResult{SnapshotResult: service.SnapshotResult{Document: kept(o.t, ""), Sequence: q.After + 1}, Quiet: o.quiet}, nil
 }
 
 func call(t *testing.T, d Document, method, operation, body string) (*desktop.Outcome, wire.SettingsDocumentAnswer) {
@@ -133,9 +140,39 @@ func TestDocumentMethods(t *testing.T) {
 		t.Fatalf("asked %q", got)
 	}
 	// An effect needs its operation identity, and a read takes none.
+	o.quiet = true
+	deadline = desktop.Decimal(uint64(time.Now().Add(5 * time.Second).UnixMilli()))
+	if outcome, _ := call(t, d, "computer.settings.document.next", "", `{"after":"6","deadlineMillis":"`+deadline+`"}`); outcome.Code != "settings_document_quiet" {
+		t.Fatalf("a quiet owner: %+v", outcome)
+	}
 	for method, operation := range map[string]string{"computer.settings.document.change": "", "computer.settings.document.next": "op"} {
 		if outcome, _ := call(t, d, method, operation, `{}`); outcome.Code != "invalid_ingress_request" {
 			t.Errorf("%s was admitted: %+v", method, outcome)
 		}
+	}
+}
+
+type stops struct{ recorded []journal.StopSettingsPlan }
+
+func (s *stops) Advance(_ context.Context, parent string, phase journal.StopPhase, _ *journal.StopClosure,
+	plan *journal.StopSettingsPlan, _ *journal.StopSettingsReceipt, _ *journal.StopCleanupReceipt) (journal.StopEntry, error) {
+	if parent != "parent" || phase != journal.StoppedSettingsIntent {
+		return journal.StopEntry{}, errors.New("another record")
+	}
+	s.recorded = append(s.recorded, *plan)
+	return journal.StopEntry{}, nil
+}
+
+func TestIntendedAndRetire(t *testing.T) {
+	record := &stops{}
+	if err := Intended(record)(t.Context(), "parent", journal.StopSettingsPlan{}); err != nil || len(record.recorded) != 1 {
+		t.Fatal(record.recorded, err)
+	}
+	if err := Intended(record)(t.Context(), "other", journal.StopSettingsPlan{}); err == nil {
+		t.Fatal("an unrecorded intent answered as recorded")
+	}
+	o := &owner{t: t}
+	if err := (&Document{Owner: o}).Retire(); err != nil || !o.quiet {
+		t.Fatal(err)
 	}
 }

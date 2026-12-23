@@ -1,652 +1,510 @@
-import fs from "node:fs/promises";
-import os from "node:os";
+import { mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ProductSettingsStore } from "./product";
-import { RuledConfigurationService as ProductConfigurationService } from "../../../tests/support/rules";
 import {
-  CodexHostSelectionSchema,
-  CodexTaskSourceSchema,
-  ProductSettingsSchema,
-  type CodexTaskSource,
-  type ProductSettings,
-} from "../../../src/pkg/product-settings/contract";
+  ProductConfigurationService,
+  ProductSettingsStore,
+  type ProductConfigurationDependencies,
+  type SettingsLink,
+} from "./product";
+import type { SettingsReply } from "../bridge/settings";
+import type { SettingsDocumentState } from "../bridge/wire";
+import { guidedSettingsFixture } from "../../../tests/fixtures/guided-onboarding";
+import { taskPolicy } from "../../../tests/fixtures/task-policy";
 
-// Synthetic source/route witnesses in disposable settings. No probe, selected
-// executable, serving grant, native/provider acceptance or Task startup is run.
+// The desktop's view of the settings document over a scripted core: what it
+// shows, what it asks Go and how it reads each answer. Go's own tests judge the
+// changes themselves; tests/integration/settings-switch runs both together.
 const roots: string[] = [];
 afterEach(async () => {
-  vi.restoreAllMocks();
-  await Promise.all(
-    roots
-      .splice(0)
-      .map((root) => fs.rm(root, { recursive: true, force: true })),
-  );
+  for (const root of roots.splice(0))
+    await rm(root, { recursive: true, force: true });
 });
-const hostInput = {
-  executablePath: "/fixture/bin/codex",
-  executableSha256: "a".repeat(64),
-  version: "0.153.4",
-  protocol: "codex-app-server/v2",
-  schemaSha256: "b".repeat(64),
-  buildId: "c".repeat(64),
-} as const;
-function evidence(followup = true): CodexTaskSource {
-  const binding = {
-    executablePath: hostInput.executablePath,
-    executableSha256: hostInput.executableSha256,
-    baseSchemaSha256: hostInput.schemaSha256,
-  };
-  return {
-    handoff: {
-      ...binding,
-      status: "supported",
-      contract: {
-        version: hostInput.version,
-        protocol: hostInput.protocol,
-        schemaSha256: "d".repeat(64),
-        projectBoundCreateStatus: true,
-      },
-    },
-    followup: followup
-      ? {
-          ...binding,
-          status: "supported",
-          contract: {
-            kind: "codex-followup-schema/v1",
-            protocol: hostInput.protocol,
-            baseSchemaSha256: "d".repeat(64),
-            schemaSha256: "e".repeat(64),
-          },
-        }
-      : {
-          ...binding,
-          status: "unavailable",
-          code: "CODEX_HOST_FOLLOWUP_UNAVAILABLE",
-        },
-  };
-}
-async function fixture() {
-  const root = await fs.mkdtemp(
-    path.join(os.tmpdir(), "farol-task-source-settings-"),
+
+const at = "2026-12-23T10:00:00.000Z";
+const id = "00000000-0000-4000-8000-000000000001";
+const done: SettingsReply = { status: "done" };
+
+async function directory(): Promise<string> {
+  const root = await realpath(
+    await mkdtemp(path.join(tmpdir(), "farol-view-")),
   );
   roots.push(root);
-  const store = new ProductSettingsStore({ root });
-  let now = "2026-10-04T09:00:00.000Z";
-  const service = new ProductConfigurationService(store, { now: () => now });
-  await service.initialize();
-  const settings = () => {
-    const snapshot = service.snapshot();
-    if (snapshot.status !== "ready")
-      throw new Error("Fixture settings missing");
-    return snapshot.settings;
-  };
-  const reload = async () => {
-    const next = new ProductConfigurationService(store, { now: () => now });
-    await next.initialize();
-    return next;
-  };
-  return {
-    root,
-    store,
-    service,
-    settings,
-    reload,
-    advance: () => {
-      now = "2026-10-04T10:00:00.000Z";
-    },
-  };
-}
-function route(
-  settings: ProductSettings,
-): NonNullable<ProductSettings["nativeHosts"]["taskRoute"]> {
-  return {
-    transport: "codex-shared-proxy/v1",
-    socketPath: "/fixture/private/codex.sock",
-    expectedCodexHome: "/fixture/home",
-    workspaceId: "00000000-0000-4000-8000-000000000001",
-    projectId: "00000000-0000-4000-8000-000000000002",
-    projectRoot: "/fixture/project",
-    projectIdentity: { device: "1", inode: "2" },
-    gitCommonDirectory: "/fixture/project/.git",
-    execution: { sandbox: "read-only", approvalPolicy: "on-request" },
-    harness: "codex",
-    computerGeneration: settings.computer.generation,
-    hostGeneration: settings.nativeHosts.generation,
-    approvedAt: "2026-10-04T09:00:00.000Z",
-    expiresAt: Date.parse("2026-10-04T12:00:00.000Z"),
-  };
-}
-async function routedFixture() {
-  const f = await fixture();
-  expect(
-    (await f.service.recordCodexHost({ ...hostInput, taskSource: evidence() }))
-      .ok,
-  ).toBe(true);
-  const saved = f.settings();
-  saved.nativeHosts.taskRoute = route(saved);
-  await f.store.save(saved);
-  return { ...f, routed: await f.reload(), saved };
+  return root;
 }
 
-describe("Codex Task source settings producer", () => {
-  it("persists exact independent witnesses with trusted local provenance across reload", async () => {
-    const f = await fixture();
-    const input = evidence();
-    expect(
-      (await f.service.recordCodexHost({ ...hostInput, taskSource: input })).ok,
-    ).toBe(true);
-    const saved = f.settings();
-    const host = saved.nativeHosts.codex;
-    expect(host?.taskSource).toEqual({
-      hostGeneration: saved.nativeHosts.generation,
-      localVerification: host?.localVerification,
-      evidence: input,
-    });
-    expect(host?.schemaSha256).toBe(hostInput.schemaSha256);
-    expect(host?.taskSource?.evidence.handoff.baseSchemaSha256).toBe(
-      hostInput.schemaSha256,
-    );
-    expect(host?.liveVerification).toBeNull();
-    expect(host?.agentVerification).toBeNull();
-    input.handoff.executablePath = "/fixture/changed-input";
-    expect(
-      (await f.store.load())?.nativeHosts.codex?.taskSource?.evidence.handoff
-        .executablePath,
-    ).toBe(hostInput.executablePath);
-    expect((await f.reload()).snapshot()).toEqual(f.service.snapshot());
-  });
-
-  it("leaves unsupported follow-up separate from supported create/status", async () => {
-    const f = await fixture();
-    expect(
-      (
-        await f.service.recordCodexHost({
-          ...hostInput,
-          taskSource: evidence(false),
-        })
-      ).ok,
-    ).toBe(true);
-    expect(f.settings().nativeHosts.codex?.taskSource?.evidence).toEqual(
-      evidence(false),
-    );
-  });
-
-  it("persists classified unavailable evidence without enabling a Task route", async () => {
-    const f = await routedFixture();
-    const input = evidence(false);
-    input.handoff = {
-      executablePath: hostInput.executablePath,
-      executableSha256: hostInput.executableSha256,
-      baseSchemaSha256: hostInput.schemaSha256,
-      status: "unavailable",
-      code: "CODEX_HOST_SCHEMA_UNSAFE",
-    };
-    expect(
-      (await f.routed.recordCodexHost({ ...hostInput, taskSource: input })).ok,
-    ).toBe(true);
-    const saved = await f.store.load();
-    expect(saved?.nativeHosts.codex?.taskSource?.evidence).toEqual(input);
-    expect(saved?.nativeHosts.codex?.localVerification).not.toBeNull();
-    expect(saved?.nativeHosts.taskRoute).toBeNull();
-  });
-
-  it("loads legacy hosts with null Task evidence and preserves unrelated settings", async () => {
-    const f = await fixture();
-    await f.service.recordCodexHost(hostInput);
-    const saved = f.settings();
-    const legacy = JSON.parse(JSON.stringify(saved));
-    delete legacy.nativeHosts.codex.taskSource;
-    const parsed = ProductSettingsSchema.parse(legacy);
-    expect(parsed.nativeHosts.codex?.taskSource).toBeNull();
-    expect(parsed.general).toEqual(saved.general);
-    expect(parsed.computer).toEqual(saved.computer);
-    await f.store.save(legacy);
-    expect((await f.reload()).snapshot()).toEqual(f.service.snapshot());
-    expect(
-      CodexHostSelectionSchema.parse(legacy.nativeHosts.codex).taskSource,
-    ).toBeNull();
-  });
-
-  it.each(["omitted", "null"])(
-    "withdraws witnesses and an old route on the same host with %s evidence",
-    async (mode) => {
-      const f = await routedFixture();
-      expect(
-        (
-          await f.routed.recordCodexHost(
-            mode === "omitted" ? hostInput : { ...hostInput, taskSource: null },
-          )
-        ).ok,
-      ).toBe(true);
-      const saved = await f.store.load();
-      expect(saved?.nativeHosts.codex?.taskSource).toBeNull();
-      expect(saved?.nativeHosts.taskRoute).toBeNull();
-      expect(saved?.nativeHosts.generation).toBe(
-        f.saved.nativeHosts.generation + 1,
-      );
-      expect(saved?.nativeHosts.codex?.localVerification?.schemaSha256).toBe(
-        hostInput.schemaSha256,
-      );
+async function service(
+  dependencies: ProductConfigurationDependencies = {},
+  root?: string,
+) {
+  const state = root ?? (await directory());
+  const view = new ProductConfigurationService(
+    new ProductSettingsStore({ root: state }),
+    {
+      now: () => at,
+      id: () => id,
+      homeDirectory: "/fixture/home",
+      ...dependencies,
     },
   );
+  await view.initialize();
+  return { view, root: state };
+}
 
-  it("retains only an identical source/host/build route through refreshed local verification", async () => {
-    const f = await routedFixture();
-    f.advance();
-    expect(
-      (await f.routed.recordCodexHost({ ...hostInput, taskSource: evidence() }))
-        .ok,
-    ).toBe(true);
-    const saved = await f.store.load();
-    expect(saved?.nativeHosts.generation).toBe(f.saved.nativeHosts.generation);
-    expect(saved?.nativeHosts.taskRoute).toEqual(f.saved.nativeHosts.taskRoute);
-    expect(saved?.nativeHosts.codex?.taskSource?.localVerification).toEqual(
-      saved?.nativeHosts.codex?.localVerification,
-    );
-    expect(
-      saved?.nativeHosts.codex?.taskSource?.localVerification.verifiedAt,
-    ).toBe("2026-10-04T10:00:00.000Z");
-  });
+// A core that records each request and answers as told.
+function core(answer: () => SettingsReply | Promise<SettingsReply>) {
+  let show: (state: SettingsDocumentState) => void = () => {};
+  let sequence = 0;
+  const link = {
+    change: vi.fn<SettingsLink["change"]>(async () => answer()),
+    clear: vi.fn<SettingsLink["clear"]>(async () => answer()),
+    release: vi.fn<SettingsLink["release"]>(async () => answer()),
+    stopped: vi.fn<SettingsLink["stopped"]>(async () => answer()),
+    follow: ((follower: typeof show) => {
+      show = follower;
+    }) as SettingsLink["follow"],
+  };
+  return {
+    link,
+    show: (state: { document?: object; error?: string }) =>
+      show({
+        sequence: String(++sequence),
+        served: "none",
+        ...state,
+      } as unknown as SettingsDocumentState),
+    asked: () =>
+      link.change.mock.calls.map(([kind, , input, revision]) => ({
+        kind,
+        input: JSON.parse(input) as unknown,
+        ...(revision === undefined ? {} : { revision }),
+      })),
+  };
+}
 
-  it.each(["handoff", "followup", "optional-loss", "build", "host"])(
-    "withdraws the old route after %s drift",
-    async (mode) => {
-      const f = await routedFixture();
-      const source = evidence();
-      let input = {
-        ...hostInput,
-        taskSource: source,
-        buildId: hostInput.buildId as string,
-        executablePath: hostInput.executablePath as string,
-      };
-      if (
-        mode === "handoff" &&
-        source.handoff.status === "supported" &&
-        source.followup.status === "supported"
-      ) {
-        source.handoff.contract.schemaSha256 = "f".repeat(64);
-        source.followup.contract.baseSchemaSha256 = "f".repeat(64);
-      }
-      if (mode === "followup" && source.followup.status === "supported")
-        source.followup.contract.schemaSha256 = "f".repeat(64);
-      if (mode === "optional-loss") input.taskSource = evidence(false);
-      if (mode === "build") input.buildId = "f".repeat(64);
-      if (mode === "host") {
-        input.executablePath = "/fixture/new/bin/codex";
-        source.handoff.executablePath = input.executablePath;
-        source.followup.executablePath = input.executablePath;
-      }
-      expect((await f.routed.recordCodexHost(input)).ok).toBe(true);
-      const saved = await f.store.load();
-      expect(saved?.nativeHosts.taskRoute).toBeNull();
-      expect(saved?.nativeHosts.generation).toBe(
-        f.saved.nativeHosts.generation + 1,
-      );
-      expect(saved?.nativeHosts.codex?.taskSource?.hostGeneration).toBe(
-        saved?.nativeHosts.generation,
-      );
-      expect(saved?.nativeHosts.codex?.taskSource?.evidence).toEqual(
-        input.taskSource,
-      );
-    },
-  );
+async function attached(
+  answer: () => SettingsReply | Promise<SettingsReply> = () => done,
+  dependencies: ProductConfigurationDependencies = {},
+) {
+  const { view, root } = await service(dependencies);
+  const host = core(answer);
+  view.attachDocuments(host.link);
+  host.show({ document: guidedSettingsFixture() });
+  return { view, root, ...host };
+}
 
-  it("withdraws source evidence after host recheck failure while retaining selected path", async () => {
-    const f = await routedFixture();
-    expect((await f.routed.recordCodexHostFailure("unreachable")).ok).toBe(
-      true,
-    );
-    const saved = await f.store.load();
-    expect(saved?.nativeHosts.codex?.taskSource).toBeNull();
-    expect(saved?.nativeHosts.taskRoute).toBeNull();
-    expect(saved?.nativeHosts.codex?.executablePath).toBe(
-      hostInput.executablePath,
-    );
-    expect(saved?.nativeHosts.generation).toBe(
-      f.saved.nativeHosts.generation + 1,
-    );
-  });
+const shown = (view: ProductConfigurationService) => {
+  const snapshot = view.snapshot();
+  if (snapshot.status !== "ready") throw new Error("not ready");
+  return snapshot.settings;
+};
 
-  it.each([
-    "path",
-    "binary",
-    "base",
-    "generation",
-    "build",
-    "local-time",
-    "missing-local",
-  ])("withdraws only stale Task evidence on reload: %s", async (mode) => {
-    const f = await routedFixture();
-    const changed = structuredClone(f.saved);
-    const host = changed.nativeHosts.codex;
-    if (!host?.taskSource || !host.localVerification)
-      throw new Error("Missing fixture source");
-    if (mode === "path") host.executablePath = "/fixture/changed";
-    if (mode === "binary") host.executableSha256 = "f".repeat(64);
-    if (mode === "base") host.schemaSha256 = "f".repeat(64);
-    if (mode === "generation") changed.nativeHosts.generation++;
-    if (mode === "build") host.localVerification.buildId = "f".repeat(64);
-    if (mode === "local-time")
-      host.localVerification.verifiedAt = "2026-10-04T10:00:00.000Z";
-    if (mode === "missing-local") host.localVerification = null;
-    await f.store.save(changed);
-    const restarted = await f.reload();
-    const snapshot = restarted.snapshot();
-    expect(snapshot.status).toBe("ready");
-    const saved = await f.store.load();
-    expect(saved?.nativeHosts.codex?.taskSource).toBeNull();
-    expect(saved?.nativeHosts.taskRoute).toBeNull();
-    expect(saved?.computer).toEqual(changed.computer);
-    expect(saved?.general).toEqual(changed.general);
-    expect(saved?.nativeHosts.codex?.executablePath).toBe(host.executablePath);
-  });
-
-  it("contains stale Task evidence in memory even when targeted withdrawal cannot persist", async () => {
-    const f = await routedFixture();
-    const stale = structuredClone(f.saved);
-    stale.nativeHosts.generation++;
-    await f.store.save(stale);
-    vi.spyOn(f.store, "save").mockRejectedValueOnce(
-      new Error("fixture write refused"),
-    );
-    const snapshot = (await f.reload()).snapshot();
-    expect(snapshot).toMatchObject({
-      status: "ready",
-      settings: {
-        nativeHosts: { taskRoute: null, codex: { taskSource: null } },
-      },
+describe("before the core runs", () => {
+  it("shows the saved document and writes nothing", async () => {
+    const root = await directory();
+    const saved = guidedSettingsFixture();
+    await writeFile(path.join(root, "config.json"), JSON.stringify(saved), {
+      mode: 0o600,
     });
+    const { view } = await service({}, root);
+    expect(shown(view)).toEqual(saved);
+    await expect(readdir(root)).resolves.toEqual(["config.json"]);
   });
 
-  it.each(["missing-source", "changed-source", "failed-recheck", "clear"])(
-    "fences captured Task authority after %s cannot persist",
-    async (mode) => {
-      const f = await routedFixture();
-      vi.spyOn(f.store, "save").mockRejectedValueOnce(
-        new Error("fixture write refused"),
-      );
-      let result;
-      if (mode === "missing-source")
-        result = await f.routed.recordCodexHost(hostInput);
-      else if (mode === "changed-source")
-        result = await f.routed.recordCodexHost({
-          ...hostInput,
-          taskSource: evidence(false),
-        });
-      else if (mode === "failed-recheck")
-        result = await f.routed.recordCodexHostFailure("unreachable");
-      else result = await f.routed.clearCodexHost();
-      expect(result).toMatchObject({
+  it("shows a first run's defaults under the recorded computer, unsaved", async () => {
+    const recorded = "00000000-0000-4000-8000-000000000009";
+    const { view, root } = await service({ computerId: () => recorded });
+    expect(shown(view).computer.computerId).toBe(recorded);
+    await expect(readdir(root)).resolves.toEqual([]);
+    // No state directory yet is a first run too.
+    const absent = await service({}, path.join(root, "absent"));
+    expect(shown(absent.view).computer.computerId).toBe(id);
+  });
+
+  it("shows why a file cannot be read", async () => {
+    const root = await directory();
+    await writeFile(path.join(root, "config.json"), "{", { mode: 0o600 });
+    const { view } = await service({}, root);
+    expect(view.snapshot()).toMatchObject({ status: "error" });
+  });
+
+  it("refuses every change and keeps what it showed", async () => {
+    const { view } = await service();
+    const before = view.snapshot();
+    for (const result of [
+      await view.updateGeneral({}),
+      await view.clearPendingWorkspaceEdit(id),
+    ])
+      expect(result).toEqual({
         ok: false,
-        error: "SETTINGS_WRITE_FAILED",
-        snapshot: {
-          status: "ready",
-          settings: {
-            nativeHosts: { taskRoute: null, codex: { taskSource: null } },
-          },
-        },
+        error: "SETTINGS_UNAVAILABLE",
+        snapshot: before,
       });
-      const snapshot = f.routed.snapshot();
-      expect(snapshot).toEqual(result.snapshot);
-      if (snapshot.status !== "ready")
-        throw new Error("Fixture settings missing");
-      expect(snapshot.settings.computer).toEqual(f.saved.computer);
-      expect(snapshot.settings.nativeHosts.generation).toBeGreaterThan(
-        f.saved.nativeHosts.generation,
-      );
-      // No claim that failed persistence changed disk or a serving native host.
-      expect((await f.store.load())?.nativeHosts).toEqual(f.saved.nativeHosts);
-    },
-  );
+    await expect(
+      view.commitOriginalStoppedSettings(id, selection, () => true),
+    ).resolves.toEqual({ status: "not_written" });
+    await view.releaseWorkspaceEditLease(id);
+  });
+});
 
-  it("fences Task evidence if host withdrawal lands but its readback fails", async () => {
-    const f = await routedFixture();
-    const load = f.store.load.bind(f.store);
-    vi.spyOn(f.store, "load")
-      .mockImplementationOnce(async () => null)
-      .mockImplementation(load);
-    const result = await f.routed.recordCodexHost({
-      ...hostInput,
-      taskSource: evidence(false),
-    });
-    expect(result).toMatchObject({
-      ok: false,
-      error: "SETTINGS_WRITE_FAILED",
-      snapshot: {
-        settings: {
-          nativeHosts: { taskRoute: null, codex: { taskSource: null } },
-        },
-      },
-    });
-    expect(
-      (await load())?.nativeHosts.codex?.taskSource?.evidence.followup.status,
-    ).toBe("unavailable");
+describe("what Go answers", () => {
+  it("is shown whole, and only what Go showed last", async () => {
+    const h = await attached();
+    const next = guidedSettingsFixture();
+    next.revision += 1;
+    h.show({ document: next });
+    expect(shown(h.view)).toEqual(next);
+    shown(h.view).revision = 0;
+    expect(shown(h.view)).toEqual(next);
+    h.show({ error: "SETTINGS_UNSAFE" });
+    expect(h.view.snapshot()).toMatchObject({ status: "error" });
+    h.show({ document: { schema: 99 } });
+    expect(h.view.snapshot()).toMatchObject({ status: "error" });
   });
 
-  it("does not adopt newly written Task support when the first host readback fails", async () => {
-    const f = await fixture();
-    const load = f.store.load.bind(f.store);
-    vi.spyOn(f.store, "load")
-      .mockImplementationOnce(async () => null)
-      .mockImplementation(load);
-    const result = await f.service.recordCodexHost({
-      ...hostInput,
-      taskSource: evidence(),
-    });
-    expect(result).toMatchObject({
-      ok: false,
-      error: "SETTINGS_WRITE_FAILED",
-      snapshot: {
-        settings: {
-          nativeHosts: { taskRoute: null, codex: { taskSource: null } },
-        },
-      },
-    });
-    expect(
-      (await load())?.nativeHosts.codex?.taskSource?.evidence.handoff.status,
-    ).toBe("supported");
-    vi.spyOn(f.store, "save").mockRejectedValueOnce(
-      new Error("fixture write refused"),
-    );
-    expect(
-      await f.service.updateGeneral({
-        ...f.settings().general,
-        openAtLaunch: "activity",
-      }),
-    ).toMatchObject({
-      ok: false,
-      snapshot: {
-        settings: {
-          nativeHosts: { taskRoute: null, codex: { taskSource: null } },
-        },
-      },
-    });
-  });
-
-  it.each(["host", "ordinary", "initialize"])(
-    "keeps the withdrawal fence through a later %s recovery of old disk bytes",
-    async (mode) => {
-      const f = await routedFixture();
-      vi.spyOn(f.store, "save").mockRejectedValue(
-        new Error("fixture write refused"),
-      );
-      expect((await f.routed.recordCodexHost(hostInput)).ok).toBe(false);
-      const first = f.routed.snapshot();
-      if (first.status !== "ready") throw new Error("Fixture settings missing");
-      if (mode === "host")
-        expect((await f.routed.recordCodexHost(hostInput)).ok).toBe(false);
-      else if (mode === "ordinary")
-        expect(
-          (
-            await f.routed.updateGeneral({
-              ...f.saved.general,
-              openAtLaunch: "activity",
-            })
-          ).ok,
-        ).toBe(false);
-      else await f.routed.initialize();
-      const second = f.routed.snapshot();
-      expect(second).toMatchObject({
-        status: "ready",
-        settings: {
-          nativeHosts: { taskRoute: null, codex: { taskSource: null } },
-        },
-      });
-      if (second.status !== "ready")
-        throw new Error("Fixture settings missing");
-      expect(second.settings.nativeHosts.generation).toBeGreaterThanOrEqual(
-        first.settings.nativeHosts.generation,
-      );
-      expect((await f.store.load())?.nativeHosts).toEqual(f.saved.nativeHosts);
-    },
-  );
-
-  it("does not release the fence after an ordinary successful settings write", async () => {
-    const f = await routedFixture();
-    vi.spyOn(f.store, "save").mockRejectedValueOnce(
-      new Error("fixture write refused"),
-    );
-    await f.routed.recordCodexHost(hostInput);
-    expect(
-      (
-        await f.routed.updateGeneral({
-          ...f.saved.general,
-          openAtLaunch: "activity",
-        })
-      ).ok,
-    ).toBe(true);
-    await f.store.save(f.saved); // Synthetic external stale readback; no real writer or authority.
-    vi.spyOn(f.store, "save").mockRejectedValueOnce(
-      new Error("fixture write refused"),
-    );
-    const failed = await f.routed.updateGeneral(f.saved.general);
-    expect(failed).toMatchObject({
-      ok: false,
-      snapshot: {
-        settings: {
-          nativeHosts: { taskRoute: null, codex: { taskSource: null } },
-        },
-      },
-    });
-  });
-
-  it("releases the in-process fence only after a trusted host write with exact readback", async () => {
-    const f = await routedFixture();
-    vi.spyOn(f.store, "save").mockRejectedValueOnce(
-      new Error("fixture write refused"),
-    );
-    await f.routed.recordCodexHost(hostInput);
-    const fenced = f.routed.snapshot();
-    if (fenced.status !== "ready") throw new Error("Fixture settings missing");
-    const restored = await f.routed.recordCodexHost({
-      ...hostInput,
-      taskSource: evidence(),
-    });
-    expect(restored).toMatchObject({
-      ok: true,
-      snapshot: {
-        settings: {
-          nativeHosts: {
-            taskRoute: null,
-            codex: { taskSource: { evidence: evidence() } },
-          },
-        },
-      },
-    });
-    if (restored.snapshot.status !== "ready")
-      throw new Error("Fixture settings missing");
-    expect(restored.snapshot.settings.nativeHosts.generation).toBeGreaterThan(
-      fenced.settings.nativeHosts.generation,
+  it("is not replaced by reading the file once the core is attached", async () => {
+    const h = await attached();
+    const before = shown(h.view);
+    await writeFile(path.join(h.root, "config.json"), "{", { mode: 0o600 });
+    await h.view.initialize();
+    expect(shown(h.view)).toEqual(before);
+    expect(() => h.view.attachDocuments(h.link)).toThrow(
+      "COMPUTER_AUTHORITY_ALREADY_BOUND",
     );
   });
 
-  it("rejects partial support after a whole-snapshot source change", async () => {
-    const f = await fixture();
-    const source = evidence(false);
-    if (source.followup.status !== "unavailable")
-      throw new Error("Fixture follow-up missing");
-    source.followup.code = "CODEX_HOST_TASK_SOURCE_CHANGED";
-    expect(CodexTaskSourceSchema.safeParse(source).success).toBe(false);
-    expect(
-      await f.service.recordCodexHost({ ...hostInput, taskSource: source }),
-    ).toMatchObject({ ok: false, error: "SETTINGS_INPUT_INVALID" });
-    source.handoff = {
-      executablePath: hostInput.executablePath,
-      executableSha256: hostInput.executableSha256,
-      baseSchemaSha256: hostInput.schemaSha256,
+  it.each<[SettingsReply, string]>([
+    [{ status: "refused", code: "WORKSPACE_NOT_FOUND" }, "WORKSPACE_NOT_FOUND"],
+    [{ status: "refused", code: "SOMETHING_NEWER" }, "SETTINGS_UNAVAILABLE"],
+    [{ status: "unknown" }, "SETTINGS_WRITE_FAILED"],
+    [
+      { status: "unknown", code: "SETTINGS_INPUT_INVALID" },
+      "SETTINGS_WRITE_FAILED",
+    ],
+    [
+      { status: "unknown", code: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN" },
+      "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+    ],
+  ])("reads %j as %s, asked once", async (reply, error) => {
+    const h = await attached(() => reply);
+    await expect(h.view.removeWorkspace("w")).resolves.toMatchObject({
+      ok: false,
+      error,
+    });
+    expect(h.link.change).toHaveBeenCalledOnce();
+  });
+
+  it("says when a settlement found another durable document", async () => {
+    const h = await attached(() => ({
+      status: "refused",
+      code: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+      sourceChanged: true,
+    }));
+    await expect(
+      h.view.releaseSecureMcpCredentialChange({ generation: 1, revision: 2 }),
+    ).resolves.toMatchObject({ ok: false, durableSourceChanged: true });
+    h.show({ error: "SETTINGS_UNSAFE" });
+    await expect(
+      h.view.completeSecureMcpCredentialChange({ tunnelId: "t" }, 1),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+    });
+    expect(h.link.change).toHaveBeenCalledOnce();
+  });
+
+  it("is asked one change at a time, in the callers' order", async () => {
+    const waiting: ((reply: SettingsReply) => void)[] = [];
+    const h = await attached(
+      () => new Promise<SettingsReply>((resolve) => waiting.push(resolve)),
+    );
+    const first = h.view.renameComputer("a");
+    const second = h.view.renameComputer("b");
+    await vi.waitFor(() => expect(waiting).toHaveLength(1));
+    expect(h.link.change).toHaveBeenCalledOnce();
+    waiting[0]!(done);
+    await first;
+    await vi.waitFor(() => expect(waiting).toHaveLength(2));
+    waiting[1]!(done);
+    await second;
+    expect(h.asked().map((call) => call.input)).toEqual([
+      { name: "a" },
+      { name: "b" },
+    ]);
+  });
+});
+
+const selection = {
+  effectId: id,
+  expectedRevision: 3,
+  expectedDigest: "a".repeat(64),
+  computerGeneration: 4,
+  connectorGeneration: 5,
+  consentDigest: "b".repeat(64),
+};
+const receipt = {
+  effectId: id,
+  revision: "4",
+  documentDigest: "c".repeat(64),
+  computerGeneration: "4",
+  connectorGeneration: "5",
+  consentDigest: "b".repeat(64),
+};
+
+describe("the requests", () => {
+  const identity = { device: "1", inode: "2" };
+  it.each<
+    [string, (s: ProductConfigurationService) => Promise<unknown>, object]
+  >([
+    ["capture", (s) => s.captureLiveAttachment(), {}],
+    ["general", (s) => s.updateGeneral({ a: 1 }), { a: 1 }],
+    ["selectClient", (s) => s.recordSecureMcpTunnelClient({ a: 1 }), { a: 1 }],
+    ["selectTunnel", (s) => s.configureSecureMcpTunnel({ a: 1 }), { a: 1 }],
+    ["beginCredential", (s) => s.beginSecureMcpCredentialChange(), {}],
+    ["selectApp", (s) => s.selectSecureMcpChatGptApp({ a: 1 }), { a: 1 }],
+    [
+      "recordCredential",
+      (s) => s.recordSecureMcpCredential("stored"),
+      { credential: "stored" },
+    ],
+    ["observeRuntime", (s) => s.recordSecureMcpRuntime({ a: 1 }), { a: 1 }],
+    ["prepareChallenge", (s) => s.recordSecureMcpChallenge({ a: 1 }), { a: 1 }],
+    ["attach", (s) => s.recordSecureMcpAttachment({ a: 1 }), { a: 1 }],
+    ["publishStop", (s) => s.recordSecureMcpDrained(), { purpose: "update" }],
+    [
+      "add",
+      (s) => s.addReadonlyWorkspace({ root: "/r" }),
+      { root: "/r", id, home: "/fixture/home", access: "read" },
+    ],
+    ["remove", (s) => s.removeWorkspace("w"), { workspaceId: "w" }],
+    [
+      "exclude",
+      (s) => s.updateWorkspaceExclusions("w", ["/x"]),
+      { workspaceId: "w", excludedPaths: ["/x"] },
+    ],
+    [
+      "access",
+      (s) => s.updateWorkspaceAccess("w", "write"),
+      { workspaceId: "w", access: "write" },
+    ],
+    [
+      "history",
+      (s) => s.updateWorkspaceGitHistory("w", true),
+      { workspaceId: "w", approved: true },
+    ],
+    ["commands", (s) => s.updateComputerCommands("none"), { commands: "none" }],
+    ["policy", (s) => s.updateComputerFilePolicy(""), { filePolicy: "" }],
+    [
+      "recordPending",
+      (s) => s.recordSecureMcpAppPending("g"),
+      { runtimeGeneration: "g" },
+    ],
+    [
+      "check",
+      (s) => s.recordFolderAccessCheck("w", 2, "b", identity, true),
+      {
+        workspaceId: "w",
+        expectedGeneration: 2,
+        buildId: "b",
+        rootIdentity: identity,
+        success: true,
+        at,
+      },
+    ],
+    [
+      "uncertain",
+      (s) => s.recordComputerMutationOutcomeUnknown("w"),
+      { workspaceId: "w" },
+    ],
+    [
+      "observeChatGpt",
+      (s) => s.recordChatGptObservation({ state: "signed_out" }),
+      { observation: { state: "signed_out" }, preserve: false },
+    ],
+    ["codexHost", (s) => s.recordCodexHost({ a: 1 }), { a: 1 }],
+    ["clearCodexRoute", (s) => s.clearCodexTaskRoute(), {}],
+    ["codexLive", (s) => s.recordCodexHostLiveVerification({ a: 1 }), { a: 1 }],
+    ["codexAgent", (s) => s.recordCodexAgentVerification({ a: 1 }), { a: 1 }],
+    [
+      "codexAgentFailure",
+      (s) => s.recordCodexAgentFailure("f"),
+      { failure: "f" },
+    ],
+    [
+      "codexLiveFailure",
+      (s) => s.recordCodexHostLiveFailure("f"),
+      { failure: "f" },
+    ],
+    [
+      "codexHostFailure",
+      (s) => s.recordCodexHostFailure("f"),
+      { failure: "f" },
+    ],
+    ["clearCodexHost", (s) => s.clearCodexHost(), {}],
+    ["visitStep", (s) => s.markSetupVisited("verify"), { step: "verify" }],
+  ])("asks Go for %s", async (kind, ask, input) => {
+    const h = await attached();
+    await ask(h.view);
+    expect(h.asked()).toEqual([{ kind, input }]);
+  });
+
+  it("pins a route and a folder check to the revision they were made from", async () => {
+    const h = await attached();
+    await h.view.recordCodexTaskRoute({ a: 1 });
+    await h.view.recordCodexTaskRoute({ a: 1 }, 7);
+    await h.view.recordComputerVerification(
+      "w",
+      { profile: "p" },
+      { rootIdentity: identity, expectedRevision: 9 },
+    );
+    expect(h.asked().map((call) => [call.kind, call.revision])).toEqual([
+      ["codexRoute", shown(h.view).revision],
+      ["codexRoute", 7],
+      ["verify", 9],
+    ]);
+  });
+
+  it("asks a first Finish only with current proof", async () => {
+    const h = await attached();
+    const journey = { currentStep: "connect", dismissed: true };
+    const unfinished = guidedSettingsFixture();
+    unfinished.setup.journey.dismissed = false;
+    h.show({ document: unfinished });
+    for (const predicate of [
+      undefined,
+      () => false,
+      () => {
+        throw new Error("lost");
+      },
+    ])
+      await expect(
+        h.view.setSetupJourney(journey, predicate),
+      ).resolves.toMatchObject({ ok: false, error: "SETUP_INCOMPLETE" });
+    expect(h.link.change).not.toHaveBeenCalled();
+    await h.view.setSetupJourney(journey, () => true);
+    await h.view.setSetupJourney({ currentStep: "computer", dismissed: false });
+    expect(h.asked()).toEqual([
+      {
+        kind: "journey",
+        input: { ...journey, complete: true },
+        revision: unfinished.revision,
+      },
+      {
+        kind: "journey",
+        input: { currentStep: "computer", dismissed: false, complete: false },
+      },
+    ]);
+  });
+
+  it("asks a drift withdrawal only while the caller still admits it", async () => {
+    const h = await attached();
+    const drifted = [
+      {
+        workspaceId: "w",
+        root: "/r",
+        rootIdentity: identity,
+        observed: '{"e":1}',
+      },
+    ];
+    await expect(
+      h.view.withdrawDriftedWorkspaceChecks(drifted, () => false),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: "AUTHORITY_CHANGE_IN_PROGRESS",
+    });
+    await expect(
+      h.view.withdrawDriftedWorkspaceChecks([]),
+    ).resolves.toMatchObject({ ok: false });
+    await expect(
+      h.view.withdrawDriftedWorkspaceChecks([
+        { ...drifted[0]!, observed: "{" },
+      ]),
+    ).resolves.toMatchObject({ ok: false, error: "WORKSPACE_ROOT_CHANGED" });
+    expect(h.link.change).not.toHaveBeenCalled();
+    await h.view.withdrawDriftedWorkspaceChecks(drifted);
+    expect(h.asked()).toEqual([
+      {
+        kind: "drift",
+        input: {
+          drifted: [
+            {
+              workspaceId: "w",
+              root: "/r",
+              rootIdentity: identity,
+              evidence: { e: 1 },
+            },
+          ],
+        },
+      },
+    ]);
+  });
+
+  it.each<[SettingsReply, string]>([
+    [{ status: "done", receipt }, "committed"],
+    [{ status: "done" }, "unknown"],
+    [{ status: "refused" }, "not_written"],
+    [{ status: "unknown" }, "unknown"],
+  ])("reads a stopped publication %j as %s", async (reply, status) => {
+    const h = await attached(() => reply);
+    await expect(
+      h.view.commitOriginalStoppedSettings(id, selection, () => true),
+    ).resolves.toMatchObject({ status });
+    expect(h.link.stopped).toHaveBeenCalledExactlyOnceWith({
+      parentOperationId: id,
+      effectId: id,
+      expectedRevision: "3",
+      expectedDigest: "a".repeat(64),
+      computerGeneration: "4",
+      connectorGeneration: "5",
+      consentDigest: "b".repeat(64),
+      now: at,
+    });
+  });
+
+  it("does not ask a stopped publication the caller no longer admits", async () => {
+    const h = await attached();
+    await expect(
+      h.view.commitOriginalStoppedSettings(id, selection, () => false),
+    ).resolves.toEqual({ status: "not_written" });
+    expect(h.link.stopped).not.toHaveBeenCalled();
+  });
+
+  it("names the older record to clear and the hold to give up", async () => {
+    const h = await attached();
+    await h.view.clearPendingWorkspaceEdit("older");
+    await h.view.releaseWorkspaceEditLease("held");
+    expect(h.link.clear).toHaveBeenCalledExactlyOnceWith("older");
+    expect(h.link.release).toHaveBeenCalledExactlyOnceWith("held");
+  });
+});
+
+describe("the Task model", () => {
+  it("is resolved over the shown revision and dropped when that one moved", async () => {
+    let move: () => void = () => {};
+    const taskModelPolicy = vi.fn(async () => {
+      move();
+      return { status: "policy-invalid" as const };
+    });
+    const h = await attached(() => done, {
+      taskModelPolicy: taskModelPolicy as never,
+    });
+    const document = { ...guidedSettingsFixture(), tasks: taskPolicy() };
+    h.show({ document });
+    await expect(h.view.resolveTaskModel({})).resolves.toEqual({
+      status: "policy-invalid",
+    });
+    expect(taskModelPolicy).toHaveBeenCalledExactlyOnceWith(
+      document.revision,
+      document.tasks,
+      {},
+    );
+    move = () => h.show({ document });
+    await expect(h.view.resolveTaskModel({})).resolves.toEqual({
       status: "unavailable",
-      code: "CODEX_HOST_TASK_SOURCE_CHANGED",
-    };
-    expect(
-      (await f.service.recordCodexHost({ ...hostInput, taskSource: source }))
-        .ok,
-    ).toBe(true);
+    });
+    const none = await attached();
+    await expect(none.view.resolveTaskModel({})).resolves.toEqual({
+      status: "unavailable",
+    });
   });
-
-  it.each(["path", "binary", "base", "version"])(
-    "rejects otherwise shaped witness bound to a different %s",
-    async (mode) => {
-      const f = await fixture();
-      const source = evidence();
-      if (mode === "path")
-        source.handoff.executablePath = source.followup.executablePath =
-          "/fixture/other";
-      if (mode === "binary")
-        source.handoff.executableSha256 = source.followup.executableSha256 =
-          "f".repeat(64);
-      if (mode === "base")
-        source.handoff.baseSchemaSha256 = source.followup.baseSchemaSha256 =
-          "f".repeat(64);
-      if (mode === "version" && source.handoff.status === "supported")
-        source.handoff.contract.version = "0.200.0";
-      const before = f.service.snapshot();
-      expect(
-        await f.service.recordCodexHost({ ...hostInput, taskSource: source }),
-      ).toMatchObject({ ok: false, error: "SETTINGS_INPUT_INVALID" });
-      expect(f.service.snapshot()).toEqual(before);
-    },
-  );
-
-  it.each([
-    "base-substitution",
-    "followup-link",
-    "followup-substitution",
-    "unsupported-handoff",
-    "unknown-field",
-    "unknown-code",
-    "unknown-status",
-    "false-capability",
-  ])(
-    "strictly rejects %s evidence without manufacturing Task support",
-    async (mode) => {
-      const f = await fixture();
-      const source = JSON.parse(JSON.stringify(evidence()));
-      if (mode === "base-substitution")
-        source.handoff.contract.schemaSha256 = hostInput.schemaSha256;
-      if (mode === "followup-link")
-        source.followup.contract.baseSchemaSha256 = hostInput.schemaSha256;
-      if (mode === "followup-substitution")
-        source.followup.contract.schemaSha256 =
-          source.handoff.contract.schemaSha256;
-      if (mode === "unsupported-handoff") {
-        source.handoff.status = "unavailable";
-        delete source.handoff.contract;
-        source.handoff.code = "CODEX_HOST_HANDOFF_UNAVAILABLE";
-      }
-      if (mode === "unknown-field") source.followup.servingGrant = true;
-      if (mode === "unknown-code") {
-        source.followup.status = "unavailable";
-        delete source.followup.contract;
-        source.followup.code = "unknown";
-      }
-      if (mode === "unknown-status") source.followup.status = "ready";
-      if (mode === "false-capability")
-        source.handoff.contract.projectBoundCreateStatus = false;
-      expect(CodexTaskSourceSchema.safeParse(source).success).toBe(false);
-      expect(
-        await f.service.recordCodexHost({ ...hostInput, taskSource: source }),
-      ).toMatchObject({ ok: false, error: "SETTINGS_INPUT_INVALID" });
-    },
-  );
 });

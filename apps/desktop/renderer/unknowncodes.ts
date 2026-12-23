@@ -563,6 +563,7 @@ export const unknownCodes = [
   "response_timeout",
   "retired_unconfirmed",
   "settings_delivery_timeout",
+  "settings_document_crossed",
   "settings_store_exchange_lost",
   "settings_store_reply_ack_unknown",
   "shell_metadata_startup_timeout",
