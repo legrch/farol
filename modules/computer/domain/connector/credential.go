@@ -19,9 +19,12 @@ func RecordCredential(settings Settings, credential Credential) (Delta, error) {
 
 // BeginCredential fences the connector before the key file is replaced, so a
 // crash cannot leave an old admission pointing at new secret bytes. It never
-// starts over an unknown outcome.
+// starts over an unknown outcome, nor over a pending app check: beside one the
+// flag reads as that check alone, and the key change would not read as uncertain.
+// The desktop admits a check marked without the flag; this rule does not.
 func BeginCredential(settings Settings) (Delta, error) {
-	if settings.Connect.OutcomeUnknown || settings.Connector.runtimeUnknown() {
+	connector := settings.Connector
+	if settings.Connect.OutcomeUnknown || connector.runtimeUnknown() || connector.AppPending() {
 		return Delta{}, RefusedUnknown
 	}
 	next := settings

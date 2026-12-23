@@ -2,7 +2,8 @@ package connector
 
 import "encoding/json"
 
-// Next is the new value of a field that may be empty. A nil Value clears it.
+// Next is the new value of a field that may be empty. A nil Value clears it;
+// the writer removes a field the file omits when empty.
 type Next[T any] struct{ Value *T }
 
 // MarshalJSON writes the new value itself, null when the field is cleared.
@@ -16,7 +17,7 @@ type ConnectorDelta struct {
 	TunnelClient           *Next[TunnelClient] `json:"tunnelClient,omitempty"`
 	Credential             *Credential         `json:"credential,omitempty"`
 	ChatGPTApp             *Next[AppSelection] `json:"chatgptApp,omitempty"`
-	AppVerificationPending *bool               `json:"appVerificationPending,omitempty"`
+	AppVerificationPending *Next[bool]         `json:"appVerificationPending,omitempty"`
 	Runtime                *Next[Runtime]      `json:"runtime,omitempty"`
 	Challenge              *Next[Challenge]    `json:"challenge,omitempty"`
 	Attachment             *Next[Attachment]   `json:"attachment,omitempty"`
@@ -55,9 +56,8 @@ func diff(before, after Settings) Delta {
 		connector.Credential = &is.Credential
 	}
 	connector.ChatGPTApp = next(is.ChatGPTApp, same(was.ChatGPTApp, is.ChatGPTApp))
-	if !same(was.AppVerificationPending, is.AppVerificationPending) {
-		connector.AppVerificationPending = is.AppVerificationPending
-	}
+	connector.AppVerificationPending = next(is.AppVerificationPending,
+		same(was.AppVerificationPending, is.AppVerificationPending))
 	connector.Runtime = next(is.Runtime, same(was.Runtime, is.Runtime))
 	connector.Challenge = next(is.Challenge, same(was.Challenge, is.Challenge))
 	connector.Attachment = next(is.Attachment, sameAttachment(was.Attachment, is.Attachment))

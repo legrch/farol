@@ -2,11 +2,9 @@ package connector
 
 import "slices"
 
-// Invalidate withdraws live records that no longer match the connector or the
-// Computer generation. It does not move the revision: the write that carries it
-// does.
-func Invalidate(settings Settings) Delta { return diff(settings, invalidate(settings)) }
-
+// invalidate withdraws live records that no longer match the connector or the
+// Computer generation, an unknown runtime among them. So it is a step of Apply,
+// which refuses that loss, and never a rule of its own.
 func invalidate(settings Settings) Settings {
 	connector := settings.Connector
 	runtime, challenge, attachment := connector.Runtime, connector.Challenge, connector.Attachment

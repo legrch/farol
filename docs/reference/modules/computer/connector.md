@@ -221,8 +221,8 @@ stored-key record, the credential fence, app choice, runtime observation,
 challenge and attachment, the pending app check, the stopped publication, the
 withdrawal of stale live records, the kept attachment proof and the commit fence
 that never erases an unknown outcome. Each rule takes values, the caller's time
-included, and returns the changed fields or a classified refusal. It writes
-nothing: the desktop stays the only writer of `config.json`.
+included, and returns the changed fields, null for a removed one, or a classified
+refusal. It writes nothing: the desktop stays the only writer of `config.json`.
 
 The same package states the connector's decisions: the transport verdict, the
 close acknowledgement and the refusal of an unsettled recovery, what a start
@@ -235,6 +235,8 @@ The desktop does not call these rules yet; TypeScript still decides. The rows of
 `tests/fixtures/connector-record-cases.json` and
 `tests/fixtures/connector-verdict-cases.json` are generated from the current
 TypeScript owners and replayed by Go, so the two cannot drift apart unnoticed.
+Where Go is deliberately stricter, the row keeps the desktop's answer and names
+the difference, and both tests know it: do not align Go with the desktop there.
 Regenerate them with `FAROL_WRITE_FIXTURES=1` on the test of the same name under
 `tests/unit/`.
 

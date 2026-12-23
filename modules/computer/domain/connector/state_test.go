@@ -26,6 +26,17 @@ type recordRow struct {
 	Settings Settings        `json:"settings"`
 	Input    json.RawMessage `json:"input"`
 	Answer   any             `json:"answer"`
+	// Difference names why Go answers otherwise than the recorded desktop.
+	Difference string `json:"difference,omitempty"`
+}
+
+// deliberate is Go's own answer for every place where it differs from the
+// desktop on purpose. The row keeps the desktop's answer and the TypeScript
+// test holds the same names: do not "repair" Go to agree with it.
+var deliberate = map[string]any{
+	// Beside a pending app check the flag reads as that check alone, so a key
+	// change fenced over one would not read as uncertain.
+	"pending-check-blocks-a-key-change": map[string]any{"refusal": string(RefusedUnknown)},
 }
 
 // recordOperations names every operation of the table and so every rule that
@@ -112,9 +123,17 @@ func replay[I any](t *testing.T, op string, rule func(Settings, I) (Delta, error
 			} else if err != nil {
 				t.Fatalf("unclassified: %v", err)
 			}
-			if got := generic(t, answer); !reflect.DeepEqual(got, row.Answer) {
+			want := row.Answer
+			if row.Difference != "" {
+				own, known := deliberate[row.Difference]
+				if !known || reflect.DeepEqual(own, row.Answer) {
+					t.Fatalf("%q is not a known difference from the desktop", row.Difference)
+				}
+				want = own
+			}
+			if got := generic(t, answer); !reflect.DeepEqual(got, want) {
 				gotText, _ := json.Marshal(got)
-				wantText, _ := json.Marshal(row.Answer)
+				wantText, _ := json.Marshal(want)
 				t.Errorf("answer\n got %s\nwant %s", gotText, wantText)
 			}
 			if !reflect.DeepEqual(generic(t, row.Settings), before) {

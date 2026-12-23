@@ -2,6 +2,7 @@ package connector
 
 import (
 	"encoding/json"
+	"reflect"
 	"testing"
 )
 
@@ -44,5 +45,72 @@ func TestSameReadsValuesThroughEveryPointer(t *testing.T) {
 		sameAttachment(attachment(&folder, "r"), attachment(&folder, "s")) ||
 		sameAttachment(attachment(nil, "r"), nil) {
 		t.Fatal("an attachment is compared by value")
+	}
+}
+
+// merged is the settings with a delta written, as its consumer writes it: a
+// field that is absent stays, null removes the value.
+func merged(t *testing.T, settings Settings, delta Delta) Settings {
+	t.Helper()
+	document := generic(t, settings).(map[string]any)
+	for key, value := range generic(t, delta).(map[string]any) {
+		if key != "connector" {
+			document[key] = value
+			continue
+		}
+		connector := document[key].(map[string]any)
+		for field, changed := range value.(map[string]any) {
+			connector[field] = changed
+		}
+	}
+	data, err := json.Marshal(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result Settings
+	decodeExact(t, data, &result)
+	return result
+}
+
+func TestEveryRemovalIsWritten(t *testing.T) {
+	text, yes, no := "value", true, false
+	full := Settings{
+		Revision: 3,
+		Connector: Connector{
+			TunnelID: &text, TunnelClient: &TunnelClient{}, ChatGPTApp: &AppSelection{},
+			AppVerificationPending: &yes, Runtime: &Runtime{}, Challenge: &Challenge{},
+			Attachment: &Attachment{}, LastVerifiedAttachment: &Attachment{},
+		},
+		Connect: Readiness{Verified: &Verification{}, NeedsAction: &text, Unavailable: &text, Recovery: text},
+	}
+	unmarked := full
+	unmarked.Connector.AppVerificationPending = &no
+	for name, removal := range map[string]struct {
+		before Settings
+		remove func(*Settings)
+	}{
+		"tunnel":       {full, func(s *Settings) { s.Connector.TunnelID = nil }},
+		"client":       {full, func(s *Settings) { s.Connector.TunnelClient = nil }},
+		"app":          {full, func(s *Settings) { s.Connector.ChatGPTApp = nil }},
+		"true marker":  {full, func(s *Settings) { s.Connector.AppVerificationPending = nil }},
+		"false marker": {unmarked, func(s *Settings) { s.Connector.AppVerificationPending = nil }},
+		"runtime":      {full, func(s *Settings) { s.Connector.Runtime = nil }},
+		"challenge":    {full, func(s *Settings) { s.Connector.Challenge = nil }},
+		"attachment":   {full, func(s *Settings) { s.Connector.Attachment = nil }},
+		"last proof":   {full, func(s *Settings) { s.Connector.LastVerifiedAttachment = nil }},
+		"verified":     {full, func(s *Settings) { s.Connect.Verified = nil }},
+		"needs action": {full, func(s *Settings) { s.Connect.NeedsAction = nil }},
+		"unavailable":  {full, func(s *Settings) { s.Connect.Unavailable = nil }},
+		"recovery":     {full, func(s *Settings) { s.Connect.Recovery = "" }},
+	} {
+		after := removal.before
+		removal.remove(&after)
+		delta := diff(removal.before, after)
+		if delta.Unchanged() {
+			t.Errorf("%s: a removal reads as unchanged", name)
+		}
+		if got := merged(t, removal.before, delta); !reflect.DeepEqual(got, after) {
+			t.Errorf("%s: written back %+v", name, got.Connector)
+		}
 	}
 }

@@ -64,7 +64,8 @@ function delta(before: ProductSettings, after: ProductSettings) {
   const connector = Object.fromEntries(
     Object.keys({ ...was, ...is })
       .filter((key) => !isDeepStrictEqual(was[key], is[key]))
-      .map((key) => [key, is[key]]),
+      // A removed field is null: left out, it would read as unchanged.
+      .map((key) => [key, is[key] ?? null]),
   );
   // A connector rule writes nothing outside these three places.
   expect({
@@ -220,9 +221,31 @@ async function answer(row: Case): Promise<Answer> {
   );
 }
 
-const cases: Case[] = [];
-function row(name: string, op: string, settings: Facts, input: object = {}) {
-  cases.push({ name, op, settings, input });
+// Where Go answers otherwise than the desktop on purpose: the row keeps the
+// desktop's answer, and state_test.go of the Go rules holds these answers.
+const DELIBERATE = {
+  // Beside a pending app check the flag reads as that check alone, so a key
+  // change fenced over one would not read as uncertain.
+  "pending-check-blocks-a-key-change": {
+    refusal: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+  },
+} as const;
+
+const cases: (Case & { difference?: keyof typeof DELIBERATE })[] = [];
+function row(
+  name: string,
+  op: string,
+  settings: Facts,
+  input: object = {},
+  difference?: keyof typeof DELIBERATE,
+) {
+  cases.push({
+    name,
+    op,
+    settings,
+    input,
+    ...(difference === undefined ? {} : { difference }),
+  });
 }
 
 // Tunnel client, tunnel ID and stored-key record. All three refuse over an
@@ -310,6 +333,13 @@ row(
   "begin: pending app check",
   "beginCredential",
   facts(challenged, pendingApp),
+);
+row(
+  "begin: pending app check without the flag",
+  "beginCredential",
+  facts(challenged, { connector: { appVerificationPending: true } }),
+  {},
+  "pending-check-blocks-a-key-change",
 );
 
 const fenced = facts(configured, {
@@ -1061,11 +1091,43 @@ row(
   ),
 );
 
+row(
+  "apply: a pending app check holds no unknown process",
+  "apply",
+  facts(unknown, pendingApp),
+  apply(facts(unknown, pendingApp, { computer: { generation: 2 } })),
+);
+
+// A removed marker is a change of its own.
+const unmarked = { connector: { appVerificationPending: undefined } };
+row(
+  "apply: a false marker is removed",
+  "apply",
+  facts(ready, { connector: { appVerificationPending: false } }),
+  apply(facts(ready, { revision: 6 }, unmarked)),
+);
+row(
+  "apply: a true marker is removed",
+  "apply",
+  sent,
+  apply(
+    facts(sent, unmarked, {
+      revision: 6,
+      connect: { outcomeUnknown: false },
+    }),
+    true,
+  ),
+);
+
 describe("connector record cases", () => {
   it("answers every row as the current TypeScript owner does", async () => {
     const answered = [];
-    for (const each of cases)
-      answered.push({ ...each, answer: await answer(each) });
+    for (const each of cases) {
+      const desktop = await answer(each);
+      if (each.difference !== undefined)
+        expect(desktop).not.toEqual(DELIBERATE[each.difference]);
+      answered.push({ ...each, answer: desktop });
+    }
     expectGoldenTable(
       "connector-record-cases",
       "farol.connector-record-cases/1",
