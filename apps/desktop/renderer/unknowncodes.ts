@@ -603,4 +603,9 @@ export const unknownCodes = [
   "CONTEXT_SUMMARY_ASK_UNKNOWN",
   "CONTEXT_SUMMARY_RECORD_REFUSED",
   "context_session_job_failed",
+  // Launch root owners: a change or a command may have happened.
+  "EXECUTION_FENCE_UNVERIFIED_SHELL",
+  "EXECUTION_FENCE_UNCONFIRMED",
+  "COMPUTER_MCP_LIFECYCLE_UNCONFIRMED",
+  "CONNECTOR_VERIFICATION_CLEANUP_UNCONFIRMED",
 ] as const;
