@@ -107,3 +107,18 @@ func TestTheFilterClosesWhatLandlockLeavesOpen(t *testing.T) {
 		t.Error(r.signals, code(result), stderr)
 	}
 }
+
+// The oldest accepted kernel cannot confine signals, so there the filter denies
+// them all. A newer kernel enforces that older set of rules just as well.
+func TestTheMinimumKernelsRulesDenyEverySignal(t *testing.T) {
+	f := fenced(t)
+	script := "echo work > made; cat made; kill -0 " + strconv.Itoa(os.Getpid()) + " && echo engine; sleep 1 & kill $! && echo own; wait; cat ../other/secret; exit 0"
+	result, stdout, stderr := f.run(t, script, minimum)
+	complete(t, result)
+	if code(result) != 0 || stdout != "work\n" {
+		t.Fatalf("%d %q %q", code(result), stdout, stderr)
+	}
+	if result, stdout, stderr = f.run(t, script, minimum, noFilter); code(result) != 0 || stdout != "work\nengine\nown\n" {
+		t.Fatalf("the test would not notice: %d %q %q", code(result), stdout, stderr)
+	}
+}

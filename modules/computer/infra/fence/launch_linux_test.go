@@ -40,6 +40,7 @@ func TestMain(m *testing.M) {
 
 const (
 	oldKernel = "old-kernel"
+	minimum   = "minimum"
 	noFiles   = "no-files"
 	noFilter  = "no-filter"
 	noSweep   = "no-sweep"
@@ -52,6 +53,8 @@ func broken(names []string) steps {
 		switch name {
 		case oldKernel:
 			s.version = func() int { return minimumLandlock - 1 }
+		case minimum:
+			s.version = func() int { return minimumLandlock }
 		case noFiles:
 			s.restrict = func(int) error { return nil }
 		case noFilter:
@@ -436,6 +439,3 @@ func TestALostSupervisorIsUnknownAndEndsTheCommand(t *testing.T) {
 	}
 	eventually(t, "the command outlived its supervisor", func() bool { return len(alive(marker)) == 0 })
 }
-
-// TEMPORARY: the hosted gate prints nothing of a passing package.
-func TestTemporaryReportOfTheHostedKernel(t *testing.T) { t.Fatal(kernel()) }

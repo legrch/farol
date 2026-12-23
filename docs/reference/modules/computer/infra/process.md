@@ -150,6 +150,7 @@ Landlock adds rights below a directory and cannot take a part back. An exclusion
 - Watching a directory (`inotify`) is denied; tools fall back to polling.
 - A background process ends with its command, even if it closed the output. On macOS it can stay when no output pipe is open.
 - The engine refuses to run commands as root.
+- Another program of the same user that kills the supervisor with KILL ends the command itself, but a deeper descendant can stay. The fence still holds it, and the outcome is unknown.
 
 ### Start and end
 
@@ -161,7 +162,7 @@ The supervisor is the reaper of the whole tree. A stop, the end of the engine, t
 
 ### How Linux is qualified
 
-The tests of `infra/fence` and `infra/confinement` run in `go test ./...` on hosted Ubuntu 24.04. They start real commands. Each rule also runs once with that rule taken out of the test's copy, and the forbidden effect then has to happen. The hosted kernel decides which signal rule is exercised. arm64 is covered by the filter's tables and tests of the program, not by a run. A developer's macOS run proves only the plan, the rights, the filter program and the state rules.
+The tests of `infra/fence` and `infra/confinement` run in `go test ./...` on hosted Ubuntu 24.04. They start real commands. Each rule also runs once with that rule taken out of the test's copy, and the forbidden effect then has to happen. The hosted kernel confines signals itself; one test also starts a command with the rules of the oldest accepted Landlock version, where the filter denies them. That is not a run on such a kernel. arm64 is covered by the filter's tables and tests of the program, not by a run. A developer's macOS run proves only the plan, the rights, the filter program and the state rules.
 
 ## Developer Shell direction and current evidence
 
