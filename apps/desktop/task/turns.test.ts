@@ -215,4 +215,28 @@ describe("Quit over Go's turns", () => {
     expect(h.ended).toHaveBeenCalledOnce();
     expect(h.go.sent).toEqual(["receive", "admit", "begin"]);
   });
+
+  it.each(["settle", "refuse"] as const)(
+    "says at Quit that the answer of a %s was lost, however long before",
+    async (method) => {
+      const h = build();
+      const owner = h.turns.owner();
+      const turn = await admitted(owner);
+      await owner.claim(turn);
+      if (method === "settle") await owner.start(turn);
+      h.go.hold(method)(lost);
+      await expect(
+        method === "settle"
+          ? owner.settle(turn, completed)
+          : owner.refuse(turn, "TASK_SURFACE_UNREACHABLE"),
+      ).rejects.toThrow("FAROL_TURN_STATE_UNKNOWN");
+      // A later turn that ends well takes nothing from it.
+      const next = await started(owner, "next");
+      await owner.settle(next, completed);
+      await expect(h.turns.close()).resolves.toEqual({
+        tasks: new Set(["thread", "next"]),
+        unconfirmed: true,
+      });
+    },
+  );
 });

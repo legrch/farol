@@ -12,11 +12,14 @@ import {
   createRemoteTaskOwner,
   type RemoteTaskOwnerPorts,
   type TaskRegistryClient,
+  type WritersEnded,
 } from "./remote";
 
 // The task owner over the Go registry's client, here a fake that follows Go's
 // rules: the order of commands, what is published and when, what a lost or
 // refused answer shows, and what open, an update and Quit do.
+
+const none: WritersEnded = { tasks: new Set(), unconfirmed: false };
 
 describeTaskOwner("remote", async () => {
   let lose = false;
@@ -144,7 +147,7 @@ describe("order and publication", () => {
     await flush();
     expect(h.go.sent).toEqual(["read", "read"]);
     expect(h.published).toEqual(["running", "idle"]);
-    await h.owner.seal(Date.now() + 5_000, Promise.resolve());
+    await h.owner.seal(Date.now() + 5_000, Promise.resolve(none));
     h.go.sent.length = 0;
     h.owner.refresh();
     await flush();
@@ -311,7 +314,7 @@ describe.each(commands)("a lost answer to %s", (name, doubtful, command) => {
       expect(h.owner.state!.revision).toBeGreaterThan(revision);
     }
     await expect(
-      h.owner.seal(Date.now() + 5_000, Promise.resolve()),
+      h.owner.seal(Date.now() + 5_000, Promise.resolve(none)),
     ).rejects.toThrow("LIVE_TASK_SAVE_UNCONFIRMED");
   });
 });
@@ -627,7 +630,7 @@ describe("a report that was not stored", () => {
     await unsure(h);
     disk(h, true);
     await expect(
-      h.owner.seal(Date.now() + 5_000, Promise.resolve()),
+      h.owner.seal(Date.now() + 5_000, Promise.resolve(none)),
     ).resolves.toBeUndefined();
     expect(h.go.sent).toEqual(["observe", "observe", "drain"]);
     expect(stored(h)).toBe("outcome_unknown");
@@ -638,7 +641,7 @@ describe("a report that was not stored", () => {
     disk(h, false);
     await unsure(h);
     await expect(
-      h.owner.seal(Date.now() + 5_000, Promise.resolve()),
+      h.owner.seal(Date.now() + 5_000, Promise.resolve(none)),
     ).rejects.toThrow("LIVE_TASK_SAVE_FAILED");
     expect(h.go.sent).toEqual(["observe", "observe", "drain"]);
   });
@@ -799,13 +802,15 @@ describe("Quit", () => {
   const seal = (
     h: { owner: ReturnType<typeof remoteOwner>["owner"] },
     budgetMs = 5_000,
-    writers: Promise<void> = Promise.resolve(),
+    writers: Promise<WritersEnded> = Promise.resolve(none),
   ) => h.owner.seal(Date.now() + budgetMs, writers);
 
   it("waits for its writers and the queued save, drains last, then takes no more", async () => {
     const h = await build();
     let written!: () => void;
-    const writers = new Promise<void>((resolve) => (written = resolve));
+    const writers = new Promise<WritersEnded>(
+      (resolve) => (written = () => resolve(none)),
+    );
     const release = h.hold();
     const queued = h.owner.edit(h.ref, { pinned: true });
     const sealed = vi.fn();
@@ -856,6 +861,31 @@ describe("Quit", () => {
     const h = await build();
     h.go.loseNext();
     await expect(seal(h)).rejects.toThrow("LIVE_TASK_SAVE_UNCONFIRMED");
+  });
+
+  it("is not clean where the answer of a turn's end was lost", async () => {
+    const h = await build();
+    const written = { ...none, unconfirmed: true };
+    await expect(seal(h, 5_000, Promise.resolve(written))).rejects.toThrow(
+      "LIVE_TASK_SAVE_UNCONFIRMED",
+    );
+    expect(h.go.sent).toEqual(["drain"]);
+  });
+
+  it("is not clean where Go still shows an ended turn's task running", async () => {
+    const h = await build();
+    await h.owner.observe(h.ref, { activity: "running" });
+    const written = { ...none, tasks: new Set([h.ref.taskId]) };
+    await expect(seal(h, 5_000, Promise.resolve(written))).rejects.toThrow(
+      "LIVE_TASK_SAVE_UNCONFIRMED",
+    );
+  });
+
+  it("is clean where the running task had no turn", async () => {
+    const h = await build();
+    await h.owner.observe(h.ref, { activity: "running" });
+    await seal(h);
+    expect(h.go.sent).toEqual(["observe", "drain"]);
   });
 
   it("rejects for a task in doubt", async () => {
@@ -995,7 +1025,7 @@ describe("opening", () => {
       ]) {
         await expect(answer).resolves.toEqual(unavailable);
       }
-      await owner.seal(Date.now() + 5_000, Promise.resolve());
+      await owner.seal(Date.now() + 5_000, Promise.resolve(none));
     },
   );
 
@@ -1006,7 +1036,7 @@ describe("opening", () => {
     expect(h.owner.state).toBeNull();
     expect(h.built).toEqual([]);
     await expect(
-      h.owner.seal(Date.now() + 5_000, Promise.resolve()),
+      h.owner.seal(Date.now() + 5_000, Promise.resolve(none)),
     ).rejects.toThrow("LIVE_TASK_SAVE_UNCONFIRMED");
   });
 

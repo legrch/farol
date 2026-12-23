@@ -43,6 +43,15 @@ export type RemoteTaskOwnerPorts = Readonly<{
   agentStartRolledBack: (taskId: string) => Promise<void>;
 }>;
 
+// What says that the tasks another writer of the same registry wrote to, Go's
+// Route B turns, have ended.
+export type WritersEnded = Readonly<{
+  // The tasks of the turns claimed in this run.
+  tasks: ReadonlySet<string>;
+  // The end of one of them was not confirmed.
+  unconfirmed: boolean;
+}>;
+
 export type RemoteTaskOwner = TaskOwner &
   Readonly<{
     /** The tasks were opened and Go is still there: a change can be asked for. */
@@ -60,8 +69,12 @@ export type RemoteTaskOwner = TaskOwner &
      * called meanwhile; none once Quit has sealed.
      */
     refresh(): void;
-    /** Quit: waits for `writers`, repays, drains, takes no more. */
-    seal(deadlineAt: number, writers: Promise<void>): Promise<void>;
+    /**
+     * Quit: waits for `writers`, repays, drains, takes no more. A task of an
+     * ended turn that Go still reports as running has a write it owes, so the
+     * saves are not confirmed.
+     */
+    seal(deadlineAt: number, writers: Promise<WritersEnded>): Promise<void>;
   }>;
 
 const UNAVAILABLE = {
@@ -493,7 +506,8 @@ export function createRemoteTaskOwner(
     },
     seal: async (deadlineAt, writers) => {
       const ended = async (): Promise<void> => {
-        await writers;
+        const written = await writers;
+        if (written.unconfirmed) unconfirmed = true;
         let last: Promise<unknown>;
         do {
           void repayAll();
@@ -504,7 +518,14 @@ export function createRemoteTaskOwner(
         const go = ports.registry();
         if (gaveUp || !go || held() === null) return;
         const drained = await ask(() => go.drain());
-        if (drained.status === "done") return;
+        if (drained.status === "done") {
+          unconfirmed ||= drained.value.running.some(
+            (task) =>
+              written.tasks.has(task.taskId) &&
+              (task.lifecycle === "running" || task.turnInFlight === true),
+          );
+          return;
+        }
         throw new Error(
           drained.status === "refused"
             ? "LIVE_TASK_SAVE_FAILED"

@@ -1,5 +1,6 @@
 import type { RouteTurnCallbacks } from "../bridge/route.ts";
 import type { RouteTurnOwner, TurnRef } from "../provider/owner";
+import type { WritersEnded } from "./remote";
 import {
   remoteOwner,
   type RemoteTurnOwner,
@@ -25,8 +26,9 @@ export type RouteTurns = Readonly<{
   turn: (threadId: string) => ReturnType<RemoteTurnOwner["turn"]>;
   cancel: (threadId: string, epoch: number) => Promise<RouteCancellation>;
   // Quit. No turn is claimed or started from this call on; resolves once Go has
-  // answered the end of every turn claimed before it, so its task is written.
-  close: () => Promise<void>;
+  // answered the end of every turn claimed before it, and says whether each of
+  // those answers came.
+  close: () => Promise<WritersEnded>;
 }>;
 
 const CLOSED = "TASK_ROUTE_UNAVAILABLE";
@@ -65,18 +67,35 @@ export function createRouteTurns(ports: RouteTurnsPorts): RouteTurns {
   let given: RouteTurnOwner | null = null;
   // The claimed turns whose end Go has not answered.
   const unended = new Set<TurnRef>();
-  let closing: Promise<void> | null = null;
+  // The thread of each received turn, the threads a turn was claimed on and
+  // whether the answer of a claimed turn's end was lost: kept for the whole
+  // run, since Quit may come long after.
+  const threads = new Map<TurnRef, string>();
+  const claimed = new Set<string>();
+  let unconfirmed = false;
+  let closing: Promise<WritersEnded> | null = null;
   let allEnded = (): void => {};
 
   const end = (turn: TurnRef): void => {
     if (unended.delete(turn) && unended.size === 0) allEnded();
   };
-  // A lost answer ends the wait too: nothing of the turn is sent again.
+  // A lost answer ends the wait too: nothing of the turn is sent again. What Go
+  // made of that end stays unknown.
   const ending = <T>(turn: TurnRef, answer: Promise<T>): Promise<T> =>
-    answer.finally(() => end(turn));
+    answer
+      .catch((error: unknown) => {
+        unconfirmed = true;
+        throw error;
+      })
+      .finally(() => end(turn));
 
   const tracked = (owner: RouteTurnOwner): RouteTurnOwner => ({
     ...owner,
+    receive: async (request) => {
+      const receipt = await owner.receive(request);
+      if (receipt.kind === "new") threads.set(receipt.turn, request.thread);
+      return receipt;
+    },
     claim: async (turn) => {
       if (closing) {
         // The claim is never sent, and the record of a turn that reached no
@@ -91,6 +110,8 @@ export function createRouteTurns(ports: RouteTurnsPorts): RouteTurns {
         return { kind: "refused", code: CLOSED };
       }
       unended.add(turn);
+      const thread = threads.get(turn);
+      if (thread !== undefined) claimed.add(thread);
       // A claim whose answer is lost stays until the run's end is reported.
       const answer = await owner.claim(turn);
       if (answer.kind === "refused") end(turn);
@@ -129,9 +150,9 @@ export function createRouteTurns(ports: RouteTurnsPorts): RouteTurns {
     cancel: async (threadId, epoch) =>
       remote ? remote.cancel(threadId, epoch) : "unavailable",
     close: () =>
-      (closing ??= new Promise<void>((resolve) => {
-        allEnded = resolve;
-        if (unended.size === 0) resolve();
+      (closing ??= new Promise<WritersEnded>((resolve) => {
+        allEnded = () => resolve({ tasks: claimed, unconfirmed });
+        if (unended.size === 0) allEnded();
       })),
   };
 }

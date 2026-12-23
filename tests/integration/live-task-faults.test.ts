@@ -426,7 +426,10 @@ describe.each(points)("a change whose save is %s", (point) => {
     // What may have been stored is not proven saved: an update waits, and Quit
     // leaves no clean receipt.
     await expect(h.owner.saved()).resolves.toBe(!unconfirmed(point));
-    const quit = h.owner.seal(Date.now() + 5_000, Promise.resolve());
+    const quit = h.owner.seal(
+      Date.now() + 5_000,
+      Promise.resolve({ tasks: new Set<string>(), unconfirmed: false }),
+    );
     await (unconfirmed(point)
       ? expect(quit).rejects.toThrow("LIVE_TASK_SAVE_UNCONFIRMED")
       : expect(quit).resolves.toBeUndefined());

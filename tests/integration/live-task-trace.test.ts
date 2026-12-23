@@ -1356,7 +1356,7 @@ describe("the order of effects of the task state", () => {
       > settled thread completed
       route end-admission Codex task 1
       file commit FAILED live-tasks
-      < quit sealed
+      < quit LIVE_TASK_SAVE_UNCONFIRMED
       = restart
       publish r0 
       > turn thread
