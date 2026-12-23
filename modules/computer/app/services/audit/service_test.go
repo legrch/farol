@@ -21,6 +21,7 @@ var start = time.UnixMilli(1_790_000_000_000)
 
 // memory is the log in memory, with the failures a disk has.
 type memory struct {
+	writer     string
 	entries    []audit.Entry
 	labels     []audit.Label
 	counters   map[string]audit.Counters
@@ -90,7 +91,13 @@ func (m *memory) SaveCounters(name string, counters audit.Counters) error {
 	return nil
 }
 
-func (m *memory) Writer() string { return "owner" }
+// Writer is "owner" until a test starts a later process over the same files.
+func (m *memory) Writer() string {
+	if m.writer != "" {
+		return m.writer
+	}
+	return "owner"
+}
 
 func (m *memory) NewID() string {
 	m.ids++

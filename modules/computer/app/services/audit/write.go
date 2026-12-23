@@ -25,6 +25,9 @@ type AppendCommand struct {
 	Writer   string
 	Items    []Item
 	Counters []byte
+	// GivenUp reports that the writer was answered that this batch is stalled,
+	// so that it counts the batch itself. Nil where it cannot happen.
+	GivenUp func() bool
 }
 
 // AppendResult answers each item, and whether the counters were stored.
@@ -84,18 +87,36 @@ func (s *Service) Append(ctx context.Context, command AppendCommand) (*AppendRes
 		s.prune()
 	}
 	result.Saved = s.keep(command.Writer, command.Counters)
+	// One batch has one counter. Asked here, under the Gate and after every wait
+	// for the disk that the batch makes: a writer that was given up on counts
+	// what this batch lost, and only it cannot see a code the log has no place
+	// for.
+	if command.GivenUp != nil && command.GivenUp() {
+		counted = audit.Counters{UnmappedCodes: counted.UnmappedCodes}
+	}
 	s.count(counted)
+	s.publish()
 	return result, nil
 }
 
-// count adds to the log's own counters and publishes them. A disk that will not
-// take them keeps them in memory, with no retry of its own.
+// count adds to the log's own counters and publishes them.
 func (s *Service) count(counted audit.Counters) {
 	if counted.Empty() {
 		return
 	}
 	s.own.Add(counted)
-	_ = s.Repository.SaveCounters(s.Repository.Writer(), s.own)
+	s.unsaved = true
+	s.publish()
+}
+
+// publish stores the log's own counters where they are owed, and reports that
+// none are. Every later turn of the log's work asks again, so that a loss the
+// disk would not take for a moment is still there after a restart.
+func (s *Service) publish() bool {
+	if s.unsaved && s.Repository.SaveCounters(s.Repository.Writer(), s.own) == nil {
+		s.unsaved = false
+	}
+	return !s.unsaved
 }
 
 // Workspace is one approved workspace as its owner named it.
@@ -169,5 +190,8 @@ func (s *Service) Flush(ctx context.Context, command FlushCommand) (*FlushResult
 	}
 	s.Gate.Lock()
 	defer s.Gate.Unlock()
-	return &FlushResult{Saved: s.keep(command.Writer, command.Counters)}, nil
+	// Both are tried: the writer's counts and the log's own, which may be owed.
+	kept := s.keep(command.Writer, command.Counters)
+	published := s.publish()
+	return &FlushResult{Saved: kept && published}, nil
 }

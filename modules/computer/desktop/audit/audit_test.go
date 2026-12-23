@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
@@ -27,11 +28,17 @@ type memory struct {
 	mu      sync.Mutex
 	entries []audit.Entry
 	labels  []audit.Label
+	// fail refuses every append; counted holds the log's own counters.
+	fail    bool
+	counted audit.Counters
 }
 
 func (m *memory) Append(entries []audit.Entry) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.fail {
+		return errors.New("disk full")
+	}
 	m.entries = append(m.entries, entries...)
 	return nil
 }
@@ -41,11 +48,16 @@ func (m *memory) Read([]audit.Label, ...string) repo.AuditRead {
 	defer m.mu.Unlock()
 	return repo.AuditRead{Entries: append([]audit.Entry(nil), m.entries...)}
 }
-func (m *memory) Labels() []audit.Label                     { return m.labels }
-func (m *memory) SaveLabels(labels []audit.Label) error     { m.labels = labels; return nil }
-func (m *memory) SaveCounters(string, audit.Counters) error { return nil }
-func (m *memory) Writer() string                            { return "owner" }
-func (m *memory) NewID() string                             { return "99999999-0000-4000-8000-000000000001" }
+func (m *memory) Labels() []audit.Label                 { return m.labels }
+func (m *memory) SaveLabels(labels []audit.Label) error { m.labels = labels; return nil }
+func (m *memory) SaveCounters(_ string, counters audit.Counters) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.counted = counters
+	return nil
+}
+func (m *memory) Writer() string { return "owner" }
+func (m *memory) NewID() string  { return "99999999-0000-4000-8000-000000000001" }
 
 type clock struct{}
 

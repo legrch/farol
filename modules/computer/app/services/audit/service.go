@@ -46,9 +46,12 @@ type Service struct {
 	Dependencies
 
 	// Guarded by Gate. labels is nil until the owner's workspaces are told.
-	labels   []audit.Label
-	told     bool
-	own      audit.Counters
+	labels []audit.Label
+	told   bool
+	own    audit.Counters
+	// unsaved says that own holds counts the disk has not taken. They stay owed
+	// until a save succeeds.
+	unsaved  bool
 	pruned   time.Time
 	held     []held
 	unknown  map[audit.Process]bool
@@ -79,8 +82,7 @@ func (s *Service) current() []audit.Label {
 	return s.Repository.Labels()
 }
 
-// failed counts a failure of the log's own work and publishes the count. A disk
-// that will not take it keeps it in memory, with no retry of its own.
+// failed counts a failure of the log's own work and publishes the count.
 func (s *Service) failed(dropped int64) {
 	s.count(audit.Counters{WriteFailures: 1, DroppedEntries: dropped})
 }
