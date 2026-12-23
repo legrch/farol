@@ -70,6 +70,11 @@ func (w *world) Stopped(_ context.Context, stop connector.Stop, _ time.Time) cap
 	return capability.Recorded{Status: w.stopped, Code: w.unsaved, Document: w.document}
 }
 
+func (w *world) Settled(context.Context) capability.Recorded {
+	w.note("settle")
+	return capability.Recorded{Status: w.stopped, Code: w.unsaved, Document: w.document}
+}
+
 func (w *world) Clear(context.Context) error { w.note("receipt"); return w.receipts }
 
 func (w *world) ReserveKeyChange(context.Context) (func(), capability.Recorded) {
@@ -181,7 +186,9 @@ func saved(tunnel string) *document.Object {
 
 func serve(t *testing.T, w *world) *Service {
 	t.Helper()
-	w.document = first()
+	if w.document == nil {
+		w.document = first()
+	}
 	w.reports = make(chan []capability.ConnectionReport)
 	w.times = make(chan time.Time)
 	names := 0

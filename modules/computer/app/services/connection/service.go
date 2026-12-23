@@ -56,6 +56,9 @@ const (
 type Records interface {
 	Current(context.Context) *document.Object
 	Stopped(context.Context, connector.Stop, time.Time) capability.Recorded
+	// Settled publishes the stop of a runtime of unknown outcome, whose tunnel
+	// client the asker knows to have ended.
+	Settled(context.Context) capability.Recorded
 }
 
 // Receipts is the launch root's verification receipt as a Stop removes it.

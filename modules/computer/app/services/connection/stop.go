@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/domain/settings"
 )
 
 // Stopper is who asks for a Stop.
@@ -69,11 +70,17 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		purpose = connector.StopForUpdate
 	}
 	// The Stop is confirmed: a record that fails is no refusal any more.
-	recorded := s.deps.Records.Stopped(kept, connector.Stop{Purpose: purpose}, s.deps.Now())
+	var recorded capability.Recorded
+	if s.clientEnded(kept) {
+		recorded = s.deps.Records.Settled(kept)
+	} else {
+		recorded = s.deps.Records.Stopped(kept, connector.Stop{Purpose: purpose}, s.deps.Now())
+	}
 	if recorded.Status != Done {
 		code := connector.RefusedStopUnconfirmed
-		// A saved runtime of unknown outcome outlives every Stop. This one ended
-		// what runs and settled the Stops before it, and says what stays unknown.
+		// An unknown outcome that no end of a client settles outlives the Stop.
+		// This one ended what runs and settled the Stops before it, and says
+		// what stays unknown.
 		if recorded.Code == string(connector.RefusedUnknown) {
 			code = connector.RefusedUnknown
 		}
@@ -89,6 +96,14 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		result.Outcome = Outcome{Status: Unknown, Code: codeReceipt}
 	}
 	return result, nil
+}
+
+// clientEnded reports a saved runtime of unknown outcome whose tunnel client the
+// confirmed halt has ended: no client runs, and the start owner holds no effect
+// without a known end. A confirmed halt alone does not say the second.
+func (s *Service) clientEnded(ctx context.Context) bool {
+	current := s.deps.Records.Current(ctx)
+	return current != nil && settings.Unsettled(current) && !s.deps.Starts.State().Unresolved
 }
 
 // keep remembers the newest update's drain.

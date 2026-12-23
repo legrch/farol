@@ -108,7 +108,9 @@ record.
 
 Go parses every input at the boundary, applies the rule and the invalidations of
 `domain/settings`, refuses a write that would clear an unknown connector outcome,
-and writes.
+and writes. The one exception is the stop of a connector runtime whose unknown
+outcome [became known](connector.md#when-an-unknown-start-becomes-known), which
+`app/services/settings` alone writes.
 
 ## Unknown outcome
 

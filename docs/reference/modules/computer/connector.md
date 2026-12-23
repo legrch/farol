@@ -232,6 +232,41 @@ records, and what may be resumed after a launch or an abandoned update. An
 effect that may have happened stays unknown: it is never read or recorded as
 unreachable.
 
+### When an unknown start becomes known
+
+A saved runtime of unknown outcome says that nobody can tell whether the tunnel
+client of that start still runs. One rule, `Settle`, publishes its stop once that
+is known. It is a stop and no proof of readiness: no runtime, challenge or
+attachment stays, the readiness is pending with its next step, and nothing is
+resumed or started by it. The unknown flag stays only beside a pending app check,
+since the end of a process says nothing about a Send. A write of the key whose
+end is unknown cannot be beside an unknown runtime, and its flag is settled by
+the key's owner alone.
+
+The end of the client is known in two places, and nowhere else is `Settle`
+written:
+
+- A [fresh start](../../../../modules/computer/command/launch/launch.go) of the
+  core, when the settings are loaded and before anything serves them. The client
+  is in the group of its anchor, which ends the group once the pipe it was
+  started with closes, and a new core holds the profile's store only once the
+  old one is gone. The desktop starts every core fresh; a start in the other
+  mode settles nothing. A write that fails leaves the unknown for the next fresh
+  start.
+- A confirmed [Stop](#one-owner-of-every-stop) of the owner or of an update, when
+  the start owner holds no effect without a known end. Quit records nothing, so
+  the next start settles.
+
+It settles more than the client. A configuration of unknown outcome is a profile
+that may be partly written, which the next start writes anew; an open of unknown
+outcome is a session of the core that asked it. A process that holds either, or a
+launch that came to no answer, keeps refusing until it ends, and its Stop settles
+nothing. A client that runs and never got ready is ended by the Stop. An unknown
+runtime that could not be recorded is held in memory and is none of this.
+
+The writer refuses every other write over an unknown outcome as before: `Settle`
+passes on a proof of its own, which admits that exact stop.
+
 The record rules decide every connector change the desktop asks for
 ([how the desktop asks](settings.md#how-the-desktop-asks)). Go makes every one of
 the connector's decisions.
@@ -402,10 +437,13 @@ Where Go differs, on purpose:
   cannot be read; a repair stops and confirms again, and a fresh session then
   stops the whole way. The desktop asks before a recovery only.
 - The owner's Stop runs over a saved runtime of unknown outcome: it ends what
-  runs and settles the Stops that nobody confirmed. The saved unknown stays, for
-  no rule clears it, and the answer is unknown with
-  `CONNECTOR_RUNTIME_OUTCOME_UNKNOWN`. The desktop refuses the Stop and leaves
-  running what runs.
+  runs and settles the Stops that nobody confirmed. Where it is confirmed and no
+  effect is left without a known end, it then
+  [settles the saved unknown](#when-an-unknown-start-becomes-known) and answers
+  done; an update's Stop does the same and gets its drain. The desktop refuses
+  the Stop, leaves running what runs and never clears the unknown.
+- A fresh start of the core settles a saved unknown runtime. The desktop kept it
+  over every restart.
 - An unknown runtime that could not be recorded restricts every later start of
   the process, whatever refused the record. The desktop keeps it only where the
   settings were unavailable.
