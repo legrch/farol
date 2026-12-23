@@ -21,17 +21,21 @@ import (
 
 // Why a summary or a retirement did not finish.
 const (
-	summaryStoreFailed    = "CONTEXT_SUMMARY_STORE_FAILED"
-	summaryCleanupFailed  = "CONTEXT_SUMMARY_CLEANUP_FAILED"
-	summarySourceAbsent   = "SUMMARY_SOURCE_UNAVAILABLE"
-	summarySourceMoved    = "SUMMARY_SOURCE_MOVED"
-	summaryFenceAbsent    = "SUMMARY_FENCE_UNAVAILABLE"
-	summaryNotSubmitted   = "SUMMARY_NOT_SUBMITTED"
-	summarySignIn         = "SUMMARY_SIGN_IN_REQUIRED"
-	summaryUsageLimited   = "SUMMARY_USAGE_LIMITED_AFTER_SEND"
-	summaryCapability     = "SUMMARY_CAPABILITY_INVALID"
-	summaryCursorMissing  = "SUMMARY_SOURCE_CURSOR_MISSING"
-	summaryMismatch       = "SUMMARY_SOURCE_MISMATCH"
+	summaryStoreFailed   = "CONTEXT_SUMMARY_STORE_FAILED"
+	summaryCleanupFailed = "CONTEXT_SUMMARY_CLEANUP_FAILED"
+	summarySourceAbsent  = "SUMMARY_SOURCE_UNAVAILABLE"
+	summarySourceMoved   = "SUMMARY_SOURCE_MOVED"
+	summaryFenceAbsent   = "SUMMARY_FENCE_UNAVAILABLE"
+	summaryNotSubmitted  = "SUMMARY_NOT_SUBMITTED"
+	summarySignIn        = "SUMMARY_SIGN_IN_REQUIRED"
+	summaryUsageLimited  = "SUMMARY_USAGE_LIMITED_AFTER_SEND"
+	summaryCapability    = "SUMMARY_CAPABILITY_INVALID"
+	summaryCursorMissing = "SUMMARY_SOURCE_CURSOR_MISSING"
+	summaryMismatch      = "SUMMARY_SOURCE_MISMATCH"
+	// The checkpoint a completed turn's answer brought with it is refused.
+	summaryCheckpointRefused = "SUMMARY_CHECKPOINT_REFUSED"
+	// The desktop's check refused with a code that only a completed turn gives.
+	summaryCheckRefused   = "SUMMARY_CHECK_REFUSED"
 	retirementStoreFailed = "CONTEXT_RETIREMENT_STORE_FAILED"
 	retirementSuperseded  = "SOURCE_RETIREMENT_SUPERSEDED"
 )
@@ -108,6 +112,15 @@ func (s *SummaryTurns) Select(ctx context.Context, binding session.Binding, _ se
 
 func blocked(code string) (session.SummaryReceipt, error) {
 	return session.SummaryReceipt{Outcome: session.ReceiptBlocked, Code: code}, nil
+}
+
+// refusedCheck is a compaction the desktop's check refused. The check sees no
+// turn, so what it says is never stored as a code that says one is over.
+func refusedCheck(code string) (session.SummaryReceipt, error) {
+	if turnOver(code) {
+		code = summaryCheckRefused
+	}
+	return blocked(code)
 }
 
 func unsettled(code string) (session.SummaryReceipt, error) {
@@ -228,7 +241,7 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 	case err != nil:
 		return unsent(summarySourceAbsent)
 	case refusal != "":
-		return blocked(refusal)
+		return refusedCheck(refusal)
 	}
 
 	held, ok := s.page(key)
@@ -405,7 +418,7 @@ func (s *SummaryTurns) observe(ctx context.Context, original session.Original) (
 		case refusal != "":
 			// A prompt over its budget still leaves the sent one unresolved.
 			if refusal != string(BudgetExceeded) {
-				return blocked(refusal)
+				return refusedCheck(refusal)
 			}
 		case recorded && attempt.TurnUserID != nil:
 			recordedURL := stated(attempt.ConversationURL)
@@ -591,7 +604,7 @@ func (s *SummaryTurns) accept(ctx context.Context, key summaryKey, original sess
 		}
 		return session.SummaryReceipt{}, err
 	case err != nil:
-		return refuse(err.Error())
+		return refuse(summaryCheckpointRefused)
 	}
 	facts := session.Proven(original.History, carried)
 	if content, err = session.Reconcile(content, facts, contentBytes); err != nil {

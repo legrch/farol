@@ -93,9 +93,11 @@ page is looked at once more right before the click. A record that cannot be
 read concludes nothing: the compaction is observed again. An ask the desktop
 never took, and any lost before the submit, leaves the summary unsent and the
 session open; a submit it took stays unknown. A completed turn with no usable
-output is stored blocked first, then its attempt goes, then its fence. A source
-is retired only once the desktop says the stored conversation address is
-cleared.
+output is stored blocked first, then its attempt goes, then its fence. Only a
+completed turn stores a code that says so: the desktop's check of a history sees
+no turn, and where it refuses with such a code `SUMMARY_CHECK_REFUSED` is stored
+in its place. A source is retired only once the desktop says the stored
+conversation address is cleared.
 
 What a summary may claim is read from the original history the store holds
 (`domain/session/evidence.go`): the receipts, the calls with no result and what
@@ -103,7 +105,8 @@ the checkpoint the history carries had proven. The desktop reads that checkpoint
 off the host's wire and uploads it beside the page's answer. It counts only where
 the stored history names its id in a transport marker: a history that names none
 carries none, as the replaced TypeScript had it, and one bound elsewhere or
-another than the history names blocks the compaction. Where the store has
+another than the history names blocks the compaction with
+`SUMMARY_CHECKPOINT_REFUSED`, as an unreadable one does. Where the store has
 its own record of it, that record counts, and the uploaded copy only once the
 store has proven it has none. A record that cannot be read concludes nothing: the
 turn's attempt and fence stay and it is observed again. `tests/fixtures/history-facts.json`
