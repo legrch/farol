@@ -119,8 +119,9 @@ func (e *engine) observe(query wire.ComputerTunnelObserve) wire.ComputerTunnelOb
 	return data[wire.ComputerTunnelObservation](e.t, "ComputerTunnelObservation", e.ok("computer.tunnel.observe", query, ""))
 }
 
-// serveTunnel configures and starts the stand-in as the desktop's Connect does.
-func (e *engine) serveTunnel(client tunnel, computerGeneration string) {
+// serveTunnel configures and starts the stand-in as the desktop's Connect does,
+// and answers where the client listens.
+func (e *engine) serveTunnel(client tunnel, computerGeneration string) string {
 	e.t.Helper()
 	configured := e.job("computer.tunnel.configure", "tunnel-configure", wire.ComputerTunnelConfigure{Host: client.host, Executable: client.executable,
 		TunnelId: "tunnel_journey", CredentialReference: "file:" + filepath.Join(e.fx.home, "credential"),
@@ -132,5 +133,25 @@ func (e *engine) serveTunnel(client tunnel, computerGeneration string) {
 		ConnectorGeneration: "1", ComputerGeneration: computerGeneration, BuildId: buildID, LaunchContractSha256: buildID, Stops: "0"})
 	if started.Status != "ok" || value(started.Outcome) != "ready" {
 		e.t.Fatalf("start: %s %s %s", started.Status, value(started.Outcome), value(started.Code))
+	}
+	return value(started.HealthBaseUrl)
+}
+
+// gone requires that the client's process no longer listens.
+func gone(t *testing.T, base string) {
+	t.Helper()
+	address, listens := strings.CutPrefix(base, "http://")
+	if !listens {
+		t.Fatalf("no address: %q", base)
+	}
+	for deadline := time.Now().Add(answerBound); ; time.Sleep(20 * time.Millisecond) {
+		conn, err := net.DialTimeout("tcp", address, time.Second)
+		if err != nil {
+			return
+		}
+		_ = conn.Close()
+		if time.Now().After(deadline) {
+			t.Fatal("the tunnel client outlived its engine")
+		}
 	}
 }
