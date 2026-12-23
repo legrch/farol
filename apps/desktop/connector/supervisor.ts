@@ -418,7 +418,7 @@ export function connectorHealth(host: ConnectorSupervisorPorts) {
 
   function observedConnectorHealth(
     connector: SecureMcpConnectorRuntime,
-  ): Promise<boolean> {
+  ): Promise<boolean | null> {
     return observeOperation(
       host.operationsStore(),
       { source: "Setup", kind: "connection.health", target: {} },
@@ -594,7 +594,7 @@ export function connectorWatch(
         // Tunnel HTTP readiness cannot stand in for the original Go owner.
         // Lost backend settlement fences recovery; never respawn it here.
         if (!original.core.backendAvailable) return "unknown";
-        // Go judges the sample; one that was not taken stays unknown.
+        // Go judges the sample. One never taken is passed over.
         let verdict: ConnectorTransportObservation = "unknown";
         await observePassiveHealth(
           original.connector,
@@ -602,8 +602,8 @@ export function connectorWatch(
             const seen = await original.connector.observeTransport(
               original.runtimeGeneration,
             );
-            verdict = seen.verdict;
-            return seen.healthy;
+            verdict = seen?.verdict ?? "unsampled";
+            return seen && seen.healthy;
           },
           () => connectorTransportCurrent(original),
         );

@@ -169,6 +169,20 @@ it("keeps temporary offline/online recovery at safe observations with the actual
   expect(f.context.recordConnectorRuntime).not.toHaveBeenCalled();
 });
 
+it("passes over a sample that was never taken: no record and no recovery", async () => {
+  const f = fixture();
+  f.original.connector.observeTransport.mockResolvedValueOnce(null);
+  f.power.emit("resume");
+  await f.finish();
+  expect(f.original.connector.observeTransport).toHaveBeenCalledTimes(1);
+  expect(f.context.recordConnectorRuntime).not.toHaveBeenCalled();
+  expect(f.context.recoverConnectorTransport).not.toHaveBeenCalled();
+  f.original.connector.observeTransport.mockResolvedValue(judged("exited"));
+  f.tick();
+  await f.finish();
+  expect(f.context.recoverConnectorTransport).toHaveBeenCalledTimes(1);
+});
+
 it("coalesces resume and timer events while observing the same original health request", async () => {
   const f = fixture();
   const health = Promise.withResolvers();

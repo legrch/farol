@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { BridgeError } from "../bridge/client.ts";
+import { BridgeError, RequestNotSentError } from "../bridge/client.ts";
 import type {
   Admission,
   TunnelBridge,
@@ -134,6 +134,8 @@ type Ended = Readonly<
 
 const withdrawalPollMillis = 50;
 const pauseMillis = 100;
+// The pauses before a sample that had no room is asked for again.
+const resamplePausesMillis = [100, 200, 400];
 
 const idle: ComputerTunnelState = Object.freeze({
   running: false,
@@ -329,27 +331,37 @@ export class SecureMcpConnectorRuntime {
   }
 
   /** One readiness probe of the running tunnel. */
-  async checkHealth(): Promise<boolean> {
+  async checkHealth(): Promise<boolean | null> {
     if (!this.state.running) return false;
-    return (await this.observeTransport(this.state.runtimeGeneration ?? ""))
-      .healthy;
+    const seen = await this.observeTransport(
+      this.state.runtimeGeneration ?? "",
+    );
+    return seen && seen.healthy;
   }
 
   /**
    * One transport sample of the runtime the caller supervises. Only Go judges
-   * it, and a core that cannot be asked leaves it unknown.
+   * it, and a core that cannot be asked, or answers badly, leaves it unknown.
+   * Null is a sample that was never taken: the call had no room or never left.
    */
-  async observeTransport(runtimeGeneration: string): Promise<
-    Readonly<{
-      healthy: boolean;
-      verdict: NonNullable<ComputerTunnelObservation["verdict"]>;
-    }>
-  > {
-    const seen = await this.read({ ready: runtimeGeneration });
-    return {
-      healthy: seen?.ready === true,
-      verdict: seen?.verdict ?? "unknown",
-    };
+  async observeTransport(runtimeGeneration: string): Promise<Readonly<{
+    healthy: boolean;
+    verdict: NonNullable<ComputerTunnelObservation["verdict"]>;
+  }> | null> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const seen = await this.ask({ ready: runtimeGeneration });
+        return {
+          healthy: seen?.ready === true,
+          verdict: seen?.verdict ?? "unknown",
+        };
+      } catch (error) {
+        if (!notTaken(error)) return { healthy: false, verdict: "unknown" };
+        const wait = resamplePausesMillis[attempt];
+        if (wait === undefined) return null;
+        await pause(wait);
+      }
+    }
   }
 
   async observePolling(): Promise<Readonly<{
@@ -626,12 +638,7 @@ export class SecureMcpConnectorRuntime {
         try {
           seen = await this.look(link, { next: true });
         } catch (error) {
-          if (
-            !(error instanceof BridgeError) ||
-            (error.code !== "handler_backpressure" &&
-              error.code !== "backpressure")
-          )
-            break;
+          if (!notTaken(error)) break;
           await pause(pauseMillis);
           continue;
         }
@@ -676,16 +683,23 @@ export class SecureMcpConnectorRuntime {
   private async read(
     ask: ComputerTunnelObserve,
   ): Promise<ComputerTunnelObservation | null> {
-    const link = this.link();
-    if (!link) return null;
     try {
-      const seen = await this.look(link, ask);
-      // A watch that a failed read ended is taken up again.
-      if (this.state.running) void this.watch(link);
-      return seen;
+      return await this.ask(ask);
     } catch {
       return null;
     }
+  }
+
+  // One read of the core, which says why it failed. Null is no core to ask.
+  private async ask(
+    ask: ComputerTunnelObserve,
+  ): Promise<ComputerTunnelObservation | null> {
+    const link = this.link();
+    if (!link) return null;
+    const seen = await this.look(link, ask);
+    // A watch that a failed read ended is taken up again.
+    if (this.state.running) void this.watch(link);
+    return seen;
   }
 
   private report(report: ComputerTunnelReport): void {
@@ -718,6 +732,15 @@ function admitted(unstopped: () => boolean, beforeEffect?: () => void): void {
   } catch {
     throw new Error("CONNECTOR_ADMISSION_WITHDRAWN");
   }
+}
+
+// A call that the core never ran: it had no room for it, or it never left.
+function notTaken(error: unknown): boolean {
+  return (
+    error instanceof RequestNotSentError ||
+    (error instanceof BridgeError &&
+      (error.code === "backpressure" || error.code === "handler_backpressure"))
+  );
 }
 
 // The identity of a start that Go never named: unique, and derived from what

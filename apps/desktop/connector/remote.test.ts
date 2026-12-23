@@ -52,6 +52,8 @@ function core() {
   // Results that wait for the yes of their job.
   const awaiting = new Map<string, Script["done"]>();
   const hooks = { pause: () => {} };
+  // Reads that the core has no room for.
+  let busy = 0;
   const client = {
     get verifiedContext() {
       if (!alive) throw new BridgeError("unavailable", "backend_unavailable");
@@ -69,6 +71,14 @@ function core() {
         context,
         ...(options.operationId ? { operationId: options.operationId } : {}),
       };
+      if (method === "computer.tunnel.observe" && busy > 0) {
+        busy--;
+        return {
+          ...outcome,
+          status: "refused" as const,
+          code: "handler_backpressure",
+        };
+      }
       if (method === "computer.tunnel.observe") {
         const ask = body as unknown as ComputerTunnelObserve;
         const next = ask.next ? queue.shift() : undefined;
@@ -148,6 +158,7 @@ function core() {
     queue,
     answers,
     hooks,
+    busy: (reads: number) => (busy = reads),
     on: (name: string, ...next: Script[]) => scripts.set(name, next),
     sent: (name: string) =>
       calls.filter((call) => call.method === `computer.tunnel.${name}`),
@@ -605,7 +616,7 @@ describe("the desktop's side of Go's tunnel", () => {
     // Go counts a Stop that this runtime was not asked for, and a read says so.
     host.state.stops = "1";
     Object.assign(host.answers, { ready: false, verdict: "unreachable" });
-    expect((await tunnel.observeTransport(sha("d"))).verdict).toBe(
+    expect((await tunnel.observeTransport(sha("d")))?.verdict).toBe(
       "unreachable",
     );
     gate.release();
@@ -668,6 +679,25 @@ describe("the desktop's side of Go's tunnel", () => {
       expect(host.calls).toHaveLength(sent);
     },
   );
+
+  it.each([
+    ["no room in the core", 4, null],
+    ["room on a later try", 2, { healthy: true, verdict: "healthy" }],
+  ] as const)("samples the transport with %s", async (_name, busy, answer) => {
+    vi.useFakeTimers();
+    try {
+      const host = core();
+      const tunnel = runtime(host);
+      await tunnel.doctor(configuration);
+      Object.assign(host.answers, { ready: true, verdict: "healthy" });
+      host.busy(busy);
+      const sample = tunnel.observeTransport(sha("d"));
+      await vi.runAllTimersAsync();
+      expect(await sample).toEqual(answer);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("observes an exit, its report and what Go judges", async () => {
     const host = core();
