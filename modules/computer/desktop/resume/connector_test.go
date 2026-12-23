@@ -1,0 +1,250 @@
+package resume
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	app "github.com/legrch/farol/modules/computer/app/services/settings"
+	startapp "github.com/legrch/farol/modules/computer/app/services/start"
+	"github.com/legrch/farol/modules/computer/desktop/start"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/domain/document"
+	journal "github.com/legrch/farol/modules/computer/domain/journal"
+)
+
+// outside is what stands around the start owner: its two holds, the lifecycle,
+// the session, the tunnel and the desktop, all answering at once unless a test
+// says otherwise.
+type outside struct {
+	reserved, claimed, running, unresolved, stuck, unsafe bool
+	binding                                               *connector.Binding
+	// sending runs while the tunnel client is started.
+	sending func()
+}
+
+func (o *outside) HoldStart(context.Context) (func(), bool) {
+	if o.reserved {
+		return nil, false
+	}
+	o.reserved = true
+	return func() { o.reserved = false }, true
+}
+func (o *outside) Held(context.Context) bool { return o.reserved }
+func (o *outside) Claim() (func(), bool) {
+	if o.claimed {
+		return nil, false
+	}
+	o.claimed = true
+	return func() { o.claimed = false }, true
+}
+func (o *outside) Busy() bool { return o.claimed }
+func (o *outside) Status(context.Context) (journal.StopLedger, error) {
+	return journal.StopLedger{}, nil
+}
+func (o *outside) Revision(context.Context) (capability.StartRevision, error) {
+	return capability.StartRevision{}, nil
+}
+func (o *outside) Prepare(context.Context, string, capability.StartRevision) error { return nil }
+func (o *outside) HasUnconfirmedStop(context.Context) (bool, error)                { return false, nil }
+func (o *outside) BeginStop(context.Context) (capability.StartRevision, error) {
+	return capability.StartRevision{}, nil
+}
+func (o *outside) WaitForStop(context.Context) error { return nil }
+func (o *outside) ConfirmStop(context.Context, capability.StartRevision) error {
+	if o.stuck {
+		return errors.New("synthetic")
+	}
+	return nil
+}
+func (o *outside) Open(_ context.Context, request capability.OpenRequest) (capability.Opened, error) {
+	o.binding = &connector.Binding{BuildID: strings.Repeat("a", 64), ProfileID: "profile",
+		BackendGeneration: "successor", RuntimeID: request.RuntimeID, ConnectorGeneration: "1"}
+	return capability.Opened{LaunchFile: "/launch", LaunchSHA256: strings.Repeat("a", 64)}, nil
+}
+func (o *outside) Binding() (connector.Binding, bool) {
+	if o.binding == nil {
+		return connector.Binding{}, false
+	}
+	return *o.binding, true
+}
+func (o *outside) Close(context.Context) (capability.SessionClosure, error) {
+	return capability.SessionClosure{}, nil
+}
+func (o *outside) Sample(context.Context, string) (connector.Verdict, bool) { return "", false }
+func (o *outside) Reference(context.Context) (string, bool, error)          { return "file:/key", true, nil }
+func (o *outside) Clear(context.Context) error                              { return nil }
+func (o *outside) Closed() bool                                             { return false }
+func (o *outside) AgentActive() bool                                        { return false }
+func (o *outside) Configuring() bool                                        { return false }
+func (o *outside) Fresh() bool                                              { return false }
+func (o *outside) Fence() *connector.FenceRecovery {
+	return &connector.FenceRecovery{Status: "reconciled"}
+}
+func (o *outside) Resources(context.Context) (client.TunnelMCP, error) {
+	return client.TunnelMCP{Electron: "/electron", Entry: "/entry"}, nil
+}
+
+type tunnel struct{ o *outside }
+
+func (c tunnel) Probe(_ context.Context, selection client.TunnelSelection) (*client.TunnelProbed, error) {
+	return &client.TunnelProbed{Executable: *selection.Expected, Version: "1.2.3"}, nil
+}
+func (c tunnel) Verify(context.Context, client.TunnelExecutable) error {
+	if c.o.unsafe {
+		return errors.New("TUNNEL_CLIENT_EXECUTABLE_UNSAFE")
+	}
+	return nil
+}
+func (c tunnel) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
+	return errors.Join(configuration.Check(ctx), configuration.Confirm(ctx))
+}
+func (c tunnel) Doctor(ctx context.Context, doctor client.TunnelDoctor) error {
+	return doctor.Check(ctx)
+}
+func (c tunnel) Start(ctx context.Context, start client.TunnelStart) (*client.TunnelStarted, error) {
+	if err := start.Confirm(ctx); err != nil {
+		return nil, err
+	}
+	c.o.running = true
+	if c.o.sending != nil {
+		c.o.sending()
+	}
+	return &client.TunnelStarted{Outcome: client.TunnelReady, RuntimeGeneration: strings.Repeat("f", 64)}, nil
+}
+func (c tunnel) Stop() error  { c.o.running = false; return nil }
+func (c tunnel) Closing(bool) {}
+func (c tunnel) State() client.TunnelState {
+	return client.TunnelState{Running: c.o.running, Unresolved: c.o.unresolved}
+}
+
+// starts is the real start owner over the real settings owner and a stopped
+// connection of the desktop's rows.
+func starts(t *testing.T) (Connector, *outside, start.Records) {
+	t.Helper()
+	raw, err := os.ReadFile("../../../../tests/fixtures/connector-start-cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var table struct{ Cases []struct{ Name, Text string } }
+	if err := json.Unmarshal(raw, &table); err != nil {
+		t.Fatal(err)
+	}
+	file := &memory{}
+	for _, one := range table.Cases {
+		if one.Name == "document stopped" {
+			value, err := document.Decode([]byte(one.Text))
+			if err != nil {
+				t.Fatal(err)
+			}
+			file.saved, _ = value.(*document.Object)
+		}
+	}
+	owner := app.New(app.Dependencies{Documents: file, NewID: func() string { return workspace }})
+	if _, err := owner.Initialize(context.Background(), app.InitializeCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	records, around := start.Records{Settings: owner}, &outside{}
+	service := startapp.New(startapp.Dependencies{Records: records, Reservation: around, Slot: around,
+		Stops: around, Lifecycle: around, Session: around, Tunnel: tunnel{around}, Samples: around,
+		Keys: around, Receipts: around, Desktop: around, BuildID: strings.Repeat("a", 64),
+		Now:   func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
+		NewID: func() string { return workspace },
+		Wait:  func(ctx context.Context, _ time.Duration) error { return ctx.Err() }})
+	return Connector{Owner: service}, around, records
+}
+
+func TestTheStartsAnswerAndStateArePassedOn(t *testing.T) {
+	c, around, records := starts(t)
+	if got := c.State(); got != (capability.ResumeState{}) {
+		t.Fatalf("%+v", got)
+	}
+	var during capability.ResumeState
+	around.sending = func() { during = c.State() }
+	answer := c.Start(context.Background(), false, false)
+	if answer.Status != capability.RecordDone || answer.Code != "" {
+		t.Fatal(answer.Status, answer.Code)
+	}
+	if during != (capability.ResumeState{Running: true, Starting: true}) || c.State() != (capability.ResumeState{Running: true}) {
+		t.Fatalf("%+v %+v", during, c.State())
+	}
+	if state := records.Current(context.Background()).Text("connectors.secureMcp.runtime.state"); state != "ready" {
+		t.Fatal(state)
+	}
+	around.unresolved = true
+	if !c.State().Unresolved {
+		t.Fatal("an open effect was lost")
+	}
+}
+
+func TestAStartOverATakenSlotIsRefused(t *testing.T) {
+	c, around, _ := starts(t)
+	around.claimed = true
+	answer := c.Start(context.Background(), false, false)
+	if answer.Status != capability.RecordRefused || answer.Code != "CONNECTOR_ALREADY_RUNNING" || around.running {
+		t.Fatal(answer.Status, answer.Code)
+	}
+}
+
+func TestRepairAndResumeReachTheStartAsAsked(t *testing.T) {
+	ctx := context.Background()
+	// Only a repair starts over a running connector.
+	c, around, _ := starts(t)
+	around.running = true
+	if answer := c.Start(ctx, false, false); answer.Status != capability.RecordRefused {
+		t.Fatal(answer.Status, answer.Code)
+	}
+	if answer := c.Start(ctx, true, false); answer.Status != capability.RecordDone {
+		t.Fatal(answer.Status, answer.Code)
+	}
+	// Only an automatic start saves why a refused client left nothing running,
+	// and after that record it is not told as a refusal.
+	for resume, status := range map[bool]capability.RecordStatus{false: capability.RecordRefused, true: capability.RecordUnknown} {
+		c, around, records := starts(t)
+		around.unsafe = true
+		before := records.Current(ctx).Count("revision")
+		answer := c.Start(ctx, false, resume)
+		if answer.Status != status || (records.Current(ctx).Count("revision") != before) != resume {
+			t.Fatal(resume, answer.Status, answer.Code)
+		}
+	}
+}
+
+// Ending the caller's wait after the client was started is never a refusal, and
+// what was sent is recorded before the answer.
+func TestACancelledStartThatWasSentIsUnknownAndRecorded(t *testing.T) {
+	c, around, records := starts(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	around.sending = cancel
+	answer := c.Start(ctx, false, false)
+	if answer.Status != capability.RecordUnknown || answer.Code != "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN" {
+		t.Fatal(answer.Status, answer.Code)
+	}
+	if records.Current(context.Background()).At("connectors.secureMcp.runtime") == nil {
+		t.Fatal("nothing was recorded")
+	}
+}
+
+func TestStopIsNilOnlyForAConfirmedDrain(t *testing.T) {
+	c, around, _ := starts(t)
+	around.running = true
+	// Without the holds nothing is stopped.
+	if err := c.Stop(context.Background()); err == nil || !around.running {
+		t.Fatal("stopped without the holds", err)
+	}
+	around.reserved, around.claimed = true, true
+	around.stuck = true
+	if err := c.Stop(context.Background()); err == nil {
+		t.Fatal("an unconfirmed stop was confirmed")
+	}
+	around.stuck = false
+	if err := c.Stop(context.Background()); err != nil || around.running {
+		t.Fatal(err)
+	}
+}

@@ -451,7 +451,10 @@ of it (`connector/{resumption,resume,automatic,quiet}.ts`,
   then made by `app/services/folder`. `desktop/folder` records the withdrawal of
   a check, `infra/repos/folder` measures the root and `pkg/clock` is the timer.
   Its two holds are the start's reservation and slot ports; the start's list
-  above names what still has no owner behind them.
+  above names what still has no owner behind them. Its connector is
+  `app/services/start`: `State` from memory, a `Start` under its own admissions,
+  and `Drain`, the confirmed stop under the holds the resume has, which is
+  refused without them and records nothing of the runtime.
 
 `tests/integration/connector-resume-cases.test.ts` records each path of the
 desktop with the order of its calls; `tests/integration/resume` replays them. The
@@ -482,10 +485,10 @@ Where Go differs, on purpose:
 | Quit                                                           | `Close`                                                                                                                                                               |
 | The admissions `quiet.busy` reads in the turn of the stop      | Pushed facts can lag: a desktop task that begins and the drain are decided in one place, so the desktop's admission asks, or is told, before the drain sends its Stop |
 
-It needs wire methods for those calls; an adapter for the connector (`State`,
-`Start`, `Stop`); and one port that answers from memory whether the desktop quits
-or installs, an Agent runs, or a workspace edit or ChatGPT task uses the
-connector. It deletes the five files above and their tests.
+It needs wire methods for those calls; the operation log row of a drain's stop;
+and one port that answers from memory whether the desktop quits or installs, an
+Agent runs, or a workspace edit or ChatGPT task uses the connector. It deletes the
+five files above and their tests.
 
 ## Closed MCP reconciliation provenance
 
