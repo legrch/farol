@@ -804,6 +804,90 @@ it("gives back the rows of a batch that was not sent once", async () => {
     droppedEntries: 1,
   });
 });
+/** A store with no core until one is given, and a way to rename and record. */
+function coreless() {
+  const log = fakeOperationsLog();
+  let core = false;
+  const store = new OperationsStore(() => (core ? log.link : undefined));
+  stores.push(store);
+  return {
+    log,
+    store,
+    rename: (label: string) =>
+      store.setWorkspaceLabels([{ workspaceId: "reused", label }]),
+    record: (durationMs: number) =>
+      store.record(
+        { ...metadata, target: { workspace: "reused" } },
+        "done",
+        null,
+        durationMs,
+      ),
+    told: async () => {
+      core = true;
+      expect(await store.flush(5000)).toBe(true);
+      // The stored names: a read shows each identity its current one.
+      const stored = log.entries.map(({ target }) => target.workspace);
+      return { stored, ...(await store.snapshot(5000)) };
+    },
+  };
+}
+it("never names an entry after a change it did not follow", async () => {
+  const { rename, record, told, log } = coreless();
+  for (let n = 0; n < 70; n++) {
+    rename(`name ${n}`);
+    record(n);
+  }
+  const snapshot = await told();
+  expect(snapshot.stored).toHaveLength(70);
+  snapshot.stored.forEach((name, n) =>
+    expect([`name ${n}`, "[unknown workspace]"]).toContain(name),
+  );
+  // Sixty-four names are kept: six entries lost theirs, and say so.
+  const unresolved = snapshot.stored.filter(
+    (name) => name === "[unknown workspace]",
+  );
+  expect(unresolved).toHaveLength(6);
+  expect(snapshot.rejectedMetadata).toBe(6);
+  expect(
+    log.calls.filter(({ method }) => method === "operation.log.labels"),
+  ).toHaveLength(64);
+});
+it("drops a name change no kept entry depends on before any other", async () => {
+  const { rename, record, told } = coreless();
+  for (let n = 0; n < 3; n++) {
+    rename(`name ${n}`);
+    record(n);
+  }
+  // Names that nothing was recorded between are one change, and equal
+  // neighbours merge.
+  for (let n = 3; n < 80; n++) {
+    rename(`name ${n}`);
+    rename("same");
+    record(n);
+  }
+  const snapshot = await told();
+  expect(snapshot.stored).toEqual([
+    "name 0",
+    "name 1",
+    "name 2",
+    ...Array<string>(77).fill("same"),
+  ]);
+  expect(snapshot.rejectedMetadata).toBe(0);
+});
+it("drops the change nothing depends on, not the oldest", async () => {
+  const { rename, record, told, store } = coreless();
+  rename("first");
+  record(0);
+  // Each later change is followed by a row that names no workspace, so nothing
+  // depends on it.
+  for (let n = 1; n < 70; n++) {
+    rename(`name ${n}`);
+    store.record(metadata, "done", null, n);
+  }
+  const snapshot = await told();
+  expect(snapshot.stored[0]).toBe("first");
+  expect(snapshot.rejectedMetadata).toBe(0);
+});
 it("counts encoded UTF-8 bytes and rejects oversized rows without evicting existing rows or raw fallback", async () => {
   const target = { relativePath: "界".repeat(100) };
   const encoded = queuedLine("done", 1, target);

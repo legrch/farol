@@ -44,6 +44,10 @@ type Lookup =
   | { status: "unavailable" | "incomplete" | "not_retained" };
 
 const batchEntries = 64;
+// How many name changes wait to be told.
+const waitingNames = 64;
+// No workspace has this identifier: the log shows its row as unknown.
+const unresolved = "[unresolved]";
 // A batch and its frame stay under 32 KiB, so that writing one never makes
 // another request see backpressure.
 const batchBytes = 28 * 1024;
@@ -91,6 +95,8 @@ function identifier(value: unknown): string | undefined {
     ? value
     : "[unrepresentable]";
 }
+
+const same = (a: Labels, b: Labels) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Nothing was sent: this process had no room for the request, or no core
  * takes it. Asking again cannot repeat anything. */
@@ -172,9 +178,45 @@ export class OperationsStore implements OperationsRecorder {
       .map(({ workspaceId, label }) => ({ workspaceId, label }));
     // Changes with nothing recorded between them are one change.
     if (this.names.at(-1)?.after === this.sequence) this.names.pop();
-    this.names = [...this.names, { labels, after: this.sequence }].slice(-64);
+    // Equal neighbours are one change: the earlier one stands for both.
+    const last = this.names.at(-1);
+    if (!last || !same(last.labels, labels))
+      this.names.push({ labels, after: this.sequence });
+    while (this.names.length > waitingNames) this.forgetName();
     this.currentLabels = labels;
     this.schedule();
+  }
+  /** The queued rows that are named by one waiting change. */
+  private namedBy(index: number): QueuedEntry[] {
+    const after = this.names[index]!.after;
+    const until = this.names[index + 1]?.after ?? Infinity;
+    return this.queue.filter(
+      (item) =>
+        item.workspaceId !== undefined &&
+        item.sequence > after &&
+        item.sequence <= until,
+    );
+  }
+  /** Gives up one waiting change: one that names no queued row if there is
+   * one, else the oldest, whose rows then name no workspace and are counted.
+   * The last one is the current owner index and stays. */
+  private forgetName(): void {
+    const free = this.names
+      .slice(0, -1)
+      .findIndex((_, index) => !this.namedBy(index).length);
+    const index = Math.max(free, 0);
+    for (const item of this.namedBy(index)) {
+      this.pendingBytes -= item.encoded.length;
+      item.workspaceId = unresolved;
+      item.encoded = queuedEntry(item.entry, unresolved).encoded;
+      this.pendingBytes += item.encoded.length;
+      this.rejected(item.entry.kind, "target.workspace");
+      this.diagnosticsDirty = true;
+    }
+    this.names.splice(index, 1);
+    const [before, after] = [this.names[index - 1], this.names[index]];
+    if (before && after && same(before.labels, after.labels))
+      this.names.splice(index, 1);
   }
   /** The current owner label of one workspace, without IO. Unknown is undefined. */
   workspaceLabel(workspaceId: string): string | undefined {
@@ -485,11 +527,11 @@ export class OperationsStore implements OperationsRecorder {
       // No busy retry on a failed disk: the next record or flush publishes it.
     }
   }
-  private rejected(kind: string): void {
+  private rejected(kind: string, path = "(root)"): void {
     this.counters.rejectedMetadata++;
     this.counters.recentRejections = [
       ...this.counters.recentRejections,
-      { kind, issues: [{ path: "(root)", code: "custom" }] },
+      { kind, issues: [{ path, code: "custom" }] },
     ].slice(-maxRecentRejections);
   }
   private diagnostics(): Counters {
