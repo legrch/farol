@@ -1907,6 +1907,14 @@ async function assertInstance(observed, instance, identity, other) {
     );
     assertProcessEnvironment(entry);
   }
+  // Farol starts no runtime child: nothing either instance runs is one.
+  assert.deepEqual(
+    live
+      .filter((entry) => /(?:^|\/)runtime\.cjs(?:\s|$)/u.test(entry.command))
+      .map((entry) => entry.pid),
+    [],
+    "RUNTIME_CHILD_PRESENT",
+  );
   const parent = live.find((entry) => entry.pid === instance.pid);
   assert.equal(parent.environment.homeIsInstanceRoot, true);
   assert.equal(
