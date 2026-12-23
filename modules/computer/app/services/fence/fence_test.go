@@ -1,0 +1,227 @@
+//go:build darwin || linux
+
+package fence
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	domain "github.com/legrch/farol/modules/computer/domain/fence"
+	files "github.com/legrch/farol/modules/computer/infra/repos/fence"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
+)
+
+var ctx = context.Background()
+
+// faults is the real repo with one step that fails after doing its work, or
+// without doing it.
+type faults struct {
+	*files.Repo
+	write, sync, release error
+	removals             int // how many removals succeed before one fails
+	writes               int // how many writes succeed before one fails
+}
+
+var errDisk = errors.New("disk")
+
+type broken struct {
+	repo.FenceLock
+	err error
+}
+
+func (b broken) Release() error { return errors.Join(b.FenceLock.Release(), b.err) }
+
+func (f *faults) Mutation(ctx context.Context, wait time.Duration) (repo.FenceLock, error) {
+	lock, err := f.Repo.Mutation(ctx, wait)
+	if err == nil && f.release != nil {
+		lock = broken{lock, f.release}
+	}
+	return lock, err
+}
+
+func (f *faults) Write(record domain.Record) error {
+	if f.write != nil {
+		if f.writes--; f.writes < 0 {
+			return f.write
+		}
+	}
+	return f.Repo.Write(record)
+}
+
+func (f *faults) Sync() error {
+	if f.sync != nil {
+		return f.sync
+	}
+	return f.Repo.Sync()
+}
+
+func (f *faults) Remove(name string) (bool, error) {
+	if f.removals--; f.removals == -1 {
+		return false, errDisk
+	}
+	return f.Repo.Remove(name)
+}
+
+func fixture(t *testing.T) (*Service, *faults, string) {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err == nil {
+		err = os.Chmod(root, 0o700)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	real, err := files.New(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := &faults{Repo: real, removals: 1000}
+	return New(repo, time.Now), repo, root
+}
+
+func raise(s *Service, id, task string) error {
+	_, err := s.Raise(ctx, RaiseCommand{Operation: domain.Operation{ID: id, Task: task}})
+	return err
+}
+
+func admitted(t *testing.T, s *Service) error {
+	t.Helper()
+	result, err := s.Acquire(ctx, AcquireCommand{})
+	if err != nil {
+		return err
+	}
+	if err := result.Lock.Release(); err != nil {
+		t.Fatal(err)
+	}
+	return nil
+}
+
+func TestARaiseThatMayHaveLandedIsUnknownAndOneThatDidNotIsRefused(t *testing.T) {
+	s, repo, _ := fixture(t)
+	repo.write = errDisk
+	if err := raise(s, "1", "t"); failure.Of(err) != failure.Refused || !errors.Is(err, errDisk) {
+		t.Fatal(err)
+	}
+	repo.write = domain.Doubtful(errDisk)
+	if err := raise(s, "1", "t"); failure.Of(err) != failure.Unknown {
+		t.Fatal(err)
+	}
+	repo.write, repo.release = nil, errDisk
+	if err := raise(s, "1", "t"); failure.Of(err) != failure.Unknown {
+		t.Fatal(err)
+	}
+	if err := admitted(t, s); !errors.Is(err, domain.ErrActive) {
+		t.Fatal(err)
+	}
+}
+
+func TestRaiseExcludesAnAdmittedEffectAndIsExcludedByADrain(t *testing.T) {
+	s, _, _ := fixture(t)
+	held, err := s.Acquire(ctx, AcquireCommand{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := raise(s, "1", "t"); !errors.Is(err, domain.ErrBusy) {
+		t.Fatal(err)
+	}
+	if err := held.Lock.Release(); err != nil {
+		t.Fatal(err)
+	}
+	drain, err := s.Drain(ctx, DrainCommand{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := admitted(t, s); !errors.Is(err, domain.ErrActive) {
+		t.Fatal("admitted during a drain", err)
+	}
+	s.patience = 0
+	if err := raise(s, "1", "t"); !errors.Is(err, domain.ErrHeld) {
+		t.Fatal(err)
+	}
+	if err := drain.Lock.Release(); err != nil {
+		t.Fatal(err)
+	}
+	if err := raise(s, "1", "t"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Drain(ctx, DrainCommand{}); !errors.Is(err, domain.ErrActive) {
+		t.Fatal(err)
+	}
+}
+
+// One operation lowering its fence leaves every other one up.
+func TestAFenceIsLoweredOnlyByItsOwnOperation(t *testing.T) {
+	s, repo, _ := fixture(t)
+	for _, id := range []string{"1", "2"} {
+		if err := raise(s, id, "task"+id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Lower(ctx, LowerCommand{OperationID: "1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Lower(ctx, LowerCommand{OperationID: "1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Release(ctx, ReleaseCommand{TaskID: "task1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := admitted(t, s); !errors.Is(err, domain.ErrActive) {
+		t.Fatal("the other fence fell", err)
+	}
+	repo.sync = errDisk
+	if _, err := s.Lower(ctx, LowerCommand{OperationID: "2"}); failure.Of(err) != failure.Unknown {
+		t.Fatal(err)
+	}
+}
+
+func TestRemovalsThatPartlyHappenedAreUnknown(t *testing.T) {
+	for _, run := range []func(*Service) error{
+		func(s *Service) error { _, err := s.Release(ctx, ReleaseCommand{TaskID: "t"}); return err },
+		func(s *Service) error { _, err := s.Reconcile(ctx, ReconcileCommand{}); return err },
+	} {
+		for removals, kind := range map[int]failure.Kind{0: failure.Refused, 1: failure.Unknown} {
+			s, repo, _ := fixture(t)
+			if err := errors.Join(raise(s, "1", "t"), raise(s, "2", "t")); err != nil {
+				t.Fatal(err)
+			}
+			repo.removals = removals
+			if err := run(s); failure.Of(err) != kind {
+				t.Fatal(removals, err)
+			}
+		}
+	}
+}
+
+func TestAReconcileRaisesBeforeItRemoves(t *testing.T) {
+	s, repo, _ := fixture(t)
+	if err := raise(s, "stale", "t"); err != nil {
+		t.Fatal(err)
+	}
+	wanted := []domain.Operation{{ID: "1", Task: "t"}, {ID: "2", Task: "t"}}
+	for writes, kind := range []failure.Kind{failure.Refused, failure.Unknown} {
+		repo.write, repo.writes = errDisk, writes
+		if _, err := s.Reconcile(ctx, ReconcileCommand{Unresolved: wanted}); failure.Of(err) != kind {
+			t.Fatal(writes, err)
+		}
+		if _, entry := repo.Inspect(domain.Name("stale")); entry != domain.Raised {
+			t.Fatal("removed before the raises", entry)
+		}
+	}
+	repo.write = nil
+	twice := append(wanted, domain.Operation{ID: "1", Task: "other"})
+	if _, err := s.Reconcile(ctx, ReconcileCommand{Unresolved: twice}); err != nil {
+		t.Fatal(err)
+	}
+	if record, _ := repo.Inspect(domain.Name("1")); record.Task != "other" {
+		t.Fatal("the last naming of an operation does not count", record)
+	}
+	if _, entry := repo.Inspect(domain.Name("stale")); entry != domain.Gone {
+		t.Fatal(entry)
+	}
+}

@@ -28,3 +28,16 @@ func TestEscapedUnicodeScalars(t *testing.T) {
 		}
 	}
 }
+
+// The expected text is what Node answers for JSON.stringify of the same value.
+func TestStringifyWritesAsJavaScriptDoes(t *testing.T) {
+	got, err := Stringify(struct {
+		A string  `json:"a"`
+		B *string `json:"b"`
+		C int     `json:"c"`
+	}{A: "<&>\u2028\u2029\\u2028\"\n\x01\x7f é", C: 7})
+	want := "{\"a\":\"<&>\u2028\u2029\\\\u2028\\\"\\n\\u0001\x7f é\",\"b\":null,\"c\":7}"
+	if err != nil || string(got) != want {
+		t.Fatalf("%q %v, want %q", got, err, want)
+	}
+}
