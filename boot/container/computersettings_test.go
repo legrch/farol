@@ -3,6 +3,7 @@ package container
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -1138,7 +1139,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 		t.Fatal("the narrowing did not reach the file unread", narrowed.Status, narrowed.Code, err)
 	}
 	// The window is shown the document from before it, served by nothing.
-	if strings.Contains(*narrowed.State.Document, `"/a/b"`) || narrowed.State.Served != "none" || narrowed.State.Publication != nil {
+	if strings.Contains(shownText(t, narrowed.State.Document), `"/a/b"`) || narrowed.State.Served != "none" || narrowed.State.Publication != nil {
 		t.Fatal("shown after the narrowing", narrowed.State.Served)
 	}
 
@@ -1166,7 +1167,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	}
 	after := window()
 	if after.Served != "granted" || after.Publication == nil || after.Publication.ApprovalDigest == before.Publication.ApprovalDigest ||
-		!slices.Equal(excluded(), []string{"/a/b"}) || !strings.Contains(*after.Document, `"/a/b"`) {
+		!slices.Equal(excluded(), []string{"/a/b"}) || !strings.Contains(shownText(t, after.Document), `"/a/b"`) {
 		t.Fatal("served after the reading", after.Served, excluded())
 	}
 	if err := read(*after.Publication); err != nil {
@@ -1290,6 +1291,19 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	if err := reader(*next)(); err != nil || renewable() != nil {
 		t.Fatal("the next publication does not serve", err)
 	}
+}
+
+// shownText is the document of a state as the desktop reads it.
+func shownText(t *testing.T, encoded *string) string {
+	t.Helper()
+	if encoded == nil {
+		t.Fatal("no document is shown")
+	}
+	text, err := base64.StdEncoding.Strict().DecodeString(*encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(text)
 }
 
 // An established profile whose document is gone is not a first run: nothing is

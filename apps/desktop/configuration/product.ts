@@ -90,10 +90,13 @@ const members = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : { value };
 
-// Text that is no JSON is no settings document.
-function parsedText(text: string): unknown {
+// Go sends the document's own bytes as base64. Anything else, bytes that are no
+// UTF-8 and text that is no JSON are no settings document.
+function parsedDocument(encoded: string): unknown {
+  const bytes = Buffer.from(encoded, "base64");
+  if (bytes.toString("base64") !== encoded) return undefined;
   try {
-    return JSON.parse(text);
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch {
     return undefined;
   }
@@ -598,7 +601,9 @@ export class ProductConfigurationService {
       this.fault = settingsError(new Error(state.error));
       return;
     }
-    const parsed = ProductSettingsSchema.safeParse(parsedText(state.document));
+    const parsed = ProductSettingsSchema.safeParse(
+      parsedDocument(state.document),
+    );
     this.held = parsed.success ? parsed.data : null;
     this.fault = settingsError(new Error("SETTINGS_CORRUPT"));
   }

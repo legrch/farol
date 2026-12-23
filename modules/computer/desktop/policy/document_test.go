@@ -2,6 +2,7 @@ package policy
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	service "github.com/legrch/farol/modules/computer/app/services/settings"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	domain "github.com/legrch/farol/modules/computer/domain/document"
 	"github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -109,6 +111,11 @@ func TestDocumentMethods(t *testing.T) {
 	if answer.Status != "done" || answer.Code != nil || answer.State.Sequence != "3" || answer.State.Document == nil ||
 		answer.State.Error != nil || answer.State.Served != "none" || o.change == nil {
 		t.Fatalf("a change: %+v", answer)
+	}
+	// The document is its own bytes, not text escaped into the frame.
+	sent, err := base64.StdEncoding.Strict().DecodeString(*answer.State.Document)
+	if err != nil || string(sent) != string(domain.Compact(document)) {
+		t.Fatal("the document on the wire", err)
 	}
 	// An input no change can be read from is refused without asking the owner.
 	o.change = nil
