@@ -33,7 +33,9 @@ steps marked `prepare` are one command, `chat.readonly.prepare`.
 | on any failure after the admission: withdraw the intent              | Go `prepare` | an intent withdrawn, or an admitted one that was never sent      |
 | confirm the account the owner was shown (`chat.readonly.approve`)    | Go           | the same admitted intent; the approval is gone                   |
 
-An intent that could not be withdrawn is answered as unknown. Go keeps it and
+After a failure whose intent was withdrawn the answer is a refusal with the reason
+of that failure, and another file may be previewed. An intent that could not be
+withdrawn is answered as unknown. Go keeps it and
 prepares no other preview beside it, and the desktop asks nothing more of the
 published folders until the next start.
 
@@ -53,11 +55,24 @@ command, `chat.readonly.submit`.
 | store the intent of the Send, then ask the page for it    | Go `submit` | the intent of the Send, sent or not: unknown             |
 | the answer, frame by frame                                | Go          | the turn with what was retained; the next start reads it |
 
-Up to the promotion a refusal leaves nothing queued and the preview may be sent
-or discarded. From there on the preview belongs to its Send: it is not discarded,
-and an answer that was lost is unknown. A turn that found no free page, or whose
-promotion took longer than four seconds, stays queued; the progress the desktop
-asks for next sends it (`chat.conversation.dispatch`).
+Up to the promotion, its own refusal included, nothing is queued, and a preview
+that is not over stands in Go: it may be sent or discarded. The desktop then
+forgets the attempt, so that no conversation is pinned, and shows the reason. After
+`CHATGPT_CONVERSATION_BUSY` the window offers the same preview again. After any
+other reason it keeps Send disabled; the owner discards the preview and chooses the
+file again.
+
+From the promotion on the preview belongs to its Send: it is not discarded, and an
+answer that was lost is unknown. The desktop keeps the conversation pinned after
+every unknown answer, so no other preview, Send or conversation starts beside it in
+that process; the next start reads what was retained. The one exception is an
+intent that Go could not take back from a preview that is over: nothing was
+queued, so nothing is pinned and the owner is asked for a review.
+
+One command asks for one page. The page goes to the oldest queued turn, which keeps
+it for its own Send. A turn that did not get the page, or whose promotion took
+longer than four seconds, stays queued; the progress the desktop asks for next
+sends it (`chat.conversation.dispatch`).
 
 ## Direct conversation and follow-up
 

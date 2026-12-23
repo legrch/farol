@@ -44,6 +44,12 @@ type Mapping struct {
 // during such a write can resume an observation against a pending Chat writer,
 // which fences Chat. Approval and Send may wait for that reader, so they leave
 // it.
+//
+// So submit withdraws a preview that is over off the reader. No observation can
+// be resumed then: the desktop admits no preview and no Send beside a running
+// conversation, whose page is the only one that is observed. Its tests hold it to
+// that in apps/desktop/configuration/chatgpt.test.ts ("the saved conversation
+// between a preview and its Send").
 func Methods(owner Owner, mapping Mapping) map[string]desktop.Method {
 	return map[string]desktop.Method{
 		"chat.readonly.prepare": prepare(owner, mapping),

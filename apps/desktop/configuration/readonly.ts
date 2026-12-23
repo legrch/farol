@@ -413,14 +413,19 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
               } catch (error) {
                 // Nothing was queued or sent. Forget this client so the next
                 // click runs every check again, unless the stored conversation
-                // is no longer the one this attempt stored. After a refusal of
-                // the turn itself only a discard may follow.
-                if (unsent && unsent !== "CHATGPT_CONVERSATION_REFUSED") {
+                // is no longer the one this attempt stored. Whatever is not
+                // known to be unsent keeps its attempt.
+                if (unsent) {
                   if (goReadonlyConversation() === conversation)
                     setGoReadonlyConversation(null);
+                  // An intent that stayed is what the owner has to review,
+                  // whatever the saved conversation says beside it.
+                  const reason = readonlyReason(unsent);
                   return configurationFailure(
-                    (saved ? null : retainedConversation.refusal()) ??
-                      readonlyReason(unsent) ??
+                    (saved || reason === "CHATGPT_TASK_REQUIRES_REVIEW"
+                      ? null
+                      : retainedConversation.refusal()) ??
+                      reason ??
                       "CHATGPT_TASK_JOURNAL_FAILED",
                   );
                 }

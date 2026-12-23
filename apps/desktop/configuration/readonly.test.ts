@@ -469,7 +469,7 @@ describe("readonly submit after a busy Chat", () => {
       "a refused turn",
       over("CHATGPT_CONVERSATION_REFUSED"),
       "CHATGPT_CONVERSATION_REFUSED",
-      1,
+      2,
     ],
     [
       "a lost reply",

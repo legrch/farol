@@ -3214,6 +3214,7 @@ describe("chatgpt.submit-readonly-task", () => {
   it.each([
     ["SETTINGS_UNAVAILABLE", "SETTINGS_UNAVAILABLE"],
     ["CHATGPT_CONVERSATION_BUSY", "CHATGPT_CONVERSATION_BUSY"],
+    ["CHATGPT_CONVERSATION_REFUSED", "CHATGPT_CONVERSATION_REFUSED"],
     ["CHATGPT_TASK_PREVIEW_NOT_FOUND", "CHATGPT_TASK_PREVIEW_NOT_FOUND"],
     ["another", "CHATGPT_TASK_JOURNAL_FAILED"],
   ])("keeps the preview that Go did not send for %s", async (code, told) => {
@@ -3224,6 +3225,69 @@ describe("chatgpt.submit-readonly-task", () => {
     expect(s.state.pendingReadonly).toBe(pending);
     expect(s.state.goReadonlyConversation).toBeNull();
   });
+
+  // Nothing was queued, so nothing is pinned: the same preview is asked for
+  // again, with a client of its own.
+  it("sends a preview again after Go refused its turn", async () => {
+    const s = scene();
+    approved(s);
+    s.core.readonlyTask.submit.mockResolvedValueOnce(
+      over("CHATGPT_CONVERSATION_REFUSED", false),
+    );
+    expect(failureOf(await s.run(submit))).toBe("CHATGPT_CONVERSATION_REFUSED");
+    expect(failureOf(await s.run(submit))).toBeNull();
+    expect(s.core.readonlyTask.submit).toHaveBeenCalledTimes(2);
+    expect(s.clients).toHaveLength(2);
+    expect(s.state.goReadonlyConversation).not.toBeNull();
+  });
+
+  it.each([
+    "CHATGPT_CONVERSATION_UNCONFIRMED",
+    // The code of an answer that was lost.
+    "CHATGPT_CONVERSATION_REFUSED",
+  ])(
+    "keeps the attempt pinned after an unknown answer with %s",
+    async (code) => {
+      const s = scene();
+      const pending = approved(s);
+      s.core.readonlyTask.submit.mockResolvedValue({ status: "unknown", code });
+      expect(failureOf(await s.run(submit))).toBe(
+        "CHATGPT_CONVERSATION_UNCONFIRMED",
+      );
+      expect(s.state.goReadonlyConversation).toMatchObject({ pending });
+    },
+  );
+
+  it.each([
+    [
+      "an intent that stayed",
+      { status: "unknown", code: "CHATGPT_TASK_REQUIRES_REVIEW" } as const,
+      "CHATGPT_TASK_REQUIRES_REVIEW",
+    ],
+    [
+      "a verdict that asks for a review",
+      over("CHATGPT_TASK_REQUIRES_REVIEW", true),
+      "CHATGPT_TASK_REQUIRES_REVIEW",
+    ],
+    [
+      "a preview that is only over",
+      over("CHATGPT_TASK_PREVIEW_EXPIRED", true),
+      "CHATGPT_CONVERSATION_STATE_FAILED",
+    ],
+  ])(
+    "tells %s beside a saved conversation that refuses",
+    async (_name, answer, told) => {
+      const s = scene();
+      approved(s);
+      s.state.record = {
+        ...steadyRecord(),
+        holds: () => false,
+        refusal: () => "CHATGPT_CONVERSATION_STATE_FAILED",
+      };
+      s.core.readonlyTask.submit.mockResolvedValue(answer);
+      expect(failureOf(await s.run(submit))).toBe(told);
+    },
+  );
 
   it("requires review when Go could not take the intent of a dropped preview back", async () => {
     const s = scene();
@@ -3812,6 +3876,9 @@ describe("the saved conversation between a preview and its Send", () => {
         );
         expect(s.events.join()).not.toContain("setGoReadonlyConversation");
         expect(sent(s)).toEqual([]);
+        // chat.readonly.submit withdraws off the pipe reader, which is safe
+        // only where no page is observed (modules/chat/desktop/read).
+        expect(s.core.readonlyTask.submit).not.toHaveBeenCalled();
         // The preview is the owner's to cancel or to send afterwards.
         expect(flow.previewed(s)).not.toBeNull();
         expect(s.admission.occupied("chatgpt-task")).toBe(false);
