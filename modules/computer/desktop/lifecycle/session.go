@@ -1,15 +1,14 @@
 // Package lifecycle is the desktop side of the Computer MCP lifetime: what one
 // connector connection may call and what its end means. A connection is a
-// member of the launch root: it joins before anything else, every tool call of
-// it runs inside the execution fence, and the core holds the shared lifetime
-// for it until it leaves or ends.
+// member of the launch root: it joins before anything else, every call of it
+// but the records of its own work runs inside the execution fence, and the core
+// holds the shared lifetime for it until it leaves or ends.
 package lifecycle
 
 import (
 	"context"
 	"errors"
 	"maps"
-	"strings"
 	"sync"
 	"time"
 
@@ -30,9 +29,17 @@ const (
 	watch = 250 * time.Millisecond
 )
 
-// logs is the prefix of the calls that record what a member did. They start
-// no effect, so a summary or a Stop does not refuse them.
-const logs = "operation.log."
+// records reports a call that records or flushes what a member did, with the
+// owner names a record is told with. It starts no effect and finds nothing out,
+// so neither a summary nor a Stop refuses it. Every call that is not named here
+// runs inside the fence, a lookup in the operations log included.
+func records(name string) bool {
+	switch name {
+	case "operation.log.append", "operation.log.labels", "operation.log.flush":
+		return true
+	}
+	return false
+}
 
 // Lifetime is the owner of the launch root's lifetime.
 type Lifetime interface {
@@ -81,7 +88,7 @@ func (m Members) Session(shared map[string]desktop.Method) (map[string]desktop.M
 	s := &session{owners: m}
 	methods := maps.Clone(shared)
 	for name, method := range methods {
-		if strings.HasPrefix(name, logs) {
+		if records(name) {
 			method.Handle = s.counted(method.Handle)
 		} else {
 			method.Handle = s.counted(s.fenced(method.Handle))
@@ -124,7 +131,7 @@ func (s *session) stopping(ctx context.Context) bool {
 	return err != nil || now.Stopping
 }
 
-// fenced runs one tool call inside the execution fence. A Stop that arrives
+// fenced runs one call inside the execution fence. A Stop that arrives
 // while it runs leaves its outcome unknown.
 func (s *session) fenced(next handler) handler {
 	return func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {

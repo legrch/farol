@@ -245,6 +245,41 @@ func TestEveryToolCallRunsInsideTheFence(t *testing.T) {
 	expect(t, c.call(t, "operation.log.append", "", struct{}{}), "ok")
 }
 
+// Only the records of a member's own work pass a raised fence. A lookup in the
+// operations log runs its authorizer and its search inside it.
+func TestOnlyTheRecordsOfAMembersWorkPassTheFence(t *testing.T) {
+	p := compose(t)
+	p.prepare(t, a)
+	answered := map[string]int{}
+	shared := map[string]desktop.Method{}
+	for _, name := range []string{"operation.log.append", "operation.log.labels", "operation.log.flush", "operation.log.lookup"} {
+		shared[name] = desktop.Method{Handle: func(context.Context, desktop.Request) (*desktop.Outcome, error) {
+			answered[name]++
+			return &desktop.Outcome{Status: "ok"}, nil
+		}}
+	}
+	c := &connection{}
+	c.methods, c.end = Members{Lifetime: p.lifetime, Fence: p.fence}.Session(shared)
+	expect(t, c.join(t, a), "ok")
+	if err := p.raise(); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"operation.log.append", "operation.log.labels", "operation.log.flush"} {
+		expect(t, c.call(t, name, "", struct{}{}), "ok")
+	}
+	expect(t, c.call(t, "operation.log.lookup", "", struct{}{}), "refused COMPUTER_SUMMARY_PHASE_ACTIVE")
+	if answered["operation.log.lookup"] != 0 {
+		t.Fatal("a lookup ran under a raised fence")
+	}
+	if _, err := p.fence.Lower(ctx, fence.LowerCommand{OperationID: "summary"}); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, c.call(t, "operation.log.lookup", "", struct{}{}), "ok")
+	if answered["operation.log.lookup"] != 1 {
+		t.Fatal("a lookup did not run once the fence was down", answered)
+	}
+}
+
 func TestAStopIsNotConfirmedUnderAnEffectAndIsAfterIt(t *testing.T) {
 	p := compose(t)
 	p.prepare(t, a)

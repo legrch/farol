@@ -285,9 +285,11 @@ states what it may call:
 - `computer.member.join`, with the digest of the launch file, is its first call.
   Until it is answered every other call of the connection is refused, and a
   second join is refused. The core then holds the shared lifetime lock for it.
-- Every tool call runs inside the execution fence, asked once by the service that
+- Every call runs inside the execution fence, asked once by the service that
   raises it. A standing Stop refuses the call; a Stop that arrives while it runs
-  leaves its outcome unknown. The operations log calls need the join only.
+  leaves its outcome unknown. Only `operation.log.{append,labels,flush}`, which
+  record what the member did, need the join alone. A refused lookup in that log
+  reaches the tool answer with its class and code.
 - `computer.member.observe` is the one waiting read by which a Stop reaches the
   process. It is bounded and asked again; when it fails the process closes.
 - `computer.member.leave` ends the membership and is refused while calls are
