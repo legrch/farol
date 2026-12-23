@@ -3211,9 +3211,10 @@ async function createRuntime(
   };
   const ports = recordedUpdaterPorts(options.operations, updaterPorts);
   // Who decides for this run, settled once: Go's service where a core started,
-  // else the TypeScript class, so that a build without a core can still update
-  // itself. Neither is ever the fallback of the other: a core lost later leaves
-  // updates unavailable until a restart.
+  // else the TypeScript class. A build with no compiled core can check and
+  // download through it; installing is refused there
+  // (UPDATE_HELPER_GO_CORE_REQUIRED). Neither is ever the fallback of the
+  // other: a core lost later leaves updates unavailable until a restart.
   const controller: UpdateOwner =
     !supervised && options.updateCore
       ? new UpdateDriver(options.updateCore, ports)

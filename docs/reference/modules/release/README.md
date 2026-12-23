@@ -243,9 +243,10 @@ a successor reads.
 `createInstalledUpdateRuntime` (`apps/desktop/update/runtime.ts`) chooses once,
 when the updater is made, which is after startup launched the core: a started
 core gets the driver, and a run without one (none built, or startup did not
-reach it) gets the class, so that such a build can still update itself. The
-choice is never a fallback from a Go operation: a core lost later leaves updates
-unavailable until a restart
+reach it) gets the class. A build with no compiled core can still check and
+download so, but installing is refused `UPDATE_HELPER_GO_CORE_REQUIRED`: it is
+updated manually. The choice is never a fallback from a Go operation: a core
+lost later leaves updates unavailable until a restart
 ([lost channel](#driver)), and what was already sent stays unknown. The two
 never run in one process. Records, verifier, helper, lease and packaged entries
 are shared, so a rollback is an older build. The supervised route runs with the
