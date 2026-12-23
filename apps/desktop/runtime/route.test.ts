@@ -1037,6 +1037,40 @@ describe("Route B runtime composed as the product composes it", () => {
     expect(task.prompts).toHaveLength(1);
   });
 
+  it("claims nothing for a thread its checks refuse, and releases its record", async () => {
+    const task = new TaskConversation();
+    const asked: string[] = [];
+    const { root, runtime: route } = await compose(
+      {
+        admit: async () => ({ ok: false, code: "TASK_OPERATION_IN_PROGRESS" }),
+      },
+      task,
+      undefined,
+      undefined,
+      undefined,
+      (owner) =>
+        wrapped(owner, (method, ask, args) => {
+          asked.push(method);
+          return ask(...args);
+        }),
+    );
+
+    const refused = await post(
+      route,
+      "/responses",
+      initialRequest("turn-busy", "Hello"),
+    );
+    expect(await refused.text()).toContain("TASK_OPERATION_IN_PROGRESS");
+    // A claim admits the task: a thread refused here is left with none.
+    expect(asked).toContain("admit");
+    expect(asked).not.toContain("claim");
+    expect(task.prompts).toEqual([]);
+    expect(route.owns(threadId)).toBe(false);
+    await expect(
+      fs.readdir(path.join(root, "provider-turns")),
+    ).resolves.toEqual([]);
+  });
+
   it("refuses an unknown caller and a thread that cannot get a task", async () => {
     const task = new TaskConversation();
     const { runtime: route } = await compose(
