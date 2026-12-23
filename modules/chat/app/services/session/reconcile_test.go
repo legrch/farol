@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/domain/session"
 )
 
@@ -18,6 +19,7 @@ type stored struct {
 	attemptsErr error
 	deleted     *[]string
 	deleteErr   error
+	sweepErr    error
 }
 
 func (s stored) Tasks(context.Context) ([]session.TaskBinding, error) { return s.tasks, s.tasksErr }
@@ -30,6 +32,9 @@ func (s stored) DeleteTask(_ context.Context, b session.Binding) error {
 }
 
 func (s stored) Sweep(_ context.Context, live session.Inventory, bindingFor func(string) session.Binding) (session.Swept, error) {
+	if s.sweepErr != nil {
+		return session.Swept{}, s.sweepErr
+	}
 	if !live.Loaded {
 		return session.Swept{}, nil
 	}
@@ -45,6 +50,7 @@ type fences struct {
 	raised       []string
 	released     []string
 	fail, unheld bool
+	deaf         bool
 }
 
 func (f *fences) Raise(_ context.Context, op, _ string) error {
@@ -58,6 +64,9 @@ func (f *fences) Raise(_ context.Context, op, _ string) error {
 func (f *fences) Lower(context.Context, string) error { return nil }
 
 func (f *fences) Release(_ context.Context, task string) error {
+	if f.deaf {
+		return failed
+	}
 	f.released = append(f.released, task)
 	return nil
 }
@@ -256,5 +265,98 @@ func TestRestoreAndDelete(t *testing.T) {
 	}
 	if _, err := c.Delete(context.Background(), DeleteCommand{}); err != RequestInvalid {
 		t.Fatal(err)
+	}
+}
+
+// records keeps the recoveries written, or fails.
+type records struct {
+	written []repo.Recovery
+	fail    bool
+}
+
+func (r *records) PutRecovery(_ context.Context, recovery repo.Recovery) error {
+	if r.fail {
+		return failed
+	}
+	r.written = append(r.written, recovery)
+	return nil
+}
+
+// A process that ends at any step of a start leaves a state from which the next
+// start concludes the same, and says so.
+func TestRestoreAfterARestartAtAnyStep(t *testing.T) {
+	type world struct {
+		tasks   stored
+		store   *memory
+		engine  *engine
+		fences  *fences
+		records *records
+	}
+	concluded := "CHECKPOINT_CONTENT_INVALID"
+	open := []client.FencedSummary{{OperationID: "unknown", TaskID: binding.TaskID}}
+	unreadable := RecoverResult{Status: FenceKept, Code: storeUnreadable}
+	done := RecoverResult{Status: FenceReconciled, Unresolved: 1}
+	for step, c := range map[string]struct {
+		cut   func(*world)
+		first RecoverResult
+	}{
+		"the sweep":    {func(w *world) { w.tasks.sweepErr = failed }, done},
+		"the release":  {func(w *world) { w.fences.deaf = true }, done},
+		"the tasks":    {func(w *world) { w.tasks.tasksErr = failed }, unreadable},
+		"the attempts": {func(w *world) { w.tasks.attemptsErr = failed }, unreadable},
+		"the session":  {func(w *world) { w.store.fail = "load" }, unreadable},
+		"the conclusion": {func(w *world) { w.engine.fail["conclude"] = failed },
+			RecoverResult{Status: FenceReconciled, Unresolved: 2}},
+		"the fence": {func(w *world) { w.fences.fail = true },
+			RecoverResult{Status: FenceKept, Code: fenceUnreconciled, Held: true}},
+		"the record": {func(w *world) { w.records.fail = true }, done},
+	} {
+		t.Run(step, func(t *testing.T) {
+			w := &world{
+				tasks: stored{tasks: []session.TaskBinding{{Readable: true, Binding: binding}}, attempts: []session.Attempt{
+					{OperationID: "sent", Binding: binding, Phase: session.PossibleSend},
+					{OperationID: "unknown", Binding: binding, Phase: session.SentUnknown},
+				}},
+				store: newMemory(), fences: &fences{}, records: &records{},
+			}
+			w.engine = newEngine(w.store)
+			current := session.New(binding)
+			current.Phase, current.BlockedCode = session.Blocked, &concluded
+			current.Operation = &session.Operation{Request: session.Request{OperationID: "sent"}}
+			w.store.sessions[binding] = current
+			restore := func() RecoverResult {
+				t.Helper()
+				continuity, err := NewContinuity(ContinuityDependencies{Owner: "owner", Profile: "profile", Store: w.store,
+					Tasks: w.tasks, Fences: w.fences, Engine: w.engine, Records: w.records, Clock: &outside{}, Gate: &sync.Mutex{}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				result, err := continuity.Restore(context.Background(), RestoreCommand{Loaded: true, ModelID: "farol/chatgpt"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return result.Fence
+			}
+			c.cut(w)
+			if got := restore(); got != c.first {
+				t.Fatal(got)
+			}
+			if c.first == unreadable && len(w.fences.reconciled) != 0 {
+				t.Fatal("a store that cannot be read lowers nothing", w.fences.reconciled)
+			}
+
+			// The next process finds what was left and nothing fails.
+			w.tasks.sweepErr, w.tasks.tasksErr, w.tasks.attemptsErr, w.store.fail = nil, nil, nil, ""
+			w.engine.fail = map[string]error{}
+			w.fences.deaf, w.fences.fail, w.records.fail = false, false, false
+			if got := restore(); got != done {
+				t.Fatal(got)
+			}
+			last := w.records.written[len(w.records.written)-1]
+			if got := w.fences.reconciled[len(w.fences.reconciled)-1]; !slices.Equal(got, open) ||
+				last.Status != "reconciled" || *last.Unresolved != 1 || last.Held != nil || last.Code != "" {
+				t.Fatal(got, last)
+			}
+		})
 	}
 }

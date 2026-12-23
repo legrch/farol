@@ -84,6 +84,8 @@ type ContinuityDependencies struct {
 	Gate owner.Gate
 	// Persisted, when set, hears of each durable state.
 	Persisted func(session.Session)
+	// Records, when set, keeps what a start concluded.
+	Records repo.ContextRecoveries
 }
 
 // Continuity owns the compactions of one provider profile.

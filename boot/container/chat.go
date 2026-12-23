@@ -297,7 +297,8 @@ func Contexts(state func(func(string) error) error) (*contextdesktop.Adapter, er
 				Traces: store, Checkpoints: store, Pages: ports.Pages, Fence: ports.Fences, Gate: gate.New()})
 			return chatsession.NewContinuity(chatsession.ContinuityDependencies{Owner: owner, Profile: profile,
 				Store: store, Tasks: store, Fences: ports.Fences, Engine: turns, Codec: ports.Codec,
-				Clock: turnclock.System{}, IDs: contextrepo.IDs{}, Gate: gate.New(), Persisted: ports.Persisted})
+				Clock: turnclock.System{}, IDs: contextrepo.IDs{}, Gate: gate.New(), Persisted: ports.Persisted,
+				Records: contextrepo.NewRecovery(directory)})
 		}
 		return nil
 	})
