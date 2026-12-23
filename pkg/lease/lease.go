@@ -1,8 +1,8 @@
 // Package lease holds the product's promotion lease: a kernel lock on the one
 // file <state directory>/promotion.lease, which apps/desktop/update/lease.ts
 // takes too, with the same record in it. A holder excludes every other one, in
-// this process or another, and a holder that dies loses the lock. Nothing opens
-// it yet.
+// this process or another, and a holder that dies loses the lock. A module
+// publishes it as its own port in its infra.
 package lease
 
 import (

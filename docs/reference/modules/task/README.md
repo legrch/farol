@@ -149,8 +149,8 @@ durable, `ErrRegistryUnsaved` that the old state is still there, and
 synced is unknown: a crash may still lose it.
 
 `app/ports/client.Lease` is implemented by `infra/lease` in the `admission` role
-over `<state directory>/promotion.lease`, the file, record and kernel lock of
-`lease.ts`. Another holder, in this process or another, is the value `busy` after
+over `pkg/lease`: `<state directory>/promotion.lease`, the file, record and
+kernel lock of `lease.ts`. Another holder, in this process or another, is the value `busy` after
 four attempts 5 ms apart. `Verify` compares the named file with the locked one,
 `Release` empties the record and closes without removing the file, and a holder
 that dies loses the lock. `tests/integration/lease` holds it against the
