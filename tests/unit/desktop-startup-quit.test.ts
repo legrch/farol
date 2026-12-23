@@ -452,9 +452,9 @@ describe("Quit during startup", () => {
     await until(logged("window"));
     void f.operationLedger.retain(null, "operation", {} as never, false);
     host.app.quit();
-    expect(
-      await f.operationLedger.permit(null, "operation"),
-    ).toMatchObject({ status: "refused" });
+    expect(await f.operationLedger.permit(null, "operation")).toMatchObject({
+      status: "refused",
+    });
     expect(ledger.intent).not.toHaveBeenCalled();
     window.resolve();
     await started;

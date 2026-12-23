@@ -188,9 +188,9 @@ describe("Quit", () => {
       () => new Promise<void>(() => undefined),
       () => undefined,
     );
-    await expect(
-      held.seal(Date.now() + 20, Promise.resolve()),
-    ).rejects.toThrow("CHATGPT_TASK_JOURNAL_FAILED");
+    await expect(held.seal(Date.now() + 20, Promise.resolve())).rejects.toThrow(
+      "CHATGPT_TASK_JOURNAL_FAILED",
+    );
 
     const { owner } = ledger({
       retain: async () => ({ status: "refused", code: "X" }),

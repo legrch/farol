@@ -33,9 +33,11 @@ function fixture() {
 describe("chat task assembly", () => {
   it("discards a prepared task through the ledger", async () => {
     const { tasks, discardPrepared } = fixture();
-    await expect(tasks.discardPreparedChatGptTask("op")).resolves.toMatchObject({
-      status: "done",
-    });
+    await expect(tasks.discardPreparedChatGptTask("op")).resolves.toMatchObject(
+      {
+        status: "done",
+      },
+    );
     expect(discardPrepared).toHaveBeenCalledTimes(1);
   });
 

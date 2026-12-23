@@ -131,9 +131,7 @@ export function createOperationLedger(
   return {
     prepare: async (attempt, operationId, kind) => {
       if (stopped) return none;
-      const answer = await call((go) =>
-        go.prepare(attempt, operationId, kind),
-      );
+      const answer = await call((go) => go.prepare(attempt, operationId, kind));
       // Quit claimed meanwhile: the record may be stored, and no preview of it
       // is to be kept.
       return answer.status === "done" && stopped

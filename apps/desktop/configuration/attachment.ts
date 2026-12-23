@@ -430,9 +430,7 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
           setAttachmentStagingReady(false);
           return configurationFailure("CHATGPT_ATTACHMENT_STAGING_FAILED");
         }
-        const discarded = await discardPreparedChatGptTask(
-          pending.operationId,
-        );
+        const discarded = await discardPreparedChatGptTask(pending.operationId);
         if (discarded.status !== "done") {
           return configurationFailure(ledgerFailure(discarded));
         }
