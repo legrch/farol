@@ -138,6 +138,9 @@ type Ended = Readonly<
 
 const withdrawalPollMillis = 50;
 const pauseMillis = 100;
+// A core that answers none of so many reads in a row, each past its deadline,
+// is not waited for: what its jobs did stays unknown.
+const silentReads = 6;
 // The pauses before a sample that had no room is asked for again.
 const resamplePausesMillis = [100, 200, 400];
 
@@ -172,6 +175,8 @@ export class SecureMcpConnectorRuntime {
   private readonly answering = new Map<string, () => void>();
   private readonly asked = new Set<string>();
   private watching = false;
+  // Reads that expired since the core last answered one.
+  private expired = 0;
 
   constructor(
     private readonly options: Options,
@@ -641,6 +646,7 @@ export class SecureMcpConnectorRuntime {
   private async watch(link: TunnelLink): Promise<void> {
     if (this.watching) return;
     this.watching = true;
+    this.expired = 0;
     // Whether the last read brought something: more may be queued behind it.
     let more = false;
     try {
@@ -650,7 +656,10 @@ export class SecureMcpConnectorRuntime {
           seen = await this.look(link, { next: true });
         } catch (error) {
           // Its answer is still awaited; the next read goes on meanwhile.
-          if (error instanceof ReadExpiredError) continue;
+          if (error instanceof ReadExpiredError) {
+            if (++this.expired < silentReads) continue;
+            break;
+          }
           if (!notTaken(error)) break;
           await pause(pauseMillis);
           continue;
@@ -686,6 +695,7 @@ export class SecureMcpConnectorRuntime {
   // Keeps a newer state of this core, and what a read took from the queue,
   // however old the answer is.
   private take(link: TunnelLink, seen: ComputerTunnelObservation): void {
+    this.expired = 0;
     if (
       (this.bound ?? link) === link &&
       (this.stateFrom !== link ||

@@ -61,6 +61,8 @@ function core() {
   let busy = 0;
   // Whether the next read of the queue expires, and is answered late.
   let expiring = false;
+  // Whether every read of the queue expires and is never answered.
+  let silent = false;
   const client = {
     get verifiedContext() {
       if (!alive) throw new BridgeError("unavailable", "backend_unavailable");
@@ -106,6 +108,7 @@ function core() {
             ...(ask.polling ? { polling: answers.polling } : {}),
           } as unknown as Json,
         };
+        if (silent && ask.next) throw new ReadExpiredError();
         if (expiring && ask.next) {
           expiring = false;
           setTimeout(() => options.late?.(answer), 0);
@@ -183,6 +186,7 @@ function core() {
     hooks,
     busy: (reads: number) => (busy = reads),
     expire: () => (expiring = true),
+    silence: () => (silent = true),
     delay: (until: Promise<void>) => (delayed = until),
     on: (name: string, ...next: Script[]) => scripts.set(name, next),
     sent: (name: string) =>
@@ -755,6 +759,18 @@ describe("the desktop's side of Go's tunnel", () => {
     host.expire();
     await tunnel.configure(configuration);
     expect(host.sent("observe").length).toBeGreaterThan(1);
+  });
+
+  it("gives up on a core that answers no read, and never starts twice", async () => {
+    const host = core();
+    const tunnel = runtime(host);
+    host.silence();
+    host.on("start", ready);
+    const first = await tunnel.start(start);
+    expect(first.state).toBe("outcome_unknown");
+    expect(host.sent("observe")).toHaveLength(6);
+    expect(await tunnel.start(start)).toBe(first);
+    expect(host.sent("start")).toHaveLength(1);
   });
 
   it("keeps the newer state when an older read is answered after a Stop", async () => {
