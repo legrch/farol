@@ -24,10 +24,11 @@ export type ShellWorkspacePorts = Readonly<
     WorkspaceHostPorts,
     | "authorityTransitions"
     | "desktopAdmission"
+    | "folderLink"
     | "showOpenDialog"
     | "showMessageBox"
   > &
-    Omit<WorkspaceCommandPorts, "showOpenDialog" | "configuration"> & {
+    Omit<WorkspaceCommandPorts, "showOpenDialog"> & {
       authorityTransitions: () => WorkspaceHostPorts["authorityTransitions"];
       desktopAdmission: () => WorkspaceHostPorts["desktopAdmission"];
       dialog: Readonly<{
@@ -57,6 +58,7 @@ export function createShellWorkspace(ports: ShellWorkspacePorts) {
   const host = (): Host =>
     (hostCache ??= createWorkspaceHost({
       ...ports,
+      folderLink: () => desktopGoCore()?.documents ?? null,
       authorityTransitions: ports.authorityTransitions(),
       desktopAdmission: ports.desktopAdmission(),
       showOpenDialog,
@@ -81,6 +83,9 @@ export function createShellWorkspace(ports: ShellWorkspacePorts) {
     verifiedProductWorkspace: (
       ...args: Parameters<Commands["verifiedProductWorkspace"]>
     ) => commands().verifiedProductWorkspace(...args),
+    pickedWorkspaceFile: (
+      ...args: Parameters<Commands["pickedWorkspaceFile"]>
+    ) => commands().pickedWorkspaceFile(...args),
     selectedWorkspaceFile: (
       ...args: Parameters<Commands["selectedWorkspaceFile"]>
     ) => commands().selectedWorkspaceFile(...args),
@@ -90,20 +95,9 @@ export function createShellWorkspace(ports: ShellWorkspacePorts) {
     codexAgentCheckWorkspace: (
       ...args: Parameters<Commands["codexAgentCheckWorkspace"]>
     ) => commands().codexAgentCheckWorkspace(...args),
-    inspectOwnerWorkspace: (
-      ...args: Parameters<Commands["inspectOwnerWorkspace"]>
-    ) => commands().inspectOwnerWorkspace(...args),
-    listOwnerWorkspace: (...args: Parameters<Commands["listOwnerWorkspace"]>) =>
-      commands().listOwnerWorkspace(...args),
     workspaceCommandFailure: (
       ...args: Parameters<Commands["workspaceCommandFailure"]>
     ) => commands().workspaceCommandFailure(...args),
-    workspaceMutationFailure: (
-      ...args: Parameters<Commands["workspaceMutationFailure"]>
-    ) => commands().workspaceMutationFailure(...args),
-    goWorkspaceEditResult: (
-      ...args: Parameters<Commands["goWorkspaceEditResult"]>
-    ) => commands().goWorkspaceEditResult(...args),
     operationsStore: (): OperationsStore =>
       (log ??= new OperationsStore(() => desktopGoCore()?.operationsLink)),
     openedOperationsStore: (): OperationsStore | undefined => log,

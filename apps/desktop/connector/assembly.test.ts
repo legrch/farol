@@ -39,9 +39,19 @@ function fixture() {
     connectorStart: () => state.startInFlight.get() !== null,
   });
   const lifecycle = {
+    untouched: () => false,
     prepare: async () => {},
     hasUnconfirmedStop: async () => false,
-    confirmedOriginalStop: () => null,
+    confirmedOriginalStop: async () => null,
+    hasInterruptedShellHistory: async () => false,
+    drained: <T>(work: () => Promise<T>) => work(),
+    clearReceipt: async () => {},
+    confirmReceipt: async (parentOperationId: string, effectId: string) => ({
+      parentOperationId,
+      effectId,
+      readback: "verified-absent",
+      digest: "d".repeat(64),
+    }),
     beginStop: async () => {},
     waitForStop: async () => {},
     confirmStop: async () => {},
@@ -80,7 +90,6 @@ function fixture() {
     chatGptTaskAdmissionReady: () => false,
     showMessageBox: vi.fn(),
     createLifecycle,
-    clearConnectorVerificationReceipt: vi.fn(),
   };
   return {
     state,
@@ -122,9 +131,7 @@ describe("connector assembly", () => {
     expect(createConnectorStart).toHaveBeenCalledTimes(1);
     expect(createConnectorCheck).toHaveBeenCalledTimes(1);
     expect(createConnectorStop).toHaveBeenCalledTimes(1);
-    expect(made.createLifecycle).toHaveBeenCalledExactlyOnceWith(
-      "/farol/launch",
-    );
+    expect(made.createLifecycle).toHaveBeenCalledExactlyOnceWith();
     expect(made.installedUpdates).toHaveBeenCalledTimes(1);
   });
 

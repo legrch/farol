@@ -8,7 +8,11 @@ import {
   type ProductConfigurationDependencies,
   type SettingsLink,
 } from "./product";
-import type { SettingsReply } from "../bridge/settings";
+import type {
+  CustodyCalls,
+  CustodyReply,
+  SettingsReply,
+} from "../bridge/settings";
 import type { SettingsDocumentState } from "../bridge/wire";
 import { guidedSettingsFixture } from "../../../tests/fixtures/guided-onboarding";
 import { taskPolicy } from "../../../tests/fixtures/task-policy";
@@ -58,9 +62,8 @@ function core(answer: () => SettingsReply | Promise<SettingsReply>) {
   let sequence = 0;
   const link = {
     change: vi.fn<SettingsLink["change"]>(async () => answer()),
-    clear: vi.fn<SettingsLink["clear"]>(async () => answer()),
-    release: vi.fn<SettingsLink["release"]>(async () => answer()),
     stopped: vi.fn<SettingsLink["stopped"]>(async () => answer()),
+    custody: vi.fn(async (): Promise<CustodyReply> => answer()),
     follow: ((follower: typeof show) => {
       show = follower;
     }) as SettingsLink["follow"],
@@ -141,7 +144,7 @@ describe("before the core runs", () => {
     const before = view.snapshot();
     for (const result of [
       await view.updateGeneral({}),
-      await view.clearPendingWorkspaceEdit(id),
+      await view.renameComputer("Nobody"),
     ])
       expect(result).toEqual({
         ok: false,
@@ -151,7 +154,6 @@ describe("before the core runs", () => {
     await expect(
       view.commitOriginalStoppedSettings(id, selection, () => true),
     ).resolves.toEqual({ status: "not_written" });
-    await view.releaseWorkspaceEditLease(id);
   });
 });
 
@@ -202,24 +204,50 @@ describe("what Go answers", () => {
     expect(h.link.change).toHaveBeenCalledOnce();
   });
 
-  it("says when a settlement found another durable document", async () => {
-    const h = await attached(() => ({
-      status: "refused",
-      code: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-      sourceChanged: true,
-    }));
-    await expect(
-      h.view.releaseSecureMcpCredentialChange({ generation: 1, revision: 2 }),
-    ).resolves.toMatchObject({ ok: false, durableSourceChanged: true });
-    h.show({ error: "SETTINGS_UNSAFE" });
-    await expect(
-      h.view.completeSecureMcpCredentialChange({ tunnelId: "t" }, 1),
-    ).resolves.toMatchObject({
-      ok: false,
-      error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-    });
-    expect(h.link.change).toHaveBeenCalledOnce();
-  });
+  it.each<[CustodyReply, keyof CustodyCalls, string]>([
+    [
+      { status: "refused", code: "CONNECTOR_STOP_REQUIRED" },
+      "configure",
+      "CONNECTOR_STOP_REQUIRED",
+    ],
+    [
+      { status: "refused", code: "computer_custody_newer" },
+      "configure",
+      "SETTINGS_UNAVAILABLE",
+    ],
+    [
+      { status: "unknown" },
+      "configure",
+      "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
+    ],
+    [
+      { status: "unknown", code: "CONNECTOR_STOP_REQUIRED" },
+      "configure",
+      "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
+    ],
+    [
+      { status: "unknown" },
+      "claim",
+      "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
+    ],
+    [
+      { status: "unknown" },
+      "clear",
+      "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
+    ],
+    [{ status: "unknown" }, "attach", "SETTINGS_WRITE_FAILED"],
+  ])(
+    "reads the key owner's %j to %s as %s, asked once",
+    async (reply, call, error) => {
+      const h = await attached();
+      h.link.custody.mockResolvedValueOnce(reply);
+      await expect(h.view.custody(call, {} as never)).resolves.toEqual({
+        result: { ok: false, error, snapshot: h.view.snapshot() },
+        answer: reply,
+      });
+      expect(h.link.custody).toHaveBeenCalledOnce();
+    },
+  );
 
   it("is asked one change at a time, in the callers' order", async () => {
     const waiting: ((reply: SettingsReply) => void)[] = [];
@@ -267,17 +295,9 @@ describe("the requests", () => {
     ["capture", (s) => s.captureLiveAttachment(), {}],
     ["general", (s) => s.updateGeneral({ a: 1 }), { a: 1 }],
     ["selectClient", (s) => s.recordSecureMcpTunnelClient({ a: 1 }), { a: 1 }],
-    ["selectTunnel", (s) => s.configureSecureMcpTunnel({ a: 1 }), { a: 1 }],
-    ["beginCredential", (s) => s.beginSecureMcpCredentialChange(), {}],
     ["selectApp", (s) => s.selectSecureMcpChatGptApp({ a: 1 }), { a: 1 }],
-    [
-      "recordCredential",
-      (s) => s.recordSecureMcpCredential("stored"),
-      { credential: "stored" },
-    ],
     ["observeRuntime", (s) => s.recordSecureMcpRuntime({ a: 1 }), { a: 1 }],
     ["prepareChallenge", (s) => s.recordSecureMcpChallenge({ a: 1 }), { a: 1 }],
-    ["attach", (s) => s.recordSecureMcpAttachment({ a: 1 }), { a: 1 }],
     ["publishStop", (s) => s.recordSecureMcpDrained(), { purpose: "update" }],
     [
       "add",
@@ -303,11 +323,6 @@ describe("the requests", () => {
     ["commands", (s) => s.updateComputerCommands("none"), { commands: "none" }],
     ["policy", (s) => s.updateComputerFilePolicy(""), { filePolicy: "" }],
     [
-      "recordPending",
-      (s) => s.recordSecureMcpAppPending("g"),
-      { runtimeGeneration: "g" },
-    ],
-    [
       "check",
       (s) => s.recordFolderAccessCheck("w", 2, "b", identity, true),
       {
@@ -318,11 +333,6 @@ describe("the requests", () => {
         success: true,
         at,
       },
-    ],
-    [
-      "uncertain",
-      (s) => s.recordComputerMutationOutcomeUnknown("w"),
-      { workspaceId: "w" },
     ],
     [
       "observeChatGpt",
@@ -404,49 +414,6 @@ describe("the requests", () => {
     ]);
   });
 
-  it("asks a drift withdrawal only while the caller still admits it", async () => {
-    const h = await attached();
-    const drifted = [
-      {
-        workspaceId: "w",
-        root: "/r",
-        rootIdentity: identity,
-        observed: '{"e":1}',
-      },
-    ];
-    await expect(
-      h.view.withdrawDriftedWorkspaceChecks(drifted, () => false),
-    ).resolves.toMatchObject({
-      ok: false,
-      error: "AUTHORITY_CHANGE_IN_PROGRESS",
-    });
-    await expect(
-      h.view.withdrawDriftedWorkspaceChecks([]),
-    ).resolves.toMatchObject({ ok: false });
-    await expect(
-      h.view.withdrawDriftedWorkspaceChecks([
-        { ...drifted[0]!, observed: "{" },
-      ]),
-    ).resolves.toMatchObject({ ok: false, error: "WORKSPACE_ROOT_CHANGED" });
-    expect(h.link.change).not.toHaveBeenCalled();
-    await h.view.withdrawDriftedWorkspaceChecks(drifted);
-    expect(h.asked()).toEqual([
-      {
-        kind: "drift",
-        input: {
-          drifted: [
-            {
-              workspaceId: "w",
-              root: "/r",
-              rootIdentity: identity,
-              evidence: { e: 1 },
-            },
-          ],
-        },
-      },
-    ]);
-  });
-
   it.each<[SettingsReply, string]>([
     [{ status: "done", receipt }, "committed"],
     [{ status: "done" }, "unknown"],
@@ -475,14 +442,6 @@ describe("the requests", () => {
       h.view.commitOriginalStoppedSettings(id, selection, () => false),
     ).resolves.toEqual({ status: "not_written" });
     expect(h.link.stopped).not.toHaveBeenCalled();
-  });
-
-  it("names the older record to clear and the hold to give up", async () => {
-    const h = await attached();
-    await h.view.clearPendingWorkspaceEdit("older");
-    await h.view.releaseWorkspaceEditLease("held");
-    expect(h.link.clear).toHaveBeenCalledExactlyOnceWith("older");
-    expect(h.link.release).toHaveBeenCalledExactlyOnceWith("held");
   });
 });
 

@@ -2,24 +2,58 @@
 // entry. It serves the real chat.session methods over the real context owner and
 // store, composed by the function boot composes them with, so that the desktop's
 // bridge can be held to them where `farol serve` cannot start: its native
-// profile is macOS only. No window, provider or installed profile is opened.
+// profile is macOS only. With a state directory it also serves the launch root
+// under it, and admits this one connection as a member of it, whose only call
+// is a stand-in for a workspace read. No window, provider or installed profile
+// is opened.
 package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"time"
 
 	"github.com/legrch/farol/boot/container"
+	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/transport/desktop"
 )
 
 // fixtureBuild is what a plain `go build` of the product calls itself, so that
 // a client names the two alike.
 const fixtureBuild = "development"
+
+// Entries is the file under the state directory that grows by one byte for
+// each workspace read the launch root let through to its handler.
+const Entries = "fixture-entries"
+
+// member adds the launch root under a state directory to the methods, and
+// answers what runs once every call of the connection has returned.
+func member(directory string, methods map[string]desktop.Method) (func(), error) {
+	root, members, err := container.LaunchRoot(directory)
+	if err != nil {
+		return nil, err
+	}
+	session, ended := members(map[string]desktop.Method{"computer.workspace.read": {Handle: func(context.Context, desktop.Request) (*desktop.Outcome, error) {
+		entries, err := os.OpenFile(filepath.Join(directory, Entries), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		if err != nil {
+			return nil, err
+		}
+		_, err = entries.WriteString(".")
+		if err := errors.Join(err, entries.Close()); err != nil {
+			return nil, err
+		}
+		return desktop.ShapedResult("Empty", wire.Empty{}, nil)
+	}}})
+	maps.Copy(methods, root)
+	maps.Copy(methods, session)
+	return ended, nil
+}
 
 // compose is the server and the one step that closes what it serves. Without a
 // state directory there is no store, as in `farol serve`.
@@ -29,15 +63,22 @@ func compose(profile, directory string) (*desktop.Server, desktop.Step, error) {
 			return nil
 		}
 		return build(directory)
-	})
+	}, container.ContextFences)
 	if err != nil {
 		return nil, nil, err
 	}
-	server, err := desktop.New(desktop.Config{BuildID: fixtureBuild, ProfileID: profile, Generation: "context-session-generation", Methods: contexts.Methods()})
+	methods, ended := contexts.Methods(), func() {}
+	if directory != "" {
+		if ended, err = member(directory, methods); err != nil {
+			return nil, nil, err
+		}
+	}
+	server, err := desktop.New(desktop.Config{BuildID: fixtureBuild, ProfileID: profile, Generation: "context-session-generation", Methods: methods})
 	if err != nil {
 		return nil, nil, err
 	}
 	return server, func() error {
+		ended()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		return contexts.Seal(ctx)

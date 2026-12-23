@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/session"
@@ -285,6 +286,66 @@ func (w *turns) want(receipt session.SummaryReceipt, outcome session.Outcome, co
 		w.t.Fatalf("got %s %q sends %d raised %v, want %s %q %d %v", receipt.Outcome, receipt.Code,
 			w.pages.sends, w.fence.raised["operation-1"], outcome, code, sends, raised)
 	}
+}
+
+// waiting is a fence whose raise lasts as long as its caller does.
+type waiting struct {
+	*fence
+	asked chan struct{}
+}
+
+func (w waiting) Raise(ctx context.Context, _, _ string) error {
+	w.asked <- struct{}{}
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// A close ends a raise that waits: before the send nothing left, and after it
+// nothing is concluded about the summary.
+func TestACloseEndsAWaitForTheFence(t *testing.T) {
+	ended := func(t *testing.T, w *turns, call func(context.Context) (session.SummaryReceipt, error)) session.SummaryReceipt {
+		t.Helper()
+		held := waiting{w.fence, make(chan struct{}, 1)}
+		w.s = NewSummaryTurns(SummaryDependencies{Traces: w.traces, Pages: w.pages, Fence: held, Gate: &sync.Mutex{}})
+		open, shut := context.WithCancel(context.Background())
+		answered := make(chan session.SummaryReceipt, 1)
+		go func() {
+			receipt, err := call(open)
+			if err != nil {
+				t.Error(err)
+			}
+			answered <- receipt
+		}()
+		<-held.asked
+		shut()
+		select {
+		case receipt := <-answered:
+			return receipt
+		case <-time.After(5 * time.Second):
+			t.Fatal("the close did not end the wait")
+			return session.SummaryReceipt{}
+		}
+	}
+	t.Run("before the send", func(t *testing.T) {
+		w := newTurns(t, session.CanonicalHistory)
+		receipt := ended(t, w, func(ctx context.Context) (session.SummaryReceipt, error) {
+			return w.s.Request(ctx, w.ask, w.original)
+		})
+		if receipt.Outcome != session.ReceiptNotSubmitted || receipt.Code != summaryFenceAbsent || w.pages.sends != 0 || len(w.traces.attempts) != 0 {
+			t.Fatal(receipt, w.pages.sends, w.traces.attempts)
+		}
+	})
+	t.Run("observing a send", func(t *testing.T) {
+		w := newTurns(t, session.CanonicalHistory)
+		w.pages.answer.State = client.PageUnknown
+		w.request()
+		receipt := ended(t, w, func(ctx context.Context) (session.SummaryReceipt, error) {
+			return w.s.Observe(ctx, w.ask, w.original)
+		})
+		if receipt.Outcome != session.ReceiptUnknown || len(w.traces.attempts) != 1 {
+			t.Fatal(receipt, w.traces.attempts)
+		}
+	})
 }
 
 func TestSummaryTurns(t *testing.T) {

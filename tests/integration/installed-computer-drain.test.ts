@@ -3,7 +3,6 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { PrivateExecutionFence } from "../../src/modules/computer/infra/mcp/fence";
 import { PrivateCodexHandoffJournal } from "../../src/modules/chat/infra/repo/journal";
 import { PrivateWorkspaceMutationStore } from "../../src/modules/computer/infra/repo/private-workspace-mutation-store";
 import type { HandoffRecord } from "../../src/modules/chat/app/service/codex";
@@ -282,53 +281,6 @@ const mutation: StoredWorkspaceMutation = {
 };
 
 describe("physical update admission (disposable roots, no live endpoint)", () => {
-  it("refuses active read/write leases without stopping them, then excludes new work during drain", async () => {
-    const directory = await root();
-    const desktop = new PrivateExecutionFence({ root: directory });
-    const connector = new PrivateExecutionFence({ root: directory });
-    const current = await connector.acquireAdmission();
-    if (!current.admitted) throw new Error(current.code);
-    const drain = vi.fn();
-    try {
-      await expect(desktop.withUpdateDrain(drain)).rejects.toThrow();
-    } finally {
-      await current.release();
-    }
-    expect(drain).not.toHaveBeenCalled();
-    await desktop.withUpdateDrain(async () => {
-      expect((await connector.acquireAdmission()).admitted).toBe(false);
-      await expect(
-        connector.withUpdateDrain(async () => undefined),
-      ).rejects.toThrow();
-    });
-    const after = await connector.acquireAdmission();
-    expect(after.admitted).toBe(true);
-    if (after.admitted) await after.release();
-  });
-  it("preserves unknown shell markers, summary fences and dispatch locks", async () => {
-    const directory = await root();
-    const owner = new PrivateExecutionFence({ root: directory });
-    const desktop = new PrivateExecutionFence({ root: directory });
-    const current = await owner.acquireAdmission();
-    if (!current.admitted) throw new Error(current.code);
-    await owner.reserveShell("owned-shell");
-    await current.release();
-    await expect(
-      desktop.withUpdateDrain(async () => undefined),
-    ).rejects.toThrow();
-    await owner.clearShell("owned-shell");
-    await owner.raise({ operationId: "summary", taskId: "task" });
-    await expect(
-      desktop.withUpdateDrain(async () => undefined),
-    ).rejects.toThrow();
-    await owner.lower("summary");
-    const lock = path.join(directory, "execution-fence-mutation.lock");
-    await fs.mkdir(lock, { mode: 0o700 });
-    await expect(
-      desktop.withUpdateDrain(async () => undefined),
-    ).rejects.toThrow();
-    expect((await fs.lstat(lock)).isDirectory()).toBe(true);
-  });
   it("does not create absent journals or mistake saved preferences for issued tasks", async () => {
     const directory = path.join(await root(), "journal");
     const journal = new PrivateCodexHandoffJournal(directory);

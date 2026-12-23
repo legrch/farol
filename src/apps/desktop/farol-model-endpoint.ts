@@ -146,7 +146,7 @@ export type RouteBModelEndpointTarget = Readonly<{
 /**
  * Builds the endpoint's real production handler: an ordinary loopback HTTP
  * client of the product's own Route B provider (`startRouteBRuntime`), which
- * already implements the real chat-turn route — `RouteBAdmission`, the
+ * already implements the real chat-turn route — the turn owner, the
  * task's `RouteBConversationSurface.runReadonlyTask`, and the tool relay —
  * behind its own OpenAI-compatible `/v1/responses` surface. This handler
  * never reimplements that machinery; it forwards the request body once, with
@@ -155,7 +155,7 @@ export type RouteBModelEndpointTarget = Readonly<{
  *
  * Because it is the same running provider instance the product's own
  * internally-launched host also talks to, admission is not merely "the same
- * way" — it is the exact same `RouteBAdmission`, so a turn on a thread
+ * way" — it is the exact same turn owner, so a turn on a thread
  * admitted from either entry point refuses the other with
  * `ROUTE_B_THREAD_BUSY`, delivered exactly as the provider already renders
  * it: a `response.failed` SSE frame, never a queued second submission.

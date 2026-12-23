@@ -135,8 +135,10 @@ artifact SHA-256:
 The unsigned preview identity and version are unchanged. The package is preserved
 separately from f118; neither is a new installed or published release.
 
-All three normal Settings handlers call `computer.settings.list`. The Go app
-service obtains current owner approval from the same native Computer store,
+In that package all three normal Settings handlers called
+`computer.settings.list`; they now ask the
+[folder owner](reference/modules/computer/folder.md) through `computer.folder.*`.
+The Go app service obtains current owner approval from the same native Computer store,
 checks the exact publication and physical directory identity, applies exclusions
 and bounded entry validation, and rechecks authority before disclosure. A fixed
 15-second lease is not extended by repeated callbacks. No synthetic Chat Turn,
@@ -365,12 +367,14 @@ It is unsigned `io.github.legrch.farol`, version `0.1.10-owner.beta.1`, build
 `12`. Matching version metadata does not make it the separately installed access
 hotfix from source `569bd4d`. This React/Go package was neither installed nor released.
 
-The source-selected `computer.settings.snapshot` route performs one full Go
-native read under the current owner approval, with a fixed lease of at most
-15 seconds and final publication/policy checks. Its closed reply contains only
-root identity, relative path, raw byte count and SHA-256. It admits no Chat task
-or participant. Normal `computer.prepare-workspace-edit` uses this route in
-Go builds and refuses on failure without selecting the legacy reader. Full
+In the package below, the source-selected `computer.settings.snapshot` route
+performed one full Go native read under the current owner approval, with a fixed
+lease of at most 15 seconds and final publication/policy checks. Its closed reply
+contains only root identity, relative path, raw byte count and SHA-256. It admits
+no Chat task or participant. Normal `computer.prepare-workspace-edit` used this
+route; it now asks the [folder owner](reference/modules/computer/folder.md)
+(`computer.folder.prepare`, then `preview`), which takes the same snapshot in
+process. Full
 snapshots are bounded to 256 KiB; larger files are refused, never silently paged
 or truncated. The native digest includes any initial UTF-8 BOM and line endings.
 

@@ -110,6 +110,8 @@ vi.mock("../../apps/desktop/configuration/service", () => ({
     }),
     captureLiveAttachment: async () => ({ ok: true }),
     attachDocuments: () => {},
+    // Go settles the connector key at launch; there is none.
+    custody: async () => ({ answer: { status: "done", stored: false } }),
   }),
 }));
 // Admission after an unclean run reads the saved settings and moves the old

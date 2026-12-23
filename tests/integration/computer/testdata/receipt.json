@@ -1,0 +1,725 @@
+[
+  {
+    "name": "absent",
+    "tree": [],
+    "scripts": [
+      {
+        "calls": [["read"]],
+        "answers": ["absent"],
+        "after": []
+      },
+      {
+        "calls": [["confirm"], ["read"]],
+        "answers": ["verified-absent prior=null", "absent"],
+        "after": []
+      },
+      {
+        "calls": [["clear"], ["read"]],
+        "answers": ["done", "absent"],
+        "after": []
+      },
+      {
+        "calls": [["confirm", "not-a-uuid"]],
+        "answers": ["CONNECTOR_VERIFICATION_CLEANUP_INVALID"],
+        "after": []
+      }
+    ]
+  },
+  {
+    "name": "recorded",
+    "tree": [
+      {
+        "path": "connector-verification-receipt.json",
+        "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["read"]],
+        "answers": [
+          "{\"ownerId\":\"owner-desktop\",\"sessionId\":\"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\"taskId\":\"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\"taskEpoch\":7,\"participantId\":\"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\"turnId\":\"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\"generation\":7,\"schema\":1,\"challengeSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"callIdSha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"workspaceId\":\"work <1>\",\"operation\":\"workspace.list\",\"entryCount\":2,\"truncated\":false,\"recordedAt\":\"2026-12-01T10:00:00.000Z\"}"
+        ],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["confirm"], ["read"]],
+        "answers": [
+          "verified-absent prior=bcf72ad2d2c8bbf65bcef01dc9d947c46459a4c2ccd49345fb1b4c379d97dfd5",
+          "absent"
+        ],
+        "after": []
+      },
+      {
+        "calls": [["clear"], ["read"]],
+        "answers": ["done", "absent"],
+        "after": []
+      },
+      {
+        "calls": [
+          [
+            "check",
+            "7",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "2026-12-01T10:00:00.000Z",
+            "work <1>",
+            ""
+          ]
+        ],
+        "answers": ["attached"],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "check",
+            "8",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "2026-12-01T10:00:00.000Z",
+            "work <1>",
+            ""
+          ]
+        ],
+        "answers": ["binding-not-current"],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "check",
+            "6",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "2026-12-01T10:00:00.000Z",
+            "work <1>",
+            ""
+          ]
+        ],
+        "answers": ["binding-not-current"],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "check",
+            "7",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "2026-12-01T10:00:00.000Z",
+            "work <1>",
+            ""
+          ]
+        ],
+        "answers": ["challenge-mismatch"],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "check",
+            "7",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "2026-12-01T10:00:00.001Z",
+            "work <1>",
+            ""
+          ]
+        ],
+        "answers": ["recorded-before-challenge"],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "check",
+            "7",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "not a time",
+            "work <1>",
+            ""
+          ]
+        ],
+        "answers": ["challenge-time-unreadable"],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "check",
+            "7",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "2026-12-01T10:00:00.000Z",
+            "other",
+            ""
+          ]
+        ],
+        "answers": ["workspace-not-approved"],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "check",
+            "7",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "2026-12-01T10:00:00.000Z",
+            "work <1>,other",
+            "other"
+          ]
+        ],
+        "answers": ["workspace-not-requested"],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [
+          [
+            "check",
+            "7",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "2026-12-01T10:00:00.000Z",
+            "work <1>",
+            "work <1>"
+          ]
+        ],
+        "answers": ["attached"],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "another participant",
+    "tree": [
+      {
+        "path": "connector-verification-receipt.json",
+        "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-other\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [
+          [
+            "check",
+            "7",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "2026-12-01T10:00:00.000Z",
+            "work <1>",
+            ""
+          ]
+        ],
+        "answers": ["binding-not-current"],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-other\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "epoch behind the generation",
+    "tree": [
+      {
+        "path": "connector-verification-receipt.json",
+        "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 6,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [
+          [
+            "check",
+            "7",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "2026-12-01T10:00:00.000Z",
+            "work <1>",
+            ""
+          ]
+        ],
+        "answers": ["binding-not-current"],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 6,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "half written",
+    "tree": [
+      {
+        "path": "connector-verification-receipt.json",
+        "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessi",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["read"]],
+        "answers": ["CONNECTOR_VERIFICATION_RECEIPT_INVALID"],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessi",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["confirm"], ["read"]],
+        "answers": [
+          "CONNECTOR_VERIFICATION_RECEIPT_INVALID",
+          "CONNECTOR_VERIFICATION_RECEIPT_INVALID"
+        ],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessi",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["clear"], ["read"]],
+        "answers": ["done", "absent"],
+        "after": []
+      }
+    ]
+  },
+  {
+    "name": "empty",
+    "tree": [
+      {
+        "path": "connector-verification-receipt.json",
+        "file": "",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["read"]],
+        "answers": ["CONNECTOR_VERIFICATION_RECEIPT_INVALID"],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["confirm"], ["read"]],
+        "answers": [
+          "CONNECTOR_VERIFICATION_RECEIPT_INVALID",
+          "CONNECTOR_VERIFICATION_RECEIPT_INVALID"
+        ],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["clear"], ["read"]],
+        "answers": ["done", "absent"],
+        "after": []
+      }
+    ]
+  },
+  {
+    "name": "foreign field",
+    "tree": [
+      {
+        "path": "connector-verification-receipt.json",
+        "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"x\": 1\n}\n",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["read"]],
+        "answers": ["CONNECTOR_VERIFICATION_RECEIPT_INVALID"],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"x\": 1\n}\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["confirm"], ["read"]],
+        "answers": [
+          "CONNECTOR_VERIFICATION_RECEIPT_INVALID",
+          "CONNECTOR_VERIFICATION_RECEIPT_INVALID"
+        ],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\",\n  \"x\": 1\n}\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["clear"], ["read"]],
+        "answers": ["done", "absent"],
+        "after": []
+      }
+    ]
+  },
+  {
+    "name": "another schema",
+    "tree": [
+      {
+        "path": "connector-verification-receipt.json",
+        "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 2,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["read"]],
+        "answers": ["CONNECTOR_VERIFICATION_RECEIPT_INVALID"],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 2,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["confirm"], ["read"]],
+        "answers": [
+          "CONNECTOR_VERIFICATION_RECEIPT_INVALID",
+          "CONNECTOR_VERIFICATION_RECEIPT_INVALID"
+        ],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 2,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["clear"], ["read"]],
+        "answers": ["done", "absent"],
+        "after": []
+      }
+    ]
+  },
+  {
+    "name": "time in another spelling",
+    "tree": [
+      {
+        "path": "connector-verification-receipt.json",
+        "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00Z\"\n}\n",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["read"]],
+        "answers": ["CONNECTOR_VERIFICATION_RECEIPT_INVALID"],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00Z\"\n}\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fractional count",
+    "tree": [
+      {
+        "path": "connector-verification-receipt.json",
+        "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 1.5,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["read"]],
+        "answers": ["CONNECTOR_VERIFICATION_RECEIPT_INVALID"],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 1.5,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "over the size bound",
+    "tree": [
+      {
+        "path": "connector-verification-receipt.json",
+        "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                ",
+        "mode": "600"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["read"]],
+        "answers": ["CONNECTOR_VERIFICATION_RECEIPT_INVALID"],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                ",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["confirm"], ["read"]],
+        "answers": [
+          "CONNECTOR_VERIFICATION_RECEIPT_INVALID",
+          "CONNECTOR_VERIFICATION_RECEIPT_INVALID"
+        ],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                ",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["clear"], ["read"]],
+        "answers": ["done", "absent"],
+        "after": []
+      }
+    ]
+  },
+  {
+    "name": "readable by others",
+    "tree": [
+      {
+        "path": "connector-verification-receipt.json",
+        "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+        "mode": "644"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["read"]],
+        "answers": ["CONNECTOR_VERIFICATION_RECEIPT_UNSAFE"],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+            "mode": "644"
+          }
+        ]
+      },
+      {
+        "calls": [["confirm"], ["read"]],
+        "answers": [
+          "CONNECTOR_VERIFICATION_RECEIPT_UNSAFE",
+          "CONNECTOR_VERIFICATION_RECEIPT_UNSAFE"
+        ],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+            "mode": "644"
+          }
+        ]
+      },
+      {
+        "calls": [["clear"], ["read"]],
+        "answers": [
+          "CONNECTOR_VERIFICATION_RECEIPT_UNSAFE",
+          "CONNECTOR_VERIFICATION_RECEIPT_UNSAFE"
+        ],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+            "mode": "644"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a link",
+    "tree": [
+      {
+        "path": "elsewhere",
+        "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+        "mode": "600"
+      },
+      {
+        "path": "connector-verification-receipt.json",
+        "link": "elsewhere"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["read"]],
+        "answers": ["IO"],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "link": "elsewhere"
+          },
+          {
+            "path": "elsewhere",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["confirm"], ["read"]],
+        "answers": ["IO", "IO"],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "link": "elsewhere"
+          },
+          {
+            "path": "elsewhere",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+            "mode": "600"
+          }
+        ]
+      },
+      {
+        "calls": [["clear"], ["read"]],
+        "answers": ["CONNECTOR_VERIFICATION_RECEIPT_UNSAFE", "IO"],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "link": "elsewhere"
+          },
+          {
+            "path": "elsewhere",
+            "file": "{\n  \"ownerId\": \"owner-desktop\",\n  \"sessionId\": \"secure-mcp-session-22222222-2222-4222-8222-222222222222\",\n  \"taskId\": \"secure-mcp-task-22222222-2222-4222-8222-222222222222\",\n  \"taskEpoch\": 7,\n  \"participantId\": \"secure-mcp-main-22222222-2222-4222-8222-222222222222\",\n  \"turnId\": \"secure-mcp-turn-22222222-2222-4222-8222-222222222222\",\n  \"generation\": 7,\n  \"schema\": 1,\n  \"challengeSha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"callIdSha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"workspaceId\": \"work <1>\",\n  \"operation\": \"workspace.list\",\n  \"entryCount\": 2,\n  \"truncated\": false,\n  \"recordedAt\": \"2026-12-01T10:00:00.000Z\"\n}\n",
+            "mode": "600"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a directory",
+    "tree": [
+      {
+        "path": "connector-verification-receipt.json",
+        "dir": "700"
+      }
+    ],
+    "scripts": [
+      {
+        "calls": [["read"]],
+        "answers": ["CONNECTOR_VERIFICATION_RECEIPT_UNSAFE"],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "dir": "700"
+          }
+        ]
+      },
+      {
+        "calls": [["confirm"], ["read"]],
+        "answers": [
+          "CONNECTOR_VERIFICATION_RECEIPT_UNSAFE",
+          "CONNECTOR_VERIFICATION_RECEIPT_UNSAFE"
+        ],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "dir": "700"
+          }
+        ]
+      },
+      {
+        "calls": [["clear"], ["read"]],
+        "answers": [
+          "CONNECTOR_VERIFICATION_RECEIPT_UNSAFE",
+          "CONNECTOR_VERIFICATION_RECEIPT_UNSAFE"
+        ],
+        "after": [
+          {
+            "path": "connector-verification-receipt.json",
+            "dir": "700"
+          }
+        ]
+      }
+    ]
+  }
+]

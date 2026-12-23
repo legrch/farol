@@ -16,7 +16,7 @@ import {
   type CodexChatGptConversation,
   type CodexChatGptProviderRuntime,
 } from "../../apps/desktop/provider/chatgpt";
-import { localOwner } from "../../apps/desktop/provider/local";
+import { localOwner } from "../support/turns";
 
 // Parity between the outer Farol Model bridge and the inner Route B
 // provider, written against the contract being landed in

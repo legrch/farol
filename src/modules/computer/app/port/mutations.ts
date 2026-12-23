@@ -62,7 +62,3 @@ export type WorkspaceMutationDigestInput = Readonly<{
   workspaceId: string;
   operation: WorkspaceMutationOperation;
 }>;
-
-export interface WorkspaceMutationDigester {
-  digest(input: WorkspaceMutationDigestInput): string;
-}

@@ -98,34 +98,31 @@ accepted main, packaging/install and same-chat Brain/code renewal qualification.
 
 ## Setup directory inspection
 
-Adding or changing a folder starts its access check automatically. Setup uses
-`computer.settings.inspect`, a content-free read under the exact current owner
-publication, rather than requiring a stable listing of every child. The native
-adapter opens the selected directory through no-follow descriptors, verifies its
-physical identity and rechecks the approved root. Child-file churn does not
-invalidate that access result. Listing and file operations retain their own
-snapshot, scope and identity checks.
+Adding or changing a folder starts its access check automatically. The
+[folder owner](folder.md) inspects the root in Go, a content-free read under the
+exact current owner publication, rather than requiring a stable listing of every
+child. The native adapter opens the selected directory through no-follow
+descriptors, verifies its physical identity and rechecks the approved root.
+Child-file churn does not invalidate that access result. Listing and file
+operations retain their own snapshot, scope and identity checks.
 
-The response contains the original publication, workspace ID, relative path and
-physical root binding; it contains no child names or file contents. Current
-approval, exclusions, withdrawal and cancellation remain authoritative before
-dispatch and disclosure. The host records a green folder check only after the
+The answer carries the physical root binding and no child names or file contents.
+Current approval, exclusions, withdrawal and cancellation remain authoritative
+before dispatch and disclosure. A green folder check is recorded only after the
 bound result and current configuration agree. A missing inspector fails closed;
 it never falls back to listing or grants wider access.
 
-The desktop adapter waits at most twice (100 ms, then 250 ms) for local
-publication/read contention or a known undispatched backpressure failure before
-trying the pure inspection. Changed generations, genuine refusals, unknown
-responses and mutations are never automatically replayed. Persistent failures
-remain actionable recovery states rather than successful checks.
+No inspection is repeated on its own. Changed generations, refusals, unknown
+answers and mutations are never replayed; persistent failures remain actionable
+recovery states rather than successful checks.
 
 ## Git metadata discovery
 
 [`infra/filesystem.GitMetadata`](../../../../modules/computer/infra/filesystem/metadata.go)
-finds where Git keeps the repository of a measured workspace root. The Settings
-inspection of a workspace root (`computer.settings.inspect`) runs it under the
-approval's history choice and answers `gitMetadata` with the access result; the
-desktop's folder verification records that answer. It reads `.git`, `commondir`
+finds where Git keeps the repository of a measured workspace root. The inspection
+of a workspace root runs it under the approval's history choice and answers the
+Git metadata with the access result; the folder verification records that answer.
+It reads `.git`, `commondir`
 and the `gitdir` backlink and never runs Git. A link, a pipe, a file
 over 4 KiB, a folder of another owner or one that group or others can write, and
 a path spelled unlike the disk's own are not followed.

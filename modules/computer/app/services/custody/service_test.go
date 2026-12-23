@@ -157,8 +157,8 @@ func (f *fake) ReserveKeyChange(context.Context) (func(), capability.Recorded) {
 	return func() { f.reserved-- }, capability.Recorded{Status: capability.RecordDone}
 }
 
-func (f *fake) Running() bool    { return f.running }
-func (f *fake) Unresolved() bool { return f.unresolved }
+func (f *fake) Running(context.Context) bool    { return f.running }
+func (f *fake) Unresolved(context.Context) bool { return f.unresolved }
 
 func (f *fake) Proof(context.Context) (*capability.VerificationProof, error) {
 	f.calls = append(f.calls, "proof")

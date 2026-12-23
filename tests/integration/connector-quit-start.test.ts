@@ -81,7 +81,6 @@ function fixture(honoursCancellation = false, startupAdmission = false) {
     secureMcpConnectorRuntime: () => context.secureMcpConnectorRuntime,
     desktopGoCore: () => context.desktopGoCore,
     operationsStore: () => context.operationsStore(),
-    statePaths: () => ({ secureMcpLaunch: "launch" }),
     createLifecycle: () => context.computerMcpLifecycle(),
   }).stopAndConfirmComputerMcp;
   // The module writes the start-flight fields back to the object Main's own
@@ -206,7 +205,6 @@ it("cancelled Main admission does not continue into connector effects after its 
       installedUpdateAdmission: false,
       desktopGoCore: { observeOriginalStop: () => admitted.promise },
       configuration: { snapshot },
-      connectorCredentialStore: {},
       secureMcpConnectorRuntime: { hasUnresolvedEffect: () => false },
       summaryFenceRecovery: {},
       transitionRefusal: () => ({ ok: false, error: "TRANSITION" }),

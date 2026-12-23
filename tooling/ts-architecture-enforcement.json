@@ -15,16 +15,6 @@
   "baseline": [
     {
       "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/entry.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/fence.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/entry.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/lifecycle.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/configuration/directory.ts",
       "detail": "Imports module internals: src/modules/computer/app/port/readonly.ts"
     },
@@ -231,11 +221,6 @@
     {
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "src/apps/desktop/installed-computer-drain.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/fence.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/installed-computer-drain.ts",
       "detail": "Imports module internals: src/modules/computer/infra/repo/private-workspace-mutation-store.ts"
     },
     {
@@ -277,21 +262,6 @@
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "src/apps/desktop/main.ts",
       "detail": "Imports module internals: src/modules/chat/infra/native/proxy.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/fence.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/lifecycle.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/receipt.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -382,16 +352,6 @@
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "src/apps/desktop/verification.ts",
       "detail": "Imports module internals: src/modules/computer/infra/repo/in-memory-authorities.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/workspace-edit.ts",
-      "detail": "Imports module internals: src/modules/computer/app/port/mutable.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/workspace-edit.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/private-workspace-mutation-store.ts"
     },
     {
       "code": "TS_FILE_WORD",
@@ -592,11 +552,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/workspace-descriptor.ts",
       "detail": "File name is not one lowercase word: workspace-descriptor"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/workspace-edit.ts",
-      "detail": "File name is not one lowercase word: workspace-edit"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1162,11 +1117,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/workspace-descriptor.ts",
       "detail": "File with behavior has no co-located test: workspace-descriptor.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/workspace-edit.ts",
-      "detail": "File with behavior has no co-located test: workspace-edit.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

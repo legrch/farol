@@ -138,18 +138,13 @@ func (a *computerArea) connector() (*connectordesktop.Connector, error) {
 		if err != nil {
 			return nil, err
 		}
-		connector, err := newComputerConnector(a.lifetime, a.owned.ingress, a.buildID, journal, accessrepo.Clock{}, dialConnector, a.owned.store, a.owned.store)
+		connector, err := newComputerConnector(a.lifetime, a.owned.ingress, a.buildID, journal, accessrepo.Clock{}, dialConnector(a.owned.launch.members()), a.owned.store, a.owned.store)
 		if err != nil {
 			return nil, err
 		}
 		connector.Log = a.stores.operationsLog(a.lifetime, connector.ProcessEnd)
 		return connector, nil
 	})
-}
-
-func dialConnector(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (computerclient.ConnectorTransport, error) {
-	listener, err := desktop.StartConnector(ctx, binding, methods)
-	return connectordesktop.NewListener(listener), err
 }
 
 // stopOwner is the root-selected Go owner over the native boot reader. No

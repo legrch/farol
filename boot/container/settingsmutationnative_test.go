@@ -85,17 +85,13 @@ func TestNativeSettingsMutationNormalRuntimeAndCleanRejoin(t *testing.T) {
 	request := wire.ComputerSettingsEditRequest{Publication: publication, WorkspaceId: "00000000-0000-4000-8000-000000000004", RelativePath: "note.md", ExpectedSHA256: hex.EncodeToString(hash[:]), Edits: []wire.ComputerTextEdit{{OldText: "old", NewText: "new"}}}
 	store := &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}}
 	withDeliveryStore(t, runtime, store)
-	out := nativeSettingsCall(t, runtime, "computer.settings.delivery.apply", deliveryOperation, wire.SettingsDeliveryApply{DeadlineMillis: fmt.Sprint(time.Now().Add(10 * time.Second).UnixMilli()), Request: request})
-	if out.Status != "ok" {
-		t.Fatalf("edit: %#v", out)
+	out, err := deliveryRoot{owner: runtime.settingsDelivery}.apply(context.Background(), deliveryOperation, request)
+	if err != nil || !offered(out) {
+		t.Fatalf("edit: %+v %v", out, err)
 	}
-	var offered wire.SettingsDeliveryResult
-	if err := json.Unmarshal(out.Data, &offered); err != nil || offered.Result == nil {
-		t.Fatalf("offer: %s %v", out.Data, err)
-	}
-	completed := offered.Result
+	completed := out.Outcome
 	if completed.Phase != "completed" || completed.Publication != "durable" || completed.Receipt == nil {
-		t.Fatalf("edit result: %s", out.Data)
+		t.Fatalf("edit result: %+v", completed)
 	}
 	after, err := os.ReadFile(target)
 	if err != nil || string(after) != "one new fragment\n" {
@@ -128,31 +124,29 @@ func TestNativeSettingsMutationNormalRuntimeAndCleanRejoin(t *testing.T) {
 	})
 	// Restore the actual saved pending fixture into the distinct delivery owner.
 	withDeliveryStore(t, next, store)
-	observed := nativeSettingsCall(t, next, "computer.settings.delivery.observe", "observe", wire.SettingsDeliveryObserve{DeadlineMillis: fmt.Sprint(time.Now().Add(10 * time.Second).UnixMilli()), Pending: offered.Pending})
-	var redelivered wire.SettingsDeliveryResult
-	if observed.Status != "ok" || json.Unmarshal(observed.Data, &redelivered) != nil || redelivered.Result == nil || redelivered.Result.Phase != "completed" || redelivered.Result.ComputerGeneration != "1" {
-		t.Fatalf("retained result: %s", observed.Data)
+	restored := deliveryRoot{owner: next.settingsDelivery}
+	redelivered, err := restored.observe(context.Background(), out.Pending)
+	if err != nil || !offered(redelivered) || redelivered.Outcome.Phase != "completed" || redelivered.Outcome.ComputerGeneration != 1 {
+		t.Fatalf("retained result: %+v %v", redelivered, err)
 	}
-	crossed := offered.Pending
+	crossed := out.Pending
 	crossed.RelativePath = "other.md"
-	if nativeSettingsCall(t, next, "computer.settings.delivery.observe", "crossed", wire.SettingsDeliveryObserve{DeadlineMillis: fmt.Sprint(time.Now().Add(10 * time.Second).UnixMilli()), Pending: crossed}).Status == "ok" {
+	if _, err := restored.observe(context.Background(), crossed); err == nil {
 		t.Fatal("crossed path rejoined")
 	}
-	if nativeSettingsCall(t, next, "computer.settings.delivery.ack", "ack", wire.SettingsDeliveryACK{DeadlineMillis: fmt.Sprint(time.Now().Add(10 * time.Second).UnixMilli()), ReceiptId: *redelivered.ReceiptId, Pending: redelivered.Pending}).Status != "ok" {
-		t.Fatal("ACK failed")
+	if err := restored.acknowledge(context.Background(), redelivered.ReceiptID, redelivered.Pending); err != nil {
+		t.Fatal("ACK failed", err)
 	}
 	request.Publication = nativeSettingsPublication(t, next, workspace, 2)
 	store.value.Current.Generation = 2
-	replay := nativeSettingsCall(t, next, "computer.settings.delivery.apply", deliveryOperation, wire.SettingsDeliveryApply{DeadlineMillis: fmt.Sprint(time.Now().Add(10 * time.Second).UnixMilli()), Request: request})
-	if replay.Status == "ok" {
+	if _, err := restored.apply(context.Background(), deliveryOperation, request); err == nil {
 		t.Fatal("original operation readmitted")
 	}
 	conflict := request
 	conflict.ExpectedSHA256 = strings.Repeat("0", 64)
-	refused := nativeSettingsCall(t, next, "computer.settings.delivery.apply", "00000000-0000-4000-8000-000000000005", wire.SettingsDeliveryApply{DeadlineMillis: fmt.Sprint(time.Now().Add(10 * time.Second).UnixMilli()), Request: conflict})
-	var failed wire.SettingsDeliveryResult
-	if refused.Status != "ok" || json.Unmarshal(refused.Data, &failed) != nil || failed.Result == nil || failed.Result.Phase != "failed" || failed.Result.Publication != "durable" {
-		t.Fatalf("hash conflict not retained: %s", refused.Data)
+	failed, err := restored.apply(context.Background(), "00000000-0000-4000-8000-000000000005", conflict)
+	if err != nil || failed.Outcome == nil || failed.Outcome.Phase != "failed" || failed.Outcome.Publication != "durable" {
+		t.Fatalf("hash conflict not retained: %+v %v", failed, err)
 	}
 	unchanged, err := os.ReadFile(target)
 	if err != nil || string(unchanged) != string(after) {

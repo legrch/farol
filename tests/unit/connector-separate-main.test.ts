@@ -76,9 +76,28 @@ function fixture() {
   const nativeConfirmation = vi.fn(
     async (_owner: unknown, _options: unknown) => ({ response: 0 }),
   );
-  const prepare = vi.fn(async () => {}),
+  const claim = vi.fn(async (_body: object) => {}),
     send = vi.fn();
-  const clearOld = vi.fn(async () => ({ ok: true }));
+  const clearOld = vi.fn(async (_body: object) => {});
+  // Go's owner of the app check: the claim, its withdrawal and the attachment.
+  const custody = vi.fn(async (call: string, body: object) => {
+    if (call === "claim") await claim(body);
+    if (call === "clear") await clearOld(body);
+    return {
+      result: { ok: true, snapshot: { status: "ready", settings } },
+      answer: {
+        status: "done",
+        attempted: false,
+        evidence: {
+          runtimeGeneration: "b".repeat(64),
+          computerGeneration: "1",
+          workspaceId: fixtureWorkspaceId,
+          challengeSha256: "c".repeat(64),
+          receiptSha256: "d".repeat(64),
+        },
+      },
+    };
+  });
   const readGo = vi.fn(async () => ({ binding }));
   const route = vi.fn(
     async (
@@ -124,10 +143,8 @@ function fixture() {
       embeddedBrowserEnabled: () => true,
       configuration: {
         snapshot: () => ({ status: "ready", settings }),
-        recordSecureMcpAppPending: async () => ({ ok: true }),
         recordChatGptObservation: async () => ({ ok: true }),
-        recordSecureMcpAttachment: async () => ({ ok: true }),
-        clearSecureMcpAppPendingBeforeSubmit: clearOld,
+        custody,
       },
       chatGptRoute: ownerRoute,
       createManagedChatGptRoute: createRoute,
@@ -174,9 +191,6 @@ function fixture() {
       connectorWorkspaceSelection,
       separateAppVerificationScopeCurrent,
       confirmSeparateAppVerificationAttempt,
-      statePaths: () => ({ secureMcpLaunch: "/synthetic-scope" }),
-      connectorAppVerificationAttemptExists: async () => false,
-      prepareConnectorAppVerificationAttempt: prepare,
       waitForConnectorAppReceipt: async () => null,
     }),
   );
@@ -214,7 +228,7 @@ function fixture() {
     expected,
     settings,
     nativeConfirmation,
-    prepare,
+    claim,
     send,
     readGo,
     route,
@@ -319,7 +333,7 @@ describe("actual separate-check desktop admission", () => {
       expect.objectContaining({ operationId, mode: "status" }),
     );
     expect(f.send).toHaveBeenCalledTimes(1);
-    expect(f.prepare).not.toHaveBeenCalled();
+    expect(f.claim).not.toHaveBeenCalled();
     expect(connector.attachment).toEqual(
       original.connectors.secureMcp.attachment,
     );
@@ -397,7 +411,7 @@ describe("actual separate-check desktop admission", () => {
       buttons: ["Cancel", "Test in ChatGPT"],
     });
     expect(f.route).not.toHaveBeenCalled();
-    expect(f.prepare).not.toHaveBeenCalled();
+    expect(f.claim).not.toHaveBeenCalled();
   });
   it("rechecks the Go owner after native approval before permitting one claimed dispatch", async () => {
     const f = fixture();
@@ -406,7 +420,7 @@ describe("actual separate-check desktop admission", () => {
       error: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
     });
     expect(f.readGo).toHaveBeenCalledTimes(2);
-    expect(f.prepare).toHaveBeenCalledTimes(1);
+    expect(f.claim).toHaveBeenCalledTimes(1);
     expect(f.send).toHaveBeenCalledTimes(1);
     expect(f.clearOld).not.toHaveBeenCalled();
     expect(f.settings.setup.connect.outcomeUnknown).toBe(true);

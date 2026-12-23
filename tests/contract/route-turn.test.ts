@@ -4,7 +4,6 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -21,8 +20,6 @@ import {
   type RouteStopEvidence,
 } from "../../apps/desktop/bridge/route.ts";
 import type { Json } from "../../apps/desktop/bridge/wire.ts";
-import type { RouteTurnOwner } from "../../apps/desktop/provider/owner.ts";
-import { testOwner } from "../support/owner.ts";
 
 // The desktop's turn bridge against the real Go turn service, its records, the
 // real task registry and their close, over the real frames. The peer is the
@@ -320,57 +317,6 @@ describe("desktop turn bridge over the Go service", () => {
     });
     expect(await go.held("thread-6")).toBe(false);
     expect(existsSync(go.record(sixth.key))).toBe(false);
-  });
-
-  // The record an earlier version's provider wrote and the one Go writes have
-  // one name below one state directory.
-  it("reads the records of today's journal and writes where it reads", async () => {
-    const root = state();
-    const identity = '{"threadId":"thread-1","turnId":"turn-1"}';
-    const owner: RouteTurnOwner = testOwner(root);
-    const today = async (of: string) => {
-      const receipt = await owner.receive({
-        thread: "thread-1",
-        identity: of,
-        key: sha256(of),
-        binding: sha256("binding"),
-        mentions: [],
-      });
-      if (receipt.kind !== "new") throw new Error(receipt.kind);
-      const answer = await owner.admit(receipt.turn, sha256("intent"));
-      await owner.abandon(receipt.turn);
-      return answer;
-    };
-    expect(await today(identity)).toEqual({ kind: "admitted" });
-    expect(readdirSync(join(root, "provider-turns"))).toEqual([
-      `${sha256(identity)}.json`,
-    ]);
-
-    const go = await launch(root);
-    const admit = async (of: string, intent: string) => {
-      const receipt = done(
-        await go.bridge.receive({
-          ...go.request("thread-1", "unused"),
-          key: sha256(of),
-        }),
-      );
-      const answer = await go.bridge.admit(receipt.turn, sha256(intent));
-      return answer;
-    };
-    expect(await admit(identity, "intent")).toEqual({
-      status: "refused",
-      code: "FAROL_TURN_ALREADY_SUBMITTED",
-    });
-    expect(await admit(identity, "another")).toEqual({
-      status: "refused",
-      code: "FAROL_TURN_INTENT_CONFLICT",
-    });
-    const fresh = '{"threadId":"thread-1","turnId":"turn-2"}';
-    expect((await admit(fresh, "intent")).status).toBe("done");
-    expect(await today(fresh)).toEqual({
-      kind: "refused",
-      code: "FAROL_TURN_ALREADY_SUBMITTED",
-    });
   });
 });
 

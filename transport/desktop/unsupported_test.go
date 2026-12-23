@@ -14,7 +14,7 @@ import (
 // refuses and none hands out an endpoint or a published path.
 func TestUnsupportedConnectorRefuses(t *testing.T) {
 	ctx := context.Background()
-	listener, err := StartConnector(ctx, wire.ComputerConnectorBinding{}, nil)
+	listener, err := StartConnector(ctx, wire.ComputerConnectorBinding{}, nil, nil)
 	if listener != nil || !errors.Is(err, ErrConnectorUnavailable) {
 		t.Fatalf("start = %v, %v", listener, err)
 	}

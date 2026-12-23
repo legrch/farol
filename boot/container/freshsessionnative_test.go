@@ -7,7 +7,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,6 +30,7 @@ import (
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/document"
+	lifecyclerepo "github.com/legrch/farol/modules/computer/infra/repos/lifecycle"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	settingsrepo "github.com/legrch/farol/modules/computer/infra/repos/settings"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
@@ -105,18 +108,17 @@ func testFreshSessionWritableReopen(t *testing.T, interruptedProcess bool) {
 		}
 		hash := sha256.Sum256([]byte("before"))
 		request := wire.ComputerSettingsEditRequest{Publication: publication, WorkspaceId: "00000000-0000-4000-8000-000000000004", RelativePath: name, ExpectedSHA256: hex.EncodeToString(hash[:]), Edits: []wire.ComputerTextEdit{{OldText: "before", NewText: "after"}}}
-		out := nativeSettingsCall(t, r, "computer.settings.delivery.apply", fmt.Sprintf("00000000-0000-4000-8000-%012d", n+1000), wire.SettingsDeliveryApply{DeadlineMillis: fmt.Sprint(time.Now().Add(10 * time.Second).UnixMilli()), Request: request})
-		var offered wire.SettingsDeliveryResult
-		if out.Status != "ok" || json.Unmarshal(out.Data, &offered) != nil || offered.Result == nil || offered.Result.Phase != "completed" || offered.Result.Publication != "durable" || offered.ReceiptId == nil {
-			t.Fatalf("fresh real mutation receipt unavailable: %#v", out)
+		owner := deliveryRoot{owner: r.settingsDelivery}
+		out, err := owner.apply(context.Background(), fmt.Sprintf("00000000-0000-4000-8000-%012d", n+1000), request)
+		if err != nil || !offered(out) || out.Outcome.Phase != "completed" || out.Outcome.Publication != "durable" {
+			t.Fatalf("fresh real mutation receipt unavailable: %+v %v", out, err)
 		}
 		data, err := os.ReadFile(filepath.Join(workspace, name))
 		if err != nil || string(data) != "after" {
 			t.Fatal("new file edit did not execute exactly once", err)
 		}
-		ack := nativeSettingsCall(t, r, "computer.settings.delivery.ack", fmt.Sprintf("new-ack-%d", n), wire.SettingsDeliveryACK{DeadlineMillis: fmt.Sprint(time.Now().Add(10 * time.Second).UnixMilli()), ReceiptId: *offered.ReceiptId, Pending: offered.Pending})
-		if ack.Status != "ok" {
-			t.Fatal("current delivery ACK unconfirmed", ack)
+		if err := owner.acknowledge(context.Background(), out.ReceiptID, out.Pending); err != nil {
+			t.Fatal("current delivery ACK unconfirmed", err)
 		}
 		closed := nativeSettingsCall(t, r, "core.fresh.close", "close-current", wire.CoreFreshClose{})
 		if closed.Status != "ok" || r.Close() != nil {
@@ -261,6 +263,46 @@ func claimUnlocked(t *testing.T, path string) bool {
 	}
 	defer f.Close()
 	return unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB) == nil
+}
+
+// The fresh start of the launch root comes before this start creates anything: a
+// member that stays refuses it with the profile untouched, and one that is just
+// leaving is waited for.
+func TestFreshSessionTakesTheLaunchRootBeforeItCreatesAnything(t *testing.T) {
+	launch, _, _ := recoveryNativeFixture(t)
+	launch.StartupMode = "fresh"
+	state, err := filepath.EvalSymlinks(t.TempDir())
+	if err == nil {
+		err = errors.Join(os.Chmod(state, 0o700), os.MkdirAll(computerAuthority(state), 0o700))
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	launch.StateDirectory = state
+	markers, err := lifecyclerepo.New(computerAuthority(state))
+	if err != nil {
+		t.Fatal(err)
+	}
+	member, err := markers.Lock(context.Background(), false, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := recoverySnapshot(t, launch.Profile.Root)
+	if r, err := NewNativeRuntime(context.Background(), launch, "beside-a-member", BuildID); r != nil || err == nil {
+		t.Fatal("started beside a living member", err)
+	}
+	if after := recoverySnapshot(t, launch.Profile.Root); !maps.Equal(before, after) {
+		t.Fatal("a refused start created something")
+	}
+	released := make(chan error, 1)
+	time.AfterFunc(300*time.Millisecond, func() { released <- member.Release() })
+	r, err := NewNativeRuntime(context.Background(), launch, "after-a-member", BuildID)
+	if err != nil {
+		t.Fatal("a member that was leaving failed the start", err)
+	}
+	if err := errors.Join(<-released, r.Close()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestFreshSessionAbandonedGenerationIsNeverReopened(t *testing.T) {

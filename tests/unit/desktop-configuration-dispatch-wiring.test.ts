@@ -116,7 +116,7 @@ describe("configuration dispatch wiring in main", () => {
     expect(composition("quit")).toContain(
       'done.configureProduct({ kind: "computer.verify-workspace", workspaceId })',
     );
-    expect(source.match(/\n {6}configureAdmittedProduct,\n/g)).toHaveLength(3);
+    expect(source.match(/\n {6}configureAdmittedProduct,\n/g)).toHaveLength(2);
     expect(source.match(/\n {6}deliverConfigurationReply,\n/g)).toHaveLength(2);
   });
 

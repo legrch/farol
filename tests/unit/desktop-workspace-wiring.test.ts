@@ -49,7 +49,6 @@ describe("workspace host wiring in main", () => {
     expect(body).toContain(
       " authorityTransitions: () => cells.authority.transitions, desktopAdmission: later.desktopAdmission, codexAgentOperationActive: tasks.codexAgentOperationActive,",
     );
-    expect(body).toContain(" workspaceCheckEvidence,");
     expect(body).toContain(" discoverExecutables,");
     expect(composition("host")).toContain(
       "desktopAdmission: () => services.desktopAdmission,",
@@ -121,9 +120,10 @@ describe("workspace host wiring in main", () => {
     );
   });
 
-  it("keeps the pending pick in its cell, beside the edit", async () => {
+  // Go keeps the pick and the preview; this process only knows that one waits.
+  it("keeps the previewed edit in its cell", async () => {
     expect(await readFile(stateSource, "utf8")).toContain(
-      "pick: createCell<PendingWorkspacePickValue | null>(null),",
+      "edit: createCell<PreviewedEdit | null>(null),",
     );
   });
 });

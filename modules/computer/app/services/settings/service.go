@@ -56,7 +56,7 @@ var (
 	errLease      = errors.New("WORKSPACE_MUTATION_PROMOTION_PENDING")
 	errQuit       = errors.New("AUTHORITY_CHANGE_IN_PROGRESS")
 	errReadBack   = errors.New("SETTINGS_READ_BACK_FAILED")
-	errMissing    = errors.New("SETTINGS_DOCUMENT_MISSING")
+	errMissing    = errors.New("the settings document of an approved profile is missing")
 	errTasks      = errors.New("TASK_CURRENT_SETTINGS_UNAVAILABLE")
 )
 
@@ -118,6 +118,8 @@ type Service struct {
 	sequence uint64
 	changed  chan struct{}
 	quiet    bool
+	// leases are the holds of admitted edits. A hold ends without a turn.
+	leases map[string]peer.DocumentLease
 	// The rest is read and written inside a turn.
 	authority peer.DocumentAuthority
 	// withdrawn says the approval is withdrawn and no publication used it.
@@ -126,7 +128,6 @@ type Service struct {
 	// document held is then only what is shown.
 	unread bool
 	cut    *cut
-	leases map[string]peer.DocumentLease
 }
 
 // cut is the one withdrawal a fence makes, with its answer.

@@ -757,6 +757,13 @@ export class OperationsStore implements OperationsRecorder {
       }),
       until,
     );
+    // A lookup the core would not serve is not a log without an answer: it
+    // keeps its class and its code.
+    if (
+      (outcome?.status === "refused" || outcome?.status === "unknown") &&
+      outcome.code
+    )
+      throw new BridgeError(outcome.status, outcome.code);
     if (outcome?.status !== "ok") return { status: "unavailable" };
     try {
       const answer = outcome.data as unknown as {

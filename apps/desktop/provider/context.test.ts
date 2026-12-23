@@ -45,12 +45,6 @@ async function build(
     confirm: vi.fn(),
     deliver: vi.fn(),
   };
-  const fence = {
-    raise: vi.fn(async () => {}),
-    lower: vi.fn(async () => {}),
-    release: vi.fn(async () => {}),
-    reconcile: vi.fn(async () => {}),
-  };
   const onContextView = vi.fn();
   const options: CodexContextControllerOptions = {
     ownerId: "owner",
@@ -68,7 +62,6 @@ async function build(
       },
       forget: async () => true,
     },
-    fence,
     onContextView,
   };
   const controller = await createCodexContextController(options);
@@ -77,7 +70,7 @@ async function build(
       history: async () => [],
       note: async () => true,
     });
-  return { controller, bridge, fence, events, ask, callbacks, onContextView };
+  return { controller, bridge, events, ask, callbacks, onContextView };
 }
 
 describe("context controller start", () => {
@@ -96,34 +89,6 @@ describe("context controller start", () => {
 });
 
 describe("what Go asks of the desktop", () => {
-  it("moves the connector fence by operation and task", async () => {
-    const h = await build();
-    const named = { operation: "op-1", task: "task-1" };
-    for (const kind of ["raise", "lower", "release"]) {
-      await expect(h.ask(kind, named)).resolves.toEqual({});
-    }
-    await h.ask("reconcile", {
-      fenced: [{ operation: "op-2", task: "task-2" }],
-    });
-    expect(h.fence.raise).toHaveBeenCalledWith({
-      operationId: "op-1",
-      taskId: "task-1",
-    });
-    expect(h.fence.lower).toHaveBeenCalledWith("op-1");
-    expect(h.fence.release).toHaveBeenCalledWith("task-1");
-    expect(h.fence.reconcile).toHaveBeenCalledWith([
-      { operationId: "op-2", taskId: "task-2" },
-    ]);
-  });
-
-  it("fails an ask whose fence did not move, so that Go sends nothing", async () => {
-    const h = await build();
-    h.fence.raise.mockRejectedValueOnce(new Error("EACCES"));
-    await expect(
-      h.ask("raise", { operation: "op-1", task: "task-1" }),
-    ).rejects.toThrow("EACCES");
-  });
-
   it("answers no handoff question about a compaction that is not open", async () => {
     const h = await build();
     await expect(

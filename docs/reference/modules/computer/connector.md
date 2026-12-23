@@ -248,82 +248,86 @@ about it. Where Go is deliberately stricter, a row keeps
 the desktop's answer and names the difference: do not align Go with the desktop
 there.
 
-## The Go owner of the key and the app check (not yet called)
+## The key and the app check
 
-`app/services/custody` owns the control plane key and the single Send of an app
-verification. Nothing composes it yet: the desktop still does both.
+`app/services/custody` is the only owner of the control plane key and of the
+single Send of an app verification. The desktop keeps the window's input, the
+native consent, the ChatGPT page and its admissions, and the 45 second app
+receipt wait (`connector/wait.ts`); it holds no key file, claim file or rule of
+either.
 
-- `Configure` is one key change: the reservation of the
-  [authority's owner](authority.md), the checks in the desktop's order, the fence
-  begun in the settings document, the key file replaced, the fence settled or
-  released. A key file failure before its rename keeps the old key and releases
-  the fence; from the rename on it is unknown, the fence stays and nothing is
-  repeated. A settlement that failed is retained in memory and retried only by
-  the same key and tunnel over the same document; `Recovery` answers it.
+- `Configure` is one key change: the reservation, the checks in their order, the
+  fence begun in the settings document, the key file replaced, the fence settled
+  or released. A key file failure before its rename keeps the old key and
+  releases the fence; from the rename on it is unknown, the fence stays and
+  nothing is repeated. A settlement that failed is retained in memory and retried
+  only by the same key and tunnel over the same document. A core that dies
+  between the rename and the settlement leaves the fence, and after a restart
+  nothing is retained.
 - `Claim` writes the exclusive claim file and then the pending record. Only a
-  done answer grants the Send. `Clear` withdraws the mark of an attempt that
+  done answer grants the Send. A claim of unknown outcome stays consumed and
+  never grants a second one. `Clear` withdraws the mark of an attempt that
   stopped before sending; `Attempted` answers whether a challenge is consumed.
 - `Attach` records the answered challenge from the connector's own proof and
   looks at the document again after reading it.
-- `Reference` names the key file to the tunnel client, never the key;
-  `desktop/start` answers the start's key port with it. `Settle` records at a
-  launch whether a key is saved, where the settings say otherwise; a key file
-  that cannot be read records nothing.
-- `infra/repos/custody` holds the key and claim files. A key is saved where its
-  private file opens: one that does not open is an error and not a missing key,
-  and no byte of it is read to tell. `desktop/custody` answers
-  the record port over `app/services/settings`, and the package comment of the
-  service states the lock order.
+- `Reference` names the key file to the tunnel client, never the key. The
+  tunnel's configuration asks it (`desktop/start`), so the desktop names no key
+  and learns no path; without a saved key the configuration is refused before the
+  tunnel owner hears of it.
+- `Settle` records whether a key is saved, where the settings say otherwise, and
+  answers it. The desktop asks at a launch, before any start or resume, and again
+  before a start. A key file that cannot be read records nothing.
+- The record these commands write (the tunnel, the credential and its fence, the
+  pending check and the attachment) is no change of
+  `computer.settings.document.change`, which refuses each of them.
+- `infra/repos/custody` holds the key and claim files, under the private and
+  state directories the core was started over. A key is saved where its private
+  file opens: one that does not open is an error and not a missing key, and no
+  byte of it is read to tell.
 
-`tests/integration/connector-credential-cases.test.ts` records each path of the
-desktop with its answer, the order of its calls, the digests of the settings and
-the key, the claim bytes and the retained recovery;
-`tests/integration/custody` replays them. The rows are recorded again while the
-desktop still does this, with Go's core writing the settings, and are frozen at
-the switch.
+The desktop asks each command once (`computer.custody.configure`, `attempted`,
+`claim`, `clear`, `attach`, `settle`; `bridge/settings.ts`) as it asks the
+[settings owner](settings.md#how-the-desktop-asks): every effect goes under its
+own operation ID, a repeated one and a lost answer are unknown, and an answer
+carries the settings as they then stand. The key crosses the private pipe once,
+in the body of `configure`; no answer, record, log or receipt carries it.
+`desktop/custody` answers the record port over `app/services/settings`, and the
+package comment of the service states the lock order.
 
-Where Go differs, on purpose:
+The desktop still owns its one [reservation](authority.md), its admissions, the
+connector start and its knowledge of the connector process. What Go cannot see of
+them travels with a request: `configure` says that the desktop holds the
+reservation until the answer, without which the change is refused, and both
+`configure` and `attach` say whether it holds a connector running or unresolved.
+Go adds what its own tunnel owner holds. The window keeps the last `configure`
+answer's recovery only to show it and to name it back; Go judges the name.
+
+`tests/integration/custody` replays
+`tests/fixtures/connector-credential-cases.json`: each path of the removed
+desktop code with its answer, the order of its calls, the digests of the settings
+and the key, the claim bytes and the retained recovery. The rows are frozen:
+nothing records them again.
+
+Where Go differs from what the desktop did, on purpose:
 
 - `Claim` itself refuses a first claim over an unsettled check, which the desktop
-  refuses only before its route, and compares the scope's build.
+  refused only before its route, and compares the scope's build.
 - `Claim` grants only over a prepared, unanswered challenge of a ready runtime.
-  The desktop asks that before its route; at the dispatch intent it also lets an
+  The desktop asked that before its route; at the dispatch intent it also let an
   attached proof stand for the challenge.
 - The pending record is written only if the settings owner, in its own turn,
   still sees the claimed scope and the separate check's conditions. The desktop
-  compares the runtime generation alone there. A refusal is answered as unknown
+  compared the runtime generation alone there. A refusal is answered as unknown
   and keeps the claim.
 - `Attach` records a proof only for the folder that is still selected, asked
   after the proof was read and again in the settings owner's turn. The desktop
-  does not look again when the check names no scope.
+  did not look again when the check named no scope.
 - A claim or pending record of unknown outcome is answered as unknown, although
   its code, `CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE`, reads as a refusal
-  in the window. The switch maps the status, not the code.
-- A recovery change is not announced: each `Configure` answer carries it.
-
-### The switch
-
-It follows the settings switch: [Go is the only writer of the settings
-document](settings.md#how-the-desktop-asks).
-
-| Desktop today                                                        | Becomes                       |
-| -------------------------------------------------------------------- | ----------------------------- |
-| `connector.configure` and the key step of save-and-connect           | `computer.custody.configure`  |
-| `credentialRecovery()` (`configuration/connector.ts`)                | The last answer's recovery    |
-| The existence question (`connector/verify.ts`, `connector/check.ts`) | `computer.custody.attempted`  |
-| The claim and pending record at the dispatch intent                  | `computer.custody.claim`      |
-| The clearing of a send that did not happen                           | `computer.custody.clear`      |
-| `recordSecureMcpAttachment` (`connector/check.ts`)                   | `computer.custody.attach`     |
-| `status()` at launch (`boot/recover.ts`, `connector/credential.ts`)  | `Settle` of the service       |
-| `reference()` before a start (`connector/start.ts`)                  | Named to the tunnel inside Go |
-
-The switch also needs the service's `ConnectorProcess` over the Go tunnel owner
-and its `VerificationProofs` over the connector session. It deletes
-`connector/{key,attempt,credential}.ts`, the retained fence of
-`configuration/connector.ts`, the attachment rules of `connector/check.ts` and
-the connector writers of `configuration/product.ts`. The native consent, the
-ChatGPT page, its admissions and the 45 second app receipt wait
-(`connector/wait.ts`) stay.
+  in the window: the desktop reads the status, not the code.
+- A recovery change is not announced by Go: each `configure` answer carries it.
+- A claim of a recovery that Go does not hold is refused at the save step of
+  save-and-connect, not at its admission.
 
 ## The Go owner of a start (not yet called)
 
@@ -332,7 +336,8 @@ a lost transport and the supervision that decides one. Nothing composes it yet:
 the desktop still does all of it. Its ports are in
 `app/ports/capability/start.go`; `desktop/start` answers the record port over
 `app/services/settings`, the reservation port over `app/services/authority` and
-the key port over `app/services/custody`.
+the key port over `app/services/custody`, which the tunnel's configuration already
+asks.
 `desktop/connector` answers the session port over `app/services/session` with
 `StartSession`, which stands where the desktop's host bridge stands: every open
 and close of the backend goes through it, and only the session's own refusal
@@ -343,8 +348,8 @@ composed returns when its context ends. The one exception is the publication
 effects gate, whose wait no context ends.
 `desktop/tunnel` answers the tunnel and sample ports: `Owner` is the one tunnel
 owner its desktop calls reach, and `Sample` judges one probe as its observation
-does, taking none for a caller that stopped waiting. The receipt store of
-`infra/repos/receipt` answers the receipt port with `Clear`. The
+does, taking none for a caller that stopped waiting. The launch root's one
+[receipt store](#launch-root-owners) is the receipt port. The
 original Stop owner of `app/services/connector` is the record of stops, and
 `Slot` of `infra/admission` is the task slot.
 
@@ -513,47 +518,104 @@ lacks; and one port that answers from memory whether the desktop quits or
 installs, an Agent runs, or a workspace edit or ChatGPT task uses the connector.
 It deletes the five files above and their tests.
 
-## Closed MCP reconciliation provenance
+## Launch root owners
 
-The transitional TypeScript `PrivateMcpLifecycle` adapter retains one native
-exclusive lifetime claim while it validates the existing stopping marker,
-bounded private instance namespace, absence of shell groups and the enclosing
-host's work proof. It journals and archives inactive markers through the
-existing pending fence and exact operation identity. This does not confirm an
-old stop, settle an effect or grant a new connector owner.
+Go alone decides the three states under the launch root that say whether work may
+start and whether a Stop is proven. Names, bytes, modes, lock protocol and
+archive layout are the ones TypeScript wrote, so a root left by an older version,
+or by its crash, is read as before, and an older process that still holds a lock
+is respected. A core without a state directory admits no member and serves no
+launch or receipt method.
 
-`reconcileInactive` preserves the schema 1 failed-Quit identity. The separate
-`reconcileInactiveAfterCrash` primitive records schema 2
-with `basis: "failed-run"`, exact run/config digests and the same bounded
-instance list. Completed metadata remains `retired_unconfirmed`; it contains no
-fabricated Quit digest, drain, ACK or terminal observation. Neither entry may
-adopt the other schema's prepared plan, even when digest strings match. Changed
-run, config or operation identity refuses further relocation. Both use the same
-native exclusion, private-file checks, revocation, journal durability and
-partial-operation fences.
+| State                                                   | Owner (`app/services`) | Files (`infra/repos`) |
+| ------------------------------------------------------- | ---------------------- | --------------------- |
+| `mcp-lifecycle/`                                        | `lifecycle`            | `lifecycle`           |
+| `execution-fence/` and `execution-fence-mutation.lock/` | `fence`                | `fence`               |
+| `connector-verification-receipt.json`                   | `receipt`              | `receipt`             |
 
-The crash primitive requires trusted enclosing promotion/Computer exclusion and
-canonical work proof; digest values and a free lifetime claim supply neither.
-The explicit closed Dev preserved-history maintenance host selects it only
-after canonical Go idle observation, before Chat preparation. That host binds
-the retained run/config snapshots, holds the original promotion and Computer
-exclusions, and repeats its process, state and promotion-lease proofs inside the
-native lifetime claim. Every proof also reuses the existing closed-Computer
-durable-work guard: unresolved connector mutation and delegation journals refuse,
-independently of the separate Go Computer/Task namespaces. Computer exclusion
-proves that no admitted owner is active; it does not settle durable effects.
-Source/build attestation is rechecked before and after
-canonical observation. After reconciliation it confirms only its own maintenance
-stop and repeats zero-wait idle checks. Unsafe markers, live lifetime claims,
-shell groups and unknown work still refuse. Startup UI and ordinary MCP ingress
-do not select it; original child terminal custody, assembled startup recovery
-and installed/live-provider acceptance remain separate gates.
+The receipt has one port, `repo.VerificationReceipt`, and one store with one
+lock, which boot composes once for the launch root. `computer.receipt.clear` and
+a start clear it. `computer.receipt.confirm` and a drain of the
+[authority](authority.md) remove it under one certificate with one digest. A
+failure is refused before the unlink and unknown from it on.
 
-The [Darwin crash-reconciliation tests](../../../../tests/integration/private-mcp-crash-reconciliation.test.ts)
-exercise actual private files and native lifetime claims, retaining every new
-fixture root. Their run/config hashes and enclosing work proofs are synthetic;
-they qualify schema separation, marker custody and native refusal fences, not
-real failed-run provenance or application recovery.
+The execution fence covers a member's call for as long as the core runs it: a
+summary phase and such a call never overlap. It does not cover a command that
+runs on after the call that started it has returned. The service can reserve a
+shell marker for one, and no product code does, so a chat may be compacted while
+such a command still runs. TypeScript had the same gap.
+
+A Stop and a preparation or a confirmation are ordered by a revision, the
+owner's lifetime and the number of its newest Stop. A Stop answers it, the
+desktop's read of the state answers the current one, and a preparation and a
+confirmation carry the one the desktop saw last. One that is not current is
+refused and writes nothing, however late it is served, so a Stop is served while
+a preparation waits for a member to leave.
+
+- An unreadable, foreign or half-written file refuses new work and is left
+  where it is. A start's fence reconciliation drops what the context store no
+  longer holds as running.
+- A change that may have reached the disk fails with an unknown outcome. A
+  raise that answers unknown counts as raised.
+- No process identifier is recorded or consulted. Only the exclusive
+  `lifetime.lock` proves that no member is left; a marker that stays behind is
+  history. A shell marker and the mutation lock outlive their process and are
+  never taken by age.
+- One removal is new: a fresh start that holds the lifetime and the admission
+  alone removes the mutation directory if it is empty, because every holder is
+  then proven gone. TypeScript left the fence shut for good.
+
+### Members are connections
+
+The MCP process runs no effect of its own: each one goes over its connector
+connection to the core. That connection is the member.
+[`desktop/lifecycle`](../../../../modules/computer/desktop/lifecycle/session.go)
+states what it may call:
+
+- `computer.member.join`, with the digest of the launch file, is its first call.
+  Until it is answered every other call of the connection is refused, and a
+  second join is refused. The core then holds the shared lifetime lock for it.
+- Every call runs inside the execution fence, asked once by the service that
+  raises it. A standing Stop refuses the call; a Stop that arrives while it runs
+  leaves its outcome unknown. Only `operation.log.{append,labels,flush}`, which
+  record what the member did, need the join alone. A refused lookup in that log
+  reaches the tool answer with its class and code.
+- `computer.member.observe` is the one waiting read by which a Stop reaches the
+  process. It is bounded and asked again; when it fails the process closes.
+- `computer.member.leave` ends the membership and is refused while calls are
+  under way; the process asks again for two seconds, and only one that left says
+  on its stderr that it drained. A connection that ends without it is a member
+  that crashed: its
+  marker stays and its lock goes, after the core has ended or classified every
+  call that connection started. A departure that could not be recorded answers
+  its failure and keeps the lock only until the connection ends; the marker stays
+  as history.
+
+A process that outlives its core is harmless. It can start nothing: it has no
+path to the workspace or a shell except its connection, which is gone with the
+core, and it closes itself. The next core finds its marker and no lock.
+
+### The desktop calls
+
+`computer.launch.{prepare,stop,wait,confirm,observe,drain,release}` and
+`computer.receipt.{clear,confirm}` are all the desktop asks. A preparation is
+served in the order of the pipe, so a Stop sent after it wins, and a second one
+revokes the first. `drain` holds the execution fence for an installed update
+until `release`, or until the desktop connection ends. Raising, lowering,
+releasing and reconciling the fence happen inside the context owner and cross no
+pipe. A fresh start is part of the core's own start and passes an inherited Stop.
+
+Without a core the desktop prepares nothing, drains nothing and proves no
+receipt cleanup. A Stop asked of a core that is gone, or whose answer was lost,
+stays unconfirmed for the run.
+
+The closed reconciliation of the TypeScript owner was removed with it; its
+callers had been removed before. Go reads a pending `reconciling-` claim and
+refuses.
+
+[`tests/integration/computer`](../../../../tests/integration/computer) holds Go
+to the trees and answers the TypeScript owners recorded before they were
+deleted. Nothing records those rows again.
 
 The app/root/TypeScript adapter tests use offline value or stream fixtures and
 synchronization. Four native Store suites cover journal publication, withdrawal

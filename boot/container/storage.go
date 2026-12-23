@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	chatsaved "github.com/legrch/farol/modules/chat/app/services/conversation"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
@@ -17,18 +19,30 @@ import (
 	turnclock "github.com/legrch/farol/modules/chat/infra/clock"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	chatlease "github.com/legrch/farol/modules/chat/infra/lease"
+	fencepeer "github.com/legrch/farol/modules/chat/infra/peer/fence"
 	savedrepo "github.com/legrch/farol/modules/chat/infra/repos/conversation"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	operationrepo "github.com/legrch/farol/modules/chat/infra/repos/operation"
 	stagingrepo "github.com/legrch/farol/modules/chat/infra/repos/staging"
+	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
+	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
 	auditsvc "github.com/legrch/farol/modules/computer/app/services/audit"
+	fencesvc "github.com/legrch/farol/modules/computer/app/services/fence"
+	lifecyclesvc "github.com/legrch/farol/modules/computer/app/services/lifecycle"
+	receiptsvc "github.com/legrch/farol/modules/computer/app/services/receipt"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
+	fencect "github.com/legrch/farol/modules/computer/contracts/fence"
 	auditdesktop "github.com/legrch/farol/modules/computer/desktop/audit"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	memberdesktop "github.com/legrch/farol/modules/computer/desktop/lifecycle"
 	"github.com/legrch/farol/modules/computer/domain/audit"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	auditrepo "github.com/legrch/farol/modules/computer/infra/repos/audit"
+	fencerepo "github.com/legrch/farol/modules/computer/infra/repos/fence"
+	lifecyclerepo "github.com/legrch/farol/modules/computer/infra/repos/lifecycle"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	receiptrepo "github.com/legrch/farol/modules/computer/infra/repos/receipt"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
@@ -36,6 +50,100 @@ import (
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
 )
+
+// computerAuthority is the launch root under a state directory that the
+// connector, its processes and the context owner share. The desktop app names
+// it the same.
+func computerAuthority(directory string) string {
+	return filepath.Join(directory, "secure-mcp-connector", "computer-authority")
+}
+
+// launchOwners are the owners of one launch root: the one fence, which the
+// context owner raises and every member's call is admitted by, and the one
+// lifetime.
+type launchOwners struct {
+	fence    *fencesvc.Service
+	lifetime *lifecyclesvc.Service
+	// pipe is what the desktop asks of the same owners.
+	pipe *memberdesktop.Pipe
+	// receipts is the one store of the root's verification receipt: whatever is
+	// composed over that file takes this one, and with it its lock.
+	receipts computerrepo.VerificationReceipt
+}
+
+func newExecutionFence(directory string) (*fencesvc.Service, error) {
+	files, err := fencerepo.New(computerAuthority(directory))
+	if err != nil {
+		return nil, err
+	}
+	return fencesvc.New(files, time.Now), nil
+}
+
+func newLaunchOwners(directory string) (launchOwners, error) {
+	fence, err := newExecutionFence(directory)
+	if err != nil {
+		return launchOwners{}, err
+	}
+	markers, err := lifecyclerepo.New(computerAuthority(directory))
+	if err != nil {
+		return launchOwners{}, err
+	}
+	lifetime, err := lifecyclesvc.New(markers, fencesvc.Borrow(fence))
+	if err != nil {
+		return launchOwners{}, err
+	}
+	receipts, err := receiptrepo.Open(computerAuthority(directory))
+	if err != nil {
+		return launchOwners{}, err
+	}
+	return launchOwners{fence, lifetime, memberdesktop.NewPipe(lifetime, fence, receiptsvc.New(receipts)), receipts}, nil
+}
+
+func (r *owners) openLaunchRoot(directory string) (err error) {
+	r.launch, err = newLaunchOwners(directory)
+	return err
+}
+
+// fences is the launch root's fence as the context owner raises it. A launch
+// without a state directory builds no context owner and never asks.
+func (l launchOwners) fences(string) (client.ContextFences, error) {
+	return fencepeer.New(fencect.New(l.fence)), nil
+}
+
+// members admits the connections of the connector to the launch root. A launch
+// without a state directory has the owners of no root, which admit none.
+func (l launchOwners) members() desktop.Sessions {
+	return memberdesktop.Admit(l.lifetime, l.fence).Session
+}
+
+// dialConnector starts connector endpoints whose every connection is a member.
+func dialConnector(members desktop.Sessions) func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (computerclient.ConnectorTransport, error) {
+	return func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (computerclient.ConnectorTransport, error) {
+		listener, err := desktop.StartConnector(ctx, binding, methods, members)
+		return connectordesktop.NewListener(listener), err
+	}
+}
+
+// LaunchRoot is the launch root of one state directory as a composition that
+// serves a connector's member itself takes it: what the desktop asks of the
+// root, and the sessions that admit members to it.
+func LaunchRoot(directory string) (map[string]desktop.Method, desktop.Sessions, error) {
+	launch, err := newLaunchOwners(directory)
+	if err != nil {
+		return nil, nil, err
+	}
+	return launch.pipe.Methods(), launch.members(), nil
+}
+
+// ContextFences is the execution fence of one state directory as the context
+// owner raises it, for a composition that serves the context owner alone.
+func ContextFences(directory string) (client.ContextFences, error) {
+	fence, err := newExecutionFence(directory)
+	if err != nil {
+		return nil, err
+	}
+	return fencepeer.New(fencect.New(fence)), nil
+}
 
 // storageArea is what one start keeps on disk: the profile roots and the owners
 // over them.
@@ -176,6 +284,22 @@ func savedChat(state func(func(string) error) error, ledger *chatoperation.Servi
 		return err
 	})
 	return owned, err
+}
+
+// openOperations wires the ledger of one-shot ChatGPT operations and, beside it,
+// the owners of the saved conversation and of the prepared task. All act when
+// asked.
+func (r *owners) openOperations(state func(func(string) error) error, buildID string) (err error) {
+	r.operations, err = chatOperations(state, buildID)
+	if err != nil {
+		return err
+	}
+	r.savedChat, err = savedChat(state, r.operations)
+	if err != nil {
+		return err
+	}
+	r.prepared, err = preparedTask(state, r.operations)
+	return err
 }
 
 // taskLedger is the ledger's owner as the prepared task records an attachment

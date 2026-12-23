@@ -47,15 +47,7 @@ async function connect(options: Partial<GoComputerMcpOptions> = {}) {
     new ComputerBridge({ request }),
     execution,
     context,
-    {
-      fence: {
-        acquireAdmission: async () => ({
-          admitted: true as const,
-          release: async () => {},
-        }),
-      },
-      ...options,
-    },
+    options,
   );
   const statusIndex = registration.mock.calls.findIndex(
     ([name]) => name === "computer_connection_status",
@@ -193,17 +185,11 @@ it.each([
     expect(f.request).not.toHaveBeenCalled();
   },
 );
-it("does not enter Go observation when the existing fence refuses", async () => {
-  const observe = vi.fn(async () => ({ binding }));
-  const f = await connect({
-    connectionStatus: { observe },
-    fence: {
-      acquireAdmission: async () => ({
-        admitted: false as const,
-        code: "COMPUTER_MCP_STOPPING",
-      }),
-    },
+it("answers Go's fence refusal of an observation with its code", async () => {
+  const observe = vi.fn(async () => {
+    throw new BridgeError("refused", "COMPUTER_SUMMARY_PHASE_ACTIVE");
   });
+  const f = await connect({ connectionStatus: { observe } });
   const result = await f.client.callTool({
     name: "computer_connection_status",
     arguments: {},
@@ -211,10 +197,10 @@ it("does not enter Go observation when the existing fence refuses", async () => 
   expect(result.isError).toBe(true);
   expect(result.structuredContent).toMatchObject({
     status: "refused",
-    code: "COMPUTER_MCP_STOPPING",
+    code: "COMPUTER_SUMMARY_PHASE_ACTIVE",
     retry: "never",
   });
-  expect(observe).not.toHaveBeenCalled();
+  expect(observe).toHaveBeenCalledTimes(1);
 });
 it("rejects invented status inputs without an observation", async () => {
   const observe = vi.fn(async () => ({ binding }));
@@ -226,19 +212,11 @@ it("rejects invented status inputs without an observation", async () => {
   expect(result.isError).toBe(true);
   expect(observe).not.toHaveBeenCalled();
 });
-it("suppresses a known observation when admission release is unknown", async () => {
-  const observe = vi.fn(async () => ({ binding }));
-  const f = await connect({
-    connectionStatus: { observe },
-    fence: {
-      acquireAdmission: async () => ({
-        admitted: true,
-        release: async () => {
-          throw Error("private release detail");
-        },
-      }),
-    },
+it("keeps Go's release failure of an observation unknown", async () => {
+  const observe = vi.fn(async () => {
+    throw new BridgeError("unknown", "COMPUTER_EXECUTION_FENCE_RELEASE_FAILED");
   });
+  const f = await connect({ connectionStatus: { observe } });
   const result = await f.client.callTool({
     name: "computer_connection_status",
     arguments: {},
@@ -250,7 +228,6 @@ it("suppresses a known observation when admission release is unknown", async () 
   });
   expect(result.structuredContent).not.toHaveProperty("data");
   expect(observe).toHaveBeenCalledTimes(1);
-  expect(JSON.stringify(result)).not.toContain("private release detail");
 });
 it("keeps an observation failure instead of inventing a healthy result", async () => {
   const observe = vi.fn(async () => {
@@ -270,7 +247,7 @@ it("keeps an observation failure instead of inventing a healthy result", async (
   expect(observe).toHaveBeenCalledTimes(1);
 });
 
-it.each(["before", "during", "release", "stop"])(
+it.each(["before", "during", "stop"])(
   "withholds current status across %s cancellation/closure",
   async (mode) => {
     const controller = new AbortController();
@@ -280,16 +257,12 @@ it.each(["before", "during", "release", "stop"])(
       if (mode === "stop") stopping = true;
       return { binding };
     });
-    const release = vi.fn(async () => {
-      if (mode === "release") controller.abort();
-    });
     const f = await connect({
       connectionStatus: { observe },
       lifecycle: {
         isStopping: async () => stopping,
         enterHandler: () => () => {},
       },
-      fence: { acquireAdmission: async () => ({ admitted: true, release }) },
     });
     if (mode === "before") controller.abort();
     const result = await f.statusTool!.executor({}, {
@@ -301,6 +274,5 @@ it.each(["before", "during", "release", "stop"])(
     });
     expect(result.structuredContent).not.toHaveProperty("data");
     expect(observe).toHaveBeenCalledTimes(mode === "before" ? 0 : 1);
-    expect(release).toHaveBeenCalledTimes(mode === "before" ? 0 : 1);
   },
 );

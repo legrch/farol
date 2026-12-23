@@ -57,6 +57,19 @@ func TestAClaimWhoseFolderWasNotSyncedStaysAndGrantsNothing(t *testing.T) {
 	}
 }
 
+// A challenge is a digest; anything else names no file.
+func TestAClaimOfNoDigestCreatesNothing(t *testing.T) {
+	store, _ := claims(t)
+	for _, name := range []string{"", "../bad", challenge + "/more"} {
+		if _, err := store.Claimed(name); !errors.Is(err, errClaimChallenge) {
+			t.Fatal(name, err)
+		}
+		if err := store.Claim(name, nil); !errors.Is(err, repo.ClaimAbsent) || !errors.Is(err, errClaimChallenge) {
+			t.Fatal(name, err)
+		}
+	}
+}
+
 func TestAnUnsafeClaimFolderCreatesNothing(t *testing.T) {
 	store, _ := claims(t)
 	if err := os.Chmod(store.root, 0o750); err != nil {

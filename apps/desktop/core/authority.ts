@@ -1,10 +1,5 @@
 import { randomUUID } from "node:crypto";
-import {
-  BridgeError,
-  RequestNotSentError,
-  type Client,
-} from "../bridge/client";
-import { parseComputerSearchMatches } from "../bridge/computer";
+import { BridgeError, type Client } from "../bridge/client";
 import {
   validate,
   validUnicode,
@@ -14,10 +9,6 @@ import {
   type ChatComputerAdmissionRequest,
   type ChatComputerAdmissionResponse,
   type ComputerSettingsListResponse,
-  type ComputerSettingsInspectResponse,
-  type ComputerSettingsSnapshotResponse,
-  type ComputerSettingsSearchResponse,
-  type ComputerSearchMatch,
 } from "../bridge/wire";
 
 // Wire entries are one native UTF-8 component, with a trailing slash only for
@@ -36,13 +27,6 @@ function settingsEntry(value: unknown): value is string {
 
 // Go's refusal of exactly the admission sent: it claimed and admitted nothing.
 class AdmissionRefused extends BridgeError {}
-
-export type SettingsSearchResult = Omit<
-  ComputerSettingsSearchResponse,
-  "matches"
-> & {
-  readonly matches: readonly ComputerSearchMatch[];
-};
 
 // Trusted desktop composition only. Go owns approval, its publication, live
 // admission and durable effects. This adapter holds what the settings writer
@@ -148,74 +132,10 @@ export class GoComputerAuthority {
     Omit<ComputerSettingsListResponse, "entries"> & { entries: string[] }
   > {
     return this.settingsWorkspace(
-      "list",
       computerGeneration,
       workspaceId,
       relativePath,
-    ) as Promise<
-      Omit<ComputerSettingsListResponse, "entries"> & { entries: string[] }
-    >;
-  }
-
-  async inspectSettings(
-    computerGeneration: number,
-    workspaceId: string,
-    relativePath: string,
-  ): Promise<ComputerSettingsInspectResponse> {
-    // Recheck only a pure inspection that was not dispatched, or wait for the
-    // current local publication/read to settle. Refused/unknown host results,
-    // withdrawal and changed generations never select this path.
-    for (let attempt = 0; ; attempt++) {
-      try {
-        return (await this.settingsWorkspace(
-          "inspect",
-          computerGeneration,
-          workspaceId,
-          relativePath,
-        )) as ComputerSettingsInspectResponse;
-      } catch (error) {
-        const notSent =
-          error instanceof RequestNotSentError && error.code === "backpressure";
-        const locallyBusy =
-          error instanceof BridgeError &&
-          error.state === "unavailable" &&
-          error.code === "computer_publication_unavailable" &&
-          !this.blocked &&
-          (this.pending || this.settingsInFlight);
-        if (attempt === 2 || (!notSent && !locallyBusy)) throw error;
-        await new Promise<void>((resolve) =>
-          setTimeout(resolve, attempt === 0 ? 100 : 250),
-        );
-      }
-    }
-  }
-
-  snapshotSettings(
-    computerGeneration: number,
-    workspaceId: string,
-    relativePath: string,
-  ): Promise<ComputerSettingsSnapshotResponse> {
-    return this.settingsWorkspace(
-      "snapshot",
-      computerGeneration,
-      workspaceId,
-      relativePath,
-    ) as Promise<ComputerSettingsSnapshotResponse>;
-  }
-
-  searchSettings(
-    computerGeneration: number,
-    workspaceId: string,
-    relativePath: string,
-    pattern: string,
-  ): Promise<SettingsSearchResult> {
-    return this.settingsWorkspace(
-      "search",
-      computerGeneration,
-      workspaceId,
-      relativePath,
-      pattern,
-    ) as Promise<SettingsSearchResult>;
+    );
   }
 
   // Pure observation after this producer's original publish returns. A known
@@ -249,23 +169,12 @@ export class GoComputerAuthority {
   }
 
   private async settingsWorkspace(
-    kind: "list" | "snapshot" | "search" | "inspect",
     computerGeneration: number,
     workspaceId: string,
     relativePath: string,
-    pattern?: string,
   ): Promise<
-    | (Omit<ComputerSettingsListResponse, "entries"> & { entries: string[] })
-    | ComputerSettingsSnapshotResponse
-    | ComputerSettingsInspectResponse
-    | SettingsSearchResult
+    Omit<ComputerSettingsListResponse, "entries"> & { entries: string[] }
   > {
-    const schema = {
-      list: "ComputerSettingsList",
-      inspect: "ComputerSettingsInspect",
-      snapshot: "ComputerSettingsSnapshot",
-      search: "ComputerSettingsSearch",
-    }[kind];
     const publication = this.ownerPublication;
     if (
       this.blocked ||
@@ -275,19 +184,14 @@ export class GoComputerAuthority {
       publication.generation !== String(computerGeneration)
     )
       throw new BridgeError("unavailable", "computer_publication_unavailable");
-    const body = {
-      publication,
-      workspaceId,
-      relativePath,
-      ...(kind === "search" ? { pattern } : {}),
-    };
-    if (!validate(`${schema}Request`, body))
+    const body = { publication, workspaceId, relativePath };
+    if (!validate("ComputerSettingsListRequest", body))
       throw new BridgeError("refused", "invalid_settings_workspace_request");
     this.settingsInFlight = true;
     try {
       const id = randomUUID();
       const outcome = await this.client.request(
-        `computer.settings.${kind}`,
+        "computer.settings.list",
         body as unknown as Json,
         { id, timeoutMs: 16_000 },
       );
@@ -306,33 +210,25 @@ export class GoComputerAuthority {
         );
       if (
         outcome.code !== undefined ||
-        !validate(`${schema}Response`, outcome.data)
+        !validate("ComputerSettingsListResponse", outcome.data)
       )
         throw new BridgeError("unknown", "invalid_settings_workspace_result");
-      const result = outcome.data as unknown as
-        | ComputerSettingsListResponse
-        | ComputerSettingsInspectResponse
-        | ComputerSettingsSnapshotResponse
-        | ComputerSettingsSearchResponse;
-      if (kind === "list") {
-        const entries = (result as ComputerSettingsListResponse).entries;
-        if (
-          !Array.isArray(entries) ||
-          entries.length > 500 ||
-          !entries.every(settingsEntry) ||
-          new Set(
-            entries.map((entry: string) =>
-              entry.endsWith("/") ? entry.slice(0, -1) : entry,
-            ),
-          ).size !== entries.length
-        )
-          throw new BridgeError("unknown", "invalid_settings_workspace_result");
-      }
+      const result = outcome.data as unknown as ComputerSettingsListResponse;
+      const entries = result.entries;
+      if (
+        !Array.isArray(entries) ||
+        entries.length > 500 ||
+        !entries.every(settingsEntry) ||
+        new Set(
+          entries.map((entry: string) =>
+            entry.endsWith("/") ? entry.slice(0, -1) : entry,
+          ),
+        ).size !== entries.length
+      )
+        throw new BridgeError("unknown", "invalid_settings_workspace_result");
       if (
         result.workspaceId !== workspaceId ||
         result.relativePath !== relativePath ||
-        (kind === "search" &&
-          (result as ComputerSettingsSearchResponse).pattern !== pattern) ||
         (
           Object.keys(publication) as (keyof ComputerAuthorityPublication)[]
         ).some((key) => result.publication[key] !== publication[key])
@@ -340,34 +236,12 @@ export class GoComputerAuthority {
         throw new BridgeError("unknown", "crossed_settings_workspace_result");
       if (this.ownerPublication !== publication || this.pending || this.blocked)
         throw new BridgeError("refused", "settings_workspace_withdrawn");
-      const copied = {
+      return {
         ...result,
         publication: { ...result.publication },
         root: { ...result.root },
+        entries: [...(entries as string[])],
       };
-      if (kind === "list")
-        return {
-          ...(copied as ComputerSettingsListResponse),
-          entries: [
-            ...((result as ComputerSettingsListResponse).entries as string[]),
-          ],
-        };
-      if (kind === "search") {
-        let matches: readonly ComputerSearchMatch[];
-        try {
-          matches = parseComputerSearchMatches(
-            (result as ComputerSettingsSearchResponse).matches,
-            relativePath,
-          );
-        } catch {
-          throw new BridgeError("unknown", "invalid_settings_workspace_result");
-        }
-        return {
-          ...(copied as ComputerSettingsSearchResponse),
-          matches,
-        };
-      }
-      return copied as ComputerSettingsSnapshotResponse;
     } catch (error) {
       if (!(error instanceof BridgeError) || error.state === "unknown")
         this.blocked = true;

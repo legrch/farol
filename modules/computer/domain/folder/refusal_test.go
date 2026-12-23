@@ -6,9 +6,8 @@ import (
 	"testing"
 )
 
-// The tables answer what the desktop answered, code for code, as recorded in
-// tests/fixtures/folder-refusal-cases.json by
-// tests/integration/folder-cases.test.ts.
+// The tables answer what the removed TypeScript answered, code for code, as
+// recorded in tests/fixtures/folder-refusal-cases.json, which is frozen.
 func TestTheRefusalTablesAreTheDesktopsOwn(t *testing.T) {
 	raw, err := os.ReadFile("../../../../tests/fixtures/folder-refusal-cases.json")
 	if err != nil {
