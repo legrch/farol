@@ -92,3 +92,22 @@ func TestAFailedMeasurementVerifiesAndWithdrawsNothing(t *testing.T) {
 		}
 	}
 }
+
+// Binding a folder is the owner's act: an unattended check confirms a saved
+// identity and never creates one.
+func TestAnUnattendedCheckNeverBinds(t *testing.T) {
+	const unbound = "00000000-0000-4000-8000-00000000000b"
+	for _, revision := range []bool{false, true} {
+		w, s := opened(t, "ready")
+		before := w.doc
+		identity := w.disk["/farol-folders/b"]
+		command := VerifyCommand{WorkspaceID: unbound, Confirms: &identity}
+		if revision {
+			command.ExpectedRevision = new(before.Count("revision"))
+		}
+		expect(t, verify(t, s, command).Outcome, Refused, rules.CodeUnverified)
+		if w.called("bind") != 0 || w.called("verify") != 0 || w.doc != before {
+			t.Error(revision, w.calls)
+		}
+	}
+}

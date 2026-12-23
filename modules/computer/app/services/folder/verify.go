@@ -99,6 +99,10 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 		return v.refuse(rules.CodeNotFound), nil
 	}
 	v.bound = w.RootIdentity
+	// Binding a folder is the owner's act: an unattended check only confirms.
+	if command.Confirms != nil && v.bound == nil {
+		return v.refuse(rules.CodeUnverified), nil
+	}
 	var measured *authority.RootIdentity
 	switch identity, err := s.deps.Roots.Identity(w.Root); {
 	case err == nil:
