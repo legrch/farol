@@ -170,6 +170,36 @@ describe("a change that was not done", () => {
   });
 });
 
+describe("a task that sent nothing", () => {
+  it.each(["not_authenticated", "failed_before_submit"] as const)(
+    "changes nothing shown and owes nothing after %s",
+    async (outcome) => {
+      for (const answer of [refused, unknown, done("unavailable")]) {
+        const { go, owner } = saved({
+          recover: async () => done("retained"),
+          retain: async () => answer,
+        });
+        await owner.recover(null);
+        await expect(owner.retain({ ...task, outcome })).resolves.toBe(
+          answer.status === "done" ? "unavailable" : "retained",
+        );
+        expect(shown(owner)).toEqual(["retained", "retained", null]);
+        expect(go.retain).toHaveBeenCalledTimes(1);
+        expect(await owner.saved()).toBe(true);
+      }
+    },
+  );
+
+  it("is not waited for by Quit, which its refusal does not fail", async () => {
+    const unsent = { ...task, outcome: "failed_before_submit" } as const;
+    const { owner } = saved({ retain: () => new Promise(() => {}) });
+    void owner.retain(unsent);
+    await owner.seal(Date.now() + 1_000, Promise.resolve());
+    await owner.retain(unsent);
+    expect(await owner.saved()).toBe(true);
+  });
+});
+
 describe("an unknown change", () => {
   it("is final: no further change leaves", async () => {
     const { go, owner } = saved({

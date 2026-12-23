@@ -60,8 +60,10 @@ export function createRetainedConversation(
   let sealed = false;
   const flying = new Set<Promise<unknown>>();
 
+  // `owed` is a call an update and Quit wait for: one that may write.
   function call(
     send: (go: RetainedBridge) => Promise<RetainedAnswer>,
+    owed = true,
   ): Promise<RetainedAnswer> {
     const go = bridge();
     if (!go || sealed)
@@ -71,6 +73,7 @@ export function createRetainedConversation(
       // sent.
       (): RetainedAnswer => ({ status: "unknown", code: FAILED }),
     );
+    if (!owed) return answer;
     flying.add(answer);
     void answer.then(() => flying.delete(answer));
     return answer;
@@ -113,6 +116,17 @@ export function createRetainedConversation(
     // A record that was not saved leaves the conversation unavailable, also
     // where nothing was written: the save is never repeated.
     retain: async (task) => {
+      // A task that sent nothing changes no record: nothing is owed for it, and
+      // whatever answers it what was known stands.
+      if (
+        task.outcome === "not_authenticated" ||
+        task.outcome === "failed_before_submit"
+      ) {
+        const unsent = await call((go) => go.retain(task), false);
+        return unsent.status === "done"
+          ? unsent.value.continuity
+          : known.continuity;
+      }
       const answer = await change((go) => go.retain(task), false);
       return answer.status === "done" ? answer.value.continuity : "unavailable";
     },
