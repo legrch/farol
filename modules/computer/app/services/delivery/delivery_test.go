@@ -214,6 +214,38 @@ func TestDeliveryInitializationFailureIsSticky(t *testing.T) {
 	}
 }
 
+type deliveryCut struct {
+	*memoryStore
+	cancel context.CancelFunc
+}
+
+func (s deliveryCut) Load(ctx context.Context) (Snapshot, error) {
+	s.cancel()
+	if err := ctx.Err(); err != nil {
+		return Snapshot{}, err
+	}
+	return s.memoryStore.Load(ctx)
+}
+
+// One request that ends while the store is first read must not switch the
+// owner off for the rest of its lifetime.
+func TestDeliveryReadsAgainAfterACancelledFirstLoad(t *testing.T) {
+	f := deliveryUnder(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f.dependencies.Store = deliveryCut{f.store, cancel}
+	var err error
+	if f.Delivery, err = NewDelivery(f.dependencies); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Apply(ctx, applyCommand("one")); !errors.Is(err, context.Canceled) || f.store.saves != 0 || f.outcomes.executes != 0 {
+		t.Fatal("cancelled:", err, f.store.saves, f.outcomes.executes)
+	}
+	if _, err := f.apply("one"); err != nil || f.outcomes.executes != 1 {
+		t.Fatal("the next request:", err, f.outcomes.executes)
+	}
+}
+
 // Order of the Apply refusals: frozen, then the replayed or full publication
 // map, then initialization; a publication is reserved before the Service is
 // asked, so its refusal cannot be repaired under the same operation identity.
