@@ -3,7 +3,9 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ZodError } from "zod";
 
+import table from "../../../../tests/fixtures/chatgpt-task-journal.json" with { type: "json" };
 import { PrivateChatGptTaskJournal } from "./journal";
 import { MAX_CHATGPT_TASK_JOURNAL_BYTES } from "./record";
 
@@ -221,5 +223,110 @@ describe("private ChatGPT task journal", () => {
 
     await expect(journal.load()).rejects.toThrow("CHATGPT_TASK_JOURNAL_UNSAFE");
     await expect(fs.readFile(outside, "utf8")).resolves.toBe("preserve\n");
+  });
+});
+
+// The table the Go owner (modules/chat/app/services/operation and
+// modules/chat/infra/repos/operation) is held to as well: the same clocks give
+// the same bytes, and the same files the same verdicts.
+describe("the ChatGPT journal as tests/fixtures/chatgpt-task-journal.json states it", () => {
+  type Sequence = (typeof table.sequences)[number];
+  type Step = Readonly<{
+    do: string;
+    at: string;
+    id?: string;
+    kind?: string;
+    result?: unknown;
+    expect: string;
+    file?: string | null;
+    outstanding?: string | null;
+  }>;
+
+  const fileName = (sequence: Sequence) =>
+    sequence.journal === "deep"
+      ? `deep-test-${sequence.attempt}.json`
+      : "chatgpt-task-journal.json";
+
+  function perform(journal: PrivateChatGptTaskJournal, step: Step) {
+    const id = step.id!;
+    switch (step.do) {
+      case "prepare":
+        return journal.prepare({ operationId: id, kind: step.kind as never });
+      case "intent":
+        return journal.markDispatchIntent(id);
+      case "retain":
+        return journal.retainResult(id, step.result as never);
+      case "refuse":
+        return journal.retainPreDispatchResult(id, step.result as never);
+      case "acknowledge":
+        return journal.acknowledgeDelivery(id);
+      case "discard":
+        return journal.discardPrepared(id);
+      case "recover":
+        return journal.reconcileAfterRestart();
+      default:
+        throw new Error(`unknown step ${step.do}`);
+    }
+  }
+
+  async function read(target: string): Promise<string | null> {
+    return fs.readFile(target, "utf8").catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw error;
+    });
+  }
+
+  it.each(table.sequences)("$name", async (sequence) => {
+    const root = await temporaryRoot();
+    const target = path.join(root, fileName(sequence));
+    let file: string | null = null;
+    if ("seed" in sequence && sequence.seed !== undefined) {
+      file = sequence.seed;
+      await fs.writeFile(target, file, { mode: 0o600 });
+    }
+    for (const [index, step] of (sequence.steps as readonly Step[]).entries()) {
+      const label = `step ${index + 1}, ${step.do}`;
+      const journal = new PrivateChatGptTaskJournal(
+        {
+          root,
+          ...("attempt" in sequence
+            ? { deepTestOperationId: sequence.attempt }
+            : {}),
+        },
+        { now: () => Date.parse(step.at) },
+      );
+      const outcome = perform(journal, step);
+      if (step.expect === "ok") {
+        const value = await outcome;
+        if (step.do === "recover")
+          expect(
+            (value as { phase?: string } | null)?.phase ?? null,
+            label,
+          ).toBe(step.outstanding ?? null);
+      } else if (step.expect === "invalid") {
+        await expect(outcome, label).rejects.toBeInstanceOf(ZodError);
+      } else {
+        await expect(outcome, label).rejects.toThrow(step.expect);
+      }
+      if (step.file !== undefined) file = step.file;
+      expect(await read(target), label).toBe(file);
+    }
+  });
+
+  it.each(table.reading)("reads $name", async (vector) => {
+    const root = await temporaryRoot();
+    const target = path.join(root, "chatgpt-task-journal.json");
+    const padding = "padding" in vector ? vector.padding! : 0;
+    await fs.writeFile(target, vector.content + " ".repeat(padding), {
+      mode: 0o600,
+    });
+    const loaded = new PrivateChatGptTaskJournal({ root }).load();
+    if (vector.canonical === null) {
+      await expect(loaded).rejects.toThrow("CHATGPT_TASK_JOURNAL_CORRUPT");
+    } else {
+      expect(`${JSON.stringify(await loaded, null, 2)}\n`).toBe(
+        vector.canonical,
+      );
+    }
   });
 });

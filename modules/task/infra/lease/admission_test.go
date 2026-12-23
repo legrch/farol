@@ -7,10 +7,28 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/legrch/farol/modules/task/app/ports/client"
+	"github.com/legrch/farol/pkg/lease"
 )
+
+var background = context.Background()
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// state is a state directory that does not exist yet, and its lease file.
+func state(t *testing.T) (string, string) {
+	t.Helper()
+	directory := filepath.Join(t.TempDir(), "farol-state")
+	return directory, filepath.Join(directory, "promotion.lease")
+}
 
 func TestAdmissionIsTheAdmissionRole(t *testing.T) {
 	directory, path := state(t)
@@ -41,7 +59,7 @@ func TestAdmissionIsTheAdmissionRole(t *testing.T) {
 }
 
 func TestAdmissionPublishesThePortsValues(t *testing.T) {
-	if _, err := NewAdmission("relative", "build"); !errors.Is(err, ErrInvalid) {
+	if _, err := NewAdmission("relative", "build"); !errors.Is(err, lease.ErrInvalid) {
 		t.Fatal(err)
 	}
 	directory, _ := state(t)
@@ -57,7 +75,7 @@ func TestAdmissionPublishesThePortsValues(t *testing.T) {
 	if _, _, err := admission.Acquire(cancelled); !errors.Is(err, context.Canceled) || errors.Is(err, client.ErrLeaseUnavailable) {
 		t.Fatal(err)
 	}
-	if err := published(errors.Join(ErrUnavailable, os.ErrClosed)); !errors.Is(err, client.ErrLeaseUnavailable) || !errors.Is(err, os.ErrClosed) {
+	if err := published(errors.Join(lease.ErrUnavailable, os.ErrClosed)); !errors.Is(err, client.ErrLeaseUnavailable) || !errors.Is(err, os.ErrClosed) {
 		t.Fatal(err)
 	}
 }

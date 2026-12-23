@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/task/infra/lease"
+	"github.com/legrch/farol/pkg/lease"
 )
 
 // generation has the characters the two JSON encoders could spell differently.

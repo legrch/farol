@@ -37,6 +37,13 @@ export const unknownCodes = [
   "ORIGINAL_STOP_SETTINGS_FENCED",
   "committed-not-active",
   "dispatch_intent",
+  // Phases and cleanup words of the ChatGPT operation ledger. No operation
+  // answers with them; as codes they keep the unknown outcome an unlisted one
+  // has, and settle nothing.
+  "result_retained",
+  "delivery_acknowledged",
+  "removed",
+  "pending_startup_cleanup",
   "withdraw_intent",
   "settings_intent",
   "publish_intent",

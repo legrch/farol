@@ -5,11 +5,11 @@ import (
 	"math"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/registry"
+	"github.com/legrch/farol/pkg/clock"
 )
 
 // The schema of the file is apps/desktop/task/record.ts over the product task
@@ -35,7 +35,7 @@ func encode(state registry.Stored, at time.Time) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	updated, ok := stamp(at)
+	updated, ok := clock.Stamp(at)
 	if !ok {
 		return nil, registry.ErrValue
 	}
@@ -127,7 +127,9 @@ func decode(data []byte) (registry.Stored, error) {
 	for i, each := range list {
 		state.Tasks[i] = r.task(each)
 	}
-	if !ok || !isList || r.bad || schema != 1 || !stamped(updated) {
+	// The time of the last write is read back only as it was spelled.
+	_, dated := clock.Unstamp(updated)
+	if !ok || !isList || r.bad || schema != 1 || !dated {
 		return registry.Stored{}, repo.ErrRegistryCorrupt
 	}
 	state, err := judged(state)
@@ -246,49 +248,4 @@ func (r *reader) task(value any) registry.Task {
 		}
 	}
 	return task
-}
-
-// The time of the last write is JavaScript's Date.toISOString, and only that
-// spelling is read back.
-const (
-	stampLayout = "-01-02T15:04:05.000Z"
-	// stampRange is the largest distance from 1970 that a Date holds, in
-	// milliseconds.
-	stampRange = 8_640_000_000_000_000
-)
-
-func stamp(at time.Time) (string, bool) {
-	millis := at.UnixMilli()
-	if millis < -stampRange || millis > stampRange {
-		return "", false
-	}
-	at = time.UnixMilli(millis).UTC()
-	year := strconv.Itoa(at.Year())
-	digits, sign, width := strings.TrimPrefix(year, "-"), "", 4
-	if at.Year() < 0 || at.Year() > 9999 {
-		sign, width = "+", 6
-		if at.Year() < 0 {
-			sign = "-"
-		}
-	}
-	return sign + strings.Repeat("0", max(0, width-len(digits))) + digits + at.Format(stampLayout), true
-}
-
-// stamped reports the one spelling stamp gives the time a string names.
-func stamped(value string) bool {
-	width := 4
-	if strings.HasPrefix(value, "+") || strings.HasPrefix(value, "-") {
-		width = 7
-	}
-	if len(value) < width {
-		return false
-	}
-	year, yearErr := strconv.Atoi(value[:width])
-	rest, restErr := time.Parse(stampLayout, value[width:])
-	if yearErr != nil || restErr != nil {
-		return false
-	}
-	// A day the month does not have moves into the next one, and then differs.
-	text, ok := stamp(time.Date(year, rest.Month(), rest.Day(), rest.Hour(), rest.Minute(), rest.Second(), rest.Nanosecond(), time.UTC))
-	return ok && text == value
 }

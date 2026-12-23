@@ -103,6 +103,18 @@ const allowlist = new Map([
     "Rejection fixture models the exact generated-code header.",
   ],
   [
+    "tests/fixtures/computer-settings-cases.json",
+    "Records the displayed notices about withdrawn folder checks.",
+  ],
+  [
+    "tests/fixtures/connector-record-cases.json",
+    "Records the displayed app name and connection notice.",
+  ],
+  [
+    "tests/fixtures/connector-verdict-cases.json",
+    "Records the displayed app name and connection notice.",
+  ],
+  [
     "tests/e2e/preview.e2e.mjs",
     "Asserts displayed product copy and rejects a foreign bundle ID.",
   ],
