@@ -213,6 +213,23 @@ Lead must still complete and qualify:
 - Normal Dev identity/build/catalogue evidence, actual external ChatGPT calls,
   native cases and package/installed/update gates against the selected bytes.
 
+## Saved connector settings rules
+
+[`domain/connector`](../../../../modules/computer/domain/connector/state.go) also
+states the rules of the connector part of `config.json`: tunnel client, tunnel and
+stored-key record, the credential fence, app choice, runtime observation,
+challenge and attachment, the pending app check, the stopped publication, the
+withdrawal of stale live records, the kept attachment proof and the commit fence
+that never erases an unknown outcome. Each rule takes values, the caller's time
+included, and returns the changed fields or a classified refusal. It writes
+nothing: the desktop stays the only writer of `config.json`.
+
+The desktop does not call these rules yet; TypeScript still decides. The rows of
+`tests/fixtures/connector-record-cases.json` are generated from the current
+TypeScript owner and replayed by Go, so the two cannot drift apart unnoticed.
+Regenerate them with `FAROL_WRITE_FIXTURES=1` on
+`tests/unit/connector-record-cases.test.ts`.
+
 ## Closed MCP reconciliation provenance
 
 The transitional TypeScript `PrivateMcpLifecycle` adapter retains one native
