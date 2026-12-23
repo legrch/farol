@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -80,12 +81,24 @@ func (s *Service) take(writer string) held {
 	return out
 }
 
+// sent is what one entry costs on the pipe: the answer is encoded again there,
+// which writes each of these characters as six bytes, and a separator follows.
+func sent(entry []byte) int {
+	size := len(entry) + 1
+	for _, character := range []string{"<", ">", "&"} {
+		size += 5 * bytes.Count(entry, []byte(character))
+	}
+	for _, separator := range []string{"\u2028", "\u2029"} {
+		size += 3 * bytes.Count(entry, []byte(separator))
+	}
+	return size
+}
+
 func page(read held, offset int) *SnapshotResult {
 	result := &SnapshotResult{Revision: read.revision, Counters: audit.Marshal(read.counters), Corrupt: read.corrupt, Incomplete: read.incomplete}
 	size, end := 0, offset
-	// Each entry costs its bytes and a separator.
-	for end < len(read.entries) && (end == offset || size+len(read.entries[end])+1 <= pageRoom) {
-		size += len(read.entries[end]) + 1
+	for end < len(read.entries) && (end == offset || size+sent(read.entries[end]) <= pageRoom) {
+		size += sent(read.entries[end])
 		end++
 	}
 	result.Entries = read.entries[offset:end]

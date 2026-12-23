@@ -114,3 +114,34 @@ func TestProjectionEntryBoundIsExact(t *testing.T) {
 		t.Fatalf("one byte over the limit: %+v", got)
 	}
 }
+
+type carriedLog struct{ closed int }
+
+func (*carriedLog) Host() map[string]desktop.Method {
+	return map[string]desktop.Method{"operation.log.flush": {}}
+}
+func (*carriedLog) Socket(desktop.Method) map[string]desktop.Method { return nil }
+func (l *carriedLog) Close()                                        { l.closed++ }
+
+func TestTheConnectorCarriesTheOperationsLog(t *testing.T) {
+	d := connectorDependencies(t)
+	d.Admission = &connectorOpenAdmission{}
+	c, err := New(context.Background(), d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := &carriedLog{}
+	c.Log = log
+	if _, offered := c.Methods()["operation.log.flush"]; !offered {
+		t.Fatal("not on the host pipe")
+	}
+	if c.ProcessEnd(context.Background(), "operation", "build", "runtime") != nil {
+		t.Fatal("an end nobody observed")
+	}
+	if err := c.Shutdown(); err != nil || log.closed != 1 {
+		t.Fatal("not closed with the connector", err, log.closed)
+	}
+	if c.ProcessEnd(context.Background(), "operation", "build", "runtime") != nil {
+		t.Fatal("read after the lifetime")
+	}
+}

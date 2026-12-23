@@ -137,7 +137,12 @@ func (a *computerArea) connector() (*connectordesktop.Connector, error) {
 		if err != nil {
 			return nil, err
 		}
-		return newComputerConnector(a.lifetime, a.owned.ingress, a.buildID, journal, accessrepo.Clock{}, dialConnector, a.owned.store, a.owned.store)
+		connector, err := newComputerConnector(a.lifetime, a.owned.ingress, a.buildID, journal, accessrepo.Clock{}, dialConnector, a.owned.store, a.owned.store)
+		if err != nil {
+			return nil, err
+		}
+		connector.Log = a.stores.operationsLog(a.lifetime, connector.ProcessEnd)
+		return connector, nil
 	})
 }
 

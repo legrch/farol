@@ -2,6 +2,7 @@ package connector
 
 import (
 	"context"
+	"maps"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -48,6 +49,8 @@ type Dependencies struct {
 	// selection the Open reports. It runs under the connector owner's current
 	// publication and nil adds nothing.
 	Reads func(*Slot) (map[string]desktop.Method, *domain.CodexRead)
+	// Log is the root's operations log, nil where this connector offers none.
+	Log OperationLog
 
 	Journal      repo.ConnectorJournal
 	Clock        port.Clock
@@ -169,6 +172,9 @@ func (c *Connector) Shutdown() error {
 
 // Settle is Shutdown under the caller's bound.
 func (c *Connector) Settle(ctx context.Context) error {
+	if c.Log != nil {
+		c.Log.Close()
+	}
 	_, err := c.Service.Shutdown(ctx, session.ShutdownCommand{})
 	return err
 }
@@ -184,5 +190,8 @@ func (c *Connector) sessionMethods() Session {
 func (c *Connector) Methods() map[string]desktop.Method {
 	methods := c.sessionMethods().Methods()
 	methods["computer.process.audit"] = c.ProcessAuditMethod()
+	if c.Log != nil {
+		maps.Copy(methods, c.Log.Host())
+	}
 	return methods
 }

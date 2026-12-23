@@ -2,14 +2,21 @@ package container
 
 import (
 	"context"
+	"path/filepath"
+	"sync"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/modules/chat/domain/handoff"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
+	auditsvc "github.com/legrch/farol/modules/computer/app/services/audit"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
+	auditdesktop "github.com/legrch/farol/modules/computer/desktop/audit"
+	"github.com/legrch/farol/modules/computer/domain/audit"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	auditrepo "github.com/legrch/farol/modules/computer/infra/repos/audit"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
@@ -89,4 +96,17 @@ func (a *storageArea) mutationRoot() mutationrepo.Root {
 // until a stage runs.
 func (a *storageArea) stage() (*stageinfra.Owner, error) {
 	return a.stageOwners.Get(func() (*stageinfra.Owner, error) { return stageinfra.New(a.owned.profile) })
+}
+
+// operationsLog is the log of this launch's state directory, with the reading
+// of process ends over it. A launch without one has a log that refuses every
+// call and runs nothing.
+func (a *storageArea) operationsLog(lifetime context.Context, ends auditdesktop.Ends) auditdesktop.Log {
+	parts := auditsvc.Dependencies{Ends: ends, Clock: accessrepo.Clock{}, Limits: audit.Kept, Generation: a.generation, Gate: &sync.Mutex{}}
+	_ = a.launch.State(func(directory string) error {
+		parts.Repository = auditrepo.New(filepath.Join(directory, "operations"), audit.Kept, time.Now)
+		return nil
+	})
+	served := auditsvc.New(parts)
+	return auditdesktop.Log{Service: served, Runner: auditdesktop.Run(lifetime, served)}
 }

@@ -10,17 +10,23 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/audit"
 )
 
+// pageBytes is what the pipe's own encoder writes for a page's entries.
 func pageBytes(entries [][]byte) int {
-	size := 0
-	for _, each := range entries {
-		size += len(each) + 1
+	list := make([]json.RawMessage, len(entries))
+	for n, each := range entries {
+		list[n] = each
 	}
-	return size
+	encoded, err := json.Marshal(list)
+	if err != nil {
+		panic(err)
+	}
+	return len(encoded)
 }
 
 func TestASnapshotIsPagedUnderItsBoundAndAgreesWithItself(t *testing.T) {
 	s, store, _ := composed(t)
-	long := strings.Repeat("a", 4000)
+	// Each of these characters is six bytes on the pipe.
+	long := strings.Repeat("a&<> \u2028", 400)
 	const total = 200
 	for n := range total {
 		appended(t, s, entry(t, n+1, map[string]any{"target": map[string]any{"relativePath": long}}))

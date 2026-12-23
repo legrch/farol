@@ -6,7 +6,6 @@ package audit
 
 import (
 	"context"
-	"sync"
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
@@ -25,6 +24,12 @@ var ErrExpired = failure.New(failure.Refused, "OPERATION_SNAPSHOT_EXPIRED")
 // Clock is the time entries are kept and pruned by.
 type Clock interface{ Now() time.Time }
 
+// Gate orders the service's work on one log.
+type Gate interface {
+	Lock()
+	Unlock()
+}
+
 // Dependencies are the service's ports. Repository is nil where this launch has
 // no operations directory, and Ends nil where no process can be observed.
 type Dependencies struct {
@@ -33,7 +38,7 @@ type Dependencies struct {
 	Clock      Clock
 	Limits     audit.Limits
 	Generation string
-	Gate       *sync.Mutex
+	Gate       Gate
 }
 
 // Service owns the log of one backend lifetime.

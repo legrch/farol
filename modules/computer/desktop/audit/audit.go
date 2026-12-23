@@ -1,0 +1,136 @@
+// Package audit is the desktop backend's door to the operations log: the closed
+// pipe methods a recording process calls, and the background work that reads how
+// started processes ended.
+package audit
+
+import (
+	"bytes"
+	"context"
+	"time"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	service "github.com/legrch/farol/modules/computer/app/services/audit"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+// Log serves one backend lifetime's operations log.
+type Log struct {
+	Service *service.Service
+	// Runner is the background work, nil where none was started.
+	Runner *Runner
+}
+
+// method admits one strict request and lets calls run beside each other: the
+// service orders them itself, and a log call never waits behind other work.
+func method[T any](shape string, serve func(context.Context, desktop.Request, T) (*desktop.Outcome, error)) desktop.Method {
+	return desktop.Method{Concurrent: true, Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+		var value T
+		if !desktop.DecodeRead(request, shape, &value) {
+			return desktop.InvalidRequest()
+		}
+		return serve(ctx, request, value)
+	}}
+}
+
+// stopBound is how long a closing backend waits for the background turn.
+const stopBound = 2 * time.Second
+
+// Host is what the desktop's own pipe calls. Only its closing flush ends the
+// background work.
+func (l Log) Host() map[string]desktop.Method {
+	methods := l.writers()
+	methods["operation.log.snapshot"] = method("OperationLogSnapshotRequest", l.snapshot)
+	methods["operation.log.flush"] = method("OperationLogFlushRequest", func(ctx context.Context, _ desktop.Request, value wire.OperationLogFlushRequest) (*desktop.Outcome, error) {
+		// The work ends first, so that what it appends is on disk before the
+		// answer.
+		drained := value.Closing == nil || !*value.Closing || l.Runner.Stop(ctx)
+		return l.flush(ctx, value, drained)
+	})
+	return methods
+}
+
+// Socket is what an attached MCP process calls. authorize is the current path
+// authority of that attachment, under which a diagnostic lookup runs; without
+// it nothing is found.
+func (l Log) Socket(authorize desktop.Method) map[string]desktop.Method {
+	methods := l.writers()
+	methods["operation.log.lookup"] = method("OperationLogLookupRequest", l.lookup(authorize))
+	methods["operation.log.flush"] = method("OperationLogFlushRequest", func(ctx context.Context, _ desktop.Request, value wire.OperationLogFlushRequest) (*desktop.Outcome, error) {
+		return l.flush(ctx, value, true)
+	})
+	return methods
+}
+
+// writers are the calls every recording process makes.
+func (l Log) writers() map[string]desktop.Method {
+	return map[string]desktop.Method{
+		"operation.log.append": method("OperationLogAppendRequest", l.append),
+		"operation.log.labels": method("OperationLogLabelsRequest", l.label),
+	}
+}
+
+// Close ends the background work of a closing backend.
+func (l Log) Close() {
+	ctx, cancel := context.WithTimeout(context.Background(), stopBound)
+	defer cancel()
+	l.Runner.Stop(ctx)
+}
+
+func (l Log) append(ctx context.Context, _ desktop.Request, value wire.OperationLogAppendRequest) (*desktop.Outcome, error) {
+	command := service.AppendCommand{Writer: value.Writer, Counters: value.Diagnostics, Items: make([]service.Item, len(value.Entries))}
+	for n, item := range value.Entries {
+		command.Items[n] = service.Item{Entry: item.Entry, Workspace: item.WorkspaceId}
+	}
+	result, err := l.Service.Append(ctx, command)
+	if err != nil {
+		return desktop.Result(nil, err)
+	}
+	return desktop.Result(wire.OperationLogAppendResponse{Entries: result.Entries, Saved: result.Saved}, nil)
+}
+
+func (l Log) label(ctx context.Context, _ desktop.Request, value wire.OperationLogLabelsRequest) (*desktop.Outcome, error) {
+	command := service.LabelCommand{Set: value.Workspaces != nil}
+	if value.Workspaces != nil {
+		for _, each := range *value.Workspaces {
+			command.Workspaces = append(command.Workspaces, service.Workspace{ID: each.Id, Label: each.Label})
+		}
+	}
+	result, err := l.Service.Label(ctx, command)
+	if err != nil {
+		return desktop.Result(nil, err)
+	}
+	response := wire.OperationLogLabelsResponse{Saved: result.Saved, Workspaces: []wire.OperationLogWorkspace{}}
+	for _, each := range result.Workspaces {
+		response.Workspaces = append(response.Workspaces, wire.OperationLogWorkspace{Id: each.ID, Label: each.Label})
+	}
+	return desktop.Result(response, nil)
+}
+
+func (l Log) snapshot(ctx context.Context, _ desktop.Request, value wire.OperationLogSnapshotRequest) (*desktop.Outcome, error) {
+	query := service.SnapshotQuery{Writer: value.Writer}
+	if value.Known != nil {
+		query.Known = *value.Known
+	}
+	if value.Cursor != nil {
+		query.Cursor = *value.Cursor
+	}
+	result, err := l.Service.Snapshot(ctx, query)
+	if err != nil {
+		return desktop.Result(nil, err)
+	}
+	response := wire.OperationLogSnapshotResponse{Revision: result.Revision, Unchanged: result.Unchanged, Diagnostics: result.Counters,
+		CorruptLines: uint32(result.Corrupt), ReadIncomplete: result.Incomplete,
+		Entries: append(append([]byte{'['}, bytes.Join(result.Entries, []byte{','})...), ']')}
+	if result.Next != "" {
+		response.Next = &result.Next
+	}
+	return desktop.Result(response, nil)
+}
+
+func (l Log) flush(ctx context.Context, value wire.OperationLogFlushRequest, drained bool) (*desktop.Outcome, error) {
+	result, err := l.Service.Flush(ctx, service.FlushCommand{Writer: value.Writer, Counters: value.Diagnostics})
+	if err != nil {
+		return desktop.Result(nil, err)
+	}
+	return desktop.Result(wire.OperationLogFlushResponse{Saved: result.Saved, Drained: drained}, nil)
+}
