@@ -194,6 +194,12 @@ async function build(seed: ProductTask[]) {
       };
       return record.tasks.map((value) => [value.taskId, value.lifecycle]);
     },
+    async agents() {
+      const record = JSON.parse(await fs.readFile(file, "utf8")) as {
+        tasks: ProductTask[];
+      };
+      return record.tasks.map((value) => [value.taskId, value.agent?.phase]);
+    },
     async owes() {
       const report = await activationObligations(userData);
       expect(report.unreadable).toEqual([]);
@@ -313,4 +319,62 @@ describe.each(points)("a change whose save is %s", (point) => {
       ? expect(quit).rejects.toThrow("LIVE_TASK_SAVE_UNCONFIRMED")
       : expect(quit).resolves.toBeUndefined());
   });
+});
+
+// Go restores whatever the file holds, so a start can find several.
+it("at start records every Agent stored as running, one refused write stopping none", async () => {
+  const given = (
+    id: string,
+    phase: "running" | "completed" | "cancelled",
+  ): ProductTask => ({
+    ...task(id),
+    agent: {
+      phase,
+      workspaceId: "00000000-0000-4000-8000-000000000001",
+      parentDelivery: phase === "completed" ? "pending" : "not_applicable",
+      workspaceEnforcement: "not_applicable",
+      resultAvailable: phase === "completed",
+    },
+  });
+  const h = await started([
+    given("a", "running"),
+    given("b", "completed"),
+    given("c", "running"),
+    given("d", "cancelled"),
+    given("e", "running"),
+  ]);
+  const records = createAgentRecords({
+    owner: h.owner,
+    publishTasksState: () => h.surface.publishTasksState(),
+  });
+  const close = (taskId: string) =>
+    h.commands.run({ kind: "task.close", taskId });
+
+  h.fail("not saved");
+  await records.recoverAgentRecord();
+  expect(await h.agents()).toEqual([
+    ["a", "running"],
+    ["b", "completed"],
+    ["c", "outcome_unknown"],
+    ["d", "cancelled"],
+    ["e", "outcome_unknown"],
+  ]);
+  await expect(close("a")).resolves.toMatchObject({
+    error: "AGENT_ALREADY_RUNNING",
+  });
+
+  await records.recoverAgentRecord();
+  expect(await h.agents()).toEqual([
+    ["a", "outcome_unknown"],
+    ["b", "completed"],
+    ["c", "outcome_unknown"],
+    ["d", "cancelled"],
+    ["e", "outcome_unknown"],
+  ]);
+  for (const taskId of ["a", "c", "d", "e"])
+    await expect(close(taskId)).resolves.toMatchObject({ ok: true });
+  await expect(close("b")).resolves.toMatchObject({
+    error: "AGENT_ALREADY_RUNNING",
+  });
+  expect(await h.agents()).toEqual([["b", "completed"]]);
 });

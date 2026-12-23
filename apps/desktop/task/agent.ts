@@ -47,12 +47,12 @@ export function createAgentRecords(ports: AgentRecordPorts) {
     }
   }
 
-  // At start. One Agent at a time owed a result, so one task at most.
+  // At start. Go restores whatever the file holds, so there can be several;
+  // each is recorded in turn, and one that was not kept stops none.
   async function recoverAgentRecord(): Promise<void> {
-    const task = tasksOf(owner).tasks.find(
-      (candidate) => candidate.agent?.phase === "running",
-    );
-    if (task) await recordAgentUnknown(task);
+    for (const task of tasksOf(owner).tasks) {
+      if (task.agent?.phase === "running") await recordAgentUnknown(task);
+    }
   }
 
   // A task that still owes an Agent's result holds off what would change the
