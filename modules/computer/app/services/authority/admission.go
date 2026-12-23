@@ -77,6 +77,12 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		return s.refused(ctx, codeTransition)
 	}
 	defer release()
+	// The first look named the refusal without the reservation. A start or an
+	// Agent admission may have run whole since, so the facts are judged again
+	// now that none can.
+	if code := rule.Refusal(s.facts()); code != "" {
+		return s.refused(ctx, code)
+	}
 	if rule.Drained {
 		// A child that is no longer alive cannot settle a retained stop: the
 		// route is chosen before either way of stopping.

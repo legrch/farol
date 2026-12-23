@@ -137,7 +137,16 @@ func (w *world) ConfirmedStop() (capability.ConfirmedStop, bool) {
 
 func (w *world) Running() bool    { return w.running }
 func (w *world) Busy() bool       { return w.busy || w.claimed }
-func (w *world) Starting() bool   { return w.starting }
+// Starting is the last fact a look reads: what runs on "looked" comes between
+// that look and the reservation.
+func (w *world) Starting() bool {
+	was := w.starting
+	if run := w.on["looked"]; run != nil {
+		delete(w.on, "looked")
+		run()
+	}
+	return was
+}
 func (w *world) Unresolved() bool { return w.unresolved }
 func (w *world) Claim() (func(), bool) {
 	if w.Busy() || w.failures["claim"] {

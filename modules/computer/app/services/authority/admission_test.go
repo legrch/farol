@@ -48,6 +48,35 @@ func TestASecondChangeIsRefusedWhileTheFirstRuns(t *testing.T) {
 	}
 }
 
+// An Agent admission or a connector start that runs whole between the first
+// look and the reservation is seen under the reservation.
+func TestTheFactsAreJudgedAgainUnderTheReservation(t *testing.T) {
+	const folder = `{"kind":"computer.update-access","workspaceId":"00000000-0000-4000-8000-000000000001"}`
+	for name, row := range map[string]struct {
+		holder   Holder
+		activate func(*world)
+		code     string
+	}{
+		"agent": {AgentAdmission, func(w *world) { w.agent = true }, "CODEX_HOST_TASK_IN_PROGRESS"},
+		// A start in progress holds the slot of the connector.
+		"connector start": {ConnectorStart, func(w *world) { w.busy, w.running = true, true },
+			"CONNECTOR_STOP_REQUIRED"},
+	} {
+		for _, text := range []string{rename, folder} {
+			s, w := open(t)
+			w.on["looked"] = func() {
+				held, _ := s.Hold(context.Background(), HoldCommand{Holder: row.holder})
+				row.activate(w)
+				held.Release()
+			}
+			got := change(t, s, w, text)
+			if got.Status != Refused || got.Code != row.code || got.Applied || w.asked != nil {
+				t.Error(name, text, got.Status, got.Code, w.asked)
+			}
+		}
+	}
+}
+
 func TestAdmissionAnswers(t *testing.T) {
 	for name, row := range map[string]struct {
 		command string
