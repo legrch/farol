@@ -93,10 +93,8 @@ func (r Records) SaveTunnel(ctx context.Context, tunnelID string) capability.Rec
 }
 
 // MarkPending records the app check before it is sent.
-func (r Records) MarkPending(ctx context.Context, runtimeGeneration string) capability.Recorded {
-	return r.change(ctx, rule(func(s connector.Settings) (connector.Delta, error) {
-		return connector.RecordPending(s, runtimeGeneration)
-	}))
+func (r Records) MarkPending(ctx context.Context, scope connector.AppScope, separate *connector.SeparateScope) capability.Recorded {
+	return r.change(ctx, app.ChangeCommand{Rule: settings.MarkPending(scope, separate)})
 }
 
 // ClearPending withdraws the mark of an attempt that stopped before sending.

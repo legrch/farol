@@ -85,7 +85,7 @@ func TestEveryChangeIsOneOfTheSettingsOwners(t *testing.T) {
 	generation, revision = begun.Document.Count("connectors.secureMcp.generation"), begun.Document.Count("revision")
 	done("complete", out.CompleteCredential(ctx, "tunnel_fixture", generation, revision))
 	for label, recorded := range map[string]capability.Recorded{
-		"pending": out.MarkPending(ctx, "none"),
+		"pending": out.MarkPending(ctx, connector.AppScope{}, nil),
 		"clear":   out.ClearPending(ctx, connector.PendingExpectation{}),
 		"attach":  out.Attach(ctx, connector.AttachmentProof{}, time.Unix(0, 0)),
 	} {

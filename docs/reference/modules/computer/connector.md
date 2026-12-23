@@ -280,6 +280,10 @@ Where Go differs, on purpose:
 - `Claim` grants only over a prepared, unanswered challenge of a ready runtime.
   The desktop asks that before its route; at the dispatch intent it also lets an
   attached proof stand for the challenge.
+- The pending record is written only if the settings owner, in its own turn,
+  still sees the claimed scope and the separate check's conditions. The desktop
+  compares the runtime generation alone there. A refusal is answered as unknown
+  and keeps the claim.
 - A claim or pending record of unknown outcome is answered as unknown, although
   its code, `CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE`, reads as a refusal
   in the window. The switch maps the status, not the code.

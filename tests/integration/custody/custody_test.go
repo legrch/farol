@@ -165,9 +165,9 @@ func (r records) SaveTunnel(ctx context.Context, tunnel string) capability.Recor
 	r.note("tunnel")
 	return r.Records.SaveTunnel(ctx, tunnel)
 }
-func (r records) MarkPending(ctx context.Context, generation string) capability.Recorded {
+func (r records) MarkPending(ctx context.Context, scope connector.AppScope, separate *connector.SeparateScope) capability.Recorded {
 	r.note("pending")
-	return r.Records.MarkPending(ctx, generation)
+	return r.Records.MarkPending(ctx, scope, separate)
 }
 func (r records) ClearPending(ctx context.Context, expected connector.PendingExpectation) capability.Recorded {
 	r.note("clear")
@@ -578,5 +578,25 @@ func TestAnAnsweredChallengeIsNotClaimed(t *testing.T) {
 	}
 	if d.digest("state", "config.json") != settled || len(d.claims()) != len(claims) || len(claims) != 0 {
 		t.Fatal("the refusal wrote", d.claims())
+	}
+}
+
+func TestAChallengeReplacedDuringTheClaimIsNotMarkedPending(t *testing.T) {
+	d, scope := prepared(t, nil)
+	var replaced string
+	d.claiming = func() {
+		d.edit("connectors.secureMcp.challenge.challengeSha256", strings.Repeat("e", 64))
+		replaced = d.digest("state", "config.json")
+	}
+	claimed, err := d.service.Claim(context.Background(), service.ClaimCommand{Scope: scope})
+	must(t, err)
+	if claimed.Status != service.Unknown || claimed.Code != "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE" {
+		t.Fatal("the replaced challenge was marked", claimed.Status, claimed.Code)
+	}
+	if replaced == "" || d.digest("state", "config.json") != replaced {
+		t.Fatal("the pending record was written")
+	}
+	if _, kept := d.claims()[connector.ClaimName(scope.ChallengeSHA256)]; !kept {
+		t.Fatal("the claim was not kept")
 	}
 }

@@ -91,7 +91,11 @@ func (s *Service) claim(ctx context.Context, command ClaimCommand) Outcome {
 		return s.unknown(ctx, codeUnreadable)
 	}
 	// The claim is on disk: nothing from here on reads as refused.
-	if s.deps.Records.MarkPending(ctx, scope.RuntimeGeneration).Status != capability.RecordDone {
+	var beside *connector.SeparateScope
+	if command.Separate != nil {
+		beside = &command.Separate.Scope
+	}
+	if s.deps.Records.MarkPending(ctx, scope, beside).Status != capability.RecordDone {
 		return s.unknown(ctx, codeUnreadable)
 	}
 	return s.done(ctx)

@@ -62,6 +62,8 @@ type fake struct {
 	claimedErr          error
 	claimErr            error
 	record              []byte
+	marked              connector.AppScope
+	beside              *connector.SeparateScope
 	running, unresolved bool
 	proof               *capability.VerificationProof
 	proofErr            error
@@ -106,8 +108,11 @@ func (f *fake) SaveCredential(_ context.Context, credential connector.Credential
 func (f *fake) SaveTunnel(_ context.Context, id string) capability.Recorded {
 	return f.change("tunnel", func(s connector.Settings) (connector.Delta, error) { return connector.SelectTunnel(s, id) })
 }
-func (f *fake) MarkPending(_ context.Context, runtime string) capability.Recorded {
-	return f.change("pending", func(s connector.Settings) (connector.Delta, error) { return connector.RecordPending(s, runtime) })
+func (f *fake) MarkPending(_ context.Context, scope connector.AppScope, separate *connector.SeparateScope) capability.Recorded {
+	f.marked, f.beside = scope, separate
+	return f.change("pending", func(s connector.Settings) (connector.Delta, error) {
+		return connector.RecordPending(s, scope.RuntimeGeneration)
+	})
 }
 func (f *fake) ClearPending(_ context.Context, expected connector.PendingExpectation) capability.Recorded {
 	return f.change("clear", func(s connector.Settings) (connector.Delta, error) { return connector.ClearPending(s, expected) })

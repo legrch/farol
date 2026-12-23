@@ -45,7 +45,10 @@ type ConnectorRecords interface {
 	ReleaseCredential(ctx context.Context, generation, revision uint64) Recorded
 	SaveCredential(context.Context, connector.Credential) Recorded
 	SaveTunnel(ctx context.Context, tunnelID string) Recorded
-	MarkPending(ctx context.Context, runtimeGeneration string) Recorded
+	// MarkPending records the check as pending only if the document of its turn
+	// still is the one the Send was claimed for; separate is nil for a first
+	// check.
+	MarkPending(ctx context.Context, scope connector.AppScope, separate *connector.SeparateScope) Recorded
 	ClearPending(context.Context, connector.PendingExpectation) Recorded
 	Attach(context.Context, connector.AttachmentProof, time.Time) Recorded
 }

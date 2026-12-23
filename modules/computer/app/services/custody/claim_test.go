@@ -103,6 +103,9 @@ func TestAClaimIsRefusedForAnotherBuildOrBinding(t *testing.T) {
 	if !strings.HasPrefix(string(f.record), `{"schema":2,`) {
 		t.Fatal(string(f.record))
 	}
+	if f.marked.ChallengeSHA256 != challenge || f.beside == nil || f.beside.ChallengeSHA256 != challenge {
+		t.Fatal("the record is not asked over the claimed scope", f.marked, f.beside)
+	}
 }
 
 func TestAttemptedAsksTheClaims(t *testing.T) {
