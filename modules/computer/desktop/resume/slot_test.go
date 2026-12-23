@@ -17,7 +17,6 @@ import (
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	"github.com/legrch/farol/modules/computer/infra/admission"
-	repo "github.com/legrch/farol/modules/computer/infra/repos/folder"
 	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
@@ -292,7 +291,7 @@ func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 	}
 	check := &counted{ResumeFolders: folders}
 	resume := resumeapp.New(resumeapp.Dependencies{Records: Records{Settings: a.owner, Now: time.Now},
-		Checks: folderRecords, Connector: c, Folders: check, Roots: repo.Roots{}, Desktop: a,
+		Checks: folderRecords, Connector: c, Folders: check, Desktop: a,
 		Authority: Reservation{Owner: outer.reservation}, Slot: Slot{Owner: outer.slot},
 		Timers: systemclock.System{}, BuildID: strings.Repeat("a", 64)})
 	t.Cleanup(func() { _, _ = resume.Close(ctx, resumeapp.CloseCommand{}) })

@@ -153,6 +153,12 @@ nothing and is a failed check for the owner.
   or when the folder's path holds another directory or cannot be measured, the
   folders lose their access checks, so the window shows the ordinary access
   problem with its ordinary check action. The mark stays.
+- A measurement that did not end within the
+  [bound](folder.md#a-folder-on-a-volume-that-hangs), Farol's own look before the
+  check too, or an inspection that was not begun, judged nothing: it costs no
+  attempt, nothing is withdrawn and Farol looks again. A time-out inside the
+  inspection is unknown: it withdraws nothing, is not sent again while the mark
+  stands and leaves the ordinary check of the folder to the owner.
 - A check that lost only to another write of the settings costs no attempt, three
   times. It binds no folder, and a device number that alone moved at a reboot is
   the same folder.

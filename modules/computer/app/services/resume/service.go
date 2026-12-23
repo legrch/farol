@@ -66,7 +66,6 @@ type Dependencies struct {
 	Checks    capability.ResumeChecks
 	Connector capability.ResumeConnector
 	Folders   capability.ResumeFolders
-	Roots     capability.ResumeRoots
 	Desktop   capability.ResumeDesktop
 	// Authority is the authority reservation as a connector start takes it, and
 	// Slot the connector's one operation.

@@ -22,23 +22,31 @@ func find(state settings.State, workspaceID string) *snapshot.Workspace {
 	return &state.Computer.Workspaces[at]
 }
 
-// inspect reads an approved folder under the generation it was asked at and
-// against a measurement of this attempt, never the saved pair. The code is
-// empty where the folder stands. lost says the read may not have reached its
-// end: it may have written a renewal of the approval, so the command that asked
-// is unknown and records and withdraws nothing.
-func (s *Service) inspect(ctx context.Context, generation uint64, w snapshot.Workspace, measured authority.RootIdentity) (seen capability.FolderInspection, code string, lost bool) {
-	found, err := s.deps.Browser.Inspect(ctx, capability.FolderScope{Generation: generation, WorkspaceID: w.WorkspaceID, RelativePath: "."})
-	if err != nil {
+// inspect reads an approved folder within the bound, under the generation it was
+// asked at and against a measurement of this attempt, never the saved pair. The
+// code is empty where the folder stands. lost says the read may not have reached
+// its end: it may have written a renewal of the approval, so the command that
+// asked is unknown and records and withdraws nothing. skipped says it was not
+// begun, so nothing was read or written.
+func (s *Service) inspect(ctx, bound context.Context, generation uint64, w snapshot.Workspace,
+	measured authority.RootIdentity) (seen capability.FolderInspection, code string, lost, skipped bool) {
+	scope := capability.FolderScope{Generation: generation, WorkspaceID: w.WorkspaceID, RelativePath: "."}
+	found, err := within(ctx, bound, s, w.Root, func(ctx context.Context) (*capability.FolderInspection, error) {
+		return s.deps.Browser.Inspect(ctx, scope)
+	})
+	switch {
+	case errors.Is(err, errNotRead):
+		return seen, rules.CodeReadFailed, false, true
+	case err != nil:
 		var failure *rules.Failure
-		return seen, cause(err), !errors.As(err, &failure) || failure.Unknown
+		return seen, cause(err), !errors.As(err, &failure) || failure.Unknown, false
 	}
 	current, shown := s.state(ctx)
 	if found == nil || found.Root != (capability.FolderRoot{Path: w.Root, Device: measured.Device, Inode: measured.Inode}) ||
 		!shown || current.Computer.Generation != generation {
-		return seen, rules.CodeRootChanged, false
+		return seen, rules.CodeRootChanged, false, false
 	}
-	return *found, "", false
+	return *found, "", false, false
 }
 
 // CheckCommand checks access to one approved folder. CheckID correlates the
@@ -65,9 +73,15 @@ func (s *Service) Check(ctx context.Context, command CheckCommand) (*CheckResult
 	}
 	generation := state.Computer.Generation
 	code, writable := rules.CodeNotFound, false
-	switch measured, err := s.deps.Roots.Identity(w.Root); {
+	// The measurement and the inspection share one bound.
+	waiting, stop := s.readBound(ctx)
+	defer stop()
+	switch measured, err := s.identity(ctx, waiting, w.Root); {
 	case err == nil:
-		seen, found, lost := s.inspect(ctx, generation, *w, measured)
+		seen, found, lost, skipped := s.inspect(ctx, waiting, generation, *w, measured)
+		if skipped {
+			return refuse(found)
+		}
 		if lost {
 			return &CheckResult{unknown(rules.Reads.Code(found))}, nil
 		}

@@ -97,7 +97,9 @@ type world struct {
 	// taken are the holds somebody else has.
 	taken   map[string]bool
 	missing bool
-	inode   string
+	// unmeasured: the folder is not measured within the bound.
+	unmeasured bool
+	inode      string
 	// The answers; nil succeeds and writes what the owner would write.
 	verify   func(context.Context, capability.ResumeVerification) capability.ResumeAnswer
 	start    func(context.Context) capability.ResumeAnswer
@@ -124,7 +126,7 @@ type waiting struct {
 func compose(t *testing.T, held *document.Object) *world {
 	w := &world{t: t, held: held, taken: map[string]bool{}, inode: "98",
 		recorded: capability.RecordDone, withdraw: capability.RecordDone}
-	w.service = New(Dependencies{Records: w, Checks: w, Connector: w, Folders: w, Roots: w, Desktop: w,
+	w.service = New(Dependencies{Records: w, Checks: w, Connector: w, Folders: w, Desktop: w,
 		Authority: &hold{w, "authority"}, Slot: &hold{w, "slot"}, Timers: w, BuildID: build})
 	t.Cleanup(w.close)
 	return w
@@ -289,17 +291,20 @@ func refuses(context.Context) capability.ResumeAnswer {
 	return capability.ResumeAnswer{Status: capability.RecordRefused}
 }
 
-func (w *world) Identity(string) (authority.RootIdentity, error) {
+func (w *world) Identify(context.Context, string) (authority.RootIdentity, bool, error) {
 	w.note("measure")
 	if w.measuring != nil {
 		w.measuring()
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.missing {
-		return authority.RootIdentity{}, errors.New("GONE")
+	if w.unmeasured {
+		return authority.RootIdentity{}, true, nil
 	}
-	return authority.RootIdentity{Device: "5", Inode: w.inode}, nil
+	if w.missing {
+		return authority.RootIdentity{}, false, errors.New("GONE")
+	}
+	return authority.RootIdentity{Device: "5", Inode: w.inode}, false, nil
 }
 
 func (w *world) Facts() capability.ResumeFacts {
