@@ -148,7 +148,7 @@ describe("a settings change Go decides", () => {
     ]);
   });
 
-  it("keeps an unknown runtime outcome when the core is gone", async () => {
+  it("keeps an unknown runtime outcome when its rule cannot be asked", async () => {
     const h = await host();
     h.port.ask = lost;
     const before = h.document();
@@ -222,7 +222,7 @@ describe("a settings change Go decides", () => {
   });
 
   it.each([
-    ["is gone", lost],
+    ["is not answered", lost],
     [
       "cannot read the request",
       async () => ({
@@ -230,7 +230,7 @@ describe("a settings change Go decides", () => {
         code: "invalid_ingress_request",
       }),
     ],
-  ])("keeps an unknown file effect when the core %s", async (_name, ask) => {
+  ])("keeps an unknown file effect when its rule %s", async (_name, ask) => {
     const h = await host();
     h.port.ask = ask;
     await h.service.recordComputerMutationOutcomeUnknown("any");

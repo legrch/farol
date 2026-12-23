@@ -39,9 +39,14 @@ serialized writer, applies the patch to the document the facts came from
 writes as before. An answer for another revision is not applied.
 
 Without an answer the change is refused with `SETTINGS_UNAVAILABLE` and nothing
-is written, with one exception: an observation that says `outcome_unknown` for
-the connector runtime or a file edit still saves the step's `outcomeUnknown`
-flag, so a lost core never leaves an unknown effect looking clean.
+is written, with one exception: when a rule alone cannot be asked, an
+observation that says `outcome_unknown` for the connector runtime still saves
+that runtime record, and one for a file edit its step's `outcomeUnknown` flag.
+
+The limit: when the core itself is lost, nothing can be saved, because the
+authority comparison and the delivery fence of the write need it. The caller is
+told the outcome is unknown, but a restart reads the earlier record. A record
+written before the effect would close this; there is none yet.
 
 The approval derivation and consent digest are not on this wire: they change no
 record.

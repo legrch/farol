@@ -1,9 +1,17 @@
 import { createHash } from "node:crypto";
+import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthorityTransitionReservation } from "../host/transition";
 import { ConnectorRuntimeEffectUnknown } from "./runtime";
 import { ConnectorHostError } from "../bridge/connector-host";
+import { BridgeError } from "../bridge/client";
+import {
+  ProductConfigurationService,
+  ProductSettingsStore,
+} from "../configuration/product";
+import { guidedSettingsFixture } from "../../../tests/fixtures/guided-onboarding";
 import { DesktopAdmission } from "../host/admission";
 import { TUNNEL_CLIENT } from "../tunnel-client-contract";
 import { mappedOperationOutcome } from "../renderer/operation-outcomes";
@@ -1418,5 +1426,42 @@ describe("Connect over lost settings rules", () => {
     f.owner.recordSecureMcpStopped.mockResolvedValue(gone as never);
     expect(await f.direct({ resume: true })).toEqual(gone);
     expect(f.core.openComputerConnector).not.toHaveBeenCalled();
+  });
+});
+
+// The limit: with the core itself gone, the write's authority comparison and
+// delivery fence cannot run either. Nothing is saved and the caller still hears
+// unknown.
+describe("Connect over a lost core", () => {
+  it("writes nothing and answers unknown", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "farol-lost-core-"));
+    const lost = () =>
+      Promise.reject(new BridgeError("unavailable", "host_lost"));
+    const seeded = guidedSettingsFixture();
+    const store = new ProductSettingsStore({ root });
+    await store.save(seeded);
+    const service = new ProductConfigurationService(store, {
+      settingsRules: lost,
+      taskSettingsCompare: lost,
+    });
+    await service.initialize();
+    service.attachComputerAuthority(lost);
+    service.attachSettingsDeliveryStore({
+      profileId: "00000000-0000-4000-8000-00000000000a",
+      ownerId: "owner-desktop",
+    });
+    const save = vi.spyOn(store, "save");
+    const conditional = vi.spyOn(store, "saveConditional");
+    const before = await store.load();
+    const f = build({ openError: unknownOpen() });
+    f.state.configuration = service;
+
+    const result = await f.direct();
+
+    expect(result.error).toBe("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
+    expect(save).not.toHaveBeenCalled();
+    expect(conditional).not.toHaveBeenCalled();
+    expect(await store.load()).toEqual(before);
+    await fs.rm(root, { recursive: true, force: true });
   });
 });

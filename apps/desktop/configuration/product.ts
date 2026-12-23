@@ -984,9 +984,9 @@ export class ProductConfigurationService {
     return result;
   }
 
-  // An unknown effect must not read as clean after a restart just because the
-  // rules could not be asked. Only the unknown record is written; it grants
-  // nothing.
+  // When the rules alone cannot be asked, the unknown record is still written;
+  // it grants nothing. It cannot help when the core itself is lost: the
+  // authority comparison and the delivery fence of the write need it.
   private async keepUnknown(
     recorded: MutationResult,
     marked: (settings: ProductSettings) => boolean,
