@@ -81,6 +81,8 @@ func load(t *testing.T, name string) []row {
 
 // bench is one desktop over one folder, with the faults of a row.
 type bench struct {
+	// The receipt calls this case never makes.
+	repo.VerificationReceipt
 	t       *testing.T
 	root    string
 	plan    plan

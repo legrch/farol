@@ -341,7 +341,7 @@ func lifecycle(t *testing.T, root string) owner {
 
 func receipt(t *testing.T, root string) owner {
 	ctx := context.Background()
-	repo, err := receiptfiles.New(root)
+	repo, err := receiptfiles.Open(root)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -26,6 +26,7 @@ import (
 	operationrepo "github.com/legrch/farol/modules/chat/infra/repos/operation"
 	stagingrepo "github.com/legrch/farol/modules/chat/infra/repos/staging"
 	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
+	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
 	auditsvc "github.com/legrch/farol/modules/computer/app/services/audit"
 	fencesvc "github.com/legrch/farol/modules/computer/app/services/fence"
 	lifecyclesvc "github.com/legrch/farol/modules/computer/app/services/lifecycle"
@@ -65,6 +66,9 @@ type launchOwners struct {
 	lifetime *lifecyclesvc.Service
 	// pipe is what the desktop asks of the same owners.
 	pipe *memberdesktop.Pipe
+	// receipts is the one store of the root's verification receipt: whatever is
+	// composed over that file takes this one, and with it its lock.
+	receipts computerrepo.VerificationReceipt
 }
 
 func newExecutionFence(directory string) (*fencesvc.Service, error) {
@@ -88,11 +92,11 @@ func newLaunchOwners(directory string) (launchOwners, error) {
 	if err != nil {
 		return launchOwners{}, err
 	}
-	receipts, err := receiptrepo.New(computerAuthority(directory))
+	receipts, err := receiptrepo.Open(computerAuthority(directory))
 	if err != nil {
 		return launchOwners{}, err
 	}
-	return launchOwners{fence, lifetime, memberdesktop.NewPipe(lifetime, fence, receiptsvc.New(receipts))}, nil
+	return launchOwners{fence, lifetime, memberdesktop.NewPipe(lifetime, fence, receiptsvc.New(receipts)), receipts}, nil
 }
 
 func (r *owners) openLaunchRoot(directory string) (err error) {

@@ -340,8 +340,8 @@ composed returns when its context ends. The one exception is the publication
 effects gate, whose wait no context ends.
 `desktop/tunnel` answers the tunnel and sample ports: `Owner` is the one tunnel
 owner its desktop calls reach, and `Sample` judges one probe as its observation
-does, taking none for a caller that stopped waiting. The receipt store of
-`infra/repos/receipt` answers the receipt port with `Clear`. The
+does, taking none for a caller that stopped waiting. The launch root's one
+[receipt store](#launch-root-owners) is the receipt port. The
 original Stop owner of `app/services/connector` is the record of stops, and
 `Slot` of `infra/admission` is the task slot.
 
@@ -524,6 +524,12 @@ launch or receipt method.
 | `mcp-lifecycle/`                                        | `lifecycle`            | `lifecycle`           |
 | `execution-fence/` and `execution-fence-mutation.lock/` | `fence`                | `fence`               |
 | `connector-verification-receipt.json`                   | `receipt`              | `receipt`             |
+
+The receipt has one port, `repo.VerificationReceipt`, and one store with one
+lock, which boot composes once for the launch root. `computer.receipt.clear` and
+a start clear it. `computer.receipt.confirm` and a drain of the
+[authority](authority.md) remove it under one certificate with one digest. A
+failure is refused before the unlink and unknown from it on.
 
 The execution fence covers a member's call for as long as the core runs it: a
 summary phase and such a call never overlap. It does not cover a command that

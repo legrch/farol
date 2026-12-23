@@ -13,6 +13,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
@@ -50,6 +51,8 @@ func recorded(t *testing.T, name string) *document.Object {
 // world is every owner around a start, in memory. answers says how a call of
 // that name behaves and hooks what happens during it.
 type world struct {
+	// The receipt calls this case never makes.
+	repo.VerificationReceipt
 	mu       sync.Mutex
 	document *document.Object
 	events   []string
