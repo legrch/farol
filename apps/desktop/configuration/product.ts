@@ -1,11 +1,9 @@
-import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { ownerComputerConsentDigest } from "../../../src/modules/computer/infra/repo/consent";
 import { randomUUID } from "node:crypto";
 import os from "node:os";
 import { z } from "zod";
 import {
-  advanceComputerApprovalGeneration,
   defaultSettings,
   invalidateStaleAgentVerification,
   invalidateStaleCodexTaskSource,
@@ -29,7 +27,7 @@ import {
   type WorkspaceGitMetadata,
   type WorkspaceRootIdentity,
 } from "../../../src/pkg/product-settings/contract";
-import { credentialStorePolicy } from "../../../src/modules/computer/infra/native/secrets";
+import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import { ownerSettingsComputerApproval } from "../../../src/modules/computer/infra/repo/settings";
 import type { TaskSettingsComparator } from "../bridge/current";
 import type { SettingsStoreScope } from "./document";
@@ -84,41 +82,13 @@ import {
   type OriginalStopSelection,
 } from "./stop";
 import {
-  driftedWorkspaceRefusal,
-  driftedWorkspaceWithdrawn,
-  folderAccessCheckRefusal,
-  withComputerMutationOutcomeUnknown,
-  withDriftedWorkspaceChecksWithdrawn,
-  withFolderAccessCheck,
-  withoutWorkspace,
-  withWorkspace,
-  withWorkspaceAccess,
-  withWorkspaceExclusions,
-  withWorkspaceGitHistory,
-  withWorkspaceRootIdentity,
-  withWorkspaceVerification,
-  workspaceApproved,
-  workspaceGitHistoryGrantable,
-  workspaceRootBindRefusal,
-  workspaceVerificationRefusal,
-} from "./folders";
-import {
-  lastVerifiedAttachmentCapturable,
   legacyAppPendingSeparable,
   legacyVerificationWithdrawalPending,
   taskSourceWithdrawalFloor,
-  withLastVerifiedAttachment,
   withLastVerifiedAttachmentKept,
   withLegacyAppPendingSeparated,
   withLegacyVerificationWithdrawn,
 } from "./legacy";
-import {
-  computerCommandsUnchanged,
-  computerFilePolicyUnchanged,
-  withComputerCommands,
-  withComputerFilePolicy,
-  withComputerRenamed,
-} from "./machine";
 import {
   codexAgentVerificationAdmitted,
   codexHostMatchesLiveInput,
@@ -134,29 +104,12 @@ import {
   withoutCodexTaskRoute,
 } from "./native";
 import {
-  secureMcpAppPendingAdmitted,
-  secureMcpAppPendingClearable,
-  secureMcpAppSelectionRefusal,
-  secureMcpAttachmentAdmitted,
-  secureMcpChallengeAdmitted,
-  secureMcpCredentialChangeBlocked,
-  secureMcpCredentialChangeCompletable,
-  secureMcpCredentialChangeReleasable,
-  secureMcpRuntimeAdmitted,
-  withoutSecureMcpAppPending,
-  withSecureMcpAppPending,
-  withSecureMcpAttachment,
-  withSecureMcpChallenge,
-  withSecureMcpChatGptApp,
-  withSecureMcpCredential,
-  withSecureMcpCredentialChangeBegun,
-  withSecureMcpCredentialChangeCompleted,
-  withSecureMcpCredentialChangeReleased,
-  withSecureMcpRuntime,
-  withSecureMcpStopped,
-  withSecureMcpTunnel,
-  withSecureMcpTunnelClient,
-} from "./tunnel";
+  settingsCommand,
+  settingsFacts,
+  withPatch,
+  type SettingsChange,
+  type SettingsRules,
+} from "./policy";
 
 export {
   ProductSettingsStore,
@@ -175,6 +128,24 @@ export type {
   ComputerSettingsPublication,
   ProductConfigurationDependencies,
 };
+
+type Refused = Extract<MutationResult, { ok: false }>["error"];
+
+const RULED: readonly Refused[] = [
+  "SETTINGS_INPUT_INVALID",
+  "WORKSPACE_SELECTION_PROTECTED",
+  "WORKSPACE_NOT_FOUND",
+  "WORKSPACE_ROOT_CHANGED",
+  "AUTHORITY_CHANGE_IN_PROGRESS",
+  "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+  "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
+  "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
+];
+
+// A code outside the rules' own set means Go could not read the request: no
+// rule ruled, as when there is no answer at all.
+const ruledRefusal = (code: string): Refused =>
+  RULED.find((known) => known === code) ?? "SETTINGS_UNAVAILABLE";
 
 // A completion fence refuses before Settings publication.
 class SetupIncomplete extends Error {}
@@ -210,6 +181,7 @@ export class ProductConfigurationService {
   private readonly delivery: SettingsDelivery;
   private readonly taskModelPolicy: TaskModelPolicyResolver | undefined;
   private readonly taskSettingsCompare: TaskSettingsComparator | undefined;
+  private readonly settingsRules: SettingsRules | undefined;
   private withdrawComputerAuthority: ProductConfigurationDependencies["withdrawComputerAuthority"];
   // The typed settings writer retains each admission lease through the native
   // edit outcome. The host finally wrapper releases it; conditional pending
@@ -230,6 +202,7 @@ export class ProductConfigurationService {
     this.promotionLease = dependencies.promotionLease;
     this.taskModelPolicy = dependencies.taskModelPolicy;
     this.taskSettingsCompare = dependencies.taskSettingsCompare;
+    this.settingsRules = dependencies.settingsRules;
     this.withdrawComputerAuthority = dependencies.withdrawComputerAuthority;
     // Every port reads the service late: the settings, the queue and the
     // withdrawal hook (attached after construction) are never captured.
@@ -324,14 +297,16 @@ export class ProductConfigurationService {
         this.current = this.fenceTaskSource(invalidated);
       }
     }
-    // Older Dev profiles stored only the live attachment. Capture a valid
-    // saved proof before a later runtime restart clears that live field.
-    const attachment = lastVerifiedAttachmentCapturable(this.current);
-    if (attachment !== null) {
-      await this.mutate((settings) =>
-        withLastVerifiedAttachment(settings, attachment),
-      );
-    }
+  }
+
+  // An older profile holds only its live proof. Go keeps it as the last
+  // verified one, once the core is attached and before anything can clear the
+  // live field. A refusal or no answer leaves the file for the next start, and
+  // nothing reads as verified because of it.
+  async captureLiveAttachment(): Promise<MutationResult> {
+    return this.ruled(() => ({ kind: "capture", input: {} }), {
+      skipUnchanged: true,
+    });
   }
 
   snapshot(): ProductConfigurationSnapshot {
@@ -361,32 +336,29 @@ export class ProductConfigurationService {
   async recordSecureMcpTunnelClient(input: unknown): Promise<MutationResult> {
     const parsed = secureMcpTunnelClientInputSchema.safeParse(input);
     if (!parsed.success) return this.failure("SETTINGS_INPUT_INVALID");
-    return this.mutateConnector((settings) =>
-      withSecureMcpTunnelClient(settings, parsed.data, () => this.now()),
-    );
+    return this.ruled(() => ({
+      kind: "selectClient",
+      now: this.now(),
+      input: parsed.data,
+    }));
   }
 
   async configureSecureMcpTunnel(input: unknown): Promise<MutationResult> {
     const parsed = secureMcpTunnelInputSchema.safeParse(input);
     if (!parsed.success) return this.failure("SETTINGS_INPUT_INVALID");
-    return this.mutateConnector((settings) =>
-      withSecureMcpTunnel(settings, parsed.data),
-    );
+    return this.ruled(() => ({ kind: "selectTunnel", input: parsed.data }));
   }
 
   // The credential file is a separate durable writer. Fence connector use
   // before its replacement begins, so a crash or failed post-rename sync
   // cannot leave an old Settings admission pointing at new secret bytes.
   async beginSecureMcpCredentialChange(): Promise<MutationResult> {
-    return this.exclusive(() => {
-      const current = this.current;
-      if (!current)
-        return Promise.resolve(this.failure("SETTINGS_UNAVAILABLE"));
-      if (secureMcpCredentialChangeBlocked(current))
-        return Promise.resolve(
-          this.failure("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"),
-        );
-      return this.commit(withSecureMcpCredentialChangeBegun);
+    // The key is replaced only behind a fence this answer really raised.
+    return this.ruled(() => ({ kind: "beginCredential", input: {} }), {
+      holds: (next, before) =>
+        next.setup.connect.outcomeUnknown &&
+        next.connectors.secureMcp.generation ===
+          before.connectors.secureMcp.generation + 1,
     });
   }
 
@@ -405,28 +377,14 @@ export class ProductConfigurationService {
         !Number.isSafeInteger(expectedRevision))
     )
       return this.failure("SETTINGS_INPUT_INVALID");
-    return this.exclusive(async () => {
-      const current = this.current;
-      if (
-        !current ||
-        !secureMcpCredentialChangeCompletable(
-          current,
-          expectedGeneration,
-          expectedRevision,
-        )
-      )
-        return this.failure("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
-      let changed = false;
-      const result = await this.commit(
-        (settings) =>
-          withSecureMcpCredentialChangeCompleted(settings, parsed.data),
-        this.durableDocumentFence(current, () => (changed = true)),
-        false,
-        true,
-        true,
-      );
-      return changed ? { ...result, durableSourceChanged: true } : result;
-    });
+    return this.settle(() => ({
+      kind: "completeCredential",
+      input: {
+        tunnelId: parsed.data.tunnelId,
+        generation: expectedGeneration,
+        revision: expectedRevision,
+      },
+    }));
   }
 
   // A credential settlement is conditional on the DURABLE document, not on the
@@ -466,18 +424,29 @@ export class ProductConfigurationService {
       !Number.isSafeInteger(expected.revision)
     )
       return this.failure("SETTINGS_INPUT_INVALID");
+    return this.settle(() => ({
+      kind: "releaseCredential",
+      input: {
+        generation: expected.generation,
+        revision: expected.revision,
+      },
+    }));
+  }
+
+  // A credential settlement is admitted against the cached document and
+  // written only over that same durable one.
+  private settle(
+    change: () => SettingsChange,
+  ): Promise<CredentialSettlementResult> {
     return this.exclusive(async () => {
       const current = this.current;
-      if (!current || !secureMcpCredentialChangeReleasable(current, expected))
-        return this.failure("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
+      if (!current) return this.failure("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
       let changed = false;
-      const result = await this.commit(
-        withSecureMcpCredentialChangeReleased,
-        this.durableDocumentFence(current, () => (changed = true)),
-        false,
-        true,
-        true,
-      );
+      const result = await this.ruled(change, {
+        fence: this.durableDocumentFence(current, () => (changed = true)),
+        provenPending: true,
+        adopt: true,
+      });
       return changed ? { ...result, durableSourceChanged: true } : result;
     });
   }
@@ -485,15 +454,7 @@ export class ProductConfigurationService {
   async selectSecureMcpChatGptApp(input: unknown): Promise<MutationResult> {
     const parsed = SecureMcpAppSelectionSchema.safeParse(input);
     if (!parsed.success) return this.failure("SETTINGS_INPUT_INVALID");
-    return this.exclusive(async () => {
-      if (this.current === null) return this.failure("SETTINGS_UNAVAILABLE");
-      const connector = this.current.connectors.secureMcp;
-      const refusal = secureMcpAppSelectionRefusal(this.current, parsed.data);
-      if (refusal !== null) return this.failure(refusal);
-      return this.commit((settings) =>
-        withSecureMcpChatGptApp(settings, parsed.data, connector),
-      );
-    });
+    return this.ruled(() => ({ kind: "selectApp", input: parsed.data }));
   }
 
   async recordSecureMcpCredential(
@@ -501,9 +462,10 @@ export class ProductConfigurationService {
   ): Promise<MutationResult> {
     const parsed = z.enum(["missing", "stored"]).safeParse(credential);
     if (!parsed.success) return this.failure("SETTINGS_INPUT_INVALID");
-    return this.mutateConnector((settings) =>
-      withSecureMcpCredential(settings, parsed.data),
-    );
+    return this.ruled(() => ({
+      kind: "recordCredential",
+      input: { credential: parsed.data },
+    }));
   }
 
   async recordSecureMcpRuntime(input: unknown): Promise<MutationResult> {
@@ -511,12 +473,41 @@ export class ProductConfigurationService {
     if (!parsed.success || this.current === null) {
       return this.failure("SETTINGS_INPUT_INVALID");
     }
-    if (!secureMcpRuntimeAdmitted(this.current, parsed.data)) {
-      return this.failure("SETTINGS_INPUT_INVALID");
-    }
-    return this.mutate((settings) =>
-      withSecureMcpRuntime(settings, parsed.data, () => this.now()),
-    );
+    const result = await this.ruled(() => ({
+      kind: "observeRuntime",
+      now: this.now(),
+      input: parsed.data,
+    }));
+    if (parsed.data.state === "outcome_unknown")
+      // The record itself, so that a pending app check does not hide it.
+      await this.keepUnknown(result, connectorRuntimeUncertain, (settings) => ({
+        ...settings,
+        connectors: {
+          ...settings.connectors,
+          secureMcp: {
+            ...settings.connectors.secureMcp,
+            runtime: {
+              ...parsed.data,
+              connectorGeneration: settings.connectors.secureMcp.generation,
+              computerGeneration: settings.computer.generation,
+              observedAt: this.now(),
+            },
+            // They prove a ready runtime, which this is not.
+            challenge: null,
+            attachment: null,
+          },
+        },
+        setup: {
+          ...settings.setup,
+          connect: {
+            ...settings.setup.connect,
+            reachable: "unknown" as const,
+            verified: null,
+            outcomeUnknown: true,
+          },
+        },
+      }));
+    return result;
   }
 
   async recordSecureMcpChallenge(input: unknown): Promise<MutationResult> {
@@ -524,12 +515,11 @@ export class ProductConfigurationService {
     if (!parsed.success || this.current === null) {
       return this.failure("SETTINGS_INPUT_INVALID");
     }
-    if (!secureMcpChallengeAdmitted(this.current, parsed.data)) {
-      return this.failure("SETTINGS_INPUT_INVALID");
-    }
-    return this.mutate((settings) =>
-      withSecureMcpChallenge(settings, parsed.data, () => this.now()),
-    );
+    return this.ruled(() => ({
+      kind: "prepareChallenge",
+      now: this.now(),
+      input: parsed.data,
+    }));
   }
 
   async recordSecureMcpAttachment(input: unknown): Promise<MutationResult> {
@@ -537,16 +527,11 @@ export class ProductConfigurationService {
     if (!parsed.success || this.current === null) {
       return this.failure("SETTINGS_INPUT_INVALID");
     }
-    if (!secureMcpAttachmentAdmitted(this.current, parsed.data)) {
-      return this.failure("SETTINGS_INPUT_INVALID");
-    }
-    // The exact challenge, runtime, Computer and workspace were validated
-    // above. This is a proven app-pending settlement, not generic dismissal.
-    return this.mutate(
-      (settings) =>
-        withSecureMcpAttachment(settings, parsed.data, () => this.now()),
-      {},
-      true,
+    // Go admits only the exact challenge, runtime, Computer and workspace, so
+    // this write proves what became of the pending app check.
+    return this.ruled(
+      () => ({ kind: "attach", now: this.now(), input: parsed.data }),
+      { provenPending: true },
     );
   }
 
@@ -576,10 +561,29 @@ export class ProductConfigurationService {
         ) !== null
       )
         return { status: "not_written" };
+      // Go rules the stopped document. Without its ruling nothing is admitted.
+      let patch: string;
+      try {
+        if (!this.settingsRules) return { status: "not_written" };
+        const ruling = await this.settingsRules(
+          original.revision,
+          settingsFacts(original),
+          settingsCommand({
+            kind: "publishStop",
+            now: this.now(),
+            input: { purpose: "stop", revision: selection.expectedRevision },
+          }),
+        );
+        if (ruling.status !== "answered") return { status: "not_written" };
+        patch = ruling.patch;
+      } catch {
+        return { status: "not_written" };
+      }
       const stop = originalStopCandidate(
         original,
         selection,
         ownerComputerConsentDigest,
+        patch,
       );
       if (stop.kind !== "candidate") return { status: "not_written" };
       const candidate = stop.settings;
@@ -649,20 +653,13 @@ export class ProductConfigurationService {
     purpose: "stop" | "update" = "stop",
     expectedRevision?: number,
   ): Promise<MutationResult> {
-    return this.exclusive(() => {
-      // A stopped publication must not absorb a command queued ahead of it.
-      // Check inside the same writer turn, before its original mutation.
-      if (
-        expectedRevision !== undefined &&
-        this.current?.revision !== expectedRevision
-      )
-        return Promise.resolve(this.failure("AUTHORITY_CHANGE_IN_PROGRESS"));
-      return this.mutateConnector((settings) =>
-        withSecureMcpStopped(settings, resumeRefusal, purpose, () =>
-          this.now(),
-        ),
-      );
-    });
+    // A stopped publication must not absorb a command queued ahead of it: Go
+    // checks the revision inside this writer's turn.
+    return this.ruled(() => ({
+      kind: "publishStop",
+      now: this.now(),
+      input: { refusal: resumeRefusal, purpose, revision: expectedRevision },
+    }));
   }
 
   async addReadonlyWorkspace(input: unknown): Promise<MutationResult> {
@@ -677,31 +674,27 @@ export class ProductConfigurationService {
       return this.failure("SETTINGS_INPUT_INVALID");
     const parsed = workspaceInputSchema.safeParse(input);
     if (!parsed.success) return this.failure("SETTINGS_INPUT_INVALID");
-    if (
-      credentialStorePolicy(parsed.data.root, this.homeDirectory).kind ===
-      "inside-store"
-    ) {
-      return this.failure("WORKSPACE_SELECTION_PROTECTED");
-    }
-    return this.mutate((settings) =>
-      withWorkspace(settings, parsed.data, access, () => this.id()),
-    );
+    return this.ruled(() => ({
+      kind: "add",
+      input: {
+        id: this.id(),
+        home: this.homeDirectory,
+        root: parsed.data.root,
+        label: parsed.data.label,
+        access,
+        rootIdentity: parsed.data.rootIdentity,
+      },
+    }));
   }
 
   async renameComputer(input: unknown): Promise<MutationResult> {
     const parsed = z.string().trim().min(1).max(80).safeParse(input);
     if (!parsed.success) return this.failure("SETTINGS_INPUT_INVALID");
-    return this.mutate((settings) =>
-      withComputerRenamed(settings, parsed.data),
-    );
+    return this.ruled(() => ({ kind: "rename", input: { name: parsed.data } }));
   }
 
   async removeWorkspace(workspaceId: string): Promise<MutationResult> {
-    if (this.current === null) return this.failure("SETTINGS_UNAVAILABLE");
-    if (!workspaceApproved(this.current, workspaceId)) {
-      return this.failure("WORKSPACE_NOT_FOUND");
-    }
-    return this.mutate((settings) => withoutWorkspace(settings, workspaceId));
+    return this.ruled(() => ({ kind: "remove", input: { workspaceId } }));
   }
 
   async updateWorkspaceExclusions(
@@ -710,29 +703,19 @@ export class ProductConfigurationService {
   ): Promise<MutationResult> {
     const parsed = z.array(z.string()).max(32).safeParse(input);
     if (!parsed.success) return this.failure("SETTINGS_INPUT_INVALID");
-    if (this.current === null) return this.failure("SETTINGS_UNAVAILABLE");
-    if (!workspaceApproved(this.current, workspaceId)) {
-      return this.failure("WORKSPACE_NOT_FOUND");
-    }
-    return this.mutate((settings) =>
-      withWorkspaceExclusions(settings, workspaceId, parsed.data),
-    );
+    return this.ruled(() => ({
+      kind: "exclude",
+      input: { workspaceId, excludedPaths: parsed.data },
+    }));
   }
 
   async updateWorkspaceAccess(
     workspaceId: string,
     access: "read" | "write",
   ): Promise<MutationResult> {
-    if (this.current === null) return this.failure("SETTINGS_UNAVAILABLE");
-    const current = this.current.computer.workspaces.find(
-      (workspace) => workspace.workspaceId === workspaceId,
-    );
-    if (!current) return this.failure("WORKSPACE_NOT_FOUND");
-    if (current.access === access) {
-      return { ok: true, snapshot: this.snapshot() };
-    }
-    return this.mutate((settings) =>
-      withWorkspaceAccess(settings, workspaceId, access),
+    return this.ruled(
+      () => ({ kind: "access", input: { workspaceId, access } }),
+      { skipUnchanged: true },
     );
   }
 
@@ -740,18 +723,9 @@ export class ProductConfigurationService {
     workspaceId: string,
     approved: boolean,
   ): Promise<MutationResult> {
-    if (this.current === null) return this.failure("SETTINGS_UNAVAILABLE");
-    const current = this.current.computer.workspaces.find(
-      (workspace) => workspace.workspaceId === workspaceId,
-    );
-    if (!current) return this.failure("WORKSPACE_NOT_FOUND");
-    if (approved && !workspaceGitHistoryGrantable(this.current, workspaceId))
-      return this.failure("SETTINGS_INPUT_INVALID");
-    if (current.gitHistoryApproved === approved) {
-      return { ok: true, snapshot: this.snapshot() };
-    }
-    return this.mutate((settings) =>
-      withWorkspaceGitHistory(settings, workspaceId, approved),
+    return this.ruled(
+      () => ({ kind: "history", input: { workspaceId, approved } }),
+      { skipUnchanged: true },
     );
   }
 
@@ -760,12 +734,9 @@ export class ProductConfigurationService {
       .enum(["none", "verification", "workspace"])
       .safeParse(input);
     if (!parsed.success) return this.failure("SETTINGS_INPUT_INVALID");
-    if (this.current === null) return this.failure("SETTINGS_UNAVAILABLE");
-    if (computerCommandsUnchanged(this.current, parsed.data)) {
-      return { ok: true, snapshot: this.snapshot() };
-    }
-    return this.mutate((settings) =>
-      withComputerCommands(settings, parsed.data),
+    return this.ruled(
+      () => ({ kind: "commands", input: { commands: parsed.data } }),
+      { skipUnchanged: true },
     );
   }
 
@@ -774,15 +745,10 @@ export class ProductConfigurationService {
   async updateComputerFilePolicy(input: unknown): Promise<MutationResult> {
     const parsed = z.enum(["", "approved-roots-v1"]).safeParse(input);
     if (!parsed.success) return this.failure("SETTINGS_INPUT_INVALID");
-    return this.exclusive(async () => {
-      if (this.current === null) return this.failure("SETTINGS_UNAVAILABLE");
-      if (computerFilePolicyUnchanged(this.current, parsed.data)) {
-        return { ok: true, snapshot: this.snapshot() };
-      }
-      return this.commit((settings) =>
-        withComputerFilePolicy(settings, parsed.data),
-      );
-    });
+    return this.ruled(
+      () => ({ kind: "policy", input: { filePolicy: parsed.data } }),
+      { skipUnchanged: true },
+    );
   }
 
   // Persist uncertainty before the app verification is dispatched. A lost
@@ -790,12 +756,10 @@ export class ProductConfigurationService {
   async recordSecureMcpAppPending(
     runtimeGeneration: string,
   ): Promise<MutationResult> {
-    return this.exclusive(async () => {
-      if (this.current === null) return this.failure("SETTINGS_UNAVAILABLE");
-      if (!secureMcpAppPendingAdmitted(this.current, runtimeGeneration))
-        return this.failure("SETTINGS_INPUT_INVALID");
-      return this.commit(withSecureMcpAppPending);
-    });
+    return this.ruled(() => ({
+      kind: "recordPending",
+      input: { runtimeGeneration },
+    }));
   }
 
   // The route may positively report that no click occurred after dispatch
@@ -812,14 +776,23 @@ export class ProductConfigurationService {
       workspaceId: string | null;
     }>,
   ): Promise<MutationResult> {
-    return this.exclusive(async () => {
-      if (this.current === null) return this.failure("SETTINGS_UNAVAILABLE");
-      if (!secureMcpAppPendingClearable(this.current, expected))
-        return this.failure("SETTINGS_INPUT_INVALID");
-      // The exact original binding and positive before-submit result were
-      // checked above; only this pending app attempt may be cleared.
-      return this.commit(withoutSecureMcpAppPending, {}, false, true);
-    });
+    // Only the exact original binding and positive before-submit result
+    // clears the pending app attempt; Go checks it against this revision.
+    return this.ruled(
+      () => ({
+        kind: "clearPending",
+        input: {
+          tunnelId: expected.tunnelId,
+          connectorGeneration: expected.connectorGeneration,
+          computerGeneration: expected.computerGeneration,
+          runtimeGeneration: expected.runtimeGeneration,
+          challengeSha256: expected.challengeSha256,
+          buildId: expected.buildId,
+          workspaceId: expected.workspaceId,
+        },
+      }),
+      { provenPending: true },
+    );
   }
 
   // Refresh content-free evidence for an already bound folder. A changed
@@ -841,30 +814,19 @@ export class ProductConfigurationService {
       !WorkspaceRootIdentitySchema.safeParse(rootIdentity).success
     )
       return this.failure("SETTINGS_INPUT_INVALID");
-    return this.exclusive(async () => {
-      if (this.current === null) return this.failure("SETTINGS_UNAVAILABLE");
-      const refusal = folderAccessCheckRefusal(
-        this.current,
+    return this.ruled(() => ({
+      kind: "check",
+      input: {
         workspaceId,
         expectedGeneration,
-      );
-      if (refusal) return this.failure(refusal);
-      return this.commitComputerEvidence((settings) =>
-        withFolderAccessCheck(
-          settings,
-          {
-            workspaceId,
-            expectedGeneration,
-            buildId,
-            rootIdentity,
-            success,
-            checkId: checkId.data,
-            writableByOthers,
-          },
-          () => this.now(),
-        ),
-      );
-    });
+        buildId,
+        checkId: checkId.data,
+        rootIdentity,
+        success,
+        writableByOthers,
+        at: this.now(),
+      },
+    }));
   }
 
   // Explicit owner Verify may bind a legacy unbound folder before the Go
@@ -879,19 +841,15 @@ export class ProductConfigurationService {
   ): Promise<MutationResult> {
     const identity = WorkspaceRootIdentitySchema.safeParse(rootIdentity);
     if (!identity.success) return this.failure("SETTINGS_INPUT_INVALID");
-    return this.exclusive(async () => {
-      if (this.current === null) return this.failure("SETTINGS_UNAVAILABLE");
-      const refusal = workspaceRootBindRefusal(
-        this.current,
+    return this.ruled(() => ({
+      kind: "bind",
+      input: {
         workspaceId,
         expectedRevision,
         expectedRoot,
-      );
-      if (refusal) return this.failure(refusal);
-      return this.commitComputerEvidence((settings) =>
-        withWorkspaceRootIdentity(settings, workspaceId, identity.data),
-      );
-    });
+        rootIdentity: identity.data,
+      },
+    }));
   }
 
   // A saved folder's directory identity no longer matches its binding (for
@@ -916,23 +874,27 @@ export class ProductConfigurationService {
     admissionOpen: () => boolean = () => true,
   ): Promise<MutationResult> {
     if (drifted.length === 0) return this.failure("SETTINGS_INPUT_INVALID");
-    return this.exclusive(async () => {
-      if (this.current === null) return this.failure("SETTINGS_UNAVAILABLE");
-      const refusal = driftedWorkspaceRefusal(this.current, drifted);
-      if (refusal) return this.failure(refusal);
-      if (!admissionOpen()) return this.failure("AUTHORITY_CHANGE_IN_PROGRESS");
-      if (driftedWorkspaceWithdrawn(this.current, drifted))
-        return { ok: true, snapshot: this.snapshot() };
-      const quitFence = () => {
-        if (!admissionOpen()) throw new Error("AUTHORITY_CHANGE_IN_PROGRESS");
-      };
-      return this.commitComputerEvidence(
-        (settings) => withDriftedWorkspaceChecksWithdrawn(settings, drifted),
-        {
-          beforeWrite: async () => quitFence(),
-          assertBeforePublication: quitFence,
-        },
-      );
+    let observed: object[];
+    try {
+      observed = drifted.map((item) => ({
+        workspaceId: item.workspaceId,
+        root: item.root,
+        rootIdentity: item.rootIdentity,
+        evidence: JSON.parse(item.observed) as unknown,
+      }));
+    } catch {
+      return this.failure("WORKSPACE_ROOT_CHANGED");
+    }
+    const quitFence = () => {
+      if (!admissionOpen()) throw new Error("AUTHORITY_CHANGE_IN_PROGRESS");
+    };
+    return this.ruled(() => ({ kind: "drift", input: { drifted: observed } }), {
+      skipUnchanged: true,
+      admit: admissionOpen,
+      fence: {
+        beforeWrite: async () => quitFence(),
+        assertBeforePublication: quitFence,
+      },
     });
   }
 
@@ -971,31 +933,21 @@ export class ProductConfigurationService {
     ) {
       return this.failure("SETTINGS_INPUT_INVALID");
     }
-    // The comparison with the bound identity and the commit share one turn, so
-    // no other change to this workspace can land between them.
-    return this.exclusive(async () => {
-      if (this.current === null) return this.failure("SETTINGS_UNAVAILABLE");
-      const refusal = workspaceVerificationRefusal(
-        this.current,
+    return this.ruled(() => ({
+      kind: "verify",
+      input: {
         workspaceId,
-        observed,
-      );
-      if (refusal) return this.failure(refusal);
-      return this.commitComputerEvidence((settings) =>
-        withWorkspaceVerification(
-          settings,
-          workspaceId,
-          parsed.data,
-          {
-            rootIdentity: identity.data,
-            checkId: checkId.data,
-            gitMetadata: gitMetadata.data,
-            writableByOthers: observed.writableByOthers,
-          },
-          () => this.now(),
-        ),
-      );
-    });
+        ...parsed.data,
+        checkId: checkId.data,
+        checkedAt: this.now(),
+        verifiedAt: this.now(),
+        rootIdentity: identity.data,
+        writableByOthers: observed.writableByOthers,
+        expectedGeneration: observed.expectedGeneration,
+        expectedRoot: observed.expectedRoot,
+        gitMetadata: gitMetadata.data,
+      },
+    }));
   }
 
   // Compatibility ACK for historical TS pending records. Go-owned pending
@@ -1039,11 +991,42 @@ export class ProductConfigurationService {
   private async recordMutationOutcomeUnknown(
     workspaceId: string,
   ): Promise<MutationResult> {
-    if (this.current === null) return this.failure("SETTINGS_UNAVAILABLE");
-    if (!workspaceApproved(this.current, workspaceId)) {
-      return this.failure("WORKSPACE_NOT_FOUND");
-    }
-    return this.mutate(withComputerMutationOutcomeUnknown);
+    const result = await this.ruled(() => ({
+      kind: "uncertain",
+      input: { workspaceId },
+    }));
+    await this.keepUnknown(
+      result,
+      (settings) => settings.setup.computer.outcomeUnknown,
+      (settings) => ({
+        ...settings,
+        setup: {
+          ...settings.setup,
+          computer: { ...settings.setup.computer, outcomeUnknown: true },
+        },
+      }),
+    );
+    return result;
+  }
+
+  // When the rules alone cannot be asked, the unknown record is still written;
+  // it grants nothing. It cannot help when the core itself is lost: the
+  // authority comparison and the delivery fence of the write need it.
+  private async keepUnknown(
+    recorded: MutationResult,
+    marked: (settings: ProductSettings) => boolean,
+    mark: (settings: ProductSettings) => ProductSettings,
+  ): Promise<void> {
+    if (recorded.ok || recorded.error !== "SETTINGS_UNAVAILABLE") return;
+    await this.exclusive(async () => {
+      const current = this.current;
+      if (!current || marked(current))
+        return this.failure("SETTINGS_UNAVAILABLE");
+      return this.commit((settings) => ({
+        ...mark(settings),
+        revision: settings.revision + 1,
+      }));
+    });
   }
 
   async recordChatGptObservation(
@@ -1271,16 +1254,59 @@ export class ProductConfigurationService {
     );
   }
 
-  private mutateConnector(
-    transform: (settings: ProductSettings) => ProductSettings,
+  // Go decides the change over this exact revision, then the one writer takes
+  // it. The answer is never applied to any other document, and without an
+  // answer nothing is written.
+  private ruled(
+    change: () => SettingsChange,
+    options: Readonly<{
+      // An unchanged choice writes nothing. Otherwise the document is written
+      // as it is, so that the invalidation before every write still runs.
+      skipUnchanged?: boolean;
+      // The caller's admission, asked again once Go has answered.
+      admit?: () => boolean;
+      // What the answered document must hold to be this change's answer.
+      holds?: (next: ProductSettings, before: ProductSettings) => boolean;
+      fence?: StoreWriteFence;
+      provenPending?: boolean;
+      adopt?: boolean;
+    }> = {},
   ): Promise<MutationResult> {
-    return this.exclusive(() => {
-      const current = this.current;
-      if (current && connectorRuntimeUncertain(current))
-        return Promise.resolve(
-          this.failure("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"),
+    return this.exclusive(async () => {
+      const original = this.current;
+      if (original === null) return this.failure("SETTINGS_UNAVAILABLE");
+      if (!this.settingsRules) return this.failure("SETTINGS_UNAVAILABLE");
+      let patch: string;
+      let next: ProductSettings;
+      try {
+        const before = this.fenceTaskSource(original);
+        const ruling = await this.settingsRules(
+          before.revision,
+          settingsFacts(before),
+          settingsCommand(change()),
         );
-      return this.commit(transform);
+        if (ruling.status === "refused")
+          return this.failure(ruledRefusal(ruling.code));
+        patch = ruling.patch;
+        next = withPatch(before, patch);
+        if (options.holds && !options.holds(next, before))
+          return this.failure("SETTINGS_UNAVAILABLE");
+      } catch {
+        return this.failure("SETTINGS_UNAVAILABLE");
+      }
+      if (this.current !== original)
+        return this.failure("AUTHORITY_CHANGE_IN_PROGRESS");
+      if (options.admit && !options.admit())
+        return this.failure("AUTHORITY_CHANGE_IN_PROGRESS");
+      if (options.skipUnchanged && patch === "{}")
+        return { ok: true, snapshot: this.snapshot() };
+      return this.commit(
+        () => next,
+        options.fence,
+        false,
+        options.provenPending,
+        options.adopt,
+      );
     });
   }
 
@@ -1373,21 +1399,6 @@ export class ProductConfigurationService {
     if (typeof changed !== "boolean")
       throw new Error("TASK_CURRENT_SETTINGS_UNAVAILABLE");
     return changed;
-  }
-
-  private commitComputerEvidence(
-    transform: (settings: ProductSettings) => ProductSettings,
-    fence: StoreWriteFence = {},
-  ): Promise<MutationResult> {
-    return this.commit(
-      (settings) =>
-        advanceComputerApprovalGeneration(
-          settings,
-          transform(settings),
-          (approved) => ownerSettingsComputerApproval(approved, 0),
-        ),
-      fence,
-    );
   }
 
   private async commit(

@@ -25,10 +25,8 @@ import {
   taskSettingsChanges,
 } from "../fixtures/task-settings-cases.ts";
 import { resolveOwnerTaskModel } from "../../apps/desktop/configuration/owner.ts";
-import {
-  ProductConfigurationService,
-  ProductSettingsStore,
-} from "../../apps/desktop/configuration/product.ts";
+import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
+import { RuledConfigurationService as ProductConfigurationService } from "../support/rules.ts";
 import { taskPolicy } from "../fixtures/task-policy.ts";
 import {
   validUnicode,

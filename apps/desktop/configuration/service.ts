@@ -4,12 +4,15 @@ import { ProductConfigurationService, ProductSettingsStore } from "./product";
 import type { admissionLease } from "../host/lease";
 
 // The Settings service: the saved document under the profile's state root,
-// with task-model policy and task-settings comparison answered by the current
-// Go core. Each answer is bound to the core it started on; a core that is
+// with task-model policy, task-settings comparison and the settings and
+// connector record rules answered by the current Go core. Each answer is bound to the core it started on; a core that is
 // absent or replaced while it answers is refused as unavailable, never
 // answered by its successor.
 
-type TaskCore = Pick<DesktopGoCore, "resolveTaskModel" | "compareTaskSettings">;
+type TaskCore = Pick<
+  DesktopGoCore,
+  "resolveTaskModel" | "compareTaskSettings" | "ruleSettings"
+>;
 
 export type ConfigurationServicePorts = Readonly<{
   root: string;
@@ -40,6 +43,18 @@ export function createConfigurationService(ports: ConfigurationServicePorts) {
       if (desktopGoCore() !== core)
         throw new BridgeError("unavailable", "host_task_settings_changed");
       return changed;
+    },
+    settingsRules: async (revision, facts, command) => {
+      const core = desktopGoCore();
+      if (!core)
+        throw new BridgeError(
+          "unavailable",
+          "host_settings_policy_unavailable",
+        );
+      const ruling = await core.ruleSettings(revision, facts, command);
+      if (desktopGoCore() !== core)
+        throw new BridgeError("unavailable", "host_settings_policy_changed");
+      return ruling;
     },
     // S35-N03d: the same cross-process lease `liveTaskRegistry` takes for
     // admission, so a guarded edit's durable critical phase excludes a live

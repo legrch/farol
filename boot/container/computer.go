@@ -30,6 +30,7 @@ import (
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/desktop/continuity"
 	intentdesktop "github.com/legrch/farol/modules/computer/desktop/intent"
+	policydesktop "github.com/legrch/farol/modules/computer/desktop/policy"
 	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
 	selftestdesktop "github.com/legrch/farol/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
@@ -288,6 +289,10 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 	_, err := s.root.Freeze(ctx, publication.FreezeCommand{})
 	return err
 }
+
+// SettingsPolicyMethods is the rules of the saved settings. They are pure, so a
+// launch-less serve registers them too.
+func SettingsPolicyMethods() map[string]desktop.Method { return policydesktop.Methods() }
 
 // computerIntents builds the root's read intent owner over the root's own
 // effects and state gates, publication service, claim set and Store.

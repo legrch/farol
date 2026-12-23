@@ -33,6 +33,7 @@ import type {
   connectorSupervisor,
   ConnectorTransportCapture,
 } from "./supervisor";
+import { unrecordedEffect } from "./verdict";
 
 // Starting the one Secure MCP connector: the observed reservation Quit waits
 // on, the admitted start sequence and the runtime evidence it records. Main
@@ -165,6 +166,18 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
     return recorded.ok
       ? null
       : ProductConfigurationResultSchema.parse(recorded);
+  }
+
+  // Once Connect has had an effect, a record that could not be written answers
+  // unknown over the latest settings, whatever refused the record.
+  function unrecorded(
+    failed: ProductConfigurationResult,
+  ): ProductConfigurationResult {
+    return failed.ok
+      ? failed
+      : configurationFailure(
+          unrecordedEffect(failed.error, "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"),
+        );
   }
 
   function startSecureMcpConnector(
@@ -300,7 +313,11 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
       // start reservation before any new launch can succeed or be refused.
       // Historical completion remains available, but is never live readiness.
       const stopped = await configuration()!.recordSecureMcpStopped();
-      if (!stopped.ok) return ProductConfigurationResultSchema.parse(stopped);
+      if (!stopped.ok) {
+        const failed = ProductConfigurationResultSchema.parse(stopped);
+        // Only a repair has stopped something here.
+        return repair ? unrecorded(failed) : failed;
+      }
     }
     if (!startPermitted()) return startRefusal();
     // The ordinary Computer route is the selected Go backend. Its absence
@@ -426,23 +443,13 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
           const generation = createHash("sha256")
             .update([error.requestId, error.operationId].join("\0"))
             .digest("hex");
-          try {
-            const recorded = await recordConnectorRuntime(
-              "outcome_unknown",
-              generation,
-              snapshot.settings.computer.generation,
-            );
-            if (recorded && !recorded.ok)
-              return ProductConfigurationResultSchema.parse({
-                ...recorded,
-                connectorAttempt,
-              });
-          } catch {
-            return configurationFailure(
-              "SETTINGS_WRITE_FAILED",
-              connectorAttempt,
-            );
-          }
+          // The effect is known to be unknown: that is the answer whether or
+          // not it could be recorded.
+          await recordConnectorRuntime(
+            "outcome_unknown",
+            generation,
+            snapshot.settings.computer.generation,
+          ).catch(() => undefined);
           return configurationFailure(
             "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
             connectorAttempt,
@@ -499,12 +506,10 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
         attempt("configure"),
         snapshot.settings.computer.generation,
       );
-      if (failed) return failed;
-      return configurationFailure(
-        unknown
-          ? "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"
-          : "CONNECTOR_CONFIGURE_FAILED",
-      );
+      if (unknown)
+        return configurationFailure("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
+      if (failed) return unrecorded(failed);
+      return configurationFailure("CONNECTOR_CONFIGURE_FAILED");
     }
     if (!startPermitted()) return startRefusal();
     try {
@@ -518,7 +523,7 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
         attempt("doctor"),
         snapshot.settings.computer.generation,
       );
-      if (failed) return failed;
+      if (failed) return unrecorded(failed);
       return configurationFailure("CONNECTOR_DOCTOR_FAILED");
     }
 
@@ -545,7 +550,7 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
         attempt("start"),
         snapshot.settings.computer.generation,
       );
-      if (failed) return failed;
+      if (failed) return unrecorded(failed);
       return configurationFailure("CONNECTOR_START_FAILED");
     }
     const failed = await recordConnectorRuntime(
@@ -553,12 +558,12 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
       started.runtimeGeneration,
       snapshot.settings.computer.generation,
     );
-    if (failed) return failed;
-    if (started.state === "unreachable") {
-      return configurationFailure("CONNECTOR_RUNTIME_UNREACHABLE");
-    }
     if (started.state === "outcome_unknown") {
       return configurationFailure("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
+    }
+    if (failed) return unrecorded(failed);
+    if (started.state === "unreachable") {
+      return configurationFailure("CONNECTOR_RUNTIME_UNREACHABLE");
     }
     // Retain an already-issued Start's real result even when its observation was
     // invalidated. That completion cannot authorize a new challenge publication.
@@ -575,10 +580,11 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
       } catch {
         return configurationFailure("CONNECTOR_STOP_UNCONFIRMED");
       }
-      await configuration()!
+      const withdrawn = await configuration()!
         .recordSecureMcpStopped()
         .catch(() => undefined);
-      return ProductConfigurationResultSchema.parse(challenged);
+      const refused = ProductConfigurationResultSchema.parse(challenged);
+      return withdrawn?.ok ? refused : unrecorded(refused);
     }
     const afterChallenge = configuration()!.snapshot();
     const retainedSelection =
@@ -594,7 +600,8 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
       if (!startPermitted()) return startRefusal();
       const selected =
         await configuration()!.selectSecureMcpChatGptApp(retainedSelection);
-      if (!selected.ok) return ProductConfigurationResultSchema.parse(selected);
+      if (!selected.ok)
+        return unrecorded(ProductConfigurationResultSchema.parse(selected));
     }
     return ProductConfigurationResultSchema.parse({
       ok: true,

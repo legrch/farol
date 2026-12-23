@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { taskSettingsFacts } from "../bridge/current.ts";
 import { GoComputerAuthority } from "./authority";
 import {
-  ProductConfigurationService,
   ProductSettingsStore,
   workspaceCheckEvidence,
 } from "../configuration/product";
+import { RuledConfigurationService as ProductConfigurationService } from "../../../tests/support/rules";
 import {
   ProductSettingsSchema,
   type ProductSettings,

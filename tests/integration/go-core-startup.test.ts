@@ -9,10 +9,8 @@ import {
 } from "../../apps/desktop/core/host";
 import type { SettingsStorePending } from "../../apps/desktop/bridge/wire";
 import type { BrowserDriver } from "../../apps/desktop/bridge/browser";
-import {
-  ProductConfigurationService,
-  ProductSettingsStore,
-} from "../../apps/desktop/configuration/product";
+import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
+import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
 import type { BuildIdentity } from "../../src/pkg/build-info/identity";
 
 // Real host composition, serialized pipes, Go process and disposable stores.
