@@ -100,6 +100,28 @@ describe("the prepared task bridge", () => {
     expect(c.calls[0]!.body).toMatchObject({ paths });
   });
 
+  // A verdict that says both, or a denial that says nothing, is no verdict.
+  it.each([
+    ["granted with a drop", { granted: true, drop: true }],
+    ["granted with a reason", { granted: true, drop: false, code: "X" }],
+    ["denied without a reason", { granted: false, drop: false }],
+    ["dropped without a reason", { granted: false, drop: true }],
+  ])("takes a submit %s as unanswered", async (_name, data) => {
+    const c = core(ok(data));
+    expect(await c.bridge.submit({ operationId, facts })).toEqual({
+      status: "unknown",
+      code: "CHATGPT_TASK_JOURNAL_FAILED",
+    });
+    expect(c.calls).toHaveLength(1);
+  });
+
+  it("takes a submit denied for a reason as answered", async () => {
+    const data = { granted: false, drop: false, code: "SETTINGS_UNAVAILABLE" };
+    expect(
+      await core(ok(data)).bridge.submit({ operationId, facts }),
+    ).toEqual({ status: "done", value: data });
+  });
+
   it("sends the preview that was left to the next start as such", async () => {
     const c = core(ok({ removed: true }));
     await c.bridge.cancel(operationId, true);

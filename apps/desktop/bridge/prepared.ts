@@ -12,6 +12,16 @@ import type {
   Json,
 } from "./wire.ts";
 
+// A permit that also drops or gives a reason, or a denial that gives none,
+// contradicts itself: it is no answer, so nothing follows it.
+function judged(data: unknown): ChatTaskSubmitted | null {
+  const verdict = data as ChatTaskSubmitted;
+  const { granted, drop, code } = verdict;
+  return (granted ? !drop && code === undefined : code !== undefined)
+    ? verdict
+    : null;
+}
+
 /**
  * The desktop's client of the Go owner of the prepared ChatGPT task. It keeps
  * nothing: every call is sent once and its answer classified as the ledger's
@@ -60,6 +70,7 @@ export class PreparedTaskBridge {
       command as unknown as Json,
       "ChatTaskSubmitted",
       true,
+      judged,
     );
   }
 
@@ -82,14 +93,15 @@ export class PreparedTaskBridge {
     body: Json,
     answerShape: string,
     effect: boolean,
+    // askOnce has checked the answer's closed shape.
+    parse: (data: unknown) => T | null = (data) => data as T,
   ): Promise<LedgerAnswer<T>> {
     return askOnce<T>(this.client, {
       method: `chat.task.${name}`,
       shape,
       body,
       answerShape,
-      // askOnce has checked the answer's closed shape.
-      parse: (data) => data as T,
+      parse,
       effect,
       failed: "CHATGPT_TASK_JOURNAL_FAILED",
     });

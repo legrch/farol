@@ -11,6 +11,7 @@ import {
   stands,
 } from "../../../tests/support/prepared";
 import { createPreparedTasks, type PreparedBridge } from "../chat/prepared";
+import { PreparedTaskBridge } from "../bridge/prepared";
 import { createCleanups } from "../host/cleanups";
 import { deepFixture } from "../../../tests/support/deep-test-fixture";
 import {
@@ -2291,6 +2292,33 @@ describe("chatgpt.submit-attachment-task", () => {
     );
     expect(s.task.go.submit).not.toHaveBeenCalled();
     expect(s.admission.occupied("chatgpt-task")).toBe(false);
+  });
+
+  // Through the real bridge: a contradicting verdict sends nothing.
+  it.each([
+    { granted: true, drop: true },
+    { granted: true, drop: false, code: "CHATGPT_ATTACHMENT_PREVIEW_EXPIRED" },
+    { granted: false, drop: false },
+  ])("gives the page nothing for the verdict %o", async (data) => {
+    const s = scene();
+    s.state.pendingAttachment = pendingAttachment(s);
+    const context = { profileId: "profile", backendGeneration: "1" };
+    const bridge = new PreparedTaskBridge({
+      verifiedContext: context,
+      request: async (_method, _body, options = {}) => ({
+        status: "ok",
+        requestId: options.id!,
+        operationId: options.operationId!,
+        context,
+        data,
+      }),
+    });
+    s.task.go.submit.mockImplementation((command) => bridge.submit(command));
+    expect(failureOf(await s.run(submit))).toBe(
+      "CHATGPT_CONVERSATION_UNCONFIRMED",
+    );
+    expect(s.events).not.toContain("route.runReadonlyTask");
+    expect(s.state.pendingAttachment).toBeNull();
   });
 
   it("fails an expired preview whose journal entry cannot be discarded", async () => {
