@@ -72,8 +72,11 @@ func state(sequence uint64, shown *document.Object, fault string, served peer.Se
 		state.Publication = &wire.ComputerAuthorityPublication{Fence: p.Fence, StoreRevision: p.StoreRevision,
 			SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationId: p.PublishOperationID}
 	}
+	// The document travels as its own text: its numbers and depth are judged by
+	// the desktop's schema, not by the wire.
 	if shown != nil {
-		state.Document = document.Compact(shown)
+		text := string(document.Compact(shown))
+		state.Document = &text
 		return state
 	}
 	state.Error = &fault

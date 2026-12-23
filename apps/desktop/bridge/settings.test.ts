@@ -73,7 +73,7 @@ function harness() {
 
 const state = (sequence: string): SettingsDocumentState => ({
   sequence,
-  document: { revision: Number(sequence) },
+  document: JSON.stringify({ revision: Number(sequence) }),
   served: "none",
 });
 const done = (sequence: string) => ({

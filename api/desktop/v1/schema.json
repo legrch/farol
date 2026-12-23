@@ -4170,7 +4170,7 @@
       "type": "object",
       "fields": {
         "sequence": { "type": "decimal" },
-        "document": { "type": "json", "optional": true },
+        "document": { "type": "string", "maxBytes": 524288, "optional": true },
         "error": { "type": "text", "optional": true },
         "served": { "type": "text", "values": ["none", "empty", "granted"] },
         "publication": {

@@ -114,6 +114,26 @@ describe("an approval Go withdraws around its own write", () => {
   });
 });
 
+// The model policy is the owner's own text: its numbers and its depth are not
+// the wire's to judge.
+describe("a document the wire could not carry as values", () => {
+  it("is shown and written over as the file holds it", async () => {
+    const root = await directory();
+    const service = await served(root);
+    let deep: unknown = 2 ** 60;
+    // Deeper than a frame's values may nest.
+    for (let level = 0; level < 24; level += 1) deep = [{ deep }];
+    const tasks = { large: 2 ** 60, deep };
+    await service.seed({ ...ready(service), tasks });
+
+    expect(ready(service).tasks).toEqual(tasks);
+    await expect(rail(service)).resolves.toMatchObject({ ok: true });
+    expect(ready(service).general.sidebarDefault).toBe("rail");
+    expect(ready(service).tasks).toEqual(tasks);
+    expect(JSON.parse(await bytes(root)).tasks).toEqual(tasks);
+  });
+});
+
 describe("two callers", () => {
   it("land both changes, one after the other", async () => {
     const root = await directory();

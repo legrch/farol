@@ -90,6 +90,15 @@ const members = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : { value };
 
+// Text that is no JSON is no settings document.
+function parsedText(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
 export class ProductConfigurationService {
   private readonly now: () => string;
   private readonly id: () => string;
@@ -583,13 +592,13 @@ export class ProductConfigurationService {
   }
 
   // Go's state, parsed once at this boundary.
-  private show(state: { document?: unknown; error?: string }): void {
+  private show(state: { document?: string; error?: string }): void {
     if (state.document === undefined) {
       this.held = null;
       this.fault = settingsError(new Error(state.error));
       return;
     }
-    const parsed = ProductSettingsSchema.safeParse(state.document);
+    const parsed = ProductSettingsSchema.safeParse(parsedText(state.document));
     this.held = parsed.success ? parsed.data : null;
     this.fault = settingsError(new Error("SETTINGS_CORRUPT"));
   }

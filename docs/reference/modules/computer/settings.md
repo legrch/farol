@@ -55,7 +55,9 @@ Each command answers done, refused (nothing was written) or unknown, with the
 state to show: its sequence, the document or why it cannot be read, and what the
 approval serves. All of it is one snapshot, taken when the sequence last moved. A
 publication with another fence means the one held before was withdrawn, also
-where no state saying so was read. The desktop (`bridge/settings.ts`) applies a
+where no state saying so was read. The document travels as its own text, so that
+the wire judges none of its numbers or its depth; only the desktop's schema reads
+it. The desktop (`bridge/settings.ts`) applies a
 state only when it
 is newer than the one shown, so a late answer never replaces a later write, and
 `configuration/product.ts` keeps the last one as the value `snapshot()` returns.

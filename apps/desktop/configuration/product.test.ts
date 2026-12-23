@@ -67,12 +67,16 @@ function core(answer: () => SettingsReply | Promise<SettingsReply>) {
   };
   return {
     link,
-    show: (state: { document?: object; error?: string }) =>
+    // Go shows the document as its own text.
+    show: ({ document, error }: { document?: object; error?: string }) =>
       show({
         sequence: String(++sequence),
         served: "none",
-        ...state,
-      } as unknown as SettingsDocumentState),
+        ...(document === undefined
+          ? {}
+          : { document: JSON.stringify(document) }),
+        ...(error === undefined ? {} : { error }),
+      }),
     asked: () =>
       link.change.mock.calls.map(([kind, , input, revision]) => ({
         kind,
