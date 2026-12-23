@@ -39,3 +39,31 @@ func (d Drain) Resumes(current Restorable) bool {
 		runtime.ConnectorGeneration == settings.Connector.Generation &&
 		runtime.ComputerGeneration == settings.Computer.Generation
 }
+
+// Work is what else holds the Computer when Farol wants the connector for work
+// of its own.
+type Work struct {
+	// PendingEdit: a workspace edit is not yet delivered.
+	PendingEdit bool
+	// Slot: another connector operation holds the connector.
+	Slot bool
+	// Editing: a workspace change is reserved.
+	Editing bool
+	// Starting: a connector start is under way.
+	Starting bool
+	// Authority: a change of the Computer's authority holds its reservation.
+	Authority bool
+	// Agent: a native Agent is working.
+	Agent bool
+	// Running: the connector process runs.
+	Running bool
+	// Task: a ChatGPT or Codex host task may be using a running connector.
+	Task bool
+}
+
+// Quiet reports that nothing is running or pending. A running connector is only
+// stopped when no task is using it either.
+func (w Work) Quiet() bool {
+	return !w.PendingEdit && !w.Slot && !w.Editing && !w.Starting && !w.Authority && !w.Agent &&
+		!(w.Running && w.Task)
+}

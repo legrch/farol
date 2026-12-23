@@ -116,10 +116,8 @@ func resume(read facts, raw json.RawMessage) (any, error) {
 	saved := connector.Restorable{Settings: read.record(), TaskRoute: in.TaskRoute, PendingEdit: in.PendingEdit,
 		ComputerReachable: read.Step.Reachable, ComputerUnknown: read.Step.OutcomeUnknown}
 	answer := resumed{Order: []string{}}
-	if connector.ShouldResume(in.Launch, saved) {
-		if order, checkable := connector.RenewalOrder(saved.Settings, in.BuildID, in.Checked != nil); checkable {
-			answer.Resume, answer.Order = true, order
-		}
+	if order, resumes := connector.Plan(in.Launch, saved, in.BuildID); resumes {
+		answer.Resume, answer.Order = true, order
 	}
 	return answer, nil
 }

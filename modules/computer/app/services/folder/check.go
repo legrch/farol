@@ -1,0 +1,90 @@
+package folder
+
+import (
+	"context"
+	"errors"
+	"slices"
+
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	rules "github.com/legrch/farol/modules/computer/domain/folder"
+	"github.com/legrch/farol/modules/computer/domain/settings"
+	"github.com/legrch/farol/modules/computer/domain/snapshot"
+)
+
+// find is the saved folder of an ID, nil where there is none.
+func find(state settings.State, workspaceID string) *snapshot.Workspace {
+	at := slices.IndexFunc(state.Computer.Workspaces, func(w snapshot.Workspace) bool { return w.WorkspaceID == workspaceID })
+	if at < 0 {
+		return nil
+	}
+	return &state.Computer.Workspaces[at]
+}
+
+// inspect reads an approved folder under the generation it was asked at and
+// against a measurement of this attempt, never the saved pair. The code is
+// empty where the folder stands.
+func (s *Service) inspect(ctx context.Context, generation uint64, w snapshot.Workspace, measured authority.RootIdentity) (capability.FolderInspection, string) {
+	found, err := s.deps.Browser.Inspect(ctx, capability.FolderScope{Generation: generation, WorkspaceID: w.WorkspaceID, RelativePath: "."})
+	if err != nil {
+		return capability.FolderInspection{}, cause(err)
+	}
+	current, shown := s.state(ctx)
+	if found == nil || found.Root != (capability.FolderRoot{Path: w.Root, Device: measured.Device, Inode: measured.Inode}) ||
+		!shown || current.Computer.Generation != generation {
+		return capability.FolderInspection{}, rules.CodeRootChanged
+	}
+	return *found, ""
+}
+
+// CheckCommand checks access to one approved folder. CheckID correlates the
+// check with its saved witness and may be empty.
+type CheckCommand struct{ WorkspaceID, CheckID string }
+
+// CheckResult is its answer.
+type CheckResult struct{ Outcome }
+
+// Check inspects an already approved folder and records what it found. It
+// returns no name from the folder and changes no selection.
+func (s *Service) Check(ctx context.Context, command CheckCommand) (*CheckResult, error) {
+	refuse := func(code string) (*CheckResult, error) { return &CheckResult{refused(code)}, nil }
+	state, shown := s.state(ctx)
+	if !shown {
+		return refuse(rules.CodeUnavailable)
+	}
+	w := find(state, command.WorkspaceID)
+	if w == nil {
+		return refuse(rules.CodeNotFound)
+	}
+	if w.RootIdentity == nil {
+		return refuse(rules.CodeUnverified)
+	}
+	generation := state.Computer.Generation
+	code, writable := rules.CodeNotFound, false
+	switch measured, err := s.deps.Roots.Identity(w.Root); {
+	case err == nil:
+		var seen capability.FolderInspection
+		seen, code = s.inspect(ctx, generation, *w, measured)
+		writable = seen.WritableByOthers
+	// Not measured is not gone: a recorded refusal would withdraw the evidence.
+	case !errors.Is(err, repo.RootGone):
+		return refuse(rules.CodeReadFailed)
+	}
+	if command.CheckID != "" && !rules.Identifier(command.CheckID) || !rules.Digest(s.deps.BuildID) || !rules.Measured(*w.RootIdentity) {
+		return refuse(rules.CodeInput)
+	}
+	kept, cancel := s.kept(ctx)
+	defer cancel()
+	recorded := s.deps.Records.Check(kept, settings.CheckCommand{
+		WorkspaceID: w.WorkspaceID, ExpectedGeneration: generation, BuildID: s.deps.BuildID, CheckID: command.CheckID,
+		RootIdentity: *w.RootIdentity, Success: code == "", WritableByOthers: writable, At: moment(s.deps.Now()),
+	})
+	if recorded.Status != Done {
+		return &CheckResult{passed(recorded)}, nil
+	}
+	if code != "" {
+		return &CheckResult{Outcome{Status: Done, Code: rules.Reads.Code(code)}}, nil
+	}
+	return &CheckResult{done()}, nil
+}

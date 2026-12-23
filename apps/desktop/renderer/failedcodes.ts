@@ -136,4 +136,7 @@ export const failedCodes = [
   "shell_metadata_delivery_failed",
   "transport_failed",
   "write-failed",
+  // The resume Farol runs by itself: a folder check did not pass, or a stop
+  // for it was not confirmed.
+  "check-failed",
 ] as const;

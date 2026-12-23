@@ -1,0 +1,113 @@
+package folder
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	rules "github.com/legrch/farol/modules/computer/domain/folder"
+)
+
+func verify(t *testing.T, s *Service, command VerifyCommand) *VerifyResult {
+	t.Helper()
+	return must[*VerifyResult](t)(s.Verify(context.Background(), command))
+}
+
+func TestAFolderThatChangedDuringTheInspectionIsNotVerified(t *testing.T) {
+	w, s := opened(t, "ready")
+	w.during = func() { w.disk["/farol-folders/a"] = authority.RootIdentity{Device: "1", Inode: "3"} }
+	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, Done, rules.CodeRootChanged)
+	if w.called("verify") != 0 || w.called("withdraw") != 1 {
+		t.Fatal(w.calls)
+	}
+}
+
+func TestTheAdmissionIsAskedAgainBeforeTheWrite(t *testing.T) {
+	w, s := opened(t, "ready")
+	w.during = func() { w.running = true }
+	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, Refused, rules.CodeConnector)
+	if w.called("verify") != 0 {
+		t.Fatal(w.calls)
+	}
+}
+
+func TestNothingIsWithdrawnUnderAHolder(t *testing.T) {
+	for name, one := range map[string]struct {
+		facts   Facts
+		running bool
+	}{
+		"agent":      {facts: Facts{Agent: true}},
+		"connecting": {facts: Facts{Connecting: true}},
+		"running":    {running: true},
+	} {
+		w, s := opened(t, "ready")
+		w.running = one.running
+		delete(w.disk, "/farol-folders/a")
+		expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA, Facts: one.facts}).Outcome, Refused, rules.CodeVerification)
+		if w.called("withdraw") != 0 {
+			t.Error(name, w.calls)
+		}
+	}
+}
+
+func TestAFailedWithdrawalIsAnsweredInsteadOfTheRefusal(t *testing.T) {
+	w, s := opened(t, "ready")
+	delete(w.disk, "/farol-folders/a")
+	w.recorded["withdraw"] = capability.Recorded{Status: Unknown, Code: rules.CodeWriteFailed}
+	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, Unknown, rules.CodeWriteFailed)
+}
+
+func TestARefusalAfterABindingSaysSomethingWasWritten(t *testing.T) {
+	w, s := opened(t, "ready")
+	revision := w.doc.Count("revision")
+	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderB, ExpectedRevision: &revision}).Outcome, Done, "AUTHORITY_CHANGE_IN_PROGRESS")
+}
+
+func TestAChangedDeviceIsOnlyNamed(t *testing.T) {
+	w, s := opened(t, "ready")
+	w.disk["/farol-folders/a"] = authority.RootIdentity{Device: "9", Inode: "2"}
+	result := verify(t, s, VerifyCommand{WorkspaceID: folderA})
+	expect(t, result.Outcome, Done, "")
+	if result.Drift != rules.Renumbered {
+		t.Fatal(result.Drift)
+	}
+	// Farol's own check has to be of the folder it measured.
+	own := authority.RootIdentity{Device: "1", Inode: "2"}
+	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA, Confirms: &own}).Outcome, Refused, rules.CodeRootChanged)
+}
+
+func TestAFailedMeasurementVerifiesAndWithdrawsNothing(t *testing.T) {
+	failure := errors.New("SYNTHETIC_IO")
+	for name, fail := range map[string]func(*world){
+		"before the inspection": func(w *world) { w.failing["/farol-folders/a"] = failure },
+		"after it":              func(w *world) { w.during = func() { w.failing["/farol-folders/a"] = failure } },
+	} {
+		w, s := opened(t, "ready")
+		fail(w)
+		expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, Refused, rules.CodeVerification)
+		if w.called("verify") != 0 || w.called("withdraw") != 0 {
+			t.Error(name, w.calls)
+		}
+	}
+}
+
+// Binding a folder is the owner's act: an unattended check confirms a saved
+// identity and never creates one.
+func TestAnUnattendedCheckNeverBinds(t *testing.T) {
+	const unbound = "00000000-0000-4000-8000-00000000000b"
+	for _, revision := range []bool{false, true} {
+		w, s := opened(t, "ready")
+		before := w.doc
+		identity := w.disk["/farol-folders/b"]
+		command := VerifyCommand{WorkspaceID: unbound, Confirms: &identity}
+		if revision {
+			command.ExpectedRevision = new(before.Count("revision"))
+		}
+		expect(t, verify(t, s, command).Outcome, Refused, rules.CodeUnverified)
+		if w.called("bind") != 0 || w.called("verify") != 0 || w.doc != before {
+			t.Error(revision, w.calls)
+		}
+	}
+}

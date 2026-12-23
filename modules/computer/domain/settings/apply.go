@@ -60,6 +60,55 @@ func Recorded(rule func(connector.Settings) (connector.Delta, error)) Change {
 	}
 }
 
+// Read is what the Computer rules see of a document.
+func Read(d *document.Object) (State, error) {
+	computer, step, err := saved(d)
+	if err != nil {
+		return State{}, err
+	}
+	return State{Revision: d.Count("revision"), Computer: computer, Step: step}, nil
+}
+
+// Ruled is the change one Computer rule makes of the document.
+func Ruled(rule func(State) (Delta, error)) Change {
+	return func(before *document.Object) (*document.Object, error) {
+		state, err := Read(before)
+		if err != nil {
+			return nil, err
+		}
+		delta, err := rule(state)
+		if err != nil {
+			return nil, err
+		}
+		raw, err := json.Marshal(Spell(delta))
+		if err != nil {
+			return nil, err
+		}
+		value, err := document.Decode(raw)
+		if err != nil {
+			return nil, err
+		}
+		patch, _ := value.(*document.Object)
+		return Patched(before, patch)
+	}
+}
+
+// Withdrawal is the change that withdraws folders found gone, judged against the
+// connector record of the document it changes.
+func Withdrawal(observations []Observation) Change {
+	return func(before *document.Object) (*document.Object, error) {
+		held, err := record(before)
+		if err != nil {
+			return nil, err
+		}
+		saved := Connector{ConnectUnknown: held.Connect.OutcomeUnknown, AppPending: held.Connector.AppPending()}
+		if runtime := held.Connector.Runtime; runtime != nil {
+			saved.Runtime = Runtime(runtime.State)
+		}
+		return Ruled(func(state State) (Delta, error) { return Withdraw(state, observations, saved) })(before)
+	}
+}
+
 // Facts is one revision as the Computer and connector rules are given it: the
 // names the file stores, without what has an owner of its own.
 func Facts(d *document.Object) *document.Object {

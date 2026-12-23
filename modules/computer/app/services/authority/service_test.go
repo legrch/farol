@@ -1,0 +1,235 @@
+package authority
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/domain/document"
+	journal "github.com/legrch/farol/modules/computer/domain/journal"
+	"github.com/legrch/farol/modules/computer/domain/settings"
+)
+
+var errPort = errors.New("PORT_FAILURE")
+
+// ready is the saved document of a running connector, as the recorded rows
+// hold it.
+func ready(t *testing.T) *document.Object {
+	t.Helper()
+	raw, err := os.ReadFile("../../../../../tests/fixtures/authority-change-cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var table struct{ Cases []struct{ Name, Text string } }
+	if err := json.Unmarshal(raw, &table); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range table.Cases {
+		if c.Name != "document:ready" {
+			continue
+		}
+		value, err := document.Decode([]byte(c.Text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		object, _ := value.(*document.Object)
+		parsed, err := document.Parse(object)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return parsed
+	}
+	t.Fatal("no document")
+	return nil
+}
+
+// world is every port: what each answers, the failure a test gives it and the
+// order they were asked in.
+type world struct {
+	saved *document.Object
+	asked []string
+	// failures name the calls that fail; on runs inside the named call.
+	failures map[string]bool
+	on       map[string]func()
+
+	closed, agent, running, busy, starting, unresolved bool
+	pending, continuity, unconfirmed                   bool
+	claimed, open                                      bool
+	generation                                         string
+	stopped                                            journal.StopRequest
+}
+
+func (w *world) reached(point string) error {
+	w.asked = append(w.asked, point)
+	if run := w.on[point]; run != nil {
+		delete(w.on, point)
+		run()
+	}
+	if w.failures[point] {
+		return errPort
+	}
+	return nil
+}
+
+func (w *world) Current(context.Context) *document.Object { return w.saved }
+
+// Stop is the settings owner's turn: it asks whether the stop is current before
+// and after the intent, twice at the write and once after it.
+func (w *world) Stop(ctx context.Context, stopped capability.StoppedPublication) (capability.Recorded, journal.StopSettingsReceipt) {
+	lost := capability.Recorded{Status: capability.RecordUnknown, Code: codeWrite}
+	refused := capability.Recorded{Status: capability.RecordRefused, Code: codeWrite}
+	if !stopped.Current() || !stopped.Current() {
+		return refused, journal.StopSettingsReceipt{}
+	}
+	next := w.saved.With("revision", w.saved.Count("revision")+1)
+	plan := stopped.Selection.Plan(w.saved, next)
+	if stopped.Admit(ctx, plan) != nil {
+		return lost, journal.StopSettingsReceipt{}
+	}
+	if !stopped.Current() || !stopped.Current() || w.reached("write") != nil {
+		return refused, journal.StopSettingsReceipt{}
+	}
+	w.saved = next
+	if !stopped.Current() {
+		return lost, journal.StopSettingsReceipt{}
+	}
+	return capability.Recorded{Status: capability.RecordDone, Document: next}, settings.Receipt(plan)
+}
+
+func (w *world) Status(context.Context) (journal.StopLedger, error) {
+	ledger := journal.StopLedger{}
+	if w.pending {
+		ledger.Entries = []journal.StopEntry{{Phase: journal.StopEffectIntent}}
+	}
+	return ledger, w.reached("status")
+}
+
+func (w *world) Begin(_ context.Context, request journal.StopRequest) (journal.StopEntry, bool, error) {
+	w.stopped = request
+	request.RuntimeID, request.BackendGeneration, request.BuildID = "runtime", "backend", strings.Repeat("a", 64)
+	return journal.StopEntry{Request: request, Phase: journal.StopEffectIntent}, true, w.reached("admit")
+}
+
+func (w *world) Advance(
+	_ context.Context, _ string, phase journal.StopPhase, _ *journal.StopClosure, _ *journal.StopSettingsPlan,
+	_ *journal.StopSettingsReceipt, _ *journal.StopCleanupReceipt,
+) (journal.StopEntry, error) {
+	return journal.StopEntry{Phase: phase}, w.reached(string(phase))
+}
+
+func (w *world) Pending(context.Context) (bool, error) { return w.continuity, w.reached("continuity") }
+
+func (w *world) HasUnconfirmedStop(context.Context) (bool, error) {
+	return w.unconfirmed, w.reached("unconfirmed")
+}
+func (w *world) BeginStop(context.Context) error   { return w.reached("begin") }
+func (w *world) WaitForStop(context.Context) error { return w.reached("wait") }
+func (w *world) ConfirmStop(context.Context) error { return w.reached("confirm") }
+func (w *world) ConfirmedStop() (capability.ConfirmedStop, bool) {
+	return capability.ConfirmedStop{LifecycleID: "lifecycle", StopRevision: "1", PreparationRevision: "0"}, !w.failures["confirmed"]
+}
+
+func (w *world) Running() bool { return w.running }
+func (w *world) Busy() bool    { return w.busy || w.claimed }
+
+// Starting is the last fact a look reads: what runs on "looked" comes between
+// that look and the reservation.
+func (w *world) Starting() bool {
+	was := w.starting
+	if run := w.on["looked"]; run != nil {
+		delete(w.on, "looked")
+		run()
+	}
+	return was
+}
+func (w *world) Unresolved() bool { return w.unresolved }
+func (w *world) Claim() (func(), bool) {
+	if w.Busy() || w.failures["claim"] {
+		return nil, false
+	}
+	w.claimed = true
+	return func() {
+		if run := w.on["freed"]; run != nil {
+			delete(w.on, "freed")
+			run()
+		}
+		w.claimed = false
+	}, true
+}
+func (w *world) Binding() (connector.Binding, bool) {
+	return connector.Binding{BuildID: strings.Repeat("a", 64), BackendGeneration: "backend", RuntimeID: "runtime",
+		ConnectorGeneration: cmp.Or(w.generation, "1")}, !w.failures["binding"]
+}
+
+func (w *world) Close(context.Context, string) (capability.Closure, error) {
+	return capability.Closure{Closed: !w.open, OperationID: "closure", Digest: "digest", BackendGeneration: "backend",
+		RuntimeID: "runtime"}, w.reached("close")
+}
+
+// Closed is the question whether a drain is still current: each one is noted.
+func (w *world) Closed() bool {
+	w.asked = append(w.asked, "current")
+	return w.closed
+}
+func (w *world) AgentActive() bool { return w.agent }
+func (w *world) SetAgentActive(running bool) {
+	if run := w.on["agent recorded"]; run != nil {
+		delete(w.on, "agent recorded")
+		run()
+	}
+	w.agent = running
+}
+
+func (w *world) Remove(_ context.Context, parentID, effectID string) (journal.Removal, error) {
+	return journal.Removal{ParentOperationID: parentID, EffectID: effectID}, w.reached("remove")
+}
+
+// tunnel adds the connector's Stop, whose name the journal fake also needs.
+type tunnel struct{ *world }
+
+func (c tunnel) Stop(context.Context) error { return c.reached("tunnel") }
+
+func open(t *testing.T) (*Service, *world) {
+	t.Helper()
+	w := &world{saved: ready(t), failures: map[string]bool{}, on: map[string]func(){}}
+	ids := 0
+	return New(Dependencies{
+		Records: w, Stops: w, Continuity: w, Lifecycle: w, Connector: tunnel{w}, Receipts: w, Desktop: w,
+		Now:   func() time.Time { return time.Unix(0, 0) },
+		NewID: func() string { ids++; return fmt.Sprintf("id-%d", ids) },
+	}), w
+}
+
+// command is a parsed owner command.
+func command(t *testing.T, text string) *document.Object {
+	t.Helper()
+	value, err := document.Decode([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	object, _ := value.(*document.Object)
+	return object
+}
+
+func TestEveryAnswerShowsTheSettings(t *testing.T) {
+	s, w := open(t)
+	ctx := context.Background()
+	for _, got := range []Outcome{s.refused(ctx, codeInput), s.unknown(ctx, codeWrite), s.answer(ctx, Done, "")} {
+		if got.Document != w.saved {
+			t.Error(got.Status, "shows no settings")
+		}
+	}
+	s.deps.Records = nil
+	result, err := s.Change(ctx, ChangeCommand{Command: command(t, `{"kind":"computer.rename"}`)})
+	if err != nil || result.Status != Refused || result.Code != codeUnavailable || result.Document != nil {
+		t.Fatal(result, err)
+	}
+}

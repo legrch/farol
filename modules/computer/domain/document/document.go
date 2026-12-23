@@ -82,7 +82,7 @@ var (
 	version    = matching(`^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$`)
 	decimal    = matching(`^[0-9]{1,20}$`)
 	absolute   = text(canonicalPath)
-	timestamp  = text(canonicalTime)
+	timestamp  = text(CanonicalTime)
 )
 
 // canonicalPath is an absolute path with no empty, dot or parent component.
@@ -106,8 +106,8 @@ var instant = regexp.MustCompile(`^(\d{4}|[+-]\d{6})-(\d\d)-(\d\d)T(\d\d):(\d\d)
 // The milliseconds a JavaScript Date holds either side of 1970.
 const dateRange = 8_640_000_000_000_000
 
-// canonicalTime is a time written exactly as toISOString writes it.
-func canonicalTime(value string) bool {
+// CanonicalTime is a time written exactly as toISOString writes it.
+func CanonicalTime(value string) bool {
 	parts := instant.FindStringSubmatch(value)
 	if parts == nil {
 		return false
@@ -140,7 +140,7 @@ var journalTime = matching(`^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02
 
 // relative is a path below a workspace.
 func relative(value string) bool {
-	if value == "" || units(value) > 4096 || strings.HasPrefix(value, "/") || strings.HasSuffix(value, "/") ||
+	if value == "" || Units(value) > 4096 || strings.HasPrefix(value, "/") || strings.HasSuffix(value, "/") ||
 		strings.Contains(value, `\`) {
 		return false
 	}

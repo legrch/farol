@@ -106,8 +106,8 @@ func length(s string) int {
 	return count
 }
 
-// units counts UTF-16 code units, which is JavaScript's string length.
-func units(s string) int {
+// Units counts UTF-16 code units, which is JavaScript's string length.
+func Units(s string) int {
 	count := 0
 	for i := range len(s) {
 		if s[i]&0xC0 != 0x80 {

@@ -1844,4 +1844,7 @@ export const refusedCodes = [
   // Context owner refusals: nothing was stored or sent.
   "CONTEXT_SESSION_ALREADY_CONNECTED",
   "context_upload_refused",
+  // The resume Farol runs by itself: nothing was started.
+  "verification-refused",
+  "start-refused",
 ] as const;
