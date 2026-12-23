@@ -4,7 +4,7 @@ Pure Go rules over the owner's saved Computer settings. They are values in and
 values out: no file, clock, wire or port. **The desktop does not use them yet**;
 the TypeScript originals still decide, and no settings format changed.
 
-- `domain/settings` holds the saved facts the rules read.
+- `domain/snapshot` holds the saved values the rules read.
 - `domain/approval.Derive` projects them into the approval the owner publishes.
   A folder without a verified identity is left out. Shell needs the root-scoped
   file policy, workspace commands, a reachable Computer with no unknown outcome

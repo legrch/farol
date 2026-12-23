@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/computer/domain/authority"
-	"github.com/legrch/farol/modules/computer/domain/settings"
+	"github.com/legrch/farol/modules/computer/domain/snapshot"
 )
 
 // Consent is the canonical document of the owner's own choices: folders, access,
@@ -17,9 +17,9 @@ import (
 // generations, folder identities and check evidence are not choices and are
 // absent. The bytes are the ones the desktop has always hashed, and they are
 // stored as a digest in the stop journal, so their order and spelling are frozen.
-func Consent(computer settings.Computer) []byte {
+func Consent(computer snapshot.Computer) []byte {
 	workspaces := slices.Clone(computer.Workspaces)
-	slices.SortStableFunc(workspaces, func(a, b settings.Workspace) int { return compare(a.WorkspaceID, b.WorkspaceID) })
+	slices.SortStableFunc(workspaces, func(a, b snapshot.Workspace) int { return compare(a.WorkspaceID, b.WorkspaceID) })
 
 	out := []byte(`{"schema":1,"ownerId":`)
 	out = quote(out, owner)
@@ -72,7 +72,7 @@ func Consent(computer settings.Computer) []byte {
 
 // Digest identifies the consent. Two snapshots with the same digest carry the
 // same owner choices, whatever changed around them.
-func Digest(computer settings.Computer) string {
+func Digest(computer snapshot.Computer) string {
 	sum := sha256.Sum256(Consent(computer))
 	return hex.EncodeToString(sum[:])
 }

@@ -1,7 +1,6 @@
-// Package settings holds the owner's saved Computer choices as plain values and
-// the rules that change them. It reads and writes no settings file: a caller
-// passes the saved facts in and applies what comes back.
-package settings
+// Package snapshot holds what the owner saved about Computer as plain values. A
+// caller reads them from its settings; nothing here reads or writes a file.
+package snapshot
 
 import "github.com/legrch/farol/modules/computer/domain/authority"
 
@@ -9,6 +8,7 @@ import "github.com/legrch/farol/modules/computer/domain/authority"
 type Computer struct {
 	ComputerID string
 	Generation uint64
+	Name       string
 	Commands   authority.Commands
 	FilePolicy authority.FilePolicy
 	Workspaces []Workspace
@@ -18,6 +18,7 @@ type Computer struct {
 // identities were recorded, so nothing may be granted for it yet.
 type Workspace struct {
 	WorkspaceID, Root string
+	Label             string
 	Access            authority.Access
 	ExcludedPaths     []string
 	RootIdentity      *authority.RootIdentity
@@ -28,10 +29,14 @@ type Workspace struct {
 }
 
 // AccessCheck is the evidence of the last folder check. It grants nothing alone.
+// An empty CheckID means none was issued.
 type AccessCheck struct {
+	CheckID            string
 	ComputerGeneration uint64
 	BuildID            string
+	VerifiedAt         string
 	RootIdentity       authority.RootIdentity
+	WritableByOthers   bool
 }
 
 // Reachability is what the last observation of a setup step found.
@@ -43,15 +48,24 @@ const (
 	Unreachable  Reachability = "unreachable"
 )
 
-// Readiness is the saved state of the Computer setup step.
+// Readiness is the saved state of the Computer setup step. OutcomeUnknown says
+// a file effect may have happened and has not been inspected.
 type Readiness struct {
+	Configured     bool
 	Reachable      Reachability
-	OutcomeUnknown bool
 	Verified       *Verification
+	NeedsAction    *string
+	Unavailable    *string
+	OutcomeUnknown bool
 }
 
 // Verification names what the Computer step last verified.
 type Verification struct {
-	ConfigRevision uint64
-	BuildID        string
+	Profile           string
+	ConfigRevision    uint64
+	WorkspaceID       *string
+	RuntimeGeneration string
+	BuildID           string
+	Protocol          string
+	VerifiedAt        string
 }

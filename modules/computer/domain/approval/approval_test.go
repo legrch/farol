@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/domain/authority"
-	"github.com/legrch/farol/modules/computer/domain/settings"
+	"github.com/legrch/farol/modules/computer/domain/snapshot"
 )
 
 // The rows are recorded from the TypeScript rules by
@@ -39,7 +39,7 @@ type row struct {
 		} `json:"workspaces"`
 	} `json:"computer"`
 	Readiness struct {
-		Reachable      settings.Reachability `json:"reachable"`
+		Reachable      snapshot.Reachability `json:"reachable"`
 		OutcomeUnknown bool                  `json:"outcomeUnknown"`
 		Verified       *struct {
 			ConfigRevision uint64 `json:"configRevision"`
@@ -62,10 +62,10 @@ type gitMetadata struct {
 	CommonDirectory string `json:"commonDirectory"`
 }
 
-func (r row) facts() (settings.Computer, settings.Readiness) {
-	computer := settings.Computer{ComputerID: r.Computer.ComputerID, Generation: r.Computer.Generation, Commands: r.Computer.Commands, FilePolicy: r.Computer.FilePolicy}
+func (r row) facts() (snapshot.Computer, snapshot.Readiness) {
+	computer := snapshot.Computer{ComputerID: r.Computer.ComputerID, Generation: r.Computer.Generation, Commands: r.Computer.Commands, FilePolicy: r.Computer.FilePolicy}
 	for _, w := range r.Computer.Workspaces {
-		workspace := settings.Workspace{WorkspaceID: w.WorkspaceID, Root: w.Root, Access: w.Access, ExcludedPaths: w.ExcludedPaths, GitHistoryApproved: w.GitHistoryApproved}
+		workspace := snapshot.Workspace{WorkspaceID: w.WorkspaceID, Root: w.Root, Access: w.Access, ExcludedPaths: w.ExcludedPaths, GitHistoryApproved: w.GitHistoryApproved}
 		if w.RootIdentity != nil {
 			workspace.RootIdentity = &authority.RootIdentity{Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}
 		}
@@ -73,13 +73,13 @@ func (r row) facts() (settings.Computer, settings.Readiness) {
 			workspace.GitMetadata = &authority.GitMetadata{GitDirectory: w.GitMetadata.GitDirectory, CommonDirectory: w.GitMetadata.CommonDirectory}
 		}
 		if c := w.AccessCheck; c != nil {
-			workspace.AccessCheck = &settings.AccessCheck{ComputerGeneration: c.ComputerGeneration, BuildID: c.BuildID, RootIdentity: authority.RootIdentity{Device: c.RootIdentity.Device, Inode: c.RootIdentity.Inode}}
+			workspace.AccessCheck = &snapshot.AccessCheck{ComputerGeneration: c.ComputerGeneration, BuildID: c.BuildID, RootIdentity: authority.RootIdentity{Device: c.RootIdentity.Device, Inode: c.RootIdentity.Inode}}
 		}
 		computer.Workspaces = append(computer.Workspaces, workspace)
 	}
-	readiness := settings.Readiness{Reachable: r.Readiness.Reachable, OutcomeUnknown: r.Readiness.OutcomeUnknown}
+	readiness := snapshot.Readiness{Reachable: r.Readiness.Reachable, OutcomeUnknown: r.Readiness.OutcomeUnknown}
 	if v := r.Readiness.Verified; v != nil {
-		readiness.Verified = &settings.Verification{ConfigRevision: v.ConfigRevision, BuildID: v.BuildID}
+		readiness.Verified = &snapshot.Verification{ConfigRevision: v.ConfigRevision, BuildID: v.BuildID}
 	}
 	return computer, readiness
 }
@@ -106,7 +106,7 @@ func rows(t *testing.T) []row {
 // compares bytes, order included. The one thing the approval does not keep is
 // whether an ungranted Git history choice was stated, so that comes from the
 // saved folder.
-func spell(a authority.Approval, saved []settings.Workspace) string {
+func spell(a authority.Approval, saved []snapshot.Workspace) string {
 	text := func(out []byte, value string) []byte { return quote(out, value) }
 	stated := map[string]bool{}
 	for _, w := range saved {
@@ -189,7 +189,7 @@ func TestDeriveReplaysDesktopRows(t *testing.T) {
 // The wire path carries whole milliseconds and empty lists as nil; a derived
 // approval must equal what the same bytes parse to.
 func TestDeriveMatchesWireShape(t *testing.T) {
-	got := Derive(settings.Computer{Commands: authority.WorkspaceCommands}, settings.Readiness{}, time.Unix(5, 1_999_999))
+	got := Derive(snapshot.Computer{Commands: authority.WorkspaceCommands}, snapshot.Readiness{}, time.Unix(5, 1_999_999))
 	if got.Unbound || !got.Approval.NoAccess() || got.Approval.Workspaces != nil || got.Approval.Capabilities != nil || got.Approval.ExcludedPaths != nil {
 		t.Fatalf("empty selection: %+v", got)
 	}
@@ -201,13 +201,13 @@ func TestDeriveMatchesWireShape(t *testing.T) {
 // A derived approval is a snapshot: changing the saved values later must not
 // change what was derived.
 func TestDeriveCopiesSavedEvidence(t *testing.T) {
-	computer := settings.Computer{Workspaces: []settings.Workspace{{
+	computer := snapshot.Computer{Workspaces: []snapshot.Workspace{{
 		WorkspaceID:   "work",
 		RootIdentity:  &authority.RootIdentity{Device: "1", Inode: "2"},
 		GitMetadata:   &authority.GitMetadata{GitDirectory: "/work/.git"},
 		ExcludedPaths: []string{"/work/private"},
 	}}}
-	got := Derive(computer, settings.Readiness{}, time.Unix(1, 0))
+	got := Derive(computer, snapshot.Readiness{}, time.Unix(1, 0))
 	computer.Workspaces[0].GitMetadata.GitDirectory = "/other"
 	computer.Workspaces[0].ExcludedPaths[0] = "/other"
 	if got.Approval.Workspaces[0].GitMetadata.GitDirectory != "/work/.git" || got.Approval.ExcludedPaths[0].Path != "/work/private" {

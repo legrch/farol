@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/domain/authority"
-	"github.com/legrch/farol/modules/computer/domain/settings"
+	"github.com/legrch/farol/modules/computer/domain/snapshot"
 )
 
 const owner = "owner-desktop"
@@ -22,7 +22,7 @@ type Derived struct {
 // Derive grants only what the saved choices and their own evidence support. A
 // folder without a verified identity is left out, and Shell needs a folder
 // check of exactly this generation, build and folder object.
-func Derive(computer settings.Computer, readiness settings.Readiness, now time.Time) Derived {
+func Derive(computer snapshot.Computer, readiness snapshot.Readiness, now time.Time) Derived {
 	approval := authority.Approval{
 		OwnerID:    owner,
 		ComputerID: computer.ComputerID,
@@ -82,11 +82,11 @@ func Derive(computer settings.Computer, readiness settings.Readiness, now time.T
 
 // shellVerified treats every missing or unknown piece of evidence as absent: an
 // unknown Computer state never makes Shell available.
-func shellVerified(computer settings.Computer, readiness settings.Readiness, workspace settings.Workspace) bool {
+func shellVerified(computer snapshot.Computer, readiness snapshot.Readiness, workspace snapshot.Workspace) bool {
 	verified, check := readiness.Verified, workspace.AccessCheck
 	return computer.FilePolicy == authority.RootScopedFiles &&
 		computer.Commands == authority.WorkspaceCommands &&
-		readiness.Reachable == settings.Reachable &&
+		readiness.Reachable == snapshot.Reachable &&
 		!readiness.OutcomeUnknown &&
 		verified != nil && check != nil && workspace.RootIdentity != nil &&
 		verified.ConfigRevision == computer.Generation &&
