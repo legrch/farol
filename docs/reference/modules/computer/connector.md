@@ -323,6 +323,11 @@ a lost transport and the supervision that decides one. Nothing composes it yet:
 the desktop still does all of it. Its ports are in
 `app/ports/capability/start.go`; `desktop/start` answers the record port over
 `app/services/settings` and the reservation port over `app/services/authority`.
+`desktop/connector` answers the session port over `app/services/session` with
+`StartSession`, which stands where the desktop's host bridge stands: every open
+and close of the backend goes through it, and only the session's own refusal
+before publication is classified. The composer gives it the publication of a
+Computer generation, the launch folder and the closing of the saved chat.
 
 - `Start` runs the desktop's sequence in its order: the refusals, the stop of a
   repair, the withdrawal of the live proof, the shipped client, the executable,
@@ -398,9 +403,6 @@ without an owner in Go, or with one that lacks a call:
 
 - the lifecycle owner, with a revision of its Stops that a preparation and a
   confirmation name;
-- an in-process session: the publication and lifecycle root of an open, the
-  classification of its failure, and a close that closes the saved chat and
-  answers the closure;
 - the tunnel owner of `desktop/tunnel`, reached in process, and its sample;
 - the key file's `Reference` and a plain removal of the receipt;
 - the desktop's facts: closed, configuration requests, agent turn, fresh
