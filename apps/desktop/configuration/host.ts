@@ -309,7 +309,7 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
       case "host.select-discovered-codex": {
         const refused = hostRefusal();
         if (refused) return refused;
-          // A search that could not be completed offers no candidate.
+        // A search that could not be completed offers no candidate.
         const candidate = await reverifyDiscoveredCandidate(
           "codex",
           command.path,
