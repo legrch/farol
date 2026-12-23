@@ -18,15 +18,12 @@ import {
   selectedCodexReadBridge,
   type SelectedCodexReadBridge,
 } from "../bridge/selected";
-import { PrivateMcpLifecycle } from "../../../src/modules/computer/infra/mcp/lifecycle";
-import { PrivateExecutionFence } from "../../../src/modules/computer/infra/mcp/fence";
+import { ConnectorMember } from "./member";
 
 // Stdio, socket and existing adapter drain mechanics only. This path never
 // constructs a workspace helper, authority repository, shell or provider host.
 export async function runGoComputerMcp(file: string): Promise<void> {
   const { launch, sha256 } = loadConnectorLaunch(file);
-  const lifecycle = new PrivateMcpLifecycle(launch.lifecycleRoot);
-  const lease = await lifecycle.join(sha256);
   const client = new SocketConnectorClient(launch.opened.endpoint);
   let mutations: ConnectorMutationBridge | undefined;
   let processes: ConnectorProcessBridge | undefined;
@@ -34,8 +31,11 @@ export async function runGoComputerMcp(file: string): Promise<void> {
   let connectionStatusAvailable = false;
   let diagnosticLookupAvailable = false;
   let removalAvailable = false;
+  let member: ConnectorMember | undefined;
   try {
     const identity = await client.connect();
+    // Nothing else is served to this connection until it has joined.
+    member = await ConnectorMember.join(client, sha256);
     codexRead = selectedCodexReadBridge(client, launch.opened, identity);
     // connect() has validated the actual endpoint handshake. An old backend
     // without this method must not advertise a status tool that cannot work.
@@ -63,12 +63,11 @@ export async function runGoComputerMcp(file: string): Promise<void> {
       );
     }
   } catch (error) {
+    // No module request has been made: a member leaves nothing unresolved.
+    await member?.leave({ effectsUnresolved: false }).catch(() => undefined);
     await client.close();
-    // No module request has been admitted before the completed handshake.
-    await lease.release();
     throw error;
   }
-  const fence = new PrivateExecutionFence({ root: launch.lifecycleRoot });
   const bridge = new ComputerBridge(client);
   const verification = new ConnectorVerificationBridge(
     client,
@@ -96,8 +95,7 @@ export async function runGoComputerMcp(file: string): Promise<void> {
             runtimeId: launch.opened.endpoint.binding.runtimeId,
             backendGeneration: launch.opened.endpoint.binding.backendGeneration,
           },
-          lifecycle,
-          fence,
+          lifecycle: member,
           verification,
           ...(diagnosticLookupAvailable
             ? {
@@ -134,7 +132,6 @@ export async function runGoComputerMcp(file: string): Promise<void> {
     },
   );
   let closing: Promise<void> | undefined;
-  let poll: NodeJS.Timeout;
   let unsubscribeTerminal: (() => void) | undefined;
   let transportFailed = false;
   const close = (): Promise<void> => {
@@ -143,31 +140,38 @@ export async function runGoComputerMcp(file: string): Promise<void> {
     closing = Promise.resolve().then(async () => {
       const results = await Promise.allSettled([
         handle.close(),
-        lifecycle.waitForHandlers(),
+        member.waitForHandlers(),
       ]);
       await operations.shutdown();
-      await client.close();
-      if (client.terminal && client.terminal.reason !== "closed")
-        transportFailed = true;
-      if (results.some((result) => result.status !== "fulfilled"))
-        throw new Error("COMPUTER_MCP_GO_DRAIN_UNCONFIRMED");
-      // Lifetime closure is separate from the outcome of earlier effects.
-      // Preserve unresolved history while releasing this drained MCP's lock.
+      const drained = results.every((result) => result.status === "fulfilled");
+      // Leaving is separate from the outcome of earlier effects: unresolved
+      // history is kept while this drained process gives up its membership.
       const effectsUnresolved =
         client.hasUnresolvedEffect !== false ||
         effectOutcomeUnknown ||
-        client.terminal?.submittedEffectCount !== 0;
+        (client.terminal?.submittedEffectCount ?? 0) !== 0;
+      // A process that cannot leave, its connection gone or its drain
+      // unconfirmed, is one that crashed: Go keeps its marker.
+      let left = true;
+      if (drained && !client.terminal)
+        left = await member.leave({ effectsUnresolved }).then(
+          () => true,
+          () => false,
+        );
+      await client.close();
+      if (client.terminal && client.terminal.reason !== "closed")
+        transportFailed = true;
+      if (!drained || !left)
+        throw new Error("COMPUTER_MCP_GO_DRAIN_UNCONFIRMED");
       // This settles this adapter, not native Go handlers. The desktop then
       // closes its exact Go owner before confirming the overall connector drain.
-      await lease.release({ effectsUnresolved });
       process.stderr.write(
         "FAROL_MCP_GO_DRAIN:" +
           JSON.stringify({ schema: 1, drained: true, effectsUnresolved }) +
           "\n",
       );
     });
-    lifecycle.closeHandlers();
-    clearInterval(poll);
+    member.closeHandlers();
     unsubscribeTerminal?.();
     unsubscribeTerminal = undefined;
     void closing.then(
@@ -184,14 +188,6 @@ export async function runGoComputerMcp(file: string): Promise<void> {
   const requestClose = () => {
     void close().catch(() => undefined);
   };
-  poll = setInterval(() => {
-    void lifecycle
-      .isStopping()
-      .then((stopping) => {
-        if (stopping) requestClose();
-      })
-      .catch(requestClose);
-  }, 50);
   process.once("SIGINT", requestClose);
   process.once("SIGTERM", requestClose);
   process.stdin.once("end", requestClose);
@@ -203,4 +199,6 @@ export async function runGoComputerMcp(file: string): Promise<void> {
   });
   if (closing) unsubscribe();
   else unsubscribeTerminal = unsubscribe;
+  // A Stop, or a core that no longer answers, closes the process.
+  void member.watch(requestClose);
 }

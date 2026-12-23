@@ -150,7 +150,7 @@ func newNativeConnector(t *testing.T, handle func(context.Context, Request) (*Ou
 			return handle(ctx, req)
 		}
 		return &Outcome{Status: "ok", Data: json.RawMessage(`{"native":true}`)}, nil
-	}}})
+	}}}, nil)
 	if err != nil {
 		cancel()
 		// StartConnector does not report a partially created root. Do not search
@@ -793,11 +793,11 @@ func TestConnectorStartupContextDiagnostic(t *testing.T) {
 		ctx  context.Context
 	}{{"nil", nil}, {"canceled", canceled}} {
 		t.Run(tc.name, func(t *testing.T) {
-			listener, stage, err := startConnector(tc.ctx, nativeConnectorBinding(), nil)
+			listener, stage, err := startConnector(tc.ctx, nativeConnectorBinding(), nil, nil)
 			if listener != nil || stage != connectorStartContext || stage.String() != "context" || err != ErrConnectorUnavailable {
 				t.Fatal("context refusal changed private stage or exact sentinel")
 			}
-			listener, err = StartConnector(tc.ctx, nativeConnectorBinding(), nil)
+			listener, err = StartConnector(tc.ctx, nativeConnectorBinding(), nil, nil)
 			if listener != nil || err != ErrConnectorUnavailable {
 				t.Fatal("public context refusal changed exact sentinel")
 			}

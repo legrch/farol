@@ -27,6 +27,8 @@ type Service struct {
 	turn        chan struct{}
 	state       domain.State
 	interrupted bool
+	// stopped is closed by the next Stop of this owner and replaced.
+	stopped chan struct{}
 }
 
 // New names this owner's lifetime, so that a proof of its Stop is told from
@@ -36,7 +38,7 @@ func New(files repo.Lifecycle, history capability.ShellHistory) (*Service, error
 	if err != nil {
 		return nil, domain.Refused(err)
 	}
-	return &Service{files: files, history: history, id: id, turn: make(chan struct{}, 1)}, nil
+	return &Service{files: files, history: history, id: id, turn: make(chan struct{}, 1), stopped: make(chan struct{})}, nil
 }
 
 func (s *Service) with(change func(*domain.State)) {

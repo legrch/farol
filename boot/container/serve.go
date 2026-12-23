@@ -90,6 +90,7 @@ type owners struct {
 	turns                    *routedesktop.Turns
 	contexts                 *contextdesktop.Adapter
 	updates                  *updatedesktop.Adapter
+	launch                   launchOwners
 }
 
 // NewNativeRuntime composes the native application of one checked launch over
@@ -184,6 +185,12 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 	if err != nil {
 		return err
 	}
+	// wire: the owners of the launch root that the connector and the context
+	// owner share.
+	err = launch.State(r.openLaunchRoot)
+	if err != nil {
+		return err
+	}
 	// wire: Computer's ingress and connector.
 	r.ingress, err = computers.ingress()
 	if err != nil {
@@ -220,7 +227,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 	})
 	// wire: the owner of the live tasks. Nothing is opened until the host asks.
 	// wire: with the Route B turns, which write nothing before an admission.
-	r.liveTasks, r.turns, r.contexts, err = liveTurns(tasks, launch.State, r.buildID)
+	r.liveTasks, r.turns, r.contexts, err = liveTurns(tasks, launch.State, r.buildID, r.launch.fences)
 	if err != nil {
 		return err
 	}

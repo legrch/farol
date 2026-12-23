@@ -19,7 +19,6 @@ import { ComputerBridge } from "../../apps/desktop/bridge/computer.ts";
 import {
   createGoComputerMcpServer,
   type GoComputerMcpLifecycle,
-  type GoComputerMcpFence,
   type GoComputerMcpOptions,
 } from "../../apps/desktop/bridge/mcp.ts";
 import {
@@ -43,15 +42,6 @@ const binding: ComputerConnectorExecution = {
 };
 const context: Context = { profileId: "profile", backendGeneration: "backend" };
 const root = { path: "/approved", device: "1", inode: "2" };
-// Explicit fixture gate; production must inject its existing private fence.
-const fixtureOptions = () => ({
-  fence: {
-    acquireAdmission: async () => ({
-      admitted: true as const,
-      release: async () => {},
-    }),
-  },
-});
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => {
@@ -138,7 +128,6 @@ async function setup(
     binding?: ComputerConnectorExecution;
     context?: Context;
     lifecycle?: GoComputerMcpLifecycle;
-    fence?: GoComputerMcpFence;
     verification?: GoComputerMcpOptions["verification"];
     mutations?: GoComputerMcpOptions["mutations"];
     removal?: GoComputerMcpOptions["removal"];
@@ -179,7 +168,6 @@ async function setup(
       ...(options.diagnosticLookup
         ? { diagnosticLookup: options.diagnosticLookup }
         : {}),
-      fence: options.fence ?? fixtureOptions().fence,
       ...(options.lifecycle ? { lifecycle: options.lifecycle } : {}),
       ...(options.verification ? { verification: options.verification } : {}),
       ...(options.mutations ? { mutations: options.mutations } : {}),
@@ -581,17 +569,15 @@ describe("selected Go process MCP projection", () => {
       ).structuredContent,
     ).toMatchObject({ status: "refused", operationId: target.operationId });
     expect(processes.start).not.toHaveBeenCalled();
-    const lost = await setup({
-      processes,
-      fence: {
-        acquireAdmission: async () => ({
-          admitted: true,
-          release: async () => {
-            throw Error("lost fixture release");
-          },
-        }),
-      },
-    });
+    // Go admits the effect and gives the admission up; what it says of a
+    // release that failed is what the tool answers.
+    processes.start.mockResolvedValue({
+      status: "unknown",
+      operationId: target.operationId,
+      code: "COMPUTER_EXECUTION_FENCE_RELEASE_FAILED",
+      retry: "never",
+    } as never);
+    const lost = await setup({ processes });
     expect(
       (
         await lost.client.callTool({
@@ -608,7 +594,7 @@ describe("selected Go process MCP projection", () => {
   });
 });
 
-it("registers verification only for the selected Go port and keeps it inside the fence", async () => {
+it("registers verification only for the selected Go port", async () => {
   const events: string[] = [];
   const verify = vi.fn(
     async (_challenge: string, _workspace: string, _call: string) => {
@@ -631,24 +617,13 @@ it("registers verification only for the selected Go port and keeps it inside the
         throw new Error("unexpected catalogue verification");
       }),
     },
-    fence: {
-      acquireAdmission: async () => {
-        events.push("enter");
-        return {
-          admitted: true,
-          release: async () => {
-            events.push("release");
-          },
-        };
-      },
-    },
   });
   const response = await client.callTool({
     name: "farol_connector_verify",
     arguments: { challenge: "challenge", workspaceId: "workspace" },
   });
   expect(response.isError).not.toBe(true);
-  expect(events).toEqual(["enter", "go", "release"]);
+  expect(events).toEqual(["go"]);
   expect(verify).toHaveBeenCalledWith(
     "challenge",
     "workspace",
@@ -844,36 +819,30 @@ describe("Go Computer Search MCP (pure/in-memory only)", () => {
       expect(request).toHaveBeenCalledTimes(1);
     },
   );
-  it("does not dispatch Search when the run fence refuses admission", async () => {
-    const acquireAdmission = vi.fn(async () => ({
-      admitted: false as const,
-      code: "COMPUTER_SUMMARY_PHASE_ACTIVE",
-    }));
-    const { client, request } = await setup({ fence: { acquireAdmission } });
+  it.each([
+    "COMPUTER_SUMMARY_PHASE_ACTIVE",
+    "COMPUTER_EXECUTION_FENCE_UNREADABLE",
+    "COMPUTER_MCP_STOPPING",
+  ])("answers Go's refusal of Search with its code: %s", async (code) => {
+    const { client, request } = await setup({
+      respond: (_method, _params, id) => ({
+        status: "refused",
+        code,
+        requestId: id,
+        context,
+      }),
+    });
     expect(
       (await client.callTool({ name, arguments: input })).structuredContent,
-    ).toMatchObject({
-      status: "refused",
-      code: "COMPUTER_SUMMARY_PHASE_ACTIVE",
-      retry: "never",
-    });
-    expect(acquireAdmission).toHaveBeenCalledTimes(1);
-    expect(request).not.toHaveBeenCalled();
+    ).toMatchObject({ status: "refused", code, retry: "never" });
+    expect(request).toHaveBeenCalledTimes(1);
   });
-  it.each(["before", "during", "release", "release-fails"])(
-    "keeps Search abort and release suppression inside the existing fence: %s",
+  it.each(["before", "during"])(
+    "keeps Search abort suppression: %s",
     async (mode) => {
       const entered = deferred<void>();
       const gate = deferred<void>();
-      const release = vi.fn(async () => {
-        if (mode === "release") {
-          entered.resolve();
-          await gate.promise;
-        }
-        if (mode === "release-fails") throw Error("private release error");
-      });
       const { tools, request } = await setup({
-        fence: { acquireAdmission: async () => ({ admitted: true, release }) },
         respond: async (method, params, id) => {
           if (mode === "during") {
             entered.resolve();
@@ -887,7 +856,7 @@ describe("Go Computer Search MCP (pure/in-memory only)", () => {
       const pending = tools
         .get(name)!
         .executor(input, handlerContext(controller.signal));
-      if (mode === "during" || mode === "release") {
+      if (mode === "during") {
         await entered.promise;
         controller.abort();
         gate.resolve();
@@ -899,26 +868,11 @@ describe("Go Computer Search MCP (pure/in-memory only)", () => {
       });
       expect(result.structuredContent).not.toHaveProperty("data");
       expect(request).toHaveBeenCalledTimes(mode === "before" ? 0 : 1);
-      expect(release).toHaveBeenCalledTimes(mode === "before" ? 0 : 1);
-      expect(JSON.stringify(result)).not.toContain("private release error");
     },
   );
 });
 
 describe("Go Computer MCP codec (pure/in-memory only)", () => {
-  it("requires a fence port at construction; there is no permissive production default", () => {
-    const request = vi.fn();
-    expect(() =>
-      createGoComputerMcpServer(
-        new ComputerBridge({ request }),
-        binding,
-        context,
-        {} as Parameters<typeof createGoComputerMcpServer>[3],
-      ),
-    ).toThrow("invalid_computer_mcp_fence");
-    expect(request).not.toHaveBeenCalled();
-  });
-
   it.each([
     ["computer_workspace_catalogue", {}],
     [
@@ -938,21 +892,10 @@ describe("Go Computer MCP codec (pure/in-memory only)", () => {
       { workspaceId: "workspace", relativePath: ".", pattern: "🌊" },
     ],
   ])(
-    "holds the injected fence across the whole Go operation for %s",
+    "runs a Go operation inside the handler drain for %s",
     async (name, input) => {
       const order: string[] = [];
       const { client } = await setup({
-        fence: {
-          acquireAdmission: async () => {
-            order.push("acquire");
-            return {
-              admitted: true,
-              release: async () => {
-                order.push("release");
-              },
-            };
-          },
-        },
         lifecycle: {
           enterHandler: () => {
             order.push("enter");
@@ -975,138 +918,27 @@ describe("Go Computer MCP codec (pure/in-memory only)", () => {
       expect(order).toEqual([
         "enter",
         "stopping",
-        "acquire",
-        "stopping",
         "Go operation",
-        "release",
         "stopping",
         "leave",
       ]);
     },
   );
 
-  it.each([
-    { admitted: false, code: "COMPUTER_SUMMARY_PHASE_ACTIVE" },
-    { admitted: false, code: "COMPUTER_EXECUTION_FENCE_UNREADABLE" },
-    { admitted: "unknown" },
-    { admitted: true },
-    { admitted: false, code: "private\nerror" },
-    null,
-  ])(
-    "withholds dispatch for denied or malformed fence admission %#",
-    async (admission) => {
-      const acquireAdmission = vi.fn(async () => admission);
-      const { client, request } = await setup({
-        fence: { acquireAdmission } as unknown as GoComputerMcpFence,
-      });
-      const result = await client.callTool({
-        name: "computer_workspace_catalogue",
-        arguments: {},
-      });
-      expect(result).toMatchObject({
-        isError: true,
-        structuredContent: { status: "refused", retry: "never" },
-      });
-      expect(result.structuredContent).not.toHaveProperty("data");
-      expect(JSON.stringify(result)).not.toContain("private");
-      expect(request).not.toHaveBeenCalled();
-      expect(acquireAdmission).toHaveBeenCalledTimes(1);
-    },
-  );
-
-  it("sanitizes fence acquisition errors without retrying or invoking Go", async () => {
-    const acquireAdmission = vi.fn(async () => {
-      throw Error("private gate error");
-    });
-    const { client, request } = await setup({ fence: { acquireAdmission } });
-    const result = await client.callTool({
-      name: "computer_workspace_catalogue",
-      arguments: {},
-    });
-    expect(result.structuredContent).toMatchObject({
-      status: "refused",
-      code: "COMPUTER_EXECUTION_FENCE_UNREADABLE",
-      retry: "never",
-    });
-    expect(JSON.stringify(result)).not.toContain("private gate error");
-    expect(request).not.toHaveBeenCalled();
-    expect(acquireAdmission).toHaveBeenCalledTimes(1);
-  });
-
-  it("awaits fence release before disclosure and checks abort once release finishes", async () => {
-    const gate = deferred<void>();
-    const entered = deferred<void>();
-    const release = vi.fn(async () => {
-      entered.resolve();
-      await gate.promise;
-    });
-    const { tools, request } = await setup({
-      fence: { acquireAdmission: async () => ({ admitted: true, release }) },
-    });
-    const controller = new AbortController();
-    let disclosed = false;
-    const pending = tools
-      .get("computer_workspace_catalogue")!
-      .executor({}, handlerContext(controller.signal))
-      .then((result) => {
-        disclosed = true;
-        return result;
-      });
-    await entered.promise;
-    expect(disclosed).toBe(false);
-    controller.abort();
-    gate.resolve();
-    const result = await pending;
-    expect(result.structuredContent).toMatchObject({
-      status: "unknown",
-      code: "computer_mcp_aborted_after_dispatch",
-      retry: "never",
-    });
-    expect(result.structuredContent).not.toHaveProperty("data");
-    expect(release).toHaveBeenCalledTimes(1);
-    expect(request).toHaveBeenCalledTimes(1);
-  });
-
-  it("withholds the result when fence release fails and preserves the unknown Go outcome", async () => {
-    const release = vi.fn(async () => {
-      throw Error("private release error");
-    });
-    const { client, request } = await setup({
-      fence: { acquireAdmission: async () => ({ admitted: true, release }) },
-    });
-    const result = await client.callTool({
-      name: "computer_workspace_catalogue",
-      arguments: {},
-    });
-    expect(result.structuredContent).toMatchObject({
-      status: "unknown",
-      code: "COMPUTER_EXECUTION_FENCE_RELEASE_FAILED",
-      retry: "never",
-    });
-    expect(result.structuredContent).not.toHaveProperty("data");
-    expect(JSON.stringify(result)).not.toContain("private release error");
-    expect(release).toHaveBeenCalledTimes(1);
-    expect(request).toHaveBeenCalledTimes(1);
-  });
-
   it.each(["abort", "stop"])(
-    "releases a pending fence admission after %s without dispatch",
+    "sends nothing after %s during the stopping check",
     async (mode) => {
       const gate = deferred<void>();
       const entered = deferred<void>();
-      const release = vi.fn(async () => {});
-      let stopping = false;
+      const release = vi.fn();
       const { tools, request } = await setup({
-        fence: {
-          acquireAdmission: async () => {
+        lifecycle: {
+          enterHandler: () => release,
+          isStopping: async () => {
             entered.resolve();
             await gate.promise;
-            return { admitted: true, release };
+            return mode === "stop";
           },
-        },
-        lifecycle: {
-          enterHandler: () => () => {},
-          isStopping: async () => stopping,
         },
       });
       const controller = new AbortController();
@@ -1115,7 +947,6 @@ describe("Go Computer MCP codec (pure/in-memory only)", () => {
         .executor({}, handlerContext(controller.signal));
       await entered.promise;
       if (mode === "abort") controller.abort();
-      if (mode === "stop") stopping = true;
       gate.resolve();
       expect(await pending).toMatchObject({
         isError: true,
@@ -1311,7 +1142,7 @@ describe("Go Computer MCP codec (pure/in-memory only)", () => {
           new ComputerBridge({ request }),
           invalid as unknown as ComputerConnectorExecution,
           context,
-          fixtureOptions(),
+          {},
         ),
       ).toThrow("invalid_computer_mcp_binding");
       expect(request).not.toHaveBeenCalled();
@@ -1331,7 +1162,7 @@ describe("Go Computer MCP codec (pure/in-memory only)", () => {
         new ComputerBridge({ request }),
         invalid,
         context,
-        fixtureOptions(),
+        {},
       ),
     ).toThrow("invalid_computer_mcp_binding");
     expect(getter).not.toHaveBeenCalled();
@@ -1340,7 +1171,7 @@ describe("Go Computer MCP codec (pure/in-memory only)", () => {
         new ComputerBridge({ request }),
         binding,
         { ...context, authority: "allow" } as Context,
-        fixtureOptions(),
+        {},
       ),
     ).toThrow("invalid_computer_mcp_binding");
     expect(() =>
@@ -1348,7 +1179,7 @@ describe("Go Computer MCP codec (pure/in-memory only)", () => {
         new ComputerBridge({ request }),
         binding,
         { ...context, profileId: "" },
-        fixtureOptions(),
+        {},
       ),
     ).toThrow("invalid_computer_mcp_binding");
     expect(request).not.toHaveBeenCalled();
@@ -1764,17 +1595,9 @@ describe("Go Computer mutation MCP (pure/in-memory only)", () => {
     ).toBe(true);
     expect(selected.write).not.toHaveBeenCalled();
   });
-  it("uses the existing fence once per call, forwards caller IDs and returns them on UNKNOWN", async () => {
+  it("forwards caller IDs once per call and returns them on UNKNOWN", async () => {
     const selected = mutations();
-    const release = vi.fn(async () => {});
-    const acquireAdmission = vi.fn(async () => ({
-      admitted: true as const,
-      release,
-    }));
-    const { client, request } = await setup({
-      mutations: selected,
-      fence: { acquireAdmission },
-    });
+    const { client, request } = await setup({ mutations: selected });
     for (const [name, input] of [
       ["computer_workspace_write", writeInput],
       ["computer_workspace_edit", editInput],
@@ -1801,8 +1624,6 @@ describe("Go Computer mutation MCP (pure/in-memory only)", () => {
       target,
       expect.objectContaining({ context }),
     );
-    expect(acquireAdmission).toHaveBeenCalledTimes(3);
-    expect(release).toHaveBeenCalledTimes(3);
     expect(request).not.toHaveBeenCalled();
   });
   it("preserves published connector mutation names and maps public preimage spelling once", async () => {
@@ -1873,7 +1694,7 @@ describe("Go Computer mutation MCP (pure/in-memory only)", () => {
     expect(selected.write).not.toHaveBeenCalled();
     expect(selected.edit).not.toHaveBeenCalled();
   });
-  it("preserves the operation ID when abort or fence release makes the outcome unknown", async () => {
+  it("preserves the operation ID when abort or a release failure makes the outcome unknown", async () => {
     const selected = mutations();
     const controller = new AbortController();
     selected.write.mockImplementationOnce(async (_input, operationId, call) => {
@@ -1896,17 +1717,16 @@ describe("Go Computer mutation MCP (pure/in-memory only)", () => {
       operationId: target.operationId,
       code: "computer_mcp_aborted_after_dispatch",
     });
-    const broken = await setup({
-      mutations: mutations(),
-      fence: {
-        acquireAdmission: async () => ({
-          admitted: true,
-          release: async () => {
-            throw Error("fixture");
-          },
-        }),
-      },
-    });
+    const failed = mutations();
+    failed.edit.mockImplementationOnce(async (_input, operationId, call) => ({
+      status: "unknown",
+      operationId,
+      requestId: call.requestId,
+      context: call.context,
+      code: "COMPUTER_EXECUTION_FENCE_RELEASE_FAILED",
+      retry: "never",
+    }));
+    const broken = await setup({ mutations: failed });
     const response = await broken.client.callTool({
       name: "computer_workspace_edit",
       arguments: editInput,
@@ -1936,7 +1756,7 @@ describe("Go Computer mutation MCP (pure/in-memory only)", () => {
       lifecycle: {
         enterHandler: () => () => events.push("leave"),
         isStopping: async () => {
-          if (++checks !== 3) return false;
+          if (++checks !== 2) return false;
           enteredFinalCheck.resolve();
           return finalCheck.promise;
         },
@@ -1958,17 +1778,19 @@ describe("Go Computer mutation MCP (pure/in-memory only)", () => {
     expect(write).toHaveBeenCalledTimes(1);
     expect(events).toEqual(["unknown", "leave"]);
   });
-  it("blocks stopping/denied-fence effects without replay or dropping the caller ID", async () => {
+  it("answers Go's refusal and blocks a stopping effect without replay or dropping the caller ID", async () => {
     const selected = mutations();
-    const { client } = await setup({
-      mutations: selected,
-      fence: {
-        acquireAdmission: async () => ({
-          admitted: false,
-          code: "AUTHORITY_EXPIRED",
-        }),
-      },
-    });
+    selected.write.mockImplementationOnce(
+      async (_input, operationId, call) => ({
+        status: "refused" as never,
+        operationId,
+        requestId: call.requestId,
+        context: call.context,
+        code: "COMPUTER_SUMMARY_PHASE_ACTIVE",
+        retry: "never",
+      }),
+    );
+    const { client } = await setup({ mutations: selected });
     expect(
       (
         await client.callTool({
@@ -1979,9 +1801,9 @@ describe("Go Computer mutation MCP (pure/in-memory only)", () => {
     ).toMatchObject({
       status: "refused",
       operationId: target.operationId,
-      code: "AUTHORITY_EXPIRED",
+      code: "COMPUTER_SUMMARY_PHASE_ACTIVE",
     });
-    expect(selected.write).not.toHaveBeenCalled();
+    expect(selected.write).toHaveBeenCalledTimes(1);
     const stopping = await setup({
       mutations: selected,
       lifecycle: { isStopping: async () => true, enterHandler: () => () => {} },
@@ -2002,7 +1824,7 @@ describe("Go Computer mutation MCP (pure/in-memory only)", () => {
   });
 });
 
-it("routes explicit empty catalogue verification through the same admission fence", async () => {
+it("routes explicit empty catalogue verification to Go without a workspace", async () => {
   const events: string[] = [];
   const verify = vi.fn(async () => {
     throw new Error("must not list a workspace");
@@ -2021,24 +1843,13 @@ it("routes explicit empty catalogue verification through the same admission fenc
   });
   const { client, request } = await setup({
     verification: { verify, verifyCatalogue },
-    fence: {
-      acquireAdmission: async () => {
-        events.push("enter");
-        return {
-          admitted: true,
-          release: async () => {
-            events.push("release");
-          },
-        };
-      },
-    },
   });
   const out = await client.callTool({
     name: "farol_connector_verify_catalogue",
     arguments: { challenge: "challenge" },
   });
   expect(out.isError).not.toBe(true);
-  expect(events).toEqual(["enter", "catalogue", "release"]);
+  expect(events).toEqual(["catalogue"]);
   expect(verifyCatalogue).toHaveBeenCalledWith("challenge", expect.any(String));
   expect(verify).not.toHaveBeenCalled();
   expect(request).not.toHaveBeenCalled();

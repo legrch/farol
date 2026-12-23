@@ -30,18 +30,20 @@ const (
 )
 
 var (
-	ErrRoot      = failure.New(failure.Refused, "EXECUTION_FENCE_ROOT_NOT_ABSOLUTE")
-	ErrUnsafe    = failure.New(failure.Refused, "COMPUTER_EXECUTION_FENCE_ROOT_UNSAFE")
-	ErrLock      = failure.New(failure.Refused, "EXECUTION_FENCE_LOCK_UNSAFE")
-	ErrSupport   = failure.New(failure.Refused, "EXECUTION_FENCE_LOCK_UNSUPPORTED")
-	ErrBusy      = failure.New(failure.Refused, "EXECUTION_FENCE_ACTIVE_COMPUTER_WORK")
-	ErrHeld      = failure.New(failure.Refused, "EXECUTION_FENCE_MUTATION_HELD")
-	ErrShell     = failure.New(failure.Refused, "EXECUTION_FENCE_UNVERIFIED_SHELL")
-	ErrShellID   = failure.New(failure.Refused, "EXECUTION_FENCE_SHELL_ID_INVALID")
-	ErrOwner     = failure.New(failure.Refused, "EXECUTION_FENCE_SHELL_NOT_OWNED")
-	ErrRecord    = failure.New(failure.Refused, "EXECUTION_FENCE_RECORD_INVALID")
-	ErrActive    = failure.New(failure.Refused, "COMPUTER_SUMMARY_PHASE_ACTIVE")
-	ErrUnread    = failure.New(failure.Refused, "COMPUTER_EXECUTION_FENCE_UNREADABLE")
+	ErrRoot    = failure.New(failure.Refused, "EXECUTION_FENCE_ROOT_NOT_ABSOLUTE")
+	ErrUnsafe  = failure.New(failure.Refused, "COMPUTER_EXECUTION_FENCE_ROOT_UNSAFE")
+	ErrLock    = failure.New(failure.Refused, "EXECUTION_FENCE_LOCK_UNSAFE")
+	ErrSupport = failure.New(failure.Refused, "EXECUTION_FENCE_LOCK_UNSUPPORTED")
+	ErrBusy    = failure.New(failure.Refused, "EXECUTION_FENCE_ACTIVE_COMPUTER_WORK")
+	ErrHeld    = failure.New(failure.Refused, "EXECUTION_FENCE_MUTATION_HELD")
+	ErrShell   = failure.New(failure.Refused, "EXECUTION_FENCE_UNVERIFIED_SHELL")
+	ErrShellID = failure.New(failure.Refused, "EXECUTION_FENCE_SHELL_ID_INVALID")
+	ErrOwner   = failure.New(failure.Refused, "EXECUTION_FENCE_SHELL_NOT_OWNED")
+	ErrRecord  = failure.New(failure.Refused, "EXECUTION_FENCE_RECORD_INVALID")
+	ErrActive  = failure.New(failure.Refused, "COMPUTER_SUMMARY_PHASE_ACTIVE")
+	ErrUnread  = failure.New(failure.Refused, "COMPUTER_EXECUTION_FENCE_UNREADABLE")
+	// ErrRelease: the effect ran and its admission could not be given up.
+	ErrRelease   = failure.New(failure.Unknown, "COMPUTER_EXECUTION_FENCE_RELEASE_FAILED")
 	codeFiles    = "EXECUTION_FENCE_UNAVAILABLE"
 	codeDoubtful = "EXECUTION_FENCE_UNCONFIRMED"
 )

@@ -21,6 +21,10 @@ func (s *Service) Stop(context.Context, StopCommand) (*StopResult, error) {
 	if _, err := s.files.Mark(domain.Stopping); err != nil {
 		return nil, domain.Refused(err)
 	}
+	s.turn <- struct{}{}
+	close(s.stopped)
+	s.stopped = make(chan struct{})
+	<-s.turn
 	return &StopResult{}, nil
 }
 
@@ -28,15 +32,24 @@ type ObserveQuery struct{}
 
 // ObserveResult is what the markers and this owner say now. Unconfirmed is a
 // standing Stop that this owner has neither proven nor passed by a fresh start.
-type ObserveResult struct{ Stopping, Unconfirmed, Interrupted bool }
+// Raised is closed by this owner's next Stop. Another owner's Stop is only its
+// marker, so a reader that waits looks again as well.
+type ObserveResult struct {
+	Stopping, Unconfirmed, Interrupted bool
+	Raised                             <-chan struct{}
+}
 
 // Observe reads and changes nothing.
 func (s *Service) Observe(context.Context, ObserveQuery) (*ObserveResult, error) {
+	// Taken before the marker is read, so that no Stop falls between.
+	s.turn <- struct{}{}
+	raised := s.stopped
+	<-s.turn
 	stopping, err := s.files.Marker(domain.Stopping)
 	if err != nil {
 		return nil, domain.Refused(err)
 	}
-	result := &ObserveResult{Stopping: stopping}
+	result := &ObserveResult{Stopping: stopping, Raised: raised}
 	s.with(func(state *domain.State) {
 		result.Unconfirmed = state.Unconfirmed(stopping)
 		result.Interrupted = s.interrupted

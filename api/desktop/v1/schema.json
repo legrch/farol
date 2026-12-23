@@ -96,6 +96,9 @@
     "computer.process.audit": "read",
     "computer.process.cancel": "effect",
     "computer.connector.catalogueverify": "read",
+    "computer.member.join": "read",
+    "computer.member.leave": "read",
+    "computer.member.observe": "read",
     "computer.settings.search": "read",
     "task.model.resolve": "read",
     "task.settings.compare": "read",
@@ -498,6 +501,18 @@
         },
         "verifyOnly": { "type": "boolean", "optional": true }
       }
+    },
+    "ComputerMemberJoin": {
+      "type": "object",
+      "fields": { "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" } }
+    },
+    "ComputerMemberLeave": {
+      "type": "object",
+      "fields": { "effectsUnresolved": { "type": "boolean" } }
+    },
+    "ComputerMemberState": {
+      "type": "object",
+      "fields": { "stopping": { "type": "boolean" } }
     },
     "ComputerTunnelJob": {
       "type": "object",

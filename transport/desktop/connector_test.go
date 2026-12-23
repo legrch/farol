@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"os"
 	"slices"
@@ -598,4 +599,54 @@ func TestConnectorCloseProofRejectsPartialReset(t *testing.T) {
 			}
 		}
 	}
+}
+
+// A connection has its own methods, and what ends it waits for every call it
+// started, also for one whose peer is gone.
+func TestAConnectionEndsOnlyAfterItsCallsReturned(t *testing.T) {
+	client, server := net.Pipe()
+	t.Cleanup(func() { _ = client.Close() })
+	binding := wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "connector-runtime", ConnectorGeneration: "1"}
+	entered, release, ended := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	shared := map[string]Method{"computer.workspace.list": {Concurrent: true, Handle: func(context.Context, Request) (*Outcome, error) {
+		close(entered)
+		<-release
+		return &Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
+	}}}
+	config := ConnectorConfig{Endpoint: wire.ComputerConnectorEndpoint{Binding: binding, SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)}, Methods: shared,
+		Sessions: func(given map[string]Method) (map[string]Method, func()) {
+			methods := maps.Clone(given)
+			methods["computer.member.observe"] = given["computer.workspace.list"]
+			return methods, func() { close(ended) }
+		}}
+	done := make(chan error, 1)
+	go func() { done <- serveConnectorConnection(context.Background(), server, config) }()
+	if err := client.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	writeConnectorJSON(t, client, wire.ComputerConnectorHello{Binding: binding, Token: config.Endpoint.Token})
+	var authenticated wire.ComputerConnectorBinding
+	readConnectorJSON(t, client, &authenticated)
+	writeConnectorJSON(t, client, map[string]any{"jsonrpc": "2.0", "id": seq(1), "method": "core.handshake", "params": map[string]any{"body": wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: "build", ProfileId: "profile"}}})
+	var reply wire.Response
+	readConnectorJSON(t, client, &reply)
+	var identity wire.Identity
+	if reply.Result == nil || json.Unmarshal(reply.Result.Data, &identity) != nil || !slices.Contains(identity.Capabilities, "computer.member.observe") {
+		t.Fatal("a connection does not offer its own methods")
+	}
+	if len(shared) != 1 {
+		t.Fatal("a connection changed the shared methods")
+	}
+	writeConnectorJSON(t, client, map[string]any{"jsonrpc": "2.0", "id": seq(2), "method": "computer.workspace.list",
+		"params": map[string]any{"context": wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, "body": map[string]any{}}})
+	<-entered
+	_ = client.Close()
+	select {
+	case <-ended:
+		t.Fatal("the connection ended under a call")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	<-ended
+	<-done
 }

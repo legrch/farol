@@ -390,12 +390,6 @@ it.each(["exact", "wrong", "missing"] as const)(
       },
       { profileId: "profile", backendGeneration: "backend" },
       {
-        fence: {
-          acquireAdmission: async () => ({
-            admitted: true,
-            release: async () => {},
-          }),
-        },
         connectionStatus: { observe: async (id) => f.providerStatus(id) },
       },
     );

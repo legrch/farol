@@ -195,17 +195,6 @@ it("serves legacy initialize, strict tool schemas and catalogue through the real
             };
           },
         },
-        fence: {
-          acquireAdmission: async () => {
-            events.push("acquire");
-            return {
-              admitted: true,
-              release: async () => {
-                events.push("release");
-              },
-            };
-          },
-        },
       },
     ),
   );
@@ -292,10 +281,7 @@ it("serves legacy initialize, strict tool schemas and catalogue through the real
     expect(events).toEqual([
       "enter",
       "stopping",
-      "acquire",
-      "stopping",
       "bridge",
-      "release",
       "stopping",
       "leave",
     ]);

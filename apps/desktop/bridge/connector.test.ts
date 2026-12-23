@@ -96,6 +96,9 @@ const methods = [
   "computer.connector.verify",
   "computer.connector.catalogueverify",
   "computer.connector.verification",
+  "computer.member.join",
+  "computer.member.leave",
+  "computer.member.observe",
 ];
 const effectMethods = ["computer.workspace.write", "computer.workspace.edit"];
 function identity(): Identity {

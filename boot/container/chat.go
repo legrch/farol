@@ -326,7 +326,7 @@ func sealWriters(ctx context.Context, turns *routedesktop.Turns, contexts *conte
 // liveTurns is the live tasks of a run, the Route B turns over them and the
 // context owner beside them. The tasks are answered also when the rest cannot be
 // built, for the close.
-func liveTurns(tasks *taskArea, state func(func(string) error) error, buildID string) (*registry.Service, *routedesktop.Turns, *contextdesktop.Adapter, error) {
+func liveTurns(tasks *taskArea, state func(func(string) error) error, buildID string, fences func(string) (turnport.ContextFences, error)) (*registry.Service, *routedesktop.Turns, *contextdesktop.Adapter, error) {
 	live, err := tasks.liveTasks(state, buildID)
 	if err != nil {
 		return nil, nil, nil, err
@@ -335,7 +335,7 @@ func liveTurns(tasks *taskArea, state func(func(string) error) error, buildID st
 	if err != nil {
 		return live, turns, nil, err
 	}
-	contexts, err := Contexts(state, ContextFences)
+	contexts, err := Contexts(state, fences)
 	return live, turns, contexts, err
 }
 

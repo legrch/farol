@@ -43,6 +43,17 @@ var (
 	ErrStopped  = failure.New(failure.Refused, "COMPUTER_MCP_PREPARATION_STOPPED")
 	ErrPending  = failure.New(failure.Refused, "COMPUTER_MCP_RECONCILIATION_PENDING")
 	ErrShell    = failure.New(failure.Refused, "COMPUTER_MCP_SHELL_CLEANUP_UNVERIFIED")
+	// What one connection of a member is refused: a call before it joined or
+	// after it left, a second join, and a departure under its own calls.
+	ErrUnjoined = failure.New(failure.Refused, "COMPUTER_MCP_MEMBER_UNJOINED")
+	ErrJoined   = failure.New(failure.Refused, "COMPUTER_MCP_MEMBER_JOINED")
+	ErrBusy     = failure.New(failure.Refused, "COMPUTER_MCP_MEMBER_BUSY")
+	// A call that a standing Stop refuses, and one that a Stop overtook: the
+	// second may have done its work.
+	ErrStopping  = failure.New(failure.Refused, "COMPUTER_MCP_STOPPING")
+	ErrOvertaken = failure.New(failure.Unknown, "COMPUTER_MCP_STOPPING")
+	// ErrAbsent: this core has no launch root to admit a member to.
+	ErrAbsent = failure.New(failure.Unavailable, codeFiles)
 
 	codeFiles    = "COMPUTER_MCP_LIFECYCLE_UNAVAILABLE"
 	codeDoubtful = "COMPUTER_MCP_LIFECYCLE_UNCONFIRMED"
