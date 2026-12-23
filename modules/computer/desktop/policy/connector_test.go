@@ -119,3 +119,39 @@ func TestResumeRowsThroughTheAdapter(t *testing.T) {
 		t.Fatal("no rows", ran)
 	}
 }
+
+// Farol asks about a running connector before it stops one, and after a marked
+// folder's check the plan leaves that folder out.
+func TestTheResumeQuestionsOfAMarkCheck(t *testing.T) {
+	var table struct {
+		Cases []struct {
+			Name, Op string
+			Input    map[string]any
+		}
+	}
+	read(t, "connector-verdict-cases.json", &table)
+	for _, row := range table.Cases {
+		if row.Name != "resume: drained for an update" {
+			continue
+		}
+		saved := row.Input["saved"].(map[string]any)
+		facts := widen(saved["settings"].(map[string]any))
+		step := facts["step"].(map[string]any)
+		step["configured"], step["skipped"], step["visited"] = false, false, false
+		step["reachable"], step["outcomeUnknown"] = saved["computerReachable"], true
+		step["needsAction"], step["unavailable"] = nil, nil
+		answer, err := apply(t, facts, "resumable", map[string]any{"taskRoute": false, "pendingEdit": false})
+		if err != nil || !reflect.DeepEqual(answer, map[string]any{"resumable": true}) {
+			t.Fatal(answer, err)
+		}
+		step["outcomeUnknown"] = false
+		answer, err = apply(t, facts, "resume", map[string]any{"environment": "preview", "buildEnvironment": "preview",
+			"previousRunClean": false, "checked": map[string]any{"restore": true}, "taskRoute": false,
+			"pendingEdit": false, "buildId": "another"})
+		if err != nil || !reflect.DeepEqual(answer, map[string]any{"resume": true, "order": []any{}}) {
+			t.Fatal(answer, err)
+		}
+		return
+	}
+	t.Fatal("no row")
+}

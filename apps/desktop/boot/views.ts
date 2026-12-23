@@ -2,7 +2,7 @@ import { BrowserWindow, screen, session, WebContentsView } from "electron";
 import { preventEmbeddedWindowDrag } from "../window/drag";
 import { WindowOpenCoordinator } from "../window/policy";
 import { observeRendererLifecycle } from "../window/lifecycle";
-import { assemblePreviewRuntime } from "../runtime/assembly";
+import { createRuntimeStart } from "../runtime/start";
 import { desktopWindowState } from "../shell/state";
 import { mainWindow } from "../window/main";
 import { taskSurfaces } from "../window/surface";
@@ -12,20 +12,11 @@ import type { ServiceStep } from "./services";
 import type { ShellStep } from "./shell";
 import type { TaskStep } from "./tasks";
 
-// The main window, its task page views and the preview runtime child that
-// feeds them.
-
-type SurfacePorts = Parameters<typeof taskSurfaces>[0];
-
-export type ViewStepPorts = Readonly<{
-  runtimeBase: SurfacePorts["runtimeBase"];
-  publishRuntimeStatus: () => void;
-}>;
+// The main window, its task page views and the local runtime step.
 
 export function composeViews(
   base: DesktopBase,
   done: TaskStep & ShellStep & ServiceStep & NavigationStep,
-  later: ViewStepPorts,
 ) {
   const { cells } = base;
   const {
@@ -48,9 +39,7 @@ export function composeViews(
     taskViews,
     taskViewKinds,
     nativeViewVisibility,
-    streamControllers,
     taskSurfaceFailures,
-    pendingComputer,
   } = cells.views;
 
   // Window and task-surface adapters borrow their owners through live accessors.
@@ -59,7 +48,6 @@ export function composeViews(
     setWindow: cells.view.window.set,
     windowPresentationReady: cells.view.presentationReady.get,
     setWindowPresentationReady: cells.view.presentationReady.set,
-    runtime: cells.run.ready.get,
     runtimeState: cells.run.state.get,
     quitInProgress: () => done.desktopAdmission.quitInProgress,
     installedUpdateAdmission: () =>
@@ -74,48 +62,29 @@ export function composeViews(
     taskViews,
     taskViewKinds,
     nativeViewVisibility,
-    streamControllers,
     taskSurfaceFailures,
-    pendingComputer,
+    expectedTasks,
     runtimePartition: activeDesktopIdentity.runtimePartition,
     signInSurfaceId: base.signInSurfaceId,
     session,
-    runtimeBase: later.runtimeBase,
     currentSurfaceLayout: done.currentSurfaceLayout,
     applyLayout: done.applyLayout,
     handleShortcut: done.handleShortcut,
     preventEmbeddedWindowDrag,
-    operationsStore: done.operationsStore,
-    fetch,
   });
-  // The preview runtime child; see apps/desktop/runtime/assembly.ts.
-  const { startRuntime } = assemblePreviewRuntime({
+  // The local runtime step; see apps/desktop/runtime/start.ts.
+  const startRuntime = createRuntimeStart({
     desktopAdmission: done.desktopAdmission,
-    ownedLocalRuntimes: cells.run.owned,
     runtimeStopping: cells.run.stopping.get,
-    setRuntimeStopping: cells.run.stopping.set,
     setRuntime: cells.run.ready.set,
     setRuntimeState: cells.run.state.set,
-    setRuntimeError: cells.run.error.set,
-    setTaskCountsBeforeRuntimeExit: cells.taskState.countsBeforeRuntimeExit.set,
-    installedUpdates: done.installedUpdates,
     activeDesktopIdentity,
-    demoMode,
-    expectedTasks,
-    streamControllers,
-    pendingComputer,
-    taskSurfaceFailures,
-    stopStreams: windowSurfaces.stopStreams,
-    disposeTaskViews: windowSurfaces.disposeTaskViews,
-    publishRuntimeStatus: later.publishRuntimeStatus,
-    env: process.env,
-    argv: process.argv,
+    installedUpdates: done.installedUpdates,
   });
   const mainWindows = mainWindow({
     state: windowState,
     BrowserWindow,
     surfaces: windowSurfaces,
-    pendingComputer,
     taskSurfaceFailures,
     coordinator: windowOpenCoordinator,
     nativeViewVisibility,

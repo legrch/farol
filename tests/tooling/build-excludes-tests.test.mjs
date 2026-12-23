@@ -31,7 +31,6 @@ const bundles = [
     "src/apps/desktop/desktop-entry.ts",
     { ...node, external: ["electron", "original-fs"] },
   ],
-  ["src/apps/runtime/main.ts", { ...node, external: ["electron"] }],
   ["apps/desktop/computer-mcp/main.ts", node],
   ["src/apps/desktop/preload.ts", { ...node, external: ["electron"] }],
   [

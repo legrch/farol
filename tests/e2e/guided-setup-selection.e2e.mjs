@@ -154,9 +154,9 @@ async function fixtureVerification(challenge, settings) {
   assert.ok(challenge.workspaceId);
   fixtureVerifications += 1;
   assert.ok(activeFixtureProfile, "FIXTURE_PROFILE_UNCONFIRMED");
-  // The active Go launch lives beside its owned socket, not at the removed
-  // legacy computer-launch.json path. Read exactly the command our disposable
-  // tunnel-client init recorded; never scan host sockets or evaluate shell text.
+  // The active Go launch lives beside its owned socket. Read exactly the command
+  // our disposable tunnel-client init recorded; never scan host sockets or
+  // evaluate shell text.
   const connectorRoot = path.join(
     activeFixtureProfile.userData,
     "farol-state/secure-mcp-connector",

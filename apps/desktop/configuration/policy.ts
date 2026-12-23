@@ -51,8 +51,8 @@ export type SettingsChange = Readonly<
           | "capture";
         input: object;
       }
-    // A question: its answer is no patch of the document.
-    | { kind: "resume"; input: object }
+    // Questions: their answers are no patch of the document.
+    | { kind: "resume" | "resumable"; input: object }
   )
 >;
 

@@ -19,15 +19,6 @@ import {
   type TaskAdmission,
 } from "../../src/modules/computer/domain/authority";
 import {
-  admitWork,
-  createReleaseState,
-  prepareUpdate,
-  releaseWork,
-  switchGeneration,
-  verifyGeneration,
-  type ReleaseState,
-} from "../../src/modules/release/domain/generation";
-import {
   HUNT_IDENTITY,
   type SemanticCommand,
   type StateProjection,
@@ -39,20 +30,17 @@ export type DefectId =
   | "permit_foreign_owner"
   | "replay_unknown_submit"
   | "accept_stale_generation"
-  | "buffer_all_text_until_terminal"
-  | "apply_update_while_accepted_work_remains";
+  | "buffer_all_text_until_terminal";
 
 export const DEFECT_IDS: readonly DefectId[] = [
   "permit_foreign_owner",
   "replay_unknown_submit",
   "accept_stale_generation",
   "buffer_all_text_until_terminal",
-  "apply_update_while_accepted_work_remains",
 ];
 
 export type SystemState = Readonly<{
   turn: Turn;
-  release: ReleaseState;
   computerExecutions: number;
   visibleDeltaCount: number;
 }>;
@@ -125,7 +113,6 @@ function toStepResult(
 export function initialSystemState(): SystemState {
   return {
     turn: createTurn(HUNT_IDENTITY),
-    release: createReleaseState("generation-a"),
     computerExecutions: 0,
     visibleDeltaCount: 0,
   };
@@ -280,70 +267,6 @@ function applyChat(
   }
 }
 
-function applyRelease(
-  state: SystemState,
-  command: Extract<SemanticCommand, { kind: `release.${string}` }>,
-  defect: DefectId | undefined,
-): Readonly<{ state: SystemState; result: StepResult }> {
-  const release = state.release;
-
-  switch (command.kind) {
-    case "release.admit_work": {
-      const result = admitWork(release, command.workId);
-      return result.ok
-        ? { state: { ...state, release: result.value }, result: accepted() }
-        : { state, result: toStepResult(result) };
-    }
-
-    case "release.release_work": {
-      const result = releaseWork(release, command.workId);
-      return result.ok
-        ? { state: { ...state, release: result.value }, result: accepted() }
-        : { state, result: toStepResult(result) };
-    }
-
-    case "release.prepare_update": {
-      const result = prepareUpdate(release, command.candidateGeneration);
-      return result.ok
-        ? { state: { ...state, release: result.value }, result: accepted() }
-        : { state, result: toStepResult(result) };
-    }
-
-    case "release.switch_generation": {
-      if (
-        defect === "apply_update_while_accepted_work_remains" &&
-        release.phase === "draining" &&
-        release.candidateGeneration !== null &&
-        release.acceptedWork.length > 0
-      ) {
-        return {
-          state: {
-            ...state,
-            release: {
-              ...release,
-              phase: "verifying",
-              previousGeneration: release.activeGeneration,
-              activeGeneration: release.candidateGeneration,
-            },
-          },
-          result: accepted(),
-        };
-      }
-      const result = switchGeneration(release);
-      return result.ok
-        ? { state: { ...state, release: result.value }, result: accepted() }
-        : { state, result: toStepResult(result) };
-    }
-
-    case "release.verify_generation": {
-      const result = verifyGeneration(release, command.accepted);
-      return result.ok
-        ? { state: { ...state, release: result.value }, result: accepted() }
-        : { state, result: toStepResult(result) };
-    }
-  }
-}
-
 export function systemStep(
   state: SystemState,
   command: SemanticCommand,
@@ -356,11 +279,9 @@ export function systemStep(
       defect,
     );
   }
-  if (command.kind === "computer.authorize")
-    return applyComputer(state, command, defect);
-  return applyRelease(
+  return applyComputer(
     state,
-    command as Extract<SemanticCommand, { kind: `release.${string}` }>,
+    command as Extract<SemanticCommand, { kind: "computer.authorize" }>,
     defect,
   );
 }
@@ -399,13 +320,5 @@ export function projectSystemState(state: SystemState): StateProjection {
     },
     stream: { visibleDeltaCount: state.visibleDeltaCount },
     computer: { executions: state.computerExecutions },
-    release: {
-      phase: state.release.phase,
-      activeGeneration: state.release.activeGeneration,
-      previousGeneration: state.release.previousGeneration,
-      candidateGeneration: state.release.candidateGeneration,
-      acceptedWork: [...state.release.acceptedWork],
-      lastOutcome: state.release.lastOutcome,
-    },
   };
 }

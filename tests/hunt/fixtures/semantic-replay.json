@@ -1,7 +1,7 @@
 {
   "replayId": "farol-hunt-replay/v1",
-  "modelVersion": "farol-hunt-model/v1",
-  "commandTableVersion": "farol-hunt-commands/v1",
+  "modelVersion": "farol-hunt-model/v2",
+  "commandTableVersion": "farol-hunt-commands/v2",
   "schedule": {
     "identity": "farol-hunt/schedule/serial-v1",
     "mode": "serial",
@@ -34,11 +34,6 @@
       "generation": 7,
       "callId": "call-a",
       "target": "fixture-status"
-    },
-    { "kind": "release.admit_work", "workId": "work-a" },
-    { "kind": "release.prepare_update", "candidateGeneration": "generation-b" },
-    { "kind": "release.release_work", "workId": "work-a" },
-    { "kind": "release.switch_generation" },
-    { "kind": "release.verify_generation", "accepted": true }
+    }
   ]
 }

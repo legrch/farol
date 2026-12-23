@@ -373,4 +373,7 @@ process and is never asked again. A core that is gone leaves a tunnel it owned
 unconfirmed, although the anchor has ended its group.
 
 Whether a launch resumes, and which folders it checks first, is the
-`computer.settings.policy` command `resume`.
+`computer.settings.policy` command `resume`; after the check of an unknown file
+mark's folder it names only the other folders still checked by another build.
+Before Farol stops a running connector for that check, the command `resumable`
+says whether the saved connection could be given back.

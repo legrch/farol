@@ -256,7 +256,7 @@ describe("source test scopes", () => {
     }
   });
 
-  it("fast is exactly unit plus four explicit integration files, without repeats", () => {
+  it("fast is exactly unit plus the explicit integration files, without repeats", () => {
     const unit = planTests("unit", files);
     const fast = planTests("fast", files);
     expect(selectedFiles(fast).sort()).toEqual(

@@ -659,6 +659,72 @@
       "metadata": null
     },
     {
+      "name": "git file that cannot be read",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "main/.git/worktrees/work",
+          "kind": "directory"
+        },
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": "gitdir: {base}/main/.git/worktrees/work\n",
+          "mode": "000"
+        },
+        {
+          "path": "main/.git/worktrees/work/commondir",
+          "kind": "file",
+          "text": "../..\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/gitdir",
+          "kind": "file",
+          "text": "{base}/work/.git\n"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "pointer file that cannot be read",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "main/.git/worktrees/work",
+          "kind": "directory"
+        },
+        {
+          "path": "work/.git",
+          "kind": "file",
+          "text": "gitdir: {base}/main/.git/worktrees/work\n"
+        },
+        {
+          "path": "main/.git/worktrees/work/commondir",
+          "kind": "file",
+          "text": "../..\n",
+          "mode": "000"
+        },
+        {
+          "path": "main/.git/worktrees/work/gitdir",
+          "kind": "file",
+          "text": "{base}/work/.git\n"
+        }
+      ],
+      "metadata": null
+    },
+    {
+      "name": "git directory that cannot be opened",
+      "historyApproved": true,
+      "entries": [
+        {
+          "path": "work/.git",
+          "kind": "directory",
+          "mode": "000"
+        }
+      ],
+      "metadata": null
+    },
+    {
       "name": "git directory that others can write",
       "historyApproved": true,
       "entries": [

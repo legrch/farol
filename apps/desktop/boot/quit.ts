@@ -1,6 +1,5 @@
 import { app, session } from "electron";
 import { coreSettingsRules } from "../configuration/policy";
-import { resumeComputerConnector } from "../connector/resumption";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { GracefulQuitSignals } from "../quit/signal";
 import { e2eDrainedExitObservation } from "../bridge/bootstrap";
@@ -91,7 +90,6 @@ export function armQuit(
     relay: done.bridge.relay,
     disposeChatGptRoutes: done.disposeChatGptRoutes,
     disposeRuntimeTaskViews: () => done.disposeTaskViews("runtime"),
-    ownedLocalRuntimes: cells.run.owned,
     stopRuntime: done.stopRuntime,
   });
 }
@@ -125,7 +123,7 @@ export function resumeConnector(
     base.environment;
   const { connectorHost } = done;
   void startConnectorResume({
-    resume: resumeComputerConnector,
+    resume: done.resumeSavedConnector,
     launch: {
       environment: runtimeEnvironment,
       buildEnvironment,

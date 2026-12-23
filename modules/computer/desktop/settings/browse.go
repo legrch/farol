@@ -72,10 +72,14 @@ func (a Browse) Inspect(ctx context.Context, in wire.ComputerSettingsInspectRequ
 	if result == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	return &wire.ComputerSettingsInspectResponse{
+	response := &wire.ComputerSettingsInspectResponse{
 		Publication: in.Publication, WorkspaceId: result.WorkspaceID, RelativePath: result.RelativePath,
 		Root: rootToWire(result.Root), WritableByOthers: result.WritableFlag(),
-	}, nil
+	}
+	if found := result.GitMetadata; found != nil {
+		response.GitMetadata = &wire.ComputerSettingsGitMetadata{GitDirectory: found.GitDirectory, CommonDirectory: found.CommonDirectory}
+	}
+	return response, nil
 }
 
 // Snapshot maps the raw-byte identity of one file and returns no file body. It

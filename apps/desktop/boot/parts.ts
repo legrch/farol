@@ -46,7 +46,6 @@ export type DesktopParts = Readonly<
       | "ownerComputerConsentDigest"
       | "clearAndConfirmOriginalConnectorVerificationReceipt"
       | "clearConnectorVerificationReceipt"
-      | "discoverWorkspaceGitMetadata"
       | "claimDevMcpProofAttempt"
       | "createDevMcpProofFixture"
       | "readDevMcpProofPreparation"

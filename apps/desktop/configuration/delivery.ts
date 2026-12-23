@@ -48,6 +48,8 @@ export type SettingsDeliveryPorts = Readonly<{
   // The service's one-owner-change-at-a-time queue; re-entrant.
   exclusive<T>(work: () => Promise<T>): Promise<T>;
   authority: Readonly<{
+    // What these settings approve, apart from when it is read.
+    approval(settings: ProductSettings): unknown;
     // Absent until the native publication owner is attached.
     withdrawal(): (() => Promise<ComputerSettingsPublication>) | undefined;
     changed(
@@ -143,7 +145,12 @@ export function createSettingsDelivery(
     let candidate: ProductSettings | undefined;
     try {
       assertDeadline(deadlineMillis);
-      candidate = settingsStoreReplacement(before, scope, change);
+      candidate = settingsStoreReplacement(
+        before,
+        scope,
+        change,
+        authority.approval,
+      );
     } catch {
       return { status: "not_written" };
     }

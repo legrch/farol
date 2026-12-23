@@ -44,17 +44,13 @@ export function surfacePorts(owner: object): TaskSurfacePorts {
 export function windowHost(owner: object) {
   const context = owner as Record<string, unknown>;
   const surfaces = taskSurfaces(surfacePorts(context));
-  const stopStreams =
-    typeof context.stopStreams === "function"
-      ? context.stopStreams
-      : surfaces.stopStreams;
   const main = mainWindow(
     new Proxy(
       {},
       {
         get(_target, name: string) {
           if (name === "state") return context;
-          if (name === "surfaces") return { ...surfaces, stopStreams };
+          if (name === "surfaces") return surfaces;
           if (name === "coordinator") return context.windowOpenCoordinator;
           if (name === "platform")
             return (context.process as { platform: string }).platform;

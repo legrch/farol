@@ -76,7 +76,6 @@ function build(options: Options = {}) {
     directChatStart: () => false,
     chatGptAttachmentTask: () => false,
     workspaceEdit: () => false,
-    computer: () => false,
     codexAgent: () => false,
     hostCheck: () => false,
     connectorStart: () => false,
@@ -721,6 +720,23 @@ describe("startAdmittedSecureMcpConnector refusals, in precedence order", () => 
       );
     },
   );
+
+  it("leaves a drained runtime saved for an automatic start, which a refusal then keeps", async () => {
+    const f = build({ credentialError: new Error("SOMETHING_ELSE") });
+    f.settings.setup.connect = {
+      outcomeUnknown: false,
+      unavailable: "CONNECTOR_UPDATE_DRAINED",
+    } as never;
+    f.settings.connectors.secureMcp.runtime = { state: "unreachable" };
+    expect(await f.direct({ resume: true })).toMatchObject({ ok: false });
+    expect(f.owner.recordSecureMcpStopped).not.toHaveBeenCalled();
+    expect(f.settings.connectors.secureMcp.runtime).toEqual({
+      state: "unreachable",
+    });
+    // A repair stops something, so it still records that.
+    await f.direct({ repair: true, resume: true });
+    expect(f.owner.recordSecureMcpStopped).toHaveBeenCalled();
+  });
 
   it("returns the owner's refusal when the stopped publication is refused", async () => {
     const f = build();

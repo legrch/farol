@@ -179,7 +179,6 @@ async function fixture(
     relay,
     disposeChatGptRoutes: mark("dispose-routes"),
     disposeRuntimeTaskViews: mark("dispose-views"),
-    ownedLocalRuntimes: [],
     stopRuntime: mark("stop-runtime"),
   };
   const quit = () => {

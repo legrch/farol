@@ -92,7 +92,7 @@ export type InstalledUpdateHostPorts = Readonly<{
   >;
   configuration(): Pick<
     ProductConfigurationService,
-    "snapshot" | "recordSecureMcpDrainedForUpdate"
+    "snapshot" | "recordSecureMcpDrained"
   > | null;
   authorityTransitions: AuthorityTransitionReservation;
   taskMutations(): Pick<TaskMutationGate, "tryEnter">;
@@ -363,7 +363,7 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
                 // runtime attachment becomes stopped after a verified drain.
                 const recorded = await host
                   .configuration()
-                  ?.recordSecureMcpDrainedForUpdate();
+                  ?.recordSecureMcpDrained();
                 if (!recorded?.ok)
                   throw new Error("UPDATE_CONNECTOR_DRAIN_UNCONFIRMED");
                 recovery.recordDrained(recorded.snapshot);

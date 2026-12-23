@@ -5,7 +5,13 @@ import {
   workspaceCheckRefusalReason,
   workspaceRootChangeRemedy,
 } from "../root";
-import { attemptOutgrown, dependencyFences } from "./command-eligibility";
+import {
+  attemptOutgrown,
+  deliveredUnknownEdit,
+  dependencyFences,
+  folderCheck,
+  onlyFileMark,
+} from "./command-eligibility";
 import type { Intent, WindowSnapshot } from "./contract";
 import type { SetupCheckpoint } from "./setup-checklist";
 
@@ -93,6 +99,13 @@ export function setupStepCheck(
     snapshot.configuration?.status === "ready"
       ? snapshot.configuration.settings
       : null;
+  // A saved file mark alone is Farol's own to settle, not a result the owner
+  // has to confirm; an unconfirmed stop behind it is.
+  const marked =
+    step !== "signin" &&
+    onlyFileMark(snapshot, local) &&
+    folderCheck(snapshot) !== "stop-unconfirmed";
+  const checking = marked && folderCheck(snapshot) === "checking";
   const fence = dependencyFences(
     snapshot,
     step === "signin"
@@ -101,6 +114,10 @@ export function setupStepCheck(
         ? "attachment"
         : "computer",
     local,
+    false,
+    false,
+    false,
+    marked,
   );
   const intents = [...Object.values(snapshot.intents), ...local].filter(
     (intent) =>
@@ -157,6 +174,7 @@ export function setupStepCheck(
       (i) =>
         i.state === "unknown" &&
         !attemptOutgrown(i, snapshot, local) &&
+        !deliveredUnknownEdit(i, snapshot) &&
         !(
           step === "attachment" &&
           confirmed &&
@@ -172,6 +190,7 @@ export function setupStepCheck(
     observation?.state === "unknown" &&
     connectorVerificationInFlight(snapshot, local);
   const pending =
+    checking ||
     fence.pending ||
     (step === "signin" && observation?.pending === true) ||
     browserCheckRunning;
@@ -223,7 +242,7 @@ export function setupStepCheck(
       ? "pending"
       : refused
         ? "refused"
-        : !current
+        : !current || marked
           ? "missing"
           : inputsChanged
             ? "stale"
@@ -296,8 +315,11 @@ export function setupStepCheck(
     attachment:
       "The selected app or connection changed. Check the current app before continuing.",
   };
-  const cause =
-    state === "success"
+  const cause = marked
+    ? checking
+      ? "Farol is checking folder access."
+      : "Workspace access has not passed its check."
+    : state === "success"
       ? successCopy[step]
       : state === "unknown"
         ? `${label} result could not be confirmed. Refresh its saved result; do not repeat the action.`

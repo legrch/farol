@@ -141,7 +141,6 @@ async function run(settings: Facts, script: Script) {
     directChatStart: () => false,
     chatGptAttachmentTask: () => false,
     workspaceEdit: () => false,
-    computer: () => false,
     codexAgent: () => false,
     hostCheck: () => false,
     connectorStart: () => false,
@@ -946,6 +945,38 @@ const folders = (computer: Record<string, unknown>) =>
   computer.workspaces as Record<string, unknown>[];
 refresh("own write");
 refresh("own write that advanced the generations", { after: advanced });
+// The same write over a runtime Farol drained, which moves with it.
+const owedBefore = facts(withFolder, {
+  ...drainedConnect,
+  connector: {
+    ...drainedConnect.connector,
+    challenge: null,
+    attachment: null,
+  },
+});
+const owedAfter = (moved: object = {}) =>
+  facts(own, {
+    computer: advanced.computer,
+    connector: {
+      runtime: runtime({ state: "unreachable", computerGeneration: 2 }),
+      challenge: null,
+      attachment: null,
+      ...moved,
+    },
+    connect: drainedConnect.connect!,
+  });
+refresh("a drained runtime moved with its own write", {
+  before: owedBefore,
+  after: owedAfter(),
+});
+refresh("a drained runtime came back ready", {
+  before: owedBefore,
+  after: owedAfter({ runtime: runtime({ computerGeneration: 2 }) }),
+});
+refresh("a drained runtime moved the connector too", {
+  before: owedBefore,
+  after: owedAfter({ generation: 3 }),
+});
 refresh("advanced without a runtime to withdraw", {
   before: facts(withFolder, {
     connector: { runtime: drainedConnect.connector!.runtime! },

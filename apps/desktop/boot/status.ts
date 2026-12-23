@@ -79,8 +79,6 @@ export function composeStatus(
     return (runtimeStatusCache ??= createRuntimeStatus({
       runtime: cells.run.ready.get,
       runtimeState: cells.run.state.get,
-      runtimeError: cells.run.error.get,
-      window: cells.view.window.get,
       desktopGoCore: cells.desk.goCore.get,
       configuration: cells.desk.configuration.get,
       selectedTaskId: cells.surface.selectedTaskId.get,
@@ -90,7 +88,6 @@ export function composeStatus(
       chatGptSignInOutcome: cells.signIn.outcome.get,
       chatGptSignInBlocked: done.chatGptSignInBlocked,
       nativeImage,
-      fetch: (input, init) => fetch(input, init),
       directory,
       env: process.env,
       versions: process.versions,
@@ -114,28 +111,12 @@ export function composeStatus(
   }
   let runtimeStatusCache: ReturnType<typeof createRuntimeStatus> | null = null;
 
-  function runtimeBase(): string | null {
-    return runtimeStatus().runtimeBase();
-  }
-
   function bootstrap() {
     return runtimeStatus().bootstrap();
   }
 
-  function publishRuntimeStatus(): void {
-    runtimeStatus().publishRuntimeStatus();
-  }
-
   function brandImage() {
     return runtimeStatus().desktopBrandImage();
-  }
-
-  function runtimeJson(
-    pathname: string,
-    method = "GET",
-    body?: unknown,
-  ): Promise<unknown> {
-    return runtimeStatus().runtimeJson(pathname, method, body);
   }
 
   // What happens when the sign-in surface reports its outcome lives in
@@ -293,7 +274,6 @@ export function composeStatus(
       desktopGoCore: cells.desk.goCore.get,
       installedUpdateCommandSchema: InstalledUpdateCommandSchema,
       bootstrap,
-      runtimeJson,
       configureProduct: later.configureProduct,
       configurationFailure: base.configurationFailure,
       readChatHistoryView,
@@ -304,10 +284,6 @@ export function composeStatus(
       installApplicationMenu: done.installApplicationMenu,
       controlSchema,
       runContextFixtureControl,
-      expectedTasks,
-      runtime: cells.run.ready.get,
-      taskSurfaceFailures: cells.views.taskSurfaceFailures,
-      pendingComputer: cells.views.pendingComputer,
       section: cells.surface.section.get,
       setupOpen: cells.surface.setupOpen.get,
       shellOverlay: cells.surface.overlay.get,
@@ -342,10 +318,7 @@ export function composeStatus(
 
   const stopRuntime = runtimeStop({
     setStopping: cells.run.stopping.set,
-    stopStreams: done.stopStreams,
-    pendingComputer: cells.views.pendingComputer,
     taskSurfaceFailures: cells.views.taskSurfaceFailures,
-    owned: cells.run.owned,
   });
   const disposeChatGptRoutes = chatGptRouteDisposal(
     done.managedChatGptRoutes,
@@ -353,8 +326,6 @@ export function composeStatus(
   );
 
   return {
-    runtimeBase,
-    publishRuntimeStatus,
     brandImage,
     recordChatGptSignInOutcome,
     modelHost,

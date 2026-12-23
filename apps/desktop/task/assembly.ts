@@ -65,7 +65,6 @@ export type TaskAssemblyPorts = Pick<
     env: Readonly<Record<string, string | undefined>>;
     demoMode: boolean;
     expectedTasks: DemoPorts["expectedTasks"];
-    runtimeTasks: DemoPorts["runtimeTasks"];
     activeDesktopIdentity: RoutePorts["activeDesktopIdentity"];
     displayProductName: string;
     runtimeEnvironment: string;
@@ -168,7 +167,6 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
 
   function productTasksState() {
     return (productTasksCache ??= createProductTasksState({
-      runtimeTasks: ports.runtimeTasks,
       expectedTasks: ports.expectedTasks,
       demoMode,
       liveSnapshot: () => tasksOf(taskOwner),

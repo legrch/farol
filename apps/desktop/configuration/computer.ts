@@ -108,7 +108,12 @@ export type ConfigurationComputerPorts = Readonly<{
     identity: WorkspaceRootIdentity,
     diagnosticAction: string,
   ) => Promise<
-    { ok: true; writableByOthers?: true } | { ok: false; code: string }
+    | {
+        ok: true;
+        writableByOthers?: true;
+        gitMetadata?: WorkspaceGitMetadata;
+      }
+    | { ok: false; code: string }
   >;
   buildIdentity: () => Readonly<{ buildId: string }>;
   workspaceReadFailure: (code: string) => ProductConfigurationResult;
@@ -132,10 +137,6 @@ export type ConfigurationComputerPorts = Readonly<{
   >;
   desktopGoCore: () => DesktopGoCore | null;
   compiledGoCore: () => unknown;
-  discoverWorkspaceGitMetadata: (
-    root: string,
-    gitHistoryApproved: boolean,
-  ) => Promise<WorkspaceGitMetadata | null>;
   verificationWorkspaceAction: (
     settings: ProductSettings,
     workspace: ApprovedProductWorkspace,
@@ -181,7 +182,6 @@ export function createConfigurationComputer(
     listOwnerWorkspace,
     desktopGoCore,
     compiledGoCore,
-    discoverWorkspaceGitMetadata,
     verificationWorkspaceAction,
     getPendingWorkspaceEdit,
     setPendingWorkspaceEdit,
@@ -378,6 +378,12 @@ export function createConfigurationComputer(
             ? workspaceCheckEvidence(snapshot.settings, workspace.workspaceId)
             : null;
         const measured = await measuredRootIdentity(workspace.root);
+        const own = command.confirms?.rootIdentity;
+        if (
+          own &&
+          (measured?.device !== own.device || measured.inode !== own.inode)
+        )
+          return configurationFailure("WORKSPACE_ROOT_CHANGED");
         const bound = workspace.rootIdentity;
         // A refused check of a bound folder also withdraws its stale "Works"
         // evidence, so the row cannot keep claiming access Go will refuse.
@@ -483,22 +489,26 @@ export function createConfigurationComputer(
             return refuseStale(result.code);
           return workspaceReadFailure(result.code);
         }
-        // Preserve the measured layout for task selection. Primary metadata is
-        // bound only with explicit full-Git approval; linked grants stay exact.
-        const gitMetadata = await discoverWorkspaceGitMetadata(
-          workspace.root,
-          workspace.gitHistoryApproved === true,
-        );
-        // Git discovery reads by pathname; the evidence is published only if
-        // the folder is still the one measured and inspected above, so a
-        // green check and its Git metadata come from the same tree.
-        const afterDiscovery = await measuredRootIdentity(workspace.root);
+        // The inspection names the Git layout for task selection: primary
+        // metadata only with explicit full-Git approval, linked grants exact.
+        // The evidence is published only if the folder is still the one
+        // measured above, so a green check and its Git metadata come from the
+        // same tree.
+        const afterInspection = await measuredRootIdentity(workspace.root);
         if (
-          afterDiscovery === null ||
-          afterDiscovery.device !== measured.device ||
-          afterDiscovery.inode !== measured.inode
+          afterInspection === null ||
+          afterInspection.device !== measured.device ||
+          afterInspection.inode !== measured.inode
         )
           return refuseStale("WORKSPACE_ROOT_CHANGED");
+        const granted = workspace.gitMetadata;
+        const found = result.gitMetadata;
+        if (
+          command.confirms &&
+          (granted?.gitDirectory !== found?.gitDirectory ||
+            granted?.commonDirectory !== found?.commonDirectory)
+        )
+          return configurationFailure("WORKSPACE_VERIFICATION_FAILED");
         // The inspection takes a moment, and a connector or Agent may have started
         // meanwhile; a re-verification rebinds the authority either would carry,
         // so it is admitted again right before it commits.
@@ -525,12 +535,13 @@ export function createConfigurationComputer(
             ...(command.checkId === undefined
               ? {}
               : { checkId: command.checkId }),
-            gitMetadata,
+            gitMetadata: result.gitMetadata ?? null,
             ...(result.writableByOthers === true
               ? { writableByOthers: true as const }
               : {}),
             expectedGeneration: generation,
             expectedRoot: workspace.root,
+            expectedRevision: command.expectedRevision,
           },
         );
         if (!recorded.ok)

@@ -61,7 +61,6 @@ export function composeServices(
     directChatStart: () => cells.chat.directStart.get() !== null,
     chatGptAttachmentTask: () => cells.chatTask.attachmentTask.get() !== null,
     workspaceEdit: () => cells.work.edit.get() !== null,
-    computer: () => cells.views.pendingComputer.size > 0,
     codexAgent: () => done.codexAgentOperationActive(),
     hostCheck: () => cells.work.hostCheckClients.size > 0,
     connectorStart: () => cells.connector.startInFlight.get() !== null,

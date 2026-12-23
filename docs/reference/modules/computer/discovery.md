@@ -122,9 +122,11 @@ remain actionable recovery states rather than successful checks.
 ## Git metadata discovery
 
 [`infra/filesystem.GitMetadata`](../../../../modules/computer/infra/filesystem/metadata.go)
-finds where Git keeps the repository of a measured workspace root. Nothing calls
-it yet: the desktop still discovers the metadata in TypeScript. It reads `.git`,
-`commondir` and the `gitdir` backlink and never runs Git. A link, a pipe, a file
+finds where Git keeps the repository of a measured workspace root. The Settings
+inspection of a workspace root (`computer.settings.inspect`) runs it under the
+approval's history choice and answers `gitMetadata` with the access result; the
+desktop's folder verification records that answer. It reads `.git`, `commondir`
+and the `gitdir` backlink and never runs Git. A link, a pipe, a file
 over 4 KiB, a folder of another owner or one that group or others can write, and
 a path spelled unlike the disk's own are not followed.
 
@@ -136,6 +138,7 @@ without an error, for a folder with no `.git` entry and for a primary checkout
 whose full Git history the owner has not approved. A submodule or any other
 unfollowed layout is a refusal and grants nothing either.
 `WORKSPACE_ROOT_CHANGED` alone means that the path no longer names the measured
-folder, so no evidence about it may be published. The
-[golden rows](../../../../tests/fixtures/git-metadata-cases.json) are recorded
-from the TypeScript owner.
+folder, so no evidence about it may be published: the inspection is refused,
+while any other refusal of the discovery leaves the access result and names no
+metadata. The [golden rows](../../../../tests/fixtures/git-metadata-cases.json)
+were recorded from the TypeScript discovery before it was deleted.

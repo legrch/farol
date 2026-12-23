@@ -11,6 +11,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/port"
 	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
@@ -50,6 +51,11 @@ func (n *settingsNativeFixture) List(_ context.Context, request computerstore.Li
 		n.after()
 	}
 	return &computerstore.ListResponse{Binding: &computerstore.DirectoryBinding{Root: request.Workspace.Root, ApprovedRoot: request.Workspace.ApprovedRoot, RelativePath: request.RelativePath, Physical: testWitness, ApprovedPhysical: testWitness}, Entries: []string{"note.md", "folder/"}}, nil
+}
+
+// The inspection of a root also reads its Git layout; this folder has none.
+func (n *settingsNativeFixture) GitMetadata(context.Context, port.Root, bool) (*computerstore.GitMetadata, error) {
+	return nil, nil
 }
 
 func (n *settingsNativeFixture) Inspect(_ context.Context, request computerstore.ListRequest) (*computerstore.DirectoryBinding, error) {
@@ -816,9 +822,14 @@ func TestSettingsReadsRefuseWithTheReadsOwnCode(t *testing.T) {
 func TestSettingsReadsRefreshThenTakeTheAuthority(t *testing.T) {
 	for _, read := range []string{"list", "inspect", "search", "snapshot"} {
 		t.Run(read, func(t *testing.T) {
-			// One read refreshes, then captures twice around its native call.
+			// One read refreshes, then captures twice around its native call;
+			// an inspection of the root captures once more before its Git read.
+			reads := 3
+			if read == "inspect" {
+				reads = 4
+			}
 			_, store, call := settingsReadCall(t, &settingsScriptedNative{size: 3})
-			if out, err := call(context.Background(), read); err != nil || out == nil || out.Status != "ok" || store.reads != 3 {
+			if out, err := call(context.Background(), read); err != nil || out == nil || out.Status != "ok" || store.reads != reads {
 				t.Fatal("reads", out, err, store.reads)
 			}
 			root, store, call := settingsReadCall(t, &settingsScriptedNative{size: 3})

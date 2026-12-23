@@ -79,14 +79,12 @@ function composeDesktop(base: DesktopBase): DesktopSteps {
     },
   );
   const chat: ChatStep = composeChat(base, services);
-  const views: ViewStep = composeViews(
-    base,
-    { ...tasks, ...shell, ...services, ...navigation },
-    {
-      runtimeBase: () => status.runtimeBase(),
-      publishRuntimeStatus: () => status.publishRuntimeStatus(),
-    },
-  );
+  const views: ViewStep = composeViews(base, {
+    ...tasks,
+    ...shell,
+    ...services,
+    ...navigation,
+  });
   const earlier = {
     ...tasks,
     ...shell,

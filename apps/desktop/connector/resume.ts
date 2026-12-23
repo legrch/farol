@@ -75,7 +75,9 @@ export function startConnectorResume(
         ports.startupStage(
           status === "started"
             ? "connector-resumed"
-            : status === "skipped"
+            : status === "skipped" ||
+                status === "passed" ||
+                status === "waiting"
               ? "connector-resume-skipped"
               : "connector-resume-refused",
         );

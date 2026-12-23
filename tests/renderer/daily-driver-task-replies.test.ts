@@ -52,13 +52,7 @@ it("settles an old ACK without replacing reconnect observations", async () => {
   await controller.start();
   const pending = controller.task({ kind: "task.create-chatgpt" }, "create");
   await vi.waitFor(() => expect(f.api.task).toHaveBeenCalledOnce());
-  f.emit("runtime", {
-    state: "offline",
-    error: null,
-    identity: null,
-    embeddedNode: null,
-    embeddedElectron: null,
-  });
+  f.emit("tasks", {});
   const latest = { ...task(), label: "Reconnect observation" };
   vi.mocked(f.api.bootstrap).mockResolvedValueOnce({
     ...bootstrap(),
@@ -104,7 +98,7 @@ it("opens the same conversation when newer metadata retains its identity", async
   controller.dispose();
 });
 
-it("rechecks runtime identity after synchronous task subscribers run", async () => {
+it("rechecks window currency after synchronous task subscribers run", async () => {
   const f = fixture();
   const reply = deferred<unknown>();
   vi.mocked(f.api.task).mockReturnValueOnce(reply.promise);
@@ -117,13 +111,7 @@ it("rechecks runtime identity after synchronous task subscribers run", async () 
   const unsubscribe = controller.subscribe(() => {
     if (rebound || controller.getSnapshot().tasks.revision !== 1) return;
     rebound = true;
-    f.emit("runtime", {
-      state: "ready",
-      error: null,
-      identity: null,
-      embeddedNode: null,
-      embeddedElectron: null,
-    });
+    f.emit("tasks", {});
   });
   reply.resolve({
     ok: true,
@@ -137,7 +125,7 @@ it("rechecks runtime identity after synchronous task subscribers run", async () 
   controller.dispose();
 });
 
-it("does not navigate from a task receipt after runtime disconnect", async () => {
+it("does not navigate from a task receipt after the window goes stale", async () => {
   const f = fixture();
   const reply = deferred<unknown>();
   vi.mocked(f.api.task).mockReturnValueOnce(reply.promise);
@@ -145,13 +133,7 @@ it("does not navigate from a task receipt after runtime disconnect", async () =>
   await controller.start();
   const pending = controller.task({ kind: "task.create-chatgpt" }, "create");
   await vi.waitFor(() => expect(f.api.task).toHaveBeenCalledOnce());
-  f.emit("runtime", {
-    state: "offline",
-    error: null,
-    identity: null,
-    embeddedNode: null,
-    embeddedElectron: null,
-  });
+  f.emit("tasks", {});
   const destination = controller.getSnapshot().destination;
   reply.resolve({
     ok: true,

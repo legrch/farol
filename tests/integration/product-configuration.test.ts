@@ -33,6 +33,7 @@ import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
 
 import { taskPolicy, fixtureTaskModelPolicy } from "../fixtures/task-policy";
 import {
+  askConnectorResumable,
   resumeComputerConnector,
   planConnectorResume,
 } from "../../apps/desktop/connector/resumption";
@@ -759,6 +760,99 @@ async function computerEvidenceFixture(
   };
 }
 
+// A mark takes Shell away, so it moves the approval generation. The owner did
+// not choose that, so the connector keeps what it owes.
+describe("unknown file mark and the saved connector", () => {
+  async function running(state: "ready" | "outcome_unknown") {
+    const fixture = await computerEvidenceFixture();
+    const { service, workspaceId, rootIdentity, verification } = fixture;
+    await service.recordSecureMcpTunnelClient({
+      executablePath: "/opt/homebrew/bin/tunnel-client",
+      executableSha256: "a".repeat(64),
+      version: "0.0.14+0f870e50a973fa820d4c409000059e181e8d242b",
+      protocol: "openai-tunnel-client/v1",
+    });
+    await service.configureSecureMcpTunnel({ tunnelId: "synthetic" });
+    await service.recordSecureMcpCredential("stored");
+    const verified = await service.recordComputerVerification(
+      workspaceId,
+      verification,
+      { rootIdentity },
+    );
+    if (!verified.ok || verified.snapshot.status !== "ready")
+      throw new Error("verification missing");
+    const before = verified.snapshot.settings;
+    expect(approval(verified.snapshot).capabilities).toContain(
+      "workspace.shell",
+    );
+    const recorded = await service.recordSecureMcpRuntime({
+      state,
+      runtimeGeneration: "b".repeat(64),
+      computerGeneration: before.computer.generation,
+      buildId: "c".repeat(64),
+    });
+    expect(recorded.ok).toBe(true);
+    return { ...fixture, before };
+  }
+
+  it.each(["ready", "outcome_unknown"] as const)(
+    "carries a %s runtime to the generation of the mark",
+    async (state) => {
+      const { service, workspaceId, before } = await running(state);
+      const connector = service.snapshot();
+      if (connector.status !== "ready") throw new Error("settings missing");
+      const marked =
+        await service.recordComputerMutationOutcomeUnknown(workspaceId);
+      expect(marked).toMatchObject({
+        ok: true,
+        snapshot: {
+          settings: {
+            computer: { generation: before.computer.generation + 1 },
+            setup: { computer: { outcomeUnknown: true } },
+            connectors: {
+              secureMcp: {
+                generation: connector.settings.connectors.secureMcp.generation,
+                runtime: {
+                  state,
+                  computerGeneration: before.computer.generation + 1,
+                },
+              },
+            },
+          },
+        },
+      });
+    },
+  );
+
+  it("keeps the saved drain through the mark and the check that ends it", async () => {
+    const { service, workspaceId, rootIdentity, verification } =
+      await running("ready");
+    await service.recordComputerMutationOutcomeUnknown(workspaceId);
+    expect(await service.recordSecureMcpDrained()).toMatchObject({ ok: true });
+    const checked = await service.recordComputerVerification(
+      workspaceId,
+      verification,
+      { rootIdentity },
+    );
+    if (!checked.ok || checked.snapshot.status !== "ready")
+      throw new Error("check missing");
+    const settings = checked.snapshot.settings;
+    expect(settings.setup.computer.outcomeUnknown).toBe(false);
+    expect(settings.setup.connect.unavailable).toBe("CONNECTOR_UPDATE_DRAINED");
+    expect(await askConnectorResumable(goSettingsRules, settings)).toBe(true);
+  });
+
+  it("keeps an owner's own authority change withdrawing the runtime", async () => {
+    const { service } = await running("ready");
+    expect(await service.updateComputerCommands("verification")).toMatchObject({
+      ok: true,
+      snapshot: {
+        settings: { connectors: { secureMcp: { runtime: null } } },
+      },
+    });
+  });
+});
+
 describe("launch drift withdrawal", () => {
   it("withdraws a verified folder's check and the saved ready runtime so resume skips", async () => {
     const { service, workspaceId, rootIdentity, verification } =
@@ -1324,7 +1418,7 @@ describe("Computer evidence approval generations", () => {
         ).ok,
       ).toBe(true);
       if (mode === "update-drained")
-        expect((await service.recordSecureMcpDrainedForUpdate()).ok).toBe(true);
+        expect((await service.recordSecureMcpDrained()).ok).toBe(true);
       const before = service.snapshot();
       expect(approval(before).workspaces.map((w) => w.shellVerified)).toEqual([
         true,
@@ -1336,7 +1430,19 @@ describe("Computer evidence approval generations", () => {
         expect(snapshot).toMatchObject({
           settings: {
             computer: { generation: generation + 2 },
-            connectors: { secureMcp: { runtime: null } },
+            connectors: {
+              secureMcp: {
+                // A drained runtime moves with the check's own generations and
+                // stays owed until the launch succeeds.
+                runtime:
+                  mode === "update-drained"
+                    ? {
+                        state: "unreachable",
+                        computerGeneration: generation + 2,
+                      }
+                    : null,
+              },
+            },
           },
         });
         expect(
@@ -3234,7 +3340,7 @@ describe("Farol product configuration", () => {
       });
 
       if (refusal === undefined) {
-        const updateDrain = await service.recordSecureMcpDrainedForUpdate();
+        const updateDrain = await service.recordSecureMcpDrained();
         expect(updateDrain).toMatchObject({
           ok: true,
           snapshot: {
@@ -4262,8 +4368,7 @@ describe("Farol product configuration", () => {
               reachable: "unknown",
               verified: null,
               outcomeUnknown: true,
-              needsAction:
-                "Inspect the selected file, then verify workspace access again.",
+              needsAction: "Farol is checking folder access.",
             },
           },
         },
@@ -4275,6 +4380,62 @@ describe("Farol product configuration", () => {
     );
     await restarted.initialize();
     expect(restarted.snapshot()).toMatchObject(unknown.snapshot);
+
+    // The check of the folder names the document it looked at. A second
+    // unknown write since then leaves its pass unrecorded.
+    const seen = unknown.snapshot;
+    if (seen.status !== "ready") throw new Error("settings missing");
+    const check = (expectedRevision: number) =>
+      service.recordComputerVerification(
+        workspaceId,
+        {
+          profile: "computer.local.write/1",
+          runtimeGeneration: "runtime-2",
+          buildId: "a".repeat(64),
+          protocol: "mutable-workspace/1",
+        },
+        { rootIdentity: SYNTHETIC_ROOT_IDENTITY, expectedRevision },
+      );
+    const again =
+      await service.recordComputerMutationOutcomeUnknown(workspaceId);
+    if (!again.ok || again.snapshot.status !== "ready")
+      throw new Error("mark missing");
+    expect(await check(seen.settings.revision - 1)).toMatchObject({
+      ok: false,
+      error: "AUTHORITY_CHANGE_IN_PROGRESS",
+    });
+    expect(service.snapshot()).toMatchObject({
+      settings: { setup: { computer: { outcomeUnknown: true } } },
+    });
+    // The failed check's withdrawal of the folder keeps the mark.
+    const withdrawn = await service.recordFolderAccessCheck(
+      workspaceId,
+      again.snapshot.settings.computer.generation,
+      "a".repeat(64),
+      SYNTHETIC_ROOT_IDENTITY,
+      false,
+    );
+    expect(withdrawn).toMatchObject({
+      ok: true,
+      snapshot: {
+        settings: {
+          computer: { workspaces: [{ accessCheck: null }] },
+          setup: { computer: { outcomeUnknown: true } },
+        },
+      },
+    });
+    if (!withdrawn.ok || withdrawn.snapshot.status !== "ready")
+      throw new Error("check missing");
+    expect(await check(withdrawn.snapshot.settings.revision)).toMatchObject({
+      ok: true,
+      snapshot: {
+        settings: {
+          setup: {
+            computer: { outcomeUnknown: false, reachable: "reachable" },
+          },
+        },
+      },
+    });
   });
 
   it.each(["legacy", "go"])(

@@ -82,6 +82,14 @@ export function createUpdateAbortConnectorRecovery(
   };
 }
 
+/** A runtime Farol drained itself: unreachable, holding no proof, owed back. */
+export function drainedRuntime(settings: ProductSettings): boolean {
+  return (
+    settings.connectors.secureMcp.runtime?.state === "unreachable" &&
+    settings.setup.connect.unavailable === "CONNECTOR_UPDATE_DRAINED"
+  );
+}
+
 /** What one launch knows about resuming the saved connection. */
 export type ResumeLaunch = Readonly<{
   environment: "dev" | "preview" | "owner-preview";
@@ -89,6 +97,8 @@ export type ResumeLaunch = Readonly<{
   previousRunClean: boolean;
   buildId: string;
   snapshot: ProductConfigurationSnapshot;
+  /** Set once the marked folder has passed its check in this resume. */
+  checked?: Readonly<{ restore: boolean }>;
 }>;
 
 const answered = z.strictObject({
@@ -119,6 +129,7 @@ export async function planConnectorResume(
         taskRoute: settings.nativeHosts.taskRoute !== null,
         pendingEdit: settings.computer.pendingEdit !== null,
         buildId: launch.buildId,
+        checked: launch.checked ?? null,
       },
     }),
   );
@@ -127,13 +138,39 @@ export async function planConnectorResume(
     : none;
 }
 
+/**
+ * Asks Go whether the saved connection could be given back, whatever the
+ * folders say: what Farol needs to know before it stops a running connector.
+ */
+export async function askConnectorResumable(
+  rules: SettingsRules,
+  settings: ProductSettings,
+): Promise<boolean> {
+  const ruling = await rules(
+    settings.revision,
+    settingsFacts(settings),
+    settingsCommand({
+      kind: "resumable",
+      input: {
+        taskRoute: settings.nativeHosts.taskRoute !== null,
+        pendingEdit: settings.computer.pendingEdit !== null,
+      },
+    }),
+  );
+  return (
+    ruling.status === "answered" &&
+    z.strictObject({ resumable: z.boolean() }).parse(JSON.parse(ruling.patch))
+      .resumable
+  );
+}
+
 // Re-verification can legitimately change effective Shell authority: workspaces
 // still carrying the old build's check become stale. The settings owner advances
 // both generations and withdraws the old runtime. Admit that single known write,
 // while preserving every saved grant and connector selection. A concurrent Stop,
 // settings edit or second write changes the revision and must win over resume.
 // A separate intent fence also catches a no-op Stop after runtime withdrawal.
-function isOwnVerificationRefresh(
+export function isOwnVerificationRefresh(
   before: ProductSettings,
   after: ProductSettings,
   workspaceId: string,
@@ -204,6 +241,20 @@ function isOwnVerificationRefresh(
       JSON.stringify(current.lastVerifiedAttachment) ===
         JSON.stringify(prior.attachment));
   if (!proofKept) return false;
+  // A drained runtime, which holds no live proof, moves with the generation.
+  if (delta === 1 && current.runtime !== null && drainedRuntime(before))
+    return (
+      current.generation === prior.generation &&
+      JSON.stringify(current.runtime) ===
+        JSON.stringify({
+          ...prior.runtime,
+          computerGeneration: after.computer.generation,
+        }) &&
+      current.challenge === null &&
+      current.attachment === null &&
+      JSON.stringify(after.setup.connect) ===
+        JSON.stringify(before.setup.connect)
+    );
   if (delta === 0)
     return (
       current.generation === prior.generation &&
@@ -224,7 +275,19 @@ function isOwnVerificationRefresh(
   );
 }
 
+/** What the step over an unknown file mark left to the resume. Null: there is no
+ * mark. A string ends the resume. Otherwise the marked folder passed its check,
+ * and `restore` says that a running connector was stopped for it.
+ */
+export type MarkStep =
+  | null
+  | "skipped"
+  | "waiting"
+  | "check-failed"
+  | Readonly<{ restore: boolean }>;
+
 /** Compose the existing workspace check before a new-build connector start.
+ * A saved unknown file mark is settled first, by its owner's step.
  * Exactly empty workspace configuration needs no file verification.
  * The check must return a known success; readback cannot repair a lost reply.
  * Refresh already bound workspaces only, with the selected workspace last.
@@ -233,28 +296,54 @@ function isOwnVerificationRefresh(
 export async function resumeComputerConnector(
   input: ResumeLaunch,
   ports: Readonly<{
+    checkMark?(): Promise<MarkStep>;
     rules: SettingsRules;
     current(): ProductConfigurationSnapshot;
     mayContinue(): boolean;
     verifyWorkspace(workspaceId: string): Promise<{ ok: boolean }>;
     start(): Promise<{ ok: boolean }>;
   }>,
-): Promise<"skipped" | "verification-refused" | "started" | "start-refused"> {
-  if (!ports.mayContinue()) return "skipped";
+): Promise<
+  | "skipped"
+  | "waiting"
+  | "check-failed"
+  | "passed"
+  | "verification-refused"
+  | "started"
+  | "start-refused"
+> {
+  const mark = (await ports.checkMark?.()) ?? null;
+  if (typeof mark === "string") return mark;
+  // After a passed check a resume that has nothing to start is still a pass.
+  const idle = mark ? "passed" : "skipped";
+  const failed = mark ? "check-failed" : "verification-refused";
+  if (!ports.mayContinue()) return idle;
+  const launch = mark
+    ? {
+        ...input,
+        snapshot: ports.current(),
+        checked: { restore: mark.restore },
+      }
+    : input;
   const sent =
-    input.snapshot.status === "ready" ? input.snapshot.settings.revision : null;
-  const plan = await planConnectorResume(ports.rules, input);
-  if (!ports.mayContinue() || !plan.resume || input.snapshot.status !== "ready")
-    return "skipped";
+    launch.snapshot.status === "ready"
+      ? launch.snapshot.settings.revision
+      : null;
+  const plan = await planConnectorResume(ports.rules, launch);
+  if (
+    !ports.mayContinue() ||
+    !plan.resume ||
+    launch.snapshot.status !== "ready"
+  )
+    return idle;
   // The plan is about the settings that were sent. A write since then, a task
   // route chosen meanwhile included, leaves nothing to check or start.
   const asked = ports.current();
-  if (asked.status !== "ready" || asked.settings.revision !== sent)
-    return "skipped";
-  let before = structuredClone(input.snapshot.settings);
+  if (asked.status !== "ready" || asked.settings.revision !== sent) return idle;
+  let before = structuredClone(launch.snapshot.settings);
   for (const workspaceId of plan.order) {
     const result = await ports.verifyWorkspace(workspaceId);
-    if (!result.ok || !ports.mayContinue()) return "verification-refused";
+    if (!result.ok || !ports.mayContinue()) return failed;
     const current = ports.current();
     if (
       current.status !== "ready" ||
@@ -265,7 +354,7 @@ export async function resumeComputerConnector(
         input.buildId,
       )
     )
-      return "verification-refused";
+      return failed;
     before = structuredClone(current.settings);
   }
   if (!ports.mayContinue()) return "start-refused";
