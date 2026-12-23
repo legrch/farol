@@ -14,8 +14,9 @@ desktop still runs them as before.
   acknowledgement. It answers done, refused (nothing was written or sent) or
   unknown.
 - `desktop/folder` composes it with the settings owner, the browsing contract of
-  the publication in force at the asked generation and the edit delivery; `infra/repos/folder` measures a saved root and reads the
-  desktop's own mutation journal.
+  the publication in force at the asked generation and the edit delivery;
+  `infra/repos/folder` measures a saved root and reads the desktop's own
+  mutation journal.
 
 The desktop keeps the native folder and file pickers, the native consent and the
 display, and passes its own admissions as facts: Agent, connector operation
@@ -61,7 +62,9 @@ Decided differences:
 - An edit, an observation and an acknowledgement go under the caller's request.
   Where it has ended and the delivery proves that nothing was sent or written,
   an edit is refused as `WORKSPACE_MUTATION_FAILED`, the two others as
-  `WORKSPACE_MUTATION_RESULT_PENDING`; any doubt stays unknown. A record write
+  `WORKSPACE_MUTATION_RESULT_PENDING`; any doubt stays unknown. An edit is
+  refused the same way where the delivery owner could not read its record:
+  nothing was saved or sent, and the next call reads again. A record write
   is finished whatever becomes of the request, under its own limit of 10
   seconds, so that a saved document is not left unserved. The settings owner's
   turn and the file write itself take no context, so the limit does not reach

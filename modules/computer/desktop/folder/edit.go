@@ -29,15 +29,17 @@ func (e Edits) Ready(context.Context) error {
 	return nil
 }
 
-// proven marks a failure which proves that nothing was sent or written. The
-// delivery owner answers a cancellation as itself only before its publication:
+// proven marks a failure which proves that nothing was sent or written: an
+// Apply that never read its store says so itself. The delivery owner answers a
+// cancellation as itself only before its publication:
 // during it the answer is its own doubt, and after a dispatch it is Unsettled,
 // whatever the cause.
 func proven(ctx context.Context, err error) error {
 	var unsettled *delivery.Unsettled
+	var unread *delivery.Unread
 	switch {
 	case errors.As(err, &unsettled):
-	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded),
+	case errors.As(err, &unread), errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded),
 		ctx.Err() != nil && errors.Is(err, delivery.ErrNotWritten):
 		return fmt.Errorf("%w: %w", capability.EditUnsent, err)
 	}
@@ -45,7 +47,7 @@ func proven(ctx context.Context, err error) error {
 }
 
 // open refuses a request that is already over before it reaches the delivery
-// owner, which reads its store once in a lifetime and keeps that answer.
+// owner.
 func (e Edits) open(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return proven(ctx, err)
