@@ -14,11 +14,16 @@ type PendingExpectation struct {
 	WorkspaceID         *string `json:"workspaceId"`
 }
 
-// RecordPending marks the app check of the current runtime.
+// RecordPending marks the app check of the current runtime. It is refused over an
+// unknown outcome of another cause, such as a key change: beside the mark that
+// outcome would read as the check alone.
 func RecordPending(settings Settings, runtimeGeneration string) (Delta, error) {
 	runtime := settings.Connector.Runtime
 	if runtime == nil || runtime.RuntimeGeneration != runtimeGeneration {
 		return Delta{}, RefusedInput
+	}
+	if settings.Connect.OutcomeUnknown && !settings.Connector.AppPending() {
+		return Delta{}, RefusedUnknown
 	}
 	pending := true
 	action := "Check the pending ChatGPT connection result before sending another check."

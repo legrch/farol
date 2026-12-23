@@ -37,6 +37,8 @@ var deliberate = map[string]any{
 	// Beside a pending app check the flag reads as that check alone, so a key
 	// change fenced over one would not read as uncertain.
 	"pending-check-blocks-a-key-change": map[string]any{"refusal": string(RefusedUnknown)},
+	// The mark would make an unknown key change read as the app check alone.
+	"unknown-outcome-blocks-an-app-check": map[string]any{"refusal": string(RefusedUnknown)},
 }
 
 // recordOperations names every operation of the table and so every rule that

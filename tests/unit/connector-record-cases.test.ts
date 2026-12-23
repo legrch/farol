@@ -229,6 +229,10 @@ const DELIBERATE = {
   "pending-check-blocks-a-key-change": {
     refusal: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
   },
+  // The mark would make an unknown key change read as the app check alone.
+  "unknown-outcome-blocks-an-app-check": {
+    refusal: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+  },
 } as const;
 
 const cases: (Case & { difference?: keyof typeof DELIBERATE })[] = [];
@@ -676,6 +680,7 @@ row(
   "recordPending",
   facts(challenged, unknownFlag),
   { runtimeGeneration: RUNTIME },
+  "unknown-outcome-blocks-an-app-check",
 );
 row("pending: other runtime", "recordPending", challenged, {
   runtimeGeneration: sha("9"),
