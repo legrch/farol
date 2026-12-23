@@ -243,12 +243,12 @@ export function chatGptTaskConversation(
         if (claim.kind === "refused") return refusedBeforeSubmit(claim.code);
         try {
           opened = await admission.open(claim);
-        } catch (error) {
-          // The claim admitted the task: refused, the turn leaves it idle.
-          await observer.turn.refuse("TASK_STATE_UNAVAILABLE");
-          throw error;
+        } catch {
+          opened = { ok: false, code: "TASK_STATE_UNAVAILABLE" };
         }
         if (!opened.ok) {
+          // The claim admitted the task: refused, the turn leaves it idle.
+          // Nothing is thrown on, or the run's end would start the turn.
           await observer.turn.refuse(opened.code);
           return refusedBeforeSubmit(opened.code);
         }

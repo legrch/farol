@@ -416,7 +416,8 @@ export function remoteOwner(
 
     start: async (ref) => {
       const turn = turns.get(ref);
-      if (!turn) return { kind: "refused", code: INVALID };
+      // Only a claimed turn may start: one being refused is not started too.
+      if (turn?.stage !== "claimed") return { kind: "refused", code: INVALID };
       const answer = await link.start(ref);
       if (answer.status === "lost") {
         // It may have started: settle asks Go. Under a turn code it did not.

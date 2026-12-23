@@ -1345,6 +1345,22 @@ describe("a turn refused before its claim", () => {
   );
 });
 
+describe("the Start of a turn", () => {
+  it("is not sent for a turn that was not claimed or is being refused", async () => {
+    const { bridge, owner } = remote();
+    const { turn } = await admitted(owner);
+    const refusal = { kind: "refused", code: "FAROL_TURN_STATE_INVALID" };
+    await expect(owner.start(turn)).resolves.toEqual(refusal);
+    await owner.claim(turn);
+    bridge.scripted.set("refuse", lost("response_timeout"));
+    await expect(owner.refuse(turn, "TASK_STATE_UNAVAILABLE")).rejects.toThrow(
+      "FAROL_TURN_STATE_UNKNOWN",
+    );
+    await expect(owner.start(turn)).resolves.toEqual(refusal);
+    expect(bridge.methods()).not.toContain("start");
+  });
+});
+
 describe("the Cancel of a started turn", () => {
   it.each([
     [done({ stop: "page_changed" }), "page_changed"],

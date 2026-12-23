@@ -1009,7 +1009,7 @@ describe("Route B runtime composed as the product composes it", () => {
 
   // Nothing was sent, so the claimed turn is refused: its task is left idle and
   // its record released.
-  it("ends a turn whose task page fails to open as a failed conversation and frees its thread and record", async () => {
+  it("ends a turn whose task page fails to open as not submitted and frees its thread and record", async () => {
     const task = new TaskConversation();
     let broken = true;
     const { runtime: route } = await compose(
@@ -1025,7 +1025,7 @@ describe("Route B runtime composed as the product composes it", () => {
       "/responses",
       initialRequest("turn-broken", "Hello"),
     );
-    expect(await first.text()).toContain("FAROL_CONVERSATION_FAILED");
+    expect(await first.text()).toContain("TASK_STATE_UNAVAILABLE");
     expect(route.owns(threadId)).toBe(false);
     broken = false;
     const repeat = await post(
@@ -1035,6 +1035,47 @@ describe("Route B runtime composed as the product composes it", () => {
     );
     expect(await repeat.text()).toContain("response.completed");
     expect(task.prompts).toHaveLength(1);
+  });
+
+  it("starts nothing and releases the page when the refusal of a page that failed to open is lost", async () => {
+    const task = new TaskConversation();
+    const asked: string[] = [];
+    const release = vi.fn();
+    const { runtime: route } = await compose(
+      {
+        admit: async () => ({
+          ok: true,
+          open: async () => {
+            throw new Error("TASK_STORE_FAILED");
+          },
+          release,
+        }),
+      },
+      task,
+      undefined,
+      undefined,
+      undefined,
+      (owner) =>
+        wrapped(owner, (method, ask, args) => {
+          asked.push(method);
+          if (method === "refuse") {
+            return Promise.reject(new Error("FAROL_TURN_STATE_UNKNOWN"));
+          }
+          return ask(...args);
+        }),
+    );
+
+    const response = await post(
+      route,
+      "/responses",
+      initialRequest("turn-broken", "Hello"),
+    );
+
+    expect(await response.text()).toContain("FAROL_TURN_STATE_UNKNOWN");
+    expect(asked).toContain("refuse");
+    expect(asked).not.toContain("start");
+    expect(release).toHaveBeenCalledOnce();
+    expect(task.prompts).toHaveLength(0);
   });
 
   it("claims nothing for a thread its checks refuse, and releases its record", async () => {

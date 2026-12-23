@@ -157,8 +157,16 @@ export function createRouteBTaskLifecycle(
       }
       return {
         ok: true,
-        open: async (claim) =>
-          opening(threadId, await ports.openTask(threadId, claim)),
+        open: async (claim) => {
+          try {
+            return opening(threadId, await ports.openTask(threadId, claim));
+          } catch (error) {
+            // The epoch may have advanced: the route must not wait for a turn
+            // whose page will not open.
+            ports.endTurn(threadId);
+            throw error;
+          }
+        },
         release: () => held.release(),
       };
     },

@@ -570,3 +570,28 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     );
   });
 });
+
+describe("a first turn whose page cannot be opened", () => {
+  // The route advances its epoch before the step that threw.
+  it("leaves the route waiting for no turn", async () => {
+    const ended: string[] = [];
+    const lifecycle = createRouteBTaskLifecycle({
+      existingSurface: () => null,
+      writable: () => true,
+      liveTask: () => true,
+      holdMutations: () => ({ release: () => undefined }),
+      admissionReady: () => true,
+      openTask: async () => {
+        throw new Error("TASK_STORE_FAILED");
+      },
+      endTurn: (taskId: string) => void ended.push(taskId),
+    } as unknown as Parameters<typeof createRouteBTaskLifecycle>[0]);
+    const admission = await lifecycle.admit("thread");
+    if (!admission.ok) throw new Error(admission.code);
+
+    await expect(admission.open({ kind: "claimed" } as never)).rejects.toThrow(
+      "TASK_STORE_FAILED",
+    );
+    expect(ended).toEqual(["thread"]);
+  });
+});
