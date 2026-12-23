@@ -13,8 +13,10 @@ desktop still runs them as before.
   search, the preview, approval and cancel of one edit, its observation and
   acknowledgement. It answers done, refused (nothing was written or sent) or
   unknown.
-- `desktop/folder` composes it with the settings owner, the browsing contract and
-  the edit delivery; `infra/repos/folder` measures a saved root.
+- `desktop/folder` composes it with the settings owner, the browsing contract of
+  the publication in force at the asked generation and the edit delivery;
+  `infra/repos/folder` measures a saved root and reads the desktop's own
+  mutation journal.
 
 The desktop keeps the native folder and file pickers, the native consent and the
 display, and passes its own admissions as facts: Agent, connector operation
@@ -35,6 +37,12 @@ and the digest of the settings file;
 Kept as the desktop has it:
 
 - An acknowledgement needs the outcome offered in this process.
+- An edit of the desktop's own journal is answered from that journal: a completed
+  or failed record as it says, no record as never admitted, a prepared or unknown
+  record as unknown with the mark on the Computer. A record that cannot be read
+  safely (a link, a second name, a file or directory of another user or open to
+  one, a write left behind, anything the strict shape does not name) stays
+  unknown, and nothing is written or removed.
 
 Decided differences:
 
@@ -44,6 +52,21 @@ Decided differences:
   `WORKSPACE_ROOT_CHANGED`. Nothing below them refuses for the saved pair: the
   browsing contract, the edit delivery and the native mutation only require it to
   be well formed.
+- An inspection that may not have reached its end can have renewed the approval.
+  A check or a verification that meets one is unknown and records and withdraws
+  nothing; the desktop recorded a failed check. List, search and the preview of
+  an edit only read and record nothing, so they keep answering as the desktop
+  did, with `WORKSPACE_READ_FAILED`.
+- The outcome of a historical record that is prepared or unknown is offered only
+  once the Computer carries its mark. Where the mark cannot be written the look
+  answers `WORKSPACE_MUTATION_RESULT_PENDING`, keeps the pending edit and tries
+  again next time, and an acknowledgement is refused the same way while the mark
+  does not stand. A write whose answer was lost is settled by reading the
+  document. A folder that was removed meanwhile has nothing left to mark. A record
+  that cannot be read is acknowledged as before. The desktop still clears such an
+  edit whether or not its mark was written (`apps/desktop/configuration/computer.ts`).
+- A completed historical record whose receipt names another file than the
+  pending edit cannot be read. The desktop did not compare the two.
 - Only a proven absence makes a folder gone: nothing at the path, no directory
   there, or a link on the way. The desktop read every failed `lstat` or
   `realpath` as gone. A folder that may not be opened is asked about its links
@@ -55,7 +78,9 @@ Decided differences:
 - An edit, an observation and an acknowledgement go under the caller's request.
   Where it has ended and the delivery proves that nothing was sent or written,
   an edit is refused as `WORKSPACE_MUTATION_FAILED`, the two others as
-  `WORKSPACE_MUTATION_RESULT_PENDING`; any doubt stays unknown. A record write
+  `WORKSPACE_MUTATION_RESULT_PENDING`; any doubt stays unknown. An edit is
+  refused the same way where the delivery owner could not read its record:
+  nothing was saved or sent, and the next call reads again. A record write
   is finished whatever becomes of the request, under its own limit of 10
   seconds, so that a saved document is not left unserved. The settings owner's
   turn and the file write itself take no context, so the limit does not reach
@@ -104,10 +129,9 @@ folder writers of `configuration/product.ts` (`addWorkspace`,
 `clearPendingWorkspaceEdit`, `releaseWorkspaceEditLease`); and, where no other
 caller remains, the browsing and edit delivery wire methods.
 
-Missing before the switch:
-
-- a provider of the publication at a generation, which `desktop/folder` takes to
-  open the browsing contract and to dispatch an edit;
-- a reader of the historical TypeScript edit journal. Until then the desktop keeps
-  observing such a record; Go answers unknown, touches nothing and can only
-  acknowledge it.
+What the switch composes, all in `desktop/folder` but the last: `Published` for
+`Browse.Open` and `Edits.Publication`; `NewEdits` over the mutation owner and
+`Slots`, which stores the pending edit through the settings owner; and `Journal`
+of `infra/repos/folder` over the desktop's `workspace-mutations` directory. A
+mutation owner composes one delivery, so `NewEdits` takes the place of the one
+`boot` composes over the desktop's store, not a place beside it.

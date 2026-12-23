@@ -22,6 +22,8 @@ type FolderRecords interface {
 	// Withdraw withdraws folders found gone or changed. closed is the
 	// desktop's admission: once it is closed nothing is written.
 	Withdraw(ctx context.Context, observations []settings.Observation, closed bool) Recorded
+	// MarkUnknown records that an edit of the workspace may have taken effect.
+	MarkUnknown(ctx context.Context, workspaceID string) Recorded
 	// ClearEdit acknowledges an undelivered edit of the historical journal.
 	ClearEdit(ctx context.Context, operationID string) Recorded
 	// ReleaseEdit ends the writer's hold of one admitted edit; without a hold
@@ -122,8 +124,25 @@ type FolderEdit struct {
 	OldText, NewText          string
 }
 
+// FolderJournal reads what the desktop's own mutation journal, which this
+// process never writes, says of an edit it admitted.
+type FolderJournal interface {
+	// Read answers nil where the journal proves it never admitted the edit, and
+	// an error where it cannot say.
+	Read(context.Context, FolderPending) (*FolderRecorded, error)
+}
+
+// FolderRecorded is one record of that journal. Phase is prepared, completed,
+// failed or outcome_unknown; Written is set where it is completed and Failure
+// where it is failed or unknown.
+type FolderRecorded struct {
+	Phase   string
+	Failure string
+	Written *FolderWritten
+}
+
 // FolderPending is the edit the document says is still undelivered. An empty
-// Backend is the historical journal, which this owner does not read.
+// Backend is an edit of the historical journal.
 type FolderPending struct {
 	Backend, OperationID, ProfileID string
 	WorkspaceID, RelativePath       string

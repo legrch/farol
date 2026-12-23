@@ -15,7 +15,11 @@ import (
 // Records is the folders of the settings document in its owner.
 type Records struct{ Settings *app.Service }
 
-var _ capability.FolderRecords = Records{}
+// The resume withdraws a folder's check through the same record.
+var (
+	_ capability.FolderRecords = Records{}
+	_ capability.ResumeChecks  = Records{}
+)
 
 // Current is the document the owner shows, nil where it shows none.
 func (r Records) Current(ctx context.Context) *document.Object {
@@ -81,6 +85,11 @@ func (r Records) Verify(ctx context.Context, verification capability.FolderVerif
 func (r Records) Withdraw(ctx context.Context, observations []settings.Observation, closed bool) capability.Recorded {
 	return r.change(ctx, app.ChangeCommand{Rule: settings.Withdrawal(observations), SkipUnchanged: true,
 		Admit: func() bool { return !closed }})
+}
+
+// MarkUnknown records that an edit may have taken effect.
+func (r Records) MarkUnknown(ctx context.Context, workspaceID string) capability.Recorded {
+	return r.change(ctx, ruled(func(s settings.State) (settings.Delta, error) { return settings.MarkUnknown(s, workspaceID) }))
 }
 
 // ClearEdit acknowledges an edit of the historical journal.

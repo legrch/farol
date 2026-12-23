@@ -94,8 +94,8 @@ func (a *attempt) recover(original Transport, observed func() bool, resumed func
 	a.effected = true
 	// The lifecycle, the tunnel and exactly this session must acknowledge the
 	// stop: a close that did nothing is no evidence.
-	closure, halted := s.halt(a.kept, &a.seen)
-	if !halted || !connector.Acknowledges(closure.Closed, closure.Binding, original.Binding) {
+	closure, end := s.halt(a.kept, &a.seen)
+	if end != haltConfirmed || !connector.Acknowledges(closure.Closed, closure.Binding, original.Binding) {
 		return a.unknown(connector.RefusedStopUnconfirmed)
 	}
 	*disposition = closure.Recovery

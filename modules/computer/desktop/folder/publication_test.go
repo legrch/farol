@@ -1,0 +1,247 @@
+package folder
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/modules/computer/app/services/delivery"
+	publicationsvc "github.com/legrch/farol/modules/computer/app/services/publication"
+	browsect "github.com/legrch/farol/modules/computer/contracts/browse"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	rules "github.com/legrch/farol/modules/computer/domain/folder"
+	"github.com/legrch/farol/modules/computer/infra/filesystem"
+	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	systemclock "github.com/legrch/farol/pkg/clock"
+)
+
+type digested struct{}
+
+func (digested) ApprovalDigest(authority.Approval) (string, error) {
+	return strings.Repeat("a", 64), nil
+}
+
+// publishing is one root's publication over a real access store and one folder
+// on disk.
+type publishing struct {
+	Published
+	store     *accessrepo.Store
+	home      string
+	operation int
+}
+
+func publisher(t *testing.T) *publishing {
+	t.Helper()
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, home := filepath.Join(base, "state"), filepath.Join(base, "home")
+	for _, directory := range []string{state, home, filepath.Join(home, "work")} {
+		if err = os.Mkdir(directory, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = os.WriteFile(filepath.Join(home, "work", "a.txt"), []byte("disposable\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := accessrepo.Create(state, accessrepo.Binding{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}, accessrepo.Clock{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	ids := 0
+	root, err := publicationsvc.New(publicationsvc.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
+		State: &sync.Mutex{},
+		Claims: func(publicationsvc.Gate, func() bool) (publicationsvc.Claims, error) {
+			return publicationsvc.ClaimFunc(func(string) error { return nil }), nil
+		},
+		Store: accessrepo.NewPublication(func() accessrepo.Held { return store }, workspacect.StoreUnavailable), Codec: digested{},
+		Identity: func() repo.PublicationIdentity {
+			return repo.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
+		},
+		Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{},
+		NewID:       func() (string, error) { ids++; return fmt.Sprintf("renewal-%d", ids), nil },
+		Unavailable: workspacect.StoreUnavailable, PublicationUnknown: func() error { return errors.New("SYNTHETIC_UNKNOWN") }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	native := filesystem.New(home)
+	return &publishing{store: store, home: home,
+		Published: Published{Root: root, Native: native, Clock: func() port.Clock { return accessrepo.Clock{} }}}
+}
+
+// publish withdraws the fence and publishes the folder at generation, for life.
+func (p *publishing) publish(t *testing.T, generation uint64, life time.Duration) {
+	t.Helper()
+	ctx := context.Background()
+	p.operation++
+	withdrawn, err := p.Root.Deactivate(ctx, publicationsvc.DeactivateCommand{OperationID: fmt.Sprintf("withdraw-%d", p.operation)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	work := filepath.Join(p.home, "work")
+	var found syscall.Stat_t
+	if err = syscall.Stat(work, &found); err != nil {
+		t.Fatal(err)
+	}
+	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: generation,
+		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: folderA, Root: work, Access: authority.ReadAccess,
+			RootIdentity: authority.RootIdentity{Device: fmt.Sprint(found.Dev), Inode: fmt.Sprint(found.Ino)}}},
+		Capabilities: []authority.Capability{authority.Read, authority.List, authority.Search},
+		Network:      authority.NoNetwork, Commands: authority.NoCommands,
+		ExpiresAt: time.UnixMilli(time.Now().Add(life).UnixMilli())}
+	if _, err = p.Root.Publish(ctx, publicationsvc.PublishCommand{OperationID: fmt.Sprintf("publish-%d", p.operation),
+		Prepare: func(context.Context) (*publicationsvc.Prepared, error) {
+			return &publicationsvc.Prepared{Approval: approval, Fence: fmt.Sprint(withdrawn.Fence),
+				ExpectedRevision: fmt.Sprint(withdrawn.StoreRevision), SettingsRevision: "8", Renewable: true}, nil
+		}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (p *publishing) withdraw(t *testing.T) {
+	t.Helper()
+	if _, err := p.Root.Withdraw(context.Background(), publicationsvc.WithdrawCommand{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (p *publishing) revision(t *testing.T) uint64 {
+	t.Helper()
+	status, err := p.store.Status(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return status.Revision
+}
+
+func code(err error) string {
+	var failure *rules.Failure
+	if !errors.As(err, &failure) {
+		return fmt.Sprint(err)
+	}
+	if failure.Unknown {
+		return "unknown " + failure.Code
+	}
+	return failure.Code
+}
+
+const unavailable = "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
+
+var listing = capability.FolderScope{Generation: 7, WorkspaceID: folderA, RelativePath: "."}
+
+func TestAFolderIsReadUnderThePublicationOfItsGeneration(t *testing.T) {
+	ctx := context.Background()
+	p := publisher(t)
+	browse := Browse{Open: p.Open}
+	if _, err := browse.List(ctx, listing); code(err) != unavailable {
+		t.Fatal("nothing published", err)
+	}
+	p.publish(t, 7, time.Hour)
+	found, err := browse.List(ctx, listing)
+	if err != nil || len(found.Entries) == 0 {
+		t.Fatal(found, err)
+	}
+	receipt, err := p.Publication(ctx, 7)
+	if err != nil || receipt.Generation != "7" || receipt.PublishOperationID != "publish-1" {
+		t.Fatal(receipt, err)
+	}
+	other := listing
+	other.Generation = 6
+	if _, err := browse.List(ctx, other); code(err) != unavailable {
+		t.Fatal("another generation", err)
+	}
+	p.publish(t, 8, time.Hour)
+	if _, err := browse.List(ctx, listing); code(err) != unavailable {
+		t.Fatal("replaced", err)
+	}
+	p.withdraw(t)
+	other.Generation = 8
+	if _, err := browse.List(ctx, other); code(err) != unavailable {
+		t.Fatal("withdrawn", err)
+	}
+	if receipt, err := p.Publication(ctx, 8); !errors.Is(err, capability.EditUnsent) {
+		t.Fatal("a withdrawn receipt for an edit", receipt, err)
+	}
+}
+
+// The contract is of the receipt it was opened for, not of whatever is
+// published when it is used.
+func TestAPublicationWithdrawnAfterTheOpenReadsNothing(t *testing.T) {
+	ctx := context.Background()
+	for name, change := range map[string]func(*publishing){
+		"withdrawn": func(p *publishing) { p.withdraw(t) },
+		"replaced":  func(p *publishing) { p.publish(t, 7, time.Hour) },
+	} {
+		p := publisher(t)
+		p.publish(t, 7, time.Hour)
+		contract, err := p.Open(ctx, 7)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		change(p)
+		same := Browse{Open: func(context.Context, uint64) (*browsect.Contract, error) { return contract, nil }}
+		if found, err := same.List(ctx, listing); err == nil {
+			t.Error(name, found.Entries)
+		}
+	}
+}
+
+func TestAnExpiringApprovalIsRenewedBeforeTheRead(t *testing.T) {
+	ctx := context.Background()
+	p := publisher(t)
+	p.publish(t, 7, time.Minute)
+	before := p.revision(t)
+	// A look for an edit renews nothing: the mutation owner renews itself.
+	if _, err := p.Publication(ctx, 7); err != nil || p.revision(t) != before {
+		t.Fatal(err, p.revision(t))
+	}
+	other := listing
+	other.Generation = 6
+	if _, err := (Browse{Open: p.Open}).List(ctx, other); code(err) != unavailable || p.revision(t) != before {
+		t.Fatal("renewed for a generation nobody published", err, p.revision(t))
+	}
+	if _, err := (Browse{Open: p.Open}).List(ctx, listing); err != nil || p.revision(t) != before+1 {
+		t.Fatal(err, p.revision(t))
+	}
+}
+
+// Only a refusal of the owner proves that nothing happened.
+func TestWhatTheOwnerCannotSayStaysUnknown(t *testing.T) {
+	ctx := context.Background()
+	p := publisher(t)
+	p.publish(t, 7, time.Hour)
+	dispatched := Edits{Delivery: &delivery.Delivery{}, Publication: p.Publication}
+	edit := capability.FolderEdit{OperationID: edited, Generation: 6, WorkspaceID: folderA}
+	if _, err := dispatched.Apply(ctx, edit); !errors.Is(err, capability.EditUnsent) {
+		t.Fatal("refused before anything was saved", err)
+	}
+	if _, err := (Published{}).Publication(ctx, 7); !errors.Is(err, capability.EditUnsent) {
+		t.Fatal(err)
+	}
+	if _, err := (Browse{Open: Published{}.Open}).List(ctx, listing); code(err) != unavailable {
+		t.Fatal(err)
+	}
+	if _, err := p.Root.Poison(ctx, publicationsvc.PoisonCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	edit.Generation = 7
+	if _, err := dispatched.Apply(ctx, edit); err == nil || errors.Is(err, capability.EditUnsent) {
+		t.Fatal("an unknown root", err)
+	}
+	if _, err := (Browse{Open: p.Open}).List(ctx, listing); code(err) != "unknown "+rules.CodeReadFailed {
+		t.Fatal(err)
+	}
+}

@@ -32,6 +32,9 @@ type world struct {
 	doc    *document.Object
 	disk   map[string]authority.RootIdentity
 	linked map[string]bool
+	// journal and unreadable are what the historical journal answers.
+	journal    *capability.FolderRecorded
+	unreadable error
 	// failing and unreached are measurements that answer with an error.
 	failing, unreached map[string]error
 	running            bool
@@ -40,6 +43,13 @@ type world struct {
 	calls              []string
 	// during runs while a folder is read.
 	during func()
+	// landed are the writes that reach the document though their answer is
+	// replaced.
+	landed map[string]bool
+	// reading runs while the historical journal is read.
+	reading func()
+	// hides is the write after which the document cannot be shown.
+	hides string
 	// answers replace what the owners would say.
 	recorded  map[string]capability.Recorded
 	failed    error
@@ -81,7 +91,7 @@ func opened(t *testing.T, name string) (*world, *Service) {
 	if w.doc == nil {
 		t.Fatal("no document", name)
 	}
-	return w, New(Dependencies{WithTimeout: context.WithTimeout, Records: w, Roots: w, Browser: w, Edits: w, Connector: w,
+	return w, New(Dependencies{WithTimeout: context.WithTimeout, Records: w, Roots: w, Browser: w, Edits: w, Journal: w, Connector: w,
 		BuildID: strings.Repeat("a", 64), Home: "/farol-folders/home",
 		Now: func() time.Time { return w.now },
 		NewID: func() string {
@@ -103,11 +113,19 @@ func (w *world) called(kind string) int {
 	return count
 }
 
-func (w *world) Current(context.Context) *document.Object { return w.doc }
+func (w *world) Current(context.Context) *document.Object {
+	if w.hides != "" && w.called(w.hides) != 0 {
+		return nil
+	}
+	return w.doc
+}
 
 func (w *world) write(kind string, change settings.Change) capability.Recorded {
 	w.note(kind)
 	if answer, scripted := w.recorded[kind]; scripted {
+		if w.landed[kind] {
+			w.doc, _ = change(w.doc)
+		}
 		return answer
 	}
 	next, err := change(w.doc)
@@ -140,6 +158,16 @@ func (w *world) Withdraw(_ context.Context, o []settings.Observation, closed boo
 		return capability.Recorded{Status: Refused, Code: "AUTHORITY_CHANGE_IN_PROGRESS", Document: w.doc}
 	}
 	return w.write("withdraw", settings.Withdrawal(o))
+}
+func (w *world) MarkUnknown(_ context.Context, workspaceID string) capability.Recorded {
+	return w.write("uncertain", settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.MarkUnknown(s, workspaceID) }))
+}
+func (w *world) Read(context.Context, capability.FolderPending) (*capability.FolderRecorded, error) {
+	w.note("journal")
+	if w.reading != nil {
+		w.reading()
+	}
+	return w.journal, w.unreadable
 }
 func (w *world) ClearEdit(context.Context, string) capability.Recorded {
 	return w.write("clear", settings.ClearEdit)
@@ -312,6 +340,10 @@ func (l limited) Withdraw(ctx context.Context, o []settings.Observation, closed 
 	l.seen(ctx, "withdraw")
 	return l.world.Withdraw(ctx, o, closed)
 }
+func (l limited) MarkUnknown(ctx context.Context, workspaceID string) capability.Recorded {
+	l.seen(ctx, "uncertain")
+	return l.world.MarkUnknown(ctx, workspaceID)
+}
 func (l limited) ClearEdit(ctx context.Context, operationID string) capability.Recorded {
 	l.seen(ctx, "clear")
 	return l.world.ClearEdit(ctx, operationID)
@@ -337,7 +369,9 @@ func TestEveryRecordWriteIsDetachedAndBounded(t *testing.T) {
 	w, s := over("ready")
 	delete(w.disk, "/farol-folders/a")
 	_, _ = s.Withdraw(ended, WithdrawCommand{})
-	_, s = over("legacy")
+	w, s = over("legacy")
+	w.journal = &capability.FolderRecorded{Phase: "prepared"}
+	_, _ = s.Observe(context.Background(), ObserveQuery{OperationID: pendedA})
 	_, _ = s.Acknowledge(context.Background(), AcknowledgeCommand{OperationID: pendedA})
 	w, s = over("write")
 	w.offered = completed
@@ -346,7 +380,7 @@ func TestEveryRecordWriteIsDetachedAndBounded(t *testing.T) {
 	picked := must[*PickResult](t)(s.Pick(context.Background(), PickCommand{Picked: Picked{Answer: PickChosen, Root: "/farol-folders/c",
 		Label: "c", Identity: w.disk["/farol-folders/c"]}}))
 	_, _ = s.Add(ended, AddCommand{SelectionID: picked.SelectionID})
-	for _, kind := range []string{"add", "check", "bind", "verify", "withdraw", "clear", "release"} {
+	for _, kind := range []string{"add", "check", "bind", "verify", "withdraw", "uncertain", "clear", "release"} {
 		if !writes[kind] {
 			t.Error(kind, "was not reached")
 		}

@@ -129,6 +129,44 @@ func TestAWithdrawalWritesNothingAfterQuit(t *testing.T) {
 	}
 }
 
+// The resume withdraws a check as an unsuccessful one with nothing but the
+// folder, its generation and the build.
+func TestTheResumesWithdrawalTakesTheChecksAway(t *testing.T) {
+	ctx := context.Background()
+	out, file := records(t, "ready")
+	state, err := settings.Read(file.saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := state.Computer.Workspaces[0]
+	if w.AccessCheck == nil {
+		t.Fatal("the row holds no check")
+	}
+	command := settings.CheckCommand{WorkspaceID: w.WorkspaceID, ExpectedGeneration: state.Computer.Generation,
+		BuildID: strings.Repeat("a", 64), RootIdentity: *w.RootIdentity}
+	recorded := out.Check(ctx, command)
+	if recorded.Status != capability.RecordDone || recorded.Document.Count("revision") != state.Revision+1 {
+		t.Fatal(recorded.Status, recorded.Code)
+	}
+	if after, err := settings.Read(recorded.Document); err != nil || after.Computer.Workspaces[0].AccessCheck != nil {
+		t.Fatal("the check stayed", err)
+	}
+	command.ExpectedGeneration++
+	if recorded = out.Check(ctx, command); recorded.Status != capability.RecordRefused {
+		t.Fatal(recorded.Status, recorded.Code)
+	}
+}
+
+func TestAnUnknownEffectIsMarkedOnTheComputer(t *testing.T) {
+	ctx := context.Background()
+	out, file := records(t, "legacy")
+	recorded := out.MarkUnknown(ctx, folderA)
+	if recorded.Status != capability.RecordDone || !file.saved.Flag("setup.computer.outcomeUnknown") ||
+		file.saved.At("computer.pendingEdit") == nil {
+		t.Fatal(recorded.Status, recorded.Code)
+	}
+}
+
 func TestTheHistoricalEditIsCleared(t *testing.T) {
 	ctx := context.Background()
 	out, file := records(t, "legacy")

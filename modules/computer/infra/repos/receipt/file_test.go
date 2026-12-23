@@ -209,3 +209,74 @@ func TestAFailingCloseFailsTheRemoval(t *testing.T) {
 		}
 	}
 }
+
+func TestAStartClearsWhatTheReceiptReadsAs(t *testing.T) {
+	ctx := context.Background()
+	for name, text := range map[string]string{"a receipt": held, "no receipt at all": "not one", "none": ""} {
+		file, path := folder(t, text, 0o600)
+		if err := file.Clear(ctx); err != nil {
+			t.Fatal(name, err)
+		}
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(name, "left", err)
+		}
+	}
+	// The launch folder is made private where a start comes first.
+	root := filepath.Join(t.TempDir(), "profile", "launch")
+	file, err := Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Clear(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(root); err != nil || info.Mode().Perm() != 0o700 {
+		t.Fatal(info, err)
+	}
+}
+
+func TestAStartLeavesWhatItMayNotRemove(t *testing.T) {
+	ctx := context.Background()
+	shared, path := folder(t, held, 0o644)
+	if err := shared.Clear(ctx); !errors.Is(err, errUnsafe) {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(path); err != nil {
+		t.Fatal("a file others can read was removed", err)
+	}
+	linked, link := folder(t, "", 0o600)
+	target := filepath.Join(t.TempDir(), "target")
+	if err := os.WriteFile(target, []byte(held), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := linked.Clear(ctx); !errors.Is(err, errUnsafe) {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(link); err != nil {
+		t.Fatal("the link was removed", err)
+	}
+	lost := errors.New("lost")
+	refusing, kept := folder(t, held, 0o600)
+	refusing.unlink = func(int, string) error { return lost }
+	if err := refusing.Clear(ctx); !errors.Is(err, lost) {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(kept); err != nil {
+		t.Fatal(err)
+	}
+	closing, _ := folder(t, held, 0o600)
+	closing.close = func(file *os.File) error { return errors.Join(file.Close(), lost) }
+	if err := closing.Clear(ctx); !errors.Is(err, lost) {
+		t.Fatal(err)
+	}
+	blocked, err := Open(filepath.Join(target, "launch"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := blocked.Clear(ctx); err == nil {
+		t.Fatal("a folder that cannot be made")
+	}
+}

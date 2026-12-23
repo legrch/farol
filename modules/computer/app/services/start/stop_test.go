@@ -32,8 +32,15 @@ func TestAStopIsConfirmedOnlyWhenEveryStepAnswered(t *testing.T) {
 		if c.fails != "" {
 			w.answers[c.fails] = "fail"
 		}
-		if _, stopped := s.halt(context.Background(), new(capability.StartRevision)); stopped != c.stopped || !slices.Equal(w.calls(), c.calls) {
-			t.Fatal(c.fails, stopped, w.calls())
+		// A ledger that restricts, or cannot be read, leaves everything untouched.
+		want := haltUnconfirmed
+		if c.stopped {
+			want = haltConfirmed
+		} else if c.fails == "original-stop" {
+			want = haltUntouched
+		}
+		if _, end := s.halt(context.Background(), new(capability.StartRevision)); end != want || !slices.Equal(w.calls(), c.calls) {
+			t.Fatal(c.fails, end, w.calls())
 		}
 	}
 }
@@ -45,7 +52,7 @@ func TestAFreshSessionClosesOnlyItsOwnSession(t *testing.T) {
 	} {
 		w, s := newWorld(t, "ready")
 		w.fresh, w.running = true, running
-		if _, stopped := s.halt(context.Background(), new(capability.StartRevision)); !stopped || !slices.Equal(w.calls(), want) {
+		if _, end := s.halt(context.Background(), new(capability.StartRevision)); end != haltConfirmed || !slices.Equal(w.calls(), want) {
 			t.Fatal(running, w.calls())
 		}
 	}

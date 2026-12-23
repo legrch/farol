@@ -411,12 +411,7 @@ func (a *Adapter) observe(ctx context.Context, r desktop.Request) (*desktop.Outc
 	}
 	answer.State = a.state(owner)
 	if body.Ready != nil {
-		// The probe asked whatever runs now. Another generation than the one
-		// sampled is never ready for it.
-		if running := value(answer.State.RuntimeGeneration); running != "" && running != *body.Ready {
-			*answer.Ready = false
-		}
-		answer.Verdict = verdict(answer.State, *body.Ready, *answer.Ready)
+		*answer.Ready, answer.Verdict = judge(answer.State, *body.Ready, *answer.Ready)
 	}
 	return desktop.ShapedResult("ComputerTunnelObservation", answer, nil)
 }
@@ -439,6 +434,16 @@ func (a *Adapter) state(owner client.Tunnel) wire.ComputerTunnelState {
 		state.Exit = &wire.ComputerTunnelExit{Exited: exit.Exited, Code: status(exit.Code), Signal: text(exit.Signal)}
 	}
 	return state
+}
+
+// judge reads one probe of the runtime the caller supervises. The probe asked
+// whatever runs now: another generation than the one sampled is never ready for
+// it.
+func judge(state wire.ComputerTunnelState, runtime string, ready bool) (bool, *string) {
+	if running := value(state.RuntimeGeneration); running != "" && running != runtime {
+		ready = false
+	}
+	return ready, verdict(state, runtime, ready)
 }
 
 // verdict judges one sample of the runtime the caller supervises.

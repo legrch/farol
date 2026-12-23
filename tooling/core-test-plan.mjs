@@ -32,6 +32,11 @@ export function coreTestSteps({ nested, node, go }) {
       args: ["test", "-p=2", "-race", "./..."],
     },
     { id: "root-go-vet", executable: go, args: ["vet", "./..."] },
+    {
+      id: "ingress-native",
+      executable: node,
+      args: ["tooling/check-ingress-native.mjs"],
+    },
     ...(nested
       ? [
           {

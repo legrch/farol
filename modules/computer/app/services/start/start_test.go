@@ -262,7 +262,7 @@ func TestAWithdrawnStartOfUnknownEndIsSettledByTheStop(t *testing.T) {
 				t.Fatal(repair.Status, repair.Code)
 			}
 			clear(w.answers)
-			if _, stopped := s.halt(context.Background(), new(capability.StartRevision)); !stopped {
+			if _, end := s.halt(context.Background(), new(capability.StartRevision)); end != haltConfirmed {
 				t.Fatal("the stop was not confirmed", w.calls())
 			}
 			if next := run(t, w.service(), StartCommand{}); next.Status != Done {

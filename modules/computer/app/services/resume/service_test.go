@@ -97,7 +97,7 @@ type world struct {
 	// The answers; nil succeeds and writes what the owner would write.
 	verify   func(context.Context, capability.ResumeVerification) capability.ResumeAnswer
 	start    func(context.Context) capability.ResumeAnswer
-	stop     func() error
+	stop     func() capability.ResumeAnswer
 	recorded capability.RecordStatus
 	withdraw capability.RecordStatus
 	// reading runs before a document is answered.
@@ -242,19 +242,22 @@ func (w *world) Start(ctx context.Context, repair, resume bool) capability.Resum
 	return capability.ResumeAnswer{Status: capability.RecordDone}
 }
 
-func (w *world) Stop(ctx context.Context) error {
+func (w *world) Stop(ctx context.Context) capability.ResumeAnswer {
 	w.note("stop")
 	if w.stop != nil {
-		if err := w.stop(); err != nil {
-			return err
+		if answer := w.stop(); !succeeded(answer) {
+			return answer
 		}
 	}
 	if ctx.Err() != nil {
-		return ctx.Err()
+		return capability.ResumeAnswer{Status: capability.RecordUnknown}
 	}
 	w.set(func() { w.state.Running = false })
-	return nil
+	return stopped
 }
+
+// stopped is a confirmed stop.
+var stopped = capability.ResumeAnswer{Status: capability.RecordDone}
 
 func (w *world) Verify(ctx context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
 	own := ""
