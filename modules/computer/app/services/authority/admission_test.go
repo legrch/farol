@@ -77,6 +77,22 @@ func TestTheFactsAreJudgedAgainUnderTheReservation(t *testing.T) {
 	}
 }
 
+// A folder transition that nothing can finish must not hold the folders: with
+// the connector stopped a change does not ask for it.
+func TestAPendingContinuityDoesNotHoldAStoppedConnectorsFolders(t *testing.T) {
+	for _, text := range []string{
+		`{"kind":"computer.update-commands"}`,
+		`{"kind":"computer.remove-workspace","workspaceId":"00000000-0000-4000-8000-000000000001"}`,
+	} {
+		s, w := open(t)
+		w.continuity = true
+		got := change(t, s, w, text)
+		if got.Status != Done || !got.Applied || slices.Contains(w.asked, "continuity") {
+			t.Error(text, got.Status, got.Code, w.asked)
+		}
+	}
+}
+
 func TestAdmissionAnswers(t *testing.T) {
 	for name, row := range map[string]struct {
 		command string

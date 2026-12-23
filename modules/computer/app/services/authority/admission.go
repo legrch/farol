@@ -96,6 +96,11 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 			return s.drained(ctx, command.Command, result, apply)
 		}
 	}
+	// Folder continuity is not asked on this route, although a drain refuses
+	// over it. A transition left pending by a restart is settled by nothing: its
+	// native holds cannot be made again, and no start and no running core
+	// finishes it. Refusing here too would leave the owner no way to change the
+	// folders.
 	ledger, err := s.deps.Stops.Status(ctx)
 	if err != nil {
 		return s.unknown(ctx, codeUnconfirmed)

@@ -51,6 +51,16 @@ Where Go differs, on purpose:
 - The receipt removal refuses with a plain error. The desktop's names for those
   refusals never reached the window.
 
+## A pending folder transition
+
+A drain refuses while a folder continuity transition is recorded or restricts.
+A change with the connector stopped does not ask. Such a transition can stay for
+ever: after a restart its native holds cannot be made again, so no start and no
+running core finishes it, and a committed one stays restricted until it is
+qualified again, which nothing composed does. No product code writes the journal
+today. Were the stopped route to refuse as well, the owner would have no way
+left to change the folders.
+
 ## The switch
 
 It needs the [settings switch](settings.md#the-switch) first or in the same
