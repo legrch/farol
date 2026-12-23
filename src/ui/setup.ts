@@ -23,8 +23,6 @@ export type RouteReadinessState =
   | "failed"
   | "outcome-unknown";
 
-export type SetupRouteId = "chatgpt" | "computer" | "connect" | "agent";
-
 // `checking` cannot be derived from a settings snapshot alone — it names an
 // operation in flight, which is caller-owned UI state (e.g. the in-progress
 // text shown while `configureProduct` awaits its IPC round trip). Every

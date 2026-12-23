@@ -74,5 +74,3 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
     code: z.string().min(1).max(120),
   }),
 ]);
-
-export type ClientEventDto = z.infer<typeof ClientEventSchema>;
