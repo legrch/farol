@@ -52,6 +52,8 @@ export type RouteBTaskLifecyclePorts = Readonly<{
   // disk, so nothing of a thread is taken for a closed one's residue.
   writable(): boolean;
   existingSurface(taskId: string): RouteBConversationSurface | null;
+  // The registry as the desktop holds it has a task of this identity.
+  holdsTask(taskId: string): boolean;
   // Admits a claimed turn on the task's existing route: the route is Route B
   // from here, a restored route included, and its page-turn epoch advances,
   // under the turn's number, before any effect of the turn on a page.
@@ -165,7 +167,18 @@ export function createRouteBTaskLifecycle(
           pending: existing === null && held === null,
           ready: ports.admissionReady(),
         });
-        code = judged.ok ? await cleared(threadId, judged.steps) : judged.code;
+        // Whatever was judged, nothing private is cleared under an open page,
+        // without the mutation or of a task that is held.
+        const clearing =
+          judged.ok &&
+          (judged.steps.includes("input") || judged.steps.includes("context"));
+        if (clearing && (held === null || ports.holdsTask(threadId))) {
+          code = "TASK_STATE_UNAVAILABLE";
+        } else {
+          code = judged.ok
+            ? await cleared(threadId, judged.steps)
+            : judged.code;
+        }
       } catch (error) {
         held?.release();
         throw error;

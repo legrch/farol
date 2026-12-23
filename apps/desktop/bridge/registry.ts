@@ -92,6 +92,49 @@ export const taskPlans: Readonly<
   thread: [["surface"], ["open"], ["input", "context", "open"]],
 };
 
+/**
+ * Whether what a query was sent with, and the tasks held here, allow one of its
+ * command's plans, named by its first step. Go refuses a command over each of
+ * these facts, so a plan that passes one by is no answer to this query.
+ */
+function allows(
+  query: TaskRegistryCommand,
+  step: string | undefined,
+  held: ProductTasksState | null,
+): boolean {
+  const task = held?.tasks.find((item) => item.taskId === query.task);
+  if (query.command === "thread") {
+    if (query.closing || !query.writable) return false;
+    if (query.surface) return step === "surface";
+    if (step === "surface" || query.pending || !query.ready) return false;
+    // Private state is cleared only for a thread no task is held for.
+    return step !== "input" || (held !== null && !task);
+  }
+  if (query.closed || query.demo || query.pending) return false;
+  if (query.command === "activate") return true;
+  if (!query.writable) return false;
+  const phase = task?.agent?.phase;
+  if (step === "agent") return phase === "running";
+  // An Agent still running, or whose result its parent has not taken.
+  const owing =
+    phase === "running" ||
+    (phase === "completed" && task?.agent?.parentDelivery !== "acknowledged");
+  switch (query.command) {
+    case "create":
+      return Boolean(query.ready && query.page);
+    case "close":
+      return !query.busy && !owing;
+    case "cancel":
+      return (
+        !owing &&
+        Boolean(query.route) &&
+        query.turn === (step === "turn" ? "running" : undefined)
+      );
+    default:
+      return true;
+  }
+}
+
 type Held = Readonly<{
   state: ProductTasksState;
   urls: ReadonlyMap<string, string | null>;
@@ -165,7 +208,7 @@ export class TaskRegistryBridge {
         const { steps } = data as TaskRegistrySteps;
         return taskPlans[query.command].some((plan) =>
           isDeepStrictEqual(plan, steps),
-        )
+        ) && allows(query, steps[0], this.held?.state ?? null)
           ? steps
           : null;
       },

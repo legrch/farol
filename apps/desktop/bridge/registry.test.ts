@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { orderRows, orderTable } from "../../../tests/support/order";
+import { orderSteps } from "../../../tests/support/tasks";
 import { BridgeError, Client, RequestNotSentError } from "./client.ts";
 import { Decoder, frame } from "./frame.ts";
 import {
@@ -1052,30 +1054,104 @@ describe("task registry bridge", () => {
       "utf8",
     ),
   ) as Record<TaskRegistryCommand["command"], string[][]>;
+
+  // What a desktop with nothing against it knows of each command.
+  const open = { closed: false, demo: false, pending: false, writable: true };
+  const thread = {
+    command: "thread",
+    closing: false,
+    writable: true,
+    surface: false,
+    pending: false,
+    ready: true,
+  } as const;
+  const summary = (
+    phase: "running" | "completed" | "outcome_unknown",
+    parentDelivery: "not_applicable" | "pending" | "acknowledged",
+  ) => ({ ...agent, phase, parentDelivery });
+  const agents = {
+    idle: {},
+    running: { agent: summary("running", "not_applicable") },
+    undelivered: { agent: summary("completed", "pending") },
+    delivered: { agent: summary("completed", "acknowledged") },
+    unresolved: { agent: summary("outcome_unknown", "not_applicable") },
+  } as const;
+
+  // Steps as Go answers them, asked of a client that holds these tasks.
   const judged = async (
-    command: TaskRegistryCommand["command"],
+    query: TaskRegistryCommand,
     steps: readonly string[],
+    ...tasks: TaskRegistryTask[]
   ) => {
-    const o = await opened();
-    o.fake.on("steps", { data: { steps: [...steps] } });
-    return o.bridge.steps({
-      command,
-      closed: false,
-      demo: false,
-      pending: false,
-      writable: true,
-    });
+    const fake = core();
+    const bridge = new TaskRegistryBridge(fake.client);
+    fake.on("open", state(10, ...tasks));
+    await bridge.open();
+    fake.on("steps", { data: { steps: [...steps] } });
+    return bridge.steps(query);
+  };
+  const unread = {
+    status: "unknown",
+    code: "task_registry_answer_unreadable",
+    seen: null,
   };
 
-  it("takes exactly the plans Go gives a command", async () => {
+  it("takes exactly the plans Go gives a command", () => {
     expect(taskPlans).toEqual(given);
-    for (const [command, plans] of Object.entries(given)) {
-      for (const steps of plans) {
-        await expect(
-          judged(command as TaskRegistryCommand["command"], steps),
-        ).resolves.toEqual({ status: "done", value: steps });
-      }
+  });
+
+  it("takes the plan of every row Go answers with one", async () => {
+    const table = orderTable();
+    const taken = new Set<string>();
+    for (const { command, facts, line } of orderRows()) {
+      const answer = table.get(line)!;
+      if (/^[A-Z_]+$/.test(answer)) continue;
+      const flag = (name: string) => facts[name] === "1";
+      const task =
+        command === "thread" && facts.identity === "0" ? "x".repeat(121) : "a";
+      const held =
+        command === "thread" ? facts.live === "1" : facts.task !== "none";
+      const query: TaskRegistryCommand = {
+        command: command as TaskRegistryCommand["command"],
+        task,
+        closed: flag("closed"),
+        demo: flag("demo"),
+        pending: flag("pending"),
+        writable: flag("writable"),
+        busy: flag("busy"),
+        ready: flag("ready"),
+        page: flag("page"),
+        route: flag("route"),
+        closing: flag("closing"),
+        surface: flag("surface"),
+        ...(facts.turn === "none"
+          ? {}
+          : { turn: facts.turn as "admitting" | "running" }),
+      };
+      const plan = orderSteps(command, answer);
+      const tasks = held
+        ? [
+            wire(
+              task,
+              command === "thread"
+                ? {}
+                : agents[facts.task as keyof typeof agents],
+            ),
+          ]
+        : [];
+      await expect(judged(query, plan, ...tasks), line).resolves.toEqual({
+        status: "done",
+        value: plan,
+      });
+      taken.add(`${command} ${plan.join()}`);
     }
+    expect([...taken].sort()).toEqual(
+      Object.entries(given)
+        .flatMap(([command, plans]) =>
+          plans.map((plan) => `${command} ${plan.join()}`),
+        )
+        .sort(),
+    );
   });
 
   it.each([
@@ -1097,13 +1173,101 @@ describe("task registry bridge", () => {
   ] as const)(
     "calls %s answered with %j unreadable",
     async (command, steps) => {
-      await expect(judged(command, steps)).resolves.toEqual({
-        status: "unknown",
-        code: "task_registry_answer_unreadable",
-        seen: null,
-      });
+      const query =
+        command === "thread"
+          ? { ...thread, task: "a" }
+          : {
+              ...open,
+              command,
+              task: "a",
+              ready: true,
+              page: true,
+              route: true,
+            };
+      await expect(judged(query, steps)).resolves.toEqual(unread);
     },
   );
+
+  const clean = ["input", "context", "open"] as const;
+  const close = ["remove", "input", "context", "route"] as const;
+  const cancel = {
+    ...open,
+    command: "cancel",
+    task: "a",
+    route: true,
+  } as const;
+  const closing = { ...open, command: "close", task: "a" } as const;
+
+  // Each plan here is one of its command's, over a fact that rules it out.
+  it.each([
+    ["a clean-up over an open page", { ...thread, surface: true }, clean, {}],
+    ["a new page over an open one", { ...thread, surface: true }, ["open"], {}],
+    ["a surface where none is open", thread, ["surface"], {}],
+    ["a clean-up of a held task", thread, clean, {}],
+    [
+      "a clean-up of a closing one",
+      { ...thread, closing: true },
+      clean,
+      "none",
+    ],
+    [
+      "a surface of a closing one",
+      { ...thread, closing: true, surface: true },
+      ["surface"],
+      {},
+    ],
+    ["a page without the mutation", { ...thread, pending: true }, ["open"], {}],
+    ["a clean-up unverified", { ...thread, ready: false }, clean, "none"],
+    ["a clean-up unwritable", { ...thread, writable: false }, clean, "none"],
+    ["a close of a page in use", { ...closing, busy: true }, close, {}],
+    ["a close without the mutation", { ...closing, pending: true }, close, {}],
+    ["a close of a closed desktop", { ...closing, closed: true }, close, {}],
+    ["a close over fixtures", { ...closing, demo: true }, close, {}],
+    ["a close unwritable", { ...closing, writable: false }, close, {}],
+    ["a close of a running Agent", closing, close, agents.running],
+    ["a close of an undelivered one", closing, close, agents.undelivered],
+    ["an Agent stop of an idle task", cancel, ["agent"], {}],
+    ["an Agent stop of a done one", cancel, ["agent"], agents.delivered],
+    ["a page stop over a running Agent", cancel, ["page"], agents.running],
+    [
+      "a turn stop over an undelivered Agent",
+      { ...cancel, turn: "running" },
+      ["turn"],
+      agents.undelivered,
+    ],
+    ["a page stop over a turn", { ...cancel, turn: "running" }, ["page"], {}],
+    ["a turn stop with no turn", cancel, ["turn"], {}],
+    [
+      "a turn stop of one being admitted",
+      { ...cancel, turn: "admitting" },
+      ["turn"],
+      {},
+    ],
+    ["a page stop without a page", { ...cancel, route: false }, ["page"], {}],
+    [
+      "a create without a page",
+      { ...open, command: "create", ready: true, page: false },
+      [],
+      "none",
+    ],
+    [
+      "a create unverified",
+      { ...open, command: "create", ready: false, page: true },
+      [],
+      "none",
+    ],
+    [
+      "a rename without the mutation",
+      { ...open, command: "rename", task: "a", pending: true },
+      [],
+      {},
+    ],
+  ] as const)("calls %s unreadable", async (_name, query, steps, fields) => {
+    const tasks = fields === "none" ? [] : [wire("a", fields)];
+    await expect(
+      judged({ task: "a", ...query }, steps, ...tasks),
+    ).resolves.toEqual(unread);
+  });
 
   it("sends each observed fact as the wire has it", async () => {
     const o = await opened();

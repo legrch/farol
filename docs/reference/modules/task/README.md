@@ -126,8 +126,10 @@ and answers the refusal or the steps in order; it changes nothing. No answer is
 still shows a held task's page on `task.activate`, which stores nothing. The
 desktop takes an answer only
 where it is one of that command's whole plans
-(`tests/fixtures/task-command-plans.json`, held by both sides), and removes
-nothing private before the task's removal is done. A close is named whole, so a
+(`tests/fixtures/task-command-plans.json`, held by both sides) that the facts it
+sent and the tasks it holds allow. It removes nothing private before the task's
+removal is done, and clears nothing of a thread under an open page, without its
+mutation or of a task it holds. A close is named whole, so a
 core lost after the removal leaves the context reported as kept while the input
 and the route still go; a removal that is not proven stops it there. The desktop
 keeps the mutation gate, the closing threads and the order of its own start and

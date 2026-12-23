@@ -58,6 +58,7 @@ function compose(
   const lifecycle = createRouteBTaskLifecycle({
     owns: () => false,
     existingSurface: () => null,
+    holdsTask: () => false,
     beginTurn: () => undefined,
     endTurn: () => undefined,
     writable: () => true,
@@ -139,6 +140,7 @@ describe("a later turn's admission advances the route's page-turn epoch", () => 
     const lifecycle = createRouteBTaskLifecycle({
       owns: () => false,
       existingSurface: () => surface,
+      holdsTask: () => true,
       beginTurn: (taskId, epoch) =>
         events.push(`begin:${taskId}:${String(epoch)}`),
       endTurn: (taskId) => events.push(`end:${taskId}`),

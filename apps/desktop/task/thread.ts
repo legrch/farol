@@ -65,6 +65,7 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
   const routeBTaskLifecycle = createRouteBTaskLifecycle({
     owns: (taskId) => contextHost.routeB.get()?.owns(taskId) ?? false,
     existingSurface: (taskId) => liveTaskRoutes.get(taskId) ?? null,
+    holdsTask: (taskId) => owner.ref(taskId) !== null,
     beginTurn: (taskId, epoch) =>
       liveTaskRoutes.get(taskId)?.admitRouteBTurn(epoch),
     endTurn: (taskId) => liveTaskRoutes.get(taskId)?.endRouteBAdmission(),

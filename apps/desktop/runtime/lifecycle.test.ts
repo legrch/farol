@@ -12,6 +12,8 @@ import {
   PrivateProviderTurnJournal,
   type ProviderTurnJournal,
 } from "../provider/journal";
+import { TaskRegistryBridge } from "../bridge/registry";
+import type { Json } from "../bridge/wire";
 import { startRouteBRuntime, type RouteBRuntime } from "./route";
 import {
   createRouteBTaskLifecycle,
@@ -206,6 +208,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     const lifecycle: RouteBTaskLifecycle = createRouteBTaskLifecycle({
       owns: (taskId) => route?.owns(taskId) ?? false,
       existingSurface: (taskId) => routes.get(taskId) ?? null,
+      holdsTask: (taskId) => owner.ref(taskId) !== null,
       beginTurn: () => undefined,
       endTurn: () => undefined,
       writable: () => true,
@@ -725,6 +728,7 @@ describe("a close over Go's judgement", () => {
     const lifecycle = createRouteBTaskLifecycle({
       owns: () => false,
       existingSurface: () => null,
+      holdsTask: () => false,
       beginTurn: () => undefined,
       endTurn: () => undefined,
       writable: () => true,
@@ -854,5 +858,109 @@ describe("a close over Go's judgement", () => {
     removal.release();
     await closed;
     expect(h.lifecycle.closeUnderWay(threadA)).toBeNull();
+  });
+});
+
+describe("a first turn over an answer that contradicts the desktop", () => {
+  const clean = ["input", "context", "open"];
+  // The lifecycle over the real client of the registry, which holds a task of
+  // the thread and whose core answers `steps` with this.
+  async function over(
+    steps: readonly string[],
+    ports: Partial<Parameters<typeof createRouteBTaskLifecycle>[0]> = {},
+  ) {
+    const context = { profileId: "profile", backendGeneration: "1" };
+    const answers: Record<string, unknown> = {
+      "task.registry.open": {
+        revision: "1",
+        tasks: [
+          {
+            taskId: threadA,
+            sessionId: threadA,
+            turnId: "turn",
+            label: "Codex task 1",
+            hasComputer: false,
+            pinned: false,
+            lifecycle: "idle",
+            turnInFlight: false,
+          },
+        ],
+      },
+      "task.registry.steps": { steps: [...steps] },
+    };
+    const bridge = new TaskRegistryBridge({
+      verifiedContext: context,
+      request: async (method, _body, options = {}) => ({
+        status: "ok",
+        requestId: options.id!,
+        context,
+        ...(options.operationId === undefined
+          ? {}
+          : { operationId: options.operationId }),
+        data: answers[method] as Json,
+      }),
+    });
+    await bridge.open();
+    const before = bridge.state;
+    const did: string[] = [];
+    const lifecycle = createRouteBTaskLifecycle({
+      owns: () => false,
+      existingSurface: () => null,
+      holdsTask: (taskId) => bridge.ref(taskId) !== null,
+      beginTurn: () => void did.push("begin"),
+      endTurn: () => undefined,
+      writable: () => true,
+      steps: (query) => bridge.steps(query),
+      holdMutations: () => ({ release: () => undefined }),
+      admissionReady: () => true,
+      openTask: async () => {
+        did.push("open");
+        return { ok: false, code: "UNUSED" };
+      },
+      removeAgentInput: async () => void did.push("input"),
+      removeTask: async () => ({ status: "done", value: null }),
+      deleteContext: async () => {
+        did.push("context");
+        return "deleted";
+      },
+      disposeRoute: () => void did.push("route"),
+      ...ports,
+    });
+    return { bridge, before, did, lifecycle };
+  }
+  const surface = { runReadonlyTask: async () => new Promise<never>(() => {}) };
+
+  it.each([
+    ["over its open page", { existingSurface: () => surface }],
+    ["of a task it holds", {}],
+  ] as const)(
+    "takes no step of a clean-up answered %s",
+    async (_name, ports) => {
+      const h = await over(clean, ports);
+      await expect(h.lifecycle.admit(threadA)).resolves.toEqual({
+        ok: false,
+        code: "TASK_STATE_UNAVAILABLE",
+      });
+      expect(h.did).toEqual([]);
+      expect(h.bridge.state).toEqual(h.before);
+    },
+  );
+
+  // And where the answer had passed the client: the lifecycle looks again.
+  it.each([
+    ["over its open page", { existingSurface: () => surface }],
+    ["without the mutation", { holdMutations: () => null }],
+    ["of a task the registry holds", { holdsTask: () => true }],
+  ] as const)("clears nothing %s", async (_name, ports) => {
+    const h = await over(clean, {
+      holdsTask: () => false,
+      steps: async () => ({ status: "done", value: clean }),
+      ...ports,
+    });
+    await expect(h.lifecycle.admit(threadA)).resolves.toEqual({
+      ok: false,
+      code: "TASK_STATE_UNAVAILABLE",
+    });
+    expect(h.did).toEqual([]);
   });
 });

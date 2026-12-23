@@ -239,6 +239,7 @@ async function build(seed: ProductTask[]) {
   const close = createRouteBTaskLifecycle({
     owns: () => false,
     existingSurface: () => null,
+    holdsTask: (taskId) => owner.ref(taskId) !== null,
     beginTurn: () => undefined,
     endTurn: () => undefined,
     writable: () => true,

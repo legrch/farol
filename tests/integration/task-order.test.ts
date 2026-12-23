@@ -87,6 +87,7 @@ async function outcome(command: string, facts: Facts): Promise<string> {
     owns: () => facts.busy === "1",
     writable: () => facts.writable === "1",
     existingSurface: () => (facts.surface === "1" ? ({} as never) : null),
+    holdsTask: () => facts.live === "1",
     beginTurn: () => undefined,
     endTurn: () => undefined,
     steps,
