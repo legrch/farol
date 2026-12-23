@@ -27,6 +27,8 @@ import type { Sequence } from "./sequence";
 const QUIT_DRAIN_DEADLINE_MS = 60_000;
 const QUIT_PREPARATION_MS = 10_000;
 const QUIT_RECORD_RESERVE_MS = 2_000;
+// The longest the operations log's last flush may hold the core's close back.
+const QUIT_LOG_FLUSH_MS = QUIT_RECORD_RESERVE_MS / 2;
 // Leave at least 40 seconds of the normal post-preparation drain for Go core
 // and recording. This bounds the whole dependent close, not a renewed budget.
 const CONNECTOR_START_QUIT_BUDGET_MS = 8_000;
@@ -263,7 +265,8 @@ export function assembleQuit(ports: QuitPorts): void {
           ports.desktopGoCore() !== null ||
           ports.compiledGoCore === null),
       installedUpdates: ports.installedUpdates,
-      coreCloseReserveMs: CORE_CLOSE_LIMIT_MS,
+      // The flush runs between the updater's end and the core's close.
+      coreCloseReserveMs: QUIT_LOG_FLUSH_MS + CORE_CLOSE_LIMIT_MS,
       preparedTasks: ports.preparedTasks,
       takeAttachmentTask: ports.takeAttachmentTask,
       stagingCleanups: ports.stagingCleanups,
@@ -284,7 +287,7 @@ export function assembleQuit(ports: QuitPorts): void {
       // The log's last flush needs the core, so it precedes its close. The
       // record step reports the same answer.
       flushOperationsLog: async () => {
-        await ports.operationsLog()?.shutdown(QUIT_RECORD_RESERVE_MS / 2);
+        await ports.operationsLog()?.shutdown(QUIT_LOG_FLUSH_MS);
       },
       takeModelLifecycle: ports.takeModelLifecycle,
       takeRouteB: () => {

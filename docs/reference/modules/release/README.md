@@ -257,11 +257,13 @@ the core closes only after the updater's close, and its own close first waits
 for every updater request that is out (`apps/desktop/bridge/channel.ts`). The
 core is killed one second after its input closes: by then Go has answered and
 the desktop has done what Go asked. The updater's close has until the drain
-deadline less the core's own close at its longest (`CORE_CLOSE_LIMIT_MS`, 19
-seconds: the drain or retirement reply, the ACK and the child's end), so about
-39 seconds after Quit began; the drain already keeps the Quit record's time
-apart. Past that the updater is cut off: the channel takes no more requests, the
-core's close does not wait for a held poll, and Quit is recorded as not drained.
+deadline less two waits that follow it: the last flush of the operations log (1
+second) and the core's own close at its longest (`CORE_CLOSE_LIMIT_MS`, 19
+seconds: the drain or retirement reply, the ACK and the child's end). That is
+about 38 seconds after Quit began; the drain already keeps the Quit record's
+time apart. Past that the updater is cut off: the channel takes no more
+requests, the core's close does not wait for a held poll, and Quit is recorded as
+not drained.
 
 ### Driver
 
