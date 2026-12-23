@@ -1,0 +1,424 @@
+package fence
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+// These tests run real commands behind the real fence. Each rule has a test
+// that also runs with that one rule taken out of the test's own copy of the
+// steps, to prove that the test would notice.
+func TestMain(m *testing.M) {
+	if len(os.Args) > 2 && os.Args[1] == Command {
+		os.Exit(run(broken(os.Args[3:]), os.Args[2], os.Args[3:]))
+	}
+	if len(os.Args) > 2 && os.Args[1] == "probe" {
+		os.Exit(probe(os.Args[2], os.Args[3:]))
+	}
+	if len(os.Args) > 2 && os.Args[1] == "engine" {
+		os.Exit(engine(os.Args[2]))
+	}
+	os.Exit(m.Run())
+}
+
+const (
+	oldKernel = "old-kernel"
+	noFiles   = "no-files"
+	noFilter  = "no-filter"
+	noSweep   = "no-sweep"
+)
+
+// broken takes the named rules out.
+func broken(names []string) steps {
+	s := enforced()
+	for _, name := range names {
+		switch name {
+		case oldKernel:
+			s.version = func() int { return minimumLandlock - 1 }
+		case noFiles:
+			s.restrict = func(int) error { return nil }
+		case noFilter:
+			s.program = func(string, bool) ([]instruction, error) { return []instruction{answer(actionAllow)}, nil }
+		case noSweep:
+			s.sweep = func(unix.Signal) {}
+		}
+	}
+	return s
+}
+
+// probe is a command that asks the kernel directly.
+func probe(call string, arguments []string) int {
+	number := func(index int) int { var n int; _, _ = fmt.Sscan(arguments[index], &n); return n }
+	var err error
+	switch call {
+	case "socket":
+		_, err = unix.Socket(number(0), number(1), 0)
+	case "socketpair":
+		_, err = unix.Socketpair(unix.AF_UNIX, number(0), 0)
+	case "kill":
+		err = unix.Kill(number(0), 0)
+	case "ring":
+		_, _, errno := unix.Syscall(unix.SYS_IO_URING_SETUP, 1, 0, 0)
+		if err = errno; errno == 0 {
+			err = nil
+		}
+	case "unshare":
+		err = unix.Unshare(unix.CLONE_NEWUSER)
+	case "ptrace":
+		err = unix.PtraceAttach(number(0))
+	case "watch":
+		var fd int
+		if fd, err = unix.InotifyInit1(0); err == nil {
+			_, err = unix.InotifyAddWatch(fd, arguments[0], unix.IN_CREATE)
+		}
+	case "attribute":
+		err = unix.Setxattr(arguments[0], "user.farol", []byte("x"), 0)
+	case "descriptors":
+		// What this program opened itself is marked to close; the rest it got.
+		for fd := 3; fd < 1024 && err == nil; fd++ {
+			if flags, failed := unix.FcntlInt(uintptr(fd), unix.F_GETFD, 0); failed == nil && flags&unix.FD_CLOEXEC == 0 {
+				err = fmt.Errorf("inherited descriptor %d", fd)
+			}
+		}
+	case "chmod-read-only":
+		// A descriptor that is only open for reading still names its file.
+		var fd int
+		if fd, err = unix.Open(arguments[0], unix.O_RDONLY, 0); err == nil {
+			err = unix.Fchmod(fd, 0o777)
+		}
+	default:
+		return 2
+	}
+	if err != nil {
+		fmt.Println(err)
+		return 1
+	}
+	fmt.Println("allowed")
+	return 0
+}
+
+// engine starts the plan in a file and waits to be killed.
+func engine(path string) int {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return 2
+	}
+	var plan Plan
+	if json.Unmarshal(raw, &plan) != nil {
+		return 2
+	}
+	p, err := Start(context.Background(), Launch{Plan: plan, Stdout: os.Stdout, Stderr: io.Discard, Check: func() error { return nil }})
+	if err != nil {
+		fmt.Println(err)
+		return 1
+	}
+	_, _ = p.Wait()
+	return 0
+}
+
+type output struct {
+	mutex  sync.Mutex
+	buffer bytes.Buffer
+}
+
+func (o *output) Write(data []byte) (int, error) {
+	o.mutex.Lock()
+	defer o.mutex.Unlock()
+	return o.buffer.Write(data)
+}
+
+func (o *output) String() string {
+	o.mutex.Lock()
+	defer o.mutex.Unlock()
+	return o.buffer.String()
+}
+
+type fixture struct {
+	base, work, other, probe string
+	plan                     Plan
+	system                   System
+}
+
+func identified(t *testing.T, path string, access Access) Tree {
+	t.Helper()
+	var status unix.Stat_t
+	if err := unix.Lstat(path, &status); err != nil {
+		t.Fatal(err)
+	}
+	return Tree{Path: path, Device: uint64(status.Dev), Inode: status.Ino, Access: access}
+}
+
+func put(t *testing.T, path, text string, mode os.FileMode) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(text), mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func fenced(t *testing.T) *fixture {
+	t.Helper()
+	if os.Geteuid() == 0 {
+		t.Skip("NOT RUN: the fence refuses root, and so does this test")
+	}
+	if version := landlockVersion(); version < minimumLandlock {
+		t.Fatal("this kernel cannot fence a command; Landlock version", version)
+	}
+	system, err := Survey(context.Background())
+	if err != nil {
+		t.Fatal("survey", err)
+	}
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &fixture{base: base, work: filepath.Join(base, "work"), other: filepath.Join(base, "other"), system: system}
+	for path, mode := range map[string]os.FileMode{f.work: 0o755, f.other: 0o755, filepath.Join(base, "farol-scratch"): 0o700, filepath.Join(base, "state"): 0o700} {
+		if err := os.Mkdir(path, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(t, filepath.Join(f.other, "secret"), "outside-secret\n", 0o644)
+	put(t, filepath.Join(f.work, "inside"), "inside-text\n", 0o644)
+	f.plan = Plan{Executable: system.Tools[0], Environment: []string{"PATH=/usr/bin:/bin", "LANG=C"}, Cwd: f.work, System: system.Trees, Files: system.Files,
+		Roots: []Tree{identified(t, f.work, Write)}, Scratch: identified(t, filepath.Join(base, "farol-scratch"), Private),
+		Shields: []Shield{{Path: filepath.Join(base, "state")}, {Path: system.Engine.Path, WriteOnly: true}}, Budget: time.Minute}
+	return f
+}
+
+// withProbe puts this test binary where the command may execute it.
+func (f *fixture) withProbe(t *testing.T) *fixture {
+	t.Helper()
+	image, err := os.ReadFile("/proc/self/exe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.probe = filepath.Join(f.work, "probe")
+	if err := os.WriteFile(f.probe, image, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func (f *fixture) start(t *testing.T, script string, without ...string) (*Process, *output, *output, error) {
+	t.Helper()
+	plan := f.plan
+	if script != "" {
+		plan.Arguments = []string{"--noprofile", "--norc", "-c", script}
+	}
+	stdout, stderr := &output{}, &output{}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	p, err := Start(ctx, Launch{Plan: plan, Input: []byte("typed\n"), Stdout: stdout, Stderr: stderr, Check: func() error { return nil }, extra: without})
+	return p, stdout, stderr, err
+}
+
+func (f *fixture) run(t *testing.T, script string, without ...string) (Result, string, string) {
+	t.Helper()
+	p, stdout, stderr, err := f.start(t, script, without...)
+	if err != nil {
+		t.Fatal("start", err)
+	}
+	result, err := p.Wait()
+	if err != nil {
+		t.Fatal("wait", err)
+	}
+	return result, stdout.String(), stderr.String()
+}
+
+func code(r Result) int {
+	if r.Code == nil {
+		return -r.Signal
+	}
+	return *r.Code
+}
+
+func complete(t *testing.T, r Result) {
+	t.Helper()
+	if !r.Exited || !r.Drained || !r.Clean || !r.Supervised {
+		t.Fatalf("incomplete: %+v", r)
+	}
+}
+
+func TestCommandWorksInsideAnApprovedDirectory(t *testing.T) {
+	f := fenced(t)
+	result, stdout, stderr := f.run(t, `set -e
+cat inside; cat; printf made > made; mkdir -p deep/er; mv made deep/er/moved; cat deep/er/moved
+ln -s ../inside deep/link; cat deep/link; ln inside hard; echo more >> hard; tail -n1 inside
+printf '#!/bin/sh\necho ran\n' > tool; chmod 755 tool; ./tool; touch -d @1000000000 inside; chmod 600 inside; cp -p inside copy
+rm -r deep; echo temporary > `+f.plan.Scratch.Path+`/x; cat `+f.plan.Scratch.Path+`/x; cat <(echo substituted); exit 7`)
+	complete(t, result)
+	if want := "inside-text\ntyped\nmadeinside-text\nmore\nran\ntemporary\nsubstituted\n"; stdout != want || code(result) != 7 {
+		t.Fatalf("%q %q %d", stdout, stderr, code(result))
+	}
+	for _, name := range []string{"inside", "copy"} {
+		info, err := os.Stat(filepath.Join(f.work, name))
+		if err != nil || info.Mode().Perm() != 0o600 || info.ModTime().Unix() != 1000000000 {
+			t.Fatal(name, info, err)
+		}
+	}
+}
+
+func TestEnvironmentAndDescriptorsAreTheDeclaredOnes(t *testing.T) {
+	t.Setenv("FAROL_TEST_AMBIENT", "ambient-secret")
+	f := fenced(t)
+	for _, tool := range f.system.Tools {
+		if filepath.Base(tool.Path) == "env" {
+			f.plan.Executable = tool
+		}
+	}
+	if f.plan.Executable == f.system.Tools[0] {
+		t.Fatal("this host has no env")
+	}
+	f.plan.Environment = []string{"ONE=1", "TWO=two words", "EMPTY="}
+	result, stdout, _ := f.run(t, "")
+	complete(t, result)
+	if stdout != "ONE=1\nTWO=two words\nEMPTY=\n" {
+		t.Fatalf("%q", stdout)
+	}
+	f.plan.Executable = f.system.Tools[0]
+	result, stdout, stderr := f.withProbe(t).run(t, `./probe descriptors x; ulimit -c`)
+	complete(t, result)
+	if stdout != "allowed\n0\n" {
+		t.Fatalf("%q %q", stdout, stderr)
+	}
+}
+
+func TestLargeOutputIsDrained(t *testing.T) {
+	f := fenced(t)
+	result, stdout, _ := f.run(t, "head -c 9000000 /dev/zero; echo end")
+	complete(t, result)
+	if len(stdout) != 9000004 || !strings.HasSuffix(stdout, "end\n") {
+		t.Fatal(len(stdout))
+	}
+}
+
+func TestAMissingKernelFeatureIsRefusedBeforeTheCommand(t *testing.T) {
+	f := fenced(t)
+	p, _, _, err := f.start(t, "touch ran", oldKernel)
+	var refused *Refusal
+	if p != nil || !errors.As(err, &refused) || refused.Reason != Confined {
+		t.Fatal(p, err)
+	}
+	if _, err := os.Stat(filepath.Join(f.work, "ran")); !os.IsNotExist(err) {
+		t.Fatal("a refused command ran", err)
+	}
+	if result, _, _ := f.run(t, "touch ran"); code(result) != 0 {
+		t.Fatal("control", result)
+	}
+}
+
+func TestTheLastCheckDecides(t *testing.T) {
+	f := fenced(t)
+	f.plan.Arguments = []string{"-c", "touch ran"}
+	for name, launch := range map[string]Launch{
+		"refused": {Check: func() error { return errors.New("revoked") }},
+		"missing": {},
+	} {
+		launch.Plan, launch.Stdout, launch.Stderr = f.plan, io.Discard, io.Discard
+		var refused *Refusal
+		if p, err := Start(context.Background(), launch); p != nil || !errors.As(err, &refused) || refused.Reason != Admission {
+			t.Fatal(name, p, err)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	var refused *Refusal
+	if p, err := Start(ctx, Launch{Plan: f.plan, Stdout: io.Discard, Stderr: io.Discard, Check: func() error { cancel(); return nil }}); p != nil || !errors.As(err, &refused) {
+		t.Fatal(p, err)
+	}
+	if _, err := os.Stat(filepath.Join(f.work, "ran")); !os.IsNotExist(err) {
+		t.Fatal("a refused command ran", err)
+	}
+}
+
+// alive finds the processes whose arguments hold a marker.
+func alive(marker string) []int {
+	entries, _ := os.ReadDir("/proc")
+	var out []int
+	for _, entry := range entries {
+		var pid int
+		if _, err := fmt.Sscan(entry.Name(), &pid); err != nil {
+			continue
+		}
+		raw, err := os.ReadFile("/proc/" + entry.Name() + "/cmdline")
+		if err == nil && slices.Contains(strings.Split(string(raw), "\x00"), marker) {
+			out = append(out, pid)
+		}
+	}
+	return out
+}
+
+func eventually(t *testing.T, what string, check func() bool) {
+	t.Helper()
+	for limit := time.Now().Add(15 * time.Second); time.Now().Before(limit); time.Sleep(10 * time.Millisecond) {
+		if check() {
+			return
+		}
+	}
+	t.Fatal(what)
+}
+
+func TestAKilledEngineLeavesNoProcess(t *testing.T) {
+	f := fenced(t)
+	marker := fmt.Sprintf("3%06d", os.Getpid())
+	f.plan.Arguments = []string{"-c", "(setsid sleep " + marker + " &) ; setsid sleep " + marker + " & echo ready; sleep " + marker}
+	raw, err := json.Marshal(f.plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := filepath.Join(f.base, "plan.json")
+	put(t, plan, string(raw), 0o600)
+	command := exec.Command("/proc/self/exe", "engine", plan)
+	stdout, err := command.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := command.Start(); err != nil {
+		t.Fatal(err)
+	}
+	line, err := bufio.NewReader(stdout).ReadString('\n')
+	if err != nil || line != "ready\n" {
+		t.Fatal(line, err)
+	}
+	eventually(t, "the processes did not start", func() bool { return len(alive(marker)) == 3 })
+	if err := command.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = command.Wait()
+	eventually(t, "a process outlived the engine", func() bool { return len(alive(marker)) == 0 })
+}
+
+func TestALostSupervisorIsUnknownAndEndsTheCommand(t *testing.T) {
+	f := fenced(t)
+	marker := fmt.Sprintf("4%06d", os.Getpid())
+	p, stdout, _, err := f.start(t, "echo ready; exec sleep "+marker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "no start", func() bool { return stdout.String() == "ready\n" && len(alive(marker)) == 1 })
+	if err := p.supervisor.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	result, err := p.Wait()
+	if err != nil || result.Exited || result.Supervised || result.Clean {
+		t.Fatalf("%+v %v", result, err)
+	}
+	if err := p.Kill(); !errors.Is(err, ErrUnknown) {
+		t.Fatal(err)
+	}
+	eventually(t, "the command outlived its supervisor", func() bool { return len(alive(marker)) == 0 })
+}

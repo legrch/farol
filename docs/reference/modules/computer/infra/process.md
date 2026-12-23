@@ -121,6 +121,48 @@ observed pipe EOF establishes complete descendant cleanup. See [current approval
 and [Computer parity](../../../../../docs/computer-parity.md) for the selected contract
 and the separate native, source and installed evidence.
 
+## Linux: the fence
+
+On Linux the engine runs the same connector Shell behind `modules/computer/infra/fence`. Linux is a development and server platform for now, not a released product: there is no Linux package, and no line of `tooling/shell-platform.json` speaks for it. That record pins the macOS route only, and no pinned file knows about Linux.
+
+`process.NewFenced` takes the same command, approval snapshot and selection as the Seatbelt route. It uses the same scope rules (`rootScopedScopes`), the same seal and the same retained child, and turns the approval into a `fence.Plan`. The plan names everything the command may reach. There is no unfenced mode, no switch for one and no fallback.
+
+### What holds the command
+
+| Rule                                          | macOS (Seatbelt)                             | Linux                                                                                                                                          |
+| --------------------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Approved roots                                | read, execute, write by approval             | the same, by Landlock on the measured directory object                                                                                         |
+| Private directory                             | read and write, no execute                   | the same; removed when no process is left                                                                                                      |
+| System                                        | the pinned images and the discovered runtime | `/usr` and the loader's directories, read and execute; ten named public files and Debian's Python site file                                    |
+| Network                                       | denied, Unix sockets included                | denied: no socket of any family; only a connected stream pair. Landlock denies TCP as well                                                     |
+| File metadata                                 | denied outside the write roots               | mode, owner and times are changed by the supervisor on the object it proved to lie in a write root; extended attributes answer "not supported" |
+| Signals                                       | only to itself                               | only inside the command's own tree from Landlock version 6 (Linux 6.12); on an older kernel to nobody, itself included                         |
+| Shared kernel objects, tracing, mounts, rings | denied                                       | denied by the filter                                                                                                                           |
+
+Landlock adds rights below a directory and cannot take a part back. An exclusion inside a selected root is refused, as on macOS, whether or not the path exists yet. The same holds for the Computer state directory and, in a write root, for the engine's own file: macOS denies those two inside an approved root, Linux refuses the start. A mount below an approved root is refused too.
+
+### Differences that stay
+
+- Landlock has no right for `stat`, `readlink` or `chdir`. A command that already knows a path outside its roots can learn that it exists, its size and times. It can read neither its contents nor a directory's names.
+- A mount that root adds below an approved root after the start is not seen.
+- A name under `/proc` is not readable, `/proc/self` included.
+- A hard link that already leads out of a root is followed, as on macOS. A command cannot make one.
+- Watching a directory (`inotify`) is denied; tools fall back to polling.
+- A background process ends with its command, even if it closed the output. On macOS it can stay when no output pipe is open.
+- The engine refuses to run commands as root.
+
+### Start and end
+
+The engine starts its own binary as `farol process-fence supervise` with an empty environment and five pipes. The supervisor starts the same binary once more as the stage, in a new session. The stage opens and checks every directory by object, hashes the pinned executable, sets `no_new_privs`, the Landlock ruleset and the seccomp filter on its thread, and reports that it is armed. Only then does the engine ask for the current authority a last time and send the go. The stage executes the shell through the descriptor it hashed. Both hidden modes refuse a parent that is not the same binary.
+
+A failure of the stage is a refusal with one of the existing reasons, before anything ran; a kernel without a rule is `confinement_policy`. The minimum is Landlock version 4 (Linux 6.7) on x86-64 or arm64. A stage that is lost without an answer is unknown.
+
+The supervisor is the reaper of the whole tree. A stop, the end of the engine, the end of the command and the time limit take the same path: TERM, half a second, then KILL to every direct child until none is left. No child left proves that no descendant is left, `setsid` and double forks included; the group cleanup is then `confirmed`. The public descendant fact stays `unverified`, because the pinned child reports it so on every platform. If a process will not go within five seconds the group cleanup is `unverified`.
+
+### How Linux is qualified
+
+The tests of `infra/fence` and the `Fenced` tests of `infra/process` run in `go test ./...` on hosted Ubuntu 24.04. They start real commands. Each rule also runs once with that rule taken out of the test's copy, and the forbidden effect then has to happen. The hosted kernel decides which signal rule is exercised. arm64 is covered by the filter's tables and tests of the program, not by a run. A developer's macOS run proves only the plan, the rights, the filter program and the state rules.
+
 ## Developer Shell direction and current evidence
 
 The developer Shell target is ordinary command composition and project tools
@@ -371,7 +413,7 @@ The production boundary uses `os/exec` and retains the exact `os.Process` object
 It calls Wait once on that child and signals only through that owning object.
 There is no lookup or kill by numeric PID/PGID. The Darwin producer creates a
 dedicated group but does not infer the group's identity or absence after reaping
-its leader. Other platforms refuse native start.
+its leader. Linux has [its own route](#linux-the-fence). Other platforms refuse native start.
 
 Root Wait, pipe drain, group cleanup and descendant cleanup are separate facts.
 The direct producer always reports group and descendant cleanup as unverified
