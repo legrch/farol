@@ -162,7 +162,7 @@ export function Home({ snapshot, facade }: Props) {
       ),
   );
   const refused = Object.values(snapshot.intents).filter(
-    (intent) => intent.state === "refused",
+    (intent) => intent.state === "refused" && !intent.cancelled,
   );
   const recent = activityGroups(
     [...snapshot.activity]
