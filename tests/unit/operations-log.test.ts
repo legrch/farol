@@ -2575,3 +2575,42 @@ it("keeps every append frame under 32 KiB", async () => {
     expect(Buffer.byteLength(JSON.stringify(body))).toBeLessThan(32 * 1024);
   expect(log.sent()).toHaveLength(100);
 });
+
+// A core without a log refuses every call. A refusal is counted, and it is not
+// a reason to ask again at once.
+it.each([
+  ["one event", false, ["append", "append", "flush"]],
+  ["names and one event", true, ["labels", "append", "append", "flush"]],
+])(
+  "asks a core that refuses every call a fixed number of times: %s",
+  async (_name, named, asked) => {
+    const { store, log } = setup();
+    log.intercept = () =>
+      // A sender that asks on and on is let through in the end, so that this
+      // fails here and does not hang.
+      log.calls.length > 20
+        ? undefined
+        : Promise.resolve({
+            status: "refused",
+            code: "OPERATION_LOG_UNAVAILABLE",
+          } as unknown as Outcome);
+    if (named) store.setWorkspaceLabels([{ workspaceId: "ws", label: "Docs" }]);
+    store.record(
+      { source: "You", kind: "general.update", target: {} },
+      "done",
+      null,
+      1,
+    );
+    await expect(store.flush()).resolves.toBe(false);
+    expect(
+      log.calls.map(({ method }) => method.replace("operation.log.", "")),
+    ).toEqual(asked);
+    // What was given up is still told once the log takes it.
+    log.intercept = undefined;
+    await store.flush();
+    expect(log.calls.at(-1)!.body.diagnostics).toMatchObject({
+      droppedEntries: 1,
+      unrecordedUncertainEntries: 1,
+    });
+  },
+);

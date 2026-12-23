@@ -506,7 +506,9 @@ export class OperationsStore implements OperationsRecorder {
   ): void {
     if (outcome?.status !== "ok") {
       this.counters.writeFailures++;
-      this.lost(count);
+      // Counts alone lose no event, and marking them unsent would ask again at
+      // once, for ever. The next record or flush takes them.
+      if (count) this.lost(count);
       return;
     }
     const answer = outcome.data as unknown as {
