@@ -54,7 +54,7 @@ const (
 	VerificationRefused Outcome = "verification-refused"
 	// StartRefused: nothing was started.
 	StartRefused Outcome = "start-refused"
-	// Unknown: a check or a start may have happened. It is not repeated.
+	// Unknown: a check, a record or a start may have happened. It is not repeated.
 	Unknown Outcome = "unknown"
 )
 

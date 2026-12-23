@@ -139,7 +139,7 @@ func TestAnotherWriteBeatsTheCheckThreeTimesForFree(t *testing.T) {
 
 func TestAWithdrawalThatWasNotSavedIsOwed(t *testing.T) {
 	w := compose(t, marked(ready()))
-	w.inode, w.withdraw = "99", capability.RecordUnknown
+	w.inode, w.withdraw = "99", capability.RecordRefused
 	if got := w.launch(); got != Waiting || w.view() != connector.WaitingFolder {
 		t.Fatal(got, w.view())
 	}
@@ -148,6 +148,63 @@ func TestAWithdrawalThatWasNotSavedIsOwed(t *testing.T) {
 	if w.view() != connector.FailedFolder {
 		t.Fatal(w.view())
 	}
+}
+
+// What may have happened is not sent again: no wait is armed, no command
+// repeats it, and the window offers the ordinary check of the folder.
+func TestAnUnknownOutcomeIsNotSentAgainWhileTheMarkStands(t *testing.T) {
+	for name, row := range map[string]struct {
+		change func(*world)
+		events string
+	}{
+		"of the check": {func(w *world) {
+			w.verify = func(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
+				return capability.ResumeAnswer{Status: capability.RecordUnknown}
+			}
+		}, "measure hold:authority hold:slot stop record release:slot release:authority verify:other/own changed"},
+		"of the drained record": {func(w *world) { w.recorded = capability.RecordUnknown },
+			"measure hold:authority hold:slot stop record release:slot release:authority changed"},
+		"of the record before a withdrawal": {func(w *world) { w.inode, w.recorded = "99", capability.RecordUnknown },
+			"measure hold:authority hold:slot stop record release:slot release:authority changed"},
+		"of a withdrawal": {func(w *world) { w.inode, w.withdraw = "99", capability.RecordUnknown },
+			"measure hold:authority hold:slot stop record release:slot release:authority withdraw:other changed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := compose(t, marked(ready()))
+			w.state.Running = true
+			row.change(w)
+			if got := w.launch(); got != Unknown || w.view() != connector.FailedFolder || w.pending() != 0 {
+				t.Fatal(got, w.view(), w.pending())
+			}
+			w.expect(row.events)
+			w.answered()
+			w.expect("")
+			// The owner's own check ends the mark, and the connector Farol
+			// stopped comes back.
+			w.set(func() { w.recorded = capability.RecordDone })
+			w.write(func(d *document.Object) *document.Object { return checked(d, "written") })
+			w.answered()
+			if events := w.events(); !strings.HasSuffix(events, "start") {
+				t.Fatal(events)
+			}
+		})
+	}
+}
+
+// A check whose answer was lost had been written: the next look only reads the
+// document, finds the mark gone and gives the connection back.
+func TestALostReplyOfAWrittenCheckIsFoundInTheDocument(t *testing.T) {
+	w := compose(t, marked(ready()))
+	w.verify = func(_ context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
+		w.passes(check)
+		return capability.ResumeAnswer{Status: capability.RecordUnknown}
+	}
+	if got := w.launch(); got != Unknown {
+		t.Fatal(got)
+	}
+	w.events()
+	w.answered()
+	w.expect("start")
 }
 
 func TestNoStopBehindAConnectionThatCouldNotComeBack(t *testing.T) {

@@ -193,8 +193,11 @@ func (w *world) Check(_ context.Context, command settings.CheckCommand) capabili
 	w.note("withdraw:" + command.WorkspaceID)
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.withdraw != capability.RecordDone || command.Success {
-		return capability.Recorded{Status: capability.RecordUnknown}
+	if command.Success {
+		w.t.Error("not a withdrawal")
+	}
+	if w.withdraw != capability.RecordDone {
+		return capability.Recorded{Status: w.withdraw}
 	}
 	workspaces := []any{}
 	for _, member := range w.held.List("computer.workspaces") {

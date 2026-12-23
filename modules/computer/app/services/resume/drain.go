@@ -21,8 +21,10 @@ const (
 	drainBusy
 	// drainUnconfirmed: the end of the stop is unknown; nothing was recorded.
 	drainUnconfirmed
-	// drainUnsaved: the connector stopped and the record was not saved.
+	// drainUnsaved: the connector stopped and the record was refused.
 	drainUnsaved
+	// drainUnknown: the connector stopped and the record may be saved.
+	drainUnknown
 )
 
 // work is what runs or is pending over this document, the holds aside.
@@ -114,10 +116,13 @@ func (s *Service) drain(decided *document.Object, returns bool) drain {
 		}
 		s.restoring()
 	}
-	if s.deps.Records.RecordDrained(kept).Status != capability.RecordDone {
+	switch s.deps.Records.RecordDrained(kept).Status {
+	case capability.RecordDone:
+		return drainDone
+	case capability.RecordRefused:
 		return drainUnsaved
 	}
-	return drainDone
+	return drainUnknown
 }
 
 // restoring notes that a confirmed stop of a running connector was Farol's, so

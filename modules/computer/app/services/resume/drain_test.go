@@ -35,9 +35,9 @@ func TestAnUnconfirmedStopRecordsNothingAndIsNotRepeated(t *testing.T) {
 	}
 }
 
-func TestAnUnsavedRecordIsAFailedAttemptAndNotAStopToRepeat(t *testing.T) {
+func TestARefusedRecordIsAFailedAttemptAndNotAStopToRepeat(t *testing.T) {
 	w := compose(t, marked(ready()))
-	w.state.Running, w.recorded = true, capability.RecordUnknown
+	w.state.Running, w.recorded = true, capability.RecordRefused
 	if got := w.launch(); got != CheckFailed || w.view() != connector.CheckingFolder {
 		t.Fatal(got, w.view())
 	}

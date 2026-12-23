@@ -82,23 +82,30 @@ type row struct {
 }
 
 // narrower are the rows where Go does less than the desktop did, on purpose:
-// the step's recorded answer is replaced by Go's.
-var narrower = map[string]struct {
-	step   int
-	answer string
-}{
+// the recorded answers of the named steps are replaced by Go's.
+var narrower = map[string]map[int]string{
 	// The connector is gone and an effect of it is open: nothing confirmed its
 	// stop, so it is not recorded as drained and nothing follows from that.
-	"drain: the effect turns open behind the measurement": {0, `{"log":["measure","hold:authority","hold:slot",` +
+	"drain: the effect turns open behind the measurement": {0: `{"log":["measure","hold:authority","hold:slot",` +
 		`"release:slot","release:authority","changed"],"outcome":"check-failed","settings":{"revision":10,"marked":true,` +
 		`"runtime":"ready","unavailable":null,"checked":["other","written"]}}`},
+	// The answer of the check was lost, so it may have run: it is not sent again
+	// while the mark stands, and no wait is armed for it.
+	"mark: a lost check reply": {
+		0: `{"log":["measure","hold:authority","hold:slot","record-drained","release:slot","release:authority",` +
+			`"verify:other revision=11 confirms=5:98","changed"],"outcome":"unknown","settings":` + drainedAndMarked + `}`,
+		1: `{"log":[],"settings":` + drainedAndMarked + `}`,
+	},
 	// The owner said Stop while the run was under way: it starts nothing, though
 	// the Stop had nothing to write.
-	"edit: a Stop that wrote nothing, during the check": {2, `{"log":["measure","hold:authority","hold:slot","stop",` +
+	"edit: a Stop that wrote nothing, during the check": {2: `{"log":["measure","hold:authority","hold:slot","stop",` +
 		`"record-drained","release:slot","release:authority","verify:other revision=11 confirms=5:98","changed"],` +
 		`"view":"checking","settings":{"revision":12,"marked":false,"runtime":"unreachable",` +
 		`"unavailable":"CONNECTOR_UPDATE_DRAINED","checked":["other","written"]}}`},
 }
+
+const drainedAndMarked = `{"revision":11,"marked":true,"runtime":"unreachable",` +
+	`"unavailable":"CONNECTOR_UPDATE_DRAINED","checked":["other","written"]}`
 
 func rows(t *testing.T) []row {
 	t.Helper()
@@ -678,15 +685,15 @@ func session(t *testing.T, r row) {
 	if len(input.Steps) != len(r.Observed) {
 		t.Fatal("a step without its answer")
 	}
-	if other, ok := narrower[r.Name]; ok {
+	for step, other := range narrower[r.Name] {
 		var answer observed
-		if err := json.Unmarshal([]byte(other.answer), &answer); err != nil {
+		if err := json.Unmarshal([]byte(other), &answer); err != nil {
 			t.Fatal(err)
 		}
-		if reflect.DeepEqual(answer, r.Observed[other.step]) {
+		if reflect.DeepEqual(answer, r.Observed[step]) {
 			t.Fatal("the desktop answered the same: the difference is gone")
 		}
-		r.Observed[other.step] = answer
+		r.Observed[step] = answer
 	}
 	for at, s := range input.Steps {
 		got, want := d.run(s), r.Observed[at]

@@ -354,6 +354,9 @@ switch.
 
 Where Go differs, on purpose:
 
+- A check, a drained record or a withdrawal of unknown outcome is not sent again
+  while the file mark stands: the window shows the failed check with its ordinary
+  action. The desktop counts it as a failed attempt and sends it again.
 - A connector that is gone with an effect still open is not recorded as drained.
   The desktop records it when the effect turns open during the run.
 - A Stop that had nothing to write still keeps the run under way from starting.

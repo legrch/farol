@@ -82,6 +82,14 @@ func (s *Service) unconfirmed() reverified {
 	return reverified{outcome: CheckFailed}
 }
 
+// unknown: a check or a record that may have happened is not sent again while
+// the mark stands. A later look only reads the document, and the window offers
+// the ordinary check of the folder.
+func (s *Service) unknown() reverified {
+	s.show(connector.FailedFolder)
+	return reverified{outcome: Unknown}
+}
+
 func (s *Service) reverify() reverified {
 	first := s.marked()
 	if first == nil {
@@ -139,8 +147,11 @@ func (s *Service) reverify() reverified {
 	// stopped once the document that chose the folder has moved.
 	saved, err := settings.Restorable(first)
 	stopped := s.drain(first, err == nil && connector.Resumable(saved))
-	if stopped == drainUnconfirmed {
+	switch stopped {
+	case drainUnconfirmed:
 		return s.unconfirmed()
+	case drainUnknown:
+		return s.unknown()
 	}
 	before := s.marked()
 	if stopped == drainBusy || before == nil || s.busy(before) {
@@ -150,12 +161,15 @@ func (s *Service) reverify() reverified {
 	if s.ctx.Err() != nil || s.deps.Desktop.Facts().Closed {
 		return reverified{outcome: Skipped}
 	}
-	// A drain that was not saved is a failed attempt without a check.
+	// A drain whose record was refused is a failed attempt without a check.
 	answer := capability.ResumeAnswer{Status: capability.RecordRefused}
 	revision := before.Count("revision")
 	if stopped == drainDone {
 		answer = s.deps.Folders.Verify(s.ctx, capability.ResumeVerification{
 			WorkspaceID: folder.WorkspaceID, Revision: &revision, Confirms: &measured})
+	}
+	if answer.Status == capability.RecordUnknown {
+		return s.unknown()
 	}
 	if succeeded(answer) {
 		restore := s.mark.Restore
@@ -174,7 +188,7 @@ func (s *Service) reverify() reverified {
 
 // giveUp: the last answer is a failure, so the folders lose their checks and
 // the window shows the ordinary access problem and its ordinary check action.
-// The withdrawals are owed until every one is recorded; the mark stays.
+// A refused withdrawal is owed until it is recorded; the mark stays.
 func (s *Service) giveUp() reverified {
 	s.mark.Spend()
 	held := s.marked()
@@ -187,6 +201,8 @@ func (s *Service) giveUp() reverified {
 		return s.unconfirmed()
 	case drainBusy, drainUnsaved:
 		return s.wait()
+	case drainUnknown:
+		return s.unknown()
 	}
 	computer, err := settings.Folders(held)
 	if err != nil {
@@ -201,8 +217,11 @@ func (s *Service) giveUp() reverified {
 			WorkspaceID: folder.WorkspaceID, ExpectedGeneration: now.Count("computer.generation"),
 			BuildID: s.deps.BuildID, RootIdentity: *folder.RootIdentity,
 		})
-		if recorded.Status != capability.RecordDone {
+		switch recorded.Status {
+		case capability.RecordRefused:
 			return s.wait()
+		case capability.RecordUnknown:
+			return s.unknown()
 		}
 	}
 	s.show(connector.FailedFolder)
