@@ -97,16 +97,16 @@ func preservedProfileFixtureAt(t *testing.T, base string, unresolved bool, withF
 	before := sha256.Sum256([]byte(original))
 	if doFile {
 		request := wire.ComputerSettingsEditRequest{Publication: publication, WorkspaceId: "00000000-0000-4000-8000-000000000004", RelativePath: "note.md", ExpectedSHA256: hex.EncodeToString(before[:]), Edits: []wire.ComputerTextEdit{{OldText: "old", NewText: "new"}}}
-		out := nativeSettingsCall(t, runtime, "computer.settings.delivery.apply", operationID, wire.SettingsDeliveryApply{DeadlineMillis: fmt.Sprint(time.Now().Add(10 * time.Second).UnixMilli()), Request: request})
-		var offered wire.SettingsDeliveryResult
-		if out.Status != "ok" || json.Unmarshal(out.Data, &offered) != nil || offered.Result == nil || offered.Result.Phase != "completed" || offered.ReceiptId == nil {
-			t.Fatal("actual File edit did not settle", out.Status, string(out.Data))
+		owner := deliveryRoot{owner: runtime.settingsDelivery}
+		out, err := owner.apply(context.Background(), operationID, request)
+		if err != nil || !offered(out) || out.Outcome.Phase != "completed" {
+			t.Fatal("actual File edit did not settle", out, err)
 		}
 		raw, err := os.ReadFile(target)
 		if err != nil || string(raw) != "one new fragment\n" {
 			t.Fatal("actual File bytes missing", err)
 		}
-		if nativeSettingsCall(t, runtime, "computer.settings.delivery.ack", "native-preserved-file-ack", wire.SettingsDeliveryACK{DeadlineMillis: fmt.Sprint(time.Now().Add(10 * time.Second).UnixMilli()), ReceiptId: *offered.ReceiptId, Pending: offered.Pending}).Status != "ok" {
+		if err := owner.acknowledge(context.Background(), out.ReceiptID, out.Pending); err != nil {
 			t.Fatal("actual File ACK refused")
 		}
 	}

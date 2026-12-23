@@ -83,7 +83,8 @@ memory only, so the first turn after a restart repeats the context once.
 finishes the compaction in another.
 
 `SummaryTurns`, in the same package, drives the pages of summaries through
-`ContextPages` and the connector's fence through `ContextFence`. A prompt
+`ContextPages` and the connector's execution fence through `ContextFence`, which
+boot serves with [computer's fence owner](../computer/connector.md). A prompt
 leaves only after `possible_send` is stored, and a recorded request is only
 observed. The fence comes down only when the turn is known to be over. A page
 sends into the conversation the reference names and no other, and resets it
@@ -125,12 +126,14 @@ operation is over.
 
 `desktop/continuity` serves this as `chat.session.*`. The desktop keeps what
 only it can do: it parses the host's compaction wire shapes and writes its
-handoff (`apps/desktop/provider/continuity.ts`), types a summary prompt into a
-page and reads the answer (`apps/desktop/chat/summary.ts`), and holds the
-connector's fence files. Go asks for those over a queue the desktop polls
+handoff (`apps/desktop/provider/continuity.ts`), and types a summary prompt into
+a page and reads the answer (`apps/desktop/chat/summary.ts`). Go asks for those
+over a queue the desktop polls
 (`chat.session.next`, `answer`, `note`); a lost channel makes every open ask
 unknown. A history travels in parts of at most 256 KiB, checked by length and
-digest before use. A call that outlives a client deadline answers with a job
+digest before use. The connector's fence crosses no queue: Go raises and lowers
+it itself, a close ends the wait for the right to raise, and a raise that has
+that right is finished. A call that outlives a client deadline answers with a job
 number and its result comes on the queue. From the Quit claim no compaction
 starts, the open ones are waited for inside the drain limit, and what is still
 open stays unknown with its fence raised. Without the core nothing is compacted,
@@ -144,10 +147,8 @@ with a macOS profile.
 (`app/ports/repo/admission.go`): the durable guard against submitting one Route B
 turn twice. Only the `chat.route` methods open it, so in the product Go admits
 every turn. It keeps the directory, file names, bytes and modes of the
-TypeScript journal (`apps/desktop/provider/journal.ts`), which earlier versions
-wrote and which the provider still uses where the Go host's unused Responses path
-is composed: each side reads the other's records and a rollback keeps every one
-of them. `tests/fixtures/provider-turn-records.json` states that format.
+TypeScript journal that earlier versions wrote, so their records are read here
+and a rollback keeps every one of them. `tests/fixtures/provider-turn-records.json` states that format.
 
 The caller canonicalizes and hashes the turn identity and its intent; the store
 takes the two digests only. `Admit` answers exactly one of `admitted`,
@@ -266,9 +267,9 @@ owned by `route.Service` in `app/services/route`. The service is served as the
 `chat.route` methods and is the one owner of those turns: it decides each and
 writes its task, and the provider and runtime in TypeScript ask it (see
 [The desktop side](#the-desktop-side)).
-`tests/fixtures/route-turn-cases.json` is the behaviour it is held to, as are the
-TypeScript rules (`provider/local.ts`) that the Go host's unused Responses path
-and the tests still run; removing those is one later change.
+`tests/fixtures/route-turn-cases.json` is the behaviour it is held to, as is the
+stand-in owner of the TypeScript tests (`tests/support/turns.ts`), which no
+product code reaches.
 
 The provider takes no new initial request while Farol's tasks are not
 open. It answers 503 `TASK_STATE_UNAVAILABLE` and gives the turn up before the

@@ -1,0 +1,131 @@
+// Package lifecycle is the Computer MCP lifetime's files under one launch root,
+// in the names, bytes, modes and lock protocol of the TypeScript owner that
+// shares them: apps of both versions read each other's state.
+//
+// A marker is never repaired: one that is half written or foreign refuses and
+// stays where it is.
+package lifecycle
+
+import (
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	fence "github.com/legrch/farol/modules/computer/domain/fence"
+	domain "github.com/legrch/farol/modules/computer/domain/lifecycle"
+)
+
+// Repo holds only paths: nothing is touched until a method asks.
+type Repo struct {
+	root, directory string
+	sync, close     func(int) error
+}
+
+var _ repo.Lifecycle = (*Repo)(nil)
+
+// New takes the launch root.
+func New(root string) (*Repo, error) {
+	if !filepath.IsAbs(root) || strings.ContainsRune(root, 0) {
+		return nil, domain.ErrRoot
+	}
+	return &Repo{root: root, directory: filepath.Join(root, domain.Directory), sync: unix.Fsync, close: unix.Close}, nil
+}
+
+func owned(info unix.Stat_t) bool {
+	return int(info.Uid) == os.Geteuid() && uint32(info.Mode)&0o077 == 0
+}
+
+func kind(info unix.Stat_t) uint32 { return uint32(info.Mode) & unix.S_IFMT }
+
+// canonical reports whether a path is reached through no link.
+func canonical(path string) bool {
+	resolved, err := filepath.EvalSymlinks(path)
+	return err == nil && resolved == path
+}
+
+func (r *Repo) Ensure() error {
+	if err := os.MkdirAll(r.directory, 0o700); err != nil {
+		return err
+	}
+	for _, name := range []string{r.root, r.directory} {
+		var info unix.Stat_t
+		if err := unix.Lstat(name, &info); err != nil {
+			return err
+		}
+		if kind(info) != unix.S_IFDIR || !owned(info) || !canonical(name) {
+			return domain.ErrUnsafe
+		}
+	}
+	return nil
+}
+
+// in runs one step on a descriptor of the lifecycle directory. A marker is
+// judged by its own type, so the step never follows one.
+func (r *Repo) in(flags int, step func(dir int) error) error {
+	dir, err := unix.Open(r.directory, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC|flags, 0)
+	if err != nil {
+		return err
+	}
+	return errors.Join(step(dir), r.close(dir))
+}
+
+// change runs one step that writes. Once the step answers that the directory
+// was changed, no later failure, its closing included, can answer that nothing
+// happened.
+func (r *Repo) change(flags int, step func(dir int) (bool, error)) error {
+	changed := false
+	err := r.in(flags, func(dir int) (err error) {
+		changed, err = step(dir)
+		return err
+	})
+	if changed {
+		return domain.Doubtful(err)
+	}
+	return err
+}
+
+// list answers the names of a directory in byte order.
+func list(path string) ([]string, error) {
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(entries))
+	for i, entry := range entries {
+		names[i] = entry.Name()
+	}
+	slices.Sort(names)
+	return names, nil
+}
+
+func (r *Repo) Entries() ([]string, error) { return list(r.directory) }
+
+func (r *Repo) Fenced() ([]string, error) {
+	names, err := list(filepath.Join(r.root, fence.Directory))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return names, err
+}
+
+func (r *Repo) Sync() error {
+	return domain.Doubtful(r.in(unix.O_NOFOLLOW, func(dir int) error { return r.sync(dir) }))
+}
+
+// Identity is a random version 4 identity, as the member markers are named.
+func (r *Repo) Identity() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
+}

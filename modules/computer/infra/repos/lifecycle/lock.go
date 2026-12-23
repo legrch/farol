@@ -1,0 +1,92 @@
+package lifecycle
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	domain "github.com/legrch/farol/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/pkg/descriptor"
+)
+
+const (
+	// A lock that was just released can look taken for up to 35 ms (measured)
+	// while a child that is starting holds a copy of the descriptor, so a
+	// caller that waits for nobody still asks again for a tenth of a second.
+	released = 100 * time.Millisecond
+	between  = 25 * time.Millisecond
+)
+
+// lease gives the lock up once. It holds the bare descriptor: nothing that the
+// collector finalizes may own the lock, so a lease that is dropped keeps it
+// until the process ends.
+type lease struct {
+	once sync.Once
+	fd   int
+	err  error
+}
+
+func (l *lease) Release() error {
+	l.once.Do(func() { l.err = unix.Close(l.fd) })
+	return l.err
+}
+
+// Lock is the proof about other processes: a member holds it shared for as long
+// as it lives, and the kernel drops it when the member dies, however it dies.
+// Every failure to take it answers that the lifetime is not verified.
+func (r *Repo) Lock(ctx context.Context, exclusive bool, wait time.Duration) (repo.LifetimeLock, error) {
+	if err := r.Ensure(); err != nil {
+		return nil, err
+	}
+	if wait <= 0 {
+		wait = released
+	}
+	how := unix.LOCK_SH
+	if exclusive {
+		how = unix.LOCK_EX
+	}
+	for deadline := time.Now().Add(wait); ; {
+		fd, err := r.take(how)
+		if err == nil {
+			return &lease{fd: fd}, nil
+		}
+		if !errors.Is(err, unix.EWOULDBLOCK) || !time.Now().Before(deadline) {
+			return nil, domain.Unverified(err)
+		}
+		timer := time.NewTimer(between)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, domain.Unverified(ctx.Err())
+		case <-timer.C:
+		}
+	}
+}
+
+// take opens the lock file anew, locks it without waiting and judges it.
+func (r *Repo) take(how int) (locked int, err error) {
+	locked = -1
+	err = r.in(unix.O_NOFOLLOW, func(dir int) error {
+		fd, err := unix.Openat(dir, domain.Lock, unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0o600)
+		if err != nil {
+			return err
+		}
+		if err := unix.Flock(fd, how|unix.LOCK_NB); err != nil {
+			return errors.Join(err, unix.Close(fd))
+		}
+		info, err := descriptor.Stat(fd)
+		if err != nil || kind(info) != unix.S_IFREG || info.Nlink != 1 || !owned(info) {
+			return errors.Join(domain.ErrLock, err, unix.Close(fd))
+		}
+		locked = fd
+		return nil
+	})
+	if err != nil && locked >= 0 {
+		return -1, errors.Join(err, unix.Close(locked))
+	}
+	return locked, err
+}

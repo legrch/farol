@@ -103,6 +103,7 @@ func TestNativeFreshShellQuitAndWritableReopen(t *testing.T) {
 		t.Fatal("source export unavailable")
 	}
 	launch.StartupMode, launch.SettingsMutations = "fresh", true
+	launch.StateDirectory = launchState(t)
 	for n := 1; n <= 2; n++ {
 		request := freshShellNativeInput{launch, bundle, workspace, source.Source, n}
 		input := filepath.Join(base, fmt.Sprintf("input-%d.json", n))
@@ -231,7 +232,8 @@ func TestNativeFreshShellChild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	peer := openNativeMutationPeer(t, r, *publication, strconv.Itoa(generation))
+	prepareNativeLaunch(t, r)
+	peer := openNativeMutationPeer(t, r, *publication, strconv.Itoa(generation)).join(t)
 	checkNativeSelfTestShell(t, r, f.Generation)
 	op := fmt.Sprintf("00000000-0000-4000-8000-%012d", f.Generation+100)
 	outside := filepath.Join(f.Launch.Home, "outside-shell-workspace.txt")

@@ -193,8 +193,10 @@ func (d *drain) stop(ctx context.Context) step {
 func (s *Service) halt(ctx context.Context, parentID string) (capability.Closure, error) {
 	err := s.deps.Lifecycle.BeginStop(ctx)
 	if err == nil {
-		err = errors.Join(s.deps.Lifecycle.WaitForStop(ctx), s.deps.Connector.Stop(ctx))
+		err = s.deps.Lifecycle.WaitForStop(ctx)
 	}
+	// A Stop that could not be asked still ends the connector.
+	err = errors.Join(err, s.deps.Connector.Stop(ctx))
 	closure, closed := s.deps.Connector.Close(ctx, parentID)
 	if err = errors.Join(err, closed); err != nil {
 		return closure, err

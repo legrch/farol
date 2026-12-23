@@ -25,9 +25,9 @@ still does all of this (`configuration/{admission,pipeline,quiesce,drain}.ts`).
   verification receipt and read it back, `cleanup_ack`,
   `prerequisite_complete`, then the change. Whether the drain is still current is
   asked at the desktop's places.
-- `infra/repos/receipt` removes the receipt, `desktop/authority` answers the
-  settings and continuity ports, and the package comment of the service states
-  the lock order.
+- The launch root's one store in `infra/repos/receipt` removes the receipt,
+  `desktop/authority` answers the settings and continuity ports, and the package
+  comment of the service states the lock order.
 
 `tests/integration/authority-change-cases.test.ts` records each path of the
 desktop with its answer, the order of its calls, what the stop journal was handed
@@ -36,7 +36,8 @@ kills a drain after every step over the real stop journal. The rows are recorded
 again while the desktop still does this, over the core that writes the settings,
 and are frozen at the switch. `tests/support/recorders.ts` stands in for the
 core's write of a stop, and asks whether the drain is current where the removed
-desktop writer asked.
+desktop writer asked. The receipt rows of `authority-change-digests.json` are
+frozen already: the TypeScript cleanup they were recorded from is deleted.
 
 Where Go differs, on purpose:
 
@@ -108,7 +109,9 @@ Composition still needs three adapters:
 The key change has one owner of its reservation: `Configure` of the custody
 service asks `Reserve` before its gate, for the settings command and for
 save-and-connect alike, and releases it after the settlement
-(`desktop/authority` answers that port). `Change` only applies the command.
+(`desktop/authority` answers that port). `Change` only applies the command. Until
+this switch the reservation is the desktop's, and the custody service takes it as
+a [fact of the request](connector.md#the-key-and-the-app-check).
 
 The switch deletes `configuration/{admission,pipeline,quiesce,drain}.ts` (the
 reply publication stays), the reservation in `host/transition.ts`,

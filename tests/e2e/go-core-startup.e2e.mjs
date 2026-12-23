@@ -198,7 +198,7 @@ const contract = Object.freeze({
     "Explicit packaged --reopen --read-discard --edit-snapshot: existing disposable UTF-8 canary, normal configuration write grant/Verify, preload Prepare, independently read raw bytes/count/SHA-256, retained root/profile/current generation and unchanged Chat/participants, exact Cancel, restore read grant/Verify, then original read-discard/account journey",
   editSnapshotLimits: snapshotLimits,
   settingsEditMutation:
-    "Explicit packaged --reopen --settings-edit-mutation: normal workspace/write/Verify, actual React Prepare/Old/New/Apply once, independent raw bytes and owner-v2 journal/key/context/generation/hash, known same-op duplicate refused, original pending result retained through clean Quit and same-package/profile reopen, exact UI/preload Observe then actual React Record result delivery once, confirmed notice removal/pending null/revision+1, with no extra effect or provider Send; Go owns pending/Offer/ACK; the existing TS writer supplies only typed conditional storage",
+    "Explicit packaged --reopen --settings-edit-mutation: normal workspace/write/Verify, actual React Prepare/Old/New/Apply once, independent raw bytes and owner-v2 journal/key/context/generation/hash, known same-op duplicate refused, original pending result retained through clean Quit and same-package/profile reopen, exact UI/preload Observe then actual React Record result delivery once, confirmed notice removal/pending null/revision+1, with no extra effect or provider Send; Go owns the edit, pending/Offer/ACK and the settings write",
   settingsEditMutationLimits: mutationLimits,
   readDiscardLimits: [
     "Settings replies do not instrument executor origin. Source-only self-tests and a package built from ff2d84d4d2fb85bfc2fe9696696c0a90ddb1162e can still exercise TypeScript listings; Go acceptance requires Lead's new integrated package and exact production-source mapping of all three Settings commands to the Go owner executor",
@@ -600,11 +600,9 @@ async function attest(selected) {
   if (selected.editSnapshot) {
     editSnapshotInputs = [
       "src/apps/desktop/main.ts",
-      "src/apps/desktop/workspace-edit.ts",
-      "apps/desktop/core/workspace.ts",
+      "apps/desktop/configuration/folder.ts",
       "apps/desktop/core/host.ts",
       "apps/desktop/core/authority.ts",
-      "apps/desktop/bridge/delivery.ts",
       "apps/desktop/bridge/settings.ts",
       "apps/desktop/configuration/product.ts",
       "src/modules/computer/infra/repo/settings.ts",
@@ -632,6 +630,7 @@ async function attest(selected) {
     );
     mutationInputs = [
       "src/apps/desktop/main.ts",
+      "apps/desktop/configuration/folder.ts",
       "apps/desktop/configuration/product.ts",
       "src/apps/desktop/settings/rules.ts",
       "src/ui/renderer/settings.tsx",
@@ -2359,12 +2358,12 @@ async function native(selected, inputs, report, save) {
                 "modules/computer/app/services/edit/observe.go",
                 "modules/computer/app/services/operation/registry.go",
                 "modules/computer/desktop/policy/document.go",
-                "modules/computer/desktop/policy/delivery.go",
-                "modules/computer/desktop/settings/mapping.go",
+                "modules/computer/desktop/folder/wire.go",
+                "modules/computer/desktop/folder/delivery.go",
+                "modules/computer/app/services/folder/edit.go",
+                "modules/computer/app/services/folder/observe.go",
                 "modules/computer/desktop/settings/delivery.go",
-                "modules/computer/desktop/settings/deadline.go",
                 "modules/computer/desktop/settings/result.go",
-                "modules/computer/desktop/settings/outcome.go",
                 "modules/computer/desktop/settings/mutation.go",
                 "boot/boot.go",
                 "boot/container/serve.go",
@@ -2459,7 +2458,7 @@ async function native(selected, inputs, report, save) {
           controlPath:
             "Existing normal window.farol.configure; React Settings has no Prepare/edit/Cancel controls. Real edit UI acceptance remains open.",
           executorOrigin:
-            "Source-bound normal packaged main -> readGoWorkspaceSnapshot -> GoCoreHost.snapshotSettingsWorkspace -> GoComputerAuthority.snapshotSettings -> computer.settings.snapshot; no independent Go RPC counter",
+            "Source-bound normal packaged main -> configuration/folder.ts -> computer.folder.prepare and computer.folder.preview -> the Go folder owner; no independent Go RPC counter",
           sourceBinding: {
             packageSourceCommit: inputs.identity.sourceCommit,
             productionMainSHA: inputs.mainSHA,

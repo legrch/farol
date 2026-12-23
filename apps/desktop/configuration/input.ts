@@ -6,21 +6,6 @@ import type { TaskModelPolicyResolver } from "../bridge/policy";
 
 export const WORKSPACE_DRIFT_NEEDS_ACTION =
   "Farol withdrew a folder check because that folder no longer matches the one you approved. Check each folder; remove and add again any that keeps refusing, then connect.";
-
-// The check evidence a drift observation is conditioned on: the folder's own
-// saved check and the Computer step's current verification.
-export function workspaceCheckEvidence(
-  settings: ProductSettings,
-  workspaceId: string,
-): string {
-  const workspace = settings.computer.workspaces.find(
-    (item) => item.workspaceId === workspaceId,
-  );
-  return JSON.stringify({
-    accessCheck: workspace?.accessCheck ?? null,
-    verified: settings.setup.computer.verified ?? null,
-  });
-}
 export type ProductSettingsStoreOptions = Readonly<{ root: string }>;
 
 // Only trusted desktop composition can bind one original Go Stop parent to the

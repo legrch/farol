@@ -6,8 +6,6 @@ import {
 } from "./wait";
 import type {
   confirmSeparateAppVerificationAttempt,
-  connectorAppVerificationAttemptExists,
-  prepareConnectorAppVerificationAttempt,
   SeparateAppVerification,
 } from "./attempt";
 import type { connectorVerificationProof } from "./proof";
@@ -26,6 +24,7 @@ import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 import {
   connectorAppBindingCurrent,
+  connectorAppScope,
   type ConnectorAppVerificationBinding,
   type createConnectorCheck,
 } from "./check";
@@ -36,8 +35,8 @@ import type { connectorSupervisor } from "./supervisor";
 // owner; each `let` there is a late getter here, read afresh after every await
 // at the same place the original read it. A check that is already attached is
 // handed to the connection check; a first verification reserves both task
-// routes before its first await, claims Go's one verification before it sends,
-// and sends at most one ChatGPT message. A refusal before that claim sends
+// routes before its first await, claims Go's one Send of the challenge before it
+// sends, and sends at most one ChatGPT message. A refusal before that claim sends
 // nothing, and a lost reply is observed again from its original receipt, never
 // sent a second time.
 
@@ -47,9 +46,7 @@ type Check = ReturnType<typeof createConnectorCheck>;
 export type ConnectorVerifyPorts = Readonly<{
   configuration: () => Pick<
     ProductConfigurationService,
-    | "snapshot"
-    | "recordSecureMcpAppPending"
-    | "clearSecureMcpAppPendingBeforeSubmit"
+    "snapshot" | "custody"
   > | null;
   chatGptRoute: () => ChatGptRoute | null;
   secureMcpConnectorRuntime: () => Pick<
@@ -69,7 +66,6 @@ export type ConnectorVerifyPorts = Readonly<{
   buildIdentity: Readonly<{ buildId: string }>;
   runtimeEnvironment: string;
   randomUUID: () => string;
-  statePaths: () => Readonly<{ secureMcpLaunch: string }>;
   configurationFailure: (
     code: Extract<ProductConfigurationResult, { ok: false }>["error"],
   ) => ProductConfigurationResult;
@@ -86,9 +82,7 @@ export type ConnectorVerifyPorts = Readonly<{
   connectorConnection: Pick<Supervisor["connectorConnection"], "sample">;
   currentConnectionStatus: Supervisor["currentConnectionStatus"];
   connectorVerificationProof: typeof connectorVerificationProof;
-  connectorAppVerificationAttemptExists: typeof connectorAppVerificationAttemptExists;
   confirmSeparateAppVerificationAttempt: typeof confirmSeparateAppVerificationAttempt;
-  prepareConnectorAppVerificationAttempt: typeof prepareConnectorAppVerificationAttempt;
   prepareConnectorCheckDocument: typeof prepareConnectorCheckDocument;
   waitForConnectorAppReceipt: typeof waitForConnectorAppReceipt;
 }>;
@@ -105,7 +99,6 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
     buildIdentity,
     runtimeEnvironment,
     randomUUID,
-    statePaths,
     configurationFailure,
     embeddedBrowserEnabled,
     chatGptTaskAdmissionReady,
@@ -114,9 +107,7 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
     connectorConnection,
     currentConnectionStatus,
     connectorVerificationProof,
-    connectorAppVerificationAttemptExists,
     confirmSeparateAppVerificationAttempt,
-    prepareConnectorAppVerificationAttempt,
     prepareConnectorCheckDocument,
     waitForConnectorAppReceipt,
   } = ports;
@@ -329,23 +320,18 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
           "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
         );
       }
-      const stateRoot = statePaths().secureMcpLaunch;
-      try {
-        if (
-          await connectorAppVerificationAttemptExists(
-            stateRoot,
-            proofScope.challengeSha256,
-          )
-        ) {
-          return configurationFailure(
-            "CONNECTOR_APP_VERIFICATION_ALREADY_ATTEMPTED",
-          );
-        }
-      } catch {
+      // Asked before anything is prepared; the claim itself asks again.
+      const { answer: consumed } = await configuration()!.custody("attempted", {
+        challengeSha256: proofScope.challengeSha256,
+      });
+      if (consumed.status !== "done")
         return configurationFailure(
           "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE",
         );
-      }
+      if (consumed.attempted)
+        return configurationFailure(
+          "CONNECTOR_APP_VERIFICATION_ALREADY_ATTEMPTED",
+        );
       // Use the retained browser as a browser. A new temporary document keeps
       // Chromium history, without a second window or a parallel conversation.
       verificationRoute = chatGptRoute()!;
@@ -373,6 +359,9 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
           ? `Use the selected ${appName} app to call farol_connector_verify_catalogue once with challenge "${challenge!.value}". No workspace is configured. Do not read files or run commands. Reply briefly with the result.`
           : `Use the selected ${appName} app to call farol_connector_verify once with challenge "${challenge!.value}" and workspaceId "${workspaceId}". Do not read file contents. Reply briefly with the result.`;
       let claimed = false;
+      // Whether Go may have marked this check pending: a refused claim marked
+      // nothing, and another check's mark is not this one's to withdraw.
+      let marked = false;
       const timingId = runtimeEnvironment === "dev" ? randomUUID() : null;
       const result = await verificationRoute.runReadonlyTask(
         prompt,
@@ -432,17 +421,40 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
               !connectorAppBindingCurrent(admitted.settings, expectedBinding)
             )
               throw new Error("CONNECTOR_APP_VERIFICATION_STATE_CHANGED");
-            await prepareConnectorAppVerificationAttempt(
-              stateRoot,
-              proofScope.challengeSha256,
-              async () =>
-                (
-                  await configuration()!.recordSecureMcpAppPending(
-                    runtime.runtimeGeneration,
-                  )
-                ).ok,
-              separateAttempt,
-            );
+            // Go consumes the challenge and records the check as pending,
+            // both before the Send. Only a claim answered done grants it.
+            const separated = separateAttempt?.expected;
+            const { answer } = await configuration()!.custody("claim", {
+              scope: connectorAppScope(expectedBinding),
+              ...(separateAttempt && separated
+                ? {
+                    separate: {
+                      expected: {
+                        tunnelId: separated.tunnelId,
+                        appName: separated.appName,
+                        connectorGeneration: String(
+                          separated.connectorGeneration,
+                        ),
+                        computerGeneration: String(
+                          separated.computerGeneration,
+                        ),
+                        runtimeGeneration: separated.runtimeGeneration,
+                        challengeSha256: separated.challengeSha256,
+                        buildId: separated.buildId,
+                        ...(separated.workspaceId === null
+                          ? {}
+                          : { workspaceId: separated.workspaceId }),
+                      },
+                      binding: separateAttempt.binding,
+                    },
+                  }
+                : {}),
+            });
+            marked = answer.status !== "refused";
+            if (answer.status !== "done")
+              throw new Error(
+                answer.code ?? "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE",
+              );
             claimed = true;
           },
         },
@@ -461,14 +473,13 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
           return configurationFailure(
             "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
           );
-        if (
-          !separateAttempt &&
-          beforeSubmit.settings.setup.connect.outcomeUnknown
-        ) {
-          const cleared =
-            await configuration()!.clearSecureMcpAppPendingBeforeSubmit(
-              expectedBinding,
-            );
+        // Nothing was sent: Go withdraws the mark of exactly this attempt, if
+        // there is one.
+        if (!separateAttempt && marked) {
+          const { result: cleared } = await configuration()!.custody("clear", {
+            scope: connectorAppScope(expectedBinding),
+            separate: false,
+          });
           if (!cleared.ok)
             return configurationFailure(
               "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",

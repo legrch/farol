@@ -73,3 +73,37 @@ func value(d *json.Decoder, depth int) error {
 	}
 	return nil
 }
+
+// Stringify writes v as JavaScript's JSON.stringify would, without a final
+// newline, for files an older TypeScript version reads and compares byte for
+// byte. encoding/json alone escapes <, > and & and the two line separators.
+// It holds for text, booleans, integers, null and structs of those.
+func Stringify(v any) ([]byte, error) {
+	var text bytes.Buffer
+	encoder := json.NewEncoder(&text)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(v); err != nil {
+		return nil, err
+	}
+	encoded := bytes.TrimSuffix(text.Bytes(), []byte("\n"))
+	plain := make([]byte, 0, len(encoded))
+	for i := 0; i < len(encoded); i++ {
+		if encoded[i] != '\\' {
+			plain = append(plain, encoded[i])
+			continue
+		}
+		// An escape is taken whole, so an escaped backslash never starts one.
+		switch {
+		case bytes.HasPrefix(encoded[i:], []byte(`\u2028`)):
+			plain = append(plain, "\u2028"...)
+			i += 5
+		case bytes.HasPrefix(encoded[i:], []byte(`\u2029`)):
+			plain = append(plain, "\u2029"...)
+			i += 5
+		default:
+			plain = append(plain, encoded[i], encoded[i+1])
+			i++
+		}
+	}
+	return plain, nil
+}

@@ -385,23 +385,19 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
   ],
   commands: [
     {
-      id: "computer.settings.search",
-      file: "apps/desktop/configuration/computer.ts",
-      symbol: "createConfigurationComputer.configureAdmittedComputer",
+      id: "computer.folder.search",
+      file: "apps/desktop/configuration/folder.ts",
+      symbol: "createFolderCommands.configureAdmittedFolder",
       command: "computer.search-workspace",
       classification: "selected-go",
-      requiredCall: "desktopGoCore().searchSettingsWorkspace",
+      requiredCall: "ask",
+      requiredArgument: "search",
       allowedCalls: [
-        "verifiedProductWorkspace",
-        "configurationFailure",
-        "configuration().snapshot",
-        "configuration",
-        "desktopGoCore",
-        "desktopGoCore().searchSettingsWorkspace",
-        "ProductConfigurationResultSchema.parse",
-        "result.matches.map",
+        "ask",
+        "ok",
+        "found.answer.matches.map",
         "Number",
-        "workspaceReadFailure",
+        "ports.configurationFailure",
       ],
     },
   ],
@@ -615,9 +611,12 @@ export function assertRuntimeLaunchManifest(manifest) {
         "classification",
         "requiredCall",
         "allowedCalls",
+        ...(row.requiredArgument === undefined ? [] : ["requiredArgument"]),
       ]) ||
       !relative(row.file) ||
       row.classification !== "selected-go" ||
+      (row.requiredArgument !== undefined &&
+        (typeof row.requiredArgument !== "string" || !row.requiredArgument)) ||
       !["id", "symbol", "command", "requiredCall"].every(
         (key) => typeof row[key] === "string" && row[key],
       ) ||

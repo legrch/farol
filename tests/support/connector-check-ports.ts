@@ -55,12 +55,8 @@ export function connectorCheckHost(
     },
     randomUUID: call("randomUUID"),
     connectorVerificationProof: call("connectorVerificationProof"),
-    statePaths: call("statePaths"),
     configurationFailure: call("configurationFailure"),
     embeddedBrowserEnabled: call("embeddedBrowserEnabled"),
-    connectorAppVerificationAttemptExists: call(
-      "connectorAppVerificationAttemptExists",
-    ),
     currentConnectionStatus: call("currentConnectionStatus"),
   };
   return host as unknown as ConnectorCheckPorts;

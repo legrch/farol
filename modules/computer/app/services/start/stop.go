@@ -63,8 +63,11 @@ func (s *Service) halt(ctx context.Context, seen *capability.StartRevision) (cap
 	revision, err := s.deps.Lifecycle.BeginStop(ctx)
 	if err == nil {
 		*seen = revision
-		err = errors.Join(s.deps.Lifecycle.WaitForStop(ctx), s.deps.Tunnel.Stop())
+		err = s.deps.Lifecycle.WaitForStop(ctx)
 	}
+	// A Stop that could not be asked still ends the tunnel this run owns; nothing
+	// is confirmed by it.
+	err = errors.Join(err, s.deps.Tunnel.Stop())
 	closure, closed := s.deps.Session.Close(ctx)
 	if errors.Join(err, closed) != nil || s.deps.Lifecycle.ConfirmStop(ctx, revision) != nil {
 		s.deps.Tunnel.Closing(false)

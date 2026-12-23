@@ -29,9 +29,9 @@ import { chatGptTaskConversation } from "../../apps/desktop/runtime/route";
 import { startCodexChatGptProvider } from "../../apps/desktop/provider/chatgpt";
 import { startCodexCallerRelay } from "../../src/apps/desktop/codex-caller-relay";
 import { CodexCallerRelayClient } from "../support/relay";
-import type { ProviderTurnJournal } from "../../apps/desktop/provider/journal";
+import type { ProviderTurnJournal } from "../support/journal";
 import { CHATGPT_MODEL_ID } from "../../src/pkg/model-route/contract";
-import { localOwner } from "../../apps/desktop/provider/local";
+import { localOwner } from "../support/turns";
 import type { PageEnd } from "../../apps/desktop/provider/owner";
 import { claimedSurfaces, wrapped } from "../support/owner";
 

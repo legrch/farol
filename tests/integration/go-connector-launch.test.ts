@@ -11,7 +11,6 @@ import {
   type ConnectorLaunch,
 } from "../../apps/desktop/bridge/connector-launch.ts";
 import { connectorParent } from "../../apps/desktop/bridge/parent.ts";
-import { PrivateMcpLifecycle } from "../../src/modules/computer/infra/mcp/lifecycle.ts";
 
 // Linux is a test target: its shared temporary directory stands in for the
 // macOS one, for this file only. The application keeps "/private/tmp".
@@ -517,15 +516,11 @@ describe("the Computer MCP entry on a launch file an older version left", () => 
       const file = at("launch", "computer-launch.json");
       const bytes = olderLaunch(at("workspace"));
       fs.writeFileSync(file, bytes, { mode: 0o600 });
-      // The older desktop prepared this lifecycle before it started the entry.
-      await new PrivateMcpLifecycle(at("launch")).prepare(
-        createHash("sha256").update(bytes).digest("hex"),
-      );
       const launchTree = () =>
         fs
           .readdirSync(at("launch"), { recursive: true, encoding: "utf8" })
           .sort();
-      const prepared = launchTree();
+      const before = launchTree();
       fs.writeFileSync(at("recorder.cjs"), recorder);
       fs.writeFileSync(at("calls"), "");
       // The production entry, bundled and placed as the package places it,
@@ -592,7 +587,7 @@ describe("the Computer MCP entry on a launch file an older version left", () => 
       }).toEqual({
         answered: "",
         calls: "",
-        launch: prepared,
+        launch: before,
         code: 1,
         failure: "Farol Computer MCP failed to start.\n",
       });

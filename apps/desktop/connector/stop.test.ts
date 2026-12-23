@@ -55,16 +55,12 @@ function fixture(calls: Calls = []) {
   };
   const record = vi.fn();
   const store = { record };
-  const launchPaths: string[] = [];
-  const paths = { secureMcpLaunch: "/launch/a" };
   const created: unknown[] = [];
   const ports = {
     secureMcpConnectorRuntime: () => state.connector,
     desktopGoCore: () => state.core,
     operationsStore: () => store,
-    statePaths: () => paths,
-    createLifecycle: (launch: string) => {
-      launchPaths.push(launch);
+    createLifecycle: () => {
       created.push(lifecycle);
       return lifecycle;
     },
@@ -78,8 +74,6 @@ function fixture(calls: Calls = []) {
     lifecycle,
     calls,
     record,
-    paths,
-    launchPaths,
     created,
     makeConnector,
     makeCore,
@@ -303,14 +297,13 @@ describe("connector stop", () => {
   });
 
   describe("lifecycle accessor", () => {
-    it("builds one lifecycle, from the launch root read at first use", () => {
+    it("builds one hold, at first use", () => {
       const f = fixture();
-      expect(f.launchPaths).toEqual([]);
+      expect(f.created).toHaveLength(0);
       const first = f.stop.computerMcpLifecycle();
-      f.paths.secureMcpLaunch = "/launch/b";
       const second = f.stop.computerMcpLifecycle();
       expect(second).toBe(first);
-      expect(f.launchPaths).toEqual(["/launch/a"]);
+      expect(f.created).toHaveLength(1);
     });
 
     it("shares that one lifecycle with the stop path", async () => {
@@ -318,7 +311,7 @@ describe("connector stop", () => {
       const lifecycle = f.stop.computerMcpLifecycle();
       await f.stop.stopAndConfirmComputerMcp();
       expect(lifecycle).toBe(f.lifecycle);
-      expect(f.launchPaths).toEqual(["/launch/a"]);
+      expect(f.created).toHaveLength(1);
       expect(f.lifecycle.confirmStop).toHaveBeenCalledOnce();
     });
   });

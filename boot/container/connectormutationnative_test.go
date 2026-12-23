@@ -5,6 +5,7 @@ package container
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	app "github.com/legrch/farol/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/pkg/ipc"
 )
 
@@ -136,6 +138,52 @@ func (p *nativeMutationPeer) call(t *testing.T, method, operation string, body a
 	return reply.Result
 }
 
+// launchState is a private state directory for the launch root of one native
+// runtime.
+func launchState(t *testing.T) string {
+	t.Helper()
+	directory, err := filepath.EvalSymlinks(t.TempDir())
+	if err == nil {
+		err = errors.Join(os.Chmod(directory, 0o700), os.MkdirAll(computerAuthority(directory), 0o700))
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return directory
+}
+
+// memberFixture is a runtime with a launch root that has prepared the contract
+// its connector connections serve.
+func memberFixture(t *testing.T) (NativeLaunch, *nativeRuntime) {
+	t.Helper()
+	launch, runtime := retirementStorageFixtureAs(t, true, false, "owner", false, func(l *NativeLaunch) { l.StateDirectory = launchState(t) })
+	prepareNativeLaunch(t, runtime)
+	return launch, runtime
+}
+
+var nativeContract = strings.Repeat("b", 64)
+
+func prepareNativeLaunch(t *testing.T, runtime *nativeRuntime) {
+	t.Helper()
+	now, err := runtime.launch.lifetime.Proof(context.Background(), app.ProofQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runtime.launch.lifetime.Prepare(context.Background(), app.PrepareCommand{Digest: nativeContract, Seen: now.Revision}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// join makes the connection a member of the launch root, which its first call
+// has to do.
+func (p *nativeMutationPeer) join(t *testing.T) *nativeMutationPeer {
+	t.Helper()
+	if out := p.call(t, "computer.member.join", "", wire.ComputerMemberJoin{Digest: nativeContract}); out.Status != "ok" {
+		t.Fatal("native member refused", out.Status, out.Code)
+	}
+	return p
+}
+
 func nativeMutationResult(t *testing.T, out *wire.Outcome, phase string) wire.ComputerConnectorMutationResponse {
 	t.Helper()
 	var result wire.ComputerConnectorMutationResponse
@@ -146,13 +194,13 @@ func nativeMutationResult(t *testing.T, out *wire.Outcome, phase string) wire.Co
 }
 
 func TestNativeConnectorMutationNormalRuntimeSocketAndReconnect(t *testing.T) {
-	launch, runtime := retirementStorageFixture(t, true)
+	launch, runtime := memberFixture(t)
 	workspace := filepath.Join(launch.Profile.Root, "workspace")
 	if err := os.Mkdir(workspace, 0700); err != nil {
 		t.Fatal(err)
 	}
 	publication := nativeSettingsPublication(t, runtime, workspace, 1)
-	peer := openNativeMutationPeer(t, runtime, publication, "9007199254740993")
+	peer := openNativeMutationPeer(t, runtime, publication, "9007199254740993").join(t)
 	const workspaceID = "00000000-0000-4000-8000-000000000004"
 	write := wire.ComputerConnectorWrite{Execution: peer.opened.Execution, CallId: "create", WorkspaceId: workspaceID, RelativePath: "note.md", Content: "one old fragment\n"}
 	first := nativeMutationResult(t, peer.call(t, "computer.workspace.write", "native-create", write), "completed")
@@ -178,7 +226,7 @@ func TestNativeConnectorMutationNormalRuntimeSocketAndReconnect(t *testing.T) {
 	if _, err := runtime.connector.Close(context.Background(), "first-close", wire.ComputerConnectorClose{Binding: peer.opened.Endpoint.Binding}); err != nil {
 		t.Fatal(err)
 	}
-	next := openNativeMutationPeer(t, runtime, publication, "9007199254740994")
+	next := openNativeMutationPeer(t, runtime, publication, "9007199254740994").join(t)
 	read := wire.ComputerConnectorMutationRead{Execution: next.opened.Execution, CallId: "observe", WorkspaceId: workspaceID, RelativePath: write.RelativePath, OperationId: "native-edit"}
 	retained := nativeMutationResult(t, next.call(t, "computer.workspace.mutation.read", "", read), "completed")
 	if retained.Origin != second.Origin || retained.Execution != read.Execution || retained.Origin.Execution == retained.Execution || retained.Receipt.AfterSHA256 != second.Receipt.AfterSHA256 {
@@ -207,13 +255,13 @@ func TestNativeConnectorMutationNormalRuntimeSocketAndReconnect(t *testing.T) {
 }
 
 func TestNativeConnectorRemoveRetainsOriginalAndPreservesReplacement(t *testing.T) {
-	launch, runtime := retirementStorageFixture(t, true)
+	launch, runtime := memberFixture(t)
 	workspace := filepath.Join(launch.Profile.Root, "workspace")
 	if err := os.Mkdir(workspace, 0700); err != nil {
 		t.Fatal(err)
 	}
 	publication := nativeSettingsPublication(t, runtime, workspace, 1)
-	peer := openNativeMutationPeer(t, runtime, publication, "1")
+	peer := openNativeMutationPeer(t, runtime, publication, "1").join(t)
 	const workspaceID = "00000000-0000-4000-8000-000000000004"
 	write := wire.ComputerConnectorWrite{Execution: peer.opened.Execution, CallId: "create", WorkspaceId: workspaceID, RelativePath: "owned.md", Content: "owned"}
 	created := nativeMutationResult(t, peer.call(t, "computer.workspace.write", "create-owned", write), "completed")

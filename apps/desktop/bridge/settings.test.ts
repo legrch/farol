@@ -61,6 +61,7 @@ function harness() {
   const call = (method: string) =>
     calls.filter((item) => item.method === `computer.settings.${method}`);
   return {
+    client,
     documents,
     calls,
     call,
@@ -100,7 +101,6 @@ describe("the settings document bridge", () => {
     await expect(reply).resolves.toEqual({
       status: "done",
       code: undefined,
-      sourceChanged: undefined,
       receipt: undefined,
     });
     expect(h.shown).toEqual(["2"]);
@@ -215,47 +215,60 @@ describe("the settings document bridge", () => {
     await expect(reply).resolves.toEqual({ status: "unknown" });
   });
 
-  // A hold that is not given up keeps an installed update out. Giving it up is
-  // idempotent, and the edit that asks does not wait.
-  it("sends a release that never left again until it has, or the core ends", async () => {
-    vi.useFakeTimers();
+  // The key's owner: one request each, and only the question is a read.
+  it("asks the key's owner once and reads what it answers", async () => {
     const h = harness();
-    const releases = () => h.call("document.release");
-    const reply = h.documents.release("held");
-    releases()[0]!.fail(new RequestNotSentError());
-    await expect(reply).resolves.toEqual({
-      status: "refused",
-      code: "SETTINGS_UNAVAILABLE",
+    h.follow();
+    const custody = (name: string) =>
+      h.calls.filter((item) => item.method === `computer.custody.${name}`);
+    const saved = h.documents.custody("configure", {
+      tunnelId: "t",
+      reserved: true,
+      running: false,
+      unresolved: false,
     });
-    await vi.advanceTimersByTimeAsync(100);
-    releases()[1]!.answer({
-      status: "unavailable",
-      code: "handler_backpressure",
-    } as Partial<Outcome>);
-    await vi.advanceTimersByTimeAsync(100);
-    expect(releases()).toHaveLength(3);
-    releases()[2]!.answer(done("2"));
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(releases()).toHaveLength(3);
-    expect(new Set(releases().map((call) => call.operationId)).size).toBe(3);
+    expect(custody("configure")[0]!.operationId).toEqual(expect.any(String));
+    custody("configure")[0]!.answer(done("2"));
+    await expect(saved).resolves.toEqual({
+      status: "done",
+      code: undefined,
+      recovery: null,
+      stored: undefined,
+      attempted: undefined,
+      evidence: undefined,
+    });
+    expect(h.shown).toEqual(["2"]);
 
-    // A core that is gone takes its holds with it, and one that may have the
-    // request is not asked again.
-    for (const code of ["backend_unavailable", "client_closed"]) {
-      const lost = h.documents.release(code);
-      releases().at(-1)!.fail(new BridgeError("unavailable", code));
-      await lost;
-      const asked = releases().length;
-      await vi.advanceTimersByTimeAsync(1_000);
-      expect(releases()).toHaveLength(asked);
+    const asked = h.documents.custody("attempted", {
+      challengeSha256: "a".repeat(64),
+    });
+    expect(custody("attempted")[0]!.operationId).toBeUndefined();
+    custody("attempted")[0]!.answer({
+      data: {
+        status: "done",
+        state: state("2"),
+        attempted: true,
+      } as unknown as Json,
+    });
+    await expect(asked).resolves.toMatchObject({ attempted: true });
+
+    // A consumed operation says nothing about the key, and a lost answer
+    // leaves the recovery unsaid.
+    for (const lose of [
+      (call: Call) =>
+        call.answer({ status: "refused", code: "computer_custody_repeated" }),
+      (call: Call) =>
+        call.fail(new BridgeError("unknown", "deadline_exceeded")),
+    ]) {
+      const reply = h.documents.custody("settle", {});
+      lose(custody("settle").at(-1)!);
+      await expect(reply).resolves.toEqual({ status: "unknown" });
     }
-    const ending = h.documents.release("ending");
-    releases().at(-1)!.fail(new RequestNotSentError());
-    await ending;
-    const asked = releases().length;
-    await h.documents.stop();
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(releases()).toHaveLength(asked);
+    expect(custody("settle")).toHaveLength(2);
+    await expect(
+      h.documents.custody("attempted", { challengeSha256: 1 } as never),
+    ).resolves.toEqual({ status: "refused", code: "SETTINGS_INPUT_INVALID" });
+    expect(custody("attempted")).toHaveLength(1);
   });
 
   it("refuses what the wire cannot carry, without a request", async () => {
@@ -268,8 +281,6 @@ describe("the settings document bridge", () => {
 
   it("names each other request and its operation", async () => {
     const h = harness();
-    void h.documents.clear("older");
-    void h.documents.release("held");
     void h.documents.stopped({
       parentOperationId: "stop",
       effectId: "effect",
@@ -281,13 +292,26 @@ describe("the settings document bridge", () => {
       now: at,
     });
     expect(h.calls.map((call) => [call.method, call.body])).toEqual([
-      ["computer.settings.document.clear", { operationId: "older" }],
-      ["computer.settings.document.release", { operationId: "held" }],
       [
         "computer.settings.document.stop",
         expect.objectContaining({ parentOperationId: "stop" }),
       ],
     ]);
+  });
+
+  // Another owner's read changes nothing, so it names no operation.
+  it("asks a query once, without an operation", async () => {
+    const h = harness();
+    const reply = h.documents.ask(
+      "computer.folder.cancel",
+      { operationId: "held" },
+      { body: "FolderCancelRequest", answer: "FolderAnswer" },
+      { effect: false, timeoutMs: 1_000 },
+    );
+    expect(h.calls[0]!.operationId).toBeUndefined();
+    h.calls[0]!.fail(new BridgeError("unknown", "bridge_timeout"));
+    await expect(reply).resolves.toEqual({ status: "unknown" });
+    expect(h.calls).toHaveLength(1);
   });
 
   it("reads what Go wrote during another call, beside the wait", async () => {
@@ -482,5 +506,57 @@ describe("SettingsPolicyBridge", () => {
     await expect(ask({ ...ok(), requestId: "another" })).rejects.toMatchObject({
       state: "unknown",
     });
+  });
+});
+
+describe("a call of another owner over the document", () => {
+  const operationId = "00000000-0000-4000-8000-0000000000aa";
+  const cancel = (h: ReturnType<typeof harness>) =>
+    h.documents.ask(
+      "computer.folder.cancel",
+      { operationId },
+      { body: "FolderCancelRequest", answer: "FolderAnswer" },
+      { effect: true, timeoutMs: 1000 },
+    );
+
+  it.each<[string, (call: Call) => void]>([
+    ["was not written", (call) => call.fail(new RequestNotSentError())],
+    [
+      "found every handler taken",
+      (call) =>
+        call.answer({ status: "unavailable", code: "handler_backpressure" }),
+    ],
+  ])("says that a call which %s never reached it", async (_name, lose) => {
+    const h = harness();
+    const reply = cancel(h);
+    lose(h.calls[0]!);
+    await expect(reply).resolves.toStrictEqual({
+      status: "refused",
+      code: "SETTINGS_UNAVAILABLE",
+      unrun: true,
+    });
+  });
+
+  it("says nothing of the kind about a lost answer", async () => {
+    const h = harness();
+    const reply = cancel(h);
+    h.calls[0]!.fail(new BridgeError("unknown", "response_timeout"));
+    await expect(reply).resolves.toStrictEqual({ status: "unknown" });
+  });
+
+  it.each([
+    ["before the call left", "unavailable", { unrun: true }],
+    ["during the call", "unknown", {}],
+  ] as const)("says that the core went %s", async (_name, state, unrun) => {
+    const h = harness();
+    const reply = cancel(h);
+    const gone = new BridgeError(state, "backend_unavailable");
+    Object.defineProperty(h.client, "verifiedContext", {
+      get() {
+        throw gone;
+      },
+    });
+    h.calls[0]!.fail(gone);
+    await expect(reply).resolves.toMatchObject({ ...unrun, gone: true });
   });
 });

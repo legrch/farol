@@ -101,6 +101,13 @@ const workspaceMethods = new Set([
   "computer.connector.catalogueverify",
   "computer.connector.verification",
 ]);
+// This connection's membership of the launch root: its join, its departure and
+// the waiting read by which a Stop reaches it.
+const memberMethods = new Set([
+  "computer.member.join",
+  "computer.member.leave",
+  "computer.member.observe",
+]);
 // The operations log, which this process writes through the backend. Recording
 // is not an effect of this connector: each answer says what became of it.
 const logMethods = new Set([
@@ -251,6 +258,7 @@ export class SocketConnectorClient {
     const selectedRead = method === "task.codex.selected.read";
     if (
       (!workspaceMethods.has(method) &&
+        !memberMethods.has(method) &&
         !logMethods.has(method) &&
         !effect &&
         !processMethod &&

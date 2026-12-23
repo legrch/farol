@@ -13,15 +13,18 @@ import {
   type ComputerConnectorWrite,
 } from "../bridge/wire";
 import { runGoComputerMcp } from "./entry";
+import { ConnectorMember } from "./member";
 
-// Actual stdio composition with fake IO ports. No socket, private lifecycle
-// files, process launch, tunnel, app or provider is exercised here.
+// Actual stdio composition and member adapter with fake IO ports. No socket, Go
+// core, process launch, tunnel, app or provider is exercised here. The member
+// calls have ports of their own: join, leave (release) and the waiting read.
 const ports = vi.hoisted(() => ({
   capabilities: [] as string[],
   connect: vi.fn(),
   close: vi.fn(async () => {}),
-  release: vi.fn(async () => {}),
-  join: vi.fn(),
+  release: vi.fn((_state: unknown) => {}),
+  join: vi.fn((_digest: string): string | undefined => undefined),
+  observe: vi.fn((): Promise<{ stopping: boolean }> => new Promise(() => {})),
   servers: [] as McpServer[],
   toolNames: [] as string[],
   terminal: undefined as ConnectorTerminal | undefined,
@@ -30,10 +33,6 @@ const ports = vi.hoisted(() => ({
   unsubscribe: vi.fn(),
   subscribe: vi.fn(),
   handleClose: vi.fn(async () => {}),
-  closeHandlers: vi.fn(),
-  waitForHandlers: vi.fn(async () => {}),
-  isStopping: vi.fn(async () => false),
-  admissionClosed: false,
   request: vi.fn(),
   duringSetup: undefined as (() => void) | undefined,
   operationsShutdown: vi.fn(async () => true),
@@ -91,6 +90,7 @@ vi.mock("../bridge/connector", () => ({
       body: Json,
       options: { id?: string; operationId?: string } = {},
     ): Promise<Outcome> {
+      if (method.startsWith("computer.member.")) return member(method, body);
       // Faithful submitted-effect observation; the request port represents a
       // submitted fake write. Neither this fixture nor its result is native proof.
       try {
@@ -128,24 +128,6 @@ vi.mock("../bridge/connector", () => ({
     }
   },
 }));
-vi.mock("../../../src/modules/computer/infra/mcp/lifecycle", () => ({
-  PrivateMcpLifecycle: class {
-    async join() {
-      ports.join();
-      return { release: ports.release };
-    }
-    isStopping = ports.isStopping;
-    closeHandlers() {
-      ports.admissionClosed = true;
-      ports.closeHandlers();
-    }
-    waitForHandlers = ports.waitForHandlers;
-    enterHandler() {
-      if (ports.admissionClosed) return null;
-      return () => {};
-    }
-  },
-}));
 vi.mock("@modelcontextprotocol/server/stdio", () => ({
   serveStdio: (factory: () => McpServer) => {
     expect(ports.operationsLabels).toHaveBeenCalledOnce();
@@ -157,13 +139,28 @@ vi.mock("@modelcontextprotocol/server/stdio", () => ({
     return { close: ports.handleClose };
   },
 }));
-vi.mock("../../../src/modules/computer/infra/mcp/fence", () => ({
-  PrivateExecutionFence: class {
-    async acquireAdmission() {
-      return { admitted: true as const, release: async () => {} };
-    }
-  },
-}));
+async function member(method: string, body: Json): Promise<Outcome> {
+  const answered = {
+    requestId: "member",
+    context: { profileId: "profile", backendGeneration: "backend" },
+  };
+  if (method === "computer.member.observe")
+    return { ...answered, status: "ok", data: await ports.observe() };
+  if (method === "computer.member.leave") {
+    ports.release(body);
+    return { ...answered, status: "ok", data: {} };
+  }
+  const refused = ports.join((body as { digest: string }).digest);
+  return refused
+    ? { ...answered, status: "refused", code: refused }
+    : { ...answered, status: "ok", data: {} };
+}
+let closeHandlers: ReturnType<typeof spy<"closeHandlers">>;
+let waitForHandlers: ReturnType<typeof spy<"waitForHandlers">>;
+let leave: ReturnType<typeof spy<"leave">>;
+function spy<K extends "closeHandlers" | "waitForHandlers" | "leave">(name: K) {
+  return vi.spyOn(ConnectorMember.prototype, name);
+}
 function terminal(
   reason: ConnectorTerminal["reason"] = "transport_ended",
   submitted = 0,
@@ -232,7 +229,7 @@ it.each(["computer_workspace_write", "computer_mutation_read"])(
         retry: "never",
       });
       expect(ports.hasUnresolvedEffect).toBe(false);
-      terminate(terminal("closed", 0));
+      signal();
       await flush();
       expect(ports.release).toHaveBeenCalledExactlyOnceWith({
         effectsUnresolved: name === "computer_workspace_write",
@@ -248,16 +245,21 @@ it.each(["computer_workspace_write", "computer_mutation_read"])(
 async function flush() {
   await vi.advanceTimersByTimeAsync(0);
 }
+function signal() {
+  const registered = vi
+    .mocked(process.once)
+    .mock.calls.find(([event]) => event === "SIGTERM")!;
+  (registered[1] as () => void)();
+}
 beforeEach(() => {
   vi.useFakeTimers();
   ports.capabilities = [];
   ports.terminal = undefined;
   ports.hasUnresolvedEffect = false;
   ports.observers.clear();
-  ports.admissionClosed = false;
   ports.duringSetup = undefined;
-  ports.isStopping.mockResolvedValue(false);
-  ports.waitForHandlers.mockResolvedValue(undefined);
+  ports.join.mockReturnValue(undefined);
+  ports.observe.mockImplementation(() => new Promise(() => {}));
   ports.handleClose.mockResolvedValue(undefined);
   ports.close.mockImplementation(async () => {
     terminate(terminal("closed"));
@@ -280,6 +282,9 @@ beforeEach(() => {
     (() => undefined) as () => never,
   );
   vi.spyOn(process.stderr, "write").mockReturnValue(true);
+  closeHandlers = spy("closeHandlers");
+  waitForHandlers = spy("waitForHandlers");
+  leave = spy("leave");
 });
 afterEach(async () => {
   for (const server of ports.servers.splice(0)) await server.close();
@@ -301,9 +306,10 @@ it.each([false, true])(
       supported,
     );
     expect(ports.release).not.toHaveBeenCalled();
+    expect(ports.join).toHaveBeenCalledExactlyOnceWith("b".repeat(64));
   },
 );
-it("does not expose tools after a refused handshake and releases the original adapter lease", async () => {
+it("does not expose tools after a refused handshake, and joins nothing", async () => {
   ports.connect.mockRejectedValueOnce(Error("handshake refused"));
   await expect(
     runGoComputerMcp("/private/tmp/farol-runtime-fixture/launch.json"),
@@ -311,26 +317,67 @@ it("does not expose tools after a refused handshake and releases the original ad
   expect(ports.servers).toHaveLength(0);
   expect(ports.connect).toHaveBeenCalledTimes(1);
   expect(ports.close).toHaveBeenCalledTimes(1);
-  expect(ports.release).toHaveBeenCalledTimes(1);
+  expect(ports.join).not.toHaveBeenCalled();
+  expect(ports.release).not.toHaveBeenCalled();
   expect(ports.subscribe).not.toHaveBeenCalled();
 });
 
-it("closes admission and drains once on idle terminal without polling, reopening or inventing a clean exit", async () => {
+it("ends before any tool when the join is refused", async () => {
+  ports.join.mockReturnValue("COMPUTER_MCP_LIFECYCLE_REVOKED");
+  await expect(runGoComputerMcp("fixture")).rejects.toThrow(
+    "COMPUTER_MCP_LIFECYCLE_REVOKED",
+  );
+  expect(ports.servers).toHaveLength(0);
+  expect(ports.close).toHaveBeenCalledTimes(1);
+  expect(ports.release).not.toHaveBeenCalled();
+  expect(ports.observe).not.toHaveBeenCalled();
+});
+
+it("asks again while there is no Stop", async () => {
+  ports.observe.mockResolvedValueOnce({ stopping: false });
+  await runGoComputerMcp("fixture");
+  await flush();
+  expect(ports.observe).toHaveBeenCalledTimes(2);
+  expect(ports.handleClose).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["answers a Stop", async () => ({ stopping: true })],
+  [
+    "fails",
+    async () => {
+      throw new BridgeError("unknown", "response_timeout");
+    },
+  ],
+  ["answers nothing readable", async () => ({}) as { stopping: boolean }],
+] as const)("leaves and closes when the waiting read %s", async (_n, read) => {
+  ports.observe.mockImplementationOnce(read);
+  await runGoComputerMcp("fixture");
+  await flush();
+  expect(ports.observe).toHaveBeenCalledTimes(1);
+  expect(ports.handleClose).toHaveBeenCalledTimes(1);
+  expect(ports.release).toHaveBeenCalledExactlyOnceWith({
+    effectsUnresolved: false,
+  });
+  expect(process.exit).toHaveBeenCalledExactlyOnceWith(0);
+});
+
+it("closes admission and drains once on idle terminal without reopening or inventing a clean exit", async () => {
   ports.capabilities = ["computer.connector.verification"];
   await runGoComputerMcp("fixture");
   terminate();
-  expect(ports.admissionClosed).toBe(true);
-  expect(ports.closeHandlers).toHaveBeenCalledTimes(1);
+  expect(closeHandlers).toHaveBeenCalledTimes(1);
   terminate(terminal("transport_failed"));
   await flush();
   expect(ports.handleClose).toHaveBeenCalledTimes(1);
-  expect(ports.waitForHandlers).toHaveBeenCalledTimes(1);
+  expect(waitForHandlers).toHaveBeenCalledTimes(1);
   expect(ports.operationsShutdown).toHaveBeenCalledTimes(1);
   expect(ports.close).toHaveBeenCalledTimes(1);
-  expect(ports.release).toHaveBeenCalledTimes(1);
+  // The connection is gone, so there is no leave: Go keeps the marker.
+  expect(ports.release).not.toHaveBeenCalled();
   expect(ports.unsubscribe).toHaveBeenCalledTimes(1);
   expect(ports.observers.size).toBe(0);
-  expect(ports.isStopping).not.toHaveBeenCalled();
+  expect(ports.observe).toHaveBeenCalledTimes(1);
   expect(vi.getTimerCount()).toBe(0);
   expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
   expect(ports.connect).toHaveBeenCalledTimes(1);
@@ -341,28 +388,25 @@ it("closes admission and drains once on idle terminal without polling, reopening
 it("handles terminal before the handler is returned and safely removes a late subscription", async () => {
   ports.duringSetup = () => terminate();
   await runGoComputerMcp("fixture");
-  expect(ports.admissionClosed).toBe(true);
+  expect(closeHandlers).toHaveBeenCalledTimes(1);
   await flush();
   expect(ports.handleClose).toHaveBeenCalledTimes(1);
-  expect(ports.release).toHaveBeenCalledTimes(1);
+  expect(ports.release).not.toHaveBeenCalled();
   expect(ports.unsubscribe).toHaveBeenCalledTimes(1);
   expect(ports.observers.size).toBe(0);
   expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
 });
 
 it("keeps normal lifecycle closure clean despite recursive close triggers", async () => {
-  ports.isStopping.mockResolvedValue(true);
-  await runGoComputerMcp("fixture");
-  const signal = vi
-    .mocked(process.once)
-    .mock.calls.find(([event]) => event === "SIGTERM")![1];
+  ports.observe.mockResolvedValue({ stopping: true });
   ports.handleClose.mockImplementation(async () => {
     signal();
   });
-  await vi.advanceTimersByTimeAsync(50);
+  await runGoComputerMcp("fixture");
+  await flush();
   signal();
   await flush();
-  expect(ports.closeHandlers).toHaveBeenCalledTimes(1);
+  expect(closeHandlers).toHaveBeenCalledTimes(1);
   expect(ports.handleClose).toHaveBeenCalledTimes(1);
   expect(ports.close).toHaveBeenCalledTimes(1);
   expect(ports.release).toHaveBeenCalledTimes(1);
@@ -372,20 +416,33 @@ it("keeps normal lifecycle closure clean despite recursive close triggers", asyn
 });
 
 it("reports a transport fault during an already requested lifecycle drain as nonzero", async () => {
-  ports.isStopping.mockResolvedValue(true);
+  ports.observe.mockResolvedValue({ stopping: true });
   ports.handleClose.mockImplementation(async () => {
     terminate(terminal("transport_failed"));
   });
   await runGoComputerMcp("fixture");
-  await vi.advanceTimersByTimeAsync(50);
-  expect(ports.release).toHaveBeenCalledTimes(1);
+  await flush();
+  expect(ports.release).not.toHaveBeenCalled();
+  expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
+});
+
+const drainLine = expect.stringContaining("FAROL_MCP_GO_DRAIN:");
+
+it("does not say that a member drained when it could not leave", async () => {
+  await runGoComputerMcp("fixture");
+  leave.mockRejectedValueOnce(
+    new BridgeError("refused", "COMPUTER_MCP_LIFECYCLE_UNAVAILABLE"),
+  );
+  signal();
+  await flush();
+  expect(process.stderr.write).not.toHaveBeenCalledWith(drainLine);
   expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
 });
 
 it("does not release the original lease or claim success when adapter drain is unconfirmed", async () => {
-  ports.waitForHandlers.mockRejectedValueOnce(Error("private fixture detail"));
   await runGoComputerMcp("fixture");
-  terminate();
+  waitForHandlers.mockRejectedValueOnce(Error("private fixture detail"));
+  signal();
   await flush();
   expect(ports.close).toHaveBeenCalledTimes(1);
   expect(ports.release).not.toHaveBeenCalled();
@@ -416,13 +473,13 @@ it("retains a submitted effect as unknown through terminal drain and refuses new
       }),
   );
   let finishDrain = () => {};
-  ports.waitForHandlers.mockImplementationOnce(
+  await runGoComputerMcp("fixture");
+  waitForHandlers.mockImplementationOnce(
     () =>
       new Promise<void>((resolve) => {
         finishDrain = resolve;
       }),
   );
-  await runGoComputerMcp("fixture");
   const client = new Client({ name: "runtime-fixture", version: "1.0.0" });
   const [ct, st] = InMemoryTransport.createLinkedPair();
   await Promise.all([client.connect(ct), ports.servers[0]!.connect(st)]);
@@ -470,9 +527,9 @@ it("retains a submitted effect as unknown through terminal drain and refuses new
     expect(ports.request).toHaveBeenCalledTimes(1);
     expect(ports.close).toHaveBeenCalledTimes(1);
     expect(ports.hasUnresolvedEffect).toBe(true);
-    expect(ports.release).toHaveBeenCalledExactlyOnceWith({
-      effectsUnresolved: true,
-    });
+    expect(ports.release).not.toHaveBeenCalled();
+    // It could not leave, so it says of nothing that it drained.
+    expect(process.stderr.write).not.toHaveBeenCalledWith(drainLine);
     expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);
   } finally {
     await client.close();
@@ -482,9 +539,6 @@ it("retains a submitted effect as unknown through terminal drain and refuses new
 it("preserves the original marker when the selected adapter observation is missing", async () => {
   await runGoComputerMcp("fixture");
   ports.hasUnresolvedEffect = undefined;
-  const signal = vi
-    .mocked(process.once)
-    .mock.calls.find(([event]) => event === "SIGTERM")![1];
   signal();
   await flush();
   expect(ports.terminal?.submittedEffectCount).toBe(0);
@@ -604,9 +658,6 @@ it.each([
       });
       expect(ports.hasUnresolvedEffect).toBe(kind !== "known");
       expect(knownBackendBytes).toMatchObject({ phase: "completed" });
-      const signal = vi
-        .mocked(process.once)
-        .mock.calls.find(([event]) => event === "SIGTERM")![1];
       signal();
       await flush();
       // All submitted requests were removed before this terminal, and drain succeeds.
@@ -616,7 +667,7 @@ it.each([
         submittedEffectCount: 0,
       });
       expect(ports.handleClose).toHaveBeenCalledTimes(1);
-      expect(ports.waitForHandlers).toHaveBeenCalledTimes(1);
+      expect(waitForHandlers).toHaveBeenCalledTimes(1);
       expect(ports.close).toHaveBeenCalledTimes(1);
       expect(ports.release).toHaveBeenCalledExactlyOnceWith({
         effectsUnresolved: kind !== "known",
@@ -641,17 +692,16 @@ it.each([
 );
 
 it.each([0, 1])(
-  "uses effect count, not read-only pending count, to fence terminal drain: %s",
+  "counts effects, not pending reads, and reports no drain for a connection that ended: %s",
   async (effects) => {
     await runGoComputerMcp("fixture");
     terminate(terminal("transport_ended", 1, effects));
     await flush();
     expect(ports.hasUnresolvedEffect).toBe(effects > 0);
-    expect(ports.waitForHandlers).toHaveBeenCalledTimes(1);
+    expect(waitForHandlers).toHaveBeenCalledTimes(1);
     expect(ports.close).toHaveBeenCalledTimes(1);
-    expect(ports.release).toHaveBeenCalledExactlyOnceWith({
-      effectsUnresolved: effects > 0,
-    });
+    expect(ports.release).not.toHaveBeenCalled();
+    expect(process.stderr.write).not.toHaveBeenCalledWith(drainLine);
     expect(ports.join).toHaveBeenCalledTimes(1);
     expect(ports.request).not.toHaveBeenCalled();
     expect(process.exit).toHaveBeenCalledExactlyOnceWith(1);

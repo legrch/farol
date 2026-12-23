@@ -63,7 +63,13 @@ function makePorts(overrides: Partial<Record<string, unknown>> = {}): {
   };
   const lifecycle = {
     hasUnconfirmedStop: vi.fn(async () => false),
-    confirmedOriginalStop: () => null,
+    confirmedOriginalStop: async () => null,
+    confirmReceipt: vi.fn(async () => ({
+      parentOperationId: "x",
+      effectId: "y",
+      readback: "verified-absent",
+      digest: "z",
+    })),
   };
   const ports = {
     configuration: () => owner,
@@ -79,16 +85,9 @@ function makePorts(overrides: Partial<Record<string, unknown>> = {}): {
     codexAgentOperationActive: () => false,
     computerMcpLifecycle: () => lifecycle,
     stopAndConfirmComputerMcp: vi.fn(async () => undefined),
-    statePaths: () => ({ secureMcpLaunch: "/tmp/launch" }),
     configureAdmittedProduct: vi.fn(async () => ({ ok: true })),
     ownerComputerConsentDigest: vi.fn(() => "consent"),
     connectorRuntimeUncertain: vi.fn(() => false),
-    clearAndConfirmOriginalConnectorVerificationReceipt: vi.fn(async () => ({
-      parentOperationId: "x",
-      effectId: "y",
-      readback: "verified-absent",
-      digest: "z",
-    })),
     ...overrides,
   };
   return {

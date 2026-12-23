@@ -18,7 +18,6 @@ import {
   startRouteBRuntime,
   type RouteBRuntime,
 } from "../../apps/desktop/runtime/route";
-import { PrivateExecutionFence } from "../../src/modules/computer/infra/mcp/fence";
 import type { CheckpointContent } from "../../src/modules/chat/domain/checkpoint";
 
 const threadId = "0199c0de-0000-7000-8000-00000000f001";
@@ -85,21 +84,36 @@ describe("summary-only phase fences the Computer connector as the product compos
       );
       roots.push(root);
       await fs.mkdir(path.join(root, "core"), { mode: 0o700 });
-      // The launch root the desktop and the connector's MCP process share.
-      const launchRoot = path.join(root, "computer-authority");
-      await fs.mkdir(launchRoot, { recursive: true, mode: 0o700 });
-      const desktopFence = new PrivateExecutionFence({ root: launchRoot });
+      // The launch root the core and the connector's MCP process share.
+      const launchRoot = path.join(
+        root,
+        "core",
+        "state",
+        "secure-mcp-connector",
+        "computer-authority",
+      );
 
-      // The independent effect observer: it counts every read the fence admits.
-      // The connector's process holds its own reader over the same records.
-      let contractCalls = 0;
-      const connector = new PrivateExecutionFence({ root: launchRoot });
+      // The member of the launch root is the core's own connection here, and
+      // its workspace read is a stand-in: membership and fence are Go's, as
+      // the product composes them. The stand-in counts each entry to it.
+      const digest = "a".repeat(64);
+      const entries = () =>
+        fs
+          .readFile(path.join(root, "core", "state", "fixture-entries"), "utf8")
+          .then((bytes) => bytes.length)
+          .catch((error: NodeJS.ErrnoException) => {
+            if (error.code !== "ENOENT") throw error;
+            return 0;
+          });
       const computerRead = async () => {
-        const lease = await connector.acquireAdmission();
-        if (!lease.admitted) return { ok: false, error: { code: lease.code } };
-        contractCalls += 1;
-        await lease.release();
-        return { ok: true };
+        const out = await owner!.core.request("computer.workspace.read", {});
+        return out.status === "ok"
+          ? { status: out.status }
+          : { status: out.status, code: out.code };
+      };
+      const fenced = {
+        status: "refused",
+        code: "COMPUTER_SUMMARY_PHASE_ACTIVE",
       };
 
       const observedDuringSummary: unknown[] = [];
@@ -161,9 +175,25 @@ describe("summary-only phase fences the Computer connector as the product compos
           createFallback: vi.fn(),
           forget: async () => true,
         },
-        fence: desktopFence,
       });
-      const { controller } = owner;
+      const { controller, core } = owner;
+      // The desktop prepares the launch and the member joins it.
+      const launch = await core.request("computer.launch.observe", {});
+      expect(launch.status).toBe("ok");
+      const { lifecycleId, stopRevision } = launch.data as {
+        lifecycleId: string;
+        stopRevision: string;
+      };
+      expect(
+        await core.request(
+          "computer.launch.prepare",
+          { digest, lifecycleId, stopRevision },
+          { operationId: "prepare-fence" },
+        ),
+      ).toMatchObject({ status: "ok" });
+      expect(
+        await core.request("computer.member.join", { digest }),
+      ).toMatchObject({ status: "ok" });
       runtime = await startRouteBRuntime({
         ready: () => true,
         surfaces: claimedSurfaces(async (id) => ({
@@ -187,8 +217,8 @@ describe("summary-only phase fences the Computer connector as the product compos
 
       try {
         // Before any summary the connector serves the call (positive control).
-        expect(await computerRead()).toEqual({ ok: true });
-        expect(contractCalls).toBe(1);
+        expect(await computerRead()).toEqual({ status: "ok" });
+        expect(await entries()).toBe(1);
 
         const first = await post(
           "/responses",
@@ -223,12 +253,7 @@ describe("summary-only phase fences the Computer connector as the product compos
         await summaryStart;
         // The summary's own read was refused before anything ran.
         await vi.waitFor(() => expect(observedDuringSummary).toHaveLength(1));
-        expect(observedDuringSummary).toEqual([
-          {
-            ok: false,
-            error: { code: "COMPUTER_SUMMARY_PHASE_ACTIVE" },
-          },
-        ]);
+        expect(observedDuringSummary).toEqual([fenced]);
         // A neighbour's ordinary turn continues, but its Computer call during
         // the summary is refused the same way: the transport cannot tell the
         // two apart, so nobody executes until the summary is over.
@@ -237,17 +262,14 @@ describe("summary-only phase fences the Computer connector as the product compos
           initialRequest(neighbourId, "turn-neighbour-1", "Work on B."),
         );
         expect(await neighbourTurn.text()).toContain("Neighbour answered.");
-        expect(await computerRead()).toMatchObject({
-          ok: false,
-          error: { code: "COMPUTER_SUMMARY_PHASE_ACTIVE" },
-        });
-        expect(contractCalls).toBe(1);
+        expect(await computerRead()).toEqual(fenced);
+        expect(await entries()).toBe(1);
 
         releaseSummary();
         expect((await compacting).status).toBe(200);
         // Lowered: the same read is admitted again.
-        expect(await computerRead()).toEqual({ ok: true });
-        expect(contractCalls).toBe(2);
+        expect(await computerRead()).toEqual({ status: "ok" });
+        expect(await entries()).toBe(2);
         await expect(
           fs
             .readdir(path.join(launchRoot, "execution-fence"))

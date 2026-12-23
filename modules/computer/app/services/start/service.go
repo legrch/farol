@@ -25,6 +25,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	"github.com/legrch/farol/modules/computer/domain/settings"
@@ -87,7 +88,7 @@ type Dependencies struct {
 	Tunnel      capability.StartTunnel
 	Samples     capability.StartSamples
 	Keys        capability.StartKeys
-	Receipts    capability.StartReceipts
+	Receipts    repo.VerificationReceipt
 	Desktop     capability.StartDesktop
 	// Shipped is the tunnel client this app carries, to which a saved choice
 	// that differs is rebound; nil where a test fixture chooses the client.

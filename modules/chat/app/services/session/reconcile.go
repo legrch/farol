@@ -96,7 +96,8 @@ func Recover(ctx context.Context, deps RecoverDependencies, _ RecoverCommand) (*
 			open = append(open, client.FencedSummary{OperationID: one.operation, TaskID: one.binding.TaskID})
 		}
 	}
-	ctx = context.WithoutCancel(ctx)
+	// The caller's context ends a wait for the right to raise; what was raised
+	// by then stays.
 	if deps.Fence.Reconcile(ctx, open) != nil {
 		held := deps.Fence.Raise(ctx, sentinel.OperationID, sentinel.TaskID) == nil
 		return &RecoverResult{Status: FenceKept, Code: fenceUnreconciled, Held: held}, nil

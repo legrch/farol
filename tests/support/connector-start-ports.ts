@@ -37,7 +37,6 @@ export function connectorStartHost(
     };
   const host = {
     configuration: read("configuration"),
-    connectorCredentialStore: read("connectorCredentialStore"),
     secureMcpConnectorRuntime: read("secureMcpConnectorRuntime"),
     desktopGoCore: read("desktopGoCore"),
     summaryFenceRecovery: read("summaryFenceRecovery"),
@@ -74,9 +73,6 @@ export function connectorStartHost(
     e2eTunnelClientExecutable: call("e2eTunnelClientExecutable"),
     verifyTunnelClientExecutable: call("verifyTunnelClientExecutable"),
     verifySelectedTunnelClient: call("verifySelectedTunnelClient"),
-    clearConnectorVerificationReceipt: call(
-      "clearConnectorVerificationReceipt",
-    ),
     connectorAttemptGeneration: call("connectorAttemptGeneration"),
   };
   return host as unknown as ConnectorStartPorts;

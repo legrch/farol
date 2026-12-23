@@ -15,12 +15,10 @@ import { createRouteTurns, type RouteTurnsPorts } from "./turns";
 
 export type ThreadAssemblyPorts = Pick<
   ContextHostPorts,
-  | "statePaths"
   | "contextOwnerId"
   | "contextProviderProfileId"
   | "contextModel"
   | "callerRelay"
-  | "createExecutionFence"
   | "publishTasksState"
   | "openLiveTaskSurface"
   | "createLiveChatGptRoute"
@@ -46,7 +44,6 @@ export type ThreadAssemblyPorts = Pick<
 
 export function assembleTaskThread(ports: ThreadAssemblyPorts) {
   const {
-    statePaths,
     contextOwnerId,
     contextProviderProfileId,
     contextModel,
@@ -115,7 +112,6 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
   // the Route B runtime own their handles; main reads and clears them through
   // the cells the owner exposes.
   const contextHost = createContextHost({
-    statePaths,
     contextOwnerId,
     contextProviderProfileId,
     contextModel,
@@ -131,7 +127,6 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     createLiveChatGptRoute,
     createContextSummaryFallbackRoute,
     connectContextSession,
-    createExecutionFence: ports.createExecutionFence,
     createCodexContextController,
     startRouteBRuntime,
   });

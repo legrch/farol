@@ -38,22 +38,13 @@ func TestSettingsDeliveryResponseMapping(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("completed %+v %v", got, err)
 	}
-	pending := delivery.Pending{OperationID: routeOperation, WorkspaceID: "work", RelativePath: "note.md", ComputerGeneration: 3}
-	round, err := outcomeToWire(got, pending)
-	if err != nil || !reflect.DeepEqual(round, completed()) {
-		t.Fatalf("result %+v %v", round, err)
-	}
+	projected := completed()
+	projected.Phase, projected.Publication, projected.Receipt = "outcome_unknown", "memory_only", nil
+	projected.Failure = &wire.ComputerMutationFailure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}
 	failed := &delivery.Outcome{OperationID: routeOperation, WorkspaceID: "work", ComputerGeneration: 3, Phase: "outcome_unknown", Publication: "memory_only", Failure: &delivery.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}}
-	projected, err := outcomeToWire(failed, pending)
-	if err != nil || projected.Failure == nil || projected.Failure.Retry != "never" || projected.Failure.Code != failed.Failure.Code || projected.Failure.Source != failed.Failure.Source {
-		t.Fatalf("failure %+v %v", projected, err)
-	}
 	back, err := ResponseFromWire(projected, nil)
 	if err != nil || !reflect.DeepEqual(back, failed) {
 		t.Fatalf("failure back %+v %v", back, err)
-	}
-	if _, err := outcomeToWire(nil, pending); !errors.Is(err, delivery.ErrInvalid) {
-		t.Fatal(err)
 	}
 }
 

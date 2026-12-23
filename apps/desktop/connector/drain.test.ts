@@ -287,20 +287,44 @@ describe("Computer connector drain", () => {
     expect(f.ports.confirmStop).not.toHaveBeenCalled();
   });
 
-  it("does not advance after stop admission fails", async () => {
+  it("still ends what it owns after stop admission fails, and confirms nothing", async () => {
     const error = new Error("stop admission failed");
+    const start = deferred<void>();
     const f = fixture({
       beginStop: async () => {
         throw error;
       },
+      startInFlight: start.promise,
+    });
+
+    const draining = expect(drainComputerConnector(f.ports)).rejects.toBe(
+      error,
+    );
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    // A start under way is not stopped beside itself.
+    expect(f.events).toEqual(["beginStop"]);
+    start.reject(new Error("connector start failed"));
+    await draining;
+    expect(f.events).toEqual(["beginStop", "stopConnector", "withdrawOwner"]);
+    expect(f.ports.waitForMcpStop).not.toHaveBeenCalled();
+    expect(f.ports.confirmStop).not.toHaveBeenCalled();
+  });
+
+  it("tells the failed stop admission, not what failed while ending", async () => {
+    const error = new Error("stop admission failed");
+    const failed = async () => {
+      throw new Error("another failure");
+    };
+    const f = fixture({
+      beginStop: async () => {
+        throw error;
+      },
+      stopConnector: failed,
+      withdrawOwner: failed,
     });
 
     await expect(drainComputerConnector(f.ports)).rejects.toBe(error);
-    expect(f.events).toEqual(["beginStop", "withdrawOwner"]);
-    expect(f.ports.waitForMcpStop).not.toHaveBeenCalled();
-    expect(f.ports.stopConnector).not.toHaveBeenCalled();
-    expect(f.ports.withdrawOwner).toHaveBeenCalledOnce();
-    expect(f.ports.confirmStop).not.toHaveBeenCalled();
+    expect(f.events).toEqual(["beginStop", "stopConnector", "withdrawOwner"]);
   });
 
   it("does not advance after the in-flight start fails", async () => {

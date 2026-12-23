@@ -54,11 +54,12 @@ type ConnectorRecords interface {
 }
 
 // ConnectorProcess is the connector process as a key change and an attachment
-// ask about it.
+// ask about it. The context is the command's: what the caller alone knows about
+// the process travels with its request.
 type ConnectorProcess interface {
-	Running() bool
+	Running(context.Context) bool
 	// Unresolved reports an earlier process effect of unknown outcome.
-	Unresolved() bool
+	Unresolved(context.Context) bool
 }
 
 // VerificationProof is the answered challenge the running connector retains. A

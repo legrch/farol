@@ -167,7 +167,7 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 			return nil, settings.WriteUnknown
 		}
 		if beginning && lease != nil {
-			s.leases[candidate.Text("computer.pendingEdit.operationId")] = lease
+			s.hold(candidate.Text("computer.pendingEdit.operationId"), lease)
 			kept = true
 		}
 		if candidate.At("computer.pendingEdit") == nil && original.At("computer.pendingEdit") != nil {

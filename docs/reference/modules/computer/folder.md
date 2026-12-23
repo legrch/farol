@@ -1,9 +1,10 @@
 # Computer folder commands
 
-## The Go owner (not yet called)
+## The Go owner
 
-Go has a complete owner of the folder commands that nothing calls yet; the
-desktop still runs them as before.
+Go owns the folder commands; the desktop asks and shows. No TypeScript decides,
+records or reads a folder for them, and there is no other path: without a core
+each of them answers `SETTINGS_UNAVAILABLE`.
 
 - `domain/folder` holds the refusal codes and their mapping, the lifetime of a
   pick (5 minutes) and of an edit preview (10 minutes), the input rules and the
@@ -13,26 +14,51 @@ desktop still runs them as before.
   search, the preview, approval and cancel of one edit, its observation and
   acknowledgement. It answers done, refused (nothing was written or sent) or
   unknown.
-- `desktop/folder` composes it with the settings owner, the browsing contract of
-  the publication in force at the asked generation and the edit delivery;
-  `infra/repos/folder` measures a saved root and reads the desktop's own
-  mutation journal.
+- `desktop/folder` is its wire, one `computer.folder.*` method per operation,
+  and composes it with the settings owner, the browsing contract of the
+  publication in force at the asked generation and the edit delivery;
+  `infra/repos/folder` measures a saved root and reads the journal the desktop
+  wrote itself before it delivered edits through Go.
 
-The desktop keeps the native folder and file pickers, the native consent and the
-display, and passes its own admissions as facts: Agent, connector operation
-reserved, Quit, another workspace change reserved. A running connector is asked
-of a port.
+The desktop (`apps/desktop/configuration/folder.ts`) keeps the native folder and
+file pickers, the native consent and the display, and passes its own admissions
+as facts: Agent, connector operation reserved or its client running, Quit,
+another workspace change reserved. A running connector is also asked of the
+tunnel owner.
 
-Facts are given once per call. Where the desktop asked them again after an
-inspection, it now has to hold its `authority-change` reservation for the whole
-call: Agent admission and connector start take the same reservation, so neither
-can begin meanwhile. The connector process is still asked again right before the
-write.
+Facts are given once per call. The desktop holds its `authority-change`
+reservation around an add and a verification, so no Agent admission or connector
+start begins meanwhile, and its `workspace-mutation` reservation around an edit,
+which the update admission reads. The connector process is asked again right
+before a write.
 
-`tests/integration/folder-cases.test.ts` records every path of these commands
-from TypeScript, over the core that writes the settings, with the calls in order
-and the digest of the settings file;
-`tests/integration/folder` replays the rows against the Go owner.
+Each call is made once. A lost answer is told as unknown
+(`SETTINGS_WRITE_FAILED` for a saved change, `WORKSPACE_READ_FAILED` for a read,
+`WORKSPACE_MUTATION_OUTCOME_UNKNOWN` for an edit) and is never sent again. Only
+the launch check is asked again, up to five times, and only after a call that
+provably never reached Go.
+
+An edit gives Go 14 seconds and is waited for 30: its hold and its record end
+after that deadline, and ending the hold waits for no other settings change. The
+desktop keeps the marker of a waiting preview, which holds an update back, while
+Go may still have the preview. A cancel drops it when Go knows no such preview or
+the core that held it is gone.
+
+The launch check measures all saved folders within 20 seconds. A folder not
+measured by then, as on a volume that hangs, is unmeasured and keeps its check.
+A later check waits for the look
+already under way there and starts no second one.
+
+The
+recheck loop (`configuration/recheck.ts`) stays in the desktop: after a
+verification of its own that may or may not have been recorded it only reads the
+settings again.
+
+`tests/integration/folder` replays the recorded rows of
+`tests/fixtures/folder-cases.json` and `folder-refusal-cases.json` against the Go
+owner. The fixtures are frozen: they were recorded from the removed TypeScript
+and nothing records them again. `tests/integration/go-core-startup.test.ts` and
+`settings-switch.test.ts` run the desktop's commands over a real core.
 
 Kept as the desktop has it:
 
@@ -63,8 +89,7 @@ Decided differences:
   again next time, and an acknowledgement is refused the same way while the mark
   does not stand. A write whose answer was lost is settled by reading the
   document. A folder that was removed meanwhile has nothing left to mark. A record
-  that cannot be read is acknowledged as before. The desktop still clears such an
-  edit whether or not its mark was written (`apps/desktop/configuration/computer.ts`).
+  that cannot be read is acknowledged as before.
 - A completed historical record whose receipt names another file than the
   pending edit cannot be read. The desktop did not compare the two.
 - Only a proven absence makes a folder gone: nothing at the path, no directory
@@ -90,48 +115,39 @@ Decided differences:
   asked.
 - A refusal after a legacy folder was bound is answered as done with its code,
   because the binding was written.
-- Quit is read at the start of the call only. The desktop read it again right
-  before the write of a withdrawal. This ends at the switch.
+- Quit is read at the start of the call only. The removed launch check read it
+  again right before the write of a withdrawal.
+- A list and a search carry no settings state in their answer: a frame holds only
+  so much, and neither writes anything.
+- The launch withdrawal without a core says that nothing may resume.
 
-## The switch
+## What `serve` composes
 
-It follows the settings document's switch or is part of it
-([settings rules](settings.md)): these commands write through the Go owner.
-
-One method per operation; each request carries the other facts, each answer the status,
-the code, the evidence and the document. `serve` composes the service over the
-attached settings owner.
-
-At the switch `Closed` and `Agent` stop being request facts. They come from the
-`Admissions` port of the authority owner (`Closed` and `AgentActive`, over facts
-the desktop pushes; it arrives with that owner and is not imported yet), and are
-asked again right before a write. The difference "Quit is read at the start only"
-ends there.
-
-| Desktop today                                                                                                               | Becomes                                                                                                                                                                               |
-| --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `computer.choose-workspace` (`configuration/computer.ts`)                                                                   | `Discard`, the native picker and measurement (`configuration/workspace.ts`), `Pick`.                                                                                                  |
-| `computer.add-workspace`, drained (`configuration/drain.ts`)                                                                | The drain stays in the desktop; `Add` runs inside it.                                                                                                                                 |
-| `computer.check-folder`                                                                                                     | `Check`.                                                                                                                                                                              |
-| `computer.verify-workspace` from the window, `boot/quit.ts` (startup resume) and `configuration/recheck.ts`                 | `Verify`. The recheck keeps its loop and passes the expected revision and the identity it confirms.                                                                                   |
-| `withdrawDriftedWorkspaceChecksAtLaunch` (`boot/startup.ts`)                                                                | `Withdraw`. The desktop resumes a connector only when the answer is settled, and logs the drifts.                                                                                     |
-| `computer.list-workspace`, `computer.search-workspace`                                                                      | `List`, `Search`.                                                                                                                                                                     |
-| `computer.prepare-workspace-edit`                                                                                           | `Prepare`; without a waiting preview the desktop opens the file picker and calls `Preview`.                                                                                           |
-| `computer.apply-workspace-edit`, `computer.cancel-workspace-edit`, `computer.observe-workspace-edit`, `…ack-workspace-edit` | `Apply`, `Cancel`, `Observe`, `Acknowledge`. The desktop keeps its `workspace-mutation` reservation around the call, for the update admission, and does not report it as another one. |
-
-Deleted by the switch: the folder cases of `configuration/computer.ts` with the
-pending pick and preview; the launch withdrawal of `configuration/workspace.ts`
-(its picker and measurement stay); the refusal tables and edit result mapping of
-`configuration/files.ts`; `configuration/drift.ts`; `core/workspace.ts`; the
-folder writers of `configuration/product.ts` (`addWorkspace`,
-`recordFolderAccessCheck`, `bindWorkspaceRootIdentity`,
-`recordComputerVerification`, `withdrawDriftedWorkspaceChecks`,
-`clearPendingWorkspaceEdit`, `releaseWorkspaceEditLease`); and, where no other
-caller remains, the browsing and edit delivery wire methods.
-
-What the switch composes, all in `desktop/folder` but the last: `Published` for
+`startFolders` (`boot/container/settings.go`) composes the commands for a launch
+that serves a settings document: `Records` over the settings writer; `Published` for
 `Browse.Open` and `Edits.Publication`; `NewEdits` over the mutation owner and
-`Slots`, which stores the pending edit through the settings owner; and `Journal`
-of `infra/repos/folder` over the desktop's `workspace-mutations` directory. A
-mutation owner composes one delivery, so `NewEdits` takes the place of the one
-`boot` composes over the desktop's store, not a place beside it.
+`Slots`, which stores the pending edit through the same writer; `Journal` of
+`infra/repos/folder` over the state directory's `workspace-mutations`; and the
+roots of this machine. A mutation owner composes one delivery, so this is the
+only one: retirement freezes it in process, and no wire method delivers, observes
+or acknowledges an edit beside these commands. A launch without mutation storage
+refuses an edit before anything is saved.
+
+| Window command                                               | Owner calls                                                                               |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `computer.choose-workspace`                                  | `Discard`, the native picker and measurement (`configuration/workspace.ts`), `Pick`.      |
+| `computer.add-workspace`, drained (`configuration/drain.ts`) | `Add`, inside the desktop's drain.                                                        |
+| `computer.check-folder`, `computer.verify-workspace`         | `Check`, `Verify`. The recheck passes the expected revision and the identity it confirms. |
+| launch (`boot/startup.ts`)                                   | `Withdraw`. A connector resumes only when the answer is settled; drifts are logged.       |
+| `computer.list-workspace`, `computer.search-workspace`       | `List`, `Search`.                                                                         |
+| `computer.prepare-workspace-edit`                            | `Prepare`; without a waiting preview the desktop opens the file picker, then `Preview`.   |
+| apply, cancel, observe and acknowledge of an edit            | `Apply`, `Cancel`, `Observe`, `Acknowledge`.                                              |
+
+`Closed` and `Agent` are request facts until the authority owner is imported:
+its `Admissions` port (`Closed` and `AgentActive`, over facts the desktop
+pushes) replaces them and asks again right before a write.
+
+`addWorkspace`, `addReadonlyWorkspace`, `recordComputerVerification` and
+`recordFolderAccessCheck` stay in `configuration/product.ts`: the development
+proof, the recheck's withdrawal and the tests ask Go's own rules through them,
+and they decide nothing.
