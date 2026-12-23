@@ -15,16 +15,6 @@
   "baseline": [
     {
       "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/bridge/recovery.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/fence.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/bridge/recovery.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/lifecycle.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/computer-mcp/entry.ts",
       "detail": "Imports module internals: src/modules/computer/infra/mcp/fence.ts"
     },
@@ -235,26 +225,6 @@
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/recovery/computer.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/repo/journal.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/recovery/computer.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/fence.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/recovery/computer.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/lifecycle.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/recovery/computer.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/private-workspace-mutation-store.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/task/probe.ts",
       "detail": "Imports module internals: src/modules/agent/app/port/computer.ts"
     },
@@ -347,16 +317,6 @@
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/update/runtime.ts",
       "detail": "Imports module internals: src/modules/release/infra/native/verifier.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/closed-empty-chat-recovery.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/fence.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/closed-empty-chat-recovery.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/lifecycle.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -755,16 +715,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/closed-empty-chat-recovery.ts",
-      "detail": "File name is not one lowercase word: closed-empty-chat-recovery"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/closed-startup-compatibility.ts",
-      "detail": "File name is not one lowercase word: closed-startup-compatibility"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/codex-agent-check-admission.ts",
       "detail": "File name is not one lowercase word: codex-agent-check-admission"
     },
@@ -772,11 +722,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/codex-caller-relay.ts",
       "detail": "File name is not one lowercase word: codex-caller-relay"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/codex-host-smoke.ts",
-      "detail": "File name is not one lowercase word: codex-host-smoke"
     },
     {
       "code": "TS_FILE_WORD",
@@ -877,11 +822,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/surface-layout.ts",
       "detail": "File name is not one lowercase word: surface-layout"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/workspace-continuity-sequence.ts",
-      "detail": "File name is not one lowercase word: workspace-continuity-sequence"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1187,11 +1127,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/modules/computer/infra/repo/in-memory-authorities.ts",
       "detail": "File name is not one lowercase word: in-memory-authorities"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/repo/in-memory-workspace-mutations.ts",
-      "detail": "File name is not one lowercase word: in-memory-workspace-mutations"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1600,16 +1535,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/closed-empty-chat-recovery.ts",
-      "detail": "File with behavior has no co-located test: closed-empty-chat-recovery.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/closed-startup-compatibility.ts",
-      "detail": "File with behavior has no co-located test: closed-startup-compatibility.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/codex-agent-check-admission.ts",
       "detail": "File with behavior has no co-located test: codex-agent-check-admission.test.ts"
     },
@@ -1617,11 +1542,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/codex-caller-relay.ts",
       "detail": "File with behavior has no co-located test: codex-caller-relay.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/codex-host-smoke.ts",
-      "detail": "File with behavior has no co-located test: codex-host-smoke.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -1732,11 +1652,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/surface-layout.ts",
       "detail": "File with behavior has no co-located test: surface-layout.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/workspace-continuity-sequence.ts",
-      "detail": "File with behavior has no co-located test: workspace-continuity-sequence.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -2027,11 +1942,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/modules/computer/infra/repo/in-memory-authorities.ts",
       "detail": "File with behavior has no co-located test: in-memory-authorities.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/repo/in-memory-workspace-mutations.ts",
-      "detail": "File with behavior has no co-located test: in-memory-workspace-mutations.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

@@ -540,7 +540,6 @@ describe("configuration dispatch", () => {
           ...routed,
           "dev-proof.prepare",
           "dev-proof.run",
-          "host.run-codex-smoke",
           "host.run-codex-agent-check",
         ].sort(),
       );
