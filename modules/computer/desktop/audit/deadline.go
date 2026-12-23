@@ -16,48 +16,89 @@ const callBound = 10 * time.Second
 // while such work lasts. Whether it takes effect is not known.
 const stalled = "OPERATION_LOG_STALLED"
 
-// calls bounds the answers of one backend lifetime's log calls, on every pipe.
+// calls bounds the answers of one backend lifetime's log calls, on every pipe,
+// and counts the work they began.
 type calls struct {
 	bound time.Duration
 	mu    sync.Mutex
-	// late counts the works that passed their bound and have not ended.
-	late int
+	// working counts the works under way, late those of them past their bound.
+	working, late int
+	closed        bool
+	// idle is closed when no work is left, while a close waits for that.
+	idle chan struct{}
 }
 
-// within answers what serve answers, or that the log is stalled. The work goes
-// on past a given up answer, holding what it holds; its end is not reported.
-func (c *calls) within(ctx context.Context, serve func(context.Context) (*desktop.Outcome, error)) (*desktop.Outcome, error) {
+type work func(context.Context) (*desktop.Outcome, error)
+
+// notRun answers a call that was not begun, as a full pipe does: a writer keeps
+// what it sent and asks again.
+func notRun() *desktop.Outcome {
+	return &desktop.Outcome{Status: "unavailable", Code: "handler_backpressure"}
+}
+
+// write answers what serve, which writes the log, answers, or that the log is
+// stalled. The work goes on past a given up answer, holding what it holds; its
+// end is not reported.
+func (c *calls) write(ctx context.Context, serve work) (*desktop.Outcome, error) {
+	return c.begin(ctx, context.WithoutCancel(ctx), false, serve)
+}
+
+// read is write for work that only reads: its context ends with the answer, so
+// that it asks nothing more of anyone once nobody waits.
+func (c *calls) read(ctx context.Context, serve work) (*desktop.Outcome, error) {
+	running, cancel := context.WithCancel(ctx)
+	defer cancel()
+	return c.begin(ctx, running, false, serve)
+}
+
+// begin runs serve under running and waits for it while waiting lasts and the
+// bound has not passed. own marks the backend's last record, which a closed log
+// still takes.
+func (c *calls) begin(waiting, running context.Context, own bool, serve work) (*desktop.Outcome, error) {
 	c.mu.Lock()
-	late := c.late
-	c.mu.Unlock()
-	if late > 0 {
+	if c.closed && !own {
+		c.mu.Unlock()
+		return notRun(), nil
+	}
+	if c.late > 0 {
+		c.mu.Unlock()
 		return &desktop.Outcome{Status: "unknown", Code: stalled}, nil
 	}
+	c.working++
+	c.mu.Unlock()
 	var outcome *desktop.Outcome
 	var err error
-	done, ended, given := make(chan struct{}), false, false
+	done, ended, overdue := make(chan struct{}), false, false
 	go func() {
 		defer close(done)
-		outcome, err = serve(context.WithoutCancel(ctx))
+		outcome, err = serve(running)
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		ended = true
-		if given {
+		if overdue {
 			c.late--
+		}
+		if c.working--; c.working == 0 && c.idle != nil {
+			close(c.idle)
+			c.idle = nil
 		}
 	}()
 	timer := time.NewTimer(c.bound)
 	defer timer.Stop()
+	passed := false
 	select {
 	case <-done:
 		return outcome, err
 	case <-timer.C:
-	case <-ctx.Done():
+		passed = true
+	case <-waiting.Done():
 	}
 	c.mu.Lock()
 	if !ended {
-		given = true
-		c.late++
+		if passed {
+			overdue = true
+			c.late++
+		}
 		c.mu.Unlock()
 		return &desktop.Outcome{Status: "unknown", Code: stalled}, nil
 	}
@@ -66,11 +107,38 @@ func (c *calls) within(ctx context.Context, serve func(context.Context) (*deskto
 	return outcome, err
 }
 
-// timed is method with its answer bounded.
-func (c *calls) timed(method desktop.Method) desktop.Method {
+// join refuses further work and waits for what is under way, until ctx ends.
+func (c *calls) join(ctx context.Context) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.closed = true
+	if c.working == 0 {
+		c.mu.Unlock()
+		return
+	}
+	if c.idle == nil {
+		c.idle = make(chan struct{})
+	}
+	idle := c.idle
+	c.mu.Unlock()
+	select {
+	case <-idle:
+	case <-ctx.Done():
+	}
+}
+
+// writes is method, which writes the log, with its answer bounded.
+func (c *calls) writes(method desktop.Method) desktop.Method { return timed(method, c.write) }
+
+// reads is method, which only reads, with its answer bounded.
+func (c *calls) reads(method desktop.Method) desktop.Method { return timed(method, c.read) }
+
+func timed(method desktop.Method, bounded func(context.Context, work) (*desktop.Outcome, error)) desktop.Method {
 	serve := method.Handle
 	method.Handle = func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
-		return c.within(ctx, func(ctx context.Context) (*desktop.Outcome, error) { return serve(ctx, request) })
+		return bounded(ctx, func(ctx context.Context) (*desktop.Outcome, error) { return serve(ctx, request) })
 	}
 	return method
 }

@@ -50,12 +50,12 @@ const closingBound = 500 * time.Millisecond
 // background work.
 func (l Log) Host() map[string]desktop.Method {
 	methods := l.writers()
-	methods["operation.log.snapshot"] = l.calls.timed(method("OperationLogSnapshotRequest", l.snapshot))
+	methods["operation.log.snapshot"] = l.calls.reads(method("OperationLogSnapshotRequest", l.snapshot))
 	methods["operation.log.flush"] = method("OperationLogFlushRequest", func(ctx context.Context, _ desktop.Request, value wire.OperationLogFlushRequest) (*desktop.Outcome, error) {
 		// The work ends first, so that what it appends is on disk before the
 		// answer.
 		drained := value.Closing == nil || !*value.Closing || l.stop(ctx, closingBound)
-		return l.calls.within(ctx, func(ctx context.Context) (*desktop.Outcome, error) {
+		return l.calls.write(ctx, func(ctx context.Context) (*desktop.Outcome, error) {
 			if value.Closing != nil && *value.Closing {
 				// The core's stop begins here. A start that is not written is
 				// already counted and never holds the flush back.
@@ -73,14 +73,14 @@ func (l Log) Host() map[string]desktop.Method {
 func (l Log) Socket(authorize desktop.Method) map[string]desktop.Method {
 	methods := l.writers()
 	// An attached process is told the names and never tells them.
-	methods["operation.log.labels"] = l.calls.timed(method("OperationLogLabelsRequest", func(ctx context.Context, request desktop.Request, value wire.OperationLogLabelsRequest) (*desktop.Outcome, error) {
+	methods["operation.log.labels"] = l.calls.writes(method("OperationLogLabelsRequest", func(ctx context.Context, request desktop.Request, value wire.OperationLogLabelsRequest) (*desktop.Outcome, error) {
 		if value.Workspaces != nil {
 			return desktop.InvalidRequest()
 		}
 		return l.label(ctx, request, value)
 	}))
-	methods["operation.log.lookup"] = l.calls.timed(method("OperationLogLookupRequest", l.lookup(authorize)))
-	methods["operation.log.flush"] = l.calls.timed(method("OperationLogFlushRequest", func(ctx context.Context, _ desktop.Request, value wire.OperationLogFlushRequest) (*desktop.Outcome, error) {
+	methods["operation.log.lookup"] = l.calls.reads(method("OperationLogLookupRequest", l.lookup(authorize)))
+	methods["operation.log.flush"] = l.calls.writes(method("OperationLogFlushRequest", func(ctx context.Context, _ desktop.Request, value wire.OperationLogFlushRequest) (*desktop.Outcome, error) {
 		return l.flush(ctx, value, true)
 	}))
 	return methods
@@ -89,8 +89,8 @@ func (l Log) Socket(authorize desktop.Method) map[string]desktop.Method {
 // writers are the calls every recording process makes.
 func (l Log) writers() map[string]desktop.Method {
 	return map[string]desktop.Method{
-		"operation.log.append": l.calls.timed(method("OperationLogAppendRequest", l.append)),
-		"operation.log.labels": l.calls.timed(method("OperationLogLabelsRequest", l.label)),
+		"operation.log.append": l.calls.writes(method("OperationLogAppendRequest", l.append)),
+		"operation.log.labels": l.calls.writes(method("OperationLogLabelsRequest", l.label)),
 	}
 }
 
@@ -104,14 +104,24 @@ const stoppedBound = 300 * time.Millisecond
 func (l Log) Stopped(confirmed bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), stoppedBound)
 	defer cancel()
-	_, _ = l.calls.within(ctx, func(ctx context.Context) (*desktop.Outcome, error) {
+	_, _ = l.calls.begin(ctx, context.WithoutCancel(ctx), true, func(ctx context.Context) (*desktop.Outcome, error) {
 		_, err := l.Service.Stopped(ctx, service.StoppedCommand{Confirmed: confirmed})
 		return nil, err
 	})
 }
 
-// Close ends the background work of a closing backend.
-func (l Log) Close() { l.stop(context.Background(), stopBound) }
+// joinBound is how long a closing backend waits for the calls' work before the
+// owners it uses are released. The desktop ends a core one second after closing
+// its pipe.
+const joinBound = 500 * time.Millisecond
+
+// Close ends the background work of a closing backend and joins the calls'.
+func (l Log) Close() {
+	l.stop(context.Background(), stopBound)
+	ctx, cancel := context.WithTimeout(context.Background(), joinBound)
+	defer cancel()
+	l.calls.join(ctx)
+}
 
 // stop ends the background work, reporting whether it ended within bound.
 func (l Log) stop(ctx context.Context, bound time.Duration) bool {

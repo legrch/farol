@@ -75,7 +75,8 @@ func (s *Service) Lookup(ctx context.Context, query LookupQuery) (*LookupResult,
 	}
 	matches := audit.Diagnosed(entries, query.RequestID, identity, query.RelativePath)
 	switch {
-	case query.Authorize(ctx) != binding:
+	// No authorization is begun for a caller that has left.
+	case ctx.Err() != nil || query.Authorize(ctx) != binding:
 		return status(Unavailable)
 	case len(matches) > 1:
 		return status(Incomplete)

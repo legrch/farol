@@ -48,10 +48,13 @@ and a change no queued entry depends on goes first. Where one with entries must
 go, they are stored as `[unknown workspace]` and counted as rejected metadata;
 no entry is ever named by a change it did not follow.
 
-The core answers a log call within ten seconds. Work that takes longer goes on,
-holding the log, and is answered `unknown` with `OPERATION_LOG_STALLED`; while it
-lasts later calls get that answer at once. A stalled log so never ends a pipe,
-and it does not hold up the close of the core.
+The core answers a log call within ten seconds. Work that takes longer is
+answered `unknown` with `OPERATION_LOG_STALLED`; while it lasts later calls get
+that answer at once. A write goes on, holding the log. A lookup or snapshot is
+cancelled when its answer is given up or its caller leaves, and a lookup begins
+no further authorization. Closing the core refuses new calls and waits, at most
+half a second, for the work under way before it releases what that work uses. A
+stalled log so never ends a pipe, and it does not hold up the close of the core.
 
 Retention runs with an append and at least once a day.
 Age retention deletes a complete segment only when its newest valid record is

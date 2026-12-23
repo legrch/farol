@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"io"
 	"strconv"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/audit"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
@@ -142,11 +145,6 @@ func TestAStalledLogAnswersUnknownAndNeverEndsThePipe(t *testing.T) {
 			if len(store.entered) != 0 {
 				t.Fatal("a second write was begun")
 			}
-			closed := time.Now()
-			log.Close()
-			if time.Since(closed) > time.Second {
-				t.Fatal("close waited for the stuck write")
-			}
 			close(store.release)
 			// The late end answers nobody: the next frame is the next call's.
 			for deadline := time.Now().Add(5 * time.Second); ; {
@@ -177,12 +175,98 @@ func TestAnAbandonedRequestIsAnsweredWithoutItsWork(t *testing.T) {
 	release := make(chan struct{})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	outcome, err := bounded.within(ctx, func(inner context.Context) (*desktop.Outcome, error) {
+	outcome, err := bounded.write(ctx, func(inner context.Context) (*desktop.Outcome, error) {
 		<-release
 		return &desktop.Outcome{Status: "ok"}, inner.Err()
 	})
 	close(release)
 	if err != nil || outcome.Code != "OPERATION_LOG_STALLED" {
 		t.Fatal(outcome, err)
+	}
+}
+
+// reading is a log whose first read waits until released.
+type reading struct {
+	*memory
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (r reading) Read(labels []audit.Label, exclude ...string) repo.AuditRead {
+	r.entered <- struct{}{}
+	<-r.release
+	return r.memory.Read(labels, exclude...)
+}
+
+func TestALookupGivenUpAsksNoMoreAndIsJoinedByTheClose(t *testing.T) {
+	for name, abandon := range map[string]func(*Log, context.CancelFunc){
+		"its caller leaves": func(_ *Log, cancel context.CancelFunc) { cancel() },
+		"its bound passes":  func(log *Log, _ context.CancelFunc) { log.calls.bound = 10 * time.Millisecond },
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := reading{memory: &memory{}, entered: make(chan struct{}, 1), release: make(chan struct{})}
+			log := New(composed(store), nil)
+			var asked atomic.Int32
+			granting := desktop.Method{Handle: func(context.Context, desktop.Request) (*desktop.Outcome, error) {
+				asked.Add(1)
+				return &desktop.Outcome{Status: "ok", Data: []byte(`{"request":{},"diagnosticBinding":"` + strings.Repeat("a", 64) + `"}`)}, nil
+			}}
+			call(t, log.Host(), "operation.log.labels", `{"workspaces":[{"id":"ws","label":"Project"}]}`)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if name == "its bound passes" {
+				abandon(&log, cancel)
+			}
+			answered := make(chan *desktop.Outcome, 1)
+			lookup := log.Socket(granting)["operation.log.lookup"]
+			go func() {
+				out, _ := lookup.Handle(ctx, desktop.Request{RequestID: "r", Body: []byte(lookupBody)})
+				answered <- out
+			}()
+			// Between the two authorizations.
+			<-store.entered
+			if name == "its caller leaves" {
+				abandon(&log, cancel)
+			}
+			if out := <-answered; out.Status != "unknown" || out.Code != stalled {
+				t.Fatal(out.Status, out.Code)
+			}
+			closed := make(chan struct{})
+			go func() { log.Close(); close(closed) }()
+			select {
+			case <-closed:
+				t.Fatal("closed over work still under way")
+			case <-time.After(50 * time.Millisecond):
+			}
+			close(store.release)
+			select {
+			case <-closed:
+			case <-time.After(5 * time.Second):
+				t.Fatal("never closed")
+			}
+			if asked.Load() != 1 {
+				t.Fatal("authorized after it ended", asked.Load())
+			}
+			// A closed log begins nothing.
+			status, code, _ := call(t, log.Socket(granting), "operation.log.lookup", lookupBody)
+			if status != "unavailable" || code != "handler_backpressure" || asked.Load() != 1 {
+				t.Fatal(status, code, asked.Load())
+			}
+		})
+	}
+}
+
+func TestACloseOverAStuckWriteIsBounded(t *testing.T) {
+	store := blocked{memory: &memory{}, entered: make(chan struct{}, 1), release: make(chan struct{})}
+	defer close(store.release)
+	log := New(composed(store), nil)
+	log.calls.bound = 10 * time.Millisecond
+	if status, code, _ := call(t, log.Host(), "operation.log.append", `{"writer":"`+writer+`","entries":[{"entry":`+entry+`}]}`); status != "unknown" || code != stalled {
+		t.Fatal(status, code)
+	}
+	began := time.Now()
+	log.Close()
+	if waited := time.Since(began); waited < joinBound || waited > joinBound+time.Second {
+		t.Fatal(waited)
 	}
 }
