@@ -75,8 +75,6 @@ var rules = map[Command]Rule{
 	"connector.test-connection":             free,
 	"connector.verify-separate-app":         free,
 	"connector.select-chatgpt-app":          free,
-	"dev-proof.prepare":                     guarded,
-	"dev-proof.run":                         free,
 	"chatgpt.prepare-attachment-task":       free,
 	"chatgpt.recover-task-result":           free,
 	"chatgpt.run-deep-test":                 free,

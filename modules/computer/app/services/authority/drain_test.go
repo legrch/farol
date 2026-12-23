@@ -73,7 +73,7 @@ func TestNoStepFollowsAFailedOne(t *testing.T) {
 		// nothing is confirmed.
 		switch step {
 		case "begin":
-			want = append(want, "close")
+			want = append(want, "tunnel", "close")
 		case "wait":
 			want = append(want, "tunnel", "close")
 		case "tunnel":
