@@ -350,44 +350,7 @@ func TestAKillDuringAConnectionCheckNeverSendsItAgain(t *testing.T) {
 	e.kill(t)
 
 	next, joined := again(t, fx)
-	advance := func(id, stage, operation string) wire.Outcome {
-		t.Helper()
-		return next.call("computer.check.advance", wire.ComputerCheckAdvanceRequest{OperationId: id, Stage: stage}, operation)
-	}
-	unsent := func(operation string) {
-		t.Helper()
-		if got := advance(attempt, "dispatch", operation); got.Status == "ok" {
-			t.Fatalf("the Send of the killed check was authorized again: %s", got.Data)
-		}
-	}
-	unsent("dispatch-again")
-	if got := advance(attempt, "confirm", "confirm-old"); got.Status == "ok" {
-		t.Fatalf("the killed check was confirmed: %s", got.Data)
-	}
-	observe := wire.ComputerCheckObserveRequest{OperationId: attempt}
-	if seen := data[wire.ComputerCheckObserveResponse](t, "ComputerCheckObserveResponse",
-		next.ok("computer.check.observe", observe, "")); seen.Phase == "verified" {
-		t.Fatalf("observed: %+v", seen)
-	}
-
-	const second = "00000000-0000-4000-8000-0000000000d2"
-	fresh := next.app("select-app-again", joined.opened.Endpoint.Binding.ConnectorGeneration)
-	selection := fresh.selection()
-	selection.OperationId = second
-	if sent := next.armed(second, selection); !sent.SendAuthorized {
-		t.Fatalf("the new check: %+v", sent)
-	}
-	unsent("dispatch-beside")
-	if got := advance(second, "sent", "sent"); got.Status != "ok" {
-		t.Fatalf("sent: %s %s", got.Status, value(got.Code))
-	}
-	joined.ok("computer.connector.verify", wire.ComputerConnectorVerify{Challenge: fresh.Connectors.SecureMcp.Challenge.Value,
-		WorkspaceId: workspaceID, CallId: joined.callID()}, "")
-	done := data[wire.ComputerCheckAdvanceResponse](t, "ComputerCheckAdvanceResponse", advance(second, "confirm", "confirm"))
-	if done.Phase != "verified" {
-		t.Fatalf("confirm: %+v", done)
-	}
-	unsent("dispatch-after")
+	next.checksAnew(joined)
 	next.end(t)
 }
 
@@ -415,7 +378,9 @@ func (e *engine) received(name string) (wire.ChatRouteReceive, wire.ChatRouteRec
 	if granted.Permit != "granted" {
 		e.t.Fatalf("permit: %s", granted.Permit)
 	}
-	route[wire.ChatRouteReported](e, "report", "ChatRouteReported", wire.ChatRouteReport{Turn: got.Turn, Epoch: begun.Epoch, Grant: granted.Grant, Activation: "pressed"}, "report-"+name)
+	if reported := route[wire.ChatRouteReported](e, "report", "ChatRouteReported", wire.ChatRouteReport{Turn: got.Turn, Epoch: begun.Epoch, Grant: granted.Grant, Activation: "pressed"}, "report-"+name); !reported.Accepted {
+		e.t.Fatal("the pressed Send was not accepted")
+	}
 	return request, got, begun.Epoch
 }
 

@@ -68,16 +68,23 @@ func TestAKillDuringAConnectorReadRepeatsNothing(t *testing.T) {
 	e.approve(fx.workspace, "read")
 	c := e.connect()
 	c.discover()
-	unread(t, files)
 	query := map[string]any{"workspaceId": workspaceID, "relativePath": "tree", "pattern": "needle"}
-	searching := c.start("computer.workspace.search", c.target(query), "")
-	until(t, "a file of the search read", func() bool { return read(t, files) > 0 })
-	e.kill(t)
-	if answer, answered := c.told(searching); answered && answer.Status == "ok" {
-		t.Fatalf("the search was answered before the kill: nothing was under way: %s", answer.Data)
-	}
-	if got := read(t, files); got == len(files) {
-		t.Fatalf("every file was read before the kill")
+	// The kill can come too late, after the search ended. That is a missed
+	// moment, not a fault of the engine: it is tried again over the next one.
+	for attempt := 1; ; attempt++ {
+		unread(t, files)
+		searching := c.start("computer.workspace.search", c.target(query), "")
+		until(t, "a file of the search read", func() bool { return read(t, files) > 0 })
+		e.kill(t)
+		answer, answered := c.told(searching)
+		got := read(t, files)
+		if got < len(files) && !(answered && answer.Status == "ok") {
+			break
+		}
+		if attempt == 5 {
+			t.Fatalf("no search was killed under way in %d attempts: the last had read %d of %d files", attempt, got, len(files))
+		}
+		e, c = again(t, fx)
 	}
 	unread(t, files)
 
@@ -93,8 +100,9 @@ func TestAKillDuringAConnectorReadRepeatsNothing(t *testing.T) {
 	next.end(t)
 }
 
-// opening starts the engine over a killed one and kills it at the number-th time
-// its files are seen to differ, before anything was asked of it.
+// opening starts the engine over a killed one and kills it, before anything was
+// asked of it, once number paths of its files differ from the start, or once
+// fewer do and the files have been quiet for a moment.
 func (fx *fixture) opening(t *testing.T, number int) {
 	t.Helper()
 	command := fx.serve("host-killed-" + strconv.Itoa(number))
@@ -115,17 +123,25 @@ func (fx *fixture) opening(t *testing.T, number int) {
 			<-exited
 		}
 	}()
-	for differed := 0; differed < number; {
-		until(t, "a file of the opening engine", func() bool {
-			now := fx.files()
-			if !changed(seen, now) {
-				return false
+	differed, previous, last := map[string]bool{}, seen, time.Now()
+	until(t, "a file of the opening engine", func() bool {
+		now := fx.files()
+		if changed(previous, now) {
+			previous, last = now, time.Now()
+		}
+		for path, held := range now {
+			if seen[path] != held {
+				differed[path] = true
 			}
-			seen = now
-			return true
-		})
-		differed++
-	}
+		}
+		for path := range seen {
+			if _, kept := now[path]; !kept {
+				differed[path] = true
+			}
+		}
+		return len(differed) >= number || len(differed) > 0 && time.Since(last) > 300*time.Millisecond
+	})
+	t.Logf("killing the opening engine with %d paths changed", len(differed))
 	must(t, command.Process.Kill())
 	<-exited
 	ended = true
@@ -140,7 +156,7 @@ func (fx *fixture) opening(t *testing.T, number int) {
 func TestASecondKillDuringTheOpeningLeavesTheProfileOpenable(t *testing.T) {
 	t.Parallel()
 	for _, number := range []int{1, 3} {
-		t.Run("at change "+strconv.Itoa(number), func(t *testing.T) {
+		t.Run("after "+strconv.Itoa(number)+" changed paths", func(t *testing.T) {
 			t.Parallel()
 			fx := newFixture(t)
 			file := fx.write(t, "workspace/status.txt", before)
@@ -163,6 +179,9 @@ func TestASecondKillDuringTheOpeningLeavesTheProfileOpenable(t *testing.T) {
 	}
 }
 
+// killedLine notes each of its runs and then stays, with a descendant.
+const killedLine = `echo run >>runs; echo "$TMPDIR" >scratch; setsid sleep 60 & echo $! >deep; echo $$ >shell; sleep 60`
+
 // The engine dies while a command of the connector runs, with a descendant in a
 // session of its own. No process of the command is left, the next engine does
 // not run it again and runs the next one. macOS has no hermetic Shell: it needs
@@ -180,7 +199,7 @@ func TestAKillWhileACommandRunsLeavesNoProcessAndRunsItOnce(t *testing.T) {
 	e.approve(fx.workspace, "write")
 	c := e.connect()
 	c.discover()
-	first := c.command("first", `echo run >>runs; echo "$TMPDIR" >scratch; setsid sleep 60 & echo $! >deep; echo $$ >shell; sleep 60`)
+	first := c.command("first", killedLine)
 	if first.Status == "refused" && value(first.NativeRefusalReason) == "confinement_policy" {
 		t.Skip("NOT RUN: this kernel cannot fence a command")
 	}
@@ -225,11 +244,20 @@ func TestAKillWhileACommandRunsLeavesNoProcessAndRunsItOnce(t *testing.T) {
 	if old.Status == "ok" {
 		t.Fatalf("the next connector reads the killed command: %s", old.Data)
 	}
-	if got := joined.command("first", "echo run >>runs"); got.Status == "ok" {
-		t.Fatalf("the killed operation was accepted again: %s", got.Data)
+	for _, line := range []string{killedLine, "echo run >>runs"} {
+		if got := joined.command("first", line); got.Status == "ok" {
+			t.Fatalf("the killed operation was accepted again with %q: %s", line, got.Data)
+		}
 	}
-	data[wire.ComputerConnectorProcessStarted](t, "ComputerConnectorProcessStarted", joined.command("second", "echo run >>again"))
-	until(t, "the next command", func() bool { return noted("again") == "run" })
+	second := data[wire.ComputerConnectorProcessStarted](t, "ComputerConnectorProcessStarted", joined.command("second", "echo run >>again"))
+	until(t, "the end of the next command", func() bool {
+		return data[wire.ComputerConnectorProcessResult](t, "ComputerConnectorProcessResult", joined.ok("computer.process.read",
+			wire.ComputerConnectorProcessRead{Execution: joined.opened.Execution, CallId: joined.callID(), OperationId: "second",
+				Handle: second.Handle, StdoutOffset: "0", StderrOffset: "0"}, "")).RootState == "exited"
+	})
+	if ran := noted("again"); ran != "run" {
+		t.Fatalf("the next command did not run once: %q", ran)
+	}
 	if runs := noted("runs"); runs != "run" {
 		t.Fatalf("the killed command ran again: %q", runs)
 	}
