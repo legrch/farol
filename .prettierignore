@@ -11,3 +11,5 @@ modules/release/infra/native/identity/testdata/oracle.json
 tests/fixtures/release-updater-cases.json
 # Recorded by a Go test, byte for byte: one value or one row per line.
 tests/fixtures/release-update-wire.json
+# Verdicts and bytes computed by tests/unit/context-*-rows.test.ts: one row per line.
+tests/fixtures/context-*-rows.json
