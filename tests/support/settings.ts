@@ -15,6 +15,8 @@ export type SettingsCore = Readonly<{
   documents: SettingsDocuments;
   /** Every newer state, as the desktop's authority sees it. */
   served: SettingsDocumentState[];
+  /** The disposable native profile the core was started over. */
+  profileRoot: string;
   /** Ends the core and removes its profile. */
   close: () => Promise<void>;
 }>;
@@ -81,6 +83,7 @@ export async function openSettingsCore(
   );
   return {
     client,
+    profileRoot: root,
     served,
     documents,
     close: async () => {

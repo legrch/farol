@@ -20,6 +20,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
@@ -29,6 +30,8 @@ import (
 const (
 	withdrawn = "CONNECTOR_ADMISSION_WITHDRAWN"
 	unusable  = "CONNECTOR_RUNTIME_OPTIONS_INVALID"
+	keyAbsent = "CONNECTOR_CREDENTIAL_REQUIRED"
+	keyFailed = "CONNECTOR_CREDENTIAL_STORE_FAILED"
 )
 
 var errStopped = failure.New(failure.Refused, withdrawn)
@@ -48,7 +51,9 @@ type Build func(Host, func(client.TunnelReport)) (client.Tunnel, error)
 
 // Adapter is the desktop side of one backend's tunnel owner.
 type Adapter struct {
-	build  Build
+	build Build
+	// keys names the saved key to a configuration; see Key.
+	keys   capability.StartKeys
 	queue  *queue
 	stop   context.Context
 	cancel context.CancelFunc
@@ -93,6 +98,25 @@ func New(build Build) *Adapter {
 	stop, cancel := context.WithCancel(context.Background())
 	return &Adapter{build: build, queue: newQueue(), stop: stop, cancel: cancel,
 		running: map[string]*admission{}, yesWait: yesWait}
+}
+
+// Key gives the adapter the owner of the saved key, before the methods are
+// served. Without one a configuration is refused.
+func (a *Adapter) Key(keys capability.StartKeys) { a.keys = keys }
+
+// State is the observation of the one owner, zero before one is built and where
+// there is no adapter.
+func (a *Adapter) State() client.TunnelState {
+	if a == nil {
+		return client.TunnelState{}
+	}
+	a.mutex.Lock()
+	owner := a.owner
+	a.mutex.Unlock()
+	if owner == nil {
+		return client.TunnelState{}
+	}
+	return owner.State()
 }
 
 // Methods exposes the tunnel owner and its queue.
@@ -268,14 +292,34 @@ func executable(selected wire.ComputerTunnelExecutable) client.TunnelExecutable 
 	return client.TunnelExecutable{Path: selected.Path, SHA256: selected.Sha256}
 }
 
+// reference names the saved key; the key file is named here and never to the
+// desktop.
+func (a *Adapter) reference() (string, string) {
+	if a.keys == nil {
+		return "", keyFailed
+	}
+	reference, stored, err := a.keys.Reference(a.stop)
+	switch {
+	case err != nil:
+		return "", keyFailed
+	case !stored:
+		return "", keyAbsent
+	}
+	return reference, ""
+}
+
 func (a *Adapter) configure(body wire.ComputerTunnelConfigure) (*desktop.Outcome, error) {
 	owner, stops, code := a.use(body.Host)
 	if code != "" {
 		return refused(code)
 	}
+	reference, code := a.reference()
+	if code != "" {
+		return refused(code)
+	}
 	return a.job(func(ctx context.Context, number string) wire.ComputerTunnelDone {
 		return ended(owner.Configure(ctx, client.TunnelConfiguration{
-			Executable: executable(body.Executable), TunnelID: body.TunnelId, CredentialReference: body.CredentialReference,
+			Executable: executable(body.Executable), TunnelID: body.TunnelId, CredentialReference: reference,
 			MCP:   client.TunnelMCP{Electron: body.Electron, Entry: body.Entry, LaunchContract: body.LaunchContract},
 			Check: a.admitted(stops, number), Confirm: a.confirm(stops, number),
 		}))

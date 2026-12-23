@@ -28,17 +28,9 @@ export type SettingsChange = Readonly<
     | {
         kind:
           | "selectClient"
-          | "selectTunnel"
-          | "recordCredential"
-          | "beginCredential"
-          | "completeCredential"
-          | "releaseCredential"
           | "selectApp"
           | "observeRuntime"
           | "prepareChallenge"
-          | "attach"
-          | "recordPending"
-          | "clearPending"
           | "publishStop"
           | "capture";
         input: object;

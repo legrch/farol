@@ -19,10 +19,20 @@ import {
 } from "./start";
 
 // Partial Settings fixtures: schema validation is outside this sequencing test.
-vi.mock("../../../src/pkg/product-settings/contract", async (original) => ({
-  ...(await original<object>()),
-  ProductConfigurationResultSchema: { parse: (result: unknown) => result },
-}));
+vi.mock("../../../src/pkg/product-settings/contract", async (original) => {
+  const contract =
+    await original<
+      typeof import("../../../src/pkg/product-settings/contract")
+    >();
+  return {
+    ...contract,
+    // The options stay: the key owner's codes are read from them.
+    ProductConfigurationResultSchema: {
+      parse: (result: unknown) => result,
+      options: contract.ProductConfigurationResultSchema.options,
+    },
+  };
+});
 
 // The start sequence over scripted owners. Every port reads the fixture when it
 // is called, so a test changes one field and the next read sees it. Each effect
@@ -30,6 +40,11 @@ vi.mock("../../../src/pkg/product-settings/contract", async (original) => ({
 // together. No process, tunnel, Go core, credential store or provider runs.
 const directory = "/controlled/app";
 const launchFile = "/controlled/launch/computer-go-launch.json";
+// Go's answer over a key file it cannot read: nothing is said of a key.
+const unreadableKey = {
+  status: "refused",
+  code: "CONNECTOR_CREDENTIAL_STORE_FAILED",
+};
 const launchSha256 = "a".repeat(64);
 const readyStart = { state: "ready", runtimeGeneration: "b".repeat(64) };
 const phases = [
@@ -58,7 +73,7 @@ type Options = Readonly<{
   doctorError?: unknown;
   startError?: unknown;
   verifyError?: unknown;
-  credentialError?: unknown;
+  key?: Readonly<{ status: string; code?: string; stored?: boolean }>;
 }>;
 
 function build(options: Options = {}) {
@@ -105,7 +120,6 @@ function build(options: Options = {}) {
     configuration: null as object | null,
     core: null as object | null,
     runtime: null as object | null,
-    credentialStore: null as object | null,
     fence: { status: "reconciled" } as object | null,
     uuid: 0,
   };
@@ -129,9 +143,13 @@ function build(options: Options = {}) {
       settings.connectors.secureMcp.challenge = { ...challenge };
       return { ok: true, snapshot: snapshot() };
     }),
-    recordSecureMcpCredential: vi.fn(async (..._args: unknown[]) => {
-      await step("credential-missing");
-      return { ok: true, snapshot: snapshot() };
+    // Go's answer of whether a key is saved.
+    custody: vi.fn(async (_call: string, _body: object) => {
+      await step("credential");
+      return {
+        result: { ok: true, snapshot: snapshot() },
+        answer: options.key ?? { status: "done", stored: true },
+      };
     }),
     selectSecureMcpChatGptApp: vi.fn(async (selection: object) => {
       await step("select-app");
@@ -172,17 +190,9 @@ function build(options: Options = {}) {
       },
     ),
   };
-  const credentialStore = {
-    reference: vi.fn(async () => {
-      await step("credential");
-      if (options.credentialError) throw options.credentialError;
-      return "fixture-key-reference";
-    }),
-  };
   state.configuration = owner;
   state.core = core;
   state.runtime = runtime;
-  state.credentialStore = credentialStore;
   const lifecycle = {
     prepare: vi.fn(async (_sha: string) => {
       await step("prepare");
@@ -194,7 +204,6 @@ function build(options: Options = {}) {
   const operations = { record: vi.fn(), begin: vi.fn(() => vi.fn()) };
   const ports = {
     configuration: () => state.configuration,
-    connectorCredentialStore: () => state.credentialStore,
     secureMcpConnectorRuntime: () => state.runtime,
     desktopGoCore: () => state.core,
     summaryFenceRecovery: () => state.fence,
@@ -294,7 +303,6 @@ function build(options: Options = {}) {
     owner,
     runtime,
     core,
-    credentialStore,
     lifecycle,
     operations,
     admission,
@@ -635,7 +643,7 @@ describe("startAdmittedSecureMcpConnector refusals, in precedence order", () => 
     expect(f.owner.snapshot).not.toHaveBeenCalled();
   });
 
-  it.each(["configuration", "credentialStore", "runtime"] as const)(
+  it.each(["configuration", "runtime"] as const)(
     "refuses a missing %s owner as unavailable Settings",
     async (owner) => {
       const f = build();
@@ -719,7 +727,7 @@ describe("startAdmittedSecureMcpConnector refusals, in precedence order", () => 
   );
 
   it("leaves a drained runtime saved for an automatic start, which a refusal then keeps", async () => {
-    const f = build({ credentialError: new Error("SOMETHING_ELSE") });
+    const f = build({ key: unreadableKey });
     f.settings.setup.connect = {
       outcomeUnknown: false,
       unavailable: "CONNECTOR_UPDATE_DRAINED",
@@ -788,7 +796,7 @@ describe("startAdmittedSecureMcpConnector refusals, in precedence order", () => 
     const f = build();
     f.settings.connectors.secureMcp.credential = "missing";
     expect(await f.direct()).toEqual(fail("CONNECTOR_CREDENTIAL_REQUIRED"));
-    expect(f.credentialStore.reference).not.toHaveBeenCalled();
+    expect(f.owner.custody).not.toHaveBeenCalled();
   });
 });
 
@@ -849,7 +857,7 @@ describe("startAdmittedSecureMcpConnector tunnel client and credential", () => {
     });
     expect(await f.direct()).toEqual(fail(code));
     expect(f.owner.recordSecureMcpStopped).not.toHaveBeenCalled();
-    expect(f.credentialStore.reference).not.toHaveBeenCalled();
+    expect(f.owner.custody).not.toHaveBeenCalled();
   });
 
   it("records a stopped runtime with the refusal only when resuming after Quit", async () => {
@@ -875,22 +883,29 @@ describe("startAdmittedSecureMcpConnector tunnel client and credential", () => {
     expect(await f.direct({ resume: true })).toEqual(refused);
   });
 
-  it("records a missing credential and asks for it again, without a retry", async () => {
-    const f = build({
-      credentialError: new Error("CONNECTOR_CREDENTIAL_MISSING"),
-    });
+  it("asks for a missing key again, without a retry", async () => {
+    const f = build({ key: { status: "done", stored: false } });
     expect(await f.direct()).toEqual(fail("CONNECTOR_CREDENTIAL_REQUIRED"));
-    expect(f.owner.recordSecureMcpCredential).toHaveBeenCalledExactlyOnceWith(
-      "missing",
-    );
-    expect(f.credentialStore.reference).toHaveBeenCalledOnce();
+    expect(f.owner.custody).toHaveBeenCalledExactlyOnceWith("settle", {});
     expect(f.core.openComputerConnector).not.toHaveBeenCalled();
   });
 
-  it("reports any other credential store failure as such and records nothing", async () => {
-    const f = build({ credentialError: new Error("DISK") });
-    expect(await f.direct()).toEqual(fail("CONNECTOR_CREDENTIAL_STORE_FAILED"));
-    expect(f.owner.recordSecureMcpCredential).not.toHaveBeenCalled();
+  it.each([
+    [
+      "an unreadable key file",
+      unreadableKey,
+      "CONNECTOR_CREDENTIAL_STORE_FAILED",
+    ],
+    ["a lost answer", { status: "unknown" }, "SETTINGS_UNAVAILABLE"],
+    [
+      "a core already gone",
+      { status: "refused", code: "SETTINGS_UNAVAILABLE" },
+      "SETTINGS_UNAVAILABLE",
+    ],
+  ] as const)("starts nothing over %s", async (_name, key, error) => {
+    const f = build({ key });
+    expect(await f.direct()).toEqual(fail(error));
+    expect(f.core.openComputerConnector).not.toHaveBeenCalled();
   });
 });
 
@@ -1063,7 +1078,6 @@ describe("startAdmittedSecureMcpConnector configure, doctor and start", () => {
     expect(f.runtime.configure.mock.calls[0]![0]).toMatchObject({
       executablePath: path.join(directory, TUNNEL_CLIENT.entry),
       tunnelId: "fixture-tunnel",
-      credentialReference: "fixture-key-reference",
       mcp: {
         electronPath: "/controlled/electron",
         entryPath: path.join(directory, "computer-mcp.cjs"),
@@ -1453,6 +1467,11 @@ describe("Connect over a lost core", () => {
     await service.stopCore();
     const file = path.join(root, "config.json");
     const before = await fs.readFile(file, "utf8");
+    // The core is lost after it answered for the key.
+    vi.spyOn(service, "custody").mockResolvedValueOnce({
+      result: { ok: true, snapshot: service.snapshot() },
+      answer: { status: "done", stored: true },
+    });
     const f = build({ openError: unknownOpen() });
     f.state.configuration = service;
 

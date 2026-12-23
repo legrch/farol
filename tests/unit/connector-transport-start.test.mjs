@@ -118,7 +118,13 @@ function fixture({ pause, startResult = originalStart, openError } = {}) {
       snapshot.settings.connectors.secureMcp.challenge = { ...challenge };
       return { ok: true, snapshot: structuredClone(snapshot) };
     }),
-    recordSecureMcpCredential: vi.fn(async () => ({ ok: true })),
+    // Go settles the saved key and says that there is one.
+    custody: vi.fn(async (call) => {
+      expect(call).toBe("settle");
+      events.push("credential");
+      await barrier("credential");
+      return { answer: { status: "done", stored: true } };
+    }),
     selectSecureMcpChatGptApp: vi.fn(async (selection) => {
       events.push("select-app");
       snapshot.settings.connectors.secureMcp.chatgptApp = { ...selection };
@@ -189,9 +195,6 @@ function fixture({ pause, startResult = originalStart, openError } = {}) {
   const context = {
     connectorStartCancellation: null,
     configuration: owner,
-    connectorCredentialStore: {
-      reference: port("credential", "fixture-key-reference"),
-    },
     secureMcpConnectorRuntime: runtime,
     desktopGoCore: core,
     authorityTransitions: reservation,

@@ -248,82 +248,86 @@ about it. Where Go is deliberately stricter, a row keeps
 the desktop's answer and names the difference: do not align Go with the desktop
 there.
 
-## The Go owner of the key and the app check (not yet called)
+## The key and the app check
 
-`app/services/custody` owns the control plane key and the single Send of an app
-verification. Nothing composes it yet: the desktop still does both.
+`app/services/custody` is the only owner of the control plane key and of the
+single Send of an app verification. The desktop keeps the window's input, the
+native consent, the ChatGPT page and its admissions, and the 45 second app
+receipt wait (`connector/wait.ts`); it holds no key file, claim file or rule of
+either.
 
-- `Configure` is one key change: the reservation of the
-  [authority's owner](authority.md), the checks in the desktop's order, the fence
-  begun in the settings document, the key file replaced, the fence settled or
-  released. A key file failure before its rename keeps the old key and releases
-  the fence; from the rename on it is unknown, the fence stays and nothing is
-  repeated. A settlement that failed is retained in memory and retried only by
-  the same key and tunnel over the same document; `Recovery` answers it.
+- `Configure` is one key change: the reservation, the checks in their order, the
+  fence begun in the settings document, the key file replaced, the fence settled
+  or released. A key file failure before its rename keeps the old key and
+  releases the fence; from the rename on it is unknown, the fence stays and
+  nothing is repeated. A settlement that failed is retained in memory and retried
+  only by the same key and tunnel over the same document. A core that dies
+  between the rename and the settlement leaves the fence, and after a restart
+  nothing is retained.
 - `Claim` writes the exclusive claim file and then the pending record. Only a
-  done answer grants the Send. `Clear` withdraws the mark of an attempt that
+  done answer grants the Send. A claim of unknown outcome stays consumed and
+  never grants a second one. `Clear` withdraws the mark of an attempt that
   stopped before sending; `Attempted` answers whether a challenge is consumed.
 - `Attach` records the answered challenge from the connector's own proof and
   looks at the document again after reading it.
-- `Reference` names the key file to the tunnel client, never the key;
-  `desktop/start` answers the start's key port with it. `Settle` records at a
-  launch whether a key is saved, where the settings say otherwise; a key file
-  that cannot be read records nothing.
-- `infra/repos/custody` holds the key and claim files. A key is saved where its
-  private file opens: one that does not open is an error and not a missing key,
-  and no byte of it is read to tell. `desktop/custody` answers
-  the record port over `app/services/settings`, and the package comment of the
-  service states the lock order.
+- `Reference` names the key file to the tunnel client, never the key. The
+  tunnel's configuration asks it (`desktop/start`), so the desktop names no key
+  and learns no path; without a saved key the configuration is refused before the
+  tunnel owner hears of it.
+- `Settle` records whether a key is saved, where the settings say otherwise, and
+  answers it. The desktop asks at a launch, before any start or resume, and again
+  before a start. A key file that cannot be read records nothing.
+- The record these commands write (the tunnel, the credential and its fence, the
+  pending check and the attachment) is no change of
+  `computer.settings.document.change`, which refuses each of them.
+- `infra/repos/custody` holds the key and claim files, under the private and
+  state directories the core was started over. A key is saved where its private
+  file opens: one that does not open is an error and not a missing key, and no
+  byte of it is read to tell.
 
-`tests/integration/connector-credential-cases.test.ts` records each path of the
-desktop with its answer, the order of its calls, the digests of the settings and
-the key, the claim bytes and the retained recovery;
-`tests/integration/custody` replays them. The rows are recorded again while the
-desktop still does this, with Go's core writing the settings, and are frozen at
-the switch.
+The desktop asks each command once (`computer.custody.configure`, `attempted`,
+`claim`, `clear`, `attach`, `settle`; `bridge/settings.ts`) as it asks the
+[settings owner](settings.md#how-the-desktop-asks): every effect goes under its
+own operation ID, a repeated one and a lost answer are unknown, and an answer
+carries the settings as they then stand. The key crosses the private pipe once,
+in the body of `configure`; no answer, record, log or receipt carries it.
+`desktop/custody` answers the record port over `app/services/settings`, and the
+package comment of the service states the lock order.
 
-Where Go differs, on purpose:
+The desktop still owns its one [reservation](authority.md), its admissions, the
+connector start and its knowledge of the connector process. What Go cannot see of
+them travels with a request: `configure` says that the desktop holds the
+reservation until the answer, without which the change is refused, and both
+`configure` and `attach` say whether it holds a connector running or unresolved.
+Go adds what its own tunnel owner holds. The window keeps the last `configure`
+answer's recovery only to show it and to name it back; Go judges the name.
+
+`tests/integration/custody` replays
+`tests/fixtures/connector-credential-cases.json`: each path of the removed
+desktop code with its answer, the order of its calls, the digests of the settings
+and the key, the claim bytes and the retained recovery. The rows are frozen:
+nothing records them again.
+
+Where Go differs from what the desktop did, on purpose:
 
 - `Claim` itself refuses a first claim over an unsettled check, which the desktop
-  refuses only before its route, and compares the scope's build.
+  refused only before its route, and compares the scope's build.
 - `Claim` grants only over a prepared, unanswered challenge of a ready runtime.
-  The desktop asks that before its route; at the dispatch intent it also lets an
+  The desktop asked that before its route; at the dispatch intent it also let an
   attached proof stand for the challenge.
 - The pending record is written only if the settings owner, in its own turn,
   still sees the claimed scope and the separate check's conditions. The desktop
-  compares the runtime generation alone there. A refusal is answered as unknown
+  compared the runtime generation alone there. A refusal is answered as unknown
   and keeps the claim.
 - `Attach` records a proof only for the folder that is still selected, asked
   after the proof was read and again in the settings owner's turn. The desktop
-  does not look again when the check names no scope.
+  did not look again when the check named no scope.
 - A claim or pending record of unknown outcome is answered as unknown, although
   its code, `CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE`, reads as a refusal
-  in the window. The switch maps the status, not the code.
-- A recovery change is not announced: each `Configure` answer carries it.
-
-### The switch
-
-It follows the settings switch: [Go is the only writer of the settings
-document](settings.md#how-the-desktop-asks).
-
-| Desktop today                                                        | Becomes                       |
-| -------------------------------------------------------------------- | ----------------------------- |
-| `connector.configure` and the key step of save-and-connect           | `computer.custody.configure`  |
-| `credentialRecovery()` (`configuration/connector.ts`)                | The last answer's recovery    |
-| The existence question (`connector/verify.ts`, `connector/check.ts`) | `computer.custody.attempted`  |
-| The claim and pending record at the dispatch intent                  | `computer.custody.claim`      |
-| The clearing of a send that did not happen                           | `computer.custody.clear`      |
-| `recordSecureMcpAttachment` (`connector/check.ts`)                   | `computer.custody.attach`     |
-| `status()` at launch (`boot/recover.ts`, `connector/credential.ts`)  | `Settle` of the service       |
-| `reference()` before a start (`connector/start.ts`)                  | Named to the tunnel inside Go |
-
-The switch also needs the service's `ConnectorProcess` over the Go tunnel owner
-and its `VerificationProofs` over the connector session. It deletes
-`connector/{key,attempt,credential}.ts`, the retained fence of
-`configuration/connector.ts`, the attachment rules of `connector/check.ts` and
-the connector writers of `configuration/product.ts`. The native consent, the
-ChatGPT page, its admissions and the 45 second app receipt wait
-(`connector/wait.ts`) stay.
+  in the window: the desktop reads the status, not the code.
+- A recovery change is not announced by Go: each `configure` answer carries it.
+- A claim of a recovery that Go does not hold is refused at the save step of
+  save-and-connect, not at its admission.
 
 ## The Go owner of a start (not yet called)
 
@@ -332,7 +336,8 @@ a lost transport and the supervision that decides one. Nothing composes it yet:
 the desktop still does all of it. Its ports are in
 `app/ports/capability/start.go`; `desktop/start` answers the record port over
 `app/services/settings`, the reservation port over `app/services/authority` and
-the key port over `app/services/custody`.
+the key port over `app/services/custody`, which the tunnel's configuration already
+asks.
 `desktop/connector` answers the session port over `app/services/session` with
 `StartSession`, which stands where the desktop's host bridge stands: every open
 and close of the backend goes through it, and only the session's own refusal

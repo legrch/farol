@@ -185,7 +185,6 @@ const records: Record<string, string> = {
   recordSecureMcpStopped: "stopped",
   recordSecureMcpRuntime: "runtime",
   recordSecureMcpChallenge: "challenge",
-  recordSecureMcpCredential: "credential",
   selectSecureMcpChatGptApp: "app",
   recordSecureMcpTunnelClient: "client",
 };
@@ -282,23 +281,55 @@ class Desktop {
         (...args: any[]) => Promise<unknown>
       >;
       const original = target[method]!.bind(this.service);
-      target[method] = async (...args: any[]) => {
+      target[method] = (...args: any[]) => {
         const detail =
           event === "stopped" && args[0]
             ? `:${args[0]}`
             : event === "runtime"
               ? `:${args[0].state}`
               : "";
-        this.events.push(`${event}${detail}`);
-        const fault = this.script.fail?.[event];
-        if (fault === "save") this.faults.save = true;
-        if (fault === "readback") this.faults.readback = true;
-        const result = await original(...args);
-        await this.meanwhile(event);
-        return result;
+        return this.recorded(event, detail, () => original(...args));
       };
     }
+    // The desktop asks Go's key owner whether a key is saved. The row's key
+    // file is scripted here, with the record Go makes of an absent one.
+    this.service.custody = async () => {
+      const how = await this.port("key");
+      if (how === "missing")
+        await this.recorded("credential", "", () =>
+          this.service.connectorRecord("recordCredential", {
+            credential: "missing",
+          }),
+        );
+      const result = { ok: true as const, snapshot: this.service.snapshot() };
+      return {
+        result,
+        answer: !how
+          ? { status: "done" as const, stored: true }
+          : how === "missing"
+            ? { status: "done" as const, stored: false }
+            : {
+                status: "refused" as const,
+                code: "CONNECTOR_CREDENTIAL_STORE_FAILED",
+              },
+      };
+    };
     await this.service.initialize();
+  }
+
+  /** One change of the settings, recorded with what was scripted for it. */
+  private async recorded<Result>(
+    event: string,
+    detail: string,
+    change: () => Promise<Result>,
+  ): Promise<Result> {
+    this.events.push(`${event}${detail}`);
+    const fault = this.script.fail?.[event];
+    if (fault === "save") this.faults.save = true;
+    if (fault === "readback") this.faults.readback = true;
+    const result = await change();
+    await this.meanwhile(event);
+    return result;
   }
 
   /** One call of a port: it is recorded, things happen, and it is answered. */
@@ -517,15 +548,6 @@ class Desktop {
     const supervisor = () => transport;
     const start = createConnectorStart({
       configuration: () => self.service,
-      connectorCredentialStore: () => ({
-        reference: async () => {
-          const how = await this.port("key");
-          if (how === "missing")
-            throw new Error("CONNECTOR_CREDENTIAL_MISSING");
-          if (how) throw new Error("CONNECTOR_CREDENTIAL_STORE_FAILED");
-          return "file:/controlled/key/control-plane-api-key";
-        },
-      }),
       secureMcpConnectorRuntime: () => runtime,
       desktopGoCore: () => core,
       summaryFenceRecovery: () =>

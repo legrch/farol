@@ -68,6 +68,12 @@
     "computer.settings.document.publish": "effect",
     "computer.settings.document.stop": "effect",
     "computer.settings.document.next": "read",
+    "computer.custody.configure": "effect",
+    "computer.custody.attempted": "read",
+    "computer.custody.claim": "effect",
+    "computer.custody.clear": "effect",
+    "computer.custody.attach": "effect",
+    "computer.custody.settle": "effect",
     "computer.settings.list": "read",
     "chat.readintent.account.approve": "effect",
     "chat.readintent.account.revoke": "effect",
@@ -474,7 +480,6 @@
         "host": { "type": "ComputerTunnelHost" },
         "executable": { "type": "ComputerTunnelExecutable" },
         "tunnelId": { "type": "string", "maxBytes": 1024 },
-        "credentialReference": { "type": "string", "maxBytes": 4096 },
         "electron": { "type": "string", "maxBytes": 4096 },
         "entry": { "type": "string", "maxBytes": 4096 },
         "launchContract": { "type": "string", "maxBytes": 4096 }
@@ -4258,6 +4263,120 @@
           "type": "ComputerAuthorityPublication",
           "optional": true
         }
+      }
+    },
+    "ComputerCustodyRecovery": {
+      "type": "object",
+      "fields": {
+        "generation": { "type": "decimal" },
+        "revision": { "type": "decimal" },
+        "tunnelId": { "type": "string", "maxBytes": 1024, "optional": true }
+      }
+    },
+    "ComputerCustodySetup": {
+      "type": "object",
+      "fields": {
+        "recovery": { "type": "ComputerCustodyRecovery", "optional": true }
+      }
+    },
+    "ComputerCustodyConfigure": {
+      "type": "object",
+      "fields": {
+        "tunnelId": { "type": "string", "maxBytes": 1024 },
+        "key": { "type": "string", "maxBytes": 512, "optional": true },
+        "setup": { "type": "ComputerCustodySetup", "optional": true },
+        "reserved": { "type": "boolean" },
+        "running": { "type": "boolean" },
+        "unresolved": { "type": "boolean" }
+      }
+    },
+    "ComputerCustodyScope": {
+      "type": "object",
+      "fields": {
+        "tunnelId": { "type": "string", "maxBytes": 1024 },
+        "connectorGeneration": { "type": "decimal" },
+        "computerGeneration": { "type": "decimal" },
+        "runtimeGeneration": { "type": "text" },
+        "challengeSha256": { "type": "text" },
+        "buildId": { "type": "text" },
+        "workspaceId": { "type": "text", "optional": true },
+        "appName": { "type": "text", "optional": true }
+      }
+    },
+    "ComputerCustodySeparateScope": {
+      "type": "object",
+      "fields": {
+        "tunnelId": { "type": "string", "maxBytes": 1024 },
+        "appName": { "type": "text" },
+        "connectorGeneration": { "type": "decimal" },
+        "computerGeneration": { "type": "decimal" },
+        "runtimeGeneration": { "type": "text" },
+        "challengeSha256": { "type": "text" },
+        "buildId": { "type": "text" },
+        "workspaceId": { "type": "text", "optional": true }
+      }
+    },
+    "ComputerCustodySeparate": {
+      "type": "object",
+      "fields": {
+        "expected": { "type": "ComputerCustodySeparateScope" },
+        "binding": { "type": "ComputerConnectorBinding" }
+      }
+    },
+    "ComputerCustodyAttempted": {
+      "type": "object",
+      "fields": {
+        "challengeSha256": { "type": "text" }
+      }
+    },
+    "ComputerCustodyClaim": {
+      "type": "object",
+      "fields": {
+        "scope": { "type": "ComputerCustodyScope" },
+        "separate": { "type": "ComputerCustodySeparate", "optional": true }
+      }
+    },
+    "ComputerCustodyClear": {
+      "type": "object",
+      "fields": {
+        "scope": { "type": "ComputerCustodyScope" },
+        "separate": { "type": "boolean" }
+      }
+    },
+    "ComputerCustodyWanted": {
+      "type": "object",
+      "fields": {
+        "workspaceId": { "type": "text", "optional": true }
+      }
+    },
+    "ComputerCustodyAttach": {
+      "type": "object",
+      "fields": {
+        "wanted": { "type": "ComputerCustodyWanted", "optional": true },
+        "scope": { "type": "ComputerCustodyScope", "optional": true },
+        "running": { "type": "boolean" }
+      }
+    },
+    "ComputerCustodyEvidence": {
+      "type": "object",
+      "fields": {
+        "runtimeGeneration": { "type": "text" },
+        "computerGeneration": { "type": "decimal" },
+        "workspaceId": { "type": "text", "optional": true },
+        "challengeSha256": { "type": "text" },
+        "receiptSha256": { "type": "text" }
+      }
+    },
+    "ComputerCustodyAnswer": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "state": { "type": "SettingsDocumentState" },
+        "recovery": { "type": "ComputerCustodyRecovery", "optional": true },
+        "stored": { "type": "boolean", "optional": true },
+        "attempted": { "type": "boolean", "optional": true },
+        "evidence": { "type": "ComputerCustodyEvidence", "optional": true }
       }
     },
     "SettingsDocumentAnswer": {

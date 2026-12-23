@@ -60,19 +60,18 @@ describe("connector verify wiring in main", () => {
     const { source, body } = await read();
     const lent = await lentTo("assembleConnector");
     expect(body).toContain(
-      " desktopAdmission, buildIdentity, runtimeEnvironment: ports.runtimeEnvironment, randomUUID, statePaths,",
+      " desktopAdmission, buildIdentity, runtimeEnvironment: ports.runtimeEnvironment, randomUUID, configurationFailure,",
     );
     expect(body).toContain(
-      " randomUUID, statePaths, configurationFailure, embeddedBrowserEnabled, chatGptTaskAdmissionReady: ports.chatGptTaskAdmissionReady,",
+      " randomUUID, configurationFailure, embeddedBrowserEnabled, chatGptTaskAdmissionReady: ports.chatGptTaskAdmissionReady,",
     );
     expect(body).toContain(
-      " connectorCheck, connectorConnection: supervisor.connectorConnection, currentConnectionStatus: supervisor.currentConnectionStatus, connectorVerificationProof, connectorAppVerificationAttemptExists, confirmSeparateAppVerificationAttempt, prepareConnectorAppVerificationAttempt, prepareConnectorCheckDocument, waitForConnectorAppReceipt, }",
+      " connectorCheck, connectorConnection: supervisor.connectorConnection, currentConnectionStatus: supervisor.currentConnectionStatus, connectorVerificationProof, confirmSeparateAppVerificationAttempt, prepareConnectorCheckDocument, waitForConnectorAppReceipt, }",
     );
     for (const name of [
       "desktopAdmission",
       "buildIdentity",
       "runtimeEnvironment",
-      "statePaths",
     ])
       expect(lent).toContain(` ${name},`);
     for (const name of [

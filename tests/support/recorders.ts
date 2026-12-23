@@ -15,7 +15,11 @@ import {
   ProductSettingsSchema,
   type ProductSettings,
 } from "../../src/pkg/product-settings/contract";
-import { goSettingsRules, type RuledConfigurationService } from "./rules";
+import {
+  goSettingsRules,
+  withRecord,
+  type RuledConfigurationService,
+} from "./rules";
 
 /** One fault of the next write, put around every write the desktop asks for. */
 export class SettingsFaults {
@@ -45,34 +49,6 @@ export class SettingsFaults {
     this.readback = false;
     return { status: "unknown" };
   };
-}
-
-// The parts of an answer that a stop's record holds.
-const STOP = ["revision", "step", "dropRuntime", "connector", "connect"];
-
-/** A stop's record, as Go's rules answer it, over a document held in memory. */
-export function withStopRecord(
-  settings: ProductSettings,
-  patch: string,
-): ProductSettings {
-  const answer = JSON.parse(patch) as Record<string, any>;
-  const other = Object.keys(answer).find((name) => !STOP.includes(name));
-  if (other) throw new Error(`the answer holds ${other}`);
-  const next = structuredClone(settings);
-  if (answer.revision !== undefined) next.revision = answer.revision;
-  Object.assign(next.setup.computer, answer.step);
-  const connector = next.connectors.secureMcp as Record<string, unknown>;
-  for (const [name, value] of Object.entries(answer.connector ?? {}))
-    // The file leaves these out instead of holding null.
-    if (
-      value === null &&
-      (name === "chatgptApp" || name === "appVerificationPending")
-    )
-      delete connector[name];
-    else connector[name] = value;
-  if (answer.dropRuntime) connector.runtime = null;
-  if (answer.connect !== undefined) next.setup.connect = answer.connect;
-  return next;
 }
 
 const digest = (settings: ProductSettings) =>
@@ -121,9 +97,7 @@ export function recordStops(
       }),
     );
     if (ruling.status !== "answered" || ruling.patch === "{}") return refused;
-    const next = ProductSettingsSchema.parse(
-      withStopRecord(held, ruling.patch),
-    );
+    const next = ProductSettingsSchema.parse(withRecord(held, ruling.patch));
     if (ownerComputerConsentDigest(next) !== input.consentDigest)
       return refused;
     const plan: ComputerStopSettingsIntent = {

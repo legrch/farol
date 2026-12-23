@@ -101,17 +101,37 @@ function build(options: Options = {}) {
     state.status === "ready"
       ? { status: "ready" as const, settings: state.settings }
       : { status: "error" as const, error: "SETTINGS_READ_FAILED" };
-  const makeConfiguration = () => ({
-    snapshot: vi.fn(snapshot),
-    recordSecureMcpAppPending: vi.fn(async (generation: string) => {
-      events.push(`pending:${generation}`);
-      return { ok: true };
-    }),
-    clearSecureMcpAppPendingBeforeSubmit: vi.fn(async () => {
-      events.push("clear-pending");
-      return { ok: true };
-    }),
+  // Go's owner of the app check, as the settings service asks it.
+  const answered = (more: object = {}, status = "done") => ({
+    result: { ok: status === "done" },
+    answer: { status, ...more },
   });
+  const makeConfiguration = () => {
+    const commands = {
+      attempted: vi.fn(async (_body: Record<string, unknown>) => {
+        events.push("attempt-exists");
+        return state.attemptExists === "throw"
+          ? answered({}, "refused")
+          : answered({ attempted: state.attemptExists });
+      }),
+      claim: vi.fn(async (_body: Record<string, unknown>) => {
+        events.push("claim");
+        return answered();
+      }),
+      clear: vi.fn(async (_body: Record<string, unknown>) => {
+        events.push("clear-pending");
+        return answered();
+      }),
+    };
+    return {
+      snapshot: vi.fn(snapshot),
+      ...commands,
+      custody: vi.fn(
+        (call: keyof typeof commands, body: Record<string, unknown>) =>
+          commands[call](body),
+      ),
+    };
+  };
   const owner = {
     configuration: makeConfiguration() as ReturnType<
       typeof makeConfiguration
@@ -213,20 +233,6 @@ function build(options: Options = {}) {
   };
   const sample = vi.fn(async () => ({ sampled: true }));
   const status = vi.fn();
-  const prepareAttempt = vi.fn(
-    async (
-      root: string,
-      sha: string,
-      record: () => Promise<boolean>,
-      separate?: unknown,
-    ) => {
-      events.push("attempt");
-      void root;
-      void separate;
-      expect(sha).toBe(challengeSha256);
-      await record();
-    },
-  );
   const ports = {
     configuration: () => owner.configuration,
     chatGptRoute: () => live.route,
@@ -238,7 +244,6 @@ function build(options: Options = {}) {
     buildIdentity: { buildId: fixtureBuildId },
     runtimeEnvironment: "test",
     randomUUID: () => state.uuid,
-    statePaths: () => ({ secureMcpLaunch: "/synthetic-no-filesystem" }),
     configurationFailure: (error: string) => ({ ok: false, error }),
     embeddedBrowserEnabled: () => state.embedded,
     chatGptTaskAdmissionReady: () => state.ready,
@@ -247,13 +252,7 @@ function build(options: Options = {}) {
     connectorConnection: { sample },
     currentConnectionStatus: status,
     connectorVerificationProof,
-    connectorAppVerificationAttemptExists: vi.fn(async () => {
-      events.push("attempt-exists");
-      if (state.attemptExists === "throw") throw new Error("unreadable");
-      return state.attemptExists;
-    }),
     confirmSeparateAppVerificationAttempt,
-    prepareConnectorAppVerificationAttempt: prepareAttempt,
     prepareConnectorCheckDocument: vi.fn(
       async (_route: unknown, current: () => boolean) => {
         events.push(`document:${current()}`);
@@ -294,7 +293,8 @@ function build(options: Options = {}) {
     sample,
     status,
     showMessageBox,
-    prepareAttempt,
+    claim: owner.configuration!.claim,
+    answered,
     makeRoute,
     makeConfiguration,
     snapshot,
@@ -452,8 +452,7 @@ describe("refusals before any ChatGPT message", () => {
       expect(f.send).not.toHaveBeenCalled();
       expect(route.runReadonlyTask).not.toHaveBeenCalled();
       expect(f.showMessageBox).not.toHaveBeenCalled();
-      expect(service.recordSecureMcpAppPending).not.toHaveBeenCalled();
-      expect(f.prepareAttempt).not.toHaveBeenCalled();
+      expect(service.claim).not.toHaveBeenCalled();
       if (code !== "CHATGPT_TASK_IN_PROGRESS") free(f);
     },
   );
@@ -574,8 +573,7 @@ describe("the separate-app check", () => {
       "attempt-exists",
       "document:true",
       "route:temporary-instant:Farol Dev",
-      `attempt`,
-      `pending:${runtimeGeneration}`,
+      "claim",
       "wait",
       "observe",
       "attachment-check",
@@ -618,9 +616,7 @@ describe("a check that is already attached", () => {
     );
     expect(f.reserved).toEqual([]);
     expect(f.send).not.toHaveBeenCalled();
-    expect(
-      f.owner.configuration?.recordSecureMcpAppPending,
-    ).not.toHaveBeenCalled();
+    expect(f.claim).not.toHaveBeenCalled();
   });
 
   it("is not taken for a separate check", async () => {
@@ -673,20 +669,40 @@ describe("the claim and the single message", () => {
     );
   });
 
-  it("records the pending evidence once, through the attempt, before the message", async () => {
+  it("claims the checked binding once, before the message", async () => {
     const f = fresh();
     await f.verifySecureMcpApp();
-    expect(
-      f.owner.configuration!.recordSecureMcpAppPending,
-    ).toHaveBeenCalledExactlyOnceWith(runtimeGeneration);
-    expect(f.prepareAttempt).toHaveBeenCalledTimes(1);
-    expect(f.prepareAttempt.mock.calls[0]?.[0]).toBe(
-      "/synthetic-no-filesystem",
-    );
-    expect(f.events.indexOf("attempt")).toBeLessThan(
-      f.events.indexOf(`pending:${runtimeGeneration}`),
+    expect(f.claim).toHaveBeenCalledExactlyOnceWith({
+      scope: {
+        tunnelId: f.expected.tunnelId,
+        connectorGeneration: "1",
+        computerGeneration: "1",
+        runtimeGeneration,
+        challengeSha256,
+        buildId: fixtureBuildId,
+        workspaceId: fixtureWorkspaceId,
+        appName: "Farol Dev",
+      },
+    });
+    expect(f.claim.mock.invocationCallOrder[0]).toBeLessThan(
+      f.send.mock.invocationCallOrder[0]!,
     );
   });
+
+  it.each([
+    ["refused", 0],
+    ["unknown", 1],
+  ] as const)(
+    "sends nothing over a claim answered %s",
+    async (status, withdrawals) => {
+      const f = fresh();
+      f.claim.mockImplementation(async () => f.answered({}, status));
+      expect(await f.verifySecureMcpApp()).toMatchObject({ ok: false });
+      expect(f.send).not.toHaveBeenCalled();
+      // A refused claim marked nothing; an unknown one may have.
+      expect(f.owner.configuration!.clear).toHaveBeenCalledTimes(withdrawals);
+    },
+  );
 
   it("does not claim, and so does not send, when the binding moves before dispatch", async () => {
     const f = fresh();
@@ -702,7 +718,7 @@ describe("the claim and the single message", () => {
     expect(await f.verifySecureMcpApp()).toMatchObject({
       error: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
     });
-    expect(f.prepareAttempt).not.toHaveBeenCalled();
+    expect(f.claim).not.toHaveBeenCalled();
     expect(f.send).not.toHaveBeenCalled();
   });
 
@@ -718,7 +734,7 @@ describe("the claim and the single message", () => {
       },
     );
     await f.verifySecureMcpApp();
-    expect(f.prepareAttempt).not.toHaveBeenCalled();
+    expect(f.claim).not.toHaveBeenCalled();
     expect(f.send).not.toHaveBeenCalled();
   });
 
@@ -734,7 +750,7 @@ describe("the claim and the single message", () => {
       },
     );
     await f.verifySecureMcpApp();
-    expect(f.prepareAttempt).toHaveBeenCalledTimes(1);
+    expect(f.claim).toHaveBeenCalledTimes(1);
   });
 
   it.each(connectorMessages)(
@@ -748,7 +764,7 @@ describe("the claim and the single message", () => {
   );
 
   it.each(["failed_before_submit", "not_authenticated"])(
-    "names any other %s refusal as before-submit and leaves the outcome fence",
+    "names any other %s refusal as before-submit and withdraws the mark",
     async (kind) => {
       const f = fresh();
       f.state.routeResult = { state: kind, code: "CHATGPT_SOMETHING_ELSE" };
@@ -756,17 +772,12 @@ describe("the claim and the single message", () => {
         error: "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED",
       });
       expect(f.send).not.toHaveBeenCalled();
-      expect(
-        f.owner.configuration!.clearSecureMcpAppPendingBeforeSubmit,
-      ).not.toHaveBeenCalled();
+      expect(f.owner.configuration!.clear).toHaveBeenCalledOnce();
     },
   );
 
   it("withdraws its own pending evidence after a refusal before submit", async () => {
     const f = fresh();
-    f.settings.setup.connect.outcomeUnknown = true;
-    f.settings.setup.connect.outcomeUnknown = false;
-    f.state.routeResult = { state: "failed_before_submit", code: "X" };
     f.live.route!.runReadonlyTask.mockImplementation(
       async (_prompt, _files, hooks) => {
         await hooks.onDispatchIntent?.();
@@ -775,14 +786,13 @@ describe("the claim and the single message", () => {
       },
     );
     await f.verifySecureMcpApp();
-    expect(
-      f.owner.configuration!.clearSecureMcpAppPendingBeforeSubmit,
-    ).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
+    expect(f.owner.configuration!.clear).toHaveBeenCalledExactlyOnceWith({
+      scope: expect.objectContaining({
         challengeSha256,
         workspaceId: fixtureWorkspaceId,
       }),
-    );
+      separate: false,
+    });
   });
 
   it("keeps the unknown outcome when that withdrawal is refused", async () => {
@@ -794,8 +804,8 @@ describe("the claim and the single message", () => {
         return { state: "failed_before_submit", code: "X" };
       },
     );
-    f.owner.configuration!.clearSecureMcpAppPendingBeforeSubmit.mockResolvedValue(
-      { ok: false },
+    f.owner.configuration!.clear.mockImplementation(async () =>
+      f.answered({}, "unknown"),
     );
     expect(await f.verifySecureMcpApp()).toMatchObject({
       error: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
@@ -1059,7 +1069,7 @@ describe("owners are read at the moment of use, after every await", () => {
     expect(await f.verifySecureMcpApp()).toMatchObject({
       ok: false,
     });
-    expect(f.prepareAttempt).not.toHaveBeenCalled();
+    expect(f.claim).not.toHaveBeenCalled();
     expect(f.send).not.toHaveBeenCalled();
     expect(later.snapshot).toHaveBeenCalled();
   });
@@ -1068,12 +1078,10 @@ describe("owners are read at the moment of use, after every await", () => {
     const f = fresh();
     const second = f.makeRoute();
     const first = f.live.route!;
-    f.ports.connectorAppVerificationAttemptExists.mockImplementation(
-      async () => {
-        f.live.route = second;
-        return false;
-      },
-    );
+    f.owner.configuration!.attempted.mockImplementation(async () => {
+      f.live.route = second;
+      return f.answered({ attempted: false });
+    });
     await f.verifySecureMcpApp();
     expect(first.runReadonlyTask).not.toHaveBeenCalled();
     expect(second.runReadonlyTask).toHaveBeenCalledTimes(1);

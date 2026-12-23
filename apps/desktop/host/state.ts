@@ -1,6 +1,5 @@
 import type { SetupCompletionContext } from "../../../src/ui/setup-completion";
 import { AuthorityTransitionReservation } from "./transition";
-import type { PrivateConnectorKeyStore } from "../connector/key";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import type { ProductConfigurationCommand } from "../../../src/pkg/product-settings/contract";
 import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt/record";
@@ -146,12 +145,11 @@ export function chatTaskCells() {
 }
 
 /**
- * The one Secure MCP connector: its owners, the start in flight and the launch
- * resume's presentation. Startup assigns the two owners once.
+ * The one Secure MCP connector: its owner, the start in flight and the launch
+ * resume's presentation. Startup assigns the owner once.
  */
 export function connectorCells() {
   return {
-    credentialStore: createCell<PrivateConnectorKeyStore | null>(null),
     runtime: createCell<SecureMcpConnectorRuntime | null>(null),
     startInFlight: createCell<Promise<void> | null>(null),
     startCancellation: createCell<AbortController | null>(null),

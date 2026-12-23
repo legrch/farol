@@ -59,7 +59,7 @@ func (s *Service) attach(ctx context.Context, command AttachCommand) (Outcome, *
 		return s.refused(ctx, codeInvalid), nil
 	}
 	runtime, challenge := record.Connector.Runtime, record.Connector.Challenge
-	if runtime == nil || runtime.State != connector.RuntimeReady || challenge == nil || !s.deps.Process.Running() {
+	if runtime == nil || runtime.State != connector.RuntimeReady || challenge == nil || !s.deps.Process.Running(ctx) {
 		return s.refused(ctx, codeChallenge), nil
 	}
 	proof, err := s.deps.Proofs.Proof(ctx)

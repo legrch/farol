@@ -171,6 +171,37 @@ func TestDocumentMethods(t *testing.T) {
 	}
 }
 
+// The connector record of the key's owner is no change of this route, however
+// well its input reads.
+func TestTheKeyOwnersChangesAreNotReadFromTheDesktop(t *testing.T) {
+	digest := strings.Repeat("a", 64)
+	o := &owner{t: t, outcome: service.Outcome{Status: service.Done}}
+	d := Document{Owner: o, Claim: Lifetime()}
+	for kind, input := range map[string]string{
+		"selectTunnel":       `{"tunnelId":"tunnel_fixture"}`,
+		"recordCredential":   `{"credential":"stored"}`,
+		"beginCredential":    `{}`,
+		"completeCredential": `{"tunnelId":"tunnel_fixture","generation":1,"revision":2}`,
+		"releaseCredential":  `{"generation":1,"revision":2}`,
+		"recordPending":      `{"runtimeGeneration":"` + digest + `"}`,
+		"clearPending":       `{}`,
+		"attach": `{"workspaceId":null,"runtimeGeneration":"` + digest + `","computerGeneration":1,"buildId":"` + digest +
+			`","challengeSha256":"` + digest + `","receiptSha256":"` + digest + `"}`,
+	} {
+		if _, err := Command(Asked{Kind: kind, Input: []byte(input)}); err != nil {
+			t.Fatal(kind, "is not the input the rule reads:", err)
+		}
+		body, err := json.Marshal(wire.SettingsDocumentChange{Kind: kind, Input: input})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, answer := call(t, d, "computer.settings.document.change", "op-"+kind, string(body))
+		if answer.Status != "refused" || answer.Code == nil || *answer.Code != "SETTINGS_INPUT_INVALID" || o.change != nil {
+			t.Errorf("%s reached the owner: %+v", kind, answer)
+		}
+	}
+}
+
 // blocked holds the first publication until the second has been answered.
 type blocked struct {
 	owner

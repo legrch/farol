@@ -19,7 +19,6 @@ import {
   RuledConfigurationService as ProductConfigurationService,
 } from "../support/rules";
 import { writeSettings } from "../support/settings";
-import { PrivateConnectorKeyStore } from "../../apps/desktop/connector/key";
 import {
   ProductConfigurationCommandSchema,
   ProductConfigurationResultSchema,
@@ -54,8 +53,8 @@ describe("workspace stopped publication revision", () => {
       version: "0.0.14+0f870e50a973fa820d4c409000059e181e8d242b",
       protocol: "openai-tunnel-client/v1",
     });
-    await service.configureSecureMcpTunnel({ tunnelId: "synthetic" });
-    await service.recordSecureMcpCredential("stored");
+    await service.connectorRecord("selectTunnel", { tunnelId: "synthetic" });
+    await service.connectorRecord("recordCredential", { credential: "stored" });
     const before = service.snapshot();
     if (before.status !== "ready") throw new Error("settings missing");
     await service.recordSecureMcpRuntime({
@@ -85,9 +84,15 @@ describe("workspace stopped publication revision", () => {
       ).ok,
     ).toBe(true);
     expect(
-      (await service.recordSecureMcpAppPending(identity.runtimeGeneration)).ok,
+      (
+        await service.connectorRecord("recordPending", {
+          runtimeGeneration: identity.runtimeGeneration,
+        })
+      ).ok,
     ).toBe(true);
-    expect((await service.beginSecureMcpCredentialChange()).ok).toBe(false);
+    expect((await service.connectorRecord("beginCredential", {})).ok).toBe(
+      false,
+    );
     expect((await service.recordSecureMcpStopped()).ok).toBe(true);
     expect(
       (
@@ -130,7 +135,9 @@ describe("workspace stopped publication revision", () => {
       ...identity,
       challenge: "00000000-0000-4000-8000-000000000099",
     });
-    await service.recordSecureMcpAppPending(identity.runtimeGeneration);
+    await service.connectorRecord("recordPending", {
+      runtimeGeneration: identity.runtimeGeneration,
+    });
     const saved = await store.loadExisting();
     if (!saved) throw Error("settings missing");
     delete saved.connectors.secureMcp.appVerificationPending;
@@ -165,18 +172,18 @@ describe("workspace stopped publication revision", () => {
       receiptSha256: "e".repeat(64),
     };
     expect(
-      await service.recordSecureMcpAttachment({
+      await service.connectorRecord("attach", {
         ...input,
         computerGeneration: input.computerGeneration + 1,
       }),
     ).toMatchObject({ ok: false, error: "SETTINGS_INPUT_INVALID" });
     expect(
-      await service.recordSecureMcpAttachment({
+      await service.connectorRecord("attach", {
         ...input,
         challengeSha256: "f".repeat(64),
       }),
     ).toMatchObject({ ok: false, error: "SETTINGS_INPUT_INVALID" });
-    expect(await service.recordSecureMcpAttachment(input)).toMatchObject({
+    expect(await service.connectorRecord("attach", input)).toMatchObject({
       ok: true,
     });
     const saved = await store.loadExisting();
@@ -212,7 +219,7 @@ describe("workspace stopped publication revision", () => {
     ).toBe(true);
     expect(
       (
-        await service.recordSecureMcpAttachment({
+        await service.connectorRecord("attach", {
           ...identity,
           workspaceId: null,
           challengeSha256: createHash("sha256").update(challenge).digest("hex"),
@@ -334,140 +341,6 @@ afterEach(async () => {
       .splice(0)
       .map((root) => fs.rm(root, { recursive: true, force: true })),
   );
-});
-
-describe("connector credential publication fence", () => {
-  it("retains an uncertain replacement across restart after the key file changed", async () => {
-    const root = await stateRoot();
-    const settings = new ProductSettingsStore({ root });
-    const credentials = new PrivateConnectorKeyStore({
-      root: path.join(path.dirname(root), "private-key"),
-    });
-    const service = new ProductConfigurationService(settings, dependencies());
-    await service.initialize();
-    await service.configureSecureMcpTunnel({ tunnelId: "original" });
-    await credentials.store("synthetic-original-key-1234567890");
-    await service.recordSecureMcpCredential("stored");
-
-    const begun = await service.beginSecureMcpCredentialChange();
-    expect(begun.ok).toBe(true);
-    vi.spyOn(fs, "chmod").mockRejectedValueOnce(
-      new Error("synthetic post-rename failure"),
-    );
-    await expect(
-      credentials.store("synthetic-replacement-key-1234567890"),
-    ).rejects.toThrow("synthetic post-rename failure");
-    vi.restoreAllMocks();
-    expect(
-      await fs.readFile(
-        path.join(path.dirname(root), "private-key", "control-plane-api-key"),
-        "utf8",
-      ),
-    ).toBe("synthetic-replacement-key-1234567890");
-
-    const restarted = new ProductConfigurationService(settings, dependencies());
-    await restarted.initialize();
-    const retained = restarted.snapshot();
-    if (retained.status !== "ready") throw new Error("settings missing");
-    expect(retained.settings.setup.connect.outcomeUnknown).toBe(true);
-    expect(retained.settings.connectors.secureMcp.tunnelId).toBe("original");
-    expect(await credentials.status()).toBe("stored");
-    expect(await restarted.recordSecureMcpCredential("stored")).toMatchObject({
-      ok: false,
-      error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-    });
-    expect(await restarted.beginSecureMcpCredentialChange()).toMatchObject({
-      ok: false,
-      error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-    });
-    expect(
-      await restarted.configureSecureMcpTunnel({ tunnelId: "replacement" }),
-    ).toMatchObject({
-      ok: false,
-      error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-    });
-    expect(restarted.snapshot()).toEqual(retained);
-  });
-
-  it("clears the pending fence only after the exact known write", async () => {
-    const root = await stateRoot();
-    const settings = new ProductSettingsStore({ root });
-    const credentials = new PrivateConnectorKeyStore({
-      root: path.join(path.dirname(root), "private-key"),
-    });
-    const service = new ProductConfigurationService(settings, dependencies());
-    await service.initialize();
-    const begun = await service.beginSecureMcpCredentialChange();
-    if (!begun.ok || begun.snapshot.status !== "ready")
-      throw new Error("begin failed");
-    const generation = begun.snapshot.settings.connectors.secureMcp.generation;
-    expect(
-      await service.completeSecureMcpCredentialChange(
-        { tunnelId: "synthetic" },
-        generation + 1,
-      ),
-    ).toMatchObject({
-      ok: false,
-      error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-    });
-    await credentials.store("synthetic-new-key-1234567890");
-    const completed = await service.completeSecureMcpCredentialChange(
-      { tunnelId: "synthetic" },
-      generation,
-    );
-    expect(completed.ok).toBe(true);
-    const restarted = new ProductConfigurationService(settings, dependencies());
-    await restarted.initialize();
-    const retained = restarted.snapshot();
-    if (retained.status !== "ready") throw new Error("settings missing");
-    expect(retained.settings.setup.connect.outcomeUnknown).toBe(false);
-    expect(retained.settings.connectors.secureMcp.tunnelId).toBe("synthetic");
-    expect(retained.settings.connectors.secureMcp.credential).toBe("stored");
-  });
-
-  it("releases the fence only for the exact fenced revision", async () => {
-    const root = await stateRoot();
-    const settings = new ProductSettingsStore({ root });
-    const service = new ProductConfigurationService(settings, dependencies());
-    await service.initialize();
-    const begun = await service.beginSecureMcpCredentialChange();
-    if (!begun.ok || begun.snapshot.status !== "ready")
-      throw new Error("begin failed");
-    const generation = begun.snapshot.settings.connectors.secureMcp.generation;
-    const revision = begun.snapshot.settings.revision;
-    for (const stale of [
-      { generation: generation + 1, revision },
-      { generation, revision: revision + 1 },
-      { generation, revision: revision - 1 },
-    ])
-      expect(
-        await service.releaseSecureMcpCredentialChange(stale),
-      ).toMatchObject({
-        ok: false,
-        error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-      });
-    const fenced = service.snapshot();
-    if (fenced.status !== "ready") throw new Error("settings missing");
-    expect(fenced.settings.setup.connect.outcomeUnknown).toBe(true);
-
-    const released = await service.releaseSecureMcpCredentialChange({
-      generation,
-      revision,
-    });
-    if (!released.ok || released.snapshot.status !== "ready")
-      throw new Error("release failed");
-    expect(released.snapshot.settings.setup.connect.outcomeUnknown).toBe(false);
-    // Releasing does not touch the credential state or settle anything twice.
-    expect(released.snapshot.settings.connectors.secureMcp.credential).toBe(
-      fenced.settings.connectors.secureMcp.credential,
-    );
-    expect(
-      await service.releaseSecureMcpCredentialChange({ generation, revision }),
-    ).toMatchObject({ ok: false });
-    const restarted = new ProductConfigurationService(settings, dependencies());
-    await restarted.initialize();
-    expect(restarted.snapshot()).toEqual(released.snapshot);
-  });
 });
 
 async function stateRoot(): Promise<string> {
@@ -655,8 +528,8 @@ describe("unknown file mark and the saved connector", () => {
       version: "0.0.14+0f870e50a973fa820d4c409000059e181e8d242b",
       protocol: "openai-tunnel-client/v1",
     });
-    await service.configureSecureMcpTunnel({ tunnelId: "synthetic" });
-    await service.recordSecureMcpCredential("stored");
+    await service.connectorRecord("selectTunnel", { tunnelId: "synthetic" });
+    await service.connectorRecord("recordCredential", { credential: "stored" });
     const verified = await service.recordComputerVerification(
       workspaceId,
       verification,
@@ -746,8 +619,8 @@ describe("launch drift withdrawal", () => {
       version: "0.0.14+0f870e50a973fa820d4c409000059e181e8d242b",
       protocol: "openai-tunnel-client/v1",
     });
-    await service.configureSecureMcpTunnel({ tunnelId: "synthetic" });
-    await service.recordSecureMcpCredential("stored");
+    await service.connectorRecord("selectTunnel", { tunnelId: "synthetic" });
+    await service.connectorRecord("recordCredential", { credential: "stored" });
     const verified = await service.recordComputerVerification(
       workspaceId,
       verification,
@@ -901,8 +774,8 @@ describe("legacy live-only attachment capture at launch", () => {
       version: "0.0.14+0f870e50a973fa820d4c409000059e181e8d242b",
       protocol: "openai-tunnel-client/v1",
     });
-    await service.configureSecureMcpTunnel({ tunnelId: "tunnel_farol" });
-    await service.recordSecureMcpCredential("stored");
+    await service.connectorRecord("selectTunnel", { tunnelId: "tunnel_farol" });
+    await service.connectorRecord("recordCredential", { credential: "stored" });
     if (!options.shell)
       expect(
         (
@@ -931,7 +804,7 @@ describe("legacy live-only attachment capture at launch", () => {
     });
     expect(
       (
-        await service.recordSecureMcpAttachment({
+        await service.connectorRecord("attach", {
           workspaceId,
           runtimeGeneration: "b".repeat(64),
           computerGeneration,
@@ -1071,7 +944,13 @@ describe("legacy live-only attachment capture at launch", () => {
     const unsaved = await unsavedCapture(root);
     const live = secureMcp(unsaved.snapshot()).attachment;
 
-    expect((await unsaved.recordSecureMcpCredential("missing")).ok).toBe(true);
+    expect(
+      (
+        await unsaved.connectorRecord("recordCredential", {
+          credential: "missing",
+        })
+      ).ok,
+    ).toBe(true);
 
     const after = secureMcp(unsaved.snapshot());
     expect(after.attachment).toBeNull();
@@ -1088,7 +967,13 @@ describe("legacy live-only attachment capture at launch", () => {
     const kept = secureMcp(saved.snapshot()).lastVerifiedAttachment;
     expect(kept).not.toBeNull();
 
-    expect((await saved.recordSecureMcpCredential("missing")).ok).toBe(true);
+    expect(
+      (
+        await saved.connectorRecord("recordCredential", {
+          credential: "missing",
+        })
+      ).ok,
+    ).toBe(true);
 
     const after = secureMcp(saved.snapshot());
     expect(after.attachment).toBeNull();
@@ -1109,7 +994,13 @@ describe("legacy live-only attachment capture at launch", () => {
     expect(secureMcp(service.snapshot()).attachment).not.toBeNull();
     expect(secureMcp(service.snapshot()).lastVerifiedAttachment).toBeNull();
 
-    expect((await service.recordSecureMcpCredential("missing")).ok).toBe(true);
+    expect(
+      (
+        await service.connectorRecord("recordCredential", {
+          credential: "missing",
+        })
+      ).ok,
+    ).toBe(true);
 
     const after = secureMcp(service.snapshot());
     expect(after.attachment).toBeNull();
@@ -1242,8 +1133,10 @@ describe("Computer evidence approval generations", () => {
         version: "1.0.0",
         protocol: "openai-tunnel-client/v1",
       });
-      await service.configureSecureMcpTunnel({ tunnelId: "synthetic" });
-      await service.recordSecureMcpCredential("stored");
+      await service.connectorRecord("selectTunnel", { tunnelId: "synthetic" });
+      await service.connectorRecord("recordCredential", {
+        credential: "stored",
+      });
       const generation = approval(service.snapshot()).generation;
       expect(
         (
@@ -2761,8 +2654,8 @@ describe("Farol product configuration", () => {
       version: "0.0.14+0f870e50a973fa820d4c409000059e181e8d242b",
       protocol: "openai-tunnel-client/v1",
     });
-    await service.configureSecureMcpTunnel({ tunnelId: "tunnel_farol" });
-    await service.recordSecureMcpCredential("stored");
+    await service.connectorRecord("selectTunnel", { tunnelId: "tunnel_farol" });
+    await service.connectorRecord("recordCredential", { credential: "stored" });
     await service.recordSecureMcpRuntime({
       state: "ready",
       runtimeGeneration: "b".repeat(64),
@@ -2799,10 +2692,14 @@ describe("Farol product configuration", () => {
         },
       },
     });
-    expect((await service.recordSecureMcpAppPending("b".repeat(64))).ok).toBe(
-      true,
-    );
-    const wrongChallenge = await service.recordSecureMcpAttachment({
+    expect(
+      (
+        await service.connectorRecord("recordPending", {
+          runtimeGeneration: "b".repeat(64),
+        })
+      ).ok,
+    ).toBe(true);
+    const wrongChallenge = await service.connectorRecord("attach", {
       workspaceId,
       runtimeGeneration: "b".repeat(64),
       computerGeneration,
@@ -2814,7 +2711,7 @@ describe("Farol product configuration", () => {
       ok: false,
       error: "SETTINGS_INPUT_INVALID",
     });
-    const wrongWorkspace = await service.recordSecureMcpAttachment({
+    const wrongWorkspace = await service.connectorRecord("attach", {
       workspaceId: "00000000-0000-4000-8000-000000000999",
       runtimeGeneration: "b".repeat(64),
       computerGeneration,
@@ -2827,7 +2724,7 @@ describe("Farol product configuration", () => {
       error: "SETTINGS_INPUT_INVALID",
     });
     expect(
-      await service.recordSecureMcpAttachment({
+      await service.connectorRecord("attach", {
         workspaceId: null,
         runtimeGeneration: "b".repeat(64),
         computerGeneration,
@@ -2836,7 +2733,7 @@ describe("Farol product configuration", () => {
         receiptSha256: "e".repeat(64),
       }),
     ).toMatchObject({ ok: false, error: "SETTINGS_INPUT_INVALID" });
-    const attached = await service.recordSecureMcpAttachment({
+    const attached = await service.connectorRecord("attach", {
       workspaceId,
       runtimeGeneration: "b".repeat(64),
       computerGeneration,
@@ -2961,8 +2858,8 @@ describe("Farol product configuration", () => {
       version: "0.0.14+0f870e50a973fa820d4c409000059e181e8d242b",
       protocol: "openai-tunnel-client/v1",
     });
-    await service.configureSecureMcpTunnel({ tunnelId: "tunnel_farol" });
-    await service.recordSecureMcpCredential("stored");
+    await service.connectorRecord("selectTunnel", { tunnelId: "tunnel_farol" });
+    await service.connectorRecord("recordCredential", { credential: "stored" });
     await service.recordSecureMcpRuntime({
       state: "ready",
       runtimeGeneration: "b".repeat(64),
@@ -2979,7 +2876,7 @@ describe("Farol product configuration", () => {
       computerGeneration,
       buildId: "c".repeat(64),
     });
-    await service.recordSecureMcpAttachment({
+    await service.connectorRecord("attach", {
       workspaceId,
       runtimeGeneration: "b".repeat(64),
       computerGeneration,
@@ -3049,8 +2946,12 @@ describe("Farol product configuration", () => {
         version: "0.0.14+0f870e50a973fa820d4c409000059e181e8d242b",
         protocol: "openai-tunnel-client/v1",
       });
-      await service.configureSecureMcpTunnel({ tunnelId: "tunnel_farol" });
-      await service.recordSecureMcpCredential("stored");
+      await service.connectorRecord("selectTunnel", {
+        tunnelId: "tunnel_farol",
+      });
+      await service.connectorRecord("recordCredential", {
+        credential: "stored",
+      });
       await service.recordSecureMcpRuntime({
         state: "ready",
         runtimeGeneration: "b".repeat(64),
@@ -3067,7 +2968,7 @@ describe("Farol product configuration", () => {
         computerGeneration,
         buildId: "c".repeat(64),
       });
-      await service.recordSecureMcpAttachment({
+      await service.connectorRecord("attach", {
         workspaceId,
         runtimeGeneration: "b".repeat(64),
         computerGeneration,
@@ -4901,9 +4802,13 @@ describe("owner-selected embedded app binding", () => {
     };
     expect((await seed.recordSecureMcpTunnelClient(client)).ok).toBe(true);
     expect(
-      (await seed.configureSecureMcpTunnel({ tunnelId: "tunnel_farol" })).ok,
+      (await seed.connectorRecord("selectTunnel", { tunnelId: "tunnel_farol" }))
+        .ok,
     ).toBe(true);
-    expect((await seed.recordSecureMcpCredential("stored")).ok).toBe(true);
+    expect(
+      (await seed.connectorRecord("recordCredential", { credential: "stored" }))
+        .ok,
+    ).toBe(true);
     const current = seed.snapshot();
     if (current.status !== "ready") throw new Error("settings missing");
     expect(
@@ -4920,12 +4825,16 @@ describe("owner-selected embedded app binding", () => {
     await reloaded.initialize();
     const before = reloaded.snapshot();
     for (const result of [
-      await reloaded.configureSecureMcpTunnel({ tunnelId: "replacement" }),
+      await reloaded.connectorRecord("selectTunnel", {
+        tunnelId: "replacement",
+      }),
       await reloaded.recordSecureMcpTunnelClient({
         ...client,
         executableSha256: "d".repeat(64),
       }),
-      await reloaded.recordSecureMcpCredential("missing"),
+      await reloaded.connectorRecord("recordCredential", {
+        credential: "missing",
+      }),
       await reloaded.recordSecureMcpStopped(),
       await reloaded.renameComputer("Another name"),
     ])
@@ -4958,7 +4867,9 @@ describe("owner-selected embedded app binding", () => {
     const setupOnly = new ProductConfigurationService(store, dependencies());
     await setupOnly.initialize();
     expect(
-      await setupOnly.configureSecureMcpTunnel({ tunnelId: "replacement" }),
+      await setupOnly.connectorRecord("selectTunnel", {
+        tunnelId: "replacement",
+      }),
     ).toMatchObject({
       ok: false,
       error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
@@ -4969,7 +4880,7 @@ describe("owner-selected embedded app binding", () => {
     const store = new ProductSettingsStore({ root });
     const service = new ProductConfigurationService(store, dependencies());
     await service.initialize();
-    await service.configureSecureMcpTunnel({ tunnelId: "new-fixture" });
+    await service.connectorRecord("selectTunnel", { tunnelId: "new-fixture" });
     let snapshot = service.snapshot();
     if (snapshot.status !== "ready") throw new Error("settings missing");
     const binding = {
@@ -4994,7 +4905,7 @@ describe("owner-selected embedded app binding", () => {
       error: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
     });
     expect(reloaded.snapshot()).toEqual(snapshot);
-    await reloaded.configureSecureMcpTunnel({ tunnelId: "replacement" });
+    await reloaded.connectorRecord("selectTunnel", { tunnelId: "replacement" });
     expect(await reloaded.selectSecureMcpChatGptApp(binding)).toMatchObject({
       ok: false,
       error: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
@@ -5007,7 +4918,7 @@ describe("owner-selected embedded app binding", () => {
     const store = new ProductSettingsStore({ root: await stateRoot() });
     const seed = new ProductConfigurationService(store, dependencies());
     await seed.initialize();
-    await seed.configureSecureMcpTunnel({ tunnelId: "new-fixture" });
+    await seed.connectorRecord("selectTunnel", { tunnelId: "new-fixture" });
     const snapshot = seed.snapshot();
     if (snapshot.status !== "ready") throw new Error("settings missing");
     await seed.seed({

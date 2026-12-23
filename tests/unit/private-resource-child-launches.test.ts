@@ -91,7 +91,6 @@ it("selects private MCP, safe-open and renderer resources from actual callers", 
         tunnelClient: { executablePath: "/selected/tunnel-client" },
         tunnelId: "controlled",
       },
-      credentialReference: "private-reference",
       launchFile: "/private/contract.json",
       secureMcpConnectorRuntime: () => ({
         configure: (value: object) => value,

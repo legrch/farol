@@ -1,7 +1,7 @@
 // The Go owner of the connector key and the app verification replays what the
-// desktop did, as recorded in tests/fixtures/connector-credential-cases.json by
-// tests/integration/connector-credential-cases.test.ts: every command must
-// answer the same code, call the settings, the key file, the claims and the
+// desktop did, as recorded in tests/fixtures/connector-credential-cases.json.
+// The fixture is frozen: the desktop code it was recorded from is removed.
+// Every command must answer the same code, call the settings, the key file, the claims and the
 // proof in the same order, leave the same bytes and keep the same recovery.
 package custody_test
 
@@ -240,8 +240,8 @@ func (d *desktop) ReserveKeyChange(context.Context) (func(), capability.Recorded
 	return func() {}, capability.Recorded{Status: capability.RecordDone}
 }
 
-func (d *desktop) Running() bool    { return d.setup.Running }
-func (d *desktop) Unresolved() bool { return d.setup.Unresolved }
+func (d *desktop) Running(context.Context) bool    { return d.setup.Running }
+func (d *desktop) Unresolved(context.Context) bool { return d.setup.Unresolved }
 
 func (d *desktop) Proof(context.Context) (*capability.VerificationProof, error) {
 	d.events = append(d.events, "proof")

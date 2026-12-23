@@ -64,6 +64,14 @@ const (
 	codeRepeated = "settings_document_repeated"
 )
 
+// custodied are the changes of the connector record that the owner of the key and
+// the app check makes alone, under its own order of effects: this route reads
+// none of them from the desktop.
+var custodied = map[string]bool{
+	"selectTunnel": true, "recordCredential": true, "beginCredential": true, "completeCredential": true,
+	"releaseCredential": true, "recordPending": true, "clearPending": true, "attach": true,
+}
+
 var statuses = map[service.Status]string{service.Done: "done", service.Refused: "refused", service.Unknown: "unknown"}
 
 // state is one snapshot of the owner on the wire.
@@ -104,6 +112,16 @@ func answer(outcome service.Outcome, receipt *journal.StopSettingsReceipt) (*des
 	return desktop.Result(body, nil)
 }
 
+// Shown is the settings as the owner now shows them, for the answer of another
+// owner's method that changed them.
+func (d Document) Shown(ctx context.Context) (wire.SettingsDocumentState, error) {
+	shown, err := d.Owner.Snapshot(ctx, service.SnapshotQuery{})
+	if err != nil {
+		return wire.SettingsDocumentState{}, err
+	}
+	return state(shown.Sequence, shown.Document, shown.Error, shown.Served), nil
+}
+
 // refused answers an input no change could be read from.
 func (d Document) refused(ctx context.Context) (*desktop.Outcome, error) {
 	shown, err := d.Owner.Snapshot(ctx, service.SnapshotQuery{})
@@ -133,7 +151,7 @@ func (d Document) change(ctx context.Context, request desktop.Request) (*desktop
 		asked.Revision = &revision
 	}
 	run, err := Command(asked)
-	if err != nil {
+	if err != nil || custodied[asked.Kind] {
 		return d.refused(ctx)
 	}
 	outcome, err := run(ctx, d.Owner)
