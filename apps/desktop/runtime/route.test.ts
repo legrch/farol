@@ -17,6 +17,7 @@ import { createCodexContextController } from "../provider/context";
 import type { ProviderTurnJournal } from "../provider/journal";
 import type { RouteTurnOwner } from "../provider/owner";
 import {
+  chatGptTaskConversation,
   startRouteBRuntime,
   type RouteBRuntime,
   type RouteBTaskSurfaces,
@@ -1142,5 +1143,25 @@ describe("Route B runtime composed as the product composes it", () => {
     expect(stream).toContain("TASK_CAPACITY_REACHED");
     expect(stream).not.toContain("response.completed");
     expect(task.prompts).toEqual([]);
+  });
+});
+
+describe("tools offered without a relay", () => {
+  it("are refused before the task is admitted or the turn claimed", async () => {
+    const admit = vi.fn();
+    const turn = { claim: vi.fn(), start: vi.fn(), refuse: vi.fn() };
+
+    await expect(
+      chatGptTaskConversation({ admit }).run(
+        { identity: { threadId }, prompt: "Go.", tools: [{}] } as never,
+        { turn } as never,
+      ),
+    ).resolves.toMatchObject({
+      state: "failed_before_submit",
+      code: "ROUTE_B_TOOL_RELAY_UNAVAILABLE",
+    });
+    for (const effect of [admit, turn.claim, turn.start, turn.refuse]) {
+      expect(effect).not.toHaveBeenCalled();
+    }
   });
 });

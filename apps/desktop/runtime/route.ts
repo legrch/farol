@@ -234,6 +234,10 @@ export function chatGptTaskConversation(
 ): CodexChatGptConversation {
   return {
     run: async (input, observer) => {
+      // Before anything is claimed: tools that cannot be relayed need no page.
+      if (input.tools.length > 0 && !relay) {
+        return refusedBeforeSubmit("ROUTE_B_TOOL_RELAY_UNAVAILABLE");
+      }
       const admission = await surfaces.admit(input.identity.threadId);
       // Not claimed: there is no task of the turn to end.
       if (!admission.ok) return refusedBeforeSubmit(admission.code);
@@ -283,8 +287,7 @@ async function runStarted(
 ): Promise<CodexChatGptConversationResult> {
   let toolTurn: ReturnType<RouteBToolRelay["openTurn"]> | null = null;
   let prompt = input.prompt;
-  if (input.tools.length > 0) {
-    if (!relay) return refusedBeforeSubmit("ROUTE_B_TOOL_RELAY_UNAVAILABLE");
+  if (input.tools.length > 0 && relay) {
     try {
       toolTurn = relay.openTurn({
         identity: input.identity,
