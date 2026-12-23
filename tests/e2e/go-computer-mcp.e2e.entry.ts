@@ -333,8 +333,6 @@ export async function run(input: {
             : {}),
           build: input.build,
           stateRoot,
-          // The core owns the operations log of the state directory it is given.
-          liveTasks: true,
           home,
           settings,
           browser: () => ({ driver, withdraw: () => undefined }),

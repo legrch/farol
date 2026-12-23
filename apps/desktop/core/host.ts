@@ -100,8 +100,6 @@ export type DesktopCoreSelection = Readonly<{
   // Trusted opt-in only. Ordinary Electron startup leaves this unselected;
   // saved source metadata is not native/provider qualification.
   codexRead?: NativeCodexReadSelection;
-  // Gives this core the live tasks under `stateRoot`: it is their one owner.
-  liveTasks?: boolean;
   // Compiled into this host by the exact production builder, not environment,
   // renderer data, a runtime file's own claim or a freshly measured binary hash.
   compiledArtifact: unknown;
@@ -985,9 +983,8 @@ async function startSelectedDesktopGoCore(
       hostLifetimeId,
       childLaunchId,
       ...(codexRead ? { codexRead } : {}),
-      ...(selection.liveTasks === true
-        ? { stateDirectory: selection.stateRoot }
-        : {}),
+      // Go owns the settings document and the live tasks of this directory.
+      stateDirectory: selection.stateRoot,
       ...(shellMetadata ? { shellMetadata } : {}),
       ...(selection.onLifecycleObservation
         ? { onLifecycleObservation: selection.onLifecycleObservation }

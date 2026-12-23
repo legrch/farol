@@ -131,7 +131,6 @@ it("starts the normal host with fresh default settings before any workspace is c
   };
   const host = await startDesktopGoCore({
     previousHostDrainConfirmed: true,
-    liveTasks: true,
     compiledArtifact: artifact,
     build,
     artifactRoot,
@@ -265,7 +264,6 @@ it("reopens the exact empty profile across actual graceful child lifetimes", asy
     }
     const host = await startDesktopGoCore({
       previousHostDrainConfirmed: true,
-      liveTasks: true,
       compiledArtifact: artifact,
       build,
       artifactRoot,
@@ -322,7 +320,6 @@ it("cleans a post-connect startup abort without publishing a retirement", async 
   };
   const selected = {
     previousHostDrainConfirmed: true,
-    liveTasks: true,
     compiledArtifact: artifact,
     build,
     artifactRoot,
@@ -380,7 +377,6 @@ it("saves Go pending before one native edit and reopens to exact Go result ACK",
   };
   const selected = {
     previousHostDrainConfirmed: true,
-    liveTasks: true,
     compiledArtifact: artifact,
     build,
     artifactRoot,
@@ -506,7 +502,6 @@ async function shellFolder(name: string) {
   };
   const selected = {
     previousHostDrainConfirmed: true,
-    liveTasks: true,
     compiledArtifact: artifact,
     build,
     artifactRoot,

@@ -158,7 +158,6 @@ async function run<T>(
     artifactRoot,
     stateRoot: at.state,
     // As the product composes it: the state directory goes to the core.
-    liveTasks: true,
     home: at.home,
     settings,
     browser: () => ({

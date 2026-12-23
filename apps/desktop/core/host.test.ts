@@ -808,23 +808,12 @@ describe("normal Go host startup", () => {
     await host.close();
   });
 
-  // The product composes `liveTasks` (core/start.test pins its selection); a
-  // selection without it is launched with no state directory.
-  it("names no live task directory to the core unless it is composed", async () => {
+  // Go serves the settings document and the live tasks of that directory only,
+  // and the startup publication needs the document.
+  it("always names the state directory to the core", async () => {
     const f = transport();
     start.mockResolvedValue(f.client);
-    for (const input of [selection, { ...selection, liveTasks: false }]) {
-      start.mockClear();
-      const host = await startDesktopGoCore(input);
-      const native = start.mock.calls[0]![1]!;
-      expect(native).not.toHaveProperty("stateDirectory");
-      expect(startupArguments(native, native.codexRead)).not.toContain(
-        "--state-directory",
-      );
-      await host.close();
-    }
-    start.mockClear();
-    const host = await startDesktopGoCore({ ...selection, liveTasks: true });
+    const host = await startDesktopGoCore(selection);
     const native = start.mock.calls[0]![1]!;
     expect(native.stateDirectory).toBe(selection.stateRoot);
     expect(startupArguments(native, native.codexRead).join(" ")).toContain(

@@ -330,8 +330,6 @@ async function dispatch(command: Command): Promise<unknown> {
       artifactRoot: config.artifactRoot,
       stateRoot: config.stateRoot,
       home: config.paths.home!,
-      // Go serves the settings document of the state directory it is given.
-      liveTasks: true,
       settings: currentSettings,
       browser: (context) =>
         createDesktopChatBrowser({
