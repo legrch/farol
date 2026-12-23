@@ -148,10 +148,7 @@ export function composeConfiguration(
     withdrawGoReadonlyAdmission: done.withdrawGoReadonlyAdmission,
     readonlyAccountCurrent: done.readonlyAccountCurrent,
     selectedChatGptAttachmentPaths: done.selectedChatGptAttachmentPaths,
-    clearConnectorVerificationReceipt: parts.clearConnectorVerificationReceipt,
     ownerComputerConsentDigest: parts.ownerComputerConsentDigest,
-    clearAndConfirmOriginalConnectorVerificationReceipt:
-      parts.clearAndConfirmOriginalConnectorVerificationReceipt,
     SharedCodexProxyHost: parts.SharedCodexProxyHost,
     ReadCodexModelCatalogue: parts.ReadCodexModelCatalogue,
     PhysicalCodexHandoffAuthority: parts.PhysicalCodexHandoffAuthority,

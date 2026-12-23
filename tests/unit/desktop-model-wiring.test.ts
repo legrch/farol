@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { composition, entry, everyStep, lends } from "../support/composition";
+import { composition, everyStep, lends } from "../support/composition";
 
 // The model route readers and the Codex host path helpers live in
 // apps/desktop/runtime/model.ts, bound to the build's constants in
@@ -159,11 +159,8 @@ describe("model route host wiring in main", () => {
     const connector = await readFile(connectorAssemblySource, "utf8");
     expect(connector).toContain("function computerMcpLifecycle(): L {");
     expect(connector).toContain("async function stopAndConfirmComputerMcp(");
-    // Main still builds the concrete lifecycle.
-    expect(entry()).toContain("new PrivateMcpLifecycle(");
-    expect(composition("services")).toContain(
-      "createLifecycle: parts.createComputerLifecycle,",
-    );
+    // The core owns the launch root: the desktop holds only its bridge.
+    expect(composition("services")).toContain("new ComputerLifetime(");
   });
 
   it("still passes the wrappers to each factory by their old names", async () => {

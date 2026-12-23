@@ -148,6 +148,7 @@ function fixture({ pause, startResult = originalStart, openError } = {}) {
   const lifecycle = {
     hasUnconfirmedStop: port("stop-check", false),
     prepare: port("prepare"),
+    clearReceipt: port("receipt-clear"),
   };
   const runtime = {
     hasUnresolvedEffect: vi.fn(() => false),
@@ -211,7 +212,6 @@ function fixture({ pause, startResult = originalStart, openError } = {}) {
       return { ok: true };
     }),
     e2eTunnelClientExecutable: () => undefined,
-    clearConnectorVerificationReceipt: port("receipt-clear"),
     statePaths: () => ({ secureMcpLaunch: "/controlled/launch" }),
     computerMcpLifecycle: () => lifecycle,
     // The start's own port takes no arguments and main binds the defaults;

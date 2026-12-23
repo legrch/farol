@@ -296,7 +296,6 @@ describe("actual MCP stop over the live connector owners", () => {
       secureMcpConnectorRuntime: () => context.secureMcpConnectorRuntime,
       desktopGoCore: () => context.desktopGoCore,
       operationsStore: () => context.operationsStore(),
-      statePaths: () => ({ secureMcpLaunch: "launch" }),
       createLifecycle: () => context.computerMcpLifecycle(),
     });
     context.stopAndConfirmComputerMcp = stopHost.stopAndConfirmComputerMcp;

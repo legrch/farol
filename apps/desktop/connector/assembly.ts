@@ -30,20 +30,32 @@ import { createConnectorVerify } from "./verify";
 // The connector host: supervision, start, stop, the attachment check and the
 // app verification of the one Secure MCP connector. Supervision is built with
 // the assembly; each of the others is built once, on first use. Main keeps
-// every owner; what it declares after this call arrives as a function. The
-// concrete module lifecycle and receipt store are lent, because application
-// code does not import a module's internals.
+// every owner; what it declares after this call arrives as a function.
 
-/** What this host and its consumers call on the private lifecycle. */
+/** What this host and its consumers call on the launch root the core owns. */
 type ConnectorLifecycle = StopLifecycle &
   Readonly<{
     prepare: (launchContractSha256: string) => Promise<void>;
     hasUnconfirmedStop: () => Promise<boolean>;
-    confirmedOriginalStop: () => Readonly<{
+    confirmedOriginalStop: () => Promise<Readonly<{
       lifecycleId: string;
       stopRevision: string;
       preparationRevision: string;
-    }> | null;
+    }> | null>;
+    hasInterruptedShellHistory: () => Promise<boolean>;
+    drained: <T>(work: () => Promise<T>) => Promise<T>;
+    clearReceipt: () => Promise<void>;
+    confirmReceipt: (
+      parentOperationId: string,
+      effectId: string,
+    ) => Promise<
+      Readonly<{
+        parentOperationId: string;
+        effectId: string;
+        readback: string;
+        digest: string;
+      }>
+    >;
   }>;
 
 /** The assembled host, as the configuration assembly takes it. */
@@ -89,8 +101,7 @@ export type ConnectorAssemblyPorts<L extends ConnectorLifecycle> = Readonly<{
     window: BrowserWindow,
     options: MessageBoxOptions,
   ) => Promise<Readonly<{ response: number }>>;
-  createLifecycle: (secureMcpLaunch: string) => L;
-  clearConnectorVerificationReceipt: (root: string) => Promise<void>;
+  createLifecycle: () => L;
 }>;
 
 export function assembleConnector<L extends ConnectorLifecycle>(
@@ -191,8 +202,6 @@ export function assembleConnector<L extends ConnectorLifecycle>(
       e2eTunnelClientExecutable: ports.e2eTunnelClientExecutable,
       verifyTunnelClientExecutable: ports.verifyTunnelClientExecutable,
       verifySelectedTunnelClient,
-      clearConnectorVerificationReceipt:
-        ports.clearConnectorVerificationReceipt,
       connectorAttemptGeneration: supervisor.connectorAttemptGeneration,
     }));
   }
@@ -204,7 +213,6 @@ export function assembleConnector<L extends ConnectorLifecycle>(
       secureMcpConnectorRuntime: state.runtime.get,
       desktopGoCore: ports.desktopGoCore,
       operationsStore,
-      statePaths,
       createLifecycle: ports.createLifecycle,
     }));
   }

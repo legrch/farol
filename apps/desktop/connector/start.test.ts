@@ -191,6 +191,9 @@ function build(options: Options = {}) {
     prepare: vi.fn(async (_sha: string) => {
       await step("prepare");
     }),
+    clearReceipt: vi.fn(async () => {
+      await step("receipt-clear");
+    }),
   };
   const operations = { record: vi.fn(), begin: vi.fn(() => vi.fn()) };
   const ports = {
@@ -243,9 +246,6 @@ function build(options: Options = {}) {
     verifySelectedTunnelClient: vi.fn(async (_client: object) => {
       await step("verify");
       if (options.verifyError) throw options.verifyError;
-    }),
-    clearConnectorVerificationReceipt: vi.fn(async (_root: string) => {
-      await step("receipt-clear");
     }),
     connectorAttemptGeneration: (input: { phase: string }) =>
       `attempt-${input.phase}`,
@@ -909,9 +909,7 @@ describe("startAdmittedSecureMcpConnector Go open", () => {
       "open",
       "prepare",
     ]);
-    expect(f.ports.clearConnectorVerificationReceipt).toHaveBeenCalledWith(
-      "/controlled/launch",
-    );
+    expect(f.lifecycle.clearReceipt).toHaveBeenCalledExactlyOnceWith();
     const [runtimeId, intent, challengeSha, root, origin] =
       f.core.openComputerConnector.mock.calls[0]!;
     expect(runtimeId).toBe("fixture-uuid-1");

@@ -16,17 +16,21 @@ import type { AuthorityTransitionReservation } from "../host/transition";
 
 type ComputerMcpLifecycle = Readonly<{
   hasUnconfirmedStop(): Promise<boolean>;
-  confirmedOriginalStop(): Readonly<{
+  confirmedOriginalStop(): Promise<Readonly<{
     lifecycleId: string;
     stopRevision: string;
     preparationRevision: string;
-  }> | null;
+  }> | null>;
+  confirmReceipt(
+    parentOperationId: string,
+    effectId: string,
+  ): Promise<OriginalConnectorCleanupProof>;
 }>;
 
 type OriginalConnectorCleanupProof = Readonly<{
   parentOperationId: string;
   effectId: string;
-  readback: "verified-absent";
+  readback: string;
   digest: string;
 }>;
 
@@ -59,17 +63,11 @@ export type ConfigurationDrainPorts = Readonly<{
     originalStopParent?: string,
     quitStartDeadlineAt?: number,
   ) => Promise<void>;
-  statePaths: () => Readonly<{ secureMcpLaunch: string }>;
   configureAdmittedProduct: (
     command: ProductConfigurationCommand,
   ) => Promise<ProductConfigurationResult>;
   ownerComputerConsentDigest: (settings: ProductSettings) => string;
   connectorRuntimeUncertain: (settings: ProductSettings) => boolean;
-  clearAndConfirmOriginalConnectorVerificationReceipt: (
-    root: string,
-    parentOperationId: string,
-    effectId: string,
-  ) => Promise<OriginalConnectorCleanupProof>;
 }>;
 
 export function createConfigurationDrain(
@@ -205,7 +203,7 @@ export function createConfigurationDrain(
               undefined,
               originalStopId,
             );
-            const lifecycle = ports
+            const lifecycle = await ports
               .computerMcpLifecycle()
               .confirmedOriginalStop();
             const closure = core.computerConnectorClosureReceipt();
@@ -288,12 +286,9 @@ export function createConfigurationDrain(
               parentOperationId: originalStopId,
               phase: "cleanup_intent",
             });
-            const cleanupProof =
-              await ports.clearAndConfirmOriginalConnectorVerificationReceipt(
-                ports.statePaths().secureMcpLaunch,
-                originalStopId,
-                cleanupEffectId,
-              );
+            const cleanupProof = await ports
+              .computerMcpLifecycle()
+              .confirmReceipt(originalStopId, cleanupEffectId);
             if (
               cleanupProof.parentOperationId !== originalStopId ||
               cleanupProof.effectId !== cleanupEffectId ||

@@ -67,21 +67,31 @@ type ArchiveCommand struct{}
 type ArchiveResult struct{ Interrupted bool }
 
 // Archive preserves the markers of interrupted commands as history, for a fresh
-// start that holds the lifetime alone. Nothing is parsed, rewritten or removed,
-// and a half-done archive is finished by the next one.
+// start that holds the lifetime alone. No record is parsed, rewritten or
+// removed, and a half-done archive is finished by the next one.
+//
+// The same start reclaims an empty mutation directory: with the lifetime and
+// the admission both held alone, every process that could have made it is gone.
 func (s *Service) Archive(ctx context.Context, _ ArchiveCommand) (*ArchiveResult, error) {
 	_, present, err := s.files.Entries()
 	if err != nil {
 		return nil, domain.Refused(err)
 	}
-	if !present {
+	held, err := s.files.Held()
+	if err != nil {
+		return nil, domain.Refused(err)
+	}
+	if !present && !held {
 		return &ArchiveResult{}, nil
 	}
 	lock, err := s.exclusive(ctx)
 	if err != nil {
 		return nil, err
 	}
-	interrupted, err := s.archive()
+	interrupted, err := false, domain.Refused(s.files.Reclaim())
+	if err == nil && present {
+		interrupted, err = s.archive()
+	}
 	if err = released(err, lock); err != nil {
 		return nil, err
 	}

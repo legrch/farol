@@ -17,6 +17,11 @@ type FenceLock interface{ Release() error }
 type Fence interface {
 	// Mutation excludes a second raise in any process, waiting up to wait.
 	Mutation(ctx context.Context, wait time.Duration) (FenceLock, error)
+	// Held says whether the directory Mutation makes stands.
+	Held() (bool, error)
+	// Reclaim removes that directory when it is empty, for a caller that knows
+	// its holder is gone. Anything else under the name stays.
+	Reclaim() error
 	// Admission takes the lock every Computer effect shares and a raise owns
 	// alone. busy is true with no lock and no error while another holds it.
 	Admission(ctx context.Context, exclusive bool) (lock FenceLock, busy bool, err error)

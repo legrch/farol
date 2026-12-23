@@ -224,14 +224,16 @@ async function run(settings: Facts, script: Script) {
       error: "AUTHORITY_CHANGE_IN_PROGRESS",
     }),
     stopAndConfirmComputerMcp: async () => undefined,
-    computerMcpLifecycle: () => ({ prepare: async () => undefined }),
+    computerMcpLifecycle: () => ({
+      prepare: async () => undefined,
+      clearReceipt: async () => undefined,
+    }),
     // A selected test executable is never rebound to the bundled one.
     e2eTunnelClientExecutable: () => "/fixture/bin/tunnel-client",
     verifyTunnelClientExecutable: () => Promise.reject(new Error("unused")),
     verifySelectedTunnelClient: async () => {
       if (at("verify")) throw failure();
     },
-    clearConnectorVerificationReceipt: async () => undefined,
     connectorAttemptGeneration: (
       input: Parameters<typeof attemptGeneration>[1],
     ) => attemptGeneration(BUILD, input),

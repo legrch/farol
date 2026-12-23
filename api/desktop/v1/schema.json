@@ -99,6 +99,15 @@
     "computer.member.join": "read",
     "computer.member.leave": "read",
     "computer.member.observe": "read",
+    "computer.launch.prepare": "effect",
+    "computer.launch.stop": "effect",
+    "computer.launch.wait": "read",
+    "computer.launch.confirm": "effect",
+    "computer.launch.observe": "read",
+    "computer.launch.drain": "effect",
+    "computer.launch.release": "effect",
+    "computer.receipt.clear": "effect",
+    "computer.receipt.confirm": "effect",
     "computer.settings.search": "read",
     "task.model.resolve": "read",
     "task.settings.compare": "read",
@@ -513,6 +522,43 @@
     "ComputerMemberState": {
       "type": "object",
       "fields": { "stopping": { "type": "boolean" } }
+    },
+    "ComputerLaunchPrepare": {
+      "type": "object",
+      "fields": { "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" } }
+    },
+    "ComputerLaunchProof": {
+      "type": "object",
+      "fields": {
+        "lifecycleId": { "type": "id" },
+        "stopRevision": { "type": "decimal" },
+        "preparationRevision": { "type": "decimal" }
+      }
+    },
+    "ComputerLaunchState": {
+      "type": "object",
+      "fields": {
+        "stopping": { "type": "boolean" },
+        "unconfirmed": { "type": "boolean" },
+        "interrupted": { "type": "boolean" },
+        "proof": { "type": "ComputerLaunchProof", "optional": true }
+      }
+    },
+    "ComputerReceiptCleanup": {
+      "type": "object",
+      "fields": {
+        "parentOperationId": { "type": "id" },
+        "effectId": { "type": "id" }
+      }
+    },
+    "ComputerReceiptProof": {
+      "type": "object",
+      "fields": {
+        "parentOperationId": { "type": "id" },
+        "effectId": { "type": "id" },
+        "readback": { "type": "string", "maxBytes": 64 },
+        "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
     },
     "ComputerTunnelJob": {
       "type": "object",

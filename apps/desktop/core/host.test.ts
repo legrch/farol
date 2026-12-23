@@ -1636,13 +1636,12 @@ describe("normal host Go Settings mutation route", () => {
 });
 
 // Fresh admission has its own current-session drain, never a previous ACK.
-it("starts a fresh session under MCP exclusion with the qualified mutation storage", async () => {
+it("starts a fresh session with the qualified mutation storage", async () => {
   const f = transport();
   start.mockResolvedValueOnce(f.client);
   const host = await startDesktopGoCore({
     ...selection,
     startupPurpose: "fresh",
-    withInactiveMcp: async (start) => start(),
     previousHostDrainConfirmed: false,
   });
   expect(start.mock.calls[0]?.[1]).toMatchObject({
@@ -1716,7 +1715,6 @@ it("forwards qualified Shell resources in fresh admission without a prior drain 
     ...shellSelection(),
     startupPurpose: "fresh",
     previousHostDrainConfirmed: false,
-    withInactiveMcp: async (start) => start(),
   });
   const native = start.mock.calls[0]![1]!;
   expect(native.startupMode).toBe("fresh");
@@ -1731,17 +1729,6 @@ it("forwards qualified Shell resources in fresh admission without a prior drain 
   expect(f.events).not.toContain("core.retirement.prepare");
 });
 
-it("refuses fresh startup before artifact IO without the current MCP exclusion", async () => {
-  await expect(
-    startDesktopGoCore({
-      ...selection,
-      startupPurpose: "fresh",
-      previousHostDrainConfirmed: false,
-    }),
-  ).rejects.toMatchObject({ code: "fresh_mcp_owner_unconfirmed" });
-  expect(start).not.toHaveBeenCalled();
-  expect(ports.provision).not.toHaveBeenCalled();
-});
 it.each(["drain", "terminal", "nonzero", "signal"] as const)(
   "keeps fresh %s uncertainty unconfirmed without retry",
   async (phase) => {
@@ -1764,7 +1751,6 @@ it.each(["drain", "terminal", "nonzero", "signal"] as const)(
     const host = await startDesktopGoCore({
       ...selection,
       startupPurpose: "fresh",
-      withInactiveMcp: async (start) => start(),
       previousHostDrainConfirmed: false,
     });
     await expect(host.close()).rejects.toMatchObject({
@@ -1813,30 +1799,4 @@ it("reads only the current fresh history observation without an effect or replay
   const legacy = new DesktopGoCore(f.client, () => settings);
   await expect(legacy.interruptedCommand()).resolves.toBe(false);
   expect(f.request).toHaveBeenCalledTimes(2);
-});
-
-it("aborts the new core if fresh marker preservation fails after native admission", async () => {
-  const f = transport();
-  f.closeAndObserve.mockImplementation(async () => {
-    // The real Client closes inherited pipes while observing exit. This port
-    // double must also wake the retained browser poll on an abort without drain.
-    await f.close();
-    return { exitCode: 0, signal: null, forced: false };
-  });
-  start.mockResolvedValueOnce(f.client);
-  const failure = Error("archive-refused-fixture");
-  await expect(
-    startDesktopGoCore({
-      ...selection,
-      startupPurpose: "fresh",
-      previousHostDrainConfirmed: false,
-      withInactiveMcp: async (start) => {
-        await start();
-        throw failure;
-      },
-    }),
-  ).rejects.toBe(failure);
-  expect(f.closeAndObserve).toHaveBeenCalledOnce();
-  expect(f.events).not.toContain("core.retirement.prepare");
-  expect(f.events).not.toContain("core.fresh.close");
 });

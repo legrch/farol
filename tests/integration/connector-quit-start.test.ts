@@ -82,7 +82,6 @@ function fixture(honoursCancellation = false, startupAdmission = false) {
     secureMcpConnectorRuntime: () => context.secureMcpConnectorRuntime,
     desktopGoCore: () => context.desktopGoCore,
     operationsStore: () => context.operationsStore(),
-    statePaths: () => ({ secureMcpLaunch: "launch" }),
     createLifecycle: () => context.computerMcpLifecycle(),
   }).stopAndConfirmComputerMcp;
   // The module writes the start-flight fields back to the object Main's own

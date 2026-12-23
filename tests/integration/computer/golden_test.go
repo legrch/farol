@@ -392,6 +392,16 @@ func receipt(t *testing.T, root string) owner {
 	}
 }
 
+// Go differs from the record in one thing on purpose: a fresh start takes back
+// the empty mutation directory of a holder that died, which the TypeScript left
+// in place with the fence shut.
+func reclaimed(calls [][]string, after []node) []node {
+	if !slices.ContainsFunc(calls, func(call []string) bool { return call[0] == "archive" }) {
+		return after
+	}
+	return slices.DeleteFunc(slices.Clone(after), func(n node) bool { return n.Path == "execution-fence-mutation.lock" })
+}
+
 func TestGoOwnersAnswerAsTheTypeScriptRecorded(t *testing.T) {
 	for name, open := range map[string]func(*testing.T, string) owner{
 		"fence":     fence,
@@ -433,13 +443,14 @@ func TestGoOwnersAnswerAsTheTypeScriptRecorded(t *testing.T) {
 						t.Errorf("%q\nanswers %q\n   want %q", want.Calls, answers, want.Answers)
 					}
 					after := snapshot(t, root, string(known), "")
+					recorded := reclaimed(want.Calls, want.After)
 					// The two sides walk a tree in different orders.
 					order := func(a, b node) int { return strings.Compare(a.Path, b.Path) }
 					slices.SortStableFunc(after, order)
-					slices.SortStableFunc(want.After, order)
-					if !reflect.DeepEqual(after, want.After) {
+					slices.SortStableFunc(recorded, order)
+					if !reflect.DeepEqual(after, recorded) {
 						got, _ := json.Marshal(after)
-						expected, _ := json.Marshal(want.After)
+						expected, _ := json.Marshal(recorded)
 						t.Errorf("%q\nafter %s\n want %s", want.Calls, got, expected)
 					}
 				}

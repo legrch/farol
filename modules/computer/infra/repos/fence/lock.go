@@ -142,6 +142,29 @@ func (r *Repo) Mutation(ctx context.Context, limit time.Duration) (repo.FenceLoc
 	return held, nil
 }
 
+// Held says whether the mutation directory stands.
+func (r *Repo) Held() (bool, error) {
+	var info unix.Stat_t
+	switch err := unix.Lstat(r.mutation, &info); {
+	case errors.Is(err, unix.ENOENT):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	return true, nil
+}
+
+// Reclaim removes the mutation directory only when it is one empty directory.
+func (r *Repo) Reclaim() error {
+	switch err := unix.Rmdir(r.mutation); {
+	case errors.Is(err, unix.ENOENT), errors.Is(err, unix.ENOTEMPTY), errors.Is(err, unix.EEXIST), errors.Is(err, unix.ENOTDIR):
+		return nil
+	case err != nil:
+		return err
+	}
+	return domain.Doubtful(r.syncRoot())
+}
+
 // safe makes the launch root and refuses one that others can reach or that is
 // reached through a link.
 func (r *Repo) safe() error {

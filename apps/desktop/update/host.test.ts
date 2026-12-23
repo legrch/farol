@@ -101,6 +101,7 @@ function fixture(
     routes: () => [],
     saved: async () => true,
     launchRoot: () => "/scripted/launch",
+    drained: (work) => work(),
     stopConnector: vi.fn(async () => {}),
     startConnector: vi.fn(async () => {
       throw new Error("Unexpected scripted start");

@@ -66,13 +66,6 @@ function build(init: Partial<Fixture> = {}) {
     selections.push(selection);
     return core;
   });
-  const withInactiveForFreshStart = vi.fn();
-  const lifecycleReads = vi.fn(() => ({
-    withInactiveForFreshStart: <T>(start: () => Promise<T>) => {
-      withInactiveForFreshStart(start);
-      return start();
-    },
-  }));
   const realpathSync = vi.fn((value: string) => {
     if (fixture.realpathError !== undefined) throw fixture.realpathError;
     return value;
@@ -100,7 +93,6 @@ function build(init: Partial<Fixture> = {}) {
     get previousHostAdmissionReady() {
       return fixture.ready;
     },
-    computerMcpLifecycle: lifecycleReads,
     buildIdentity,
     get installedUpdates() {
       return { resourcesOrigin: fixture.resourcesOrigin } as never;
@@ -121,8 +113,6 @@ function build(init: Partial<Fixture> = {}) {
     events,
     core,
     realpathSync,
-    lifecycleReads,
-    withInactiveForFreshStart,
   };
 }
 
@@ -168,13 +158,11 @@ describe("argument object", () => {
       await startGoCore(ports);
       expect(selections[0]!.previousHostDrainConfirmed).toBe(ready);
       expect(Object.hasOwn(selections[0]!, "startupPurpose")).toBe(false);
-      expect(Object.hasOwn(selections[0]!, "withInactiveMcp")).toBe(false);
     }
   });
 
   it("builds the fresh object without trusting the previous drain", async () => {
-    const { ports, selections, lifecycleReads, withInactiveForFreshStart } =
-      build({ fresh: true, ready: true });
+    const { ports, selections } = build({ fresh: true, ready: true });
     await startGoCore(ports);
     const selection = selections[0]!;
     expect(Object.keys(selection)).toEqual([
@@ -183,7 +171,6 @@ describe("argument object", () => {
       "compiledShell",
       "previousHostDrainConfirmed",
       "startupPurpose",
-      "withInactiveMcp",
       "build",
       "artifactRoot",
       "stateRoot",
@@ -195,12 +182,6 @@ describe("argument object", () => {
     ]);
     expect(selection.previousHostDrainConfirmed).toBe(false);
     expect(selection.startupPurpose).toBe("fresh");
-    // The MCP lifecycle is read when the host asks, not when the object is built.
-    expect(lifecycleReads).not.toHaveBeenCalled();
-    const start = vi.fn(async () => "started");
-    await expect(selection.withInactiveMcp!(start)).resolves.toBe("started");
-    expect(lifecycleReads).toHaveBeenCalledTimes(1);
-    expect(withInactiveForFreshStart).toHaveBeenCalledWith(start);
   });
 
   it("reads the fresh flag inside the start, not when the ports are built", async () => {

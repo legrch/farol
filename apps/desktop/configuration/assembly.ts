@@ -163,7 +163,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "selectedTunnelClientExecutable"
       | "e2eTunnelClientExecutable"
       | "verifyTunnelClientExecutable"
-      | "clearConnectorVerificationReceipt"
       | "directory"
     > &
     Pick<
@@ -188,11 +187,7 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "openExternal"
     > &
     Pick<Deep, "section" | "shellOverlay" | "currentSurfaceLayout"> &
-    Pick<
-      Drain,
-      | "ownerComputerConsentDigest"
-      | "clearAndConfirmOriginalConnectorVerificationReceipt"
-    > &
+    Pick<Drain, "ownerComputerConsentDigest"> &
     Pick<
       Observed,
       | "deepTestAcknowledgements"
@@ -351,12 +346,9 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       codexAgentOperationActive: ports.codexAgentOperationActive,
       computerMcpLifecycle,
       stopAndConfirmComputerMcp,
-      statePaths,
       configureAdmittedProduct,
       ownerComputerConsentDigest: ports.ownerComputerConsentDigest,
       connectorRuntimeUncertain,
-      clearAndConfirmOriginalConnectorVerificationReceipt:
-        ports.clearAndConfirmOriginalConnectorVerificationReceipt,
     }));
   }
   let configurationDrainCache: ReturnType<
@@ -425,9 +417,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       recordConnectorRuntime: (...args) =>
         connector.start().recordConnectorRuntime(...args),
       stopAndConfirmComputerMcp,
-      statePaths,
-      clearConnectorVerificationReceipt:
-        ports.clearConnectorVerificationReceipt,
+      computerMcpLifecycle,
       captureConnectorStop: connector.captureConnectorStop,
       ownerStoppedCurrent: connector.ownerStoppedCurrent,
       completedOwnerStop: connector.completedOwnerStop,

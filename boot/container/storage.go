@@ -27,6 +27,7 @@ import (
 	auditsvc "github.com/legrch/farol/modules/computer/app/services/audit"
 	fencesvc "github.com/legrch/farol/modules/computer/app/services/fence"
 	lifecyclesvc "github.com/legrch/farol/modules/computer/app/services/lifecycle"
+	receiptsvc "github.com/legrch/farol/modules/computer/app/services/receipt"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	fencect "github.com/legrch/farol/modules/computer/contracts/fence"
 	auditdesktop "github.com/legrch/farol/modules/computer/desktop/audit"
@@ -38,6 +39,7 @@ import (
 	fencerepo "github.com/legrch/farol/modules/computer/infra/repos/fence"
 	lifecyclerepo "github.com/legrch/farol/modules/computer/infra/repos/lifecycle"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	receiptrepo "github.com/legrch/farol/modules/computer/infra/repos/receipt"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
@@ -59,6 +61,8 @@ func computerAuthority(directory string) string {
 type launchOwners struct {
 	fence    *fencesvc.Service
 	lifetime *lifecyclesvc.Service
+	// pipe is what the desktop asks of the same owners.
+	pipe *memberdesktop.Pipe
 }
 
 func newExecutionFence(directory string) (*fencesvc.Service, error) {
@@ -82,7 +86,11 @@ func newLaunchOwners(directory string) (launchOwners, error) {
 	if err != nil {
 		return launchOwners{}, err
 	}
-	return launchOwners{fence, lifetime}, nil
+	receipts, err := receiptrepo.New(computerAuthority(directory))
+	if err != nil {
+		return launchOwners{}, err
+	}
+	return launchOwners{fence, lifetime, memberdesktop.NewPipe(lifetime, fence, receiptsvc.New(receipts))}, nil
 }
 
 func (r *owners) openLaunchRoot(directory string) (err error) {

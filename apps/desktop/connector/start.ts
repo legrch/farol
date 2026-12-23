@@ -89,6 +89,7 @@ export type ConnectorStartPorts = Readonly<{
   ) => Promise<void>;
   computerMcpLifecycle: () => Readonly<{
     prepare: (launchContractSha256: string) => Promise<void>;
+    clearReceipt: () => Promise<void>;
   }>;
   e2eTunnelClientExecutable: () => string | "invalid" | undefined;
   verifyTunnelClientExecutable: (
@@ -97,7 +98,6 @@ export type ConnectorStartPorts = Readonly<{
   verifySelectedTunnelClient: (
     selection: Readonly<{ executablePath: string; executableSha256: string }>,
   ) => Promise<void>;
-  clearConnectorVerificationReceipt: (root: string) => Promise<void>;
   connectorAttemptGeneration: Supervisor["connectorAttemptGeneration"];
 }>;
 
@@ -149,7 +149,6 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
     e2eTunnelClientExecutable,
     verifyTunnelClientExecutable,
     verifySelectedTunnelClient,
-    clearConnectorVerificationReceipt,
     connectorAttemptGeneration,
   } = ports;
 
@@ -407,7 +406,7 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
     let launchFile: string;
     let launchContractSha256: string;
     try {
-      await clearConnectorVerificationReceipt(statePaths().secureMcpLaunch);
+      await computerMcpLifecycle().clearReceipt();
       if (!startPermitted()) return startRefusal();
       const intentDigest = createHash("sha256")
         .update(

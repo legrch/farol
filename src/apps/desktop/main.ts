@@ -12,9 +12,6 @@ import { exactProject } from "../../modules/chat/app/service/codex";
 import { ReadCodexModelCatalogue } from "../../modules/chat/app/service/models";
 import { PhysicalCodexHandoffAuthority } from "../../modules/chat/infra/native/authority";
 import { SharedCodexProxyHost } from "../../modules/chat/infra/native/proxy";
-import { clearAndConfirmOriginalConnectorVerificationReceipt } from "../../modules/computer/infra/mcp/receipt";
-import { clearConnectorVerificationReceipt } from "../../modules/computer/infra/mcp/receipt";
-import { PrivateMcpLifecycle } from "../../modules/computer/infra/mcp/lifecycle";
 import {
   NativeReadonlyWorkspace,
   SAFE_OPEN_HELPER,
@@ -50,8 +47,6 @@ const host = composeDesktopHost({
         },
         helper: SAFE_OPEN_HELPER,
       }),
-    createComputerLifecycle: (secureMcpLaunch) =>
-      new PrivateMcpLifecycle(secureMcpLaunch),
     createDesktopHelperLifetime,
     announceDrainedQuit: () => announceDrainedQuit(),
     updateIdleCheckMs: UPDATE_IDLE_CHECK_MS,
@@ -64,8 +59,6 @@ const host = composeDesktopHost({
     PhysicalCodexHandoffAuthority,
     exactProject,
     ownerComputerConsentDigest,
-    clearConnectorVerificationReceipt,
-    clearAndConfirmOriginalConnectorVerificationReceipt,
   },
 });
 

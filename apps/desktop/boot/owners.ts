@@ -83,7 +83,6 @@ export async function startOwners(
             realpathSync,
             freshStartup: () => admission.freshStartup,
             previousHostAdmissionReady: admission.previousHostAdmissionReady,
-            computerMcpLifecycle: done.connectorHost.computerMcpLifecycle,
             buildIdentity,
             installedUpdates: done.installedUpdates,
             stateRoot: admission.stateRoot,
@@ -112,7 +111,9 @@ export async function startOwners(
         core: cells.desk.goCore.get,
         operationsStore: done.operationsStore,
         archivedShell: () =>
-          done.connectorHost.computerMcpLifecycle().hasInterruptedShellHistory,
+          done.connectorHost
+            .computerMcpLifecycle()
+            .hasInterruptedShellHistory(),
         warn: (message) => console.warn(message),
       }),
     proceed,

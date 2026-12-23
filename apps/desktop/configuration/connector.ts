@@ -104,8 +104,9 @@ export type ConfigurationConnectorPorts = Pick<
       core: undefined,
       reason: "owner_stop",
     ) => Promise<void>;
-    statePaths: () => { secureMcpLaunch: string };
-    clearConnectorVerificationReceipt: (root: string) => Promise<void>;
+    computerMcpLifecycle: () => Readonly<{
+      clearReceipt: () => Promise<void>;
+    }>;
     connectorConnection: Pick<
       Supervisor["connectorConnection"],
       "invalidate" | "sample"
@@ -145,8 +146,7 @@ export function createConfigurationConnector(
     verifySecureMcpApp,
     recordConnectorRuntime,
     stopAndConfirmComputerMcp,
-    statePaths,
-    clearConnectorVerificationReceipt,
+    computerMcpLifecycle,
     captureConnectorStop,
     ownerStoppedCurrent,
     completedOwnerStop,
@@ -712,9 +712,7 @@ export function createConfigurationConnector(
                 );
           }
           try {
-            await clearConnectorVerificationReceipt(
-              statePaths().secureMcpLaunch,
-            );
+            await computerMcpLifecycle().clearReceipt();
           } catch {
             return configurationFailure("CONNECTOR_ATTACHMENT_INVALID");
           }

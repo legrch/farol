@@ -150,12 +150,7 @@ async function run<T>(
   };
   const host: DesktopGoCore = await startDesktopGoCore({
     previousHostDrainConfirmed: !fresh,
-    ...(fresh
-      ? {
-          startupPurpose: "fresh" as const,
-          withInactiveMcp: <R>(start: () => Promise<R>) => start(),
-        }
-      : {}),
+    ...(fresh ? { startupPurpose: "fresh" as const } : {}),
     compiledArtifact: artifact,
     build,
     artifactRoot,

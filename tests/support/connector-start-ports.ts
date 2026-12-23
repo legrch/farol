@@ -74,9 +74,6 @@ export function connectorStartHost(
     e2eTunnelClientExecutable: call("e2eTunnelClientExecutable"),
     verifyTunnelClientExecutable: call("verifyTunnelClientExecutable"),
     verifySelectedTunnelClient: call("verifySelectedTunnelClient"),
-    clearConnectorVerificationReceipt: call(
-      "clearConnectorVerificationReceipt",
-    ),
     connectorAttemptGeneration: call("connectorAttemptGeneration"),
   };
   return host as unknown as ConnectorStartPorts;

@@ -31,6 +31,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	memberdesktop "github.com/legrch/farol/modules/computer/desktop/lifecycle"
 	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
@@ -191,6 +192,11 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 	if err != nil {
 		return err
 	}
+	// verify: a fresh session goes past an inherited Stop of the launch root.
+	err = r.launch.pipe.Begin(ctx, r.fresh != nil)
+	if err != nil {
+		return err
+	}
 	// wire: Computer's ingress and connector.
 	r.ingress, err = computers.ingress()
 	if err != nil {
@@ -272,6 +278,8 @@ func (r *nativeRuntime) release() error {
 			return err
 		}),
 		desktop.Owned(r.connector, (*connectordesktop.Connector).Shutdown),
+		// The desktop is gone: a drain it held is given up.
+		desktop.Owned(r.launch.pipe, (*memberdesktop.Pipe).Close),
 		desktop.Owned(r.mutations, (*settingsdesktop.Owner).JoinCollectors),
 		desktop.Owned(r.chat, func(s *chatlifecycle.Service) error {
 			_, err := s.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{})
@@ -363,7 +371,7 @@ func (r *nativeRuntime) methods() (map[string]desktop.Method, error) {
 	merged, err := desktop.Merge(
 		desktop.When(r.history != nil, func() map[string]desktop.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
 		desktop.When(r.retiredArchive != nil, func() map[string]desktop.Method { return archivedesktop.Methods(r.retiredArchive) }),
-		r.ingress.Methods(), taskregistry.Methods(r.liveTasks), r.turns.Methods(), r.contexts.Methods(), desktop.When(r.connector != nil, func() map[string]desktop.Method { return r.ingress.selfTest(r.connector).Beside(r.connector.Methods()) }), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
+		desktop.When(r.launch.pipe != nil, r.launch.pipe.Methods), r.ingress.Methods(), taskregistry.Methods(r.liveTasks), r.turns.Methods(), r.contexts.Methods(), desktop.When(r.connector != nil, func() map[string]desktop.Method { return r.ingress.selfTest(r.connector).Beside(r.connector.Methods()) }), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
 		desktop.When(r.operations != nil, func() map[string]desktop.Method { return operationdesktop.Methods(r.operations) }),
 		desktop.When(r.savedChat != nil, func() map[string]desktop.Method { return conversation.Saved(r.savedChat) }),
 		desktop.When(r.retirement != nil, r.retirementMethods),

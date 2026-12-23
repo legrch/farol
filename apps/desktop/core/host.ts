@@ -43,6 +43,7 @@ import {
   type SettingsStoreDriver,
 } from "../bridge/settings.ts";
 import { TunnelBridge } from "../bridge/tunnel.ts";
+import { LifetimeBridge } from "../bridge/lifetime.ts";
 import {
   type Context,
   type CoreRetirementAcknowledged,
@@ -122,7 +123,6 @@ export type DesktopCoreSelection = Readonly<{
   // host's confirmed drain can clear that marker; Go terminal bytes cannot.
   previousHostDrainConfirmed: boolean;
   startupPurpose?: "fresh";
-  withInactiveMcp?<T>(start: () => Promise<T>): Promise<T>;
   build: BuildIdentity;
   artifactRoot: string;
   stateRoot: string;
@@ -154,6 +154,8 @@ export class DesktopGoCore {
   readonly liveTasks: TaskRegistryBridge;
   // Go's owner of the one tunnel client, which lives and ends with this core.
   readonly tunnel: TunnelBridge;
+  // Go's owner of the Computer launch root: Stop, drain and receipt.
+  readonly lifetime: LifetimeBridge;
   // The ledger of one-shot ChatGPT operations; it is recovered once, at start.
   readonly operations: OperationLedgerBridge;
   // The saved ChatGPT conversation, which Go alone reads and writes.
@@ -204,6 +206,7 @@ export class DesktopGoCore {
     this.taskCurrentSettings = new TaskCurrentSettingsBridge(client);
     this.liveTasks = new TaskRegistryBridge(client);
     this.tunnel = new TunnelBridge(client);
+    this.lifetime = new LifetimeBridge(client);
     this.operations = new OperationLedgerBridge(client);
     this.retainedConversation = new RetainedConversationBridge(client);
   }
@@ -845,32 +848,6 @@ export class DesktopGoCore {
 }
 
 export async function startDesktopGoCore(
-  selection: DesktopCoreSelection,
-): Promise<DesktopGoCore> {
-  if (selection.startupPurpose === "fresh") {
-    refuseInvalidFreshLaunch(
-      selection.startupPurpose,
-      selection.previousHostDrainConfirmed,
-    );
-    if (typeof selection.withInactiveMcp !== "function")
-      throw new BridgeError("refused", "fresh_mcp_owner_unconfirmed");
-    let current: DesktopGoCore | undefined;
-    try {
-      return await selection.withInactiveMcp(async () => {
-        current = await startSelectedDesktopGoCore(selection);
-        return current;
-      });
-    } catch (error) {
-      // Fresh marker archival and lock release happen after native admission.
-      // If either refuses, retain no unreturned running core.
-      if (current) await current.abortStartup();
-      throw error;
-    }
-  }
-  return startSelectedDesktopGoCore(selection);
-}
-
-async function startSelectedDesktopGoCore(
   selection: DesktopCoreSelection,
 ): Promise<DesktopGoCore> {
   const codexRead = copyNativeCodexReadLaunch(selection);

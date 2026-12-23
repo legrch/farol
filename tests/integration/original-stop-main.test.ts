@@ -149,11 +149,18 @@ function harness() {
   };
   const lifecycle = {
     hasUnconfirmedStop: vi.fn(async () => false),
-    confirmedOriginalStop: () => ({
+    confirmedOriginalStop: async () => ({
       lifecycleId: "44444444-4444-4444-8444-444444444444",
       stopRevision: "1",
       preparationRevision: "0",
     }),
+    confirmReceipt: async (parentOperationId: string, effectId: string) =>
+      (
+        sandbox.confirmReceipt as (
+          parent: string,
+          effect: string,
+        ) => Promise<unknown>
+      )(parentOperationId, effectId),
   };
   let id = 0;
   const sandbox: Record<string, unknown> = {
@@ -193,8 +200,8 @@ function harness() {
         };
       },
     ),
-    clearAndConfirmOriginalConnectorVerificationReceipt: vi.fn(
-      async (_root: string, parentOperationId: string, effectId: string) => {
+    confirmReceipt: vi.fn(
+      async (parentOperationId: string, effectId: string) => {
         events.push("verification-cleanup");
         if (failCleanup) throw new Error("cleanup outcome unknown");
         return {
@@ -205,7 +212,6 @@ function harness() {
         };
       },
     ),
-    statePaths: () => ({ secureMcpLaunch: "/Users/example/launch" }),
     configureAdmittedProduct: vi.fn(async () => {
       events.push("apply");
       return { ok: true, original: true };
@@ -226,12 +232,8 @@ function harness() {
     computerMcpLifecycle: () => unknown;
     stopAndConfirmComputerMcp: (...args: unknown[]) => unknown;
     configureAdmittedProduct: (cmd: unknown) => unknown;
-    statePaths: () => unknown;
     ownerComputerConsentDigest: (s: unknown) => unknown;
     connectorRuntimeUncertain: (s: unknown) => unknown;
-    clearAndConfirmOriginalConnectorVerificationReceipt: (
-      ...args: unknown[]
-    ) => unknown;
   };
   const ports = {
     configuration: () => fixture.configuration,
@@ -252,13 +254,10 @@ function harness() {
       fixture.stopAndConfirmComputerMcp(...args),
     configureAdmittedProduct: (cmd: unknown) =>
       fixture.configureAdmittedProduct(cmd),
-    statePaths: () => fixture.statePaths(),
     ownerComputerConsentDigest: (s: unknown) =>
       fixture.ownerComputerConsentDigest(s),
     connectorRuntimeUncertain: (s: unknown) =>
       fixture.connectorRuntimeUncertain(s),
-    clearAndConfirmOriginalConnectorVerificationReceipt: (...args: unknown[]) =>
-      fixture.clearAndConfirmOriginalConnectorVerificationReceipt(...args),
   };
   const drain = createConfigurationDrain(
     ports as unknown as ConfigurationDrainPorts,
@@ -436,11 +435,7 @@ describe("main.ts original Stop prerequisite integration", () => {
 
   it("does not acknowledge a crossed native directory cleanup proof", async () => {
     const f = harness();
-    f.sandbox.clearAndConfirmOriginalConnectorVerificationReceipt = async (
-      _root: string,
-      _parent: string,
-      effectId: string,
-    ) => ({
+    f.sandbox.confirmReceipt = async (_parent: string, effectId: string) => ({
       parentOperationId: "foreign-parent",
       effectId,
       readback: "verified-absent",

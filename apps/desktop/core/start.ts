@@ -34,9 +34,6 @@ export type GoCoreStartPorts = Readonly<{
   // Read inside the start, as main read its own flag there.
   freshStartup: () => boolean;
   previousHostAdmissionReady: boolean;
-  computerMcpLifecycle: () => Readonly<{
-    withInactiveForFreshStart: <T>(start: () => Promise<T>) => Promise<T>;
-  }>;
   buildIdentity: BuildIdentity;
   installedUpdates: Pick<
     ReturnType<typeof createInstalledUpdateHost>,
@@ -79,13 +76,8 @@ export function startGoCore(ports: GoCoreStartPorts): Promise<DesktopGoCore> {
     previousHostDrainConfirmed: fresh
       ? false
       : ports.previousHostAdmissionReady,
-    ...(fresh
-      ? {
-          startupPurpose: "fresh" as const,
-          withInactiveMcp: <T>(start: () => Promise<T>) =>
-            ports.computerMcpLifecycle().withInactiveForFreshStart(start),
-        }
-      : {}),
+    // The core's own fresh start passes an inherited Stop of the launch root.
+    ...(fresh ? { startupPurpose: "fresh" as const } : {}),
     build: ports.buildIdentity,
     // The attested path must remain immutable through spawn and lifetime.
     // Shared installation paths are writable by other administrator accounts.

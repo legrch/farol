@@ -1,0 +1,116 @@
+import { LifetimeUnanswered, type LifetimeBridge } from "../bridge/lifetime";
+
+/**
+ * The desktop's hold on the Computer launch root, which the core owns. What is
+ * kept here is only which core was asked: a Stop asked of a core that is gone
+ * stays unconfirmed for this run, like the tunnel's.
+ */
+export class ComputerLifetime {
+  private bound: LifetimeBridge | null = null;
+  private lost = false;
+
+  constructor(private readonly core: () => LifetimeBridge | null) {}
+
+  /** Admits the members of one new launch contract. */
+  async prepare(digest: string): Promise<void> {
+    await this.ask((link) => link.prepare(digest), this.effect());
+  }
+
+  async beginStop(): Promise<void> {
+    const link = this.stoppable();
+    if (link) await this.ask((owner) => owner.stop(), link);
+  }
+
+  async waitForStop(): Promise<void> {
+    const link = this.stoppable();
+    if (link) await this.ask((owner) => owner.wait(), link);
+  }
+
+  async confirmStop(): Promise<void> {
+    const link = this.stoppable();
+    if (link) await this.ask((owner) => owner.confirm(), link);
+  }
+
+  /** A Stop that nobody proved. One whose core is gone never will be. */
+  async hasUnconfirmedStop(): Promise<boolean> {
+    if (this.gone()) return true;
+    const link = this.core();
+    if (!link) return false;
+    return (await this.ask((owner) => owner.observe(), link)).unconfirmed;
+  }
+
+  /** The acknowledgement of this run's newest Stop, or nothing. */
+  async confirmedOriginalStop(): Promise<Readonly<{
+    lifecycleId: string;
+    stopRevision: string;
+    preparationRevision: string;
+  }> | null> {
+    const link = this.gone() ? null : this.core();
+    if (!link) return null;
+    const { proof } = await this.ask((owner) => owner.observe(), link);
+    return proof ? Object.freeze({ ...proof }) : null;
+  }
+
+  /** Whether the fresh start of this core found an interrupted shell command. */
+  async hasInterruptedShellHistory(): Promise<boolean> {
+    const link = this.core();
+    if (!link) return false;
+    return (await link.observe()).interrupted;
+  }
+
+  /** Runs `work` with the execution fence held alone. */
+  async drained<T>(work: () => Promise<T>): Promise<T> {
+    const link = this.effect();
+    await this.ask((owner) => owner.drain(), link);
+    try {
+      return await work();
+    } finally {
+      await this.ask((owner) => owner.release(), link);
+    }
+  }
+
+  async clearReceipt(): Promise<void> {
+    await this.ask((link) => link.clearReceipt(), this.effect());
+  }
+
+  async confirmReceipt(parentOperationId: string, effectId: string) {
+    return this.ask(
+      (link) => link.confirmReceipt(parentOperationId, effectId),
+      this.effect(),
+    );
+  }
+
+  private gone(): boolean {
+    if (this.bound && this.core() !== this.bound) this.lost = true;
+    return this.lost;
+  }
+
+  /** The core a change is asked of. Without one it is refused. */
+  private effect(): LifetimeBridge {
+    const link = this.core();
+    if (!link) throw new Error("COMPUTER_MCP_LIFECYCLE_UNAVAILABLE");
+    return link;
+  }
+
+  /**
+   * The core a Stop is asked of. Nothing was ever asked of any when there is
+   * none, so no member of this run exists.
+   */
+  private stoppable(): LifetimeBridge | null {
+    if (this.gone()) throw new Error("COMPUTER_MCP_LIFECYCLE_UNCONFIRMED");
+    return this.core();
+  }
+
+  private async ask<T>(
+    call: (link: LifetimeBridge) => Promise<T>,
+    link: LifetimeBridge,
+  ): Promise<T> {
+    this.bound = link;
+    try {
+      return await call(link);
+    } catch (error) {
+      if (error instanceof LifetimeUnanswered) this.lost = true;
+      throw error;
+    }
+  }
+}
