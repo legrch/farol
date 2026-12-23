@@ -330,7 +330,8 @@ before publication is classified. The composer gives it the publication of a
 Computer generation, the launch folder and the closing of the saved chat.
 `desktop/tunnel` answers the tunnel and sample ports: `Owner` is the one tunnel
 owner its desktop calls reach, and `Sample` judges one probe as its observation
-does, taking none for a caller that stopped waiting.
+does, taking none for a caller that stopped waiting. The receipt store of
+`infra/repos/receipt` answers the receipt port with `Clear`.
 
 - `Start` runs the desktop's sequence in its order: the refusals, the stop of a
   repair, the withdrawal of the live proof, the shipped client, the executable,
@@ -406,7 +407,7 @@ without an owner in Go, or with one that lacks a call:
 
 - the lifecycle owner, with a revision of its Stops that a preparation and a
   confirmation name;
-- the key file's `Reference` and a plain removal of the receipt;
+- the key file's `Reference`;
 - the desktop's facts: closed, configuration requests, agent turn, fresh
   session, fence recovery and the recheck of the installed image;
 - the operation log rows of a start, a repair and a health change.

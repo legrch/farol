@@ -1,8 +1,9 @@
 // Package receipt removes the private file of the connector's verification
-// receipt for an original stop, with the checks the desktop made: the folder
+// receipt, for an original stop with the checks the desktop made: the folder
 // stays the same private one, and the file is read back absent before and after
-// the folder is synced. Every look and the removal go by the held folder, so a
-// folder put in its place is never touched.
+// the folder is synced. A start clears it without that certificate. Every look
+// and the removal go by the held folder, so a folder put in its place is never
+// touched.
 package receipt
 
 import (
@@ -20,6 +21,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
@@ -49,7 +51,10 @@ type File struct {
 	close  func(*os.File) error
 }
 
-var _ repo.VerificationReceipt = (*File)(nil)
+var (
+	_ repo.VerificationReceipt = (*File)(nil)
+	_ capability.StartReceipts = (*File)(nil)
+)
 
 // Open names the folder; nothing is read.
 func Open(root string) (*File, error) {
@@ -141,6 +146,34 @@ func (f *File) Remove(_ context.Context, parentOperationID, effectID string) (re
 		removal.Prior = hex.EncodeToString(sum[:])
 	}
 	return removal, nil
+}
+
+// Clear removes the receipt before a new launch, whatever it reads as; none is
+// no error. It certifies nothing, and removes only a private file.
+func (f *File) Clear(context.Context) (err error) {
+	if err = f.ensure(); err != nil {
+		return err
+	}
+	folder, err := os.OpenFile(f.root, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, f.close(folder)) }()
+	var named unix.Stat_t
+	err = unix.Fstatat(int(folder.Fd()), name, &named, unix.AT_SYMLINK_NOFOLLOW)
+	if errors.Is(err, unix.ENOENT) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !private(&named) {
+		return errUnsafe
+	}
+	if err = f.unlink(int(folder.Fd()), name); err != nil {
+		return err
+	}
+	return folder.Sync()
 }
 
 func owned(info fs.FileInfo) bool {
