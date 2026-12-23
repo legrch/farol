@@ -121,7 +121,6 @@ export const unitIntegrationFiles = Object.freeze([
   "tests/integration/resource-manifest.test.mjs",
   "tests/integration/route-b-check-admission-contract.test.mjs",
   "tests/integration/claude-task-process-peer.test.ts",
-  "tests/integration/codex-host-smoke.test.ts",
   "tests/integration/saved-chat-browser.test.ts",
   "tests/integration/fixture-socket-failures.test.mjs",
   "tests/integration/owned-mcp-fixture-lifecycle.test.mjs",

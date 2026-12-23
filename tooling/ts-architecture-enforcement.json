@@ -820,11 +820,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/codex-host-smoke.ts",
-      "detail": "File name is not one lowercase word: codex-host-smoke"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/codex-native-agent-check.ts",
       "detail": "File name is not one lowercase word: codex-native-agent-check"
     },
@@ -1677,11 +1672,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/codex-caller-relay.ts",
       "detail": "File with behavior has no co-located test: codex-caller-relay.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/codex-host-smoke.ts",
-      "detail": "File with behavior has no co-located test: codex-host-smoke.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
