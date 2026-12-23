@@ -267,7 +267,9 @@ as unknown at a later start.
 nothing. An admitted turn is published with its deadline before its alarm is
 armed, and one already due expires at once.
 
-`Drain` refuses new work. `Close` drains, ends the open host sides, ends the page
+`Drain` refuses new work and answers whether a write to the task registry is
+still to come: one owed, one in its thread's line or one behind a Stop that is
+out. `Close` drains, ends the open host sides, ends the page
 attempts, which then count as unknown, disarms the alarms and sends once what is
 owed. It returns once
 that is done or its context has ended, and says which: a registry call that is
@@ -400,7 +402,9 @@ result only while the page is still at the page-turn epoch it was asked at.
 
 Quit claims and starts no further turn and waits, within its deadline, for Go to
 answer the `Settle` or `Refuse` of every claimed one, which is when its task is
-written.
+written. The saves count as unconfirmed where one of those answers was lost,
+where Go's drain says that it is still `owing` a task a write, or where the
+registry's drain still names the task of a claimed turn as running.
 
 The remote owner keeps only what has to be answered at once or what Go cannot
 see: the held threads, the response each turn is on, the epoch a Stop and a

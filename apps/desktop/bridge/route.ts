@@ -14,6 +14,7 @@ import {
   type ChatRouteCalled,
   type ChatRouteGranted,
   type ChatRouteHost,
+  type ChatRouteDrained,
   type ChatRouteInspected,
   type ChatRouteLost,
   type ChatRouteNext,
@@ -495,8 +496,15 @@ export class RouteTurnBridge {
     );
   }
 
-  drain(): Promise<RouteAnswer<null>> {
-    return this.done("chat.route.drain", "Empty", {});
+  // `owing`: a write of a turn to the task registry is still to come.
+  drain(): Promise<RouteAnswer<Readonly<{ owing: boolean }>>> {
+    return this.send(
+      "chat.route.drain",
+      "Empty",
+      {},
+      "ChatRouteDrained",
+      (data) => ({ owing: (data as ChatRouteDrained).owing }),
+    );
   }
 
   private done(

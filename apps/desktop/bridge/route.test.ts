@@ -206,7 +206,7 @@ const methods: readonly [
     { held: true, epoch: "4", active: 1 },
     { held: true, epoch: 4, active: 1 },
   ],
-  ["drain", (b) => b.drain(), {}, {}, null],
+  ["drain", (b) => b.drain(), {}, { owing: true }, { owing: true }],
 ];
 
 const changes = ["begin", "start", "refuse", "settle", "lost", "cancel"];

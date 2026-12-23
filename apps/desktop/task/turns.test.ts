@@ -126,6 +126,36 @@ describe("Quit over Go's turns", () => {
     expect(h.ended).toHaveBeenCalledTimes(2);
   });
 
+  it.each([
+    ["owes a task a write", { status: "done", value: { owing: true } }, true],
+    ["owes nothing", { status: "done", value: { owing: false } }, false],
+    ["cannot be asked", lost, true],
+  ] as const)(
+    "says whether Go %s after its turns",
+    async (_, answer, saved) => {
+      const h = build();
+      const owner = h.turns.owner();
+      const turn = await started(owner);
+      await owner.settle(turn, completed);
+      h.go.hold("drain")(answer);
+
+      await expect(h.turns.close()).resolves.toMatchObject({
+        unconfirmed: saved,
+      });
+      expect(h.go.sent.filter((method) => method === "drain")).toHaveLength(1);
+    },
+  );
+
+  it("asks Go nothing at Quit where no turn was claimed", async () => {
+    const h = build();
+    await admitted(h.turns.owner());
+
+    await expect(h.turns.close()).resolves.toMatchObject({
+      unconfirmed: false,
+    });
+    expect(h.go.sent).not.toContain("drain");
+  });
+
   it("never submits a turn whose claim was out when it began", async () => {
     const h = build();
     const owner = h.turns.owner();
@@ -146,7 +176,7 @@ describe("Quit over Go's turns", () => {
     expect(h.ended).not.toHaveBeenCalled();
     // The run's end refuses the claimed turn, which leaves its task idle.
     await owner.settle(turn, completed);
-    expect(h.go.sent.at(-1)).toBe("refuse");
+    expect(h.go.sent).toContain("refuse");
     await flush();
     expect(h.ended).toHaveBeenCalledOnce();
   });
@@ -167,7 +197,7 @@ describe("Quit over Go's turns", () => {
     });
     expect(h.ended).not.toHaveBeenCalled();
     await owner.settle(turn, completed);
-    expect(h.go.sent.at(-1)).toBe("settle");
+    expect(h.go.sent).toContain("settle");
     await flush();
     expect(h.ended).toHaveBeenCalledOnce();
   });
@@ -221,7 +251,8 @@ describe("Quit over Go's turns", () => {
     );
     await flush();
     expect(h.ended).toHaveBeenCalledOnce();
-    expect(h.go.sent).toEqual(["receive", "admit", "begin"]);
+    // Then only what Go still owes is asked.
+    expect(h.go.sent).toEqual(["receive", "admit", "begin", "drain"]);
   });
 
   it.each(["settle", "refuse"] as const)(

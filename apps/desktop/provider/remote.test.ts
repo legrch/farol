@@ -167,7 +167,7 @@ function scriptedBridge() {
       return done(null);
     },
     cancel: async () => done({ stop: "cancelled" as const }),
-    drain: async () => done(null),
+    drain: async () => done({ owing: false }),
   };
 
   const link = Object.fromEntries(

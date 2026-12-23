@@ -38,7 +38,7 @@ export function scriptedLink() {
     summarize: () => done({ summary: 1 }),
     summarized: () => done(null),
     cancel: () => done({ stop: "cancelled" }),
-    drain: () => done(null),
+    drain: () => done({ owing: false }),
   };
   const link = Object.fromEntries(
     Object.entries(answers).map(([method, answer]) => [

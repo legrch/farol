@@ -11,6 +11,49 @@ import (
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
+// Each of the three ways a write to the task registry can still be to come.
+func TestDrainSaysThatAWriteIsStillOwed(t *testing.T) {
+	w := newWorld(t)
+	w.strict = false
+	owing := func(want bool) {
+		t.Helper()
+		if result, err := w.service.Drain(ctx, DrainCommand{}); err != nil || result.Owing != want {
+			t.Fatal(result, err)
+		}
+	}
+	// A settlement the registry did not store, and then did.
+	r := w.sent("t", "a")
+	other := w.sent("u", "a")
+	owing(false)
+	w.fail("settle")
+	w.settle(r, turn.PageCompleted)
+	owing(true)
+	w.heal()
+	w.gate.Lock()
+	place := w.service.slot("t")
+	w.gate.Unlock()
+	place.run(func() { w.service.repay("t") })
+	owing(false)
+	// A write in the thread's line that is not owed.
+	w.gate.Lock()
+	place = w.service.slot("t")
+	w.gate.Unlock()
+	owing(true)
+	place.run(func() {})
+	owing(false)
+	// A Stop that is out writes when the page answers.
+	arrived, answer := w.page.held()
+	stopped := make(chan turn.Stop, 1)
+	go func() { stopped <- w.cancel("u", other.epoch) }()
+	got(t, arrived)
+	w.settle(other, turn.PageCompleted)
+	owing(true)
+	answer <- turn.StopCancelled
+	got(t, stopped)
+	owing(false)
+	w.close()
+}
+
 func TestDrainRefusesWhatIsNewAndLetsATurnEnd(t *testing.T) {
 	w := newWorld(t)
 	r := w.sent("t", "a")

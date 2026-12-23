@@ -70,6 +70,7 @@ function unconnected(): RouteTurnLink {
 
 export function createRouteTurns(ports: RouteTurnsPorts): RouteTurns {
   let remote: RemoteTurnOwner | null = null;
+  let link: RouteTurnLink | null = null;
   let given: RouteTurnOwner | null = null;
   // The claimed turns whose end Go has not answered.
   const unended = new Set<TurnRef>();
@@ -174,7 +175,8 @@ export function createRouteTurns(ports: RouteTurnsPorts): RouteTurns {
     owner: () => {
       if (!given) {
         remote = remoteOwner({
-          connect: (callbacks) => ports.connect(callbacks) ?? unconnected(),
+          connect: (callbacks) =>
+            (link = ports.connect(callbacks) ?? unconnected()),
           desktop: ports.desktop,
         });
         given = tracked(remote);
@@ -186,9 +188,19 @@ export function createRouteTurns(ports: RouteTurnsPorts): RouteTurns {
     cancel: async (threadId, epoch) =>
       remote ? remote.cancel(threadId, epoch) : "unavailable",
     close: () =>
-      (closing ??= new Promise<WritersEnded>((resolve) => {
-        allEnded = () => resolve({ tasks: claimed, unconfirmed });
-        if (unended.size === 0) allEnded();
+      (closing ??= new Promise<void>((resolve) => {
+        allEnded = resolve;
+        if (unended.size === 0) resolve();
+      }).then(async () => {
+        // Go may still owe the task a write of a turn whose end it answered.
+        // Where no turn was claimed there is none, and nothing is asked.
+        if (claimed.size > 0) {
+          const drained = await link!.drain().catch(() => null);
+          if (drained?.status !== "done" || drained.value.owing) {
+            unconfirmed = true;
+          }
+        }
+        return { tasks: claimed, unconfirmed };
       })),
   };
 }

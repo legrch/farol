@@ -4,7 +4,9 @@ import "context"
 
 type DrainCommand struct{}
 
-type DrainResult struct{}
+// DrainResult: Owing says that a write to the task registry is still to come,
+// owed, waiting in its line or behind a Stop that is out.
+type DrainResult struct{ Owing bool }
 
 // Drain refuses new holds, turns, grants, calls and summaries from here on.
 // Turns that run can still report, answer an issued call and settle.
@@ -12,7 +14,7 @@ func (s *Service) Drain(context.Context, DrainCommand) (*DrainResult, error) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
 	s.route = s.route.Drain()
-	return &DrainResult{}, nil
+	return &DrainResult{Owing: len(s.debts) > 0 || len(s.writes) > 0 || len(s.stops) > 0}, nil
 }
 
 type CloseCommand struct{}
