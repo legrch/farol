@@ -22,22 +22,25 @@ func (s *Service) Initialize(ctx context.Context, _ InitializeCommand) (*Initial
 	return &InitializeResult{s.initialize(ctx)}, nil
 }
 
-func (s *Service) load() (*document.Object, error) {
-	loaded, err := s.deps.Documents.Load()
+// load reads the document, saving the default where none is. submitted says
+// the default was on its way to the file when a failure happened.
+func (s *Service) load() (loaded *document.Object, submitted bool, err error) {
+	loaded, err = s.deps.Documents.Load()
 	if err != nil || loaded != nil {
-		return loaded, err
+		return loaded, false, err
 	}
 	first, err := document.Default(s.deps.NewID())
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	if _, err := s.deps.Documents.Save(first, noFence); err != nil {
-		return nil, err
+	if submitted, err = s.deps.Documents.Save(first, noFence); err != nil {
+		return nil, submitted, err
 	}
-	if loaded, err = s.deps.Documents.Load(); err == nil && loaded == nil {
+	loaded, err = s.deps.Documents.Load()
+	if err == nil && (loaded == nil || !document.Same(loaded, first)) {
 		err = errReadBack
 	}
-	return loaded, err
+	return loaded, true, err
 }
 
 // fault names why the file cannot be shown.
@@ -54,17 +57,19 @@ func (s *Service) initialize(ctx context.Context) Outcome {
 	if s.lost() {
 		return s.refused(codeReadFailed)
 	}
-	loaded, err := s.load()
+	loaded, submitted, err := s.load()
 	if err != nil {
 		s.mu.lock()
 		s.held, s.fault = nil, fault(err)
 		s.mu.unlock()
+		if submitted {
+			return s.unknown(fault(err))
+		}
 		return s.refused(fault(err))
 	}
-	if s.lost() {
+	if !s.adopt(s.floored(loaded)) {
 		return s.refused(codeReadFailed)
 	}
-	s.adopt(s.floored(loaded))
 	// Older builds used one flag for an external Send and a credential write;
 	// only the exact pending-app record can be separated.
 	if settings.Separable(s.current()) {
@@ -81,7 +86,9 @@ func (s *Service) initialize(ctx context.Context) Outcome {
 				withdrawn := settings.Withdrawn(current)
 				s.mu.lock()
 				s.floor = settings.Floor(current, withdrawn, s.floor)
-				s.held = settings.Floored(withdrawn, s.floor)
+				if !s.fenced {
+					s.held = settings.Floored(withdrawn, s.floor)
+				}
 				s.mu.unlock()
 			}
 		}

@@ -85,10 +85,108 @@ func TestReadAndCut(t *testing.T) {
 		t.Fatal(err)
 	}
 	outcome(t, cut.Outcome, Done, "")
-	if cut, err = s.Cut(context.Background(), CutCommand{}); err != nil || w.order() != "withdraw" || !w.fenced {
+	if cut, err = s.Cut(context.Background(), CutCommand{}); err != nil || w.order() != "withdraw" || !w.fenced.Load() {
 		t.Fatal("one withdrawal", err)
 	}
 	if got := replace(t, s, ReplaceCommand{}); got.Publication != repo.DocumentUnknown {
 		t.Fatal(got.Publication)
+	}
+}
+
+// The acknowledgement was lost while the hold of the edit was ending: nothing
+// may be acknowledged as committed afterwards.
+func TestACutWhileAHoldEndsIsNotAcknowledged(t *testing.T) {
+	s, w := open(t, verified(t))
+	prepared := replace(t, s, ReplaceCommand{Expected: slot(t, s), Next: pending()})
+	w.order()
+	latched := w.latches()
+	releasing := make(chan struct{})
+	w.on = map[string]func(){"release": func() { close(releasing); <-latched }}
+	answered := make(chan *ReplaceResult)
+	go func() {
+		result, _ := s.Replace(context.Background(), ReplaceCommand{Scope: scope, Expected: prepared.Slot})
+		answered <- result
+	}()
+	<-releasing
+	cut := make(chan struct{})
+	go func() {
+		defer close(cut)
+		_, _ = s.Cut(context.Background(), CutCommand{})
+	}()
+	got := <-answered
+	<-cut
+	if got.Publication != repo.DocumentUnknown {
+		t.Fatal("acknowledged after the loss", got.Publication)
+	}
+	if order := w.order(); order != "save release withdraw" {
+		t.Fatal(order)
+	}
+}
+
+// A writer marked lost keeps no document, however late the adoption comes.
+func TestALostWriterAdoptsNothing(t *testing.T) {
+	s, w := open(t, verified(t))
+	current := w.file
+	s.lose()
+	s.adopt(current)
+	if s.current() != nil {
+		t.Fatal("a fenced writer adopted a document")
+	}
+}
+
+// The deadline of a delivery ends inside its write. The withdrawal that the
+// failure requires is made all the same, once, with a time limit of its own.
+func TestAnEndedDeliveryStillWithdraws(t *testing.T) {
+	s, w := open(t, verified(t))
+	expected := slot(t, s)
+	ctx, expire := context.WithCancel(context.Background())
+	defer expire()
+	w.on = map[string]func(){"saved": expire}
+	got, err := s.Replace(ctx, ReplaceCommand{Scope: scope, Expected: expected, Next: pending()})
+	if err != nil || got.Publication != repo.DocumentUnknown {
+		t.Fatal(got, err)
+	}
+	if order := w.order(); order != "lease save withdraw release" || !w.bounded {
+		t.Fatal(order, w.bounded)
+	}
+	cut, err := s.Cut(ctx, CutCommand{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outcome(t, cut.Outcome, Done, "")
+	if order := w.order(); order != "" {
+		t.Fatal("asked again", order)
+	}
+}
+
+func TestACutWhoseCallerHasGoneStillWithdraws(t *testing.T) {
+	s, w := open(t, verified(t))
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	cut, err := s.Cut(gone, CutCommand{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outcome(t, cut.Outcome, Done, "")
+	if order := w.order(); order != "withdraw" || !w.bounded {
+		t.Fatal(order, w.bounded)
+	}
+}
+
+func TestAReadCutWhileItLoadsAnswersNothing(t *testing.T) {
+	s, w := open(t, verified(t))
+	latched := w.latches()
+	cut := make(chan struct{})
+	w.on = map[string]func(){"load": func() {
+		go func() {
+			defer close(cut)
+			_, _ = s.Cut(context.Background(), CutCommand{})
+		}()
+		<-latched
+	}}
+	read, err := s.Read(context.Background(), ReadQuery{Scope: scope})
+	<-cut
+	if err != nil || read.Status != "unavailable" {
+		t.Fatal("a slot of a fenced writer", read.Status, err)
 	}
 }

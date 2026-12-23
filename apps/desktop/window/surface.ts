@@ -15,7 +15,7 @@ import type { NativeViewVisibility } from "../bridge/visibility";
 import { demoPage } from "./demo";
 export type TaskSurfaceState = {
   readonly window: BrowserWindow | null;
-  readonly runtimeState: "starting" | "ready" | "offline" | "failed";
+  readonly runtimeState: "starting" | "ready";
   readonly quitInProgress: boolean;
   readonly installedUpdateAdmission: boolean;
   browserHomeSurfaceOpen: boolean;

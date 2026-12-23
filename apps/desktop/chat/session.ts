@@ -3,15 +3,13 @@ import type { BrowserWindow, OpenDialogOptions } from "electron";
 import { z } from "zod";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/record";
-import type { LedgerOutcome, OperationLedger } from "./ledger";
 import type { RetainedConversation } from "./retained";
 
 // The ChatGPT conversation the owner is continuing and the journal beside it:
 // whether the conversation is new, retained or waiting for review, why a new
 // task is refused, what a journal result means for the account, what a finished
-// operation asks to keep of its conversation, how a prepared task is discarded
-// and how the attachments are chosen and a staging error classified. The saved
-// conversation is Go's and only shown here. Main keeps every owner and the
+// operation asks to keep of its conversation and how the attachments are chosen.
+// The saved conversation is Go's and only shown here. Main keeps every owner and the
 // window; each `let` there is a late getter or a setter here, so a change made
 // while a dialog waits is seen at the next read. The result is the caller's
 // failure type: nothing here knows its contract. Nothing here retries.
@@ -19,12 +17,7 @@ import type { RetainedConversation } from "./retained";
 export type ChatGptSessionFailureCode =
   | "CHATGPT_TASK_IN_PROGRESS"
   | "CHATGPT_CONVERSATION_STATE_FAILED"
-  | "CHATGPT_CONVERSATION_REVIEW_REQUIRED"
-  | "CHATGPT_ATTACHMENT_TYPE_UNSUPPORTED"
-  | "CHATGPT_ATTACHMENT_TOO_LARGE"
-  | "CHATGPT_ATTACHMENT_REFERENCE_MISSING"
-  | "CHATGPT_ATTACHMENT_SELECTION_INVALID"
-  | "CHATGPT_ATTACHMENT_STAGING_FAILED";
+  | "CHATGPT_CONVERSATION_REVIEW_REQUIRED";
 
 export type ChatGptSessionPorts<Failure> = Readonly<{
   retainedConversation: Pick<
@@ -34,7 +27,6 @@ export type ChatGptSessionPorts<Failure> = Readonly<{
   chatGptRoute: () => Pick<ChatGptRoute, "currentConversationUrl"> | null;
   goReadonlyConversation: () => object | null;
   directChatStart: () => object | null;
-  operationLedger: Pick<OperationLedger, "discard">;
   window: () => BrowserWindow | null;
   activeDesktopIdentity: Readonly<{ chatGptPartition: string }>;
   buildIdentity: Readonly<{ buildId: string }>;
@@ -54,7 +46,6 @@ export function createChatGptSession<Failure>(
     chatGptRoute,
     goReadonlyConversation,
     directChatStart,
-    operationLedger,
     window,
     activeDesktopIdentity,
     buildIdentity,
@@ -145,12 +136,6 @@ export function createChatGptSession<Failure>(
       : { state: "unsupported" as const };
   }
 
-  async function discardPreparedChatGptTask(
-    operationId: string,
-  ): Promise<LedgerOutcome> {
-    return operationLedger.discard(null, operationId);
-  }
-
   async function selectedChatGptAttachmentPaths(): Promise<
     readonly string[] | "cancelled" | "invalid"
   > {
@@ -189,35 +174,6 @@ export function createChatGptSession<Failure>(
     return selected.filePaths;
   }
 
-  function attachmentStagingFailure(error: unknown): Failure {
-    const code = error instanceof Error ? error.message : "";
-    if (code === "ATTACHMENT_TYPE_UNSUPPORTED") {
-      return configurationFailure("CHATGPT_ATTACHMENT_TYPE_UNSUPPORTED");
-    }
-    if (
-      code === "ATTACHMENT_TOO_LARGE" ||
-      code === "ATTACHMENT_TOTAL_TOO_LARGE"
-    ) {
-      return configurationFailure("CHATGPT_ATTACHMENT_TOO_LARGE");
-    }
-    if (
-      code === "ATTACHMENT_SOURCE_MISSING" ||
-      code === "ATTACHMENT_REFERENCE_MISSING" ||
-      code === "ATTACHMENT_REFERENCE_CHANGED"
-    ) {
-      return configurationFailure("CHATGPT_ATTACHMENT_REFERENCE_MISSING");
-    }
-    if (
-      code === "ATTACHMENT_SELECTION_INVALID" ||
-      code === "ATTACHMENT_DUPLICATE_NAME" ||
-      code === "ATTACHMENT_EMPTY" ||
-      code === "ATTACHMENT_SOURCE_UNSAFE"
-    ) {
-      return configurationFailure("CHATGPT_ATTACHMENT_SELECTION_INVALID");
-    }
-    return configurationFailure("CHATGPT_ATTACHMENT_STAGING_FAILED");
-  }
-
   return {
     conversationState: chatGptConversationState,
     admissionFailure: chatGptConversationAdmissionFailure,
@@ -225,8 +181,6 @@ export function createChatGptSession<Failure>(
     preSubmitObservation: chatGptAppPreSubmitObservation,
     retain: retainChatGptConversation,
     journalObservation: chatGptJournalObservation,
-    discardPrepared: discardPreparedChatGptTask,
     selectedAttachmentPaths: selectedChatGptAttachmentPaths,
-    attachmentStagingFailure,
   };
 }

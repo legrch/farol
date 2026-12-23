@@ -50,7 +50,7 @@ export type ConfigurationSupportPorts = Readonly<{
   operationsStore: () => Pick<OperationsStore, "snapshot">;
   writeSupportExport: typeof writeSupportExport;
   buildIdentity: BuildIdentity;
-  runtimeState: () => "starting" | "ready" | "offline" | "failed";
+  runtimeState: () => "starting" | "ready";
   runtime: () => Readonly<{
     identity: SupportExportInput["runtime"]["identity"];
   }> | null;

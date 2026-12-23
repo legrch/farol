@@ -1,0 +1,188 @@
+import type { LedgerAnswer } from "../bridge/operation.ts";
+import type { PreparedTaskBridge } from "../bridge/prepared.ts";
+import type {
+  ChatTaskFacts,
+  ChatTaskPrepare,
+  ChatTaskPrepared,
+  ChatTaskSubmitted,
+  ChatTaskVerdict,
+  ChatTaskCurrent,
+  ChatTaskCancelled,
+} from "../bridge/wire.ts";
+import type { Cleanups } from "../host/cleanups";
+import { ledgerFailure, type OperationLedger } from "./ledger";
+
+// The prepared ChatGPT task is Go's: whether a preview may be made, how long it
+// lives, whether it is current and whether it may be sent. This is the desktop's
+// side: the calls that write the ledger are counted with it, a preview taken or
+// a permit answered after Quit claimed is not used, and Quit waits for every
+// removal of copies. Nothing here is sent twice.
+
+export type PreparedBridge = Pick<
+  PreparedTaskBridge,
+  "recover" | "current" | "prepare" | "submit" | "cancel"
+>;
+
+type NotDone = Exclude<LedgerAnswer<never>, { status: "done" }>;
+
+const FAILED = "CHATGPT_TASK_JOURNAL_FAILED";
+
+// Go's own reasons; every other code is the ledger's.
+const reasons = [
+  "SETTINGS_UNAVAILABLE",
+  "WORKSPACE_NOT_FOUND",
+  "WORKSPACE_VERIFICATION_REQUIRED",
+  "CHATGPT_CONNECTION_NOT_VERIFIED",
+  "CHATGPT_TASK_REQUIRES_REVIEW",
+  "CHATGPT_TASK_PREVIEW_PENDING",
+  "CHATGPT_TASK_PREVIEW_NOT_FOUND",
+  "CHATGPT_TASK_PREVIEW_EXPIRED",
+  "CHATGPT_ATTACHMENT_PREVIEW_PENDING",
+  "CHATGPT_ATTACHMENT_PREVIEW_NOT_FOUND",
+  "CHATGPT_ATTACHMENT_PREVIEW_EXPIRED",
+  "CHATGPT_ATTACHMENT_TYPE_UNSUPPORTED",
+  "CHATGPT_ATTACHMENT_TOO_LARGE",
+  "CHATGPT_ATTACHMENT_REFERENCE_MISSING",
+  "CHATGPT_ATTACHMENT_SELECTION_INVALID",
+  "CHATGPT_ATTACHMENT_STAGING_FAILED",
+] as const;
+
+/** What the owner is told of a verdict's code. */
+export function taskReason(code: string) {
+  return reasons.find((reason) => reason === code) ?? FAILED;
+}
+
+/** What the owner is told of a call that was not done. */
+export function taskFailure(answer: NotDone) {
+  const reason = reasons.find((held) => held === answer.code);
+  return answer.status === "refused" && reason ? reason : ledgerFailure(answer);
+}
+
+export type PreparedTasks = Readonly<{
+  /** Once at the start: the copies an earlier run left are removed. */
+  recover(): Promise<void>;
+  current(query: ChatTaskCurrent): Promise<LedgerAnswer<ChatTaskVerdict>>;
+  prepare(command: ChatTaskPrepare): Promise<LedgerAnswer<ChatTaskPrepared>>;
+  /** Only a done, granted answer permits the one Send. */
+  submit(
+    operationId: string,
+    facts: ChatTaskFacts,
+  ): Promise<LedgerAnswer<ChatTaskSubmitted>>;
+  /** `keepRecord` leaves the ledger's record to the next start. */
+  cancel(
+    operationId: string,
+    keepRecord: boolean,
+  ): Promise<LedgerAnswer<ChatTaskCancelled>>;
+  /** Lets go of a read-only task: it has no copy and no record. */
+  forget(operationId: string): Promise<void>;
+  /** Cancels for Quit: a copy that stayed is what its closer reports. */
+  drop(operationId: string): void;
+}>;
+
+export function createPreparedTasks(
+  bridge: () => PreparedBridge | null,
+  ledger: Pick<OperationLedger, "owed" | "open">,
+  cleanups: Cleanups,
+  // The preview on screen, of either kind. Go gives up a held one, not sent,
+  // that differs: its cancel never arrived.
+  shown: () => string | undefined = () => undefined,
+): PreparedTasks {
+  const none = { status: "refused", code: FAILED } as const;
+  const unknown = { status: "unknown", code: FAILED } as const;
+
+  async function asked<T>(
+    send: (go: PreparedBridge) => Promise<LedgerAnswer<T>>,
+  ): Promise<LedgerAnswer<T>> {
+    const go = bridge();
+    // The bridge classifies its own failures; anything else may have been sent.
+    return go ? send(go).catch(() => unknown) : none;
+  }
+
+  const naming = <T extends object>(body: T) => {
+    const shownId = shown();
+    return shownId === undefined ? body : { ...body, shownId };
+  };
+
+  // The removal of copies is tracked until it is answered; one that is not
+  // confirmed is what Quit reports. A record that was not discarded is the
+  // call's own failure, and reports no clean-up: the next start discards it.
+  function cancel(
+    operationId: string,
+    keepRecord: boolean,
+  ): Promise<LedgerAnswer<ChatTaskCancelled>> {
+    let answer: LedgerAnswer<ChatTaskCancelled> = unknown;
+    return cleanups
+      .track(async () => {
+        let removed = false;
+        const send = async (
+          keep: boolean,
+        ): Promise<LedgerAnswer<ChatTaskCancelled>> => {
+          const got = await asked((go) => go.cancel(operationId, keep));
+          if (got.status !== "done") return got;
+          removed = got.value.removed;
+          const { discard, code = FAILED } = got.value;
+          return discard ? { status: discard, code } : got;
+        };
+        if (keepRecord) answer = await send(true);
+        else {
+          let taken = false;
+          answer = await ledger.owed(() => {
+            taken = true;
+            return send(false);
+          });
+          // The ledger takes no more: the copies are still asked away, and
+          // the record is left to the next start.
+          if (!taken) answer = await send(true);
+        }
+        if (!removed) throw new Error(FAILED);
+      })
+      .then(
+        () => answer,
+        () => answer,
+      );
+  }
+
+  return {
+    recover: async () => {
+      if (!bridge()) return;
+      // Go keeps what a failed clean-up means, that no further file is taken
+      // in; Quit reports it.
+      await cleanups
+        .track(async () => {
+          const answer = await asked((go) => go.recover());
+          if (answer.status !== "done") throw new Error(FAILED);
+        })
+        .catch(() => undefined);
+    },
+    // The question writes nothing, so a lost answer is no unconfirmed outcome.
+    current: async (query) => {
+      const answer = await asked((go) => go.current(naming(query)));
+      return answer.status === "done" ? answer : none;
+    },
+    prepare: async (command) => {
+      if (!ledger.open()) return none;
+      const send = () => asked((go) => go.prepare(naming(command)));
+      // Only an attachment task writes a record.
+      const answer = await (command.kind === "attachment"
+        ? ledger.owed(send)
+        : send());
+      // Quit claimed meanwhile: the record may be stored, and no preview of it
+      // is to be kept.
+      return answer.status === "done" && !ledger.open() ? unknown : answer;
+    },
+    submit: async (operationId, facts) => {
+      if (!ledger.open()) return none;
+      const answer = await ledger.owed(() =>
+        asked((go) => go.submit({ operationId, facts })),
+      );
+      return answer.status === "done" && answer.value.granted && !ledger.open()
+        ? unknown
+        : answer;
+    },
+    cancel,
+    forget: async (operationId) => {
+      await asked((go) => go.cancel(operationId, true));
+    },
+    drop: (operationId) => void cancel(operationId, true),
+  };
+}

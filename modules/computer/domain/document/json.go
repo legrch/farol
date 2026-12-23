@@ -18,7 +18,8 @@ import (
 var ErrSyntax = errors.New("settings document is not JSON")
 
 // Object keeps the order of its keys, which the file's bytes depend on. It is
-// never changed in place once shared: With and Without copy.
+// immutable: an object held by another is shared, and every array is copied on
+// its way in and on its way out.
 type Object struct {
 	keys   []string
 	values map[string]any
@@ -34,9 +35,22 @@ type Pair struct {
 func New(pairs ...Pair) *Object {
 	object := &Object{values: map[string]any{}}
 	for _, pair := range pairs {
-		object.put(pair.Key, pair.Value)
+		object.put(pair.Key, detached(pair.Value))
 	}
 	return object
+}
+
+// detached is a value that shares no array with the one given.
+func detached(value any) any {
+	list, ok := value.([]any)
+	if !ok {
+		return value
+	}
+	out := make([]any, len(list))
+	for i, member := range list {
+		out[i] = detached(member)
+	}
+	return out
 }
 
 // Keys lists the members in order.
@@ -44,11 +58,16 @@ func (o *Object) Keys() []string {
 	if o == nil {
 		return nil
 	}
-	return o.keys
+	return slices.Clone(o.keys)
 }
 
 // Member is one value and whether the object has it.
 func (o *Object) Member(key string) (any, bool) {
+	value, ok := o.held(key)
+	return detached(value), ok
+}
+
+func (o *Object) held(key string) (any, bool) {
 	if o == nil {
 		return nil, false
 	}
@@ -84,9 +103,9 @@ func (o *Object) Get(path string) any {
 		if !ok {
 			return nil
 		}
-		value, _ = object.Member(key)
+		value, _ = object.held(key)
 	}
-	return value
+	return detached(value)
 }
 
 // At is the object at a path, or nil.
@@ -132,7 +151,7 @@ func (o *Object) With(path string, value any) *Object {
 	if count, ok := value.(uint64); ok {
 		value = float64(count)
 	}
-	copied.put(key, value)
+	copied.put(key, detached(value))
 	return copied
 }
 

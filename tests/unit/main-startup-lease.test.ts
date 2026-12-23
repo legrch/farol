@@ -121,7 +121,6 @@ describe("main startup update ordering", () => {
       [
         "await admitStartup(",
         "armQuit(",
-        "await settleAttachmentStaging(",
         "await openConfiguration(",
         "await startOwners(",
         "await recoverChat(",

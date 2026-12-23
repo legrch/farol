@@ -14,7 +14,6 @@ export const channels = Object.freeze({
   navigationShortcuts: "farol:navigation-shortcuts",
   runtimeEvent: "farol:runtime-event",
   connectionStatus: "farol:connection-status",
-  runtimeState: "farol:runtime-state",
   browserRouteState: "farol:browser-route-state",
   browserHistory: "farol:browser-history",
   browserHistoryState: "farol:browser-history-state",

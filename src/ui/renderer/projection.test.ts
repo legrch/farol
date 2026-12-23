@@ -141,10 +141,9 @@ describe("bootstrapPatch", () => {
   } as never;
   const input = {
     data,
-    state: snap({ runtime: "offline" }),
+    state: snap({ runtime: "starting" }),
     browserHistoryMoved: false,
     browserRouteMoved: false,
-    runtimeMoved: false,
     windowAtStart: initial.window,
   };
   it("adopts bootstrap values nothing newer has superseded", () => {
@@ -160,10 +159,8 @@ describe("bootstrapPatch", () => {
       ...input,
       browserHistoryMoved: true,
       browserRouteMoved: true,
-      runtimeMoved: true,
-      state: snap({ runtime: "failed", window: { ...initial.window } }),
+      state: snap({ window: { ...initial.window } }),
     });
-    expect(patch.runtime).toBe("failed");
     expect(patch).not.toHaveProperty("route");
     expect(patch).not.toHaveProperty("browserHistory");
     expect(patch.window).not.toBe(initial.window);
@@ -178,7 +175,7 @@ describe("startupStatus", () => {
     });
     expect(startupStatus(ready, false)).toBe("current");
     expect(startupStatus(ready, true)).toBe("stale");
-    expect(startupStatus({ ...ready, runtime: "offline" }, false)).toBe(
+    expect(startupStatus({ ...ready, runtime: "starting" }, false)).toBe(
       "stale",
     );
     expect(startupStatus(snap({ runtime: "ready" }), false)).toBe("stale");

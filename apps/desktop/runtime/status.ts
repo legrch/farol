@@ -11,7 +11,7 @@ import type { e2eBudget } from "../configuration/fault";
 import type { DesktopIdentity } from "../host/settings";
 import type { ProductTasksState } from "../../../src/modules/chat/contract/product-task";
 import type { ProductConfigurationService } from "../configuration/product";
-import type { RuntimeStatus } from "../../../src/pkg/ipc/runtime";
+import type { RuntimeState } from "../../../src/pkg/ipc/runtime";
 import type { CredentialRecovery } from "../../../src/pkg/product-settings/uncertainty";
 import type { WindowState } from "../../../src/pkg/ipc/shell";
 import type { DesktopGoCore } from "../core/host";
@@ -27,7 +27,7 @@ import type { RuntimeReady } from "./start";
 
 export type RuntimeStatusPorts = Readonly<{
   runtime: () => RuntimeReady | null;
-  runtimeState: () => RuntimeStatus["state"];
+  runtimeState: () => RuntimeState;
   desktopGoCore: () => Pick<
     DesktopGoCore,
     "historyContext" | "limitedSession"

@@ -296,7 +296,7 @@ describe("observation settle window", () => {
   it("drops a reply once the window is no longer observing", async () => {
     const { world, sign, reply, lastObservation } = harness();
     sign.observe();
-    world.state = { ...world.state, runtime: "offline" } as WindowSnapshot;
+    world.state = { ...world.state, runtime: "starting" } as WindowSnapshot;
     reply(0, "authenticated");
     await flush();
     expect(lastObservation()?.pending).toBe(true);
@@ -375,7 +375,7 @@ describe("saved sign-in read window", () => {
   it("an ineligible window at expiry consumes no attempt", () => {
     const { world, sign, elapse } = saved();
     sign.scheduleReads();
-    world.state = { ...world.state, runtime: "offline" } as WindowSnapshot;
+    world.state = { ...world.state, runtime: "starting" } as WindowSnapshot;
     elapse(500);
     expect(world.requests).toHaveLength(0);
     expect(vi.getTimerCount()).toBe(0);

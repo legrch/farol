@@ -152,18 +152,19 @@ func (d *desktop) Changed(context.Context, *document.Object, *document.Object) (
 
 func (d *desktop) Ready(context.Context, uint64, any) bool { return true }
 
-func (d *desktop) start(ctx context.Context) {
+func (d *desktop) start(ctx context.Context) service.Status {
 	file, err := store.Open(d.root)
 	if err != nil {
 		d.t.Fatal(err)
 	}
 	d.file = file
 	d.service = service.New(service.Dependencies{
-		Documents: faults{file, d}, Tasks: d, Models: d, Delivery: true,
+		Documents: faults{file, d}, Tasks: d, Models: d, Delivery: true, WithTimeout: context.WithTimeout,
 		NewID: func() string { return d.newID },
 	})
-	answered(d.service.Initialize(ctx, service.InitializeCommand{}))
+	loaded := answered(d.service.Initialize(ctx, service.InitializeCommand{})).Status
 	answered(d.service.Attach(ctx, service.AttachCommand{Authority: d}))
+	return loaded
 }
 
 func (d *desktop) snapshot(ctx context.Context) (*document.Object, string) {
@@ -407,11 +408,11 @@ func (d *desktop) run(ctx context.Context) (string, service.Status) {
 	switch d.step.M {
 	case "initialize":
 		d.newID = d.text(0)
-		d.start(ctx)
+		loaded := d.start(ctx)
 		if _, fault := d.snapshot(ctx); fault != "" {
-			return fault, 0
+			return fault, loaded
 		}
-		return "ok", 0
+		return "ok", loaded
 	case "deliveryRead":
 		return answered(d.service.Read(ctx, service.ReadQuery{Scope: scope})).Status, 0
 	case "deliveryFence":

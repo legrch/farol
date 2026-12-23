@@ -11728,7 +11728,6 @@ n11AgentScopeSegment: {
         observed.push({ name, at: Date.now(), ...(action ? { action } : {}) });
         if (observed.length > 64) observed.shift();
       };
-      window.farol.onRuntimeState(record("runtimeState"));
       window.farol.onTaskSurfaceState(record("taskSurfaceState"));
       window.farol.onTasksState(record("tasksState"));
       window.farol.onRuntimeEvent(record("runtimeEvent"));

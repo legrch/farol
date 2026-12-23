@@ -70,6 +70,8 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		s.lose()
 		return lost(), nil
 	}
-	s.adopt(written.Document)
+	if !s.adopt(written.Document) {
+		return lost(), nil
+	}
 	return &StopResult{Outcome: s.done(), Receipt: settings.Receipt(plan)}, nil
 }

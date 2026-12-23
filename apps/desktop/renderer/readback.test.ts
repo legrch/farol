@@ -96,7 +96,6 @@ function harness(start: Partial<WindowSnapshot> = {}) {
       configuration: { status: "ready", settings: workspace(false) },
       ...start,
     } as WindowSnapshot,
-    runtime: 0,
     route: 0,
     stale: 0,
     disposed: false,
@@ -129,7 +128,6 @@ function harness(start: Partial<WindowSnapshot> = {}) {
     },
     counters: {
       order,
-      runtime: () => world.runtime,
       browserRoute: () => world.route,
       stale: () => world.stale,
     },
@@ -297,21 +295,6 @@ describe("refresh", () => {
       status: "unqualified",
       reason: "disposed",
     });
-  });
-
-  it("keeps the newer runtime and refuses a receipt when it moved mid-read", async () => {
-    const { world, readback } = harness({ runtime: "ready" });
-    const pending = readback.refresh();
-    world.runtime++;
-    world.state = { ...world.state, runtime: "offline" };
-    world.bootstraps[0]!.resolve(reply({ configuration: ready(4) }));
-    expect(await pending).toEqual({
-      status: "unqualified",
-      reason: "not-current",
-    });
-    expect(world.state.runtime).toBe("offline");
-    expect(world.state.status).toBe("stale");
-    expect(world.invalidated).toBe(1);
   });
 
   it("does not adopt a stale revision as a current readback", async () => {
@@ -491,7 +474,6 @@ describe("native workspace reconciliation", () => {
 
   it("refuses when the readback was fenced after adoption", async () => {
     for (const fence of [
-      (w: ReturnType<typeof harness>) => (w.world.runtime = 1),
       (w: ReturnType<typeof harness>) => (w.world.stale = 1),
       (w: ReturnType<typeof harness>) => w.order.begin(),
       (w: ReturnType<typeof harness>) => {

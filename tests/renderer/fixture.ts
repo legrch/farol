@@ -157,7 +157,6 @@ export function fixture() {
     onConfigurationChanged: subscription("configuration"),
     onTasksState: subscription("tasks"),
     onRuntimeEvent: subscription("event"),
-    onRuntimeState: subscription("runtime"),
     onInstalledUpdateState: subscription("update"),
     onBrowserRouteState: subscription("route"),
     onTaskSurfaceState: subscription("surface"),

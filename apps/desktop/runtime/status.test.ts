@@ -18,7 +18,7 @@ type State = {
     identity:
       "farol-runtime" | "farol-dev-runtime" | "farol-owner-preview-runtime";
   } | null;
-  runtimeState: "starting" | "ready" | "offline" | "failed";
+  runtimeState: "starting" | "ready";
   desktopGoCore: { historyContext: unknown; limitedSession: boolean } | null;
   configuration: { snapshot: () => unknown } | null;
   selectedTaskId: string;

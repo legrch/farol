@@ -11,7 +11,9 @@ import (
 )
 
 // ChangeCommand is one change of the document. Exactly one of Rule and Edit is
-// set. Every value was measured and every time read by the caller.
+// set, or it is refused. Every value was measured and every time read by the
+// caller. The checks it asks for are all kept: the durable source of a
+// settlement, then the proof of a finish, then the admission.
 type ChangeCommand struct {
 	// Revision, when set, is the revision the change was decided over.
 	Revision *uint64
@@ -53,6 +55,9 @@ func (s *Service) Change(ctx context.Context, command ChangeCommand) (*ChangeRes
 }
 
 func (s *Service) change(ctx context.Context, command ChangeCommand) Outcome {
+	if (command.Rule == nil) == (command.Edit == nil) {
+		return s.refused(codeInvalid)
+	}
 	current := s.current()
 	if command.Settle && current == nil {
 		return s.refused(codeUncertain)
@@ -65,18 +70,10 @@ func (s *Service) change(ctx context.Context, command ChangeCommand) Outcome {
 	}
 	w := writing{change: command.Edit, proven: command.Proven, fresh: command.Host, adopt: command.Settle}
 	changed := false
+	var written, replaced checks
 	if command.Settle {
 		w.proven = true
-		w.fence.BeforeWrite = s.durable(current, &changed)
-	}
-	if command.Admit != nil {
-		open := func() error {
-			if !command.Admit() {
-				return errQuit
-			}
-			return nil
-		}
-		w.fence = repo.DocumentFence{BeforeWrite: open, BeforePublication: open}
+		written = append(written, s.durable(current, &changed))
 	}
 	if command.Finishing && (current == nil || settings.Completing(current, true)) {
 		complete := func() bool {
@@ -86,13 +83,23 @@ func (s *Service) change(ctx context.Context, command ChangeCommand) Outcome {
 		if !complete() {
 			return s.refused(codeIncomplete)
 		}
-		w.fence.BeforePublication = func() error {
+		replaced = append(replaced, func() error {
 			if !complete() {
 				return errIncomplete
 			}
 			return nil
-		}
+		})
 	}
+	if command.Admit != nil {
+		open := func() error {
+			if !command.Admit() {
+				return errQuit
+			}
+			return nil
+		}
+		written, replaced = append(written, open), append(replaced, open)
+	}
+	w.fence = repo.DocumentFence{BeforeWrite: written.all, BeforePublication: replaced.all}
 	if command.Rule != nil {
 		if current == nil {
 			return s.refused(codeUnavailable)
@@ -143,6 +150,18 @@ func (s *Service) change(ctx context.Context, command ChangeCommand) Outcome {
 	s.mu.unlock()
 	outcome.Document = s.shown()
 	return outcome
+}
+
+// checks are what one fence of a write asks, in order.
+type checks []func() error
+
+func (c checks) all() error {
+	for _, check := range c {
+		if err := check(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // durable refuses a settlement over a file that moved on: a write whose

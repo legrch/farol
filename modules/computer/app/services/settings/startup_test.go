@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	rules "github.com/legrch/farol/modules/computer/domain/settings"
 )
@@ -89,3 +90,47 @@ type failing struct {
 }
 
 func (f failing) Load() (*document.Object, error) { return nil, f.err }
+
+// Once the first document was submitted, config.json may hold it: a failure
+// from then on is unknown, and only a failure before it is refused.
+func TestAFirstRunThatMayHaveWrittenIsUnknown(t *testing.T) {
+	another, err := document.Default("00000000-0000-4000-8000-0000000000ff")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, row := range map[string]struct {
+		file   repo.Documents
+		status Status
+	}{
+		"not submitted":    {&world{save: errPort}, Refused},
+		"after the rename": {&world{submit: errPort}, Unknown},
+		"unreadable":       {&second{world: &world{}, err: errPort}, Unknown},
+		"missing":          {&second{world: &world{}}, Unknown},
+		"different":        {&second{world: &world{}, document: another}, Unknown},
+	} {
+		s := New(Dependencies{Documents: row.file, NewID: func() string { return computerID }})
+		result, err := s.Initialize(context.Background(), InitializeCommand{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.Status != row.status || result.Code != "SETTINGS_READ_FAILED" || result.Document != nil {
+			t.Error(name, result.Status, result.Code)
+		}
+	}
+}
+
+// second answers the reading that follows the first save.
+type second struct {
+	*world
+	document *document.Object
+	err      error
+	read     bool
+}
+
+func (s *second) Load() (*document.Object, error) {
+	if !s.read {
+		s.read = true
+		return nil, nil
+	}
+	return s.document, s.err
+}

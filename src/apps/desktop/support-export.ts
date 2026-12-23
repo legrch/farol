@@ -37,7 +37,7 @@ type SupportExportInput = Readonly<{
   build: BuildIdentity;
   configuration: ProductConfigurationSnapshot;
   runtime: Readonly<{
-    state: "starting" | "ready" | "offline" | "failed";
+    state: "starting" | "ready";
     errorCode: null;
     identity: string | null;
   }>;

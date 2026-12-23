@@ -22,7 +22,7 @@ const snap = (patch: Partial<WindowSnapshot> = {}): WindowSnapshot => ({
   chatHistoryContext: context,
   ...patch,
 });
-const revisions = { stale: 1, runtime: 2, history: 3 };
+const revisions = { stale: 1, history: 3 };
 
 describe("read availability", () => {
   it("needs a live, current window with a transport", () => {
@@ -49,7 +49,6 @@ describe("readSuperseded", () => {
     ["disposed", { disposed: true }],
     ["status", { now: snap({ status: "stale" }) }],
     ["stale revision", { current: { ...revisions, stale: 2 } }],
-    ["runtime revision", { current: { ...revisions, runtime: 3 } }],
     ["history revision", { current: { ...revisions, history: 4 } }],
     ["build", { now: snap({ buildId: "other" }) }],
     ["context", { now: snap({ chatHistoryContext: other }) }],

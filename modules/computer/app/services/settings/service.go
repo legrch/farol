@@ -8,6 +8,7 @@ package settings
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
@@ -86,6 +87,9 @@ type Dependencies struct {
 	// Delivery says a guarded edit's delivery uses this writer, so that a lost
 	// serving answer fences it.
 	Delivery bool
+	// WithTimeout is the context function of that name, injected because this
+	// layer may not reach it. It bounds the withdrawal of a lost writer.
+	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
 // Service is the one writer of the settings document.
@@ -192,11 +196,16 @@ func (s *Service) lost() bool {
 	return s.fenced
 }
 
-// adopt takes exactly this document as the current one.
-func (s *Service) adopt(d *document.Object) {
+// adopt takes exactly this document as the current one. false says the writer
+// was marked lost meanwhile and keeps none: the mark and the adoption are one.
+func (s *Service) adopt(d *document.Object) bool {
 	s.mu.lock()
 	defer s.mu.unlock()
+	if s.fenced {
+		return false
+	}
 	s.held, s.fault = d, ""
+	return true
 }
 
 // lose records a write whose outcome is unknown. It takes no turn: a fence

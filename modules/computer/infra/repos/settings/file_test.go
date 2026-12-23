@@ -222,3 +222,19 @@ func TestASubmittedReplacementThatFailedIsUnknown(t *testing.T) {
 		t.Fatal(again.Publication)
 	}
 }
+
+// The size that was seen before the reading is not the size that is read: a
+// file may grow in between.
+func TestTheReadingItselfIsBounded(t *testing.T) {
+	grown := strings.NewReader(strings.Repeat(" ", 4*maximum))
+	raw, err := bounded(grown)
+	if !errors.Is(err, settings.Corrupt) || raw != nil {
+		t.Fatal("an oversized reading was accepted", len(raw), err)
+	}
+	if taken := 4*maximum - grown.Len(); taken > maximum+1 {
+		t.Fatal("read past the limit", taken)
+	}
+	if raw, err := bounded(strings.NewReader(strings.Repeat(" ", maximum))); err != nil || len(raw) != maximum {
+		t.Fatal(len(raw), err)
+	}
+}

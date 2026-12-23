@@ -97,10 +97,9 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 		return err
 	}
 	settle := func(saved *document.Object) error {
-		if s.lost() {
+		if !s.adopt(saved) {
 			return settings.WriteUnknown
 		}
-		s.adopt(saved)
 		return nil
 	}
 	err = func() error {
@@ -189,11 +188,10 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 	if fallback == nil {
 		fallback = before
 	}
-	if s.lost() {
+	if !s.adopt(s.floored(fallback)) {
 		s.lose()
 		return failed(codeWriteFailed)
 	}
-	s.adopt(s.floored(fallback))
 	// A credential settlement only: the fallback read returning exactly the
 	// saved document is the proof the first readback would have given. A write
 	// that withdrew authority keeps the stricter rule.

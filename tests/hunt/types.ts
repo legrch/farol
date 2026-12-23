@@ -1,5 +1,5 @@
-export const MODEL_VERSION = "farol-hunt-model/v1" as const;
-export const COMMAND_TABLE_VERSION = "farol-hunt-commands/v1" as const;
+export const MODEL_VERSION = "farol-hunt-model/v2" as const;
+export const COMMAND_TABLE_VERSION = "farol-hunt-commands/v2" as const;
 export const REPLAY_ID = "farol-hunt-replay/v1" as const;
 export const BUILD_IDENTITY_PLACEHOLDER =
   "<build-identity-recorded-by-final-runner>" as const;
@@ -50,12 +50,7 @@ export type SemanticCommand =
       generation: number;
       callId: string;
       target: "fixture-status" | "other-target";
-    }>
-  | Readonly<{ kind: "release.admit_work"; workId: string }>
-  | Readonly<{ kind: "release.release_work"; workId: string }>
-  | Readonly<{ kind: "release.prepare_update"; candidateGeneration: string }>
-  | Readonly<{ kind: "release.switch_generation" }>
-  | Readonly<{ kind: "release.verify_generation"; accepted: boolean }>;
+    }>;
 
 export type CommandKind = SemanticCommand["kind"];
 
@@ -69,11 +64,6 @@ export const COMMAND_KINDS = [
   "chat.cancel",
   "chat.complete",
   "computer.authorize",
-  "release.admit_work",
-  "release.release_work",
-  "release.prepare_update",
-  "release.switch_generation",
-  "release.verify_generation",
 ] as const satisfies readonly CommandKind[];
 
 export type ModelTurnPhase =
@@ -95,18 +85,8 @@ export type ModelTurn = Readonly<{
   outstandingCallId: string | null;
 }>;
 
-export type ModelRelease = Readonly<{
-  phase: "open" | "draining" | "verifying";
-  activeGeneration: string;
-  previousGeneration: string | null;
-  candidateGeneration: string | null;
-  acceptedWork: readonly string[];
-  lastOutcome: "none" | "activated" | "rolled_back";
-}>;
-
 export type ModelState = Readonly<{
   turn: ModelTurn;
-  release: ModelRelease;
   computerExecutions: number;
   visibleDeltaCount: number;
 }>;
@@ -127,14 +107,6 @@ export type StateProjection = Readonly<{
   }>;
   stream: Readonly<{ visibleDeltaCount: number }>;
   computer: Readonly<{ executions: number }>;
-  release: Readonly<{
-    phase: "open" | "draining" | "verifying";
-    activeGeneration: string;
-    previousGeneration: string | null;
-    candidateGeneration: string | null;
-    acceptedWork: readonly string[];
-    lastOutcome: "none" | "activated" | "rolled_back";
-  }>;
 }>;
 
 export type ModelStep = Readonly<{

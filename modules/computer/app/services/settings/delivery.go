@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
@@ -32,11 +33,15 @@ func (s *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 		return unavailable, nil
 	}
 	saved, err := s.deps.Documents.Load()
-	if err != nil || ctx.Err() != nil || saved == nil || !document.Same(saved, current) {
+	// A loss is marked without a turn, so it can arrive during the reading.
+	if err != nil || ctx.Err() != nil || saved == nil || !document.Same(saved, current) || s.unmoved(current) != nil {
 		return unavailable, nil
 	}
 	slot, err := settings.Project(current, query.Scope)
-	if err != nil {
+	switch {
+	case s.unmoved(current) != nil:
+		return unavailable, nil
+	case err != nil:
 		return &ReadResult{Status: "unsupported"}, nil
 	}
 	return &ReadResult{Status: "ok", Slot: slot}, nil
@@ -152,16 +157,20 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 				return publication(repo.DocumentUnknown), nil
 			}
 		}
-		if s.lost() {
+		if !s.adopt(written.Document) {
 			return nil, settings.WriteUnknown
 		}
-		s.adopt(written.Document)
 		if beginning && lease != nil {
 			s.leases[candidate.Text("computer.pendingEdit.operationId")] = lease
 			kept = true
 		}
 		if candidate.At("computer.pendingEdit") == nil && original.At("computer.pendingEdit") != nil {
 			s.release(ctx, original.Text("computer.pendingEdit.operationId"))
+		}
+		// The release above takes time, and a lost acknowledgement may have
+		// arrived during it.
+		if s.lost() {
+			return nil, settings.WriteUnknown
 		}
 		slot, err := settings.Project(written.Document, command.Scope)
 		if err != nil {
@@ -181,8 +190,13 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 	return publication(repo.DocumentUnknown)
 }
 
+// How long the one withdrawal of a lost writer may take.
+const withdrawalLimit = 10 * time.Second
+
 // fence marks the loss and withdraws the approval once. No publication
-// follows: authority stays withdrawn until a supported recovery.
+// follows: authority stays withdrawn until a supported recovery. The
+// withdrawal is owed whatever became of the request that found the loss, so it
+// has its own time limit and not the caller's.
 func (s *Service) fence(ctx context.Context) error {
 	s.lose()
 	if s.cut != nil {
@@ -194,7 +208,9 @@ func (s *Service) fence(ctx context.Context) error {
 	if s.withdrawn || s.authority == nil {
 		return nil
 	}
-	if _, err := s.authority.Withdraw(ctx); err != nil {
+	owed, done := s.deps.WithTimeout(context.WithoutCancel(ctx), withdrawalLimit)
+	defer done()
+	if _, err := s.authority.Withdraw(owed); err != nil {
 		s.cut.err = err
 		return err
 	}

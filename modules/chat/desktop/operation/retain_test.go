@@ -8,9 +8,9 @@ const finished = `{"operationId":"` + one + `","beforeDispatch":false,"result":{
 
 func TestAResultIsRetainedAsGiven(t *testing.T) {
 	h := started(t, private(t))
-	h.record("chat.operation.prepare", previews)
+	h.preview()
 	h.refused("chat.operation.retain", finished, "CHATGPT_TASK_JOURNAL_TRANSITION")
-	h.intent(key)
+	h.sent()
 	held := h.record("chat.operation.retain", finished)
 	result := held.Result
 	if held.Phase != "result_retained" || result == nil || result.State != "completed" || result.Code != nil ||
@@ -22,7 +22,7 @@ func TestAResultIsRetainedAsGiven(t *testing.T) {
 
 func TestAStopBeforeTheIntentIsRetainedAndACountPastTheRecordIsRefused(t *testing.T) {
 	h := started(t, private(t))
-	h.record("chat.operation.prepare", previews)
+	h.preview()
 	held := h.record("chat.operation.retain", unsent)
 	if held.Phase != "result_retained" || *held.Result.Code != "CHATGPT_SUBMIT_UNAVAILABLE" {
 		t.Fatal(held)

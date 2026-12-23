@@ -49,7 +49,6 @@ export function connectionPresentation(
     !snapshot.independentSession &&
     snapshot.status !== "unavailable" &&
     snapshot.status !== "incompatible" &&
-    snapshot.runtime !== "failed" &&
     !transportNeedsAttention &&
     (snapshot.connectionChecking === true ||
       snapshot.status === "starting" ||
