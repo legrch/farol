@@ -15,7 +15,6 @@
     "release.status": "read",
     "computer.workspace.catalogue": "read",
     "computer.workspace.bootstrap": "read",
-    "computer.continuity.status": "read",
     "computer.check.claim": "effect",
     "computer.check.prepare": "effect",
     "computer.check.advance": "effect",
@@ -1343,37 +1342,6 @@
         },
         "delivery": { "type": "text", "values": ["not_recorded"] },
         "receiptAvailable": { "type": "boolean" }
-      }
-    },
-    "ComputerContinuityStatusRequest": {
-      "type": "object",
-      "fields": {}
-    },
-    "ComputerContinuityStatusResponse": {
-      "type": "object",
-      "fields": {
-        "present": { "type": "boolean" },
-        "restricted": { "type": "boolean" },
-        "currentQualified": { "type": "boolean" },
-        "entryCount": { "type": "uint32" },
-        "delivery": { "type": "text", "values": ["not_recorded"] },
-        "pendingOperationId": { "type": "id", "optional": true },
-        "pendingPhase": {
-          "type": "text",
-          "optional": true,
-          "values": [
-            "intent",
-            "prepared",
-            "withdraw_intent",
-            "withdraw_ack",
-            "settings_intent",
-            "settings_ack",
-            "publish_intent",
-            "publish_ack",
-            "close_intent",
-            "close_ack"
-          ]
-        }
       }
     },
     "ComputerAuthorityDeactivateResponse": {

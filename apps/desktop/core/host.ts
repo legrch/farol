@@ -62,7 +62,6 @@ import { attestShellRuntime } from "../bridge/shell-runtime.ts";
 import type { QualificationObserver } from "../bridge/metrics.ts";
 import { encodeShellLaunch } from "../bridge/shell.ts";
 import { GoComputerAuthority } from "./authority.ts";
-import { ContinuityStatusBridge } from "../bridge/continuity.ts";
 import { ConnectionCheckBridge } from "../bridge/check.ts";
 import { exportSupport } from "../bridge/evidence.ts";
 import { acceptRetirementAck, acceptRetirementPrepared } from "./retirement.ts";
@@ -129,7 +128,6 @@ const unpublished = (status: "refused" | "unknown") =>
 // Go authorities and typed adapters; it cannot grant permission or restart work.
 export class DesktopGoCore {
   private readonly authority: GoComputerAuthority;
-  private readonly continuity: ContinuityStatusBridge;
   private readonly connectionCheck: ConnectionCheckBridge;
   private readonly connector: ConnectorHostBridge | undefined;
   // The read-only ChatGPT task, which Go alone reads, holds and sends.
@@ -185,7 +183,6 @@ export class DesktopGoCore {
     this.documents = new SettingsDocuments(client, (state) =>
       this.authority.serve(state.served, state.publication),
     );
-    this.continuity = new ContinuityStatusBridge(client);
     this.connectionCheck = new ConnectionCheckBridge(client);
     this.connector =
       buildId === undefined
@@ -297,12 +294,6 @@ export class DesktopGoCore {
     )
       throw new BridgeError("unavailable", "host_chat_unavailable");
     return this.chatComputerBridge;
-  }
-  // Cannot clear a pending original WAL; caller must refuse before stop/Settings.
-  async observeComputerContinuity() {
-    if (this.closeResult)
-      throw new BridgeError("unavailable", "host_core_closing");
-    return this.continuity.observe();
   }
   // Original explicit Test connection, not ordinary deep-test, an automatic
   // startup action, or a renderer-selected verification bypass.
