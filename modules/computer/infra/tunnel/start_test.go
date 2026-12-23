@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -157,15 +158,61 @@ func TestStartEndsTheGroupOnAnUnsafeHealthFile(t *testing.T) {
 	}
 }
 
-// The anchor cannot run the client: its end is unknown, though the group ends.
-func TestStartKeepsAnUnrunnableClientUnknown(t *testing.T) {
+// The anchor cannot run the client: with the group proven gone the start is
+// unreachable, and the code still says that the client was not observed.
+func TestStartReportsAnUnrunnableClientAsUnreachable(t *testing.T) {
 	h := newHarness(t, "ready")
 	must(t, os.WriteFile(h.start.Executable.Path, []byte("#!/nonexistent\n"), 0o700))
 	h.start.Executable.SHA256 = digestOf(t, h.start.Executable.Path)
 	result, err := h.run()
-	expect(t, result, err, client.TunnelUnknown, client.TunnelUnobserved)
-	if !eventually(func() bool { return gone(-h.group()) }) {
-		t.Fatal("group remains")
+	expect(t, result, err, client.TunnelUnreachable, client.TunnelUnobserved)
+	if !gone(-h.group()) || h.supervisor.State() != (client.TunnelState{}) {
+		t.Fatalf("group or state remains: %+v", h.supervisor.State())
+	}
+}
+
+// An anchor lost before readiness: only the proof that its group ended makes
+// the start unreachable and releases the run.
+func TestStartAfterALostAnchorFollowsTheProofOfTheGroupsEnd(t *testing.T) {
+	for name, proven := range map[string]bool{"gone": true, "inconclusive": false} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, "silent")
+			h.supervisor.config.Readiness = 30 * time.Second
+			h.supervisor.limits.kill = 200 * time.Millisecond
+			var blind atomic.Bool
+			blind.Store(!proven)
+			h.supervisor.system.signal = func(pid int, signal syscall.Signal) error {
+				if signal == 0 && blind.Load() {
+					return syscall.EPERM
+				}
+				return syscall.Kill(pid, signal)
+			}
+			var result *client.TunnelStarted
+			var err error
+			finished := make(chan struct{})
+			go func() {
+				defer close(finished)
+				result, err = h.run()
+			}()
+			if !eventually(func() bool { _, ok := h.pid("client.pid"); return ok }) {
+				t.Fatal("no client")
+			}
+			h.write("lose-anchor", "")
+			<-finished
+			if proven {
+				expect(t, result, err, client.TunnelUnreachable, client.TunnelUnobserved)
+				if h.supervisor.State() != (client.TunnelState{}) {
+					t.Fatalf("state: %+v", h.supervisor.State())
+				}
+				return
+			}
+			expect(t, result, err, client.TunnelUnknown, client.TunnelUnobserved)
+			if state := h.supervisor.State(); !state.Running || state.Exit == nil || state.Exit.Exited {
+				t.Fatalf("an unproven end released the tunnel: %+v", state)
+			}
+			blind.Store(false)
+			must(t, h.supervisor.Stop())
+		})
 	}
 }
 
@@ -174,8 +221,10 @@ func TestStartKeepsAnUnrunnableClientUnknown(t *testing.T) {
 func TestStartReportsAnUnprovenEndAsUnknown(t *testing.T) {
 	h := newHarness(t, "unsafe")
 	h.supervisor.limits.kill = 200 * time.Millisecond
+	var blind atomic.Bool
+	blind.Store(true)
 	h.supervisor.system.signal = func(pid int, signal syscall.Signal) error {
-		if signal == 0 {
+		if signal == 0 && blind.Load() {
 			return syscall.EPERM
 		}
 		return syscall.Kill(pid, signal)
@@ -191,7 +240,7 @@ func TestStartReportsAnUnprovenEndAsUnknown(t *testing.T) {
 	if err := h.supervisor.Stop(); !errors.Is(err, errStopUnconfirmed) {
 		t.Fatalf("stop: %v", err)
 	}
-	h.supervisor.system.signal = syscall.Kill
+	blind.Store(false)
 	must(t, h.supervisor.Stop())
 }
 

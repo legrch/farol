@@ -137,10 +137,11 @@ func (s *Supervisor) await(ctx context.Context, r *run, check func(context.Conte
 		case r.exit.Exited:
 			return superseded()
 		}
-		return result(client.TunnelUnknown, client.TunnelUnobserved)
+		return result(client.TunnelUnreachable, client.TunnelUnobserved)
 	}
-	// fail ends the group before a failed start is reported. Without the proof
-	// of that end nothing is known to be unreachable.
+	// fail ends the group before a failed start is reported, keeping its code.
+	// The proof of that end alone decides the outcome: with it the start is
+	// unreachable, without it unknown and the run stays owned.
 	fail := func(failed *client.TunnelStarted, grace, limit time.Duration) *client.TunnelStarted {
 		if !s.holds(r) {
 			return superseded()
@@ -149,11 +150,11 @@ func (s *Supervisor) await(ctx context.Context, r *run, check func(context.Conte
 		if !s.holds(r) {
 			return superseded()
 		}
-		if proven {
-			s.release(r)
-		} else if failed.Outcome == client.TunnelUnreachable {
+		if !proven {
 			failed.Outcome = client.TunnelUnknown
+			return failed
 		}
+		s.release(r)
 		return failed
 	}
 	// stopped is the answer to one question between two steps: the client's
