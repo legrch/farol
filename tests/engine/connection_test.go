@@ -421,12 +421,14 @@ func TestTheNextEngineAfterAKillIsClosedUntilTheDesktopSpeaks(t *testing.T) {
 	gone(t, fx.runs(t)[1])
 }
 
-// resumes tells the launch, after a clean or an unclean run.
+// resumes makes the launch check of the folders as the desktop does and tells
+// the launch, after a clean or an unclean run, what that check settled.
 func (e *engine) resumes(operation string, clean bool) wire.ComputerResumeSignalled {
 	e.t.Helper()
+	checked := data[wire.FolderWithdrawAnswer](e.t, "FolderWithdrawAnswer", e.ok("computer.folder.withdraw", wire.Empty{}, "check-"+operation))
 	return data[wire.ComputerResumeSignalled](e.t, "ComputerResumeSignalled", e.ok("computer.resume.signal",
 		wire.ComputerResumeSignal{Kind: "launch", Launch: &wire.ComputerResumeLaunch{Environment: "installed", BuildEnvironment: "installed",
-			PreviousRunClean: clean, Settled: true}}, operation))
+			PreviousRunClean: clean, Settled: checked.Settled}}, operation))
 }
 
 // Quit pushes that it began, stops the connector and retires the engine. The

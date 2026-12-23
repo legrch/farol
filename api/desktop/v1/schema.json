@@ -9031,7 +9031,7 @@
       "fields": {
         "kind": {
           "type": "text",
-          "values": ["agent", "update", "scan", "check"]
+          "values": ["agent", "update", "check"]
         }
       }
     },

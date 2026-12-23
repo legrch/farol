@@ -5,7 +5,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { DesktopFactsBridge } from "../../apps/desktop/bridge/facts";
 import { createAuthorityCommands } from "../../apps/desktop/configuration/authority";
@@ -14,14 +14,26 @@ import {
   ProductSettingsStore,
 } from "../../apps/desktop/configuration/product";
 import { DesktopAdmission } from "../../apps/desktop/host/admission";
+import { createWorkspaceHost } from "../../apps/desktop/configuration/workspace";
 import { createDesktopAuthority } from "../../apps/desktop/host/authority";
 import { createDesktopFacts } from "../../apps/desktop/host/facts";
-import type { ProductConfigurationResult } from "../../src/pkg/product-settings/contract";
-import { startSettingsCore, stopSettingsCore } from "../support/rules";
+import type {
+  ProductConfigurationCommand,
+  ProductConfigurationResult,
+} from "../../src/pkg/product-settings/contract";
+import {
+  buildEngine,
+  startSettingsCore,
+  stopSettingsCore,
+} from "../support/rules";
 import type { SettingsCore } from "../support/settings";
 
 const roots: string[] = [];
 const cores = new Set<SettingsCore>();
+const built: string[] = [];
+afterAll(async () => {
+  for (const root of built) await fs.rm(root, { recursive: true, force: true });
+});
 afterEach(async () => {
   for (const core of cores) await stopSettingsCore(core);
   cores.clear();
@@ -43,7 +55,7 @@ const none = {
 };
 
 /** The desktop as the host composes it, over a core that can be replaced. */
-async function desktop() {
+async function desktop(engine: Partial<ReturnType<typeof buildEngine>> = {}) {
   const root = await fs.realpath(
     await fs.mkdtemp(path.join(os.tmpdir(), "farol-authority-")),
   );
@@ -60,6 +72,7 @@ async function desktop() {
     if (shown.status !== "ready") throw new Error("settings");
     core = await startSettingsCore(root, shown.settings.computer.computerId, {
       untold: true,
+      ...engine,
     });
     cores.add(core);
     link = new DesktopFactsBridge(core.client);
@@ -106,6 +119,7 @@ async function desktop() {
     });
     return {
       hold: authority.hold,
+      change: authority.change,
       rename: (name: string) =>
         commands.change({ kind: "computer.rename", name }, "rename", { name }),
     };
@@ -117,7 +131,50 @@ async function desktop() {
   const saved = async () =>
     JSON.parse(await fs.readFile(path.join(root, "config.json"), "utf8"))
       .computer.name;
-  return { state, facts, admission, caller, name, saved, start, stop };
+  // A folder of the owner that this build verified.
+  async function bound() {
+    const folder = path.join(root, "project");
+    await fs.mkdir(folder);
+    const { dev, ino } = await fs.lstat(folder, { bigint: true });
+    const picked = {
+      answer: "chosen",
+      root: folder,
+      label: "project",
+      identity: { device: String(dev), inode: String(ino) },
+    } as const;
+    await facts.changed();
+    const { change } = caller();
+    const added = await change(
+      { kind: "computer.add-workspace" } as ProductConfigurationCommand,
+      { add: { picked, access: "read" } },
+    );
+    const workspaceId = added.answer?.workspaceId;
+    if (workspaceId === undefined) throw new Error(added.code);
+    const verified = await change(
+      { kind: "computer.verify-workspace", workspaceId },
+      { verify: { workspaceId } },
+    );
+    expect(verified.code).toBeUndefined();
+  }
+  const launchCheck = () =>
+    createWorkspaceHost({
+      folderLink: () => core?.documents ?? null,
+      facts,
+    } as unknown as Parameters<
+      typeof createWorkspaceHost
+    >[0]).withdrawDriftedWorkspaceChecksAtLaunch();
+  return {
+    state,
+    facts,
+    admission,
+    caller,
+    name,
+    saved,
+    start,
+    stop,
+    bound,
+    launchCheck,
+  };
 }
 
 describe("a change of the authority over the real core", () => {
@@ -160,7 +217,7 @@ describe("a change of the authority over the real core", () => {
       ok: false,
       error: "AUTHORITY_CHANGE_IN_PROGRESS",
     });
-    await expect(d.caller().hold("scan")).resolves.toMatchObject({
+    await expect(d.caller().hold("agent")).resolves.toMatchObject({
       held: false,
       status: "refused",
       heldBy: "agent-admission",
@@ -182,7 +239,7 @@ describe("a change of the authority over the real core", () => {
     await expect(d.caller().rename("No")).resolves.toMatchObject({
       error: "AUTHORITY_CHANGE_IN_PROGRESS",
     });
-    const refused = await d.caller().hold("scan");
+    const refused = await d.caller().hold("agent");
     expect(refused.held).toBe(false);
     const held = await d.caller().hold("update");
     if (!held.held) throw new Error(held.code);
@@ -217,10 +274,34 @@ describe("a change of the authority over the real core", () => {
     });
     d.state.opened = true;
     // The hold ended with the core that had it.
-    await expect(d.caller().hold("scan")).resolves.toMatchObject({
+    await expect(d.caller().hold("agent")).resolves.toMatchObject({
       held: true,
     });
     if (held.held) await held.release();
+  });
+});
+
+describe("the launch check of the folders over the real core", () => {
+  // A folder is verified only by a build with an identity of its own.
+  let engine: ReturnType<typeof buildEngine>;
+  beforeAll(async () => {
+    const directory = await fs.realpath(
+      await fs.mkdtemp(path.join(os.tmpdir(), "farol-authority-build-")),
+    );
+    built.push(directory);
+    engine = buildEngine(directory, "c".repeat(64));
+  }, 120_000);
+  it("settles a bound folder that is still there", async () => {
+    const d = await desktop(engine);
+    await d.bound();
+    await expect(d.launchCheck()).resolves.toBe(true);
+  });
+
+  it("settles nothing over facts Go does not hold", async () => {
+    const d = await desktop(engine);
+    await d.bound();
+    d.state.opened = false;
+    await expect(d.launchCheck()).resolves.toBe(false);
   });
 });
 

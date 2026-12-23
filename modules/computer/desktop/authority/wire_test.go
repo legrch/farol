@@ -145,7 +145,7 @@ func TestAChangeThatIsNotItsCommandAsksNobody(t *testing.T) {
 func TestEachKindHoldsItsOwn(t *testing.T) {
 	r := &route{}
 	calls := r.calls()
-	for kind, holder := range map[string]service.Holder{"agent": service.AgentAdmission, "update": service.AuthorityChange, "scan": service.AuthorityChange} {
+	for kind, holder := range map[string]service.Holder{"agent": service.AgentAdmission, "update": service.AuthorityChange} {
 		if got := ask[wire.ComputerAuthorityHeld](t, calls, "computer.authority.hold", `{"kind":"`+kind+`"}`); got.Status != "done" || text(got.Id) != "hold" || r.held.Holder != holder {
 			t.Fatal(kind, got, r.held)
 		}
@@ -153,16 +153,16 @@ func TestEachKindHoldsItsOwn(t *testing.T) {
 	}
 	ask[wire.ComputerAuthorityHeld](t, calls, "computer.authority.hold", `{"kind":"agent"}`)
 	ask[wire.ComputerAuthorityReleased](t, calls, "computer.authority.release", `{"id":"hold"}`)
-	if len(r.released) != 4 || r.released[2].AgentRunning || !r.released[3].AgentRunning {
+	if len(r.released) != 3 || r.released[0].AgentRunning || r.released[1].AgentRunning || !r.released[2].AgentRunning {
 		t.Fatal(r.released)
 	}
 	r.refuses = true
-	if got := ask[wire.ComputerAuthorityHeld](t, calls, "computer.authority.hold", `{"kind":"scan"}`); got.Status != "refused" || got.Id != nil || text(got.HeldBy) != "authority-change" || text(got.Running) != "computer.rename" {
+	if got := ask[wire.ComputerAuthorityHeld](t, calls, "computer.authority.hold", `{"kind":"update"}`); got.Status != "refused" || got.Id != nil || text(got.HeldBy) != "authority-change" || text(got.Running) != "computer.rename" {
 		t.Fatal(got)
 	}
 	// Once closed only the update that closed it still holds.
 	r.refuses, r.facts.Closed = false, true
-	for kind, status := range map[string]string{"agent": "refused", "scan": "refused", "check": "refused", "update": "done"} {
+	for kind, status := range map[string]string{"agent": "refused", "check": "refused", "update": "done"} {
 		if got := ask[wire.ComputerAuthorityHeld](t, calls, "computer.authority.hold", `{"kind":"`+kind+`"}`); got.Status != status {
 			t.Fatal(kind, got.Status)
 		}

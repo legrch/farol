@@ -192,7 +192,7 @@ func TestAHoldExcludesAChangeUntilItsReleaseOrTheEndOfItsConnection(t *testing.T
 	defer leave()
 	release := wire.ComputerAuthorityRelease{Id: *held.Id}
 	over[wire.ComputerAuthorityReleased](other, s, "computer.authority.release", release)
-	if second := ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", kind("scan")); second.Status != "refused" {
+	if second := ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", kind("agent")); second.Status != "refused" {
 		t.Fatal(second.Status)
 	}
 	for range 2 {
@@ -205,7 +205,7 @@ func TestAHoldExcludesAChangeUntilItsReleaseOrTheEndOfItsConnection(t *testing.T
 	}
 
 	// The end of the holder's connection frees it.
-	if held = over[wire.ComputerAuthorityHeld](connection, s, "computer.authority.hold", kind("scan")); held.Status != "done" {
+	if held = over[wire.ComputerAuthorityHeld](connection, s, "computer.authority.hold", kind("update")); held.Status != "done" {
 		t.Fatal(held.Status)
 	}
 	end()

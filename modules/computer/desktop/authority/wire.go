@@ -240,7 +240,7 @@ func (c Calls) change(ctx context.Context, body wire.ComputerAuthorityChange) (*
 // holders are the reservations of the authority by the desktop's kinds. A check
 // takes the connector's slot instead: it changes nothing and excludes starts.
 var holders = map[string]service.Holder{
-	"agent": service.AgentAdmission, "update": service.AuthorityChange, "scan": service.AuthorityChange,
+	"agent": service.AgentAdmission, "update": service.AuthorityChange,
 }
 
 func (c Calls) hold(ctx context.Context, body wire.ComputerAuthorityHold) (*desktop.Outcome, error) {

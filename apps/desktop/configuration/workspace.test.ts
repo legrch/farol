@@ -75,7 +75,7 @@ function fixture(log: string[] = []) {
   const state = {
     reply: answered("done"),
     served: true,
-    admitted: true,
+    told: true,
     env: {} as Record<string, string | undefined>,
     window: { isDestroyed: () => false } as {
       isDestroyed: () => boolean;
@@ -91,15 +91,9 @@ function fixture(log: string[] = []) {
       return state.reply;
     }),
   };
-  const hold = vi.fn(async (kind: string) => {
-    log.push(`hold:${kind}`);
-    return state.admitted
-      ? { held: true, release: async () => void log.push("release") }
-      : {
-          held: false,
-          status: "refused",
-          code: "AUTHORITY_CHANGE_IN_PROGRESS",
-        };
+  const changed = vi.fn(async () => {
+    log.push("facts");
+    return state.told;
   });
   const showOpenDialog = vi.fn(async (_owner: unknown, _options: unknown) => ({
     canceled: state.dialogCanceled,
@@ -116,7 +110,7 @@ function fixture(log: string[] = []) {
   const ports = {
     desktopGoCore: () => core,
     folderLink: () => (state.served ? link : null),
-    authority: { hold },
+    facts: { changed },
     window: () => state.window,
     showOpenDialog,
     showMessageBox,
@@ -174,11 +168,11 @@ describe("withdrawDriftedWorkspaceChecksAtLaunch", () => {
   const drift = (found: object) =>
     "FAROL_WORKSPACE_ROOT_DRIFT:" + JSON.stringify(found);
 
-  it("asks Go once, while it holds the authority, and resumes when settled", async () => {
+  it("asks Go once, after it holds the facts, and resumes when settled", async () => {
     const warn = warnings();
     const s = fixture();
     expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(true);
-    expect(s.log).toEqual(["hold:scan", "computer.folder.withdraw", "release"]);
+    expect(s.log).toEqual(["facts", "computer.folder.withdraw"]);
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -256,19 +250,37 @@ describe("withdrawDriftedWorkspaceChecksAtLaunch", () => {
     );
   });
 
-  it("asks nothing while Go does not hold the authority for it", async () => {
+  it("does not resume while another change holds the authority", async () => {
     const warn = warnings();
     const s = fixture();
-    s.state.admitted = false;
+    s.state.reply = answered("refused", {
+      code: "AUTHORITY_CHANGE_IN_PROGRESS",
+    });
     expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(
       false,
     );
-    expect(s.log).toEqual(["hold:scan"]);
     expect(warn).toHaveBeenCalledWith(
       drift({
         workspaces: 0,
         withdrawn: false,
         code: "AUTHORITY_CHANGE_IN_PROGRESS",
+      }),
+    );
+  });
+
+  it("asks nothing over facts Go does not hold", async () => {
+    const warn = warnings();
+    const s = fixture();
+    s.state.told = false;
+    expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(
+      false,
+    );
+    expect(s.log).toEqual(["facts"]);
+    expect(warn).toHaveBeenCalledWith(
+      drift({
+        workspaces: 0,
+        withdrawn: false,
+        code: "SETTINGS_UNAVAILABLE",
       }),
     );
   });

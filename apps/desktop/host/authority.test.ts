@@ -149,12 +149,12 @@ describe("the desktop's hold of the authority", () => {
       code: "AUTHORITY_CHANGE_IN_PROGRESS",
       answer: { heldBy: "authority-change", running: "computer.rename" },
     });
-    await expect(h.authority.hold("scan")).resolves.toMatchObject({
+    await expect(h.authority.hold("update")).resolves.toMatchObject({
       held: false,
       code: "AUTHORITY_CHANGE_IN_PROGRESS",
     });
     expect(JSON.parse(h.warn.mock.calls[0]![1])).toEqual({
-      requested: "scan",
+      requested: "update",
       heldBy: "authority-change",
       activeCommand: "computer.rename",
     });
