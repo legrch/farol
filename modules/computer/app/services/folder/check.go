@@ -2,9 +2,11 @@ package folder
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	rules "github.com/legrch/farol/modules/computer/domain/folder"
 	"github.com/legrch/farol/modules/computer/domain/settings"
@@ -60,10 +62,14 @@ func (s *Service) Check(ctx context.Context, command CheckCommand) (*CheckResult
 	}
 	generation := state.Computer.Generation
 	code, writable := rules.CodeNotFound, false
-	if measured, found := s.deps.Roots.Identity(w.Root); found {
+	switch measured, err := s.deps.Roots.Identity(w.Root); {
+	case err == nil:
 		var seen capability.FolderInspection
 		seen, code = s.inspect(ctx, generation, *w, measured)
 		writable = seen.WritableByOthers
+	// Not measured is not gone: a recorded refusal would withdraw the evidence.
+	case !errors.Is(err, repo.RootGone):
+		return refuse(rules.CodeReadFailed)
 	}
 	if command.CheckID != "" && !rules.Identifier(command.CheckID) || !rules.Digest(s.deps.BuildID) || !rules.Measured(*w.RootIdentity) {
 		return refuse(rules.CodeInput)

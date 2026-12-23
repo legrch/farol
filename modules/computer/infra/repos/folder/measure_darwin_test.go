@@ -17,11 +17,11 @@ func TestAnotherSpellingIsNotCanonical(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := filepath.Join(base, "folder")
-	if _, found := (Roots{}).Identity(other); !found {
+	if _, err := (Roots{}).Identity(other); err != nil {
 		t.Skip("this volume keeps the case of names apart")
 	}
 	spelled, err := canonical(other)
-	if err != nil || spelled != filepath.Join(base, "Folder") || (Roots{}).Reachable(other) {
+	if err != nil || spelled != filepath.Join(base, "Folder") || (Roots{}).Reachable(other) == nil {
 		t.Fatal(spelled, err)
 	}
 }

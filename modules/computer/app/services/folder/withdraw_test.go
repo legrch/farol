@@ -2,6 +2,7 @@ package folder
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -49,5 +50,33 @@ func TestALaunchThatCannotWithdrawIsNotSettled(t *testing.T) {
 	w.recorded["withdraw"] = capability.Recorded{Status: Unknown, Code: rules.CodeWriteFailed}
 	if result := withdraw(t, s, Facts{}); result.Settled || result.Status != Unknown {
 		t.Fatal(result.Code)
+	}
+}
+
+func TestAFolderThatCannotBeMeasuredKeepsItsEvidence(t *testing.T) {
+	failure := errors.New("SYNTHETIC_IO")
+	for name, fail := range map[string]func(*world){
+		"the folder": func(w *world) { w.failing["/farol-folders/a"] = failure },
+		"its path":   func(w *world) { w.unreached["/farol-folders/a"] = failure },
+	} {
+		w, s := opened(t, "ready")
+		fail(w)
+		w.running = true
+		result := withdraw(t, s, Facts{})
+		expect(t, result.Outcome, Done, "")
+		if !result.Settled || result.Vanished != 0 || w.called("withdraw") != 0 || !slices.Equal(result.Unmeasured, []string{folderA}) {
+			t.Fatalf("%s: %+v %v", name, result, w.calls)
+		}
+		// A folder that is gone is withdrawn beside it, and it alone.
+		w.running = false
+		delete(w.disk, "/farol-folders/c")
+		result = withdraw(t, s, Facts{})
+		if !result.Settled || result.Vanished != 1 || w.called("withdraw") != 1 || !slices.Equal(result.Unmeasured, []string{folderA}) {
+			t.Fatalf("%s: %+v %v", name, result, w.calls)
+		}
+		state, _ := s.state(context.Background())
+		if find(state, folderA).AccessCheck == nil || find(state, folderC).AccessCheck != nil {
+			t.Fatal(name, "the wrong evidence was withdrawn")
+		}
 	}
 }

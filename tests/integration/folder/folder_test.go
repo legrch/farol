@@ -229,19 +229,21 @@ func (r records) ReleaseEdit(ctx context.Context, id string) {
 	r.Records.ReleaseEdit(ctx, id)
 }
 
-func (d *desktop) Identity(root string) (authority.RootIdentity, bool) {
+func (d *desktop) Identity(root string) (authority.RootIdentity, error) {
 	d.note("measure:" + root)
 	found := d.disk[root]
 	if found == nil || found.Kind != "directory" {
-		return authority.RootIdentity{}, false
+		return authority.RootIdentity{}, repo.RootGone
 	}
-	return authority.RootIdentity{Device: found.Device, Inode: found.Inode}, true
+	return authority.RootIdentity{Device: found.Device, Inode: found.Inode}, nil
 }
 
-func (d *desktop) Reachable(root string) bool {
+func (d *desktop) Reachable(root string) error {
 	d.note("realpath:" + root)
-	found := d.disk[root]
-	return found != nil && found.Real == root
+	if found := d.disk[root]; found == nil || found.Real != root {
+		return repo.RootGone
+	}
+	return nil
 }
 
 func (d *desktop) Running() bool {

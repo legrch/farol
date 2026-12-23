@@ -131,7 +131,7 @@ func (s *Service) Add(ctx context.Context, command AddCommand) (*AddResult, erro
 	if code := picked.refusal(); code != "" {
 		return refuse(code)
 	}
-	if measured, found := s.deps.Roots.Identity(picked.Root); !found || measured != picked.Identity {
+	if measured, err := s.deps.Roots.Identity(picked.Root); err != nil || measured != picked.Identity {
 		return refuse(rules.CodeRootChanged)
 	}
 	access := command.Access

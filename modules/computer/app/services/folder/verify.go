@@ -2,8 +2,10 @@ package folder
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	rules "github.com/legrch/farol/modules/computer/domain/folder"
 	"github.com/legrch/farol/modules/computer/domain/settings"
@@ -96,8 +98,12 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 	}
 	v.bound = w.RootIdentity
 	var measured *authority.RootIdentity
-	if identity, found := s.deps.Roots.Identity(w.Root); found {
+	switch identity, err := s.deps.Roots.Identity(w.Root); {
+	case err == nil:
 		measured = &identity
+	// Not measured is not gone: nothing is withdrawn or recorded.
+	case !errors.Is(err, repo.RootGone):
+		return v.refuse(rules.CodeVerification), nil
 	}
 	if own := command.Confirms; own != nil && (measured == nil || *measured != *own) {
 		return v.refuse(rules.CodeRootChanged), nil
@@ -139,8 +145,11 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 	}
 	// The evidence is published only for the folder measured above, so that a
 	// green check and its Git layout come from the same tree.
-	if after, found := s.deps.Roots.Identity(w.Root); !found || after != *measured {
+	switch after, err := s.deps.Roots.Identity(w.Root); {
+	case errors.Is(err, repo.RootGone) || err == nil && after != *measured:
 		return v.stale(ctx, rules.CodeRootChanged), nil
+	case err != nil:
+		return v.refuse(rules.CodeVerification), nil
 	}
 	if command.Confirms != nil && !sameLayout(w.GitMetadata, seen.Git) {
 		return v.refuse(rules.CodeVerification), nil

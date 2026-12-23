@@ -2,7 +2,9 @@ package folder
 
 import (
 	"context"
+	"errors"
 
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	rules "github.com/legrch/farol/modules/computer/domain/folder"
 	"github.com/legrch/farol/modules/computer/domain/settings"
 )
@@ -22,12 +24,16 @@ type WithdrawResult struct {
 	// evidence.
 	Vanished  int
 	Withdrawn bool
+	// Unmeasured are the folders that could not be measured. Their evidence
+	// stays, and they hold nothing back.
+	Unmeasured []string
 }
 
 // Withdraw measures every bound folder and then makes one change for the ones
 // that are no longer there, or are now reached through a link. A changed device
-// or inode at the same path keeps the check. It never retries and never reads a
-// failed withdrawal as anything else: the caller must then not resume.
+// or inode at the same path keeps the check, and so does a failed measurement,
+// which proves nothing. It never retries and never reads a failed withdrawal as
+// anything else: the caller must then not resume.
 func (s *Service) Withdraw(ctx context.Context, command WithdrawCommand) (*WithdrawResult, error) {
 	out := &WithdrawResult{}
 	state, shown := s.state(ctx)
@@ -40,17 +46,21 @@ func (s *Service) Withdraw(ctx context.Context, command WithdrawCommand) (*Withd
 		if w.RootIdentity == nil {
 			continue
 		}
-		identity, present := s.deps.Roots.Identity(w.Root)
+		identity, err := s.deps.Roots.Identity(w.Root)
 		drift := rules.Unmeasured
-		if present {
+		if err == nil {
 			drift = rules.Classify(w.RootIdentity, &identity)
+			err = s.deps.Roots.Reachable(w.Root)
 		}
 		if drift != rules.Same {
 			out.Drifts = append(out.Drifts, drift)
 		}
-		if !present || !s.deps.Roots.Reachable(w.Root) {
+		switch {
+		case errors.Is(err, repo.RootGone):
 			found = append(found, settings.Observation{WorkspaceID: w.WorkspaceID, Root: w.Root, RootIdentity: *w.RootIdentity,
 				AccessCheck: w.AccessCheck, Verified: state.Step.Verified})
+		case err != nil:
+			out.Unmeasured = append(out.Unmeasured, w.WorkspaceID)
 		}
 	}
 	out.Vanished = len(found)

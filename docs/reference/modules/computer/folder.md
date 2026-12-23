@@ -43,6 +43,14 @@ Decided differences:
   `WORKSPACE_ROOT_CHANGED`. Nothing below them refuses for the saved pair: the
   browsing contract, the edit delivery and the native mutation only require it to
   be well formed.
+- Only a proven absence makes a folder gone: nothing at the path, no directory
+  there, or a link on the way. The desktop read every failed `lstat` or
+  `realpath` as gone. A folder that may not be opened is asked about its links
+  by `lstat` alone. After any other failure it is not known: the launch keeps its
+  evidence, names it and holds nothing back for it, a check answers
+  `WORKSPACE_READ_FAILED`, a verification `WORKSPACE_VERIFICATION_FAILED`, and
+  neither records or withdraws anything. An inspection that the system refuses
+  still withdraws, as before.
 - A pick ends by either clock, monotonic or wall, as a preview does.
 - A label or an identifier the file cannot carry is refused before the writer is
   asked.

@@ -2,6 +2,7 @@ package folder
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
@@ -75,4 +76,19 @@ func TestAChangedDeviceIsOnlyNamed(t *testing.T) {
 	// Farol's own check has to be of the folder it measured.
 	own := authority.RootIdentity{Device: "1", Inode: "2"}
 	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA, Confirms: &own}).Outcome, Refused, rules.CodeRootChanged)
+}
+
+func TestAFailedMeasurementVerifiesAndWithdrawsNothing(t *testing.T) {
+	failure := errors.New("SYNTHETIC_IO")
+	for name, fail := range map[string]func(*world){
+		"before the inspection": func(w *world) { w.failing["/farol-folders/a"] = failure },
+		"after it":              func(w *world) { w.during = func() { w.failing["/farol-folders/a"] = failure } },
+	} {
+		w, s := opened(t, "ready")
+		fail(w)
+		expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, Refused, rules.CodeVerification)
+		if w.called("verify") != 0 || w.called("withdraw") != 0 {
+			t.Error(name, w.calls)
+		}
+	}
 }

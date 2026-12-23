@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	rules "github.com/legrch/farol/modules/computer/domain/folder"
@@ -27,14 +28,16 @@ const (
 // world is every port of the service over one document held in memory, which
 // the real domain rules change.
 type world struct {
-	t       *testing.T
-	doc     *document.Object
-	disk    map[string]authority.RootIdentity
-	linked  map[string]bool
-	running bool
-	now     time.Time
-	ids     int
-	calls   []string
+	t      *testing.T
+	doc    *document.Object
+	disk   map[string]authority.RootIdentity
+	linked map[string]bool
+	// failing and unreached are measurements that answer with an error.
+	failing, unreached map[string]error
+	running            bool
+	now                time.Time
+	ids                int
+	calls              []string
 	// during runs while a folder is read.
 	during func()
 	// answers replace what the owners would say.
@@ -60,7 +63,7 @@ func opened(t *testing.T, name string) (*world, *Service) {
 	if err := json.Unmarshal(raw, &table); err != nil {
 		t.Fatal(err)
 	}
-	w := &world{t: t, linked: map[string]bool{}, recorded: map[string]capability.Recorded{},
+	w := &world{t: t, linked: map[string]bool{}, failing: map[string]error{}, unreached: map[string]error{}, recorded: map[string]capability.Recorded{},
 		now: time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC),
 		disk: map[string]authority.RootIdentity{
 			"/farol-folders/a": {Device: "1", Inode: "2"}, "/farol-folders/b": {Device: "1", Inode: "20"},
@@ -143,12 +146,23 @@ func (w *world) ClearEdit(context.Context, string) capability.Recorded {
 }
 func (w *world) ReleaseEdit(context.Context, string) { w.note("release") }
 
-func (w *world) Identity(root string) (authority.RootIdentity, bool) {
+func (w *world) Identity(root string) (authority.RootIdentity, error) {
+	if err := w.failing[root]; err != nil {
+		return authority.RootIdentity{}, err
+	}
 	identity, found := w.disk[root]
-	return identity, found
+	if !found {
+		return identity, repo.RootGone
+	}
+	return identity, nil
 }
-func (w *world) Reachable(root string) bool { return !w.linked[root] }
-func (w *world) Running() bool              { return w.running }
+func (w *world) Reachable(root string) error {
+	if w.linked[root] {
+		return repo.RootGone
+	}
+	return w.unreached[root]
+}
+func (w *world) Running() bool { return w.running }
 
 // root is what a read finds: the disk's own answer unless the test says other.
 func (w *world) root(workspaceID string) capability.FolderRoot {
