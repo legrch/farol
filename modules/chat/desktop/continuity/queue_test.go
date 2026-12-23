@@ -121,6 +121,40 @@ func TestQueue(t *testing.T) {
 	}
 }
 
+// A close waits for no timer: every ask ends, also one whose caller cannot give
+// it up, and says whether the desktop had it.
+func TestQuiesceEndsEveryWaitingAsk(t *testing.T) {
+	q := newQueue()
+	detached := context.WithoutCancel(context.Background())
+	had := asked(q, detached, &question{}, quickWait)
+	taken(t, q)
+	queued := asked(q, detached, &question{}, 0)
+	for {
+		q.mu.Lock()
+		waiting := len(q.items)
+		q.mu.Unlock()
+		if waiting == 1 {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	q.quiesce()
+	q.quiesce()
+	for _, c := range []struct {
+		done <-chan put
+		want error
+	}{{had, errLost}, {queued, errUntaken}} {
+		select {
+		case got := <-c.done:
+			if got.err != c.want {
+				t.Fatal(got, c.want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("an ask outlived the close", c.want)
+		}
+	}
+}
+
 func TestEndsTheAskOfADesktopThatStoppedPolling(t *testing.T) {
 	q := newQueue()
 	q.silenceWait, q.pollWait = 100*time.Millisecond, time.Millisecond

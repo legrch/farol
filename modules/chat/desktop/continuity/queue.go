@@ -53,12 +53,15 @@ type queue struct {
 	polling bool
 	polled  time.Time // when the last poll ended
 	quiet   bool
+	// closed is closed once, with quiet: every waiting ask ends by it, those
+	// whose caller cannot give up too.
+	closed chan struct{}
 
 	pollWait, takeWait, quickWait, silenceWait time.Duration
 }
 
 func newQueue() *queue {
-	return &queue{asks: map[string]*question{}, arrived: make(chan struct{}),
+	return &queue{asks: map[string]*question{}, arrived: make(chan struct{}), closed: make(chan struct{}),
 		pollWait: pollWait, takeWait: takeWait, quickWait: quickWait, silenceWait: silenceWait}
 }
 
@@ -128,6 +131,8 @@ func (q *queue) put(ctx context.Context, out *question, bound time.Duration) (wi
 			waiting = false
 		case <-ctx.Done():
 			waiting = false
+		case <-q.closed:
+			waiting = false
 		case <-over:
 			waiting = false
 		case <-silent.C:
@@ -175,7 +180,10 @@ func (q *queue) silence() time.Duration {
 func (q *queue) quiesce() {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.quiet = true
+	if !q.quiet {
+		q.quiet = true
+		close(q.closed)
+	}
 	close(q.arrived)
 	q.arrived = make(chan struct{})
 }
