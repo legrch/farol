@@ -100,6 +100,7 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
   // the page of one it cancels, on the route that runs it.
   const routeTurns = createRouteTurns({
     connect: ports.connectRouteTurns,
+    closeUnderWay: (thread) => routeBTaskLifecycle.closeUnderWay(thread),
     desktop: {
       stop: async (thread, epoch, bound) =>
         (await liveTaskRoutes

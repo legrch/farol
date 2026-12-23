@@ -409,6 +409,7 @@ describe("quitCollect and the live task saves", () => {
     const link = scriptedLink();
     const turns = createRouteTurns({
       connect: () => link.link,
+      closeUnderWay: () => null,
       desktop: {
         stop: async () => "cancelled",
         tasksChanged: () => undefined,

@@ -86,6 +86,9 @@ export type RouteBTaskLifecycle = Readonly<{
     admitted?: () => void,
   ): Promise<TaskCloseResult>;
   closing(taskId: string): boolean;
+  // Null with no close of the task under way; else whether it goes on, answered
+  // once Go has judged it.
+  closeUnderWay(taskId: string): Promise<boolean> | null;
 }>;
 
 /**
@@ -98,19 +101,17 @@ export type RouteBTaskLifecycle = Readonly<{
  * Admission and close exclude each other. A close is refused while the Route
  * B runtime owns the task's thread, which it does continuously from a turn's
  * preparation through its durable admission to its run; and a close that has
- * won ownership enters its closing state before its first await, so a turn
- * arriving meanwhile waits for the judgement and, where the close goes on, is
- * refused before submission instead of running on the surface the close is
- * about to dispose. A task closes as soon as its thread is idle; retained
- * context never locks it.
+ * won ownership enters its closing state before its first await, so a request
+ * arriving meanwhile waits at its start for the judgement (`closeUnderWay`)
+ * and, where the close goes on, is refused before anything is prepared or held
+ * for it, instead of running later on what the close removes. A task closes as
+ * soon as its thread is idle; retained context never locks it.
  */
 export function createRouteBTaskLifecycle(
   ports: RouteBTaskLifecyclePorts,
 ): RouteBTaskLifecycle {
   const closing = new Set<string>();
-  // The closes Go is still judging, each answering whether it goes on. A turn
-  // that arrives meanwhile waits, so that a refused close leaves it untouched
-  // and one that goes on refuses it, however soon it ends.
+  // The closes Go is still judging, each answering whether it goes on.
   const judging = new Map<string, Promise<boolean>>();
   // The turn's page, told when the turn is over; one that did not open is over.
   const opening = (
@@ -146,10 +147,10 @@ export function createRouteBTaskLifecycle(
   };
   return {
     closing: (taskId) => closing.has(taskId),
+    closeUnderWay: (taskId) =>
+      judging.get(taskId) ??
+      (closing.has(taskId) ? Promise.resolve(true) : null),
     admit: async (threadId) => {
-      // With no close to wait for, the mutation is claimed in this very tick.
-      const judged = judging.get(threadId);
-      const goesOn = judged ? await judged : false;
       const existing = ports.existingSurface(threadId);
       // A thread whose page is open changes no task, and claims nothing.
       const held = existing ? null : ports.holdMutations();
@@ -158,7 +159,7 @@ export function createRouteBTaskLifecycle(
         const judged = await taskSteps(ports, {
           command: "thread",
           task: threadId,
-          closing: goesOn || closing.has(threadId),
+          closing: closing.has(threadId),
           writable: ports.writable(),
           surface: existing !== null,
           pending: existing === null && held === null,

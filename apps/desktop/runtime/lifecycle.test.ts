@@ -19,6 +19,7 @@ import {
   type TaskContextDeletion,
 } from "./lifecycle";
 import { TaskMutationGate } from "../task/gate";
+import { behindCloses } from "../task/turns";
 import { failure, success } from "../../../src/pkg/kernel/domain/result";
 import { testOwner, wrapped, writingOwner } from "../../../tests/support/owner";
 import { judge, remoteOwner, TestRegistry } from "../../../tests/support/tasks";
@@ -155,6 +156,8 @@ describe("Route B task lifecycle composed as the product composes it", () => {
       // Refuses the claim of a turn, as Go does while a live promotion holds
       // the cross-process lease.
       claimRefused?: () => boolean;
+      // Stops Go's judgement of a close.
+      judgement?: ReturnType<typeof gate>;
     }> = {},
   ) {
     const root = await fs.realpath(
@@ -206,7 +209,13 @@ describe("Route B task lifecycle composed as the product composes it", () => {
       beginTurn: () => undefined,
       endTurn: () => undefined,
       writable: () => true,
-      steps: (query) => owner.steps(query),
+      steps: async (query) => {
+        if (query.command === "close" && hooks.judgement) {
+          hooks.judgement.open();
+          await hooks.judgement.wait();
+        }
+        return owner.steps(query);
+      },
       holdMutations: () => gates.tryEnter(),
       admissionReady: () => true,
       openTask,
@@ -259,10 +268,21 @@ describe("Route B task lifecycle composed as the product composes it", () => {
         return { kind: "refused", code: "TASK_ROUTE_UNAVAILABLE" };
       },
     );
-    route = await startRouteBRuntime({
-      ready: () => true,
-      surfaces: lifecycle,
-      owner: writingOwner(decided, {
+    // No compaction happens here: every turn starts under first-turn rules,
+    // and the checkpoint a turn would carry is never read.
+    const compact = vi.fn(async () =>
+      failure("FAROL_COMPACTION_STATE_FAILED" as const),
+    );
+    const prepareTurn = vi.fn(async () => success({ trustedContext: null }));
+    // Resolves as the next request or summary reaches the turn owner.
+    let arrived = (): void => {};
+    const arrival = () =>
+      new Promise<void>((resolve) => {
+        arrived = resolve;
+      });
+    // As the product composes it: a request first waits for a close under way.
+    const behind = behindCloses(
+      writingOwner(decided, {
         claimed: (threadId) => {
           registry.setLifecycle(threadId, "running");
         },
@@ -273,11 +293,16 @@ describe("Route B task lifecycle composed as the product composes it", () => {
           );
         },
       }),
-      // No compaction happens here: every turn starts under first-turn rules.
-      compaction: {
-        compact: async () => failure("FAROL_COMPACTION_STATE_FAILED"),
-        prepareTurn: async () => success({ trustedContext: null }),
-      },
+      (threadId) => lifecycle.closeUnderWay(threadId),
+    );
+    route = await startRouteBRuntime({
+      ready: () => true,
+      surfaces: lifecycle,
+      owner: wrapped(behind, (method, question, args) => {
+        if (method === "receive" || method === "summarize") arrived();
+        return question(...args);
+      }),
+      compaction: { compact, prepareTurn },
     });
     // A turn that reaches no page: its admission and, if it opens, its page.
     const turn = async (threadId: string) => {
@@ -300,11 +325,15 @@ describe("Route B task lifecycle composed as the product composes it", () => {
       route,
       persist,
       agentInputRemovals,
+      compact,
+      prepareTurn,
+      gates,
+      arrival,
     };
   }
 
-  function post(route: RouteBRuntime, body: unknown) {
-    return fetch(`${route.endpoint.baseUrl}/responses`, {
+  function post(route: RouteBRuntime, body: unknown, endpoint = "responses") {
+    return fetch(`${route.endpoint.baseUrl}/${endpoint}`, {
       method: "POST",
       headers: {
         authorization: `Bearer ${route.endpoint.token}`,
@@ -492,6 +521,110 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     expect(surfaceA.prompts).toHaveLength(1);
     expect(routes.get(threadA)!.prompts).toEqual(["Continue A."]);
   });
+  it("reads nothing and asks no page for a request that arrived while a close was judged and went on", async () => {
+    const judgement = gate();
+    // The journal holds the second request until the close has ended.
+    const passed = gate();
+    const slow = gate();
+    passed.release();
+    const h = await compose({
+      judgement,
+      admission: { threadId: threadA, gates: [passed, slow] },
+    });
+    const first = await post(
+      h.route,
+      initialRequest(threadA, "turn-a-1", "Start A."),
+    );
+    expect(await first.text()).toContain("response.completed");
+    const surfaceA = h.routes.get(threadA)!;
+    h.prepareTurn.mockClear();
+
+    const closing = h.lifecycle.close(threadA, OPEN);
+    await judgement.reached;
+    const reached = h.arrival();
+    const late = post(
+      h.route,
+      initialRequest(threadA, "turn-a-2", "Continue A."),
+    );
+    await reached;
+    judgement.release();
+    await expect(closing).resolves.toMatchObject({ ok: true });
+    slow.release();
+
+    const stream = await (await late).text();
+    expect(stream).toContain("response.failed");
+    expect(stream).toContain("TASK_CLOSING");
+    // Nothing was read, held or recorded for it, and no page was asked.
+    expect(h.prepareTurn).not.toHaveBeenCalled();
+    expect(h.openTask).toHaveBeenCalledTimes(1);
+    expect(surfaceA.prompts).toHaveLength(1);
+    expect(h.route.owns(threadA)).toBe(false);
+    expect(h.registry.get(threadA)).toBeNull();
+    // It left no record: repeated, it is a first turn on a new page.
+    const repeated = await post(
+      h.route,
+      initialRequest(threadA, "turn-a-2", "Continue A."),
+    );
+    expect(await repeated.text()).toContain("response.completed");
+    expect(h.openTask).toHaveBeenCalledTimes(2);
+  });
+
+  it("lets a request that arrived while a close was judged go on where Go refused it, also a first turn", async () => {
+    const judgement = gate();
+    const h = await compose({ judgement });
+    // A close of a task Farol does not have, under the command's mutation.
+    const command = h.gates.tryEnter()!;
+    const refused = h.lifecycle.close(threadA, OPEN);
+    await judgement.reached;
+    const reached = h.arrival();
+    const first = post(
+      h.route,
+      initialRequest(threadA, "turn-a-1", "Start A."),
+    );
+    await reached;
+    judgement.release();
+    await expect(refused).resolves.toEqual({
+      ok: false,
+      code: "TASK_NOT_FOUND",
+    });
+    command.release();
+    expect(await (await first).text()).toContain("response.completed");
+    expect(h.openTask).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts no summary for a thread whose close was judged and went on", async () => {
+    const judgement = gate();
+    const h = await compose({ judgement });
+    const first = await post(
+      h.route,
+      initialRequest(threadA, "turn-a-1", "Start A."),
+    );
+    expect(await first.text()).toContain("response.completed");
+    const summary = {
+      model: "chatgpt",
+      input: [],
+      client_metadata: { thread_id: threadA },
+    };
+
+    const closing = h.lifecycle.close(threadA, OPEN);
+    await judgement.reached;
+    const reached = h.arrival();
+    const late = post(h.route, summary, "responses/compact");
+    await reached;
+    judgement.release();
+    await expect(closing).resolves.toMatchObject({ ok: true });
+
+    const answer = await late;
+    expect(answer.status).toBe(422);
+    await expect(answer.json()).resolves.toEqual({
+      error: { code: "TASK_CLOSING" },
+    });
+    expect(h.compact).not.toHaveBeenCalled();
+    // With the close over, a summary is taken again.
+    await (await post(h.route, summary, "responses/compact")).text();
+    expect(h.compact).toHaveBeenCalledTimes(1);
+  });
+
   it("never re-admits a thread onto the private context a failed close left behind", async () => {
     const threadX = `thread-${randomUUID()}`;
     // Outcomes, in order: the clean start of a new thread, the close whose
@@ -681,15 +814,27 @@ describe("a close over Go's judgement", () => {
     expect(h.lifecycle.closing(threadA)).toBe(false);
   });
 
-  it("lets a turn that arrived during a refused close go on", async () => {
-    const h = closing();
-    const refused = h.lifecycle.close(threadA, { ...OPEN, pending: true });
-    const admission = h.lifecycle.admit(threadA);
-    await expect(refused).resolves.toEqual({
-      ok: false,
-      code: "TASK_OPERATION_IN_PROGRESS",
+  it("tells a request of a close under way whether it goes on", async () => {
+    const removal = gate();
+    const h = closing({
+      removeTask: async () => {
+        removal.open();
+        await removal.wait();
+        return { status: "done", value: null };
+      },
     });
-    expect((await admission).ok).toBe(true);
-    expect(h.did).toEqual([]);
+    expect(h.lifecycle.closeUnderWay(threadA)).toBeNull();
+    const refused = h.lifecycle.close(threadA, { ...OPEN, pending: true });
+    await expect(h.lifecycle.closeUnderWay(threadA)).resolves.toBe(false);
+    await refused;
+    expect(h.lifecycle.closeUnderWay(threadA)).toBeNull();
+    const closed = h.lifecycle.close(threadA, OPEN);
+    await expect(h.lifecycle.closeUnderWay(threadA)).resolves.toBe(true);
+    // Also once Go has judged it and its steps run.
+    await removal.reached;
+    await expect(h.lifecycle.closeUnderWay(threadA)).resolves.toBe(true);
+    removal.release();
+    await closed;
+    expect(h.lifecycle.closeUnderWay(threadA)).toBeNull();
   });
 });

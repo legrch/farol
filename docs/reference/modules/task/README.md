@@ -126,8 +126,10 @@ and answers the refusal or the steps in order; it changes nothing. No answer is
 core lost after the removal leaves the context reported as kept while the input
 and the route still go; a removal that is not proven stops it there. The desktop
 keeps the mutation gate, the closing threads and the order of its own start and
-rejoin of an Agent. A turn that arrives while Go judges its thread's close waits
-for that answer.
+rejoin of an Agent. A turn or a summary that arrives while its thread's close is
+under way first waits for Go's judgement: where the close goes on it is refused
+as `TASK_CLOSING` before anything is read, held or recorded for it, also when the
+close has ended meanwhile; where Go refused the close it goes on as any other.
 
 An update takes the promotion lease, then waits for a `read` sent behind the
 earlier commands; a read that is not done, a report still owed or an answer Go
