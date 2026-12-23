@@ -1,0 +1,126 @@
+{
+  "run": [
+    {
+      "root": "/private/state/secure-mcp-connector",
+      "executablePath": "/opt/farol resources/tunnel-client",
+      "homePath": "/Users/owner",
+      "tempPath": "/private/tmp/t",
+      "arguments": [
+        "run",
+        "--profile",
+        "farol",
+        "--profile-dir",
+        "/private/state/secure-mcp-connector/profiles",
+        "--health.listen-addr",
+        "127.0.0.1:0",
+        "--health.url-file",
+        "/private/state/secure-mcp-connector/runtime/health.url",
+        "--pid.file",
+        "/private/state/secure-mcp-connector/runtime/tunnel-client.pid",
+        "--log.format",
+        "json",
+        "--log.level",
+        "info"
+      ],
+      "environment": {
+        "PATH": "/opt/farol resources:/usr/bin:/bin:/usr/sbin:/sbin",
+        "HOME": "/Users/owner",
+        "TMPDIR": "/private/tmp/t",
+        "TUNNEL_CLIENT_STATE_DIR": "/private/state/secure-mcp-connector/state",
+        "NO_COLOR": "1",
+        "TERM": "dumb",
+        "LANG": "en_US.UTF-8",
+        "LC_ALL": "en_US.UTF-8"
+      },
+      "maxBufferBytes": 262144
+    },
+    {
+      "root": "/a//b/",
+      "executablePath": "/opt/farol resources/tunnel-client",
+      "homePath": "/Users/owner",
+      "tempPath": "/private/tmp/t",
+      "arguments": [
+        "run",
+        "--profile",
+        "farol",
+        "--profile-dir",
+        "/a/b/profiles",
+        "--health.listen-addr",
+        "127.0.0.1:0",
+        "--health.url-file",
+        "/a/b/runtime/health.url",
+        "--pid.file",
+        "/a/b/runtime/tunnel-client.pid",
+        "--log.format",
+        "json",
+        "--log.level",
+        "info"
+      ],
+      "environment": {
+        "PATH": "/opt/farol resources:/usr/bin:/bin:/usr/sbin:/sbin",
+        "HOME": "/Users/owner",
+        "TMPDIR": "/private/tmp/t",
+        "TUNNEL_CLIENT_STATE_DIR": "/a/b/state",
+        "NO_COLOR": "1",
+        "TERM": "dumb",
+        "LANG": "en_US.UTF-8",
+        "LC_ALL": "en_US.UTF-8"
+      },
+      "maxBufferBytes": 262144
+    },
+    {
+      "root": "/Users/o/Library/Application Support/it's",
+      "executablePath": "/opt/farol resources/tunnel-client",
+      "homePath": "/Users/owner",
+      "tempPath": "/private/tmp/t",
+      "arguments": [
+        "run",
+        "--profile",
+        "farol",
+        "--profile-dir",
+        "/Users/o/Library/Application Support/it's/profiles",
+        "--health.listen-addr",
+        "127.0.0.1:0",
+        "--health.url-file",
+        "/Users/o/Library/Application Support/it's/runtime/health.url",
+        "--pid.file",
+        "/Users/o/Library/Application Support/it's/runtime/tunnel-client.pid",
+        "--log.format",
+        "json",
+        "--log.level",
+        "info"
+      ],
+      "environment": {
+        "PATH": "/opt/farol resources:/usr/bin:/bin:/usr/sbin:/sbin",
+        "HOME": "/Users/owner",
+        "TMPDIR": "/private/tmp/t",
+        "TUNNEL_CLIENT_STATE_DIR": "/Users/o/Library/Application Support/it's/state",
+        "NO_COLOR": "1",
+        "TERM": "dumb",
+        "LANG": "en_US.UTF-8",
+        "LC_ALL": "en_US.UTF-8"
+      },
+      "maxBufferBytes": 262144
+    }
+  ],
+  "generation": [
+    {
+      "nonce": "nonce-1",
+      "connectorGeneration": 1,
+      "computerGeneration": 1,
+      "executableSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "buildId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "launchContractSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "generation": "0643a2cf2c3cd7cc53c8709b54510859d84bba5434d46a9f15f5fea1126d3c64"
+    },
+    {
+      "nonce": "",
+      "connectorGeneration": 42,
+      "computerGeneration": 9007199254740991,
+      "executableSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "buildId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "launchContractSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "generation": "2b639079b7b20c70e811045a8f334f08dee201f6180ad1c823d43bd715595c3b"
+    }
+  ]
+}

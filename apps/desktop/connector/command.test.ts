@@ -1,4 +1,8 @@
+import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import fixture from "../../../tests/fixtures/tunnel-command.json" with { type: "json" };
+import { deriveGeneration } from "./input";
+import { healthUrlFile, pidFile, profileRoot, stateRoot } from "./layout";
 import {
   absolutePath,
   commandBase,
@@ -180,5 +184,78 @@ describe("argument vectors", () => {
       "--log.level",
       "info",
     ]);
+  });
+});
+
+// The rows modules/computer/infra/tunnel replays. Regenerate the file from
+// these functions with FAROL_WRITE_FIXTURES=1, never by hand.
+describe("shared golden rows", () => {
+  const roots = [
+    "/private/state/secure-mcp-connector",
+    "/a//b/",
+    "/Users/o/Library/Application Support/it's",
+  ];
+  const run = roots.map((root) => ({
+    root,
+    executablePath: "/opt/farol resources/tunnel-client",
+    homePath: "/Users/owner",
+    tempPath: "/private/tmp/t",
+  }));
+  const generations = [
+    { nonce: "nonce-1", connectorGeneration: 1, computerGeneration: 1 },
+    {
+      nonce: "",
+      connectorGeneration: 42,
+      computerGeneration: Number.MAX_SAFE_INTEGER,
+    },
+  ];
+
+  it("matches what the current functions build", () => {
+    const rows = {
+      run: run.map((selected) => {
+        const base = commandBase(
+          {
+            root: selected.root,
+            homePath: selected.homePath,
+            tempPath: selected.tempPath,
+            stateRoot: stateRoot(selected.root),
+          },
+          selected.executablePath,
+        );
+        return {
+          ...selected,
+          arguments: runArguments({
+            profileRoot: profileRoot(selected.root),
+            healthUrlFile: healthUrlFile(selected.root),
+            pidFile: pidFile(selected.root),
+          }),
+          environment: base.environment,
+          maxBufferBytes: base.maxBufferBytes,
+        };
+      }),
+      generation: generations.map(({ nonce, ...numbers }) => {
+        const input = {
+          executablePath: "/opt/tunnel-client",
+          executableSha256: "a".repeat(64),
+          buildId: "b".repeat(64),
+          launchContractSha256: "c".repeat(64),
+          ...numbers,
+        };
+        return {
+          nonce,
+          ...numbers,
+          executableSha256: input.executableSha256,
+          buildId: input.buildId,
+          launchContractSha256: input.launchContractSha256,
+          generation: deriveGeneration(nonce, input),
+        };
+      }),
+    };
+    if (process.env.FAROL_WRITE_FIXTURES === "1")
+      writeFileSync(
+        "tests/fixtures/tunnel-command.json",
+        `${JSON.stringify(rows, null, 2)}\n`,
+      );
+    else expect(rows).toEqual(fixture);
   });
 });
