@@ -1,39 +1,9 @@
-import type {
-  ProductConfigurationSnapshot,
-  ProductSettings,
-} from "../../../src/pkg/product-settings/contract";
+import type { ProductConfigurationSnapshot } from "../../../src/pkg/product-settings/contract";
 import type { TaskModelPolicyResolver } from "../bridge/policy";
 
 export const WORKSPACE_DRIFT_NEEDS_ACTION =
   "Farol withdrew a folder check because that folder no longer matches the one you approved. Check each folder; remove and add again any that keeps refusing, then connect.";
 export type ProductSettingsStoreOptions = Readonly<{ root: string }>;
-
-// Only trusted desktop composition can bind one original Go Stop parent to the
-// stopped document Go publishes. These are phase receipts, never a renderer
-// command, a generic Settings mutation or current Computer authority.
-export type OriginalStopSelection = Readonly<{
-  effectId: string;
-  expectedRevision: number;
-  expectedDigest: string;
-  computerGeneration: number;
-  connectorGeneration: number;
-  consentDigest: string;
-}>;
-export type OriginalStopSettingsAck = Readonly<{
-  effectId: string;
-  revision: string;
-  documentDigest: string;
-  computerGeneration: string;
-  connectorGeneration: string;
-  consentDigest: string;
-}>;
-export type OriginalStopSettingsResult =
-  | Readonly<{
-      status: "committed";
-      receipt: OriginalStopSettingsAck;
-      settings: ProductSettings;
-    }>
-  | Readonly<{ status: "not_written" | "unknown" }>;
 
 export type ProductConfigurationDependencies = Readonly<{
   taskModelPolicy?: TaskModelPolicyResolver;

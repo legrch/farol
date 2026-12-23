@@ -13,8 +13,8 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/snapshot"
 )
 
-// The rows are recorded from the TypeScript rules by
-// tests/unit/computer-approval-rows.test.ts. They are value evidence only.
+// The rows were recorded from the TypeScript rules before Go decided, and are
+// frozen. They are value evidence only.
 type row struct {
 	Name     string `json:"name"`
 	Now      int64  `json:"now"`

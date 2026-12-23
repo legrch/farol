@@ -8,7 +8,7 @@ import {
 } from "../e2e/go-git-shell-journey.ts";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
 import { RuledConfigurationService as ProductConfigurationService } from "../support/rules.ts";
-import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/settings.ts";
+import { ownerSettingsComputerApproval } from "../support/approval";
 
 describe("package Git witness original admission evidence", () => {
   for (const [status, code, state] of [

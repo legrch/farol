@@ -62,7 +62,6 @@ function core(answer: () => SettingsReply | Promise<SettingsReply>) {
   let sequence = 0;
   const link = {
     change: vi.fn<SettingsLink["change"]>(async () => answer()),
-    stopped: vi.fn<SettingsLink["stopped"]>(async () => answer()),
     custody: vi.fn(async (): Promise<CustodyReply> => answer()),
     follow: ((follower: typeof show) => {
       show = follower;
@@ -151,9 +150,6 @@ describe("before the core runs", () => {
         error: "SETTINGS_UNAVAILABLE",
         snapshot: before,
       });
-    await expect(
-      view.commitOriginalStoppedSettings(id, selection, () => true),
-    ).resolves.toEqual({ status: "not_written" });
   });
 });
 
@@ -269,23 +265,6 @@ describe("what Go answers", () => {
     ]);
   });
 });
-
-const selection = {
-  effectId: id,
-  expectedRevision: 3,
-  expectedDigest: "a".repeat(64),
-  computerGeneration: 4,
-  connectorGeneration: 5,
-  consentDigest: "b".repeat(64),
-};
-const receipt = {
-  effectId: id,
-  revision: "4",
-  documentDigest: "c".repeat(64),
-  computerGeneration: "4",
-  connectorGeneration: "5",
-  consentDigest: "b".repeat(64),
-};
 
 describe("the requests", () => {
   const identity = { device: "1", inode: "2" };
@@ -412,36 +391,6 @@ describe("the requests", () => {
         input: { currentStep: "computer", dismissed: false, complete: false },
       },
     ]);
-  });
-
-  it.each<[SettingsReply, string]>([
-    [{ status: "done", receipt }, "committed"],
-    [{ status: "done" }, "unknown"],
-    [{ status: "refused" }, "not_written"],
-    [{ status: "unknown" }, "unknown"],
-  ])("reads a stopped publication %j as %s", async (reply, status) => {
-    const h = await attached(() => reply);
-    await expect(
-      h.view.commitOriginalStoppedSettings(id, selection, () => true),
-    ).resolves.toMatchObject({ status });
-    expect(h.link.stopped).toHaveBeenCalledExactlyOnceWith({
-      parentOperationId: id,
-      effectId: id,
-      expectedRevision: "3",
-      expectedDigest: "a".repeat(64),
-      computerGeneration: "4",
-      connectorGeneration: "5",
-      consentDigest: "b".repeat(64),
-      now: at,
-    });
-  });
-
-  it("does not ask a stopped publication the caller no longer admits", async () => {
-    const h = await attached();
-    await expect(
-      h.view.commitOriginalStoppedSettings(id, selection, () => false),
-    ).resolves.toEqual({ status: "not_written" });
-    expect(h.link.stopped).not.toHaveBeenCalled();
   });
 });
 

@@ -1,15 +1,12 @@
 // The desktop over the real core, which alone writes the settings document:
 // what each side does at a first run, between two callers, over a file it
 // cannot read, without a core, and beside an installed update.
-import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { BridgeError, type Client } from "../../apps/desktop/bridge/client";
-import { ownerComputerConsentDigest } from "../../src/modules/computer/infra/repo/consent";
-import { guidedSettingsFixture } from "../fixtures/guided-onboarding";
 import { createFolderCommands } from "../../apps/desktop/configuration/folder";
 import {
   ProductConfigurationService,
@@ -256,43 +253,6 @@ describe("no core", () => {
 
     const next = await served(root);
     expect(ready(next).computer.name).toBe("Saved anyway");
-  });
-});
-
-describe("the stopped document of an original stop", () => {
-  it("reaches Go's journal only when the desktop names this exact document", async () => {
-    const root = await directory();
-    const service = await served(root);
-    await service.seed(guidedSettingsFixture());
-    const settings = ready(service);
-    const selection = {
-      effectId: randomUUID(),
-      expectedRevision: settings.revision,
-      expectedDigest: createHash("sha256")
-        .update(JSON.stringify(settings))
-        .digest("hex"),
-      computerGeneration: settings.computer.generation,
-      connectorGeneration: settings.connectors.secureMcp.generation,
-      consentDigest: ownerComputerConsentDigest(settings),
-    };
-    const saved = await bytes(root);
-    const commit = (patch: Partial<typeof selection>) =>
-      service.commitOriginalStoppedSettings(
-        randomUUID(),
-        { ...selection, ...patch },
-        () => true,
-      );
-
-    // Another document or another consent: refused before anything.
-    for (const patch of [
-      { expectedDigest: "f".repeat(64) },
-      { consentDigest: "f".repeat(64) },
-    ])
-      await expect(commit(patch)).resolves.toEqual({ status: "not_written" });
-    // The exact one passes Go's checks and reaches the journal, which holds
-    // no such stop here: whether an intent was recorded is then not known.
-    await expect(commit({})).resolves.toEqual({ status: "unknown" });
-    await expect(bytes(root)).resolves.toBe(saved);
   });
 });
 

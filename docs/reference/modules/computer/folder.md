@@ -136,8 +136,9 @@ refuses an edit before anything is saved.
 | Window command                                               | Owner calls                                                                               |
 | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
 | `computer.choose-workspace`                                  | `Discard`, the native picker and measurement (`configuration/workspace.ts`), `Pick`.      |
-| `computer.add-workspace`, drained (`configuration/drain.ts`) | `Add`, inside the desktop's drain.                                                        |
-| `computer.check-folder`, `computer.verify-workspace`         | `Check`, `Verify`. The recheck passes the expected revision and the identity it confirms. |
+| `computer.add-workspace` | `Add`, inside `computer.authority.change`. |
+| `computer.check-folder` | `Check`. |
+| `computer.verify-workspace` | `Verify`, inside `computer.authority.change`. The recheck passes the expected revision and the identity it confirms. |
 | launch (`boot/startup.ts`)                                   | `Withdraw`. A connector resumes only when the answer is settled; drifts are logged.       |
 | `computer.list-workspace`, `computer.search-workspace`       | `List`, `Search`.                                                                         |
 | `computer.prepare-workspace-edit`                            | `Prepare`; without a waiting preview the desktop opens the file picker, then `Preview`.   |

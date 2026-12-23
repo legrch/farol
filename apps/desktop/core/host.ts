@@ -49,8 +49,6 @@ import {
   type ChatReadIntentAccountApprove,
   type ChatReadIntentAccountRevoke,
   type ComputerConnectorBinding,
-  type ComputerStopAdmitRequest,
-  type ComputerStopAdvanceRequest,
   type ComputerCheckClaimRequest,
   type ComputerCheckPrepareRequest,
   type ComputerCheckAdvanceRequest,
@@ -324,21 +322,6 @@ export class DesktopGoCore {
     if (this.closeResult)
       throw new BridgeError("unavailable", "host_connection_check_unavailable");
     return this.connectionCheck.observe(operationId);
-  }
-  beginOriginalStop(input: ComputerStopAdmitRequest) {
-    if (this.closeResult)
-      throw new BridgeError("unavailable", "host_original_stop_unavailable");
-    return this.originalStop.begin(input);
-  }
-  advanceOriginalStop(input: ComputerStopAdvanceRequest) {
-    if (this.closeResult)
-      throw new BridgeError("unavailable", "host_original_stop_unavailable");
-    return this.originalStop.advance(input);
-  }
-  refuseOriginalStop(id: string) {
-    if (this.closeResult)
-      throw new BridgeError("unavailable", "host_original_stop_unavailable");
-    return this.originalStop.refuse(id);
   }
   // Go serves the approval of the document it holds, under its own turn.
   async publishCurrent(): Promise<void> {

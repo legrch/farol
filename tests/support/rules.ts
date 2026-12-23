@@ -151,8 +151,6 @@ export class RuledConfigurationService extends ProductConfigurationService {
   private readonly stateRoot: string;
   private follower: Follower | undefined;
   core: SettingsCore | undefined;
-  /** Stands in for the core's write of a stop's record. */
-  stop: SettingsLink["stopped"] | undefined;
   /** Set to lose or spoil the answers of chosen changes. */
   intercept: ChangeFault | undefined;
   /** Stands around every write of the document, whatever asks for it. */
@@ -185,9 +183,6 @@ export class RuledConfigurationService extends ProductConfigurationService {
           : send();
       },
       custody: (call, body) => this.core!.documents.custody(call, body),
-      stopped: (input) =>
-        this.stop?.(input) ??
-        this.write(() => this.core!.documents.stopped(input)),
       follow: (...follower) => {
         this.follower = follower;
         this.core!.documents.follow(...follower);

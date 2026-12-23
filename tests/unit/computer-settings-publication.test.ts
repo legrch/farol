@@ -8,7 +8,7 @@ import {
   ProductConfigurationCommandSchema,
   ProductSettingsSchema,
 } from "../../src/pkg/product-settings/contract";
-import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/settings";
+import { ownerSettingsComputerApproval } from "../support/approval";
 
 // The file policy and folder choices over the real Go writer. The order around
 // a write (withdraw, save, readback, publish) is Go's own and tested there.
