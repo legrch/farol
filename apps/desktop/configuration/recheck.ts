@@ -170,12 +170,14 @@ export function createMarkRecheck(ports: MarkRecheckPorts) {
   async function checkMark(): Promise<MarkStep> {
     const first = marked();
     if (!first) {
-      // The owner's choices end a mark, and its timer with it.
-      if (read()) {
-        mark?.timer?.cancel();
-        mark = null;
-      }
-      return null;
+      // The owner's own check or choice ends a mark, and its timer with it. A
+      // connector stopped for Farol's check is given back even so, while the
+      // saved runtime still says that it is owed.
+      const ended = read() ? mark : null;
+      if (!ended) return null;
+      ended.timer?.cancel();
+      mark = null;
+      return { restore: ended.restore };
     }
     const current = (mark ??= {
       attempts: 0,

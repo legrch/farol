@@ -517,6 +517,34 @@ describe("unknown file mark: failed check", () => {
     expect(w.timers).toHaveLength(1);
   });
 
+  it.each([
+    ["starts the stopped connector", false],
+    ["leaves it to the owner who stopped it", true],
+  ])("after the owner's own check has passed, %s", async (_, stopped) => {
+    const w = await edited({ running: true });
+    w.state.answer = async () => "failed";
+    await w.command("computer.list-workspace");
+    await flush();
+    w.timers[0]!();
+    await flush();
+    expect(await w.view()).toBe("failed");
+    expect(w.state.running).toBe(false);
+    if (stopped) await w.stop();
+    w.state.answer = async () => "passed";
+    await w.command("computer.verify-workspace", () =>
+      w.ports.command({
+        kind: "computer.verify-workspace",
+        workspaceId: written,
+      }),
+    );
+    await flush();
+    expect(w.marked()).toBe(false);
+    expect(w.log.filter((step) => step === "start")).toHaveLength(
+      stopped ? 0 : 1,
+    );
+    expect(w.state.running).toBe(!stopped);
+  });
+
   it("takes a lost reply for a failed check, whatever the settings say", async () => {
     const w = world();
     w.state.answer = async () => {
