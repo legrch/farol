@@ -383,9 +383,15 @@ bytes; the TypeScript and Go tests both read it.
 A change is done (stored and durable), refused (`failure.Refused`, nothing
 written) or unproven (`failure.Unknown`, may be written). Done over a record that
 needed no write syncs it first; `Read` and a recovery with nothing to write do
-not, and permit no Send. An intent that was unproven once is never answered as
-done in that process, so it allows no Send; a restart retains it as an unknown
-outcome. `Recover` and `RecoverDeep` each run once and open their
+not, and permit no Send. A deep recovery that fails after it changed an attempt
+is unproven.
+
+A done `Intent` permits a Send only when its result is `Granted`: only for the
+call that itself stored the intent. A repeat, after a lost answer or by a second
+caller, is done and not granted. The TypeScript journal answers a repeated mark
+like the first, so its caller has to send on a grant only once it calls this
+owner. An intent that was unproven once is never answered as done in that
+process; a restart retains it as an unknown outcome. `Recover` and `RecoverDeep` each run once and open their
 journals for changes; a fresh start over any shared record leaves it closed.
 
 `Prepare` and `Intent` take the admission lease, as do a deep test's
@@ -395,8 +401,9 @@ the history stays within the bounds its readers refuse past.
 
 Where it differs from the TypeScript journal: a pipe in a file's place is refused
 instead of waited for, the lease is verified again directly before the rename,
-a directory that its path no longer names is refused, and durability is proven
-for a repeated answer as above. The lease excludes other processes only for the
+a directory that its path no longer names is refused, or unproven when it moved
+during a commit, durability is proven for a repeated answer as above, and a save
+syncs the state directory and its parent, not only the journal's own directory. The lease excludes other processes only for the
 steps that take it, so one owner writes the ledger at a time.
 
 ## Turn and five-slot scheduling
