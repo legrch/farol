@@ -234,6 +234,12 @@ func (c claims) Claim(challenge string, record []byte) error {
 	return err
 }
 
+// ReserveKeyChange grants: what the authority refuses is recorded in the rows
+// of tests/integration/authority.
+func (d *desktop) ReserveKeyChange(context.Context) (func(), capability.Recorded) {
+	return func() {}, capability.Recorded{Status: capability.RecordDone}
+}
+
 func (d *desktop) Running() bool    { return d.setup.Running }
 func (d *desktop) Unresolved() bool { return d.setup.Unresolved }
 
@@ -296,7 +302,8 @@ func (d *desktop) start() {
 	at, err := time.Parse(time.RFC3339, now)
 	must(d.t, err)
 	d.service = service.New(service.Dependencies{
-		Records: records{adapter.Records{Settings: d.owner}, d}, Keys: keys{key, d}, Claims: claims{claimed, d},
+		Authority: d,
+		Records:   records{adapter.Records{Settings: d.owner}, d}, Keys: keys{key, d}, Claims: claims{claimed, d},
 		Process: d, Proofs: d, BuildID: buildID,
 		Now: func() time.Time { return at }, NewID: func() string { return attempt },
 	})

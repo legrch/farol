@@ -92,7 +92,7 @@ func run(read facts, command change) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return spell(delta), nil
+		return settings.Spell(delta), nil
 	}
 	return nil, errInput
 }

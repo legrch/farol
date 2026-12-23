@@ -68,6 +68,11 @@ func (o *OriginalStopOwner) Begin(ctx context.Context, proposed journal.StopRequ
 	if err != nil || ctx.Err() != nil || binding.BackendGeneration != o.scope.BackendGeneration {
 		return journal.StopEntry{}, false, journal.ErrStopRefused
 	}
+	// The generation the caller froze its settings over is not replaced: the
+	// journal would refuse those settings once the connector is stopped.
+	if proposed.ConnectorGeneration != "" && proposed.ConnectorGeneration != binding.ConnectorGeneration {
+		return journal.StopEntry{}, false, journal.ErrStopRefused
+	}
 	// Host-owned current provenance is never accepted from a caller. Expected
 	// Settings revisions/digests and policy remain frozen in the original
 	// prepared command, with their separate sole-writer checks.

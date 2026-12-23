@@ -29,14 +29,26 @@ type ConfigureResult struct {
 	Recovery *Recovery
 }
 
-// Configure makes one key change. Once the fence is begun it runs to its end
-// whatever becomes of the caller.
+// Configure makes one key change, a plain one and the one of saving and
+// connecting alike. Once the fence is begun it runs to its end whatever becomes
+// of the caller.
 func (s *Service) Configure(ctx context.Context, command ConfigureCommand) (*ConfigureResult, error) {
+	ctx = context.WithoutCancel(ctx)
+	answered := func(outcome Outcome) (*ConfigureResult, error) {
+		return &ConfigureResult{Outcome: outcome, Recovery: s.owned(ctx).recovery()}, nil
+	}
+	// Input is refused before anything is asked, as the desktop parses it first.
+	if !connector.ValidTunnelID(command.TunnelID) || command.Key != nil && !command.Key.Valid() {
+		return answered(s.refused(ctx, codeInput))
+	}
+	release, refused := s.deps.Authority.ReserveKeyChange(ctx)
+	if release == nil {
+		return answered(s.passed(ctx, refused))
+	}
+	defer release()
 	s.turn.lock()
 	defer s.turn.unlock()
-	ctx = context.WithoutCancel(ctx)
-	outcome := s.configure(ctx, command)
-	return &ConfigureResult{Outcome: outcome, Recovery: s.owned(ctx).recovery()}, nil
+	return answered(s.configure(ctx, command))
 }
 
 // runtimeUnknown is a connector process of unknown outcome.
@@ -46,9 +58,6 @@ func runtimeUnknown(record connector.Settings) bool {
 }
 
 func (s *Service) configure(ctx context.Context, command ConfigureCommand) Outcome {
-	if !connector.ValidTunnelID(command.TunnelID) || command.Key != nil && !command.Key.Valid() {
-		return s.refused(ctx, codeInput)
-	}
 	held := s.owned(ctx)
 	if setup := command.Setup; setup != nil {
 		// The identity is checked at the effect itself: a request that names
