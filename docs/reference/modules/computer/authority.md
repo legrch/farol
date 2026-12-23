@@ -88,9 +88,10 @@ Composition still needs three adapters:
   connector that is not running.
 - `Admissions` over the pushed facts.
 
-The custody service needs a port for the reservation: `Configure` asks it before
-its gate and releases after the settlement. Without it the key change is excluded
-from an authority change only by the desktop.
+The key change has one owner of its reservation: `Configure` of the custody
+service asks `Reserve` before its gate, for the settings command and for
+save-and-connect alike, and releases it after the settlement
+(`desktop/authority` answers that port). `Change` only applies the command.
 
 The switch deletes `configuration/{admission,pipeline,quiesce,drain}.ts` (the
 reply publication stays), the reservation in `host/transition.ts`,

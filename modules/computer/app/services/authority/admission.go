@@ -66,17 +66,7 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		// An answer that says nothing says nothing about the file.
 		return s.unknown(ctx, codeWrite)
 	}
-	if kind == admission.Configure {
-		// The key change crosses the settings and the private file: it excludes
-		// a start and every authority change, and stops nothing.
-		reserved := s.reserve(ctx)
-		result.Held = reserved.Held
-		if reserved.Release == nil {
-			return reserved.Outcome
-		}
-		defer reserved.Release()
-		return apply()
-	}
+	// The connector key change is one of these: its owner asks Reserve itself.
 	if !rule.Changes() {
 		return apply()
 	}

@@ -94,6 +94,15 @@ type ExecutionConnector interface {
 	Close(ctx context.Context, parentID string) (Closure, error)
 }
 
+// KeyReservation is the owner of a change of the authority as a connector key
+// change asks it. A key change crosses the settings and the private file: it
+// excludes a connector start and every authority change, and stops nothing.
+type KeyReservation interface {
+	// ReserveKeyChange answers without waiting. A nil release is a refusal and
+	// Recorded says which; otherwise release ends the reservation.
+	ReserveKeyChange(context.Context) (release func(), refused Recorded)
+}
+
 // Admissions is what the desktop's own admissions say, as this process holds
 // it. Closed and AgentActive answer from memory, without a lock: a drain asks
 // them inside the settings turn. A change runs as long as a stop takes, so the

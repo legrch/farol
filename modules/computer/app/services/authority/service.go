@@ -15,7 +15,7 @@
 // the holder alone and is held across no call but the write to memory that
 // records what an Agent admission left. Because nothing waits for the
 // reservation, an owner that asks for it under a lock of its own cannot
-// deadlock; the connector key owner is still to ask before its gate. Inside the
+// deadlock; the connector key owner asks for it before its gate. Inside the
 // settings turn this service is called back only to record the intent and to
 // say whether the stop may write, and neither takes the reservation or mu.
 package authority

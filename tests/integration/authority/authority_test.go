@@ -385,8 +385,17 @@ func replay(t *testing.T, c row, texts map[string]string) {
 	value, err := document.Decode(c.Command)
 	must(t, err)
 	command, _ := value.(*document.Object)
+	keyed := command.Text("kind") == "connector.configure"
 	result, err := d.service.Change(ctx, service.ChangeCommand{Command: command,
-		Apply: func(context.Context) (capability.Recorded, error) {
+		Apply: func(ctx context.Context) (capability.Recorded, error) {
+			// The key change's owner asks for the authority itself.
+			if keyed {
+				release, refused := adapter.Reservation{Authority: d.service}.ReserveKeyChange(ctx)
+				if release == nil {
+					return refused, nil
+				}
+				defer release()
+			}
 			must(t, d.note("apply"))
 			switch d.plan.Apply {
 			case "throws":
@@ -423,7 +432,7 @@ func replay(t *testing.T, c row, texts map[string]string) {
 		written, _ := os.ReadFile(d.file())
 		t.Errorf("left other settings:\n%s", written)
 	}
-	if result.Applied != slices.Contains(c.E, "apply") {
+	if result.Applied != (keyed || slices.Contains(c.E, "apply")) {
 		t.Error("applied", result.Applied)
 	}
 	// The desktop advances the journal to stop_ack once its connector is
@@ -436,7 +445,7 @@ func replay(t *testing.T, c row, texts map[string]string) {
 		t.Error("says stopped", result.ConnectorStopped, result.SettingsStopped)
 	}
 	// Refused says that nothing of the change was written or admitted.
-	if result.Status == service.Refused && !result.Applied && (len(d.journal) != 0 || d.digest() != before) {
+	if result.Status == service.Refused && (keyed || !result.Applied) && (len(d.journal) != 0 || d.digest() != before) {
 		t.Error("refused although it wrote")
 	}
 	// No reservation and no slot outlives a change.

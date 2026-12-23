@@ -104,10 +104,9 @@ func TestAdmissionAnswers(t *testing.T) {
 			func(w *world) { w.unconfirmed = true }, Unknown, codeUnconfirmed, []string{"unconfirmed"}},
 		"unread lifecycle": {`{"kind":"computer.update-commands"}`,
 			func(w *world) { w.failures["unconfirmed"] = true }, Unknown, codeUnconfirmed, []string{"unconfirmed"}},
+		// Its owner asks Reserve; the command here only applies.
 		"key change": {`{"kind":"connector.configure"}`, func(w *world) { w.agent, w.running = true, true },
-			Done, "", []string{"status", "apply"}},
-		"key change beside a task": {`{"kind":"connector.configure"}`, func(w *world) { w.busy = true },
-			Refused, codeRunning, nil},
+			Done, "", []string{"apply"}},
 	} {
 		s, w := open(t)
 		row.given(w)
@@ -177,7 +176,11 @@ func TestTheKeyChangeHoldsTheAuthorityAndTheSlot(t *testing.T) {
 	if refused, _ := s.Reserve(ctx, ReserveCommand{}); refused.Release != nil || refused.Code != codeTransition || w.claimed {
 		t.Fatal("over an unfinished stop", refused.Code)
 	}
-	w.pending = false
+	w.pending, w.busy = false, true
+	if refused, _ := s.Reserve(ctx, ReserveCommand{}); refused.Release != nil || refused.Code != codeRunning {
+		t.Fatal("beside a connector task", refused.Code)
+	}
+	w.busy = false
 	if free, _ := s.Reserve(ctx, ReserveCommand{}); free.Release == nil {
 		t.Fatal("a refused key change kept the authority", free.Code)
 	}

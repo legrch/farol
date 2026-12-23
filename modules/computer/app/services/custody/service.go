@@ -4,8 +4,10 @@
 // nothing was written or sent) or unknown, and unknown is never retried by
 // itself.
 //
-// One gate admits one change of this service at a time. The order of the locks
-// is: this gate, then at most one of the settings owner's turn (inside one
+// A key change first asks the authority's owner for its reservation, which is
+// only tried and never waited for, and keeps it through the change. One gate
+// admits one change of this service at a time. The order of the locks is: that
+// reservation, this gate, then at most one of the settings owner's turn (inside one
 // change of the record) or the connector session's admission (inside one proof
 // read), then mu, then the settings owner's own snapshot lock. Neither the
 // settings owner nor the connector session calls into this service, under
@@ -67,11 +69,12 @@ type Outcome struct {
 
 // Dependencies are the owners around the key and the claim.
 type Dependencies struct {
-	Records capability.ConnectorRecords
-	Keys    repo.CredentialFile
-	Claims  repo.VerificationClaims
-	Process capability.ConnectorProcess
-	Proofs  capability.VerificationProofs
+	Authority capability.KeyReservation
+	Records   capability.ConnectorRecords
+	Keys      repo.CredentialFile
+	Claims    repo.VerificationClaims
+	Process   capability.ConnectorProcess
+	Proofs    capability.VerificationProofs
 	// BuildID is the build this process is.
 	BuildID string
 	Now     func() time.Time
