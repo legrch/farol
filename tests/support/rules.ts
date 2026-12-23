@@ -3,7 +3,7 @@
 // need no native launch; the settings document needs one over its state
 // directory, as the desktop starts it. Both run on Linux too.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll } from "vitest";
@@ -106,8 +106,14 @@ export class RuledConfigurationService extends ProductConfigurationService {
   private readonly stateRoot: string;
   private follower: Follower | undefined;
   core: SettingsCore | undefined;
+  /** Stands in for the core's write of a stop's record. */
+  stop: SettingsLink["stopped"] | undefined;
   /** Set to lose or spoil the answers of chosen changes. */
   intercept: ChangeFault | undefined;
+  /** Stands around every write of the document, whatever asks for it. */
+  around:
+    | ((send: () => Promise<SettingsReply>) => Promise<SettingsReply>)
+    | undefined;
 
   constructor(
     store: ProductSettingsStore,
@@ -126,19 +132,27 @@ export class RuledConfigurationService extends ProductConfigurationService {
     this.attachDocuments({
       change: (kind, now, input, revision) => {
         const send = () =>
-          this.core!.documents.change(kind, now, input, revision);
+          this.write(() =>
+            this.core!.documents.change(kind, now, input, revision),
+          );
         return this.intercept
           ? this.intercept(kind, send, { now, input })
           : send();
       },
-      clear: (id) => this.core!.documents.clear(id),
+      clear: (id) => this.write(() => this.core!.documents.clear(id)),
       release: (id) => this.core!.documents.release(id),
-      stopped: (input) => this.core!.documents.stopped(input),
+      stopped: (input) =>
+        this.stop?.(input) ??
+        this.write(() => this.core!.documents.stopped(input)),
       follow: (...follower) => {
         this.follower = follower;
         this.core!.documents.follow(...follower);
       },
     });
+  }
+
+  private write(send: () => Promise<SettingsReply>): Promise<SettingsReply> {
+    return this.around ? this.around(send) : send();
   }
 
   private async startCore(): Promise<void> {
@@ -156,6 +170,13 @@ export class RuledConfigurationService extends ProductConfigurationService {
   /** Ends the core, as a lost or closed one would. */
   async stopCore(): Promise<void> {
     if (this.core) await stopSettingsCore(this.core);
+  }
+
+  /** As `seed`, with the bytes of the file given. */
+  async replace(text: string): Promise<void> {
+    await this.stopCore();
+    writeFileSync(path.join(this.stateRoot, "config.json"), text);
+    await this.startCore();
   }
 
   /** Replaces the saved document while no core holds it, then starts one. */
