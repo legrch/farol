@@ -123,9 +123,9 @@ type StartSession interface {
 	Open(context.Context, OpenRequest) (Opened, error)
 	// Binding is the open session's; false where none is open.
 	Binding() (connector.Binding, bool)
-	// Close closes what the session serves and then the session. Nothing open is
-	// no error, but refuses an order under an original stop, with nothing sent.
-	// A close of unknown outcome is never sent again.
+	// Close closes the session. Nothing open is no error, but refuses an order
+	// under an original stop, with nothing sent. A close of unknown outcome is
+	// never sent again.
 	Close(context.Context, CloseOrder) (SessionClosure, error)
 }
 

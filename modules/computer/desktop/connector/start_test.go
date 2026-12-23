@@ -30,7 +30,7 @@ type starting struct {
 	client.ConnectorObserver[struct{}]
 	log                            []string
 	ownerErr, publishErr, closeErr error
-	served, idErr, publicationErr  error
+	idErr, publicationErr          error
 }
 
 func (p *starting) did(name string) { p.log = append(p.log, name) }
@@ -155,8 +155,7 @@ func started(t *testing.T) (*StartSession, *starting) {
 			return domain.Publication{Fence: "9", StoreRevision: "4", SettingsRevision: "8", Generation: "3",
 				ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publication"}, p.publicationErr
 		},
-		NewID:  func() (string, error) { closes++; return "close-" + strings.Repeat("x", closes), p.idErr },
-		Served: func(context.Context) error { p.did("chat closed"); return p.served },
+		NewID: func() (string, error) { closes++; return "close-" + strings.Repeat("x", closes), p.idErr },
 	}, p
 }
 
@@ -200,14 +199,14 @@ func TestAStartOpensAndClosesTheRealSession(t *testing.T) {
 	if closure != (capability.SessionClosure{Closed: true, Binding: want, Recovery: "settled"}) {
 		t.Fatal(closure)
 	}
-	if got := p.log[1:]; !slices.Equal(got, []string{"chat closed", "session closed"}) {
-		t.Fatal("what is served is closed first", got)
+	if got := p.log[1:]; !slices.Equal(got, []string{"session closed"}) {
+		t.Fatal("one close", got)
 	}
 	if _, open := s.Binding(); open {
 		t.Fatal("the closed session is still named")
 	}
-	// Nothing open is no error, and what is served is still closed.
-	if again, err := s.Close(ctx, capability.CloseOrder{}); err != nil || again != (capability.SessionClosure{}) || p.count("chat closed") != 2 {
+	// Nothing open is no error, and nothing is asked.
+	if again, err := s.Close(ctx, capability.CloseOrder{}); err != nil || again != (capability.SessionClosure{}) || p.count("session closed") != 1 {
 		t.Fatal(again, err, p.log)
 	}
 	// A recovery names exactly the last closure, once.
@@ -271,7 +270,7 @@ func TestEveryFailedOpenKeepsItsClass(t *testing.T) {
 		}
 		closure, err := s.Close(ctx, capability.CloseOrder{})
 		switch {
-		case test.want.Unknown && (!errors.Is(err, errCloseUnconfirmed) || closure.Closed || p.count("chat closed") != 1):
+		case test.want.Unknown && (!errors.Is(err, errCloseUnconfirmed) || closure.Closed || p.count("session closed") != 0):
 			t.Fatal(name, "a close over an unknown open", closure, err)
 		case !test.want.Unknown && err != nil:
 			t.Fatal(name, err)
@@ -313,19 +312,6 @@ func TestAFailedCloseIsNeverAskedAgain(t *testing.T) {
 	}
 }
 
-func TestTheSessionIsClosedWhereWhatItServesDoesNot(t *testing.T) {
-	ctx := context.Background()
-	s, p := started(t)
-	if _, err := s.Open(ctx, startRequest("open", "first")); err != nil {
-		t.Fatal(err)
-	}
-	p.served = errors.New("chat left open")
-	closure, err := s.Close(ctx, capability.CloseOrder{})
-	if !errors.Is(err, p.served) || !closure.Closed || p.count("session closed") != 1 {
-		t.Fatal(closure, err, p.log)
-	}
-}
-
 // The journal of an original stop is handed what the session acknowledged, and
 // the session proves it: the digest is that of the reply's wire bytes, which is
 // what the desktop digests.
@@ -351,7 +337,7 @@ func TestACloseUnderAnOriginalStopIsProvenByTheSession(t *testing.T) {
 		BackendGeneration: closure.Binding.BackendGeneration, RuntimeID: closure.Binding.RuntimeID}); err != nil {
 		t.Fatal("the session does not prove its own close", err)
 	}
-	if p.count("chat closed") != 1 || p.count("session closed") != 1 {
+	if p.count("session closed") != 1 {
 		t.Fatal(p.log)
 	}
 }
@@ -436,7 +422,7 @@ func unending(ctx context.Context) error {
 	return ctx.Err()
 }
 
-func TestWhatIsServedDoesNotHoldTheCloseWithoutALimit(t *testing.T) {
+func TestACloseHasABoundOfItsOwn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := context.Background()
 		s, p := started(t)
@@ -444,14 +430,13 @@ func TestWhatIsServedDoesNotHoldTheCloseWithoutALimit(t *testing.T) {
 			t.Fatal(err)
 		}
 		watched := &timed{Sessions: s.Host.Sessions}
-		s.Host.Sessions, s.Served = watched, unending
-		began := time.Now()
+		s.Host.Sessions = watched
 		closure, err := s.Close(ctx, capability.CloseOrder{})
-		if !errors.Is(err, context.DeadlineExceeded) || !closure.Closed || p.count("session closed") != 1 {
+		if err != nil || !closure.Closed || p.count("session closed") != 1 {
 			t.Fatal(closure, err, p.log)
 		}
-		if waited := time.Since(began); waited != servedBound || !slices.Equal(watched.left, []time.Duration{closeBound}) {
-			t.Fatal(waited, watched.left)
+		if !slices.Equal(watched.left, []time.Duration{closeBound}) {
+			t.Fatal(watched.left)
 		}
 	})
 }
@@ -516,7 +501,7 @@ func holding(t *testing.T) (*StartSession, *held) {
 	t.Helper()
 	s, _ := started(t)
 	owner := &held{Sessions: s.Host.Sessions, asked: make(chan string, 8), answer: make(chan error)}
-	s.Host.Sessions, s.Served = owner, func(context.Context) error { return nil }
+	s.Host.Sessions = owner
 	return s, owner
 }
 

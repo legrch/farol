@@ -23,7 +23,6 @@ import (
 const (
 	publishBound = 5 * time.Second
 	openBound    = 5 * time.Second
-	servedBound  = 6 * time.Second
 	closeBound   = 6 * time.Second
 )
 
@@ -58,9 +57,6 @@ type StartSession struct {
 	LifecycleRoot string
 	// NewID names one close.
 	NewID func() (string, error)
-	// Served closes what the session serves. It runs before the session's close,
-	// whether or not a session is open.
-	Served func(context.Context) error
 
 	// closes makes a second close wait for the one under way.
 	closes sync.Mutex
@@ -194,10 +190,9 @@ func (s *StartSession) Binding() (domain.Binding, bool) {
 	return BindingFromWire(*s.current), true
 }
 
-// Close closes what the session serves and then the session, which is closed
-// even where the first failed. Each has its own bound, so that a second close
-// does not wait for this one without a limit. Under an original stop nothing is
-// asked of either unless a session is open.
+// Close closes the session within its own bound, so that a second close does not
+// wait for this one without a limit. Under an original stop nothing is asked
+// unless a session is open.
 func (s *StartSession) Close(ctx context.Context, order capability.CloseOrder) (capability.SessionClosure, error) {
 	s.closes.Lock()
 	defer s.closes.Unlock()
@@ -212,11 +207,7 @@ func (s *StartSession) Close(ctx context.Context, order capability.CloseOrder) (
 			return capability.SessionClosure{}, errStopAbsent
 		}
 	}
-	serving, cancel := context.WithTimeout(ctx, servedBound)
-	served := s.Served(serving)
-	cancel()
-	closure, err := s.close(ctx, order)
-	return closure, errors.Join(served, err)
+	return s.close(ctx, order)
 }
 
 // close asks the session for one close of what was opened here.

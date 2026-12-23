@@ -54,7 +54,7 @@ func (a *authorityArea) compose() {
 	lifecycle := memberdesktop.Owner{Custody: r.launch.lifetime}
 	// Nothing but the session itself serves the connector in this process.
 	session := &connectordesktop.StartSession{Host: r.connector.Host, Publication: connectordesktop.Acknowledged(r.ingress.root),
-		LifecycleRoot: computerAuthority(a.directory), NewID: desktop.NewID, Served: func(context.Context) error { return nil }}
+		LifecycleRoot: computerAuthority(a.directory), NewID: desktop.NewID}
 	a.slot, a.starts = r.slot, &r.starting
 	a.tunnel = tunneldesktop.Client{Adapter: func() *tunneldesktop.Adapter { return r.tunnel }, Host: a.host}
 	a.authority = authoritysvc.New(authoritysvc.Dependencies{
