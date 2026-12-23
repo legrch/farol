@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
 	"github.com/legrch/farol/transport/desktop"
@@ -32,6 +34,8 @@ type owner struct {
 	confirmed error
 	closing   []bool
 	selected  []client.TunnelSelection
+	// referenced holds the key each configuration was given.
+	referenced []string
 }
 
 func (o *owner) call(name string) {
@@ -57,6 +61,7 @@ func (o *owner) Verify(context.Context, client.TunnelExecutable) error {
 }
 func (o *owner) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
 	o.call("configure")
+	o.referenced = append(o.referenced, configuration.CredentialReference)
 	o.hold(ctx, configuration.Check)
 	if err := o.confirm(ctx, configuration.Confirm); err != nil {
 		return err
@@ -99,6 +104,21 @@ func (o *owner) Closing(announce bool)                         { o.closing = app
 
 var host = wire.ComputerTunnelHost{Root: "/root", Home: "/home", Temp: "/temp"}
 
+const savedKey = "file:/private/control-plane-api-key"
+
+// keys is the key's owner as a configuration asks it.
+type keys struct {
+	stored bool
+	err    error
+}
+
+func (k keys) Reference(context.Context) (string, bool, error) {
+	if !k.stored || k.err != nil {
+		return "", k.stored, k.err
+	}
+	return savedKey, true, nil
+}
+
 type served struct {
 	t       *testing.T
 	adapter *Adapter
@@ -118,6 +138,7 @@ func serve(t *testing.T) *served {
 		s.report = report
 		return s.owner, nil
 	})
+	s.adapter.Key(keys{stored: true})
 	t.Cleanup(func() { _ = s.adapter.Close() })
 	return s
 }
@@ -176,6 +197,36 @@ func (s *served) done(out *desktop.Outcome) wire.ComputerTunnelDone {
 func starting(stops string) wire.ComputerTunnelStart {
 	return wire.ComputerTunnelStart{Host: host, Executable: wire.ComputerTunnelExecutable{Path: "/client", Sha256: "digest"},
 		ConnectorGeneration: "1", ComputerGeneration: "2", BuildId: "build", LaunchContractSha256: "contract", Stops: stops}
+}
+
+// The desktop names no key: the owner is given the saved one, and a
+// configuration without one never reaches it.
+func TestAConfigurationIsGivenTheSavedKey(t *testing.T) {
+	s := serve(t)
+	if got := s.done(s.call("computer.tunnel.configure", wire.ComputerTunnelConfigure{Host: host})); got.Status != "ok" {
+		t.Fatal(got)
+	}
+	if !slices.Equal(s.owner.referenced, []string{savedKey}) {
+		t.Fatal(s.owner.referenced)
+	}
+	for code, held := range map[string]capability.StartKeys{
+		"CONNECTOR_CREDENTIAL_REQUIRED":     keys{},
+		"CONNECTOR_CREDENTIAL_STORE_FAILED": keys{err: errors.New("unreadable /private/key")},
+	} {
+		s := serve(t)
+		s.adapter.Key(held)
+		if out := s.call("computer.tunnel.configure", wire.ComputerTunnelConfigure{Host: host}); out.Status != "refused" || out.Code != code {
+			t.Fatal(code, out)
+		}
+		if len(s.owner.said()) != 0 {
+			t.Fatal(code, s.owner.said())
+		}
+	}
+	unkeyed := serve(t)
+	unkeyed.adapter.Key(nil)
+	if out := unkeyed.call("computer.tunnel.configure", wire.ComputerTunnelConfigure{Host: host}); out.Code != "CONNECTOR_CREDENTIAL_STORE_FAILED" {
+		t.Fatal(out)
+	}
 }
 
 func TestLongCallsAnswerAJobAndDeliverThroughTheQueue(t *testing.T) {

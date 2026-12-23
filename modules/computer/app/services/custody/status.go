@@ -35,8 +35,12 @@ func (s *Service) Reference(context.Context, ReferenceQuery) (*ReferenceResult, 
 // settings say otherwise.
 type SettleCommand struct{}
 
-// SettleResult is its answer.
-type SettleResult struct{ Outcome }
+// SettleResult is its answer. Stored says whether a key is saved, whatever came
+// of recording it, and is nil where the key file cannot be read.
+type SettleResult struct {
+	Outcome
+	Stored *bool
+}
 
 // Settle records whether a key is saved. A key file that cannot be read, and
 // settings that are not shown, record nothing. It holds the gate so that no key
@@ -46,18 +50,18 @@ func (s *Service) Settle(ctx context.Context, _ SettleCommand) (*SettleResult, e
 	defer s.turn.unlock()
 	stored, err := s.deps.Keys.Stored()
 	if err != nil {
-		return &SettleResult{s.refused(ctx, codeStore)}, nil
+		return &SettleResult{Outcome: s.refused(ctx, codeStore)}, nil
 	}
 	held := s.deps.Records.Current(ctx)
 	if held == nil {
-		return &SettleResult{s.refused(ctx, codeUnavailable)}, nil
+		return &SettleResult{Outcome: s.refused(ctx, codeUnavailable), Stored: &stored}, nil
 	}
 	credential := connector.CredentialMissing
 	if stored {
 		credential = connector.CredentialStored
 	}
 	if held.Text("connectors.secureMcp.credential") == string(credential) {
-		return &SettleResult{s.done(ctx)}, nil
+		return &SettleResult{Outcome: s.done(ctx), Stored: &stored}, nil
 	}
-	return &SettleResult{s.passed(ctx, s.deps.Records.SaveCredential(ctx, credential))}, nil
+	return &SettleResult{Outcome: s.passed(ctx, s.deps.Records.SaveCredential(ctx, credential)), Stored: &stored}, nil
 }

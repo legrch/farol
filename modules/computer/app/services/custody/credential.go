@@ -80,9 +80,9 @@ func (s *Service) configure(ctx context.Context, command ConfigureCommand) Outco
 		}
 	}
 	switch {
-	case s.deps.Process.Unresolved():
+	case s.deps.Process.Unresolved(ctx):
 		return s.refused(ctx, codeRuntime)
-	case s.deps.Process.Running():
+	case s.deps.Process.Running(ctx):
 		return s.refused(ctx, codeRunning)
 	}
 	if held != nil && held.complete {

@@ -33,9 +33,11 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	custodydesktop "github.com/legrch/farol/modules/computer/desktop/custody"
 	policydesktop "github.com/legrch/farol/modules/computer/desktop/policy"
 	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
+	tunneldesktop "github.com/legrch/farol/modules/computer/desktop/tunnel"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
@@ -75,6 +77,8 @@ type owners struct {
 	mutations                *settingsdesktop.Owner
 	settingsDelivery         *delivery.Delivery
 	document                 *policydesktop.Document
+	custody                  custodydesktop.Calls
+	tunnel                   *tunneldesktop.Adapter
 	mutationStore            *mutationrepo.Repository
 	stageOwner               *stageinfra.Owner
 	handoffRepo              *handoffrepo.Repository
@@ -378,6 +382,7 @@ func (r *nativeRuntime) methods() (map[string]desktop.Method, error) {
 		desktop.When(r.fresh != nil, r.freshSessionMethods),
 		desktop.When(r.settingsDelivery != nil, func() map[string]desktop.Method { return settingsdesktop.Delivery{Owner: r.settingsDelivery}.Methods() }),
 		desktop.When(r.document != nil, func() map[string]desktop.Method { return r.document.Methods() }),
+		desktop.When(r.custody.Custody != nil, r.custody.Methods),
 		desktop.When(r.updates != nil, func() map[string]desktop.Method { return r.updates.Methods() }),
 	)
 	if err != nil {

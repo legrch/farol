@@ -3,12 +3,14 @@ package container
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
+	custodysvc "github.com/legrch/farol/modules/computer/app/services/custody"
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
@@ -16,18 +18,22 @@ import (
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	browsect "github.com/legrch/farol/modules/computer/contracts/browse"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	custodydesktop "github.com/legrch/farol/modules/computer/desktop/custody"
 	policydesktop "github.com/legrch/farol/modules/computer/desktop/policy"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
+	startdesktop "github.com/legrch/farol/modules/computer/desktop/start"
 	tunneldesktop "github.com/legrch/farol/modules/computer/desktop/tunnel"
 	"github.com/legrch/farol/modules/computer/domain/settings"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	computerlease "github.com/legrch/farol/modules/computer/infra/lease"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	custodyrepo "github.com/legrch/farol/modules/computer/infra/repos/custody"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	settingsrepo "github.com/legrch/farol/modules/computer/infra/repos/settings"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
 	tunnelinfra "github.com/legrch/farol/modules/computer/infra/tunnel"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
+	taskid "github.com/legrch/farol/modules/task/infra/id"
 	"github.com/legrch/farol/pkg/assembly"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -110,7 +116,37 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 		return err
 	}
 	r.document = &policydesktop.Document{Owner: area.writer, Claim: policydesktop.Lifetime(), Intent: policydesktop.Intended(r.ingress.stopOwner)}
+	// wire: the owner of the connector key, over that writer.
+	return r.startCustody(area, directory)
+}
+
+// startCustody composes the one owner of the connector key and the app
+// verification. The key's folder is private beside the state directory and the
+// claims are in the folder of the connector's launch, as the desktop laid both
+// out; no request names either. Nothing is read or written here.
+func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error {
+	keys, err := custodyrepo.Open(filepath.Join(filepath.Dir(directory), "farol-private", "secure-mcp-connector"))
+	if err != nil {
+		return err
+	}
+	claims, err := custodyrepo.OpenClaims(filepath.Join(directory, "secure-mcp-connector", "computer-authority"))
+	if err != nil {
+		return err
+	}
+	r.custody = custodydesktop.Calls{State: r.document.Shown, Claim: r.document.Claim, Custody: custodysvc.New(custodysvc.Dependencies{
+		Authority: custodydesktop.Reservation{}, Records: custodydesktop.Records{Settings: area.writer}, Keys: keys, Claims: claims,
+		Process: custodydesktop.Process{Tunnel: func() computerclient.TunnelState { return r.tunnel.State() }},
+		Proofs:  connectordesktop.Proofs{Connector: r.connector}, BuildID: r.buildID, Now: time.Now,
+		NewID: func() string { id, _ := (taskid.Random{}).New(); return id }})}
 	return nil
+}
+
+// Connect joins the backend's tunnel owner with this runtime before anything is
+// served: the key's owner asks what the tunnel holds, and a configuration of
+// the tunnel asks it for the saved key.
+func (r *nativeRuntime) Connect(tunnel *tunneldesktop.Adapter) {
+	r.tunnel = tunnel
+	tunnel.Key(startdesktop.Keys{Custody: r.custody.Custody})
 }
 
 // readShell verifies the launch's trusted Shell support and selects it; a

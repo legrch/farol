@@ -49,7 +49,16 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 			result = errors.Join(result, err)
 		}
 	}()
-	return launchcommand.Host(ctx, launch, generation, NewNativeRuntime, func(native map[string]desktop.Method) error {
+	// As NewNativeRuntime composes it, joined with the tunnel before it serves.
+	compose := func(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation string) (launchcommand.Application[map[string]desktop.Method], error) {
+		runtime, err := container.NewNativeRuntime(ctx, launch, generation, BuildID)
+		if err != nil {
+			return nil, err
+		}
+		runtime.Connect(tunnel)
+		return runtime, nil
+	}
+	return launchcommand.Host(ctx, launch, generation, compose, func(native map[string]desktop.Method) error {
 		methods, err := desktop.Merge(tasks, container.SettingsPolicyMethods(), tunnel.Methods(), native)
 		if err != nil {
 			return errors.New("native_method_conflict")

@@ -101,6 +101,16 @@ func answer(outcome service.Outcome, receipt *journal.StopSettingsReceipt) (*des
 	return desktop.Result(body, nil)
 }
 
+// Shown is the settings as the owner now shows them, for the answer of another
+// owner's method that changed them.
+func (d Document) Shown(ctx context.Context) (wire.SettingsDocumentState, error) {
+	shown, err := d.Owner.Snapshot(ctx, service.SnapshotQuery{})
+	if err != nil {
+		return wire.SettingsDocumentState{}, err
+	}
+	return state(shown.Sequence, shown.Document, shown.Error, shown.Served), nil
+}
+
 // refused answers an input no change could be read from.
 func (d Document) refused(ctx context.Context) (*desktop.Outcome, error) {
 	shown, err := d.Owner.Snapshot(ctx, service.SnapshotQuery{})
