@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
@@ -185,8 +186,13 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 	return publication(repo.DocumentUnknown)
 }
 
+// How long the one withdrawal of a lost writer may take.
+const withdrawalLimit = 10 * time.Second
+
 // fence marks the loss and withdraws the approval once. No publication
-// follows: authority stays withdrawn until a supported recovery.
+// follows: authority stays withdrawn until a supported recovery. The
+// withdrawal is owed whatever became of the request that found the loss, so it
+// has its own time limit and not the caller's.
 func (s *Service) fence(ctx context.Context) error {
 	s.lose()
 	if s.cut != nil {
@@ -198,7 +204,9 @@ func (s *Service) fence(ctx context.Context) error {
 	if s.withdrawn || s.authority == nil {
 		return nil
 	}
-	if _, err := s.authority.Withdraw(ctx); err != nil {
+	owed, done := s.deps.WithTimeout(context.WithoutCancel(ctx), withdrawalLimit)
+	defer done()
+	if _, err := s.authority.Withdraw(owed); err != nil {
 		s.cut.err = err
 		return err
 	}

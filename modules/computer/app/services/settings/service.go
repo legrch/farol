@@ -8,6 +8,7 @@ package settings
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
@@ -86,6 +87,9 @@ type Dependencies struct {
 	// Delivery says a guarded edit's delivery uses this writer, so that a lost
 	// serving answer fences it.
 	Delivery bool
+	// WithTimeout is the context function of that name, injected because this
+	// layer may not reach it. It bounds the withdrawal of a lost writer.
+	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
 // Service is the one writer of the settings document.

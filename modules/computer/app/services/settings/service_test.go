@@ -39,6 +39,8 @@ type world struct {
 	// on runs inside the named port call, before it answers.
 	on      map[string]func()
 	onFence func()
+	// bounded says the last withdrawal had a deadline of its own.
+	bounded bool
 }
 
 func (w *world) reached(point string) {
@@ -66,6 +68,7 @@ func (w *world) Load() (*document.Object, error) {
 }
 
 func (w *world) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
+	defer w.reached("saved")
 	for _, ask := range []func() error{fence.BeforeWrite, fence.BeforePublication} {
 		if ask != nil {
 			if err := ask(); err != nil {
@@ -102,7 +105,13 @@ func (w *world) Fence() {
 	}
 }
 
-func (w *world) Withdraw(context.Context) (peer.DocumentPublisher, error) {
+func (w *world) Withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
+	// A serving call given an ended context does nothing.
+	if err := ctx.Err(); err != nil {
+		w.asked = append(w.asked, "abandoned")
+		return nil, err
+	}
+	_, w.bounded = ctx.Deadline()
 	w.asked = append(w.asked, "withdraw")
 	if w.withdraw != nil {
 		return nil, w.withdraw
@@ -175,7 +184,8 @@ func verified(t *testing.T) *document.Object {
 func open(t *testing.T, saved *document.Object) (*Service, *world) {
 	t.Helper()
 	w := &world{t: t, file: saved}
-	s := New(Dependencies{Documents: w, Tasks: w, Models: w, Leases: w, Delivery: true, NewID: func() string { return computerID }})
+	s := New(Dependencies{Documents: w, Tasks: w, Models: w, Leases: w, Delivery: true, NewID: func() string { return computerID },
+		WithTimeout: context.WithTimeout})
 	answer(t)(s.Initialize(context.Background(), InitializeCommand{}))
 	if result, err := s.Attach(context.Background(), AttachCommand{Authority: w}); err != nil || result.Status != Done {
 		t.Fatal(result, err)

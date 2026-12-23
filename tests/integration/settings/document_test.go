@@ -159,7 +159,7 @@ func (d *desktop) start(ctx context.Context) {
 	}
 	d.file = file
 	d.service = service.New(service.Dependencies{
-		Documents: faults{file, d}, Tasks: d, Models: d, Delivery: true,
+		Documents: faults{file, d}, Tasks: d, Models: d, Delivery: true, WithTimeout: context.WithTimeout,
 		NewID: func() string { return d.newID },
 	})
 	answered(d.service.Initialize(ctx, service.InitializeCommand{}))

@@ -133,3 +133,42 @@ func TestALostWriterAdoptsNothing(t *testing.T) {
 		t.Fatal("a fenced writer adopted a document")
 	}
 }
+
+// The deadline of a delivery ends inside its write. The withdrawal that the
+// failure requires is made all the same, once, with a time limit of its own.
+func TestAnEndedDeliveryStillWithdraws(t *testing.T) {
+	s, w := open(t, verified(t))
+	expected := slot(t, s)
+	ctx, expire := context.WithCancel(context.Background())
+	defer expire()
+	w.on = map[string]func(){"saved": expire}
+	got, err := s.Replace(ctx, ReplaceCommand{Scope: scope, Expected: expected, Next: pending()})
+	if err != nil || got.Publication != repo.DocumentUnknown {
+		t.Fatal(got, err)
+	}
+	if order := w.order(); order != "lease save withdraw release" || !w.bounded {
+		t.Fatal(order, w.bounded)
+	}
+	cut, err := s.Cut(ctx, CutCommand{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outcome(t, cut.Outcome, Done, "")
+	if order := w.order(); order != "" {
+		t.Fatal("asked again", order)
+	}
+}
+
+func TestACutWhoseCallerHasGoneStillWithdraws(t *testing.T) {
+	s, w := open(t, verified(t))
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	cut, err := s.Cut(gone, CutCommand{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outcome(t, cut.Outcome, Done, "")
+	if order := w.order(); order != "withdraw" || !w.bounded {
+		t.Fatal(order, w.bounded)
+	}
+}
