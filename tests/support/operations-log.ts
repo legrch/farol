@@ -1,0 +1,143 @@
+import { createHash } from "node:crypto";
+import type { Json, Outcome } from "../../apps/desktop/bridge/wire";
+import type { OperationsLink } from "../../apps/desktop/operations/store";
+import {
+  OperationLabelSchema,
+  OperationTargetSchema,
+  type OperationEntry,
+} from "../../apps/desktop/renderer/operations-contract";
+
+// The operations log as the recording client sees it, held in memory. It keeps
+// entries and answers reads; it is not the log's rules. Those live in Go and are
+// tested there (modules/computer, `audit` packages).
+
+export type FakeLogCall = Readonly<{ method: string; body: any }>;
+
+export const identity = (id: string) =>
+  createHash("sha256").update(id, "utf8").digest("hex");
+
+export function answered(data: unknown): Outcome {
+  return { status: "ok", data } as unknown as Outcome;
+}
+
+export type FakeLog = {
+  readonly entries: OperationEntry[];
+  readonly calls: FakeLogCall[];
+  /** Replaces the answer of a call; undefined takes the call as usual. */
+  intercept:
+    ((method: string, body: any) => Promise<Outcome> | undefined) | undefined;
+  /** Entries as they were sent, in order. */
+  sent: () => any[];
+  take: (method: string, body: any) => Outcome;
+  readonly link: OperationsLink;
+};
+
+export function fakeOperationsLog(): FakeLog {
+  const entries: OperationEntry[] = [];
+  const calls: FakeLogCall[] = [];
+  const counters = new Map<string, any>();
+  let labels: { id: string; label: string }[] = [];
+  const resolved = (entry: any, workspaceId: string | undefined) => {
+    const { workspace: _, relativePath, ...target } = entry.target;
+    const known = labels.filter(({ id }) => id === workspaceId);
+    return {
+      ...entry,
+      target: OperationTargetSchema.parse(
+        workspaceId === undefined
+          ? target
+          : known.length === 1
+            ? {
+                ...target,
+                workspace: known[0]!.label,
+                workspaceIdentity: identity(workspaceId),
+                ...(relativePath === undefined ? {} : { relativePath }),
+              }
+            : { ...target, workspace: "[unknown workspace]" },
+      ),
+    } as OperationEntry;
+  };
+  const settled = () => {
+    const observed = new Set(
+      entries.flatMap(({ lifecycle }) =>
+        lifecycle?.phase === "observed" ? [lifecycle.id] : [],
+      ),
+    );
+    return entries
+      .filter(
+        ({ lifecycle }) =>
+          lifecycle?.phase !== "started" || !observed.has(lifecycle.id),
+      )
+      .sort((a, b) => a.at - b.at || 0);
+  };
+  const answer = (method: string, body: any): Outcome => {
+    if (method === "operation.log.append") {
+      if (body.diagnostics) counters.set(body.writer, body.diagnostics);
+      for (const item of body.entries)
+        entries.push(resolved(item.entry, item.workspaceId));
+      return answered({
+        entries: body.entries.map(() => "kept"),
+        saved: true,
+      });
+    }
+    if (method === "operation.log.labels") {
+      if (body.workspaces)
+        labels = body.workspaces.map(({ id, label }: any) => ({
+          id,
+          label: OperationLabelSchema.parse(label),
+        }));
+      return answered({ workspaces: labels, saved: true });
+    }
+    if (method === "operation.log.flush") {
+      if (body.diagnostics) counters.set(body.writer, body.diagnostics);
+      return answered({ saved: true, drained: true });
+    }
+    if (method === "operation.log.snapshot") {
+      const others = [...counters].filter(([writer]) => writer !== body.writer);
+      const sum = (key: string) =>
+        others.reduce((total, [, value]) => total + value[key], 0);
+      const rows = settled();
+      const revision = identity(JSON.stringify([rows, others]));
+      return answered({
+        revision,
+        unchanged: body.known === revision,
+        entries: body.known === revision ? [] : rows,
+        diagnostics: {
+          unmappedCodes: sum("unmappedCodes"),
+          rejectedMetadata: sum("rejectedMetadata"),
+          recentRejections: others
+            .flatMap(([, value]) => value.recentRejections)
+            .slice(-5),
+          writeFailures: sum("writeFailures"),
+          droppedEntries: sum("droppedEntries"),
+          unrecordedUncertainEntries: sum("unrecordedUncertainEntries"),
+        },
+        corruptLines: 0,
+        readIncomplete: false,
+      });
+    }
+    return {
+      status: "unavailable",
+      code: "capability_unavailable",
+    } as unknown as Outcome;
+  };
+  const log: FakeLog = {
+    entries,
+    calls,
+    /** Replaces the answer of a call; undefined takes the call as usual. */
+    intercept: undefined as
+      ((method: string, body: any) => Promise<Outcome> | undefined) | undefined,
+    sent: () =>
+      calls.flatMap(({ method, body }) =>
+        method === "operation.log.append" ? body.entries : [],
+      ),
+    take: answer,
+    link: {
+      request: async (method: string, body: Json): Promise<Outcome> => {
+        const copy = JSON.parse(JSON.stringify(body));
+        calls.push({ method, body: copy });
+        return (await log.intercept?.(method, copy)) ?? answer(method, copy);
+      },
+    },
+  };
+  return log;
+}

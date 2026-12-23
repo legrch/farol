@@ -48,7 +48,6 @@ export function armQuit(
       cells.connector.startupResumeCancelled.set(true);
     },
     connectorStartCancellation: cells.connector.startCancellation.get,
-    processAuditObserver: cells.desk.processAuditObserver.get,
     connectorTransportWatch: connectorHost.connectorTransportWatch,
     connectorTransportTimer: connectorHost.connectorTransportTimer,
     connectorConnection: connectorHost.connectorConnection,
@@ -56,7 +55,6 @@ export function armQuit(
     connectorStatusTimer: connectorHost.connectorStatusTimer,
     installedUpdates: done.installedUpdates,
     operationsLog: done.openedOperationsStore,
-    processAuditCollector: cells.desk.processAuditCollector.get,
     takeAttachmentTask: cells.chatTask.attachmentTask.take,
     stagingCleanups: cells.chatTask.stagingCleanups,
     takeAgentCheck: cells.agent.check.take,
@@ -71,7 +69,6 @@ export function armQuit(
     connectorStartInFlight: cells.connector.startInFlight.get,
     startupConnectionChecking: cells.connector.startupChecking.get,
     stopAndConfirmComputerMcp: connectorHost.stopAndConfirmComputerMcp,
-    operationsStore: done.operationsStore,
     takeModelLifecycle: cells.desk.modelLifecycle.take,
     routeB: done.contextHost.routeB,
     relay: done.bridge.relay,

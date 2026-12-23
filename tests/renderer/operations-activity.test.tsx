@@ -792,15 +792,11 @@ it("groups only observations bound to the same process and searches the group by
 
 it("shows only resolved owner targets from current and legacy store records", async () => {
   // Disposable store + scripted IPC only; no Electron or live provider evidence.
-  const fs = await import("node:fs/promises");
-  const os = await import("node:os");
-  const path = await import("node:path");
   const { OperationsStore } =
     await import("../../apps/desktop/operations/store");
-  const directory = await fs.mkdtemp(
-    path.join(os.tmpdir(), "farol-b14-activity-"),
-  );
-  const store = new OperationsStore(directory);
+  const { fakeOperationsLog } = await import("../support/operations-log");
+  const log = fakeOperationsLog();
+  const store = new OperationsStore(() => log.link);
   const privateSentence = "My private sentence about an appointment";
   const privatePath = "private appointment notes.txt";
   const f = fixture();
@@ -829,19 +825,14 @@ it("shows only resolved owner targets from current and legacy store records", as
       );
     expect(await store.flush(5000)).toBe(true);
     const snapshot = await store.snapshot(5000);
-    const segment = (await fs.readdir(directory)).find((name) =>
-      name.endsWith(".jsonl"),
-    )!;
-    await fs.appendFile(
-      path.join(directory, segment),
-      JSON.stringify({
-        ...snapshot.entries[0],
-        id: crypto.randomUUID(),
-        // Fixture chronology must not depend on whether Date.now calls tie.
-        at: Math.max(...snapshot.entries.map((entry) => entry.at)) + 1,
-        target: { workspace: privateSentence, relativePath: privatePath },
-      }) + "\n",
-    );
+    // An entry as history may still hold it: a raw target under a newer time.
+    log.entries.push({
+      ...snapshot.entries[0]!,
+      id: crypto.randomUUID(),
+      // Fixture chronology must not depend on whether Date.now calls tie.
+      at: Math.max(...snapshot.entries.map((entry) => entry.at)) + 1,
+      target: { workspace: privateSentence, relativePath: privatePath },
+    });
     await c.start();
     await c.refresh();
     await expect.poll(() => c.getSnapshot().activity.length).toBe(3);
@@ -871,7 +862,6 @@ it("shows only resolved owner targets from current and legacy store records", as
     c.dispose();
     host.remove();
     await store.shutdown(5000);
-    await fs.rm(directory, { recursive: true, force: true });
   }
 });
 

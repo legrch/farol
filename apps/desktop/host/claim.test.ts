@@ -17,9 +17,6 @@ function ports(log: string[], overrides: Partial<ClaimPorts> = {}) {
     connectorStartCancellation: () => ({
       abort: () => void log.push("connector-start"),
     }),
-    processAuditObserver: () => ({
-      stop: () => void log.push("process-audit"),
-    }),
     connectorTransportWatch: {
       current: { close: () => void log.push("transport-watch") },
     },
@@ -49,7 +46,6 @@ describe("quit claim steps", () => {
       "task-admission",
       "connector-resume",
       "connector-start",
-      "process-audit",
       "transport-watch",
       "transport-timer",
       "connection",
@@ -77,7 +73,6 @@ describe("quit claim steps", () => {
       "task-admission",
       "connector-resume",
       "connector-start",
-      "process-audit",
       "transport-watch",
       "connection",
       "e2e-observer:farol-e2e-observe-connection",
@@ -103,12 +98,10 @@ describe("quit claim steps", () => {
   it("reads each owner when the step runs, not when the steps were built", () => {
     const log: string[] = [];
     let cancellation: { abort(): void } | null = null;
-    let observer: { stop(): void } | undefined;
     const watch: { current: { close(): void } | null } = { current: null };
     const steps = quitClaim(
       ports(log, {
         connectorStartCancellation: () => cancellation,
-        processAuditObserver: () => observer,
         connectorTransportWatch: watch,
       }),
     );
@@ -123,7 +116,6 @@ describe("quit claim steps", () => {
     ]);
     log.length = 0;
     cancellation = { abort: () => void log.push("late-abort") };
-    observer = { stop: () => void log.push("late-stop") };
     watch.current = { close: () => void log.push("late-close") };
     run(steps);
     expect(log).toEqual([
@@ -131,7 +123,6 @@ describe("quit claim steps", () => {
       "task-admission",
       "connector-resume",
       "late-abort",
-      "late-stop",
       "late-close",
       "connection",
       "update-timer",

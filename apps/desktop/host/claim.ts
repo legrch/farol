@@ -21,7 +21,6 @@ export type ClaimPorts = Readonly<{
   /** The owner write: a launch-time connector resume must not start after Quit. */
   cancelConnectorResume: () => void;
   connectorStartCancellation: () => { abort(): void } | null | undefined;
-  processAuditObserver: () => { stop(): void } | undefined;
   connectorTransportWatch: Held<{ close(): void } | null>;
   connectorTransportTimer: Held<NodeJS.Timeout | null>;
   connectorConnection: { close(): unknown };
@@ -49,7 +48,6 @@ export function quitClaim(ports: ClaimPorts): readonly ClaimStep[] {
       name: "connector-start",
       run: () => ports.connectorStartCancellation()?.abort(),
     },
-    { name: "process-audit", run: () => ports.processAuditObserver()?.stop() },
     {
       name: "transport-watch",
       run: () => ports.connectorTransportWatch.current?.close(),

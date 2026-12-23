@@ -6,6 +6,9 @@ const row = (
   droppable: boolean,
   lifecycle?: QueuedEntry["lifecycle"],
 ): QueuedEntry => ({
+  entry: {} as QueuedEntry["entry"],
+  sequence: 0,
+  workspaceId: undefined,
   encoded: Buffer.alloc(bytes),
   at: 0,
   lifecycle,

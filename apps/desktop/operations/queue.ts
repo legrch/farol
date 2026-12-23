@@ -1,9 +1,14 @@
 import type { OperationEntry } from "../renderer/operations-contract";
 
-// Pure admission rules for the bounded write queue. The store owns the queue
-// itself; these decide what is queued, what may be evicted and whether it fits.
+// Pure admission rules for the bounded queue of entries not yet taken by the log
+// owner. The store owns the queue itself; these decide what is queued, what may be evicted and whether it fits.
 
 export type QueuedEntry = {
+  entry: OperationEntry;
+  /** Its place in the order of recording, given on admission. */
+  sequence: number;
+  /** The caller's identifier; the log owner resolves it. */
+  workspaceId: string | undefined;
   encoded: Buffer;
   at: number;
   lifecycle: OperationEntry["lifecycle"];
@@ -12,8 +17,14 @@ export type QueuedEntry = {
 
 /** Pending and unknown entries are never droppable: they are the only record
  * of an effect whose outcome is not known. */
-export function queuedEntry(entry: OperationEntry): QueuedEntry {
+export function queuedEntry(
+  entry: OperationEntry,
+  workspaceId?: string,
+): QueuedEntry {
   return {
+    entry,
+    sequence: 0,
+    workspaceId,
     encoded: Buffer.from(JSON.stringify(entry) + "\n"),
     at: entry.at,
     lifecycle: entry.lifecycle,

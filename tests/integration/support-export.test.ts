@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import { createHash } from "node:crypto";
 import { OperationsStore } from "../../apps/desktop/operations/store";
+import { fakeOperationsLog } from "../support/operations-log";
 import { supportOperationMetadata } from "../../apps/desktop/operations/support";
 import type { OperationEntry } from "../../apps/desktop/renderer/operations-contract";
 import path from "node:path";
@@ -460,7 +461,8 @@ describe("content-free support export", () => {
       if (added.snapshot.status !== "ready")
         throw Error("fixture settings missing");
       const configured = added.snapshot.settings.computer.workspaces[0]!;
-      const store = new OperationsStore(path.join(root, "operations"));
+      const log = fakeOperationsLog();
+      const store = new OperationsStore(() => log.link);
       try {
         store.setWorkspaceLabels([configured]);
         store.record(

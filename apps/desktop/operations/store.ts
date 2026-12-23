@@ -1,104 +1,124 @@
-import type { NativeRefusalReason } from "../renderer/native-refusal";
-import fs from "node:fs";
-import path from "node:path";
-import type { ComputerProcessTerminalAudit } from "../bridge/wire";
 import { randomUUID } from "node:crypto";
+import { BridgeError } from "../bridge/errors";
+import type { ComputerReadRequest, Json, Outcome } from "../bridge/wire";
+import type { NativeRefusalReason } from "../renderer/native-refusal";
 import { createTotalOperationsRecorder } from "./recorder";
-import { resolveOperationTarget, resolveOperationsSnapshot } from "./target";
+import { resolveOperationsSnapshot } from "./target";
 import { buildEntry, observedReferences } from "./entry";
-import {
-  bindingOrNull,
-  diagnosticMatches,
-  lookupIncomplete,
-  validRequestId,
-} from "./lookup";
 import { planEviction, queuedEntry, type QueuedEntry } from "./queue";
-import {
-  dayMs,
-  diagnosticsExpired,
-  diagnosticsName,
-  orderSegments,
-  segmentName,
-  segmentsToDelete,
-  trustedFile,
-  type SegmentIndex,
-} from "./retention";
-import {
-  addDiagnostics,
-  completedTail,
-  growingTail,
-  mergeDiagnostics,
-  settleEntries,
-  trustedActiveLifecycles,
-} from "./snapshot";
-import {
-  buildTerminalEntry,
-  matchesTerminalOperation,
-  parseTerminalAuditDetails,
-  terminalAdmissible,
-  terminalExecutionFacts,
-  terminalExit,
-  terminalKey,
-  terminalRepeatVerdict,
-} from "./terminal";
 import {
   OperationEntrySchema,
   OperationsDiagnosticsSchema,
+  WorkspaceReadDiagnosticSchema,
   type OperationMetadata,
-  type OperationRejection,
   type OperationEntry,
+  type OperationRejection,
   type OperationsRecorder,
   type OperationsSnapshot,
   type ExecutionReferences,
-  type OperationReference,
 } from "../renderer/operations-contract";
 
-export const operationsLimits = {
-  days: 30,
-  bytes: 8 * 1024 * 1024,
-  segmentBytes: 64 * 1024,
-  entries: 20000,
-} as const;
-type Labels = readonly { workspaceId: string; label: string }[];
+/** The Go core, which alone reads and writes the operations log. */
+export type OperationsLink = Readonly<{
+  request: (
+    method: string,
+    body: Json,
+    options?: { timeoutMs?: number },
+  ) => Promise<Outcome>;
+}>;
 
-/** One bounded, serial writer. No filesystem work runs in recording callers.
- * Each process owns its segments and diagnostics; readers validate disk data. */
-export class OperationsStore implements OperationsRecorder {
-  private segment = "";
-  private segmentTime = 0;
-  private segmentDay: number | undefined;
-  private readonly writer: string;
-  private writeFailures = 0;
-  private droppedEntries = 0;
-  private unrecordedUncertainEntries = 0;
-  private readonly queue: QueuedEntry[] = [];
-  // Includes the active batch until its write, sync and close have settled.
-  private pendingBytes = 0;
-  private labels: Labels | undefined;
-  private currentLabels: Labels | undefined;
-  private labelRefreshSequence = 0;
-  private readLabelsCache: Labels = [];
-  private running: Promise<void> | undefined;
-  private scheduled: NodeJS.Immediate | undefined;
-  private readonly retentionTimer: NodeJS.Timeout;
-  private retentionPending = false;
-  private closed = false;
-  private readonly activeLifecycles = new Set<string>();
-  private diagnosticsDirty = false;
-  private cached: OperationsSnapshot = {
-    entries: [],
-    corruptLines: 0,
+type Labels = readonly { workspaceId: string; label: string }[];
+type Counters = ReturnType<typeof emptyCounters>;
+type LogRead = Omit<OperationsSnapshot, keyof Counters> & Counters;
+type Lookup =
+  | {
+      status: "found";
+      requestId: string;
+      diagnostic: NonNullable<OperationEntry["readDiagnostic"]>;
+    }
+  | { status: "unavailable" | "incomplete" | "not_retained" };
+
+const batchEntries = 64;
+const batchBytes = 256 * 1024;
+const identifierBound = 16384;
+// A request that times out ends the whole pipe, so a log call gets as long as
+// the pipe allows anything.
+const callMs = 30000;
+const maxRecentRejections = 5;
+
+function emptyCounters() {
+  return {
+    unmappedCodes: 0,
+    rejectedMetadata: 0,
+    recentRejections: [] as OperationRejection[],
     writeFailures: 0,
     droppedEntries: 0,
     unrecordedUncertainEntries: 0,
-    unmappedCodes: 0,
-    rejectedMetadata: 0,
-    recentRejections: [],
   };
-  private reading: Promise<OperationsSnapshot> | undefined;
-  private terminalWrites: Promise<void> = Promise.resolve();
-  private terminalPending = 0;
-  private readonly terminalUnknown = new Set<string>();
+}
+
+/** Two sets of counts, the later rejections last. */
+function counted(a: Counters, b: Counters): Counters {
+  return {
+    unmappedCodes: a.unmappedCodes + b.unmappedCodes,
+    rejectedMetadata: a.rejectedMetadata + b.rejectedMetadata,
+    recentRejections: [...a.recentRejections, ...b.recentRejections].slice(
+      -maxRecentRejections,
+    ),
+    writeFailures: a.writeFailures + b.writeFailures,
+    droppedEntries: a.droppedEntries + b.droppedEntries,
+    unrecordedUncertainEntries:
+      a.unrecordedUncertainEntries + b.unrecordedUncertainEntries,
+  };
+}
+
+/** A string the pipe can carry; anything else names no workspace. */
+function identifier(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  return typeof value === "string" &&
+    value.length <= identifierBound &&
+    !/\p{Cs}/u.test(value)
+    ? value
+    : "[unrepresentable]";
+}
+
+/** Nothing was sent, or the pipe refused it before any handler ran. */
+const untaken = (outcome: Outcome) =>
+  outcome.status === "unavailable" &&
+  (outcome.code === "handler_backpressure" ||
+    outcome.code === "capability_unavailable");
+
+/** The recording side of the operations log. It reads and writes no file: the
+ * Go core owns them. Recording never waits and never fails the operation it
+ * records; entries wait here in a bounded queue and are sent in order, one
+ * batch at a time. A batch whose answer is not known is counted as lost and is
+ * never sent again. */
+export class OperationsStore implements OperationsRecorder {
+  private readonly writer: string;
+  private counters = emptyCounters();
+  private readonly queue: QueuedEntry[] = [];
+  // Includes the batch in flight until it is answered.
+  private pendingBytes = 0;
+  // Names not yet told, each with the last entry recorded before the change.
+  // Entries are sent ahead of the names that follow them, as they happened.
+  private names: { labels: Labels; after: number }[] = [];
+  private sequence = 0;
+  private currentLabels: Labels | undefined;
+  private labelRefreshSequence = 0;
+  private sending: Promise<boolean> | undefined;
+  private scheduled: NodeJS.Immediate | undefined;
+  private retry: NodeJS.Timeout | undefined;
+  private closed = false;
+  private final: Promise<boolean> | undefined;
+  private readonly activeLifecycles = new Set<string>();
+  private diagnosticsDirty = false;
+  private cached: LogRead = {
+    entries: [],
+    corruptLines: 0,
+    ...emptyCounters(),
+  };
+  private revision: string | undefined;
+  private reading: Promise<LogRead> | undefined;
   private readonly recorder = createTotalOperationsRecorder(
     {
       begin: (metadata) => this.beginEntry(metadata),
@@ -112,133 +132,32 @@ export class OperationsStore implements OperationsRecorder {
       this.diagnosticsDirty = true;
       this.schedule();
     },
-    () => this.currentLabels ?? [],
   );
   readonly begin = this.recorder.begin;
   readonly beginExecution = this.recorder.beginExecution;
   readonly record = this.recorder.record;
   readonly setWorkspaceLabels = this.recorder.setWorkspaceLabels;
   constructor(
-    readonly directory: string,
+    private readonly link: () => OperationsLink | null | undefined,
     private readonly now = Date.now,
-    private readonly limits: {
-      days: number;
-      bytes: number;
-      segmentBytes: number;
-      entries: number;
-    } = operationsLimits,
-    private readonly io = fs.promises,
     private readonly queueLimit = 1024,
     private readonly queueByteLimit = 1024 * 1024,
+    private readonly retryMs = 250,
   ) {
     this.writer = `${String(this.now()).padStart(13, "0")}-${randomUUID()}`;
-    this.requestRetention();
-    this.retentionTimer = setInterval(() => this.requestRetention(), dayMs);
-    this.retentionTimer.unref();
-  }
-  private requestRetention(): void {
-    if (this.closed) return;
-    // One coalesced request; maintenance never starts a second writer.
-    this.retentionPending = true;
-    this.schedule();
-  }
-  private async prepare(): Promise<void> {
-    await this.io.mkdir(this.directory, { recursive: true, mode: 0o700 });
-    await this.validateDirectory();
-  }
-  private async validateDirectory(): Promise<void> {
-    const stat = await this.io.lstat(this.directory);
-    if (
-      !stat.isDirectory() ||
-      stat.isSymbolicLink() ||
-      stat.uid !== process.getuid?.() ||
-      (stat.mode & 0o777) !== 0o700
-    )
-      throw Error("OPERATIONS_DIRECTORY_UNSAFE");
-  }
-  private async open(file: string, flags: number) {
-    const handle = await this.io.open(
-      file,
-      flags | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK,
-      0o600,
-    );
-    try {
-      const stat = await handle.stat();
-      if (
-        !stat.isFile() ||
-        stat.nlink !== 1 ||
-        stat.uid !== process.getuid?.() ||
-        (stat.mode & 0o777) !== 0o600
-      )
-        throw Error("OPERATIONS_FILE_UNSAFE");
-      return { handle, stat };
-    } catch (error) {
-      await handle.close();
-      throw error;
-    }
   }
   private updateLabels(workspaces: Labels): void {
     if (this.closed) return;
     this.labelRefreshSequence++;
-    // Coalesced and bounded, through the same writer as observations.
+    // Coalesced and bounded, sent before the entries that follow.
     const labels = workspaces
       .slice(0, 128)
       .map(({ workspaceId, label }) => ({ workspaceId, label }));
-    this.schedule();
-    this.labels = labels;
+    // Changes with nothing recorded between them are one change.
+    if (this.names.at(-1)?.after === this.sequence) this.names.pop();
+    this.names = [...this.names, { labels, after: this.sequence }].slice(-64);
     this.currentLabels = labels;
-  }
-  private async replace(file: string, value: unknown): Promise<void> {
-    const temporary = path.join(this.directory, `${randomUUID()}.tmp`);
-    const { handle } = await this.open(
-      temporary,
-      fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL,
-    );
-    try {
-      try {
-        await handle.writeFile(JSON.stringify(value));
-        await handle.sync();
-      } finally {
-        await handle.close();
-      }
-      await this.io.rename(temporary, file);
-    } finally {
-      await this.io.unlink(temporary).catch(() => undefined);
-    }
-  }
-  private async readLabels(): Promise<Labels> {
-    try {
-      await this.validateDirectory();
-      const { handle, stat } = await this.open(
-        path.join(this.directory, "workspace-labels.json"),
-        fs.constants.O_RDONLY,
-      );
-      try {
-        if (stat.size > 65536) return [];
-        const value: unknown = JSON.parse(await handle.readFile("utf8"));
-        if (!value || typeof value !== "object" || Array.isArray(value))
-          return [];
-        // Validate each owner label independently; one corrupt sibling grants nothing.
-        return Object.entries(value)
-          .flatMap(([workspaceId, label]) => {
-            try {
-              const target = resolveOperationTarget(
-                { workspace: workspaceId },
-                [{ workspaceId, label: label as string }],
-                "identifier",
-              );
-              return [{ workspaceId, label: target.workspace! }];
-            } catch {
-              return [];
-            }
-          })
-          .slice(0, 128);
-      } finally {
-        await handle.close();
-      }
-    } catch {
-      return [];
-    }
+    this.schedule();
   }
   /** The current owner label of one workspace, without IO. Unknown is undefined. */
   workspaceLabel(workspaceId: string): string | undefined {
@@ -246,25 +165,50 @@ export class OperationsStore implements OperationsRecorder {
       (entry) => entry.workspaceId === workspaceId,
     )?.label;
   }
-  /** Load the private owner index before a separate MCP writer serves requests.
-   * Missing/unreadable configuration leaves all workspace targets unresolved. */
+  /** The owner index as the log holds it, for a process that does not tell it.
+   * Unanswered leaves all workspace names unresolved. */
   async loadWorkspaceLabels(deadlineMs = 100, refresh = false): Promise<void> {
     const sequence = refresh ? ++this.labelRefreshSequence : 0;
+    const labels = await this.within(this.readLabels(), deadlineMs, []);
+    if (refresh) {
+      if (sequence === this.labelRefreshSequence && !this.closed)
+        this.currentLabels = labels;
+    } else this.currentLabels ??= labels;
+  }
+  private async readLabels(): Promise<Labels> {
+    try {
+      const outcome = await this.call("operation.log.labels", {});
+      if (outcome.status !== "ok") return [];
+      const { workspaces } = outcome.data as unknown as {
+        workspaces: readonly { id: string; label: string }[];
+      };
+      return workspaces.map(({ id, label }) => ({ workspaceId: id, label }));
+    } catch {
+      return [];
+    }
+  }
+  private async within<T>(
+    work: Promise<T>,
+    deadlineMs: number,
+    late: T,
+  ): Promise<T> {
     let timer: NodeJS.Timeout | undefined;
     try {
-      const labels = await Promise.race([
-        this.readLabels(),
-        new Promise<Labels>((resolve) => {
-          timer = setTimeout(() => resolve([]), Math.max(0, deadlineMs));
+      return await Promise.race([
+        work,
+        new Promise<T>((resolve) => {
+          timer = setTimeout(() => resolve(late), Math.max(0, deadlineMs));
         }),
       ]);
-      if (refresh) {
-        if (sequence === this.labelRefreshSequence && !this.closed)
-          this.currentLabels = labels;
-      } else this.currentLabels ??= labels;
     } finally {
       clearTimeout(timer);
     }
+  }
+  private call(method: string, body: Json): Promise<Outcome> {
+    const link = this.link();
+    return link
+      ? link.request(method, body, { timeoutMs: callMs })
+      : Promise.reject(new BridgeError("unavailable", "backend_unavailable"));
   }
   private beginEntry(
     metadata: OperationMetadata,
@@ -308,8 +252,8 @@ export class OperationsStore implements OperationsRecorder {
     };
   }
   private lost(items: readonly QueuedEntry[]): void {
-    this.droppedEntries += items.length;
-    this.unrecordedUncertainEntries += items.filter(
+    this.counters.droppedEntries += items.length;
+    this.counters.unrecordedUncertainEntries += items.filter(
       ({ droppable }) => !droppable,
     ).length;
     this.diagnosticsDirty = true;
@@ -324,8 +268,9 @@ export class OperationsStore implements OperationsRecorder {
     requestedAt?: number,
     reason?: NativeRefusalReason,
   ): void {
+    const { workspace, ...target } = metadata.target;
     const entry = buildEntry({
-      metadata,
+      metadata: { ...metadata, target },
       id: randomUUID(),
       at: this.now(),
       outcome,
@@ -336,20 +281,19 @@ export class OperationsStore implements OperationsRecorder {
       requestedAt,
       reason,
     });
-    this.enqueue(entry);
+    this.enqueue(queuedEntry(entry, identifier(workspace)));
   }
-  private enqueue(entry: OperationEntry): boolean {
-    const lifecycle = entry.lifecycle;
-    const item = queuedEntry(entry);
+  private enqueue(item: QueuedEntry): void {
+    const lifecycle = item.lifecycle;
     if (this.closed) {
       this.lost([item]);
-      return false;
+      return;
     }
     this.schedule();
     // An oversized entry cannot fit even after eviction. Keep existing rows.
     if (item.encoded.length > this.queueByteLimit) {
       this.lost([item]);
-      return false;
+      return;
     }
     const { victims, fits } = planEviction(
       this.queue,
@@ -360,7 +304,7 @@ export class OperationsStore implements OperationsRecorder {
     );
     if (!fits) {
       this.lost([item]);
-      return false;
+      return;
     }
     for (const index of victims.reverse()) {
       const removed = this.queue.splice(index, 1);
@@ -372,6 +316,7 @@ export class OperationsStore implements OperationsRecorder {
       this.pendingBytes -= removed[0]!.encoded.length;
       this.lost(removed);
     }
+    item.sequence = ++this.sequence;
     this.queue.push(item);
     this.pendingBytes += item.encoded.length;
     // A start becomes evictable only after its observation was admitted.
@@ -383,365 +328,204 @@ export class OperationsStore implements OperationsRecorder {
       );
       if (start) start.droppable = true;
     }
-    return true;
   }
-  /** Append an observation without changing the original MCP result. The
-   * original reference must already exist in this store. A timed-out write is
-   * never repeated in this owner lifetime. */
-  recordTerminalObservation(
-    reference: OperationReference,
-    fact: ComputerProcessTerminalAudit,
-  ): Promise<
-    "recorded" | "duplicate" | "conflict" | "unavailable" | "unknown"
-  > {
-    if (this.closed || this.terminalPending >= 64)
-      return Promise.resolve("unavailable");
-    this.terminalPending++;
-    let attemptedKey: string | undefined;
-    const work = this.terminalWrites
-      .then(async () => {
-        if (!terminalAdmissible(reference, fact)) return "unavailable" as const;
-        const auditDetails = parseTerminalAuditDetails(fact);
-        if (auditDetails && !auditDetails.success)
-          return "unavailable" as const;
-        const key = terminalKey(fact);
-        if (this.terminalUnknown.has(key)) return "unknown" as const;
-        if (this.terminalUnknown.size >= 1024) return "unavailable" as const;
-        const snapshot = await this.snapshot(5000);
-        if (
-          snapshot.readPending ||
-          snapshot.readIncomplete ||
-          snapshot.corruptLines > 0
-        )
-          return "unavailable" as const;
-        const matches = (entry: OperationEntry) =>
-          matchesTerminalOperation(entry, fact);
-        if (
-          !snapshot.entries.some(
-            (entry) => matches(entry) && entry.kind === "computer_shell_start",
-          )
-        )
-          return "unavailable" as const;
-        const exit = terminalExit(fact);
-        const executionFacts = terminalExecutionFacts(fact);
-        const prior = snapshot.entries.find(
-          (entry) =>
-            matches(entry) && entry.kind === "computer.process.terminal",
-        );
-        if (prior && "schema" in prior)
-          return terminalRepeatVerdict(prior, exit, executionFacts);
-        const id = randomUUID();
-        const entry = buildTerminalEntry({
-          id,
-          at: this.now(),
-          reference,
-          exit,
-          executionFacts,
-          auditDetails,
-        });
-        if (!entry) return "unavailable" as const;
-        attemptedKey = key;
-        if (!this.enqueue(entry)) {
-          attemptedKey = undefined;
-          return "unavailable" as const;
-        }
-        if (!(await this.flush(5000))) {
-          this.terminalUnknown.add(key);
-          return "unknown" as const;
-        }
-        const after = await this.snapshot(5000);
-        if (
-          after.readPending ||
-          !after.entries.some((item) => item.id === id)
-        ) {
-          this.terminalUnknown.add(key);
-          return "unknown" as const;
-        }
-        return "recorded" as const;
-      })
-      .catch(() => {
-        if (attemptedKey) this.terminalUnknown.add(attemptedKey);
-        return "unknown" as const;
-      })
-      .finally(() => {
-        this.terminalPending--;
-      });
-    this.terminalWrites = work.then(() => undefined);
-    return work;
+  private get unsent(): boolean {
+    return !!(this.names.length || this.queue.length || this.diagnosticsDirty);
   }
   private schedule(): void {
-    if (this.running || this.scheduled || this.closed) return;
+    if (this.sending || this.scheduled || this.retry || this.closed) return;
     this.scheduled = setImmediate(() => {
       this.scheduled = undefined;
-      this.start();
+      void this.send();
     });
   }
-  private start(): Promise<void> {
-    if (this.running) return this.running;
-    this.running = this.drain()
-      .catch(() => {
-        this.writeFailures++;
-        this.diagnosticsDirty = true;
-      })
-      .finally(() => {
-        this.running = undefined;
-        if (this.queue.length || this.labels || this.retentionPending)
-          this.schedule();
-      });
-    return this.running;
+  private idle(): void {
+    if (this.scheduled) clearImmediate(this.scheduled);
+    clearTimeout(this.retry);
+    this.scheduled = this.retry = undefined;
   }
-  private async drain(): Promise<void> {
-    let diagnosticsFailed = false;
-    do {
-      diagnosticsFailed = false;
-      this.retentionPending = false;
-      const batch = this.queue.splice(0, 64);
-      const labels = this.labels;
-      this.labels = undefined;
-      try {
-        try {
-          await this.prepare();
-        } catch {
-          // Rejected preparation grants no maintenance through this path. Consume
-          // the batch once and retain diagnostics in memory until a future pass.
-          this.writeFailures++;
-          this.lost(batch);
-          diagnosticsFailed = true;
-          continue;
+  /** Sends what waits, in order. False means that nothing takes it now. */
+  private send(): Promise<boolean> {
+    this.idle();
+    this.sending ??= this.drain()
+      .catch(() => false)
+      .then((taken) => {
+        this.sending = undefined;
+        if (this.unsent && taken) this.schedule();
+        else if (this.unsent && !this.closed) {
+          // Entries wait in the queue, within its bounds.
+          this.retry = setTimeout(() => {
+            this.retry = undefined;
+            void this.send();
+          }, this.retryMs);
+          this.retry.unref();
         }
-        try {
-          if (labels)
-            await this.replace(
-              path.join(this.directory, "workspace-labels.json"),
-              Object.fromEntries(labels.map((w) => [w.workspaceId, w.label])),
-            );
-          if (batch.length) await this.writeBatch(batch);
-        } catch {
-          // Never replay an uncertain/partially written batch. Keep counters only.
-          this.writeFailures++;
-          this.lost(batch);
-        }
-      } finally {
-        for (const item of batch) this.pendingBytes -= item.encoded.length;
-        batch.length = 0;
-      }
-      try {
-        await this.prune();
-      } catch {
-        this.writeFailures++;
-        this.diagnosticsDirty = true;
-      }
-      if (this.diagnosticsDirty) {
-        this.diagnosticsDirty = false;
-        const diagnostics = this.diagnostics();
-        try {
-          await this.replace(
-            path.join(this.directory, `${this.writer}.diagnostics.json`),
-            diagnostics,
-          );
-        } catch {
-          this.writeFailures++;
-          this.diagnosticsDirty = true;
-          diagnosticsFailed = true;
-          // No busy retry on a failed disk. A future enqueue/flush can publish counts.
-        }
-      }
-    } while (
-      this.queue.length ||
-      this.labels ||
-      this.retentionPending ||
-      (this.diagnosticsDirty && !diagnosticsFailed)
+        return taken;
+      });
+    return this.sending;
+  }
+  private async drain(): Promise<boolean> {
+    while (this.unsent) {
+      if (!this.link()) return false;
+      const next = this.names[0];
+      const due =
+        next && !(this.queue[0] && this.queue[0].sequence <= next.after);
+      if (!(await (due ? this.sendLabels() : this.sendBatch()))) return false;
+    }
+    return true;
+  }
+  private async sendLabels(): Promise<boolean> {
+    const name = this.names.shift()!;
+    const keep = () => {
+      this.names.unshift(name);
+      return false;
+    };
+    let outcome: Outcome | undefined;
+    try {
+      outcome = await this.call("operation.log.labels", {
+        workspaces: name.labels.map(({ workspaceId, label }) => ({
+          id: workspaceId,
+          label,
+        })),
+      });
+    } catch (error) {
+      if (error instanceof BridgeError && error.state === "unavailable")
+        return keep();
+    }
+    if (outcome && untaken(outcome)) return keep();
+    // Telling the names again changes nothing, so there is nothing to keep.
+    if (
+      outcome?.status !== "ok" ||
+      !(outcome.data as unknown as { saved: boolean }).saved
+    ) {
+      this.counters.writeFailures++;
+      this.diagnosticsDirty = true;
+    }
+    return true;
+  }
+  private nextBatch(): QueuedEntry[] {
+    let count = 0;
+    let bytes = 0;
+    const until = this.names[0]?.after ?? Infinity;
+    while (
+      count < Math.min(this.queue.length, batchEntries) &&
+      this.queue[count]!.sequence <= until
+    ) {
+      bytes += this.queue[count]!.encoded.length;
+      if (count && bytes > batchBytes) break;
+      count++;
+    }
+    return this.queue.splice(0, count);
+  }
+  private async sendBatch(): Promise<boolean> {
+    const batch = this.nextBatch();
+    const diagnostics = this.diagnosticsDirty ? this.diagnostics() : undefined;
+    if (!batch.length && !diagnostics) return true;
+    this.diagnosticsDirty = false;
+    const keep = () => {
+      this.queue.unshift(...batch);
+      this.diagnosticsDirty ||= !!diagnostics;
+      return false;
+    };
+    let outcome: Outcome | undefined;
+    try {
+      outcome = await this.call("operation.log.append", {
+        writer: this.writer,
+        ...(diagnostics ? { diagnostics } : {}),
+        entries: batch.map((item) => ({
+          ...(item.workspaceId === undefined
+            ? {}
+            : { workspaceId: item.workspaceId }),
+          entry: item.entry as unknown as Json,
+        })),
+      });
+    } catch (error) {
+      // Only this state says that nothing left the process.
+      if (error instanceof BridgeError && error.state === "unavailable")
+        return keep();
+    }
+    if (outcome && untaken(outcome)) return keep();
+    for (const item of batch) this.pendingBytes -= item.encoded.length;
+    this.settle(batch, diagnostics !== undefined, outcome);
+    return true;
+  }
+  /** Counts what a sent batch did not keep. None of it is sent again. */
+  private settle(
+    batch: readonly QueuedEntry[],
+    withCounts: boolean,
+    outcome: Outcome | undefined,
+  ): void {
+    const answer =
+      outcome?.status === "ok"
+        ? (outcome.data as unknown as { entries: string[]; saved: boolean })
+        : undefined;
+    const lost = batch.filter((_, n) => answer?.entries[n] !== "kept");
+    const refused = batch.filter((_, n) => answer?.entries[n] === "refused");
+    for (const { entry } of refused) this.rejected(entry.kind);
+    if (lost.length) {
+      if (lost.length > refused.length) this.counters.writeFailures++;
+      this.lost(lost);
+    } else if (withCounts && !answer?.saved) {
+      this.counters.writeFailures++;
+      // No busy retry on a failed disk: the next record or flush publishes it.
+    }
+  }
+  private rejected(kind: string): void {
+    this.counters.rejectedMetadata++;
+    this.counters.recentRejections = [
+      ...this.counters.recentRejections,
+      { kind, issues: [{ path: "(root)", code: "custom" }] },
+    ].slice(-maxRecentRejections);
+  }
+  private diagnostics(): Counters {
+    return counted(this.recorder.diagnostics(), this.counters);
+  }
+  private failures(): number {
+    return this.diagnostics().writeFailures;
+  }
+  /** Sends what waits and has the log owner store this writer's counts. */
+  private async settleAll(closing: boolean): Promise<boolean> {
+    const before = this.failures();
+    while (this.unsent) if (!(await this.send())) return false;
+    if (!this.link()) return !closing || this.failures() === before;
+    let outcome: Outcome;
+    try {
+      outcome = await this.call("operation.log.flush", {
+        writer: this.writer,
+        diagnostics: this.diagnostics(),
+        ...(closing ? { closing: true } : {}),
+      });
+    } catch {
+      return false;
+    }
+    const answer = outcome.data as unknown as {
+      saved: boolean;
+      drained: boolean;
+    };
+    return (
+      outcome.status === "ok" &&
+      answer.saved &&
+      answer.drained &&
+      this.failures() === before
     );
   }
-  private diagnostics() {
-    const recorder = this.recorder.diagnostics();
-    return {
-      unmappedCodes: recorder.unmappedCodes,
-      rejectedMetadata: recorder.rejectedMetadata,
-      recentRejections: recorder.recentRejections,
-      writeFailures: this.writeFailures + recorder.writeFailures,
-      droppedEntries: this.droppedEntries + recorder.droppedEntries,
-      unrecordedUncertainEntries:
-        this.unrecordedUncertainEntries + recorder.unrecordedUncertainEntries,
-    };
-  }
-  private async writeBatch(batch: readonly QueuedEntry[]): Promise<void> {
-    let handle:
-      Awaited<ReturnType<OperationsStore["open"]>>["handle"] | undefined;
-    let size = 0;
-    const close = async () => {
-      if (!handle) return;
-      const current = handle;
-      handle = undefined;
-      try {
-        await current.sync();
-      } finally {
-        await current.close();
-      }
-    };
-    try {
-      for (const { at, encoded } of batch) {
-        const day = Math.floor(at / dayMs);
-        if (this.segment && day !== this.segmentDay) {
-          await close();
-          this.segment = "";
-        }
-        if (!handle) {
-          if (!this.segment) {
-            this.segmentTime = Math.max(this.now(), this.segmentTime + 1);
-            this.segment = `${String(this.segmentTime).padStart(13, "0")}-${randomUUID()}.jsonl`;
-            this.segmentDay = day;
-          }
-          const opened = await this.open(
-            path.join(this.directory, this.segment),
-            fs.constants.O_RDWR | fs.constants.O_APPEND | fs.constants.O_CREAT,
-          );
-          handle = opened.handle;
-          size = opened.stat.size;
-          if (size > 0) {
-            const tail = Buffer.alloc(1);
-            await handle.read(tail, 0, 1, size - 1);
-            if (tail[0] !== 10) {
-              await handle.writeFile("\n");
-              size++;
-            }
-          }
-        }
-        await handle.writeFile(encoded);
-        size += encoded.length;
-        if (size >= this.limits.segmentBytes) {
-          await close();
-          this.segment = "";
-        }
-      }
-    } finally {
-      await close();
-    }
-  }
-  private async segmentIndex(
-    name: string,
-    text: string,
-  ): Promise<SegmentIndex> {
-    const index: SegmentIndex = { first: null, last: null, count: 0 };
-    for (const line of text.split("\n")) {
-      if (!line) continue;
-      index.count++;
-      try {
-        const parsed = OperationEntrySchema.safeParse(JSON.parse(line));
-        if (!parsed.success) continue;
-        const at = parsed.data.at;
-        index.first = Math.min(index.first ?? at, at);
-        index.last = Math.max(index.last ?? at, at);
-      } catch {
-        // Invalid lines remain visible as corruption diagnostics, never content.
-      }
-    }
-    const file = path.join(this.directory, `${name}.index.json`);
-    const serialized = JSON.stringify(index);
-    let previous: string | undefined;
-    try {
-      const { handle, stat } = await this.open(file, fs.constants.O_RDONLY);
-      try {
-        if (stat.size <= 1024) previous = await handle.readFile("utf8");
-      } finally {
-        await handle.close();
-      }
-    } catch {
-      // The content scan is authoritative, including after an interrupted append.
-    }
-    if (previous !== serialized) await this.replace(file, index);
-    return index;
-  }
-  private async prune(): Promise<void> {
-    const files = (await this.io.readdir(this.directory))
-      .filter((name) => segmentName.test(name))
-      .sort()
-      .reverse();
-    const segments = [];
-    for (const name of files) {
-      const file = path.join(this.directory, name);
-      const inspected = await this.io.lstat(file).catch(() => undefined);
-      if (!trustedFile(inspected, process.getuid?.())) continue;
-      const { handle, stat } = await this.open(file, fs.constants.O_RDONLY);
-      let index: SegmentIndex;
-      try {
-        index =
-          stat.size > this.limits.segmentBytes + 16384
-            ? { first: null, last: null, count: this.limits.entries }
-            : await this.segmentIndex(name, await handle.readFile("utf8"));
-      } finally {
-        await handle.close();
-      }
-      segments.push({ name, file, size: stat.size, index });
-    }
-    // Filename time orders writes with equal timestamps, never retention age.
-    orderSegments(segments);
-    const now = this.now();
-    for (const { name, file } of segmentsToDelete(segments, now, this.limits)) {
-      await this.io.unlink(file);
-      await this.io.unlink(`${file}.index.json`).catch((error: unknown) => {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      });
-      if (name === this.segment) this.segment = "";
-    }
-    // Diagnostics have a separate small bound; old processes cannot grow it forever.
-    let diagnosticBytes = 0;
-    const diagnosticFiles = (await this.io.readdir(this.directory))
-      .filter((name) => diagnosticsName.test(name))
-      .sort()
-      .reverse();
-    for (const name of diagnosticFiles) {
-      const file = path.join(this.directory, name);
-      const stat = await this.io.lstat(file).catch(() => undefined);
-      if (!stat || !trustedFile(stat, process.getuid?.())) continue;
-      diagnosticBytes += stat.size;
-      if (diagnosticsExpired(name, diagnosticBytes, now, this.limits.days))
-        await this.io.unlink(file);
-    }
-  }
-  /** A referenced deadline bounds shutdown even if a filesystem promise never settles. */
+  /** A referenced deadline bounds Quit even if an answer never arrives. */
   async flush(deadlineMs = 250): Promise<boolean> {
-    if (this.scheduled) {
-      clearImmediate(this.scheduled);
-      this.scheduled = undefined;
-    }
-    const previousFailures = this.diagnostics().writeFailures;
-    let timer: NodeJS.Timeout | undefined;
-    try {
-      return await Promise.race([
-        this.start().then(
-          () => this.diagnostics().writeFailures === previousFailures,
-        ),
-        new Promise<boolean>((resolve) => {
-          timer = setTimeout(() => resolve(false), Math.max(0, deadlineMs));
-        }),
-      ]);
-    } finally {
-      clearTimeout(timer);
-    }
+    return this.within(this.settleAll(false), deadlineMs, false);
   }
-  async shutdown(deadlineMs = 250): Promise<boolean> {
-    this.closed = true;
-    clearInterval(this.retentionTimer);
-    // A clean, idle writer has nothing left to flush. Starting a new drain
-    // would needlessly scan old segments inside the shutdown deadline. Any
-    // queued work, retention request or in-flight writer still uses flush().
-    if (
-      !this.running &&
-      !this.queue.length &&
-      !this.labels &&
-      !this.retentionPending &&
-      !this.diagnosticsDirty
-    ) {
-      if (this.scheduled) clearImmediate(this.scheduled);
-      this.scheduled = undefined;
-      return true;
+  /** The last flush of this process, taken once: a later call gets the same
+   * answer. What is recorded after it is lost. */
+  shutdown(deadlineMs = 250): Promise<boolean> {
+    if (!this.final) {
+      this.final = this.within(this.settleAll(true), deadlineMs, false);
+      this.closed = true;
+      this.idle();
     }
-    return this.flush(deadlineMs);
+    return this.final;
   }
-  /** Reads never prune or wait for the writer. Slow reads return the last snapshot. */
+  /** Reads never wait for the queue. Slow reads return the last snapshot. */
   async snapshot(deadlineMs = 100): Promise<OperationsSnapshot> {
-    this.reading ??= this.readSnapshot()
+    this.reading ??= this.readLog()
       .then((value) => {
         this.cached = value;
         return value;
@@ -749,228 +533,123 @@ export class OperationsStore implements OperationsRecorder {
       .finally(() => {
         this.reading = undefined;
       });
-    let timer: NodeJS.Timeout | undefined;
+    const read = await this.within(this.reading, deadlineMs, {
+      ...this.cached,
+      // A deadline is not a failed write or a corrupt record.
+      // Retain conservative lifecycle handling until the read ends.
+      readPending: true,
+    });
+    const diagnostics = counted(read, this.diagnostics());
+    const untrusted =
+      this.closed ||
+      read.readPending === true ||
+      read.corruptLines > 0 ||
+      diagnostics.writeFailures > 0 ||
+      diagnostics.droppedEntries > 0;
+    const snapshot: OperationsSnapshot = {
+      ...read,
+      ...diagnostics,
+      // Lifecycles still active are only claimed from a trustworthy read.
+      activeLifecycleIds: untrusted
+        ? []
+        : [...this.activeLifecycles].slice(0, 20000),
+    };
+    // Names told since the read apply to it too.
+    return this.currentLabels
+      ? resolveOperationsSnapshot(snapshot, this.currentLabels)
+      : snapshot;
+  }
+  private async readLog(): Promise<LogRead> {
     try {
-      const snapshot = await Promise.race([
-        this.reading,
-        new Promise<OperationsSnapshot>((resolve) => {
-          timer = setTimeout(
-            () =>
-              resolve({
-                ...this.cached,
-                // A deadline is not a failed write or a corrupt record.
-                // Retain conservative lifecycle handling until the read ends.
-                readPending: true,
-              }),
-            deadlineMs,
-          );
-        }),
-      ]);
-      const diagnostics = mergeDiagnostics(snapshot, this.diagnostics());
-      return resolveOperationsSnapshot(
-        {
-          ...snapshot,
-          ...diagnostics,
-          activeLifecycleIds: trustedActiveLifecycles(
-            this.closed,
-            snapshot,
-            diagnostics,
-            this.activeLifecycles,
-          ),
-        },
-        this.currentLabels ?? this.readLabelsCache,
-      );
-    } finally {
-      clearTimeout(timer);
+      // Names told and not yet sent would be missing from the answer.
+      if (this.names.length) await this.send();
+      return await this.pages();
+    } catch (error) {
+      return error instanceof BridgeError && error.state === "unavailable"
+        ? { ...this.cached, readPending: true }
+        : { ...this.cached, readIncomplete: true };
     }
   }
-
-  /** Internal lookup only. The caller must supply an existing Go-owned current
-   * path-authority check; this method neither grants nor infers authority. */
+  private async page(cursor: string | undefined) {
+    const outcome = await this.call("operation.log.snapshot", {
+      writer: this.writer,
+      ...(cursor !== undefined
+        ? { cursor }
+        : this.revision !== undefined
+          ? { known: this.revision }
+          : {}),
+    });
+    if (outcome.status !== "ok") throw Error(outcome.code ?? outcome.status);
+    return outcome.data as unknown as {
+      revision: string;
+      unchanged: boolean;
+      entries: unknown[];
+      next?: string;
+      diagnostics?: unknown;
+      corruptLines: number;
+      readIncomplete: boolean;
+    };
+  }
+  private async pages(): Promise<LogRead> {
+    const first = await this.page(undefined);
+    if (first.unchanged) {
+      const { readPending: _, ...cached } = this.cached;
+      return cached;
+    }
+    const entries: OperationEntry[] = [];
+    let corruptLines = first.corruptLines;
+    for (let page = first; ; page = await this.page(page.next)) {
+      for (const value of page.entries) {
+        const entry = OperationEntrySchema.safeParse(value);
+        if (entry.success) entries.push(entry.data);
+        else corruptLines++;
+      }
+      if (page.next === undefined) break;
+    }
+    const read: LogRead = {
+      entries,
+      corruptLines,
+      ...(first.readIncomplete ? { readIncomplete: true } : {}),
+      ...OperationsDiagnosticsSchema.parse(first.diagnostics),
+    };
+    this.revision = first.revision;
+    return read;
+  }
+  /** Internal lookup only. The log owner checks the caller's current path
+   * authority itself, before and after the search; this neither grants nor
+   * infers it. */
   async lookupReadDiagnostic(
     requestId: string,
-    workspaceId: string,
-    relativePath: string,
-    authorize: (
-      workspaceId: string,
-      relativePath: string,
-    ) => Promise<string | null>,
-  ): Promise<
-    | {
-        status: "found";
-        requestId: string;
-        diagnostic: NonNullable<OperationEntry["readDiagnostic"]>;
-      }
-    | { status: "unavailable" | "incomplete" | "not_retained" }
-  > {
+    read: ComputerReadRequest,
+  ): Promise<Lookup> {
     if (this.closed) return { status: "unavailable" };
-    if (!validRequestId(requestId)) return { status: "unavailable" };
-    const permitted = async () => {
-      try {
-        const binding = await authorize(workspaceId, relativePath);
-        return bindingOrNull(binding);
-      } catch {
-        return null;
-      }
-    };
-    const binding = await permitted();
-    if (!binding) return { status: "unavailable" };
+    // No view that misses this process's own records may prove anything.
     if (!(await this.flush(5000))) return { status: "incomplete" };
-    const snapshot = await this.snapshot(5000);
-    // No cached/incomplete or corrupt view may prove uniqueness or absence.
-    if (lookupIncomplete(snapshot, this.limits.entries))
-      return { status: "incomplete" };
-    let expected;
     try {
-      expected = resolveOperationTarget(
-        { workspace: workspaceId, relativePath },
-        this.currentLabels ?? this.readLabelsCache,
-        "identifier",
-      );
+      const outcome = await this.call("operation.log.lookup", {
+        writer: this.writer,
+        diagnostics: this.diagnostics(),
+        requestId,
+        read: read as unknown as Json,
+      });
+      if (outcome.status !== "ok") return { status: "unavailable" };
+      const answer = outcome.data as unknown as {
+        status: Lookup["status"];
+        stage?: string;
+        reason?: string;
+      };
+      return answer.status === "found"
+        ? {
+            status: "found",
+            requestId,
+            diagnostic: WorkspaceReadDiagnosticSchema.parse({
+              stage: answer.stage,
+              reason: answer.reason,
+            }),
+          }
+        : { status: answer.status };
     } catch {
       return { status: "unavailable" };
     }
-    if (!expected.workspaceIdentity || expected.relativePath !== relativePath)
-      return { status: "unavailable" };
-    const matches = diagnosticMatches(
-      snapshot.entries,
-      requestId,
-      expected.workspaceIdentity,
-      relativePath,
-    );
-    if ((await permitted()) !== binding) return { status: "unavailable" };
-    if (matches.length !== 1)
-      return { status: matches.length ? "incomplete" : "not_retained" };
-    if (matches[0]!.diagnosticBinding !== binding)
-      return { status: "unavailable" };
-    return {
-      status: "found",
-      requestId,
-      diagnostic: matches[0]!.readDiagnostic!,
-    };
-  }
-  private async readSnapshot(): Promise<OperationsSnapshot> {
-    const cutoff = this.now() - this.limits.days * dayMs;
-    let corruptLines = 0;
-    let readIncomplete = false;
-    const entries: OperationEntry[] = [];
-    const labels = this.currentLabels ?? (await this.readLabels());
-    this.readLabelsCache = labels;
-    const parseLine = (line: string) => {
-      const raw = JSON.parse(line) as OperationEntry;
-      return OperationEntrySchema.safeParse({
-        ...raw,
-        target: resolveOperationTarget(raw.target, labels, "persisted"),
-      });
-    };
-    const diagnostics = {
-      writeFailures: 0,
-      droppedEntries: 0,
-      unrecordedUncertainEntries: 0,
-      unmappedCodes: 0,
-      rejectedMetadata: 0,
-      recentRejections: [] as OperationRejection[],
-    };
-    try {
-      await this.validateDirectory();
-      const names = (await this.io.readdir(this.directory)).sort();
-      for (const name of names) {
-        if (!segmentName.test(name) && !diagnosticsName.test(name)) continue;
-        if (diagnosticsName.test(name) && Number(name.slice(0, 13)) < cutoff)
-          continue;
-        if (name === `${this.writer}.diagnostics.json`) continue;
-        try {
-          const { handle, stat } = await this.open(
-            path.join(this.directory, name),
-            fs.constants.O_RDONLY,
-          );
-          let text: string;
-          let completedTailText: string | undefined;
-          try {
-            if (stat.size > this.limits.segmentBytes + 16384) {
-              corruptLines++;
-              continue;
-            }
-            const snapshot = await handle.readFile();
-            const after = await handle.stat();
-            // Growth alone does not repair an invalid tail: an unrelated append
-            // can follow durable corruption. Re-read this exact fragment through
-            // the same descriptor and require a complete, valid record below.
-            const growth = segmentName.test(name)
-              ? growingTail(
-                  snapshot,
-                  stat.size,
-                  after.size,
-                  this.limits.segmentBytes,
-                )
-              : undefined;
-            if (growth) {
-              const { offset, fragment, size } = growth;
-              try {
-                const tail = Buffer.alloc(size);
-                const { bytesRead } = await handle.read(tail, 0, size, offset);
-                completedTailText = completedTail(
-                  tail,
-                  bytesRead,
-                  size,
-                  fragment,
-                );
-              } catch {
-                // Keep the first snapshot and its warning if tail read fails.
-              }
-            }
-            text = snapshot.toString("utf8");
-          } finally {
-            await handle.close();
-          }
-          if (diagnosticsName.test(name)) {
-            const parsed = OperationsDiagnosticsSchema.parse(JSON.parse(text));
-            addDiagnostics(diagnostics, parsed);
-          } else {
-            let tailCompleted = false;
-            if (completedTailText !== undefined) {
-              try {
-                tailCompleted = parseLine(completedTailText).success;
-              } catch {
-                // An unrelated or malformed append cannot clear the failure.
-              }
-            }
-            const lines = text.split("\n");
-            for (const [index, line] of lines.entries()) {
-              if (!line) continue;
-              // A valid historical tail remains visible. Only an invalid,
-              // unterminated fragment can belong to an append still in flight.
-              const incomplete = index === lines.length - 1;
-              try {
-                const parsed = parseLine(line);
-                if (parsed.success) {
-                  if (parsed.data.at >= cutoff) entries.push(parsed.data);
-                } else if (!incomplete) corruptLines++;
-                else if (!tailCompleted) {
-                  diagnostics.writeFailures++;
-                  readIncomplete = true;
-                }
-              } catch {
-                if (!incomplete) corruptLines++;
-                else if (!tailCompleted) {
-                  diagnostics.writeFailures++;
-                  readIncomplete = true;
-                }
-              }
-            }
-          }
-        } catch {
-          corruptLines++;
-        }
-      }
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") corruptLines++;
-    }
-    return {
-      entries: settleEntries(entries, this.limits.entries),
-      corruptLines,
-      ...(readIncomplete ? { readIncomplete: true } : {}),
-      ...diagnostics,
-    };
   }
 }

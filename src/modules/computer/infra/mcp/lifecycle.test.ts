@@ -7,6 +7,7 @@ import { PrivateMcpLifecycle } from "./lifecycle";
 import { PrivateExecutionFence } from "./fence";
 import { openLock } from "../../../../pkg/lock/open";
 import { OperationsStore } from "../../../../../apps/desktop/operations/store";
+import { fakeOperationsLog } from "../../../../../tests/support/operations-log";
 import { recordInterruptedCommand } from "../../../../../apps/desktop/operations/interrupted";
 
 const roots: string[] = [];
@@ -599,10 +600,10 @@ describe.skipIf(!["darwin", "linux"].includes(process.platform))(
       if (!nextAdmission.admitted) throw Error(nextAdmission.code);
       await nextAdmission.release();
 
-      // Actual private Activity storage; Go observation is a port double.
+      // An in-memory operations log; Go observation is a port double.
       // Both uncertainty sources share the existing summary and read status.
-      const activity = path.join(root, "activity-fixture");
-      const first = new OperationsStore(activity);
+      const activity = fakeOperationsLog();
+      const first = new OperationsStore(() => activity.link);
       let second: OperationsStore | undefined;
       try {
         await recordInterruptedCommand(
@@ -616,7 +617,7 @@ describe.skipIf(!["darwin", "linux"].includes(process.platform))(
           async () => "next-Go-owner-fixture",
         );
         expect(next.hasInterruptedShellHistory).toBe(true);
-        second = new OperationsStore(activity);
+        second = new OperationsStore(() => activity.link);
         const saved = await second.snapshot();
         await recordInterruptedCommand(
           { interruptedCommand: async () => false },

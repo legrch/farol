@@ -13,8 +13,8 @@ import (
 )
 
 var (
-	errDirectory = errors.New("OPERATIONS_DIRECTORY_UNSAFE")
-	errFile      = errors.New("OPERATIONS_FILE_UNSAFE")
+	errDirectory = errors.New("the operations directory is not private")
+	errFile      = errors.New("an operations file is not private")
 )
 
 // owned reports that a file is a regular, singly linked file of this user.

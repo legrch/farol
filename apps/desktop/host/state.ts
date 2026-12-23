@@ -47,10 +47,6 @@ import type {
 import type { PendingWorkspacePickValue } from "../configuration/computer";
 import type { DesktopGoCore } from "../core/host";
 import type { captureChatStartupProfile } from "../chat/startup";
-import type {
-  ProcessAuditCollector,
-  ProcessAuditObserver,
-} from "../operations/collector";
 import type { RuntimeReady } from "../runtime/ready";
 import { createCell, type Cell } from "./cell";
 import { createCleanups } from "./cleanups";
@@ -283,12 +279,6 @@ export function desktopCells() {
     goCore: createCell<DesktopGoCore | null>(null),
     configuration: createCell<ProductConfigurationService | null>(null),
     modelLifecycle: createSlot<FarolModelLifecycle>(),
-    processAuditCollector: createCell<ProcessAuditCollector | undefined>(
-      undefined,
-    ),
-    processAuditObserver: createCell<ProcessAuditObserver | undefined>(
-      undefined,
-    ),
   };
 }
 

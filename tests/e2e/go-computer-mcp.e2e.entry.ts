@@ -21,8 +21,6 @@ import {
 import { PrivateMcpLifecycle } from "../../src/modules/computer/infra/mcp/lifecycle.ts";
 import type { BuildIdentity } from "../../src/pkg/build-info/identity.ts";
 import { OperationsStore } from "../../apps/desktop/operations/store.ts";
-import { operationsDirectoryFromLifecycleRoot } from "../../apps/desktop/operations/paths.ts";
-import { ProcessAuditCollector } from "../../apps/desktop/operations/collector.ts";
 
 import { createOrdinaryGitEnvironment } from "../fixtures/ordinary-git-environment.mjs";
 import {
@@ -307,6 +305,8 @@ export async function run(input: {
             : {}),
           build: input.build,
           stateRoot,
+          // The core owns the operations log of the state directory it is given.
+          liveTasks: true,
           home,
           settings,
           browser: () => ({ driver, withdraw: () => undefined }),
@@ -363,9 +363,7 @@ export async function run(input: {
     // The normal desktop publishes workspace labels to the shared operations
     // store before the separate MCP adapter starts. This headless host has no
     // desktop renderer, so reproduce that owner publication explicitly.
-    const labels = new OperationsStore(
-      operationsDirectoryFromLifecycleRoot(lifecycleRoot),
-    );
+    const labels = new OperationsStore(() => host!.operationsLink);
     labels.setWorkspaceLabels(settings().computer.workspaces);
     assert.equal(await labels.shutdown(5000), true);
     const challenge = randomUUID();
@@ -495,26 +493,14 @@ export async function run(input: {
           async () => {
             const operationId = object(input.report.gitShell).operationId;
             assert.equal(typeof operationId, "string");
-            const store = new OperationsStore(
-              operationsDirectoryFromLifecycleRoot(lifecycleRoot),
-            );
+            const store = new OperationsStore(() => host!.operationsLink);
             try {
               const context = host!.historyContext;
               assert.ok(context, "verified Go context is unavailable");
-              const collector = new ProcessAuditCollector(
-                store,
-                Date.now,
-                context.backendGeneration,
-              );
               const deadline = Date.now() + 12000;
               let observed = false;
               while (Date.now() < deadline && !observed) {
                 const snapshot = await store.snapshot(5000);
-                collector.observe(
-                  snapshot,
-                  host!.processAudit,
-                  () => !hostClosed,
-                );
                 const terminal = snapshot.entries.find(
                   (entry) =>
                     "schema" in entry &&
