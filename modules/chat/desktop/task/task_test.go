@@ -85,8 +85,15 @@ func private(t *testing.T) string {
 	return directory
 }
 
-// started is a core whose ledger was recovered, as the desktop does first.
+// started is a core whose ledger was recovered, as the desktop does first. It
+// is not fresh: it takes over what an earlier process left.
 func started(t *testing.T, state string) host {
+	t.Helper()
+	return starting(t, state, false)
+}
+
+// starting is started, fresh as every start of the product is.
+func starting(t *testing.T, state string, fresh bool) host {
 	t.Helper()
 	records, err := operationrepo.New(state)
 	if err != nil {
@@ -100,7 +107,7 @@ func started(t *testing.T, state string) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := owner.Recover(ctx, ledger.RecoverCommand{}); err != nil {
+	if _, err := owner.Recover(ctx, ledger.RecoverCommand{Fresh: fresh}); err != nil {
 		t.Fatal(err)
 	}
 	copies, err := stagingrepo.New(state)

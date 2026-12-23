@@ -4,6 +4,7 @@ import (
 	"os"
 	"testing"
 
+	wire "github.com/legrch/farol/gen/desktop/v1"
 	service "github.com/legrch/farol/modules/chat/domain/task"
 )
 
@@ -44,8 +45,33 @@ func TestAnExpiredPreviewGetsNoIntent(t *testing.T) {
 	}
 }
 
-// The core is lost after it granted: the next one knows no task, and the
-// ledger's recovery made the intent an unknown result that is never sent again.
+// The core is lost after it granted and the next one is fresh, as in the
+// product: it knows no task, leaves the intent as it was, takes no preview in
+// its place and removes the copies.
+func TestAfterALostCoreAFreshStartKeepsTheIntentAndNeverSendsAgain(t *testing.T) {
+	state := private(t)
+	first := started(t, state)
+	answer := first.prepared(one)
+	if got := first.submitted(one); !got.Granted {
+		t.Fatal(got)
+	}
+	intent := first.record()
+	next := starting(t, state, true)
+	next.ok("chat.task.recover", `{}`, "ChatTaskRecovered", &wire.ChatTaskRecovered{})
+	if _, err := os.Lstat(answer.Files[0].StagedPath); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if got := next.submitted(one); got.Granted || got.Code == nil || *got.Code != "CHATGPT_ATTACHMENT_PREVIEW_NOT_FOUND" {
+		t.Fatal(got)
+	}
+	next.failed("chat.task.prepare", preparation(other, picked(t, "x")), "refused", "CHATGPT_TASK_JOURNAL_FAILED")
+	if held := next.record(); held.ID != one || held.Phase != "dispatch_intent" || held.HasResult || !held.Updated.Equal(intent.Updated) {
+		t.Fatal(held)
+	}
+}
+
+// The same loss before a start that is not fresh: the ledger's recovery makes
+// the intent an unknown result, which is never sent again either.
 func TestAfterALostCoreTheGrantedTaskIsNeverSentAgain(t *testing.T) {
 	state := private(t)
 	first := started(t, state)
