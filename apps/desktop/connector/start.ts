@@ -6,12 +6,11 @@ import type { ProductConfigurationService } from "../configuration/product";
 import {
   ConnectorRuntimeEffectUnknown,
   type SecureMcpConnectorRuntime,
-} from "./runtime";
+} from "./remote";
 import {
   computerConnectorAdmission,
   type SummaryFenceRecovery,
 } from "../recovery/fence";
-import type { verifySelectedTunnelClient } from "./executable";
 import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import {
   restartedConnectorAppSelection,
@@ -33,7 +32,7 @@ import type {
   connectorSupervisor,
   ConnectorTransportCapture,
 } from "./supervisor";
-import { unrecordedEffect } from "./verdict";
+import { unrecordedEffect } from "./unrecorded";
 
 // Starting the one Secure MCP connector: the observed reservation Quit waits
 // on, the admitted start sequence and the runtime evidence it records. Main
@@ -94,7 +93,9 @@ export type ConnectorStartPorts = Readonly<{
   verifyTunnelClientExecutable: (
     executablePath: string,
   ) => Promise<ProductConfigurationResult>;
-  verifySelectedTunnelClient: typeof verifySelectedTunnelClient;
+  verifySelectedTunnelClient: (
+    selection: Readonly<{ executablePath: string; executableSha256: string }>,
+  ) => Promise<void>;
   clearConnectorVerificationReceipt: (root: string) => Promise<void>;
   connectorAttemptGeneration: Supervisor["connectorAttemptGeneration"];
 }>;
@@ -491,6 +492,7 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
       await secureMcpConnectorRuntime()!.configure({
         beforeEffect: beforeConnectorEffect,
         executablePath: connector.tunnelClient.executablePath,
+        executableSha256: connector.tunnelClient.executableSha256,
         tunnelId: connector.tunnelId,
         credentialReference,
         mcp: {
@@ -516,6 +518,7 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
       await secureMcpConnectorRuntime()!.doctor({
         beforeEffect: beforeConnectorEffect,
         executablePath: connector.tunnelClient.executablePath,
+        executableSha256: connector.tunnelClient.executableSha256,
       });
     } catch {
       const failed = await recordConnectorRuntime(

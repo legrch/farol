@@ -2,7 +2,7 @@ import type { DesktopReservation } from "../host/admission";
 import type { BrowserWindow, PowerMonitor } from "electron";
 import type { AuthorityTransitionReservation } from "../host/transition";
 import type { ProductConfigurationService } from "../configuration/product";
-import type { SecureMcpConnectorRuntime } from "./runtime";
+import type { SecureMcpConnectorRuntime } from "./remote";
 import type { SummaryFenceRecovery } from "../recovery/fence";
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
 import type { ComputerConnectorBinding } from "../bridge/wire";

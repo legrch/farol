@@ -1,5 +1,5 @@
 {
-  "note": "The ChatGPT one-shot operation journal as the TypeScript writer (src/apps/desktop/chatgpt/journal.ts) writes and reads it, which the Go owner (modules/chat) must match byte for byte. Each sequence is one file: at is the clock of the step, expect is ok, invalid (the schema refuses a value) or the code, and file is the whole file afterwards: null for none, absent when the step leaves it as it was. refuse is retainPreDispatchResult. A reading case gives the file and the spelling it is saved with again, null when it is refused as corrupt; padding is that many spaces after the content.",
+  "note": "The ChatGPT one-shot operation journal as builds up to the Go owner (modules/chat) wrote and read it, which that owner must match byte for byte. Each sequence is one file: at is the clock of the step, expect is ok, invalid (the schema refuses a value) or the code, and file is the whole file afterwards: null for none, absent when the step leaves it as it was. refuse is retainPreDispatchResult. A reading case gives the file and the spelling it is saved with again, null when it is refused as corrupt; padding is that many spaces after the content.",
   "sequences": [
     {
       "name": "a readonly turn from its preview to its acknowledgement",

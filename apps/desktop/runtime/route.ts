@@ -1,6 +1,4 @@
-import type { GoChatResponses } from "../chat/responses.ts";
 import { randomBytes } from "node:crypto";
-import path from "node:path";
 import { CHATGPT_MODEL_ID as ROUTE_B_MODEL } from "../../../src/pkg/model-route/contract";
 
 import type {
@@ -15,14 +13,8 @@ import {
   type CodexChatGptConversationResult,
   type CodexChatGptProviderRuntime,
 } from "../provider/chatgpt";
-import {
-  PrivateProviderTurnJournal,
-  type ProviderTurnJournal,
-} from "../provider/journal";
 import { ask } from "../provider/ask";
-import { localOwner } from "../provider/local";
 import type { RouteTurnOwner, Started } from "../provider/owner";
-import { RouteBAdmission } from "../provider/threads";
 import { failure } from "../../../src/pkg/kernel/domain/result";
 
 // The ChatGPT conversation of one Farol task, as a Route B turn uses it.
@@ -75,30 +67,14 @@ export type RouteBTaskSurfaces = Readonly<{
 export type RouteBToolRelay = Pick<CodexCallerRelayRuntime, "openTurn">;
 
 export type RouteBRuntimeOptions = Readonly<{
-  // Private Farol state directory; the provider's turn journal lives inside it.
-  stateRoot: string;
   surfaces: RouteBTaskSurfaces;
   // Farol's tasks are open, so a new initial request may be taken.
   ready: () => boolean;
   compaction: CodexChatGptCompaction;
   relay?: RouteBToolRelay;
-}> &
-  (
-    | Readonly<{
-        // Every Route B turn decision of the run is this owner's.
-        owner: RouteTurnOwner;
-        goResponses?: undefined;
-        journal?: undefined;
-      }>
-    | Readonly<{
-        // An explicit startup selection; never a fallback from a Go operation.
-        // It decides with its own journal and holds, under the state root
-        // unless a test supplies one that stops at an exact point.
-        goResponses: GoChatResponses;
-        journal?: ProviderTurnJournal;
-        owner?: undefined;
-      }>
-  );
+  // Every Route B turn decision of the run is this owner's.
+  owner: RouteTurnOwner;
+}>;
 
 export type RouteBRuntime = Readonly<{
   // What an isolated Codex host is launched with as its model provider.
@@ -338,9 +314,6 @@ async function runStarted(
 export async function startRouteBRuntime(
   options: RouteBRuntimeOptions,
 ): Promise<RouteBRuntime> {
-  if (!path.isAbsolute(options.stateRoot)) {
-    throw new Error("ROUTE_B_STATE_ROOT_NOT_ABSOLUTE");
-  }
   // A fresh token per start: only a host this process launched knows it.
   const token = randomBytes(32).toString("base64url");
   // A summary writes the thread's private context too, so while Farol's tasks
@@ -355,43 +328,6 @@ export async function startRouteBRuntime(
       ? { prepareTurn: (input) => inner.prepareTurn!(input) }
       : {}),
   };
-  if (options.goResponses) {
-    const transport = options.goResponses;
-    const journal =
-      options.journal ??
-      new PrivateProviderTurnJournal({
-        root: path.join(options.stateRoot, "provider-turns"),
-      });
-    const admission = new RouteBAdmission();
-    const owner = localOwner({ journal, threads: admission });
-    const provider = await startCodexChatGptProvider({
-      model: ROUTE_B_MODEL,
-      token,
-      goResponses: transport,
-      ready: options.ready,
-      compaction: admittedCompaction(
-        {
-          ...compaction,
-          compact: (input) => {
-            const threadId = compactionThread(input);
-            if (threadId && transport.owns(threadId)) {
-              return Promise.resolve(failure("FAROL_COMPACTION_TURN_ACTIVE"));
-            }
-            return compaction.compact(input);
-          },
-        },
-        owner,
-      ),
-      threads: { hold: (identity) => admission.tryHold(identity.threadId) },
-      turns: journal,
-    });
-    return {
-      endpoint: { baseUrl: `${provider.baseUrl}/v1`, token },
-      provider,
-      owns: (threadId) => transport.owns(threadId) || owner.held(threadId),
-      close: () => provider.close(),
-    };
-  }
   const { owner } = options;
   const provider = await startCodexChatGptProvider({
     model: ROUTE_B_MODEL,

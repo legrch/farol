@@ -1,4 +1,5 @@
 import { app, session } from "electron";
+import { coreSettingsRules } from "../configuration/policy";
 import { resumeComputerConnector } from "../connector/resumption";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { GracefulQuitSignals } from "../quit/signal";
@@ -64,8 +65,24 @@ export function armQuit(
     secureMcpConnectorRuntime: cells.connector.runtime.get,
     desktopGoCore: cells.desk.goCore.get,
     savedBridge: done.bridge.saved,
-    stopTaskAdmission: done.stopTaskAdmission,
-    closeTaskSaves: done.closeLiveTaskSaves,
+    stopTaskAdmission: () => {
+      done.operationLedger.stop();
+      done.stopTaskAdmission();
+    },
+    // One order inside one deadline, ahead of the core's close: the admitted
+    // commands and the task saves, then the conversation their tasks are kept
+    // in, then the ledger.
+    closeTaskSaves: (deadlineAt) =>
+      done.operationLedger.seal(
+        deadlineAt,
+        done.retainedConversation.seal(
+          deadlineAt,
+          done.operationLedger.ended(
+            deadlineAt,
+            done.closeLiveTaskSaves(deadlineAt),
+          ),
+        ),
+      ),
     connectorStartInFlight: cells.connector.startInFlight.get,
     startupConnectionChecking: cells.connector.startupChecking.get,
     stopAndConfirmComputerMcp: connectorHost.stopAndConfirmComputerMcp,
@@ -116,6 +133,7 @@ export function resumeConnector(
       previousRunClean: admission.previousHostAdmissionReady,
     },
     driftSettled,
+    rules: coreSettingsRules(cells.desk.goCore.get),
     snapshot: () => configuration.snapshot(),
     cancelled: cells.connector.startupResumeCancelled.get,
     desktopAdmission: done.desktopAdmission,

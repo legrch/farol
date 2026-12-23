@@ -7,14 +7,18 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
+	chatsaved "github.com/legrch/farol/modules/chat/app/services/conversation"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	chatoperation "github.com/legrch/farol/modules/chat/app/services/operation"
 	chatsession "github.com/legrch/farol/modules/chat/app/services/session"
 	conversationct "github.com/legrch/farol/modules/chat/contracts/conversation"
 	archivedesktop "github.com/legrch/farol/modules/chat/desktop/archive"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
+	contextdesktop "github.com/legrch/farol/modules/chat/desktop/continuity"
 	"github.com/legrch/farol/modules/chat/desktop/conversation"
+	operationdesktop "github.com/legrch/farol/modules/chat/desktop/operation"
 	routedesktop "github.com/legrch/farol/modules/chat/desktop/route"
 	sessiondesktop "github.com/legrch/farol/modules/chat/desktop/session"
 	"github.com/legrch/farol/modules/chat/domain/journal"
@@ -81,7 +85,10 @@ type owners struct {
 	retiredArchive           *chatarchive.Service
 	codexRead                *selection.Service
 	liveTasks                *registry.Service
+	operations               *chatoperation.Service
+	savedChat                *chatsaved.Service
 	turns                    *routedesktop.Turns
+	contexts                 *contextdesktop.Adapter
 	updates                  *updatedesktop.Adapter
 }
 
@@ -213,7 +220,17 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 	})
 	// wire: the owner of the live tasks. Nothing is opened until the host asks.
 	// wire: with the Route B turns, which write nothing before an admission.
-	r.liveTasks, r.turns, err = liveTurns(tasks, launch.State, r.buildID)
+	r.liveTasks, r.turns, r.contexts, err = liveTurns(tasks, launch.State, r.buildID)
+	if err != nil {
+		return err
+	}
+	// wire: the ledger of one-shot ChatGPT operations and, beside it, the owner of
+	// the saved conversation. Both read when asked.
+	r.operations, err = chatOperations(launch.State, r.buildID)
+	if err != nil {
+		return err
+	}
+	r.savedChat, err = savedChat(launch.State, r.operations)
 	if err != nil {
 		return err
 	}
@@ -221,52 +238,6 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 	r.updates = new(releaseArea).updates()
 	// verify: a fresh session still holds its claim.
 	return r.fresh.Reverify()
-}
-
-// startSettings is the Settings step of the start: the mutation journal, the
-// stage owner, the mutation owner, pending edit delivery and the Shell
-// selection. External MCP and Settings share that journal, native owner,
-// retained attempt map and retirement fence; no second executor opens.
-func (r *nativeRuntime) startSettings(ctx context.Context, settings *settingsArea) (err error) {
-	// open: the mutation journal.
-	r.mutationStore, err = mutationrepo.New(ctx, settings.stores.mutationRoot())
-	if err != nil {
-		return err
-	}
-	// verify: what the journal retains, for a fresh session and for staging.
-	r.historicalProcessUnknown, err = settings.readHistory(ctx)
-	if err != nil {
-		return err
-	}
-	baseline := settings.readBaseline(ctx)
-	// wire: the stage owner and the mutation owner.
-	r.stageOwner, err = settings.stores.stage()
-	if err != nil {
-		return err
-	}
-	r.mutations, err = settings.mutations()
-	if err != nil {
-		return err
-	}
-	// start: the custody of the self-test.
-	settings.configureSelfTest(baseline)
-	// wire: the Settings exchange and pending edit delivery.
-	r.settingsStore, err = settings.exchange()
-	if err != nil {
-		return err
-	}
-	r.settingsDelivery, err = settings.delivery()
-	if err != nil {
-		return err
-	}
-	// verify: the profile roots, again.
-	if _, _, err := r.profile.Roots(); err != nil {
-		return err
-	}
-	// connect: the connector reads both when it is called, never during start.
-	r.ingress.mutations = r.mutations
-	r.ingress.processes = settings.readShell()
-	return nil
 }
 
 // Close releases only this lifetime's descriptors once. It neither unlinks a
@@ -302,7 +273,7 @@ func (r *nativeRuntime) release() error {
 		// The turns and the live tasks are given up once everything that works in
 		// this run is joined, and before the claim and the profile, which a
 		// successor takes first: it then finds them free.
-		CloseTasks(r.turns, r.liveTasks),
+		sealContexts(r.contexts), CloseTasks(r.turns, r.liveTasks),
 		desktop.Owned(r.results, (*result.Native).Close),
 		desktop.Owned(r.journal, (*chatrepo.Repository).Close),
 		desktop.Owned(r.store, (*accessrepo.Store).Close),
@@ -347,7 +318,7 @@ func (r *nativeRuntime) freezeForRetirement(ctx context.Context) (repo.CleanReti
 		return nil, err
 	}
 	// No turn writes after this, or nothing is retired.
-	if err := r.turns.Seal(ctx); err != nil {
+	if err := sealWriters(ctx, r.turns, r.contexts); err != nil {
 		return nil, err
 	}
 	if _, err := r.chat.FreezeAdmissions(ctx, chatlifecycle.FreezeAdmissionsCommand{}); err != nil {
@@ -385,7 +356,9 @@ func (r *nativeRuntime) methods() (map[string]desktop.Method, error) {
 	merged, err := desktop.Merge(
 		desktop.When(r.history != nil, func() map[string]desktop.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
 		desktop.When(r.retiredArchive != nil, func() map[string]desktop.Method { return archivedesktop.Methods(r.retiredArchive) }),
-		r.ingress.Methods(), taskregistry.Methods(r.liveTasks), r.turns.Methods(), desktop.When(r.connector != nil, func() map[string]desktop.Method { return r.ingress.selfTest(r.connector).Beside(r.connector.Methods()) }), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
+		r.ingress.Methods(), taskregistry.Methods(r.liveTasks), r.turns.Methods(), r.contexts.Methods(), desktop.When(r.connector != nil, func() map[string]desktop.Method { return r.ingress.selfTest(r.connector).Beside(r.connector.Methods()) }), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
+		desktop.When(r.operations != nil, func() map[string]desktop.Method { return operationdesktop.Methods(r.operations) }),
+		desktop.When(r.savedChat != nil, func() map[string]desktop.Method { return conversation.Saved(r.savedChat) }),
 		desktop.When(r.retirement != nil, r.retirementMethods),
 		desktop.When(r.fresh != nil, r.freshSessionMethods),
 		desktop.When(r.settingsDelivery != nil, func() map[string]desktop.Method { return settingsdesktop.Delivery{Owner: r.settingsDelivery}.Methods() }),

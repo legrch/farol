@@ -77,6 +77,10 @@ func decide(_ context.Context, request desktop.Request) (*desktop.Outcome, error
 // run applies the one rule the command names. The connector records and the
 // saved settings are two sets of rules over the same facts.
 func run(read facts, command change) (any, error) {
+	// The one question that changes nothing: whether a launch resumes.
+	if command.Kind == "resume" {
+		return resume(read, command.Input)
+	}
 	if rule, ok := records[command.Kind]; ok {
 		return rule(read.record(), command)
 	}

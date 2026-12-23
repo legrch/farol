@@ -11,7 +11,7 @@ import type {
   isolatedDevMcpProofAllowed,
 } from "../host/settings";
 import type { ProductConfigurationService } from "../configuration/product";
-import type { SecureMcpConnectorRuntime } from "../connector/runtime";
+import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import type { workspaceDescriptor } from "../../../src/apps/desktop/workspace-descriptor";
 import type { DesktopAdmission } from "../host/admission";
 

@@ -1,8 +1,9 @@
 // Package conversation is the Chat desktop adapter for the conversation
-// feature. Today it carries only the two read-only history reads, which have no
-// live-handle registry or execution methods; live conversation state and turns
-// join it later, so the binding and evidence wire mapping lives here. Each
-// action lives in its own file; this file only names the methods.
+// feature. It carries the two read-only history reads, which have no
+// live-handle registry or execution methods, and the saved conversation of a
+// profile (see Saved); live conversation state and turns join it later, so the
+// binding and evidence wire mapping lives here. Each action lives in its own
+// file; this file only names the history methods.
 package conversation
 
 import (

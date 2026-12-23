@@ -4,7 +4,10 @@ import { describe, expect, it } from "vitest";
 
 import { ConnectorHostError } from "../../apps/desktop/bridge/connector-host";
 import { type ProductSettingsStore } from "../../apps/desktop/configuration/product";
-import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
+import {
+  goSettingsRules,
+  RuledConfigurationService as ProductConfigurationService,
+} from "../support/rules";
 import {
   attemptGeneration,
   closureAcknowledges,
@@ -12,15 +15,14 @@ import {
 } from "../../apps/desktop/connector/recovery";
 import {
   createUpdateAbortConnectorRecovery,
+  planConnectorResume,
   resumeComputerConnector,
-  shouldResumeComputerConnector,
 } from "../../apps/desktop/connector/resumption";
-import { ConnectorRuntimeEffectUnknown } from "../../apps/desktop/connector/runtime";
+import { ConnectorRuntimeEffectUnknown } from "../../apps/desktop/connector/remote";
 import {
   createConnectorStart,
   type ConnectorStartPorts,
 } from "../../apps/desktop/connector/start";
-import { transportVerdict } from "../../apps/desktop/connector/verdict";
 import { DesktopAdmission } from "../../apps/desktop/host/admission";
 import { AuthorityTransitionReservation } from "../../apps/desktop/host/transition";
 import {
@@ -62,6 +64,9 @@ import { expectGoldenTable } from "../support/golden";
 
 // Golden rows for the connector's decisions: the transport verdict, the close
 // acknowledgement, what a start refuses and records, and what may be resumed.
+// Go alone answers the transport verdict and whether a launch resumes: the
+// resume rows are asked of the real core, and the transport rows keep their
+// recorded answers for modules/computer to replay.
 // Exported functions answer directly. The start rules live inside the start
 // sequence, so it runs over scripted ports with the real Settings owner on an
 // in-memory store. modules/computer/domain/connector replays the same file. No
@@ -315,19 +320,22 @@ type Resume = Readonly<{
 
 // ---- answers
 
+const recorded = new Map(
+  (
+    JSON.parse(
+      readFileSync(
+        new URL("../fixtures/connector-verdict-cases.json", import.meta.url),
+        "utf8",
+      ),
+    ) as { cases: { name: string; answer: object }[] }
+  ).cases.map((each) => [each.name, each.answer]),
+);
+
 async function answer(row: Row): Promise<object> {
   const input = row.input as never;
   switch (row.op) {
-    case "transport": {
-      const { terminal, runtimeGeneration, healthy } = input as {
-        terminal: Parameters<typeof transportVerdict>[0];
-        runtimeGeneration: string;
-        healthy: boolean;
-      };
-      return {
-        verdict: transportVerdict(terminal, runtimeGeneration, healthy),
-      };
-    }
+    case "transport":
+      return recorded.get(row.name)!;
     case "acknowledge": {
       const { closed, acknowledged, original } = input as {
         closed: boolean;
@@ -408,12 +416,12 @@ async function answer(row: Row): Promise<object> {
         launch: typeof clean;
         saved: Restorable;
       };
-      return {
-        resume: shouldResumeComputerConnector({
-          ...launch,
-          snapshot: snapshot(value),
-        }),
-      };
+      const plan = await planConnectorResume(goSettingsRules, {
+        ...launch,
+        buildId: checkedBuild,
+        snapshot: snapshot(value),
+      });
+      return { resume: plan.resume };
     }
     case "order": {
       const { saved: value, buildId } = input as {
@@ -425,6 +433,7 @@ async function answer(row: Row): Promise<object> {
       const status = await resumeComputerConnector(
         { ...clean, snapshot: snapshot(value), buildId },
         {
+          rules: goSettingsRules,
           current: () => ({ status: "ready", settings: current }),
           mayContinue: () => true,
           // Each check writes exactly its own evidence.
@@ -473,6 +482,8 @@ async function answer(row: Row): Promise<object> {
     case "refresh": {
       const value = input as Resume;
       const after = document(value.after);
+      // The write lands while the folder is checked, as the product's does.
+      let written = false;
       const status = await resumeComputerConnector(
         {
           ...clean,
@@ -488,14 +499,21 @@ async function answer(row: Row): Promise<object> {
         {
           current: () => ({
             status: "ready",
-            settings: {
-              ...after,
-              computer: value.afterRecord as ProductSettings["computer"],
-            },
+            settings: written
+              ? {
+                  ...after,
+                  computer: value.afterRecord as ProductSettings["computer"],
+                }
+              : {
+                  ...document(value.before),
+                  computer: value.beforeRecord as ProductSettings["computer"],
+                },
           }),
+          rules: goSettingsRules,
           mayContinue: () => true,
           verifyWorkspace: async (id) => {
             expect(id).toBe(value.workspaceId);
+            written = true;
             return { ok: true };
           },
           start: async () => ({ ok: true }),
@@ -1179,7 +1197,7 @@ drain("unknown Computer now", {
 });
 
 describe("connector verdict cases", () => {
-  it("answers every row as the current TypeScript does", async () => {
+  it("answers every row as the product does", async () => {
     const answered = [];
     for (const each of cases)
       answered.push({ ...each, answer: await answer(each) });
@@ -1235,10 +1253,5 @@ describe("connector verdict cases", () => {
       "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
     ]);
     expect(codes("resumption.ts")).toEqual(["CONNECTOR_UPDATE_DRAINED"]);
-    expect(
-      source("verdict.ts")
-        .match(/\): ([^{]*)\{/u)?.[1]
-        ?.trim(),
-    ).toBe('"healthy" | "unreachable" | "exited" | "unknown"');
   });
 });

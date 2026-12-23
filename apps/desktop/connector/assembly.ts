@@ -11,7 +11,6 @@ import { waitForConnectorAppReceipt } from "./wait";
 import { connectorVerificationProof } from "./proof";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { SummaryFenceRecovery } from "../recovery/fence";
-import { verifySelectedTunnelClient } from "./executable";
 import type {
   ProductConfigurationResult,
   SeparateAppVerificationScope,
@@ -161,6 +160,15 @@ export function assembleConnector<L extends ConnectorLifecycle>(
     separate?: SeparateAppVerificationScope,
   ): Promise<ProductConfigurationResult> {
     return connectorVerify().verifySecureMcpApp(separate);
+  }
+
+  // Go confirms the saved file; without its runtime it is not trusted.
+  async function verifySelectedTunnelClient(
+    selection: Readonly<{ executablePath: string; executableSha256: string }>,
+  ): Promise<void> {
+    const runtime = state.runtime.get();
+    if (!runtime) throw new Error("TUNNEL_CLIENT_EXECUTABLE_UNSAFE");
+    await runtime.verify(selection);
   }
 
   function connectorStart() {

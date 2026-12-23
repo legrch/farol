@@ -8,7 +8,6 @@ import type {
   ChatGptReadonlyTaskResult,
   ChatGptTaskObserver,
 } from "../../../src/apps/desktop/chatgpt/route";
-import { createCodexContextController } from "../provider/context";
 import {
   PrivateProviderTurnJournal,
   type ProviderTurnJournal,
@@ -19,15 +18,11 @@ import {
   type RouteBTaskLifecycle,
   type TaskContextDeletion,
 } from "./lifecycle";
-import { deleteTaskContext } from "../task/cleanup";
 import { TaskMutationGate } from "../task/gate";
+import { failure, success } from "../../../src/pkg/kernel/domain/result";
 import { testOwner, wrapped, writingOwner } from "../../../tests/support/owner";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 import type { ProductTask } from "../../../src/modules/chat/contract/product-task";
-import {
-  createContextSession,
-  type ContextBinding,
-} from "../../../src/modules/chat/domain/context-continuity";
 
 const threadA = "0199c0de-0000-7000-8000-00000000c001";
 const threadB = "0199c0de-0000-7000-8000-00000000c002";
@@ -80,18 +75,6 @@ function productTask(threadId: string, label: string): ProductTask {
     hasComputer: false,
     pinned: false,
     lifecycle: "running",
-  };
-}
-
-function binding(taskId: string): ContextBinding {
-  return {
-    ownerId: "owner-desktop",
-    taskId,
-    hostThreadId: taskId,
-    sessionId: taskId,
-    providerProfileId: "profile-isolated-farol",
-    modelId: "chatgpt",
-    mode: "chatgpt",
   };
 }
 
@@ -175,12 +158,8 @@ describe("Route B task lifecycle composed as the product composes it", () => {
       await fs.mkdtemp(path.join(os.tmpdir(), "farol-task-lifecycle-")),
     );
     roots.push(root);
-    const controller = createCodexContextController({
-      ownerId: "owner-desktop",
-      providerProfileId: "profile-isolated-farol",
-      stateRoot: path.join(root, "context-continuity"),
-      summaryRoutes: { retained: () => null, createFallback: vi.fn() },
-    });
+    // The tasks whose private context is stored.
+    const contexts = new Set<string>();
     const registry = new TestRegistry(5);
     const routes = new Map<string, TaskSurface>();
     const persist = vi.fn(async () => undefined);
@@ -254,7 +233,8 @@ describe("Route B task lifecycle composed as the product composes it", () => {
             ? hooks.contextDeletion.outcomes.shift()
             : undefined;
         if (forced) return forced;
-        return deleteTaskContext(controller.store, binding(taskId));
+        contexts.delete(taskId);
+        return "deleted";
       },
       disposeRoute: (taskId) => {
         const surface = routes.get(taskId);
@@ -278,7 +258,6 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     );
     route = await startRouteBRuntime({
       ready: () => true,
-      stateRoot: root,
       surfaces: lifecycle,
       owner: writingOwner(decided, {
         claimed: (threadId) => {
@@ -291,7 +270,11 @@ describe("Route B task lifecycle composed as the product composes it", () => {
           );
         },
       }),
-      compaction: controller.continuity,
+      // No compaction happens here: every turn starts under first-turn rules.
+      compaction: {
+        compact: async () => failure("FAROL_COMPACTION_STATE_FAILED"),
+        prepareTurn: async () => success({ trustedContext: null }),
+      },
     });
     // A turn that reaches no page: its admission and, if it opens, its page.
     const turn = async (threadId: string) => {
@@ -305,7 +288,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     };
     runtime = route;
     return {
-      controller,
+      contexts,
       registry,
       routes,
       openTask,
@@ -331,7 +314,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
   it("HR-007 keeps a task owned from its turn's preparation through durable admission, so a close waits and nothing is resurrected", async () => {
     const firstAdmission = gate();
     const admission = gate();
-    const { controller, registry, routes, openTask, lifecycle, route } =
+    const { contexts, registry, routes, openTask, lifecycle, route } =
       await compose({
         admission: { threadId: threadA, gates: [firstAdmission, admission] },
       });
@@ -343,7 +326,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     expect(await (await first).text()).toContain("response.completed");
     expect(openTask).toHaveBeenCalledTimes(1);
     const surfaceA = routes.get(threadA)!;
-    await controller.store.save(createContextSession(binding(threadA)));
+    contexts.add(threadA);
 
     // The next turn of A is prepared and waits in durable admission.
     const second = post(
@@ -386,7 +369,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
     });
     expect(registry.get(threadA)).toBeNull();
     expect(registry.get(threadB)).not.toBeNull();
-    await expect(controller.store.load(binding(threadA))).resolves.toBeNull();
+    expect(contexts.has(threadA)).toBe(false);
     expect(routes.has(threadA)).toBe(false);
     expect(surfaceA.disposed).toBe(1);
     expect(lifecycle.closing(threadA)).toBe(false);

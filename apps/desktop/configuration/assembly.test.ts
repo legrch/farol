@@ -14,6 +14,7 @@ import {
 } from "./assembly";
 import { createConfigurationDispatch } from "./dispatch";
 import { createConfigurationPipeline } from "./pipeline";
+import { createOperationLedger } from "../chat/ledger";
 
 vi.mock("electron", () => ({ app: {}, BrowserWindow: class {}, screen: {} }));
 // The real factories, observed: how often each part is built, and from what.
@@ -106,6 +107,7 @@ function fixture(
     deepTestAcknowledgements: new Map(),
     deepTestRequests: new Map(),
     readonlyAccountCommands: {},
+    operationLedger: createOperationLedger(() => null),
   } as unknown as ConfigurationAssemblyPorts;
   return {
     connectorState,

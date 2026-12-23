@@ -11,7 +11,7 @@ import { FAROL_MODEL_ENABLED } from "../host/features";
 import { PrivateProductAgentStore } from "../task/inputs";
 import type { ProductConfigurationService } from "../configuration/product";
 import { ROUTE_B_MODEL } from "../runtime/route";
-import { SecureMcpConnectorRuntime } from "../connector/runtime";
+import { SecureMcpConnectorRuntime } from "../connector/remote";
 import { channels } from "../../../src/pkg/ipc/channels";
 import { selectChatGptHome } from "../chat/home";
 import { chatStartupProfile, readySettings } from "../chat/profile";
@@ -150,10 +150,12 @@ export async function startOwners(
       root: statePaths().secureMcpConnector,
       homePath,
       tempPath: app.getPath("temp"),
-      electronPath: done.installedUpdates.resources().executable,
       recheckExecution: done.installedUpdates.resources().recheck,
     },
-    { onLifecycleObservation: done.reportOwnedBackendLifecycle },
+    {
+      core: cells.desk.goCore.get,
+      onLifecycleObservation: done.reportOwnedBackendLifecycle,
+    },
   );
   cells.connector.runtime.set(connectorRuntime);
   // Starts with the app, on the persisted port, and never autospawns a

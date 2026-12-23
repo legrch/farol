@@ -28,8 +28,9 @@ type process struct {
 	reports <-chan client.TunnelExit
 	// ended closes when the anchor has ended; it is then not yet reaped.
 	ended <-chan struct{}
-	// reap collects the ended anchor and gives the group number back.
-	reap func()
+	// reap collects the ended anchor, gives the group number back and says how
+	// the anchor was seen to end.
+	reap func() client.TunnelExit
 }
 
 // spawn starts the anchor command in a new group and hands it the client
@@ -64,7 +65,10 @@ func spawn(anchor []string, run command) (*process, error) {
 		}
 		_, _ = io.Copy(io.Discard, reader)
 	}()
-	return &process{group: start.Process.Pid, reports: reports, ended: ended, reap: func() { _ = start.Wait() }}, nil
+	return &process{group: start.Process.Pid, reports: reports, ended: ended, reap: func() client.TunnelExit {
+		_ = start.Wait()
+		return parseReport(exitReport(start.ProcessState))
+	}}, nil
 }
 
 // parseReport admits only the exact lines of the anchor; anything else says

@@ -16,7 +16,19 @@ export type {
   GoReadonlyConversation,
   PendingChatGptAttachmentTask,
   PendingChatGptReadonlyTask,
+  ReadonlyDiscard,
 } from "./ports";
+
+// The commands that write what Quit waits for. The previews' own two hold a file
+// picker open and write only before the claim, one call each.
+const writing: ReadonlySet<ChatgptConfigurationCommand["kind"]> = new Set([
+  "chatgpt.submit-attachment-task",
+  "chatgpt.cancel-attachment-task",
+  "chatgpt.submit-readonly-task",
+  "chatgpt.cancel-readonly-task",
+  "chatgpt.ack-task-result",
+  "chatgpt.reset-conversation",
+]);
 
 export function createConfigurationChatgpt(ports: ConfigurationChatgptPorts) {
   const signin = createChatgptSignin(ports);
@@ -31,7 +43,17 @@ export function createConfigurationChatgpt(ports: ConfigurationChatgptPorts) {
 
   // Main retains parsed-command admission, its settings-availability guard and
   // the deep-test commands.
-  async function configureAdmittedChatgpt(
+  function configureAdmittedChatgpt(
+    command: ChatgptConfigurationCommand,
+  ): Promise<ProductConfigurationResult> {
+    if (!writing.has(command.kind)) return configure(command);
+    return ports.operationLedger.operation(
+      () => configure(command),
+      () => ports.configurationFailure("CHATGPT_TASK_JOURNAL_FAILED"),
+    );
+  }
+
+  async function configure(
     command: ChatgptConfigurationCommand,
   ): Promise<ProductConfigurationResult> {
     switch (command.kind) {

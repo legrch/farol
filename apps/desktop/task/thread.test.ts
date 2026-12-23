@@ -36,11 +36,6 @@ describe("task thread assembly", () => {
     const { thread, callerRelay } = fixture();
     expect(thread.contextHost.routeB.get()).toBeNull();
     expect(thread.contextHost.controller.get()).toBeNull();
-    expect(thread.contextHost.binding("task")).toMatchObject({
-      ownerId: "owner",
-      providerProfileId: "profile",
-      taskId: "task",
-    });
     expect(callerRelay).not.toHaveBeenCalled();
   });
 

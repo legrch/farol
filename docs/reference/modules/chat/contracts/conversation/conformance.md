@@ -87,8 +87,8 @@ injects the bridge-backed Browser implementing Prepare, VerifySend, Send, Observ
 Cancel and Dispose, plus the existing journal/result ports and infra/intent.SHA256.
 The same lifecycle.Service is captured by contracts/conversation.New. Root maps its
 current caller/config DTOs explicitly to Input/ModelResolution, captures the opaque
-handle from Create or Follow, drives PrepareNext/Send/Observe and consumes Events
-through infra/sse.Encode at the existing Responses endpoint. Result delivery
+handle from Create or Follow, drives PrepareNext/Send/Observe and consumes Events.
+Result delivery
 and frame ACK use their separate methods. The internal agent captures this same
 facade directly. The bridge adapter maps Target/Selection/previous IDs and the exact
 physical binding to the existing TS driver. It must validate fresh proof/one-shot
@@ -97,7 +97,7 @@ Boot/schema/normal-entrypoint selection and disabling the accepted TS alternativ
 remain Root integration work. C12 is NOT proven by this source checkpoint.
 
 The barrier-backed facade test holds provider terminal generation while the actual
-consumer reads an encoded useful delta, then releases terminal and reads the actual
+consumer reads a useful delta, then releases terminal and reads the actual
 retained result. It qualifies the service/facade/encoder path only. Independent DOM
 rendering, physical accepted-send ledger, durable filesystem restart and real socket/
 Go-Electron bridge witnesses remain separate Desktop/Lead/native work. Lost Send

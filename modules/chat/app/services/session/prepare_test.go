@@ -77,6 +77,18 @@ func TestPrepare(t *testing.T) {
 			refused(t, err, ReconciliationFailed)
 			w.phase(session.HandoffOffered, 1)
 		},
+		"refuses a turn at once while another call about its thread runs": func(t *testing.T, w *world) {
+			c := w.start()
+			cmd := markerless("turn-1")
+			end, ok := c.idle(cmd.ThreadID)
+			if !ok {
+				t.Fatal("nothing runs yet")
+			}
+			_, err := c.Prepare(bg, cmd)
+			refused(t, err, ReconciliationFailed)
+			end()
+			w.prepares(c, cmd, false)
+		},
 		"admits a thread with no compaction under first-turn rules": func(t *testing.T, w *world) {
 			c := w.start()
 			w.prepares(c, markerless("turn-1"), false)

@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { scriptedChatgptPorts } from "../../../tests/support/chatgpt-configuration-ports";
+import {
+  scriptedChatgptPorts,
+  steadyRecord,
+} from "../../../tests/support/chatgpt-configuration-ports";
+import { ledgerBridge } from "../../../tests/support/ledger";
+import { createOperationLedger } from "../chat/ledger";
 import {
   failureOf,
   sliceScene,
@@ -7,7 +12,7 @@ import {
 import { createChatgptConversation } from "./conversation";
 import type { GoReadonlyConversation } from "./ports";
 
-// Command routing, refusal order and effect order only; no Go core, journal or
+// Command routing, refusal order and effect order only; no Go core, ledger or
 // real ChatGPT page is involved.
 const operationId = "00000000-0000-4000-8000-000000000001";
 const handleId = "00000000-0000-4000-8000-000000000004";
@@ -16,8 +21,6 @@ function scene() {
   const base = sliceScene();
   const state = {
     route: null as unknown,
-    store: null as unknown,
-    journal: null as unknown,
     core: { id: "core" } as unknown,
     active: null as GoReadonlyConversation | null,
     recoverable: null as { operationId: string; result: unknown } | null,
@@ -29,19 +32,19 @@ function scene() {
       base.events.push("route.reset");
     }),
   };
-  const store = {
-    clear: vi.fn(async () => {
-      base.events.push("store.clear");
+  const retained = {
+    remove: vi.fn(async () => {
+      base.events.push("record.remove");
+      return { dismissed: null };
     }),
   };
-  const journal = {
-    acknowledgeDelivery: vi.fn(async (id: string) => {
-      base.events.push(`journal.ack:${id}`);
-    }),
-  };
+  const ledger = ledgerBridge({
+    acknowledge: async (_attempt, id) => {
+      base.events.push(`ledger.ack:${id}`);
+      return { status: "done", value: {} as never };
+    },
+  });
   state.route = route;
-  state.store = store;
-  state.journal = journal;
   const ports = scriptedChatgptPorts({
     configuration: () => base.configuration as never,
     chatGptRoute: () => state.route as never,
@@ -62,11 +65,8 @@ function scene() {
     setRecoverableChatGptObservationPersisted: (value) => {
       state.persisted = value;
     },
-    chatGptConversationStore: () => state.store as never,
-    setChatGptConversation: () => {
-      base.events.push("conversation:cleared");
-    },
-    chatGptTaskJournal: () => state.journal as never,
+    retainedConversation: steadyRecord(retained.remove),
+    operationLedger: createOperationLedger(() => ledger),
     desktopAdmission: base.admission,
     configurationFailure: base.failure,
     chatGptConversationContinuity: () => "not_observed",
@@ -76,8 +76,8 @@ function scene() {
     ...base,
     state,
     route,
-    store,
-    journal,
+    retained,
+    ledger,
     handler: createChatgptConversation(ports),
   };
 }
@@ -139,10 +139,10 @@ describe("conversation slice", () => {
         }),
       ),
     ).toBe("CHATGPT_TASK_PREVIEW_PENDING");
-    expect(s.store.clear).not.toHaveBeenCalled();
+    expect(s.retained.remove).not.toHaveBeenCalled();
   });
 
-  it("clears the store, then the retained record, then the route", async () => {
+  it("removes the record, then leaves the page", async () => {
     const s = scene();
     const result = await s.handler.configureConversation({
       kind: "chatgpt.reset-conversation",
@@ -151,16 +151,15 @@ describe("conversation slice", () => {
       ok: true,
       evidence: { kind: "chatgpt.conversation-reset", state: "new" },
     });
-    expect(s.events).toEqual([
-      "store.clear",
-      "conversation:cleared",
-      "route.reset",
-    ]);
+    expect(s.events).toEqual(["record.remove", "route.reset"]);
   });
 
-  it("refuses an acknowledgement without a journal", async () => {
+  it("refuses an acknowledgement that the ledger refuses", async () => {
     const s = scene();
-    s.state.journal = null;
+    s.ledger.acknowledge.mockResolvedValue({
+      status: "refused",
+      code: "CHATGPT_TASK_JOURNAL_FAILED",
+    });
     const result = await s.handler.configureConversation({
       kind: "chatgpt.ack-task-result",
       operationId,
@@ -177,7 +176,7 @@ describe("conversation slice", () => {
     });
     expect(s.events).toEqual([
       'recordChatGptObservation:{"journal":{"text":"done"}}',
-      `journal.ack:${operationId}`,
+      `ledger.ack:${operationId}`,
       "recoverable:cleared",
     ]);
     expect(s.state.persisted).toBe(false);

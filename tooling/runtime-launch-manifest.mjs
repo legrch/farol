@@ -95,14 +95,6 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       [NATIVE_SAFE_OPEN_HELPER.output],
     ),
     launch(
-      "desktop.closed-process-observation",
-      "apps/desktop/recovery/computer.ts",
-      "assertClosedConnectorProcesses",
-      "execFileSync",
-      '"/bin/ps"',
-      "legacy-system-tool",
-    ),
-    launch(
       "desktop.codex-launch",
       "apps/desktop/provider/process.ts",
       "launchCodexAppServer.start",
@@ -167,33 +159,6 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "execFileSync",
       '"/bin/ps"',
       "legacy-system-tool",
-    ),
-    launch(
-      "desktop.connector-probe",
-      "apps/desktop/connector/runtime.ts",
-      "runCommand",
-      "execFile",
-      "command.executablePath",
-      "app-owned-go-executable",
-      ["tunnel-client"],
-    ),
-    launch(
-      "desktop.connector-runtime",
-      "apps/desktop/connector/runtime.ts",
-      "startProcess",
-      "spawn",
-      "electronPath",
-      "app-bundled-electron",
-      ["computer-mcp.cjs"],
-    ),
-    launch(
-      "desktop.tunnel-probe",
-      "apps/desktop/connector/executable.ts",
-      "runProbe",
-      "execFile",
-      "command.executablePath",
-      "app-owned-go-executable",
-      ["tunnel-client"],
     ),
     launch(
       "task.shared-proxy",
@@ -343,33 +308,6 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       ["farol-backend"],
     ),
     launch(
-      "desktop.recovery-go",
-      "apps/desktop/bridge/empty.ts",
-      "prepareEmptyRecoveryChild",
-      "spawn",
-      "executable",
-      "app-owned-go-executable",
-      ["farol-backend"],
-    ),
-    launch(
-      "desktop.preserved-recovery-go",
-      "apps/desktop/bridge/preserved.ts",
-      "preparePreservedRecoveryChild",
-      "spawn",
-      "executable",
-      "app-owned-go-executable",
-      ["farol-backend"],
-    ),
-    launch(
-      "desktop.preserved-inspection-go",
-      "apps/desktop/bridge/inspection.ts",
-      "runPreservedInspectionChild",
-      "spawn",
-      "executable",
-      "app-owned-go-executable",
-      ["farol-backend"],
-    ),
-    launch(
       "desktop.terminal-go",
       "apps/desktop/bridge/recorder.ts",
       "recordTerminal",
@@ -402,8 +340,8 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "selection.Executable.Path",
       "app-bundled-electron",
     ),
-    // The Go connector tunnel, not connected yet: this application's own
-    // binary as the group anchor, and the tunnel-client it runs.
+    // The Go connector tunnel: this application's own binary as the group
+    // anchor, and the tunnel-client it runs.
     launch(
       "computer.go-tunnel-anchor",
       "modules/computer/infra/tunnel/spawn.go",
@@ -448,12 +386,6 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       symbol: "SHELL_WATCHDOG_SOURCE",
       classification: "confined-user-command",
       expressions: ["selected.executable", "message.executable"],
-    },
-    {
-      file: "apps/desktop/connector/runtime.ts",
-      symbol: "CONNECTOR_GROUP_ANCHOR",
-      classification: "app-owned-go-executable",
-      expressions: ["process.argv[1]"],
     },
   ],
   commands: [

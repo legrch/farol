@@ -57,7 +57,7 @@ func nullable(value string) string {
 	return quoted(value)
 }
 
-// decode accepts exactly what the TypeScript journal accepts. Like JSON.parse,
+// decode accepts exactly what the schema in record.ts accepts. Like JSON.parse,
 // the standard library takes the last of two equal keys and reads bytes that are
 // not UTF-8 as U+FFFD, which no value of the schema holds.
 func decode(data []byte) (operation.Record, error) {

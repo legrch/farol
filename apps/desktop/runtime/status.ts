@@ -5,7 +5,7 @@ import type {
   ChatGptSignInBlockLedger,
   ChatGptSignInOutcomeDiagnostic,
 } from "../../../src/apps/desktop/chatgpt/route";
-import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt/journal";
+import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt/record";
 import type { readRuntimeBuildIdentity } from "../host/build";
 import type { e2eBudget } from "../configuration/fault";
 import type { DesktopIdentity } from "../host/settings";

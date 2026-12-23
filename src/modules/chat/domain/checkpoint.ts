@@ -4,11 +4,20 @@ import {
   success,
   type Result,
 } from "../../../pkg/kernel/domain/result";
-import type {
-  ContextBinding,
-  ContextSession,
-  ContextSource,
-} from "./context-continuity";
+
+// The checkpoint a compaction handoff carries, as the host codec reads it back
+// from a turn. Go stores checkpoints and decides about them.
+export type ContextSource = "retained_agent" | "canonical_history";
+
+export type ContextBinding = Readonly<{
+  ownerId: string;
+  taskId: string;
+  hostThreadId: string;
+  sessionId: string;
+  providerProfileId: string;
+  modelId: string;
+  mode: string;
+}>;
 
 const MAXIMUM_TEXT_CHARACTERS = 4_096;
 const boundedText = z.string().trim().min(1).max(MAXIMUM_TEXT_CHARACTERS);
@@ -159,8 +168,7 @@ export type CheckpointErrorCode =
   | "CHECKPOINT_CONTENT_OVERSIZED"
   | "CHECKPOINT_ENVELOPE_INVALID"
   | "CHECKPOINT_PROVIDER_BINDING_MISMATCH"
-  | "CHECKPOINT_SUMMARIZER_BINDING_MISMATCH"
-  | "CHECKPOINT_QUESTIONS_OVERFLOW";
+  | "CHECKPOINT_SUMMARIZER_BINDING_MISMATCH";
 
 export function validateCheckpointContent(
   candidate: unknown,
@@ -182,175 +190,6 @@ export function validateCheckpointContent(
   const parsed = checkpointContentSchema.safeParse(candidate);
   if (!parsed.success) return failure("CHECKPOINT_CONTENT_INVALID");
   return success(structuredClone(parsed.data));
-}
-
-const UNVERIFIED_PREFIX = "Unverified, no receipt exists: ";
-
-// The schema's list and reference bounds, which every reconciled checkpoint
-// has to fit however many compactions came before it.
-const MAXIMUM_LIST_ITEMS = 64;
-const MAXIMUM_EVIDENCE_REFS = 32;
-const MAXIMUM_FOLDED_DESCRIPTION = 1_024;
-const FOLDED_WORK_PREFIX =
-  "Completed earlier, carried from a previous checkpoint: ";
-
-type EvidenceItem = CheckpointContent["completedWork"][number];
-
-// Earlier work the summary no longer cites. It stays one entry per item while
-// that fits; otherwise it is folded into entries that keep the receipts, the
-// newest first, and what still does not fit is the oldest.
-function carriedEntries(
-  carried: readonly Readonly<{
-    description: string;
-    evidenceRefs: readonly string[];
-  }>[],
-  room: number,
-): EvidenceItem[] {
-  if (carried.length <= room) {
-    return carried.map((item) => ({
-      description: item.description,
-      evidenceRefs: [...item.evidenceRefs],
-    }));
-  }
-  const folded: EvidenceItem[] = [];
-  let refs: string[] = [];
-  let descriptions: string[] = [];
-  const flush = () => {
-    if (refs.length === 0) return;
-    folded.push({
-      description: `${FOLDED_WORK_PREFIX}${descriptions.join("; ")}`.slice(
-        0,
-        MAXIMUM_FOLDED_DESCRIPTION,
-      ),
-      evidenceRefs: refs,
-    });
-    refs = [];
-    descriptions = [];
-  };
-  const seen = new Set<string>();
-  for (const item of carried) {
-    const fresh = item.evidenceRefs.filter((ref) => !seen.has(ref));
-    if (fresh.length === 0) continue;
-    if (refs.length + fresh.length > MAXIMUM_EVIDENCE_REFS) flush();
-    if (folded.length === room) break;
-    for (const ref of fresh.slice(0, MAXIMUM_EVIDENCE_REFS)) {
-      seen.add(ref);
-      refs.push(ref);
-    }
-    descriptions.push(item.description);
-  }
-  if (folded.length < room) flush();
-  return folded;
-}
-
-// Questions the summary asked come first; claims it could not prove follow,
-// and those that do not fit share the last entry. A claim is never cut to
-// fit: when a claim, or the entry several of them must share, cannot hold
-// every unproven claim within the schema's text bound, reconciliation fails
-// closed instead of recording a checkpoint that silently forgot a claim it
-// could not prove.
-function questionsWith(
-  asked: readonly string[],
-  unverified: readonly string[],
-): Result<string[], CheckpointErrorCode> {
-  const questions = [...asked];
-  const claims: string[] = [];
-  for (const description of unverified) {
-    const claim = `${UNVERIFIED_PREFIX}${description}`;
-    if (claim.length > MAXIMUM_TEXT_CHARACTERS) {
-      return failure("CHECKPOINT_QUESTIONS_OVERFLOW");
-    }
-    claims.push(claim);
-  }
-  const room = MAXIMUM_LIST_ITEMS - questions.length;
-  if (claims.length <= room) return success([...questions, ...claims]);
-  if (room > 0) {
-    const shared = `${UNVERIFIED_PREFIX}${unverified.slice(room - 1).join("; ")}`;
-    if (shared.length > MAXIMUM_TEXT_CHARACTERS) {
-      return failure("CHECKPOINT_QUESTIONS_OVERFLOW");
-    }
-    return success([...questions, ...claims.slice(0, room - 1), shared]);
-  }
-  const last = questions.pop() ?? "";
-  const shared = `${last}\n${UNVERIFIED_PREFIX}${unverified.join("; ")}`;
-  if (shared.length > MAXIMUM_TEXT_CHARACTERS) {
-    return failure("CHECKPOINT_QUESTIONS_OVERFLOW");
-  }
-  return success([...questions, shared]);
-}
-
-/**
- * A model summary is lossy and can be wrong in the ways that matter most, so
- * the facts the host record proves override it: every call whose result never
- * arrived stays an unknown outcome even if the summary forgot it, completed
- * work may cite only receipts that exist, and work an earlier checkpoint proved
- * stays cited, folded once there is more of it than the schema holds. A
- * claim whose every cited receipt is absent is kept as an unverified question,
- * never as completed work.
- */
-export function reconcileCheckpointContent(
-  content: CheckpointContent,
-  facts: AuthoritativeContextFacts,
-  maximumBytes: number,
-): Result<CheckpointContent, CheckpointErrorCode> {
-  const receipts = new Set(facts.receipts);
-  const completedWork: EvidenceItem[] = [];
-  const unverified: string[] = [];
-  for (const item of content.completedWork) {
-    if (item.evidenceRefs.length === 0) {
-      completedWork.push(item);
-      continue;
-    }
-    const evidenceRefs = item.evidenceRefs.filter((ref) => receipts.has(ref));
-    if (evidenceRefs.length > 0) {
-      completedWork.push({ ...item, evidenceRefs });
-    } else {
-      unverified.push(item.description);
-    }
-  }
-  const unresolvedQuestions = questionsWith(
-    content.unresolvedQuestions,
-    unverified,
-  );
-  if (!unresolvedQuestions.ok) return unresolvedQuestions;
-  const cited = new Set(completedWork.flatMap((item) => item.evidenceRefs));
-  const carried = carriedEntries(
-    facts.carriedWork.filter(
-      (item) => !item.evidenceRefs.some((ref) => cited.has(ref)),
-    ),
-    Math.max(0, MAXIMUM_LIST_ITEMS - completedWork.length),
-  );
-  // Unknown outcomes are never dropped to make room: more of them than the
-  // schema holds is a refusal. A receipt is not proof that a listed operation
-  // ended, because a tool's own output may name it; the host history retires
-  // an earlier unknown only when that call's result arrives.
-  const unknownOutcomes = [...content.unknownOutcomes];
-  const known = new Set(unknownOutcomes.map((entry) => entry.operationRef));
-  for (const entry of facts.unresolved) {
-    if (known.has(entry.operationRef)) continue;
-    known.add(entry.operationRef);
-    unknownOutcomes.push({ ...entry });
-  }
-  // The byte budget is the last bound: carried work gives way, oldest first,
-  // and nothing else is removed to fit it.
-  for (let kept = carried.length; ; kept -= 1) {
-    const reconciled = validateCheckpointContent(
-      {
-        ...content,
-        completedWork: [...completedWork, ...carried.slice(0, kept)],
-        unresolvedQuestions: unresolvedQuestions.value,
-        unknownOutcomes,
-      },
-      maximumBytes,
-    );
-    if (
-      reconciled.ok ||
-      reconciled.error.code !== "CHECKPOINT_CONTENT_OVERSIZED" ||
-      kept === 0
-    ) {
-      return reconciled;
-    }
-  }
 }
 
 export function validateCheckpointEnvelope(
@@ -384,58 +223,5 @@ export function validateCheckpointEnvelope(
       ...parsed.data,
       content: content.value,
     }) as CheckpointEnvelope,
-  );
-}
-
-export function createCheckpointEnvelope(
-  session: ContextSession,
-  content: CheckpointContent,
-  metadata: Readonly<{
-    checkpointId: string;
-    providerOperationId: string;
-    parentCheckpointId: string | null;
-    sourceCursor: string;
-    createdAt: number;
-  }>,
-): CheckpointEnvelopeV1 {
-  const operation = session.operation;
-  if (
-    (session.phase !== "checkpoint_requested" &&
-      session.phase !== "validated") ||
-    operation === null
-  ) {
-    throw new Error("CHECKPOINT_SESSION_NOT_REQUESTED");
-  }
-  return {
-    schemaVersion: 1,
-    checkpointId: metadata.checkpointId,
-    operationId: operation.operationId,
-    providerOperationId: metadata.providerOperationId,
-    binding: { ...session.binding },
-    epoch: session.epoch,
-    source: operation.source,
-    sourceBoundary: operation.sourceBoundary,
-    sourceCursor: metadata.sourceCursor,
-    parentCheckpointId: metadata.parentCheckpointId,
-    provider: {
-      profileId: session.binding.providerProfileId,
-      modelId: session.binding.modelId,
-      mode: session.binding.mode,
-    },
-    createdAt: metadata.createdAt,
-    validation: "validated",
-    content: structuredClone(content),
-  };
-}
-
-/** Opt-in v2 writer. Old envelopes are read as-is; never rewrite stored v1 evidence. */
-export function attachCheckpointSummarizer(
-  checkpoint: CheckpointEnvelopeV1,
-  summarizer: unknown,
-  maximumContentBytes: number,
-): Result<CheckpointEnvelope, CheckpointErrorCode> {
-  return validateCheckpointEnvelope(
-    { ...checkpoint, schemaVersion: 2, summarizer },
-    maximumContentBytes,
   );
 }
