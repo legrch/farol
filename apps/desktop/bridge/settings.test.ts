@@ -290,6 +290,63 @@ describe("the settings document bridge", () => {
     expect(h.documents.state).toBe("unknown");
   });
 
+  // The client refused to write it, so nothing left and the read is pure.
+  it("asks again for a wait that was never sent, after a pause", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    h.follow();
+    // However long the client stays busy.
+    for (let turn = 0; turn < 20; turn += 1) {
+      h.call("document.next")[turn]!.fail(new RequestNotSentError());
+      await settle();
+      expect(h.call("document.next")).toHaveLength(turn + 1);
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    expect(h.documents.state).toBe("running");
+    h.call("document.next")[20]!.answer({
+      data: state("2") as unknown as Json,
+    });
+    await settle();
+    expect(h.shown).toEqual(["2"]);
+  });
+
+  it("ends as stopped when the stop comes during the pause", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    h.follow();
+    h.call("document.next")[0]!.fail(new RequestNotSentError());
+    await settle();
+    const stopped = h.documents.stop();
+    await vi.advanceTimersByTimeAsync(100);
+    await stopped;
+    expect(h.documents.state).toBe("stopped");
+    expect(h.call("document.next")).toHaveLength(1);
+  });
+
+  it("asks a few times for a read after another call that was never sent", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    h.follow();
+    // The wait is the first call; every later one is a read after a call.
+    const reads = () => h.call("document.next").slice(1);
+    const read = h.documents.refresh();
+    reads()[0]!.fail(new RequestNotSentError());
+    await vi.advanceTimersByTimeAsync(100);
+    reads()[1]!.answer({ data: state("3") as unknown as Json });
+    await read;
+    expect(h.shown).toEqual(["3"]);
+    let ended = false;
+    const never = h.documents.refresh().then(() => (ended = true));
+    for (let turn = 2; turn < 7; turn += 1) {
+      expect(ended).toBe(false);
+      reads()[turn]!.fail(new RequestNotSentError());
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    await never;
+    expect(reads()).toHaveLength(7);
+    expect(h.documents.state).toBe("running");
+  });
+
   it("stops after the wait in flight and asks for no other", async () => {
     const h = harness();
     h.follow();

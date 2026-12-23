@@ -27,6 +27,12 @@ export type SettingsReply = Readonly<{
 
 const changeMillis = 16000;
 const waitMillis = 15000;
+// A read the client could not write is asked again after this long.
+const resendMillis = 100;
+const refreshTries = 5;
+
+const pause = () =>
+  new Promise<void>((resolve) => setTimeout(resolve, resendMillis));
 
 const refusedReply = (code: string): SettingsReply => ({
   status: "refused",
@@ -126,11 +132,16 @@ export class SettingsDocuments {
 
   /** Reads what Go shows now, after another call during which Go wrote. */
   async refresh(): Promise<void> {
-    if (this.stateValue !== "running") return;
-    try {
-      await this.next("0");
-    } catch {
-      // The wait brings the same state.
+    for (let tries = 1; this.stateValue === "running"; tries += 1) {
+      try {
+        await this.next("0");
+        return;
+      } catch (error) {
+        // The wait brings the same state.
+        if (!(error instanceof RequestNotSentError) || tries === refreshTries)
+          return;
+        await pause();
+      }
     }
   }
 
@@ -219,10 +230,18 @@ export class SettingsDocuments {
     return true;
   }
 
+  // A request the client never wrote, being busy or full, is asked again: the
+  // read is pure.
   private async wait(): Promise<void> {
     try {
-      while (!this.stopRequested)
-        if (!(await this.next(String(this.sequence)))) break;
+      while (!this.stopRequested) {
+        try {
+          if (!(await this.next(String(this.sequence)))) break;
+        } catch (error) {
+          if (!(error instanceof RequestNotSentError)) throw error;
+          await pause();
+        }
+      }
       this.stateValue = "stopped";
     } catch {
       // What was shown stays; the next answer or start shows what is saved.
