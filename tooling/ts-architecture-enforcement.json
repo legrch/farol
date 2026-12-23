@@ -805,11 +805,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/closed-startup-compatibility.ts",
-      "detail": "File name is not one lowercase word: closed-startup-compatibility"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/codex-agent-check-admission.ts",
       "detail": "File name is not one lowercase word: codex-agent-check-admission"
     },
@@ -1657,11 +1652,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/chatgpt-model-observation.ts",
       "detail": "File with behavior has no co-located test: chatgpt-model-observation.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/closed-startup-compatibility.ts",
-      "detail": "File with behavior has no co-located test: closed-startup-compatibility.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
