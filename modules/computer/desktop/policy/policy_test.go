@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -57,13 +58,14 @@ func TestARuleRefusesWithItsCode(t *testing.T) {
 
 func TestADocumentOutsideTheClosedShapeReachesNoRule(t *testing.T) {
 	for name, c := range map[string][2]string{
-		"unknown kind":    {saved, `{"kind":"confirm","now":"","input":{}}`},
-		"unknown input":   {saved, `{"kind":"rename","now":"","input":{"name":"a","more":1}}`},
-		"unknown fact":    {`{"revision":7,"more":true}`, `{"kind":"load","now":"","input":{}}`},
-		"duplicate key":   {saved, `{"kind":"load","kind":"load","now":"","input":{}}`},
-		"two documents":   {saved, `{"kind":"load","now":"","input":{}} {}`},
-		"no input":        {saved, `{"kind":"load","now":""}`},
-		"connector input": {saved, `{"kind":"selectTunnel","now":"","input":{"tunnelId":1}}`},
+		"another revision": {strings.Replace(saved, `"revision":7`, `"revision":8`, 1), `{"kind":"load","now":"","input":{}}`},
+		"unknown kind":     {saved, `{"kind":"confirm","now":"","input":{}}`},
+		"unknown input":    {saved, `{"kind":"rename","now":"","input":{"name":"a","more":1}}`},
+		"unknown fact":     {`{"revision":7,"more":true}`, `{"kind":"load","now":"","input":{}}`},
+		"duplicate key":    {saved, `{"kind":"load","kind":"load","now":"","input":{}}`},
+		"two documents":    {saved, `{"kind":"load","now":"","input":{}} {}`},
+		"no input":         {saved, `{"kind":"load","now":""}`},
+		"connector input":  {saved, `{"kind":"selectTunnel","now":"","input":{"tunnelId":1}}`},
 	} {
 		if out := ask(t, c[0], c[1]); out.Status != "refused" || out.Code != "invalid_ingress_request" {
 			t.Error(name, out)

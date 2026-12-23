@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
@@ -42,6 +43,11 @@ func decide(_ context.Context, request desktop.Request) (*desktop.Outcome, error
 	var read facts
 	var command change
 	if strict([]byte(body.Facts), &read) != nil || strict([]byte(body.Command), &command) != nil {
+		return desktop.InvalidRequest()
+	}
+	// The answer is stamped with the envelope's revision, so the facts it was
+	// computed from must be that revision.
+	if body.Revision != strconv.FormatUint(read.Revision, 10) {
 		return desktop.InvalidRequest()
 	}
 	answer, err := run(read, command)
