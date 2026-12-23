@@ -8,6 +8,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/document"
 )
@@ -57,7 +58,7 @@ func TestAuthorityPublishesTheSavedApproval(t *testing.T) {
 	if a.Served().Kind != "none" {
 		t.Fatal("something is served before a publication")
 	}
-	serve := func(d *document.Object) Served {
+	serve := func(d *document.Object) peer.Served {
 		publisher, err := a.Withdraw(t.Context())
 		if err != nil {
 			t.Fatal(err)

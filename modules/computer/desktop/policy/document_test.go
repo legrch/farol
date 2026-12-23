@@ -10,7 +10,9 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	service "github.com/legrch/farol/modules/computer/app/services/settings"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -56,7 +58,7 @@ func (o *owner) Stop(ctx context.Context, c service.StopCommand) (*service.StopR
 }
 
 func (o *owner) Snapshot(context.Context, service.SnapshotQuery) (*service.SnapshotResult, error) {
-	return &service.SnapshotResult{Error: "SETTINGS_CORRUPT", Sequence: 9}, nil
+	return &service.SnapshotResult{Error: "SETTINGS_CORRUPT", Sequence: 9, Served: peer.Served{Kind: peer.ServedNone}}, nil
 }
 
 func (o *owner) Quiesce(context.Context, service.QuiesceCommand) (*service.QuiesceResult, error) {
@@ -69,7 +71,8 @@ func (o *owner) Watch(ctx context.Context, q service.WatchQuery) (*service.Watch
 	if _, limited := ctx.Deadline(); !limited {
 		o.t.Error("a wait without an end")
 	}
-	return &service.WatchResult{SnapshotResult: service.SnapshotResult{Document: kept(o.t, ""), Sequence: q.After + 1}, Quiet: o.quiet}, nil
+	return &service.WatchResult{SnapshotResult: service.SnapshotResult{Document: kept(o.t, ""), Sequence: q.After + 1,
+		Served: peer.Served{Kind: peer.ServedNone}}, Quiet: o.quiet}, nil
 }
 
 func call(t *testing.T, d Document, method, operation, body string) (*desktop.Outcome, wire.SettingsDocumentAnswer) {
@@ -94,7 +97,8 @@ func TestDocumentMethods(t *testing.T) {
 	document := kept(t, "")
 	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Document: document, Sequence: 3}}
 	var intents []string
-	d := Document{Owner: o, Served: func() Served { return Served{Kind: "none"} },
+	o.outcome.Served = peer.Served{Kind: peer.ServedNone}
+	d := Document{Owner: o,
 		Intent: func(_ context.Context, parent string, plan journal.StopSettingsPlan) error {
 			intents = append(intents, parent+" "+plan.EffectID)
 			return nil
@@ -111,7 +115,8 @@ func TestDocumentMethods(t *testing.T) {
 	if answer.Status != "refused" || *answer.Code != "SETTINGS_INPUT_INVALID" || o.change != nil || *answer.State.Error != "SETTINGS_CORRUPT" {
 		t.Fatalf("a bad input: %+v", answer)
 	}
-	o.outcome = service.Outcome{Status: service.Unknown, Code: "SETTINGS_WRITE_FAILED", Sequence: 4, SourceChanged: true}
+	o.outcome = service.Outcome{Status: service.Unknown, Code: "SETTINGS_WRITE_FAILED", Sequence: 4, SourceChanged: true,
+		Error: "SETTINGS_CORRUPT", Served: peer.Served{Kind: peer.ServedNone}}
 	_, answer = call(t, d, "computer.settings.document.clear", "op", `{"operationId":"op-1"}`)
 	if answer.Status != "unknown" || !*answer.SourceChanged || answer.State.Document != nil || *answer.State.Error != "SETTINGS_CORRUPT" {
 		t.Fatalf("a lost write: %+v", answer)
@@ -119,11 +124,17 @@ func TestDocumentMethods(t *testing.T) {
 	call(t, d, "computer.settings.document.release", "op", `{"operationId":"op-1"}`)
 	call(t, d, "computer.settings.document.publish", "op", `{}`)
 
-	o.outcome = service.Outcome{Status: service.Done, Document: document, Sequence: 5}
+	o.outcome = service.Outcome{Status: service.Done, Document: document, Sequence: 5,
+		Served: peer.Served{Kind: peer.ServedGranted, Publication: &connector.Publication{Fence: "4", StoreRevision: "6",
+			SettingsRevision: "5", Generation: "2", ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publication"}}}
 	digest := `"0000000000000000000000000000000000000000000000000000000000000000"`
 	_, answer = call(t, d, "computer.settings.document.stop", "op",
 		`{"parentOperationId":"parent","effectId":"effect","expectedRevision":"4","expectedDigest":`+digest+
 			`,"computerGeneration":"1","connectorGeneration":"2","consentDigest":`+digest+`,"now":"2026-12-23T10:00:00.000Z"}`)
+	if answer.State.Served != "granted" || answer.State.Publication == nil || answer.State.Publication.Fence != "4" ||
+		answer.State.Publication.PublishOperationId != "publication" {
+		t.Fatalf("served in the answer: %+v", answer.State)
+	}
 	if answer.Receipt == nil || answer.Receipt.Revision != "5" || o.stop.Selection.ExpectedRevision != 4 ||
 		len(intents) != 1 || intents[0] != "parent effect" {
 		t.Fatalf("a stop: %+v %+v %v", answer, o.stop, intents)

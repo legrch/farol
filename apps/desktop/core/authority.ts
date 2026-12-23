@@ -66,8 +66,10 @@ export class GoComputerAuthority {
   }
 
   // What Go serves now. A state that names the same publication again restores
-  // nothing: an admission uses one up. An explicit empty approval may connect
-  // and verify its catalogue, but is no Chat file-read admission here.
+  // nothing: an admission uses one up. Another fence means the publication held
+  // was withdrawn, whether or not a state saying so was read. An explicit empty
+  // approval may connect and verify its catalogue, but is no Chat file-read
+  // admission here.
   serve(
     served: string,
     publication: ComputerAuthorityPublication | undefined,
@@ -75,7 +77,7 @@ export class GoComputerAuthority {
     const key =
       served === "none" || !publication
         ? ""
-        : `${served}:${publication.publishOperationId}`;
+        : `${served}:${publication.fence}:${publication.publishOperationId}`;
     if (key === this.served) return;
     this.served = key;
     const known = key ? Object.freeze({ ...publication! }) : undefined;

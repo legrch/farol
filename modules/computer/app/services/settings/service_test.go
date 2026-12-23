@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
 )
 
@@ -40,7 +42,8 @@ type world struct {
 	on      map[string]func()
 	onFence func()
 	// served says an approval is served: a withdrawal ends it, also a failed one.
-	served bool
+	served       bool
+	publications int
 	// published is the document of the last publication, judged the revision
 	// the model policy was last asked about.
 	published *document.Object
@@ -127,7 +130,16 @@ func (w *world) Withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
 	return w, nil
 }
 
+// Served names each publication by the order it was made in.
+func (w *world) Served() peer.Served {
+	if !w.served {
+		return peer.Served{Kind: peer.ServedNone}
+	}
+	return peer.Served{Kind: peer.ServedGranted, Publication: &connector.Publication{Fence: strconv.Itoa(w.publications)}}
+}
+
 func (w *world) Publish(_ context.Context, d *document.Object) error {
+	w.publications++
 	w.asked = append(w.asked, "publish")
 	w.published = d
 	w.served = w.publish == nil

@@ -3,6 +3,7 @@ package peer
 import (
 	"context"
 
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
 )
 
@@ -12,6 +13,22 @@ import (
 type DocumentAuthority interface {
 	// Withdraw stops serving the current approval before it is replaced.
 	Withdraw(context.Context) (DocumentPublisher, error)
+	// Served is the last acknowledged publication. It waits for no one.
+	Served() Served
+}
+
+// The kinds of what a publication of the saved settings serves.
+const (
+	ServedNone    = "none"
+	ServedEmpty   = "empty"
+	ServedGranted = "granted"
+)
+
+// Served is what the publication of the saved settings serves: nothing, an
+// explicit empty approval, or one that grants folders.
+type Served struct {
+	Kind        string
+	Publication *connector.Publication
 }
 
 // DocumentPublisher serves the approval of the exact document read back after

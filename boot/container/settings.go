@@ -109,7 +109,7 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 	if _, err := area.writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil {
 		return err
 	}
-	r.document = &policydesktop.Document{Owner: area.writer, Served: served.Served, Intent: policydesktop.Intended(r.ingress.stopOwner)}
+	r.document = &policydesktop.Document{Owner: area.writer, Intent: policydesktop.Intended(r.ingress.stopOwner)}
 	return nil
 }
 

@@ -5,6 +5,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
 func TestWatch(t *testing.T) {
@@ -42,4 +44,37 @@ func TestWatch(t *testing.T) {
 			t.Fatal("a quiet owner keeps a caller waiting")
 		}
 	})
+}
+
+// What is served is captured with the document and its sequence, at each mark.
+// A waiter that was not there for a withdrawal and the publication after it
+// therefore reads another publication than the one it held.
+func TestAStateCarriesWhatWasServedAtItsMark(t *testing.T) {
+	w := &world{t: t, file: verified(t)}
+	s, _ := initialize(t, w)
+	ctx := t.Context()
+	if held, _ := s.Snapshot(ctx, SnapshotQuery{}); held.Served.Kind != peer.ServedNone {
+		t.Fatalf("served before an authority: %+v", held.Served)
+	}
+	if out, err := s.Attach(ctx, AttachCommand{Authority: w}); err != nil || out.Status != Done {
+		t.Fatal(out, err)
+	}
+	first, err := s.Publish(ctx, PublishCommand{})
+	if err != nil || first.Served.Publication == nil || first.Served.Publication.Fence != "1" {
+		t.Fatal("the first publication", first, err)
+	}
+
+	// The authority's own change shows only with the next mark.
+	w.served = false
+	if held, _ := s.Snapshot(ctx, SnapshotQuery{}); held.Sequence != first.Sequence || held.Served != first.Served {
+		t.Fatalf("read past the mark: %+v", held.Served)
+	}
+
+	if _, err := s.Publish(ctx, PublishCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	late, err := s.Watch(ctx, WatchQuery{After: first.Sequence})
+	if err != nil || late.Served.Kind != peer.ServedGranted || late.Served.Publication.Fence != "2" || late.Sequence <= first.Sequence {
+		t.Fatalf("after the withdrawal and the publication: %+v %v", late, err)
+	}
 }

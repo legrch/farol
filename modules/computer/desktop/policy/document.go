@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	service "github.com/legrch/farol/modules/computer/app/services/settings"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	"github.com/legrch/farol/modules/computer/domain/journal"
@@ -32,8 +33,6 @@ type Owner interface {
 // as it then stands.
 type Document struct {
 	Owner Owner
-	// Served is what the owner's publication currently serves.
-	Served func() Served
 	// Intent records a stop's settings intent in its journal before any save.
 	Intent func(context.Context, string, journal.StopSettingsPlan) error
 }
@@ -42,9 +41,13 @@ const codeInput = "SETTINGS_INPUT_INVALID"
 
 var statuses = map[service.Status]string{service.Done: "done", service.Refused: "refused", service.Unknown: "unknown"}
 
-func (d Document) state(sequence uint64, shown *document.Object, fault string) wire.SettingsDocumentState {
-	served := d.Served()
-	state := wire.SettingsDocumentState{Sequence: desktop.Decimal(sequence), Served: served.Kind, Publication: served.Publication}
+// state is one snapshot of the owner on the wire.
+func state(sequence uint64, shown *document.Object, fault string, served peer.Served) wire.SettingsDocumentState {
+	state := wire.SettingsDocumentState{Sequence: desktop.Decimal(sequence), Served: served.Kind}
+	if p := served.Publication; p != nil {
+		state.Publication = &wire.ComputerAuthorityPublication{Fence: p.Fence, StoreRevision: p.StoreRevision,
+			SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationId: p.PublishOperationID}
+	}
 	if shown != nil {
 		state.Document = document.Compact(shown)
 		return state
@@ -55,16 +58,8 @@ func (d Document) state(sequence uint64, shown *document.Object, fault string) w
 
 // answer is one outcome on the wire. An outcome without a document names why
 // the settings cannot be shown.
-func (d Document) answer(ctx context.Context, outcome service.Outcome, receipt *journal.StopSettingsReceipt) (*desktop.Outcome, error) {
-	fault := ""
-	if outcome.Document == nil {
-		shown, err := d.Owner.Snapshot(ctx, service.SnapshotQuery{})
-		if err != nil {
-			return nil, err
-		}
-		fault = shown.Error
-	}
-	body := wire.SettingsDocumentAnswer{Status: statuses[outcome.Status], State: d.state(outcome.Sequence, outcome.Document, fault)}
+func answer(outcome service.Outcome, receipt *journal.StopSettingsReceipt) (*desktop.Outcome, error) {
+	body := wire.SettingsDocumentAnswer{Status: statuses[outcome.Status], State: state(outcome.Sequence, outcome.Document, outcome.Error, outcome.Served)}
 	if outcome.Code != "" {
 		body.Code = &outcome.Code
 	}
@@ -85,7 +80,8 @@ func (d Document) refused(ctx context.Context) (*desktop.Outcome, error) {
 	if err != nil {
 		return nil, err
 	}
-	return d.answer(ctx, service.Outcome{Status: service.Refused, Code: codeInput, Document: shown.Document, Sequence: shown.Sequence}, nil)
+	return answer(service.Outcome{Status: service.Refused, Code: codeInput, Document: shown.Document, Sequence: shown.Sequence,
+		Error: shown.Error, Served: shown.Served}, nil)
 }
 
 // effected admits one effect's body under its operation identity.
@@ -114,7 +110,7 @@ func (d Document) change(ctx context.Context, request desktop.Request) (*desktop
 	if err != nil {
 		return nil, err
 	}
-	return d.answer(ctx, outcome, nil)
+	return answer(outcome, nil)
 }
 
 func (d Document) clear(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
@@ -126,7 +122,7 @@ func (d Document) clear(ctx context.Context, request desktop.Request) (*desktop.
 	if err != nil {
 		return nil, err
 	}
-	return d.answer(ctx, result.Outcome, nil)
+	return answer(result.Outcome, nil)
 }
 
 func (d Document) release(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
@@ -138,7 +134,7 @@ func (d Document) release(ctx context.Context, request desktop.Request) (*deskto
 	if err != nil {
 		return nil, err
 	}
-	return d.answer(ctx, result.Outcome, nil)
+	return answer(result.Outcome, nil)
 }
 
 func (d Document) publish(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
@@ -150,7 +146,7 @@ func (d Document) publish(ctx context.Context, request desktop.Request) (*deskto
 	if err != nil {
 		return nil, err
 	}
-	return d.answer(ctx, result.Outcome, nil)
+	return answer(result.Outcome, nil)
 }
 
 // stop publishes the stopped document of the original durable stop, recording
@@ -191,7 +187,7 @@ func (d Document) stop(ctx context.Context, request desktop.Request) (*desktop.O
 	if result.Status == service.Done {
 		receipt = &result.Receipt
 	}
-	return d.answer(ctx, result.Outcome, receipt)
+	return answer(result.Outcome, receipt)
 }
 
 // next answers the state after the one the caller has, waiting until its
@@ -215,7 +211,7 @@ func (d Document) next(ctx context.Context, request desktop.Request) (*desktop.O
 	if shown.Quiet {
 		return &desktop.Outcome{Status: "unavailable", Code: "settings_document_quiet"}, nil
 	}
-	return desktop.Result(d.state(shown.Sequence, shown.Document, shown.Error), nil)
+	return desktop.Result(state(shown.Sequence, shown.Document, shown.Error, shown.Served), nil)
 }
 
 // Retire ends the waiting of the desktop for the next state, for a runtime

@@ -73,6 +73,9 @@ type Outcome struct {
 	Document *document.Object
 	// Sequence orders this answer among every state the owner has shown.
 	Sequence uint64
+	// Error and Served belong to that same state.
+	Error  string
+	Served peer.Served
 	// SourceChanged says a credential settlement found another durable document.
 	SourceChanged bool
 }
@@ -101,7 +104,9 @@ type Service struct {
 	// write. It is taken before mu and never while mu is held.
 	turn gate
 	// mu guards what is read without a turn.
-	mu     gate
+	mu gate
+	// served is what the publication served at the last mark.
+	served peer.Served
 	held   *document.Object
 	fault  string
 	floor  uint64
@@ -127,7 +132,7 @@ type cut struct{ err error }
 // New composes the owner. Nothing is read until Initialize.
 func New(deps Dependencies) *Service {
 	return &Service{deps: deps, turn: make(gate, 1), mu: make(gate, 1), fault: codeReadFailed,
-		sequence: 1, changed: make(chan struct{}),
+		sequence: 1, changed: make(chan struct{}), served: peer.Served{Kind: peer.ServedNone},
 		leases: map[string]peer.DocumentLease{}}
 }
 
@@ -144,7 +149,10 @@ func (s *Service) Attach(_ context.Context, command AttachCommand) (*AttachResul
 	if s.authority != nil || command.Authority == nil {
 		return &AttachResult{s.refused(codeAlreadyServed)}, nil
 	}
+	// mark reads it, also outside a turn.
+	s.mu.lock()
 	s.authority = command.Authority
+	s.mu.unlock()
 	return &AttachResult{s.done()}, nil
 }
 
@@ -156,6 +164,7 @@ type SnapshotResult struct {
 	Document *document.Object
 	Error    string
 	Sequence uint64
+	Served   peer.Served
 }
 
 // Snapshot answers the current document without waiting for a turn.
@@ -169,13 +178,16 @@ func (s *Service) Snapshot(context.Context, SnapshotQuery) (*SnapshotResult, err
 // its place in the order of shown states. The caller holds mu.
 func (s *Service) shown() *SnapshotResult {
 	if s.held == nil {
-		return &SnapshotResult{Error: s.fault, Sequence: s.sequence}
+		return &SnapshotResult{Error: s.fault, Sequence: s.sequence, Served: s.served}
 	}
-	return &SnapshotResult{Document: settings.Floored(s.held, s.floor), Sequence: s.sequence}
+	return &SnapshotResult{Document: settings.Floored(s.held, s.floor), Sequence: s.sequence, Served: s.served}
 }
 
 // mark records that what is shown changed. The caller holds mu.
 func (s *Service) mark() {
+	if s.authority != nil {
+		s.served = s.authority.Served()
+	}
 	s.sequence++
 	close(s.changed)
 	s.changed = make(chan struct{})
@@ -191,7 +203,7 @@ func (s *Service) outcome(status Status, code string) Outcome {
 	s.mu.lock()
 	defer s.mu.unlock()
 	shown := s.shown()
-	return Outcome{Status: status, Code: code, Document: shown.Document, Sequence: shown.Sequence}
+	return Outcome{Status: status, Code: code, Document: shown.Document, Sequence: shown.Sequence, Error: shown.Error, Served: shown.Served}
 }
 
 // current is the saved document, without the floor.

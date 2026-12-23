@@ -430,6 +430,31 @@ describe("Go Computer host authority mapping", () => {
     });
   });
 
+  // A slow wait reads only the state after a withdrawal and the publication
+  // that followed it, so "none" is never seen: another fence says it.
+  it("takes another fence as a withdrawal of the publication it held", async () => {
+    const f = await fixture();
+    const held = f.serve();
+    await f.bridge.admitRead(intent);
+    f.serve("granted", { ...held, fence: "3" });
+    await expect(f.bridge.admitRead(intent)).resolves.toMatchObject({
+      participantId: "minted-by-go",
+    });
+    expect(f.request).toHaveBeenCalledTimes(2);
+
+    const implementation = f.request.getMockImplementation()!;
+    f.request.mockImplementation(async (method, body, options) => {
+      const result = await implementation(method, body, options);
+      if (method === "computer.settings.list")
+        f.serve("granted", { ...held, fence: "5" });
+      return result;
+    });
+    const { generation, workspaces } = computer;
+    await expect(
+      f.bridge.listSettings(generation, workspaces[0]!.workspaceId, "."),
+    ).rejects.toMatchObject({ code: "settings_workspace_withdrawn" });
+  });
+
   // Go refuses an admission before it claims anything: only that admission ends.
   it.each(["before", "during"] as const)(
     "admits under a newer publication served %s a refused admission",

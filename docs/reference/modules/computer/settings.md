@@ -49,7 +49,10 @@ The desktop writes nothing and judges nothing about the file.
 
 Each command answers done, refused (nothing was written) or unknown, with the
 state to show: its sequence, the document or why it cannot be read, and what the
-approval serves. The desktop (`bridge/settings.ts`) applies a state only when it
+approval serves. All of it is one snapshot, taken when the sequence last moved. A
+publication with another fence means the one held before was withdrawn, also
+where no state saying so was read. The desktop (`bridge/settings.ts`) applies a
+state only when it
 is newer than the one shown, so a late answer never replaces a later write, and
 `configuration/product.ts` keeps the last one as the value `snapshot()` returns.
 It asks one change at a time and never a second time. A request that never left
