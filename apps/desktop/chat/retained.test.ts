@@ -171,6 +171,19 @@ describe("a change that was not done", () => {
   });
 });
 
+describe("a task that ended after the seal", () => {
+  it("leaves Quit and an update unconfirmed: its record was not sent", async () => {
+    const { go, owner } = saved();
+    await owner.seal(Date.now() + 1_000, Promise.resolve());
+    await expect(owner.retain(task)).resolves.toBe("unavailable");
+    expect(go.retain).not.toHaveBeenCalled();
+    expect(await owner.saved()).toBe(false);
+    await expect(
+      owner.seal(Date.now() + 1_000, Promise.resolve()),
+    ).rejects.toThrow(failed);
+  });
+});
+
 describe("a task that sent nothing", () => {
   it.each(["not_authenticated", "failed_before_submit"] as const)(
     "changes nothing shown and owes nothing after %s",

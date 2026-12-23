@@ -148,6 +148,43 @@ describe("Quit", () => {
     expect(go.retain).toHaveBeenCalledTimes(1);
   });
 
+  it("tells when the other saves and every admitted command have ended", async () => {
+    const { owner } = ledger();
+    let finish!: () => void;
+    let saved!: () => void;
+    void owner.operation(
+      () => new Promise<void>((resolve) => (finish = resolve)),
+      () => undefined,
+    );
+    let ended = false;
+    const waiting = owner
+      .ended(
+        Date.now() + 1_000,
+        new Promise<void>((resolve) => (saved = resolve)),
+      )
+      .then(() => (ended = true));
+    finish();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(ended).toBe(false);
+    saved();
+    await waiting;
+  });
+
+  it("does not take a command unfinished at the deadline, or failed saves, as ended", async () => {
+    const { owner } = ledger();
+    await expect(
+      owner.ended(Date.now() + 1_000, Promise.reject(new Error("tasks"))),
+    ).rejects.toThrow("tasks");
+    const held = ledger().owner;
+    void held.operation(
+      () => new Promise(() => undefined),
+      () => undefined,
+    );
+    await expect(
+      held.ended(Date.now() + 20, Promise.resolve()),
+    ).rejects.toThrow("CHATGPT_TASK_JOURNAL_FAILED");
+  });
+
   it("is unconfirmed when a call is unanswered at the deadline", async () => {
     const { owner } = ledger({ retain: () => new Promise(() => undefined) });
     void owner.retain(null, id, {} as never, false);

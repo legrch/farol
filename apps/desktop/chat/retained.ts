@@ -67,6 +67,8 @@ export function createRetainedConversation(
   // A change was answered unknown. That is final for this run: no further
   // change leaves and no answer replaces what is shown.
   let unconfirmed = false;
+  // A finished task came after the seal.
+  let unkept = false;
   let sealed = false;
   const flying = new Set<Promise<unknown>>();
 
@@ -143,6 +145,9 @@ export function createRetainedConversation(
           ? unsent.value.continuity
           : continuity();
       }
+      // The seal comes after every command ended, so one it refuses lost its
+      // task's record: Quit and an update do not confirm that.
+      unkept ||= sealed;
       const answer = await change((go) => go.retain(task), false);
       return answer.status === "done" ? answer.value.continuity : "unavailable";
     },
@@ -151,7 +156,7 @@ export function createRetainedConversation(
       (await change((go) => go.remove(), true)).status === "done",
     saved: async () => {
       await settled();
-      return !unconfirmed;
+      return !unconfirmed && !unkept;
     },
     seal: async (deadlineAt, beside) => {
       // The tasks end first, so what a finished one keeps still leaves.
@@ -162,7 +167,7 @@ export function createRetainedConversation(
         sealed = true;
       }
       if (others.status === "rejected") throw others.reason;
-      if (unconfirmed) throw new Error(FAILED);
+      if (unconfirmed || unkept) throw new Error(FAILED);
     },
   };
 }

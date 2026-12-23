@@ -51,6 +51,12 @@ export type OperationLedger = Readonly<
     /** False once Quit claimed: the last look before a permitted click. */
     open(): boolean;
     /**
+     * Quit: resolves once `beside` and every admitted command have ended, for
+     * what must take their last writes before it closes. Rejects when one has
+     * not ended at the deadline, or `beside` rejected.
+     */
+    ended(deadlineAt: number, beside: Promise<void>): Promise<void>;
+    /**
      * For an installed update: every call was answered, none may have left a
      * write unproven and Go still answers. Always so for a run that never
      * reached the ledger.
@@ -120,6 +126,10 @@ export function createOperationLedger(
     while (flying.size > 0) await Promise.all(flying);
   }
 
+  async function commands(): Promise<void> {
+    while (admitted.size > 0) await Promise.all(admitted);
+  }
+
   // A command makes its calls one after another: both sets must be empty. No
   // more is taken in the tick that saw them so: nothing slips in unwaited.
   async function end(): Promise<void> {
@@ -176,6 +186,12 @@ export function createOperationLedger(
       stopped = true;
     },
     open: () => !stopped,
+    ended: async (deadlineAt, beside) => {
+      stopped = true;
+      const [others] = await Promise.allSettled([beside]);
+      await withinQuitDeadline(commands(), deadlineAt, FAILED);
+      if (others.status === "rejected") throw others.reason;
+    },
     saved: async () => {
       await settled();
       if (!reached) return true;

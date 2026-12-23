@@ -162,7 +162,9 @@ task and not kept: what lasts follows the view. Without a Go core, before an ans
 after an unanswered change it shows `unavailable`, so nothing is sent over a
 record that is not proven. An unanswered change is final for the run: no further
 change leaves, no later answer replaces what is shown, and Quit and an update
-stay unconfirmed. Quit waits for the calls under way. A running conversation is still
+stay unconfirmed. Quit closes it only after every admitted command has ended,
+and waits for the calls under way; a finished task that still came too late
+leaves Quit and an update unconfirmed. A running conversation is still
 the desktop's own reason to refuse a new task.
 
 Reset, preparation and submit take the one `chatgpt-task` lane
@@ -586,8 +588,10 @@ has none of them. `apps/desktop/chat/ledger.ts` is the one caller in the app:
   no Send is permitted or clicked. A command already admitted (a submit, cancel,
   acknowledgement, conversation reset or deep test) still writes its result, and
   Quit waits for it, the task saves and the calls under way within its one
-  deadline. A command that has not ended, an unproven write and a result the
-  ledger refused leave the quit unconfirmed. The two previews' own preparation is
+  deadline, in one order (`boot/quit.ts`): the commands and task saves, then
+  the saved conversation closes, then the ledger, then the core. A command that
+  has not ended, an unproven write and a result the ledger refused leave the
+  quit unconfirmed. The two previews' own preparation is
   not waited for: it holds a file picker open and sends nothing;
 - an installed update waits while a write of the run is unconfirmed or Go does
   not answer.
