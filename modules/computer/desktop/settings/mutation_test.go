@@ -73,7 +73,7 @@ const invalidEdit = "COMPUTER_INVALID_REQUEST contract never"
 // Each bound is judged on its side of the approval renewal, and a refusal
 // after the admission settles the record.
 func TestMutationEditJudgesItsBoundsInOrder(t *testing.T) {
-	_, _, _, in := deliveryRoute(t)
+	in := routeEdit()
 	large := wire.ComputerTextEdit{OldText: "old", NewText: strings.Repeat("n", 200*1024)}
 	for _, test := range []struct {
 		name, code string
@@ -88,7 +88,7 @@ func TestMutationEditJudgesItsBoundsInOrder(t *testing.T) {
 		{"generation", invalidEdit, func(r *wire.ComputerSettingsEditRequest) { r.Publication.Generation = "9007199254740992" }, []string{"check", "renew"}},
 		{"authority", "AUTHORITY_PATH_DENIED  ", func(*wire.ComputerSettingsEditRequest) {}, []string{"check", "renew", "admit", "authority", "settled"}},
 	} {
-		ports, request := &settingsPorts{}, in.Request
+		ports, request := &settingsPorts{}, in
 		test.change(&request)
 		out, err := ports.adapter().Edit(context.Background(), "op", request)
 		if out != nil || refusedCode(err) != test.code || !slices.Equal(ports.calls, test.calls) {
@@ -98,13 +98,13 @@ func TestMutationEditJudgesItsBoundsInOrder(t *testing.T) {
 	ports := &settingsPorts{}
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := ports.adapter().Edit(cancelled, "op", in.Request); refusedCode(err) != invalidEdit {
+	if _, err := ports.adapter().Edit(cancelled, "op", in); refusedCode(err) != invalidEdit {
 		t.Fatal("cancelled edit", err)
 	}
-	if _, err := ports.adapter().Edit(context.Background(), "", in.Request); refusedCode(err) != invalidEdit {
+	if _, err := ports.adapter().Edit(context.Background(), "", in); refusedCode(err) != invalidEdit {
 		t.Fatal("edit without an operation", err)
 	}
-	if _, err := (Mutation{}).Edit(context.Background(), "op", in.Request); refusedCode(err) != invalidEdit || len(ports.calls) != 0 {
+	if _, err := (Mutation{}).Edit(context.Background(), "op", in); refusedCode(err) != invalidEdit || len(ports.calls) != 0 {
 		t.Fatal("zero adapter edited", err, ports.calls)
 	}
 }
@@ -141,10 +141,10 @@ func TestMutationObserveRefusesInTheWireTerms(t *testing.T) {
 }
 
 func TestMutationWireOfADispatchedDelivery(t *testing.T) {
-	_, _, _, in := deliveryRoute(t)
-	request := delivery.EditInput{WorkspaceID: routeWorkspace, Authority: publicationFromWire(in.Request.Publication),
-		Operation: delivery.Edit{RelativePath: "note.md", ExpectedSHA256: in.Request.ExpectedSHA256, Edits: []delivery.TextEdit{{OldText: "old", NewText: "new"}}}}
-	if got := EditToWire(request); !reflect.DeepEqual(got, in.Request) {
+	in := routeEdit()
+	request := delivery.EditInput{WorkspaceID: routeWorkspace, Authority: publicationFromWire(in.Publication),
+		Operation: delivery.Edit{RelativePath: "note.md", ExpectedSHA256: in.ExpectedSHA256, Edits: []delivery.TextEdit{{OldText: "old", NewText: "new"}}}}
+	if got := EditToWire(request); !reflect.DeepEqual(got, in) {
 		t.Fatalf("%+v", got)
 	}
 	got := ReadToWire(delivery.Selection{OperationID: routeOperation, ComputerGeneration: 3}, delivery.Observation{WorkspaceID: routeWorkspace, RelativePath: "note.md"})

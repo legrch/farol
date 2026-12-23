@@ -1,10 +1,9 @@
-// The Go owner of the folder commands replays what the desktop did, as recorded
-// in tests/fixtures/folder-cases.json by
-// tests/integration/folder-cases.test.ts: every command must answer the same
-// code and evidence, ask the same owners in the same order and leave the same
-// settings bytes. The settings owner and its file are the real ones; the disk
-// under the folders, the browsing and edit owners are scripted as they were
-// there.
+// The Go owner of the folder commands replays what the removed TypeScript did, as
+// recorded in tests/fixtures/folder-cases.json, which is frozen: every command
+// must answer the same code and evidence, ask the same owners in the same order
+// and leave the same settings bytes. The settings owner and its file are the real
+// ones; the disk under the folders, the browsing and edit owners are scripted as
+// they were there.
 package folder_test
 
 import (

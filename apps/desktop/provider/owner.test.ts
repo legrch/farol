@@ -1,6 +1,6 @@
 // What the host, the page, the task and the record get when an answer of the
-// turn owner never comes or is rejected. The provider, the conversation runner
-// and today's owner are real; the page, the relay and the task are stand-ins.
+// turn owner never comes or is rejected. The provider and the conversation runner
+// are real; the owner, the page, the relay and the task are stand-ins.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { claimedSurfaces } from "../../../tests/support/owner";
 
@@ -16,9 +16,8 @@ import {
   type CodexChatGptProviderRuntime,
 } from "./chatgpt";
 import { ANSWER_MS } from "./ask";
-import { localOwner } from "./local";
+import { localOwner, RouteBAdmission } from "../../../tests/support/turns";
 import type { RouteTurnOwner } from "./owner";
-import { RouteBAdmission } from "./threads";
 
 const DEADLINE_MS = 60;
 const LIFETIME_MS = 15 * 60 * 1_000;

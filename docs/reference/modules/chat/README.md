@@ -147,10 +147,8 @@ with a macOS profile.
 (`app/ports/repo/admission.go`): the durable guard against submitting one Route B
 turn twice. Only the `chat.route` methods open it, so in the product Go admits
 every turn. It keeps the directory, file names, bytes and modes of the
-TypeScript journal (`apps/desktop/provider/journal.ts`), which earlier versions
-wrote and which the provider still uses where the Go host's unused Responses path
-is composed: each side reads the other's records and a rollback keeps every one
-of them. `tests/fixtures/provider-turn-records.json` states that format.
+TypeScript journal that earlier versions wrote, so their records are read here
+and a rollback keeps every one of them. `tests/fixtures/provider-turn-records.json` states that format.
 
 The caller canonicalizes and hashes the turn identity and its intent; the store
 takes the two digests only. `Admit` answers exactly one of `admitted`,
@@ -269,9 +267,9 @@ owned by `route.Service` in `app/services/route`. The service is served as the
 `chat.route` methods and is the one owner of those turns: it decides each and
 writes its task, and the provider and runtime in TypeScript ask it (see
 [The desktop side](#the-desktop-side)).
-`tests/fixtures/route-turn-cases.json` is the behaviour it is held to, as are the
-TypeScript rules (`provider/local.ts`) that the Go host's unused Responses path
-and the tests still run; removing those is one later change.
+`tests/fixtures/route-turn-cases.json` is the behaviour it is held to, as is the
+stand-in owner of the TypeScript tests (`tests/support/turns.ts`), which no
+product code reaches.
 
 The provider takes no new initial request while Farol's tasks are not
 open. It answers 503 `TASK_STATE_UNAVAILABLE` and gives the turn up before the

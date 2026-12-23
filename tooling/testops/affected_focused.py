@@ -1,6 +1,6 @@
 """Bounded affected projection for the opt-in inner Linux route.
 
-Only four audited Go packages and whole selected portable Vitest files qualify.
+Only three audited Go packages and whole selected portable Vitest files qualify.
 The original core and public affected commands keep their existing behavior.
 """
 import json
@@ -69,7 +69,7 @@ def focused_projection(plan, cloud, metadata):
             "typescriptChecks": coarse["typescriptChecks"],
             "mandatoryFinalGates": coarse["mandatoryFinalGates"],
             "limits": ["Opt-in inner route only; no external plan or command authority",
-                       "Complete selected ordinary JS files and four audited Go packages only",
+                       "Complete selected ordinary JS files and three audited Go packages only",
                        "Full core/CI/native/package/release requirements remain separate"]}
 
 

@@ -155,7 +155,6 @@ export const onboardingSteps = [
     copy: "Four steps connect ChatGPT to this computer. Open any step to check or change it; only confirmed checks turn green.",
   },
 ] as const;
-export type OnboardingStep = (typeof onboardingSteps)[number]["id"];
 
 export type OnboardingMode = "embedded" | "external";
 

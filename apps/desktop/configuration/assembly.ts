@@ -21,7 +21,7 @@ import { runCodexNativeAgentCheck } from "../../../src/apps/desktop/codex-native
 import { CodexAgentWorkspaceProbe } from "../task/probe";
 import { launchCodexAppServer } from "../provider/process";
 import { coreSettingsRules } from "./policy";
-import { createMarkRecheck } from "./recheck";
+import { createMarkRecheck, type MarkRecheckPorts } from "./recheck";
 import { createConfigurationReplyFault } from "./fault";
 import { currentConnectorAttachment } from "../connector/wait";
 import { discoverExecutables } from "../host/discovery";
@@ -52,6 +52,7 @@ import { createConfigurationConnector } from "./connector";
 import { createConfigurationDeep } from "./deep";
 import { createConfigurationDispatch } from "./dispatch";
 import { createConfigurationDrain } from "./drain";
+import { createFolderCommands, type FolderCommandPorts } from "./folder";
 import { createConfigurationHost } from "./host";
 import { createConfigurationModel } from "./model";
 import { createConfigurationObserved } from "./observed";
@@ -108,23 +109,20 @@ export type ConfigurationAssemblyPorts = Readonly<
     > &
     Pick<
       Computer,
-      | "getPendingWorkspacePick"
-      | "setPendingWorkspacePick"
-      | "selectedWorkspace"
-      | "measuredRootIdentity"
-      | "inspectOwnerWorkspace"
       | "verifiedProductWorkspace"
-      | "listOwnerWorkspace"
       | "compiledGoCore"
       | "verificationWorkspaceAction"
-      | "getPendingWorkspaceEdit"
-      | "setPendingWorkspaceEdit"
-      | "selectedWorkspaceFile"
-      | "goWorkspaceEditResult"
-      | "workspaceMutationFailure"
       | "workspaceCommandFailure"
-      | "workspaceReadFailure"
     > &
+    Pick<
+      FolderCommandPorts,
+      | "selectedWorkspace"
+      | "pickedWorkspaceFile"
+      | "getPreviewedEdit"
+      | "setPreviewedEdit"
+    > &
+    Pick<MarkRecheckPorts, "measuredRootIdentity"> &
+    Pick<Chatgpt, "selectedWorkspaceFile" | "workspaceReadFailure"> &
     Pick<
       Host,
       | "activeCodexAgentCheck"
@@ -272,6 +270,10 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       rules: coreSettingsRules(desktopGoCore),
       measuredRootIdentity: ports.measuredRootIdentity,
       command: (command) => configurationDispatch().configureProduct(command),
+      takeUnconfirmedCheck: () => folderCommands().takeUnconfirmedCheck(),
+      refreshSettings: async () => {
+        await desktopGoCore()?.documents.refresh();
+      },
       stopConnector: () =>
         stopAndConfirmComputerMcp(
           secureMcpConnectorRuntime(),
@@ -338,32 +340,32 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
     typeof createConfigurationDrain
   > | null = null;
 
-  function configurationComputer() {
-    return (configurationComputerCache ??= createConfigurationComputer({
+  function folderCommands() {
+    return (folderCommandsCache ??= createFolderCommands({
       configuration,
-      codexAgentOperationActive: ports.codexAgentOperationActive,
       configurationFailure,
-      getPendingWorkspacePick: ports.getPendingWorkspacePick,
-      setPendingWorkspacePick: ports.setPendingWorkspacePick,
-      selectedWorkspace: ports.selectedWorkspace,
-      measuredRootIdentity: ports.measuredRootIdentity,
-      inspectOwnerWorkspace: ports.inspectOwnerWorkspace,
-      buildIdentity,
-      workspaceReadFailure: ports.workspaceReadFailure,
+      folderLink: () => desktopGoCore()?.documents ?? null,
+      codexAgentOperationActive: ports.codexAgentOperationActive,
       desktopAdmission,
       secureMcpConnectorRuntime,
       runtime: ports.runtime,
+      selectedWorkspace: ports.selectedWorkspace,
+      pickedWorkspaceFile: ports.pickedWorkspaceFile,
+      getPreviewedEdit: ports.getPreviewedEdit,
+      setPreviewedEdit: ports.setPreviewedEdit,
+    }));
+  }
+  let folderCommandsCache: ReturnType<typeof createFolderCommands> | null =
+    null;
+
+  function configurationComputer() {
+    return (configurationComputerCache ??= createConfigurationComputer({
+      configuration,
+      configurationFailure,
+      folders: folderCommands(),
       verifiedProductWorkspace: ports.verifiedProductWorkspace,
-      listOwnerWorkspace: ports.listOwnerWorkspace,
-      desktopGoCore,
       compiledGoCore: ports.compiledGoCore,
       verificationWorkspaceAction: ports.verificationWorkspaceAction,
-      getPendingWorkspaceEdit: ports.getPendingWorkspaceEdit,
-      setPendingWorkspaceEdit: ports.setPendingWorkspaceEdit,
-      selectedWorkspaceFile: ports.selectedWorkspaceFile,
-      goWorkspaceEditResult: ports.goWorkspaceEditResult,
-      statePaths,
-      workspaceMutationFailure: ports.workspaceMutationFailure,
       workspaceCommandFailure: ports.workspaceCommandFailure,
     }));
   }
@@ -379,10 +381,8 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
         connector.start().observeConnectorStart(work),
       startAdmittedSecureMcpConnector: (...args) =>
         connector.start().startAdmittedSecureMcpConnector(...args),
-      configureAdmittedProduct,
       deliverConfigurationReply,
       configuration,
-      connectorCredentialStore: connectorState.credentialStore.get,
       secureMcpConnectorRuntime,
       desktopGoCore,
       buildIdentity,

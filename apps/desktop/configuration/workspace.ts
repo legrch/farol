@@ -11,7 +11,6 @@ import type {
   DiscoveryResult,
   ExecutableKind,
 } from "../host/discovery";
-import type { ProductConfigurationService } from "./product";
 import {
   UNTRUSTED_CANDIDATE_DIALOG,
   reverifyDiscoveredCandidate as reverifyDiscoveredCandidateImpl,
@@ -19,35 +18,25 @@ import {
   type ConfirmUntrustedCandidate,
 } from "../update/reverify";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
-import type {
-  ProductSettings,
-  WorkspaceRootIdentity,
-} from "../../../src/pkg/product-settings/contract";
+import type { WorkspaceRootIdentity } from "../../../src/pkg/product-settings/contract";
 import type { DesktopAdmission } from "../host/admission";
-import { classifyWorkspaceRootDrift } from "./drift";
+import {
+  askFolderWithdrawal,
+  folderFacts,
+  type FolderLink,
+  type SelectedWorkspace,
+} from "./folder";
 
 // The workspace folder the owner chooses, its measured identity, and the launch
-// check that withdraws a folder's approval once the folder is gone. Workspaces
-// are bound by path (owner decision 2026-11-22): a changed device or inode at
-// the same path is diagnostic only and keeps the check; only a vanished or
-// unreachable folder withdraws it. Main keeps every owner; each `let` there is
-// a late getter here, so a value is read at the moment it is needed, never at
-// the moment this is built. The pending pick stays in main, not here. The
-// launch scan holds the authority reservation across its whole measurement and
-// write, and never retries or reinterprets a failed withdrawal: it reports that
-// the caller must not resume.
-
-export type SelectedWorkspace = Readonly<{
-  root: string;
-  label: string;
-  rootIdentity: WorkspaceRootIdentity;
-}>;
+// check of the saved folders. Go makes that check and withdraws what it finds
+// gone; this holds the authority reservation across the whole call, and never
+// retries or reinterprets a failed withdrawal: it reports that the caller must
+// not resume. Main keeps every owner; each `let` there is a late getter here,
+// so a value is read at the moment it is needed, never at the moment this is
+// built.
 
 export type WorkspaceHostPorts = Readonly<{
-  configuration: () => Pick<
-    ProductConfigurationService,
-    "snapshot" | "withdrawDriftedWorkspaceChecks"
-  > | null;
+  folderLink: () => FolderLink | null;
   authorityTransitions: Pick<AuthorityTransitionReservation, "withReservation">;
   desktopAdmission: Pick<DesktopAdmission, "occupied" | "closed">;
   codexAgentOperationActive: () => boolean;
@@ -55,10 +44,6 @@ export type WorkspaceHostPorts = Readonly<{
     SecureMcpConnectorRuntime,
     "isRunning"
   > | null;
-  workspaceCheckEvidence: (
-    settings: ProductSettings,
-    workspaceId: string,
-  ) => string;
   window: () => BrowserWindow | null;
   showOpenDialog: (
     window: BrowserWindow,
@@ -74,12 +59,8 @@ export type WorkspaceHostPorts = Readonly<{
 
 export function createWorkspaceHost(ports: WorkspaceHostPorts) {
   const {
-    configuration,
+    folderLink,
     authorityTransitions,
-    desktopAdmission,
-    codexAgentOperationActive,
-    secureMcpConnectorRuntime,
-    workspaceCheckEvidence,
     window,
     showOpenDialog,
     showMessageBox,
@@ -102,104 +83,41 @@ export function createWorkspaceHost(ports: WorkspaceHostPorts) {
     }
   }
 
-  // Read-only measurement of every identity-bound folder, then one
-  // authority-reducing write for folders that are no longer there. Path-bound
-  // approval (owner decision 2026-11-22): a changed device or inode at the same
-  // path is diagnostic only and keeps the check; only a vanished or unreachable
-  // folder withdraws it. Returns false when a vanished folder could not be
-  // withdrawn: the caller must then not resume.
+  // Returns false when a vanished folder could not be withdrawn, or nothing
+  // says it was: the caller must then not resume.
   async function withdrawDriftedWorkspaceChecksAtLaunch(): Promise<boolean> {
-    const launched = configuration();
-    if (!launched) return true;
     let drifted = 0;
+    let settled = false;
     let withdrawn = false;
     let code: string | null = null;
     // The window and Settings IPC are already open. Hold the authority
-    // reservation across the WHOLE scan (measurement and write), so a manual
-    // Connect or Agent admission cannot start with the stale grant meanwhile.
+    // reservation across the WHOLE scan, so a manual Connect or Agent
+    // admission cannot start with the stale grant meanwhile.
     const reserved = await authorityTransitions.withReservation(
       "authority-change",
       async () => {
-        const snapshot = launched.snapshot();
-        if (snapshot.status !== "ready") return;
-        const found: {
-          workspaceId: string;
-          root: string;
-          rootIdentity: WorkspaceRootIdentity;
-          observed: string;
-        }[] = [];
-        for (const workspace of snapshot.settings.computer.workspaces) {
-          if (!workspace.rootIdentity) continue;
-          // Evidence before measuring: a newer check is never erased by it.
-          const observed = workspaceCheckEvidence(
-            snapshot.settings,
-            workspace.workspaceId,
-          );
-          const measured = await measuredRootIdentity(workspace.root);
-          const drift = classifyWorkspaceRootDrift(
-            workspace.rootIdentity,
-            measured,
-          );
-          // Numeric drift (a reboot renumbered the volume) and a recreated
-          // folder at the same path keep their check: the folder at the path
-          // is the workspace. A vanished folder, or one now reached through a
-          // linked ancestor (native traversal refuses links), withdraws it.
-          if (drift !== "same")
-            console.warn(
-              `FAROL_WORKSPACE_ROOT_OBSERVED:${JSON.stringify({ drift })}`,
-            );
-          const reachable =
-            measured !== null &&
-            (await realpath(workspace.root).catch(() => null)) ===
-              workspace.root;
-          if (!reachable)
-            found.push({
-              workspaceId: workspace.workspaceId,
-              root: workspace.root,
-              rootIdentity: workspace.rootIdentity,
-              observed,
-            });
-        }
-        drifted = found.length;
-        if (found.length === 0) {
-          withdrawn = true;
+        const reply = await askFolderWithdrawal(folderLink, () =>
+          folderFacts(ports),
+        );
+        const answer = reply.answer;
+        if (!answer) {
+          code = reply.code ?? "SETTINGS_WRITE_FAILED";
           return;
         }
-        // Quit may have closed admission while the folders were measured, and a
-        // connector or an active Agent may still carry the grant; then leave
-        // settings alone (Go's per-call root guard keeps refusing the root).
-        if (desktopAdmission.closed()) {
-          code = "AUTHORITY_CHANGE_IN_PROGRESS";
-          return;
-        }
-        if (
-          codexAgentOperationActive() ||
-          desktopAdmission.occupied("connector-task") ||
-          secureMcpConnectorRuntime()?.isRunning() === true
-        ) {
-          code = "CONNECTOR_STOP_REQUIRED";
-          return;
-        }
-        try {
-          // Read when the write begins: a service gone since the scan is a
-          // failed write, never a silent success.
-          const writer = configuration();
-          if (!writer) throw new Error("SETTINGS_UNAVAILABLE");
-          const result = await writer.withdrawDriftedWorkspaceChecks(
-            found,
-            () => !desktopAdmission.closed(),
+        for (const drift of answer.drifts)
+          console.warn(
+            `FAROL_WORKSPACE_ROOT_OBSERVED:${JSON.stringify({ drift })}`,
           );
-          withdrawn = result.ok;
-          code = result.ok ? null : result.error;
-        } catch {
-          code = "SETTINGS_WRITE_FAILED";
-        }
+        drifted = answer.vanished;
+        settled = answer.settled;
+        withdrawn = answer.withdrawn;
+        code = answer.code ?? null;
       },
     );
     // A competing authority change owns this moment; do not resume on top of
     // an unmeasured grant. The owner's own operation proceeds as before.
     if (!reserved.admitted) code = "AUTHORITY_CHANGE_IN_PROGRESS";
-    if (drifted > 0 || !reserved.admitted)
+    if (drifted > 0 || code !== null)
       console.warn(
         "FAROL_WORKSPACE_ROOT_DRIFT:" +
           JSON.stringify({
@@ -208,7 +126,7 @@ export function createWorkspaceHost(ports: WorkspaceHostPorts) {
             ...(code ? { code } : {}),
           }),
       );
-    return reserved.admitted && withdrawn;
+    return reserved.admitted && settled;
   }
 
   async function selectedWorkspace(): Promise<

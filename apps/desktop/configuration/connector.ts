@@ -4,11 +4,6 @@ import path from "node:path";
 import type { ProductConfigurationService } from "./product";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import {
-  ConnectorKeyNotReplacedError,
-  connectorKeyDigest,
-  type PrivateConnectorKeyStore,
-} from "../connector/key";
-import {
   connectorRuntimeUncertain,
   type CredentialRecovery,
 } from "../../../src/pkg/product-settings/uncertainty";
@@ -50,7 +45,6 @@ export type ConfigurationConnectorPorts = Pick<
 > &
   Readonly<{
     configuration: () => ProductConfigurationService | null;
-    connectorCredentialStore: () => PrivateConnectorKeyStore | null;
     secureMcpConnectorRuntime: () => SecureMcpConnectorRuntime | null;
     desktopGoCore: () => DesktopGoCore | null;
     buildIdentity: () => Readonly<{ buildId: string }>;
@@ -67,9 +61,6 @@ export type ConfigurationConnectorPorts = Pick<
     ) => Promise<ProductConfigurationResult>;
     startAdmittedSecureMcpConnector: (
       repair: boolean,
-    ) => Promise<ProductConfigurationResult>;
-    configureAdmittedProduct: (
-      command: ProductConfigurationCommand,
     ) => Promise<ProductConfigurationResult>;
     deliverConfigurationReply: (
       kind: string,
@@ -128,10 +119,8 @@ export function createConfigurationConnector(
     setActiveAuthorityChangeKind,
     observeConnectorStart,
     startAdmittedSecureMcpConnector,
-    configureAdmittedProduct,
     deliverConfigurationReply,
     configuration,
-    connectorCredentialStore,
     secureMcpConnectorRuntime,
     desktopGoCore,
     buildIdentity,
@@ -156,47 +145,27 @@ export function createConfigurationConnector(
     credentialRecoveryChanged,
   } = ports;
 
-  // The credential owner settles the fence it set whenever it KNOWS the
-  // outcome. A settlement that itself failed is kept here, in this process
-  // only, and retried by the next credential command; it is dropped as soon as
-  // the fence it names is gone. An unknown key-store outcome records nothing
-  // and stays fenced: nothing in memory can prove what the disk holds.
-  // Both kinds are bound to the exact fenced document (generation and the
-  // revision the begin step published). Any other Settings write moves the
-  // revision, after which the owner can no longer prove it owns the fence.
-  type RetainedFence = Readonly<{
+  // Go owns the key, the fence it sets around a change and what of a failed
+  // settlement it can still finish. Its last answer's statement is kept here,
+  // for the window to compare with its own document; nothing is decided by it.
+  type Held = Readonly<{
     owner: ProductConfigurationService;
-    generation: number;
-    revision: number;
-  }> &
-    (
-      | Readonly<{ kind: "release" }>
-      | Readonly<{ kind: "complete"; digest: string; tunnelId: string }>
-    );
-  let retainedFence: RetainedFence | null = null;
-  // What the window was last told. Every change of the retained fence goes
-  // through retain(), which republishes when this statement would differ; the
-  // statement itself is always read back from the retained fence.
-  let announcedRecovery: CredentialRecovery | null = null;
+    recovery: CredentialRecovery;
+  }>;
+  let held: Held | null = null;
+  // What the window was last told.
+  let announced: CredentialRecovery | null = null;
 
-  function recoveryOf(retained: RetainedFence): CredentialRecovery {
-    return {
-      generation: retained.generation,
-      revision: retained.revision,
-      tunnelId: retained.kind === "complete" ? retained.tunnelId : null,
-    };
-  }
-
-  function retain(next: RetainedFence | null): void {
-    retainedFence = next;
-    const recovery = next ? recoveryOf(next) : null;
+  function retain(next: Held | null): void {
+    held = next;
+    const recovery = next?.recovery ?? null;
     if (
-      recovery?.generation === announcedRecovery?.generation &&
-      recovery?.revision === announcedRecovery?.revision &&
-      recovery?.tunnelId === announcedRecovery?.tunnelId
+      recovery?.generation === announced?.generation &&
+      recovery?.revision === announced?.revision &&
+      recovery?.tunnelId === announced?.tunnelId
     )
       return;
-    announcedRecovery = recovery;
+    announced = recovery;
     try {
       credentialRecoveryChanged?.();
     } catch {
@@ -204,103 +173,74 @@ export function createConfigurationConnector(
     }
   }
 
-  /**
-   * The fenced document this owner can still settle, for the window to compare
-   * with its own. It only reads: a retained fence that no longer owns the
-   * fence is dropped here, exactly as the next credential command would.
-   */
+  // The statement while the shown document still is the fenced one it names;
+  // any other write drops it, as Go drops what it retains.
   function credentialRecovery(): CredentialRecovery | null {
     const owner = configuration();
-    if (!owner) return null;
-    const retained = retainedFenceStillOwned(owner.snapshot());
-    return retained ? recoveryOf(retained) : null;
-  }
-
-  function retainedFenceStillOwned(
-    current: ReturnType<ProductConfigurationService["snapshot"]>,
-  ): RetainedFence | null {
-    const retained = retainedFence;
-    if (retained === null) return null;
-    if (retained.owner !== configuration() || current.status !== "ready") {
-      retain(null);
-      return null;
-    }
-    const settings = current.settings;
-    // Whether the recovery still names this document; Go decides the
-    // settlement itself. A completion also needs a known runtime.
+    if (held === null) return null;
+    const current = owner?.snapshot();
+    const settings =
+      owner === held.owner && current?.status === "ready"
+        ? current.settings
+        : null;
     const owned =
+      settings !== null &&
       settings.setup.connect.outcomeUnknown &&
-      settings.connectors.secureMcp.generation === retained.generation &&
-      settings.revision === retained.revision &&
-      (retained.kind === "release" ||
+      settings.connectors.secureMcp.generation === held.recovery.generation &&
+      settings.revision === held.recovery.revision &&
+      (held.recovery.tunnelId === null ||
         settings.connectors.secureMcp.runtime?.state !== "outcome_unknown");
     if (!owned) retain(null);
-    return owned ? retained : null;
+    return held?.recovery ?? null;
   }
 
-  // A credential settlement that failed after the key or its fence was written
-  // answers unknown over the latest settings, whatever refused it.
-  function unrecorded(
-    failed: ProductConfigurationResult,
-  ): ProductConfigurationResult {
-    return failed.ok
-      ? failed
-      : configurationFailure(
-          unrecordedEffect(
-            failed.error,
-            "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
-          ),
-        );
-  }
-
-  async function releaseFence(
-    owner: ProductConfigurationService,
-    generation: number,
-    revision: number,
+  // One key change, asked of Go once. The request says what Go cannot see: that
+  // this process holds its authority reservation for the whole call, and what
+  // it knows of the connector process, a lost answer included.
+  async function changeConnectorKey(
+    command: Readonly<{ tunnelId: string; runtimeKey: string | null }>,
+    setup?: Readonly<{ recovery?: CredentialRecovery | undefined }>,
   ): Promise<ProductConfigurationResult> {
-    retain({ kind: "release", owner, generation, revision });
-    const released = await owner.releaseSecureMcpCredentialChange({
-      generation,
-      revision,
+    const owner = configuration()!;
+    const runtime = secureMcpConnectorRuntime();
+    const named = setup?.recovery;
+    const { result, answer } = await owner.custody("configure", {
+      tunnelId: command.tunnelId,
+      ...(command.runtimeKey === null ? {} : { key: command.runtimeKey }),
+      ...(setup === undefined
+        ? {}
+        : {
+            setup:
+              named === undefined
+                ? {}
+                : {
+                    recovery: {
+                      generation: String(named.generation),
+                      revision: String(named.revision),
+                      ...(named.tunnelId === null
+                        ? {}
+                        : { tunnelId: named.tunnelId }),
+                    },
+                  },
+          }),
+      reserved: authorityTransitions.current() === "authority-change",
+      running: runtime?.isRunning() ?? false,
+      unresolved: runtime?.hasUnresolvedEffect() ?? false,
     });
-    const { durableSourceChanged, ...result } = released;
-    if (result.ok || durableSourceChanged) retain(null);
-    // A refusal may also mean the cache moved on; a recovery that can no longer
-    // prove it owns the fence is dropped, never retried blindly.
-    else retainedFenceStillOwned(owner.snapshot());
+    // An answer that never came leaves the last statement in place.
+    const recovery = answer.recovery;
+    if (recovery !== undefined)
+      retain(
+        recovery && {
+          owner,
+          recovery: {
+            generation: Number(recovery.generation),
+            revision: Number(recovery.revision),
+            tunnelId: recovery.tunnelId ?? null,
+          },
+        },
+      );
     return ProductConfigurationResultSchema.parse(result);
-  }
-
-  // The key is known to be the new one; only the completion save failed. A
-  // retry re-reads the stored key and settles only when it is still exactly
-  // the value that was written.
-  async function completeRetainedFence(
-    retained: Extract<RetainedFence, { kind: "complete" }>,
-    command: Extract<
-      ConnectorConfigurationCommand,
-      { kind: "connector.configure" }
-    >,
-  ): Promise<ProductConfigurationResult | null> {
-    // The retry must repeat the change that was fenced: the same key and the
-    // same tunnel, and the file must still hold that key. Anything else is
-    // refused and the fence stays.
-    if (
-      command.runtimeKey === null ||
-      command.tunnelId !== retained.tunnelId ||
-      connectorKeyDigest(command.runtimeKey) !== retained.digest
-    )
-      return null;
-    if ((await connectorCredentialStore()!.digest()) !== retained.digest)
-      return null;
-    const completed = await retained.owner.completeSecureMcpCredentialChange(
-      { tunnelId: retained.tunnelId },
-      retained.generation,
-      retained.revision,
-    );
-    const { durableSourceChanged, ...result } = completed;
-    if (result.ok || durableSourceChanged) retain(null);
-    else retainedFenceStillOwned(retained.owner.snapshot());
-    return unrecorded(ProductConfigurationResultSchema.parse(result));
   }
 
   // Main retains parsed-command admission and its settings-availability guard.
@@ -360,149 +300,8 @@ export function createConfigurationConnector(
       case "connector.save-and-connect":
         // Combined requests enter only through the retained, reservation-owned route.
         return configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS");
-      case "connector.configure": {
-        const current = configuration()!.snapshot();
-        const retained = retainedFenceStillOwned(current);
-        if (
-          current.status === "ready" &&
-          (current.settings.connectors.secureMcp.runtime?.state ===
-            "outcome_unknown" ||
-            (current.settings.setup.connect.outcomeUnknown &&
-              retained === null))
-        )
-          return configurationFailure("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
-        if (secureMcpConnectorRuntime()!?.hasUnresolvedEffect())
-          return configurationFailure("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
-        if (
-          !connectorCredentialStore()! ||
-          secureMcpConnectorRuntime()!?.isRunning()
-        ) {
-          return configurationFailure(
-            secureMcpConnectorRuntime()!?.isRunning()
-              ? "CONNECTOR_STOP_REQUIRED"
-              : "SETTINGS_UNAVAILABLE",
-          );
-        }
-        try {
-          if (retained?.kind === "complete") {
-            const settled = await completeRetainedFence(retained, command);
-            return (
-              settled ??
-              configurationFailure("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN")
-            );
-          }
-          if (retained?.kind === "release") {
-            const released = await releaseFence(
-              retained.owner,
-              retained.generation,
-              retained.revision,
-            );
-            if (!released.ok) return unrecorded(released);
-          }
-          if (command.runtimeKey !== null) {
-            const owner = configuration()!;
-            const before = owner.snapshot();
-            // Settings owns the admission fence before the private file can be
-            // replaced. A failed sync after rename is an uncertain effect, not
-            // a known credential refusal or permission to submit it again.
-            const pending = await owner.beginSecureMcpCredentialChange();
-            if (!pending.ok) {
-              // A failed readback may still have published the fence. When the
-              // reloaded document is exactly the begin step's output, the key
-              // store never ran and the owner may release it.
-              if (
-                before.status === "ready" &&
-                pending.snapshot.status === "ready" &&
-                !before.settings.setup.connect.outcomeUnknown &&
-                pending.snapshot.settings.setup.connect.outcomeUnknown &&
-                pending.snapshot.settings.connectors.secureMcp.generation ===
-                  before.settings.connectors.secureMcp.generation + 1 &&
-                pending.snapshot.settings.revision ===
-                  before.settings.revision + 1
-              ) {
-                const released = await releaseFence(
-                  owner,
-                  pending.snapshot.settings.connectors.secureMcp.generation,
-                  pending.snapshot.settings.revision,
-                );
-                if (!released.ok) return unrecorded(released);
-                // The begin write failed; report that failure over the released state.
-                return ProductConfigurationResultSchema.parse({
-                  ...pending,
-                  snapshot: owner.snapshot(),
-                });
-              }
-              return ProductConfigurationResultSchema.parse(pending);
-            }
-            if (pending.snapshot.status !== "ready")
-              return configurationFailure(
-                "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
-              );
-            const generation =
-              pending.snapshot.settings.connectors.secureMcp.generation;
-            try {
-              await connectorCredentialStore()!.store(command.runtimeKey);
-            } catch (error) {
-              // Only a failure the store proves happened before its rename
-              // leaves the old key in place. Anything later, or a store that
-              // cannot say, keeps the fence and is never replayed.
-              if (error instanceof ConnectorKeyNotReplacedError) {
-                const released = await releaseFence(
-                  owner,
-                  generation,
-                  pending.snapshot.settings.revision,
-                );
-                if (!released.ok) return unrecorded(released);
-                return configurationFailure(
-                  "CONNECTOR_CREDENTIAL_STORE_FAILED",
-                );
-              }
-              return configurationFailure(
-                "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
-              );
-            }
-            const revision = pending.snapshot.settings.revision;
-            retain({
-              kind: "complete",
-              owner,
-              generation,
-              revision,
-              digest: connectorKeyDigest(command.runtimeKey),
-              tunnelId: command.tunnelId,
-            });
-            const settled = await owner.completeSecureMcpCredentialChange(
-              { tunnelId: command.tunnelId },
-              generation,
-              revision,
-            );
-            const { durableSourceChanged, ...completed } = settled;
-            if (completed.ok || durableSourceChanged) retain(null);
-            // Settings may have published the completed document even if its
-            // first readback failed. Preserve its actual recovered snapshot and
-            // error; do not claim a pending fence that was already cleared.
-            return unrecorded(
-              ProductConfigurationResultSchema.parse(completed),
-            );
-          }
-          const credentialStatus = await connectorCredentialStore()!.status();
-          if (credentialStatus === "missing") {
-            await configuration()!.recordSecureMcpCredential("missing");
-            return configurationFailure("CONNECTOR_CREDENTIAL_REQUIRED");
-          }
-          const tunnel = await configuration()!.configureSecureMcpTunnel({
-            tunnelId: command.tunnelId,
-          });
-          if (!tunnel.ok) return ProductConfigurationResultSchema.parse(tunnel);
-          // The tunnel is saved: the step after it cannot read as refused.
-          return unrecorded(
-            ProductConfigurationResultSchema.parse(
-              await configuration()!.recordSecureMcpCredential("stored"),
-            ),
-          );
-        } catch {
-          return configurationFailure("CONNECTOR_CREDENTIAL_STORE_FAILED");
-        }
-      }
+      case "connector.configure":
+        return changeConnectorKey(command);
       case "connector.select-chatgpt-app": {
         if (
           desktopAdmission.occupied("chatgpt-task") ||
@@ -767,32 +566,6 @@ export function createConfigurationConnector(
     );
   }
 
-  // Whether this request may meet the credential owner's retained recovery.
-  // A request names the fence it recovers or none. One that names a fence is
-  // admitted only over that exact retained recovery (the window's statement
-  // may be stale); one that names none never settles a retained fence and
-  // follows the ordinary rules otherwise. Nothing is written on a refusal.
-  function recoveryRefusal(
-    command: ConnectorSetupCommand,
-  ): ProductConfigurationResult | null {
-    const owner = configuration();
-    const current = owner?.snapshot();
-    const retained =
-      current?.status === "ready" ? retainedFenceStillOwned(current) : null;
-    const claimed = command.recovery;
-    if (claimed === undefined)
-      return retained === null
-        ? null
-        : configurationFailure("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
-    const held = retained ? recoveryOf(retained) : null;
-    return held !== null &&
-      held.generation === claimed.generation &&
-      held.revision === claimed.revision &&
-      held.tunnelId === claimed.tunnelId
-      ? null
-      : configurationFailure("CONNECTOR_RECOVERY_STALE");
-  }
-
   async function configureSaveAndConnect(
     command: ConnectorSetupCommand,
   ): Promise<ProductConfigurationResult> {
@@ -825,10 +598,6 @@ export function createConfigurationConnector(
                   "AUTHORITY_CHANGE_IN_PROGRESS",
                 );
               }
-              // The identity check belongs to the first admission only: the
-              // save step settles the fence it names, so the second admission
-              // no longer finds it.
-              let identityChecked = false;
               return await observeConnectorStart(() =>
                 runAdmittedConnectorSetup(
                   {
@@ -846,27 +615,19 @@ export function createConfigurationConnector(
                         return configurationFailure(
                           "AUTHORITY_CHANGE_IN_PROGRESS",
                         );
-                      if (
-                        !configuration()! ||
-                        !connectorCredentialStore()! ||
-                        !secureMcpConnectorRuntime()!
-                      )
+                      if (!configuration()! || !secureMcpConnectorRuntime()!)
                         return configurationFailure("SETTINGS_UNAVAILABLE");
                       const current = configuration()!.snapshot();
                       if (current.status !== "ready")
                         return configurationFailure("SETTINGS_UNAVAILABLE");
-                      if (!identityChecked) {
-                        identityChecked = true;
-                        const refused = recoveryRefusal(command);
-                        if (refused) return refused;
-                      }
                       if (
                         secureMcpConnectorRuntime()!.hasUnresolvedEffect() ||
-                        // A fence the credential owner itself still holds
-                        // recovery state for is admitted so the save step can
-                        // settle it; every other unknown outcome is refused.
+                        // A fence Go can still settle is admitted, and so is
+                        // a request that names one: Go judges the name. Every
+                        // other unknown outcome is refused.
                         (current.settings.setup.connect.outcomeUnknown &&
-                          retainedFenceStillOwned(current) === null) ||
+                          command.recovery === undefined &&
+                          credentialRecovery() === null) ||
                         current.settings.connectors.secureMcp.runtime?.state ===
                           "outcome_unknown"
                       )
@@ -878,15 +639,11 @@ export function createConfigurationConnector(
                       return { ok: true, snapshot: current };
                     },
                     current: () => configuration()!!.snapshot(),
-                    // The identity is checked again at the effect itself, with
-                    // nothing between the check and the credential owner.
-                    save: async () =>
-                      recoveryRefusal(command) ??
-                      (await configureAdmittedProduct({
-                        kind: "connector.configure",
-                        tunnelId: command.tunnelId,
-                        runtimeKey: command.runtimeKey,
-                      })),
+                    // Go checks the named recovery at the effect itself.
+                    save: () =>
+                      changeConnectorKey(command, {
+                        recovery: command.recovery,
+                      }),
                     start: () => startAdmittedSecureMcpConnector(false),
                   },
                 ),

@@ -108,7 +108,6 @@ type ConfigureInput = Readonly<{
   executablePath: string;
   executableSha256: string;
   tunnelId: string;
-  credentialReference: string;
   mcp: Readonly<{
     electronPath: string;
     entryPath: string;
@@ -208,7 +207,6 @@ export class SecureMcpConnectorRuntime {
               sha256: input.executableSha256,
             },
             tunnelId: input.tunnelId,
-            credentialReference: input.credentialReference,
             electron: input.mcp.electronPath,
             entry: input.mcp.entryPath,
             launchContract: input.mcp.launchContractPath,

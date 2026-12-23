@@ -2,6 +2,7 @@ import type {
   ProductConfigurationCommand,
   ProductConfigurationSnapshot,
   ProductSettings,
+  WorkspaceRootIdentity,
 } from "../../../src/pkg/product-settings/contract";
 import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import {
@@ -14,9 +15,7 @@ import {
 } from "../connector/quiet";
 import { askConnectorResumable, type MarkStep } from "../connector/resumption";
 import type { DesktopAdmission } from "../host/admission";
-import { classifyWorkspaceRootDrift } from "./drift";
 import type { ProductConfigurationService } from "./product";
-import type { ConfigurationComputerPorts } from "./computer";
 
 // Farol settles an unknown file outcome itself, as the first step of the
 // connector resume: wait until nothing is busy, stop a running connector through
@@ -41,11 +40,17 @@ export type MarkRecheckPorts = Omit<QuietConnectorPorts, "configuration"> &
     > | null;
     buildId: () => string;
     desktopAdmission: Pick<DesktopAdmission, "closed">;
-    measuredRootIdentity: ConfigurationComputerPorts["measuredRootIdentity"];
+    measuredRootIdentity: (
+      root: string,
+    ) => Promise<WorkspaceRootIdentity | null>;
     /** The ordinary command dispatch, without this owner's own observation. */
     command: (
       command: ProductConfigurationCommand,
     ) => Promise<Readonly<{ ok: boolean; error?: string }>>;
+    /** Whether the check just asked for may or may not have been recorded. */
+    takeUnconfirmedCheck: () => boolean;
+    /** Shows what Go has saved. */
+    refreshSettings: () => Promise<void>;
     changed: () => void;
     /** Runs `work` once after the retry delay; returns its cancel. */
     later?: (work: () => void) => () => void;
@@ -213,8 +218,7 @@ export function createMarkRecheck(ports: MarkRecheckPorts) {
     const measured = await ports
       .measuredRootIdentity(folder.root)
       .catch(() => null);
-    const drift = classifyWorkspaceRootDrift(folder.rootIdentity, measured);
-    if (!measured || (drift !== "same" && drift !== "device-renumbered"))
+    if (!measured || measured.inode !== folder.rootIdentity.inode)
       return giveUp(current);
     const settings = marked();
     if (!settings || busy(settings)) return wait(current);
@@ -244,7 +248,18 @@ export function createMarkRecheck(ports: MarkRecheckPorts) {
             })
             .catch(() => ({ ok: false, error: undefined }))
         : { ok: false, error: undefined };
-    if (reply.ok) {
+    // A check that may have been recorded is not made a second time: only what
+    // Go has saved is read again.
+    let settled = reply.ok;
+    if (ports.takeUnconfirmedCheck()) {
+      await ports.refreshSettings();
+      settled ||= !marked();
+      if (!settled) {
+        show(current, "failed");
+        return "check-failed";
+      }
+    }
+    if (settled) {
       mark = null;
       ports.changed();
       return { restore: current.restore };

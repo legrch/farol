@@ -1,7 +1,3 @@
-import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
-import { inspect } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 
 import { BridgeError, ReadExpiredError, type Client } from "../bridge/client";
@@ -14,7 +10,6 @@ import type {
   ComputerTunnelState,
   Json,
 } from "../bridge/wire";
-import { PrivateConnectorKeyStore } from "./key";
 import {
   ConnectorRuntimeEffectUnknown,
   SecureMcpConnectorRuntime,
@@ -218,7 +213,6 @@ const configuration = {
   executablePath: "/app/tunnel-client",
   executableSha256: sha("a"),
   tunnelId: "tunnel_fixture",
-  credentialReference: "file:/private/key",
   mcp: {
     electronPath: "/app/electron",
     entryPath: "/app/computer-mcp.cjs",
@@ -912,43 +906,13 @@ describe("the desktop's side of Go's tunnel", () => {
     expect(host.sent("probe")[1]!.body).toMatchObject({ verifyOnly: true });
   });
 
-  it("never carries, logs or throws the key", async () => {
-    const root = await fs.realpath(
-      await fs.mkdtemp(path.join(os.tmpdir(), "farol-tunnel-key-")),
+  // Go names the saved key to its own tunnel owner: the desktop holds neither
+  // the key nor its file.
+  it("asks for a configuration without naming a key", async () => {
+    const host = core();
+    await runtime(host).configure(configuration);
+    expect(JSON.stringify(host.sent("configure")[0]!.body)).not.toMatch(
+      /credential|key/iu,
     );
-    const key = ["fixture", "never", "disclosed"].join("-");
-    const logged: unknown[] = [];
-    const spies = (["log", "info", "warn", "error"] as const).map((level) =>
-      vi
-        .spyOn(console, level)
-        .mockImplementation((...line: unknown[]) => logged.push(line)),
-    );
-    try {
-      const store = new PrivateConnectorKeyStore({ root });
-      await store.store(key);
-      const credentialReference = await store.reference();
-      const host = core();
-      const tunnel = runtime(host);
-      const thrown: unknown[] = [];
-      host.on(
-        "configure",
-        { done: { status: "failed", code: "CONNECTOR_CONFIGURE_FAILED" } },
-        { done: "lost" },
-      );
-      for (let attempt = 0; attempt < 2; attempt++)
-        await tunnel
-          .configure({ ...configuration, credentialReference })
-          .catch((error: unknown) => thrown.push(error));
-      expect(thrown).toHaveLength(2);
-      expect(host.sent("configure")[0]!.body).toMatchObject({
-        credentialReference,
-      });
-      expect(
-        inspect([host.calls, thrown, logged], { depth: null }),
-      ).not.toContain(key);
-    } finally {
-      for (const spy of spies) spy.mockRestore();
-      await fs.rm(root, { recursive: true, force: true });
-    }
   });
 });

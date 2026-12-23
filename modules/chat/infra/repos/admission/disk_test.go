@@ -216,7 +216,7 @@ func interceptAll(store *Repository, steps string) {
 func failing() error { return errInjected }
 
 // sharedRecords is what tests/fixtures/provider-turn-records.json states about
-// the records both languages write and read.
+// the records, which earlier versions wrote in TypeScript.
 type sharedRecords struct {
 	Record struct {
 		FileMode, DirectoryMode string

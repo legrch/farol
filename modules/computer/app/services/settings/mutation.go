@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
@@ -272,19 +273,25 @@ type ReleaseCommand struct{ OperationID string }
 type ReleaseResult struct{ Outcome }
 
 // Release is the writer's hold ending after the effect's outcome; a repeated
-// release, or one without a hold, does nothing.
+// release, or one without a hold, does nothing. It waits for no turn: the
+// caller of a completed edit is waiting, and a change under way may take long.
 func (s *Service) Release(ctx context.Context, command ReleaseCommand) (*ReleaseResult, error) {
-	s.turn.lock()
-	defer s.turn.unlock()
 	s.release(ctx, command.OperationID)
 	return &ReleaseResult{s.done()}, nil
 }
 
+func (s *Service) hold(operation string, lease peer.DocumentLease) {
+	s.mu.lock()
+	defer s.mu.unlock()
+	s.leases[operation] = lease
+}
+
 func (s *Service) release(ctx context.Context, operation string) {
+	s.mu.lock()
 	lease, ok := s.leases[operation]
-	if !ok {
-		return
-	}
 	delete(s.leases, operation)
-	lease.Release(context.WithoutCancel(ctx))
+	s.mu.unlock()
+	if ok {
+		lease.Release(context.WithoutCancel(ctx))
+	}
 }

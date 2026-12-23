@@ -2,8 +2,17 @@ import { randomUUID } from "node:crypto";
 import { BridgeError, RequestNotSentError, type Client } from "./client.ts";
 import {
   validate,
+  type ComputerCustodyAnswer,
+  type ComputerCustodyAttach,
+  type ComputerCustodyAttempted,
+  type ComputerCustodyClaim,
+  type ComputerCustodyClear,
+  type ComputerCustodyConfigure,
+  type ComputerCustodyEvidence,
+  type ComputerCustodyRecovery,
   type ComputerSettingsPolicyResponse,
   type ComputerStopSettingsAck,
+  type Empty,
   type Json,
   type Outcome,
   type SettingsDocumentAnswer,
@@ -14,15 +23,64 @@ import {
 // The desktop's side of the settings document. Go is its only writer and the
 // only judge of it: this asks for one change at a time, gets done, refused
 // (nothing was written) or unknown, and shows whatever state Go answers or
-// announces. A request is made once and never again.
+// announces. A request is made once and never again. The connector key and the
+// app verification are changes of that document which Go alone decides, so they
+// are asked here too: the key crosses once, in the body of that one request,
+// and is not kept.
 
 export type SettingsReply = Readonly<{
   status: "done" | "refused" | "unknown";
   code?: string | undefined;
-  /** A credential settlement found another durable document. */
-  sourceChanged?: boolean | undefined;
   /** What a stopped document was published as. */
   receipt?: ComputerStopSettingsAck | undefined;
+}>;
+
+/** The commands of Go's owner of the connector key, by their method. */
+export type CustodyCalls = Readonly<{
+  configure: ComputerCustodyConfigure;
+  attempted: ComputerCustodyAttempted;
+  claim: ComputerCustodyClaim;
+  clear: ComputerCustodyClear;
+  attach: ComputerCustodyAttach;
+  settle: Empty;
+}>;
+
+export type CustodyReply = SettingsReply &
+  Readonly<{
+    /** Only where Go answered a key change: what it can still settle. */
+    recovery?: ComputerCustodyRecovery | null;
+    stored?: boolean | undefined;
+    attempted?: boolean | undefined;
+    evidence?: ComputerCustodyEvidence | undefined;
+  }>;
+
+const custodyShapes: Readonly<Record<keyof CustodyCalls, string>> = {
+  configure: "ComputerCustodyConfigure",
+  attempted: "ComputerCustodyAttempted",
+  claim: "ComputerCustodyClaim",
+  clear: "ComputerCustodyClear",
+  attach: "ComputerCustodyAttach",
+  settle: "Empty",
+};
+// The core consumed this operation before.
+const repeated = new Set([
+  "settings_document_repeated",
+  "computer_custody_repeated",
+]);
+
+/** How a call without an owner's answer was lost. */
+export type CallLoss = Readonly<{
+  /** It provably never reached the owner. */
+  unrun?: true;
+  /** The core it was for is gone, with all that core held in memory. */
+  gone?: true;
+}>;
+
+/** The part every owner's answer has. */
+export type OwnerAnswer = Readonly<{
+  status: string;
+  code?: string;
+  state?: SettingsDocumentState;
 }>;
 
 const changeMillis = 16000;
@@ -112,30 +170,6 @@ export class SettingsDocuments {
     );
   }
 
-  /** Clears the pending edit of an older delivery. */
-  clear(operationId: string): Promise<SettingsReply> {
-    return this.effect("clear", { operationId }, "SettingsDocumentOperation");
-  }
-
-  // Gives up the hold of a guarded edit. A release that did not run is sent
-  // again after a pause, until it is or the core ends: it is idempotent, and a
-  // hold left behind keeps an installed update out. The caller has the first
-  // answer and does not wait for another.
-  release(operationId: string): Promise<SettingsReply> {
-    const send = (): Promise<SettingsReply> =>
-      this.effect(
-        "release",
-        { operationId },
-        "SettingsDocumentOperation",
-        () => {
-          void pause().then(() => {
-            if (!this.stopRequested) void send();
-          });
-        },
-      );
-    return send();
-  }
-
   /** Serves the approval of the saved document anew. */
   publish(): Promise<SettingsReply> {
     return this.effect("publish", {}, "Empty");
@@ -147,6 +181,28 @@ export class SettingsDocuments {
       input as unknown as Json,
       "SettingsDocumentStop",
     );
+  }
+
+  /** One command of the connector key's owner, asked once. */
+  async custody<Call extends keyof CustodyCalls>(
+    call: Call,
+    body: CustodyCalls[Call],
+  ): Promise<CustodyReply> {
+    const { status, code, answer } = await this.ask<ComputerCustodyAnswer>(
+      `computer.custody.${call}`,
+      body as unknown as Json,
+      { body: custodyShapes[call], answer: "ComputerCustodyAnswer" },
+      { effect: call !== "attempted", timeoutMs: changeMillis },
+    );
+    const reply = { status, ...(code === undefined ? {} : { code }) };
+    if (!answer) return reply;
+    return {
+      ...reply,
+      ...(call === "configure" ? { recovery: answer.recovery ?? null } : {}),
+      stored: answer.stored,
+      attempted: answer.attempted,
+      evidence: answer.evidence,
+    };
   }
 
   /** Reads what Go shows now, after another call during which Go wrote. */
@@ -164,53 +220,85 @@ export class SettingsDocuments {
     }
   }
 
-  // unrun hears that the request was never written, or that every handler of
-  // the core was taken.
   private async effect(
     method: string,
     body: Json,
     shape: string,
-    unrun?: () => void,
   ): Promise<SettingsReply> {
-    if (!validate(shape, body)) return refusedReply("SETTINGS_INPUT_INVALID");
+    const { status, code, answer } = await this.ask<SettingsDocumentAnswer>(
+      `computer.settings.document.${method}`,
+      body,
+      { body: shape, answer: "SettingsDocumentAnswer" },
+      { effect: true, timeoutMs: changeMillis },
+    );
+    const reply = { status, ...(code === undefined ? {} : { code }) };
+    return answer ? { ...reply, receipt: answer.receipt } : reply;
+  }
+
+  /**
+   * One call of a Go owner that writes or reads over the settings document. It
+   * is made once: refused means nothing was done, unknown that it may have
+   * been. An answer that carries the document shows it before the caller reads
+   * the settings again. A query changes nothing and takes no operation ID.
+   */
+  async ask<A extends OwnerAnswer>(
+    method: string,
+    body: Json,
+    shapes: Readonly<{ body: string; answer: string }>,
+    call: Readonly<{ effect: boolean; timeoutMs: number }>,
+  ): Promise<SettingsReply & CallLoss & Readonly<{ answer?: A }>> {
+    if (!validate(shapes.body, body))
+      return refusedReply("SETTINGS_INPUT_INVALID");
     const id = randomUUID();
-    const operationId = randomUUID();
+    const operationId = call.effect ? randomUUID() : undefined;
     let outcome: Outcome;
     try {
-      outcome = await this.client.request(
-        `computer.settings.document.${method}`,
-        body,
-        { id, operationId, timeoutMs: changeMillis },
-      );
+      outcome = await this.client.request(method, body, {
+        id,
+        ...(operationId === undefined ? {} : { operationId }),
+        timeoutMs: call.timeoutMs,
+      });
     } catch (error) {
-      if (error instanceof RequestNotSentError) unrun?.();
-      return notSent(error)
-        ? refusedReply("SETTINGS_UNAVAILABLE")
-        : unknownReply;
+      return {
+        ...(notSent(error)
+          ? { ...refusedReply("SETTINGS_UNAVAILABLE"), unrun: true as const }
+          : unknownReply),
+        ...(this.gone() ? { gone: true as const } : {}),
+      };
     }
     if (!this.answers(outcome, id, operationId)) return unknownReply;
-    // The core consumed this operation before: that says nothing was done by
-    // this call, and nothing about the operation.
-    if (outcome.code === "settings_document_repeated") return unknownReply;
+    // A repeated operation says that nothing was done by this call, and nothing
+    // about the operation.
+    if (outcome.code !== undefined && repeated.has(outcome.code))
+      return unknownReply;
     if (outcome.status === "refused")
       return refusedReply("SETTINGS_INPUT_INVALID");
-    if (outcome.status === "unavailable") {
-      if (outcome.code === "handler_backpressure") unrun?.();
-      return refusedReply("SETTINGS_UNAVAILABLE");
-    }
-    if (
-      outcome.status !== "ok" ||
-      !validate("SettingsDocumentAnswer", outcome.data)
-    )
+    if (outcome.status === "unavailable")
+      return {
+        ...refusedReply("SETTINGS_UNAVAILABLE"),
+        // Every handler of the core was taken: the call did not run.
+        ...(outcome.code === "handler_backpressure"
+          ? { unrun: true as const }
+          : {}),
+      };
+    if (outcome.status !== "ok" || !validate(shapes.answer, outcome.data))
       return unknownReply;
-    const answer = outcome.data as unknown as SettingsDocumentAnswer;
-    this.adopt(answer.state);
+    const answer = outcome.data as unknown as A;
+    if (answer.state) this.adopt(answer.state);
     return {
       status: answer.status as SettingsReply["status"],
       code: answer.code,
-      sourceChanged: answer.sourceChanged,
-      receipt: answer.receipt,
+      answer,
     };
+  }
+
+  private gone(): boolean {
+    try {
+      void this.client.verifiedContext;
+      return false;
+    } catch {
+      return true;
+    }
   }
 
   private answers(outcome: Outcome, id: string, operationId?: string): boolean {

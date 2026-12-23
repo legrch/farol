@@ -6,7 +6,7 @@ import {
   startCodexChatGptProvider,
   type CodexChatGptProviderRuntime,
 } from "../../apps/desktop/provider/chatgpt";
-import { localOwner } from "../../apps/desktop/provider/local";
+import { localOwner } from "../support/turns";
 
 // Execute the real provider request handler with deterministic stream pressure.
 // No socket is created: this is unit evidence, not the blocked HTTP/native gate.

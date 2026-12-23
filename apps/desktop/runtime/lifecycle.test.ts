@@ -9,9 +9,9 @@ import type {
   ChatGptTaskObserver,
 } from "../../../src/apps/desktop/chatgpt/route";
 import {
-  PrivateProviderTurnJournal,
+  fileJournal,
   type ProviderTurnJournal,
-} from "../provider/journal";
+} from "../../../tests/support/journal";
 import { TaskRegistryBridge } from "../bridge/registry";
 import type { Json } from "../bridge/wire";
 import { startRouteBRuntime, type RouteBRuntime } from "./route";
@@ -187,9 +187,7 @@ describe("Route B task lifecycle composed as the product composes it", () => {
       routes.set(threadId, surface);
       return { ok: true as const, surface };
     });
-    const journal = new PrivateProviderTurnJournal({
-      root: path.join(root, "provider-turns"),
-    });
+    const journal = fileJournal(path.join(root, "provider-turns"));
     const gatedJournal: ProviderTurnJournal = {
       admit: async (key, intentSha256) => {
         const next =

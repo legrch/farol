@@ -1,17 +1,13 @@
 // Stand-in turn owners for tests: one that answers late, as an owner in another
 // process would, and one whose answer to one method never comes or is refused.
 import path from "node:path";
-import {
-  PrivateProviderTurnJournal,
-  type ProviderTurnJournal,
-} from "../../apps/desktop/provider/journal";
-import { localOwner } from "../../apps/desktop/provider/local";
 import type { RouteTurnOwner } from "../../apps/desktop/provider/owner";
-import { RouteBAdmission } from "../../apps/desktop/provider/threads";
 import type {
   RouteBSurfaceAdmission,
   RouteBTaskSurfaces,
 } from "../../apps/desktop/runtime/route";
+import { fileJournal, type ProviderTurnJournal } from "./journal";
+import { localOwner, RouteBAdmission } from "./turns";
 
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 
@@ -148,13 +144,13 @@ export function losingOwner(
   };
 }
 
-// The owner of a test that runs no Go core: today's rules over the private
+// The owner of a test that runs no Go core: the stand-in rules over a file
 // journal under `stateRoot`.
 export function testOwner(
   stateRoot: string,
-  journal: ProviderTurnJournal = new PrivateProviderTurnJournal({
-    root: path.join(stateRoot, "provider-turns"),
-  }),
+  journal: ProviderTurnJournal = fileJournal(
+    path.join(stateRoot, "provider-turns"),
+  ),
 ): RouteTurnOwner {
   return localOwner({ journal, threads: new RouteBAdmission() });
 }

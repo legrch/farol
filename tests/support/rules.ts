@@ -3,7 +3,14 @@
 // need no native launch; the settings document needs one over its state
 // directory, as the desktop starts it. Both run on Linux too.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll } from "vitest";
@@ -11,16 +18,54 @@ import { afterAll, beforeAll } from "vitest";
 import { spawnCore, type Client } from "../../apps/desktop/bridge/client";
 import {
   SettingsPolicyBridge,
+  type OwnerAnswer,
   type SettingsReply,
 } from "../../apps/desktop/bridge/settings";
-import type { SettingsRules } from "../../apps/desktop/configuration/policy";
+import {
+  askFolder,
+  type FolderName,
+} from "../../apps/desktop/configuration/folder";
+import {
+  settingsFacts,
+  type SettingsRules,
+} from "../../apps/desktop/configuration/policy";
+import type { MutationResult } from "../../apps/desktop/configuration/input";
 import {
   ProductConfigurationService,
   type ProductConfigurationDependencies,
   type SettingsLink,
   type ProductSettingsStore,
 } from "../../apps/desktop/configuration/product";
+import type { ProductSettings } from "../../src/pkg/product-settings/contract";
 import { openSettingsCore, writeSettings, type SettingsCore } from "./settings";
+
+// The parts of an answer that a stop's or a connector's record holds.
+const STOP = ["revision", "step", "dropRuntime", "connector", "connect"];
+
+/** A record, as Go's rules answer it, over a document held in memory. */
+export function withRecord(
+  settings: ProductSettings,
+  patch: string,
+): ProductSettings {
+  const answer = JSON.parse(patch) as Record<string, any>;
+  const other = Object.keys(answer).find((name) => !STOP.includes(name));
+  if (other) throw new Error(`the answer holds ${other}`);
+  const next = structuredClone(settings);
+  if (answer.revision !== undefined) next.revision = answer.revision;
+  Object.assign(next.setup.computer, answer.step);
+  const connector = next.connectors.secureMcp as Record<string, unknown>;
+  for (const [name, value] of Object.entries(answer.connector ?? {}))
+    // The file leaves these out instead of holding null.
+    if (
+      value === null &&
+      (name === "chatgptApp" || name === "appVerificationPending")
+    )
+      delete connector[name];
+    else connector[name] = value;
+  if (answer.dropRuntime) connector.runtime = null;
+  if (answer.connect !== undefined) next.setup.connect = answer.connect;
+  return next;
+}
 
 let binary: string | undefined;
 let rules: Promise<Client> | undefined;
@@ -139,8 +184,7 @@ export class RuledConfigurationService extends ProductConfigurationService {
           ? this.intercept(kind, send, { now, input })
           : send();
       },
-      clear: (id) => this.write(() => this.core!.documents.clear(id)),
-      release: (id) => this.core!.documents.release(id),
+      custody: (call, body) => this.core!.documents.custody(call, body),
       stopped: (input) =>
         this.stop?.(input) ??
         this.write(() => this.core!.documents.stopped(input)),
@@ -149,6 +193,53 @@ export class RuledConfigurationService extends ProductConfigurationService {
         this.core!.documents.follow(...follower);
       },
     });
+  }
+
+  /**
+   * The connector record a test stands a connector up with. No desktop change
+   * writes it: Go's rule decides the record, which is saved while no core holds
+   * the file. A refusal is the rule's and writes nothing.
+   */
+  async connectorRecord(kind: string, input: unknown): Promise<MutationResult> {
+    const held = this.snapshot();
+    if (held.status !== "ready") throw new Error("settings missing");
+    const refused = (error: string) =>
+      ({ ok: false, error, snapshot: this.snapshot() }) as MutationResult;
+    const ruling = await goSettingsRules(
+      held.settings.revision,
+      settingsFacts(held.settings),
+      JSON.stringify({
+        kind,
+        now: (this as unknown as { now(): string }).now(),
+        input,
+      }),
+    );
+    if (ruling.status !== "answered") return refused(ruling.code);
+    if (ruling.patch === "{}")
+      return { ok: true, snapshot: this.snapshot() } as MutationResult;
+    // Patched over the file's own members and spelled as Go spells the file.
+    const file = path.join(this.stateRoot, "config.json");
+    const saved = existsSync(file)
+      ? (JSON.parse(readFileSync(file, "utf8")) as ProductSettings)
+      : held.settings;
+    const next = JSON.stringify(withRecord(saved, ruling.patch), null, 2);
+    const reply = await this.write(async () => {
+      await this.replace(`${next}\n`);
+      return { status: "done" };
+    });
+    if (reply.status === "done")
+      return { ok: true, snapshot: this.snapshot() } as MutationResult;
+    return refused("SETTINGS_WRITE_FAILED");
+  }
+
+  /** Marks the Computer, as Go does for an edit that may have taken effect. */
+  recordComputerMutationOutcomeUnknown(workspaceId: string) {
+    return this.ask("uncertain", { workspaceId });
+  }
+
+  /** One folder command, asked of the core as the desktop asks it. */
+  folder<A extends OwnerAnswer>(name: FolderName, body: object) {
+    return askFolder<A>(this.core!.documents, name, body, 30_000);
   }
 
   private write(send: () => Promise<SettingsReply>): Promise<SettingsReply> {

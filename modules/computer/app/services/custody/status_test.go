@@ -48,11 +48,11 @@ func TestSettleRecordsWhatTheKeyFileHolds(t *testing.T) {
 		return result
 	}
 	// Agreeing settings are not written.
-	if out := settled(); out.Status != Done || slices.Contains(f.calls, "credential") {
+	if out := settled(); out.Status != Done || out.Stored == nil || !*out.Stored || slices.Contains(f.calls, "credential") {
 		t.Fatal(out.Status, out.Code, f.calls)
 	}
 	f.stored = false
-	if out := settled(); out.Status != Done || f.document.Text("connectors.secureMcp.credential") != "missing" {
+	if out := settled(); out.Status != Done || out.Stored == nil || *out.Stored || f.document.Text("connectors.secureMcp.credential") != "missing" {
 		t.Fatal(out.Status, out.Code, f.calls)
 	}
 	f.stored = true
@@ -67,7 +67,8 @@ func TestSettleRecordsNothingOfAnUnreadableKeyFileOrDocument(t *testing.T) {
 	s, f := service(t)
 	f.statusErr = errors.New("unsafe")
 	out, err := s.Settle(ctx, SettleCommand{})
-	if err != nil || out.Status != Refused || out.Code != codeStore || len(f.calls) != 0 {
+	// An unreadable key file is not a missing key: nothing is said of one.
+	if err != nil || out.Status != Refused || out.Code != codeStore || out.Stored != nil || len(f.calls) != 0 {
 		t.Fatal(out.Status, out.Code, f.calls, err)
 	}
 	s, f = service(t)

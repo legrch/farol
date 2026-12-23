@@ -37,7 +37,6 @@ export function connectorStartHost(
     };
   const host = {
     configuration: read("configuration"),
-    connectorCredentialStore: read("connectorCredentialStore"),
     secureMcpConnectorRuntime: read("secureMcpConnectorRuntime"),
     desktopGoCore: read("desktopGoCore"),
     summaryFenceRecovery: read("summaryFenceRecovery"),

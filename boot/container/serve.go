@@ -34,11 +34,14 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	custodydesktop "github.com/legrch/farol/modules/computer/desktop/custody"
+	folderdesktop "github.com/legrch/farol/modules/computer/desktop/folder"
 	hostdesktop "github.com/legrch/farol/modules/computer/desktop/host"
 	memberdesktop "github.com/legrch/farol/modules/computer/desktop/lifecycle"
 	policydesktop "github.com/legrch/farol/modules/computer/desktop/policy"
 	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
+	tunneldesktop "github.com/legrch/farol/modules/computer/desktop/tunnel"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
@@ -78,6 +81,9 @@ type owners struct {
 	mutations                *settingsdesktop.Owner
 	settingsDelivery         *delivery.Delivery
 	document                 *policydesktop.Document
+	custody                  custodydesktop.Calls
+	folders                  *folderdesktop.Wire
+	tunnel                   *tunneldesktop.Adapter
 	mutationStore            *mutationrepo.Repository
 	stageOwner               *stageinfra.Owner
 	handoffRepo              *handoffrepo.Repository
@@ -98,8 +104,7 @@ type owners struct {
 	contexts                 *contextdesktop.Adapter
 	updates                  *updatedesktop.Adapter
 	launch                   launchOwners
-	// desktopFacts is what only the desktop knows, as it last pushed it.
-	desktopFacts *hostservice.Service
+	desktopFacts             *hostservice.Service // what only the desktop knows, as it last pushed it
 }
 
 // NewNativeRuntime composes the native application of one checked launch over
@@ -202,9 +207,8 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 		if err != nil {
 			return err
 		}
-		// wire: the facts the desktop pushes. Every answer is the careful one until it has.
+		// wire: Computer's ingress and connector, and the facts the desktop pushes.
 		r.desktopFacts = hostservice.New(hostservice.Dependencies{})
-		// wire: Computer's ingress and connector.
 		r.ingress, err = computers.ingress()
 		if err != nil {
 			return err
@@ -221,13 +225,8 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 		if err != nil {
 			return err
 		}
-		// open: the settings document, when this start serves a state directory.
-		err = launch.State(func(directory string) error { return r.startDocument(ctx, settings, directory) })
-		if err != nil {
-			return err
-		}
-		// open: the Settings mutation route, when the launch qualified one.
-		err = launch.Settings(func() error { return r.startSettings(ctx, settings) })
+		// open: the settings document, its mutation route and the folder commands.
+		err = r.openSettings(ctx, settings)
 		if err != nil {
 			return err
 		}
@@ -386,8 +385,9 @@ func (r *nativeRuntime) methods() (map[string]desktop.Method, error) {
 		desktop.When(r.prepared != nil, func() map[string]desktop.Method { return taskdesktop.Methods(r.prepared) }),
 		desktop.When(r.retirement != nil, r.retirementMethods),
 		desktop.When(r.fresh != nil, r.freshSessionMethods),
-		desktop.When(r.settingsDelivery != nil, func() map[string]desktop.Method { return settingsdesktop.Delivery{Owner: r.settingsDelivery}.Methods() }),
 		desktop.When(r.document != nil, func() map[string]desktop.Method { return r.document.Methods() }),
+		desktop.When(r.custody.Custody != nil, r.custody.Methods),
+		desktop.When(r.folders != nil, func() map[string]desktop.Method { return r.folders.Methods() }),
 		desktop.When(r.updates != nil, func() map[string]desktop.Method { return r.updates.Methods() }),
 		desktop.When(r.desktopFacts != nil, func() map[string]desktop.Method { return hostdesktop.Methods(r.desktopFacts) }),
 	)
