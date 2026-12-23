@@ -271,7 +271,17 @@ export function createChatgptConversation(ports: ConversationPorts) {
           desktopGoCore() !== active.core
         )
           return configurationFailure("CHATGPT_CONVERSATION_REFUSED");
+        const follows = command.kind === "chatgpt.follow-readonly-conversation";
+        if (follows && desktopAdmission.occupied("chatgpt-task"))
+          return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
+        // A follow-up is a task of its own, admitted and held as the start is.
+        const chatAdmission = follows
+          ? desktopAdmission.reserveAdmitted("chatgpt-task")
+          : null;
         try {
+          const refused = await chatAdmission?.refusal();
+          // Nothing was sent: the owner may send the same prompt again.
+          if (refused) return configurationFailure(refused);
           const projection =
             command.kind === "chatgpt.follow-readonly-conversation"
               ? await active.client.follow(command.handleId, command.prompt)
@@ -298,6 +308,8 @@ export function createChatgptConversation(ports: ConversationPorts) {
               ? "CHATGPT_CONVERSATION_REFUSED"
               : "CHATGPT_CONVERSATION_UNCONFIRMED",
           );
+        } finally {
+          chatAdmission?.release();
         }
       }
       case "chatgpt.recover-task-result": {

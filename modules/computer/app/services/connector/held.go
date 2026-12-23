@@ -70,7 +70,8 @@ func (o *ConnectionCheckOwner) settle(id string) {
 
 // enter claims the slot for one step of the check id, which the step releases.
 // A check that was ended is refused: nothing more is sent for it.
-// The claim that begins or repeats an attempt names none.
+// The claim that begins or repeats an attempt names none, and a Stop under way
+// refuses it.
 func (h *checkHolds) enter(id string) (func(), error) {
 	if h == nil {
 		return func() {}, nil
@@ -81,7 +82,11 @@ func (h *checkHolds) enter(id string) (func(), error) {
 	if h.ended(id) {
 		return nil, check.ErrRefused
 	}
-	release, ok := h.slot.Check()
+	take := h.slot.Check
+	if id == "" {
+		take = h.slot.Send
+	}
+	release, ok := take()
 	if !ok {
 		return nil, check.ErrBusy
 	}

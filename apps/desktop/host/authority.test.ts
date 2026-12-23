@@ -11,7 +11,7 @@ const effect = { change: { kind: "rename", now: "n", input: "{}" } };
 
 function harness(answer: object = { status: "done", answer: {} }) {
   const order: string[] = [];
-  const state = { told: true, agent: false, connectorTask: false };
+  const state = { told: true, agent: false };
   const ask = vi.fn(async (method: string) => {
     order.push(method);
     return answer;
@@ -30,7 +30,6 @@ function harness(answer: object = { status: "done", answer: {} }) {
       },
     },
     agentRunning: () => state.agent,
-    connectorTask: () => state.connectorTask,
     warn,
   });
   return { authority, ask, order, state, warn };
@@ -71,14 +70,17 @@ describe("the desktop's change of the authority", () => {
     expect(h.ask).not.toHaveBeenCalled();
   });
 
-  it("asks nothing beside a connector command of this window", async () => {
-    const h = harness();
-    h.state.connectorTask = true;
-    await expect(h.authority.change(rename, effect)).resolves.toEqual({
+  it("shows Go's own answer over a task of the connector", async () => {
+    const h = harness({
+      status: "refused",
+      code: "CONNECTOR_STOP_REQUIRED",
+      answer: {},
+    });
+    await expect(h.authority.change(rename, effect)).resolves.toMatchObject({
       status: "refused",
       code: "CONNECTOR_STOP_REQUIRED",
     });
-    expect(h.ask).not.toHaveBeenCalled();
+    expect(h.ask).toHaveBeenCalledOnce();
     expect(h.authority.changing()).toBe(false);
   });
 
@@ -149,12 +151,12 @@ describe("the desktop's hold of the authority", () => {
       code: "AUTHORITY_CHANGE_IN_PROGRESS",
       answer: { heldBy: "authority-change", running: "computer.rename" },
     });
-    await expect(h.authority.hold("scan")).resolves.toMatchObject({
+    await expect(h.authority.hold("update")).resolves.toMatchObject({
       held: false,
       code: "AUTHORITY_CHANGE_IN_PROGRESS",
     });
     expect(JSON.parse(h.warn.mock.calls[0]![1])).toEqual({
-      requested: "scan",
+      requested: "update",
       heldBy: "authority-change",
       activeCommand: "computer.rename",
     });

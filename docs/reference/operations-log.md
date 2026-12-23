@@ -294,12 +294,11 @@ fallbacks, reapply identity resolution (`apps/desktop/operations/target.ts`). Le
 workspace becomes `[unknown workspace]` and their relative path is omitted while
 the operation and outcome remain visible. Historical segments are never rewritten.
 
-`createSupportExport` independently uses its full owner configuration; the final
-`writeSupportExport` uses an explicit names-only workspace argument. Both invoke
-the same resolver before their closed snapshot schema. A direct export without
-configuration drops workspace/path detail. The production export passes the same
-configuration snapshot to both boundaries. The renderer receives the sanitized
-store snapshot through the operations IPC; no renderer label map grants trust.
+The support report is built from the same stored lines: the core reads them under
+the workspace names of the saved settings, so a line whose identity no saved
+workspace proves leaves as `[unknown workspace]` without a path, and unread
+settings name nothing. The renderer receives the sanitized store snapshot through
+the operations IPC; no renderer label map grants trust.
 
 | Target producer / caller input                                                                                                                     | Projection and handling                                                                                                                                                                                                                                                                                             |
 | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -399,14 +398,73 @@ failed one answers the last good rows marked incomplete and claims no running
 operation; without a core it does so at once and counts the waiting events as
 missing. The next successful or unchanged answer clears the mark. The
 interrupted-command notice is decided only on a complete read and is otherwise
-not written. The support report is a point-in-time view, not a flush
-acknowledgement.
+not written. The support report is a point-in-time view: the desktop first gives
+its queue up to one second to reach the log, and exports whether or not it did.
 
 Activity reads the same durable snapshot as Home's Recent activity. It offers
 source/outcome filters, search and expandable details. Unknown/pending rows link
 to Unresolved actions, without granting replay. Support export includes the same
 validated metadata and diagnostics; its ordinary non-log fields retain a 64 KiB
 bound, with a separate 12 MiB bound for a report containing a validated log.
+
+## Support report
+
+`support.export` is one command to the core, `computer.support.export`. The
+desktop picks the file and sends only what the core cannot know: its build,
+runtime, capabilities, embedded versions and task counts, and its part of this
+log, which is the writer name it records under, the counts of what it could not
+record and the operations it still has under way. The core reads the log and the
+settings from their own owners, writes the file and answers its name, size and
+SHA-256. It does not flush the desktop's queue: what waits there is not in the
+report.
+
+`domain/evidence` is the allowlist: only the members named there leave, so a new
+field of an entry or of the settings does not appear by itself. The report without
+its operations is at most 64 KiB and the whole at most 12 MiB, or it is refused
+with `SUPPORT_EXPORT_TOO_LARGE`. As in the Activity view, a log directory or a
+segment that cannot be opened counts in `corruptLines`. A report is marked
+`readIncomplete` when a segment ends in an append that was not completed or the
+log was not read at all. Unread settings are reported by their code.
+
+`infra/repos/evidence` writes the file with mode `0600`. The parent is resolved,
+must be a folder of this user and is held open; the target must be absent or one
+regular file of this user with one link. A staged sibling is synchronized and
+renamed over it relative to that descriptor; where a file system refuses the full
+sync of macOS, an ordinary `fsync` takes its place. A failure before the rename changes
+nothing and is `SUPPORT_EXPORT_FAILED`; from the rename on the outcome is unknown
+and is `SUPPORT_EXPORT_OUTCOME_UNKNOWN`, as is an answer to a sent command that
+is lost or does not fit it. Desktop says then that the file may already be there
+and to look in the chosen folder before saving again, and never sends the command
+again. No path or content of a report is logged.
+
+An export changes no state of Farol and a second one is harmless. So a pending or
+unknown one holds up no other action, setup, connection or update and is listed as
+no unresolved action; only a pending one holds up the next export. Save support
+file… works whenever the window has heard its build from main, whether or not the
+settings can be read and the core runs.
+
+A report is wanted most when no core runs. `farol export-support` is one run of
+the bundled executable: it reads the same request from stdin, builds the report
+with the same domain code and writes it through the same writer, then answers one
+line, the receipt with exit 0 or a code with exit 1. It opens no log, no settings,
+no state and no network and starts nothing, so its report says
+`SETTINGS_READ_FAILED` and `readIncomplete`, with the desktop's counts and no
+entries. Desktop runs it only where there is no core or the command never left for
+it, never after any other failure, and says after it that the report holds no log
+and no settings. It rechecks the declaration, the resources and
+the executable as a launch does, passes no environment and stops the run after 25
+seconds, which is unknown: Go answers by itself after 20, and a kill at that same
+moment would turn its clear answer into an unknown one.
+
+A chosen folder may stop answering, and the desktop's request would end after 30
+seconds and take the whole connection with it. So the report is built and written
+in a goroutine of its own and waited for 20 seconds, or until the core is told to
+end. Then one decision is taken: a write that has not begun to rename is given up,
+publishes nothing any more, removes its staged file as soon as the call it is in
+returns and is answered as refused; one that has begun is unknown. At most four
+writes are under way at once and the next is refused. A core that ends while a
+write is stalled does not wait for it, which can leave the staged
+`.farol-support-*.tmp` file in that folder.
 
 ## Evidence limits
 

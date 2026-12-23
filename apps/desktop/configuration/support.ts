@@ -8,13 +8,15 @@ import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { onboardingHelpUrl } from "../../../src/apps/desktop/onboarding-help";
 import type { ProductConfigurationService } from "./product";
 import {
-  createSupportExport,
-  type writeSupportExport,
-} from "../../../src/apps/desktop/support-export";
-import {
   setupCompletionAllowed,
   type SetupCompletionContext,
 } from "../../../src/ui/setup-completion";
+import { ExportUnsentError } from "../bridge/evidence";
+import type {
+  SupportExportRequest,
+  SupportExportResponse,
+} from "../bridge/wire";
+import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 import type { OperationsStore } from "../operations/store";
 
@@ -29,7 +31,6 @@ export type SupportConfigurationCommand = Extract<
   }
 >;
 
-type SupportExportInput = Parameters<typeof createSupportExport>[0];
 type SetupRoute = Pick<
   ChatGptRoute,
   "observeSignInStatus" | "isCurrentSignInStatus"
@@ -47,13 +48,15 @@ export type ConfigurationSupportPorts = Readonly<{
   openExternal: (url: string) => Promise<void>;
   selectedSupportExportTarget: () => Promise<string | null>;
   productTasksState: () => Readonly<{ tasks: readonly unknown[] }>;
-  operationsStore: () => Pick<OperationsStore, "snapshot">;
-  writeSupportExport: typeof writeSupportExport;
+  operationsStore: () => Pick<OperationsStore, "flush" | "own">;
+  // Go's report writer: the core's, and without one the bundled executable.
+  desktopGoCore: () => Pick<DesktopGoCore, "exportSupport"> | null;
+  supportWithoutCore: (
+    body: SupportExportRequest,
+  ) => Promise<SupportExportResponse>;
   buildIdentity: BuildIdentity;
   runtimeState: () => "starting" | "ready";
-  runtime: () => Readonly<{
-    identity: SupportExportInput["runtime"]["identity"];
-  }> | null;
+  runtime: () => Readonly<{ identity: string | null }> | null;
   productAgentCapabilityAvailable: () => boolean;
   routeBRuntime: () => object | null;
   taskSurfaceFailures: Readonly<{ size: number }>;
@@ -72,7 +75,8 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
     selectedSupportExportTarget,
     productTasksState,
     operationsStore,
-    writeSupportExport,
+    desktopGoCore,
+    supportWithoutCore,
     buildIdentity,
     runtimeState,
     runtime,
@@ -85,8 +89,43 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
     authorityChanging,
   } = ports;
 
+  // Only where there is no core, or the command never left for it, does the
+  // bundled executable write: after any other failure the core's file may be
+  // there.
+  async function written(
+    body: SupportExportRequest,
+  ): Promise<SupportExportResponse & { withoutCore?: true }> {
+    const core = desktopGoCore();
+    if (core) {
+      try {
+        return await core.exportSupport(body);
+      } catch (error) {
+        if (!(error instanceof ExportUnsentError)) throw error;
+      }
+    }
+    return { ...(await supportWithoutCore(body)), withoutCore: true };
+  }
+
+  // The file is written by now: an answer that cannot be shown leaves the owner
+  // to look at it, not to take it for unsaved.
+  function exported(receipt: unknown): ProductConfigurationResult {
+    try {
+      return ProductConfigurationResultSchema.parse({
+        ok: true,
+        snapshot: configuration()?.snapshot() ?? {
+          status: "error",
+          error: "SETTINGS_READ_FAILED",
+        },
+        evidence: { kind: "support.exported", ...(receipt as object) },
+      });
+    } catch {
+      return configurationFailure("SUPPORT_EXPORT_OUTCOME_UNKNOWN");
+    }
+  }
+
   // Main retains parsed-command admission and its settings-availability guard,
-  // so `configuration()` is present for every command that reaches here.
+  // so `configuration()` is present for every command that reaches here but the
+  // support export.
   async function configureAdmittedSupport(
     command: SupportConfigurationCommand,
   ): Promise<ProductConfigurationResult> {
@@ -108,52 +147,44 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
           if (target === null) {
             return configurationFailure("SUPPORT_EXPORT_CANCELLED");
           }
-          const tasks = productTasksState().tasks;
-          const supportConfiguration = configuration()!.snapshot();
-          const receipt = await writeSupportExport(
+          // What was recorded last still waits to be sent, and may be why the
+          // report is wanted. A log that does not take it holds up nothing.
+          await operationsStore().flush(1000);
+          const own = operationsStore().own();
+          const identity = runtime()?.identity ?? null;
+          const { electron, chrome } = process.versions;
+          const { buildVersion, ...build } = buildIdentity;
+          // Only what Go does not know: it reads the log and the settings.
+          const receipt = await written({
             target,
-            createSupportExport({
-              operations: await operationsStore().snapshot(),
-              generatedAt: new Date().toISOString(),
-              build: buildIdentity,
-              configuration: supportConfiguration,
-              runtime: {
-                state: runtimeState(),
-                errorCode: null,
-                identity: runtime()?.identity ?? null,
-              },
-              capabilities: {
-                nativeFilesystem: true,
-                nativeAgent: productAgentCapabilityAvailable(),
-                liveProvider: routeBRuntime() !== null,
-              },
-              embedded: {
-                node: process.versions.node,
-                electron: process.versions.electron ?? null,
-                chrome: process.versions.chrome ?? null,
-              },
-              tasks: {
-                total: tasks.length,
-                running: 0,
-                waiting: 0,
-                failed: taskSurfaceFailures.size,
-                countsFrom: "current",
-              },
-            }),
-            supportConfiguration.status === "ready"
-              ? supportConfiguration.settings.computer.workspaces
-              : [],
-          );
-          return ProductConfigurationResultSchema.parse({
-            ok: true,
-            snapshot: configuration()!.snapshot(),
-            evidence: { kind: "support.exported", ...receipt },
+            generatedAt: new Date().toISOString(),
+            build: {
+              ...build,
+              ...(buildVersion === undefined ? {} : { buildVersion }),
+            },
+            runtimeState: runtimeState(),
+            ...(identity === null ? {} : { runtimeIdentity: identity }),
+            nativeFilesystem: true,
+            nativeAgent: productAgentCapabilityAvailable(),
+            liveProvider: routeBRuntime() !== null,
+            node: process.versions.node,
+            ...(electron === undefined ? {} : { electron }),
+            ...(chrome === undefined ? {} : { chrome }),
+            tasksTotal: productTasksState().tasks.length,
+            tasksRunning: 0,
+            tasksWaiting: 0,
+            tasksFailed: taskSurfaceFailures.size,
+            writer: own.writer,
+            ...own.counters,
+            activeLifecycles: own.activeLifecycleIds.map((id) => ({ id })),
           });
+          return exported(receipt);
         } catch (error) {
+          const code = error instanceof Error ? error.message : null;
           return configurationFailure(
-            error instanceof Error &&
-              error.message === "SUPPORT_EXPORT_TOO_LARGE"
-              ? "SUPPORT_EXPORT_TOO_LARGE"
+            code === "SUPPORT_EXPORT_TOO_LARGE" ||
+              code === "SUPPORT_EXPORT_OUTCOME_UNKNOWN"
+              ? code
               : "SUPPORT_EXPORT_FAILED",
           );
         }

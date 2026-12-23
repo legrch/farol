@@ -104,6 +104,38 @@ describe("connector configuration command routing", () => {
   });
 });
 
+// Go is asked for the hold only once the window's own lane is taken, and the
+// answer may never come.
+describe("a check whose hold is lost", () => {
+  it.each([
+    {
+      kind: "connector.select-chatgpt-app",
+      name: "Farol",
+      tunnelId: "tunnel",
+      connectorGeneration: 1,
+    },
+    { kind: "connector.check-health" },
+  ] as const)("$kind keeps nothing reserved", async (command) => {
+    const { desktopAdmission } = admissionFixture({});
+    const hold = vi.fn(async (): Promise<never> => {
+      expect(desktopAdmission.occupied("connector-task")).toBe(true);
+      throw new Error("lost");
+    });
+    const handler = createConfigurationConnector({
+      desktopAdmission,
+      authority: { hold },
+      configuration: () => ({}),
+      secureMcpConnectorRuntime: () => ({}),
+      desktopGoCore: () => null,
+    } as unknown as ConfigurationConnectorPorts);
+    await expect(handler.configureAdmittedConnector(command)).rejects.toThrow(
+      "lost",
+    );
+    expect(hold).toHaveBeenCalledOnce();
+    expect(desktopAdmission.occupied("connector-task")).toBe(false);
+  });
+});
+
 function setupFixture() {
   const settings = guidedSettingsFixture();
   const snapshot = { status: "ready", settings } as const;

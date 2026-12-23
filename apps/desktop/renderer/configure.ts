@@ -512,6 +512,19 @@ export function configurationIntent(
     result.evidence.steps
       ? { connectionCheck: { steps: result.evidence.steps } }
       : {}),
+    ...(command.kind === "support.export" &&
+    result.ok &&
+    result.evidence?.kind === "support.exported"
+      ? {
+          supportFile: {
+            fileName: result.evidence.fileName,
+            bytes: result.evidence.bytes,
+            ...(result.evidence.withoutCore
+              ? { withoutCore: true as const }
+              : {}),
+          },
+        }
+      : {}),
     ...(!result.ok && result.connectorAttempt
       ? { connectorAttempt: result.connectorAttempt }
       : {}),

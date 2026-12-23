@@ -34,6 +34,10 @@ type world struct {
 	receipts    error
 	// starting, where set, is entered by a start, which then waits for its end.
 	starting chan struct{}
+	// halting, where set, is entered by a Stop's halt, which then waits for halted.
+	halting, halted chan struct{}
+	// withheld counts the Stops that let no check begin.
+	withheld int
 	run      string
 	reports  chan []capability.ConnectionReport
 	times    chan time.Time
@@ -73,6 +77,12 @@ func (w *world) Stopped(_ context.Context, stop connector.Stop, _ time.Time) cap
 func (w *world) Settled(context.Context) capability.Recorded {
 	w.note("settle")
 	return capability.Recorded{Status: w.stopped, Code: w.unsaved, Document: w.document}
+}
+
+// Stop is the slot's.
+func (w *world) Stop() func() {
+	w.set(func() { w.withheld++ })
+	return func() { w.set(func() { w.withheld-- }) }
 }
 
 func (w *world) Clear(context.Context) error { w.note("receipt"); return w.receipts }
@@ -122,6 +132,10 @@ func (s starts) Stop(_ context.Context, asked capability.ConnectionStop) capabil
 		s.note("stop update")
 	default:
 		s.note("stop")
+	}
+	if s.halting != nil {
+		close(s.halting)
+		<-s.halted
 	}
 	return s.stop
 }
@@ -192,7 +206,7 @@ func serve(t *testing.T, w *world) *Service {
 	w.reports = make(chan []capability.ConnectionReport)
 	w.times = make(chan time.Time)
 	names := 0
-	s := New(Dependencies{Records: w, Starts: starts{w}, Resume: resumes{w}, Keys: w, Reservation: w,
+	s := New(Dependencies{Records: w, Starts: starts{w}, Resume: resumes{w}, Keys: w, Reservation: w, Slot: w,
 		Taken:    func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.taken },
 		Busy:     func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.busy },
 		Receipts: w, Desktop: w, Timers: w, Now: func() time.Time { return time.Unix(0, 0) },

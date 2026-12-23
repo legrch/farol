@@ -9,7 +9,6 @@ import {
   type ChatHandle,
   type ChatSubmissionState,
   type ChatState,
-  type ChatPrepared,
   type ChatDispatched,
   type ChatResult,
   type ChatFrames,
@@ -123,27 +122,6 @@ export class ChatBridge {
       30_000,
     );
     return sent;
-  }
-  prepare(deadlineMillis: string): Promise<ChatPrepared> {
-    return this.call(
-      "prepare",
-      "ChatDeadline",
-      { deadlineMillis },
-      "ChatPrepared",
-      true,
-    );
-  }
-  send(
-    handleId: string,
-    deadlineMillis: string,
-  ): Promise<Record<string, never>> {
-    return this.call(
-      "send",
-      "ChatAction",
-      { handleId, deadlineMillis },
-      "Empty",
-      true,
-    );
   }
   observe(
     handleId: string,

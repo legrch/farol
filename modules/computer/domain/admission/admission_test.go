@@ -73,7 +73,7 @@ func TestAChangeIsAppliedForItsOwnCommandAlone(t *testing.T) {
 			t.Fatal(command, "changes nothing")
 		}
 		for _, kind := range kinds {
-			if !Applies(command, kind) {
+			if !Applies(command, kind) || !Applied(kind) {
 				t.Fatal(command, kind)
 			}
 			seen[kind] = command
@@ -88,7 +88,7 @@ func TestAChangeIsAppliedForItsOwnCommandAlone(t *testing.T) {
 		}
 	}
 	for _, kind := range []string{"selectTunnel", "attach", "general", "observeRuntime"} {
-		if by, applies := seen[kind]; applies {
+		if by, applies := seen[kind]; applies || Applied(kind) {
 			t.Fatal(kind, "is applied for", by)
 		}
 	}

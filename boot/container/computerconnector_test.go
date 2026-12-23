@@ -2046,12 +2046,6 @@ host computer.selftest.marker.history true | refused invalid_ingress_request | r
 host computer.selftest.observe true | refused invalid_ingress_request | refused invalid_ingress_request
 host computer.selftest.reserve true | refused invalid_ingress_request | refused invalid_ingress_request
 host computer.selftest.start true | refused invalid_ingress_request | refused invalid_ingress_request
-ingress chat.readintent.account.approve true | refused invalid_ingress_request | refused invalid_ingress_request
-ingress chat.readintent.account.revoke true | refused invalid_ingress_request | refused invalid_ingress_request
-ingress chat.readintent.promote true | refused invalid_ingress_request | refused invalid_ingress_request
-ingress chat.readintent.resolve true | refused invalid_ingress_request | refused invalid_ingress_request
-ingress chat.readintent.withdraw false | refused invalid_ingress_request | refused invalid_ingress_request
-ingress chat.turn false | refused invalid_ingress_request | refused invalid_ingress_request
 ingress computer.check.advance false | refused invalid_ingress_request | refused invalid_ingress_request
 ingress computer.check.claim false | refused invalid_ingress_request | refused invalid_ingress_request
 ingress computer.check.observe false | refused invalid_ingress_request | refused invalid_ingress_request

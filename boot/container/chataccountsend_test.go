@@ -4,7 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
-	"time"
+
+	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
@@ -12,7 +13,6 @@ import (
 	"github.com/legrch/farol/modules/chat/domain/bridge"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	intentpeer "github.com/legrch/farol/modules/computer/infra/peer/intent"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 type accountSendClock struct{ now uint64 }
@@ -21,7 +21,7 @@ func (c *accountSendClock) NowMillis() uint64 { return c.now }
 
 // Trusted setup simulates an explicit owner approval. Normal main/UI does not
 // yet capture it; all storage, browser and provider effects are injected here.
-func attachAccountForTest(t *testing.T, computer *ComputerIngress, a wire.ChatComputerAdmissionResponse, wrongScope bool) (*conversation.Account, *accountSendClock) {
+func attachAccountForTest(t *testing.T, computer *ComputerIngress, a computerpeer.IntentReceipt, wrongScope bool) (*conversation.Account, *accountSendClock) {
 	t.Helper()
 	ctx := context.Background()
 	captured, err := computer.capturedRead(a)
@@ -54,15 +54,13 @@ func TestReadIntentKnownNotSentResultSurvivesWireWithoutProviderIDs(t *testing.T
 	resolveReadSelectionFixture(t, computer, admission)
 	f.physical.account = accountSendSnapshot()
 	peer := chatComputerWireConnectRelay(t, f, computer, relay)
-	deadline := desktop.Decimal(uint64(time.Now().Add(12 * time.Second).UnixMilli()))
 	handle, err := computer.promoteRead(context.Background(), "wire-promote", readIntentPromotion(admission))
 	if err != nil {
 		t.Fatal(err)
 	}
-	taskWireTestData[wire.ChatPrepared](t, peer.call("chat.conversation.prepare", "wire-prepare", chatComputerWireJSON(t, wire.ChatDeadline{DeadlineMillis: deadline})), "ChatPrepared")
 	// Known final account mismatch: no physical Send and no provider IDs exist.
 	f.physical.verifyHook = func() { f.physical.account.PrincipalKey = strings.Repeat("d", 64) }
-	taskWireTestData[wire.Empty](t, peer.call("chat.conversation.send", "wire-send", chatComputerWireJSON(t, wire.ChatAction{HandleId: handle.HandleId, DeadlineMillis: deadline})), "Empty")
+	taskWireTestData[wire.ChatDispatched](t, peer.call("chat.conversation.dispatch", "wire-send", chatComputerWireJSON(t, wire.ChatDispatch{HandleId: handle.HandleId})), "ChatDispatched")
 	before := len(f.journal.entries)
 	body := chatComputerWireJSON(t, wire.ChatHandleRequest{HandleId: handle.HandleId})
 	for attempt := range 2 {
@@ -216,7 +214,7 @@ func TestReadIntentAccountApprovalIsRetainedOnExactFollowup(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if follow.Binding.TaskId != a.TaskId || follow.Binding.TurnId == a.TurnId {
+			if follow.Binding.TaskId != a.TaskID || follow.Binding.TurnId == a.TurnID {
 				t.Fatal("followup identity lost")
 			}
 			prepared, err := f.ingress.Facade().PrepareNext(ctx, 10000)

@@ -12,7 +12,6 @@
     "computer.workspace.read": "read",
     "computer.workspace.readdiagnosticauthorize": "read",
     "task.create": "effect",
-    "chat.turn": "effect",
     "chat.retired.list": "read",
     "chat.retired.read": "read",
     "release.status": "read",
@@ -26,8 +25,6 @@
     "chat.browser.next": "read",
     "chat.browser.reply": "effect",
     "chat.conversation.create": "effect",
-    "chat.conversation.prepare": "effect",
-    "chat.conversation.send": "effect",
     "chat.conversation.dispatch": "effect",
     "chat.conversation.observe": "effect",
     "chat.conversation.result.ack": "effect",
@@ -57,8 +54,6 @@
     "core.fresh.status": "read",
     "core.fresh.close": "effect",
     "core.retirement.ack": "effect",
-    "chat.readintent.promote": "effect",
-    "chat.readintent.withdraw": "effect",
     "computer.settings.policy": "read",
     "computer.settings.document.change": "effect",
     "computer.settings.document.clear": "effect",
@@ -84,12 +79,9 @@
     "computer.folder.observe": "effect",
     "computer.folder.acknowledge": "effect",
     "computer.settings.list": "read",
-    "chat.readintent.account.approve": "effect",
-    "chat.readintent.account.revoke": "effect",
     "computer.settings.snapshot": "read",
     "computer.settings.edit": "effect",
     "computer.settings.mutation.read": "read",
-    "chat.readintent.resolve": "effect",
     "chat.conversation.state": "read",
     "chat.history.list": "read",
     "chat.history.result": "read",
@@ -223,6 +215,7 @@
     "operation.log.lookup": "read",
     "operation.log.flush": "read",
     "operation.log.interrupted": "read",
+    "computer.support.export": "effect",
     "computer.desktop.facts": "effect",
     "computer.desktop.enter": "effect",
     "computer.desktop.leave": "effect",
@@ -1746,58 +1739,6 @@
         }
       }
     },
-    "ChatComputerAdmissionRequest": {
-      "type": "object",
-      "fields": {
-        "publication": {
-          "type": "ComputerAuthorityPublication"
-        },
-        "sessionId": {
-          "type": "id"
-        },
-        "taskId": {
-          "type": "id"
-        },
-        "turnId": {
-          "type": "id"
-        },
-        "workspaceIds": {
-          "type": "text[]"
-        }
-      }
-    },
-    "ChatComputerAdmissionResponse": {
-      "type": "object",
-      "fields": {
-        "ownerId": {
-          "type": "id"
-        },
-        "sessionId": {
-          "type": "id"
-        },
-        "taskId": {
-          "type": "id"
-        },
-        "taskEpoch": {
-          "type": "decimal"
-        },
-        "participantId": {
-          "type": "id"
-        },
-        "turnId": {
-          "type": "id"
-        },
-        "generation": {
-          "type": "decimal"
-        },
-        "admissionOperationId": {
-          "type": "id"
-        },
-        "storeRevision": {
-          "type": "decimal"
-        }
-      }
-    },
     "BrowserIdentity": {
       "type": "object",
       "fields": {
@@ -2428,48 +2369,6 @@
         },
         "binding": {
           "type": "ChatTurnBinding"
-        }
-      }
-    },
-    "ChatDeadline": {
-      "type": "object",
-      "fields": {
-        "deadlineMillis": {
-          "type": "decimal"
-        }
-      }
-    },
-    "ChatPrepared": {
-      "type": "object",
-      "fields": {
-        "handle": {
-          "type": "ChatHandle"
-        },
-        "slotOrdinal": {
-          "type": "uint32",
-          "minimum": 1,
-          "maximum": 5
-        },
-        "slotGeneration": {
-          "type": "decimal"
-        },
-        "viewId": {
-          "type": "id"
-        },
-        "viewGeneration": {
-          "type": "decimal"
-        },
-        "documentGeneration": {
-          "type": "decimal"
-        },
-        "conversationId": {
-          "type": "string",
-          "maxBytes": 128,
-          "pattern": "^([A-Za-z0-9][A-Za-z0-9._:/-]{0,127})?$"
-        },
-        "providerState": {
-          "type": "text",
-          "values": ["home", "bound"]
         }
       }
     },
@@ -3746,44 +3645,6 @@
         }
       }
     },
-    "ChatReadIntentPromote": {
-      "type": "object",
-      "fields": {
-        "admission": {
-          "type": "ChatComputerAdmissionResponse"
-        },
-        "selection": {
-          "type": "BrowserSelection"
-        },
-        "resolution": {
-          "type": "BrowserResolution"
-        },
-        "prompt": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 8192
-        },
-        "required": {
-          "type": "BrowserRequiredControls"
-        }
-      }
-    },
-    "ChatReadIntentWithdraw": {
-      "type": "object",
-      "fields": {
-        "admission": {
-          "type": "ChatComputerAdmissionResponse"
-        }
-      }
-    },
-    "ChatReadIntentWithdrawn": {
-      "type": "object",
-      "fields": {
-        "admission": {
-          "type": "ChatComputerAdmissionResponse"
-        }
-      }
-    },
     "ComputerSettingsRoot": {
       "type": "object",
       "fields": {
@@ -3839,47 +3700,6 @@
         },
         "truncated": {
           "type": "boolean"
-        }
-      }
-    },
-    "ChatReadIntentAccountApprove": {
-      "type": "object",
-      "fields": {
-        "admission": {
-          "type": "ChatComputerAdmissionResponse"
-        },
-        "confirmedPrincipalKey": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{64}$"
-        },
-        "observation": {
-          "type": "BrowserAccountObservation"
-        }
-      }
-    },
-    "ChatReadIntentAccountApproved": {
-      "type": "object",
-      "fields": {
-        "admission": {
-          "type": "ChatComputerAdmissionResponse"
-        },
-        "approvalId": {
-          "type": "id"
-        },
-        "principalKey": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{64}$"
-        }
-      }
-    },
-    "ChatReadIntentAccountRevoke": {
-      "type": "object",
-      "fields": {
-        "admission": {
-          "type": "ChatComputerAdmissionResponse"
-        },
-        "approvalId": {
-          "type": "id"
         }
       }
     },
@@ -4496,40 +4316,6 @@
         },
         "efforts": {
           "type": "ChatModelEffort[]"
-        },
-        "required": {
-          "type": "BrowserRequiredControls"
-        }
-      }
-    },
-    "ChatReadIntentResolve": {
-      "type": "object",
-      "fields": {
-        "admission": {
-          "type": "ChatComputerAdmissionResponse"
-        },
-        "policy": {
-          "type": "ChatModelPolicy"
-        },
-        "requested": {
-          "type": "ChatModelRequest"
-        },
-        "profiles": {
-          "type": "ChatBrowserModelProfile[]"
-        }
-      }
-    },
-    "ChatReadIntentResolved": {
-      "type": "object",
-      "fields": {
-        "admission": {
-          "type": "ChatComputerAdmissionResponse"
-        },
-        "selection": {
-          "type": "BrowserSelection"
-        },
-        "resolution": {
-          "type": "BrowserResolution"
         },
         "required": {
           "type": "BrowserRequiredControls"
@@ -9031,7 +8817,7 @@
       "fields": {
         "kind": {
           "type": "text",
-          "values": ["agent", "update", "scan", "check"]
+          "values": ["agent", "update", "check"]
         }
       }
     },
@@ -9252,6 +9038,80 @@
           ],
           "optional": true
         }
+      }
+    },
+    "SupportExportRequest": {
+      "type": "object",
+      "fields": {
+        "target": { "type": "string", "minBytes": 1, "maxBytes": 4096 },
+        "generatedAt": { "type": "utc" },
+        "build": { "type": "SupportBuild" },
+        "runtimeState": { "type": "text", "values": ["starting", "ready"] },
+        "runtimeIdentity": {
+          "type": "string",
+          "optional": true,
+          "maxBytes": 512
+        },
+        "nativeFilesystem": { "type": "boolean" },
+        "nativeAgent": { "type": "boolean" },
+        "liveProvider": { "type": "boolean" },
+        "node": { "type": "string", "maxBytes": 128 },
+        "electron": { "type": "string", "optional": true, "maxBytes": 128 },
+        "chrome": { "type": "string", "optional": true, "maxBytes": 128 },
+        "tasksTotal": { "type": "uint32" },
+        "tasksRunning": { "type": "uint32" },
+        "tasksWaiting": { "type": "uint32" },
+        "tasksFailed": { "type": "uint32" },
+        "writer": { "type": "text" },
+        "unmappedCodes": { "type": "uint32" },
+        "writeFailures": { "type": "uint32" },
+        "droppedEntries": { "type": "uint32" },
+        "unrecordedUncertainEntries": { "type": "uint32" },
+        "rejectedMetadata": { "type": "uint32" },
+        "recentRejections": { "type": "SupportRejection[]", "maxItems": 5 },
+        "activeLifecycles": { "type": "SupportLifecycle[]", "maxItems": 4096 }
+      }
+    },
+    "SupportBuild": {
+      "type": "object",
+      "fields": {
+        "schema": { "type": "uint32", "minimum": 1, "maximum": 1 },
+        "product": { "type": "string", "maxBytes": 32 },
+        "version": { "type": "string", "maxBytes": 128 },
+        "bundleId": { "type": "string", "maxBytes": 128 },
+        "updateChannel": { "type": "string", "maxBytes": 64 },
+        "buildVersion": { "type": "string", "optional": true, "maxBytes": 16 },
+        "builtAt": { "type": "utc" },
+        "sourceCommit": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+        "sourceTreeDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "sourceDirty": { "type": "boolean" },
+        "buildId": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
+    "SupportRejection": {
+      "type": "object",
+      "fields": {
+        "kind": { "type": "string", "maxBytes": 320 },
+        "issues": { "type": "SupportIssue[]", "maxItems": 4 }
+      }
+    },
+    "SupportIssue": {
+      "type": "object",
+      "fields": {
+        "path": { "type": "string", "maxBytes": 480 },
+        "code": { "type": "string", "maxBytes": 160 }
+      }
+    },
+    "SupportLifecycle": {
+      "type": "object",
+      "fields": { "id": { "type": "id" } }
+    },
+    "SupportExportResponse": {
+      "type": "object",
+      "fields": {
+        "fileName": { "type": "string", "minBytes": 1, "maxBytes": 1024 },
+        "bytes": { "type": "uint32" },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
       }
     }
   }

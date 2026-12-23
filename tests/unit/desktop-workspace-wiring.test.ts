@@ -40,7 +40,7 @@ describe("workspace host wiring in main", () => {
   it("shares the const owners and the function ports by reference", async () => {
     const { body } = await read();
     // Built after the composition, so read on first use.
-    expect(body).toContain(" authority: () => done.desktopAuthority,");
+    expect(body).toContain(" facts: () => done.desktopFacts,");
     expect(body).toContain(" discoverExecutables,");
   });
 

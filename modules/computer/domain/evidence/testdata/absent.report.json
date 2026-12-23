@@ -1,0 +1,102 @@
+{
+  "schema": 2,
+  "kind": "farol_support",
+  "generatedAt": "2026-12-23T11:00:00.000Z",
+  "build": {
+    "schema": 1,
+    "product": "Farol",
+    "version": "0.2.7-owner.beta.3",
+    "bundleId": "io.github.legrch.farol",
+    "updateChannel": "github-owner-beta",
+    "buildVersion": "42",
+    "builtAt": "2026-12-20T09:00:00.000Z",
+    "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "sourceTreeDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "sourceDirty": false,
+    "buildId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "runtime": {
+    "state": "ready",
+    "errorCode": null,
+    "identity": "farol-runtime"
+  },
+  "capabilities": {
+    "nativeFilesystem": true,
+    "nativeAgent": true,
+    "liveProvider": false
+  },
+  "embedded": {
+    "node": "24.20.0",
+    "electron": "44.4.1",
+    "chrome": "150.0.0.0"
+  },
+  "configuration": {
+    "status": "ready",
+    "revision": 41,
+    "general": {
+      "openAtLaunch": "activity",
+      "sidebarDefault": "rail",
+      "activityDetail": "technical"
+    },
+    "computer": {
+      "generation": 7,
+      "workspaceCount": 3,
+      "readWorkspaceCount": 2,
+      "writeWorkspaceCount": 1,
+      "exclusionCount": 3
+    },
+    "setup": {
+      "chatgpt": {
+        "visited": true,
+        "skipped": false,
+        "configured": true,
+        "reachable": "reachable",
+        "verified": false,
+        "outcomeUnknown": true
+      },
+      "computer": {
+        "visited": true,
+        "skipped": true,
+        "configured": false,
+        "reachable": "unreachable",
+        "verified": false,
+        "outcomeUnknown": false
+      },
+      "connect": {
+        "visited": false,
+        "skipped": false,
+        "configured": false,
+        "reachable": "unknown",
+        "verified": false,
+        "outcomeUnknown": false
+      },
+      "hosts": {
+        "visited": false,
+        "skipped": false,
+        "configured": false,
+        "reachable": "unknown",
+        "verified": false,
+        "outcomeUnknown": false
+      },
+      "verify": {
+        "visited": false,
+        "skipped": false,
+        "configured": false,
+        "reachable": "unknown",
+        "verified": false,
+        "outcomeUnknown": false
+      }
+    }
+  },
+  "nativeAgentVerification": {
+    "status": "unavailable",
+    "evidence": null
+  },
+  "tasks": {
+    "total": 5,
+    "running": 2,
+    "waiting": 1,
+    "failed": 1,
+    "countsFrom": "current"
+  }
+}

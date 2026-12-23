@@ -64,6 +64,10 @@ type Records interface {
 // Receipts is the launch root's verification receipt as a Stop removes it.
 type Receipts interface{ Clear(context.Context) error }
 
+// Slot is the connector's slot, where no check begins that could send until the
+// release of a Stop.
+type Slot interface{ Stop() (release func()) }
+
 // Desktop is what only the desktop knows, from memory.
 type Desktop interface{ Closed() bool }
 
@@ -74,6 +78,7 @@ type Dependencies struct {
 	Resume      capability.ConnectionResume
 	Keys        capability.ConnectionKeys
 	Reservation capability.KeyReservation
+	Slot        Slot
 	// Taken reports a holder of the reservation, Busy one of the slot.
 	Taken, Busy func() bool
 	Receipts    Receipts
@@ -106,10 +111,12 @@ type Service struct {
 	jobs   int
 	// checks counts the checks under way: one runs, one more is owed.
 	checks int
-	// stopping counts the Stops under way, connecting withdraws the one
-	// save-and-connect under way.
+	// stopping counts the Stops under way, starts holds the withdrawal of each
+	// start of the owner under way, and connecting says that one of them is a
+	// save-and-connect.
 	stopping   int
-	connecting context.CancelFunc
+	starts     map[*begun]struct{}
+	connecting bool
 	// drain is the newest update's drain, under its name.
 	drain   *capability.ConnectionDrain
 	drained string
@@ -125,7 +132,7 @@ type Service struct {
 // New composes the owner and begins its timer, which Close ends.
 func New(deps Dependencies) *Service {
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Service{deps: deps, ctx: ctx, cancel: cancel, mu: make(gate, 1), changed: make(chan struct{}), ended: make(chan struct{}), jobs: 1}
+	s := &Service{deps: deps, ctx: ctx, cancel: cancel, mu: make(gate, 1), starts: map[*begun]struct{}{}, changed: make(chan struct{}), ended: make(chan struct{}), jobs: 1}
 	go s.supervise()
 	return s
 }
@@ -165,9 +172,7 @@ type CloseResult struct{}
 func (s *Service) Close(ctx context.Context, _ CloseCommand) (*CloseResult, error) {
 	s.mu.lock()
 	s.closed = true
-	if s.connecting != nil {
-		s.connecting()
-	}
+	s.withdraw()
 	s.mu.unlock()
 	s.cancel()
 	s.move()

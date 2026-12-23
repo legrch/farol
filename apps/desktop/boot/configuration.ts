@@ -1,6 +1,8 @@
 import { app, shell } from "electron";
 import { assembleConfiguration } from "../configuration/assembly";
 import type { AuthorityStep } from "./authority";
+import { createSupportWithoutCore } from "../core/evidence";
+import { coreArtifactRoot } from "../core/start";
 import type { DesktopBase } from "./base";
 import type { ChatStep } from "./chat";
 import type { NavigationStep } from "./navigation";
@@ -40,6 +42,17 @@ export function composeConfiguration(
     configuration: cells.desk.configuration.get,
     desktopGoCore: cells.desk.goCore.get,
     compiledGoCore: () => base.declarations.compiledGoCore,
+    supportWithoutCore: createSupportWithoutCore({
+      compiledArtifact: base.declarations.compiledGoCore,
+      compiledResources: base.declarations.compiledGoResources,
+      build: buildIdentity,
+      artifactRoot: () =>
+        coreArtifactRoot({
+          installedUpdates: done.installedUpdates,
+          directory: base.directory,
+          runtimeEnvironment,
+        }),
+    }),
     window: cells.view.window.get,
     runtime: cells.run.ready.get,
     runtimeState: cells.run.state.get,
@@ -134,7 +147,6 @@ export function composeConfiguration(
     chatGptAttachmentTaskPreview: done.chatGptAttachmentTaskPreview,
     chatGptReadonlyTaskPreview: done.chatGptReadonlyTaskPreview,
     discardPreparedReadonlyTask: done.discardPreparedReadonlyTask,
-    withdrawGoReadonlyAdmission: done.withdrawGoReadonlyAdmission,
     readonlyAccountCurrent: done.readonlyAccountCurrent,
     selectedChatGptAttachmentPaths: done.selectedChatGptAttachmentPaths,
     SharedCodexProxyHost: parts.SharedCodexProxyHost,

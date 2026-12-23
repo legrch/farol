@@ -18,11 +18,14 @@ import { parseCoreArtifactDeclaration } from "../../apps/desktop/bridge/attested
 import type { Client } from "../../apps/desktop/bridge/client.ts";
 import { loadConnectorLaunch } from "../../apps/desktop/bridge/connector-launch.ts";
 import { connectStandIn, launchFiles, standIn } from "../support/connect.ts";
-import { openSettingsCore, type SettingsCore } from "../support/settings.ts";
 import {
-  ProductConfigurationService,
-  ProductSettingsStore,
-} from "../../apps/desktop/configuration/product.ts";
+  approving,
+  openSettingsCore,
+  OwnerConfigurationService,
+  tellCore,
+  type SettingsCore,
+} from "../support/settings.ts";
+import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
 import type { BuildIdentity } from "../../src/pkg/build-info/identity.ts";
 import { OperationsStore } from "../../apps/desktop/operations/store.ts";
 
@@ -207,7 +210,7 @@ export async function run(input: {
       stateDirectory: stateRoot,
       home,
     });
-    let configuration = new ProductConfigurationService(
+    let configuration = new OwnerConfigurationService(
       new ProductSettingsStore({ root: stateRoot }),
       { homeDirectory: home },
     );
@@ -217,7 +220,7 @@ export async function run(input: {
       "WITNESS_PHASE_UNKNOWN",
       async () => {
         await configuration.initialize();
-        configuration.attachDocuments(seed!.documents);
+        configuration.attachDocuments(approving(seed!.documents));
         assert.equal((await seed!.documents.publish()).status, "done");
       },
     );
@@ -278,7 +281,7 @@ export async function run(input: {
     }
     await seed.close();
     seed = undefined;
-    configuration = new ProductConfigurationService(
+    configuration = new OwnerConfigurationService(
       new ProductSettingsStore({ root: stateRoot }),
       { homeDirectory: home },
     );
@@ -340,7 +343,12 @@ export async function run(input: {
       },
     );
     // The settings owner asks its changes of the host's core, as main does.
-    configuration.attachDocuments(host.documents);
+    configuration.attachDocuments(approving(host.documents));
+    // No desktop runs here to push what it knows.
+    await tellCore(
+      host.operationsLink as unknown as Pick<Client, "request">,
+      1,
+    );
     if (gitWorkspaceId) {
       await verifyGitWorkspaceScopes({
         configuration,
@@ -782,8 +790,8 @@ export async function run(input: {
       "go-withdraw",
       BUDGETS.request,
       "HOST_WITHDRAW_UNKNOWN",
-      // The host has no withdrawal of its own: Go withdraws around the write
-      // that removes the folder.
+      // The host has no withdrawal of its own: Go stops the connector that
+      // serves the folder and removes it.
       async () => {
         assert.equal(
           (await configuration.removeWorkspace(workspaceId)).ok,
@@ -791,24 +799,20 @@ export async function run(input: {
         );
       },
     );
-    const revoked = await peer.call(
-      "computer_workspace_read",
-      {
-        workspaceId,
-        relativePath: target,
-      },
-      true,
+    // The adapter of the stopped connector ends by itself: no later call can
+    // reach the folder.
+    const revoked = await diagnostics.stage(
+      "mcp-revoked-terminal",
+      BUDGETS.mcpCleanup,
+      "MCP_CLEANUP_UNCONFIRMED",
+      () => peer.terminal,
     );
-    assert.equal(revoked.status, "refused");
-    assert.equal(revoked.code, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE");
-    assert.equal(revoked.retry, "never");
-    assert.deepEqual(revoked.context, catalogue.context);
+    assert.deepEqual(revoked, { code: 1, signal: null });
     observations.push({
       stage: "current-authority-withdrawal",
-      status: revoked.status,
-      code: revoked.code,
+      status: "connector-stopped",
     });
-    await peer.close();
+    await peer.close(1);
     await closeHost();
     // One new connection to a known closed selected backend must fail. No tool
     // request/effect is submitted, and the legacy adapter cannot replace it.

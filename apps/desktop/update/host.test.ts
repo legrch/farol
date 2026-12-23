@@ -399,6 +399,32 @@ describe("installed update host", () => {
     expect(h.reached).toHaveBeenCalled();
   });
 
+  it.each(["hold", "told"] as const)(
+    "gives everything back where the question of %s is lost",
+    async (lost) => {
+      const f = fixture();
+      const release = vi.fn(async () => undefined);
+      vi.spyOn(f.ports.authority, "hold").mockImplementation(async () => {
+        if (lost === "hold") throw new Error("lost");
+        return { held: true, release };
+      });
+      if (lost === "told")
+        vi.spyOn(f.admission, "told").mockRejectedValueOnce(new Error("lost"));
+      const host = createInstalledUpdateHost(f.ports);
+      hosts.push(host);
+      await host.initialize();
+      // An update may be asked for again: nothing was started under it.
+      await expect(
+        f.runtime().acquireAdmission(async () => true),
+      ).resolves.toEqual({ ok: false, code: "UPDATE_WORK_PENDING" });
+      expect(f.admission.installedUpdateAdmission).toBe(false);
+      expect(release).toHaveBeenCalledTimes(lost === "told" ? 1 : 0);
+      const claim = f.tasks.tryEnter();
+      expect(claim).not.toBeNull();
+      claim!.release();
+    },
+  );
+
   it("holds the update when a save cannot be shown to be kept", async () => {
     const h = await atTheSaveWait(async () => false);
     await expect(h.admit()).resolves.toEqual({
@@ -491,7 +517,7 @@ describe("installed update host", () => {
 
     it.each([
       [{ status: "done", answer: { outcome: "start-refused" } }, "refused"],
-      [{ status: "refused", code: "AUTHORITY_CHANGE_IN_PROGRESS" }, "refused"],
+      [{ status: "refused", code: "SETTINGS_INPUT_INVALID" }, "refused"],
       [{ status: "unknown" }, "failed"],
     ])("says of a call-off answered %j that it %s", async (answer, word) => {
       const h = await admitted(done, answer);
@@ -502,6 +528,52 @@ describe("installed update host", () => {
         `update-abort-connector-resume-${word}`,
       );
       expect(h.connection.resume).toHaveBeenCalledOnce();
+    });
+
+    // Go keeps the drain of a desktop that it still takes as closed.
+    const closed = { status: "refused", code: "AUTHORITY_CHANGE_IN_PROGRESS" };
+    it("is asked for once more where Go still took the desktop as closed", async () => {
+      const h = await admitted(done);
+      h.connection.resume.mockResolvedValueOnce(closed);
+      const result = await h.acquire();
+      if (!result.ok) throw new Error(result.code);
+      const told = vi.spyOn(h.admission, "told");
+      await result.release();
+      // The release itself, and once more before the second ask.
+      expect(told.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(h.connection.resume.mock.calls).toEqual([
+        [{ kind: "calledoff", drain: "drain-1" }],
+        [{ kind: "calledoff", drain: "drain-1" }],
+      ]);
+      expect(h.ports.stage).toHaveBeenCalledExactlyOnceWith(
+        "update-abort-connector-resumed",
+      );
+    });
+
+    it("reports a refusal that stays, asked twice at most", async () => {
+      const h = await admitted(done, closed);
+      const result = await h.acquire();
+      if (!result.ok) throw new Error(result.code);
+      await result.release();
+      expect(h.connection.resume).toHaveBeenCalledTimes(2);
+      expect(h.ports.stage).toHaveBeenCalledExactlyOnceWith(
+        "update-abort-connector-resume-refused",
+      );
+    });
+
+    it("waits for Go to hold that the desktop is open before it asks", async () => {
+      const h = await admitted(done);
+      const result = await h.acquire();
+      if (!result.ok) throw new Error(result.code);
+      vi.spyOn(h.admission, "told").mockResolvedValueOnce(false);
+      const asked: boolean[] = [];
+      const told = vi.mocked(h.admission.told);
+      h.connection.resume.mockImplementation(async () => {
+        asked.push(told.mock.calls.length > 1);
+        return { status: "done", answer: { outcome: "started" } };
+      });
+      await result.release();
+      expect(asked).toEqual([true]);
     });
 
     it("says nothing where the connector did not run before", async () => {

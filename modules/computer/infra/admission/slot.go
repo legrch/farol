@@ -14,7 +14,7 @@ import (
 //
 // A check that lasts between its calls holds the slot until its end, which may
 // never be told. EndChecks takes it back from every such check, so that none
-// locks the owner out.
+// locks the owner out. Until the Stop that asked it has ended, none begins.
 type Slot struct {
 	mu sync.Mutex
 	// alone: one claim excludes everything.
@@ -23,6 +23,8 @@ type Slot struct {
 	// last between calls.
 	steps int
 	holds map[*lasting]struct{}
+	// stops counts the Stops under way. They hold nothing.
+	stops int
 }
 
 // lasting is one hold that EndChecks ends.
@@ -57,13 +59,25 @@ func (s *Slot) Check() (release func(), ok bool) {
 	return s.once(func() { s.steps-- }), true
 }
 
-// Hold takes the slot as Check does, for a check that lasts between its calls.
+// Send takes the slot as Check does, for a call that may lead to a Send. A Stop
+// under way refuses it.
+func (s *Slot) Send() (release func(), ok bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.alone || s.stops > 0 {
+		return nil, false
+	}
+	s.steps++
+	return s.once(func() { s.steps-- }), true
+}
+
+// Hold takes the slot as Send does, for a check that lasts between its calls.
 // ended is called where EndChecks ended the hold, after which its release does
 // nothing.
 func (s *Slot) Hold(ended func()) (release func(), ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.alone {
+	if s.alone || s.stops > 0 {
 		return nil, false
 	}
 	if s.holds == nil {
@@ -72,6 +86,15 @@ func (s *Slot) Hold(ended func()) (release func(), ok bool) {
 	hold := &lasting{ended: ended}
 	s.holds[hold] = struct{}{}
 	return s.once(func() { delete(s.holds, hold) }), true
+}
+
+// Stop lets no check begin that could send, until its release, once. It holds
+// nothing: what has the slot goes on, and EndChecks ends the checks.
+func (s *Slot) Stop() (release func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stops++
+	return s.once(func() { s.stops-- })
 }
 
 // EndChecks ends every hold that lasts between calls and tells each. A call of

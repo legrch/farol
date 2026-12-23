@@ -150,7 +150,7 @@ refuses an edit before anything is saved.
 `Closed` and `Agent` are what the desktop pushed to the owner of its
 [facts](authority.md#the-desktops-facts).
 
-`addWorkspace`, `addReadonlyWorkspace`, `recordComputerVerification` and
-`recordFolderAccessCheck` stay in `configuration/product.ts`: the development
-proof, the recheck's withdrawal and the tests ask Go's own rules through them,
-and they decide nothing.
+The desktop has no other way to add, verify or bind a folder: the settings route
+[reads none of these kinds](settings.md#how-the-desktop-asks). Tests that only
+stand a state up write through `tests/fixtures/settings-owner`, over the same
+owner and while no core holds the file.

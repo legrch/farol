@@ -104,7 +104,7 @@ export function composeTasks(
   const workspaces = createShellWorkspace({
     configuration: cells.desk.configuration.get,
     configurationFailure: base.configurationFailure,
-    authority: () => done.desktopAuthority,
+    facts: () => done.desktopFacts,
     desktopGoCore: cells.desk.goCore.get,
     compiledGoCore: () => base.declarations.compiledGoCore,
     nativeWorkspace,

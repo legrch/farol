@@ -20,7 +20,7 @@ func TestSubmissionEventsResultAndAcknowledgementsOfOneTurn(t *testing.T) {
 	if out, err := chatStartWireCall(t, f.ingress, "chat.conversation.result", "", read); err == nil || out != nil {
 		t.Fatal("unfinished result was shaped", out, err)
 	}
-	step(t, f, "send", "send", h)
+	send(t, f, h)
 	for _, operation := range []string{"observe-1", "observe-2", "observe-3", "observe-4"} {
 		step(t, f, "observe", operation, h)
 	}
@@ -52,7 +52,7 @@ func TestSubmissionEventsResultAndAcknowledgementsOfOneTurn(t *testing.T) {
 // cursor.
 func TestPollingDuringAHeldWriteTakesNothingAndDeliversOnce(t *testing.T) {
 	f, h := wired(t)
-	step(t, f, "send", "send", h)
+	send(t, f, h)
 	step(t, f, "observe", "accepted", h)
 	owned, err := f.ingress.Get(h.HandleId)
 	if err != nil {

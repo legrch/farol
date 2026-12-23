@@ -58,9 +58,6 @@ func (p Preview) Account() peer.IntentAccount { return p.c.account }
 // Approved is the published approval receipt, nil without one.
 func (p Preview) Approved() *Approved { return p.c.accountReceipt }
 
-// Revoked reports a known revocation.
-func (p Preview) Revoked() bool { return p.c.accountRevoked }
-
 // Promoted is the retained turn, nil before a promotion.
 func (p Preview) Promoted() *peer.IntentHandle { return p.c.promoted }
 

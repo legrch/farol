@@ -193,7 +193,7 @@ describe("a hold of the authority on the pipe", () => {
   it("asks a release again only while it provably never ran", async () => {
     vi.useFakeTimers();
     const h = harness(answers(granted), crowded, freed);
-    const held = await holdAuthority(h.link, "scan");
+    const held = await holdAuthority(h.link, "update");
     if (!held.held) throw new Error("not held");
     const ended = held.release();
     await vi.runAllTimersAsync();
@@ -204,7 +204,7 @@ describe("a hold of the authority on the pipe", () => {
       answers(granted),
       fails(new BridgeError("unknown", "timed_out")),
     );
-    const other = await holdAuthority(lost.link, "scan");
+    const other = await holdAuthority(lost.link, "update");
     if (!other.held) throw new Error("not held");
     await other.release();
     expect(lost.calls).toHaveLength(2);

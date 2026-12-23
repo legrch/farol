@@ -69,6 +69,16 @@ const notSent = (error: unknown): boolean =>
       error.code === "handshake_required" ||
       (error.state === "unavailable" && error.code === "backend_unavailable")));
 
+// What the window does with news is not this reader's to fail over: the watch
+// goes on, and the next state is told again.
+function told(listener: () => void): void {
+  try {
+    listener();
+  } catch {
+    // Nothing is kept of it: the state is held here for whoever asks.
+  }
+}
+
 export class ConnectionBridge {
   private shown: ConnectionSeen | undefined;
   private sequence = 0n;
@@ -369,13 +379,13 @@ export class ConnectionBridge {
       const sequence = BigInt(report.sequence);
       if (sequence <= this.reported || !this.listener) continue;
       this.reported = sequence;
-      this.listener.report(report);
+      told(() => this.listener?.report(report));
     }
     const sequence = BigInt(seen.sequence);
     if (sequence <= this.sequence) return false;
     this.sequence = sequence;
-    this.shown = Object.freeze(seen);
-    this.listener?.changed(this.shown);
+    const shown = (this.shown = Object.freeze(seen));
+    told(() => this.listener?.changed(shown));
     return true;
   }
 

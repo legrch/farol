@@ -206,30 +206,20 @@ func TestNativeCLIComputerPublicationAdmissionAndRead(t *testing.T) {
 			t.Fatalf("Settings changed %s: %v", relative, err)
 		}
 	}
-	r = ok("chat.turn", wire.ChatComputerAdmissionRequest{Publication: published, SessionId: "session-1", TaskId: "task-1", TurnId: "turn-1", WorkspaceIds: []string{workspaceID}}, "admit-1")
-	var admitted wire.ChatComputerAdmissionResponse
-	if err := json.Unmarshal(r.Data, &admitted); err != nil {
-		t.Fatal(err)
-	}
-	read := wire.ComputerReadRequest{OwnerId: admitted.OwnerId, SessionId: admitted.SessionId, TaskId: admitted.TaskId, TaskEpoch: admitted.TaskEpoch, ParticipantId: admitted.ParticipantId, TurnId: admitted.TurnId, Generation: admitted.Generation, CallId: "read-1", WorkspaceId: workspaceID, RelativePath: "note.md"}
-	ok("computer.workspace.catalogue", wire.ComputerCatalogueRequest{OwnerId: read.OwnerId, SessionId: read.SessionId, TaskId: read.TaskId, TaskEpoch: read.TaskEpoch, ParticipantId: read.ParticipantId, TurnId: read.TurnId, Generation: read.Generation, CallId: "catalogue-1"}, "")
-	ok("computer.workspace.bootstrap", wire.ComputerBootstrapRequest{OwnerId: read.OwnerId, SessionId: read.SessionId, TaskId: read.TaskId, TaskEpoch: read.TaskEpoch, ParticipantId: read.ParticipantId, TurnId: read.TurnId, Generation: read.Generation, CallId: "bootstrap-1", WorkspaceId: workspaceID, RelativeDirectory: "."}, "")
-	r = ok("computer.workspace.read", read, "")
-	var result wire.ComputerReadResponse
-	if err := json.Unmarshal(r.Data, &result); err != nil || result.Text != contents {
-		t.Fatalf("native content mismatch: %v %s", err, r.Data)
-	}
 	// Removing the folder withdraws what was published; an empty selection is
-	// published in its place.
-	if removed := document("computer.settings.document.change", wire.SettingsDocumentChange{Kind: "remove", Now: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), Input: fmt.Sprintf(`{"workspaceId":%q}`, workspaceID)}, "remove-1"); removed.State.Publication == nil || removed.State.Publication.Fence == published.Fence {
-		t.Fatalf("removed: %s %+v", removed.State.Served, removed.State.Publication)
+	// published in its place. The connector's own read over its socket, and the
+	// same withdrawal under it, run against the real process in tests/engine.
+	held := true
+	ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: "1", Fresh: true, Fence: &wire.ComputerDesktopFence{Status: "kept", Held: &held}}, "facts-1")
+	var removed wire.ComputerAuthorityChanged
+	change := wire.ComputerAuthorityChange{Command: fmt.Sprintf(`{"kind":"computer.remove-workspace","workspaceId":%q}`, workspaceID),
+		Change: &wire.SettingsDocumentChange{Kind: "remove", Now: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), Input: fmt.Sprintf(`{"workspaceId":%q}`, workspaceID)}}
+	if err := json.Unmarshal(ok("computer.authority.change", change, "remove-1").Data, &removed); err != nil || removed.Status != "done" ||
+		removed.State.Publication == nil || *removed.State.Publication == published {
+		t.Fatalf("removed: %v %+v", err, removed)
 	}
 	if r := invoke("computer.settings.list", settingsRequest, ""); r.Status == "ok" {
 		t.Fatal("withdrawn owner Settings authority disclosed entries")
-	}
-	read.CallId = "read-after-withdrawal"
-	if r := invoke("computer.workspace.read", read, ""); r.Status == "ok" {
-		t.Fatal("withdrawn authority disclosed content")
 	}
 }
 
@@ -441,14 +431,21 @@ func (p *chatNativePeer) exchange(reply func(wire.BrowserCommand) any) {
 	}
 	p.ok("chat.browser.reply", wire.BrowserReply{CommandId: command.CommandId, Kind: command.Kind, Body: body}, true)
 }
-func (p *chatNativePeer) prepare() wire.ChatPrepared {
+
+// dispatch asks Go to give the turn a page and send it, and serves that page. It
+// returns Go's answer and the page as it was prepared.
+func (p *chatNativePeer) dispatch(turn wire.ChatHandle, lostACK bool, attempted, accepted *int) (wire.Outcome, wire.BrowserBinding) {
 	p.t.Helper()
-	id := p.start("chat.conversation.prepare", wire.ChatDeadline{DeadlineMillis: desktop.Decimal(uint64(time.Now().Add(3 * time.Second).UnixMilli()))}, true)
+	id := p.start("chat.conversation.dispatch", wire.ChatDispatch{HandleId: turn.HandleId}, true)
+	var page wire.BrowserBinding
 	p.exchange(func(c wire.BrowserCommand) any {
 		if c.Kind != "prepare" {
 			p.t.Fatal(c.Kind)
 		}
 		r := decodeChat[wire.BrowserPrepare](p.t, c.Body)
+		if r.Lease.Identity.OperationId != turn.Binding.OperationId {
+			p.t.Fatal("wrong prepare owner", r.Lease.Identity.OperationId)
+		}
 		cid := "controlled-provider-conversation"
 		if r.Target.Mode == "owned-saved" && r.Target.ConversationId != cid {
 			p.t.Fatal("follow-up changed conversation")
@@ -458,17 +455,9 @@ func (p *chatNativePeer) prepare() wire.ChatPrepared {
 			state = "home"
 			cid = ""
 		}
-		return wire.BrowserPrepared{Saved: state == "bound", Readiness: "ready", Binding: wire.BrowserBinding{ProviderState: state, Lease: r.Lease, ViewId: "controlled-view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationId: cid}}
+		page = wire.BrowserBinding{ProviderState: state, Lease: r.Lease, ViewId: "controlled-view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationId: cid}
+		return wire.BrowserPrepared{Saved: state == "bound", Readiness: "ready", Binding: page}
 	})
-	out := p.await(id)
-	if out.Status != "ok" {
-		p.t.Fatalf("prepare: %+v", out)
-	}
-	return decodeChat[wire.ChatPrepared](p.t, out.Data)
-}
-func (p *chatNativePeer) send(handle string, lostACK bool, attempted, accepted *int) wire.Outcome {
-	p.t.Helper()
-	id := p.start("chat.conversation.send", wire.ChatAction{HandleId: handle, DeadlineMillis: desktop.Decimal(uint64(time.Now().Add(3 * time.Second).UnixMilli()))}, true)
 	p.exchange(func(c wire.BrowserCommand) any {
 		if c.Kind != "verify-send" {
 			p.t.Fatal(c.Kind)
@@ -489,7 +478,7 @@ func (p *chatNativePeer) send(handle string, lostACK bool, attempted, accepted *
 		}
 		return wire.BrowserSent{Binding: r.Binding, VerificationId: r.Verification.EvidenceId, Status: status}
 	})
-	return p.await(id)
+	return p.await(id), page
 }
 func (p *chatNativePeer) observe(handle, kind string) {
 	p.t.Helper()
@@ -514,15 +503,12 @@ func TestNativeCLIChatStreamsBeforeCompletionAndFollowsSameConversation(t *testi
 	p := chatNativeFixture(t)
 	input := nativeChatInput()
 	first := decodeChat[wire.ChatHandle](t, p.ok("chat.conversation.create", input, true).Data)
-	if out := p.await(p.start("chat.conversation.prepare", wire.ChatDeadline{DeadlineMillis: "0"}, true)); out.Status != "refused" {
-		t.Fatal("expired prepare was not refused before queue mutation")
-	}
-	prepared := p.prepare()
-	if prepared.Handle.HandleId != first.HandleId {
-		t.Fatal("wrong prepare owner")
+	if out := p.await(p.start("chat.conversation.observe", wire.ChatAction{HandleId: first.HandleId, DeadlineMillis: "0"}, true)); out.Status != "refused" {
+		t.Fatal("an expired deadline was not refused before queue mutation")
 	}
 	attempted, accepted := 0, 0
-	if out := p.send(first.HandleId, false, &attempted, &accepted); out.Status != "ok" {
+	out, prepared := p.dispatch(first, false, &attempted, &accepted)
+	if out.Status != "ok" || !decodeChat[wire.ChatDispatched](t, out.Data).Sent {
 		t.Fatal(out)
 	}
 	p.observe(first.HandleId, "accepted")
@@ -559,12 +545,12 @@ func TestNativeCLIChatStreamsBeforeCompletionAndFollowsSameConversation(t *testi
 	if second.Binding.TaskId != first.Binding.TaskId || second.Binding.TurnId == first.Binding.TurnId || second.Binding.TurnGeneration != "2" {
 		t.Fatal("follow-up identity changed")
 	}
-	again := p.prepare()
+	out, again := p.dispatch(second, false, &attempted, &accepted)
+	if out.Status != "ok" || !decodeChat[wire.ChatDispatched](t, out.Data).Sent {
+		t.Fatal(out)
+	}
 	if prepared.ProviderState != "home" || prepared.ConversationId != "" || again.ProviderState != "bound" || again.ConversationId != result.ConversationId || result.ConversationId != "controlled-provider-conversation" {
 		t.Fatal("conversation changed")
-	}
-	if out := p.send(second.HandleId, false, &attempted, &accepted); out.Status != "ok" {
-		t.Fatal(out)
 	}
 	if attempted != 2 || accepted != 2 {
 		t.Fatal("duplicate send")
@@ -578,12 +564,16 @@ func TestNativeCLIChatStreamsBeforeCompletionAndFollowsSameConversation(t *testi
 func TestNativeCLIChatUnknownAcceptanceCannotSendAgain(t *testing.T) {
 	p := chatNativeFixture(t)
 	h := decodeChat[wire.ChatHandle](t, p.ok("chat.conversation.create", nativeChatInput(), true).Data)
-	p.prepare()
 	attempted, accepted := 0, 0
-	_ = p.send(h.HandleId, true, &attempted, &accepted)
-	out := p.await(p.start("chat.conversation.send", wire.ChatAction{HandleId: h.HandleId, DeadlineMillis: desktop.Decimal(uint64(time.Now().Add(time.Second).UnixMilli()))}, true))
-	if out.Status == "ok" {
-		t.Fatal("unknown Send accepted again")
+	first, _ := p.dispatch(h, true, &attempted, &accepted)
+	out := p.await(p.start("chat.conversation.dispatch", wire.ChatDispatch{HandleId: h.HandleId}, true))
+	// A repeat answers what the first attempt did, which says that the Send was
+	// asked for and not that it was accepted: that stays unknown.
+	if first.Status != "ok" || out.Status != "ok" || !bytes.Equal(first.Data, out.Data) {
+		t.Fatal("a repeat answered otherwise", first, out)
+	}
+	if state := decodeChat[wire.ChatSubmissionState](t, p.ok("chat.conversation.submission", wire.ChatHandleRequest{HandleId: h.HandleId}, false).Data); state.State != "unknown" {
+		t.Fatal("unknown Send accepted", state)
 	}
 	if attempted != 1 || accepted != 1 {
 		t.Fatal("duplicate send")

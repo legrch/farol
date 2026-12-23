@@ -18,6 +18,8 @@ const attempt = "00000000-0000-4000-8000-0000000000d1"
 
 // record is what the settings document says of a running connector.
 type record struct {
+	// folder is the approved folder the app is verified over.
+	folder     string
 	Computer   struct{ Generation uint64 }
 	Connectors struct {
 		SecureMcp struct {
@@ -42,12 +44,14 @@ func (e *engine) app(operation, generation string) record {
 	number, err := strconv.ParseUint(generation, 10, 64)
 	must(e.t, err)
 	_, document := e.change(operation, "selectApp", map[string]any{"name": appName, "tunnelId": saved.TunnelId, "connectorGeneration": number})
-	return recorded(e.t, document)
+	held := recorded(e.t, document)
+	held.folder = e.fx.folder
+	return held
 }
 
 // scope is the app verification over the recorded connector.
 func (r record) scope() wire.ComputerCustodyScope {
-	name, workspace := appName, workspaceID
+	name, workspace := appName, r.folder
 	held := r.Connectors.SecureMcp
 	return wire.ComputerCustodyScope{TunnelId: saved.TunnelId, ConnectorGeneration: strconv.FormatUint(held.Generation, 10),
 		ComputerGeneration: strconv.FormatUint(r.Computer.Generation, 10), RuntimeGeneration: held.Runtime.RuntimeGeneration,
@@ -90,10 +94,8 @@ func TestTheDesktopReadsAndChecksOnlyTheConnectorThatRuns(t *testing.T) {
 	fx.write(t, "workspace/status.txt", before)
 	e := fx.start(t)
 	e.approve(fx.workspace, "read")
-	device, inode := identity(t, fx.workspace)
-	e.change("verify-folder", "verify", map[string]any{"workspaceId": workspaceID, "profile": "local", "runtimeGeneration": digest("folder"), "buildId": buildID,
-		"protocol": "2025-06-18", "checkId": attempt, "checkedAt": "2026-12-23T00:00:00.000Z", "verifiedAt": "2026-12-23T00:00:00.000Z",
-		"rootIdentity": map[string]string{"device": strconv.FormatUint(device, 10), "inode": strconv.FormatUint(inode, 10)}})
+	e.authority("verify-folder", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + fx.folder + `"}`,
+		Verify: &wire.ComputerAuthorityVerify{WorkspaceId: fx.folder}})
 	first := e.connect()
 	old := first.opened.Endpoint.Binding
 	stale := e.app("select-app", old.ConnectorGeneration)
@@ -148,7 +150,7 @@ func TestTheDesktopReadsAndChecksOnlyTheConnectorThatRuns(t *testing.T) {
 	}
 	// The app calls the tool, once, with the challenge the message carried.
 	second.ok("computer.connector.verify", wire.ComputerConnectorVerify{Challenge: now.Connectors.SecureMcp.Challenge.Value,
-		WorkspaceId: workspaceID, CallId: second.callID()}, "")
+		WorkspaceId: fx.folder, CallId: second.callID()}, "")
 	proof := data[wire.ComputerConnectorVerificationState](t, "ComputerConnectorVerificationState",
 		e.ok("computer.connector.verification", wire.ComputerConnectorVerificationQuery{Binding: binding}, ""))
 	if proof.Receipt == nil || proof.Receipt.Binding != binding || proof.Receipt.ChallengeSha256 != now.Connectors.SecureMcp.Challenge.ChallengeSha256 {
@@ -187,7 +189,7 @@ func TestAConnectionCheckIsSentOnceAndConfirmed(t *testing.T) {
 	}
 	advance("sent")
 	c.ok("computer.connector.verify", wire.ComputerConnectorVerify{Challenge: now.Connectors.SecureMcp.Challenge.Value,
-		WorkspaceId: workspaceID, CallId: c.callID()}, "")
+		WorkspaceId: fx.folder, CallId: c.callID()}, "")
 	if done := advance("confirm"); done.Phase != "verified" || done.ReceiptDigest == nil {
 		t.Fatalf("confirm: %+v", done)
 	}

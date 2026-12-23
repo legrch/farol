@@ -91,8 +91,6 @@ func (s *Ingress) Methods() map[string]desktop.Method {
 		"chat.conversation.start":          {Handle: s.serveStart},
 		"chat.conversation.account.revoke": {Handle: s.serveRevoke},
 		"chat.conversation.create":         {Handle: s.serveCreate},
-		"chat.conversation.prepare":        {Concurrent: true, Handle: s.servePrepare},
-		"chat.conversation.send":           {Concurrent: true, Handle: s.serveSend},
 		"chat.conversation.observe":        {Concurrent: true, Handle: s.serveObserve},
 		"chat.conversation.state":          {Handle: s.serveState},
 		"chat.conversation.submission":     {Handle: s.serveSubmission},

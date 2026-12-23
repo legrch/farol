@@ -30,14 +30,18 @@ import {
   type SettingsRules,
 } from "../../apps/desktop/configuration/policy";
 import type { MutationResult } from "../../apps/desktop/configuration/input";
-import {
-  ProductConfigurationService,
-  type ProductConfigurationDependencies,
-  type SettingsLink,
-  type ProductSettingsStore,
+import type {
+  SettingsLink,
+  ProductSettingsStore,
 } from "../../apps/desktop/configuration/product";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
-import { openSettingsCore, writeSettings, type SettingsCore } from "./settings";
+import {
+  openSettingsCore,
+  OwnerConfigurationService,
+  recordedChanges,
+  writeSettings,
+  type SettingsCore,
+} from "./settings";
 
 // The parts of an answer that a stop's or a connector's record holds.
 const STOP = ["revision", "step", "dropRuntime", "connector", "connect"];
@@ -68,6 +72,7 @@ export function withRecord(
 }
 
 let binary: string | undefined;
+let owner: string | undefined;
 let rules: Promise<Client> | undefined;
 const cores = new Set<SettingsCore>();
 const directories: string[] = [];
@@ -88,14 +93,34 @@ function executable(): string {
   return binary;
 }
 
+// The owner of the document as a program of its own, for the changes that the
+// product's route refuses. It runs while no core holds the file.
+function settingsOwner(): string {
+  if (!owner) {
+    owner = path.join(scratch("farol-owner-"), "settings-owner");
+    execFileSync(
+      "go",
+      ["build", "-o", owner, "./tests/fixtures/settings-owner"],
+      { cwd: path.resolve(import.meta.dirname, "../..") },
+    );
+  }
+  return owner;
+}
+/** The built core of this tree, for a test that runs one of its commands. */
+export const goCoreExecutable = (): string => executable();
+
 // The first build may outlast a single test's time.
-beforeAll(() => void executable(), 300_000);
+beforeAll(() => {
+  executable();
+  settingsOwner();
+}, 300_000);
 
 afterAll(async () => {
   for (const core of [...cores]) await stopSettingsCore(core);
   await (await rules?.catch(() => undefined))?.close();
   rules = undefined;
   binary = undefined;
+  owner = undefined;
   for (const directory of directories.splice(0))
     rmSync(directory, { recursive: true, force: true });
 }, 30_000);
@@ -168,7 +193,7 @@ export type ChangeFault = (
  * The Settings service as the desktop composes it: started from the saved file,
  * then attached to a core over the same state directory.
  */
-export class RuledConfigurationService extends ProductConfigurationService {
+export class RuledConfigurationService extends OwnerConfigurationService {
   private readonly stateRoot: string;
   private follower: Follower | undefined;
   core: SettingsCore | undefined;
@@ -183,7 +208,9 @@ export class RuledConfigurationService extends ProductConfigurationService {
 
   constructor(
     store: ProductSettingsStore,
-    dependencies: ProductConfigurationDependencies = {},
+    dependencies: ConstructorParameters<
+      typeof OwnerConfigurationService
+    >[1] = {},
   ) {
     super(store, dependencies);
     this.stateRoot = (
@@ -199,7 +226,9 @@ export class RuledConfigurationService extends ProductConfigurationService {
       change: (kind, now, input, revision) => {
         const send = () =>
           this.write(() =>
-            this.core!.documents.change(kind, now, input, revision),
+            recordedChanges.has(kind)
+              ? this.core!.documents.change(kind, now, input, revision)
+              : this.owned(kind, now, input, revision),
           );
         return this.intercept
           ? this.intercept(kind, send, { now, input })
@@ -269,6 +298,23 @@ export class RuledConfigurationService extends ProductConfigurationService {
     revision?: number,
   ) {
     return this.ask("publishStop", { refusal, purpose, revision });
+  }
+
+  // One change by Go's owner of the document itself, between two cores. It is
+  // judged by the owner's rules alone, not by the admission of a command.
+  private async owned(
+    kind: string,
+    now: string,
+    input: string,
+    revision: number | undefined,
+  ): Promise<SettingsReply> {
+    await this.stopCore();
+    const answer = execFileSync(settingsOwner(), [this.stateRoot], {
+      input: JSON.stringify({ kind, now, input, revision }),
+      encoding: "utf8",
+    });
+    await this.startCore();
+    return JSON.parse(answer) as SettingsReply;
   }
 
   /** One folder command, asked of the core as the desktop asks it. */

@@ -30,6 +30,7 @@ func (s *slotDouble) Check() (func(), bool) {
 	s.held++
 	return sync.OnceFunc(func() { s.mu.Lock(); defer s.mu.Unlock(); s.held-- }), true
 }
+func (s *slotDouble) Send() (func(), bool) { return s.Check() }
 func (s *slotDouble) Hold(ended func()) (func(), bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

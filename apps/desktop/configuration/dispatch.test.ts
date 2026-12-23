@@ -313,6 +313,16 @@ describe("configuration dispatch", () => {
       untouched(f);
     });
 
+    it("admits only the support export while settings are unavailable", async () => {
+      const f = build();
+      f.settings.current = null;
+      await f.dispatch.configureAdmittedProduct(command("support.export"));
+      expect(
+        f.owners.configurationSupport.spies.configureAdmittedSupport,
+      ).toHaveBeenCalledExactlyOnceWith(command("support.export"));
+      expect(f.configurationFailure).not.toHaveBeenCalled();
+    });
+
     it.each(["host.run-codex-smoke", "host.run-codex-agent-check"])(
       "refuses the retired %s before any host owner is reached",
       async (kind) => {

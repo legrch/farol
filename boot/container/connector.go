@@ -73,8 +73,8 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 	r.connection = connectionsvc.New(connectionsvc.Dependencies{
 		Records: startdesktop.Records{Settings: area.settings}, Starts: connectiondesktop.Starts{Owner: owner},
 		Resume: connectiondesktop.Resume{Owner: resume}, Keys: connectiondesktop.Keys{Custody: r.custody.Custody},
-		Reservation: authoritydesktop.Reservation{Authority: area.authority},
-		Taken:       func() bool { return reservation.Held(context.Background()) }, Busy: area.slot.Busy,
+		Reservation: authoritydesktop.Reservation{Authority: area.authority}, Slot: area.slot,
+		Taken: func() bool { return reservation.Held(context.Background()) }, Busy: area.slot.Busy,
 		Receipts: r.launch.receipts, Desktop: area.facts, Timers: systemclock.System{}, Now: time.Now, NewID: folderdesktop.NewID,
 	})
 	r.authority = area.calls(r.connectionCommanded)

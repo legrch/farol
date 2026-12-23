@@ -242,17 +242,13 @@ Prepare or Send, not only for a journal write, so the wait can end first:
   discard path.
 
 The browser reply that ends such a Prepare or Send arrives on the desktop pipe,
-so `chat.readonly.submit` and `chat.readintent.promote` run off the pipe reader; the effects gate still
-serializes it. `chat.readintent.resolve` and the account `approve` and `revoke`
-wait for that gate off the reader too. The gate runs overlapping calls one at a
-time, in no promised order; each needs the receipt or approval ID of an answered
-call. A withdrawn preview refuses approval and resolution, while an owned approval
-can still be revoked.
+so `chat.readonly.submit`, which promotes, runs off the pipe reader; the effects
+gate still serializes it. `chat.readonly.approve` waits for that gate off the
+reader too.
 
-`chat.turn`, `chat.readonly.prepare`, `chat.readonly.discard` and
-`chat.readintent.withdraw` write Chat's journal and stay on the reader, so no
-browser reply is read during that write. One that needs the effects gate while a
-promotion waits still stops the reader until the wait ends.
+`chat.readonly.prepare` and `chat.readonly.discard` write Chat's journal and stay
+on the reader, so no browser reply is read during that write. One that needs the
+effects gate while a promotion waits still stops the reader until the wait ends.
 
 `chat.readonly.submit` withdraws a preview that is over off the reader. That is safe because no observation can be resumed
 then: the desktop admits no preview and no Send beside a running conversation.

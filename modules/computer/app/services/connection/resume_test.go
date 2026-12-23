@@ -44,6 +44,30 @@ func TestACalledOffUpdateGivesItsOwnDrainBackOnce(t *testing.T) {
 	}
 }
 
+// The desktop says that it is open again before it asks. Where that has not
+// arrived the drain is kept for the next ask.
+func TestADrainIsNotSpentOverAClosedDesktop(t *testing.T) {
+	ctx := context.Background()
+	w := &world{stop: capability.ConnectionAnswer{Status: Done}, stopped: Done, state: capability.ConnectionState{Running: true}, run: "started"}
+	s := serve(t, w)
+	stopped, err := s.Stop(ctx, StopCommand{By: Update})
+	if err != nil || stopped.Drain == "" {
+		t.Fatal(stopped, err)
+	}
+	w.set(func() { w.closed = true })
+	for range 2 {
+		if got, err := s.CalledOff(ctx, CalledOffCommand{Drain: stopped.Drain}); err != nil || got.Status != Refused || got.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || got.Run != "" {
+			t.Fatal(got, err)
+		}
+	}
+	w.set(func() { w.closed = false })
+	for _, run := range []string{"started", "skipped"} {
+		if got, err := s.CalledOff(ctx, CalledOffCommand{Drain: stopped.Drain}); err != nil || got.Status != Done || got.Run != run {
+			t.Fatal(run, got, err)
+		}
+	}
+}
+
 func TestACommandOfAnotherOwnerIsAnnouncedAndTheOwnerTakesOver(t *testing.T) {
 	ctx := context.Background()
 	w := &world{}

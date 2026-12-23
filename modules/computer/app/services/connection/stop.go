@@ -36,11 +36,12 @@ type StopResult struct {
 // by Farol, until it ends.
 func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, error) {
 	kept := context.WithoutCancel(ctx)
+	// It outlasts the record: until then the settings name a connector that a
+	// check could still be claimed for.
+	defer s.deps.Slot.Stop()()
 	s.mu.lock()
 	s.stopping++
-	if s.connecting != nil {
-		s.connecting()
-	}
+	s.withdraw()
 	s.mu.unlock()
 	s.move()
 	defer func() {

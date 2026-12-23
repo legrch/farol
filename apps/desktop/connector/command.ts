@@ -22,7 +22,8 @@ import { unrecordedEffect } from "./unrecorded";
 
 // The owner's commands over the one Secure MCP connector. Go starts, stops,
 // repairs and saves; this asks once and tells the window what Go answered. A
-// lost answer is unknown and nothing is asked again.
+// lost answer is unknown and nothing is asked again. The owner's Stop is asked
+// at once, whatever else this window runs: Go ends that work itself.
 
 type Failure = Extract<ProductConfigurationResult, { ok: false }>["error"];
 type Attempt = NonNullable<
@@ -104,19 +105,48 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     }
   }
 
-  // One connector command at a time of this window.
+  // The newest Stop of this window, and whether it is under way.
+  let newest: Promise<ProductConfigurationResult> | null = null;
+  let stopping = false;
+
+  const occupied = () =>
+    stopping || ports.desktopAdmission.occupied("connector-task");
+
+  /** What became of the runtime of a start by a Stop asked during it. */
+  type Overtaken = "no" | "stopped" | "unconfirmed";
+
+  // One start of this window at a time, and none during a Stop.
   async function admitted(
-    work: () => Promise<ProductConfigurationResult>,
+    work: (
+      overtaken: () => Promise<Overtaken>,
+    ) => Promise<ProductConfigurationResult>,
   ): Promise<ProductConfigurationResult> {
-    if (ports.desktopAdmission.occupied("connector-task"))
+    if (occupied())
       return ports.configurationFailure("CONNECTOR_ALREADY_RUNNING");
+    const before = newest;
     const admission = ports.desktopAdmission.reserveAdmitted("connector-task");
     try {
-      return await work();
+      return await work(async () => {
+        if (newest === before || newest === null) return "no";
+        return (await newest).ok ? "stopped" : "unconfirmed";
+      });
     } finally {
       admission.release();
+      // The Stop looked while this still held the window and saw nothing.
+      if (newest !== before) ports.observeStatus("stopped");
     }
   }
+
+  // Go names a runtime of unknown outcome where a sent start was withdrawn. A
+  // confirmed Stop settled it: nothing runs, so the start did not succeed. Every
+  // other unknown stays one.
+  const settledBy = (
+    overtaken: Overtaken,
+    reply: Readonly<{ status: string; code?: string | undefined }>,
+  ): boolean =>
+    overtaken === "stopped" &&
+    reply.status === "unknown" &&
+    reply.code === "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN";
 
   function start(
     repair: boolean,
@@ -130,14 +160,19 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
         target: {},
       },
       () =>
-        admitted(() =>
+        admitted((overtaken) =>
           inFlight(async () => {
             const link = ports.connection();
             if (!link)
               return ports.configurationFailure("SETTINGS_UNAVAILABLE");
             const reply = await link.start(repair ? "repair" : "start");
+            const by = await overtaken();
             if (reply.status === "done")
-              return succeeded(reply.answer?.evidence);
+              return succeeded(
+                by === "no" ? reply.answer?.evidence : undefined,
+              );
+            if (settledBy(by, reply))
+              return ports.configurationFailure("CONNECTOR_START_FAILED");
             return ports.configurationFailure(
               codeOf(
                 reply,
@@ -152,35 +187,41 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
   }
 
   /** The owner's Stop. Go stops, records and clears its receipt. */
-  async function stop(): Promise<ProductConfigurationResult> {
-    let asked = false;
+  function stop(): Promise<ProductConfigurationResult> {
+    if (stopping && newest) return newest;
+    stopping = true;
+    return (newest = stopNow());
+  }
+
+  async function stopNow(): Promise<ProductConfigurationResult> {
+    // Where nothing holds the window it does: the passive status reads nothing
+    // of a connector that is being stopped.
+    const admission = ports.desktopAdmission.occupied("connector-task")
+      ? null
+      : ports.desktopAdmission.reserveAdmitted("connector-task");
     try {
-      return await admitted(async () => {
-        asked = true;
-        ports.observeStatus("stopping");
-        return observeOperation(
-          ports.operationsStore(),
-          { source: "You", kind: "connection.stop", target: {} },
-          async () => {
-            const link = ports.connection();
-            if (!link)
-              return ports.configurationFailure("SETTINGS_UNAVAILABLE");
-            const reply = await link.stop("owner");
-            if (reply.status === "done") return succeeded();
-            return ports.configurationFailure(
-              codeOf(
-                reply,
-                "CONNECTOR_STOP_UNCONFIRMED",
-                "CONNECTOR_STOP_UNCONFIRMED",
-              ),
-            );
-          },
-        );
-      });
+      ports.observeStatus("stopping");
+      return await observeOperation(
+        ports.operationsStore(),
+        { source: "You", kind: "connection.stop", target: {} },
+        async () => {
+          const link = ports.connection();
+          if (!link) return ports.configurationFailure("SETTINGS_UNAVAILABLE");
+          const reply = await link.stop("owner");
+          if (reply.status === "done") return succeeded();
+          return ports.configurationFailure(
+            codeOf(
+              reply,
+              "CONNECTOR_STOP_UNCONFIRMED",
+              "CONNECTOR_STOP_UNCONFIRMED",
+            ),
+          );
+        },
+      );
     } finally {
-      // Looked at once the lane is free: the passive status reads nothing
-      // while a command of this window holds it.
-      if (asked) ports.observeStatus("stopped");
+      stopping = false;
+      admission?.release();
+      ports.observeStatus("stopped");
     }
   }
 
@@ -279,11 +320,11 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
       operationId: command.operationId,
       buildId: command.buildId,
     };
-    if (ports.desktopAdmission.occupied("connector-task"))
+    if (occupied())
       return Promise.resolve(
         setupRefusal(identity, "CONNECTOR_ALREADY_RUNNING"),
       );
-    return admitted(() =>
+    return admitted((overtaken) =>
       inFlight(async () => {
         const link = ports.connection();
         if (!link) return setupRefusal(identity, "SETTINGS_UNAVAILABLE");
@@ -304,6 +345,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
                 },
               }),
         });
+        const by = await overtaken();
         const { answer } = reply;
         if (answer && answer.step !== "credential-admission")
           recovered(answer.recovery ?? null);
@@ -325,7 +367,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
         if (answer.status === "done" && answer.step === "complete")
           return receipted(
             identity,
-            succeeded(answer.evidence),
+            succeeded(by === "no" ? answer.evidence : undefined),
             "complete",
             false,
           );
@@ -336,6 +378,13 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
             ports.configurationFailure("CONNECTOR_SETUP_STEP_UNCONFIRMED"),
             "connection",
             true,
+          );
+        if (answer.step === "connection" && settledBy(by, reply))
+          return receipted(
+            identity,
+            ports.configurationFailure("CONNECTOR_START_FAILED"),
+            "connection",
+            false,
           );
         return receipted(
           identity,

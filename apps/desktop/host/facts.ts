@@ -124,11 +124,14 @@ export function createDesktopFacts(ports: DesktopFactsPorts) {
   // Raised where Go wrote over what it held: a push sent before says nothing.
   let written = 0;
   let pushing = false;
+  // Raised by a change that the push under way may not have measured.
+  let since = false;
   let current: Promise<boolean> = Promise.resolve(false);
 
   async function push(): Promise<boolean> {
     try {
       for (;;) {
+        since = false;
         const link = ports.link();
         const facts = ports.measure();
         if (!link || !facts) return false;
@@ -141,10 +144,11 @@ export function createDesktopFacts(ports: DesktopFactsPorts) {
           if (before === written) held = { link, text };
         } else if (answer === "unsent") await pause();
         // Whether Go has them is not known, or it does not take them. It keeps
-        // the careful answer or an earlier push; the next change pushes again.
+        // the careful answer or an earlier push; the next change pushes again,
+        // and one that came meanwhile does so here.
         else {
           held = null;
-          return false;
+          if (!since) return false;
         }
       }
     } finally {
@@ -158,7 +162,8 @@ export function createDesktopFacts(ports: DesktopFactsPorts) {
    * were at this call or later; false where that is not proven.
    */
   function changed(): Promise<boolean> {
-    if (!pushing) {
+    if (pushing) since = true;
+    else {
       pushing = true;
       current = push();
     }

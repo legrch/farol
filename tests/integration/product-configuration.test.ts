@@ -33,18 +33,15 @@ const roots: string[] = [];
 function launchCheck(service: ProductConfigurationService): Promise<boolean> {
   const host = createWorkspaceHost({
     folderLink: () => service.core!.documents,
-    authority: {
-      hold: async () => ({ held: true, release: async () => undefined }),
-    },
-    desktopAdmission: { closed: () => false, occupied: () => false },
-    codexAgentOperationActive: () => false,
-    secureMcpConnectorRuntime: () => ({ isRunning: () => false }),
+    // The core was told as it started that nothing is under way.
+    facts: { changed: async () => true },
+    desktopGoCore: () => null,
     window: () => null,
     showOpenDialog: async () => ({ canceled: true, filePaths: [] }),
     showMessageBox: async () => ({ response: 1 }),
     discoverExecutables: async () => ({ candidates: [], searched: [] }),
     env: {},
-  } as unknown as Parameters<typeof createWorkspaceHost>[0]);
+  });
   return host.withdrawDriftedWorkspaceChecksAtLaunch();
 }
 
