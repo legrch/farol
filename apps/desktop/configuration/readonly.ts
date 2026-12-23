@@ -20,10 +20,10 @@ import type { ChatComputerAdmissionResponse } from "../bridge/wire";
 import { readAccountFailure } from "../chat/commands";
 import { ledgerFailure } from "../chat/ledger";
 import { projectReadConversation } from "../chat/projection";
-import type { ReadonlyDiscard } from "../chat/readonly";
 import type {
   ConfigurationChatgptPorts,
   ChatgptConfigurationCommand,
+  ReadonlyDiscard,
 } from "./ports";
 
 type ReadonlyCommand = Extract<

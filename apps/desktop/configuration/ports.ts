@@ -25,7 +25,6 @@ import type {
   ChatGptTaskJournalResult,
 } from "../../../src/apps/desktop/chatgpt/record";
 import type { LedgerOutcome, OperationLedger } from "../chat/ledger";
-import type { ReadonlyDiscard } from "../chat/readonly";
 import type { ProductConfigurationService } from "./product";
 import type { workspaceDescriptor } from "../../../src/apps/desktop/workspace-descriptor";
 import type { AccountObservationConfirmation } from "../chat/confirmation";
@@ -128,6 +127,9 @@ type NativeWorkspaceReadResult =
 // late getter, setter or callback, bound to its real receiver at call time; the
 // module copies no state and constructs no owner of its own. A constant main
 // owns (map, ledger, registry) is passed by reference.
+/** kept: Go did not take its admission back, so the preview stays. */
+export type ReadonlyDiscard = LedgerOutcome | Readonly<{ status: "kept" }>;
+
 export type ConfigurationChatgptPorts = Readonly<{
   configuration: () => ProductConfigurationService | null;
   chatGptRoute: () => ChatGptRoute | null;

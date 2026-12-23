@@ -16,6 +16,7 @@ export type {
   GoReadonlyConversation,
   PendingChatGptAttachmentTask,
   PendingChatGptReadonlyTask,
+  ReadonlyDiscard,
 } from "./ports";
 
 // The commands that write what Quit waits for. The previews' own two hold a file

@@ -4,6 +4,7 @@ import type { ChatComputerAdmissionResponse } from "../bridge/wire";
 import type {
   PendingChatGptAttachmentTask,
   PendingChatGptReadonlyTask,
+  ReadonlyDiscard,
 } from "../configuration/chatgpt";
 import type { DesktopGoCore } from "../core/host";
 import type { LedgerOutcome } from "./ledger";
@@ -18,8 +19,7 @@ import type { LedgerOutcome } from "./ledger";
 // what makes a repeated request the first attempt's own answer and never a
 // second try.
 
-/** kept: Go did not take its admission back, so the preview stays. */
-export type ReadonlyDiscard = LedgerOutcome | Readonly<{ status: "kept" }>;
+export type { ReadonlyDiscard };
 
 export type ReadonlyHostPorts = Readonly<{
   goChatStartupProfile: () => object | null;
