@@ -28,7 +28,8 @@ can begin meanwhile. The connector process is still asked again right before the
 write.
 
 `tests/integration/folder-cases.test.ts` records every path of these commands
-from TypeScript, with the calls in order and the digest of the settings file;
+from TypeScript, over the core that writes the settings, with the calls in order
+and the digest of the settings file;
 `tests/integration/folder` replays the rows against the Go owner.
 
 Kept as the desktop has it:
@@ -107,7 +108,6 @@ Missing before the switch:
 
 - a provider of the publication at a generation, which `desktop/folder` takes to
   open the browsing contract and to dispatch an edit;
-- a delivery store over the settings owner, and the composition of the delivery;
 - a reader of the historical TypeScript edit journal. Until then the desktop keeps
   observing such a record; Go answers unknown, touches nothing and can only
   acknowledge it.
