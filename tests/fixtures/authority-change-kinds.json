@@ -38,8 +38,6 @@
 {"name":"connector.test-connection","changes":false,"drained":false,"refusals":["","","","","","","",""]},
 {"name":"connector.verify-separate-app","changes":false,"drained":false,"refusals":["","","","","","","",""]},
 {"name":"connector.select-chatgpt-app","changes":false,"drained":false,"refusals":["","","","","","","",""]},
-{"name":"dev-proof.prepare","changes":true,"drained":false,"refusals":["","","CONNECTOR_STOP_REQUIRED","CONNECTOR_STOP_REQUIRED","CODEX_HOST_TASK_IN_PROGRESS","CODEX_HOST_TASK_IN_PROGRESS","CODEX_HOST_TASK_IN_PROGRESS","CODEX_HOST_TASK_IN_PROGRESS"]},
-{"name":"dev-proof.run","changes":false,"drained":false,"refusals":["","","","","","","",""]},
 {"name":"chatgpt.prepare-attachment-task","changes":false,"drained":false,"refusals":["","","","","","","",""]},
 {"name":"chatgpt.recover-task-result","changes":false,"drained":false,"refusals":["","","","","","","",""]},
 {"name":"chatgpt.run-deep-test","changes":false,"drained":false,"refusals":["","","","","","","",""]},
