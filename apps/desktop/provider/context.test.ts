@@ -141,6 +141,21 @@ describe("what Go asks of the desktop", () => {
     ).resolves.toEqual({ found: false });
   });
 
+  it("says a view was taken only once its task has it", async () => {
+    const h = await build();
+    let taken = () => {};
+    h.onContextView.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (taken = resolve)),
+    );
+    h.callbacks.view(view);
+    let viewed = false;
+    const done = h.controller!.viewed().then(() => (viewed = true));
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(viewed).toBe(false);
+    taken();
+    await done;
+  });
+
   it("publishes what a task shows", async () => {
     const h = await build();
     h.callbacks.view(view);

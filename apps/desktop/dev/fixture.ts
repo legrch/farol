@@ -93,6 +93,9 @@ export function createContextFixture(ports: ContextFixturePorts) {
       }),
     });
     if (!compacted.ok) return { error: compacted.error.code };
+    // A task's phase is what its owner was told, which arrives after the
+    // compaction's answer is sent.
+    await controller.viewed();
     if (action === "compact-context-fixture") {
       return {
         ok: true,
@@ -114,6 +117,7 @@ export function createContextFixture(ports: ContextFixturePorts) {
         },
       },
     });
+    if (confirmed.ok) await controller.viewed();
     return confirmed.ok
       ? {
           ok: true,

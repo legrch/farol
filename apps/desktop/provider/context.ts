@@ -61,6 +61,8 @@ export type CodexContextController = Readonly<{
   delete(taskId: string, model: string): Promise<"deleted" | "failed">;
   // No compaction starts from here on; resolves when the open ones ended.
   drain(): Promise<void>;
+  // Resolves once every view heard so far was taken by its task.
+  viewed(): Promise<void>;
 }>;
 
 // Null where Go's context owner cannot be reached: nothing is compacted,
@@ -75,6 +77,7 @@ export async function createCodexContextController(
       : { maximumPromptCharacters: options.maximumSummaryPromptCharacters }),
   });
   let continuity: CodexContextContinuity | null = null;
+  let viewed: Promise<unknown> = Promise.resolve();
   const session = options.connect({
     ask: async (ask, link) => {
       const operationId = ask.operation ?? "";
@@ -107,9 +110,10 @@ export async function createCodexContextController(
       }
     },
     view: (view) => {
-      void Promise.resolve(
+      const taken = Promise.resolve(
         options.onContextView?.(view.task, taskContextView(view)),
       ).catch(() => undefined);
+      viewed = viewed.then(() => taken);
     },
     // Every open call answers as lost by itself.
     lost: () => undefined,
@@ -136,5 +140,6 @@ export async function createCodexContextController(
       await session.drain();
       await opened.idle();
     },
+    viewed: async () => void (await viewed),
   };
 }

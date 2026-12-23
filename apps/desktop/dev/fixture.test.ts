@@ -23,6 +23,7 @@ type Build = Readonly<{
   controller?: boolean;
   compact?: () => Promise<unknown>;
   prepare?: () => Promise<unknown>;
+  viewed?: () => Promise<void>;
 }>;
 
 const e2e = { FAROL_E2E: "1" };
@@ -40,7 +41,10 @@ function build(options: Build = {}) {
   const prepareTurn = vi.fn(
     options.prepare ?? (async () => ({ ok: true, value: {} })),
   );
-  const controller = { continuity: { compact, prepareTurn } };
+  const controller = {
+    continuity: { compact, prepareTurn },
+    viewed: vi.fn(options.viewed ?? (async () => {})),
+  };
   const state = {
     controller: options.controller === false ? null : controller,
   };
@@ -236,6 +240,21 @@ describe("compact-context-fixture", () => {
         turn_id: "turn-6-context-compact-4",
       }),
     });
+  });
+
+  it("reads the phase only once the task was told of it", async () => {
+    const built: ReturnType<typeof build> = build({
+      viewed: async () => {
+        built.setTask({
+          provider: "chatgpt",
+          turnId: "turn-1",
+          context: { phase: "handoff_offered", epoch: 1 },
+        });
+      },
+    });
+    await expect(
+      built.fixture.runContextFixtureControl("t", "compact-context-fixture"),
+    ).resolves.toEqual({ ok: true, phase: "handoff_offered" });
   });
 
   it("falls back to epoch 1 when the context is not active", async () => {
