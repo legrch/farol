@@ -3,10 +3,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { ConnectorHostError } from "../../apps/desktop/bridge/connector-host";
-import {
-  ProductConfigurationService,
-  type ProductSettingsStore,
-} from "../../apps/desktop/configuration/product";
+import { type ProductSettingsStore } from "../../apps/desktop/configuration/product";
+import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
 import {
   attemptGeneration,
   closureAcknowledges,

@@ -7,22 +7,26 @@ import {
   startInstalledUpdateHelper,
   type InstalledUpdateRequest,
 } from "../../src/modules/release/infra/native/helper.js";
-import {
-  ProductConfigurationService,
-  ProductSettingsStore,
-} from "../../apps/desktop/configuration/product";
+import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
+import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
 import {
   FIXTURE_GO_EXECUTABLE,
   fakeGoHelper,
   goSelection,
 } from "./fixtures/installed-update-go-helper";
 
-vi.mock("node:child_process", async (original) => ({
-  ...(await original<typeof import("node:child_process")>()),
-  spawn: vi.fn(() => {
-    throw new Error("UNEXPECTED_HELPER_SPAWN");
-  }),
-}));
+// Only the Go core that answers the settings rules may start.
+vi.mock("node:child_process", async (original) => {
+  const actual = await original<typeof import("node:child_process")>();
+  return {
+    ...actual,
+    spawn: vi.fn((...args: Parameters<typeof actual.spawn>) => {
+      if (String(args[0]).includes("farol-rules-"))
+        return actual.spawn(...args);
+      throw new Error("UNEXPECTED_HELPER_SPAWN");
+    }),
+  };
+});
 const roots: string[] = [];
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -180,7 +184,13 @@ describe("installed update launcher", () => {
             },
           }),
         ).rejects.toThrow("INSTALLED_UPDATE_PREDECESSOR_STATE_UNQUALIFIED");
-        expect(spawn).not.toHaveBeenCalled();
+        expect(
+          vi
+            .mocked(spawn)
+            .mock.calls.filter(
+              ([command]) => !String(command).includes("farol-rules-"),
+            ),
+        ).toEqual([]);
         expect(helper.qualified).toBe(0);
         expect(verify).not.toHaveBeenCalled();
         expect(release).not.toHaveBeenCalled();

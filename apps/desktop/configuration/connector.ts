@@ -8,7 +8,6 @@ import {
   connectorKeyDigest,
   type PrivateConnectorKeyStore,
 } from "../connector/key";
-import { secureMcpCredentialChangeCompletable } from "./tunnel";
 import {
   connectorRuntimeUncertain,
   type CredentialRecovery,
@@ -227,16 +226,14 @@ export function createConfigurationConnector(
       return null;
     }
     const settings = current.settings;
+    // Whether the recovery still names this document; Go decides the
+    // settlement itself. A completion also needs a known runtime.
     const owned =
-      retained.kind === "release"
-        ? settings.setup.connect.outcomeUnknown &&
-          settings.connectors.secureMcp.generation === retained.generation &&
-          settings.revision === retained.revision
-        : secureMcpCredentialChangeCompletable(
-            settings,
-            retained.generation,
-            retained.revision,
-          );
+      settings.setup.connect.outcomeUnknown &&
+      settings.connectors.secureMcp.generation === retained.generation &&
+      settings.revision === retained.revision &&
+      (retained.kind === "release" ||
+        settings.connectors.secureMcp.runtime?.state !== "outcome_unknown");
     if (!owned) retain(null);
     return owned ? retained : null;
   }

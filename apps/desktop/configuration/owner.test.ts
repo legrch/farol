@@ -2,7 +2,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ProductConfigurationService, ProductSettingsStore } from "./product";
+import { ProductSettingsStore } from "./product";
+import { RuledConfigurationService as ProductConfigurationService } from "../../../tests/support/rules";
 import { resolveOwnerTaskModel } from "./owner";
 import { taskPolicy } from "../../../tests/fixtures/task-policy";
 

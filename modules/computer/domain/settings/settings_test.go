@@ -16,8 +16,8 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/snapshot"
 )
 
-// The rows are recorded from the TypeScript service by
-// tests/unit/computer-settings-rows.test.ts. They are value evidence only.
+// The rows were recorded from the TypeScript service while it still decided.
+// They are value evidence only, and nothing records them again.
 type row struct {
 	Name      string          `json:"name"`
 	State     savedState      `json:"state"`
