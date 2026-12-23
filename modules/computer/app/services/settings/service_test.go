@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
@@ -32,10 +34,32 @@ type world struct {
 	ready   bool
 	held    bool
 	invalid bool
-	fenced  bool
+	// fenced is set from whichever call marks a loss.
+	fenced atomic.Bool
+	// on runs inside the named port call, before it answers.
+	on      map[string]func()
+	onFence func()
+	// bounded says the last withdrawal had a deadline of its own.
+	bounded bool
+}
+
+func (w *world) reached(point string) {
+	if run := w.on[point]; run != nil {
+		delete(w.on, point)
+		run()
+	}
+}
+
+// latches makes a channel that closes when the writer is marked lost.
+func (w *world) latches() <-chan struct{} {
+	latched := make(chan struct{})
+	var once sync.Once
+	w.onFence = func() { once.Do(func() { close(latched) }) }
+	return latched
 }
 
 func (w *world) Load() (*document.Object, error) {
+	w.reached("load")
 	if w.loads > 0 {
 		w.loads--
 		return nil, errPort
@@ -44,6 +68,7 @@ func (w *world) Load() (*document.Object, error) {
 }
 
 func (w *world) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
+	defer w.reached("saved")
 	for _, ask := range []func() error{fence.BeforeWrite, fence.BeforePublication} {
 		if ask != nil {
 			if err := ask(); err != nil {
@@ -73,9 +98,20 @@ func (w *world) SaveConditional(expected, next *document.Object, fence repo.Docu
 	return repo.DocumentWrite{Publication: repo.DocumentUnknown}
 }
 
-func (w *world) Fence() { w.fenced = true }
+func (w *world) Fence() {
+	w.fenced.Store(true)
+	if w.onFence != nil {
+		w.onFence()
+	}
+}
 
-func (w *world) Withdraw(context.Context) (peer.DocumentPublisher, error) {
+func (w *world) Withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
+	// A serving call given an ended context does nothing.
+	if err := ctx.Err(); err != nil {
+		w.asked = append(w.asked, "abandoned")
+		return nil, err
+	}
+	_, w.bounded = ctx.Deadline()
 	w.asked = append(w.asked, "withdraw")
 	if w.withdraw != nil {
 		return nil, w.withdraw
@@ -108,6 +144,7 @@ func (w *world) Release(ctx context.Context) {
 	if ctx.Err() != nil {
 		w.t.Error("a hold was released with a cancelled context")
 	}
+	w.reached("release")
 	w.asked = append(w.asked, "release")
 }
 
@@ -147,7 +184,8 @@ func verified(t *testing.T) *document.Object {
 func open(t *testing.T, saved *document.Object) (*Service, *world) {
 	t.Helper()
 	w := &world{t: t, file: saved}
-	s := New(Dependencies{Documents: w, Tasks: w, Models: w, Leases: w, Delivery: true, NewID: func() string { return computerID }})
+	s := New(Dependencies{Documents: w, Tasks: w, Models: w, Leases: w, Delivery: true, NewID: func() string { return computerID },
+		WithTimeout: context.WithTimeout})
 	answer(t)(s.Initialize(context.Background(), InitializeCommand{}))
 	if result, err := s.Attach(context.Background(), AttachCommand{Authority: w}); err != nil || result.Status != Done {
 		t.Fatal(result, err)
@@ -202,5 +240,37 @@ func TestAttachOnceAndShowWhyNothingIsShown(t *testing.T) {
 	outcome(t, result.Outcome, Refused, "COMPUTER_AUTHORITY_ALREADY_BOUND")
 	if shown, err = s.Snapshot(context.Background(), SnapshotQuery{}); err != nil || shown.Document.Text("computer.computerId") != computerID {
 		t.Fatal(err)
+	}
+}
+
+// What the owner hands out is a value: writing into it changes nothing held.
+func TestNoConsumerCanWriteIntoTheHeldDocument(t *testing.T) {
+	saved, err := document.Parse(verified(t).With("tasks", []any{[]any{"kept"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, w := open(t, saved)
+	held := string(document.Compact(w.file))
+	shown, err := s.Snapshot(context.Background(), SnapshotQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, given := range []*document.Object{shown.Document, change(t, s, ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {
+		return d, nil
+	}}).Document} {
+		folders := given.List("computer.workspaces")
+		folders[0] = document.New()
+		given.Keys()[0] = "written"
+		member, _ := given.At("computer").Member("workspaces")
+		member.([]any)[0] = nil
+		tasks := given.Get("tasks").([]any)
+		tasks[0].([]any)[0] = "written"
+	}
+	after, err := s.Snapshot(context.Background(), SnapshotQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(document.Compact(after.Document)) != held || string(document.Compact(w.file)) != held {
+		t.Fatalf("%s", document.Compact(after.Document))
 	}
 }

@@ -77,11 +77,24 @@ func (f *File) Load() (*document.Object, error) {
 	if info.Size() > maximum {
 		return nil, settings.Corrupt
 	}
-	raw, err := io.ReadAll(file)
+	raw, err := bounded(file)
 	if err != nil {
 		return nil, err
 	}
 	return parsed(document.Replaced(raw))
+}
+
+// bounded reads the whole text, and never more than one byte past the limit: a
+// file can grow after its size was seen.
+func bounded(source io.Reader) ([]byte, error) {
+	raw, err := io.ReadAll(io.LimitReader(source, maximum+1))
+	switch {
+	case err != nil:
+		return nil, err
+	case len(raw) > maximum:
+		return nil, settings.Corrupt
+	}
+	return raw, nil
 }
 
 // opening reads why the file could not be opened; no file is no document.

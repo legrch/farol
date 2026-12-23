@@ -98,3 +98,41 @@ func TestAHoldEndsAfterItsCallerHasGone(t *testing.T) {
 		t.Fatal("still held")
 	}
 }
+
+// Each check a command asks for is kept: one never takes another's place.
+func TestAdmissionKeepsTheDurableCheckOfASettlement(t *testing.T) {
+	s, w := open(t, verified(t))
+	w.file = w.file.With("revision", uint64(7))
+	got := change(t, s, ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) { return d, nil },
+		Settle: true, Admit: func() bool { return true }})
+	outcome(t, got, Refused, "SETTINGS_WRITE_FAILED")
+	if !got.SourceChanged || w.order() != "" || w.file.Count("revision") != 7 {
+		t.Fatal("a newer file was written over", got.SourceChanged)
+	}
+}
+
+func TestProofKeepsTheAdmissionOfAFinish(t *testing.T) {
+	s, w := open(t, verified(t))
+	asked := 0
+	got := change(t, s, ChangeCommand{
+		Edit:      rules.Journey("verify", true),
+		Finishing: true, Proof: func(*document.Object) bool { return true },
+		// Admitted when the write began, revoked before the replacement.
+		Admit: func() bool { asked++; return asked < 2 },
+	})
+	outcome(t, got, Refused, "SETTINGS_WRITE_FAILED")
+	if w.order() != "" || got.Document.Flag("setup.journey.dismissed") {
+		t.Fatal("written after the admission was revoked", asked)
+	}
+}
+
+func TestAChangeIsOneRuleOrOneEdit(t *testing.T) {
+	s, w := open(t, verified(t))
+	same := func(d *document.Object) (*document.Object, error) { return d, nil }
+	for name, command := range map[string]ChangeCommand{"both": {Rule: same, Edit: same}, "neither": {}} {
+		got := change(t, s, command)
+		if got.Status != Refused || got.Code != "SETTINGS_INPUT_INVALID" || w.order() != "" {
+			t.Error(name, got.Status, got.Code)
+		}
+	}
+}

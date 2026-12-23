@@ -59,7 +59,7 @@ func TestALostServingAnswerFencesEveryLaterWrite(t *testing.T) {
 	s, w := open(t, verified(t))
 	w.publish = errPort
 	outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Unknown, "SETTINGS_WRITE_FAILED")
-	if !w.fenced {
+	if !w.fenced.Load() {
 		t.Fatal("the file is not fenced")
 	}
 	w.publish = nil

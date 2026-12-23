@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Parse checks a value against the schema of config.json and answers it in the
@@ -99,7 +100,10 @@ func canonicalPath(path string) bool {
 	return true
 }
 
-var instant = regexp.MustCompile(`^(\d{4}|[+-]\d{6})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)\.\d{3}Z$`)
+var instant = regexp.MustCompile(`^(\d{4}|[+-]\d{6})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)\.(\d{3})Z$`)
+
+// The milliseconds a JavaScript Date holds either side of 1970.
+const dateRange = 8_640_000_000_000_000
 
 // canonicalTime is a time written exactly as toISOString writes it.
 func canonicalTime(value string) bool {
@@ -107,7 +111,7 @@ func canonicalTime(value string) bool {
 	if parts == nil {
 		return false
 	}
-	var n [6]int
+	var n [7]int
 	for i := range n {
 		n[i], _ = strconv.Atoi(parts[i+1])
 	}
@@ -123,7 +127,11 @@ func canonicalTime(value string) bool {
 	if month == 2 && year%4 == 0 && (year%100 != 0 || year%400 == 0) {
 		limit++
 	}
-	return day <= limit && n[3] < 24 && n[4] < 60 && n[5] < 60
+	if day > limit || n[3] >= 24 || n[4] >= 60 || n[5] >= 60 {
+		return false
+	}
+	at := time.Date(year, time.Month(month), day, n[3], n[4], n[5], 0, time.UTC).Unix()*1000 + int64(n[6])
+	return at >= -dateRange && at <= dateRange
 }
 
 // journalTime is zod's datetime: UTC, seconds required, any fraction.
