@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	fence "github.com/legrch/farol/modules/computer/app/services/fence"
 	domain "github.com/legrch/farol/modules/computer/domain/lifecycle"
 )
 
@@ -137,36 +136,36 @@ type FreshResult struct{ Interrupted bool }
 // Fresh is the current start's way past an inherited Stop. Old contracts are
 // revoked, never replayed or settled; no old Quit or Stop is acknowledged and
 // no history is removed. A failure means the new owner must not be used.
-func (s *Service) Fresh(ctx context.Context, cmd FreshCommand) (result *FreshResult, err error) {
+func (s *Service) Fresh(ctx context.Context, cmd FreshCommand) (*FreshResult, error) {
 	lock, err := s.files.Lock(ctx, true, 0)
 	if err != nil {
 		return nil, domain.Refused(err)
 	}
+	interrupted, err := s.fresh(ctx, cmd.Admit)
+	if err = released(err, lock); err != nil {
+		s.with((*domain.State).Stale)
+		return nil, err
+	}
+	s.with(func(*domain.State) { s.interrupted = interrupted })
+	return &FreshResult{Interrupted: interrupted}, nil
+}
+
+// fresh runs with the lifetime held alone.
+func (s *Service) fresh(ctx context.Context, admit func(context.Context) error) (bool, error) {
 	wrote := false
-	defer func() {
-		if err = released(err, lock); err != nil {
-			s.with((*domain.State).Stale)
-			result = nil
-		}
-	}()
 	for _, step := range []func() error{s.settled, s.inactive, func() error { return s.revoke(&wrote) }} {
 		if err := step(); err != nil {
-			return nil, outcome(err, wrote)
+			return false, outcome(err, wrote)
 		}
 	}
 	s.with((*domain.State).Fresh)
-	if err := cmd.Admit(ctx); err != nil {
+	if err := admit(ctx); err != nil {
 		if wrote {
-			return nil, domain.Doubtful(err)
+			return false, domain.Doubtful(err)
 		}
-		return nil, err
+		return false, err
 	}
 	// Native admission excluded the old owner; keep the members out until its
 	// shell markers are preserved.
-	archived, err := s.history.Archive(ctx, fence.ArchiveCommand{})
-	if err != nil {
-		return nil, err
-	}
-	s.with(func(*domain.State) { s.interrupted = archived.Interrupted })
-	return &FreshResult{Interrupted: archived.Interrupted}, nil
+	return s.history.Preserve(ctx)
 }

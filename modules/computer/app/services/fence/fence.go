@@ -7,7 +7,6 @@ package fence
 import (
 	"context"
 	"errors"
-	"sync"
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
@@ -22,23 +21,24 @@ type Service struct {
 	now      func() time.Time
 	patience time.Duration
 
-	mu    sync.Mutex
+	// turn guards owned: one value in it is the right to read or change it.
+	turn  chan struct{}
 	owned map[string]bool
 }
 
 func New(files repo.Fence, now func() time.Time) *Service {
-	return &Service{files: files, now: now, patience: patience, owned: map[string]bool{}}
+	return &Service{files: files, now: now, patience: patience, turn: make(chan struct{}, 1), owned: map[string]bool{}}
 }
 
 func (s *Service) owns(name string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.turn <- struct{}{}
+	defer func() { <-s.turn }()
 	return s.owned[name]
 }
 
 func (s *Service) keep(name string, owned bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.turn <- struct{}{}
+	defer func() { <-s.turn }()
 	if owned {
 		s.owned[name] = true
 	} else {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -151,8 +152,8 @@ func (r *Repo) safe() error {
 	if uint32(info.Mode)&unix.S_IFMT != unix.S_IFDIR || !owned(info) {
 		return domain.ErrUnsafe
 	}
-	if canonical, err := evaluate(r.root); err != nil || canonical != r.root {
-		return errors.Join(domain.ErrUnsafe, err)
+	if canonical, err := filepath.EvalSymlinks(r.root); err != nil || canonical != r.root {
+		return domain.ErrUnsafe
 	}
 	return nil
 }

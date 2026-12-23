@@ -5,6 +5,7 @@ package receipt
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/modules/computer/domain/receipt"
@@ -71,7 +72,7 @@ type ConfirmResult struct{ Proof domain.Proof }
 // Confirm clears the receipt once and proves in the directory it holds that
 // none is left. A receipt it cannot read stays and refuses; after the removal
 // nothing short of the whole proof counts.
-func (s *Service) Confirm(_ context.Context, cmd ConfirmCommand) (result *ConfirmResult, err error) {
+func (s *Service) Confirm(_ context.Context, cmd ConfirmCommand) (*ConfirmResult, error) {
 	if !domain.Cleanup(cmd.ParentOperationID, cmd.EffectID) {
 		return nil, domain.ErrCleanup
 	}
@@ -79,36 +80,44 @@ func (s *Service) Confirm(_ context.Context, cmd ConfirmCommand) (result *Confir
 	if err != nil {
 		return nil, domain.Refused(err)
 	}
-	defer func() {
-		if failed := root.Release(); failed != nil {
-			result, err = nil, domain.Doubtful(failed)
-		}
-	}()
+	proof, err := s.confirm(root, cmd)
+	// A directory that cannot be closed cleanly leaves the cleanup unproven.
+	if failed := root.Release(); failed != nil {
+		return nil, domain.Doubtful(errors.Join(err, failed))
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &ConfirmResult{Proof: proof}, nil
+}
+
+// confirm proves the cleanup in the held root.
+func (s *Service) confirm(root repo.ReceiptRoot, cmd ConfirmCommand) (domain.Proof, error) {
+	none := domain.Proof{}
 	if !root.Same() {
-		return nil, domain.ErrMoved
+		return none, domain.ErrMoved
 	}
 	prior, err := s.files.Read()
 	if err != nil {
-		return nil, domain.Refused(err)
+		return none, domain.Refused(err)
 	}
 	if err := s.files.Clear(); err != nil {
-		return nil, domain.Refused(err)
+		return none, domain.Refused(err)
 	}
-	if err := s.gone(root); err != nil {
-		return nil, domain.Doubtful(err)
-	}
-	if err := root.Sync(); err != nil {
-		return nil, domain.Doubtful(err)
-	}
-	if err := s.gone(root); err != nil {
-		return nil, domain.Doubtful(err)
+	for _, step := range []func() error{
+		func() error { return s.gone(root) }, root.Sync, func() error { return s.gone(root) },
+	} {
+		if err := step(); err != nil {
+			return none, domain.Doubtful(err)
+		}
 	}
 	proof := domain.Proof{ParentOperationID: cmd.ParentOperationID, EffectID: cmd.EffectID, Readback: absent}
 	proof.RootDevice, proof.RootInode = root.Identity()
-	if proof, err = s.files.Seal(proof, prior); err != nil {
-		return nil, domain.Doubtful(err)
+	sealed, err := s.files.Seal(proof, prior)
+	if err != nil {
+		return none, domain.Doubtful(err)
 	}
-	return &ConfirmResult{Proof: proof}, nil
+	return sealed, nil
 }
 
 // gone holds that the held root is still the named one and has no receipt.

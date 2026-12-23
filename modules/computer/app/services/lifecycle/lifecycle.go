@@ -8,45 +8,40 @@ package lifecycle
 
 import (
 	"context"
-	"sync"
 	"time"
 
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
-	fence "github.com/legrch/farol/modules/computer/app/services/fence"
 	domain "github.com/legrch/farol/modules/computer/domain/lifecycle"
 )
 
 // patience is how long a preparation or a proof waits for the members to go.
 const patience = 5 * time.Second
 
-// History preserves the shell markers of the execution fence at a fresh start.
-type History interface {
-	Archive(context.Context, fence.ArchiveCommand) (*fence.ArchiveResult, error)
-}
-
 type Service struct {
 	files   repo.Lifecycle
-	history History
+	history capability.ShellHistory
 	id      string
 
-	mu          sync.Mutex
+	// turn guards what follows: one value in it is the right to use it.
+	turn        chan struct{}
 	state       domain.State
 	interrupted bool
 }
 
 // New names this owner's lifetime, so that a proof of its Stop is told from
 // another owner's.
-func New(files repo.Lifecycle, history History) (*Service, error) {
+func New(files repo.Lifecycle, history capability.ShellHistory) (*Service, error) {
 	id, err := files.Identity()
 	if err != nil {
 		return nil, domain.Refused(err)
 	}
-	return &Service{files: files, history: history, id: id}, nil
+	return &Service{files: files, history: history, id: id, turn: make(chan struct{}, 1)}, nil
 }
 
 func (s *Service) with(change func(*domain.State)) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.turn <- struct{}{}
+	defer func() { <-s.turn }()
 	change(&s.state)
 }
 
@@ -218,7 +213,9 @@ type JoinResult struct{ Member *Member }
 
 // Member is one living process of a launch contract.
 type Member struct {
-	once   sync.Once
+	// turn guards the one departure.
+	turn   chan struct{}
+	left   bool
 	marker string
 	lock   repo.LifetimeLock
 	err    error
@@ -238,7 +235,7 @@ func (s *Service) Join(ctx context.Context, cmd JoinCommand) (*JoinResult, error
 	if err != nil {
 		return nil, released(outcome(err, wrote), lock)
 	}
-	return &JoinResult{Member: &Member{marker: marker, lock: lock}}, nil
+	return &JoinResult{Member: &Member{turn: make(chan struct{}, 1), marker: marker, lock: lock}}, nil
 }
 
 func (s *Service) join(digest string) (string, bool, error) {
@@ -280,21 +277,25 @@ type LeaveResult struct{}
 // until the process is gone.
 func (s *Service) Leave(_ context.Context, cmd LeaveCommand) (*LeaveResult, error) {
 	member := cmd.Member
-	member.once.Do(func() {
-		if !cmd.EffectsUnresolved {
-			if err := s.files.Unmark(member.marker); err != nil {
-				member.err = domain.Refused(err)
-				return
-			}
-		}
-		if err := s.files.Sync(); err != nil {
-			member.err = domain.Doubtful(err)
-			return
-		}
-		member.err = released(nil, member.lock)
-	})
+	member.turn <- struct{}{}
+	defer func() { <-member.turn }()
+	if !member.left {
+		member.left, member.err = true, s.leave(member, cmd.EffectsUnresolved)
+	}
 	if member.err != nil {
 		return nil, member.err
 	}
 	return &LeaveResult{}, nil
+}
+
+func (s *Service) leave(member *Member, unresolved bool) error {
+	if !unresolved {
+		if err := s.files.Unmark(member.marker); err != nil {
+			return domain.Refused(err)
+		}
+	}
+	if err := s.files.Sync(); err != nil {
+		return domain.Doubtful(err)
+	}
+	return released(nil, member.lock)
 }

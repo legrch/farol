@@ -69,7 +69,7 @@ type ArchiveResult struct{ Interrupted bool }
 // Archive preserves the markers of interrupted commands as history, for a fresh
 // start that holds the lifetime alone. Nothing is parsed, rewritten or removed,
 // and a half-done archive is finished by the next one.
-func (s *Service) Archive(ctx context.Context, _ ArchiveCommand) (result *ArchiveResult, err error) {
+func (s *Service) Archive(ctx context.Context, _ ArchiveCommand) (*ArchiveResult, error) {
 	_, present, err := s.files.Entries()
 	if err != nil {
 		return nil, domain.Refused(err)
@@ -81,29 +81,32 @@ func (s *Service) Archive(ctx context.Context, _ ArchiveCommand) (result *Archiv
 	if err != nil {
 		return nil, err
 	}
-	defer func() {
-		if err = released(err, lock); err != nil {
-			result = nil
-		}
-	}()
+	interrupted, err := s.archive()
+	if err = released(err, lock); err != nil {
+		return nil, err
+	}
+	return &ArchiveResult{Interrupted: interrupted}, nil
+}
+
+// archive runs with the admission held alone.
+func (s *Service) archive() (bool, error) {
 	names, _, err := s.files.Entries()
 	if err != nil {
-		return nil, domain.Refused(err)
+		return false, domain.Refused(err)
 	}
-	result = &ArchiveResult{}
-	moved := false
+	found, moved := false, false
 	for _, name := range names {
 		interrupted, renamed, err := s.preserve(name)
 		if err != nil {
 			if moved {
-				return nil, domain.Doubtful(err)
+				return false, domain.Doubtful(err)
 			}
-			return nil, domain.Refused(err)
+			return false, domain.Refused(err)
 		}
-		result.Interrupted = result.Interrupted || interrupted
+		found = found || interrupted
 		moved = moved || renamed
 	}
-	return result, nil
+	return found, nil
 }
 
 func (s *Service) preserve(name string) (interrupted, moved bool, err error) {

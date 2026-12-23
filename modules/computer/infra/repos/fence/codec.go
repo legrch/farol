@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"path/filepath"
 	"strconv"
 
 	"golang.org/x/sys/unix"
@@ -18,8 +17,6 @@ import (
 
 // reach bounds a record read through Load, which the TypeScript read whole.
 const reach = 1 << 20
-
-func evaluate(path string) (string, error) { return filepath.EvalSymlinks(path) }
 
 // decode accepts exactly the five fields of a record and nothing else. Field
 // names are matched by their spelling: encoding/json would accept other cases.

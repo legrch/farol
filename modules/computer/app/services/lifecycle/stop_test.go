@@ -35,7 +35,7 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		os.Exit(2)
 	}
-	s, err := New(repo, fence.New(history, time.Now))
+	s, err := New(repo, fence.Borrow(fence.New(history, time.Now)))
 	if err != nil {
 		os.Exit(3)
 	}

@@ -258,7 +258,7 @@ func lifecycle(t *testing.T, root string) owner {
 		if err != nil {
 			t.Fatal(err)
 		}
-		current, err := lifetimes.New(repo, service.New(history, time.Now))
+		current, err := lifetimes.New(repo, service.Borrow(service.New(history, time.Now)))
 		if err != nil {
 			t.Fatal(err)
 		}

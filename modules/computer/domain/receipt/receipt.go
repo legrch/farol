@@ -84,7 +84,7 @@ func (r Receipt) Valid() bool {
 			return false
 		}
 	}
-	at, err := time.Parse(Timestamp, r.RecordedAt)
+	at, err := time.ParseInLocation(Timestamp, r.RecordedAt, time.UTC)
 	return err == nil && at.Format(Timestamp) == r.RecordedAt &&
 		r.Schema == 1 && r.TaskEpoch >= 0 && r.Generation >= 0 &&
 		sha.MatchString(r.ChallengeSHA256) && sha.MatchString(r.CallIDSHA256) &&
@@ -144,11 +144,11 @@ func (r Receipt) Judge(e Expectation) Reason {
 	case e.Workspace != "" && r.WorkspaceID != e.Workspace:
 		return Requested
 	}
-	recorded, err := time.Parse(time.RFC3339Nano, r.RecordedAt)
+	recorded, err := time.ParseInLocation(time.RFC3339Nano, r.RecordedAt, time.UTC)
 	if err != nil {
 		return Recorded
 	}
-	prepared, err := time.Parse(time.RFC3339Nano, e.PreparedAt)
+	prepared, err := time.ParseInLocation(time.RFC3339Nano, e.PreparedAt, time.UTC)
 	if err != nil {
 		return Prepared
 	}

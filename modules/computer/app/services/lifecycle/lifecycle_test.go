@@ -102,7 +102,7 @@ func at(t *testing.T, root string) (*Service, *faults, string) {
 		t.Fatal(err)
 	}
 	repo := &faults{Repo: real}
-	s, err := New(repo, fence.New(history, time.Now))
+	s, err := New(repo, fence.Borrow(fence.New(history, time.Now)))
 	if err != nil {
 		t.Fatal(err)
 	}
