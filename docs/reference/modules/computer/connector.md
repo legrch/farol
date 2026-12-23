@@ -519,14 +519,28 @@ hold. A record of what became of a Send, and the confirmation, are never refused
 for the slot.
 
 No Go owner covers the whole of an app check or of a deep test: the Send and the
-wait for the receipt are the desktop's, and Go sees no end of them. The desktop's
-own admissions cover them, and `computer.authority.hold` of kind `check`, when
-served, must claim with `Check`: an exclusive claim would refuse the very checks
-it covers.
+wait for the receipt are the desktop's, and Go sees no end of them.
+`computer.authority.hold` of kind `check` covers them. It claims as a check, so
+the checks which it covers go on under it.
 
-Not joined yet: `serve` composes no slot. `ConnectionCheckOwner.Holds`, custody's
-`Slot` and the folder owner's `Slot` take the start owner's one `Slot`; an owner
-without it claims nothing.
+A check that lasts between its calls, the connection check and that hold, never
+locks the owner out. `EndChecks` takes the slot back from each:
+
+- the owner's Stop, a Quit's and an installed update's, unless an unfinished
+  original stop refuses it;
+- the removal of a folder, and a change of a folder's access to `read`, unless an
+  Agent or another holder of the authority refuses it.
+
+The ended connection check is settled at once as a superseded one is: `refused
+before send` where it was never armed, `unknown` after that. No later step of it is
+taken, the record of its Send and its confirmation answer unknown, and it is never
+sent again. A command of a check under way ends by itself. Every other change, the
+key's included, a start and a repair are refused while a check holds the slot. A
+resume that the slot refused sent nothing and is asked again every 30 seconds,
+until it is made or an owner's Stop, a write of the settings or a Quit ends it.
+
+One `Slot` is composed in `serve` for all of them: the start owner, the
+connection check, custody and the folder owner.
 
 ## The Go owner of the automatic resume (not yet called)
 

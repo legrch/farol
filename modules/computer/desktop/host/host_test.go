@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
+	"strings"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	app "github.com/legrch/farol/modules/computer/app/services/host"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -106,5 +108,36 @@ func TestTheMethodsAreOrderedAndTheirBodiesClosed(t *testing.T) {
 		if method.Concurrent || !wire.RequiresOperationID(name) {
 			t.Fatal(name)
 		}
+	}
+}
+
+// told is the image owner that notes what it was asked to recheck.
+type told struct{ image capability.Image }
+
+func (i *told) Recheck(_ context.Context, asked capability.Image) error {
+	i.image = asked
+	return nil
+}
+
+func TestThePushNamesTheDigestOfAPinnedCopy(t *testing.T) {
+	seen := &told{}
+	owner := app.New(app.Dependencies{Image: seen})
+	s := &served{t: t, owner: owner, methods: Methods(owner)}
+	digest := strings.Repeat("a", 64)
+	push := func(counter, digest string) string {
+		return `{"counter":"` + counter + `",` + quiet + `,"resources":{"executable":"/copy/run","directory":"/copy/code","pinned":true` + digest + `}}`
+	}
+	s.ok("computer.desktop.facts", push("1", `,"digest":"`+digest+`"`), `{"applied":true}`)
+	if _, err := owner.Resources(context.Background(), app.ResourcesQuery{}); err != nil ||
+		seen.image != (capability.Image{Directory: "/copy/code", Executable: "/copy/run", Digest: digest}) {
+		t.Fatal(seen.image, err)
+	}
+	// One that is not told reaches the owner of the image as such, which refuses it.
+	s.ok("computer.desktop.facts", push("2", ""), `{"applied":true}`)
+	if _, err := owner.Resources(context.Background(), app.ResourcesQuery{}); err != nil || seen.image.Digest != "" {
+		t.Fatal(seen.image, err)
+	}
+	if got := s.call("computer.desktop.facts", push("3", `,"digest":"short"`)); got.Status == "ok" {
+		t.Fatal("no digest")
 	}
 }

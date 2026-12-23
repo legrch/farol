@@ -7,7 +7,6 @@ import (
 
 	authoritysvc "github.com/legrch/farol/modules/computer/app/services/authority"
 	foldersvc "github.com/legrch/farol/modules/computer/app/services/folder"
-	hostservice "github.com/legrch/farol/modules/computer/app/services/host"
 	settingssvc "github.com/legrch/farol/modules/computer/app/services/settings"
 	startsvc "github.com/legrch/farol/modules/computer/app/services/start"
 	auditdesktop "github.com/legrch/farol/modules/computer/desktop/audit"
@@ -33,7 +32,7 @@ type authorityArea struct {
 	settings  *settingssvc.Service
 	folders   *foldersvc.Service
 
-	// slot is the connector's one task.
+	// slot is the runtime's.
 	slot      *admission.Slot
 	tunnel    tunneldesktop.Client
 	facts     hostdesktop.Desktop
@@ -56,7 +55,7 @@ func (a *authorityArea) compose() {
 	// Nothing but the session itself serves the connector in this process.
 	session := &connectordesktop.StartSession{Host: r.connector.Host, Publication: connectordesktop.Acknowledged(r.ingress.root),
 		LifecycleRoot: computerAuthority(a.directory), NewID: desktop.NewID, Served: func(context.Context) error { return nil }}
-	a.slot, a.starts = new(admission.Slot), new(lateStarts)
+	a.slot, a.starts = r.slot, new(lateStarts)
 	a.tunnel = tunneldesktop.Client{Adapter: func() *tunneldesktop.Adapter { return r.tunnel }, Host: a.host}
 	a.authority = authoritysvc.New(authoritysvc.Dependencies{
 		Records: authoritydesktop.Records{Settings: a.settings}, Stops: r.ingress.stopOwner,
@@ -86,7 +85,3 @@ func (a *authorityArea) calls(commanded func(context.Context, bool)) authorityde
 		Slot: a.slot, Commanded: commanded, Holds: authoritydesktop.NewHolds(), NewID: folderdesktop.NewID,
 		State: document.Shown, Claim: document.Claim}
 }
-
-// newFacts holds what only the desktop knows; until it was pushed, admission is
-// closed.
-func newFacts() *hostservice.Service { return hostservice.New(hostservice.Dependencies{}) }

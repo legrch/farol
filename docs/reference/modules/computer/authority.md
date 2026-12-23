@@ -178,11 +178,10 @@ at every recheck, not at the capture alone; and Release's read also refuses a
 second name of a file, a directory that another account owns or writes, and a
 tree over its limits.
 
-Not joined yet. The facts carry `executable`, `directory` and `pinned`; the
-`digest` of a pinned app has no field on the wire, and `serve` composes no image
-owner. Until both are there every pinned start answers
-`CONNECTOR_EXECUTION_RESOURCES_UNCONFIRMED`. The desktop has all three in the
-resources origin of a correlated relaunch (`update/startup.ts`):
+The facts carry `executable`, `directory`, `pinned` and `digest`, and `serve`
+composes the owner over Release's answer. A pinned app without a `digest` answers
+`CONNECTOR_EXECUTION_RESOURCES_UNCONFIRMED` at every start. The desktop has all of
+them in the resources origin of a correlated relaunch (`update/startup.ts`):
 `execution.executable`, `execution.directory` and `execution.digest`, which is
 the target digest of the update operation.
 

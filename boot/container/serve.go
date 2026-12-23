@@ -206,7 +206,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 			return err
 		}
 		// wire: Computer's ingress and connector, and the facts the desktop pushes.
-		r.desktopFacts = newFacts()
+		r.desktopFacts, r.slot = newAdmissions(new(releaseArea).images())
 		r.ingress, err = computers.ingress()
 		if err != nil {
 			return err

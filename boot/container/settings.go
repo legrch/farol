@@ -128,7 +128,7 @@ func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error
 	r.custody = custodydesktop.Calls{State: r.document.Shown, Claim: r.document.Claim, Custody: custodysvc.New(custodysvc.Dependencies{
 		Authority: custodydesktop.Reservation{}, Records: custodydesktop.Records{Settings: area.writer}, Keys: keys, Claims: claims,
 		Process: custodydesktop.Process{Tunnel: func() computerclient.TunnelState { return r.tunnel.State() }},
-		Proofs:  connectordesktop.Proofs{Connector: r.connector}, BuildID: r.buildID, Now: time.Now,
+		Proofs:  connectordesktop.Proofs{Connector: r.connector}, BuildID: r.buildID, Now: time.Now, Slot: r.slot,
 		NewID: func() string { id, _ := (taskid.Random{}).New(); return id }})}
 	return nil
 }
@@ -288,7 +288,7 @@ func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error
 		// The desktop's own journal of the edits it admitted before this core did.
 		Journal:   folderrepo.Journal{Root: filepath.Join(directory, "workspace-mutations")},
 		Connector: folderConnector{r}, BuildID: r.buildID, Home: area.launch.Home, Now: time.Now,
-		NewID: folderdesktop.NewID, WithTimeout: context.WithTimeout,
+		NewID: folderdesktop.NewID, WithTimeout: context.WithTimeout, Slot: r.slot,
 	})
 	r.folders = &folderdesktop.Wire{Folders: commands, Shown: r.document.Shown, Claim: r.document.Claim}
 	r.startConnection(newAuthority(r, directory, area.writer, commands))

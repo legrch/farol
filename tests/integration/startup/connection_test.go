@@ -216,13 +216,53 @@ func TestAHoldExcludesAChangeUntilItsReleaseOrTheEndOfItsConnection(t *testing.T
 			t.Fatal(made.Status, code(made.Code))
 		}
 	}
+}
 
-	// A check takes the connector's one task and leaves the authority free.
-	check := over[wire.ComputerAuthorityHeld](other, s, "computer.authority.hold", kind("check"))
-	if twice := ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", kind("check")); check.Status != "done" ||
-		twice.Status != "refused" || code(twice.Code) != "CONNECTOR_ALREADY_RUNNING" {
-		t.Fatal(check.Status, twice.Status, code(twice.Code))
+// A check holds the connector's one task: the connection check under it goes on,
+// a start and a change wait. Nobody gives it back, and the owner's Stop ends it.
+func TestACheckHoldsTheConnectorUntilTheOwnersStop(t *testing.T) {
+	s := begin(t)
+	s.push("1", false, false)
+	check := ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", wire.ComputerAuthorityHold{Kind: "check"})
+	if check.Status != "done" || check.Id == nil {
+		t.Fatal(check.Status, code(check.Code))
 	}
+	const attempt = "11111111-1111-4111-8111-111111111111"
+	claimed := s.send(context.Background(), attempt, "computer.check.claim",
+		wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: strings.Repeat("a", 64)})
+	if claimed.Status != "ok" {
+		t.Fatal(claimed.Status, claimed.Code)
+	}
+	blocked := func(want string) {
+		t.Helper()
+		got := ask[wire.ComputerConnectorStarted](s, "computer.connector.start", wire.ComputerConnectorStart{Kind: "start"})
+		if got.Status != "refused" || (code(got.Code) == "CONNECTOR_ALREADY_RUNNING") != (want == "held") {
+			t.Fatal(want, got.Status, code(got.Code))
+		}
+	}
+	blocked("held")
+	if got := ask[wire.ComputerAuthorityChanged](s, "computer.authority.change", rename("Held")); got.Status != "refused" || code(got.Code) != "CONNECTOR_STOP_REQUIRED" {
+		t.Fatal(got.Status, code(got.Code))
+	}
+	if got := ask[wire.ComputerConnectorStopped](s, "computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}); got.Status != "done" {
+		t.Fatal(got.Status, code(got.Code))
+	}
+	blocked("free")
+	var settled wire.ComputerCheckClaimResponse
+	seen := s.send(context.Background(), attempt, "computer.check.claim",
+		wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: strings.Repeat("a", 64)})
+	if err := json.Unmarshal(seen.Data, &settled); err != nil || settled.Phase != "refused_before_send" || settled.First {
+		t.Fatal(settled, err)
+	}
+	if got := ask[wire.ComputerAuthorityChanged](s, "computer.authority.change", rename("Free")); got.Status != "done" {
+		t.Fatal(got.Status, code(got.Code))
+	}
+	// The late release of what was ended frees nothing of another.
+	next := ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", wire.ComputerAuthorityHold{Kind: "check"})
+	ask[wire.ComputerAuthorityReleased](s, "computer.authority.release", wire.ComputerAuthorityRelease{Id: *check.Id})
+	blocked("held")
+	ask[wire.ComputerAuthorityReleased](s, "computer.authority.release", wire.ComputerAuthorityRelease{Id: *next.Id})
+	blocked("free")
 }
 
 func TestAStartIsRefusedWhileNobodySaidWhatTheDesktopKnows(t *testing.T) {
