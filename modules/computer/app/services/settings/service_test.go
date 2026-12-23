@@ -39,6 +39,8 @@ type world struct {
 	// on runs inside the named port call, before it answers.
 	on      map[string]func()
 	onFence func()
+	// served says an approval is served: a withdrawal ends it, also a failed one.
+	served bool
 	// bounded says the last withdrawal had a deadline of its own.
 	bounded bool
 }
@@ -112,6 +114,8 @@ func (w *world) Withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
 		return nil, err
 	}
 	_, w.bounded = ctx.Deadline()
+	w.reached("withdraw")
+	w.served = false
 	w.asked = append(w.asked, "withdraw")
 	if w.withdraw != nil {
 		return nil, w.withdraw
@@ -121,6 +125,7 @@ func (w *world) Withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
 
 func (w *world) Publish(context.Context, *document.Object) error {
 	w.asked = append(w.asked, "publish")
+	w.served = w.publish == nil
 	return w.publish
 }
 

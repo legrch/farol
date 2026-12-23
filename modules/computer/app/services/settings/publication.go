@@ -52,6 +52,17 @@ func (s *Service) moves(ctx context.Context, before, candidate, original *docume
 	return changed, s.unmoved(original)
 }
 
+// withdraw stops serving the approval and shows that: none is served in any
+// state from here on, whether or not a publication follows, and also where the
+// call failed, since it may have taken effect.
+func (s *Service) withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
+	publisher, err := s.authority.Withdraw(ctx)
+	s.mu.lock()
+	s.mark()
+	s.mu.unlock()
+	return publisher, err
+}
+
 // distrust keeps the failure of a serving call: it may have completed, so it
 // is not made again.
 func (s *Service) distrust(err error) {
@@ -74,7 +85,7 @@ func (s *Service) Publish(ctx context.Context, _ PublishCommand) (*PublishResult
 	if current == nil || s.lost() || s.authority == nil {
 		return &PublishResult{s.refused(codeUnavailable)}, nil
 	}
-	publisher, err := s.authority.Withdraw(ctx)
+	publisher, err := s.withdraw(ctx)
 	if err == nil {
 		s.withdrawn = false
 		err = publisher.Publish(ctx, s.floored(current))
@@ -141,7 +152,7 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 			return err
 		}
 		if changed && s.authority != nil {
-			if publisher, err = s.authority.Withdraw(ctx); err != nil {
+			if publisher, err = s.withdraw(ctx); err != nil {
 				attempted = true
 				if s.deps.Delivery {
 					s.distrust(err)

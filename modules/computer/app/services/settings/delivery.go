@@ -116,7 +116,7 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 		}
 		var publisher peer.DocumentPublisher
 		if changed && s.authority != nil {
-			if publisher, err = s.authority.Withdraw(ctx); err != nil {
+			if publisher, err = s.withdraw(ctx); err != nil {
 				// The call may have completed: the uncertainty is kept, not retried.
 				s.distrust(err)
 				return publication(repo.DocumentUnknown), nil
@@ -210,14 +210,11 @@ func (s *Service) fence(ctx context.Context) error {
 	}
 	owed, done := s.deps.WithTimeout(context.WithoutCancel(ctx), withdrawalLimit)
 	defer done()
-	if _, err := s.authority.Withdraw(owed); err != nil {
+	if _, err := s.withdraw(owed); err != nil {
 		s.cut.err = err
 		return err
 	}
 	s.withdrawn = true
-	s.mu.lock()
-	s.mark()
-	s.mu.unlock()
 	return nil
 }
 
