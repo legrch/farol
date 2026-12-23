@@ -37,7 +37,6 @@ type Contexts interface {
 // Ports are what the desktop answers for the owner it is given to.
 type Ports struct {
 	Pages     client.ContextPages
-	Fences    client.ContextFences
 	Codec     client.ContextCodec
 	Persisted func(session.Session)
 }
@@ -204,7 +203,7 @@ func (a *Adapter) open(_ context.Context, body wire.ChatSessionOwner) (*desktop.
 	}
 	if a.owner == nil {
 		pages := desk{queue: a.queue, uploads: a.uploads, stop: a.stop}
-		owner, err := a.build(body.Owner, body.Profile, Ports{Pages: pages, Fences: pages, Codec: pages, Persisted: a.persisted})
+		owner, err := a.build(body.Owner, body.Profile, Ports{Pages: pages, Codec: pages, Persisted: a.persisted})
 		if err != nil {
 			return refused("context_session_open_failed")
 		}

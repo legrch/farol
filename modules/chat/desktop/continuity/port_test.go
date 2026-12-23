@@ -32,7 +32,7 @@ func (d *desktopSide) serveAsk(reply func(wire.ChatSessionAsk) wire.ChatSessionA
 func TestPorts(t *testing.T) {
 	d := serve(t)
 	d.open()
-	pages, fences, codec := d.owner.ports.Pages, d.owner.ports.Fences, d.owner.ports.Codec
+	pages, codec := d.owner.ports.Pages, d.owner.ports.Codec
 	ctx := context.Background()
 	binding := session.Binding{TaskID: "task"}
 	ref := client.PageRef{Binding: binding, OperationID: "op", Source: session.RetainedAgent, URL: "https://x/c/1"}
@@ -108,12 +108,6 @@ func TestPorts(t *testing.T) {
 	for kind, run := range map[string]func() error{
 		"reset":   func() error { _, err := pages.Reset(ctx, ref); return err },
 		"dispose": func() error { return pages.Dispose(ctx, ref) },
-		"raise":   func() error { return fences.Raise(ctx, "op", "task") },
-		"lower":   func() error { return fences.Lower(ctx, "op") },
-		"release": func() error { return fences.Release(ctx, "task") },
-		"reconcile": func() error {
-			return fences.Reconcile(ctx, []client.FencedSummary{{OperationID: "op", TaskID: "task"}})
-		},
 		"handoff": func() error {
 			replacement, refusal, err := codec.Build(session.HostCompaction{}, session.Envelope{OperationID: "op"}, session.HandoffLimits{})
 			if err == nil && (replacement == nil || refusal != "") {
@@ -133,9 +127,6 @@ func TestPorts(t *testing.T) {
 				t.Fatal(kind, ask.Kind)
 			}
 		}
-	}
-	if fences.Reconcile(ctx, make([]client.FencedSummary, fencedMaximum+1)) == nil {
-		t.Fatal("too many fences are not cut")
 	}
 	d.want("chat.session.note", wire.ChatSessionNote{Ask: "999"}, "refused", "context_ask_unknown")
 	d.want("chat.session.answer", wire.ChatSessionAnswer{Ask: "999"}, "refused", "context_ask_unknown")

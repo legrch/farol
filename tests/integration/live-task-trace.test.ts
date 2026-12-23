@@ -496,12 +496,6 @@ function main(
     contextProviderProfileId: "profile",
     contextModel: "model",
     callerRelay: () => null,
-    createExecutionFence: () => ({
-      raise: async () => undefined,
-      lower: async () => undefined,
-      release: async () => undefined,
-      reconcile: async () => undefined,
-    }),
     window: () => ({
       webContents: {
         send: (

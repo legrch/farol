@@ -14,7 +14,6 @@ import { PhysicalCodexHandoffAuthority } from "../../modules/chat/infra/native/a
 import { SharedCodexProxyHost } from "../../modules/chat/infra/native/proxy";
 import { clearAndConfirmOriginalConnectorVerificationReceipt } from "../../modules/computer/infra/mcp/receipt";
 import { clearConnectorVerificationReceipt } from "../../modules/computer/infra/mcp/receipt";
-import { PrivateExecutionFence } from "../../modules/computer/infra/mcp/fence";
 import { PrivateMcpLifecycle } from "../../modules/computer/infra/mcp/lifecycle";
 import {
   NativeReadonlyWorkspace,
@@ -53,7 +52,6 @@ const host = composeDesktopHost({
       }),
     createComputerLifecycle: (secureMcpLaunch) =>
       new PrivateMcpLifecycle(secureMcpLaunch),
-    createExecutionFence: (root) => new PrivateExecutionFence({ root }),
     createDesktopHelperLifetime,
     announceDrainedQuit: () => announceDrainedQuit(),
     updateIdleCheckMs: UPDATE_IDLE_CHECK_MS,

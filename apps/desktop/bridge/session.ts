@@ -46,7 +46,7 @@ export type ContextLink = Readonly<{
 }>;
 
 export type ContextSessionCallbacks = Readonly<{
-  // One page, fence or codec ask. Throwing answers that it failed.
+  // One page or codec ask. Throwing answers that it failed.
   ask(ask: ChatSessionAsk, link: ContextLink): Promise<ContextReply>;
   // What a task shows of its context changed.
   view(view: ChatSessionView): void;

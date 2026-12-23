@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	chatsaved "github.com/legrch/farol/modules/chat/app/services/conversation"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
@@ -16,16 +17,20 @@ import (
 	turnclock "github.com/legrch/farol/modules/chat/infra/clock"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	chatlease "github.com/legrch/farol/modules/chat/infra/lease"
+	fencepeer "github.com/legrch/farol/modules/chat/infra/peer/fence"
 	savedrepo "github.com/legrch/farol/modules/chat/infra/repos/conversation"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	operationrepo "github.com/legrch/farol/modules/chat/infra/repos/operation"
 	auditsvc "github.com/legrch/farol/modules/computer/app/services/audit"
+	fencesvc "github.com/legrch/farol/modules/computer/app/services/fence"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
+	fencect "github.com/legrch/farol/modules/computer/contracts/fence"
 	auditdesktop "github.com/legrch/farol/modules/computer/desktop/audit"
 	"github.com/legrch/farol/modules/computer/domain/audit"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	auditrepo "github.com/legrch/farol/modules/computer/infra/repos/audit"
+	fencerepo "github.com/legrch/farol/modules/computer/infra/repos/fence"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
@@ -34,6 +39,23 @@ import (
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
 )
+
+// computerAuthority is the launch root under a state directory that the
+// connector, its processes and the context owner share. The desktop app names
+// it the same.
+func computerAuthority(directory string) string {
+	return filepath.Join(directory, "secure-mcp-connector", "computer-authority")
+}
+
+// ContextFences is the execution fence of one state directory as the context
+// owner raises it.
+func ContextFences(directory string) (client.ContextFences, error) {
+	files, err := fencerepo.New(computerAuthority(directory))
+	if err != nil {
+		return nil, err
+	}
+	return fencepeer.New(fencect.New(fencesvc.New(files, time.Now))), nil
+}
 
 // storageArea is what one start keeps on disk: the profile roots and the owners
 // over them.

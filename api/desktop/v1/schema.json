@@ -7116,13 +7116,6 @@
         "model": { "type": "string", "minBytes": 1, "maxBytes": 640 }
       }
     },
-    "ChatSessionFenced": {
-      "type": "object",
-      "fields": {
-        "operation": { "type": "string", "minBytes": 1, "maxBytes": 640 },
-        "task": { "type": "string", "minBytes": 1, "maxBytes": 640 }
-      }
-    },
     "ChatSessionAsk": {
       "type": "object",
       "fields": {
@@ -7136,11 +7129,7 @@
             "observe",
             "reset",
             "dispose",
-            "handoff",
-            "raise",
-            "lower",
-            "release",
-            "reconcile"
+            "handoff"
           ]
         },
         "operation": {
@@ -7194,11 +7183,6 @@
           "type": "string",
           "minBytes": 0,
           "maxBytes": 524288,
-          "optional": true
-        },
-        "fenced": {
-          "type": "ChatSessionFenced[]",
-          "maxItems": 2048,
           "optional": true
         }
       }

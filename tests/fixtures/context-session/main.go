@@ -29,7 +29,7 @@ func compose(profile, directory string) (*desktop.Server, desktop.Step, error) {
 			return nil
 		}
 		return build(directory)
-	})
+	}, container.ContextFences)
 	if err != nil {
 		return nil, nil, err
 	}

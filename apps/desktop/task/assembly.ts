@@ -50,7 +50,6 @@ export type TaskAssemblyPorts = Pick<
     | "contextProviderProfileId"
     | "contextModel"
     | "callerRelay"
-    | "createExecutionFence"
   > &
   Readonly<{
     statePaths: () => ReturnType<NativeAssemblyPorts["statePaths"]> &
@@ -293,7 +292,6 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     agent,
     admissionReady: ports.chatGptTaskAdmissionReady,
     callerRelay: ports.callerRelay,
-    createExecutionFence: ports.createExecutionFence,
     publishTasksState,
     openLiveTaskSurface,
     createLiveChatGptRoute,

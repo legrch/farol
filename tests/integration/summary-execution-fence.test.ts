@@ -85,10 +85,14 @@ describe("summary-only phase fences the Computer connector as the product compos
       );
       roots.push(root);
       await fs.mkdir(path.join(root, "core"), { mode: 0o700 });
-      // The launch root the desktop and the connector's MCP process share.
-      const launchRoot = path.join(root, "computer-authority");
-      await fs.mkdir(launchRoot, { recursive: true, mode: 0o700 });
-      const desktopFence = new PrivateExecutionFence({ root: launchRoot });
+      // The launch root the core and the connector's MCP process share.
+      const launchRoot = path.join(
+        root,
+        "core",
+        "state",
+        "secure-mcp-connector",
+        "computer-authority",
+      );
 
       // The independent effect observer: it counts every read the fence admits.
       // The connector's process holds its own reader over the same records.
@@ -161,7 +165,6 @@ describe("summary-only phase fences the Computer connector as the product compos
           createFallback: vi.fn(),
           forget: async () => true,
         },
-        fence: desktopFence,
       });
       const { controller } = owner;
       runtime = await startRouteBRuntime({

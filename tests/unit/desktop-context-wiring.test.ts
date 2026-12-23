@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { composition, entry, everyStep } from "../support/composition";
+import { composition, everyStep } from "../support/composition";
 
 // The Route B and context host lives in apps/desktop/task/context.ts and is
 // tested there with injected ports. Nothing else checks which main-process
@@ -99,17 +99,8 @@ describe("Route B and context host wiring in main", () => {
       expect(block).toContain(` ${name},`);
       expect(thread).not.toMatch(new RegExp(`\\blet ${name}\\b`));
     }
-    expect(block).toContain(
-      " createExecutionFence: ports.createExecutionFence,",
-    );
     expect(block).toContain(" routeBTaskSurfaces: routeBTaskLifecycle,");
     expect(block).toContain(" routeTurnOwner: routeTurns.owner,");
-    expect(composition("tasks")).toContain(
-      "createExecutionFence: parts.createExecutionFence,",
-    );
-    expect(entry().replace(/\s+/g, " ")).toContain(
-      " createExecutionFence: (root) => new PrivateExecutionFence({ root }),",
-    );
     expect(block).not.toMatch(/\(value\) =>/);
     expect(block).not.toMatch(/ set[A-Z]\w*:/);
   });

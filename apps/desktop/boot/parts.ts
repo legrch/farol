@@ -28,10 +28,7 @@ export type DesktopComputerLifecycle = ReturnType<
   Readonly<{ hasInterruptedShellHistory: boolean }>;
 
 export type DesktopParts = Readonly<
-  Pick<
-    TaskAssemblyPorts,
-    "CancelAgentAssignment" | "AcknowledgeAgentResult" | "createExecutionFence"
-  > &
+  Pick<TaskAssemblyPorts, "CancelAgentAssignment" | "AcknowledgeAgentResult"> &
     Pick<
       ConfigurationAssemblyPorts,
       | "SharedCodexProxyHost"

@@ -20,7 +20,6 @@ export type ThreadAssemblyPorts = Pick<
   | "contextProviderProfileId"
   | "contextModel"
   | "callerRelay"
-  | "createExecutionFence"
   | "publishTasksState"
   | "openLiveTaskSurface"
   | "createLiveChatGptRoute"
@@ -126,7 +125,6 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     createLiveChatGptRoute,
     createContextSummaryFallbackRoute,
     connectContextSession,
-    createExecutionFence: ports.createExecutionFence,
     createCodexContextController,
     startRouteBRuntime,
   });

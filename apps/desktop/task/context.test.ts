@@ -11,14 +11,10 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
-import {
-  createContextHost,
-  type ContextHostPorts,
-  type ExecutionFence,
-} from "./context";
+import { createContextHost, type ContextHostPorts } from "./context";
 
 // The Route B and context host over scripted owners. Main's `let`s are fields
-// the ports read afresh; the controller, the fence, the Route B starter and the
+// the ports read afresh; the controller, the Route B starter and the
 // routes are fakes that record what they were given; the local task owner, its
 // registry and the mutation gate are the real ones, and the state directory is a real private
 // temporary directory so the recovery record is written on a real file system.
@@ -107,18 +103,6 @@ function build(
     ports: { publishTasksState: () => publishTasksState() },
   });
 
-  const fence = {
-    raise: vi.fn(async () => {}),
-    lower: vi.fn(async () => {}),
-    reconcile: vi.fn(async (_unresolved: unknown) => {}),
-    release: vi.fn(async () => {}),
-    acquireAdmission: vi.fn(async () => ({ admitted: false as const })),
-  };
-  const createExecutionFence = vi.fn((root: string) => {
-    events.push(`fence:${root}`);
-    return fake<ExecutionFence>(fence);
-  });
-
   const continuity = { id: "continuity" };
   const restore = vi.fn(
     async (_tasks: readonly string[], _loaded: boolean, _model: string) =>
@@ -156,7 +140,6 @@ function build(
       summaryFenceRecovery:
         options.recoveryFile ??
         path.join(options.root, "state", "context", "fence-recovery.json"),
-      secureMcpLaunch: path.join(options.root, "launch"),
     }),
     contextOwnerId: "owner-desktop",
     contextProviderProfileId: "profile-isolated-farol",
@@ -174,7 +157,6 @@ function build(
     createLiveChatGptRoute,
     createContextSummaryFallbackRoute,
     connectContextSession,
-    createExecutionFence,
     createCodexContextController,
     startRouteBRuntime:
       fake<ContextHostPorts["startRouteBRuntime"]>(startRouteBRuntime),
@@ -189,8 +171,6 @@ function build(
     owner,
     state,
     surface,
-    fence,
-    createExecutionFence,
     restore,
     connectContextSession,
     controller,
@@ -310,24 +290,17 @@ describe("Route B task surface", () => {
 });
 
 describe("context controller start", () => {
-  it("raises the fence on the launch root and builds the controller over Go's context owner", async () => {
+  it("builds the controller over Go's context owner", async () => {
     const root = await privateTemp();
     const h = build({ root });
     expect(h.host.controller.get()).toBeNull();
-    expect(h.host.fence.get()).toBeNull();
     await h.host.initializeCodexContextController();
-    expect(h.createExecutionFence).toHaveBeenCalledOnce();
-    expect(h.createExecutionFence).toHaveBeenCalledWith(
-      path.join(root, "launch"),
-    );
-    expect(h.host.fence.get()).toBe(h.fence);
     expect(h.host.controller.get()).toBe(h.controller);
     expect(h.controllerOptions).toHaveLength(1);
     expect(h.controllerOptions[0]).toMatchObject({
       ownerId: "owner-desktop",
       providerProfileId: "profile-isolated-farol",
       connect: h.connectContextSession,
-      fence: h.fence,
     });
     expect(h.controllerOptions[0]?.summaryRoutes).toMatchObject({
       createFallback: h.createContextSummaryFallbackRoute,
@@ -397,10 +370,10 @@ describe("context controller start", () => {
       code: "CONTEXT_BLOCKED",
     };
     await given.onContextView(threadB, context);
-    expect(h.events).toEqual([`fence:${h.ports.statePaths().secureMcpLaunch}`]);
+    expect(h.events).toEqual([]);
     await given.onContextView(threadA, context);
     expect(h.registry.get(threadA)?.context).toEqual(context);
-    expect(h.events.slice(1)).toEqual(["persist", "publish", "publish"]);
+    expect(h.events).toEqual(["persist", "publish", "publish"]);
   });
 });
 
@@ -651,14 +624,12 @@ describe("cells", () => {
   it("reflect the state the owner holds and what main writes back", async () => {
     const h = build({ root: await privateTemp() });
     expect(h.host.controller.get()).toBeNull();
-    expect(h.host.fence.get()).toBeNull();
     expect(h.host.recovery.get()).toBeNull();
     expect(h.host.routeB.get()).toBeNull();
     await h.host.initializeCodexContextController();
     await h.host.reconcileContextAfterRestart();
     await h.host.initializeRouteBRuntime();
     expect(h.host.controller.get()).toBe(h.controller);
-    expect(h.host.fence.get()).toBe(h.fence);
     expect(h.host.recovery.get()).toEqual({
       status: "reconciled",
       unresolved: 0,
@@ -673,11 +644,10 @@ describe("cells", () => {
     expect(h.startRouteBRuntime).toHaveBeenCalledTimes(2);
   });
 
-  it("a second controller start builds a fresh fence and controller over the cells", async () => {
+  it("a second controller start builds a fresh controller over the cells", async () => {
     const h = build({ root: await privateTemp() });
     await h.host.initializeCodexContextController();
     await h.host.initializeCodexContextController();
-    expect(h.createExecutionFence).toHaveBeenCalledTimes(2);
     expect(h.createCodexContextController).toHaveBeenCalledTimes(2);
     expect(h.host.controller.get()).toBe(h.controller);
   });

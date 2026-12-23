@@ -94,7 +94,6 @@ export function composeTasks(base: DesktopBase, later: TaskStepPorts) {
     PrivateAssignmentStore: parts.PrivateAssignmentStore,
     CancelAgentAssignment: parts.CancelAgentAssignment,
     AcknowledgeAgentResult: parts.AcknowledgeAgentResult,
-    createExecutionFence: parts.createExecutionFence,
   });
   // The owner's workspace dialogs and commands and the operations log. Every
   // port that names a later declaration is a getter, read on first use.

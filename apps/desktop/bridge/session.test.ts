@@ -176,7 +176,7 @@ describe("context session bridge", () => {
     const bridge = new ContextSessionBridge(
       go.client,
       callbacks(async (ask, link) => {
-        if (ask.kind === "lower") throw new Error("no fence");
+        if (ask.kind === "dispose") throw new Error("no page");
         expect(await link.history()).toEqual(history);
         granted.push(await link.note({ url: "https://chatgpt.com/c/1" }));
         return {
@@ -200,7 +200,7 @@ describe("context session bridge", () => {
     go.push({ ask: { ask: "2", kind: "submit", length: bytes.length } });
     await vi.waitFor(() => expect(answers()).toHaveLength(2));
     expect(granted).toEqual([true, false]);
-    go.push({ ask: { ask: "3", kind: "lower" } });
+    go.push({ ask: { ask: "3", kind: "dispose" } });
     await vi.waitFor(() => expect(answers()).toHaveLength(3));
     expect(answers()[2]!.body).toEqual({ ask: "3", failed: true });
   });
