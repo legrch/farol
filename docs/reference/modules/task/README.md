@@ -122,7 +122,10 @@ a thread's first turn whether the thread is in use or closing and its page is
 open; for a Cancel the route and the turn it captured. Go judges them with the
 tasks it holds, in the order frozen in `tests/fixtures/task-command-order.txt`,
 and answers the refusal or the steps in order; it changes nothing. No answer is
-`TASK_STATE_UNAVAILABLE`, and no step is taken. A close is named whole, so a
+`TASK_STATE_UNAVAILABLE`, and no step is taken. The desktop takes an answer only
+where it is one of that command's whole plans
+(`tests/fixtures/task-command-plans.json`, held by both sides), and removes
+nothing private before the task's removal is done. A close is named whole, so a
 core lost after the removal leaves the context reported as kept while the input
 and the route still go; a removal that is not proven stops it there. The desktop
 keeps the mutation gate, the closing threads and the order of its own start and

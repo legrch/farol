@@ -1,7 +1,10 @@
 package registry
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
 	"os"
 	"strings"
 	"testing"
@@ -9,7 +12,11 @@ import (
 
 // The table was written by the TypeScript that decided these refusals. A row is
 // a command, what differs from the case that allows everything, and the answer.
-const orderTable = "../../../../tests/fixtures/task-command-order.txt"
+const (
+	orderTable = "../../../../tests/fixtures/task-command-order.txt"
+	// The plans the desktop takes, which its own test holds against this file.
+	planTable = "../../../../tests/fixtures/task-command-plans.json"
+)
 
 const orderTask = "task-1"
 
@@ -100,6 +107,42 @@ func TestStepsAnswersEveryRowOfTheFrozenOrder(t *testing.T) {
 		if got := orderAnswer(command, steps, err); got != want {
 			t.Errorf("%q = %q, want %q", left, got, want)
 		}
+	}
+}
+
+func TestStepsGivesExactlyThePlansTheDesktopTakes(t *testing.T) {
+	data, err := os.ReadFile(planTable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want map[string][][]string
+	if err := json.Unmarshal(data, &want); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := os.ReadFile(orderTable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	given := map[string]map[string]bool{}
+	for _, row := range strings.Split(strings.TrimSpace(string(rows)), "\n") {
+		left, _, _ := strings.Cut(row, " => ")
+		registry, command := orderRow(t, left)
+		if steps, err := registry.Steps(command); err == nil {
+			if given[string(command.Verb)] == nil {
+				given[string(command.Verb)] = map[string]bool{}
+			}
+			given[string(command.Verb)][fmt.Sprint(steps)] = true
+		}
+	}
+	taken := map[string]map[string]bool{}
+	for verb, plans := range want {
+		taken[verb] = map[string]bool{}
+		for _, plan := range plans {
+			taken[verb][fmt.Sprint(plan)] = true
+		}
+	}
+	if !maps.EqualFunc(given, taken, maps.Equal) {
+		t.Errorf("Go gives %v, the desktop takes %v", given, taken)
 	}
 }
 

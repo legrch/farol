@@ -230,22 +230,28 @@ export function createRouteBTaskLifecycle(
         admitted?.();
         let agentInput: AgentInputRemoval = "removed";
         let contextDeletion: TaskContextDeletion = "none";
+        let removed = false;
         for (const step of judged.steps) {
+          // Nothing private goes before the task itself is proven removed.
+          if (step !== "remove" && !removed) {
+            return { ok: false, code: "TASK_STATE_UNAVAILABLE" };
+          }
           if (step === "remove") {
-            const removed = await ports.removeTask(taskId);
+            const answer = await ports.removeTask(taskId);
             // A removal that is not proven stops the close here: the task and
             // its private state stay.
-            if (removed.status !== "done") {
+            if (answer.status !== "done") {
               return {
                 ok: false,
                 code:
-                  removed.status === "unknown"
+                  answer.status === "unknown"
                     ? "TASK_OUTCOME_UNKNOWN"
-                    : removed.code === "TASK_NOT_FOUND"
+                    : answer.code === "TASK_NOT_FOUND"
                       ? "TASK_NOT_FOUND"
                       : "TASK_STATE_UNAVAILABLE",
               };
             }
+            removed = true;
           }
           // What fails from here on leaves private state of a task that is
           // already gone, and is named.

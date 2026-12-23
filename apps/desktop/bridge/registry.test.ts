@@ -1,7 +1,18 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { BridgeError, type Client, RequestNotSentError } from "./client.ts";
-import { TaskRegistryBridge, type RegistryAnswer } from "./registry.ts";
-import type { Json, Outcome, TaskRegistryTask } from "./wire.ts";
+import {
+  TaskRegistryBridge,
+  taskPlans,
+  type RegistryAnswer,
+} from "./registry.ts";
+import type {
+  Json,
+  Outcome,
+  TaskRegistryCommand,
+  TaskRegistryTask,
+} from "./wire.ts";
 
 // The client over a scripted core: each method answers what the test queued
 // for it, and every request is kept. No process or file is involved; the same
@@ -915,6 +926,69 @@ describe("task registry bridge", () => {
       });
     expect(o.fake.calls).toEqual([]);
   });
+
+  // The plans Go gives, which its own test holds against the same file.
+  const given = JSON.parse(
+    readFileSync(
+      path.join(
+        import.meta.dirname,
+        "../../../tests/fixtures/task-command-plans.json",
+      ),
+      "utf8",
+    ),
+  ) as Record<TaskRegistryCommand["command"], string[][]>;
+  const judged = async (
+    command: TaskRegistryCommand["command"],
+    steps: readonly string[],
+  ) => {
+    const o = await opened();
+    o.fake.on("steps", { data: { steps: [...steps] } });
+    return o.bridge.steps({
+      command,
+      closed: false,
+      demo: false,
+      pending: false,
+      writable: true,
+    });
+  };
+
+  it("takes exactly the plans Go gives a command", async () => {
+    expect(taskPlans).toEqual(given);
+    for (const [command, plans] of Object.entries(given)) {
+      for (const steps of plans) {
+        await expect(
+          judged(command as TaskRegistryCommand["command"], steps),
+        ).resolves.toEqual({ status: "done", value: steps });
+      }
+    }
+  });
+
+  it.each([
+    ["close", ["input", "context", "remove", "route"]],
+    ["close", ["remove", "context", "input", "route"]],
+    ["close", ["remove", "input", "context"]],
+    ["close", ["input", "context", "route"]],
+    ["close", ["remove", "remove", "input", "context"]],
+    ["close", ["remove", "input", "context", "disk"]],
+    ["close", []],
+    ["thread", ["input", "open"]],
+    ["thread", ["context", "input", "open"]],
+    ["thread", ["remove"]],
+    ["thread", []],
+    ["cancel", ["turn", "page"]],
+    ["cancel", []],
+    ["create", ["remove"]],
+    ["agent", ["agent"]],
+  ] as const)(
+    "calls %s answered with %j unreadable",
+    async (command, steps) => {
+      await expect(judged(command, steps)).resolves.toEqual({
+        status: "unknown",
+        code: "task_registry_answer_unreadable",
+        seen: null,
+      });
+    },
+  );
 
   it("sends each observed fact as the wire has it", async () => {
     const o = await opened();

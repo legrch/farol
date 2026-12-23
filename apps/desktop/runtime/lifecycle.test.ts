@@ -814,6 +814,24 @@ describe("a close over Go's judgement", () => {
     expect(h.lifecycle.closing(threadA)).toBe(false);
   });
 
+  it.each([
+    [["input", "context", "remove", "route"]],
+    [["context", "route"]],
+    [["route", "remove", "input", "context"]],
+  ])(
+    "removes nothing private before the removal is done, also over %j",
+    async (steps) => {
+      const h = closing({
+        steps: async () => ({ status: "done", value: steps }),
+      });
+      await expect(h.lifecycle.close(threadA, OPEN)).resolves.toEqual({
+        ok: false,
+        code: "TASK_STATE_UNAVAILABLE",
+      });
+      expect(h.did).toEqual([]);
+    },
+  );
+
   it("tells a request of a close under way whether it goes on", async () => {
     const removal = gate();
     const h = closing({

@@ -1,0 +1,10 @@
+{
+  "create": [[]],
+  "activate": [[]],
+  "rename": [[]],
+  "pin": [[]],
+  "close": [["remove", "input", "context", "route"]],
+  "cancel": [["agent"], ["turn"], ["page"]],
+  "agent": [[]],
+  "thread": [["surface"], ["open"], ["input", "context", "open"]]
+}

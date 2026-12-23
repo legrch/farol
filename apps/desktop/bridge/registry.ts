@@ -73,6 +73,25 @@ export const neverSent = new Set([
 
 const unreadable = "task_registry_answer_unreadable";
 
+/**
+ * The whole plans `steps` may answer a command with, as Go gives them. An
+ * answer that is none of them is unreadable and no step of it is taken: a step
+ * missing, added or out of order could remove what is private to a task that
+ * stays.
+ */
+export const taskPlans: Readonly<
+  Record<TaskRegistryCommand["command"], readonly (readonly string[])[]>
+> = {
+  create: [[]],
+  activate: [[]],
+  rename: [[]],
+  pin: [[]],
+  close: [["remove", "input", "context", "route"]],
+  cancel: [["agent"], ["turn"], ["page"]],
+  agent: [[]],
+  thread: [["surface"], ["open"], ["input", "context", "open"]],
+};
+
 type Held = Readonly<{
   state: ProductTasksState;
   urls: ReadonlyMap<string, string | null>;
@@ -142,7 +161,14 @@ export class TaskRegistryBridge {
       { ...query },
       query.task === undefined ? [] : [query.task],
       "TaskRegistrySteps",
-      (data) => (data as TaskRegistrySteps).steps,
+      (data) => {
+        const { steps } = data as TaskRegistrySteps;
+        return taskPlans[query.command].some((plan) =>
+          isDeepStrictEqual(plan, steps),
+        )
+          ? steps
+          : null;
+      },
       false,
     );
   }
