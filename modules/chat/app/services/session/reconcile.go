@@ -124,3 +124,77 @@ func Shown(ctx context.Context, store repo.ContextStore, binding session.Binding
 	}
 	return ViewOf(current), true
 }
+
+// RestoreCommand is what a start knows of the tasks: their ids, whether the
+// registry was really read, and the model their contexts are bound to.
+type RestoreCommand struct {
+	Tasks   []string
+	Loaded  bool
+	ModelID string
+}
+
+// TaskView is what one restored task shows.
+type TaskView struct {
+	TaskID string
+	View   View
+}
+
+// RestoreResult is what a start made of the context store. Views names every
+// task with something to show; a task without one shows none.
+type RestoreResult struct {
+	Views []TaskView
+	Swept []string
+	Fence RecoverResult
+}
+
+// Restore runs before any work is admitted: it reads what each task shows,
+// removes what closed tasks left, only when the registry was read, and then
+// reconciles the fence with what is left.
+func (c *Continuity) Restore(ctx context.Context, cmd RestoreCommand) (*RestoreResult, error) {
+	result := &RestoreResult{}
+	for _, task := range cmd.Tasks {
+		if view, found := Shown(ctx, c.deps.Store, c.binding(task, cmd.ModelID)); found {
+			result.Views = append(result.Views, TaskView{task, view})
+		}
+	}
+	// A sweep that fails leaves its directories for the next start.
+	swept, err := c.deps.Tasks.Sweep(ctx, session.Inventory{Loaded: cmd.Loaded, Tasks: cmd.Tasks},
+		func(task string) session.Binding { return c.binding(task, cmd.ModelID) })
+	if err == nil {
+		result.Swept = swept.Deleted
+		for _, task := range swept.Deleted {
+			// A release that fails leaves the records up.
+			_ = c.deps.Fences.Release(context.WithoutCancel(ctx), task)
+		}
+	}
+	fence, err := Recover(ctx, RecoverDependencies{Tasks: c.deps.Tasks, Fence: c.deps.Fences}, RecoverCommand{})
+	if err != nil {
+		return nil, err
+	}
+	result.Fence = *fence
+	return result, nil
+}
+
+// DeleteCommand names a closed task.
+type DeleteCommand struct{ TaskID, ModelID string }
+
+// DeleteResult is empty.
+type DeleteResult struct{}
+
+// Delete removes the context of a closed task and then releases its fences: a
+// task that is gone has no owner left to observe its summaries.
+func (c *Continuity) Delete(ctx context.Context, cmd DeleteCommand) (*DeleteResult, error) {
+	if !bounded(cmd.TaskID) {
+		return nil, RequestInvalid
+	}
+	end, err := c.turn(ctx, cmd.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	defer end()
+	if err := c.deps.Tasks.DeleteTask(context.WithoutCancel(ctx), c.binding(cmd.TaskID, cmd.ModelID)); err != nil {
+		return nil, err
+	}
+	_ = c.deps.Fences.Release(context.WithoutCancel(ctx), cmd.TaskID)
+	return &DeleteResult{}, nil
+}

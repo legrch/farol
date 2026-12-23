@@ -47,9 +47,14 @@ type ContextTraces interface {
 	PutRetirement(ctx context.Context, retirement session.Retirement) error
 }
 
-// ContextTasks is what a start reads of every stored context. One that cannot
-// be read is an error or an unreadable entry, never a missing one.
+// ContextTasks is what a start and a close of tasks do with every stored
+// context. One that cannot be read is an error or an unreadable entry, never a
+// missing one.
 type ContextTasks interface {
 	Tasks(ctx context.Context) ([]session.TaskBinding, error)
 	Attempts(ctx context.Context, binding session.Binding) ([]session.Attempt, error)
+	// DeleteTask is refused while a publication of the task is open.
+	DeleteTask(ctx context.Context, binding session.Binding) error
+	// Sweep deletes what closed tasks left, only of a loaded inventory.
+	Sweep(ctx context.Context, live session.Inventory, bindingFor func(taskID string) session.Binding) (session.Swept, error)
 }

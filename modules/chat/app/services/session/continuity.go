@@ -58,8 +58,11 @@ type ContinuityDependencies struct {
 	// Live says whether a task is live in the product. A thread that is not
 	// has no epoch to continue: what the store still holds under its binding is
 	// left of a closed task and never goes into a turn. Nil means every one is.
-	Live   func(taskID string) bool
-	Store  repo.ContextStore
+	Live  func(taskID string) bool
+	Store repo.ContextStore
+	// Tasks and Fences serve a start and the close of a task.
+	Tasks  repo.ContextTasks
+	Fences client.ContextFences
 	Engine client.ContextEngine
 	Codec  client.ContextCodec
 	Clock  client.ContextClock

@@ -111,7 +111,7 @@ func (p *pages) Send(ctx context.Context, _ client.PageRef, _ session.Original, 
 		return client.PageAnswer{}, err
 	}
 	p.sends++
-	if err := note(client.PageTurn{UserID: "user-1"}); err != nil {
+	if err := note(client.PageTurn{UserID: "user-1", URL: p.view.Current}); err != nil {
 		return client.PageAnswer{}, err
 	}
 	if p.quit != nil {

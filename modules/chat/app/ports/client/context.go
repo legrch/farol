@@ -66,8 +66,9 @@ type PageRef struct {
 // to; each is empty when there is none.
 type PageView struct{ Current, Retained string }
 
-// PageTurn correlates the turn of a summary on its page.
-type PageTurn struct{ UserID, AssistantID string }
+// PageTurn correlates the turn of a summary on its page. URL is the
+// conversation the page shows as it says so; empty when it shows none.
+type PageTurn struct{ UserID, AssistantID, URL string }
 
 // PageState is how a summary turn ended on its page.
 type PageState string
@@ -126,4 +127,6 @@ type FencedSummary struct{ OperationID, TaskID string }
 type ContextFences interface {
 	ContextFence
 	Reconcile(context.Context, []FencedSummary) error
+	// Release takes down every fence of a task that is gone.
+	Release(ctx context.Context, taskID string) error
 }

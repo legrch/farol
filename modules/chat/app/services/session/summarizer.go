@@ -262,11 +262,7 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 	ref := held.ref
 	ref.URL = prepared
 	answer, err := s.deps.Pages.Send(ctx, ref, original, func(turn client.PageTurn) error {
-		url := ""
-		if view, found := s.shown(ctx, held.ref); found {
-			url = shownURL(view)
-		}
-		next := advanced(attempt, session.PossibleSend, url, turn)
+		next := advanced(attempt, session.PossibleSend, turn.URL, turn)
 		if err := s.deps.Traces.PutAttempt(record, next); err != nil {
 			return err
 		}

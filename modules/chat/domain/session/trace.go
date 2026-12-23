@@ -50,3 +50,19 @@ type TaskBinding struct {
 	Binding  Binding
 	Key      string
 }
+
+// Inventory is the live tasks of the task registry. Its zero value says the
+// registry was not loaded, and then nothing is known to be an orphan.
+type Inventory struct {
+	Loaded bool
+	Tasks  []string
+}
+
+// Swept is what one sweep of closed tasks did: the tasks whose context it
+// deleted, the directories whose owner it could not tell, and the tasks it
+// could not delete.
+type Swept struct {
+	Deleted    []string
+	Unreadable int
+	Failed     []string
+}
