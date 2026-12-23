@@ -91,6 +91,16 @@ func TestAdmissionAnswers(t *testing.T) {
 	}
 }
 
+func TestAChangeWithoutACommandOrItsFunctionIsInvalid(t *testing.T) {
+	s, w := open(t)
+	for _, given := range []ChangeCommand{{}, {Command: command(t, rename)}} {
+		result, err := s.Change(context.Background(), given)
+		if err != nil || result.Status != Refused || result.Code != codeInput || w.asked != nil {
+			t.Fatal(result, err, w.asked)
+		}
+	}
+}
+
 func TestAnAdmittedChangeOutlivesItsCaller(t *testing.T) {
 	s, w := open(t)
 	ctx, cancel := context.WithCancel(context.Background())

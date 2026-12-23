@@ -38,9 +38,12 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	if s.deps.Records == nil {
 		return s.refused(ctx, codeUnavailable)
 	}
+	if command.Command == nil || command.Apply == nil {
+		return s.refused(ctx, codeInput)
+	}
 	kind := admission.Command(command.Command.Text("kind"))
 	rule, known := admission.Of(kind)
-	if !known || command.Apply == nil {
+	if !known {
 		return s.refused(ctx, codeInput)
 	}
 	if code := rule.Refusal(s.facts()); code != "" {
