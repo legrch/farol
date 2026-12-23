@@ -265,11 +265,11 @@ describe.skipIf(!["darwin", "linux"].includes(process.platform))(
 
         // Zero wait waits for no holder. The claim is only repeated for the
         // tenth of a second in which a released lock can still look taken.
-        expect(
-          open.mock.calls.filter(
-            ([file]) => String(file) === path.join(directory, "lifetime.lock"),
-          ).length,
-        ).toBeLessThanOrEqual(6);
+        const claims = open.mock.calls.filter(
+          ([file]) => String(file) === path.join(directory, "lifetime.lock"),
+        ).length;
+        expect(claims).toBeGreaterThanOrEqual(1);
+        expect(claims).toBeLessThanOrEqual(6);
         open.mockRestore();
         expect(proveIdle).not.toHaveBeenCalled();
         expect(await fs.readdir(directory)).toEqual(names);
