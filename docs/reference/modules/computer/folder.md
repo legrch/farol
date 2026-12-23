@@ -64,6 +64,8 @@ Decided differences:
   document. A folder that was removed meanwhile has nothing left to mark. A record
   that cannot be read is acknowledged as before. The desktop still clears such an
   edit whether or not its mark was written (`apps/desktop/configuration/computer.ts`).
+- A completed historical record whose receipt names another file than the
+  pending edit cannot be read. The desktop did not compare the two.
 - Only a proven absence makes a folder gone: nothing at the path, no directory
   there, or a link on the way. The desktop read every failed `lstat` or
   `realpath` as gone. A folder that may not be opened is asked about its links

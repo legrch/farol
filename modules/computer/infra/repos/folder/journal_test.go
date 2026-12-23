@@ -21,7 +21,8 @@ const (
 	workspaceID = "00000000-0000-4000-8000-000000000001"
 )
 
-var admitted = capability.FolderPending{OperationID: editID, WorkspaceID: workspaceID, ComputerGeneration: 3}
+var admitted = capability.FolderPending{OperationID: editID, WorkspaceID: workspaceID, ComputerGeneration: 3,
+	RelativePath: "notes/a.txt"}
 
 // written is one record as the desktop wrote it, in the order it wrote it.
 func written(phase, outcome string) string {
@@ -128,6 +129,9 @@ func TestWhatCannotBeReadSafelyIsNotAnAnswer(t *testing.T) {
 			write(t, path, strings.Replace(good, `"phase"`, `"Phase"`, 1))
 		},
 		"more after the record": func(t *testing.T, _ *Journal, path string) { write(t, path, good+"{}") },
+		"a receipt of another file": func(t *testing.T, _ *Journal, path string) {
+			write(t, path, strings.Replace(good, "notes/a.txt", "notes/b.txt", 1))
+		},
 		"a half count": func(t *testing.T, _ *Journal, path string) {
 			write(t, path, strings.Replace(good, `"bytes":12`, `"bytes":12.5`, 1))
 		},

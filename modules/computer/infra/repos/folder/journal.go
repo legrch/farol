@@ -286,7 +286,7 @@ func decode(raw []byte, held capability.FolderPending) (*capability.FolderRecord
 			return nil, unreadable
 		}
 	case "completed":
-		if found.Written, ok = receipt(record["outcome"]); !ok {
+		if found.Written, ok = receipt(record["outcome"]); !ok || found.Written.RelativePath != held.RelativePath {
 			return nil, unreadable
 		}
 	case "failed", "outcome_unknown":
