@@ -356,4 +356,17 @@ describe("context session bridge", () => {
     go.push({ done: { job: "1", compacted: {} } });
     await expect(slow).resolves.toMatchObject({ status: "done" });
   });
+
+  it("sends nothing more once closed during a pause", async () => {
+    const go = core(() => ({ status: "refused", code: "backpressure" }));
+    const bridge = new ContextSessionBridge(go.client, callbacks());
+    const delivered = bridge.deliver("c");
+    await vi.waitFor(() => expect(go.calls).toHaveLength(1));
+    await bridge.close();
+    await expect(delivered).resolves.toEqual({
+      status: "refused",
+      code: "backpressure",
+    });
+    expect(go.calls).toHaveLength(1);
+  });
 });

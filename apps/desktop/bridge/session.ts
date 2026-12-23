@@ -438,6 +438,8 @@ export class ContextSessionBridge {
         return answer;
       }
       await this.pause(pause);
+      // A close or a lost channel ends the pause: no request leaves after it.
+      if (this.stopped || this.dead) return answer;
     }
   }
 
