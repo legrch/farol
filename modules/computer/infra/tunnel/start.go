@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"regexp"
 	"strconv"
 	"strings"
@@ -77,7 +78,7 @@ func (s *Supervisor) launch(ctx context.Context, start client.TunnelStart) (*run
 		}
 		return nil, attempt, nil
 	}
-	r := &run{process: process, generation: attempt.RuntimeGeneration, observed: make(chan struct{}), watched: make(chan struct{})}
+	r := &run{process: process, generation: attempt.RuntimeGeneration, observed: make(chan struct{}), watched: make(chan struct{}), life: newLifetime()}
 	s.mutex.Lock()
 	s.current = r
 	s.mutex.Unlock()
@@ -115,9 +116,12 @@ func (s *Supervisor) prepare(ctx context.Context, start client.TunnelStart) (att
 	if err := verifyExecutable(start.Executable); err != nil {
 		return nil, false, err
 	}
-	// The last question to the caller before the one attempt.
 	if !admitted(ctx, start.Check) {
 		return attempt, false, nil
+	}
+	// The last question to the caller before the one attempt.
+	if !admitted(ctx, start.Confirm) {
+		return nil, false, errWithdrawn
 	}
 	return attempt, true, nil
 }
@@ -150,6 +154,7 @@ func (s *Supervisor) await(ctx context.Context, r *run, check func(context.Conte
 		if !s.holds(r) {
 			return superseded()
 		}
+		s.phase(r, client.TunnelClosing)
 		proven := s.end(r, grace, limit)
 		if !s.holds(r) {
 			return superseded()
@@ -168,6 +173,9 @@ func (s *Supervisor) await(ctx context.Context, r *run, check func(context.Conte
 			return fail(failed, s.limits.grace, s.limits.kill), nil
 		}
 		if !admitted(ctx, check) {
+			if s.stopEnds(ctx, r, check) {
+				return superseded(), nil
+			}
 			return nil, errInterrupted
 		}
 		return nil, nil
@@ -223,6 +231,24 @@ func (s *Supervisor) await(ctx context.Context, r *run, check func(context.Conte
 	return result(client.TunnelUnknown, client.TunnelReadinessTimeout), nil
 }
 
+// stopEnds waits out a Stop that was asked: it reports whether the run's end
+// was proven. Any other refusal waits for nothing.
+func (s *Supervisor) stopEnds(ctx context.Context, r *run, check func(context.Context) error) bool {
+	if ctx.Err() != nil || !errors.Is(check(ctx), client.ErrStopAsked) {
+		return false
+	}
+	for ctx.Err() == nil {
+		s.mutex.Lock()
+		ended, unproven := s.current != r, s.unstopped
+		s.mutex.Unlock()
+		if ended || unproven {
+			return ended
+		}
+		<-s.system.after(s.limits.poll)
+	}
+	return false
+}
+
 func (s *Supervisor) holds(r *run) bool {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
@@ -237,7 +263,7 @@ func (s *Supervisor) publish(r *run, base string) bool {
 	if s.current != r || r.exit != nil {
 		return false
 	}
-	r.health = base
+	r.health, r.life.phase = base, client.TunnelActive
 	return true
 }
 

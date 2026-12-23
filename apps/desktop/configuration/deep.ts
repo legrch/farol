@@ -15,7 +15,7 @@ import type { connectorWorkspaceSelection } from "../../../src/pkg/product-setti
 import type { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
 import type { currentConnectorAttachment } from "../connector/wait";
 import type { ProductConfigurationService } from "./product";
-import type { SecureMcpConnectorRuntime } from "../connector/runtime";
+import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import type {
   computerConnectorAdmission,
   SummaryFenceRecovery,

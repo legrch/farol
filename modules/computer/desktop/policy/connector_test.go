@@ -67,3 +67,55 @@ func TestConnectorRowsThroughTheAdapter(t *testing.T) {
 		}
 	}
 }
+
+// The desktop's resume rows through the adapter: whether to resume, and in
+// what order the folders are checked.
+func TestResumeRowsThroughTheAdapter(t *testing.T) {
+	var table struct {
+		Cases []struct {
+			Name   string         `json:"name"`
+			Op     string         `json:"op"`
+			Input  map[string]any `json:"input"`
+			Answer map[string]any `json:"answer"`
+		} `json:"cases"`
+	}
+	read(t, "connector-verdict-cases.json", &table)
+	ran := map[string]int{}
+	for _, row := range table.Cases {
+		if row.Op != "resume" && row.Op != "order" {
+			continue
+		}
+		ran[row.Op]++
+		saved := row.Input["saved"].(map[string]any)
+		facts := widen(saved["settings"].(map[string]any))
+		step := facts["step"].(map[string]any)
+		step["configured"], step["skipped"], step["visited"] = false, false, false
+		step["reachable"], step["outcomeUnknown"] = saved["computerReachable"], saved["computerUnknown"]
+		step["needsAction"], step["unavailable"] = nil, nil
+		input := map[string]any{"environment": "preview", "buildEnvironment": "preview", "previousRunClean": true,
+			"taskRoute": saved["taskRoute"], "pendingEdit": saved["pendingEdit"], "buildId": row.Input["buildId"]}
+		if launch, ok := row.Input["launch"].(map[string]any); ok {
+			for name, value := range launch {
+				input[name] = value
+			}
+		}
+		if input["buildId"] == nil {
+			input["buildId"] = ""
+		}
+		answer, err := apply(t, facts, "resume", input)
+		if err != nil {
+			t.Fatal(row.Name, err)
+		}
+		key := "resume"
+		if row.Op == "order" {
+			key = "order"
+		}
+		got := answer.(map[string]any)[key]
+		if !reflect.DeepEqual(got, row.Answer[key]) {
+			t.Errorf("%s\n got %v\nwant %v", row.Name, got, row.Answer[key])
+		}
+	}
+	if ran["resume"] == 0 || ran["order"] == 0 {
+		t.Fatal("no rows", ran)
+	}
+}

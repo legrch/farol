@@ -42,6 +42,7 @@ import {
   SettingsStorePump,
   type SettingsStoreDriver,
 } from "../bridge/settings.ts";
+import { TunnelBridge } from "../bridge/tunnel.ts";
 import {
   type Context,
   type CoreRetirementAcknowledged,
@@ -152,6 +153,8 @@ export class DesktopGoCore {
   private readonly settingsPolicy: SettingsPolicyBridge;
   // The live tasks' owner; nothing is touched until it is asked to open.
   readonly liveTasks: TaskRegistryBridge;
+  // Go's owner of the one tunnel client, which lives and ends with this core.
+  readonly tunnel: TunnelBridge;
   // The ledger of one-shot ChatGPT operations; it is recovered once, at start.
   readonly operations: OperationLedgerBridge;
   // The saved ChatGPT conversation, which Go alone reads and writes.
@@ -202,6 +205,7 @@ export class DesktopGoCore {
     this.taskModelCatalogue = new TaskModelCatalogueBridge(client);
     this.taskCurrentSettings = new TaskCurrentSettingsBridge(client);
     this.liveTasks = new TaskRegistryBridge(client);
+    this.tunnel = new TunnelBridge(client);
     this.operations = new OperationLedgerBridge(client);
     this.retainedConversation = new RetainedConversationBridge(client);
   }

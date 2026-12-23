@@ -2,7 +2,7 @@ import type { ProductConfigurationResult } from "../../../src/pkg/product-settin
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { ProductConfigurationService } from "../configuration/product";
-import type { SecureMcpConnectorRuntime } from "../connector/runtime";
+import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import type { TaskMutationGate } from "../task/gate";
 import type { AuthorityTransitionReservation } from "../host/transition";
 import type { DesktopAdmission } from "../host/admission";

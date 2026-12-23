@@ -2,6 +2,7 @@ import { channels } from "../../../src/pkg/ipc/channels";
 import type { resumeComputerConnector } from "./resumption";
 import type { StartupStage } from "../host/single";
 import type { ProductConfigurationSnapshot } from "../../../src/pkg/product-settings/contract";
+import type { SettingsRules } from "../configuration/policy";
 import type { DesktopAdmission } from "../host/admission";
 
 // The connector resume that closes startup: restore only the local connection
@@ -23,6 +24,8 @@ type ResumeInput = Parameters<typeof resumeComputerConnector>[0];
 
 export type ConnectorResumePorts = Readonly<{
   resume: typeof resumeComputerConnector;
+  /** Go's rules, which decide whether this launch resumes. */
+  rules: SettingsRules;
   /** What the policy needs besides the snapshot, fixed for this launch. */
   launch: Omit<ResumeInput, "snapshot">;
   /** False when the drifted-workspace withdrawal did not settle: never resume. */
@@ -57,6 +60,7 @@ export function startConnectorResume(
     .resume(
       { ...ports.launch, snapshot: ports.snapshot() },
       {
+        rules: ports.rules,
         current: () => ports.snapshot(),
         mayContinue: () =>
           ports.driftSettled &&
