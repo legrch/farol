@@ -25,7 +25,6 @@ type Approved struct{ ApprovalID, PrincipalKey string }
 // ApproveCommand approves one account for one preview.
 type ApproveCommand struct {
 	OperationID string
-	Invalid     bool
 	Receipt     peer.IntentReceipt
 	Approval    Approval
 }
@@ -40,7 +39,7 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
 	in := cmd.Approval
-	if ctx == nil || ctx.Err() != nil || cmd.Invalid || in.ConfirmedPrincipalKey != in.PrincipalKey {
+	if ctx == nil || ctx.Err() != nil || in.ConfirmedPrincipalKey != in.PrincipalKey {
 		return nil, intentdomain.Refusal("read_intent_account_invalid")
 	}
 	c, err := s.lookup(cmd.Receipt)

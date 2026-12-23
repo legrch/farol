@@ -17,7 +17,6 @@ var (
 // PromoteCommand is the explicit Send of a preview.
 type PromoteCommand struct {
 	OperationID string
-	Invalid     bool
 	Receipt     peer.IntentReceipt
 	Promotion   peer.IntentPromotion
 }
@@ -35,7 +34,7 @@ type PromoteResult struct{ Handle peer.IntentHandle }
 func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResult, error) {
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
-	if ctx == nil || ctx.Err() != nil || cmd.Invalid {
+	if ctx == nil || ctx.Err() != nil {
 		return nil, errInvalid
 	}
 	c, err := s.lookup(cmd.Receipt)

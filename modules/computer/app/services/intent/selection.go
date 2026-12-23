@@ -16,7 +16,6 @@ var errSelectionUnconfirmed = errors.New("read_intent_selection_unconfirmed")
 // account grant or a provider observation.
 type ResolveCommand struct {
 	OperationID string
-	Invalid     bool
 	Receipt     peer.IntentReceipt
 	Digest      [32]byte
 	Request     peer.IntentRequest
@@ -32,7 +31,7 @@ type ResolveResult struct{ Capture peer.IntentCapture }
 func (s *Service) Resolve(ctx context.Context, cmd ResolveCommand) (*ResolveResult, error) {
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
-	if ctx == nil || ctx.Err() != nil || cmd.Invalid {
+	if ctx == nil || ctx.Err() != nil {
 		return nil, intentdomain.Refusal("read_intent_selection_invalid")
 	}
 	c, err := s.lookup(cmd.Receipt)

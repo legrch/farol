@@ -67,7 +67,7 @@ func TestResolveRefusalsAndUnknownOutcomes(t *testing.T) {
 		claimed  bool
 		poisoned bool
 	}{
-		"invalid":   {func(_ *world, c *intentsvc.ResolveCommand, _ context.CancelFunc) { c.Invalid = true }, "refused read_intent_selection_invalid", false, false},
+		"cancelled": {func(_ *world, _ *intentsvc.ResolveCommand, stop context.CancelFunc) { stop() }, "refused read_intent_selection_invalid", false, false},
 		"authority": {func(w *world, _ *intentsvc.ResolveCommand, _ context.CancelFunc) { w.active = false }, "refused read_intent_authority_withdrawn", false, false},
 		"catalogue": {func(w *world, _ *intentsvc.ResolveCommand, _ context.CancelFunc) { w.fail["catalogue"] = failure }, "refused read_intent_selection_invalid", false, false},
 		"resolver": {func(w *world, _ *intentsvc.ResolveCommand, _ context.CancelFunc) {

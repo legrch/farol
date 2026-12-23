@@ -65,9 +65,6 @@ func TestApproveRefusalsAndUnknownOutcomes(t *testing.T) {
 		poisoned bool
 	}{
 		"cancelled": {func(_ *world, _ *intentsvc.ApproveCommand, c *context.Context, _ context.CancelFunc) { *c = cancelled }, "refused read_intent_account_invalid", false, false},
-		"invalid": {func(_ *world, c *intentsvc.ApproveCommand, _ *context.Context, _ context.CancelFunc) {
-			c.Invalid = true
-		}, "refused read_intent_account_invalid", false, false},
 		"principal": {func(_ *world, c *intentsvc.ApproveCommand, _ *context.Context, _ context.CancelFunc) {
 			c.Approval.ConfirmedPrincipalKey = "other"
 		}, "refused read_intent_account_invalid", false, false},

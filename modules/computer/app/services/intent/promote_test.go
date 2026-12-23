@@ -67,7 +67,6 @@ func TestPromoteRefusalsFollowTheirOrder(t *testing.T) {
 		claimed  bool
 		poisoned bool
 	}{
-		"invalid":   {func(_ *world, c *intentsvc.PromoteCommand, _ context.CancelFunc) { c.Invalid = true }, "read_intent_invalid", false, false},
 		"cancelled": {func(_ *world, _ *intentsvc.PromoteCommand, stop context.CancelFunc) { stop() }, "read_intent_invalid", false, false},
 		"selection": {func(_ *world, c *intentsvc.PromoteCommand, _ context.CancelFunc) {
 			c.Promotion.Selection.Alias = "other"
