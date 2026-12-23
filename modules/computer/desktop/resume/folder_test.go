@@ -2,22 +2,34 @@ package resume
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	ports "github.com/legrch/farol/modules/computer/app/ports/repo"
 	authorityapp "github.com/legrch/farol/modules/computer/app/services/authority"
 	folderapp "github.com/legrch/farol/modules/computer/app/services/folder"
+	publicationapp "github.com/legrch/farol/modules/computer/app/services/publication"
+	resumeapp "github.com/legrch/farol/modules/computer/app/services/resume"
 	app "github.com/legrch/farol/modules/computer/app/services/settings"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/desktop/folder"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/modules/computer/domain/settings"
 	"github.com/legrch/farol/modules/computer/infra/admission"
+	"github.com/legrch/farol/modules/computer/infra/filesystem"
+	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	repo "github.com/legrch/farol/modules/computer/infra/repos/folder"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 const workspace = "00000000-0000-4000-8000-000000000002"
@@ -225,5 +237,148 @@ func TestAnUnconfirmedStopBeforeTheCheckIsUnknown(t *testing.T) {
 	answer := folders.Verify(context.Background(), a.asks())
 	if answer.Status != capability.RecordUnknown || answer.Code != "CONNECTOR_STOP_UNCONFIRMED" || a.verified(t) {
 		t.Fatal(answer.Status, answer.Code, a.asked)
+	}
+}
+
+// lossy loses the readback of the first renewal the Store writes.
+type lossy struct {
+	ports.PublicationStore
+	written, lost int
+}
+
+func (l *lossy) UpdateApprovalWithPublication(ctx context.Context, revision uint64, value authority.Approval, publish func(func() error) error) error {
+	err := l.PublicationStore.UpdateApprovalWithPublication(ctx, revision, value, publish)
+	if err == nil {
+		l.written++
+	}
+	return err
+}
+
+func (l *lossy) WithOwnerApproval(ctx context.Context, inspect func(ports.ApprovalStatus, *authority.Approval) error) error {
+	if l.written > l.lost {
+		l.lost++
+		return errors.New("SYNTHETIC_LOST_READBACK")
+	}
+	return l.PublicationStore.WithOwnerApproval(ctx, inspect)
+}
+
+type digested struct{}
+
+func (digested) ApprovalDigest(authority.Approval) (string, error) {
+	return strings.Repeat("d", 64), nil
+}
+
+// expiring publishes the approval of the folder, a minute from its end, so that
+// the next read renews it.
+func expiring(t *testing.T, a *around, generation uint64) (folder.Published, *lossy) {
+	t.Helper()
+	ctx := context.Background()
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(base, "access")
+	if err = os.Mkdir(state, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	held, err := accessrepo.Create(state, accessrepo.Binding{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}, accessrepo.Clock{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = held.Close() })
+	store := &lossy{PublicationStore: accessrepo.NewPublication(func() accessrepo.Held { return held }, workspacect.StoreUnavailable)}
+	root, err := publicationapp.New(publicationapp.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
+		State: &sync.Mutex{},
+		Claims: func(publicationapp.Gate, func() bool) (publicationapp.Claims, error) {
+			return publicationapp.ClaimFunc(func(string) error { return nil }), nil
+		},
+		Store: store, Codec: digested{}, Identity: func() ports.PublicationIdentity {
+			return ports.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
+		},
+		Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{},
+		NewID:       func() (string, error) { return "renewal", nil },
+		Unavailable: workspacect.StoreUnavailable, PublicationUnknown: func() error { return errors.New("SYNTHETIC_UNKNOWN") }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	withdrawn, err := root.Deactivate(ctx, publicationapp.DeactivateCommand{OperationID: "withdraw"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: generation,
+		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: workspace, Root: a.root, Access: authority.ReadAccess, RootIdentity: a.measured}},
+		Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands,
+		ExpiresAt: time.UnixMilli(time.Now().Add(time.Minute).UnixMilli())}
+	if _, err := root.Publish(ctx, publicationapp.PublishCommand{OperationID: "publish",
+		Prepare: func(context.Context) (*publicationapp.Prepared, error) {
+			return &publicationapp.Prepared{Approval: approval, Fence: fmt.Sprint(withdrawn.Fence),
+				ExpectedRevision: fmt.Sprint(withdrawn.StoreRevision), SettingsRevision: "1", Renewable: true}, nil
+		}}); err != nil {
+		t.Fatal(err)
+	}
+	return folder.Published{Root: root, Native: filesystem.New(a.root), Clock: func() port.Clock { return accessrepo.Clock{} }}, store
+}
+
+// counted is the folder check with what it answered.
+type counted struct {
+	capability.ResumeFolders
+	answers []capability.ResumeAnswer
+}
+
+func (c *counted) Verify(ctx context.Context, verification capability.ResumeVerification) capability.ResumeAnswer {
+	answer := c.ResumeFolders.Verify(ctx, verification)
+	c.answers = append(c.answers, answer)
+	return answer
+}
+
+// idle is a connector that is not running and a hold that is always free.
+type idle struct{ capability.ResumeConnector }
+
+func (idle) State() capability.ResumeState { return capability.ResumeState{} }
+func (idle) Held() bool                    { return false }
+func (idle) Hold() (func(), bool)          { return func() {}, true }
+
+// A renewal of the approval written by the check's own read and not read back
+// reaches the resume as unknown: the check is not sent again and no evidence is
+// recorded or withdrawn.
+func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
+	ctx := context.Background()
+	folders, a, _ := checking(t)
+	records := folder.Records{Settings: a.owner}
+	if marked := records.MarkUnknown(ctx, workspace); marked.Status != capability.RecordDone {
+		t.Fatal(marked.Status, marked.Code)
+	}
+	state, err := settings.Read(a.Current(ctx))
+	if err != nil {
+		t.Fatal(err)
+	}
+	published, store := expiring(t, a, state.Computer.Generation)
+	folders.Folders = folderapp.New(folderapp.Dependencies{Records: records, Roots: repo.Roots{}, Browser: folder.Browse{Open: published.Open},
+		Connector: unused{}, BuildID: strings.Repeat("a", 64), Home: "/nonexistent-home", Now: time.Now, WithTimeout: context.WithTimeout})
+	check := &counted{ResumeFolders: folders}
+	resume := resumeapp.New(resumeapp.Dependencies{Records: Records{Settings: a.owner, Now: time.Now}, Checks: records, Connector: idle{},
+		Folders: check, Roots: repo.Roots{}, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: systemclock.System{},
+		BuildID: strings.Repeat("a", 64)})
+	t.Cleanup(func() { _, _ = resume.Close(context.Background(), resumeapp.CloseCommand{}) })
+	before := a.Current(ctx).Count("revision")
+	launched, err := resume.Launch(ctx, resumeapp.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
+		PreviousRunClean: true, Settled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if launched.Outcome != resumeapp.Unknown || len(check.answers) != 1 || check.answers[0].Status != capability.RecordUnknown || store.written != 1 {
+		t.Fatal(launched.Outcome, check.answers, store.written)
+	}
+	// A later look only reads.
+	for range 2 {
+		if _, err := resume.Answered(ctx, resumeapp.AnsweredCommand{}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := resume.Idle(ctx, resumeapp.IdleQuery{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(check.answers) != 1 || a.Current(ctx).Count("revision") != before {
+		t.Fatal(check.answers, a.Current(ctx).Count("revision"), before)
 	}
 }

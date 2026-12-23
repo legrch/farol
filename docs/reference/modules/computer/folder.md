@@ -51,6 +51,11 @@ Decided differences:
   `WORKSPACE_ROOT_CHANGED`. Nothing below them refuses for the saved pair: the
   browsing contract, the edit delivery and the native mutation only require it to
   be well formed.
+- An inspection that may not have reached its end can have renewed the approval.
+  A check or a verification that meets one is unknown and records and withdraws
+  nothing; the desktop recorded a failed check. List, search and the preview of
+  an edit only read and record nothing, so they keep answering as the desktop
+  did, with `WORKSPACE_READ_FAILED`.
 - Only a proven absence makes a folder gone: nothing at the path, no directory
   there, or a link on the way. The desktop read every failed `lstat` or
   `realpath` as gone. A folder that may not be opened is asked about its links
