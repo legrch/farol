@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/document"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/modules/computer/domain/settings"
+	"github.com/legrch/farol/modules/computer/infra/admission"
 	repo "github.com/legrch/farol/modules/computer/infra/repos/folder"
 )
 
@@ -25,23 +26,19 @@ const workspace = "00000000-0000-4000-8000-000000000002"
 // desktop's facts, the connector, the stop journal, the lifecycle and the read
 // of the folder.
 type around struct {
-	owner                         *app.Service
-	root                          string
-	facts                         capability.ResumeFacts
-	slot, running, agent, pending bool
-	lifecycle                     error
-	measured                      authority.RootIdentity
-	asked                         []string
-	revision                      uint64
+	owner                   *app.Service
+	root                    string
+	facts                   capability.ResumeFacts
+	running, agent, pending bool
+	slot                    *admission.Slot
+	lifecycle               error
+	measured                authority.RootIdentity
+	asked                   []string
+	revision                uint64
 }
 
 func (a *around) Facts() capability.ResumeFacts { return a.facts }
 func (a *around) Changed()                      {}
-
-type slot struct{ a *around }
-
-func (s slot) Held() bool           { return s.a.slot }
-func (s slot) Hold() (func(), bool) { return func() {}, !s.a.slot }
 
 // The authority's ports.
 func (a *around) Current(ctx context.Context) *document.Object {
@@ -134,14 +131,15 @@ func checking(t *testing.T) (Folders, *around, *authorityapp.Service) {
 	if added.Status != capability.RecordDone {
 		t.Fatal(added.Status, added.Code)
 	}
-	a := &around{owner: owner, root: root, measured: measured, revision: added.Document.Count("revision")}
+	a := &around{owner: owner, root: root, measured: measured, revision: added.Document.Count("revision"),
+		slot: &admission.Slot{}}
 	folders := folderapp.New(folderapp.Dependencies{Records: records, Roots: repo.Roots{}, Browser: browser{a: a},
 		Connector: unused{}, BuildID: strings.Repeat("a", 64), Home: "/nonexistent-home",
 		Now:         func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
 		WithTimeout: context.WithTimeout})
 	admit := authorityapp.New(authorityapp.Dependencies{Records: a, Stops: a, Lifecycle: lifecycle{a},
 		Connector: connectorOwner{a: a}, Desktop: admissions{a}})
-	return Folders{Authority: admit, Folders: folders, Desktop: a, Slot: slot{a}}, a, admit
+	return Folders{Authority: admit, Folders: folders, Desktop: a, Slot: Slot{Owner: a.slot}}, a, admit
 }
 
 func (a *around) asks() capability.ResumeVerification {
@@ -212,7 +210,9 @@ func TestTheFoldersOwnerJudgesTheCheck(t *testing.T) {
 	}
 	// A connector operation that took the slot refuses it before the commit.
 	folders, a, _ = checking(t)
-	a.slot = true
+	if _, ok := a.slot.Claim(); !ok {
+		t.Fatal("the slot was taken")
+	}
 	answer = folders.Verify(ctx, a.asks())
 	if answer.Status != capability.RecordRefused || answer.Code != "CONNECTOR_STOP_REQUIRED" || a.verified(t) {
 		t.Fatal(answer.Status, answer.Code)

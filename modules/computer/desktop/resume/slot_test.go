@@ -1,28 +1,19 @@
 package resume
 
-import "testing"
+import (
+	"testing"
 
-// claims is one operation slot.
-type claims struct{ taken bool }
-
-func (c *claims) Busy() bool { return c.taken }
-
-func (c *claims) Claim() (func(), bool) {
-	if c.taken {
-		return nil, false
-	}
-	c.taken = true
-	return func() { c.taken = false }, true
-}
+	"github.com/legrch/farol/modules/computer/infra/admission"
+)
 
 func TestTheSlotHoldClaimsTheConnectorsOperation(t *testing.T) {
-	owner := &claims{}
+	owner := &admission.Slot{}
 	hold := Slot{Owner: owner}
 	if hold.Held() {
 		t.Fatal("held")
 	}
 	release, ok := hold.Hold()
-	if !ok || !hold.Held() || !owner.taken {
+	if !ok || !hold.Held() || !owner.Busy() {
 		t.Fatal("not claimed")
 	}
 	if _, again := hold.Hold(); again {

@@ -11,40 +11,38 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/client"
+	authorityapp "github.com/legrch/farol/modules/computer/app/services/authority"
 	app "github.com/legrch/farol/modules/computer/app/services/settings"
 	startapp "github.com/legrch/farol/modules/computer/app/services/start"
 	"github.com/legrch/farol/modules/computer/desktop/start"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
+	"github.com/legrch/farol/modules/computer/infra/admission"
 )
 
-// outside is what stands around the start owner: its two holds, the lifecycle,
-// the session, the tunnel and the desktop, all answering at once unless a test
-// says otherwise.
+// outside is what stands around the start owner: the lifecycle, the session,
+// the tunnel and the desktop, all answering at once unless a test says
+// otherwise; and the two real holds it is given.
 type outside struct {
-	reserved, claimed, running, unresolved, stuck, pending, unsafe bool
-	binding                                                        *connector.Binding
+	reservation start.Reservation
+	slot        *admission.Slot
+
+	running, unresolved, stuck, pending, unsafe bool
+	binding                                     *connector.Binding
 	// sending runs while the tunnel client is started.
 	sending func()
 }
 
-func (o *outside) HoldStart(context.Context) (func(), bool) {
-	if o.reserved {
-		return nil, false
+// hold takes both holds, as the resume's drain does.
+func (o *outside) hold(t *testing.T) {
+	t.Helper()
+	_, reserved := o.reservation.HoldStart(context.Background())
+	_, claimed := o.slot.Claim()
+	if !reserved || !claimed {
+		t.Fatal("a hold was taken")
 	}
-	o.reserved = true
-	return func() { o.reserved = false }, true
 }
-func (o *outside) Held(context.Context) bool { return o.reserved }
-func (o *outside) Claim() (func(), bool) {
-	if o.claimed {
-		return nil, false
-	}
-	o.claimed = true
-	return func() { o.claimed = false }, true
-}
-func (o *outside) Busy() bool { return o.claimed }
 func (o *outside) Status(context.Context) (journal.StopLedger, error) {
 	if o.pending {
 		return journal.StopLedger{Entries: []journal.StopEntry{{}}}, nil
@@ -153,8 +151,10 @@ func starts(t *testing.T) (Connector, *outside, start.Records) {
 	if _, err := owner.Initialize(context.Background(), app.InitializeCommand{}); err != nil {
 		t.Fatal(err)
 	}
-	records, around := start.Records{Settings: owner}, &outside{}
-	service := startapp.New(startapp.Dependencies{Records: records, Reservation: around, Slot: around,
+	records := start.Records{Settings: owner}
+	around := &outside{reservation: start.Reservation{Authority: authorityapp.New(authorityapp.Dependencies{})},
+		slot: &admission.Slot{}}
+	service := startapp.New(startapp.Dependencies{Records: records, Reservation: around.reservation, Slot: around.slot,
 		Stops: around, Lifecycle: around, Session: around, Tunnel: tunnel{around}, Samples: around,
 		Keys: around, Receipts: around, Desktop: around, BuildID: strings.Repeat("a", 64),
 		Now:   func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
@@ -188,7 +188,9 @@ func TestTheStartsAnswerAndStateArePassedOn(t *testing.T) {
 
 func TestAStartOverATakenSlotIsRefused(t *testing.T) {
 	c, around, _ := starts(t)
-	around.claimed = true
+	if _, ok := around.slot.Claim(); !ok {
+		t.Fatal("the slot was taken")
+	}
 	answer := c.Start(context.Background(), false, false)
 	if answer.Status != capability.RecordRefused || answer.Code != "CONNECTOR_ALREADY_RUNNING" || around.running {
 		t.Fatal(answer.Status, answer.Code)
@@ -247,7 +249,8 @@ func TestStopAnswersTheClassOfTheDrain(t *testing.T) {
 	}
 	// Without the holds, and over a pending original stop, nothing is sent.
 	stop(capability.RecordRefused, "AUTHORITY_CHANGE_IN_PROGRESS", true)
-	around.reserved, around.claimed, around.pending = true, true, true
+	around.hold(t)
+	around.pending = true
 	stop(capability.RecordRefused, "AUTHORITY_CHANGE_IN_PROGRESS", true)
 	around.pending, around.stuck = false, true
 	stop(capability.RecordUnknown, "CONNECTOR_STOP_UNCONFIRMED", false)

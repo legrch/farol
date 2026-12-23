@@ -5,46 +5,34 @@ import (
 	"testing"
 
 	authorityapp "github.com/legrch/farol/modules/computer/app/services/authority"
+	"github.com/legrch/farol/modules/computer/desktop/start"
 )
 
-// starting is the authority's owner as a start would hold it. Its question
-// whether it is held is not on that owner yet and is scripted.
-type starting struct {
-	owner *authorityapp.Service
-	held  bool
-}
-
-func (s *starting) Held(context.Context) bool { return s.held }
-
-func (s *starting) HoldStart(ctx context.Context) (func(), bool) {
-	result, err := s.owner.Hold(ctx, authorityapp.HoldCommand{Holder: authorityapp.ConnectorStart})
-	if err != nil || result.Release == nil {
-		return nil, false
-	}
-	return func() { result.Release(authorityapp.Released{}) }, true
-}
-
 func TestTheReservationHoldIsTheAuthoritysOwn(t *testing.T) {
-	owner := &starting{owner: authorityapp.New(authorityapp.Dependencies{})}
-	hold := Reservation{Owner: owner}
+	ctx := context.Background()
+	owner := authorityapp.New(authorityapp.Dependencies{})
+	hold := Reservation{Owner: start.Reservation{Authority: owner}}
+	if hold.Held() {
+		t.Fatal("a fresh owner holds nothing")
+	}
 	release, ok := hold.Hold()
-	if !ok {
-		t.Fatal("a free reservation was refused")
+	if !ok || !hold.Held() {
+		t.Fatal("a free reservation was not taken")
 	}
 	// The one reservation: nobody else takes it meanwhile.
 	if _, again := hold.Hold(); again {
 		t.Fatal("it was given twice")
 	}
 	release()
-	second, ok := hold.Hold()
-	if !ok {
+	if hold.Held() {
 		t.Fatal("it stayed held")
 	}
-	second()
-	if hold.Held() {
-		t.Fatal("held")
+	// Held by a change of the authority, it is held for the resume too.
+	change, err := owner.Hold(ctx, authorityapp.HoldCommand{Holder: authorityapp.AuthorityChange})
+	if err != nil || change.Release == nil {
+		t.Fatal(change, err)
 	}
-	if owner.held = true; !hold.Held() {
-		t.Fatal("the owner's answer was not passed")
+	if _, ok := hold.Hold(); ok || !hold.Held() {
+		t.Fatal("another's hold was not seen")
 	}
 }
