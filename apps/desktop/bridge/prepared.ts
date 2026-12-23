@@ -22,6 +22,10 @@ function judged(data: unknown): ChatTaskSubmitted | null {
     : null;
 }
 
+// The question is answered in turn, behind a command that may take the eight
+// seconds of its own, and a timeout ends the whole client.
+const questionLimitMs = 15_000;
+
 /**
  * The desktop's client of the Go owner of the prepared ChatGPT task. It keeps
  * nothing: every call is sent once and its answer classified as the ledger's
@@ -50,6 +54,8 @@ export class PreparedTaskBridge {
       query as unknown as Json,
       "ChatTaskVerdict",
       false,
+      undefined,
+      questionLimitMs,
     );
   }
 
@@ -95,6 +101,7 @@ export class PreparedTaskBridge {
     effect: boolean,
     // askOnce has checked the answer's closed shape.
     parse: (data: unknown) => T | null = (data) => data as T,
+    timeoutMs?: number,
   ): Promise<LedgerAnswer<T>> {
     return askOnce<T>(this.client, {
       method: `chat.task.${name}`,
@@ -104,6 +111,7 @@ export class PreparedTaskBridge {
       parse,
       effect,
       failed: "CHATGPT_TASK_JOURNAL_FAILED",
+      ...(timeoutMs === undefined ? {} : { timeoutMs }),
     });
   }
 }

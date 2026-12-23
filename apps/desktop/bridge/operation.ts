@@ -258,6 +258,8 @@ export async function askOnce<T>(
     parse: (data: unknown) => T | null;
     effect: boolean;
     failed: string;
+    /** For a call that waits behind others for longer than its kind is given. */
+    timeoutMs?: number;
   }>,
 ): Promise<LedgerAnswer<T>> {
   const { method, shape, body, answerShape, parse, effect, failed } = call;
@@ -278,7 +280,7 @@ export async function askOnce<T>(
       id,
       ...(operationId === undefined ? {} : { operationId }),
       // A timeout ends the whole client, so a save is given its time.
-      timeoutMs: effect ? 8_000 : 5_000,
+      timeoutMs: call.timeoutMs ?? (effect ? 8_000 : 5_000),
     });
   } catch (error) {
     if (!(error instanceof BridgeError)) return unknown(failed);

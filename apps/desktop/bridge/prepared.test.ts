@@ -122,6 +122,22 @@ describe("the prepared task bridge", () => {
     ).toEqual({ status: "done", value: data });
   });
 
+  // A timeout ends the whole client, and the question waits its turn behind a
+  // command that writes, which has eight seconds of its own.
+  it("gives the question longer than a command in front of it", async () => {
+    const limits: (number | undefined)[] = [];
+    const bridge = new PreparedTaskBridge({
+      verifiedContext: context,
+      async request(_method, _body, options = {}) {
+        limits.push(options.timeoutMs);
+        throw new BridgeError("unavailable", "backend_unavailable");
+      },
+    });
+    await bridge.current({ kind: "attachment", facts });
+    await bridge.cancel(operationId, true);
+    expect(limits).toEqual([15_000, 8_000]);
+  });
+
   it("sends the preview that was left to the next start as such", async () => {
     const c = core(ok({ removed: true }));
     await c.bridge.cancel(operationId, true);
