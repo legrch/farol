@@ -81,24 +81,8 @@ export function quitCollect(
   ports: CollectPorts,
 ): (context: Readonly<{ deadlineAt: number }>) => readonly OwnedCloser[] {
   return (context) => {
-    const core = ports.desktopGoCore();
-    let updaterClose: Promise<void> | undefined;
-    // With a core the updater ends through it, so its close has until the
-    // reserve for the core's own close: a download being verified is still
-    // retained. Past that it is cut off and Quit is not drained.
-    const closeUpdater = () =>
-      (updaterClose ??= core
-        ? withinQuitDeadline(
-            Promise.resolve().then(() => ports.installedUpdates.close()),
-            context.deadlineAt - ports.coreCloseReserveMs,
-            "UPDATE_QUIT_DEADLINE_EXPIRED",
-          ).catch((error: unknown) => {
-            core.updates.cut();
-            throw error;
-          })
-        : ports.installedUpdates.close());
     const closers: OwnedCloser[] = [
-      { name: "installed-updater", close: closeUpdater },
+      { name: "installed-updater", close: () => closeUpdater() },
     ];
     // What such a step opened, or may still open, is not proven collected.
     if (!ports.startupConfirmed()) {
@@ -167,6 +151,7 @@ export function quitCollect(
       closers.push({ name: "host-check", close: () => client.close() });
     }
     const connector = ports.secureMcpConnectorRuntime();
+    const core = ports.desktopGoCore();
     const savedChat = ports.savedBridge.get();
     const quitStartDeadlineAt =
       connector &&
@@ -227,6 +212,21 @@ export function quitCollect(
           ),
         ),
     };
+    let updaterClose: Promise<void> | undefined;
+    // With a core the updater ends through it, so its close has until the
+    // reserve for the core's own close: a download being verified is still
+    // retained. Past that it is cut off and Quit is not drained.
+    const closeUpdater = () =>
+      (updaterClose ??= core
+        ? withinQuitDeadline(
+            Promise.resolve().then(() => ports.installedUpdates.close()),
+            context.deadlineAt - ports.coreCloseReserveMs,
+            "UPDATE_QUIT_DEADLINE_EXPIRED",
+          ).catch((error: unknown) => {
+            core.updates.cut();
+            throw error;
+          })
+        : ports.installedUpdates.close());
     closers.push(
       ...goCoreQuitClosers(
         beforeCore,
