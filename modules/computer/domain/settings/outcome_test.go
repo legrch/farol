@@ -230,3 +230,58 @@ func TestConfirmationReturnsShellForTheVerifiedFolder(t *testing.T) {
 		t.Fatal(spell(confirmed))
 	}
 }
+
+func operation(id string) Operation {
+	return Operation{OperationID: id, WorkspaceID: "a", RelativePath: "note.md", BeforeSHA256: "before", ComputerGeneration: 3}
+}
+
+// A is confirmed, B becomes unknown, and A's confirmation arrives again: with
+// B open the late one must not clear B's mark.
+func TestALateConfirmationOfAnEarlierOperationKeepsTheMark(t *testing.T) {
+	marked := uncertain(t)
+	first := Settlement{Original: operation("a"), Open: []Operation{operation("a")}, Revision: marked.Revision, Phase: mutation.Completed, Durable: true}
+	delta, err := Reconcile(marked, first)
+	cleared := apply(marked, delta)
+	if err != nil || cleared.Step.OutcomeUnknown {
+		t.Fatal("the original was not confirmed", err)
+	}
+	next, err := MarkUnknown(cleared, "b")
+	later := apply(cleared, next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, late := range map[string]Settlement{
+		"as it was sent":          first,
+		"over the new revision":   {Original: first.Original, Open: []Operation{operation("b")}, Revision: later.Revision, Phase: first.Phase, Durable: true},
+		"over the old open list":  {Original: first.Original, Open: first.Open, Revision: first.Revision, Phase: first.Phase, Durable: true},
+		"beside the open later B": {Original: first.Original, Open: []Operation{operation("a"), operation("b")}, Revision: later.Revision, Phase: first.Phase, Durable: true},
+	} {
+		delta, err := Reconcile(later, late)
+		if apply(later, delta).Step.OutcomeUnknown != true || name != "beside the open later B" && err != InputInvalid {
+			t.Error(name, spell(delta), err)
+		}
+	}
+}
+
+func TestReconcileNeedsTheExactBindingAndADurableFinalOutcome(t *testing.T) {
+	marked := uncertain(t)
+	good := Settlement{Original: operation("a"), Open: []Operation{operation("a")}, Revision: marked.Revision, Phase: mutation.Failed, Durable: true}
+	if delta, err := Reconcile(marked, good); err != nil || apply(marked, delta).Step.OutcomeUnknown {
+		t.Fatal("the exact failed operation was not confirmed", err)
+	}
+	for name, change := range map[string]func(*Settlement){
+		"only in memory":     func(s *Settlement) { s.Durable = false },
+		"another revision":   func(s *Settlement) { s.Revision++ },
+		"another path":       func(s *Settlement) { s.Original.RelativePath = "other.md" },
+		"another digest":     func(s *Settlement) { s.Original.BeforeSHA256 = "other" },
+		"another generation": func(s *Settlement) { s.Original.ComputerGeneration++ },
+		"nothing open":       func(s *Settlement) { s.Open = nil },
+		"still unknown":      func(s *Settlement) { s.Phase = mutation.OutcomeUnknown },
+	} {
+		asked := good
+		change(&asked)
+		if delta, err := Reconcile(marked, asked); err != InputInvalid || !reflect.DeepEqual(delta, Delta{}) {
+			t.Error(name, spell(delta), err)
+		}
+	}
+}
