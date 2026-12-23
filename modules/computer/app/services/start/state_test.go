@@ -85,6 +85,33 @@ func TestASessionKeepsWhyItEnded(t *testing.T) {
 	}
 }
 
+// A recovery closes the session of the lost transport as lost before it opens
+// the next one, and so does a start whose challenge could not be recorded.
+func TestALostSessionIsToldAsLost(t *testing.T) {
+	w, s, original := lost(t)
+	var between StateResult
+	w.hooks["open"] = func() { between = state(t, s) }
+	if result := recovery(t, s, RecoverCommand{Original: original}); result.Status != Done {
+		t.Fatal(result.Status, result.Code)
+	}
+	if want := (connector.Session{Binding: original.Binding, Ended: connector.EndedByLoss}); between.Session != want || between.Running {
+		t.Fatalf("%+v", between)
+	}
+	if after := state(t, s); !after.Session.Open || after.Session.Binding == original.Binding || after.Session.Ended != "" {
+		t.Fatalf("%+v", after)
+	}
+
+	w, s = newWorld(t, "stopped")
+	w.binding = nil
+	w.answers["challenge"] = "fail"
+	if outcome := run(t, s, StartCommand{}); outcome.Status == Done || !w.called("close-session") {
+		t.Fatal(outcome.Status, w.calls())
+	}
+	if got := state(t, s); got.Running || got.Session.Open || got.Session.Ended != connector.EndedByLoss {
+		t.Fatalf("%+v", got)
+	}
+}
+
 // A runtime which nothing could record stays open in this process.
 func TestARuntimeThatCouldNotBeRecordedIsUnresolved(t *testing.T) {
 	_, s := newWorld(t, "stopped")
