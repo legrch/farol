@@ -98,9 +98,11 @@ func newFixture(t *testing.T) *fixture {
 	root, err := os.MkdirTemp(parent, "engine-")
 	must(t, err)
 	t.Cleanup(func() { must(t, os.RemoveAll(root)) })
-	root, err = filepath.EvalSymlinks(root)
-	must(t, err)
+	// Absolute first: a relative path takes its prefix from the working directory
+	// as it was entered, links included, and the engine refuses such a root.
 	root, err = filepath.Abs(root)
+	must(t, err)
+	root, err = filepath.EvalSymlinks(root)
 	must(t, err)
 	fx := &fixture{root: root}
 	for _, name := range []string{"profile", "profile/computer", "profile/computer/mutations", "profile/chat", "profile/task", "home", "state", "workspace"} {
