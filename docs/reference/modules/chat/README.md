@@ -655,10 +655,11 @@ steps that take it, so one owner writes the ledger at a time.
 `desktop/operation` serves `chat.operation.*`; a launch without a state directory
 has none of them. `apps/desktop/chat/ledger.ts` is the one caller in the app:
 
-- a Send follows only a granted answer to its own `intent`; any other answer that
-  is not a plain refusal drops the preview and is reported as unconfirmed;
+- a Send follows only a granted answer to the call that stored its intent: a
+  deep test's `intent`, an attachment task's `chat.task.submit`; any other answer
+  that is not a plain refusal drops the preview and is reported as unconfirmed;
 - a done answer whose record is not in the phase its command ends in is unknown;
-  a discard keeps refused and unknown apart up to the window;
+  a cancelled preview keeps refused and unknown apart up to the window;
 - recovery is asked once, at the start of the app, before anything can send;
 - from the Quit claim no command that writes is admitted, no preview is kept and
   no Send is permitted or clicked. A command already admitted (a submit, cancel,
@@ -675,6 +676,55 @@ has none of them. `apps/desktop/chat/ledger.ts` is the one caller in the app:
 `apps/desktop/update/obligations.ts` still reads the files, never writing them,
 for the tools that run without a core; its schema is
 `src/apps/desktop/chatgpt/record.ts`.
+
+## Prepared ChatGPT task
+
+`app/services/task` holds the one task the owner is looking at, read-only or
+attachment, and `desktop/task` serves it as `chat.task.*`. The rules are in
+`domain/task`. The task is in memory only: a restart forgets it, and nothing was
+sent. It lives ten minutes by Go's monotonic clock and is expired at that moment,
+not after it. The desktop's `expiresAt` is what the preview shows.
+
+The desktop sends the facts only it knows with every question: its build and
+what the saved settings say now (review required, the digest of the verified
+ChatGPT record and its build, the computer generation, the last workspace check
+and which workspaces have an identity). No facts are stored. `current` answers,
+and writes nothing:
+
+- `refusal`: why a new preview may not be made, in the order the owner is told;
+- of a held task: the `code` that stops it, whether the preview is to be dropped,
+  whether it still `stands` to be shown again and whether the account may be
+  asked about (`confirmable`).
+
+A read-only task has no record and no copy: its one Send is the Go read intent
+(see [admission](admission.md)). An attachment task has both:
+
+- `prepare` copies the picked files, then records the operation; a record that
+  was not stored keeps no copy. Of two preparations one is held;
+- `submit` judges the task again, reads its copies again and records the intent.
+  The permit is of the moment it was asked. A refused intent leaves the preview;
+  an intent that may be stored is answered unknown, its copies are removed and no
+  later call of this process grants it;
+- `cancel` removes the copies and discards a record that was never sent, or
+  leaves the record to the next start (`keepRecord`);
+- `recover` removes what an earlier run left, once, before anything is taken in.
+
+`infra/repos/staging` keeps the copies under
+`<state>/attachment-staging/<operation id>/`, directories 0700 and files 0600:
+one to four distinct plain files of this user with one name each, at most 10 MiB
+a file and 20 MiB together. A copy that cannot be removed is reported, and no
+further file is taken in until the next start. It supports macOS and Linux;
+elsewhere nothing is staged. No failure names a file, and neither a prompt nor a
+file name reaches a log or a code. The path the picker answered crosses the wire
+once.
+
+`apps/desktop/chat/prepared.ts` is the desktop's side. It shows the preview,
+opens the picker, builds the prompt and drives the page. It asks `current` before
+the picker and before the permit, counts the calls that write the ledger with its
+own, keeps no preview and permits no click from the Quit claim on, and lets Quit
+wait for every removal of copies (`attachment-staging`). The saved conversation
+is still asked at the same three points: after the picker, before the permit and
+directly before the click.
 
 ## Turn and five-slot scheduling
 
