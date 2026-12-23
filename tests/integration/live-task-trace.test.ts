@@ -1,14 +1,31 @@
 import * as sync from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { execFileSync } from "node:child_process";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { chatGptTaskConversation } from "../../apps/desktop/runtime/route";
+import { spawnCore, type Client } from "../../apps/desktop/bridge/client";
+import { TaskRegistryBridge } from "../../apps/desktop/bridge/registry";
+import {
+  RouteTurnBridge,
+  type RouteTurnCallbacks,
+} from "../../apps/desktop/bridge/route";
 import { goOverRegistry } from "../support/link";
 
 // The order of effects of the task state, as the assembled owners run it: what
 // reaches the live-task file, the cross-process lease, the window and a task's
 // route. It drives only what `assembleTasks` hands main. The registry and its
-// file are the Go owner's, played here by the tests' fake of it.
+// file are the Go owner's, played here by the tests' fake of it; the last
+// suite runs the same composition over the real Go turn service and registry.
 
 const world = vi.hoisted(() => ({
   lines: [] as string[],
@@ -27,6 +44,8 @@ const world = vi.hoisted(() => ({
   click: "cancelled" as string,
   holdClick: null as Promise<void> | null,
   routes: [] as Array<{ name: string; options: Record<string, unknown> }>,
+  // Where a route's own page-turn numbers begin, apart from Go's epochs.
+  pageEpochs: 0,
   // What the product gave the runtime it started.
   surfaces: null as
     null | import("../../apps/desktop/runtime/route").RouteBTaskSurfaces,
@@ -111,7 +130,7 @@ vi.mock("../../apps/desktop/host/lease", () => ({
 
 vi.mock("../../src/apps/desktop/chatgpt/route", () => ({
   ChatGptRoute: class {
-    private epoch = 0;
+    private epoch = world.pageEpochs;
     private readonly name: string;
     private readonly idle: (state: string) => void;
     constructor(options: Record<string, unknown>) {
@@ -149,8 +168,19 @@ vi.mock("../../src/apps/desktop/chatgpt/route", () => ({
       if (world.holdClick) await world.holdClick;
       return world.click;
     }
-    runReadonlyTask() {
+    async runReadonlyTask(
+      _prompt: string,
+      _attachments: readonly [],
+      observer: {
+        grant?: import("../../apps/desktop/chat/conversation").SendGrant;
+      },
+    ) {
       world.log(`page run ${this.name}`);
+      // The stand-in for Go has no Send permits.
+      if (observer.grant) {
+        const permit = await observer.grant.ask();
+        if (permit.kind === "go") await permit.report("pressed");
+      }
       return new Promise((resolve) => {
         world.pages.set(this.name, (state) =>
           resolve({ state, code: null, outputText: "", deltaCount: 0 }),
@@ -375,6 +405,7 @@ beforeEach(() => {
     click: "cancelled",
     holdClick: null,
     routes: [],
+    pageEpochs: 0,
     surfaces: null,
     owner: null,
     pages: new Map(),
@@ -391,7 +422,10 @@ afterEach(() => {
     sync.rmSync(root, { recursive: true, force: true });
 });
 
-function main(root: string, { core = true } = {}) {
+function main(
+  root: string,
+  { core = true, go: real }: { core?: boolean; go?: RealCore } = {},
+) {
   const taskState = taskCells();
   const agent = agentCells();
   agent.store.set(
@@ -428,7 +462,7 @@ function main(root: string, { core = true } = {}) {
       );
     },
   });
-  const desk = goOverRegistry(go);
+  const desk = real ?? goOverRegistry(go);
   const ports = {
     taskState,
     agent,
@@ -612,6 +646,10 @@ function main(root: string, { core = true } = {}) {
         } as never,
       )
       .then(async (result) => {
+        // The provider's stream accepted the page's answer.
+        if (result.state === "completed") {
+          await owner.deliver(receipt.turn, true);
+        }
         await owner.settle(receipt.turn, {
           state:
             result.state === "completed"
@@ -680,6 +718,13 @@ function main(root: string, { core = true } = {}) {
     event,
   };
 }
+
+// The real turn service, records and task registry over the real frames, as the
+// tests/fixtures/route-turn command serves them.
+type RealCore = Readonly<{
+  liveTasks: TaskRegistryBridge;
+  connectRouteTurns: (callbacks: RouteTurnCallbacks) => RouteTurnBridge;
+}>;
 
 function temporaryRoot(): string {
   const root = sync.mkdtempSync(path.join(os.tmpdir(), "farol-trace-"));
@@ -1333,5 +1378,170 @@ describe("the order of effects of the task state", () => {
       route end-admission Codex task 1
       file commit live-tasks r4 Codex1:idle"
     `);
+  });
+});
+
+describe("the assembled owners over the Go turn service", () => {
+  let directory = "";
+  let executable = "";
+  let states = 0;
+  const open: Client[] = [];
+  beforeAll(() => {
+    directory = sync.realpathSync(
+      sync.mkdtempSync(path.join(os.tmpdir(), "farol-product-turns-")),
+    );
+    executable = path.join(directory, "route-turn");
+    execFileSync(
+      "go",
+      ["build", "-o", executable, "./tests/fixtures/route-turn"],
+      { cwd: process.cwd() },
+    );
+  }, 300_000);
+  afterAll(() => sync.rmSync(directory, { recursive: true, force: true }));
+  // The poll that is out when the pipe closes cannot be answered.
+  afterEach(async () => {
+    for (const client of open.splice(0)) await client.closeAndObserve();
+  });
+
+  async function product() {
+    const client = await spawnCore(
+      executable,
+      "profile",
+      "route-turn-cpu",
+      15_000,
+      {
+        profile: {
+          beforeSpawn: () => ({
+            state: "qualified",
+            binding: {
+              profileId: "profile",
+              root: directory,
+              home: directory,
+              device: "1",
+              inode: "1",
+            },
+          }),
+          close: () => ({ state: "closed" }),
+        },
+        ownerId: "owner",
+        computerId: "computer",
+        storeMode: "open",
+        stateDirectory: path.join(directory, `state-${++states}`),
+      },
+    );
+    open.push(client);
+    const registry = new TaskRegistryBridge(client);
+    const h = main(temporaryRoot(), {
+      go: {
+        liveTasks: registry,
+        connectRouteTurns: (callbacks) =>
+          new RouteTurnBridge(client, callbacks),
+      },
+    });
+    await h.start();
+    // What Go stores of the thread's task.
+    const stored = async () => {
+      const read = await registry.read();
+      if (read.status !== "done") throw new Error(read.code);
+      const task = read.value.tasks.find((item) => item.taskId === "thread");
+      return {
+        lifecycle: task?.lifecycle,
+        turnInFlight: task?.turnInFlight === true,
+      };
+    };
+    const shown = () =>
+      h.tasks.taskOwner.state!.tasks.find((task) => task.taskId === "thread");
+    const cancel = () => h.run({ kind: "task.cancel", taskId: "thread" });
+    const nextTurnRuns = async () => {
+      await expect(h.turn("thread")).resolves.toEqual({ ok: true });
+      expect(await stored()).toMatchObject({
+        lifecycle: "running",
+        turnInFlight: true,
+      });
+      await h.settled("thread", "completed");
+      expect(await stored()).toMatchObject({
+        lifecycle: "idle",
+        turnInFlight: false,
+      });
+    };
+    return { h, stored, shown, cancel, nextTurnRuns };
+  }
+
+  it("shows the turns Go writes, and leaves a task whose page did not open idle", async () => {
+    const { h, stored, shown, nextTurnRuns } = await product();
+    world.openFails = true;
+    await expect(h.turn("thread")).resolves.toMatchObject({
+      ok: false,
+      code: "TASK_SURFACE_UNREACHABLE",
+    });
+    expect(await stored()).toMatchObject({
+      lifecycle: "idle",
+      turnInFlight: false,
+    });
+    world.openFails = false;
+    await h.turn("thread");
+    // No command read the tasks: Go announced its own writes.
+    await expect.poll(() => shown()?.turnInFlight).toBe(true);
+    await h.settled("thread", "completed");
+    await expect.poll(() => shown()?.lifecycle).toBe("idle");
+    await nextTurnRuns();
+  });
+
+  it.each([
+    ["cancelled", "ok", "cancelled"],
+    ["page_changed", "TASK_CANCEL_PAGE_CHANGED", "running"],
+    ["not_running", "TASK_NOT_RUNNING", "running"],
+    ["outcome_unknown", "TASK_CANCEL_FAILED", "outcome_unknown"],
+  ])(
+    "has Go stop its own turn when the page answers %s, and runs the next one",
+    async (click, answer, lifecycle) => {
+      world.pageEpochs = 40;
+      world.click = click;
+      const { h, stored, shown, cancel, nextTurnRuns } = await product();
+      await h.turn("thread");
+      const first = await cancel();
+      expect(first.ok ? "ok" : first.error).toBe(answer);
+      // Go's epoch reaches the page, never the page's own.
+      expect(trace()).toContain("route click Codex task 1 turn 1");
+      expect(await stored()).toMatchObject({ lifecycle });
+      expect(shown()).toMatchObject({ lifecycle });
+      // Asked twice: the second Cancel changes nothing that was written.
+      await cancel();
+      expect(await stored()).toMatchObject({ lifecycle });
+      await h.settled("thread", "completed");
+      await nextTurnRuns();
+    },
+  );
+
+  it("takes a Cancel of a page's own work without spending the next turn's epoch", async () => {
+    world.pageEpochs = 40;
+    const { h, stored, cancel, nextTurnRuns } = await product();
+    await h.turn("thread");
+    await h.settled("thread", "completed");
+    // A summary or a manual turn on the thread's page: no Go turn is open.
+    await h.event("Codex task 1", "onTaskActivityChanged", "running");
+    await expect.poll(async () => (await stored()).lifecycle).toBe("running");
+    await expect(cancel()).resolves.toMatchObject({ ok: true });
+    expect(trace()).toContain("route click Codex task 1 epoch 41");
+    expect(await stored()).toMatchObject({ lifecycle: "cancelled" });
+    await nextTurnRuns();
+  });
+
+  it("holds Quit until Go wrote the end of the running turn", async () => {
+    const { h, stored } = await product();
+    await h.turn("thread");
+    h.tasks.stopTaskAdmission();
+    let sealed = false;
+    const quit = h.tasks
+      .closeLiveTaskSaves(Date.now() + 5_000)
+      .then(() => (sealed = true));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(sealed).toBe(false);
+    await h.settled("thread", "completed");
+    await quit;
+    expect(await stored()).toMatchObject({
+      lifecycle: "idle",
+      turnInFlight: false,
+    });
   });
 });
