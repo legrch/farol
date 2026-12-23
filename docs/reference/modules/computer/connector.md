@@ -294,12 +294,11 @@ in the body of `configure`; no answer, record, log or receipt carries it.
 `desktop/custody` answers the record port over `app/services/settings`, and the
 package comment of the service states the lock order.
 
-The desktop still owns its one [reservation](authority.md), its admissions, the
-connector start and its knowledge of the connector process. What Go cannot see of
-them travels with a request: `configure` says that the desktop holds the
-reservation until the answer, without which the change is refused, and both
-`configure` and `attach` say whether it holds a connector running or unresolved.
-Go adds what its own tunnel owner holds. The window keeps the last `configure`
+`configure` holds the one [reservation](authority.md) of the authority in Go and
+the connector's slot until its answer; where another holds either it is refused.
+Whether a connector runs or is unresolved is what the tunnel owner and the start
+owner hold. The members `reserved`, `running` and `unresolved` of a request are not
+read and go once no desktop sends them. The window keeps the last `configure`
 answer's recovery only to show it and to name it back; Go judges the name.
 
 `tests/integration/custody` replays
@@ -329,12 +328,13 @@ Where Go differs from what the desktop did, on purpose:
 - A claim of a recovery that Go does not hold is refused at the save step of
   save-and-connect, not at its admission.
 
-## The Go owner of a start (not yet called)
+## The Go owner of a start (served, not yet asked by the desktop)
 
 `app/services/start` owns the start of the connector, its repair, the recovery of
 a lost transport, the supervision that decides one and
-[every stop](#one-owner-of-every-stop). Nothing composes it yet:
-the desktop still does all of it. Its ports are in
+[every stop](#one-owner-of-every-stop). `serve` composes it and serves
+`computer.connector.*` over it; the desktop does not ask it yet and still does all
+of it. Its ports are in
 `app/ports/capability/start.go`; `desktop/start` answers the record port over
 `app/services/settings`, the reservation port over `app/services/authority` and
 the key port over `app/services/custody`, which the tunnel's configuration already
@@ -542,12 +542,12 @@ until it is made or an owner's Stop, a write of the settings or a Quit ends it.
 One `Slot` is composed in `serve` for all of them: the start owner, the
 connection check, custody and the folder owner.
 
-## The Go owner of the automatic resume (not yet called)
+## The Go owner of the automatic resume (served, not yet asked by the desktop)
 
 `app/services/resume` owns what Farol does by itself with the saved connection:
 at launch, after a command, after a delay over an unknown file mark and after an
-update that was called off. Nothing composes it yet: the desktop still does all
-of it (`connector/{resumption,resume,automatic,quiet}.ts`,
+update that was called off. `serve` composes it under the owner of the
+connection's life; the desktop does not ask it yet and still does all of it (`connector/{resumption,resume,automatic,quiet}.ts`,
 `configuration/recheck.ts`).
 
 - One run at a time, on one goroutine that `Close` ends and joins. `Suspend`

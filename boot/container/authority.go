@@ -55,7 +55,7 @@ func (a *authorityArea) compose() {
 	// Nothing but the session itself serves the connector in this process.
 	session := &connectordesktop.StartSession{Host: r.connector.Host, Publication: connectordesktop.Acknowledged(r.ingress.root),
 		LifecycleRoot: computerAuthority(a.directory), NewID: desktop.NewID, Served: func(context.Context) error { return nil }}
-	a.slot, a.starts = r.slot, new(lateStarts)
+	a.slot, a.starts = r.slot, &r.starting
 	a.tunnel = tunneldesktop.Client{Adapter: func() *tunneldesktop.Adapter { return r.tunnel }, Host: a.host}
 	a.authority = authoritysvc.New(authoritysvc.Dependencies{
 		Records: authoritydesktop.Records{Settings: a.settings}, Stops: r.ingress.stopOwner,
@@ -76,6 +76,20 @@ func (a *authorityArea) compose() {
 func (a *authorityArea) host() (tunneldesktop.Host, bool) {
 	home, temp, named := a.facts.Directories()
 	return tunneldesktop.Host{Root: filepath.Join(a.directory, "secure-mcp-connector"), Home: home, Temp: temp}, named
+}
+
+// admissions is what the folder commands ask before they change anything.
+func (a *authorityArea) admissions() foldersvc.Facts {
+	held := a.facts.Facts()
+	return foldersvc.Facts{Agent: held.Agent, Closed: held.Closed, Connecting: a.slot.Busy()}
+}
+
+// route is the desktop route of the folder commands. Each that changes what is
+// approved holds the one authority.
+func (a *authorityArea) route() *folderdesktop.Wire {
+	document := a.runtime.document
+	return &folderdesktop.Wire{Folders: a.folders, Shown: document.Shown, Claim: document.Claim, Facts: a.admissions,
+		Reserve: authoritydesktop.Reservation{Authority: a.authority}.HoldChange, Enter: a.facts.EnterEdit}
 }
 
 // calls is the desktop route of a change and of the holds that exclude one.

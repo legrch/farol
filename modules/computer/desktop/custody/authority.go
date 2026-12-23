@@ -5,55 +5,32 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/client"
+	start "github.com/legrch/farol/modules/computer/app/services/start"
 )
 
-// The desktop keeps the one reservation of a change of the authority and runs
-// the connector's admissions. What it alone holds of them travels with a
-// request, in that request's context and nowhere else.
-
-type facts struct {
-	// reserved: the desktop holds its reservation for the whole call.
-	reserved bool
-	// running and unresolved are the connector process as the desktop knows it,
-	// with the answers lost on the way, which this process cannot see.
-	running, unresolved bool
+// Starts is the owner of the connector's starts and stops.
+type Starts interface {
+	State(context.Context, start.StateQuery) (*start.StateResult, error)
 }
 
-type factKey struct{}
-
-func with(ctx context.Context, held facts) context.Context {
-	return context.WithValue(ctx, factKey{}, held)
+// Process is the connector process as this process holds it: its tunnel and the
+// owner of its starts. No request says anything of it.
+type Process struct {
+	Tunnel func() client.TunnelState
+	Starts Starts
 }
-
-func of(ctx context.Context) facts {
-	held, _ := ctx.Value(factKey{}).(facts)
-	return held
-}
-
-// Reservation is the desktop's: a key change is refused unless its request says
-// that the desktop holds it until the answer.
-type Reservation struct{}
-
-var _ capability.KeyReservation = Reservation{}
-
-// ReserveKeyChange answers from the request. The release is the desktop's.
-func (Reservation) ReserveKeyChange(ctx context.Context) (func(), capability.Recorded) {
-	if !of(ctx).reserved {
-		return nil, capability.Recorded{Status: capability.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}
-	}
-	return func() {}, capability.Recorded{}
-}
-
-// Process is the connector process: what Go's tunnel owner holds and what the
-// request says of it. Either one is enough.
-type Process struct{ Tunnel func() client.TunnelState }
 
 var _ capability.ConnectorProcess = Process{}
 
-// Running reports a tunnel that either side still holds.
-func (p Process) Running(ctx context.Context) bool { return of(ctx).running || p.Tunnel().Running }
+// Running reports a tunnel client under way.
+func (p Process) Running(context.Context) bool { return p.Tunnel().Running }
 
-// Unresolved reports an effect whose outcome either side does not know.
+// Unresolved reports an effect of a start or a stop whose outcome is not known.
+// An owner that cannot say does not know it.
 func (p Process) Unresolved(ctx context.Context) bool {
-	return of(ctx).unresolved || p.Tunnel().Unresolved
+	if p.Tunnel().Unresolved {
+		return true
+	}
+	state, err := p.Starts.State(ctx, start.StateQuery{})
+	return err != nil || state.Unresolved
 }

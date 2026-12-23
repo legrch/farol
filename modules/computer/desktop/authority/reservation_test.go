@@ -29,8 +29,26 @@ func TestTheKeyChangeAsksTheOwnerOfTheAuthority(t *testing.T) {
 		refused.Status != capability.RecordRefused || refused.Code != "AUTHORITY_CHANGE_IN_PROGRESS" {
 		t.Fatal("two key changes", refused.Status, refused.Code)
 	}
+	if _, held := asked.HoldChange(ctx); held {
+		t.Fatal("a change beside the key change")
+	}
 	release()
+	free, held := asked.HoldChange(ctx)
+	if !held {
+		t.Fatal("the released reservation was refused")
+	}
+	if beside, _ := asked.ReserveKeyChange(ctx); beside != nil {
+		t.Fatal("a key change beside a change")
+	}
+	free()
 	if again, _ := asked.ReserveKeyChange(ctx); again == nil {
 		t.Fatal("the released reservation was refused")
+	}
+	// Without its owner nothing is reserved.
+	if none, refused := (Reservation{}).ReserveKeyChange(ctx); none != nil || refused.Status != capability.RecordRefused {
+		t.Fatal(refused)
+	}
+	if _, held := (Reservation{}).HoldChange(ctx); held {
+		t.Fatal("held without an owner")
 	}
 }

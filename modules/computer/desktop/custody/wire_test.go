@@ -70,6 +70,20 @@ type routed struct {
 	methods map[string]desktop.Method
 	keys    *keyFile
 	claimed claimFiles
+	owned   *reservation
+	tunnel  *client.TunnelState
+}
+
+// reservation is this process's owner of the authority, held by another where
+// taken.
+type reservation struct{ taken bool }
+
+func (r *reservation) ReserveKeyChange(context.Context) (func(), capability.Recorded) {
+	if r.taken {
+		return nil, capability.Recorded{Status: capability.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}
+	}
+	r.taken = true
+	return func() { r.taken = false }, capability.Recorded{}
 }
 
 func route(t *testing.T) routed {
@@ -80,11 +94,12 @@ func route(t *testing.T) routed {
 
 func over(t *testing.T, records Records, proofs capability.VerificationProofs) routed {
 	t.Helper()
-	keys, claimed, ids := &keyFile{}, claimFiles{}, fence.New()
+	keys, claimed, ids, owned := &keyFile{}, claimFiles{}, fence.New(), &reservation{}
+	tunnel := new(client.TunnelState)
 	calls := Calls{
 		Custody: service.New(service.Dependencies{
-			Authority: Reservation{}, Records: records, Keys: keys, Claims: claimed,
-			Process: Process{Tunnel: func() client.TunnelState { return client.TunnelState{} }},
+			Authority: owned, Records: records, Keys: keys, Claims: claimed,
+			Process: Process{Tunnel: func() client.TunnelState { return *tunnel }, Starts: starts{}},
 			Proofs:  proofs, BuildID: strings.Repeat("a", 64),
 			Now: time.Now, NewID: func() string { return "00000000-0000-4000-8000-000000000002" },
 		}),
@@ -93,7 +108,7 @@ func over(t *testing.T, records Records, proofs capability.VerificationProofs) r
 		},
 		Claim: ids.Claim,
 	}
-	return routed{t: t, methods: calls.Methods(), keys: keys, claimed: claimed}
+	return routed{t: t, methods: calls.Methods(), keys: keys, claimed: claimed, owned: owned, tunnel: tunnel}
 }
 
 func (r routed) call(method, operation string, body any) (*desktop.Outcome, wire.ComputerCustodyAnswer) {
@@ -122,8 +137,10 @@ func (r routed) call(method, operation string, body any) (*desktop.Outcome, wire
 	return outcome, answer
 }
 
-func change(key *string, reserved bool) wire.ComputerCustodyConfigure {
-	return wire.ComputerCustodyConfigure{TunnelId: "tunnel_fixture0000000000000000000000000", Key: key, Reserved: reserved}
+// change claims, or not, the facts of a request, which nobody reads.
+func change(key *string, claims bool) wire.ComputerCustodyConfigure {
+	return wire.ComputerCustodyConfigure{TunnelId: "tunnel_fixture0000000000000000000000000", Key: key,
+		Reserved: claims, Running: !claims, Unresolved: !claims}
 }
 
 func said(code *string) string {
@@ -136,15 +153,18 @@ func said(code *string) string {
 func TestAKeyIsSavedOnceUnderItsOperation(t *testing.T) {
 	r := route(t)
 	key := marker
-	_, answer := r.call("computer.custody.configure", "operation-1", change(&key, false))
+	// Another change holds the authority, whatever the request says of it.
+	r.owned.taken = true
+	_, answer := r.call("computer.custody.configure", "operation-1", change(&key, true))
 	if answer.Status != "refused" || said(answer.Code) != "AUTHORITY_CHANGE_IN_PROGRESS" || len(r.keys.saved) != 0 {
 		t.Fatal("unreserved", answer.Status, said(answer.Code))
 	}
 	if outcome, _ := r.call("computer.custody.configure", "operation-1", change(&key, true)); outcome.Status != "refused" || outcome.Code != codeRepeated || len(r.keys.saved) != 0 {
 		t.Fatal("repeated", outcome.Status, outcome.Code)
 	}
-	_, answer = r.call("computer.custody.configure", "operation-2", change(&key, true))
-	if answer.Status != "done" || answer.Code != nil || answer.State.Sequence != "1" {
+	r.owned.taken = false
+	_, answer = r.call("computer.custody.configure", "operation-2", change(&key, false))
+	if r.owned.taken || answer.Status != "done" || answer.Code != nil || answer.State.Sequence != "1" {
 		t.Fatal(answer.Status, said(answer.Code))
 	}
 	if len(r.keys.saved) != 1 || r.keys.saved[0].Reveal() != marker {
@@ -335,8 +355,14 @@ func TestARecordedAttachmentAnswersItsEvidence(t *testing.T) {
 	r := over(t, records, oneProof{ChallengeSHA256: waitingChallenge, WorkspaceID: &folder, BuildID: waitingBuild,
 		ConnectorGeneration: "3", ReceiptSHA256: waitingReceipt})
 	scope := waitingScope()
-	_, answer := r.call("computer.custody.attach", "attach-1", wire.ComputerCustodyAttach{
-		Scope: &scope, Wanted: &wire.ComputerCustodyWanted{WorkspaceId: &folder}, Running: true})
+	wanted := &wire.ComputerCustodyWanted{WorkspaceId: &folder}
+	// The request says that a client runs, and this process has none.
+	_, answer := r.call("computer.custody.attach", "attach-0", wire.ComputerCustodyAttach{Scope: &scope, Wanted: wanted, Running: true})
+	if answer.Status != "refused" || answer.Evidence != nil {
+		t.Fatal("attached without a client", answer.Status, said(answer.Code))
+	}
+	r.tunnel.Running = true
+	_, answer = r.call("computer.custody.attach", "attach-1", wire.ComputerCustodyAttach{Scope: &scope, Wanted: wanted})
 	want := &wire.ComputerCustodyEvidence{RuntimeGeneration: waitingRuntime, ComputerGeneration: "2",
 		WorkspaceId: &folder, ChallengeSha256: waitingChallenge, ReceiptSha256: waitingReceipt}
 	if answer.Status != "done" || !reflect.DeepEqual(answer.Evidence, want) {

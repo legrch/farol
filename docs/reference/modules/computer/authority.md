@@ -1,11 +1,12 @@
 # Change of the Computer's authority
 
-## The Go owner (not yet called)
+## The Go owner (served, not yet asked by the desktop)
 
 `app/services/authority` answers whether a change may run now, stops the
 connector where the change needs it, records each durable step, writes the
-stopped settings and applies the change. Nothing composes it yet: the desktop
-still does all of this (`configuration/{admission,pipeline,quiesce,drain}.ts`).
+stopped settings and applies the change. `serve` serves it as
+`computer.authority.*`; the desktop does not ask it yet and still does all of this
+(`configuration/{admission,pipeline,quiesce,drain}.ts`).
 
 - `Change` takes the parsed command and the function that applies it. It answers
   done, refused (the change is not applied and nothing of the change itself was
@@ -107,9 +108,10 @@ connector under the original stop. `Admissions` is answered by the
 The key change has one owner of its reservation: `Configure` of the custody
 service asks `Reserve` before its gate, for the settings command and for
 save-and-connect alike, and releases it after the settlement
-(`desktop/authority` answers that port). `Change` only applies the command. Until
-this switch the reservation is the desktop's, and the custody service takes it as
-a [fact of the request](connector.md#the-key-and-the-app-check).
+(`desktop/authority` answers that port). `Change` only applies the command. The
+folder commands that change what is approved (`computer.folder.add`, `verify` and
+`withdraw`) hold the same reservation for the call. No request says any more that
+the desktop holds one.
 
 The switch deletes `configuration/{admission,pipeline,quiesce,drain}.ts` (the
 reply publication stays), the reservation in `host/transition.ts`,
@@ -124,7 +126,8 @@ only user. `computer.stop.status` stays: it is how a restart is read.
 
 `app/services/host` holds, in memory, what only the desktop knows, and
 `desktop/host` serves it and answers `Admissions`, `StartDesktop` and
-`ResumeDesktop` from it. `serve` composes it. No desktop code calls it yet.
+`ResumeDesktop` from it. `serve` serves it; the desktop does not push yet, so
+until it does every question has the careful answer: closed, with an Agent.
 
 - `computer.desktop.facts` pushes the whole snapshot with a counter: Quit,
   installed update, Agent, configuration request, fresh session, fence recovery

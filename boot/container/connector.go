@@ -30,7 +30,12 @@ type connectionOwners struct {
 	desktopFacts *hostservice.Service
 	// slot is the connector's one task: a start, a stop for a change and every
 	// check claim this one.
-	slot       *admission.Slot
+	slot *admission.Slot
+	// reserving and starting are the owners of the authority and of the starts as
+	// the owner of the key asks them. That one is composed first and asks when a
+	// key changes.
+	reserving  authoritydesktop.Reservation
+	starting   lateStarts
 	connection *connectionsvc.Service
 	authority  authoritydesktop.Calls
 	connecting connectiondesktop.Calls
@@ -52,6 +57,7 @@ func newAdmissions(images *imagect.Contract) (*hostservice.Service, *admission.S
 func (r *nativeRuntime) startConnection(area *authorityArea) {
 	area.facts = hostdesktop.Desktop{Owner: r.desktopFacts, Notify: r.connectionMoved}
 	area.compose()
+	r.reserving.Authority, r.folders = area.authority, area.route()
 	r.ingress.checkOwner.Holds(r.slot, systemclock.System{})
 	reservation, slot := startdesktop.Reservation{Authority: area.authority}, resumedesktop.Slot{Owner: area.slot}
 	owner := area.starts.Service
