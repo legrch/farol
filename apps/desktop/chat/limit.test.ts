@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_MAXIMUM_PROMPT_CHARACTERS,
-  MAXIMUM_CHECKPOINT_CONTENT_BYTES,
   promptBudgetValid,
   promptWithinBudget,
 } from "./limit";
@@ -9,7 +8,6 @@ import {
 describe("summary limits", () => {
   it("keeps the published sizes", () => {
     expect(DEFAULT_MAXIMUM_PROMPT_CHARACTERS).toBe(131_072);
-    expect(MAXIMUM_CHECKPOINT_CONTENT_BYTES).toBe(262_144);
   });
 
   it("accepts only a positive whole number as a budget", () => {

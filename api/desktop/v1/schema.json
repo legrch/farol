@@ -53,13 +53,7 @@
     "task.message": "effect",
     "chat.computer.read": "effect",
     "chat.computer.return": "effect",
-    "chat.caller.begin": "effect",
-    "chat.caller.claim": "effect",
-    "chat.caller.output": "effect",
-    "chat.caller.return": "effect",
-    "chat.caller.check": "read",
     "chat.conversation.submission": "read",
-    "chat.caller.issue": "effect",
     "chat.computer.write": "effect",
     "chat.computer.edit": "effect",
     "chat.computer.mutation.read": "read",
@@ -139,6 +133,28 @@
     "chat.route.drain": "effect",
     "chat.route.next": "read",
     "chat.route.stopped": "effect",
+    "computer.tunnel.configure": "effect",
+    "computer.tunnel.doctor": "read",
+    "computer.tunnel.start": "effect",
+    "computer.tunnel.observe": "read",
+    "computer.tunnel.stop": "effect",
+    "computer.tunnel.probe": "read",
+    "computer.tunnel.withdraw": "effect",
+    "computer.tunnel.admit": "effect",
+    "chat.session.open": "effect",
+    "chat.session.source.open": "effect",
+    "chat.session.source.part": "effect",
+    "chat.session.source.read": "read",
+    "chat.session.compact": "effect",
+    "chat.session.prepare": "effect",
+    "chat.session.deliver": "effect",
+    "chat.session.confirm": "effect",
+    "chat.session.restore": "effect",
+    "chat.session.delete": "effect",
+    "chat.session.drain": "effect",
+    "chat.session.next": "read",
+    "chat.session.note": "effect",
+    "chat.session.answer": "effect",
     "task.registry.open": "effect",
     "task.registry.read": "read",
     "task.registry.admit": "effect",
@@ -151,13 +167,21 @@
     "task.registry.edit": "effect",
     "task.registry.close": "effect",
     "task.registry.drain": "effect",
+    "task.registry.steps": "read",
     "chat.operation.prepare": "effect",
     "chat.operation.intent": "effect",
     "chat.operation.retain": "effect",
     "chat.operation.acknowledge": "effect",
-    "chat.operation.discard": "effect",
     "chat.operation.recover": "effect",
     "chat.operation.read": "read",
+    "chat.task.recover": "effect",
+    "chat.task.current": "read",
+    "chat.task.prepare": "effect",
+    "chat.task.submit": "effect",
+    "chat.task.cancel": "effect",
+    "chat.conversation.recover": "effect",
+    "chat.conversation.retain": "effect",
+    "chat.conversation.remove": "effect",
     "release.update.open": "effect",
     "release.update.status": "read",
     "release.update.check": "effect",
@@ -177,7 +201,12 @@
     "release.update.close": "effect",
     "release.update.next": "read",
     "release.update.answer": "effect",
-    "release.update.progress": "effect"
+    "release.update.progress": "effect",
+    "operation.log.append": "read",
+    "operation.log.labels": "read",
+    "operation.log.snapshot": "read",
+    "operation.log.lookup": "read",
+    "operation.log.flush": "read"
   },
   "definitions": {
     "Context": {
@@ -409,6 +438,198 @@
         "backendGeneration": {
           "type": "id"
         }
+      }
+    },
+    "ComputerTunnelHost": {
+      "type": "object",
+      "fields": {
+        "root": { "type": "string", "maxBytes": 4096 },
+        "home": { "type": "string", "maxBytes": 4096 },
+        "temp": { "type": "string", "maxBytes": 4096 }
+      }
+    },
+    "ComputerTunnelExecutable": {
+      "type": "object",
+      "fields": {
+        "path": { "type": "string", "maxBytes": 4096 },
+        "sha256": { "type": "string", "maxBytes": 64 }
+      }
+    },
+    "ComputerTunnelConfigure": {
+      "type": "object",
+      "fields": {
+        "host": { "type": "ComputerTunnelHost" },
+        "executable": { "type": "ComputerTunnelExecutable" },
+        "tunnelId": { "type": "string", "maxBytes": 1024 },
+        "credentialReference": { "type": "string", "maxBytes": 4096 },
+        "electron": { "type": "string", "maxBytes": 4096 },
+        "entry": { "type": "string", "maxBytes": 4096 },
+        "launchContract": { "type": "string", "maxBytes": 4096 }
+      }
+    },
+    "ComputerTunnelDoctor": {
+      "type": "object",
+      "fields": {
+        "host": { "type": "ComputerTunnelHost" },
+        "executable": { "type": "ComputerTunnelExecutable" }
+      }
+    },
+    "ComputerTunnelStart": {
+      "type": "object",
+      "fields": {
+        "host": { "type": "ComputerTunnelHost" },
+        "executable": { "type": "ComputerTunnelExecutable" },
+        "connectorGeneration": { "type": "decimal" },
+        "computerGeneration": { "type": "decimal" },
+        "buildId": { "type": "string", "maxBytes": 64 },
+        "launchContractSha256": { "type": "string", "maxBytes": 64 },
+        "stops": { "type": "decimal" }
+      }
+    },
+    "ComputerTunnelProbe": {
+      "type": "object",
+      "fields": {
+        "host": { "type": "ComputerTunnelHost" },
+        "executablePath": { "type": "string", "maxBytes": 4096 },
+        "expectedPath": {
+          "type": "string",
+          "maxBytes": 4096,
+          "optional": true
+        },
+        "expectedSha256": {
+          "type": "string",
+          "maxBytes": 64,
+          "optional": true
+        },
+        "verifyOnly": { "type": "boolean", "optional": true }
+      }
+    },
+    "ComputerTunnelJob": {
+      "type": "object",
+      "fields": { "job": { "type": "decimal" } }
+    },
+    "ComputerTunnelObserve": {
+      "type": "object",
+      "fields": {
+        "next": { "type": "boolean", "optional": true },
+        "ready": { "type": "string", "maxBytes": 64, "optional": true },
+        "health": { "type": "boolean", "optional": true },
+        "polling": { "type": "boolean", "optional": true },
+        "closing": { "type": "boolean", "optional": true }
+      }
+    },
+    "ComputerTunnelExit": {
+      "type": "object",
+      "fields": {
+        "exited": { "type": "boolean" },
+        "code": { "type": "int32", "optional": true },
+        "signal": { "type": "string", "maxBytes": 32, "optional": true }
+      }
+    },
+    "ComputerTunnelState": {
+      "type": "object",
+      "fields": {
+        "running": { "type": "boolean" },
+        "unresolved": { "type": "boolean" },
+        "runtimeGeneration": {
+          "type": "string",
+          "maxBytes": 64,
+          "optional": true
+        },
+        "exit": { "type": "ComputerTunnelExit", "optional": true },
+        "stops": { "type": "decimal" },
+        "revision": { "type": "decimal" }
+      }
+    },
+    "ComputerTunnelHealth": {
+      "type": "object",
+      "fields": {
+        "runtimeGeneration": { "type": "string", "maxBytes": 64 },
+        "expectedInstanceId": { "type": "string", "maxBytes": 128 },
+        "snapshot": {
+          "type": "ComputerConnectorHealthSnapshot",
+          "optional": true
+        }
+      }
+    },
+    "ComputerTunnelPolling": {
+      "type": "object",
+      "fields": {
+        "runtimeGeneration": { "type": "string", "maxBytes": 64 },
+        "samples": { "type": "ComputerConnectorPollingSamples" }
+      }
+    },
+    "ComputerTunnelReport": {
+      "type": "object",
+      "fields": {
+        "source": {
+          "type": "string",
+          "values": ["connector-tunnel", "connector-anchor"]
+        },
+        "event": { "type": "string", "maxBytes": 32 },
+        "code": { "type": "string", "maxBytes": 256 },
+        "state": {
+          "type": "string",
+          "values": ["observed", "outcome_unknown"]
+        },
+        "phase": {
+          "type": "string",
+          "values": ["startup", "active", "closing"]
+        },
+        "runtimeGeneration": { "type": "string", "maxBytes": 64 },
+        "exitCode": { "type": "int32", "optional": true },
+        "signal": { "type": "string", "maxBytes": 32, "optional": true },
+        "forced": { "type": "boolean" }
+      }
+    },
+    "ComputerTunnelDone": {
+      "type": "object",
+      "fields": {
+        "job": { "type": "decimal" },
+        "status": {
+          "type": "string",
+          "values": ["ok", "refused", "failed", "unknown"]
+        },
+        "code": { "type": "string", "maxBytes": 256, "optional": true },
+        "outcome": {
+          "type": "string",
+          "values": ["ready", "unreachable", "outcome_unknown"],
+          "optional": true
+        },
+        "runtimeGeneration": {
+          "type": "string",
+          "maxBytes": 64,
+          "optional": true
+        },
+        "healthBaseUrl": {
+          "type": "string",
+          "maxBytes": 256,
+          "optional": true
+        },
+        "canonicalPath": {
+          "type": "string",
+          "maxBytes": 4096,
+          "optional": true
+        },
+        "sha256": { "type": "string", "maxBytes": 64, "optional": true },
+        "version": { "type": "string", "maxBytes": 256, "optional": true }
+      }
+    },
+    "ComputerTunnelObservation": {
+      "type": "object",
+      "fields": {
+        "state": { "type": "ComputerTunnelState" },
+        "ready": { "type": "boolean", "optional": true },
+        "verdict": {
+          "type": "string",
+          "values": ["healthy", "unreachable", "exited", "unknown"],
+          "optional": true
+        },
+        "health": { "type": "ComputerTunnelHealth", "optional": true },
+        "polling": { "type": "ComputerTunnelPolling", "optional": true },
+        "done": { "type": "ComputerTunnelDone", "optional": true },
+        "report": { "type": "ComputerTunnelReport", "optional": true },
+        "admit": { "type": "decimal", "optional": true }
       }
     },
     "Empty": {
@@ -3244,177 +3465,6 @@
         }
       }
     },
-    "ChatCallerScope": {
-      "type": "object",
-      "fields": {
-        "sessionId": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 640
-        },
-        "threadId": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 640
-        },
-        "turnId": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 640
-        },
-        "rootTurnId": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 640
-        },
-        "model": {
-          "type": "string",
-          "values": ["chatgpt"]
-        }
-      }
-    },
-    "ChatCallerFunction": {
-      "type": "object",
-      "fields": {
-        "itemId": {
-          "type": "id"
-        },
-        "callId": {
-          "type": "id"
-        },
-        "name": {
-          "type": "id"
-        },
-        "arguments": {
-          "type": "string",
-          "minBytes": 0,
-          "maxBytes": 65536
-        },
-        "namespace": {
-          "type": "id",
-          "optional": true
-        }
-      }
-    },
-    "ChatCallerBegin": {
-      "type": "object",
-      "fields": {
-        "handleId": {
-          "type": "id"
-        },
-        "producerOperationId": {
-          "type": "id"
-        },
-        "relayBinding": {
-          "type": "string",
-          "minBytes": 64,
-          "maxBytes": 64,
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "requestSHA256": {
-          "type": "string",
-          "minBytes": 64,
-          "maxBytes": 64,
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "scope": {
-          "type": "ChatCallerScope"
-        },
-        "call": {
-          "type": "ChatCallerFunction"
-        }
-      }
-    },
-    "ChatCallerHandle": {
-      "type": "object",
-      "fields": {
-        "ticketId": {
-          "type": "id"
-        },
-        "handleId": {
-          "type": "id"
-        },
-        "producerOperationId": {
-          "type": "id"
-        },
-        "callId": {
-          "type": "id"
-        },
-        "relayBinding": {
-          "type": "string",
-          "minBytes": 64,
-          "maxBytes": 64,
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "requestSHA256": {
-          "type": "string",
-          "minBytes": 64,
-          "maxBytes": 64,
-          "pattern": "^[0-9a-f]{64}$"
-        }
-      }
-    },
-    "ChatCallerFunctionOutput": {
-      "type": "object",
-      "fields": {
-        "callId": {
-          "type": "id"
-        },
-        "raw": {
-          "type": "json"
-        }
-      }
-    },
-    "ChatCallerAccept": {
-      "type": "object",
-      "fields": {
-        "handle": {
-          "type": "ChatCallerHandle"
-        },
-        "scope": {
-          "type": "ChatCallerScope"
-        },
-        "calls": {
-          "type": "ChatCallerFunction[]"
-        },
-        "outputs": {
-          "type": "ChatCallerFunctionOutput[]"
-        }
-      }
-    },
-    "ChatCallerReceipt": {
-      "type": "object",
-      "fields": {
-        "receiptId": {
-          "type": "id"
-        },
-        "handle": {
-          "type": "ChatCallerHandle"
-        },
-        "outputSHA256": {
-          "type": "string",
-          "minBytes": 64,
-          "maxBytes": 64,
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "outputBytes": {
-          "type": "decimal"
-        }
-      }
-    },
-    "ChatCallerOutput": {
-      "type": "object",
-      "fields": {
-        "receipt": {
-          "type": "ChatCallerReceipt"
-        },
-        "output": {
-          "type": "string",
-          "minBytes": 0,
-          "maxBytes": 524288
-        }
-      }
-    },
     "ChatSubmissionState": {
       "type": "object",
       "fields": {
@@ -3424,37 +3474,6 @@
         "state": {
           "type": "string",
           "values": ["not-dispatched", "intent-committed", "unknown"]
-        }
-      }
-    },
-    "ChatCallerDelivery": {
-      "type": "object",
-      "fields": {
-        "issuanceId": {
-          "type": "id"
-        },
-        "handle": {
-          "type": "ChatCallerHandle"
-        },
-        "firstSequence": {
-          "type": "decimal"
-        },
-        "lastSequence": {
-          "type": "decimal"
-        },
-        "data": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 524288
-        },
-        "dataSHA256": {
-          "type": "string",
-          "minBytes": 64,
-          "maxBytes": 64,
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "dataBytes": {
-          "type": "decimal"
         }
       }
     },
@@ -6554,6 +6573,26 @@
           "type": "boolean",
           "optional": true,
           "description": "Present and true when the inspected root is writable by other users of this Mac (mode bits 0022)."
+        },
+        "gitMetadata": {
+          "type": "ComputerSettingsGitMetadata",
+          "optional": true,
+          "description": "Where Git keeps the repository of the inspected workspace root; absent when there is nothing to approve."
+        }
+      }
+    },
+    "ComputerSettingsGitMetadata": {
+      "type": "object",
+      "fields": {
+        "gitDirectory": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 4096
+        },
+        "commonDirectory": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 4096
         }
       }
     },
@@ -6866,6 +6905,431 @@
         "epoch": { "type": "decimal" },
         "active": { "type": "uint32" }
       }
+    },
+    "ChatSessionOpened": {
+      "type": "object",
+      "fields": {
+        "maximumCheckpointContentBytes": { "type": "uint32" },
+        "retainedTailMaximumBytes": { "type": "uint32" },
+        "maximumHandoffBytes": { "type": "uint32" },
+        "maximumNextPromptCharacters": { "type": "uint32" }
+      }
+    },
+    "ChatSessionOwner": {
+      "type": "object",
+      "fields": {
+        "owner": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "profile": { "type": "string", "minBytes": 1, "maxBytes": 640 }
+      }
+    },
+    "ChatSessionSource": {
+      "type": "object",
+      "fields": {
+        "key": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "length": { "type": "uint32" },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
+    "ChatSessionUpload": {
+      "type": "object",
+      "fields": { "upload": { "type": "decimal" } }
+    },
+    "ChatSessionPart": {
+      "type": "object",
+      "fields": {
+        "upload": { "type": "decimal" },
+        "index": { "type": "uint32" },
+        "data": { "type": "string", "minBytes": 0, "maxBytes": 349528 }
+      }
+    },
+    "ChatSessionRead": {
+      "type": "object",
+      "fields": { "ask": { "type": "decimal" }, "index": { "type": "uint32" } }
+    },
+    "ChatSessionData": {
+      "type": "object",
+      "fields": {
+        "data": { "type": "string", "minBytes": 0, "maxBytes": 349528 }
+      }
+    },
+    "ChatSessionCompact": {
+      "type": "object",
+      "fields": {
+        "thread": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "turn": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "model": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "boundary": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "variant": {
+          "type": "string",
+          "values": ["unary_replacement_history", "streamed_compaction_item"]
+        },
+        "upload": { "type": "decimal" }
+      }
+    },
+    "ChatSessionCompacted": {
+      "type": "object",
+      "fields": {
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,127}$",
+          "optional": true
+        },
+        "checkpoint": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 524288,
+          "optional": true
+        }
+      }
+    },
+    "ChatSessionPrepare": {
+      "type": "object",
+      "fields": {
+        "thread": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "turn": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "model": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "live": { "type": "boolean" },
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,127}$",
+          "optional": true
+        },
+        "origin": {
+          "type": "string",
+          "values": ["unary_replacement_history", "streamed_compaction_item"],
+          "optional": true
+        },
+        "checkpoint": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 524288,
+          "optional": true
+        }
+      }
+    },
+    "ChatSessionPrepared": {
+      "type": "object",
+      "fields": {
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,127}$",
+          "optional": true
+        },
+        "checkpointId": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 640,
+          "optional": true
+        },
+        "context": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 524288,
+          "optional": true
+        }
+      }
+    },
+    "ChatSessionDeliver": {
+      "type": "object",
+      "fields": {
+        "checkpoint": { "type": "string", "minBytes": 1, "maxBytes": 640 }
+      }
+    },
+    "ChatSessionConfirm": {
+      "type": "object",
+      "fields": {
+        "thread": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "turn": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "model": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "item": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 640,
+          "optional": true
+        },
+        "signal": {
+          "type": "string",
+          "values": ["turn_completed", "thread_compacted"]
+        }
+      }
+    },
+    "ChatSessionView": {
+      "type": "object",
+      "fields": {
+        "task": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "epoch": { "type": "decimal" },
+        "phase": {
+          "type": "string",
+          "values": [
+            "active",
+            "quiescing",
+            "checkpoint_requested",
+            "validated",
+            "durably_stored",
+            "handoff_offered",
+            "host_context_confirmed",
+            "old_epoch_retired",
+            "blocked",
+            "outcome_unknown"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "values": ["retained_agent", "canonical_history"],
+          "optional": true
+        },
+        "code": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 640,
+          "optional": true
+        }
+      }
+    },
+    "ChatSessionConfirmed": {
+      "type": "object",
+      "fields": {
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,127}$",
+          "optional": true
+        }
+      }
+    },
+    "ChatSessionTask": {
+      "type": "object",
+      "fields": { "task": { "type": "string", "minBytes": 1, "maxBytes": 640 } }
+    },
+    "ChatSessionRestore": {
+      "type": "object",
+      "fields": {
+        "tasks": { "type": "ChatSessionTask[]", "maxItems": 1024 },
+        "loaded": { "type": "boolean" },
+        "model": { "type": "string", "minBytes": 1, "maxBytes": 640 }
+      }
+    },
+    "ChatSessionRestored": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "string", "values": ["reconciled", "kept"] },
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,127}$",
+          "optional": true
+        },
+        "unresolved": { "type": "uint32" },
+        "held": { "type": "boolean" },
+        "views": { "type": "ChatSessionView[]", "maxItems": 1024 },
+        "swept": { "type": "ChatSessionTask[]", "maxItems": 1024 }
+      }
+    },
+    "ChatSessionDelete": {
+      "type": "object",
+      "fields": {
+        "task": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "model": { "type": "string", "minBytes": 1, "maxBytes": 640 }
+      }
+    },
+    "ChatSessionFenced": {
+      "type": "object",
+      "fields": {
+        "operation": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "task": { "type": "string", "minBytes": 1, "maxBytes": 640 }
+      }
+    },
+    "ChatSessionAsk": {
+      "type": "object",
+      "fields": {
+        "ask": { "type": "decimal" },
+        "kind": {
+          "type": "string",
+          "values": [
+            "check",
+            "open",
+            "submit",
+            "observe",
+            "reset",
+            "dispose",
+            "handoff",
+            "raise",
+            "lower",
+            "release",
+            "reconcile"
+          ]
+        },
+        "operation": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 640,
+          "optional": true
+        },
+        "task": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 640,
+          "optional": true
+        },
+        "source": {
+          "type": "string",
+          "values": ["retained_agent", "canonical_history"],
+          "optional": true
+        },
+        "url": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 8192,
+          "optional": true
+        },
+        "boundary": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 640,
+          "optional": true
+        },
+        "variant": {
+          "type": "string",
+          "values": ["unary_replacement_history", "streamed_compaction_item"],
+          "optional": true
+        },
+        "length": { "type": "uint32", "optional": true },
+        "userId": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 1024,
+          "optional": true
+        },
+        "assistantId": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 1024,
+          "optional": true
+        },
+        "checkpoint": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 524288,
+          "optional": true
+        },
+        "fenced": {
+          "type": "ChatSessionFenced[]",
+          "maxItems": 2048,
+          "optional": true
+        }
+      }
+    },
+    "ChatSessionJob": {
+      "type": "object",
+      "fields": { "job": { "type": "decimal" } }
+    },
+    "ChatSessionDeleted": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "string", "values": ["done", "refused", "unknown"] }
+      }
+    },
+    "ChatSessionDone": {
+      "type": "object",
+      "fields": {
+        "job": { "type": "decimal" },
+        "failed": { "type": "boolean", "optional": true },
+        "compacted": { "type": "ChatSessionCompacted", "optional": true },
+        "prepared": { "type": "ChatSessionPrepared", "optional": true },
+        "confirmed": { "type": "ChatSessionConfirmed", "optional": true },
+        "restored": { "type": "ChatSessionRestored", "optional": true },
+        "deleted": { "type": "ChatSessionDeleted", "optional": true }
+      }
+    },
+    "ChatSessionNext": {
+      "type": "object",
+      "fields": {
+        "done": { "type": "ChatSessionDone", "optional": true },
+        "ask": { "type": "ChatSessionAsk", "optional": true },
+        "view": { "type": "ChatSessionView", "optional": true }
+      }
+    },
+    "ChatSessionNote": {
+      "type": "object",
+      "fields": {
+        "ask": { "type": "decimal" },
+        "userId": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 1024,
+          "optional": true
+        },
+        "assistantId": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 1024,
+          "optional": true
+        },
+        "url": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 8192,
+          "optional": true
+        }
+      }
+    },
+    "ChatSessionAnswer": {
+      "type": "object",
+      "fields": {
+        "ask": { "type": "decimal" },
+        "failed": { "type": "boolean", "optional": true },
+        "code": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 640,
+          "optional": true
+        },
+        "found": { "type": "boolean", "optional": true },
+        "current": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 8192,
+          "optional": true
+        },
+        "retained": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 8192,
+          "optional": true
+        },
+        "url": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 8192,
+          "optional": true
+        },
+        "state": {
+          "type": "string",
+          "values": [
+            "not_submitted",
+            "not_authenticated",
+            "outcome_unknown",
+            "completed"
+          ],
+          "optional": true
+        },
+        "userId": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 1024,
+          "optional": true
+        },
+        "assistantId": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 1024,
+          "optional": true
+        },
+        "reset": { "type": "boolean", "optional": true },
+        "upload": { "type": "decimal", "optional": true }
+      }
+    },
+    "ChatSessionDrained": {
+      "type": "object",
+      "fields": { "open": { "type": "boolean" } }
     },
     "ChatRouteDrained": {
       "type": "object",
@@ -7201,6 +7665,51 @@
       "fields": {
         "revision": { "type": "decimal" },
         "running": { "type": "TaskRegistryTask[]", "maxItems": 5 }
+      }
+    },
+    "TaskRegistryCommand": {
+      "type": "object",
+      "fields": {
+        "command": {
+          "type": "string",
+          "values": [
+            "create",
+            "activate",
+            "rename",
+            "pin",
+            "close",
+            "cancel",
+            "agent",
+            "thread"
+          ]
+        },
+        "task": {
+          "type": "string",
+          "maxBytes": 4096,
+          "optional": true,
+          "description": "The task the command names; the thread's identity for a thread."
+        },
+        "closed": { "type": "boolean", "optional": true },
+        "demo": { "type": "boolean", "optional": true },
+        "pending": { "type": "boolean", "optional": true },
+        "writable": { "type": "boolean", "optional": true },
+        "busy": { "type": "boolean", "optional": true },
+        "ready": { "type": "boolean", "optional": true },
+        "page": { "type": "boolean", "optional": true },
+        "route": { "type": "boolean", "optional": true },
+        "closing": { "type": "boolean", "optional": true },
+        "surface": { "type": "boolean", "optional": true },
+        "turn": {
+          "type": "string",
+          "values": ["admitting", "running"],
+          "optional": true
+        }
+      }
+    },
+    "TaskRegistrySteps": {
+      "type": "object",
+      "fields": {
+        "steps": { "type": "string[]", "maxItems": 4 }
       }
     },
     "ReleaseUpdatePorts": {
@@ -7704,6 +8213,185 @@
         "code": { "type": "string", "maxBytes": 1024, "optional": true }
       }
     },
+    "OperationLogItem": {
+      "type": "object",
+      "fields": {
+        "workspaceId": { "type": "string", "optional": true },
+        "entry": { "type": "json" }
+      }
+    },
+    "OperationLogAppendRequest": {
+      "type": "object",
+      "fields": {
+        "writer": { "type": "text" },
+        "diagnostics": { "type": "json", "optional": true },
+        "entries": { "type": "OperationLogItem[]", "maxItems": 64 }
+      }
+    },
+    "OperationLogAppendResponse": {
+      "type": "object",
+      "fields": {
+        "entries": { "type": "text[]" },
+        "saved": { "type": "boolean" }
+      }
+    },
+    "OperationLogWorkspace": {
+      "type": "object",
+      "fields": {
+        "id": { "type": "string" },
+        "label": { "type": "string" }
+      }
+    },
+    "OperationLogLabelsRequest": {
+      "type": "object",
+      "fields": {
+        "workspaces": {
+          "type": "OperationLogWorkspace[]",
+          "optional": true,
+          "maxItems": 128
+        }
+      }
+    },
+    "OperationLogLabelsResponse": {
+      "type": "object",
+      "fields": {
+        "workspaces": { "type": "OperationLogWorkspace[]" },
+        "saved": { "type": "boolean" }
+      }
+    },
+    "OperationLogSnapshotRequest": {
+      "type": "object",
+      "fields": {
+        "writer": { "type": "text" },
+        "known": { "type": "string", "optional": true },
+        "cursor": { "type": "string", "optional": true }
+      }
+    },
+    "OperationLogSnapshotResponse": {
+      "type": "object",
+      "fields": {
+        "revision": { "type": "string" },
+        "unchanged": { "type": "boolean" },
+        "entries": { "type": "json" },
+        "next": { "type": "string", "optional": true },
+        "diagnostics": { "type": "json", "optional": true },
+        "corruptLines": { "type": "uint32" },
+        "readIncomplete": { "type": "boolean" }
+      }
+    },
+    "OperationLogLookupRequest": {
+      "type": "object",
+      "fields": {
+        "writer": { "type": "text" },
+        "diagnostics": { "type": "json", "optional": true },
+        "requestId": { "type": "string", "maxBytes": 256 },
+        "read": { "type": "ComputerReadRequest" }
+      }
+    },
+    "OperationLogLookupResponse": {
+      "type": "object",
+      "fields": {
+        "status": {
+          "type": "string",
+          "values": ["found", "unavailable", "incomplete", "not_retained"]
+        },
+        "stage": { "type": "string", "optional": true },
+        "reason": { "type": "string", "optional": true }
+      }
+    },
+    "OperationLogFlushRequest": {
+      "type": "object",
+      "fields": {
+        "writer": { "type": "text" },
+        "diagnostics": { "type": "json", "optional": true },
+        "closing": { "type": "boolean", "optional": true }
+      }
+    },
+    "OperationLogFlushResponse": {
+      "type": "object",
+      "fields": {
+        "saved": { "type": "boolean" },
+        "drained": { "type": "boolean" }
+      }
+    },
+    "ChatSavedRecover": {
+      "type": "object",
+      "fields": {
+        "fixtureOrigin": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 8192,
+          "optional": true,
+          "description": "The loopback page of an end-to-end test, whose conversations are then canonical; absent for none."
+        }
+      }
+    },
+    "ChatSavedRetain": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "outcome": {
+          "type": "string",
+          "values": [
+            "completed",
+            "not_authenticated",
+            "failed_before_submit",
+            "outcome_unknown"
+          ]
+        },
+        "routed": {
+          "type": "boolean",
+          "description": "The page that ran the task is still there."
+        },
+        "address": {
+          "type": "string",
+          "maxBytes": 8192,
+          "optional": true,
+          "description": "What that page gave; absent for none."
+        }
+      }
+    },
+    "ChatSaved": {
+      "type": "object",
+      "fields": {
+        "view": {
+          "type": "string",
+          "values": ["new", "retained", "review_required", "unavailable"]
+        },
+        "continuity": {
+          "type": "string",
+          "values": [
+            "not_observed",
+            "retained",
+            "review_required",
+            "unavailable"
+          ],
+          "description": "What a task reports of the conversation."
+        },
+        "refusal": {
+          "type": "string",
+          "values": [
+            "CHATGPT_CONVERSATION_STATE_FAILED",
+            "CHATGPT_CONVERSATION_REVIEW_REQUIRED"
+          ],
+          "optional": true,
+          "description": "Why a new task is not admitted over the record; absent admits."
+        },
+        "address": {
+          "type": "string",
+          "maxBytes": 8192,
+          "optional": true,
+          "description": "The retained address a start opens."
+        },
+        "dismissed": {
+          "type": "string",
+          "minBytes": 36,
+          "maxBytes": 36,
+          "optional": true,
+          "description": "The shared operation a removal gave up; absent for none."
+        }
+      }
+    },
     "ChatOperationRead": {
       "type": "object",
       "fields": {
@@ -7834,6 +8522,206 @@
       "type": "object",
       "fields": {
         "records": { "type": "ChatOperationRecord[]", "maxItems": 256 }
+      }
+    },
+    "ChatTaskRecover": { "type": "object", "fields": {} },
+    "ChatTaskRecovered": { "type": "object", "fields": {} },
+    "ChatTaskWorkspace": {
+      "type": "object",
+      "fields": {
+        "workspaceId": { "type": "string", "minBytes": 1, "maxBytes": 128 },
+        "identified": { "type": "boolean" }
+      }
+    },
+    "ChatTaskSettings": {
+      "type": "object",
+      "fields": {
+        "reviewRequired": { "type": "boolean" },
+        "account": {
+          "type": "string",
+          "minBytes": 64,
+          "maxBytes": 64,
+          "optional": true,
+          "description": "The digest of the verified ChatGPT record."
+        },
+        "accountBuildId": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 256,
+          "optional": true
+        },
+        "computerGeneration": { "type": "decimal" },
+        "verifiedWorkspaceId": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 128,
+          "optional": true
+        },
+        "verifiedGeneration": { "type": "decimal", "optional": true },
+        "workspaces": { "type": "ChatTaskWorkspace[]", "maxItems": 1024 }
+      }
+    },
+    "ChatTaskFacts": {
+      "type": "object",
+      "fields": {
+        "buildId": { "type": "string", "minBytes": 1, "maxBytes": 256 },
+        "settings": {
+          "type": "ChatTaskSettings",
+          "optional": true,
+          "description": "Absent while the saved settings cannot be read."
+        }
+      }
+    },
+    "ChatTaskCurrent": {
+      "type": "object",
+      "fields": {
+        "kind": { "type": "string", "values": ["readonly", "attachment"] },
+        "operationId": {
+          "type": "string",
+          "minBytes": 36,
+          "maxBytes": 36,
+          "optional": true,
+          "description": "The preview on screen; absent when there is none."
+        },
+        "workspaceId": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 128,
+          "optional": true
+        },
+        "shownId": {
+          "type": "string",
+          "minBytes": 36,
+          "maxBytes": 36,
+          "optional": true,
+          "description": "The preview the desktop still shows, of either kind."
+        },
+        "facts": { "type": "ChatTaskFacts" }
+      }
+    },
+    "ChatTaskVerdict": {
+      "type": "object",
+      "fields": {
+        "refusal": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 120,
+          "optional": true,
+          "description": "Why a new preview may not be made."
+        },
+        "code": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 120,
+          "optional": true,
+          "description": "Why the named preview may not be sent."
+        },
+        "drop": { "type": "boolean" },
+        "stands": { "type": "boolean" },
+        "confirmable": { "type": "boolean" }
+      }
+    },
+    "ChatTaskPath": {
+      "type": "object",
+      "fields": {
+        "path": { "type": "string", "minBytes": 1, "maxBytes": 4096 }
+      }
+    },
+    "ChatTaskPrepare": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "kind": { "type": "string", "values": ["readonly", "attachment"] },
+        "workspaceId": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 128,
+          "optional": true
+        },
+        "shownId": {
+          "type": "string",
+          "minBytes": 36,
+          "maxBytes": 36,
+          "optional": true,
+          "description": "The preview the desktop still shows, of either kind."
+        },
+        "facts": { "type": "ChatTaskFacts" },
+        "paths": { "type": "ChatTaskPath[]", "maxItems": 4, "optional": true }
+      }
+    },
+    "ChatTaskFile": {
+      "type": "object",
+      "fields": {
+        "name": { "type": "string", "minBytes": 1, "maxBytes": 1024 },
+        "mimeType": {
+          "type": "string",
+          "values": [
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "application/pdf",
+            "text/plain",
+            "text/markdown"
+          ]
+        },
+        "bytes": { "type": "decimal" },
+        "sha256": { "type": "string", "minBytes": 64, "maxBytes": 64 },
+        "stagedPath": { "type": "string", "minBytes": 1, "maxBytes": 8192 }
+      }
+    },
+    "ChatTaskPrepared": {
+      "type": "object",
+      "fields": {
+        "expiresAt": { "type": "string", "minBytes": 1, "maxBytes": 40 },
+        "files": { "type": "ChatTaskFile[]", "maxItems": 4 }
+      }
+    },
+    "ChatTaskSubmit": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "facts": { "type": "ChatTaskFacts" }
+      }
+    },
+    "ChatTaskSubmitted": {
+      "type": "object",
+      "fields": {
+        "granted": { "type": "boolean" },
+        "code": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 120,
+          "optional": true
+        },
+        "drop": { "type": "boolean" }
+      }
+    },
+    "ChatTaskCancel": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "keepRecord": {
+          "type": "boolean",
+          "description": "Leave the ledger's record to the next start."
+        }
+      }
+    },
+    "ChatTaskCancelled": {
+      "type": "object",
+      "fields": {
+        "removed": { "type": "boolean" },
+        "discard": {
+          "type": "string",
+          "values": ["refused", "unknown"],
+          "optional": true,
+          "description": "The record was not discarded, and whether it may have been written."
+        },
+        "code": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 120,
+          "optional": true
+        }
       }
     }
   }

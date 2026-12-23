@@ -119,6 +119,17 @@ is exercised. It requires the exclusive native lane. The adjacent
 `TestNativeSettingsMutation*` suites protect the shared owner's Settings and
 retirement behavior, with explicit fixture terminal/host facts.
 
+The gated tests of `boot` and `boot/container` skip in a plain `go test`. The
+core gate runs them in the `ingress-native` step
+(`node tooling/check-ingress-native.mjs`): both whole packages with
+`-ingress-native`, one package at a time and without `-race`. The step is part of
+`task test:core` (the `portable_core` job, the `linux.yml` core job and
+`task ci`) and of `task test:core:native` (the Mac core lane), and these run it
+after their race run. The cloud shards schedule it as a step of its own, not tied
+to the race run of these packages. It drops test selection flags from `GOFLAGS`
+and fails when a package passed no test or a test skipped for want of the flag. Tests behind other flags or the
+`farol_native_process` tag still run only when selected by hand.
+
 The complete `task test` union remains open. A missing binary, artifact,
 predecessor, containment mechanism or authorized display leaves its required
 scenario blocked. A check-only, build-only, selected reproduction or blocked-focus

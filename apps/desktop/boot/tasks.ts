@@ -55,7 +55,6 @@ export function composeTasks(base: DesktopBase, later: TaskStepPorts) {
     statePaths,
     demoMode,
     expectedTasks,
-    runtimeTasks: () => cells.run.ready.get()?.tasks,
     activeDesktopIdentity,
     displayProductName,
     runtimeEnvironment,
@@ -113,7 +112,6 @@ export function composeTasks(base: DesktopBase, later: TaskStepPorts) {
     dialog,
     discoverExecutables,
     env: process.env,
-    operationsDirectory: () => statePaths().operations,
   });
 
   return {

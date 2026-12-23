@@ -8,7 +8,6 @@ import { afterEach, expect, it } from "vitest";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
 import { selectedCodexTaskRouteLaunch } from "../../apps/desktop/connector/contract";
-import { discoverWorkspaceGitMetadata } from "../../src/modules/computer/infra/native/verification";
 import { PhysicalCodexHandoffAuthority } from "../../src/modules/chat/infra/native/authority";
 import { taskPolicy, fixtureTaskModelPolicy } from "../fixtures/task-policy";
 
@@ -106,7 +105,11 @@ it("carries an explicitly approved primary checkout from folder verification to 
     taskModelPolicy: fixtureTaskModelPolicy,
   });
   await service.initialize();
-  const metadata = await discoverWorkspaceGitMetadata(root, true);
+  // What Go's discovery answers for this checkout once history is approved.
+  const metadata = {
+    gitDirectory: path.join(root, ".git"),
+    commonDirectory: path.join(root, ".git"),
+  };
   const verified = await service.recordComputerVerification(
     workspaceId,
     {
@@ -152,7 +155,6 @@ it("carries an explicitly approved primary checkout from folder verification to 
   // A path replaced by a symlink never inherits the measured Git authority.
   await fs.rename(path.join(root, ".git"), path.join(base, "moved-git"));
   await fs.symlink(path.join(base, "moved-git"), path.join(root, ".git"));
-  expect(await discoverWorkspaceGitMetadata(root, true)).toBeNull();
   expect(
     await new PhysicalCodexHandoffAuthority(route.grant).resolve(workspaceId),
   ).toBeNull();
@@ -172,20 +174,4 @@ it("carries an explicitly approved primary checkout from folder verification to 
       settings: { computer: { workspaces: [{ gitHistoryApproved: false }] } },
     },
   });
-});
-
-it("does not turn ordinary primary-folder verification into full Git approval", async () => {
-  const { root } = await repository();
-  expect(await discoverWorkspaceGitMetadata(root, false)).toBeNull();
-});
-
-it("refuses missing, file and symlink Git entries even with explicit approval", async () => {
-  const { base, root } = await repository();
-  await fs.rename(path.join(root, ".git"), path.join(base, "actual-git"));
-  expect(await discoverWorkspaceGitMetadata(root, true)).toBeNull();
-  await fs.writeFile(path.join(root, ".git"), "not a git pointer\n");
-  expect(await discoverWorkspaceGitMetadata(root, true)).toBeNull();
-  await fs.unlink(path.join(root, ".git"));
-  await fs.symlink(path.join(base, "actual-git"), path.join(root, ".git"));
-  expect(await discoverWorkspaceGitMetadata(root, true)).toBeNull();
 });

@@ -38,9 +38,14 @@ const defaults: ConfigurationChatgptPorts = {
   setRecoverableChatGptObservationPersisted: fn(
     "setRecoverableChatGptObservationPersisted",
   ),
-  chatGptConversationStore: fn("chatGptConversationStore"),
-  setChatGptConversation: fn("setChatGptConversation"),
+  retainedConversation: {
+    remove: fn("retainedConversation.remove"),
+    refusal: fn("retainedConversation.refusal"),
+    mark: fn("retainedConversation.mark"),
+    holds: fn("retainedConversation.holds"),
+  },
   operationLedger: trap("operationLedger"),
+  preparedTasks: trap("preparedTasks"),
   chatGptSignInGeneration: fn("chatGptSignInGeneration"),
   setChatGptSignInGeneration: fn("setChatGptSignInGeneration"),
   chatGptSignInOpenGeneration: fn("chatGptSignInOpenGeneration"),
@@ -50,8 +55,6 @@ const defaults: ConfigurationChatgptPorts = {
   browserHomeSurfaceOpen: fn("browserHomeSurfaceOpen"),
   setBrowserHomeSurfaceOpen: fn("setBrowserHomeSurfaceOpen"),
   setSetupSignInCheck: fn("setSetupSignInCheck"),
-  attachmentStagingReady: fn("attachmentStagingReady"),
-  setAttachmentStagingReady: fn("setAttachmentStagingReady"),
   desktopAdmission: trap("desktopAdmission"),
   chatGptSignInBlocked: trap("chatGptSignInBlocked"),
   liveTaskRoutes: trap("liveTaskRoutes"),
@@ -59,10 +62,7 @@ const defaults: ConfigurationChatgptPorts = {
   buildIdentity: trap("buildIdentity"),
   activeDesktopIdentity: trap("activeDesktopIdentity"),
   runtimeEnvironment: "dev",
-  compiledGoCore: null,
-  nativeWorkspace: trap("nativeWorkspace"),
   SIGN_IN_WINDOW_TITLE: "Fixture sign-in",
-  statePaths: fn("statePaths"),
   configurationFailure: fn("configurationFailure"),
   embeddedBrowserEnabled: fn("embeddedBrowserEnabled"),
   applyLayout: fn("applyLayout"),
@@ -75,8 +75,6 @@ const defaults: ConfigurationChatgptPorts = {
   chatGptAppPreSubmitObservation: fn("chatGptAppPreSubmitObservation"),
   chatGptAttachmentTaskPreview: fn("chatGptAttachmentTaskPreview"),
   chatGptReadonlyTaskPreview: fn("chatGptReadonlyTaskPreview"),
-  attachmentStagingFailure: fn("attachmentStagingFailure"),
-  discardPreparedChatGptTask: fn("discardPreparedChatGptTask"),
   discardPreparedReadonlyTask: fn("discardPreparedReadonlyTask"),
   withdrawGoReadonlyAdmission: fn("withdrawGoReadonlyAdmission"),
   readonlyAccountCurrent: fn("readonlyAccountCurrent"),
@@ -84,13 +82,22 @@ const defaults: ConfigurationChatgptPorts = {
   selectedWorkspaceFile: fn("selectedWorkspaceFile"),
   workspaceReadFailure: fn("workspaceReadFailure"),
   captureChatStartupProfile: fn("captureChatStartupProfile"),
-  stageChatGptAttachments: fn("stageChatGptAttachments"),
-  verifyStagedChatGptAttachments: fn("verifyStagedChatGptAttachments"),
-  discardChatGptAttachments: fn("discardChatGptAttachments"),
   ReadConversationClient: fn("ReadConversationClient"),
   AccountObservationConfirmation: fn("AccountObservationConfirmation"),
   ReadAccountConfirmation: fn("ReadAccountConfirmation"),
 };
+
+/** A saved conversation that admits every task and never changes. */
+export const steadyRecord = (
+  remove: ConfigurationChatgptPorts["retainedConversation"]["remove"] = async () => ({
+    dismissed: null,
+  }),
+): ConfigurationChatgptPorts["retainedConversation"] => ({
+  remove,
+  refusal: () => null,
+  mark: () => 0,
+  holds: (mark) => mark === 0,
+});
 
 export function scriptedChatgptPorts(
   overrides: Partial<ConfigurationChatgptPorts> = {},

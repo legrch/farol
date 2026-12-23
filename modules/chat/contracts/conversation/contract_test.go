@@ -19,7 +19,6 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/codec"
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
-	"github.com/legrch/farol/modules/chat/infra/sse"
 )
 
 // Source-only facade/adapter fixture. There is no endpoint/browser/provider/native
@@ -124,10 +123,6 @@ func TestFacadeServesIncrementalFramesAndExactOwnerBinding(t *testing.T) {
 	if err != nil || len(early) != 4 || early[3].Type != "response.output_text.delta" {
 		t.Fatalf("early=%+v %v", early, err)
 	}
-	encoded, err := sse.Encode(early[3])
-	if err != nil || !strings.HasPrefix(string(encoded), "event: response.output_text.delta\ndata: ") || strings.Count(string(encoded), "\n") != 3 {
-		t.Fatalf("SSE=%q %v", encoded, err)
-	}
 	var delta struct {
 		Delta string `json:"delta"`
 	}
@@ -146,9 +141,6 @@ func TestFacadeServesIncrementalFramesAndExactOwnerBinding(t *testing.T) {
 		t.Fatalf("frames=%+v %v", frames, err)
 	}
 	for _, frame := range frames {
-		if _, err := sse.Encode(frame); err != nil {
-			t.Fatal(err)
-		}
 		if _, err := h.AcknowledgeFrame(ctx, frame.Sequence); err != nil {
 			t.Fatal(err)
 		}
@@ -185,11 +177,6 @@ func TestFacadeRefusesForgedAndCrossOwnerHandles(t *testing.T) {
 	var failure *conversation.Failure
 	if !errors.As(err, &failure) || failure.Retry != "never" || failure.Source != "chat-conversation" {
 		t.Fatalf("failure=%+v", failure)
-	}
-	for _, f := range []conversation.Frame{{Sequence: 1, Type: "response.output_text.delta\nevent: forged", JSON: []byte("{}")}, {Sequence: 1, Type: "response.completed", JSON: []byte(`{"type":"response.completed","sequence_number":2}`)}} {
-		if _, err := sse.Encode(f); err == nil {
-			t.Fatal("crossed SSE metadata accepted")
-		}
 	}
 }
 func TestOwnerResumeDoesNotImplicitlySend(t *testing.T) {
@@ -239,16 +226,15 @@ func TestUsefulModelConsumerDeltaBeforeBarrierReleasesTerminal(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- h.Observe(ctx, 100) }()
 	<-b.entered
-	// The production facade/encoder sees previously committed useful output
+	// The production facade sees previously committed useful output
 	// while the external provider has NOT generated its terminal event. No future
 	// result is injected after the service and no timer dribbles a final string.
 	frames, err := h.Events(ctx, 0)
 	if err != nil || len(frames) != 4 {
 		t.Fatalf("consumer frames=%+v %v", frames, err)
 	}
-	wire, err := sse.Encode(frames[3])
-	if err != nil || frames[3].Type != "response.output_text.delta" || !strings.Contains(string(wire), "line two") {
-		t.Fatalf("useful delta=%q %v", wire, err)
+	if frames[3].Type != "response.output_text.delta" || !strings.Contains(string(frames[3].JSON), "line two") {
+		t.Fatalf("useful delta=%q", frames[3].JSON)
 	}
 	for _, frame := range frames {
 		if frame.Type == "response.completed" {

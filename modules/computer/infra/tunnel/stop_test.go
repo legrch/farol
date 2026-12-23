@@ -3,6 +3,7 @@
 package tunnel
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -95,7 +96,10 @@ func script(t *testing.T, anchorEnds bool, answers ...error) *scripted {
 	s, err := New(Config{Root: "/r", Home: "/h", Temp: "/t", Anchor: []string{"/a"}})
 	must(t, err)
 	f := &scripted{supervisor: s, ended: make(chan struct{}), now: time.Unix(1000, 0), answers: answers}
-	f.run = &run{process: &process{group: 4321, ended: f.ended, reap: func() { f.events = append(f.events, "reap") }}}
+	f.run = &run{process: &process{group: 4321, ended: f.ended, reap: func() client.TunnelExit {
+		f.events = append(f.events, "reap")
+		return client.TunnelExit{}
+	}}}
 	s.current = f.run
 	s.system.now = func() time.Time { return f.now }
 	s.system.after = func(d time.Duration) <-chan time.Time {
@@ -180,25 +184,38 @@ func TestStopNeverSignalsWithoutItsAnchor(t *testing.T) {
 	if got := f.signals(); !slices.Equal(got, []string{"TERM", "KILL"}) {
 		t.Fatalf("signals %q", got)
 	}
+	// Only the owner's own close asks again; a later Stop is not even a question.
 	f.events, f.answers = nil, []error{syscall.ESRCH}
-	must(t, f.supervisor.Stop())
+	if err := f.supervisor.Stop(); !errors.Is(err, errStopUnconfirmed) || len(f.events) != 0 {
+		t.Fatal(err, f.events)
+	}
+	must(t, f.supervisor.Shutdown())
 	if got := f.signals(); len(got) != 0 || slices.Contains(f.events, "reap") {
 		t.Fatalf("events %q", f.events)
 	}
 }
 
-// An anchor that did not end is still ours: nothing is collected and a retry
-// signals again.
+// A Stop that ended unknown is final: one round of signals, and no later public
+// Stop, configuration or start does anything. The anchor is still ours, so the
+// owner's own close tries again.
 func TestStopKeepsTheAnchorItCouldNotEnd(t *testing.T) {
 	f := script(t, false, syscall.ESRCH)
-	for range 2 {
-		f.events = nil
-		if err := f.supervisor.Stop(); !errors.Is(err, errStopUnconfirmed) {
-			t.Fatal(err)
-		}
-		if want := []string{"TERM", "wait 500ms", "KILL", "wait 1s"}; !slices.Equal(f.events, want) {
-			t.Fatalf("events %q", f.events)
-		}
+	round := []string{"TERM", "wait 500ms", "KILL", "wait 1s"}
+	if err := f.supervisor.Stop(); !errors.Is(err, errStopUnconfirmed) || !slices.Equal(f.events, round) {
+		t.Fatal(err, f.events)
+	}
+	f.events = nil
+	if err := f.supervisor.Stop(); !errors.Is(err, errStopUnconfirmed) {
+		t.Fatal(err)
+	}
+	refusal(t, "configure", f.supervisor.Configure(context.Background(), client.TunnelConfiguration{}), errStopUnconfirmed.Code())
+	_, err := f.supervisor.Start(context.Background(), client.TunnelStart{})
+	refusal(t, "start", err, errStopUnconfirmed.Code())
+	if len(f.events) != 0 || !f.supervisor.State().Unresolved {
+		t.Fatal(f.events, f.supervisor.State())
+	}
+	if err := f.supervisor.Shutdown(); !errors.Is(err, errStopUnconfirmed) || !slices.Equal(f.events, round) {
+		t.Fatal(err, f.events)
 	}
 }
 

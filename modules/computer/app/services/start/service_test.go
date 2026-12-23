@@ -1,0 +1,508 @@
+package start
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/domain/document"
+	journal "github.com/legrch/farol/modules/computer/domain/journal"
+	"github.com/legrch/farol/modules/computer/domain/settings"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
+)
+
+var build = strings.Repeat("a", 64)
+
+// recorded is one starting document of the desktop's rows.
+func recorded(t *testing.T, name string) *document.Object {
+	t.Helper()
+	raw, err := os.ReadFile("../../../../../tests/fixtures/connector-start-cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var table struct{ Cases []struct{ Name, Text string } }
+	if err := json.Unmarshal(raw, &table); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range table.Cases {
+		if c.Name == "document "+name {
+			value, err := document.Decode([]byte(c.Text))
+			if err != nil {
+				t.Fatal(err)
+			}
+			held, _ := value.(*document.Object)
+			return held
+		}
+	}
+	t.Fatal("no document", name)
+	return nil
+}
+
+// world is every owner around a start, in memory. answers says how a call of
+// that name behaves and hooks what happens during it.
+type world struct {
+	mu       sync.Mutex
+	document *document.Object
+	events   []string
+	answers  map[string]string
+	hooks    map[string]func()
+
+	closed, agent, configuring, fresh, running, unresolved bool
+	pending                                                bool
+	reserved, claimed                                      bool
+	binding                                                *connector.Binding
+	stops                                                  int
+	prepared                                               capability.StartRevision
+	ids                                                    int
+	verdicts                                               []connector.Verdict
+	generation                                             string
+	opened                                                 []capability.OpenRequest
+}
+
+func newWorld(t *testing.T, name string) (*world, *Service) {
+	t.Helper()
+	w := &world{document: recorded(t, name), answers: map[string]string{}, hooks: map[string]func(){}}
+	w.binding = &connector.Binding{BuildID: build, ProfileID: "profile", BackendGeneration: "backend",
+		RuntimeID: "runtime", ConnectorGeneration: "1"}
+	return w, w.service()
+}
+
+// service is one process's owner over the world.
+func (w *world) service() *Service {
+	return New(Dependencies{
+		Records: w, Reservation: w, Slot: w, Stops: w, Lifecycle: w, Session: sessions{w}, Tunnel: tunnels{w},
+		Samples: w, Keys: w, Receipts: w, Desktop: w,
+		BuildID: build,
+		Now:     func() time.Time { return time.Unix(0, 0) },
+		NewID: func() string {
+			w.ids++
+			return "id-" + string(rune('a'+w.ids))
+		},
+		Wait: func(ctx context.Context, _ time.Duration) error { return ctx.Err() },
+	})
+}
+
+func (w *world) call(event string) string {
+	w.mu.Lock()
+	w.events = append(w.events, event)
+	hook, answer := w.hooks[event], w.answers[event]
+	w.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	return answer
+}
+
+func (w *world) port(event string) error {
+	if w.call(event) != "" {
+		return errors.New("synthetic")
+	}
+	return nil
+}
+
+func (w *world) calls() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.events)
+}
+
+func (w *world) called(event string) bool { return slices.Contains(w.calls(), event) }
+
+func (w *world) Current(context.Context) *document.Object {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.document
+}
+
+func (w *world) change(event string, rule func(connector.Settings) (connector.Delta, error)) capability.Recorded {
+	if w.call(event) != "" {
+		return capability.Recorded{Status: capability.RecordUnknown, Code: codeWrite, Document: w.Current(nil)}
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	next, err := settings.Recorded(rule)(w.document)
+	if err != nil {
+		return capability.Recorded{Status: capability.RecordRefused, Code: err.Error(), Document: w.document}
+	}
+	w.document = next
+	return capability.Recorded{Status: capability.RecordDone, Document: next}
+}
+
+const stamp = "2026-10-04T09:00:00.000Z"
+
+func (w *world) Stopped(_ context.Context, stop connector.Stop, _ time.Time) capability.Recorded {
+	return w.change("stopped", func(s connector.Settings) (connector.Delta, error) {
+		return connector.PublishStop(s, stop, stamp)
+	})
+}
+func (w *world) Runtime(_ context.Context, seen connector.RuntimeObservation, _ time.Time) capability.Recorded {
+	w.generation = seen.RuntimeGeneration
+	return w.change("runtime:"+string(seen.State), func(s connector.Settings) (connector.Delta, error) {
+		return connector.ObserveRuntime(s, seen, stamp)
+	})
+}
+func (w *world) Challenge(_ context.Context, request connector.ChallengeRequest, _ time.Time) capability.Recorded {
+	return w.change("challenge", func(s connector.Settings) (connector.Delta, error) {
+		return connector.PrepareChallenge(s, request, stamp)
+	})
+}
+func (w *world) CredentialMissing(context.Context) capability.Recorded {
+	return w.change("credential", func(s connector.Settings) (connector.Delta, error) {
+		return connector.RecordCredential(s, connector.CredentialMissing)
+	})
+}
+func (w *world) App(_ context.Context, selection connector.AppSelection) capability.Recorded {
+	return w.change("app", func(s connector.Settings) (connector.Delta, error) { return connector.SelectApp(s, selection) })
+}
+func (w *world) Client(_ context.Context, selection connector.ClientSelection, _ time.Time) capability.Recorded {
+	return w.change("client", func(s connector.Settings) (connector.Delta, error) {
+		return connector.SelectClient(s, selection, stamp)
+	})
+}
+
+// asked runs what happens while a question that is no event is asked.
+func (w *world) asked(question string) {
+	w.mu.Lock()
+	hook := w.hooks[question]
+	w.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+}
+
+func (w *world) HoldStart(context.Context) (func(), bool) {
+	w.asked("hold")
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.reserved {
+		return nil, false
+	}
+	w.reserved = true
+	return func() { w.mu.Lock(); w.reserved = false; w.mu.Unlock() }, true
+}
+func (w *world) Held(context.Context) bool {
+	w.asked("held")
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.reserved
+}
+func (w *world) Claim() (func(), bool) {
+	w.asked("claim")
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.claimed {
+		return nil, false
+	}
+	w.claimed = true
+	return func() { w.mu.Lock(); w.claimed = false; w.mu.Unlock() }, true
+}
+func (w *world) Busy() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.claimed }
+
+func (w *world) Status(context.Context) (journal.StopLedger, error) {
+	switch w.call("original-stop") {
+	case "":
+		return journal.StopLedger{}, nil
+	case "restricted":
+		return journal.StopLedger{Entries: []journal.StopEntry{{}}}, nil
+	}
+	return journal.StopLedger{}, errors.New("unreadable")
+}
+
+func (w *world) revision() capability.StartRevision {
+	return capability.StartRevision{Lifetime: "host", Stop: w.stops}
+}
+
+// foreign is a Stop somebody else asks for.
+func (w *world) foreign() { w.stops, w.pending = w.stops+1, true }
+
+func (w *world) Revision(context.Context) (capability.StartRevision, error) {
+	w.asked("revision")
+	return w.revision(), nil
+}
+func (w *world) Prepare(_ context.Context, _ string, seen capability.StartRevision) error {
+	w.prepared = seen
+	if err := w.port("prepare"); err != nil {
+		return err
+	}
+	if seen != w.revision() {
+		return errors.New("COMPUTER_MCP_PREPARATION_STOPPED")
+	}
+	w.pending = false
+	return nil
+}
+func (w *world) HasUnconfirmedStop(context.Context) (bool, error) {
+	w.asked("unconfirmed")
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	switch w.answers["unconfirmed"] {
+	case "":
+		return w.pending, nil
+	case "pending":
+		return true, nil
+	}
+	return false, errors.New("unreadable")
+}
+func (w *world) BeginStop(context.Context) (capability.StartRevision, error) {
+	w.foreign()
+	return w.revision(), w.port("begin-stop")
+}
+func (w *world) WaitForStop(context.Context) error { return w.port("wait-stop") }
+func (w *world) ConfirmStop(_ context.Context, seen capability.StartRevision) error {
+	err := w.port("confirm-stop")
+	if err == nil && seen != w.revision() {
+		err = errors.New("COMPUTER_MCP_STOP_UNCONFIRMED")
+	}
+	w.pending = w.pending && err != nil
+	return err
+}
+
+type sessions struct{ w *world }
+
+func (s sessions) Open(ctx context.Context, request capability.OpenRequest) (capability.Opened, error) {
+	s.w.opened = append(s.w.opened, request)
+	switch s.w.call("open") {
+	case "":
+	case "bare":
+		return capability.Opened{}, nil
+	default:
+		return capability.Opened{}, errors.New("an answer nobody classified")
+	}
+	if ctx.Err() != nil {
+		return capability.Opened{}, ctx.Err()
+	}
+	s.w.binding = &connector.Binding{BuildID: build, ProfileID: "profile", BackendGeneration: "successor",
+		RuntimeID: request.RuntimeID, ConnectorGeneration: "1"}
+	return capability.Opened{LaunchFile: "/launch", LaunchSHA256: build}, nil
+}
+
+func (s sessions) Binding() (connector.Binding, bool) {
+	s.w.mu.Lock()
+	defer s.w.mu.Unlock()
+	if s.w.binding == nil {
+		return connector.Binding{}, false
+	}
+	return *s.w.binding, true
+}
+
+func (s sessions) Close(context.Context) (capability.SessionClosure, error) {
+	answer := s.w.call("close-session")
+	if answer == "fail" {
+		return capability.SessionClosure{}, errors.New("synthetic")
+	}
+	s.w.mu.Lock()
+	defer s.w.mu.Unlock()
+	closure := capability.SessionClosure{}
+	if answer != "nothing" && s.w.binding != nil {
+		closure = capability.SessionClosure{Closed: true, Binding: *s.w.binding, Recovery: "settled"}
+		if answer == "crossed" {
+			closure.Binding.BackendGeneration = "other"
+		} else if answer != "" {
+			closure.Recovery = answer
+		}
+	}
+	s.w.binding = nil
+	return closure, nil
+}
+
+type tunnels struct{ w *world }
+
+func (c tunnels) Probe(_ context.Context, selection client.TunnelSelection) (*client.TunnelProbed, error) {
+	if err := c.w.port("probe"); err != nil {
+		return nil, err
+	}
+	return &client.TunnelProbed{Executable: *selection.Expected, Version: "1.2.3"}, nil
+}
+func (c tunnels) Verify(context.Context, client.TunnelExecutable) error { return c.w.port("verify") }
+func (c tunnels) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
+	if answer := c.w.call("configure"); answer != "" {
+		return errors.New(answer)
+	}
+	// The owner prepares before it asks its last question, and writes after it.
+	c.w.asked("writing")
+	if err := errors.Join(configuration.Check(ctx), configuration.Confirm(ctx)); err != nil {
+		return err
+	}
+	c.w.call("profile-write")
+	return nil
+}
+func (c tunnels) Doctor(ctx context.Context, doctor client.TunnelDoctor) error {
+	c.w.asked("diagnosing")
+	if err := doctor.Check(ctx); err != nil {
+		return err
+	}
+	switch c.w.call("doctor") {
+	case "":
+		return nil
+	case "lost":
+		return failure.New(failure.Unknown, "CONNECTOR_DOCTOR_OUTCOME_UNKNOWN")
+	}
+	return errors.New("synthetic")
+}
+func (c tunnels) Start(ctx context.Context, start client.TunnelStart) (*client.TunnelStarted, error) {
+	// The owner prepares before it asks its last question.
+	if hook := c.w.hooks["preparing"]; hook != nil {
+		hook()
+	}
+	if err := start.Confirm(ctx); err != nil {
+		return nil, err
+	}
+	answer := c.w.call("start")
+	c.w.running = true
+	switch answer {
+	case "lost":
+		return nil, errors.New("no answer")
+	case "unknown":
+		return &client.TunnelStarted{Outcome: client.TunnelUnknown, RuntimeGeneration: strings.Repeat("f", 64)}, nil
+	}
+	if start.Check(ctx) != nil {
+		// The client runs: the wait ended and what came of it is not known.
+		return nil, failure.New(failure.Unknown, "CONNECTOR_ADMISSION_WITHDRAWN")
+	}
+	return &client.TunnelStarted{Outcome: client.TunnelReady, RuntimeGeneration: strings.Repeat("f", 64)}, nil
+}
+func (c tunnels) Stop() error {
+	err := c.w.port("tunnel-stop")
+	if err == nil {
+		c.w.running = false
+	}
+	return err
+}
+func (c tunnels) Closing(announce bool) {
+	if announce {
+		c.w.call("closing")
+	} else {
+		c.w.call("closing-back")
+	}
+}
+func (c tunnels) State() client.TunnelState {
+	c.w.mu.Lock()
+	defer c.w.mu.Unlock()
+	return client.TunnelState{Running: c.w.running, Unresolved: c.w.unresolved}
+}
+
+func (w *world) Sample(context.Context, string) (connector.Verdict, bool) {
+	w.call("sample")
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if len(w.verdicts) == 0 {
+		return "", false
+	}
+	verdict := w.verdicts[0]
+	w.verdicts = w.verdicts[1:]
+	return verdict, true
+}
+
+func (w *world) Reference(context.Context) (string, bool, error) {
+	switch w.call("key") {
+	case "":
+		return "file:/key", true, nil
+	case "missing":
+		return "", false, nil
+	}
+	return "", false, errors.New("synthetic")
+}
+func (w *world) Clear(context.Context) error { return w.port("receipt-clear") }
+func (w *world) Closed() bool                { w.mu.Lock(); defer w.mu.Unlock(); return w.closed }
+func (w *world) AgentActive() bool           { return w.agent }
+func (w *world) Configuring() bool           { return w.configuring }
+func (w *world) Fresh() bool                 { return w.fresh }
+func (w *world) Fence() *connector.FenceRecovery {
+	return &connector.FenceRecovery{Status: "reconciled"}
+}
+func (w *world) Resources(context.Context) (client.TunnelMCP, error) {
+	return client.TunnelMCP{Electron: "/electron", Entry: "/entry"}, w.port("resources")
+}
+
+func (w *world) runtime(t *testing.T) *connector.Runtime {
+	t.Helper()
+	held, err := settings.Held(w.Current(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return held.Connector.Runtime
+}
+
+func TestWithdrawWithNothingUnderWayIsSettled(t *testing.T) {
+	_, s := newWorld(t, "stopped")
+	result, err := s.Withdraw(context.Background(), WithdrawCommand{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-result.Settled:
+	default:
+		t.Fatal("nothing is under way")
+	}
+}
+
+// A Stop may come before the reservation or the slot is taken. The attempt it
+// finds there is cancelled, and Settled closes only after it ended.
+func TestAWithdrawalBeforeAdmissionEndsTheAttempt(t *testing.T) {
+	start := func(command StartCommand) func(*testing.T, *Service, Transport) Outcome {
+		return func(t *testing.T, s *Service, _ Transport) Outcome { return run(t, s, command) }
+	}
+	recover := func(t *testing.T, s *Service, original Transport) Outcome {
+		return recovery(t, s, RecoverCommand{Original: original}).Outcome
+	}
+	for name, c := range map[string]struct {
+		during string
+		held   bool
+		run    func(*testing.T, *Service, Transport) Outcome
+	}{
+		"a start at its reservation":    {"hold", false, start(StartCommand{Repair: true})},
+		"a start at its slot":           {"claim", false, start(StartCommand{Repair: true})},
+		"a held start":                  {"held", true, start(StartCommand{Repair: true, Held: true})},
+		"a recovery at its first look":  {"held", false, recover},
+		"a recovery at its reservation": {"hold", false, recover},
+		"a recovery at its slot":        {"claim", false, recover},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, s, original := lost(t)
+			w.reserved, w.claimed = c.held, c.held
+			var settled <-chan struct{}
+			w.hooks[c.during] = func() {
+				if settled != nil {
+					return
+				}
+				result, err := s.Withdraw(context.Background(), WithdrawCommand{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				settled = result.Settled
+				select {
+				case <-settled:
+					t.Error("settled before the attempt ended")
+				default:
+				}
+			}
+			outcome := c.run(t, s, original)
+			if settled == nil {
+				t.Fatal("nothing was withdrawn", w.calls())
+			}
+			select {
+			case <-settled:
+			default:
+				t.Error("not settled after the attempt ended")
+			}
+			// The original stop may be read; nothing is sent or written.
+			sent := slices.DeleteFunc(w.calls(), func(event string) bool { return event == "original-stop" })
+			if outcome.Status != Refused || len(sent) != 0 {
+				t.Fatal(outcome.Status, outcome.Code, sent)
+			}
+			clear(w.hooks)
+			w.reserved, w.claimed = false, false
+			if later := run(t, s, StartCommand{Repair: true}); later.Status != Done {
+				t.Fatal("a later start is not admitted", later.Status, later.Code)
+			}
+		})
+	}
+}

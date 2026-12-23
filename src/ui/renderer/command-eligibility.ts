@@ -133,6 +133,20 @@ export function attemptOutgrown(
   });
 }
 
+const editReceipt =
+  /^(?:settings:computer\.apply-workspace-edit|observe):(.+)$/u;
+// An edit of unknown outcome whose delivery is recorded leaves only the saved
+// file mark, which fences by itself. The edit stays unknown.
+export function deliveredUnknownEdit(intent: Intent, snapshot: WindowSnapshot) {
+  const operationId = editReceipt.exec(intent.id)?.[1];
+  return (
+    intent.state === "unknown" &&
+    intent.code === "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" &&
+    operationId !== undefined &&
+    snapshot.deliveredEdits?.includes(operationId) === true
+  );
+}
+
 export function dependencyFences(
   snapshot: WindowSnapshot,
   target: Dependency,
@@ -140,6 +154,8 @@ export function dependencyFences(
   observingModel = false,
   observingAttachment = false,
   recovering = false,
+  // Leaves out the saved unknown file outcome, which fences everything else.
+  settlingFileMark = false,
 ) {
   const settings =
     snapshot.configuration?.status === "ready"
@@ -158,7 +174,7 @@ export function dependencyFences(
   let unknown = Boolean(
     settings &&
     (settings.computer.pendingEdit ||
-      settings.setup.computer.outcomeUnknown ||
+      (!settlingFileMark && settings.setup.computer.outcomeUnknown) ||
       // A recoverable credential fence is the connect fence alone; an
       // uncertain runtime still refuses through the explicit term below.
       (!recovering && connectorRuntimeUncertain(settings)) ||
@@ -172,6 +188,7 @@ export function dependencyFences(
   );
   const inspect = (intent: Intent, key = intent.id, retained = true) => {
     if (attemptOutgrown(intent, snapshot, local)) return;
+    if (deliveredUnknownEdit(intent, snapshot)) return;
     if (
       recovering &&
       intent.state !== "pending" &&
@@ -244,6 +261,26 @@ export function browserPresentationAllowed(snapshot: WindowSnapshot): boolean {
   );
 }
 
+// The only unknown outcome is the saved file mark, which Farol settles itself,
+// so the window asks the owner nothing about it.
+export function onlyFileMark(
+  snapshot: WindowSnapshot,
+  local: readonly Intent[] = [],
+) {
+  const fences = (settling: boolean) =>
+    dependencyFences(snapshot, "computer", local, false, false, false, settling)
+      .unknown;
+  return fences(false) && !fences(true);
+}
+
+// What Farol's own check of that mark is doing, as its owner says it.
+export function folderCheck(snapshot: WindowSnapshot) {
+  const configuration = snapshot.configuration;
+  const check =
+    configuration?.status === "ready" ? configuration.folderCheck : undefined;
+  return check === "waiting" ? "checking" : check;
+}
+
 export function commandAllowed(
   snapshot: WindowSnapshot,
   kind: Kind,
@@ -294,6 +331,8 @@ export function commandAllowed(
       kind === "connector.verify-separate-app",
     kind === "connector.save-and-connect" &&
       credentialRecoveryMatches(snapshot),
+    // The access check settles that mark, and the owner's Stop is never held.
+    kind === "computer.verify-workspace" || kind === "connector.stop",
   );
   return !fences.pending && !fences.unknown;
 }

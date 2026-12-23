@@ -61,43 +61,21 @@ const (
 	tokenLength   = 32
 )
 
-// Summary is validated content waiting for its checkpoint.
-type Summary struct {
-	OperationID         string
-	Binding             session.Binding
-	ProviderOperationID string
-	SourceCursor        string
-	Content             session.Content
-}
-
-// Progress is how far a summary request has come.
-type Progress string
-
-const (
-	Prepared     Progress = "prepared"
-	PossibleSend Progress = "possible_send"
-	Unresolved   Progress = "outcome_unknown"
+// The traces are the domain's; here they get their stored form.
+type (
+	Summary    = session.Summary
+	Progress   = session.Progress
+	Attempt    = session.Attempt
+	Retirement = session.Retirement
+	// TaskBinding is a task directory read this way.
+	TaskBinding = session.TaskBinding
 )
 
-// Attempt is the durable trace of one summary request.
-type Attempt struct {
-	OperationID     string
-	Binding         session.Binding
-	Source          session.Source
-	SourceBoundary  string
-	Phase           Progress
-	ConversationURL *string
-	TurnUserID      *string
-	TurnAssistantID *string
-}
-
-// Retirement proves which conversation an operation committed to detach.
-type Retirement struct {
-	OperationID  string
-	Binding      session.Binding
-	Epoch        int64
-	SourceCursor string
-}
+const (
+	Prepared     = session.Prepared
+	PossibleSend = session.PossibleSend
+	Unresolved   = session.SentUnknown
+)
 
 // Completion proves that an admitted operation reached the next epoch.
 type Completion struct {
@@ -125,14 +103,6 @@ type Expected struct {
 type Publication struct {
 	Checkpoint session.Envelope
 	Expected   Expected
-}
-
-// TaskBinding is a task directory by the binding its session names, or its key
-// alone when that session cannot say.
-type TaskBinding struct {
-	Readable bool
-	Binding  session.Binding
-	Key      string
 }
 
 func nullable(s *string) any {
@@ -300,7 +270,7 @@ func DecodeOriginal(value any, binding session.Binding) (session.Original, error
 
 // ---- summary -----------------------------------------------------------------
 
-func (s Summary) value() session.Object {
+func summaryValue(s Summary) session.Object {
 	return session.Object{
 		{Name: "schemaVersion", Value: 1.0}, {Name: "operationId", Value: s.OperationID},
 		{Name: "binding", Value: s.Binding.Value()}, {Name: "providerOperationId", Value: s.ProviderOperationID},
@@ -325,7 +295,7 @@ func readSummary(value any) (Summary, any, bool) {
 }
 
 func EncodeSummary(summary Summary, maximumContent int) ([]byte, error) {
-	read, content, ok := readSummary(summary.value())
+	read, content, ok := readSummary(summaryValue(summary))
 	if !ok {
 		return nil, Code(summaryCode + "_INVALID")
 	}
@@ -334,7 +304,7 @@ func EncodeSummary(summary Summary, maximumContent int) ([]byte, error) {
 		return nil, err
 	}
 	read.Content = valid
-	return body(summaryCode, summaryKind, "summary", read.value())
+	return body(summaryCode, summaryKind, "summary", summaryValue(read))
 }
 
 func DecodeSummary(value any, binding session.Binding, maximumContent int) (Summary, error) {
@@ -360,7 +330,7 @@ func DecodeSummary(value any, binding session.Binding, maximumContent int) (Summ
 
 // ---- summary attempt ---------------------------------------------------------
 
-func (a Attempt) value() session.Object {
+func attemptValue(a Attempt) session.Object {
 	return session.Object{
 		{Name: "schemaVersion", Value: 1.0}, {Name: "operationId", Value: a.OperationID},
 		{Name: "binding", Value: a.Binding.Value()}, {Name: "source", Value: string(a.Source)},
@@ -396,11 +366,11 @@ func readAttempt(value any) (Attempt, bool) {
 // EncodeAttempt also refuses an assistant turn without its user turn, which is
 // not a recordable attempt.
 func EncodeAttempt(attempt Attempt) ([]byte, error) {
-	read, ok := readAttempt(attempt.value())
+	read, ok := readAttempt(attemptValue(attempt))
 	if !ok || (read.TurnAssistantID != nil && read.TurnUserID == nil) {
 		return nil, Code(attemptCode + "_INVALID")
 	}
-	return body(attemptCode, attemptKind, "attempt", read.value())
+	return body(attemptCode, attemptKind, "attempt", attemptValue(read))
 }
 
 func DecodeAttempt(value any, binding session.Binding) (Attempt, error) {
@@ -420,7 +390,7 @@ func DecodeAttempt(value any, binding session.Binding) (Attempt, error) {
 
 // ---- retirement --------------------------------------------------------------
 
-func (r Retirement) value() session.Object {
+func retirementValue(r Retirement) session.Object {
 	return session.Object{
 		{Name: "schemaVersion", Value: 1.0}, {Name: "operationId", Value: r.OperationID},
 		{Name: "binding", Value: r.Binding.Value()}, {Name: "epoch", Value: float64(r.Epoch)},
@@ -443,11 +413,11 @@ func readRetirement(value any) (Retirement, bool) {
 }
 
 func EncodeRetirement(retirement Retirement) ([]byte, error) {
-	read, ok := readRetirement(retirement.value())
+	read, ok := readRetirement(retirementValue(retirement))
 	if !ok {
 		return nil, Code(retirementCode + "_INVALID")
 	}
-	return body(retirementCode, retirementKind, "retirement", read.value())
+	return body(retirementCode, retirementKind, "retirement", retirementValue(read))
 }
 
 func DecodeRetirement(value any, binding session.Binding) (Retirement, error) {

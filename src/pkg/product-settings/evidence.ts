@@ -202,14 +202,6 @@ export const ProductConfigurationEvidenceSchema = z.discriminatedUnion("kind", [
     observedCharacters: z.number().int().nonnegative(),
   }),
   z.strictObject({
-    kind: z.literal("host.codex-live"),
-    model: z.literal("gpt-6-astra"),
-    threadState: z.literal("completed"),
-    dynamicToolCalls: z.literal(1),
-    executableSha256: Sha256Schema,
-    schemaSha256: Sha256Schema,
-  }),
-  z.strictObject({
     kind: z.literal("connector.client-probe"),
     version: z
       .string()

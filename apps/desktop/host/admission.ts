@@ -9,7 +9,6 @@ export type DesktopPendingWork = Readonly<{
   directChatStart(): boolean;
   chatGptAttachmentTask(): boolean;
   workspaceEdit(): boolean;
-  computer(): boolean;
   codexAgent(): boolean;
   hostCheck(): boolean;
   connectorStart(): boolean;
@@ -117,7 +116,6 @@ export class DesktopAdmission {
       this.pending.chatGptAttachmentTask() ||
       this.pending.workspaceEdit() ||
       this.occupied("workspace-mutation") ||
-      this.pending.computer() ||
       this.occupied("codex-host-task") ||
       this.pending.codexAgent() ||
       this.pending.hostCheck()

@@ -57,25 +57,19 @@ describe("ChatGPT session wiring in main", () => {
       expect(body).toContain(` ${name}: ports.${name},`);
       expect(lent).toContain(lends(name));
     }
-    expect(body).toContain(" operationLedger: ports.operationLedger,");
     expect(owner).toContain("let chatGptSessionCache");
-    // The retained conversation lives in the recovery cells.
-    expect(lent).toContain(
-      " recovery: cells.recovery, chatTask: cells.chatTask,",
-    );
+    expect(lent).toContain(" chatTask: cells.chatTask,");
   });
 
-  it("gives each port the cell it names", async () => {
-    const { body } = await factoryBody();
-    for (const [port, member] of Object.entries({
-      chatGptConversationStore: "conversationStore.get",
-      setChatGptConversationStore: "conversationStore.set",
-      chatGptConversation: "conversation.get",
-      setChatGptConversation: "conversation.set",
-    }))
-      expect(body).toContain(` ${port}: recovery.${member},`);
-    // The session writes these two cells and nothing else.
-    expect(body.match(/\.set,/g)).toHaveLength(2);
+  it("shows the session Go's one saved conversation", async () => {
+    const { body, lent } = await factoryBody();
+    expect(body).toContain(
+      " retainedConversation: ports.retainedConversation,",
+    );
+    expect(lent).toContain(
+      " retainedConversation: services.retainedConversation,",
+    );
+    expect(body).not.toContain(".set,");
     expect(body).not.toContain("(value) => {");
   });
 
@@ -114,9 +108,7 @@ describe("ChatGPT session wiring in main", () => {
       "preSubmitObservation(code)",
       "retain(operationId, taskState)",
       "journalObservation(result)",
-      "discardPrepared(operationId)",
       "selectedAttachmentPaths()",
-      "attachmentStagingFailure(error)",
     ])
       expect(flatOwner).toContain(`{ return chatGptSession().${call}; }`);
     // Each keeps the name main binds, over that call.
@@ -127,9 +119,7 @@ describe("ChatGPT session wiring in main", () => {
       ["chatGptAppPreSubmitObservation", "preSubmitObservation"],
       ["retainChatGptConversation", "retain"],
       ["chatGptJournalObservation", "journalObservation"],
-      ["discardPreparedChatGptTask", "discardPrepared"],
       ["selectedChatGptAttachmentPaths", "selectedAttachmentPaths"],
-      ["attachmentStagingFailure", "attachmentStagingFailure"],
     ]) {
       const at = flatOwner.indexOf(` ${name}(`);
       expect(at, name).toBeGreaterThanOrEqual(0);
@@ -155,8 +145,6 @@ describe("ChatGPT session wiring in main", () => {
     for (const [setter, member] of [
       ["setRecoverableTask", "task"],
       ["setObservationPersisted", "observationPersisted"],
-      ["setStore", "conversationStore"],
-      ["setConversation", "conversation"],
     ])
       expect(recovery).toContain(` ${setter}: cells.recovery.${member}.set,`);
     // Go recovers both kinds of journal, each told how this start began.
@@ -171,8 +159,12 @@ describe("ChatGPT session wiring in main", () => {
     expect(publisher.replace(/\s+/g, " ")).toContain(
       "if (recovery.ready) ports.setTests(recovery.tests); ports.setReady(recovery.ready);",
     );
+    // Go alone reads the retained conversation, with the fixture's origin.
     expect(recovery).toContain(
-      "const chatGptInitialUrl = retainedConversation.retainedUrl ?? chatGptUrl;",
+      "const retainedUrl = await done.retainedConversation.recover(e2eChatGptOrigin);",
+    );
+    expect(recovery).toContain(
+      "const chatGptInitialUrl = retainedUrl ?? chatGptUrl;",
     );
     for (const lent of [
       "chatGptConversationContinuity",
@@ -180,8 +172,6 @@ describe("ChatGPT session wiring in main", () => {
       "retainChatGptConversation",
       "chatGptJournalObservation",
       "chatGptAppPreSubmitObservation",
-      "attachmentStagingFailure",
-      "discardPreparedChatGptTask",
       "selectedChatGptAttachmentPaths",
     ]) {
       expect(composition("configuration").replace(/\s+/g, " ")).toContain(

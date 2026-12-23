@@ -1,0 +1,305 @@
+import { describe, expect, it, vi } from "vitest";
+import type { RetainedAnswer } from "../bridge/retained.ts";
+import { createRetainedConversation, type RetainedBridge } from "./retained.ts";
+
+// The desktop's side over a scripted Go: what is shown after each answer and
+// what an update and Quit are told. The record's rules are Go's.
+
+const address = "https://chatgpt.com/c/12345678-abcd";
+const failed = "CHATGPT_CONVERSATION_STATE_FAILED";
+const task = {
+  operationId: "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90",
+  outcome: "completed",
+  routed: true,
+  address,
+} as const;
+const done = (
+  view: "new" | "retained" | "unavailable",
+  extra: object = {},
+): RetainedAnswer => ({
+  status: "done",
+  value: {
+    view,
+    continuity: view === "new" ? "not_observed" : view,
+    ...extra,
+  },
+});
+const unknown: RetainedAnswer = { status: "unknown", code: failed };
+const refused: RetainedAnswer = { status: "refused", code: failed };
+
+function saved(script: Partial<RetainedBridge> = {}) {
+  const go = {
+    recover: vi.fn(script.recover ?? (async () => done("new"))),
+    retain: vi.fn(script.retain ?? (async () => done("retained"))),
+    remove: vi.fn(script.remove ?? (async () => done("new"))),
+  };
+  return { go, owner: createRetainedConversation(() => go) };
+}
+
+const shown = (owner: ReturnType<typeof createRetainedConversation>) => [
+  owner.view(),
+  owner.continuity(),
+  owner.refusal(),
+];
+const nothing = ["unavailable", "unavailable", failed];
+
+describe("what is shown", () => {
+  it("is nothing before Go answered", () => {
+    expect(shown(saved().owner)).toEqual(nothing);
+  });
+
+  it("is what Go last answered, without asking again", async () => {
+    const { go, owner } = saved({
+      recover: async () => done("retained", { address }),
+    });
+    await expect(owner.recover(null)).resolves.toBe(address);
+    expect(shown(owner)).toEqual(["retained", "retained", null]);
+    expect(shown(owner)).toEqual(["retained", "retained", null]);
+    expect(go.recover.mock.calls).toEqual([[null]]);
+  });
+
+  it("opens home where no address was answered", async () => {
+    const { owner } = saved();
+    await expect(owner.recover("http://127.0.0.1:1")).resolves.toBeNull();
+    expect(shown(owner)).toEqual(["new", "not_observed", null]);
+  });
+
+  it.each([refused, unknown])(
+    "is nothing after a start answered %o",
+    async (answer) => {
+      const { owner } = saved({ recover: async () => answer });
+      await expect(owner.recover(null)).resolves.toBeNull();
+      expect(shown(owner)).toEqual(nothing);
+      // The start may have saved a record: an unknown answer is not clean.
+      expect(await owner.saved()).toBe(answer.status === "refused");
+    },
+  );
+
+  it("changes only when Go answers a change", async () => {
+    let answer!: (value: RetainedAnswer) => void;
+    const { owner } = saved({
+      retain: () => new Promise((resolve) => (answer = resolve)),
+    });
+    await owner.recover(null);
+    const under = owner.retain(task);
+    expect(owner.view()).toBe("new");
+    answer(done("retained"));
+    await expect(under).resolves.toBe("retained");
+    expect(owner.view()).toBe("retained");
+  });
+
+  // Its page was gone: that is this task's answer, not what lasts.
+  it("returns a task's own answer and keeps the view's", async () => {
+    const { owner } = saved({
+      retain: async () => done("retained", { continuity: "unavailable" }),
+    });
+    await expect(owner.retain(task)).resolves.toBe("unavailable");
+    expect(shown(owner)).toEqual(["retained", "retained", null]);
+  });
+});
+
+describe("a change that was not done", () => {
+  it.each([refused, unknown])(
+    "leaves nothing known after a record answered %o",
+    async (answer) => {
+      const { go, owner } = saved({ retain: async () => answer });
+      await owner.recover(null);
+      await expect(owner.retain(task)).resolves.toBe("unavailable");
+      expect(shown(owner)).toEqual(nothing);
+      expect(go.retain).toHaveBeenCalledTimes(1);
+      expect(await owner.saved()).toBe(answer.status === "refused");
+    },
+  );
+
+  it.each([
+    ["the operation it dismissed", task.operationId, task.operationId],
+    ["no operation", undefined, null],
+  ])("answers a proven reset with %s", async (_name, named, dismissed) => {
+    const { owner } = saved({
+      remove: async () => ({
+        status: "done",
+        value: {
+          view: "new",
+          continuity: "not_observed",
+          ...(named === undefined ? {} : { dismissed: named }),
+        },
+      }),
+    });
+    await owner.recover(null);
+    await expect(owner.remove()).resolves.toEqual({ dismissed });
+  });
+
+  it("keeps the view after a reset that removed nothing", async () => {
+    const { owner } = saved({
+      recover: async () => done("retained"),
+      remove: async () => refused,
+    });
+    await owner.recover(null);
+    await expect(owner.remove()).resolves.toBeNull();
+    expect(owner.view()).toBe("retained");
+    expect(await owner.saved()).toBe(true);
+  });
+
+  it("waits for every call it sends, whenever it is made", async () => {
+    for (let tick = 0; tick < 16; tick += 1) {
+      let answer!: (value: RetainedAnswer) => void;
+      let sent = false;
+      const { owner } = saved({
+        retain: () => new Promise((resolve) => (answer = resolve)),
+        remove: () => {
+          sent = true;
+          return new Promise(() => undefined);
+        },
+      });
+      void owner.retain(task);
+      const closed = vi.fn();
+      void owner
+        .seal(Date.now() + 40, Promise.resolve())
+        .then(closed, () => undefined);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      answer(done("retained"));
+      for (let passed = 0; passed < tick; passed += 1) await null;
+      void owner.remove();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (sent) expect(closed, `tick ${tick}`).not.toHaveBeenCalled();
+    }
+  });
+
+  it("leaves nothing known after a reset that is not proven", async () => {
+    const { owner } = saved({
+      recover: async () => done("retained"),
+      remove: async () => {
+        throw new Error("anything");
+      },
+    });
+    await owner.recover(null);
+    await expect(owner.remove()).resolves.toBeNull();
+    expect(shown(owner)).toEqual(nothing);
+    expect(await owner.saved()).toBe(false);
+    await expect(
+      owner.seal(Date.now() + 1_000, Promise.resolve()),
+    ).rejects.toThrow(failed);
+  });
+
+  it("is refused without a core, which is not unconfirmed", async () => {
+    const owner = createRetainedConversation(() => null);
+    await expect(owner.recover(null)).resolves.toBeNull();
+    await expect(owner.retain(task)).resolves.toBe("unavailable");
+    await expect(owner.remove()).resolves.toBeNull();
+    expect(await owner.saved()).toBe(true);
+  });
+});
+
+describe("a task that ended after the seal", () => {
+  it("leaves Quit and an update unconfirmed: its record was not sent", async () => {
+    const { go, owner } = saved();
+    await owner.seal(Date.now() + 1_000, Promise.resolve());
+    await expect(owner.retain(task)).resolves.toBe("unavailable");
+    expect(go.retain).not.toHaveBeenCalled();
+    expect(await owner.saved()).toBe(false);
+    await expect(
+      owner.seal(Date.now() + 1_000, Promise.resolve()),
+    ).rejects.toThrow(failed);
+  });
+});
+
+describe("a task that sent nothing", () => {
+  it.each(["not_authenticated", "failed_before_submit"] as const)(
+    "changes nothing shown and owes nothing after %s",
+    async (outcome) => {
+      for (const answer of [refused, unknown, done("unavailable")]) {
+        const { go, owner } = saved({
+          recover: async () => done("retained"),
+          retain: async () => answer,
+        });
+        await owner.recover(null);
+        await expect(owner.retain({ ...task, outcome })).resolves.toBe(
+          answer.status === "done" ? "unavailable" : "retained",
+        );
+        expect(shown(owner)).toEqual(["retained", "retained", null]);
+        expect(go.retain).toHaveBeenCalledTimes(1);
+        expect(await owner.saved()).toBe(true);
+      }
+    },
+  );
+
+  it("is not waited for by Quit, which its refusal does not fail", async () => {
+    const unsent = { ...task, outcome: "failed_before_submit" } as const;
+    const { owner } = saved({ retain: () => new Promise(() => {}) });
+    void owner.retain(unsent);
+    await owner.seal(Date.now() + 1_000, Promise.resolve());
+    await owner.retain(unsent);
+    expect(await owner.saved()).toBe(true);
+  });
+});
+
+describe("an unknown change", () => {
+  it("is final: no further change leaves", async () => {
+    const { go, owner } = saved({
+      recover: async () => done("retained"),
+      retain: async () => unknown,
+    });
+    await owner.recover(null);
+    await owner.retain(task);
+    await expect(owner.retain(task)).resolves.toBe("unavailable");
+    await expect(owner.remove()).resolves.toBeNull();
+    expect(go.retain).toHaveBeenCalledTimes(1);
+    expect(go.remove).not.toHaveBeenCalled();
+    expect(shown(owner)).toEqual(nothing);
+    expect(await owner.saved()).toBe(false);
+  });
+
+  it("is not replaced by an answer that comes after it", async () => {
+    const answers: ((value: RetainedAnswer) => void)[] = [];
+    const { owner } = saved({
+      retain: () => new Promise((resolve) => answers.push(resolve)),
+    });
+    await owner.recover(null);
+    const first = owner.retain(task);
+    const second = owner.retain(task);
+    answers[1]!(unknown);
+    await second;
+    answers[0]!(done("retained"));
+    await expect(first).resolves.toBe("retained");
+    expect(shown(owner)).toEqual(nothing);
+  });
+});
+
+describe("Quit", () => {
+  it("waits for the tasks and then for what they still keep", async () => {
+    let end!: () => void;
+    let answer!: (value: RetainedAnswer) => void;
+    const { go, owner } = saved({
+      retain: () => new Promise((resolve) => (answer = resolve)),
+    });
+    let sealed = false;
+    const seal = owner
+      .seal(Date.now() + 5_000, new Promise<void>((resolve) => (end = resolve)))
+      .then(() => (sealed = true));
+    // A task that finishes during the drain still has its record kept.
+    const under = owner.retain(task);
+    end();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sealed).toBe(false);
+    answer(done("retained"));
+    await seal;
+    await expect(under).resolves.toBe("retained");
+    await expect(owner.retain(task)).resolves.toBe("unavailable");
+    expect(go.retain).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not confirm a record unanswered at the deadline", async () => {
+    const { owner } = saved({ retain: () => new Promise(() => {}) });
+    void owner.retain(task);
+    await expect(
+      owner.seal(Date.now() + 20, Promise.resolve()),
+    ).rejects.toThrow(failed);
+  });
+
+  it("passes on what failed before it", async () => {
+    const { owner } = saved();
+    await expect(
+      owner.seal(Date.now() + 1_000, Promise.reject(new Error("TASKS"))),
+    ).rejects.toThrow("TASKS");
+  });
+});

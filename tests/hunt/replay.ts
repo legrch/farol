@@ -81,26 +81,6 @@ export const semanticCommandArbitrary: fc.Arbitrary<SemanticCommand> = fc.oneof(
       kind: "computer.authorize",
       ...value,
     })),
-  fc
-    .constantFrom("work-a", "work-b", "work-foreign")
-    .map((workId): SemanticCommand => ({ kind: "release.admit_work", workId })),
-  fc
-    .constantFrom("work-a", "work-b", "work-foreign")
-    .map((workId): SemanticCommand => ({
-      kind: "release.release_work",
-      workId,
-    })),
-  fc
-    .constantFrom("generation-a", "generation-b", "generation-c")
-    .map((candidateGeneration): SemanticCommand => ({
-      kind: "release.prepare_update",
-      candidateGeneration,
-    })),
-  fc.constant({ kind: "release.switch_generation" } satisfies SemanticCommand),
-  fc.boolean().map((accepted): SemanticCommand => ({
-    kind: "release.verify_generation",
-    accepted,
-  })),
 );
 
 export const semanticPathArbitrary = fc.array(semanticCommandArbitrary, {
@@ -123,12 +103,6 @@ function integerValue(value: unknown, field: string): number {
   if (typeof value !== "number" || !Number.isSafeInteger(value)) {
     throw new Error(`Invalid replay field: ${field}`);
   }
-  return value;
-}
-
-function booleanValue(value: unknown, field: string): boolean {
-  if (typeof value !== "boolean")
-    throw new Error(`Invalid replay field: ${field}`);
   return value;
 }
 
@@ -202,22 +176,6 @@ export function parseCommand(value: Record<string, unknown>): SemanticCommand {
           "target",
         ),
       };
-    case "release.admit_work":
-      return { kind, workId: stringValue(value.workId, "workId") };
-    case "release.release_work":
-      return { kind, workId: stringValue(value.workId, "workId") };
-    case "release.prepare_update":
-      return {
-        kind,
-        candidateGeneration: stringValue(
-          value.candidateGeneration,
-          "candidateGeneration",
-        ),
-      };
-    case "release.switch_generation":
-      return { kind };
-    case "release.verify_generation":
-      return { kind, accepted: booleanValue(value.accepted, "accepted") };
   }
 }
 
@@ -382,20 +340,12 @@ function commandVariants(command: SemanticCommand): readonly SemanticCommand[] {
       return command.generation === 7 ? [] : [{ ...command, generation: 7 }];
     case "computer.authorize":
       return command.generation === 7 ? [] : [{ ...command, generation: 7 }];
-    case "release.prepare_update":
-      return command.candidateGeneration === "generation-b"
-        ? []
-        : [{ ...command, candidateGeneration: "generation-b" }];
     case "chat.activate_submission":
     case "chat.accept_submission":
     case "chat.request_computer":
     case "chat.mark_outcome_unknown":
     case "chat.cancel":
     case "chat.complete":
-    case "release.admit_work":
-    case "release.release_work":
-    case "release.switch_generation":
-    case "release.verify_generation":
       return [];
   }
 }
@@ -511,15 +461,6 @@ export const MUTATION_CASES: readonly MutationCase[] = [
       { kind: "chat.accept_submission" },
       { kind: "chat.append_delta", sequence: 1 },
       { kind: "chat.complete" },
-    ],
-  },
-  {
-    id: "apply_update_while_accepted_work_remains",
-    invariant: "generation update cannot switch while accepted work remains",
-    path: [
-      { kind: "release.admit_work", workId: "work-a" },
-      { kind: "release.prepare_update", candidateGeneration: "generation-b" },
-      { kind: "release.switch_generation" },
     ],
   },
 ];

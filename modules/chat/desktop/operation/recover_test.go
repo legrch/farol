@@ -1,9 +1,13 @@
 package operation
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	ledger "github.com/legrch/farol/modules/chat/app/services/operation"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 // A restart makes of an intent an unknown result, for the shared journal and for
@@ -11,8 +15,8 @@ import (
 func TestARestartAnswersWhatWaitsForDelivery(t *testing.T) {
 	directory := private(t)
 	h := started(t, directory)
-	h.record("chat.operation.prepare", previews)
-	h.intent(key)
+	h.preview()
+	h.sent()
 	attempt := `{"attempt":"` + other + `","operationId":"` + other + `"}`
 	h.record("chat.operation.prepare", `{"attempt":"`+other+`","operationId":"`+other+`","kind":"readonly"}`)
 	h.intent(attempt)
@@ -29,15 +33,34 @@ func TestARestartAnswersWhatWaitsForDelivery(t *testing.T) {
 	}
 }
 
-func TestAFreshStartKeepsAHeldJournalAndAnswersNothing(t *testing.T) {
-	directory := private(t)
-	h := started(t, directory)
-	h.record("chat.operation.prepare", previews)
-	fresh := serve(t, directory)
-	var answer wire.ChatOperationRecovered
-	fresh.ok("chat.operation.recover", `{"deep":false,"fresh":true}`, "ChatOperationRecovered", &answer)
-	if len(answer.Records) != 0 {
-		t.Fatal(answer)
+// A fresh start delivers nothing. It keeps the journal closed over an intent and
+// opens it over a preview, which it discards.
+func TestAFreshStartAnswersNothingAndOpensOnlyASettledJournal(t *testing.T) {
+	for name, row := range map[string]struct {
+		sent bool
+		code string
+	}{
+		"intent":  {true, "CHATGPT_TASK_JOURNAL_FAILED"},
+		"preview": {false, "CHATGPT_TASK_JOURNAL_TRANSITION"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			directory := private(t)
+			h := started(t, directory)
+			h.preview()
+			if row.sent {
+				h.sent()
+			}
+			fresh := serve(t, directory)
+			var answer wire.ChatOperationRecovered
+			fresh.ok("chat.operation.recover", `{"deep":false,"fresh":true}`, "ChatOperationRecovered", &answer)
+			if len(answer.Records) != 0 {
+				t.Fatal(answer)
+			}
+			_, err := fresh.ledger.Intent(context.Background(), ledger.IntentCommand{ID: one})
+			var own *failure.Error
+			if !errors.As(err, &own) || own.Code() != row.code {
+				t.Fatal(err)
+			}
+		})
 	}
-	fresh.refused("chat.operation.intent", key, "CHATGPT_TASK_JOURNAL_FAILED")
 }

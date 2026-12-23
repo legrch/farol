@@ -49,6 +49,13 @@ func (r Refresh) Own() bool {
 		moved = 1
 	}
 	connect := after.Connect
+	// A drained runtime, which holds no live proof, moves with the generation.
+	if current.Runtime != nil && prior.Runtime != nil && prior.Runtime.State == RuntimeUnreachable && drained(before) {
+		owed := *prior.Runtime
+		owed.ComputerGeneration = after.Computer.Generation
+		return current.Generation == prior.Generation && same(current.Runtime, &owed) &&
+			current.Challenge == nil && current.Attachment == nil && sameReadiness(connect, before.Connect)
+	}
 	return current.Generation == prior.Generation+moved && current.Runtime == nil &&
 		current.Challenge == nil && current.Attachment == nil && connect.Configured &&
 		connect.Reachable == ReachabilityUnknown && connect.Verified == nil && connect.Unavailable == nil

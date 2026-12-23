@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import { createRuntimeStart } from "./start";
+
+function fixture() {
+  const log: string[] = [];
+  const owner = { closed: false, stopping: false };
+  let settle!: () => void;
+  let refuse!: (error: Error) => void;
+  const rechecked = new Promise<void>((resolve, reject) => {
+    settle = resolve;
+    refuse = reject;
+  });
+  const start = createRuntimeStart({
+    desktopAdmission: { closed: () => owner.closed },
+    runtimeStopping: () => owner.stopping,
+    setRuntime: (value) => void log.push(value.identity),
+    setRuntimeState: (value) => void log.push(value),
+    activeDesktopIdentity: { runtimeIdentity: "farol-dev-runtime" },
+    installedUpdates: {
+      resources: () => ({
+        recheck: () => {
+          log.push("recheck");
+          return rechecked;
+        },
+      }),
+    },
+  });
+  return { log, owner, start, settle, refuse };
+}
+
+describe("local runtime start", () => {
+  it("is ready only once the resources are rechecked", async () => {
+    const f = fixture();
+    const started = f.start();
+    expect(f.log).toEqual(["recheck"]);
+    f.settle();
+    await started;
+    expect(f.log).toEqual(["recheck", "farol-dev-runtime", "ready"]);
+  });
+
+  it("rechecks nothing once admission is closed", async () => {
+    const f = fixture();
+    f.owner.closed = true;
+    await f.start();
+    expect(f.log).toEqual([]);
+  });
+
+  it.each(["closed", "stopping"] as const)(
+    "stays starting when %s arrives during the recheck",
+    async (flag) => {
+      const f = fixture();
+      const started = f.start();
+      f.owner[flag] = true;
+      f.settle();
+      await started;
+      expect(f.log).toEqual(["recheck"]);
+    },
+  );
+
+  it("rejects a refused recheck and never says ready", async () => {
+    const f = fixture();
+    const started = f.start();
+    f.refuse(new Error("DESKTOP_RESOURCES_CHANGED"));
+    await expect(started).rejects.toThrow("DESKTOP_RESOURCES_CHANGED");
+    expect(f.log).toEqual(["recheck"]);
+  });
+});

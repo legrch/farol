@@ -526,7 +526,6 @@ describe("configuration dispatch", () => {
       expect([...named].sort()).toEqual(
         [
           ...routed,
-          "host.run-codex-smoke",
           "host.run-codex-agent-check",
         ].sort(),
       );

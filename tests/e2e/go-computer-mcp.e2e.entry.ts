@@ -24,8 +24,6 @@ import {
 import { PrivateMcpLifecycle } from "../../src/modules/computer/infra/mcp/lifecycle.ts";
 import type { BuildIdentity } from "../../src/pkg/build-info/identity.ts";
 import { OperationsStore } from "../../apps/desktop/operations/store.ts";
-import { operationsDirectoryFromLifecycleRoot } from "../../apps/desktop/operations/paths.ts";
-import { ProcessAuditCollector } from "../../apps/desktop/operations/collector.ts";
 
 import { createOrdinaryGitEnvironment } from "../fixtures/ordinary-git-environment.mjs";
 import {
@@ -94,6 +92,7 @@ export async function run(input: {
   const peers: Peer[] = [];
   let rules: Client | undefined;
   let host: DesktopGoCore | undefined,
+    recorder: OperationsStore | undefined,
     hostClosed = false,
     providerCalls = 0,
     passed = false;
@@ -140,7 +139,11 @@ export async function run(input: {
         BUDGETS.hostCleanup,
         "HOST_CLEANUP_UNCONFIRMED",
         async () => {
+          // The closing flush ends the core's observing of process ends, so it
+          // belongs here alone. A host that failed is still closed.
+          const flushed = await recorder?.shutdown(5000);
           await host!.close();
+          assert.notEqual(flushed, false);
           hostClosed = true;
           go.close = "returned";
           // Public host close aggregates retirement and child drain. It exposes no
@@ -325,6 +328,8 @@ export async function run(input: {
             : {}),
           build: input.build,
           stateRoot,
+          // The core owns the operations log of the state directory it is given.
+          liveTasks: true,
           home,
           settings,
           browser: () => ({ driver, withdraw: () => undefined }),
@@ -381,11 +386,9 @@ export async function run(input: {
     // The normal desktop publishes workspace labels to the shared operations
     // store before the separate MCP adapter starts. This headless host has no
     // desktop renderer, so reproduce that owner publication explicitly.
-    const labels = new OperationsStore(
-      operationsDirectoryFromLifecycleRoot(lifecycleRoot),
-    );
-    labels.setWorkspaceLabels(settings().computer.workspaces);
-    assert.equal(await labels.shutdown(5000), true);
+    recorder = new OperationsStore(() => host!.operationsLink);
+    recorder.setWorkspaceLabels(settings().computer.workspaces);
+    assert.equal(await recorder.flush(5000), true);
     const challenge = randomUUID();
     const opened = await diagnostics.stage(
       "go-connector-open",
@@ -513,26 +516,14 @@ export async function run(input: {
           async () => {
             const operationId = object(input.report.gitShell).operationId;
             assert.equal(typeof operationId, "string");
-            const store = new OperationsStore(
-              operationsDirectoryFromLifecycleRoot(lifecycleRoot),
-            );
+            const store = new OperationsStore(() => host!.operationsLink);
             try {
               const context = host!.historyContext;
               assert.ok(context, "verified Go context is unavailable");
-              const collector = new ProcessAuditCollector(
-                store,
-                Date.now,
-                context.backendGeneration,
-              );
               const deadline = Date.now() + 12000;
               let observed = false;
               while (Date.now() < deadline && !observed) {
                 const snapshot = await store.snapshot(5000);
-                collector.observe(
-                  snapshot,
-                  host!.processAudit,
-                  () => !hostClosed,
-                );
                 const terminal = snapshot.entries.find(
                   (entry) =>
                     "schema" in entry &&
@@ -573,7 +564,7 @@ export async function run(input: {
                 operationId,
               });
             } finally {
-              assert.equal(await store.shutdown(5000), true);
+              assert.equal(await store.flush(5000), true);
             }
           },
         );

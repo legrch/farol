@@ -14,21 +14,6 @@ export function continuationCode(message: string): string {
     : "FAROL_CONTINUATION_INVALID";
 }
 
-export function goRefusal(error: unknown): Readonly<{
-  code: string;
-  status: 409 | 422;
-}> {
-  const code =
-    error instanceof Error && /^FAROL_[A-Z_]+$/u.test(error.message)
-      ? error.message
-      : "FAROL_GO_OUTCOME_UNKNOWN";
-  return {
-    code,
-    status:
-      code.includes("UNSUPPORTED") || code.includes("UNAVAILABLE") ? 422 : 409,
-  };
-}
-
 // A durable admission that did not admit: replayed, conflicting or unknown.
 export function admissionCode(
   admission: string,

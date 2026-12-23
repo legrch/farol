@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { guidedSettingsFixture } from "../../../tests/fixtures/guided-onboarding";
-import { scriptedChatgptPorts } from "../../../tests/support/chatgpt-configuration-ports";
+import {
+  scriptedChatgptPorts,
+  steadyRecord,
+} from "../../../tests/support/chatgpt-configuration-ports";
 import {
   failureOf,
   sliceScene,
@@ -20,6 +22,12 @@ import type {
   PendingChatGptReadonlyTask,
 } from "./ports";
 import { createChatgptReadonly } from "./readonly";
+import {
+  done,
+  preparedBridge,
+  preparedPorts,
+  stands,
+} from "../../../tests/support/prepared";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -40,7 +48,10 @@ function scene() {
     conversationFailure: null as ReturnType<typeof base.failure> | null,
     discards: true,
   };
+  const go = preparedBridge();
   const ports = scriptedChatgptPorts({
+    ...preparedPorts(go),
+    retainedConversation: steadyRecord(),
     configuration: () => base.configuration as never,
     chatGptRoute: () => state.route as never,
     goReadonlyConversation: () => state.conversation,
@@ -58,23 +69,30 @@ function scene() {
       return { status: state.discards ? "done" : "kept" };
     },
   });
-  return { ...base, state, handler: createChatgptReadonly(ports) };
+  return { ...base, state, go, handler: createChatgptReadonly(ports) };
 }
 
-function pending(expiresAt: number): PendingChatGptReadonlyTask {
+// Go's verdict on a preview past its ten minutes.
+const expired = done({
+  ...stands,
+  code: "CHATGPT_TASK_PREVIEW_EXPIRED",
+  drop: true,
+});
+
+function pending(): PendingChatGptReadonlyTask {
   return {
+    goAdmission: { admission: "go" } as never,
     operationId,
     workspaceId,
     workspaceLabel: "fixture",
-    computerGeneration: 1,
     relativePath: "notes.txt",
     bytes: 5,
     contextCharacters: 5,
     contextTruncated: false,
     excludedPaths: [],
     prompt: "prompt",
-    chatGptVerification: {} as never,
-    expiresAt,
+    expiresAt: "2026-12-23T00:10:00.000Z",
+    conversationMark: 0,
   };
 }
 
@@ -140,7 +158,8 @@ describe("readonly slice", () => {
 
   it("discards an expired preview on submit and reports it expired", async () => {
     const s = scene();
-    s.state.pending = pending(Date.now() - 1);
+    s.state.pending = pending();
+    s.go.current.mockResolvedValue(expired);
     const result = await s.handler.configureReadonly({
       kind: "chatgpt.submit-readonly-task",
       operationId,
@@ -152,7 +171,8 @@ describe("readonly slice", () => {
 
   it("requires review when an expired preview cannot be discarded", async () => {
     const s = scene();
-    s.state.pending = pending(Date.now() - 1);
+    s.state.pending = pending();
+    s.go.current.mockResolvedValue(expired);
     s.state.discards = false;
     const result = await s.handler.configureReadonly({
       kind: "chatgpt.submit-readonly-task",
@@ -173,7 +193,7 @@ describe("readonly slice", () => {
 
   it("drops the retained conversation only when it still holds the cancelled preview", async () => {
     const s = scene();
-    const task = pending(Date.now() + 60_000);
+    const task = pending();
     s.state.pending = task;
     s.state.conversation = {
       pending: task,
@@ -284,13 +304,9 @@ const busy = answered("refused", busyCode);
 
 function submitting() {
   const base = sliceScene();
-  const verified = guidedSettingsFixture().setup.chatgpt.verified!;
-  const generation = base.snapshot.settings.computer.generation;
   const preview: PendingChatGptReadonlyTask = {
-    ...pending(Date.now() + 60_000),
+    ...pending(),
     workspaceId: base.snapshot.settings.computer.workspaces[0]!.workspaceId,
-    computerGeneration: generation,
-    chatGptVerification: verified,
     goAdmission,
   };
   const state = {
@@ -300,6 +316,13 @@ function submitting() {
     digest: profile.configSHA256,
     resolve: accepted,
     promote: [] as Reply[],
+  };
+  let verdict: Partial<typeof stands> & { code?: string } = {};
+  const go = preparedBridge({
+    current: async () => done({ ...stands, ...verdict }),
+  });
+  const says = (code: string) => {
+    verdict = { code, drop: true };
   };
   const request = vi.fn(
     async (
@@ -346,6 +369,10 @@ function submitting() {
   };
   const readonly = createChatgptReadonly(
     scriptedChatgptPorts({
+      ...preparedPorts(go),
+      retainedConversation: steadyRecord(),
+      chatGptConversationAdmissionFailure: () =>
+        state.conversation ? base.failure("CHATGPT_TASK_IN_PROGRESS") : null,
       configuration: () => base.configuration as never,
       chatGptRoute: () => ({}) as never,
       chatGptE2eOrigin: () => null,
@@ -398,6 +425,7 @@ function submitting() {
   return {
     ...base,
     state,
+    says,
     chat,
     submit,
     promotions,
@@ -542,10 +570,7 @@ describe("readonly submit after a busy Chat", () => {
   it.each([
     [
       "the preview expired",
-      () => {
-        vi.useFakeTimers({ toFake: ["Date"] });
-        vi.setSystemTime(Date.now() + 120_000);
-      },
+      (s: Scene) => s.says("CHATGPT_TASK_PREVIEW_EXPIRED"),
       "CHATGPT_TASK_PREVIEW_EXPIRED",
     ],
     [
@@ -555,7 +580,7 @@ describe("readonly submit after a busy Chat", () => {
     ],
     [
       "the workspace changed",
-      (s: Scene) => s.snapshot.settings.computer.generation++,
+      (s: Scene) => s.says("WORKSPACE_VERIFICATION_REQUIRED"),
       "WORKSPACE_VERIFICATION_REQUIRED",
     ],
     [
@@ -565,7 +590,7 @@ describe("readonly submit after a busy Chat", () => {
     ],
     [
       "an outcome is unknown",
-      (s: Scene) => (s.snapshot.settings.setup.chatgpt.outcomeUnknown = true),
+      (s: Scene) => s.says("CHATGPT_TASK_REQUIRES_REVIEW"),
       "CHATGPT_TASK_REQUIRES_REVIEW",
     ],
   ])("checks again that %s", async (_name, change, code) => {

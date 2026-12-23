@@ -132,7 +132,7 @@ func TestControlledFixtureUsesRealGoWireAndClassifiesLostSend(t *testing.T) {
 					if frame.Kind == "response.completed" {
 						t.Fatal("no useful prefix before terminal")
 					}
-					useful = useful || (frame.Kind == "response.output_text.delta" && strings.Contains(string(frame.Data), "Useful before tool."))
+					useful = useful || (frame.Kind == "response.output_text.delta" && strings.Contains(string(frame.Data), "First segment."))
 				}
 				if !useful {
 					t.Fatal("missing actual Go streaming prefix")

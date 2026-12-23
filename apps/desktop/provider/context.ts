@@ -1,109 +1,153 @@
-import type { ContextSession } from "../../../src/modules/chat/domain/context-continuity";
-import type { CHATGPT_MODEL_ID } from "../../../src/pkg/model-route/contract";
-import { PrivateContextStore } from "../../../src/modules/chat/infra/repo/context";
+import type { ProductTaskContext } from "../../../src/modules/chat/contract/product-task";
+import type {
+  ContextSessionBridge,
+  ContextSessionCallbacks,
+} from "../bridge/session";
+import type { ChatSessionView } from "../bridge/wire";
 import {
-  ChatGptContextSummaryDriver,
-  type ChatGptContextSummaryRoutes,
-  type SummaryExecutionFence,
-} from "../../../src/apps/desktop/chatgpt/summary";
-import {
-  startCodexChatGptProvider,
-  type CodexChatGptConversation,
-  type CodexChatGptProviderRuntime,
-} from "./chatgpt";
-import { CodexContextContinuity } from "./continuity";
-import { PrivateProviderTurnJournal } from "./journal";
-import { localOwner } from "./local";
+  createContextSummaryPages,
+  type ContextSummaryRoutes,
+} from "../chat/summary";
+import { CodexContextContinuity, type HandoffLimits } from "./continuity";
+
+// Ordinary Computer tools are fenced while a summary-only phase runs. Go says
+// when; the records are the connector's.
+export type ContextFence = Readonly<{
+  raise(
+    input: Readonly<{ operationId: string; taskId: string }>,
+  ): Promise<void>;
+  lower(operationId: string): Promise<void>;
+  release(taskId: string): Promise<void>;
+  reconcile(
+    unresolved: ReadonlyArray<
+      Readonly<{ operationId: string; taskId: string }>
+    >,
+  ): Promise<void>;
+}>;
 
 export type CodexContextControllerOptions = Readonly<{
   ownerId: string;
   providerProfileId: string;
-  stateRoot: string;
-  summaryRoutes: ChatGptContextSummaryRoutes;
-  // Fences ordinary Computer tools while a summary-only phase runs.
-  summaryFence?: SummaryExecutionFence;
+  // The bridge to Go's context owner; null without a Go core.
+  connect: (callbacks: ContextSessionCallbacks) => ContextSessionBridge | null;
+  summaryRoutes: ContextSummaryRoutes;
+  fence?: ContextFence;
   // Whether a task is live in the product; a thread that is not starts
   // under first-turn rules and never receives the residue of a closed task.
   liveTask?: (taskId: string) => boolean;
   maximumSummaryPromptCharacters?: number;
-  onContextStateChanged?: (session: ContextSession) => void | Promise<void>;
+  onContextView?: (
+    taskId: string,
+    context: ProductTaskContext,
+  ) => void | Promise<void>;
 }>;
 
-export type CodexContextRuntimeOptions = CodexContextControllerOptions &
-  Readonly<{
-    // Historical fixture routes remain distinct; production supplies only
-    // CHATGPT_MODEL_ID and never rewrites an old saved context binding.
-    model: typeof CHATGPT_MODEL_ID | "legacy-route/mind" | "legacy-route/drive";
-    token: string;
-    conversation: CodexChatGptConversation;
-    // Private directory for the provider's durable initial-request journal.
-    providerTurnsRoot: string;
-  }>;
-
-export type CodexContextController = Readonly<{
-  store: PrivateContextStore;
-  continuity: CodexContextContinuity;
-}>;
-
-export type CodexContextRuntime = Readonly<{
-  provider: CodexChatGptProviderRuntime;
-  close(): Promise<void>;
-}>;
-
-export function createCodexContextController(
-  options: CodexContextControllerOptions,
-): CodexContextController {
-  const store = new PrivateContextStore({ root: options.stateRoot });
-  const summary = new ChatGptContextSummaryDriver({
-    store,
-    routes: options.summaryRoutes,
-    ...(options.summaryFence === undefined
-      ? {}
-      : { fence: options.summaryFence }),
-    ...(options.maximumSummaryPromptCharacters === undefined
-      ? {}
-      : {
-          maximumPromptCharacters: options.maximumSummaryPromptCharacters,
-        }),
-  });
-  const continuity = new CodexContextContinuity({
-    ownerId: options.ownerId,
-    providerProfileId: options.providerProfileId,
-    store,
-    summary,
-    ...(options.onContextStateChanged === undefined
-      ? {}
-      : { onStateChanged: options.onContextStateChanged }),
-    ...(options.liveTask === undefined ? {} : { liveTask: options.liveTask }),
-  });
-  return { store, continuity };
+export function taskContextView(view: ChatSessionView): ProductTaskContext {
+  return {
+    epoch: Number(view.epoch),
+    phase: view.phase as ProductTaskContext["phase"],
+    source: (view.source ?? null) as ProductTaskContext["source"],
+    code: view.code ?? null,
+  };
 }
 
-export async function startCodexContextRuntime(
-  options: CodexContextRuntimeOptions,
-): Promise<CodexContextRuntime> {
-  const controller = createCodexContextController(options);
-  const provider = await startCodexChatGptProvider({
-    model: options.model,
-    token: options.token,
-    conversation: options.conversation,
-    compaction: controller.continuity,
-    // This runtime has no Farol tasks.
-    ready: () => true,
-    owner: localOwner({
-      journal: new PrivateProviderTurnJournal({
-        root: options.providerTurnsRoot,
-      }),
-    }),
-  });
-  let closed = false;
+export type CodexContextController = Readonly<{
+  continuity: CodexContextContinuity;
+  restore(
+    tasks: readonly string[],
+    loaded: boolean,
+    model: string,
+  ): ReturnType<ContextSessionBridge["restore"]>;
+  delete(taskId: string, model: string): Promise<"deleted" | "failed">;
+  // No compaction starts from here on; resolves when the open ones ended.
+  drain(): Promise<void>;
+  // Resolves once every view heard so far was taken by its task.
+  viewed(): Promise<void>;
+}>;
 
-  return {
-    provider,
-    close: async () => {
-      if (closed) return;
-      closed = true;
-      await provider.close();
+// Null where Go's context owner cannot be reached: nothing is compacted,
+// prepared or deleted then, and the connector stays closed.
+export async function createCodexContextController(
+  options: CodexContextControllerOptions,
+): Promise<CodexContextController | null> {
+  // Go names them as it opens, and asks for no page before that.
+  let limits: HandoffLimits | null = null;
+  const pages = createContextSummaryPages({
+    routes: options.summaryRoutes,
+    contentBytes: () => {
+      if (!limits) throw new Error("CONTEXT_NOT_OPEN");
+      return limits.maximumCheckpointContentBytes;
     },
+    ...(options.maximumSummaryPromptCharacters === undefined
+      ? {}
+      : { maximumPromptCharacters: options.maximumSummaryPromptCharacters }),
+  });
+  let continuity: CodexContextContinuity | null = null;
+  let viewed: Promise<unknown> = Promise.resolve();
+  const session = options.connect({
+    ask: async (ask, link) => {
+      const operationId = ask.operation ?? "";
+      const taskId = ask.task ?? "";
+      switch (ask.kind) {
+        case "handoff": {
+          const code = continuity?.handoff(operationId, ask.checkpoint ?? "");
+          if (code === undefined) throw new Error("CONTEXT_NOT_OPEN");
+          return code ? { code } : {};
+        }
+        case "raise":
+          await options.fence?.raise({ operationId, taskId });
+          return {};
+        case "lower":
+          await options.fence?.lower(operationId);
+          return {};
+        case "release":
+          await options.fence?.release(taskId);
+          return {};
+        case "reconcile":
+          await options.fence?.reconcile(
+            (ask.fenced ?? []).map((item) => ({
+              operationId: item.operation,
+              taskId: item.task,
+            })),
+          );
+          return {};
+        default:
+          return pages.ask(ask, link);
+      }
+    },
+    view: (view) => {
+      const taken = Promise.resolve(
+        options.onContextView?.(view.task, taskContextView(view)),
+      ).catch(() => undefined);
+      viewed = viewed.then(() => taken);
+    },
+    // Every open call answers as lost by itself.
+    lost: () => undefined,
+  });
+  if (!session) return null;
+  void session.poll();
+  const open = await session.open(options.ownerId, options.providerProfileId);
+  if (open.status !== "done") return null;
+  limits = open.value;
+  const opened = new CodexContextContinuity({
+    session,
+    limits,
+    ...(options.liveTask === undefined ? {} : { liveTask: options.liveTask }),
+  });
+  continuity = opened;
+  return {
+    continuity: opened,
+    restore: (tasks, loaded, model) => session.restore(tasks, loaded, model),
+    delete: async (taskId, model) => {
+      const answer = await session.delete(taskId, model);
+      return answer.status === "done" && answer.value.status === "done"
+        ? "deleted"
+        : "failed";
+    },
+    drain: async () => {
+      await session.drain();
+      await opened.idle();
+    },
+    viewed: async () => void (await viewed),
   };
 }

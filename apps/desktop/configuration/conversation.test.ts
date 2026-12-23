@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { scriptedChatgptPorts } from "../../../tests/support/chatgpt-configuration-ports";
+import {
+  scriptedChatgptPorts,
+  steadyRecord,
+} from "../../../tests/support/chatgpt-configuration-ports";
 import { ledgerBridge } from "../../../tests/support/ledger";
 import { createOperationLedger } from "../chat/ledger";
 import {
@@ -18,7 +21,6 @@ function scene() {
   const base = sliceScene();
   const state = {
     route: null as unknown,
-    store: null as unknown,
     core: { id: "core" } as unknown,
     active: null as GoReadonlyConversation | null,
     recoverable: null as { operationId: string; result: unknown } | null,
@@ -30,9 +32,10 @@ function scene() {
       base.events.push("route.reset");
     }),
   };
-  const store = {
-    clear: vi.fn(async () => {
-      base.events.push("store.clear");
+  const retained = {
+    remove: vi.fn(async () => {
+      base.events.push("record.remove");
+      return { dismissed: null };
     }),
   };
   const ledger = ledgerBridge({
@@ -42,7 +45,6 @@ function scene() {
     },
   });
   state.route = route;
-  state.store = store;
   const ports = scriptedChatgptPorts({
     configuration: () => base.configuration as never,
     chatGptRoute: () => state.route as never,
@@ -63,10 +65,7 @@ function scene() {
     setRecoverableChatGptObservationPersisted: (value) => {
       state.persisted = value;
     },
-    chatGptConversationStore: () => state.store as never,
-    setChatGptConversation: () => {
-      base.events.push("conversation:cleared");
-    },
+    retainedConversation: steadyRecord(retained.remove),
     operationLedger: createOperationLedger(() => ledger),
     desktopAdmission: base.admission,
     configurationFailure: base.failure,
@@ -77,7 +76,7 @@ function scene() {
     ...base,
     state,
     route,
-    store,
+    retained,
     ledger,
     handler: createChatgptConversation(ports),
   };
@@ -140,10 +139,10 @@ describe("conversation slice", () => {
         }),
       ),
     ).toBe("CHATGPT_TASK_PREVIEW_PENDING");
-    expect(s.store.clear).not.toHaveBeenCalled();
+    expect(s.retained.remove).not.toHaveBeenCalled();
   });
 
-  it("clears the store, then the retained record, then the route", async () => {
+  it("removes the record, then leaves the page", async () => {
     const s = scene();
     const result = await s.handler.configureConversation({
       kind: "chatgpt.reset-conversation",
@@ -152,11 +151,7 @@ describe("conversation slice", () => {
       ok: true,
       evidence: { kind: "chatgpt.conversation-reset", state: "new" },
     });
-    expect(s.events).toEqual([
-      "store.clear",
-      "conversation:cleared",
-      "route.reset",
-    ]);
+    expect(s.events).toEqual(["record.remove", "route.reset"]);
   });
 
   it("refuses an acknowledgement that the ledger refuses", async () => {

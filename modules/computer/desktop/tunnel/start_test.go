@@ -1,0 +1,107 @@
+package tunnel
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	infra "github.com/legrch/farol/modules/computer/infra/tunnel"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
+)
+
+// The real owner, with no client running: nothing is ever spawned.
+func TestAStartReachesTheOneOwnerOfItsHost(t *testing.T) {
+	ctx := context.Background()
+	private := t.TempDir()
+	at := Host{Root: private, Home: private, Temp: private}
+	adapter := New(func(host Host, report func(client.TunnelReport)) (client.Tunnel, error) {
+		return infra.New(infra.Config{Root: host.Root, Home: host.Home, Temp: host.Temp,
+			Anchor: []string{"/no/anchor"}, Report: report})
+	})
+	t.Cleanup(func() { _ = adapter.Close() })
+	// Before an owner is built the desktop's sample is of a runtime that does not
+	// answer, and so is a start's.
+	if got, sampled := adapter.Sample(ctx, "generation"); !sampled || got != connector.TransportUnreachable {
+		t.Fatal(got, sampled)
+	}
+	owner, err := adapter.Owner(at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := adapter.Owner(at); err != nil || again != owner {
+		t.Fatal("a second owner", err)
+	}
+	refused := func(name string, err error, got client.Tunnel) {
+		t.Helper()
+		var classified *failure.Error
+		if got != nil || !errors.As(err, &classified) || classified.Kind() != failure.Refused {
+			t.Fatal(name, got, err)
+		}
+	}
+	other, err := adapter.Owner(Host{Root: "/elsewhere", Home: private, Temp: private})
+	refused("another host", err, other)
+	if got, sampled := adapter.Sample(ctx, "generation"); !sampled || got != connector.TransportUnreachable || owner.State().Running {
+		t.Fatal(got, sampled)
+	}
+	ended, cancel := context.WithCancel(ctx)
+	cancel()
+	if got, sampled := adapter.Sample(ended, "generation"); sampled {
+		t.Fatal("a sample for a caller that stopped waiting", got)
+	}
+	if err := adapter.Close(); err != nil {
+		t.Fatal(err)
+	}
+	late, err := adapter.Owner(at)
+	refused("after the close", err, late)
+}
+
+func TestASampleIsJudgedByTheRuntimeItNames(t *testing.T) {
+	code := 1
+	for name, test := range map[string]struct {
+		state client.TunnelState
+		ready bool
+		want  connector.Verdict
+	}{
+		"healthy":                        {client.TunnelState{Running: true, RuntimeGeneration: "mine"}, true, connector.TransportHealthy},
+		"not answering":                  {client.TunnelState{Running: true, RuntimeGeneration: "mine"}, false, connector.TransportUnreachable},
+		"another runtime":                {client.TunnelState{Running: true, RuntimeGeneration: "other"}, true, connector.TransportUnknown},
+		"a known exit":                   {client.TunnelState{RuntimeGeneration: "mine", Exit: &client.TunnelExit{Exited: true, Code: &code}}, false, connector.TransportExited},
+		"an exit of unknown end":         {client.TunnelState{Running: true, RuntimeGeneration: "mine", Exit: &client.TunnelExit{}}, false, connector.TransportUnknown},
+		"no runtime is not unknown":      {client.TunnelState{}, false, connector.TransportUnreachable},
+		"another runtime, not answering": {client.TunnelState{Running: true, RuntimeGeneration: "other"}, false, connector.TransportUnknown},
+	} {
+		s := serve(t)
+		s.owner.state, s.owner.ready = test.state, test.ready
+		if _, err := s.adapter.Owner(Host{Root: host.Root, Home: host.Home, Temp: host.Temp}); err != nil {
+			t.Fatal(err)
+		}
+		if got, sampled := s.adapter.Sample(context.Background(), "mine"); !sampled || got != test.want {
+			t.Fatal(name, got, sampled)
+		}
+	}
+}
+
+// The answer of a probe that its caller's end cut short is no evidence.
+func TestAProbeCutShortIsNoSample(t *testing.T) {
+	s := serve(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cut := &cutting{owner: s.owner, cancel: cancel}
+	s.adapter.owner = cut
+	if got, sampled := s.adapter.Sample(ctx, "mine"); sampled {
+		t.Fatal(got)
+	}
+}
+
+// cutting is an owner whose caller ends while it is probed.
+type cutting struct {
+	*owner
+	cancel context.CancelFunc
+}
+
+func (c *cutting) Ready(context.Context) bool {
+	c.cancel()
+	return false
+}

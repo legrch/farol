@@ -13,13 +13,7 @@ import { withinQuitDeadline } from "../quit/drain";
 
 export type LedgerBridge = Pick<
   OperationLedgerBridge,
-  | "prepare"
-  | "intent"
-  | "retain"
-  | "acknowledge"
-  | "discard"
-  | "recover"
-  | "read"
+  "prepare" | "intent" | "retain" | "acknowledge" | "recover" | "read"
 >;
 
 type NotDone = Exclude<LedgerAnswer<never>, { status: "done" }>;
@@ -44,12 +38,23 @@ export type OperationLedger = Readonly<
      */
     operation<T>(run: () => Promise<T>, refused: () => T): Promise<T>;
     /**
+     * A call of another owner of Go that writes this ledger, counted and waited
+     * for as one of its own. Refused unsent once nothing more is taken.
+     */
+    owed<T>(send: () => Promise<LedgerAnswer<T>>): Promise<LedgerAnswer<T>>;
+    /**
      * Quit claimed: no command is admitted, no preview taken and no Send
      * permitted from here. What was admitted still writes its result.
      */
     stop(): void;
     /** False once Quit claimed: the last look before a permitted click. */
     open(): boolean;
+    /**
+     * Quit: resolves once `beside` and every admitted command have ended, for
+     * what must take their last writes before it closes. Rejects when one has
+     * not ended at the deadline, or `beside` rejected.
+     */
+    ended(deadlineAt: number, beside: Promise<void>): Promise<void>;
     /**
      * For an installed update: every call was answered, none may have left a
      * write unproven and Go still answers. Always so for a run that never
@@ -101,8 +106,15 @@ export function createOperationLedger(
     writes = true,
   ): Promise<LedgerAnswer<T>> {
     const go = bridge();
-    if (!go || sealed) return Promise.resolve(none);
-    const answer = send(go)
+    return go ? count(() => send(go), writes) : Promise.resolve(none);
+  }
+
+  function count<T>(
+    send: () => Promise<LedgerAnswer<T>>,
+    writes: boolean,
+  ): Promise<LedgerAnswer<T>> {
+    if (sealed) return Promise.resolve(none);
+    const answer = send()
       // The bridge classifies its own failures; anything else may have been
       // sent.
       .catch((): LedgerAnswer<T> => ({ status: "unknown", code: FAILED }))
@@ -118,6 +130,10 @@ export function createOperationLedger(
 
   async function settled(): Promise<void> {
     while (flying.size > 0) await Promise.all(flying);
+  }
+
+  async function commands(): Promise<void> {
+    while (admitted.size > 0) await Promise.all(admitted);
   }
 
   // A command makes its calls one after another: both sets must be empty. No
@@ -167,8 +183,7 @@ export function createOperationLedger(
     },
     acknowledge: (attempt, operationId) =>
       call((go) => go.acknowledge(attempt, operationId)),
-    discard: (attempt, operationId) =>
-      call((go) => go.discard(attempt, operationId)),
+    owed: (send) => count(send, true),
     recover: (deep, fresh) =>
       call<readonly OperationRecord[]>((go) => go.recover(deep, fresh)),
     read: (attempt) => call((go) => go.read(attempt), false),
@@ -176,6 +191,12 @@ export function createOperationLedger(
       stopped = true;
     },
     open: () => !stopped,
+    ended: async (deadlineAt, beside) => {
+      stopped = true;
+      const [others] = await Promise.allSettled([beside]);
+      await withinQuitDeadline(commands(), deadlineAt, FAILED);
+      if (others.status === "rejected") throw others.reason;
+    },
     saved: async () => {
       await settled();
       if (!reached) return true;

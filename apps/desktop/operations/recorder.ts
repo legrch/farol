@@ -16,10 +16,6 @@ import {
   OperationWorkspaceLabelsSchema,
   OperationReferenceSchema,
 } from "../renderer/operations-contract";
-import {
-  resolveOperationTarget,
-  type OperationWorkspaceLabels,
-} from "./target";
 import { mappedOperationOutcome } from "../renderer/operation-outcomes";
 import {
   operationKinds,
@@ -75,25 +71,27 @@ function describeRejection(
   };
 }
 
-function recordableMetadata(
-  metadata: OperationMetadata,
-  workspaces: OperationWorkspaceLabels,
-) {
-  const target = metadata.target;
-  return OperationMetadataSchema.parse({
+/** The log owner resolves a workspace by its exact identifier, so it is kept as
+ * the caller gave it, beside the validated rest of the target. */
+function recordableMetadata(metadata: OperationMetadata): OperationMetadata {
+  const { workspace, ...target } =
+    metadata.target as OperationMetadata["target"] & {
+      workspaceIdentity?: unknown;
+    };
+  delete target.workspaceIdentity;
+  const safe = OperationMetadataSchema.parse({
     ...metadata,
-    target: resolveOperationTarget(
-      {
-        ...target,
-        ...(target.command === undefined
-          ? {}
-          : { command: target.command === "git" ? "git" : "other" }),
-        ...(target.handle === undefined ? {} : { handle: "unrecognized" }),
-      },
-      workspaces,
-      "identifier",
-    ),
+    target: {
+      ...target,
+      ...(target.command === undefined
+        ? {}
+        : { command: target.command === "git" ? "git" : "other" }),
+      ...(target.handle === undefined ? {} : { handle: "unrecognized" }),
+    },
   });
+  return workspace === undefined
+    ? safe
+    : { ...safe, target: { ...safe.target, workspace } };
 }
 
 type Outcome = OperationEntry["outcome"];
@@ -137,10 +135,7 @@ const inert: Finish = () => {};
 export function createTotalOperationsRecorder(
   sink: RecorderSink,
   diagnosticsChanged: () => void = () => {},
-  workspaceLabels?: () => OperationWorkspaceLabels,
 ): TotalOperationsRecorder {
-  let labels: OperationWorkspaceLabels = [];
-  const workspaces = () => workspaceLabels?.() ?? labels;
   let unmappedCodes = 0;
   let writeFailures = 0;
   let droppedEntries = 0;
@@ -220,7 +215,7 @@ export function createTotalOperationsRecorder(
   const recorder: TotalOperationsRecorder = {
     beginExecution(metadata, references) {
       try {
-        const safe = recordableMetadata(metadata, workspaces());
+        const safe = recordableMetadata(metadata);
         const refs = {
           operationRef:
             references.operationRef === null
@@ -264,7 +259,7 @@ export function createTotalOperationsRecorder(
     },
     begin(metadata) {
       try {
-        const safe = recordableMetadata(metadata, workspaces());
+        const safe = recordableMetadata(metadata);
         if (!sink.begin)
           return (outcome, code, durationMs) =>
             recorder.record(metadata, outcome, code, durationMs);
@@ -282,17 +277,14 @@ export function createTotalOperationsRecorder(
             () => {
               // Configuration receipts may enrich the target before settlement.
               // Revalidate that target without letting source/kind change mid-flight.
-              safe.target = recordableMetadata(
-                {
-                  ...safe,
-                  target: metadata.target,
-                },
-                workspaces(),
-              ).target;
+              safe.target = recordableMetadata({
+                ...safe,
+                target: metadata.target,
+              }).target;
               const classified = classification(outcome, code);
               // Only the original read's classified refusal may enrich its
               // lifecycle; correlation remains the ID fixed at begin time.
-              const refreshed = recordableMetadata(metadata, workspaces());
+              const refreshed = recordableMetadata(metadata);
               const diagnostic = refreshed.readDiagnostic;
               if (
                 safe.kind === "computer_workspace_read" &&
@@ -327,7 +319,7 @@ export function createTotalOperationsRecorder(
       let recordedOutcome = outcome;
       observe(
         () => {
-          const safe = recordableMetadata(metadata, workspaces());
+          const safe = recordableMetadata(metadata);
           const classified = classification(outcome, code);
           recordedOutcome = classified.outcome;
           return sink.record(
@@ -344,13 +336,14 @@ export function createTotalOperationsRecorder(
     setWorkspaceLabels(workspaces) {
       observe(
         () => {
-          labels = OperationWorkspaceLabelsSchema.parse(
-            workspaces.map(({ workspaceId, label }) => ({
-              workspaceId,
-              label,
-            })),
+          return sink.setWorkspaceLabels?.(
+            OperationWorkspaceLabelsSchema.parse(
+              workspaces.map(({ workspaceId, label }) => ({
+                workspaceId,
+                label,
+              })),
+            ),
           );
-          return sink.setWorkspaceLabels?.(labels);
         },
         undefined,
         undefined,

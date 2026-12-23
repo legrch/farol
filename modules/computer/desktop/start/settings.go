@@ -1,0 +1,91 @@
+// Package start composes the connector's start owner with the settings
+// document's owner: each record of a start is one change of that writer, under
+// the connector rule that decides it.
+package start
+
+import (
+	"context"
+	"time"
+
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	app "github.com/legrch/farol/modules/computer/app/services/settings"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/domain/document"
+	"github.com/legrch/farol/modules/computer/domain/settings"
+)
+
+// Records is the connector record in the settings owner.
+type Records struct{ Settings *app.Service }
+
+var _ capability.StartRecords = Records{}
+
+// Current is the document the owner shows, nil where it shows none.
+func (r Records) Current(ctx context.Context) *document.Object {
+	shown, err := r.Settings.Snapshot(ctx, app.SnapshotQuery{})
+	if err != nil {
+		return nil
+	}
+	return shown.Document
+}
+
+var statuses = map[app.Status]capability.RecordStatus{
+	app.Done: capability.RecordDone, app.Refused: capability.RecordRefused, app.Unknown: capability.RecordUnknown,
+}
+
+func (r Records) change(ctx context.Context, rule func(connector.Settings) (connector.Delta, error)) capability.Recorded {
+	result, err := r.Settings.Change(ctx, app.ChangeCommand{Rule: settings.Recorded(rule)})
+	if err != nil {
+		// The owner answers every outcome as a result: no answer says nothing
+		// about the file.
+		return capability.Recorded{Status: capability.RecordUnknown, Code: "SETTINGS_WRITE_FAILED"}
+	}
+	status, known := statuses[result.Status]
+	if !known {
+		status = capability.RecordUnknown
+	}
+	return capability.Recorded{Status: status, Code: result.Code, Document: result.Document}
+}
+
+func stamp(at time.Time) string { return at.UTC().Format("2006-01-02T15:04:05.000Z") }
+
+// Stopped withdraws the live records of a stopped connector.
+func (r Records) Stopped(ctx context.Context, stop connector.Stop, at time.Time) capability.Recorded {
+	return r.change(ctx, func(s connector.Settings) (connector.Delta, error) {
+		return connector.PublishStop(s, stop, stamp(at))
+	})
+}
+
+// Runtime saves what a start saw.
+func (r Records) Runtime(ctx context.Context, observed connector.RuntimeObservation, at time.Time) capability.Recorded {
+	return r.change(ctx, func(s connector.Settings) (connector.Delta, error) {
+		return connector.ObserveRuntime(s, observed, stamp(at))
+	})
+}
+
+// Challenge saves the one-time challenge of a ready runtime.
+func (r Records) Challenge(ctx context.Context, request connector.ChallengeRequest, at time.Time) capability.Recorded {
+	return r.change(ctx, func(s connector.Settings) (connector.Delta, error) {
+		return connector.PrepareChallenge(s, request, stamp(at))
+	})
+}
+
+// CredentialMissing notes that the key file holds no key.
+func (r Records) CredentialMissing(ctx context.Context) capability.Recorded {
+	return r.change(ctx, func(s connector.Settings) (connector.Delta, error) {
+		return connector.RecordCredential(s, connector.CredentialMissing)
+	})
+}
+
+// App saves the owner's ChatGPT app choice.
+func (r Records) App(ctx context.Context, selection connector.AppSelection) capability.Recorded {
+	return r.change(ctx, func(s connector.Settings) (connector.Delta, error) {
+		return connector.SelectApp(s, selection)
+	})
+}
+
+// Client saves the chosen tunnel client.
+func (r Records) Client(ctx context.Context, selection connector.ClientSelection, at time.Time) capability.Recorded {
+	return r.change(ctx, func(s connector.Settings) (connector.Delta, error) {
+		return connector.SelectClient(s, selection, stamp(at))
+	})
+}

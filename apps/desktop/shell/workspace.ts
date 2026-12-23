@@ -40,7 +40,6 @@ export type ShellWorkspacePorts = Readonly<
           options: MessageBoxOptions,
         ) => Promise<Readonly<{ response: number }>>;
       }>;
-      operationsDirectory: () => string;
     }
 >;
 
@@ -48,7 +47,7 @@ type Commands = ReturnType<typeof createWorkspaceCommands>;
 type Host = ReturnType<typeof createWorkspaceHost>;
 
 export function createShellWorkspace(ports: ShellWorkspacePorts) {
-  const { dialog, operationsDirectory } = ports;
+  const { dialog, desktopGoCore } = ports;
   const showOpenDialog: WorkspaceHostPorts["showOpenDialog"] = (
     owner,
     options,
@@ -106,7 +105,7 @@ export function createShellWorkspace(ports: ShellWorkspacePorts) {
       ...args: Parameters<Commands["goWorkspaceEditResult"]>
     ) => commands().goWorkspaceEditResult(...args),
     operationsStore: (): OperationsStore =>
-      (log ??= new OperationsStore(operationsDirectory())),
+      (log ??= new OperationsStore(() => desktopGoCore()?.operationsLink)),
     openedOperationsStore: (): OperationsStore | undefined => log,
   };
 }

@@ -14,6 +14,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// AnchorCommand is the backend's mode that runs Anchor.
+const AnchorCommand = "tunnel-anchor"
+
 // The anchor reports on its first extra descriptor, one line about the client.
 const (
 	reportDescriptor = 3

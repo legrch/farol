@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { ChatGptContextSummaryRoute } from "../../../src/apps/desktop/chatgpt/summary";
+import type { ContextSummaryRoute as ChatGptContextSummaryRoute } from "../chat/summary";
 import type {
   ChatGptReadonlyTaskResult,
   ChatGptTaskObserver,
@@ -13,7 +13,11 @@ import {
   startCodexCallerRelay,
   type CodexCallerRelayRuntime,
 } from "../../../src/apps/desktop/codex-caller-relay";
-import { createCodexContextController } from "../provider/context";
+import {
+  CONTEXT_CORE_MS,
+  openContextOwner,
+  type ContextOwner,
+} from "../../../tests/support/context";
 import type { ProviderTurnJournal } from "../provider/journal";
 import type { RouteTurnOwner } from "../provider/owner";
 import {
@@ -73,6 +77,7 @@ class TaskConversation implements ChatGptContextSummaryRoute {
       deltaCount: 1,
       observedCharacters: text.length,
       outputText: text,
+      conversationUrl: this.url,
     };
   }
 
@@ -116,13 +121,18 @@ function initialRequest(turnId: string, text: string, input: unknown[] = []) {
   };
 }
 
+// Each test starts a core; the first one builds it.
+vi.setConfig({ testTimeout: CONTEXT_CORE_MS });
+
 describe("Route B runtime composed as the product composes it", () => {
   const roots: string[] = [];
   let runtime: RouteBRuntime | null = null;
+  const owners: ContextOwner[] = [];
 
   afterEach(async () => {
     await runtime?.close();
     runtime = null;
+    await Promise.all(owners.splice(0).map((owner) => owner.close()));
     await Promise.all(
       roots
         .splice(0)
@@ -145,6 +155,22 @@ describe("Route B runtime composed as the product composes it", () => {
     return root;
   }
 
+  // Go's context owner over the private state of `root`, through a real core.
+  async function openContext(
+    root: string,
+    summaryRoutes: Parameters<typeof openContextOwner>[1]["summaryRoutes"],
+    views: Map<string, unknown> = new Map(),
+  ) {
+    const core = path.join(root, "core");
+    await fs.mkdir(core, { recursive: true, mode: 0o700 });
+    const owner = await openContextOwner(core, {
+      summaryRoutes,
+      onContextView: (taskId, context) => void views.set(taskId, context),
+    });
+    owners.push(owner);
+    return owner;
+  }
+
   async function compose(
     surfaces: RouteBTaskSurfaces,
     task: ChatGptContextSummaryRoute,
@@ -157,24 +183,24 @@ describe("Route B runtime composed as the product composes it", () => {
       await fs.mkdtemp(path.join(os.tmpdir(), "farol-route-b-")),
     );
     roots.push(root);
-    const controller = createCodexContextController({
-      ownerId: "owner-desktop",
-      providerProfileId: "profile-isolated-farol",
-      stateRoot: path.join(root, "context-continuity"),
-      summaryRoutes: {
-        retained: (binding) => (binding.taskId === threadId ? task : null),
+    const views = new Map<string, unknown>();
+    const { controller } = await openContext(
+      root,
+      {
+        retained: (kept) => (kept.taskId === threadId ? task : null),
         createFallback: vi.fn(),
+        forget: async () => true,
       },
-    });
+      views,
+    );
     runtime = await startRouteBRuntime({
-      stateRoot: root,
       surfaces,
       owner: owned(testOwner(root, journal)),
       compaction: controller.continuity,
       ready,
       ...(relay ? { relay } : {}),
     });
-    return { root, controller, runtime };
+    return { root, controller, runtime, views };
   }
 
   function post(
@@ -291,7 +317,7 @@ describe("Route B runtime composed as the product composes it", () => {
       surface: task,
     }));
     const settled = vi.fn();
-    const { controller, runtime: route } = await compose(
+    const { views, runtime: route } = await compose(
       claimedSurfaces(surfaceFor),
       task,
       undefined,
@@ -359,17 +385,12 @@ describe("Route B runtime composed as the product composes it", () => {
     expect(next.status).toBe(200);
     expect(await next.text()).toContain("response.completed");
     expect(task.prompts[2]).toContain("Use the second draft.");
-    await expect(
-      controller.store.load({
-        ownerId: "owner-desktop",
-        taskId: threadId,
-        hostThreadId: threadId,
-        sessionId: threadId,
-        providerProfileId: "profile-isolated-farol",
-        modelId: "chatgpt",
-        mode: "chatgpt",
+    await vi.waitFor(() =>
+      expect(views.get(threadId)).toMatchObject({
+        phase: "active",
+        epoch: 2,
       }),
-    ).resolves.toMatchObject({ phase: "active", epoch: 2 });
+    );
   });
 
   it("HR-009/F1 sends the epoch's checkpoint in the actual next prompt when the host omits the marker after an exact confirmation", async () => {
@@ -422,10 +443,7 @@ describe("Route B runtime composed as the product composes it", () => {
         itemId: null,
         signal: "thread_compacted",
       }),
-    ).resolves.toMatchObject({
-      ok: true,
-      value: { phase: "active", epoch: 2 },
-    });
+    ).resolves.toEqual({ ok: true, value: null });
     const summaries = task.prompts.length;
 
     const next = await post(
@@ -631,6 +649,7 @@ describe("Route B runtime composed as the product composes it", () => {
               deltaCount: 1,
               observedCharacters: text.length,
               outputText: text,
+              conversationUrl: "https://chatgpt.com/c/route-b-a",
             };
           }
           ticket =
@@ -963,15 +982,14 @@ describe("Route B runtime composed as the product composes it", () => {
     await first.close();
 
     // The same process restarts on the same private state.
-    const controller = createCodexContextController({
-      ownerId: "owner-desktop",
-      providerProfileId: "profile-isolated-farol",
-      stateRoot: path.join(root, "context-continuity"),
-      summaryRoutes: { retained: () => task, createFallback: vi.fn() },
+    await Promise.all(owners.splice(0).map((owner) => owner.close()));
+    const { controller } = await openContext(root, {
+      retained: () => task,
+      createFallback: vi.fn(),
+      forget: async () => true,
     });
     const restarted = await startRouteBRuntime({
       ready: () => true,
-      stateRoot: root,
       surfaces,
       owner: testOwner(root),
       compaction: controller.continuity,

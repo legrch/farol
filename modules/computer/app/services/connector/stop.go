@@ -3,6 +3,7 @@ package connector
 import (
 	"context"
 
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 )
 
@@ -66,6 +67,11 @@ func (o *OriginalStopOwner) Begin(ctx context.Context, proposed journal.StopRequ
 	}
 	binding, err := o.connector.CurrentStopBinding(ctx)
 	if err != nil || ctx.Err() != nil || binding.BackendGeneration != o.scope.BackendGeneration {
+		return journal.StopEntry{}, false, journal.ErrStopRefused
+	}
+	// The generation the caller froze its settings over is not replaced: the
+	// journal would refuse those settings once the connector is stopped.
+	if proposed.ConnectorGeneration != "" && proposed.ConnectorGeneration != binding.ConnectorGeneration {
 		return journal.StopEntry{}, false, journal.ErrStopRefused
 	}
 	// Host-owned current provenance is never accepted from a caller. Expected
@@ -174,6 +180,9 @@ func (o *OriginalStopOwner) RefuseBeforeStop(ctx context.Context, parentID strin
 	return o.store.RefuseStopBeforeDispatch(ctx, parentID)
 }
 
+var _ capability.StartStops = (*OriginalStopOwner)(nil)
+
+// Status is the durable record of original stops.
 func (o *OriginalStopOwner) Status(ctx context.Context) (journal.StopLedger, error) {
 	if o == nil || o.store == nil || ctx == nil || ctx.Err() != nil {
 		return journal.StopLedger{}, journal.ErrStopRefused

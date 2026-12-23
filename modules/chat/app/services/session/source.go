@@ -6,7 +6,9 @@ package session
 
 import (
 	"context"
+	"errors"
 
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/session"
 )
 
@@ -31,7 +33,10 @@ func (a adapter) summarize(ctx context.Context, ask session.SummaryAsk,
 		return session.SummaryReceipt{Outcome: session.ReceiptBlocked, Code: sourceUnavailable}, nil
 	}
 	receipt, err := call(ctx, ask, original)
-	if err != nil {
+	switch {
+	case errors.Is(err, client.ErrSummaryUnread):
+		return session.SummaryReceipt{}, err
+	case err != nil:
 		return session.SummaryReceipt{Outcome: session.ReceiptUnknown, Code: unresolved}, nil
 	}
 	return receipt, nil
@@ -43,6 +48,10 @@ func (a adapter) Request(ctx context.Context, ask session.SummaryAsk) (session.S
 
 func (a adapter) Observe(ctx context.Context, ask session.SummaryAsk) (session.SummaryReceipt, error) {
 	return a.summarize(ctx, ask, a.c.deps.Engine.Observe)
+}
+
+func (a adapter) Conclude(ctx context.Context, ask session.SummaryAsk) error {
+	return a.c.deps.Engine.Conclude(ctx, ask)
 }
 
 func (a adapter) Retire(ctx context.Context, ask session.RetirementAsk) (session.Receipt, error) {
@@ -66,6 +75,9 @@ func (a adapter) Preflight(_ context.Context, checkpoint session.Envelope) (sess
 	a.c.deps.Gate.Lock()
 	a.c.preflights[checkpoint.OperationID] = handoff
 	a.c.deps.Gate.Unlock()
+	if handoff.unheard {
+		return session.Receipt{}, client.ErrAskLost
+	}
 	if handoff.refusal != "" {
 		return session.Receipt{Outcome: session.ReceiptBlocked, Code: handoff.refusal}, nil
 	}

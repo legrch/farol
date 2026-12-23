@@ -384,6 +384,9 @@ export type ChatGptReadonlyTaskResult = Readonly<{
   outputText?: string;
   turnUserId?: string | null;
   turnAssistantId?: string | null;
+  // Of a completed turn: the conversation of the document it was read from. The
+  // page may show another one by the time the result is used.
+  conversationUrl?: string | null;
 }>;
 
 export type ChatGptConnectorCheckResult =
@@ -2752,6 +2755,7 @@ export class ChatGptRoute {
               observedCharacters,
               outputText: observedText,
               ...correlation(),
+              conversationUrl: createdConversation,
             };
           await this.pollDelay(pollMs);
           continue;
@@ -2809,6 +2813,8 @@ export class ChatGptRoute {
             deltaCount,
             observedCharacters,
             outputText: observedText,
+            ...correlation(),
+            conversationUrl: createdConversation,
           };
         }
         await this.pollDelay(pollMs);
@@ -3093,6 +3099,10 @@ export class ChatGptRoute {
               outputText: observedText,
               turnUserId: input.turnUserId,
               turnAssistantId: correlatedAssistantId,
+              conversationUrl: canonicalChatGptConversationUrl(
+                currentUrl,
+                this.options.e2eOrigin,
+              ),
             };
           await this.pollDelay(pollMs);
           continue;
@@ -3139,6 +3149,10 @@ export class ChatGptRoute {
             outputText: observedText,
             turnUserId: input.turnUserId,
             turnAssistantId: correlatedAssistantId,
+            conversationUrl: canonicalChatGptConversationUrl(
+              currentUrl,
+              this.options.e2eOrigin,
+            ),
           };
         }
         await this.pollDelay(pollMs);

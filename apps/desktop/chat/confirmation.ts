@@ -21,7 +21,7 @@ export class AccountObservationConfirmation<T> {
 
   constructor(
     private readonly input: Readonly<{
-      current(): boolean;
+      current(): boolean | Promise<boolean>;
       read(): Promise<BoundChatGptAccountObservation | null>;
       commit(input: {
         confirmedPrincipalKey: string;
@@ -32,9 +32,12 @@ export class AccountObservationConfirmation<T> {
 
   async inspect(): Promise<AccountObservationConfirmationView> {
     this.inspection ??= Promise.resolve().then(async () => {
-      this.checkCurrent();
+      // A check that answers at once adds no turn before the read.
+      let judged = this.checkCurrent();
+      if (judged) await judged;
       const observed = await this.input.read();
-      this.checkCurrent();
+      judged = this.checkCurrent();
+      if (judged) await judged;
       if (!observed)
         throw new BridgeError("refused", "CHATGPT_ACCOUNT_UNAVAILABLE");
       this.observed = structuredClone(observed);
@@ -73,17 +76,28 @@ export class AccountObservationConfirmation<T> {
     return structuredClone(await this.confirmation.result);
   }
 
-  private checkCurrent(): void {
-    if (!this.input.current())
-      throw new BridgeError("refused", "CHATGPT_ACCOUNT_CONFIRMATION_INVALID");
+  private checkCurrent(): Promise<void> | undefined {
+    const demand = (held: boolean) => {
+      if (!held)
+        throw new BridgeError(
+          "refused",
+          "CHATGPT_ACCOUNT_CONFIRMATION_INVALID",
+        );
+    };
+    const current = this.input.current();
+    if (typeof current !== "boolean") return current.then(demand);
+    demand(current);
+    return undefined;
   }
 
   private async confirmOnce(
     captured: BoundChatGptAccountObservation,
   ): Promise<T> {
-    this.checkCurrent();
+    let judged = this.checkCurrent();
+    if (judged) await judged;
     const read = await this.input.read();
-    this.checkCurrent();
+    judged = this.checkCurrent();
+    if (judged) await judged;
     if (!read) throw new BridgeError("refused", "CHATGPT_ACCOUNT_UNAVAILABLE");
     const fresh = structuredClone(read);
     if (
@@ -104,7 +118,9 @@ export class AccountObservationConfirmation<T> {
         } satisfies BrowserAccountObservation,
       }),
     );
-    if (!this.input.current())
+    let held = this.input.current();
+    if (typeof held !== "boolean") held = await held;
+    if (!held)
       throw new BridgeError("unknown", "CHATGPT_ACCOUNT_APPROVAL_UNCONFIRMED");
     return structuredClone(result);
   }

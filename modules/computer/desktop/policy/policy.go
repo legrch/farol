@@ -77,6 +77,13 @@ func decide(_ context.Context, request desktop.Request) (*desktop.Outcome, error
 // run applies the one rule the command names. The connector records and the
 // saved settings are two sets of rules over the same facts.
 func run(read facts, command change) (any, error) {
+	// The two questions that change nothing.
+	switch command.Kind {
+	case "resume":
+		return resume(read, command.Input)
+	case "resumable":
+		return resumable(read, command.Input)
+	}
 	if rule, ok := records[command.Kind]; ok {
 		return rule(read.record(), command)
 	}
@@ -85,7 +92,7 @@ func run(read facts, command change) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return spell(delta), nil
+		return settings.Spell(delta), nil
 	}
 	return nil, errInput
 }

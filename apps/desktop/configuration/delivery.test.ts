@@ -127,6 +127,7 @@ function harness(
   const kept = new Map<string, WorkspaceEditLeaseHold>();
   const released: string[] = [];
   const authority = {
+    approval: (): unknown => null,
     withdrawal: vi.fn(() => holder.withdraw),
     changed: vi.fn(options.changed ?? (async () => false)),
   };
@@ -184,7 +185,11 @@ const bare = (h: ReturnType<typeof harness>) =>
       lose: () => {},
     },
     exclusive: (work) => work(),
-    authority: { withdrawal: () => undefined, changed: async () => false },
+    authority: {
+      approval: () => null,
+      withdrawal: () => undefined,
+      changed: async () => false,
+    },
     leases: { guard: undefined, keep: () => {}, release: async () => {} },
   });
 

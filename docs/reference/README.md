@@ -27,7 +27,7 @@ These pages explain source contracts and evidence. They are separate from the [u
 - [Standalone build](../standalone-build.md), [dependencies](../dependencies.md), [testing](../testing.md) and [checkpoint policy](../checkpoints.md).
 - [Release publication preparation](../release-publication.md), [GitHub release contract](../github-release-contract.md), [installed updater](../installed-update-runtime.md), [helper](../installed-update-helper.md) and [package verifier](../update-package-verifier.md).
 - [Identity inventory](../identity-inventory.md), [cutover](../identity-cutover.md), [physical identity](../identity-physical.md) and [product cutover](../product-cutover.md).
-- [Installed preview replacement](../installed-preview-replacement.md), [empty-state maintenance](../installed-empty-maintenance.md), [preserved-state maintenance](../installed-preserved-maintenance.md) and [startup incident](../installed-startup-incident-2026-10-10.md).
+- [Installed preview replacement](../installed-preview-replacement.md) and [startup incident](../installed-startup-incident-2026-10-10.md).
 - [Owner guard and startup recovery](../owner-guard-startup-recovery.md) and [ordinary Git fixture](../ordinary-git-environment-fixture.md).
 
 ## Historical archives

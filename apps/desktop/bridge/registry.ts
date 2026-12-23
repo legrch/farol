@@ -16,8 +16,10 @@ import {
   validUnicode,
   type Json,
   type TaskRegistryChange,
+  type TaskRegistryCommand,
   type TaskRegistryDrained,
   type TaskRegistryState,
+  type TaskRegistrySteps,
   type TaskRegistryTask,
   type TaskRegistryTicket,
 } from "./wire.ts";
@@ -70,6 +72,68 @@ export const neverSent = new Set([
 ]);
 
 const unreadable = "task_registry_answer_unreadable";
+
+/**
+ * The whole plans `steps` may answer a command with, as Go gives them. An
+ * answer that is none of them is unreadable and no step of it is taken: a step
+ * missing, added or out of order could remove what is private to a task that
+ * stays.
+ */
+export const taskPlans: Readonly<
+  Record<TaskRegistryCommand["command"], readonly (readonly string[])[]>
+> = {
+  create: [[]],
+  activate: [[]],
+  rename: [[]],
+  pin: [[]],
+  close: [["remove", "input", "context", "route"]],
+  cancel: [["agent"], ["turn"], ["page"]],
+  agent: [[]],
+  thread: [["surface"], ["open"], ["input", "context", "open"]],
+};
+
+/**
+ * Whether what a query was sent with, and the tasks held here, allow one of its
+ * command's plans, named by its first step. Go refuses a command over each of
+ * these facts, so a plan that passes one by is no answer to this query.
+ */
+function allows(
+  query: TaskRegistryCommand,
+  step: string | undefined,
+  held: ProductTasksState | null,
+): boolean {
+  const task = held?.tasks.find((item) => item.taskId === query.task);
+  if (query.command === "thread") {
+    if (query.closing || !query.writable) return false;
+    if (query.surface) return step === "surface";
+    if (step === "surface" || query.pending || !query.ready) return false;
+    // Private state is cleared only for a thread no task is held for.
+    return step !== "input" || (held !== null && !task);
+  }
+  if (query.closed || query.demo || query.pending) return false;
+  if (query.command === "activate") return true;
+  if (!query.writable) return false;
+  const phase = task?.agent?.phase;
+  if (step === "agent") return phase === "running";
+  // An Agent still running, or whose result its parent has not taken.
+  const owing =
+    phase === "running" ||
+    (phase === "completed" && task?.agent?.parentDelivery !== "acknowledged");
+  switch (query.command) {
+    case "create":
+      return Boolean(query.ready && query.page);
+    case "close":
+      return !query.busy && !owing;
+    case "cancel":
+      return (
+        !owing &&
+        Boolean(query.route) &&
+        query.turn === (step === "turn" ? "running" : undefined)
+      );
+    default:
+      return true;
+  }
+}
 
 type Held = Readonly<{
   state: ProductTasksState;
@@ -128,6 +192,31 @@ export class TaskRegistryBridge {
 
   read(): Promise<RegistryAnswer<ProductTasksState>> {
     return this.whole("task.registry.read", false);
+  }
+
+  /** What the desktop does for a command, or why not; it changes nothing. */
+  steps(
+    query: TaskRegistryCommand,
+  ): Promise<RegistryAnswer<readonly string[]>> {
+    return this.send(
+      "task.registry.steps",
+      "TaskRegistryCommand",
+      { ...query },
+      query.task === undefined ? [] : [query.task],
+      "TaskRegistrySteps",
+      (data) => {
+        const { steps } = data as TaskRegistrySteps;
+        return taskPlans[query.command].some((plan) =>
+          isDeepStrictEqual(plan, steps),
+        ) && allows(query, steps[0], this.held?.state ?? null)
+          ? steps
+          : null;
+      },
+      false,
+      // Go judges behind the effect in front of it, and a timeout ends the
+      // client, so this limit outlasts a whole save.
+      15_000,
+    );
   }
 
   admit(request: TaskAdmission): Promise<RegistryAnswer<ProductTask>> {
@@ -467,6 +556,8 @@ export class TaskRegistryBridge {
     answerShape: string,
     parse: (data: unknown) => T | null,
     effect = true,
+    // A timeout ends the whole client, so a save is given its time.
+    timeoutMs = effect ? 8_000 : 5_000,
   ): Promise<RegistryAnswer<T>> {
     if (identities.some((value) => !validUnicode(value)))
       return refused("TASK_IDENTITY_INVALID");
@@ -489,8 +580,7 @@ export class TaskRegistryBridge {
       out = await this.written(method, body, {
         id,
         ...(operationId === undefined ? {} : { operationId }),
-        // A timeout ends the whole client, so a save is given its time.
-        timeoutMs: effect ? 8_000 : 5_000,
+        timeoutMs,
       });
     } catch (error) {
       if (!(error instanceof BridgeError))

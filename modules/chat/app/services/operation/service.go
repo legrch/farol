@@ -71,6 +71,10 @@ type change struct {
 	leased bool
 	// hold, if given, is that lease already taken for several steps.
 	hold client.Hold
+	// preview takes the lease for a record that is read as a preview, and reads
+	// it again under it: an intent takes the lease too, so that none comes
+	// between that read and the save.
+	preview bool
 	// intent marks the step that a Send waits for, which a doubt holds back.
 	intent bool
 	// admit, if given, is asked under the lease before the record is read.
@@ -128,6 +132,15 @@ func (s *Service) step(ctx context.Context, c change) (next operation.Record, wr
 		}
 	}
 	held, found, err := s.parts.Records.Load(ctx, c.journal)
+	if err == nil && c.preview && hold == nil && found && held.Phase == operation.Prepared {
+		taken, excluded := s.exclude(ctx)
+		if excluded != nil {
+			return none, false, excluded
+		}
+		defer s.release(taken)
+		hold = taken
+		held, found, err = s.parts.Records.Load(ctx, c.journal)
+	}
 	if err != nil {
 		return none, false, unread(err)
 	}

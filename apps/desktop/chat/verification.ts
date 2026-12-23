@@ -25,7 +25,7 @@ export class ReadAccountConfirmation {
   constructor(
     input: Readonly<{
       admission: ChatComputerAdmissionResponse;
-      current(): boolean;
+      current(): boolean | Promise<boolean>;
       read(): Promise<BoundChatGptAccountObservation | null>;
       approve(
         request: ChatReadIntentAccountApprove,

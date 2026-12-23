@@ -3,6 +3,8 @@
 // extensionless TypeScript imports are resolved by the build and Vitest, not
 // by Node's native ESM loader.
 export { createCodexContextController } from "../../apps/desktop/provider/context";
+export { ContextSessionBridge } from "../../apps/desktop/bridge/session";
+export { buildContextCore, startContextCore } from "../../tooling/context-core";
 export { launchCodexAppServer } from "../../apps/desktop/provider/process";
 export { startCodexCallerRelay } from "../../src/apps/desktop/codex-caller-relay";
 export { runCodexChatGptHostRoute } from "../../apps/desktop/provider/route";

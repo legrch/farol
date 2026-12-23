@@ -2,7 +2,7 @@ import { runAdmittedConnectorSetup } from "../connector/setup";
 import type { AuthorityTransitionReservation } from "../host/transition";
 import path from "node:path";
 import type { ProductConfigurationService } from "./product";
-import type { SecureMcpConnectorRuntime } from "../connector/runtime";
+import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import {
   ConnectorKeyNotReplacedError,
   connectorKeyDigest,
@@ -20,7 +20,7 @@ import {
 } from "../../../src/pkg/product-settings/contract";
 import type { DesktopAdmission } from "../host/admission";
 import type { DesktopGoCore } from "../core/host";
-import { unrecordedEffect } from "../connector/verdict";
+import { unrecordedEffect } from "../connector/unrecorded";
 import { PollingObservationExpiredError } from "../bridge/client";
 import { TUNNEL_CLIENT } from "../tunnel-client-contract";
 import type {
@@ -586,6 +586,11 @@ export function createConfigurationConnector(
             );
             return configurationFailure("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
           }
+          // A check that was never taken is no evidence: nothing is saved.
+          if (healthy === null && terminal?.state !== "exited")
+            return configurationFailure(
+              "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
+            );
           if (!healthy || terminal?.state === "exited") {
             const failure = await recordConnectorRuntime(
               "unreachable",

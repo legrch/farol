@@ -15,7 +15,7 @@ import type { connectorWorkspaceSelection } from "../../../src/pkg/product-setti
 import type { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
 import type { currentConnectorAttachment } from "../connector/wait";
 import type { ProductConfigurationService } from "./product";
-import type { SecureMcpConnectorRuntime } from "../connector/runtime";
+import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import type {
   computerConnectorAdmission,
   SummaryFenceRecovery,
@@ -325,6 +325,15 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
         connectorAppBindingCurrent(latest.settings, expected)
       );
     };
+    // The challenge above may have been awaited: ask for the lane and for the
+    // saved conversation again.
+    if (
+      desktopAdmission.occupied("chatgpt-task") ||
+      desktopAdmission.occupied("connector-task")
+    )
+      return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
+    const changed = chatGptConversationAdmissionFailure();
+    if (changed) return changed;
     const chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
     const connectorAdmission = desktopAdmission.reserveAdmitted(
       "connector-task",

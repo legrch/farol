@@ -248,7 +248,7 @@ request, each for the package or file that needs it:
 
 | Word                                         | Needed by                                                                                                                                      |
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `budget`                                     | `chat/domain/budget`, `task/app/capabilities/budget`                                                                                           |
+| `budget`                                     | `task/app/capabilities/budget`                                                                                                                 |
 | `credential`                                 | `chat/app/services/credential`                                                                                                                 |
 | `history`                                    | `chat/app/services/history`                                                                                                                    |
 | `model`                                      | `chat/app/services/model`, `chat/domain/model`, `task/app/services/model`, `task/contracts/model`, `task/infra/model`                          |
@@ -258,7 +258,6 @@ request, each for the package or file that needs it:
 | `progress`                                   | `task/infra/progress`                                                                                                                          |
 | `recovery`                                   | `chat/domain/recovery`, `chat/app/services/recovery`, `release/app/services/recovery`                                                          |
 | `settings`                                   | `task/app/services/settings`, `task/contracts/settings`, `task/infra/settings`, `computer/app/services/settings`, `computer/app/port/settings` |
-| `sse`                                        | `chat/infra/sse`                                                                                                                               |
 | `thread`                                     | `task/contracts/thread`                                                                                                                        |
 | `audit`                                      | `computer/domain/audit`                                                                                                                        |
 | `channel`                                    | `release/infra/native/channel`                                                                                                                 |

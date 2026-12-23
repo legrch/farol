@@ -60,7 +60,6 @@ if (process.argv.includes("--farol-updates")) {
         ipcRenderer.removeListener(channels.configurationChanged, wrapped);
     },
     bootstrap: () => ipcRenderer.invoke(channels.bootstrap) as Promise<unknown>,
-    snapshot: () => ipcRenderer.invoke(channels.snapshot) as Promise<unknown>,
     configure: (command: unknown) =>
       ipcRenderer.invoke(channels.configuration, command) as Promise<unknown>,
     chatHistory: (request: unknown) =>
@@ -110,12 +109,6 @@ if (process.argv.includes("--farol-updates")) {
       ipcRenderer.on(channels.connectionStatus, wrapped);
       return () =>
         ipcRenderer.removeListener(channels.connectionStatus, wrapped);
-    },
-    onRuntimeState: (listener: (status: unknown) => void) => {
-      const wrapped = (_event: Electron.IpcRendererEvent, value: unknown) =>
-        listener(value);
-      ipcRenderer.on(channels.runtimeState, wrapped);
-      return () => ipcRenderer.removeListener(channels.runtimeState, wrapped);
     },
     onBrowserRouteState: (listener: (status: unknown) => void) => {
       const wrapped = (_event: Electron.IpcRendererEvent, value: unknown) =>

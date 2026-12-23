@@ -16,7 +16,6 @@ export type WindowStatePorts = Readonly<{
   setWindow: (window: BrowserWindow | null) => void;
   windowPresentationReady: () => boolean;
   setWindowPresentationReady: (ready: boolean) => void;
-  runtime: () => MainWindowState["runtime"];
   runtimeState: () => MainWindowState["runtimeState"];
   quitInProgress: () => boolean;
   installedUpdateAdmission: () => boolean;
@@ -42,9 +41,6 @@ export function desktopWindowState(
     },
     set windowPresentationReady(value) {
       ports.setWindowPresentationReady(value);
-    },
-    get runtime() {
-      return ports.runtime();
     },
     get runtimeState() {
       return ports.runtimeState();

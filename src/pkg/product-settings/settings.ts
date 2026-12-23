@@ -81,6 +81,11 @@ export const ProductConfigurationSnapshotSchema = z.discriminatedUnion(
     z.strictObject({
       status: z.literal("ready"),
       settings: ProductSettingsSchema,
+      // Farol's own check of an unknown file outcome, as it stands now. It is
+      // never saved.
+      folderCheck: z
+        .enum(["checking", "waiting", "failed", "stop-unconfirmed"])
+        .optional(),
     }),
     z.strictObject({
       status: z.literal("error"),

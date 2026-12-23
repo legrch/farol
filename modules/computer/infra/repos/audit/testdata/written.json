@@ -1,0 +1,406 @@
+{
+  "now": 1790000017000,
+  "labels": [
+    {
+      "workspaceId": "ws-1",
+      "label": "Project <a&b>"
+    },
+    {
+      "workspaceId": "7",
+      "label": "Seven"
+    },
+    {
+      "workspaceId": "ws-2",
+      "label": "  tab\there​ and ​zero "
+    }
+  ],
+  "calls": [
+    {
+      "workspaceId": "ws-1",
+      "target": {
+        "workspace": "ws-1",
+        "relativePath": "src/a.ts"
+      }
+    },
+    {
+      "workspaceId": "nope",
+      "target": {
+        "workspace": "nope",
+        "relativePath": "secret/x"
+      }
+    },
+    {
+      "workspaceId": "7",
+      "target": {
+        "workspace": "7",
+        "command": "git",
+        "relativePath": "."
+      }
+    },
+    {
+      "workspaceId": "ws-2",
+      "target": {
+        "workspace": "ws-2",
+        "relativePath": "a\u0007b/c‮d"
+      }
+    },
+    {
+      "workspaceId": "ws-1",
+      "target": {
+        "workspace": "ws-1",
+        "relativePath": "../x"
+      }
+    },
+    {
+      "workspaceId": "ws-1",
+      "target": {
+        "workspace": "ws-1",
+        "relativePath": "d/éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      }
+    },
+    {
+      "workspaceId": "ws-1",
+      "target": {
+        "workspace": "ws-1",
+        "relativePath": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee😀tail"
+      }
+    },
+    {
+      "workspaceId": null,
+      "target": {
+        "command": "rm -rf /",
+        "handle": "h-1"
+      }
+    },
+    {
+      "workspaceId": "ws-1",
+      "target": {
+        "workspace": "ws-1",
+        "relativePath": "d.txt"
+      }
+    },
+    {
+      "workspaceId": "ws-1",
+      "target": {
+        "workspace": "ws-1"
+      }
+    },
+    {
+      "workspaceId": null,
+      "target": {}
+    },
+    {
+      "workspaceId": null,
+      "target": {}
+    }
+  ],
+  "fact": {
+    "operationId": "op-1",
+    "buildId": "build-1",
+    "runtimeId": "runtime-1",
+    "exitSignal": 0,
+    "exitCode": 3,
+    "rootWaited": true,
+    "outputDrained": true,
+    "groupCleanup": "confirmed",
+    "descendantCleanup": "unverified",
+    "timedOut": false,
+    "authorityLost": false,
+    "auditDetails": {
+      "command": {
+        "state": "filtered",
+        "text": "ls <x> & \"y\"\n\tz"
+      },
+      "stdout": {
+        "state": "filtered-truncated",
+        "text": "line\n"
+      },
+      "stderr": {
+        "state": "withheld",
+        "reason": "inline_body"
+      }
+    }
+  },
+  "terminalResults": ["recorded", "duplicate", "conflict"],
+  "files": {
+    "1790000000000-61abd181-7118-4d1e-8557-1eb96c37236c.diagnostics.json": "{\"unmappedCodes\":0,\"rejectedMetadata\":1,\"recentRejections\":[{\"kind\":\"computer_workspace_read\",\"issues\":[{\"path\":\"(root)\",\"code\":\"custom\"}]}],\"writeFailures\":0,\"droppedEntries\":1,\"unrecordedUncertainEntries\":1}",
+    "1790000016000-216ce8c2-f5b7-43c7-8a0a-e40a500dae2f.jsonl": "{\"id\":\"a985bc03-dc3b-4378-a5d8-139a13da0cc3\",\"at\":1790000000000,\"source\":\"ChatGPT\",\"kind\":\"computer_workspace_list\",\"target\":{\"workspace\":\"Project <a&b>\",\"workspaceIdentity\":\"769446044ae954903e45edd729af5598930cdd321a49f8c197a761511494537f\",\"relativePath\":\"src/a.ts\"},\"outcome\":\"done\",\"code\":null,\"durationMs\":2}\n{\"id\":\"8371a0f1-0347-42e4-82d8-357627b060aa\",\"at\":1790000001000,\"source\":\"ChatGPT\",\"kind\":\"computer_workspace_write\",\"target\":{\"workspace\":\"[unknown workspace]\"},\"outcome\":\"refused\",\"code\":\"WORKSPACE_PATH_REFUSED\",\"durationMs\":0}\n{\"id\":\"8b29cfdf-0342-4f5a-ae03-b8e38b8e4828\",\"at\":1790000002000,\"source\":\"ChatGPT\",\"kind\":\"computer.run-git-status\",\"target\":{\"workspace\":\"Seven\",\"workspaceIdentity\":\"7902699be42c8a8e46fbbb4501726517e86b22c56a189f7625a6da49081b2451\",\"relativePath\":\".\",\"command\":\"git\"},\"outcome\":\"done\",\"code\":null,\"durationMs\":12}\n{\"id\":\"6a7f32a0-22d6-4355-a702-cae626622a6e\",\"at\":1790000003000,\"source\":\"ChatGPT\",\"kind\":\"computer_workspace_read\",\"target\":{\"workspace\":\"  tabhere and zero \",\"workspaceIdentity\":\"3af0fdc94528ddee20b3ae9e6b2ee3ce8c3efd90421fbe2c71bfacf1fe838b93\",\"relativePath\":\"ab/cd\"},\"outcome\":\"failed\",\"code\":\"OPERATION_IO_FAILED\",\"durationMs\":0}\n{\"id\":\"b0b99428-097f-4863-ac10-de42b687d93c\",\"at\":1790000004000,\"source\":\"ChatGPT\",\"kind\":\"computer_workspace_read\",\"target\":{\"workspace\":\"Project <a&b>\",\"workspaceIdentity\":\"769446044ae954903e45edd729af5598930cdd321a49f8c197a761511494537f\",\"relativePath\":\"[unrepresentable]\"},\"outcome\":\"done\",\"code\":null,\"durationMs\":0}\n{\"id\":\"87fad443-b25c-464c-97ed-943c1018dc43\",\"at\":1790000005000,\"source\":\"ChatGPT\",\"kind\":\"computer_workspace_read\",\"target\":{\"workspace\":\"Project <a&b>\",\"workspaceIdentity\":\"769446044ae954903e45edd729af5598930cdd321a49f8c197a761511494537f\",\"relativePath\":\"d/ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé…\"},\"outcome\":\"done\",\"code\":null,\"durationMs\":0}\n{\"id\":\"0e395bf4-a59b-424b-aaa4-3f775460c32e\",\"at\":1790000006000,\"source\":\"ChatGPT\",\"kind\":\"computer_workspace_read\",\"target\":{\"workspace\":\"Project <a&b>\",\"workspaceIdentity\":\"769446044ae954903e45edd729af5598930cdd321a49f8c197a761511494537f\",\"relativePath\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee…\"},\"outcome\":\"done\",\"code\":null,\"durationMs\":0}\n{\"id\":\"912dddf6-f825-4fc3-b2f6-4780b05c1c4e\",\"at\":1790000007000,\"source\":\"ChatGPT\",\"kind\":\"computer_shell_start\",\"target\":{\"command\":\"other\",\"handle\":\"unrecognized\"},\"outcome\":\"unknown\",\"code\":\"OPERATION_OUTCOME_UNKNOWN\",\"durationMs\":0}\n{\"id\":\"edd74550-7ced-4316-ad76-5616e3016482\",\"at\":1790000010000,\"source\":\"ChatGPT\",\"kind\":\"computer_shell_start\",\"target\":{\"workspace\":\"Project <a&b>\",\"workspaceIdentity\":\"769446044ae954903e45edd729af5598930cdd321a49f8c197a761511494537f\"},\"outcome\":\"pending\",\"code\":null,\"durationMs\":0,\"lifecycle\":{\"id\":\"8fd44d84-5f83-434e-b0e7-effba59faf66\",\"phase\":\"started\"},\"schema\":\"farol.operation/2\",\"operationRef\":{\"owner\":\"computer.process\",\"operationId\":\"op-1\",\"buildId\":\"build-1\",\"runtimeId\":\"runtime-1\",\"backendGeneration\":\"generation-1\",\"binding\":\"requested\"},\"subjectRef\":null,\"timing\":{\"requestedAt\":1790000010000,\"startedAt\":null,\"endedAt\":null},\"exit\":null,\"executionFacts\":null}\n{\"id\":\"3780fcbb-a9d7-4adc-8ee0-a7b96b8639cb\",\"at\":1790000011000,\"source\":\"ChatGPT\",\"kind\":\"computer_shell_start\",\"target\":{\"workspace\":\"Project <a&b>\",\"workspaceIdentity\":\"769446044ae954903e45edd729af5598930cdd321a49f8c197a761511494537f\"},\"outcome\":\"done\",\"code\":null,\"durationMs\":7,\"lifecycle\":{\"id\":\"8fd44d84-5f83-434e-b0e7-effba59faf66\",\"phase\":\"observed\"},\"schema\":\"farol.operation/2\",\"operationRef\":{\"owner\":\"computer.process\",\"operationId\":\"op-1\",\"buildId\":\"build-1\",\"runtimeId\":\"runtime-1\",\"backendGeneration\":\"generation-1\",\"binding\":\"accepted\"},\"subjectRef\":null,\"timing\":{\"requestedAt\":1790000010000,\"startedAt\":null,\"endedAt\":null},\"exit\":null,\"executionFacts\":null}\n{\"id\":\"d7c08e41-539e-4bd4-8f4d-5ad1c32854cd\",\"at\":1790000012000,\"source\":\"ChatGPT\",\"kind\":\"computer_shell_start\",\"target\":{},\"outcome\":\"pending\",\"code\":null,\"durationMs\":0,\"lifecycle\":{\"id\":\"025e12ad-59fc-4256-b355-6e21b5aa93c5\",\"phase\":\"started\"},\"schema\":\"farol.operation/2\",\"operationRef\":{\"owner\":\"computer.process\",\"operationId\":\"op-2\",\"buildId\":\"build-1\",\"runtimeId\":\"runtime-1\",\"backendGeneration\":\"generation-1\",\"binding\":\"requested\"},\"subjectRef\":null,\"timing\":{\"requestedAt\":1790000012000,\"startedAt\":null,\"endedAt\":null},\"exit\":null,\"executionFacts\":null}\n{\"id\":\"7610b9f7-17c9-4c3d-81b9-d4e7cb2d0eea\",\"at\":1790000013000,\"source\":\"ChatGPT\",\"kind\":\"computer_shell_start\",\"target\":{},\"outcome\":\"refused\",\"code\":\"PROCESS_NATIVE_REFUSED\",\"durationMs\":7,\"lifecycle\":{\"id\":\"025e12ad-59fc-4256-b355-6e21b5aa93c5\",\"phase\":\"observed\"},\"schema\":\"farol.operation/2\",\"operationRef\":{\"owner\":\"computer.process\",\"operationId\":\"op-2\",\"buildId\":\"build-1\",\"runtimeId\":\"runtime-1\",\"backendGeneration\":\"generation-1\",\"binding\":\"requested\"},\"subjectRef\":null,\"timing\":{\"requestedAt\":1790000012000,\"startedAt\":null,\"endedAt\":null},\"exit\":null,\"executionFacts\":null,\"nativeRefusalReason\":\"cwd_fence\"}\n{\"id\":\"44a26636-1bb2-4f92-9b12-9bd38f30ecf4\",\"at\":1790000014000,\"source\":\"ChatGPT\",\"kind\":\"computer_shell_cancel\",\"target\":{},\"outcome\":\"pending\",\"code\":null,\"durationMs\":0,\"lifecycle\":{\"id\":\"337858be-03d9-4356-9fcb-1d74221d7907\",\"phase\":\"started\"},\"schema\":\"farol.operation/2\",\"operationRef\":null,\"subjectRef\":{\"owner\":\"computer.process\",\"operationId\":\"op-1\",\"buildId\":\"build-1\",\"runtimeId\":\"runtime-1\",\"backendGeneration\":\"generation-1\",\"binding\":\"requested\"},\"timing\":{\"requestedAt\":1790000014000,\"startedAt\":null,\"endedAt\":null},\"exit\":null,\"executionFacts\":null}\n{\"id\":\"c8f51303-ccab-48fd-a3bb-2ed9f78724ea\",\"at\":1790000015000,\"source\":\"ChatGPT\",\"kind\":\"computer_shell_cancel\",\"target\":{},\"outcome\":\"done\",\"code\":null,\"durationMs\":1,\"lifecycle\":{\"id\":\"337858be-03d9-4356-9fcb-1d74221d7907\",\"phase\":\"observed\"},\"schema\":\"farol.operation/2\",\"operationRef\":null,\"subjectRef\":{\"owner\":\"computer.process\",\"operationId\":\"op-1\",\"buildId\":\"build-1\",\"runtimeId\":\"runtime-1\",\"backendGeneration\":\"generation-1\",\"binding\":\"requested\"},\"timing\":{\"requestedAt\":1790000014000,\"startedAt\":null,\"endedAt\":null},\"exit\":null,\"executionFacts\":null}\n{\"id\":\"2ae8903f-c0aa-4a24-9108-d18efeb352d4\",\"at\":1790000016000,\"source\":\"ChatGPT\",\"kind\":\"computer.process.terminal\",\"target\":{},\"outcome\":\"done\",\"code\":null,\"durationMs\":null,\"schema\":\"farol.operation/2\",\"operationRef\":{\"owner\":\"computer.process\",\"operationId\":\"op-1\",\"buildId\":\"build-1\",\"runtimeId\":\"runtime-1\",\"backendGeneration\":\"generation-1\",\"binding\":\"accepted\"},\"subjectRef\":null,\"timing\":null,\"exit\":{\"kind\":\"code\",\"value\":3},\"executionFacts\":{\"rootWaited\":true,\"outputDrained\":true,\"groupCleanup\":\"confirmed\",\"descendantCleanup\":\"unverified\",\"timedOut\":false,\"authorityLost\":false},\"auditDetails\":{\"command\":{\"state\":\"filtered\",\"text\":\"ls <x> & \\\"y\\\"\\n\\tz\"},\"stdout\":{\"state\":\"filtered-truncated\",\"text\":\"line\\n\"},\"stderr\":{\"state\":\"withheld\",\"reason\":\"inline_body\"}}}\n",
+    "1790000016000-216ce8c2-f5b7-43c7-8a0a-e40a500dae2f.jsonl.index.json": "{\"first\":1790000000000,\"last\":1790000016000,\"count\":15}",
+    "workspace-labels.json": "{\"7\":\"Seven\",\"ws-1\":\"Project <a&b>\",\"ws-2\":\"  tabhere and zero \"}"
+  },
+  "snapshot": {
+    "unmappedCodes": 0,
+    "writeFailures": 0,
+    "droppedEntries": 1,
+    "unrecordedUncertainEntries": 1,
+    "rejectedMetadata": 1,
+    "recentRejections": [
+      {
+        "kind": "computer_workspace_read",
+        "issues": [
+          {
+            "path": "(root)",
+            "code": "custom"
+          }
+        ]
+      }
+    ],
+    "entries": [
+      {
+        "id": "a985bc03-dc3b-4378-a5d8-139a13da0cc3",
+        "at": 1790000000000,
+        "source": "ChatGPT",
+        "kind": "computer_workspace_list",
+        "target": {
+          "workspace": "Project <a&b>",
+          "workspaceIdentity": "769446044ae954903e45edd729af5598930cdd321a49f8c197a761511494537f",
+          "relativePath": "src/a.ts"
+        },
+        "outcome": "done",
+        "code": null,
+        "durationMs": 2
+      },
+      {
+        "id": "8371a0f1-0347-42e4-82d8-357627b060aa",
+        "at": 1790000001000,
+        "source": "ChatGPT",
+        "kind": "computer_workspace_write",
+        "target": {
+          "workspace": "[unknown workspace]"
+        },
+        "outcome": "refused",
+        "code": "WORKSPACE_PATH_REFUSED",
+        "durationMs": 0
+      },
+      {
+        "id": "8b29cfdf-0342-4f5a-ae03-b8e38b8e4828",
+        "at": 1790000002000,
+        "source": "ChatGPT",
+        "kind": "computer.run-git-status",
+        "target": {
+          "workspace": "Seven",
+          "workspaceIdentity": "7902699be42c8a8e46fbbb4501726517e86b22c56a189f7625a6da49081b2451",
+          "relativePath": ".",
+          "command": "git"
+        },
+        "outcome": "done",
+        "code": null,
+        "durationMs": 12
+      },
+      {
+        "id": "6a7f32a0-22d6-4355-a702-cae626622a6e",
+        "at": 1790000003000,
+        "source": "ChatGPT",
+        "kind": "computer_workspace_read",
+        "target": {
+          "workspace": "  tabhere and zero ",
+          "workspaceIdentity": "3af0fdc94528ddee20b3ae9e6b2ee3ce8c3efd90421fbe2c71bfacf1fe838b93",
+          "relativePath": "ab/cd"
+        },
+        "outcome": "failed",
+        "code": "OPERATION_IO_FAILED",
+        "durationMs": 0
+      },
+      {
+        "id": "b0b99428-097f-4863-ac10-de42b687d93c",
+        "at": 1790000004000,
+        "source": "ChatGPT",
+        "kind": "computer_workspace_read",
+        "target": {
+          "workspace": "Project <a&b>",
+          "workspaceIdentity": "769446044ae954903e45edd729af5598930cdd321a49f8c197a761511494537f",
+          "relativePath": "[unrepresentable]"
+        },
+        "outcome": "done",
+        "code": null,
+        "durationMs": 0
+      },
+      {
+        "id": "87fad443-b25c-464c-97ed-943c1018dc43",
+        "at": 1790000005000,
+        "source": "ChatGPT",
+        "kind": "computer_workspace_read",
+        "target": {
+          "workspace": "Project <a&b>",
+          "workspaceIdentity": "769446044ae954903e45edd729af5598930cdd321a49f8c197a761511494537f",
+          "relativePath": "d/ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé…"
+        },
+        "outcome": "done",
+        "code": null,
+        "durationMs": 0
+      },
+      {
+        "id": "0e395bf4-a59b-424b-aaa4-3f775460c32e",
+        "at": 1790000006000,
+        "source": "ChatGPT",
+        "kind": "computer_workspace_read",
+        "target": {
+          "workspace": "Project <a&b>",
+          "workspaceIdentity": "769446044ae954903e45edd729af5598930cdd321a49f8c197a761511494537f",
+          "relativePath": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee…"
+        },
+        "outcome": "done",
+        "code": null,
+        "durationMs": 0
+      },
+      {
+        "id": "912dddf6-f825-4fc3-b2f6-4780b05c1c4e",
+        "at": 1790000007000,
+        "source": "ChatGPT",
+        "kind": "computer_shell_start",
+        "target": {
+          "command": "other",
+          "handle": "unrecognized"
+        },
+        "outcome": "unknown",
+        "code": "OPERATION_OUTCOME_UNKNOWN",
+        "durationMs": 0
+      },
+      {
+        "id": "3780fcbb-a9d7-4adc-8ee0-a7b96b8639cb",
+        "at": 1790000011000,
+        "source": "ChatGPT",
+        "kind": "computer_shell_start",
+        "target": {
+          "workspace": "Project <a&b>",
+          "workspaceIdentity": "769446044ae954903e45edd729af5598930cdd321a49f8c197a761511494537f"
+        },
+        "outcome": "done",
+        "code": null,
+        "durationMs": 7,
+        "lifecycle": {
+          "id": "8fd44d84-5f83-434e-b0e7-effba59faf66",
+          "phase": "observed"
+        },
+        "schema": "farol.operation/2",
+        "operationRef": {
+          "owner": "computer.process",
+          "operationId": "op-1",
+          "buildId": "build-1",
+          "runtimeId": "runtime-1",
+          "backendGeneration": "generation-1",
+          "binding": "accepted"
+        },
+        "subjectRef": null,
+        "timing": {
+          "requestedAt": 1790000010000,
+          "startedAt": null,
+          "endedAt": null
+        },
+        "exit": null,
+        "executionFacts": null
+      },
+      {
+        "id": "7610b9f7-17c9-4c3d-81b9-d4e7cb2d0eea",
+        "at": 1790000013000,
+        "source": "ChatGPT",
+        "kind": "computer_shell_start",
+        "target": {},
+        "outcome": "refused",
+        "code": "PROCESS_NATIVE_REFUSED",
+        "durationMs": 7,
+        "lifecycle": {
+          "id": "025e12ad-59fc-4256-b355-6e21b5aa93c5",
+          "phase": "observed"
+        },
+        "schema": "farol.operation/2",
+        "operationRef": {
+          "owner": "computer.process",
+          "operationId": "op-2",
+          "buildId": "build-1",
+          "runtimeId": "runtime-1",
+          "backendGeneration": "generation-1",
+          "binding": "requested"
+        },
+        "subjectRef": null,
+        "timing": {
+          "requestedAt": 1790000012000,
+          "startedAt": null,
+          "endedAt": null
+        },
+        "exit": null,
+        "executionFacts": null,
+        "nativeRefusalReason": "cwd_fence"
+      },
+      {
+        "id": "c8f51303-ccab-48fd-a3bb-2ed9f78724ea",
+        "at": 1790000015000,
+        "source": "ChatGPT",
+        "kind": "computer_shell_cancel",
+        "target": {},
+        "outcome": "done",
+        "code": null,
+        "durationMs": 1,
+        "lifecycle": {
+          "id": "337858be-03d9-4356-9fcb-1d74221d7907",
+          "phase": "observed"
+        },
+        "schema": "farol.operation/2",
+        "operationRef": null,
+        "subjectRef": {
+          "owner": "computer.process",
+          "operationId": "op-1",
+          "buildId": "build-1",
+          "runtimeId": "runtime-1",
+          "backendGeneration": "generation-1",
+          "binding": "requested"
+        },
+        "timing": {
+          "requestedAt": 1790000014000,
+          "startedAt": null,
+          "endedAt": null
+        },
+        "exit": null,
+        "executionFacts": null
+      },
+      {
+        "id": "2ae8903f-c0aa-4a24-9108-d18efeb352d4",
+        "at": 1790000016000,
+        "source": "ChatGPT",
+        "kind": "computer.process.terminal",
+        "target": {},
+        "outcome": "done",
+        "code": null,
+        "durationMs": null,
+        "schema": "farol.operation/2",
+        "operationRef": {
+          "owner": "computer.process",
+          "operationId": "op-1",
+          "buildId": "build-1",
+          "runtimeId": "runtime-1",
+          "backendGeneration": "generation-1",
+          "binding": "accepted"
+        },
+        "subjectRef": null,
+        "timing": null,
+        "exit": {
+          "kind": "code",
+          "value": 3
+        },
+        "executionFacts": {
+          "rootWaited": true,
+          "outputDrained": true,
+          "groupCleanup": "confirmed",
+          "descendantCleanup": "unverified",
+          "timedOut": false,
+          "authorityLost": false
+        },
+        "auditDetails": {
+          "command": {
+            "state": "filtered",
+            "text": "ls <x> & \"y\"\n\tz"
+          },
+          "stdout": {
+            "state": "filtered-truncated",
+            "text": "line\n"
+          },
+          "stderr": {
+            "state": "withheld",
+            "reason": "inline_body"
+          }
+        }
+      }
+    ],
+    "corruptLines": 0
+  }
+}

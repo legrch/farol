@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/modules/computer/domain"
 )
@@ -10,6 +11,10 @@ import (
 // service selects, starts, observes and stops it. Its refusals are classified
 // failures that carry the connector's codes; a failure of kind Unknown may
 // have had its effect and is never replayed.
+
+// ErrStopAsked is what a Check refuses with when a Stop was asked after the
+// call. A start that waits for readiness then lets the Stop answer it.
+var ErrStopAsked = errors.New("connector: a Stop was asked")
 
 // TunnelExecutable is the selected tunnel-client file and the digest it was
 // selected by.
@@ -23,6 +28,9 @@ type TunnelStart struct {
 	ConnectorGeneration, ComputerGeneration uint64
 	BuildID, LaunchContractSHA256           string
 	Check                                   func(context.Context) error
+	// Confirm is asked once, after everything else, right before the spawn. It
+	// may wait for the caller's yes. Nil asks nothing.
+	Confirm func(context.Context) error
 }
 
 // TunnelMCP names the MCP command the configured client runs: the runtime, its
@@ -36,6 +44,8 @@ type TunnelConfiguration struct {
 	TunnelID, CredentialReference string
 	MCP                           TunnelMCP
 	Check                         func(context.Context) error
+	// Confirm is TunnelStart's, asked right before the write.
+	Confirm func(context.Context) error
 }
 
 // TunnelDoctor checks the written profile.
@@ -94,9 +104,54 @@ type TunnelState struct {
 	Exit                *TunnelExit
 }
 
+// TunnelSelection names a file the owner picked. Expected, when set, is the
+// discovery the pick came from, which the file must still match.
+type TunnelSelection struct {
+	Path     string
+	Expected *TunnelExecutable
+}
+
+// TunnelProbed is a client that has the command surface the connector uses.
+type TunnelProbed struct {
+	Executable TunnelExecutable
+	Version    string
+}
+
+// TunnelPolling is one read of the running tunnel's own poll counters. A nil
+// number was not reported. It is never authority.
+type TunnelPolling struct {
+	RuntimeGeneration                 string
+	Cycles, Errors, LastSuccessMillis *uint64
+}
+
+// The phases, sources and events of a tunnel's lifecycle reports.
+const (
+	TunnelStartup = "startup"
+	TunnelActive  = "active"
+	TunnelClosing = "closing"
+
+	TunnelClientSource = "connector-tunnel"
+	TunnelAnchorSource = "connector-anchor"
+)
+
+// TunnelReport is one content-free diagnostic of one tunnel's lifetime. Each
+// source and event is reported once per tunnel. It changes nothing.
+type TunnelReport struct {
+	Source, Event, Code string
+	Unknown             bool
+	Phase               string
+	RuntimeGeneration   string
+	ExitCode            *int
+	Signal              string
+	Forced              bool
+}
+
 // Tunnel owns at most one tunnel-client process. A configuration and a start
 // never run beside each other: the second is refused, not queued.
 type Tunnel interface {
+	// Probe asks a picked file for its version and command surface. It starts
+	// no tunnel.
+	Probe(context.Context, TunnelSelection) (*TunnelProbed, error)
 	// Verify confirms that the executable is still the selected file.
 	Verify(context.Context, TunnelExecutable) error
 	// Configure writes the profile once, and is refused while a tunnel is owned
@@ -114,9 +169,18 @@ type Tunnel interface {
 	// once begun is finished. It does not wait for a preparation: a start that
 	// has spawned nothing is withdrawn and never spawns.
 	Stop() error
+	// Shutdown is the owner's own close. It ends what Stop left unconfirmed.
+	Shutdown() error
 	State() TunnelState
 	// Ready is one readiness probe of the running tunnel.
 	Ready(context.Context) bool
 	// Health is nil while there is no running tunnel whose instance is known.
 	Health(context.Context) *TunnelHealth
+	// Polling is nil while there is no running tunnel.
+	Polling(context.Context) *TunnelPolling
+	// Closing announces, with true, that the desktop is about to stop an active
+	// tunnel, whose end may be seen before Stop is asked. With false the stop
+	// did not happen: what was reported meanwhile stays unconfirmed. It gives
+	// no admission and ends nothing.
+	Closing(bool)
 }

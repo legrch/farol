@@ -5,8 +5,7 @@ import type {
   PendingChatGptAttachmentTask,
   PendingChatGptReadonlyTask,
 } from "../configuration/chatgpt";
-import type { chatTaskCells, recoveryCells } from "../host/state";
-import type { LedgerOutcome } from "./ledger";
+import type { chatTaskCells } from "../host/state";
 import {
   createReadonlyHost,
   type ReadonlyDiscard,
@@ -39,26 +38,22 @@ export type ChatAssemblyPorts = Pick<
     | "readonlyAccountConfirmations"
     | "readonlyDiscardAttempts"
   > &
-  Pick<SessionPorts, "operationLedger"> &
+  Pick<SessionPorts, "retainedConversation"> &
+  Pick<ReadonlyHostPorts, "preparedTasks"> &
   Readonly<{
-    recovery: ReturnType<typeof recoveryCells>;
     chatTask: ReturnType<typeof chatTaskCells>;
   }>;
 
 export function assembleChatTasks(ports: ChatAssemblyPorts) {
-  const { recovery, chatTask } = ports;
+  const { chatTask } = ports;
 
   function chatGptSession() {
     return (chatGptSessionCache ??=
       createChatGptSession<ProductConfigurationResult>({
-        chatGptConversationStore: recovery.conversationStore.get,
-        setChatGptConversationStore: recovery.conversationStore.set,
-        chatGptConversation: recovery.conversation.get,
-        setChatGptConversation: recovery.conversation.set,
+        retainedConversation: ports.retainedConversation,
         chatGptRoute: ports.chatGptRoute,
         goReadonlyConversation: ports.goReadonlyConversation,
         directChatStart: ports.directChatStart,
-        operationLedger: ports.operationLedger,
         window: ports.window,
         activeDesktopIdentity: ports.activeDesktopIdentity,
         buildIdentity: ports.buildIdentity,
@@ -79,16 +74,10 @@ export function assembleChatTasks(ports: ChatAssemblyPorts) {
       readonlyDiscardAttempts: ports.readonlyDiscardAttempts,
       pendingChatGptReadonlyTask: chatTask.readonlyTask.get,
       setPendingChatGptReadonlyTask: chatTask.readonlyTask.set,
-      discardPreparedChatGptTask,
+      preparedTasks: ports.preparedTasks,
     }));
   }
   let readonlyHostCache: ReturnType<typeof createReadonlyHost> | null = null;
-
-  function discardPreparedChatGptTask(
-    operationId: string,
-  ): Promise<LedgerOutcome> {
-    return chatGptSession().discardPrepared(operationId);
-  }
 
   return {
     chatGptConversationState():
@@ -120,7 +109,6 @@ export function assembleChatTasks(ports: ChatAssemblyPorts) {
     chatGptJournalObservation(result: ChatGptTaskJournalResult) {
       return chatGptSession().journalObservation(result);
     },
-    discardPreparedChatGptTask,
     withdrawGoReadonlyAdmission(
       admission: ChatComputerAdmissionResponse | undefined,
     ): Promise<boolean> {
@@ -145,9 +133,6 @@ export function assembleChatTasks(ports: ChatAssemblyPorts) {
       readonly string[] | "cancelled" | "invalid"
     > {
       return chatGptSession().selectedAttachmentPaths();
-    },
-    attachmentStagingFailure(error: unknown): ProductConfigurationResult {
-      return chatGptSession().attachmentStagingFailure(error);
     },
   };
 }

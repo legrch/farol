@@ -80,8 +80,9 @@ different representations and must not be substituted for one another.
    Bind full source/UNKNOWN identity and all reservations to the admitted
    operation; the current ContextSelection fields alone do not express these.
    Check the actual emitted bytes against ProviderHash/policy before IO.
-4. Keep `apps/desktop/provider/checkpoint.ts` under its current owner.
-   Its current one-shot RPC waits beyond immediate ACK. Any future Go adapter
+4. The TypeScript one-shot checkpoint adapter (`apps/desktop/provider/checkpoint.ts`)
+   is deleted; compaction has no TypeScript owner. Its one-shot RPC waited beyond
+   immediate ACK. Any future Go adapter
    needs transferred schema qualification and explicit event/operation binding;
    this branch adds no second compaction engine.
 

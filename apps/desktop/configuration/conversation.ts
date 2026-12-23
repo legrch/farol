@@ -44,8 +44,7 @@ export type ConversationPorts = Pick<
   | "setRecoverableChatGptTask"
   | "recoverableChatGptObservationPersisted"
   | "setRecoverableChatGptObservationPersisted"
-  | "chatGptConversationStore"
-  | "setChatGptConversation"
+  | "retainedConversation"
   | "operationLedger"
   | "desktopAdmission"
   | "runtimeEnvironment"
@@ -74,8 +73,7 @@ export function createChatgptConversation(ports: ConversationPorts) {
     setRecoverableChatGptTask,
     recoverableChatGptObservationPersisted,
     setRecoverableChatGptObservationPersisted,
-    chatGptConversationStore,
-    setChatGptConversation,
+    retainedConversation,
     operationLedger,
     desktopAdmission,
     runtimeEnvironment,
@@ -322,15 +320,32 @@ export function createChatgptConversation(ports: ConversationPorts) {
         ) {
           return configurationFailure("CHATGPT_TASK_REQUIRES_REVIEW");
         }
-        if (!chatGptConversationStore() || !chatGptRoute()) {
-          return configurationFailure("CHATGPT_CONVERSATION_STATE_FAILED");
-        }
+        // Reset, preparation and a submit take the one lane in turn, so no
+        // task is admitted over a record that is being removed.
+        const chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
         try {
-          await chatGptConversationStore()!.clear();
-          setChatGptConversation(null);
-          chatGptRoute()!.resetConversation();
-        } catch {
-          return configurationFailure("CHATGPT_CONVERSATION_STATE_FAILED");
+          // The page is left only when Go proved the record gone.
+          const removed = chatGptRoute()
+            ? await retainedConversation.remove()
+            : null;
+          if (!removed) {
+            return configurationFailure("CHATGPT_CONVERSATION_STATE_FAILED");
+          }
+          // Go gave that operation up: its result is no longer to deliver.
+          if (
+            removed.dismissed !== null &&
+            recoverableChatGptTask()?.operationId === removed.dismissed
+          ) {
+            setRecoverableChatGptTask(null);
+            setRecoverableChatGptObservationPersisted(false);
+          }
+          try {
+            chatGptRoute()!.resetConversation();
+          } catch {
+            return configurationFailure("CHATGPT_CONVERSATION_STATE_FAILED");
+          }
+        } finally {
+          chatAdmission.release();
         }
         return ProductConfigurationResultSchema.parse({
           ok: true,

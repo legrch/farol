@@ -31,8 +31,6 @@ export const failedCodes = [
   "CHATGPT_TASK_ERROR",
   "CHATGPT_TASK_JOURNAL_FAILED",
   "CHATGPT_TASK_RESULT_PERSIST_FAILED",
-  "CHAT_CHECKPOINT_SUMMARY_FAILED",
-  "CHAT_CONTEXT_ESTIMATE_FAILED",
   "CODEX_AGENT_LIVE_FAILED",
   "CODEX_APP_SERVER_FAILED",
   "CODEX_APP_SERVER_NOTIFICATION_FAILED",
@@ -115,7 +113,6 @@ export const failedCodes = [
   "WORKSPACE_READ_FAILED",
   "WORKSPACE_VERIFICATION_FAILED",
   "attach_failed",
-  "chat_caller_request_failed",
   "chat_computer_mutation_request_failed",
   "chat_computer_request_failed",
   "chat_history_request_failed",
@@ -139,4 +136,7 @@ export const failedCodes = [
   "shell_metadata_delivery_failed",
   "transport_failed",
   "write-failed",
+  // The resume Farol runs by itself: a folder check did not pass, or a stop
+  // for it was not confirmed.
+  "check-failed",
 ] as const;

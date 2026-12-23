@@ -95,3 +95,46 @@ func written(raw json.RawMessage) (connector.Settings, error) {
 	}
 	return next.record(), nil
 }
+
+// resumed says whether a launch resumes the connector, and which folders are
+// checked again before it starts.
+type resumed struct {
+	Resume bool     `json:"resume"`
+	Order  []string `json:"order"`
+}
+
+func resume(read facts, raw json.RawMessage) (any, error) {
+	var in struct {
+		connector.Launch
+		TaskRoute   bool   `json:"taskRoute"`
+		PendingEdit bool   `json:"pendingEdit"`
+		BuildID     string `json:"buildId"`
+	}
+	if strict(raw, &in) != nil {
+		return nil, errInput
+	}
+	saved := connector.Restorable{Settings: read.record(), TaskRoute: in.TaskRoute, PendingEdit: in.PendingEdit,
+		ComputerReachable: read.Step.Reachable, ComputerUnknown: read.Step.OutcomeUnknown}
+	answer := resumed{Order: []string{}}
+	if order, resumes := connector.Plan(in.Launch, saved, in.BuildID); resumes {
+		answer.Resume, answer.Order = true, order
+	}
+	return answer, nil
+}
+
+// given says whether the saved connection itself could be given back.
+type given struct {
+	Resumable bool `json:"resumable"`
+}
+
+func resumable(read facts, raw json.RawMessage) (any, error) {
+	var in struct {
+		TaskRoute   bool `json:"taskRoute"`
+		PendingEdit bool `json:"pendingEdit"`
+	}
+	if strict(raw, &in) != nil {
+		return nil, errInput
+	}
+	return given{connector.Resumable(connector.Restorable{Settings: read.record(),
+		TaskRoute: in.TaskRoute, PendingEdit: in.PendingEdit})}, nil
+}

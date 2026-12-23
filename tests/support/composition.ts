@@ -36,7 +36,6 @@ const cellOf = {
   window: "view.window",
   runtime: "run.ready",
   runtimeState: "run.state",
-  runtimeError: "run.error",
   runtimeStopping: "run.stopping",
   section: "surface.section",
   selectedTaskId: "surface.selectedTaskId",

@@ -2,10 +2,12 @@ package container
 
 import (
 	"context"
+	"os"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
+	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
@@ -13,10 +15,12 @@ import (
 	browsect "github.com/legrch/farol/modules/computer/contracts/browse"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
+	tunneldesktop "github.com/legrch/farol/modules/computer/desktop/tunnel"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
+	tunnelinfra "github.com/legrch/farol/modules/computer/infra/tunnel"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/pkg/assembly"
 	"github.com/legrch/farol/transport/desktop"
@@ -129,4 +133,67 @@ func (s *ComputerIngress) Publish(ctx context.Context, operation string, in wire
 // Deactivate withdraws the owner's authority at this root.
 func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (*wire.ComputerAuthorityDeactivateResponse, error) {
 	return s.publisher().Deactivate(ctx, operation)
+}
+
+// Tunnel is the connector's tunnel client of one backend. Its owner is built
+// for the host the desktop names, with this executable as the group's anchor.
+func Tunnel() *tunneldesktop.Adapter {
+	return tunneldesktop.New(func(host tunneldesktop.Host, report func(computerclient.TunnelReport)) (computerclient.Tunnel, error) {
+		self, err := os.Executable()
+		if err != nil {
+			return nil, err
+		}
+		owner, err := tunnelinfra.New(tunnelinfra.Config{Root: host.Root, Home: host.Home, Temp: host.Temp,
+			Anchor: []string{self, tunnelinfra.AnchorCommand}, Report: report})
+		if err != nil {
+			return nil, err
+		}
+		return owner, nil
+	})
+}
+
+// startSettings is the Settings step of the start: the mutation journal, the
+// stage owner, the mutation owner, pending edit delivery and the Shell
+// selection. External MCP and Settings share that journal, native owner,
+// retained attempt map and retirement fence; no second executor opens.
+func (r *nativeRuntime) startSettings(ctx context.Context, settings *settingsArea) (err error) {
+	// open: the mutation journal.
+	r.mutationStore, err = mutationrepo.New(ctx, settings.stores.mutationRoot())
+	if err != nil {
+		return err
+	}
+	// verify: what the journal retains, for a fresh session and for staging.
+	r.historicalProcessUnknown, err = settings.readHistory(ctx)
+	if err != nil {
+		return err
+	}
+	baseline := settings.readBaseline(ctx)
+	// wire: the stage owner and the mutation owner.
+	r.stageOwner, err = settings.stores.stage()
+	if err != nil {
+		return err
+	}
+	r.mutations, err = settings.mutations()
+	if err != nil {
+		return err
+	}
+	// start: the custody of the self-test.
+	settings.configureSelfTest(baseline)
+	// wire: the Settings exchange and pending edit delivery.
+	r.settingsStore, err = settings.exchange()
+	if err != nil {
+		return err
+	}
+	r.settingsDelivery, err = settings.delivery()
+	if err != nil {
+		return err
+	}
+	// verify: the profile roots, again.
+	if _, _, err := r.profile.Roots(); err != nil {
+		return err
+	}
+	// connect: the connector reads both when it is called, never during start.
+	r.ingress.mutations = r.mutations
+	r.ingress.processes = settings.readShell()
+	return nil
 }

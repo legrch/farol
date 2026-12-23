@@ -3,7 +3,6 @@ import { createCodexContextController } from "../provider/context";
 import type { TaskOwner } from "./owner";
 import { startRouteBRuntime } from "../runtime/route";
 import { createRouteBTaskLifecycle } from "../runtime/lifecycle";
-import { deleteTaskContext } from "./cleanup";
 import type { TaskMutationGate } from "./gate";
 import type { agentCells } from "../host/state";
 import { createContextHost, type ContextHostPorts } from "./context";
@@ -26,10 +25,14 @@ export type ThreadAssemblyPorts = Pick<
   | "openLiveTaskSurface"
   | "createLiveChatGptRoute"
   | "createContextSummaryFallbackRoute"
+  | "connectContextSession"
 > &
   Readonly<{
     taskMutations: TaskMutationGate;
-    owner: Pick<TaskOwner, "state" | "ref" | "read" | "observe" | "close">;
+    owner: Pick<
+      TaskOwner,
+      "state" | "ref" | "read" | "observe" | "close" | "steps"
+    >;
     // The one bridge to Go's Route B turns; null while there is no Go core.
     connectRouteTurns: RouteTurnsPorts["connect"];
     // Go may have changed the tasks: read them again and publish.
@@ -56,16 +59,18 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     openLiveTaskSurface,
     createLiveChatGptRoute,
     createContextSummaryFallbackRoute,
+    connectContextSession,
   } = ports;
 
   const routeBTaskLifecycle = createRouteBTaskLifecycle({
     owns: (taskId) => contextHost.routeB.get()?.owns(taskId) ?? false,
     existingSurface: (taskId) => liveTaskRoutes.get(taskId) ?? null,
+    holdsTask: (taskId) => owner.ref(taskId) !== null,
     beginTurn: (taskId, epoch) =>
       liveTaskRoutes.get(taskId)?.admitRouteBTurn(epoch),
     endTurn: (taskId) => liveTaskRoutes.get(taskId)?.endRouteBAdmission(),
     writable: ports.writable,
-    liveTask: (taskId) => owner.ref(taskId) !== null,
+    steps: (query) => owner.steps(query),
     holdMutations: () => taskMutations.tryEnter(),
     admissionReady: ports.admissionReady,
     openTask: (threadId, claim) => contextHost.openRouteBTask(threadId, claim),
@@ -79,14 +84,11 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
         : Promise.resolve({ status: "refused", code: "TASK_NOT_FOUND" });
     },
     deleteContext: (taskId) => {
+      // Without Go's context owner nothing shows the context is gone.
       const controller = contextHost.controller.get();
       return controller
-        ? deleteTaskContext(
-            controller.store,
-            contextHost.binding(taskId),
-            contextHost.fence.get() ?? undefined,
-          )
-        : Promise.resolve("none");
+        ? controller.delete(taskId, contextModel)
+        : Promise.resolve("failed");
     },
     disposeRoute: (taskId) => {
       const route = liveTaskRoutes.get(taskId);
@@ -99,6 +101,7 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
   // the page of one it cancels, on the route that runs it.
   const routeTurns = createRouteTurns({
     connect: ports.connectRouteTurns,
+    closeUnderWay: (thread) => routeBTaskLifecycle.closeUnderWay(thread),
     desktop: {
       stop: async (thread, epoch, bound) =>
         (await liveTaskRoutes
@@ -127,6 +130,7 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     openLiveTaskSurface,
     createLiveChatGptRoute,
     createContextSummaryFallbackRoute,
+    connectContextSession,
     createExecutionFence: ports.createExecutionFence,
     createCodexContextController,
     startRouteBRuntime,

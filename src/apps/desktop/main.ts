@@ -10,7 +10,6 @@ import { CodexNativeAgentHost } from "../../modules/agent/infra/native/codex-nat
 import { PrivateAssignmentStore } from "../../modules/agent/infra/repo/private-assignment-store";
 import { exactProject } from "../../modules/chat/app/service/codex";
 import { ReadCodexModelCatalogue } from "../../modules/chat/app/service/models";
-import { buildHostCompactionHandoff } from "../../modules/chat/infra/client/codec";
 import { PhysicalCodexHandoffAuthority } from "../../modules/chat/infra/native/authority";
 import { SharedCodexProxyHost } from "../../modules/chat/infra/native/proxy";
 import { clearAndConfirmOriginalConnectorVerificationReceipt } from "../../modules/computer/infra/mcp/receipt";
@@ -21,7 +20,6 @@ import {
   NativeReadonlyWorkspace,
   SAFE_OPEN_HELPER,
 } from "../../modules/computer/infra/native/readonly";
-import { discoverWorkspaceGitMetadata } from "../../modules/computer/infra/native/verification";
 import { ownerComputerConsentDigest } from "../../modules/computer/infra/repo/consent";
 import { UPDATE_IDLE_CHECK_MS } from "../../modules/release/contract/updater";
 import {
@@ -67,11 +65,9 @@ const host = composeDesktopHost({
     ReadCodexModelCatalogue,
     PhysicalCodexHandoffAuthority,
     exactProject,
-    buildHostCompactionHandoff,
     ownerComputerConsentDigest,
     clearConnectorVerificationReceipt,
     clearAndConfirmOriginalConnectorVerificationReceipt,
-    discoverWorkspaceGitMetadata,
   },
 });
 

@@ -27,7 +27,6 @@ TypeScript routes outside this accepted slice retain their separate consumers.
 - [Conversation conformance](contracts/conversation/conformance.md)
 - [Computer relay ownership](contracts/conversation/relay.md)
 - [Browser exchange attachment](infra/browser.md)
-- [Original live Chat context source](infra/contextsource.md)
 - [Browser model runtime correlation](infra/modelruntime.md)
 - [Lifetime result retention](infra/results.md)
 - [Durable result storage adapter](infra/results/durable.md)
@@ -39,57 +38,105 @@ TypeScript routes outside this accepted slice retain their separate consumers.
 task conversation, the phases of one compaction, the refusals of each transition
 and the validation and reconciliation of a checkpoint. It is pure; identities and
 times are passed in. A transition returns a new session, and none takes an
-`outcome_unknown` operation back to a phase a summary could be sent from. The desktop
-app still runs the TypeScript model, and `services/checkpoint` is a different,
-unconnected design.
+`outcome_unknown` operation back to a phase a summary could be sent from.
 
 Budgets and stored text are JavaScript's, so the package reads and spells JSON as
 `JSON.parse` and `JSON.stringify` do, a lone surrogate included. The session's own
 rules bound an identity by 160 UTF-16 units; the record schemas bound the same
 fields by code points, as the TypeScript schemas do.
-`tests/fixtures/context-{session,checkpoint,value}-rows.json` hold the verdicts:
-`tests/unit/context-*-rows.test.ts` compute them from the TypeScript (`vitest -u`
-rewrites them) and the Go tests replay them.
+`tests/fixtures/context-{session,checkpoint,value}-rows.json` hold the verdicts
+recorded from the replaced TypeScript; the files are frozen and the Go tests
+replay them.
 
 `infra/repos/session` is the store of those records under
 `context-continuity/tasks/<binding key>/`, byte for byte as the TypeScript store
-writes them (`src/modules/chat/infra/repo/`), with the same operations in the
-same order of writes: session, admission lease, checkpoints and their retention,
-original sources, summaries and summary attempts, publication, retirement,
-deletion and the sweep of closed tasks. `app/ports/repo.ContextStore` is what
-compaction needs of it. Nothing opens it yet.
+it replaced wrote them, with the same operations in the same order of writes:
+session, admission lease, checkpoints and their retention, original sources,
+summaries and summary attempts, publication, retirement, deletion and the sweep
+of closed tasks. `app/ports/repo.ContextStore` is what compaction needs of it.
+Only the core opens that root: the desktop holds no reader or writer of it.
 
 Every change is done, refused with nothing changed (`failure.Refused`), or
 unproven; after the first write of an operation a failure is never a refusal. A
 new directory is synced into its parent before anything in it is answered done.
 A sweep deletes only when the caller states that the task registry was loaded.
 
-Go and TypeScript processes exclude each other through the admission lease, and
-`tests/integration/admission` runs one against the other. That lease covers one
-compaction. The other writers, deletion and retention among them, are serialized
-inside one process only, in both languages, so only one of the two stores may
-own a state root. The Go store also takes, repairs and releases a lease under a
+The admission lease covers one compaction. The other writers, deletion and
+retention among them, are serialized inside one process only, so one process may
+own a state root. The store also takes, repairs and releases a lease under a
 kernel lock on that root, so a slow reclaimer cannot remove the lease of its
-successor. The TypeScript store takes no such lock and keeps that defect.
-Retention orders checkpoints of one creation time by id, bytewise in Go and by
-locale in TypeScript; with one owner of a root the two orders never meet.
-`tests/fixtures/context-{record,file,tree}-rows.json` hold the verdicts, the
-bytes and one whole tree, computed by
-`tests/unit/context-record-rows.test.ts`; Go rewrites that tree unchanged and
-writes it again from the same calls.
+successor. `tests/fixtures/context-{record,file,tree}-rows.json` hold the
+verdicts, the bytes and one whole tree recorded from the replaced TypeScript
+store; the files are frozen, and Go rewrites that tree unchanged and writes it
+again from the same calls.
 
-`app/services/session` is the compaction use case over that store
-(`src/modules/chat/app/service/compact-context.ts` and
-`apps/desktop/provider/continuity.ts`): the same codes, limits and order, with
-the provider, the host compaction codec, the clock and checkpoint names behind
+`app/services/session` decides what happens to a context. Compaction uses the
+provider, the host compaction codec, the clock and checkpoint names behind
 `app/ports/client/context.go`. Each step of the session is durable before the
 effect it announces; a summary or a handoff that may have left is only observed,
 also after a restart. A turn carrying the exact marker finishes a compaction
-that stopped after the offer, a failed retirement included. Calls about one task run one at a time. Which checkpoints
-reached a conversation is kept in memory only, so the first turn after a restart
-repeats the context once. Nothing wires it yet.
+that stopped after the offer, a failed retirement included. Calls about one task
+run one at a time; a turn that arrives while its thread is compacted is refused
+before anything is sent. Which checkpoints reached a conversation is kept in
+memory only, so the first turn after a restart repeats the context once.
 `tests/integration/continuity` ends a process after each write and effect and
 finishes the compaction in another.
+
+`SummaryTurns`, in the same package, drives the pages of summaries through
+`ContextPages` and the connector's fence through `ContextFence`. A prompt
+leaves only after `possible_send` is stored, and a recorded request is only
+observed. The fence comes down only when the turn is known to be over. A page
+sends into the conversation the reference names and no other, and resets it
+only while it still shows that one. A note of a send is granted only for the
+address the attempt was prepared from and the turn it already recorded, and the
+page is looked at once more right before the click. A record that cannot be
+read concludes nothing: the compaction is observed again. An ask the desktop
+never took, and any lost before the submit, leaves the summary unsent and the
+session open; a submit it took stays unknown. A completed turn with no usable
+output is stored blocked first, then its attempt goes, then its fence. Only a
+completed turn stores a code that says so: the desktop's check of a history sees
+no turn, and where it refuses with such a code `SUMMARY_CHECK_REFUSED` is stored
+in its place. A source is retired only once the desktop says the stored
+conversation address is cleared.
+
+What a summary may claim is read from the original history the store holds
+(`domain/session/evidence.go`): the receipts, the calls with no result and what
+the checkpoint the history carries had proven. The desktop reads that checkpoint
+off the host's wire and uploads it beside the page's answer. It counts only where
+the stored history names its id in a transport marker: a history that names none
+carries none, as the replaced TypeScript had it, and one bound elsewhere or
+another than the history names blocks the compaction with
+`SUMMARY_CHECKPOINT_REFUSED`, as an unreadable one does. Where the store has
+its own record of it, that record counts, and the uploaded copy only once the
+store has proven it has none. A record that cannot be read concludes nothing: the
+turn's attempt and fence stay and it is observed again. `tests/fixtures/history-facts.json`
+holds what the replaced TypeScript answered. The ceilings of a handoff are Go's
+too: `chat.session.open` answers them and the desktop's codec applies them.
+
+`Recover` is what a start makes of the store for the fence: every summary past
+`prepared` is fenced, a store that cannot be read keeps every fence, and a
+fence that cannot be reconciled is held by a sentinel record. An attempt whose
+session is stored blocked by its completed turn is removed instead of fenced,
+and only once every task, attempt and session was read. After the fence follows
+the store, the start writes what it concluded to `summary-fence-recovery.json`
+in the state directory, for diagnostics only; a write that fails decides
+nothing. `Shown` is what a restored task shows. The orphan sweep removes only contexts whose every
+operation is over.
+
+`desktop/continuity` serves this as `chat.session.*`. The desktop keeps what
+only it can do: it parses the host's compaction wire shapes and writes its
+handoff (`apps/desktop/provider/continuity.ts`), types a summary prompt into a
+page and reads the answer (`apps/desktop/chat/summary.ts`), and holds the
+connector's fence files. Go asks for those over a queue the desktop polls
+(`chat.session.next`, `answer`, `note`); a lost channel makes every open ask
+unknown. A history travels in parts of at most 256 KiB, checked by length and
+digest before use. A call that outlives a client deadline answers with a job
+number and its result comes on the queue. From the Quit claim no compaction
+starts, the open ones are waited for inside the drain limit, and what is still
+open stays unknown with its fence raised. Without the core nothing is compacted,
+prepared or deleted. Tests that drive the bridge against it on any platform
+use `tests/fixtures/context-session`: `farol serve` takes a state directory only
+with a macOS profile.
 
 ## Route B turn records
 
@@ -128,33 +175,88 @@ processes; they are no power-loss or installed evidence.
 
 ## Saved conversation record
 
-`domain/conversation` (`retained.go`, `host.go`, `canonical.go`, `session.go`) holds the
-one saved ChatGPT conversation and the policy over it, and
+Go alone reads, decides and writes the one saved ChatGPT conversation of a
+profile. `domain/conversation` (`retained.go`, `host.go`, `canonical.go`,
+`session.go`) holds the record and the policy over it,
+`app/services/conversation` is its one owner for a run, and
 `infra/repos/conversation` implements `SavedConversationStore`
 (`app/ports/repo/conversation.go`) over
 `<state>/chatgpt-conversation/chatgpt-conversation.json`: the names, bytes, mode
-0600 and 16 KiB bound of the TypeScript store. The state directory it is given,
-with everything above, is trusted; nothing below it is reached through a link.
-Nothing opens it: the desktop app still uses
-`src/apps/desktop/chatgpt/conversations.ts` with
-`apps/desktop/chat/{session,recover}.ts`.
+0600 and 16 KiB bound of the TypeScript store it replaced, so an old profile
+opens and a revert reads what this wrote. The state directory is the launch's;
+no request names it. That directory and everything above is trusted; nothing
+below it is reached through a link.
 
 The record is `retained` with an address, or `unresolved` when the page gave
 none. A task that never reached the account changes nothing; every other
-outcome, an unknown one included, is saved. A start only reads: a retained
-address that is not canonical is not opened, and the file stays as it is.
-`Save` and `Clear` answer `written`, `refused` (nothing changed) or `unproven`
-(the record may have changed). Only `written` is success, and after any other
-answer the profile knows nothing of the record until the next start, so the
-write is not repeated.
+outcome, an unknown one included, is saved. An address the next start would not
+open is refused, held to the same fixture origin the start named, and the
+earlier file stays. A start reads once, and writes only for the missed task
+below: a record that is corrupt, unsafe or unreadable, or whose retained address
+is not canonical, leaves the conversation `unavailable` and the file as it is. `Save`
+and `Clear` answer `written`, `refused` (nothing changed) or `unproven` (the
+record may have changed). Only `written` is success, and after any other answer
+to a `Save`, or an unproven `Clear`, the profile knows nothing of the record
+until the next start, so the write is not repeated.
 
-Golden rows recorded from the TypeScript owners state the
+The desktop asks `chat.conversation.recover` once at start, after the core is
+attached, `chat.conversation.retain` for each finished task and
+`chat.conversation.remove` for the owner's reset. Each is answered `ok`,
+`refused` (nothing written) or `unknown`. `apps/desktop/chat/retained.ts` keeps
+the last answer and shows it without asking again: the view, what a task reports
+and why a new task is not admitted. A task's own continuity is returned to that
+task and not kept: what lasts follows the view. Without a Go core, before an answer and
+after an unanswered change it shows `unavailable`, so nothing is sent over a
+record that is not proven. An unanswered change is final for the run: no further
+change leaves, no later answer replaces what is shown, and Quit and an update
+stay unconfirmed. Quit closes it only after every admitted command has ended,
+and waits for the calls under way; a finished task that still came too late
+leaves Quit and an update unconfirmed. A running conversation is still
+the desktop's own reason to refuse a new task.
+
+Reset, preparation and submit take the one `chatgpt-task` lane
+(`host/admission.ts`): a reset until the page is reset, a submit until its task
+has its record. An open file picker holds nothing, so the owner may reset under
+it; the preview is then not published. Nor is one published where a
+conversation was started under the picker, and an earlier preview is not sent
+while there is one: its pinned client admits no second task. A preview keeps the
+record's mark from where it was begun. Just before the dispatch intent is asked for, and again at
+the last look before the click, a Send is refused if the record refuses a task
+or has changed since.
+
+A task's conversation is recorded before its result reaches the ledger. Where
+the app or the core ends between the task and its record, the ledger still has
+the operation. `recover`, asked after the ledger recovered, reads the shared
+journal through the `SharedOperation` port that boot wires over the ledger's
+owner. The operation is unsettled when its intent is stored, it is not
+acknowledged and its result is absent, `completed` or `outcome_unknown`. An
+unsettled operation that the record does not name, whether the record names
+another or there is none, is saved `unresolved`: that start and every later one
+asks for a review instead of opening the older chat. A ledger that cannot be
+read leaves the conversation `unavailable`.
+
+A reset made after such an operation stays made. Nothing in the removed record
+could say which operation it followed, so `remove` first has the ledger's owner
+dismiss the unsettled operation: acknowledged and undelivered, kept as
+interrupted where it had no result. The dismissal is the owner's act, so it is
+written also on the journal that a fresh start keeps closed to changes. The
+removal is refused only where neither file changed: a refused or unwritten
+dismissal keeps both, while a record that stays after a written one, like an
+unknown answer, leaves the profile knowing nothing of its conversation until the
+next start. The answer to a proven removal names the
+operation it dismissed, and the desktop drops the result it holds of that one,
+and of no other, before it resets the page. A profile whose earlier reset left an
+operation unacknowledged is asked for one review.
+
+Golden rows recorded from the TypeScript owners before they were deleted are
+frozen: the
 [file](../../../../tests/fixtures/retained-conversation-records.json) and the
 [decisions](../../../../tests/fixtures/retained-conversation-policy.json). An
-address needs a scheme, and a host and port that TypeScript's schema accepts on
+address needs a scheme, and a host and port that TypeScript's schema accepted on
 load; `host.go` restates the cases where a browser's parser refuses them. It is
-stricter for a web host with non-ASCII characters or an `xn--` label, which is
-refused. An address that is not canonical is never opened.
+stricter for a web host with non-ASCII characters or an `xn--` label: such a
+record was read by the TypeScript store and never opened, and Go reports it as
+corrupt, with the same result: unavailable, and the file stays.
 
 ## Route B turns
 
@@ -527,15 +629,36 @@ call that itself stored the intent. A repeat, after a lost answer or by a second
 caller, is done and not granted. An intent that was unproven once is never
 answered as done in that process; a restart retains it as an unknown outcome.
 `Recover` and `RecoverDeep` each run once and open their journals for changes; a
-fresh start over any shared record leaves it closed, and so does a core that was
-not asked to recover.
+core that was not asked to recover takes none.
+
+Every start with a Go core is a fresh start: it delivers nothing of an earlier
+process, and opens the shared journal only where the stored operation is settled
+(`domain/operation.Reopen`):
+
+| stored at the start                                       | the start                | shared journal |
+| --------------------------------------------------------- | ------------------------ | -------------- |
+| nothing, or `delivery_acknowledged`                       | writes nothing           | open           |
+| `prepared`: its message never left                        | acknowledges the preview | open           |
+| `dispatch_intent`, or `result_retained` with any result   | changes nothing          | closed         |
+| unreadable, foreign or newer, or the write above not done | fails                    | closed         |
+
+The run marker is no part of this rule. An open journal sends nothing again: the
+next operation has its own id and the stored one takes no second intent. A closed
+journal stays closed at every later start until the record is acknowledged, which
+only the owner's conversation reset does there (`Dismiss`, for a result that is
+`completed`, `outcome_unknown` or missing); the start after it opens the journal.
+Deep-test attempts have journals of their own and do not touch this one.
 
 `Prepare` and `Intent` take the admission lease, as do a deep test's
 `Acknowledge` and recovery. A deep recovery takes it once, for the attempts that
 were prepared or intended; the retained ones are only read, so the work of a start
-does not grow with them. `Retain`, `Discard`, the shared `Acknowledge` and the
-shared recovery take none. A new attempt is prepared only while the history stays
-within the bounds its readers refuse past.
+does not grow with them. `Retain`, `Discard` and the shared `Acknowledge` take
+none. The shared recovery, fresh or not, takes it only for a stored preview: it
+reads the record again under the lease and applies its rule to that one, so no
+intent is stored between the read and the discard. A lease that is held or cannot
+be used fails that recovery, which writes nothing and leaves the journal closed.
+A new attempt is prepared only while the history stays within the bounds its
+readers refuse past.
 
 Where it differs from the TypeScript journal it replaced: a pipe in a file's
 place is refused instead of waited for, the lease is verified again directly
@@ -548,19 +671,25 @@ steps that take it, so one owner writes the ledger at a time.
 ### The desktop side
 
 `desktop/operation` serves `chat.operation.*`; a launch without a state directory
-has none of them. `apps/desktop/chat/ledger.ts` is the one caller in the app:
+has none of them. Its `prepare` and `intent` take the journal of a deep-test
+attempt only: the shared journal's preview and intent are written by the prepared
+task's owner, in process. `apps/desktop/chat/ledger.ts` is the one caller in the
+app:
 
-- a Send follows only a granted answer to its own `intent`; any other answer that
-  is not a plain refusal drops the preview and is reported as unconfirmed;
+- a Send follows only a granted answer to the call that stored its intent: a
+  deep test's `intent`, an attachment task's `chat.task.submit`; any other answer
+  that is not a plain refusal drops the preview and is reported as unconfirmed;
 - a done answer whose record is not in the phase its command ends in is unknown;
-  a discard keeps refused and unknown apart up to the window;
+  a cancelled preview keeps refused and unknown apart up to the window;
 - recovery is asked once, at the start of the app, before anything can send;
 - from the Quit claim no command that writes is admitted, no preview is kept and
   no Send is permitted or clicked. A command already admitted (a submit, cancel,
   acknowledgement, conversation reset or deep test) still writes its result, and
   Quit waits for it, the task saves and the calls under way within its one
-  deadline. A command that has not ended, an unproven write and a result the
-  ledger refused leave the quit unconfirmed. The two previews' own preparation is
+  deadline, in one order (`boot/quit.ts`): the commands and task saves, then
+  the saved conversation closes, then the ledger, then the core. A command that
+  has not ended, an unproven write and a result the ledger refused leave the
+  quit unconfirmed. The two previews' own preparation is
   not waited for: it holds a file picker open and sends nothing;
 - an installed update waits while a write of the run is unconfirmed or Go does
   not answer.
@@ -568,6 +697,71 @@ has none of them. `apps/desktop/chat/ledger.ts` is the one caller in the app:
 `apps/desktop/update/obligations.ts` still reads the files, never writing them,
 for the tools that run without a core; its schema is
 `src/apps/desktop/chatgpt/record.ts`.
+
+## Prepared ChatGPT task
+
+`app/services/task` holds the one task the owner is looking at, read-only or
+attachment, and `desktop/task` serves it as `chat.task.*`. The rules are in
+`domain/task`. The task is in memory only: a restart forgets it, and nothing was
+sent. It lives ten minutes and is expired at that moment, not after it, by Go's
+monotonic clock or by the wall clock, whichever gets there first: the monotonic
+one stands still while the Mac sleeps, and a wall clock set back lengthens
+nothing. The desktop's `expiresAt` is what the preview shows.
+
+The desktop sends the facts only it knows with every question: its build and
+what the saved settings say now (review required, the digest of the verified
+ChatGPT record and its build, the computer generation, the last workspace check
+and which workspaces have an identity). No facts are stored. `current` answers,
+and writes nothing:
+
+- `refusal`: why a new preview may not be made, in the order the owner is told;
+- of a held task: the `code` that stops it, whether the preview is to be dropped,
+  whether it still `stands` to be shown again and whether the account may be
+  asked about (`confirmable`).
+
+A read-only task has no record and no copy: its one Send is the Go read intent
+(see [admission](admission.md)). An attachment task has both:
+
+- `prepare` copies the picked files, then records the operation; a record that
+  was not stored keeps no copy. Of two preparations one is held. `current` and
+  `prepare` name the preview the desktop still shows: a held one that was not
+  sent and is named no more, its cancel having never arrived, holds nothing back,
+  and the next preparation gives it up, its copies and record included;
+- the files are copied with no other command waiting: `chat.task.prepare` alone
+  is served concurrently. Meanwhile `prepare` and `current` refuse as pending,
+  and a `cancel` of that operation is answered at once: nothing of it is held or
+  recorded. A copy that takes more than 4 seconds is refused; what it brings is
+  removed when the read returns, and no other file is taken in until then. A
+  core that is shut down does not wait for it;
+- `submit` judges the task again, reads its copies again and records the intent.
+  The permit is of the moment it was asked. A refused intent leaves the preview;
+  an intent that may be stored is answered unknown, its copies are removed and no
+  later call of this process grants it;
+- `cancel` removes the copies and discards a record that was never sent, or
+  leaves the record to the next start (`keepRecord`). It answers whether the
+  copies are gone and, beside that, a discard that was refused or unproven: the
+  desktop reports a clean-up as failed only where the removal is not confirmed,
+  and after its ledger closed it still asks, leaving the record;
+- `recover` removes what an earlier run left, once, before anything is taken in.
+
+`infra/repos/staging` keeps the copies under
+`<state>/attachment-staging/<operation id>/`, directories 0700 and files 0600:
+one to four distinct plain files of this user with one name each, at most 10 MiB
+a file and 20 MiB together. A copy that cannot be removed is reported, and no
+further file is taken in until the next start. It supports macOS and Linux;
+elsewhere nothing is staged. No failure names a file, and neither a prompt nor a
+file name reaches a log or a code. The path the picker answered crosses the wire
+once.
+
+`apps/desktop/chat/prepared.ts` is the desktop's side. It shows the preview,
+opens the picker, builds the prompt and drives the page. It asks `current` before
+the picker and before the permit, counts the calls that write the ledger with its
+own, keeps no preview and permits no click from the Quit claim on, and lets Quit
+wait for every removal of copies (`attachment-staging`): first for the admitted
+commands, which may still start one, then for the removals, so that a late
+failure is in the drain receipt. The core is closed all the same. The saved
+conversation is still asked at the same three points: after the picker, before
+the permit and directly before the click.
 
 ## Turn and five-slot scheduling
 
@@ -730,10 +924,8 @@ agreement with Desktop/Core; no generic invoke/eval route may fill that gap.
 | Existing source/test family                                                                     | Go preparation evidence                                                                                                                   | Remaining cutover evidence                                                                                                  |
 | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `src/modules/chat/domain/turn.ts`, `tests/unit/turn.test.ts`                                    | Separate Send/acceptance; increasing deltas; completion needs a delta; exact generation/call; cancellation and lost tool ACK stay unknown | Application Computer execution and same-call result delivery                                                                |
-| `run-turn.ts`, `chat-failures.test.ts`, `chat-turn.test.ts`                                     | Same logical turn cannot get another operation dispatch; repeated/foreign/late events rejected; refusal differs from unknown              | Atomic admission/journal failure windows; real provider prepare/dispatch; Computer delivery                                 |
 | `task/remote.ts`, `runtime/lifecycle.test.ts`                                                   | Five leases; sixth waits; same task cannot own two views; release needs settled lifecycle and exact delivery ACK                          | Real WebContentsView creation, navigation, document observation and close/drain                                             |
 | `domain/operation`, `app/services/operation`, `chat-operation-ledger.test.ts`                   | Known result metadata survives undelivered observation; unknown is non-retryable and not reusable                                         | None: the Go ledger owns the format, private-file bounds, atomic writes and recovery                                        |
-| `event-stream.ts`, `mechanisms.test.ts`, `runtime-sse.test.ts`                                  | Bounded retention; exact/duplicate ACK; retained replay; terminal-last; independent cursor drain/timeout/disconnect                       | Real socket backpressure and Core gap/snapshot mapping                                                                      |
 | `provider/chatgpt.test.ts`, `farol-model-streaming-transport.test.ts`, `chatgpt/output.test.ts` | Source behavior vectors documented above; no Responses parity claim                                                                       | FIFO semantic/tool rounds, exact continuations, final-output validation, body/framing/UTF-16 bounds and same-upstream drain |
 
 The queue deliberately adds waiting where the current registry returns capacity.
