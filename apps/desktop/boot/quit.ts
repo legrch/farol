@@ -85,6 +85,8 @@ export function armQuit(
           ),
         ),
       ),
+    commandsEnded: (deadlineAt) =>
+      done.operationLedger.ended(deadlineAt, Promise.resolve()),
     connectorStartInFlight: cells.connector.startInFlight.get,
     startupConnectionChecking: cells.connector.startupChecking.get,
     stopAndConfirmComputerMcp: connectorHost.stopAndConfirmComputerMcp,

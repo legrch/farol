@@ -64,6 +64,7 @@ function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
     ownedLocalRuntimes: [],
     stopRuntime: () => void log.push("stop-runtime"),
     closeTaskSaves: () => Promise.resolve(),
+    commandsEnded: () => Promise.resolve(),
     taskSaveQuitBudgetMs: 8_000,
     now: () => 1_000,
     ...overrides,
@@ -245,6 +246,49 @@ describe("quitCollect", () => {
     expect(close).not.toHaveBeenCalled();
     finish();
     await closing;
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  // A Send admitted before Quit removes its copies when it ends, which is after
+  // Quit collected: nothing was outstanding then.
+  it("waits for the admitted commands before it reads the removals", async () => {
+    const stagingCleanups = createCleanups();
+    const ledger = createOperationLedger(() => null);
+    const ended = (deadlineAt: number) =>
+      ledger.ended(deadlineAt, Promise.resolve());
+    let end!: () => void;
+    const send = ledger.operation(
+      async () => {
+        await new Promise<void>((resolve) => (end = resolve));
+        await stagingCleanups
+          .track(() => Promise.reject(new Error("stayed")))
+          .catch(() => undefined);
+      },
+      () => undefined,
+    );
+    const close = vi.fn(async () => undefined);
+    const closers = quitCollect(
+      ports([], {
+        stagingCleanups,
+        closeTaskSaves: ended,
+        commandsEnded: ended,
+        desktopGoCore: () => ({ close }) as never,
+        operationsStore: () => ({ record: () => {} }) as never,
+        now: () => Date.now(),
+      }),
+    )({ deadlineAt: Date.now() + 5_000 });
+    const results = Promise.allSettled(closers.map((closer) => closer.close()));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    end();
+    await send;
+    expect(
+      (await results).map((result, at) => [closers[at]!.name, result.status]),
+    ).toEqual([
+      ["installed-updater", "fulfilled"],
+      ["attachment-staging", "rejected"],
+      ["live-task-saves", "fulfilled"],
+      ["go-core", "fulfilled"],
+    ]);
     expect(close).toHaveBeenCalledTimes(1);
   });
 

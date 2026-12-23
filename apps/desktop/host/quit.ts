@@ -275,6 +275,7 @@ export function assembleQuit(ports: QuitPorts): void {
       desktopGoCore: ports.desktopGoCore,
       savedBridge: ports.savedBridge,
       closeTaskSaves: ports.closeTaskSaves,
+      commandsEnded: ports.commandsEnded,
       taskSaveQuitBudgetMs: TASK_SAVE_QUIT_BUDGET_MS,
       connectorStartInFlight: ports.connectorStartInFlight,
       startupConnectionChecking: ports.startupConnectionChecking,

@@ -183,6 +183,7 @@ async function fixture(
     savedBridge: { get: () => null, set: () => {} },
     stopTaskAdmission: () => {},
     closeTaskSaves: options.closeTaskSaves ?? (async () => {}),
+    commandsEnded: async () => {},
     connectorStartInFlight: () => null,
     startupConnectionChecking: () => false,
     stopAndConfirmComputerMcp: async () => {},

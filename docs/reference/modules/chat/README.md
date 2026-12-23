@@ -731,9 +731,11 @@ once.
 opens the picker, builds the prompt and drives the page. It asks `current` before
 the picker and before the permit, counts the calls that write the ledger with its
 own, keeps no preview and permits no click from the Quit claim on, and lets Quit
-wait for every removal of copies (`attachment-staging`). The saved conversation
-is still asked at the same three points: after the picker, before the permit and
-directly before the click.
+wait for every removal of copies (`attachment-staging`): first for the admitted
+commands, which may still start one, then for the removals, so that a late
+failure is in the drain receipt. The core is closed all the same. The saved
+conversation is still asked at the same three points: after the picker, before
+the permit and directly before the click.
 
 ## Turn and five-slot scheduling
 

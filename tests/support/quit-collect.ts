@@ -34,6 +34,7 @@ export function collectFromContext(
       savedBridge: context.bridge.saved,
       closeTaskSaves: async (deadlineAt) =>
         context.closeTaskSaves?.(deadlineAt),
+      commandsEnded: () => Promise.resolve(),
       taskSaveQuitBudgetMs: 8_000,
       connectorStartInFlight: () => context.connectorStartInFlight,
       startupConnectionChecking: () => context.startupConnectionChecking,

@@ -48,6 +48,8 @@ export type CollectPorts = Readonly<{
   /** Waits for the admitted turns' ends and the live tasks' commands, drains
    * the registry and takes no more; see task/remote. */
   closeTaskSaves: (deadlineAt: number) => Promise<void>;
+  /** The barrier of the task saves: every admitted command has ended. */
+  commandsEnded: (deadlineAt: number) => Promise<void>;
   taskSaveQuitBudgetMs: number;
   connectorStartInFlight: () => Promise<void> | null;
   startupConnectionChecking: () => boolean;
@@ -106,11 +108,17 @@ export function quitCollect(
     // Its copies are asked away while the core is there to remove them; the
     // record is left to the next start.
     if (attachmentTask) ports.preparedTasks.drop(attachmentTask.operationId);
-    // Also covers a discard whose slot was already cleared, and one that failed
-    // earlier in this process.
+    // Also covers a discard whose slot was already cleared, one that failed
+    // earlier in this process and one that a command admitted before Quit
+    // still starts: the commands end first, then the removals are read.
+    const saveDeadline = () =>
+      Math.min(context.deadlineAt, ports.now() + ports.taskSaveQuitBudgetMs);
     closers.push({
       name: "attachment-staging",
-      close: () => ports.stagingCleanups.settled(),
+      close: async () => {
+        await ports.commandsEnded(saveDeadline());
+        await ports.stagingCleanups.settled();
+      },
     });
     const agentCheck = ports.takeAgentCheck();
     if (agentCheck) {
@@ -192,13 +200,7 @@ export function quitCollect(
     // never ends.
     const taskSaves: OwnedCloser = {
       name: "live-task-saves",
-      close: () =>
-        ports.closeTaskSaves(
-          Math.min(
-            context.deadlineAt,
-            ports.now() + ports.taskSaveQuitBudgetMs,
-          ),
-        ),
+      close: () => ports.closeTaskSaves(saveDeadline()),
     };
     closers.push(
       ...goCoreQuitClosers(
