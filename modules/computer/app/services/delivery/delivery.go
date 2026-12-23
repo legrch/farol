@@ -186,6 +186,9 @@ func (d *Delivery) initialize(ctx context.Context) error {
 	snapshot, err := d.dependencies.Store.Load(ctx)
 	if err != nil {
 		d.initialErr = err
+		// A read cut off by its own caller says nothing about the store: the
+		// next call reads it again.
+		d.initialAttempted = ctx.Err() == nil
 		return err
 	}
 	identity := d.dependencies.Identity
