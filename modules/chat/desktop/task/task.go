@@ -1,0 +1,41 @@
+// Package task is the desktop adapter of the prepared ChatGPT task: the
+// chat.task.* methods over its one owner. None of them is concurrent, so the
+// answers leave in the order of the changes. The desktop app's previews are
+// their caller.
+//
+// An "ok" answer is done, a "refused" one wrote and sent nothing and an
+// "unknown" one may have written. A done submit permits the one Send only where
+// it says granted. No answer and no code carries a prompt or a file name, save
+// the facts of the files a preparation copied.
+package task
+
+import (
+	"context"
+
+	service "github.com/legrch/farol/modules/chat/app/services/task"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+// Methods exposes the owner of the prepared task.
+func Methods(owner *service.Service) map[string]desktop.Method {
+	return map[string]desktop.Method{
+		"chat.task.recover": recovery(owner),
+		"chat.task.current": current(owner),
+		"chat.task.prepare": prepare(owner),
+		"chat.task.submit":  submit(owner),
+		"chat.task.cancel":  cancel(owner),
+	}
+}
+
+// effect is a method that may change something. It carries an operation
+// identity, which nothing here deduplicates: the desktop never resends a call.
+// The body is strict JSON of the closed wire shape before it is decoded.
+func effect[T any](shape string, handle func(context.Context, T) (*desktop.Outcome, error)) desktop.Method {
+	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+		var body T
+		if r.OperationID == "" || desktop.DecodeBody(r, shape, &body) != nil {
+			return desktop.InvalidRequest()
+		}
+		return handle(ctx, body)
+	}}
+}

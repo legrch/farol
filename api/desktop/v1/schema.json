@@ -166,6 +166,11 @@
     "chat.operation.discard": "effect",
     "chat.operation.recover": "effect",
     "chat.operation.read": "read",
+    "chat.task.recover": "effect",
+    "chat.task.current": "read",
+    "chat.task.prepare": "effect",
+    "chat.task.submit": "effect",
+    "chat.task.cancel": "effect",
     "chat.conversation.recover": "effect",
     "chat.conversation.retain": "effect",
     "chat.conversation.remove": "effect",
@@ -8138,6 +8143,172 @@
       "fields": {
         "records": { "type": "ChatOperationRecord[]", "maxItems": 256 }
       }
+    },
+    "ChatTaskRecover": { "type": "object", "fields": {} },
+    "ChatTaskRecovered": { "type": "object", "fields": {} },
+    "ChatTaskWorkspace": {
+      "type": "object",
+      "fields": {
+        "workspaceId": { "type": "string", "minBytes": 1, "maxBytes": 128 },
+        "identified": { "type": "boolean" }
+      }
+    },
+    "ChatTaskSettings": {
+      "type": "object",
+      "fields": {
+        "reviewRequired": { "type": "boolean" },
+        "account": {
+          "type": "string",
+          "minBytes": 64,
+          "maxBytes": 64,
+          "optional": true,
+          "description": "The digest of the verified ChatGPT record."
+        },
+        "accountBuildId": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 256,
+          "optional": true
+        },
+        "computerGeneration": { "type": "decimal" },
+        "verifiedWorkspaceId": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 128,
+          "optional": true
+        },
+        "verifiedGeneration": { "type": "decimal", "optional": true },
+        "workspaces": { "type": "ChatTaskWorkspace[]", "maxItems": 1024 }
+      }
+    },
+    "ChatTaskFacts": {
+      "type": "object",
+      "fields": {
+        "buildId": { "type": "string", "minBytes": 1, "maxBytes": 256 },
+        "settings": {
+          "type": "ChatTaskSettings",
+          "optional": true,
+          "description": "Absent while the saved settings cannot be read."
+        }
+      }
+    },
+    "ChatTaskCurrent": {
+      "type": "object",
+      "fields": {
+        "kind": { "type": "string", "values": ["readonly", "attachment"] },
+        "operationId": {
+          "type": "string",
+          "minBytes": 36,
+          "maxBytes": 36,
+          "optional": true,
+          "description": "The preview on screen; absent when there is none."
+        },
+        "workspaceId": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 128,
+          "optional": true
+        },
+        "facts": { "type": "ChatTaskFacts" }
+      }
+    },
+    "ChatTaskVerdict": {
+      "type": "object",
+      "fields": {
+        "refusal": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 120,
+          "optional": true,
+          "description": "Why a new preview may not be made."
+        },
+        "code": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 120,
+          "optional": true,
+          "description": "Why the named preview may not be sent."
+        },
+        "drop": { "type": "boolean" },
+        "stands": { "type": "boolean" },
+        "confirmable": { "type": "boolean" }
+      }
+    },
+    "ChatTaskPrepare": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "kind": { "type": "string", "values": ["readonly", "attachment"] },
+        "workspaceId": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 128,
+          "optional": true
+        },
+        "facts": { "type": "ChatTaskFacts" },
+        "paths": { "type": "text[]", "maxItems": 4, "optional": true }
+      }
+    },
+    "ChatTaskFile": {
+      "type": "object",
+      "fields": {
+        "name": { "type": "string", "minBytes": 1, "maxBytes": 1024 },
+        "mimeType": {
+          "type": "string",
+          "values": [
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "application/pdf",
+            "text/plain",
+            "text/markdown"
+          ]
+        },
+        "bytes": { "type": "decimal" },
+        "sha256": { "type": "string", "minBytes": 64, "maxBytes": 64 },
+        "stagedPath": { "type": "string", "minBytes": 1, "maxBytes": 8192 }
+      }
+    },
+    "ChatTaskPrepared": {
+      "type": "object",
+      "fields": {
+        "expiresAt": { "type": "string", "minBytes": 1, "maxBytes": 40 },
+        "files": { "type": "ChatTaskFile[]", "maxItems": 4 }
+      }
+    },
+    "ChatTaskSubmit": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "facts": { "type": "ChatTaskFacts" }
+      }
+    },
+    "ChatTaskSubmitted": {
+      "type": "object",
+      "fields": {
+        "granted": { "type": "boolean" },
+        "code": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 120,
+          "optional": true
+        },
+        "drop": { "type": "boolean" }
+      }
+    },
+    "ChatTaskCancel": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "keepRecord": {
+          "type": "boolean",
+          "description": "Leave the ledger's record to the next start."
+        }
+      }
+    },
+    "ChatTaskCancelled": {
+      "type": "object",
+      "fields": { "removed": { "type": "boolean" } }
     }
   }
 }

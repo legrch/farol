@@ -1,0 +1,30 @@
+package task
+
+import (
+	"context"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	service "github.com/legrch/farol/modules/chat/app/services/task"
+	"github.com/legrch/farol/modules/chat/domain/operation"
+	"github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+// prepare is chat.task.prepare: the one call that takes the selected paths.
+func prepare(owner *service.Service) desktop.Method {
+	return effect("ChatTaskPrepare", func(ctx context.Context, body wire.ChatTaskPrepare) (*desktop.Outcome, error) {
+		command := service.PrepareCommand{
+			ID: body.OperationId, Kind: operation.Kind(body.Kind),
+			Workspace: value(body.WorkspaceId), Facts: taken(body.Facts),
+		}
+		if body.Paths != nil {
+			command.Paths = *body.Paths
+		}
+		answer, err := owner.Prepare(ctx, command)
+		if err != nil {
+			return refusal(err)
+		}
+		expires, _ := clock.Stamp(answer.Until)
+		return done(wire.ChatTaskPrepared{ExpiresAt: expires, Files: files(answer.Files)})
+	})
+}
