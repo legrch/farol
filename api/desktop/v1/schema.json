@@ -138,6 +138,20 @@
     "chat.route.drain": "effect",
     "chat.route.next": "read",
     "chat.route.stopped": "effect",
+    "chat.session.open": "effect",
+    "chat.session.source.open": "effect",
+    "chat.session.source.part": "effect",
+    "chat.session.source.read": "read",
+    "chat.session.compact": "effect",
+    "chat.session.prepare": "effect",
+    "chat.session.deliver": "effect",
+    "chat.session.confirm": "effect",
+    "chat.session.restore": "effect",
+    "chat.session.delete": "effect",
+    "chat.session.drain": "effect",
+    "chat.session.next": "read",
+    "chat.session.note": "effect",
+    "chat.session.answer": "effect",
     "task.registry.open": "effect",
     "task.registry.read": "read",
     "task.registry.admit": "effect",
@@ -6827,6 +6841,393 @@
         "epoch": { "type": "decimal" },
         "active": { "type": "uint32" }
       }
+    },
+    "ChatSessionOwner": {
+      "type": "object",
+      "fields": {
+        "owner": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "profile": { "type": "string", "minBytes": 1, "maxBytes": 640 }
+      }
+    },
+    "ChatSessionSource": {
+      "type": "object",
+      "fields": {
+        "key": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "length": { "type": "uint32" },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
+    "ChatSessionUpload": {
+      "type": "object",
+      "fields": { "upload": { "type": "decimal" } }
+    },
+    "ChatSessionPart": {
+      "type": "object",
+      "fields": {
+        "upload": { "type": "decimal" },
+        "index": { "type": "uint32" },
+        "data": { "type": "string", "minBytes": 0, "maxBytes": 349528 }
+      }
+    },
+    "ChatSessionRead": {
+      "type": "object",
+      "fields": { "ask": { "type": "decimal" }, "index": { "type": "uint32" } }
+    },
+    "ChatSessionData": {
+      "type": "object",
+      "fields": {
+        "data": { "type": "string", "minBytes": 0, "maxBytes": 349528 }
+      }
+    },
+    "ChatSessionCompact": {
+      "type": "object",
+      "fields": {
+        "thread": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "turn": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "model": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "boundary": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "variant": {
+          "type": "string",
+          "values": ["unary_replacement_history", "streamed_compaction_item"]
+        },
+        "upload": { "type": "decimal" }
+      }
+    },
+    "ChatSessionCompacted": {
+      "type": "object",
+      "fields": {
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,127}$",
+          "optional": true
+        },
+        "checkpoint": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 524288,
+          "optional": true
+        }
+      }
+    },
+    "ChatSessionPrepare": {
+      "type": "object",
+      "fields": {
+        "thread": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "turn": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "model": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "live": { "type": "boolean" },
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,127}$",
+          "optional": true
+        },
+        "origin": {
+          "type": "string",
+          "values": ["unary_replacement_history", "streamed_compaction_item"],
+          "optional": true
+        },
+        "checkpoint": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 524288,
+          "optional": true
+        }
+      }
+    },
+    "ChatSessionPrepared": {
+      "type": "object",
+      "fields": {
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,127}$",
+          "optional": true
+        },
+        "checkpointId": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 640,
+          "optional": true
+        },
+        "context": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 524288,
+          "optional": true
+        }
+      }
+    },
+    "ChatSessionDeliver": {
+      "type": "object",
+      "fields": {
+        "checkpoint": { "type": "string", "minBytes": 1, "maxBytes": 640 }
+      }
+    },
+    "ChatSessionConfirm": {
+      "type": "object",
+      "fields": {
+        "thread": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "turn": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "model": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "item": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 640,
+          "optional": true
+        },
+        "signal": {
+          "type": "string",
+          "values": ["turn_completed", "thread_compacted"]
+        }
+      }
+    },
+    "ChatSessionView": {
+      "type": "object",
+      "fields": {
+        "task": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "epoch": { "type": "decimal" },
+        "phase": {
+          "type": "string",
+          "values": [
+            "active",
+            "quiescing",
+            "checkpoint_requested",
+            "validated",
+            "durably_stored",
+            "handoff_offered",
+            "host_context_confirmed",
+            "old_epoch_retired",
+            "blocked",
+            "outcome_unknown"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "values": ["retained_agent", "canonical_history"],
+          "optional": true
+        },
+        "code": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 640,
+          "optional": true
+        }
+      }
+    },
+    "ChatSessionConfirmed": {
+      "type": "object",
+      "fields": {
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,127}$",
+          "optional": true
+        }
+      }
+    },
+    "ChatSessionTask": {
+      "type": "object",
+      "fields": { "task": { "type": "string", "minBytes": 1, "maxBytes": 640 } }
+    },
+    "ChatSessionRestore": {
+      "type": "object",
+      "fields": {
+        "tasks": { "type": "ChatSessionTask[]", "maxItems": 1024 },
+        "loaded": { "type": "boolean" },
+        "model": { "type": "string", "minBytes": 1, "maxBytes": 640 }
+      }
+    },
+    "ChatSessionRestored": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "string", "values": ["reconciled", "kept"] },
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,127}$",
+          "optional": true
+        },
+        "unresolved": { "type": "uint32" },
+        "held": { "type": "boolean" },
+        "views": { "type": "ChatSessionView[]", "maxItems": 1024 },
+        "swept": { "type": "ChatSessionTask[]", "maxItems": 1024 }
+      }
+    },
+    "ChatSessionDelete": {
+      "type": "object",
+      "fields": {
+        "task": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "model": { "type": "string", "minBytes": 1, "maxBytes": 640 }
+      }
+    },
+    "ChatSessionFenced": {
+      "type": "object",
+      "fields": {
+        "operation": { "type": "string", "minBytes": 1, "maxBytes": 640 },
+        "task": { "type": "string", "minBytes": 1, "maxBytes": 640 }
+      }
+    },
+    "ChatSessionAsk": {
+      "type": "object",
+      "fields": {
+        "ask": { "type": "decimal" },
+        "kind": {
+          "type": "string",
+          "values": [
+            "check",
+            "open",
+            "submit",
+            "observe",
+            "reset",
+            "dispose",
+            "handoff",
+            "raise",
+            "lower",
+            "release",
+            "reconcile"
+          ]
+        },
+        "operation": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 640,
+          "optional": true
+        },
+        "task": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 640,
+          "optional": true
+        },
+        "source": {
+          "type": "string",
+          "values": ["retained_agent", "canonical_history"],
+          "optional": true
+        },
+        "url": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 8192,
+          "optional": true
+        },
+        "boundary": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 640,
+          "optional": true
+        },
+        "variant": {
+          "type": "string",
+          "values": ["unary_replacement_history", "streamed_compaction_item"],
+          "optional": true
+        },
+        "length": { "type": "uint32", "optional": true },
+        "userId": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 1024,
+          "optional": true
+        },
+        "assistantId": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 1024,
+          "optional": true
+        },
+        "checkpoint": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 524288,
+          "optional": true
+        },
+        "fenced": {
+          "type": "ChatSessionFenced[]",
+          "maxItems": 2048,
+          "optional": true
+        }
+      }
+    },
+    "ChatSessionNext": {
+      "type": "object",
+      "fields": {
+        "ask": { "type": "ChatSessionAsk", "optional": true },
+        "view": { "type": "ChatSessionView", "optional": true }
+      }
+    },
+    "ChatSessionNote": {
+      "type": "object",
+      "fields": {
+        "ask": { "type": "decimal" },
+        "userId": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 1024,
+          "optional": true
+        },
+        "assistantId": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 1024,
+          "optional": true
+        },
+        "url": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 8192,
+          "optional": true
+        }
+      }
+    },
+    "ChatSessionAnswer": {
+      "type": "object",
+      "fields": {
+        "ask": { "type": "decimal" },
+        "failed": { "type": "boolean", "optional": true },
+        "code": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 640,
+          "optional": true
+        },
+        "found": { "type": "boolean", "optional": true },
+        "current": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 8192,
+          "optional": true
+        },
+        "retained": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 8192,
+          "optional": true
+        },
+        "state": {
+          "type": "string",
+          "values": [
+            "not_submitted",
+            "not_authenticated",
+            "outcome_unknown",
+            "completed"
+          ],
+          "optional": true
+        },
+        "userId": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 1024,
+          "optional": true
+        },
+        "assistantId": {
+          "type": "string",
+          "minBytes": 0,
+          "maxBytes": 1024,
+          "optional": true
+        },
+        "reset": { "type": "boolean", "optional": true },
+        "upload": { "type": "decimal", "optional": true }
+      }
+    },
+    "ChatSessionDrained": {
+      "type": "object",
+      "fields": { "open": { "type": "boolean" } }
     },
     "ChatRouteDrained": {
       "type": "object",
