@@ -67,6 +67,9 @@ answer.
 | launch check | the measurements of all saved folders | a folder not measured by then is unmeasured and keeps its check                                       |
 | resume       | its measurement before its own check  | it waits and looks again: no attempt is counted and nothing is withdrawn                              |
 
+The measurement of the resume also ends when the core closes, so that a Quit does
+not wait for it.
+
 While a read that was given up still runs, no other read of that root begins:
 each command is refused at once with its code above, having read and recorded
 nothing, an approved edit is refused as `WORKSPACE_MUTATION_FAILED` before

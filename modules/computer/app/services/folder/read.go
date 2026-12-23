@@ -140,9 +140,10 @@ type IdentifyResult struct {
 
 // Identify is the automatic resume's measurement of a saved root: bounded, and
 // one account of what hangs with the commands. An error is the measurement's own
-// failure.
+// failure. Unlike a command it ends with its caller, so that a Quit does not wait
+// for it: the measurement decides nothing by itself.
 func (s *Service) Identify(ctx context.Context, query IdentifyQuery) (*IdentifyResult, error) {
-	waiting, stop := s.readBound(ctx)
+	waiting, stop := s.deps.WithTimeout(ctx, readLimit)
 	defer stop()
 	identity, err := s.identity(ctx, waiting, query.Root)
 	switch {
