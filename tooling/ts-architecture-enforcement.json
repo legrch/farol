@@ -915,11 +915,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/workspace-continuity-sequence.ts",
-      "detail": "File name is not one lowercase word: workspace-continuity-sequence"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/workspace-descriptor.ts",
       "detail": "File name is not one lowercase word: workspace-descriptor"
     },
@@ -1772,11 +1767,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/surface-layout.ts",
       "detail": "File with behavior has no co-located test: surface-layout.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/workspace-continuity-sequence.ts",
-      "detail": "File with behavior has no co-located test: workspace-continuity-sequence.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
