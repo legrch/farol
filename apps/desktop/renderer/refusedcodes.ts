@@ -1532,6 +1532,7 @@ export const refusedCodes = [
   "host_mutation_profile_crossed",
   "host_mutation_storage_unavailable",
   "host_read_intent_unavailable",
+  "host_readonly_task_unavailable",
   "host_retired_replies_unavailable",
   "host_settings_store_unavailable",
   "host_task_model_catalogue_unavailable",

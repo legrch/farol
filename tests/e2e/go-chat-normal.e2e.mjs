@@ -78,7 +78,7 @@ const inputContract = {
     "Production-constructor composition, not normal main/UI acceptance",
     "Controlled provider/site/profile/selection, not live ChatGPT qualification",
     "Computer has its own admitted intent; the harness supplies read text to the scripted follow-up, not an autonomous model tool call",
-    "Revocation checks the new settings policy through readForIntent; its public API does not expose a read using the prior admission after withdrawal",
+    "Revocation checks the new settings policy through the test helper readForIntent; it does not expose a read using the prior admission after withdrawal",
     "No installed app, owner profile, credentials, auth state, old operations or adapter doubles",
   ],
 };

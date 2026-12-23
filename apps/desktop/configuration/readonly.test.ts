@@ -7,9 +7,8 @@ import {
   failureOf,
   sliceScene,
 } from "../../../tests/support/chatgpt-configuration-slice";
-import { BridgeError } from "../bridge/client";
 import { ReadConversationClient } from "../bridge/conversation";
-import { ReadIntentBridge } from "../bridge/intent";
+import { ReadonlyTaskBridge } from "../bridge/readonly";
 import type { Json, Outcome } from "../bridge/wire";
 import { ConnectorSetupReplies } from "../connector/setup";
 import { ReadAccountCommands } from "../chat/commands";
@@ -22,12 +21,7 @@ import type {
   PendingChatGptReadonlyTask,
 } from "./ports";
 import { createChatgptReadonly } from "./readonly";
-import {
-  done,
-  preparedBridge,
-  preparedPorts,
-  stands,
-} from "../../../tests/support/prepared";
+import { preparedBridge, preparedPorts } from "../../../tests/support/prepared";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -46,7 +40,7 @@ function scene() {
     pending: null as PendingChatGptReadonlyTask | null,
     pendingAttachment: null as unknown,
     conversationFailure: null as ReturnType<typeof base.failure> | null,
-    discards: true,
+    kept: null as "CHATGPT_TASK_REQUIRES_REVIEW" | null,
   };
   const go = preparedBridge();
   const ports = scriptedChatgptPorts({
@@ -66,31 +60,23 @@ function scene() {
     chatGptConversationAdmissionFailure: () => state.conversationFailure,
     discardPreparedReadonlyTask: async () => {
       base.events.push("discard");
-      return { status: state.discards ? "done" : "kept" };
+      return state.kept
+        ? { status: "kept", code: state.kept }
+        : { status: "done" };
     },
   });
   return { ...base, state, go, handler: createChatgptReadonly(ports) };
 }
 
-// Go's verdict on a preview past its ten minutes.
-const expired = done({
-  ...stands,
-  code: "CHATGPT_TASK_PREVIEW_EXPIRED",
-  drop: true,
-});
-
 function pending(): PendingChatGptReadonlyTask {
   return {
-    goAdmission: { admission: "go" } as never,
     operationId,
     workspaceId,
     workspaceLabel: "fixture",
     relativePath: "notes.txt",
     bytes: 5,
     contextCharacters: 5,
-    contextTruncated: false,
     excludedPaths: [],
-    prompt: "prompt",
     expiresAt: "2026-12-23T00:10:00.000Z",
     conversationMark: 0,
   };
@@ -156,30 +142,16 @@ describe("readonly slice", () => {
     expect(s.admission.occupied("chatgpt-task")).toBe(false);
   });
 
-  it("discards an expired preview on submit and reports it expired", async () => {
+  it("requires review when a cancelled preview cannot be discarded", async () => {
     const s = scene();
     s.state.pending = pending();
-    s.go.current.mockResolvedValue(expired);
+    s.state.kept = "CHATGPT_TASK_REQUIRES_REVIEW";
     const result = await s.handler.configureReadonly({
-      kind: "chatgpt.submit-readonly-task",
+      kind: "chatgpt.cancel-readonly-task",
       operationId,
-      attemptId: attempt(0),
-    });
-    expect(failureOf(result)).toBe("CHATGPT_TASK_PREVIEW_EXPIRED");
-    expect(s.events).toEqual(["discard"]);
-  });
-
-  it("requires review when an expired preview cannot be discarded", async () => {
-    const s = scene();
-    s.state.pending = pending();
-    s.go.current.mockResolvedValue(expired);
-    s.state.discards = false;
-    const result = await s.handler.configureReadonly({
-      kind: "chatgpt.submit-readonly-task",
-      operationId,
-      attemptId: attempt(0),
     });
     expect(failureOf(result)).toBe("CHATGPT_TASK_REQUIRES_REVIEW");
+    expect(s.events).toEqual(["discard"]);
   });
 
   it("refuses a cancel for an unknown preview", async () => {
@@ -199,7 +171,7 @@ describe("readonly slice", () => {
       pending: task,
       operationId,
       core: {} as never,
-      client: { canWithdrawAdmission: vi.fn(() => true) } as never,
+      client: {} as never,
       start: Promise.resolve(s.failure("SETTINGS_UNAVAILABLE")),
     };
     const result = await s.handler.configureReadonly({
@@ -211,22 +183,12 @@ describe("readonly slice", () => {
   });
 });
 
-// The observed entry over the real read-intent transport and conversation
-// client. Go and the browser are scripted replies; no real Send happens.
-const busyCode = "CHAT_LIFECYCLE_BUSY";
+// The observed entry over the real transport of the read-only commands and the
+// conversation client. Go and the browser are scripted replies; no real Send
+// happens. What Go judges and sends is modules/chat/app/services/read's.
+const busyCode = "CHATGPT_CONVERSATION_BUSY";
 const attempt = (n: number) => `00000000-0000-4000-8000-00000000001${n}`;
 const context = { profileId: "profile", backendGeneration: "backend" };
-const goAdmission = {
-  ownerId: "owner",
-  sessionId: "session",
-  taskId: "task",
-  taskEpoch: "1",
-  participantId: "participant",
-  turnId: "turn",
-  generation: "1",
-  admissionOperationId: "read-admission",
-  storeRevision: "2",
-};
 const required = { model: true, effort: true, mode: false, connector: false };
 const selection = {
   provider: "farol",
@@ -239,8 +201,7 @@ const selection = {
   connectorId: "",
   connectorGrantId: "",
 };
-const resolved = {
-  admission: goAdmission,
+const chosen = {
   selection,
   resolution: {
     requestedAlias: "chatgpt",
@@ -284,72 +245,66 @@ const handle = {
   handleId: "conversation-handle",
   binding: {
     ...context,
-    ownerId: goAdmission.ownerId,
-    sessionId: goAdmission.sessionId,
-    taskId: goAdmission.taskId,
-    taskEpoch: goAdmission.taskEpoch,
-    participantId: goAdmission.participantId,
-    turnId: goAdmission.turnId,
-    turnGeneration: goAdmission.generation,
-    operationId: goAdmission.admissionOperationId,
+    ownerId: "owner",
+    sessionId: "session",
+    taskId: operationId,
+    taskEpoch: "1",
+    participantId: "participant",
+    turnId: "turn",
+    turnGeneration: "1",
+    operationId: "read-admission",
   },
 };
 
 type Reply = (outcome: Outcome) => Outcome | Promise<Outcome>;
-const accepted: Reply = (o) => o;
 const answered =
   (status: Outcome["status"], code: string): Reply =>
   (o) => ({ ...o, status, code, data: null });
-const busy = answered("refused", busyCode);
+// The done answer of one submit command: a started turn, or why there is none.
+const submitted =
+  (data: object): Reply =>
+  (o) => ({ ...o, data: structuredClone(data) as Json });
+const started = { handle, ...chosen };
+const sent = submitted({ started, dropped: false, sent: true });
+const queued = submitted({ started, dropped: false, sent: false });
+const over = (code: string, dropped = false) =>
+  submitted({ code, dropped, sent: false });
+const busy = over(busyCode);
 
 function submitting() {
   const base = sliceScene();
   const preview: PendingChatGptReadonlyTask = {
     ...pending(),
     workspaceId: base.snapshot.settings.computer.workspaces[0]!.workspaceId,
-    goAdmission,
   };
   const state = {
     pending: preview as PendingChatGptReadonlyTask | null,
     conversation: null as GoReadonlyConversation | null,
     approval: "approved",
     digest: profile.configSHA256,
-    resolve: accepted,
-    promote: [] as Reply[],
+    replies: [] as Reply[],
   };
-  let verdict: Partial<typeof stands> & { code?: string } = {};
-  const go = preparedBridge({
-    current: async () => done({ ...stands, ...verdict }),
-  });
-  const says = (code: string) => {
-    verdict = { code, drop: true };
-  };
+  const go = preparedBridge();
   const request = vi.fn(
     async (
-      method: string,
+      _method: string,
       _body: unknown,
       options: { id: string; operationId: string },
-    ) => {
-      const promoting = method.endsWith("promote");
-      const reply = promoting
-        ? (state.promote.shift() ?? accepted)
-        : state.resolve;
-      return reply({
+    ) =>
+      (state.replies.shift() ?? sent)({
         requestId: options.id,
         operationId: options.operationId,
         context,
         status: "ok",
-        data: structuredClone(promoting ? handle : resolved) as unknown as Json,
-      });
-    },
+        data: null,
+      }),
   );
-  const bridge = new ReadIntentBridge({
+  const bridge = new ReadonlyTaskBridge({
     request,
     verifiedContext: context,
   } as never);
   const chat = {
-    prepare: vi.fn(async () => ({ handle })),
-    send: vi.fn(async () => undefined),
+    dispatch: vi.fn(async () => true),
     state: vi.fn(async () => ({
       handle,
       conversationId: "conversation",
@@ -362,11 +317,7 @@ function submitting() {
     })),
     events: vi.fn(async () => ({ handle, frames: [] })),
   };
-  const core = {
-    chat,
-    resolveReadIntent: bridge.resolve.bind(bridge),
-    promoteReadIntent: bridge.promote.bind(bridge),
-  };
+  const core = { chat, readonlyTask: bridge };
   const readonly = createChatgptReadonly(
     scriptedChatgptPorts({
       ...preparedPorts(go),
@@ -387,6 +338,9 @@ function submitting() {
         state.conversation = value;
       },
       pendingChatGptReadonlyTask: () => state.pending,
+      setPendingChatGptReadonlyTask: (value) => {
+        state.pending = value;
+      },
       desktopAdmission: base.admission,
       readonlyAccountConfirmations: {
         get: () => ({ projection: () => ({ state: state.approval }) }),
@@ -420,15 +374,18 @@ function submitting() {
       operationId,
       attemptId: attempt(n),
     });
-  const promotions = () =>
-    request.mock.calls.filter(([method]) => method.endsWith("promote")).length;
+  // How often Go was asked to send the preview, and what it was told last.
+  const asked = () =>
+    request.mock.calls.filter(([method]) => method === "chat.readonly.submit")
+      .length;
+  const told = () => request.mock.calls.at(-1)![1];
   return {
     ...base,
     state,
-    says,
     chat,
     submit,
-    promotions,
+    asked,
+    told,
     cancel: () =>
       configureProductObserved({
         kind: "chatgpt.cancel-readonly-task",
@@ -441,52 +398,50 @@ describe("readonly submit after a busy Chat", () => {
   it.each([
     ["one click delivered twice", 1],
     ["two clicks", 2],
-  ])("shares one promotion between %s", async (_name, second) => {
+  ])("shares one command between %s", async (_name, second) => {
     const s = submitting();
     const [first, again] = await Promise.all([s.submit(1), s.submit(second)]);
     expect(first).toMatchObject({ ok: true });
     expect(again).toEqual(first);
-    expect(s.promotions()).toBe(1);
-    expect(s.chat.send).toHaveBeenCalledTimes(1);
+    expect(s.asked()).toBe(1);
+    expect(s.chat.dispatch).not.toHaveBeenCalled();
   });
 
-  it("sends once when the owner clicks again after a busy Chat", async () => {
+  it("asks once more when the owner clicks again after a busy Chat", async () => {
     const s = submitting();
-    s.state.promote = [busy];
+    s.state.replies = [busy];
     expect(failureOf(await s.submit(1))).toBe("CHATGPT_CONVERSATION_BUSY");
     expect(s.state.conversation).toBeNull();
+    expect(s.state.pending).not.toBeNull();
     expect(s.admission.occupied("chatgpt-task")).toBe(false);
-    expect(s.chat.prepare).not.toHaveBeenCalled();
-    const sent = await s.submit(2);
-    expect(sent).toMatchObject({
+    const answer = await s.submit(2);
+    expect(answer).toMatchObject({
       ok: true,
       evidence: { kind: "chatgpt.readonly-conversation", operationId },
     });
-    expect(s.promotions()).toBe(2);
-    expect(s.chat.send).toHaveBeenCalledTimes(1);
-    expect(await s.submit(3)).toEqual(sent);
-    expect(s.promotions()).toBe(2);
+    expect(s.asked()).toBe(2);
+    expect(await s.submit(3)).toEqual(answer);
+    expect(s.asked()).toBe(2);
   });
 
   it("lets the owner try as often as the Chat is busy", async () => {
     const s = submitting();
-    s.state.promote = [busy, busy];
+    s.state.replies = [busy, busy];
     expect(failureOf(await s.submit(1))).toBe("CHATGPT_CONVERSATION_BUSY");
     expect(failureOf(await s.submit(2))).toBe("CHATGPT_CONVERSATION_BUSY");
     expect(await s.submit(3)).toMatchObject({ ok: true });
-    expect(s.promotions()).toBe(3);
-    expect(s.chat.send).toHaveBeenCalledTimes(1);
+    expect(s.asked()).toBe(3);
   });
 
-  it("answers a late copy of the busy click without promoting", async () => {
+  it("answers a late copy of the busy click without asking", async () => {
     const s = submitting();
-    s.state.promote = [busy];
+    s.state.replies = [busy];
     const first = await s.submit(1);
     expect(await s.submit(1)).toEqual(first);
-    expect(s.promotions()).toBe(1);
+    expect(s.asked()).toBe(1);
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
-    s.state.promote = [async (o) => (await held, o)];
+    s.state.replies = [async (o) => (await held, sent(o))];
     const second = s.submit(2);
     const late = s.submit(1);
     release();
@@ -494,27 +449,27 @@ describe("readonly submit after a busy Chat", () => {
     expect(await late).toEqual(first);
     expect(await s.submit(1)).toEqual(first);
     expect(failureOf(first)).toBe("CHATGPT_CONVERSATION_BUSY");
-    expect(s.promotions()).toBe(2);
-    expect(s.chat.send).toHaveBeenCalledTimes(1);
+    expect(s.asked()).toBe(2);
   });
 
   it.each([
     [
-      "a protocol fault that names a busy Chat",
-      (() => {
-        throw new BridgeError("refused", busyCode);
-      }) as Reply,
-      "CHATGPT_CONVERSATION_REFUSED",
+      "a refused command",
+      answered("refused", "CHAT_CONFLICT"),
+      "CHATGPT_TASK_JOURNAL_FAILED",
+      2,
     ],
     [
       "an unknown outcome that names a busy Chat",
       answered("unknown", busyCode),
       "CHATGPT_CONVERSATION_UNCONFIRMED",
+      1,
     ],
     [
-      "another refusal",
-      answered("refused", "CHAT_CONFLICT"),
+      "a refused turn",
+      over("CHATGPT_CONVERSATION_REFUSED"),
       "CHATGPT_CONVERSATION_REFUSED",
+      2,
     ],
     [
       "a lost reply",
@@ -522,105 +477,107 @@ describe("readonly submit after a busy Chat", () => {
         throw new Error("lost");
       }) as Reply,
       "CHATGPT_CONVERSATION_UNCONFIRMED",
+      1,
     ],
-  ])("does not promote again after %s", async (_name, reply, code) => {
+  ])("answers the next click after %s", async (_name, reply, code, asked) => {
     const s = submitting();
-    s.state.promote = [reply];
+    s.state.replies = [reply, reply];
     const first = await s.submit(1);
     expect(failureOf(first)).toBe(code);
     expect(await s.submit(2)).toEqual(first);
-    expect(s.promotions()).toBe(1);
-    expect(s.chat.send).not.toHaveBeenCalled();
+    expect(s.asked()).toBe(asked);
+    expect(s.chat.dispatch).not.toHaveBeenCalled();
   });
 
-  it("does not treat a busy resolution as a busy promotion", async () => {
+  it("asks for no Send of a turn that Go only queued", async () => {
     const s = submitting();
-    s.state.resolve = busy;
-    const first = await s.submit(1);
-    expect(failureOf(first)).toBe("CHATGPT_CONVERSATION_REFUSED");
-    expect(await s.submit(2)).toEqual(first);
-    expect(s.promotions()).toBe(0);
+    s.state.replies = [queued];
+    expect(await s.submit(1)).toMatchObject({ ok: true });
+    expect(s.asked()).toBe(1);
+    expect(s.chat.dispatch).not.toHaveBeenCalled();
   });
 
-  it.each(["prepare", "send"] as const)(
-    "does not promote again after a busy %s",
-    async (step) => {
-      const s = submitting();
-      s.chat[step].mockRejectedValue(new BridgeError("refused", busyCode));
-      const first = await s.submit(1);
-      expect(failureOf(first)).toBe("CHATGPT_CONVERSATION_REFUSED");
-      expect(await s.submit(2)).toEqual(first);
-      expect(s.promotions()).toBe(1);
-      expect(s.chat[step]).toHaveBeenCalledTimes(1);
-    },
-  );
-
-  it("neither promotes nor sends again after a Send whose answer was lost", async () => {
+  it("asks nothing again when the sent turn cannot be read", async () => {
     const s = submitting();
-    s.chat.send.mockRejectedValue(new Error("lost"));
+    s.chat.state.mockRejectedValue(new Error("lost"));
     const first = await s.submit(1);
     expect(failureOf(first)).toBe("CHATGPT_CONVERSATION_UNCONFIRMED");
     expect(await s.submit(1)).toEqual(first);
     expect(await s.submit(2)).toEqual(first);
-    expect(s.promotions()).toBe(1);
-    expect(s.chat.send).toHaveBeenCalledTimes(1);
+    expect(s.asked()).toBe(1);
   });
 
   type Scene = ReturnType<typeof submitting>;
   it.each([
     [
       "the preview expired",
-      (s: Scene) => s.says("CHATGPT_TASK_PREVIEW_EXPIRED"),
+      (s: Scene) => {
+        s.state.replies = [over("CHATGPT_TASK_PREVIEW_EXPIRED", true)];
+      },
       "CHATGPT_TASK_PREVIEW_EXPIRED",
+      { asked: 2, dropped: true, confirmed: true },
     ],
     [
       "the account approval is gone",
-      (s: Scene) => (s.state.approval = "observed"),
+      (s: Scene) => {
+        s.state.approval = "observed";
+        s.state.replies = [over("CHATGPT_ACCOUNT_CONFIRMATION_INVALID")];
+      },
       "CHATGPT_ACCOUNT_CONFIRMATION_INVALID",
+      { asked: 2, dropped: false, confirmed: false },
     ],
     [
       "the workspace changed",
-      (s: Scene) => s.says("WORKSPACE_VERIFICATION_REQUIRED"),
+      (s: Scene) => {
+        s.state.replies = [over("WORKSPACE_VERIFICATION_REQUIRED", true)];
+      },
       "WORKSPACE_VERIFICATION_REQUIRED",
+      { asked: 2, dropped: true, confirmed: true },
     ],
     [
       "the model profile changed",
-      (s: Scene) => (s.state.digest = "d".repeat(64)),
+      (s: Scene) => {
+        s.state.digest = "d".repeat(64);
+      },
       "CHATGPT_ROUTE_UNAVAILABLE",
+      { asked: 1, dropped: false, confirmed: true },
     ],
     [
       "an outcome is unknown",
-      (s: Scene) => s.says("CHATGPT_TASK_REQUIRES_REVIEW"),
+      (s: Scene) => {
+        s.state.replies = [over("CHATGPT_TASK_REQUIRES_REVIEW", true)];
+      },
       "CHATGPT_TASK_REQUIRES_REVIEW",
+      { asked: 2, dropped: true, confirmed: true },
     ],
-  ])("checks again that %s", async (_name, change, code) => {
+  ])("checks again that %s", async (_name, change, code, want) => {
     const s = submitting();
-    s.state.promote = [busy];
+    s.state.replies = [busy];
     await s.submit(1);
     change(s);
     expect(failureOf(await s.submit(2))).toBe(code);
-    expect(s.promotions()).toBe(1);
-    expect(s.chat.send).not.toHaveBeenCalled();
+    expect(s.asked()).toBe(want.asked);
+    expect(s.told()).toMatchObject({ confirmed: want.confirmed });
+    expect(s.state.pending === null).toBe(want.dropped);
+    expect(s.state.conversation).toBeNull();
   });
 
   it("lets the owner discard the preview that a busy Chat left", async () => {
     const s = submitting();
-    s.state.promote = [busy];
+    s.state.replies = [busy];
     await s.submit(1);
     expect(await s.cancel()).toMatchObject({ ok: true });
     expect(s.state.pending).toBeNull();
     expect(failureOf(await s.submit(2))).toBe("CHATGPT_TASK_PREVIEW_NOT_FOUND");
-    expect(s.promotions()).toBe(1);
     // The preview is gone, so a late copy of the busy click finds nothing.
     expect(failureOf(await s.submit(1))).toBe("CHATGPT_TASK_PREVIEW_NOT_FOUND");
-    expect(s.promotions()).toBe(1);
-    expect(s.chat.send).not.toHaveBeenCalled();
+    expect(s.asked()).toBe(1);
   });
 
   it("leaves a conversation that another owner stored", async () => {
     const s = submitting();
     const successor = {} as GoReadonlyConversation;
-    s.state.promote = [
+    s.state.replies = [
       (o) => {
         s.state.conversation = successor;
         return busy(o);

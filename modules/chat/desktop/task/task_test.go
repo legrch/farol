@@ -10,11 +10,17 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	saved "github.com/legrch/farol/modules/chat/app/services/conversation"
 	ledger "github.com/legrch/farol/modules/chat/app/services/operation"
 	service "github.com/legrch/farol/modules/chat/app/services/task"
+	savedwire "github.com/legrch/farol/modules/chat/desktop/conversation"
+	ledgerwire "github.com/legrch/farol/modules/chat/desktop/operation"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
 	"github.com/legrch/farol/modules/chat/domain/operation"
 	"github.com/legrch/farol/modules/chat/infra/clock"
 	"github.com/legrch/farol/modules/chat/infra/lease"
+	savedrepo "github.com/legrch/farol/modules/chat/infra/repos/conversation"
 	operationrepo "github.com/legrch/farol/modules/chat/infra/repos/operation"
 	stagingrepo "github.com/legrch/farol/modules/chat/infra/repos/staging"
 	"github.com/legrch/farol/transport/desktop"
@@ -55,6 +61,41 @@ func (s shared) Intent(ctx context.Context, id string) (bool, error) {
 func (s shared) Discard(ctx context.Context, id string) error {
 	_, err := s.ledger.Discard(ctx, ledger.DiscardCommand{ID: id})
 	return err
+}
+
+func (s shared) Retain(ctx context.Context, id string, result operation.Result) (operation.Record, error) {
+	got, err := s.ledger.Retain(ctx, ledger.RetainCommand{ID: id, Result: result})
+	if err != nil {
+		return operation.Record{}, err
+	}
+	return got.Record, nil
+}
+
+func (s shared) Read(ctx context.Context) (operation.Record, bool, error) {
+	got, err := s.ledger.Read(ctx, ledger.ReadQuery{})
+	if err != nil {
+		return operation.Record{}, false, err
+	}
+	return got.Record, got.Found, nil
+}
+
+func (s shared) Dismiss(ctx context.Context) (string, error) {
+	got, err := s.ledger.Dismiss(ctx, ledger.DismissCommand{})
+	if err != nil {
+		return "", err
+	}
+	return got.Dismissed, nil
+}
+
+// kept is the owner of the saved conversation as boot wires it to the task.
+type kept struct{ saved *saved.Service }
+
+func (k kept) Retain(ctx context.Context, id string, outcome conversation.Outcome, page client.Shown) (client.Known, error) {
+	got, err := k.saved.Retain(ctx, saved.RetainCommand{OperationID: id, Outcome: outcome, Routed: page.Routed, Address: page.Address})
+	if err != nil {
+		return client.Known{}, err
+	}
+	return got.Known, nil
 }
 
 // later is a clock that a test moves.
@@ -114,12 +155,23 @@ func starting(t *testing.T, state string, fresh bool) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	moved := &later{}
-	prepared, err := service.New(service.Dependencies{Gate: &sync.Mutex{}, Ledger: shared{owner}, Files: copies, Clock: moved, Log: silent{}})
+	saves, err := savedrepo.New(state)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return host{t: t, state: state, clock: moved, ledger: owner, methods: Methods(prepared)}
+	conversations, err := saved.New(saved.Dependencies{Gate: &sync.Mutex{}, Records: saves, Shared: shared{owner}, Clock: clock.System{}, Log: silent{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conversations.Recover(ctx, saved.RecoverCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	moved := &later{}
+	prepared, err := service.New(service.Dependencies{Gate: &sync.Mutex{}, Ledger: shared{owner}, Saved: kept{conversations}, Files: copies, Clock: moved, Log: silent{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return host{t: t, state: state, clock: moved, ledger: owner, methods: Methods(prepared, Mapping{Saved: savedwire.Told, Record: ledgerwire.Record})}
 }
 
 // send carries the operation identity an effect needs and a read must not have.
@@ -184,7 +236,9 @@ func preparation(id, path string) string {
 	return `{"operationId":"` + id + `","kind":"attachment","facts":` + facts + `,"paths":[{"path":` + string(quoted) + `}]}`
 }
 
-func key(id string) string { return `{"operationId":"` + id + `","facts":` + facts + `}` }
+func key(id string) string {
+	return `{"operationId":"` + id + `","saved":true,"facts":` + facts + `}`
+}
 
 func (h host) prepared(id string) wire.ChatTaskPrepared {
 	h.t.Helper()

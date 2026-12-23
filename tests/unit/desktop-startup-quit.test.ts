@@ -477,13 +477,13 @@ describe("Quit during startup", () => {
   it("permits no Send after the claim and closes the core only behind a pending result", async () => {
     const window = deferred();
     const stored = deferred<never>();
-    const ledger = ledgerBridge({ retain: () => stored.promise });
+    const ledger = ledgerBridge({ finish: () => stored.promise });
     const f = fixture({ window: window.promise, ledger });
     const started = f.start();
     await until(logged("window"));
-    void f.operationLedger.retain(null, "operation", {} as never, false);
+    void f.operationLedger.finish("operation", {} as never);
     host.app.quit();
-    expect(await f.operationLedger.permit(null, "operation")).toMatchObject({
+    expect(await f.operationLedger.permit("operation")).toMatchObject({
       status: "refused",
     });
     expect(ledger.intent).not.toHaveBeenCalled();
@@ -513,9 +513,10 @@ describe("Quit during startup", () => {
     } as const;
     const record = {
       recover: vi.fn(async () => kept),
-      retain: vi.fn(async () => kept),
       remove: vi.fn(async () => kept),
     };
+    // The one command that finishes the task keeps its conversation.
+    const finish = vi.fn(async (_keep: boolean) => kept);
     const f = fixture({
       window: window.promise,
       ledger,
@@ -528,12 +529,8 @@ describe("Quit during startup", () => {
       async () => {
         await disposed.promise;
         await new Promise((resolve) => setTimeout(resolve, 300));
-        await f.retainedConversation.retain({
-          operationId: "operation",
-          outcome: "outcome_unknown",
-          routed: true,
-        });
-        await f.operationLedger.retain(null, "operation", {} as never, false);
+        await f.retainedConversation.retain("outcome_unknown", finish);
+        await f.operationLedger.finish("operation", {} as never);
       },
       () => {},
     );
@@ -544,8 +541,8 @@ describe("Quit during startup", () => {
     expect(f.coreClose).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(300);
     await until(exited);
-    expect(record.retain).toHaveBeenCalledOnce();
-    expect(ledger.retain).toHaveBeenCalledOnce();
+    expect(finish).toHaveBeenCalledExactlyOnceWith(true);
+    expect(ledger.finish).toHaveBeenCalledOnce();
     expect(f.coreClose).toHaveBeenCalledOnce();
     expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
   });

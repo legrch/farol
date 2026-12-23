@@ -22,7 +22,7 @@ func read(service *ledger.Service) desktop.Method {
 		if !answer.Found {
 			return done(wire.ChatOperationFound{})
 		}
-		held := record(answer.Record)
+		held := Record(answer.Record)
 		return done(wire.ChatOperationFound{Record: &held})
 	}}
 }

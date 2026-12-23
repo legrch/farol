@@ -2,9 +2,23 @@ package container
 
 import (
 	"context"
+	"log"
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	chatsaved "github.com/legrch/farol/modules/chat/app/services/conversation"
+	chatoperation "github.com/legrch/farol/modules/chat/app/services/operation"
+	chattask "github.com/legrch/farol/modules/chat/app/services/task"
+	"github.com/legrch/farol/modules/chat/desktop/conversation"
+	operationdesktop "github.com/legrch/farol/modules/chat/desktop/operation"
+	taskdesktop "github.com/legrch/farol/modules/chat/desktop/task"
+	saved "github.com/legrch/farol/modules/chat/domain/conversation"
+	"github.com/legrch/farol/modules/chat/domain/operation"
+	turnclock "github.com/legrch/farol/modules/chat/infra/clock"
+	"github.com/legrch/farol/modules/chat/infra/gate"
+	stagingrepo "github.com/legrch/farol/modules/chat/infra/repos/staging"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
@@ -139,11 +153,12 @@ func (r *nativeRuntime) Connect(tunnel *tunneldesktop.Adapter) {
 	r.tunnel = tunnel
 }
 
-// readShell verifies the launch's trusted Shell support and selects it; a
-// launch without usable support selects no Shell.
+// readShell verifies the launch's trusted Shell support, or on Linux the host's
+// own, and selects it; a launch without usable support selects no Shell.
 func (a *settingsArea) readShell() computercapability.ShellSelection {
 	computer := a.stores.computer
-	return shellinfra.Selection(a.lifetime, a.launch.Shell, accessrepo.Clock{}, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode), desktop.ValidID)
+	host := shellinfra.Host(a.launch.Shell, shellinfra.Launch{ChildLaunchID: a.launch.ChildLaunchID, Home: a.launch.Home, SettingsMutations: a.launch.SettingsMutations})
+	return shellinfra.Selection(a.lifetime, host, accessrepo.Clock{}, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode), desktop.ValidID)
 }
 
 // settingsMutations composes the Settings mutation owner of this root over a
@@ -289,4 +304,78 @@ func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error
 	})
 	r.startConnection(newAuthority(r, directory, area.writer, commands))
 	return nil
+}
+
+// taskLedger is the shared journal as the prepared task records its operation.
+type taskLedger struct{ ledger *chatoperation.Service }
+
+func (l taskLedger) Prepare(ctx context.Context, id string) error {
+	_, err := l.ledger.Prepare(ctx, chatoperation.PrepareCommand{ID: id, Kind: operation.Attachment})
+	return err
+}
+
+func (l taskLedger) Intent(ctx context.Context, id string) (bool, error) {
+	got, err := l.ledger.Intent(ctx, chatoperation.IntentCommand{ID: id})
+	if err != nil {
+		return false, err
+	}
+	return got.Granted, nil
+}
+
+func (l taskLedger) Discard(ctx context.Context, id string) error {
+	_, err := l.ledger.Discard(ctx, chatoperation.DiscardCommand{ID: id})
+	return err
+}
+
+func (l taskLedger) Retain(ctx context.Context, id string, result operation.Result) (operation.Record, error) {
+	got, err := l.ledger.Retain(ctx, chatoperation.RetainCommand{ID: id, Result: result})
+	if err != nil {
+		return operation.Record{}, err
+	}
+	return got.Record, nil
+}
+
+// taskSaved keeps the conversation that a finished task leaves.
+type taskSaved struct{ saved *chatsaved.Service }
+
+func (t taskSaved) Retain(ctx context.Context, id string, outcome saved.Outcome, page client.Shown) (client.Known, error) {
+	got, err := t.saved.Retain(ctx, chatsaved.RetainCommand{OperationID: id, Outcome: outcome, Routed: page.Routed, Address: page.Address})
+	if err != nil {
+		return client.Known{}, err
+	}
+	return got.Known, nil
+}
+
+// preparedTask is the one owner of the prepared ChatGPT task, with its private
+// copies in the state directory. It touches nothing until the host asks; a
+// launch without a state directory has none, and its calls are refused.
+func preparedTask(state func(func(string) error) error, ledger *chatoperation.Service, saved *chatsaved.Service) (owned *chattask.Service, err error) {
+	err = state(func(directory string) error {
+		copies, err := stagingrepo.New(directory)
+		if err != nil {
+			return err
+		}
+		owned, err = chattask.New(chattask.Dependencies{Gate: gate.New(), Ledger: taskLedger{ledger}, Saved: taskSaved{saved}, Files: copies, Clock: turnclock.System{}, Log: log.Default()})
+		return err
+	})
+	return owned, err
+}
+
+// preparedMethods are its methods.
+func preparedMethods(prepared *chattask.Service) func() map[string]desktop.Method {
+	return func() map[string]desktop.Method {
+		return taskdesktop.Methods(prepared, taskdesktop.Mapping{Saved: conversation.Told, Record: operationdesktop.Record})
+	}
+}
+
+// oneShots are the methods of the one-shot ChatGPT operations and of the
+// conversation they leave, as far as this launch has them.
+func (r *owners) oneShots() []map[string]desktop.Method {
+	return []map[string]desktop.Method{
+		desktop.When(r.operations != nil, func() map[string]desktop.Method { return operationdesktop.Methods(r.operations) }),
+		desktop.When(r.savedChat != nil, func() map[string]desktop.Method { return conversation.Saved(r.savedChat) }),
+		desktop.When(r.prepared != nil, preparedMethods(r.prepared)),
+		desktop.When(r.checks != nil, checkMethods(r.checks)),
+		desktop.When(r.reads != nil, readOnlyMethods(r.reads)),
+	}
 }

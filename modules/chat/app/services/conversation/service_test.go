@@ -120,14 +120,14 @@ func TestNewNeedsEveryPort(t *testing.T) {
 
 // What is told of a profile that knows nothing, of none, of a retained one and
 // of one to review.
-func told(state conversation.View) Known {
+func told(state conversation.View) client.Known {
 	switch state {
 	case "new":
-		return Known{State: state, Continuity: "not_observed"}
+		return client.Known{State: state, Continuity: "not_observed"}
 	case "retained":
-		return Known{State: state, Continuity: state}
+		return client.Known{State: state, Continuity: state}
 	case "review_required":
-		return Known{State: state, Continuity: state, Refusal: "CHATGPT_CONVERSATION_REVIEW_REQUIRED"}
+		return client.Known{State: state, Continuity: state, Refusal: "CHATGPT_CONVERSATION_REVIEW_REQUIRED"}
 	}
-	return Known{State: "unavailable", Continuity: "unavailable", Refusal: "CHATGPT_CONVERSATION_STATE_FAILED"}
+	return client.Known{State: "unavailable", Continuity: "unavailable", Refusal: "CHATGPT_CONVERSATION_STATE_FAILED"}
 }

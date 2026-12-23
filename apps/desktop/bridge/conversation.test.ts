@@ -1,11 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { ReadConversationClient } from "./conversation.ts";
+import { ReadConversationClient, type ReadStart } from "./conversation.ts";
 import { BridgeError } from "./client.ts";
 import {
   validate,
   type ChatHandle,
-  type ChatReadIntentResolve,
-  type ChatReadIntentResolved,
   type ChatState,
   type ChatFrame,
   type ChatResult,
@@ -16,17 +14,6 @@ import {
 
 // Mechanical client fixture. Go owns all status decisions in production; these
 // explicit states do not establish actual queue, browser, retention or ACK proof.
-const admission = {
-  ownerId: "owner",
-  sessionId: "session",
-  taskId: "task",
-  taskEpoch: "1",
-  participantId: "participant",
-  turnId: "turn",
-  generation: "1",
-  admissionOperationId: "original-read",
-  storeRevision: "2",
-};
 const handle: ChatHandle = {
   handleId: "first-handle",
   binding: {
@@ -63,8 +50,7 @@ const selection = {
   connectorId: "",
   connectorGrantId: "",
 };
-const selected: ChatReadIntentResolved = {
-  admission,
+const selected = {
   selection,
   resolution: {
     requestedAlias: "chatgpt",
@@ -77,8 +63,7 @@ const selected: ChatReadIntentResolved = {
   },
   required,
 };
-const input: ChatReadIntentResolve = {
-  admission,
+const input: Pick<ChatStart, "policy" | "profiles" | "requested"> = {
   policy: {
     defaultHarness: "browser",
     harnesses: [
@@ -175,7 +160,6 @@ it("represents absent provider IDs without widening populated result-ID bounds",
 });
 
 function fixture() {
-  let next = handle;
   const states = new Map([
     [handle.handleId, state(handle)],
     [second.handleId, state(second)],
@@ -184,26 +168,13 @@ function fixture() {
     [handle.handleId, []],
     [second.handleId, []],
   ]);
-  const owner = {
-    resolve: vi.fn(async () => structuredClone(selected)),
-    promote: vi.fn(async () => structuredClone(handle)),
-  };
+  const submit = vi.fn(async (): Promise<ReadStart> => ({
+    started: structuredClone({ handle, ...selected }),
+    sent: true,
+  }));
   const chat = {
-    create: vi.fn(async (_input: ChatCreate) => {
-      next = second;
-      return structuredClone(second);
-    }),
-    prepare: vi.fn(async () => ({
-      handle: structuredClone(next),
-      providerState: "home" as const,
-      slotOrdinal: 0,
-      slotGeneration: "1",
-      viewId: "view",
-      viewGeneration: "1",
-      documentGeneration: "1",
-      conversationId: "",
-    })),
-    send: vi.fn(async () => ({})),
+    create: vi.fn(async (_input: ChatCreate) => structuredClone(second)),
+    dispatch: vi.fn(async (_id: string) => true),
     observe: vi.fn(async () => ({})),
     events: vi.fn(async (id: string, after: string) => ({
       frames: structuredClone(
@@ -227,11 +198,11 @@ function fixture() {
     }),
   };
   return {
-    owner,
+    submit,
     chat,
     states,
     batches,
-    client: new ReadConversationClient(owner, chat, () => 1),
+    client: new ReadConversationClient(chat, () => 1),
   };
 }
 // What the wire answers a read that met another journal write.
@@ -239,7 +210,7 @@ const busy = () => new BridgeError("refused", "CHAT_LIFECYCLE_BUSY");
 describe("normal read conversation mechanical client", () => {
   it("asks a busy state or result read again without repeating Send or an acknowledgement", async () => {
     const f = fixture();
-    await f.client.start(input, "Explain.");
+    await f.client.start(f.submit);
     f.states.set(handle.handleId, {
       ...state(handle),
       hasResult: true,
@@ -257,11 +228,11 @@ describe("normal read conversation mechanical client", () => {
       second,
     );
     expect(f.chat.create).toHaveBeenCalledTimes(1);
-    expect(f.chat.send).toHaveBeenCalledTimes(2);
+    expect(f.chat.dispatch).toHaveBeenCalledTimes(1);
   });
   it("gives every frame with the result when the event read was busy once", async () => {
     const f = fixture();
-    await f.client.start(input, "Explain.");
+    await f.client.start(f.submit);
     f.states.set(handle.handleId, { ...state(handle), hasResult: true });
     f.batches.set(
       handle.handleId,
@@ -280,12 +251,8 @@ describe("normal read conversation mechanical client", () => {
   it("gives a read that stays busy up after the step deadline", async () => {
     const f = fixture();
     let now = 0;
-    const client = new ReadConversationClient(
-      f.owner,
-      f.chat,
-      () => (now += 5000),
-    );
-    await client.start(input, "Explain.");
+    const client = new ReadConversationClient(f.chat, () => (now += 5000));
+    await client.start(f.submit);
     f.chat.state.mockClear();
     f.chat.state.mockRejectedValue(busy());
     await expect(client.snapshot(handle.handleId, "0")).rejects.toMatchObject({
@@ -300,50 +267,32 @@ describe("normal read conversation mechanical client", () => {
     new BridgeError("refused", "CHAT_LIFECYCLE_UNSETTLED"),
   ])("never asks again after $code", async (error) => {
     const f = fixture();
-    await f.client.start(input, "Explain.");
+    await f.client.start(f.submit);
     f.chat.state.mockClear();
     f.chat.state.mockRejectedValue(error);
     await expect(f.client.snapshot(handle.handleId, "0")).rejects.toBe(error);
     expect(f.chat.state).toHaveBeenCalledTimes(1);
   });
   it.each(["refused", "unknown", "transport"] as const)(
-    "allows exact admission withdrawal only after known resolution refusal: %s",
+    "never submits a second time after %s",
     async (outcome) => {
       const f = fixture();
       const error =
         outcome === "transport"
           ? new Error("reply lost")
-          : new BridgeError(outcome, "model_unavailable");
-      expect(f.client.canWithdrawAdmission()).toBe(false);
-      f.owner.resolve.mockRejectedValueOnce(error);
-      const attempt = f.client.start(input, "First");
-      expect(f.client.canWithdrawAdmission()).toBe(false);
-      await expect(attempt).rejects.toBe(error);
-      expect(f.client.canWithdrawAdmission()).toBe(outcome === "refused");
-      await expect(f.client.start(input, "First")).rejects.toBe(error);
-      expect(f.owner.resolve).toHaveBeenCalledTimes(1);
-      expect(f.owner.promote).not.toHaveBeenCalled();
-      expect(f.chat.send).not.toHaveBeenCalled();
-    },
-  );
-  it.each(["refused", "unknown"] as const)(
-    "keeps attempted promotion fenced after %s",
-    async (outcome) => {
-      const f = fixture();
-      f.owner.promote.mockRejectedValueOnce(
-        new BridgeError(outcome, "promotion_failed"),
-      );
-      await expect(f.client.start(input, "First")).rejects.toThrow();
-      expect(f.client.canWithdrawAdmission()).toBe(false);
-      expect(f.owner.promote).toHaveBeenCalledTimes(1);
-      expect(f.chat.send).not.toHaveBeenCalled();
+          : new BridgeError(outcome, "not_started");
+      f.submit.mockRejectedValueOnce(error);
+      await expect(f.client.start(f.submit)).rejects.toBe(error);
+      expect(() => f.client.start(f.submit)).toThrow("read_chat_start_crossed");
+      expect(f.submit).toHaveBeenCalledTimes(1);
+      expect(f.chat.dispatch).not.toHaveBeenCalled();
     },
   );
   it.each(["progress", "snapshot"] as const)(
     "refuses queued %s on a superseded turn before any RPC",
     async (method) => {
       const f = fixture();
-      await f.client.start(input, "Explain.");
+      await f.client.start(f.submit);
       f.states.set(handle.handleId, { ...state(handle), followReady: true });
       let release!: () => void;
       let entered!: () => void;
@@ -378,7 +327,7 @@ describe("normal read conversation mechanical client", () => {
   );
   it("permits a new deliberate Follow after a proven local not-ready refusal", async () => {
     const f = fixture();
-    await f.client.start(input, "Explain.");
+    await f.client.start(f.submit);
     await expect(
       f.client.follow(handle.handleId, "Too early."),
     ).rejects.toMatchObject({ code: "read_chat_follow_not_ready" });
@@ -388,11 +337,11 @@ describe("normal read conversation mechanical client", () => {
       (await f.client.follow(handle.handleId, "Now ready.")).handle,
     ).toEqual(second);
     expect(f.chat.create).toHaveBeenCalledTimes(1);
-    expect(f.chat.send).toHaveBeenCalledTimes(2);
+    expect(f.chat.dispatch).toHaveBeenCalledTimes(1);
   });
   it("keeps a Go-retained unknown result readable and ACKable without Observe or another Send", async () => {
     const f = fixture();
-    await f.client.start(input, "Explain.");
+    await f.client.start(f.submit);
     f.states.set(handle.handleId, {
       ...state(handle),
       phase: "unknown",
@@ -414,14 +363,14 @@ describe("normal read conversation mechanical client", () => {
       (await f.client.snapshot(handle.handleId, "0")).result?.acknowledged,
     ).toBe(true);
     expect(f.chat.observe).not.toHaveBeenCalled();
-    expect(f.chat.send).toHaveBeenCalledTimes(1);
+    expect(f.chat.dispatch).not.toHaveBeenCalled();
     await expect(
       f.client.follow(handle.handleId, "Unsafe"),
     ).rejects.toMatchObject({ code: "read_chat_follow_not_ready" });
   });
   it("reads a snapshot without Send, observation, preparation or delivery ACK", async () => {
     const f = fixture();
-    await f.client.start(input, "Explain.");
+    await f.client.start(f.submit);
     f.batches.set(handle.handleId, [
       { sequence: "1", kind: "response.created", data: {} },
     ]);
@@ -431,14 +380,13 @@ describe("normal read conversation mechanical client", () => {
     expect(f.chat.state).toHaveBeenCalledTimes(1);
     expect(f.chat.events).toHaveBeenCalledWith(handle.handleId, "0");
     expect(f.chat.observe).not.toHaveBeenCalled();
-    expect(f.chat.prepare).not.toHaveBeenCalled();
-    expect(f.chat.send).not.toHaveBeenCalled();
+    expect(f.chat.dispatch).not.toHaveBeenCalled();
     expect(f.chat.acknowledgeFrame).not.toHaveBeenCalled();
     expect(f.chat.acknowledgeResult).not.toHaveBeenCalled();
   });
   it("serializes explicit result acknowledgement behind an in-flight observation", async () => {
     const f = fixture();
-    await f.client.start(input, "Explain.");
+    await f.client.start(f.submit);
     f.states.set(handle.handleId, { ...state(handle), hasResult: true });
     const shown = await f.client.progress(handle.handleId, "0");
     let release!: () => void;
@@ -460,33 +408,22 @@ describe("normal read conversation mechanical client", () => {
     release();
     await Promise.all([poll, ack]);
     expect(f.chat.acknowledgeResult).toHaveBeenCalledTimes(1);
-    expect(f.chat.send).toHaveBeenCalledTimes(1);
+    expect(f.chat.dispatch).not.toHaveBeenCalled();
   });
-  it("promotes the original owner once and sends once across duplicate submit and repeated progress", async () => {
+  it("submits once and asks for no other Send across repeated progress", async () => {
     const f = fixture();
-    const attempt = f.client.start(input, "Explain this file.");
-    expect(f.client.start(structuredClone(input), "Explain this file.")).toBe(
-      attempt,
-    );
-    const [a, b] = await Promise.all([
-      attempt,
-      f.client.start(structuredClone(input), "Explain this file."),
-    ]);
-    expect(a).toEqual(b);
-    expect(f.owner.resolve).toHaveBeenCalledTimes(1);
-    expect(f.owner.promote).toHaveBeenCalledWith({
-      ...selected,
-      prompt: "Explain this file.",
-    });
+    const attempt = f.client.start(f.submit);
+    expect(() => f.client.start(f.submit)).toThrow("read_chat_start_crossed");
+    expect((await attempt).handle).toEqual(handle);
+    await f.client.progress(handle.handleId, "0");
+    await f.client.progress(handle.handleId, "0");
+    expect(f.submit).toHaveBeenCalledTimes(1);
+    expect(f.chat.dispatch).not.toHaveBeenCalled();
     expect(f.chat.create).not.toHaveBeenCalled();
-    await f.client.progress(handle.handleId, "0");
-    await f.client.progress(handle.handleId, "0");
-    expect(f.chat.send).toHaveBeenCalledTimes(1);
-    expect(f.chat.prepare).toHaveBeenCalledTimes(1);
   });
   it("serves useful output before terminal and acknowledges each delivered frame separately", async () => {
     const f = fixture();
-    await f.client.start(input, "Explain.");
+    await f.client.start(f.submit);
     f.batches.set(handle.handleId, [
       { sequence: "1", kind: "response.created", data: {} },
       {
@@ -506,11 +443,11 @@ describe("normal read conversation mechanical client", () => {
       [handle.handleId, "1"],
       [handle.handleId, "2"],
     ]);
-    expect(f.chat.send).toHaveBeenCalledTimes(1);
+    expect(f.chat.dispatch).not.toHaveBeenCalled();
   });
   it("requires an offered exact result and keeps final ACK distinct from progress ACK", async () => {
     const f = fixture();
-    await f.client.start(input, "Explain.");
+    await f.client.start(f.submit);
     expect(() =>
       f.client.acknowledge(handle.handleId, "guessed-result"),
     ).toThrow("read_chat_result_not_offered");
@@ -534,7 +471,7 @@ describe("normal read conversation mechanical client", () => {
     "does not infer Follow from %s",
     async (variant) => {
       const f = fixture();
-      await f.client.start(input, "Explain.");
+      await f.client.start(f.submit);
       f.states.set(handle.handleId, {
         ...state(handle),
         hasResult: true,
@@ -547,12 +484,12 @@ describe("normal read conversation mechanical client", () => {
         f.client.follow(handle.handleId, "Continue."),
       ).rejects.toMatchObject({ code: "read_chat_follow_not_ready" });
       expect(f.chat.create).not.toHaveBeenCalled();
-      expect(f.chat.send).toHaveBeenCalledTimes(1);
+      expect(f.chat.dispatch).not.toHaveBeenCalled();
     },
   );
   it("follows the same owner with pinned selection and a new turn after Go declares readiness", async () => {
     const f = fixture();
-    await f.client.start(input, "Explain.");
+    await f.client.start(f.submit);
     f.states.set(handle.handleId, {
       ...state(handle),
       hasResult: true,
@@ -576,37 +513,40 @@ describe("normal read conversation mechanical client", () => {
       resolution: selected.resolution,
       required,
     });
-    expect(f.chat.send).toHaveBeenCalledTimes(2);
-    expect(f.owner.promote).toHaveBeenCalledTimes(1);
+    expect(f.chat.dispatch).toHaveBeenCalledTimes(1);
+    expect(f.submit).toHaveBeenCalledTimes(1);
   });
-  it("keeps a capacity-refused original queued and never replaces its admission", async () => {
+  it("asks for a turn that found no free page again and never replaces it", async () => {
     const f = fixture();
-    f.chat.prepare.mockRejectedValueOnce(
-      new BridgeError("refused", "CHAT_CAPACITY"),
-    );
-    await f.client.start(input, "Explain.");
-    expect(f.chat.send).not.toHaveBeenCalled();
+    f.submit.mockResolvedValueOnce({
+      started: { handle, ...selected },
+      sent: false,
+    });
+    f.chat.dispatch.mockResolvedValueOnce(false);
+    await f.client.start(f.submit);
+    expect(f.chat.dispatch).not.toHaveBeenCalled();
     await f.client.progress(handle.handleId, "0");
-    expect(f.chat.send).toHaveBeenCalledTimes(1);
-    expect(f.owner.promote).toHaveBeenCalledTimes(1);
+    expect(f.chat.observe).not.toHaveBeenCalled();
+    await f.client.progress(handle.handleId, "0");
+    await f.client.progress(handle.handleId, "0");
+    expect(f.chat.dispatch.mock.calls).toEqual([
+      [handle.handleId],
+      [handle.handleId],
+    ]);
+    expect(f.chat.observe).toHaveBeenCalledTimes(2);
+    expect(f.submit).toHaveBeenCalledTimes(1);
     expect(f.chat.create).not.toHaveBeenCalled();
   });
-  it.each(["prepare", "send", "observe", "acknowledgeFrame"] as const)(
+  it.each(["dispatch", "observe", "acknowledgeFrame"] as const)(
     "a lost %s reply blocks later effects",
     async (stage) => {
       const f = fixture();
-      if (stage === "prepare" || stage === "send") {
-        f.chat[stage].mockRejectedValueOnce(new BridgeError("unknown", "lost"));
-        await expect(f.client.start(input, "Explain.")).rejects.toMatchObject({
-          code: "lost",
+      if (stage === "dispatch")
+        f.submit.mockResolvedValueOnce({
+          started: { handle, ...selected },
+          sent: false,
         });
-        await expect(f.client.start(input, "Explain.")).rejects.toMatchObject({
-          code: "lost",
-        });
-        expect(f.chat[stage]).toHaveBeenCalledTimes(1);
-        return;
-      }
-      await f.client.start(input, "Explain.");
+      await f.client.start(f.submit);
       let cursor = "0";
       if (stage === "acknowledgeFrame") {
         f.batches.set(handle.handleId, [
@@ -623,12 +563,14 @@ describe("normal read conversation mechanical client", () => {
         f.client.progress(handle.handleId, cursor),
       ).rejects.toMatchObject({ code: "lost" });
       expect(f.chat[stage]).toHaveBeenCalledTimes(calls);
-      expect(f.chat.send).toHaveBeenCalledTimes(1);
+      expect(f.chat.dispatch).toHaveBeenCalledTimes(
+        stage === "dispatch" ? 1 : 0,
+      );
     },
   );
   it("rejects a missing frame ACK and a gapped projection without further effects", async () => {
     const f = fixture();
-    await f.client.start(input, "Explain.");
+    await f.client.start(f.submit);
     f.batches.set(handle.handleId, [
       { sequence: "1", kind: "response.created", data: {} },
     ]);
@@ -643,7 +585,7 @@ describe("normal read conversation mechanical client", () => {
     ).rejects.toBeInstanceOf(BridgeError);
     expect(f.chat.observe).toHaveBeenCalledTimes(observed);
     const gap = fixture();
-    await gap.client.start(input, "Explain.");
+    await gap.client.start(gap.submit);
     gap.batches.set(handle.handleId, [
       {
         sequence: "2",
@@ -654,26 +596,11 @@ describe("normal read conversation mechanical client", () => {
     await expect(
       gap.client.progress(handle.handleId, "0"),
     ).rejects.toMatchObject({ code: "read_chat_stream_gap" });
-    expect(gap.chat.send).toHaveBeenCalledTimes(1);
+    expect(gap.chat.dispatch).not.toHaveBeenCalled();
   });
-  it("refuses a prepared or follow-up handle from another owner", async () => {
-    const f = fixture();
-    f.chat.prepare.mockResolvedValueOnce({
-      handle: second,
-      providerState: "home" as const,
-      slotOrdinal: 0,
-      slotGeneration: "1",
-      viewId: "view",
-      viewGeneration: "1",
-      documentGeneration: "1",
-      conversationId: "",
-    });
-    await expect(f.client.start(input, "Explain.")).rejects.toMatchObject({
-      code: "read_chat_handle_crossed",
-    });
-    expect(f.chat.send).not.toHaveBeenCalled();
+  it("refuses a follow-up handle from another owner", async () => {
     const follow = fixture();
-    await follow.client.start(input, "Explain.");
+    await follow.client.start(follow.submit);
     follow.states.set(handle.handleId, { ...state(handle), followReady: true });
     follow.chat.create.mockResolvedValueOnce({
       ...second,
@@ -682,15 +609,11 @@ describe("normal read conversation mechanical client", () => {
     await expect(
       follow.client.follow(handle.handleId, "Next."),
     ).rejects.toMatchObject({ code: "read_chat_follow_owner_crossed" });
-    expect(follow.chat.send).toHaveBeenCalledTimes(1);
+    expect(follow.chat.dispatch).not.toHaveBeenCalled();
   });
-  it("bounds the complete first and next prompts before promotion or create", async () => {
+  it("bounds the next prompt before create", async () => {
     const f = fixture();
-    expect(() => f.client.start(input, "🙂".repeat(2049))).toThrow(
-      "read_chat_prompt_invalid",
-    );
-    expect(f.owner.resolve).not.toHaveBeenCalled();
-    await f.client.start(input, "Small.");
+    await f.client.start(f.submit);
     expect(() => f.client.follow(handle.handleId, "x".repeat(8193))).toThrow(
       "read_chat_prompt_invalid",
     );
@@ -745,14 +668,14 @@ function authorizedFixture() {
     request: structuredClone(request),
     started: structuredClone(started),
     chat,
-    client: new ReadConversationClient(null, chat, () => 1),
+    client: new ReadConversationClient(chat, () => 1),
   };
 }
 
 // Injected Chat port only: these states prove client mechanics, not Go
 // admission, provider authorization, native transport or actual settlement.
 describe("authorized ordinary conversation mechanical client", () => {
-  it("pins the exact promise synchronously and starts, prepares and sends once", async () => {
+  it("pins the exact promise synchronously and starts and sends once", async () => {
     const f = authorizedFixture();
     const attempt = f.client.startAuthorized(f.request);
     expect(f.chat.start).not.toHaveBeenCalled();
@@ -765,16 +688,12 @@ describe("authorized ordinary conversation mechanical client", () => {
     await f.client.progress(handle.handleId, "0");
     await f.client.progress(handle.handleId, "0");
     expect(f.chat.start).toHaveBeenCalledTimes(1);
-    expect(f.chat.prepare).toHaveBeenCalledTimes(1);
-    expect(f.chat.send).toHaveBeenCalledTimes(1);
-    expect(f.chat.send).toHaveBeenCalledWith(handle.handleId, "12001");
+    expect(f.chat.dispatch).toHaveBeenCalledTimes(1);
+    expect(f.chat.dispatch).toHaveBeenCalledWith(handle.handleId);
     expect(f.chat.create).not.toHaveBeenCalled();
-    expect(f.owner.resolve).not.toHaveBeenCalled();
-    expect(f.owner.promote).not.toHaveBeenCalled();
-    expect(f.client.canWithdrawAdmission()).toBe(false);
   });
 
-  it.each(["start", "prepare", "send", "state", "events"] as const)(
+  it.each(["start", "dispatch", "state", "events"] as const)(
     "retains the exact failed promise after unknown %s without replay effects",
     async (stage) => {
       const f = authorizedFixture();
@@ -787,8 +706,7 @@ describe("authorized ordinary conversation mechanical client", () => {
       await expect(f.client.startAuthorized(f.request)).rejects.toBe(error);
       expect(f.chat[stage]).toHaveBeenCalledTimes(1);
       expect(f.chat.start).toHaveBeenCalledTimes(1);
-      expect(f.chat.send.mock.calls.length).toBeLessThanOrEqual(1);
-      expect(f.client.canWithdrawAdmission()).toBe(false);
+      expect(f.chat.dispatch.mock.calls.length).toBeLessThanOrEqual(1);
     },
   );
 
@@ -808,13 +726,9 @@ describe("authorized ordinary conversation mechanical client", () => {
       expect(() =>
         f.client.startAuthorized({ ...f.request, prompt: "Changed." }),
       ).toThrow("read_chat_start_crossed");
-      expect(() => f.client.start(input, "Explain.")).toThrow(
-        "read_chat_start_crossed",
-      );
+      expect(() => f.client.start(f.submit)).toThrow("read_chat_start_crossed");
       expect(f.chat.start).toHaveBeenCalledTimes(1);
-      expect(f.chat.prepare).not.toHaveBeenCalled();
-      expect(f.chat.send).not.toHaveBeenCalled();
-      expect(f.client.canWithdrawAdmission()).toBe(false);
+      expect(f.chat.dispatch).not.toHaveBeenCalled();
     },
   );
 
@@ -822,22 +736,18 @@ describe("authorized ordinary conversation mechanical client", () => {
     "refuses changed input and crossing from the %s start path before effects",
     async (path) => {
       const f = authorizedFixture();
-      const client = new ReadConversationClient(f.owner, f.chat, () => 1);
+      const client = new ReadConversationClient(f.chat, () => 1);
       const attempt =
         path === "read"
-          ? client.start(input, "Explain.")
+          ? client.start(f.submit)
           : client.startAuthorized(f.request);
       if (path === "read") {
         expect(() => client.startAuthorized(f.request)).toThrow(
           "read_chat_start_crossed",
         );
-        expect(() => client.start(input, "Changed.")).toThrow(
-          "read_chat_start_crossed",
-        );
+        expect(() => client.start(f.submit)).toThrow("read_chat_start_crossed");
       } else {
-        expect(() => client.start(input, "Explain.")).toThrow(
-          "read_chat_start_crossed",
-        );
+        expect(() => client.start(f.submit)).toThrow("read_chat_start_crossed");
         for (const changed of [
           { ...f.request, prompt: "Changed." },
           { ...f.request, sessionId: "other-session" },
@@ -853,20 +763,17 @@ describe("authorized ordinary conversation mechanical client", () => {
       }
       await attempt;
       expect(f.chat.start).toHaveBeenCalledTimes(path === "read" ? 0 : 1);
-      expect(f.owner.promote).toHaveBeenCalledTimes(path === "read" ? 1 : 0);
-      expect(f.chat.send).toHaveBeenCalledTimes(1);
+      expect(f.submit).toHaveBeenCalledTimes(path === "read" ? 1 : 0);
+      expect(f.chat.dispatch).toHaveBeenCalledTimes(path === "read" ? 0 : 1);
     },
   );
 
   it("refuses unavailable ports and invalid requests before admission or transport", () => {
     const f = fixture();
     const direct = authorizedFixture();
-    const client = new ReadConversationClient(null, f.chat, () => 1);
+    const client = new ReadConversationClient(f.chat, () => 1);
     expect(() => client.startAuthorized(direct.request)).toThrow(
       "read_chat_start_unavailable",
-    );
-    expect(() => client.start(input, "Explain.")).toThrow(
-      "read_chat_owner_unavailable",
     );
     for (const request of [
       { ...direct.request, prompt: "" },
@@ -883,14 +790,12 @@ describe("authorized ordinary conversation mechanical client", () => {
     ])
       expect(() => direct.client.startAuthorized(request)).toThrow(BridgeError);
     expect(direct.chat.start).not.toHaveBeenCalled();
-    expect(f.chat.prepare).not.toHaveBeenCalled();
-    expect(f.chat.send).not.toHaveBeenCalled();
-    expect(direct.chat.prepare).not.toHaveBeenCalled();
-    expect(direct.chat.send).not.toHaveBeenCalled();
+    expect(f.chat.dispatch).not.toHaveBeenCalled();
+    expect(direct.chat.dispatch).not.toHaveBeenCalled();
   });
 
   it.each(["invalid", "session", "principal", "resolution", "generation"])(
-    "fences a %s start result before Prepare or Send",
+    "fences a %s start result before Send",
     async (field) => {
       const f = authorizedFixture();
       const out = f.started;
@@ -917,8 +822,7 @@ describe("authorized ordinary conversation mechanical client", () => {
       expect(f.client.startAuthorized(f.request)).toBe(attempt);
       await expect(attempt).rejects.toBeInstanceOf(BridgeError);
       expect(f.chat.start).toHaveBeenCalledTimes(1);
-      expect(f.chat.prepare).not.toHaveBeenCalled();
-      expect(f.chat.send).not.toHaveBeenCalled();
+      expect(f.chat.dispatch).not.toHaveBeenCalled();
     },
   );
 
@@ -965,7 +869,7 @@ describe("authorized ordinary conversation mechanical client", () => {
       required: expected.required,
     });
     expect(f.chat.start).toHaveBeenCalledTimes(1);
-    expect(f.chat.send).toHaveBeenCalledTimes(2);
+    expect(f.chat.dispatch).toHaveBeenCalledTimes(2);
   });
 
   it("uses the same frame ACK, result ACK and Go settlement gate before Follow", async () => {
@@ -1021,26 +925,21 @@ describe("authorized ordinary conversation mechanical client", () => {
       second,
     );
     expect(f.chat.create).toHaveBeenCalledTimes(1);
-    expect(f.chat.prepare).toHaveBeenCalledTimes(2);
-    expect(f.chat.send).toHaveBeenCalledTimes(2);
+    expect(f.chat.dispatch).toHaveBeenCalledTimes(2);
     expect(f.chat.start).toHaveBeenCalledTimes(1);
   });
 
   it("preserves the capacity-refused queued handle until deliberate progress", async () => {
     const f = authorizedFixture();
-    f.chat.prepare.mockRejectedValueOnce(
-      new BridgeError("refused", "CHAT_CAPACITY"),
-    );
+    f.chat.dispatch.mockResolvedValueOnce(false);
     const attempt = f.client.startAuthorized(f.request);
     await attempt;
     expect(f.client.startAuthorized(f.request)).toBe(attempt);
-    expect(f.chat.prepare).toHaveBeenCalledTimes(1);
-    expect(f.chat.send).not.toHaveBeenCalled();
+    expect(f.chat.dispatch).toHaveBeenCalledTimes(1);
     await f.client.progress(handle.handleId, "0");
     await f.client.progress(handle.handleId, "0");
     expect(f.chat.start).toHaveBeenCalledTimes(1);
-    expect(f.chat.prepare).toHaveBeenCalledTimes(2);
-    expect(f.chat.send).toHaveBeenCalledTimes(1);
+    expect(f.chat.dispatch).toHaveBeenCalledTimes(2);
     expect(f.chat.create).not.toHaveBeenCalled();
   });
 });

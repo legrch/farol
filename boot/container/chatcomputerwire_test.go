@@ -36,13 +36,30 @@ func chatComputerWireConnect(t *testing.T, f *chatComputerFixture, computer *Com
 
 func chatComputerWireConnectRelay(t *testing.T, f *chatComputerFixture, computer *ComputerIngress, relay *ChatComputerIngress) *taskWireTestPeer {
 	t.Helper()
+	return chatComputerWireServe(t, f, owners{conversations: f.ingress, ingress: computer, chatComputer: relay})
+}
+
+// chatComputerWireConnectOwned serves the owners composed beside the relay too.
+func chatComputerWireConnectOwned(t *testing.T, f *chatComputerFixture, computer *ComputerIngress, r *owners) *taskWireTestPeer {
+	t.Helper()
+	relay, err := NewChatComputerIngress(f.ingress, computer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.chatComputer = relay
+	return chatComputerWireServe(t, f, *r)
+}
+
+func chatComputerWireServe(t *testing.T, f *chatComputerFixture, served owners) *taskWireTestPeer {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	browser, err := browserdesktop.New(ctx, f.ingress.Peer())
 	if err != nil {
 		cancel()
 		t.Fatal(err)
 	}
-	runtime := &nativeRuntime{owners: owners{conversations: f.ingress, ingress: computer, browser: browser, chatComputer: relay}}
+	served.browser = browser
+	runtime := &nativeRuntime{owners: served}
 	methods, err := runtime.Methods()
 	if err != nil {
 		cancel()

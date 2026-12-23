@@ -229,28 +229,36 @@ Prepare or Send, not only for a journal write, so the wait can end first:
 
 - At the stage nothing was captured. The promotion is refused with
   `CHAT_LIFECYCLE_BUSY`, the root is not poisoned and the preview can be promoted
-  by a new operation. The desktop acts on exactly this answer to
-  `chat.readintent.promote`: it answers `CHATGPT_CONVERSATION_BUSY`, forgets the
+  by a new operation. `app/services/read` answers exactly this with
+  `CHATGPT_CONVERSATION_BUSY` and keeps the preview; the desktop forgets the
   attempt and lets the owner send the same preview again, which repeats every
-  desktop check. Each click carries its own `attemptId`, so a late copy of an
-  earlier one gets that click's answer while the preview exists, is refused as not
-  found afterwards, and never promotes. Any other answer,
-  including this code from another method or step, keeps the original attempt.
+  check. Each click carries its own `attemptId`, so a late copy of an earlier one
+  gets that click's answer while the preview exists, is refused as not found
+  afterwards, and never promotes. Every other clean refusal is answered with
+  `CHATGPT_CONVERSATION_REFUSED` and keeps the preview too, and the desktop forgets
+  that attempt as well; an unknown answer keeps it.
 - At `Confirm` the outcome stays `read_intent_promotion_unconfirmed` with a
   poisoned root and a turn left staged. This is an accepted limit: there is no
   discard path.
 
 The browser reply that ends such a Prepare or Send arrives on the desktop pipe,
-so `chat.readintent.promote` runs off the pipe reader; the effects gate still
+so `chat.readonly.submit` and `chat.readintent.promote` run off the pipe reader; the effects gate still
 serializes it. `chat.readintent.resolve` and the account `approve` and `revoke`
 wait for that gate off the reader too. The gate runs overlapping calls one at a
 time, in no promised order; each needs the receipt or approval ID of an answered
 call. A withdrawn preview refuses approval and resolution, while an owned approval
 can still be revoked.
 
-`chat.turn` and `chat.readintent.withdraw` write Chat's journal and stay on the
-reader, so no browser reply is read during that write. One that needs the effects
-gate while a promotion waits still stops the reader until the wait ends.
+`chat.turn`, `chat.readonly.prepare`, `chat.readonly.discard` and
+`chat.readintent.withdraw` write Chat's journal and stay on the reader, so no
+browser reply is read during that write. One that needs the effects gate while a
+promotion waits still stops the reader until the wait ends.
+
+`chat.readonly.submit` withdraws a preview that is over off the reader. That is safe because no observation can be resumed
+then: the desktop admits no preview and no Send beside a running conversation.
+`apps/desktop/configuration/chatgpt.test.ts` holds it to that ("sends no readonly
+preview made before a conversation" and "admits no second task over a conversation
+started under the readonly picker").
 
 ## Candidate publication and failure windows
 

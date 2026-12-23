@@ -50,7 +50,7 @@ func (s *Ingress) start(ctx context.Context, operation string, in wire.ChatStart
 	if err != nil {
 		return nil, startFailure(err)
 	}
-	resolved, resolution, required := wireCapture(out.Capture)
+	resolved, resolution, required := WireCapture(out.Capture)
 	return &wire.ChatStarted{Handle: admission.handle, Selection: resolved, Resolution: resolution, Required: required}, nil
 }
 
@@ -63,7 +63,7 @@ type admission struct {
 }
 
 func (a *admission) Admit(ctx context.Context, capture client.ModelSelectionCapture, account *start.Account) error {
-	resolved, resolution, required := wireCapture(capture)
+	resolved, resolution, required := WireCapture(capture)
 	handle, err := a.ingress.admit(ctx, a.operation, wire.ChatCreate{SessionId: a.session, Prompt: a.prompt, Selection: resolved, Resolution: resolution, Required: required}, account)
 	if err != nil {
 		return err

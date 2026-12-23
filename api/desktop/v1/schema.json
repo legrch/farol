@@ -28,6 +28,7 @@
     "chat.conversation.create": "effect",
     "chat.conversation.prepare": "effect",
     "chat.conversation.send": "effect",
+    "chat.conversation.dispatch": "effect",
     "chat.conversation.observe": "effect",
     "chat.conversation.result.ack": "effect",
     "chat.conversation.frame.ack": "effect",
@@ -178,19 +179,23 @@
     "task.registry.close": "effect",
     "task.registry.drain": "effect",
     "task.registry.steps": "read",
-    "chat.operation.prepare": "effect",
-    "chat.operation.intent": "effect",
-    "chat.operation.retain": "effect",
     "chat.operation.acknowledge": "effect",
     "chat.operation.recover": "effect",
     "chat.operation.read": "read",
+    "chat.check.begin": "effect",
+    "chat.check.intent": "effect",
+    "chat.check.finish": "effect",
     "chat.task.recover": "effect",
     "chat.task.current": "read",
     "chat.task.prepare": "effect",
     "chat.task.submit": "effect",
+    "chat.task.finish": "effect",
     "chat.task.cancel": "effect",
+    "chat.readonly.prepare": "effect",
+    "chat.readonly.approve": "effect",
+    "chat.readonly.discard": "effect",
+    "chat.readonly.submit": "effect",
     "chat.conversation.recover": "effect",
-    "chat.conversation.retain": "effect",
     "chat.conversation.remove": "effect",
     "release.update.open": "effect",
     "release.update.status": "read",
@@ -8279,31 +8284,6 @@
         }
       }
     },
-    "ChatSavedRetain": {
-      "type": "object",
-      "fields": {
-        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
-        "outcome": {
-          "type": "string",
-          "values": [
-            "completed",
-            "not_authenticated",
-            "failed_before_submit",
-            "outcome_unknown"
-          ]
-        },
-        "routed": {
-          "type": "boolean",
-          "description": "The page that ran the task is still there."
-        },
-        "address": {
-          "type": "string",
-          "maxBytes": 8192,
-          "optional": true,
-          "description": "What that page gave; absent for none."
-        }
-      }
-    },
     "ChatSaved": {
       "type": "object",
       "fields": {
@@ -8369,19 +8349,6 @@
         "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 }
       }
     },
-    "ChatOperationPrepare": {
-      "type": "object",
-      "fields": {
-        "attempt": {
-          "type": "string",
-          "minBytes": 36,
-          "maxBytes": 36,
-          "optional": true
-        },
-        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
-        "kind": { "type": "string", "values": ["readonly", "attachment"] }
-      }
-    },
     "ChatOperationResult": {
       "type": "object",
       "fields": {
@@ -8412,23 +8379,6 @@
         }
       }
     },
-    "ChatOperationRetain": {
-      "type": "object",
-      "fields": {
-        "attempt": {
-          "type": "string",
-          "minBytes": 36,
-          "maxBytes": 36,
-          "optional": true
-        },
-        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
-        "result": { "type": "ChatOperationResult" },
-        "beforeDispatch": {
-          "type": "boolean",
-          "description": "The operation stopped before its intent, so nothing was sent."
-        }
-      }
-    },
     "ChatOperationRecord": {
       "type": "object",
       "fields": {
@@ -8448,16 +8398,6 @@
         "result": { "type": "ChatOperationResult", "optional": true }
       }
     },
-    "ChatOperationIntent": {
-      "type": "object",
-      "fields": {
-        "record": { "type": "ChatOperationRecord" },
-        "granted": {
-          "type": "boolean",
-          "description": "This call stored the intent: it permits the one Send."
-        }
-      }
-    },
     "ChatOperationFound": {
       "type": "object",
       "fields": {
@@ -8475,6 +8415,64 @@
       "type": "object",
       "fields": {
         "records": { "type": "ChatOperationRecord[]", "maxItems": 256 }
+      }
+    },
+    "ChatCheckBegin": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "test": { "type": "string", "values": ["connection", "deep"] },
+        "appName": { "type": "string", "minBytes": 1, "maxBytes": 64 }
+      }
+    },
+    "ChatCheckBegun": {
+      "type": "object",
+      "fields": {
+        "prompt": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 8192,
+          "description": "What the page is given. Nothing is sent before a granted intent."
+        }
+      }
+    },
+    "ChatCheckIntent": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 }
+      }
+    },
+    "ChatCheckIntended": {
+      "type": "object",
+      "fields": {
+        "granted": {
+          "type": "boolean",
+          "description": "This call stored the intent: it permits the one Send."
+        }
+      }
+    },
+    "ChatCheckFinish": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "state": {
+          "type": "string",
+          "values": [
+            "completed",
+            "send_requested",
+            "not_authenticated",
+            "failed_before_submit",
+            "outcome_unknown"
+          ]
+        },
+        "code": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 120,
+          "optional": true
+        },
+        "deltaCount": { "type": "decimal" },
+        "observedCharacters": { "type": "decimal" }
       }
     },
     "ChatTaskRecover": { "type": "object", "fields": {} },
@@ -8633,20 +8631,106 @@
       "type": "object",
       "fields": {
         "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
-        "facts": { "type": "ChatTaskFacts" }
+        "facts": { "type": "ChatTaskFacts" },
+        "saved": {
+          "type": "boolean",
+          "description": "The saved conversation is still the one the preview was made beside."
+        }
+      }
+    },
+    "ChatTaskSend": {
+      "type": "object",
+      "fields": {
+        "prompt": { "type": "string", "minBytes": 1, "maxBytes": 8192 },
+        "files": { "type": "ChatTaskFile[]", "minItems": 1, "maxItems": 4 }
       }
     },
     "ChatTaskSubmitted": {
       "type": "object",
       "fields": {
         "granted": { "type": "boolean" },
+        "send": {
+          "type": "ChatTaskSend",
+          "optional": true,
+          "description": "What the page is given; present where granted."
+        },
         "code": {
           "type": "string",
           "minBytes": 1,
           "maxBytes": 120,
           "optional": true
         },
-        "drop": { "type": "boolean" }
+        "dropped": {
+          "type": "ChatTaskCancelled",
+          "optional": true,
+          "description": "The preview was given up, and what became of it."
+        }
+      }
+    },
+    "ChatTaskPage": {
+      "type": "object",
+      "fields": {
+        "routed": {
+          "type": "boolean",
+          "description": "The page that ran the task is still there."
+        },
+        "address": {
+          "type": "string",
+          "maxBytes": 8192,
+          "optional": true,
+          "description": "What that page gave; absent for none."
+        }
+      }
+    },
+    "ChatTaskFinish": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "state": {
+          "type": "string",
+          "values": [
+            "completed",
+            "not_authenticated",
+            "failed_before_submit",
+            "outcome_unknown"
+          ]
+        },
+        "code": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 120,
+          "optional": true
+        },
+        "deltaCount": { "type": "decimal" },
+        "observedCharacters": { "type": "decimal" },
+        "page": {
+          "type": "ChatTaskPage",
+          "optional": true,
+          "description": "Absent where the saved conversation may not be changed."
+        }
+      }
+    },
+    "ChatTaskFinished": {
+      "type": "object",
+      "fields": {
+        "removed": {
+          "type": "boolean",
+          "description": "The private copies are gone."
+        },
+        "saved": { "type": "ChatSaved", "optional": true },
+        "savedFailure": {
+          "type": "string",
+          "values": ["refused", "unknown"],
+          "optional": true,
+          "description": "The conversation was not kept, and whether it may have been written."
+        },
+        "record": { "type": "ChatOperationRecord", "optional": true },
+        "recordFailure": {
+          "type": "string",
+          "values": ["refused", "unknown"],
+          "optional": true,
+          "description": "The result was not kept, and whether it may have been written."
+        }
       }
     },
     "ChatTaskCancel": {
@@ -8674,6 +8758,103 @@
           "minBytes": 1,
           "maxBytes": 120,
           "optional": true
+        }
+      }
+    },
+    "ChatReadonlyPrepare": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "shownId": {
+          "type": "string",
+          "minBytes": 36,
+          "maxBytes": 36,
+          "optional": true,
+          "description": "The preview the desktop still shows, of either kind."
+        },
+        "sessionId": { "type": "id" },
+        "turnId": { "type": "id" },
+        "workspaceId": { "type": "string", "minBytes": 1, "maxBytes": 128 },
+        "workspaceLabel": { "type": "string", "maxBytes": 8192 },
+        "relativePath": { "type": "string", "minBytes": 1, "maxBytes": 4096 },
+        "publication": { "type": "ComputerAuthorityPublication" },
+        "facts": { "type": "ChatTaskFacts" }
+      }
+    },
+    "ChatReadonlyPrepared": {
+      "type": "object",
+      "fields": {
+        "expiresAt": { "type": "string", "minBytes": 1, "maxBytes": 40 },
+        "bytes": { "type": "decimal" },
+        "contextCharacters": {
+          "type": "uint32",
+          "description": "The text of the file in the prompt, in UTF-16 units."
+        }
+      }
+    },
+    "ChatReadonlyApprove": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "confirmedPrincipalKey": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "observation": { "type": "BrowserAccountObservation" }
+      }
+    },
+    "ChatReadonlyDiscard": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 }
+      }
+    },
+    "ChatReadonlySubmit": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "facts": { "type": "ChatTaskFacts" },
+        "saved": {
+          "type": "boolean",
+          "description": "The saved conversation is still the one the preview was made beside."
+        },
+        "confirmed": {
+          "type": "boolean",
+          "description": "The owner was shown that the account is approved."
+        },
+        "policy": { "type": "ChatModelPolicy" },
+        "profiles": { "type": "ChatBrowserModelProfile[]" },
+        "requested": { "type": "ChatModelRequest" }
+      }
+    },
+    "ChatReadonlySubmitted": {
+      "type": "object",
+      "fields": {
+        "code": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 120,
+          "optional": true,
+          "description": "Why nothing was queued; absent when a turn was."
+        },
+        "dropped": { "type": "boolean" },
+        "started": { "type": "ChatStarted", "optional": true },
+        "sent": {
+          "type": "boolean",
+          "description": "False with a started turn that found no free page and stays queued."
+        }
+      }
+    },
+    "ChatDispatch": {
+      "type": "object",
+      "fields": { "handleId": { "type": "id" } }
+    },
+    "ChatDispatched": {
+      "type": "object",
+      "fields": {
+        "sent": {
+          "type": "boolean",
+          "description": "False for a turn that found no free page and stays queued."
         }
       }
     },

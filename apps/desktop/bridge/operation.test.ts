@@ -58,29 +58,20 @@ const failed = "CHATGPT_TASK_JOURNAL_FAILED";
 
 describe("the operation ledger bridge", () => {
   it("answers done with the record in the file's shape", async () => {
-    const result = {
+    const page = {
       state: "completed",
       deltaCount: "2",
       observedCharacters: "9007199254740991",
-      attachmentCount: "1",
-      totalBytes: "3",
     };
+    const result = { ...page, attachmentCount: "0", totalBytes: "0" };
     const c = core(ok(held({ phase: "result_retained", result })));
     expect(
-      await c.bridge.retain(
-        null,
-        id,
-        {
-          state: "completed",
-          code: null,
-          deltaCount: 2,
-          observedCharacters: 9007199254740991,
-          attachmentCount: 1,
-          totalBytes: 3,
-          stagingCleanup: null,
-        },
-        false,
-      ),
+      await c.bridge.finish(id, {
+        state: "completed",
+        code: null,
+        deltaCount: 2,
+        observedCharacters: 9007199254740991,
+      }),
     ).toEqual({
       status: "done",
       value: {
@@ -91,16 +82,40 @@ describe("the operation ledger bridge", () => {
           code: null,
           deltaCount: 2,
           observedCharacters: 9007199254740991,
-          attachmentCount: 1,
-          totalBytes: 3,
+          attachmentCount: 0,
+          totalBytes: 0,
           stagingCleanup: null,
         },
       },
     });
     expect(c.calls).toEqual([
       {
-        method: "chat.operation.retain",
-        body: { operationId: id, beforeDispatch: false, result },
+        method: "chat.check.finish",
+        body: { operationId: id, ...page },
+        effect: true,
+      },
+    ]);
+  });
+
+  it("begins a check, and permits only what Go granted", async () => {
+    const c = core(ok({ prompt: "message" }), ok({ granted: false }));
+    expect(await c.bridge.begin(id, "deep", "Farol")).toEqual({
+      status: "done",
+      value: { prompt: "message" },
+    });
+    expect(await c.bridge.intent(id)).toEqual({
+      status: "done",
+      value: { granted: false },
+    });
+    expect(c.calls).toEqual([
+      {
+        method: "chat.check.begin",
+        body: { operationId: id, test: "deep", appName: "Farol" },
+        effect: true,
+      },
+      {
+        method: "chat.check.intent",
+        body: { operationId: id },
         effect: true,
       },
     ]);
@@ -116,9 +131,16 @@ describe("the operation ledger bridge", () => {
     ]);
   });
 
+  const sent = {
+    state: "completed",
+    code: null,
+    deltaCount: 0,
+    observedCharacters: 0,
+  } as const;
   const each = {
-    prepare: (b: OperationLedgerBridge) => b.prepare(null, id, "readonly"),
-    intent: (b: OperationLedgerBridge) => b.intent(null, id),
+    begin: (b: OperationLedgerBridge) => b.begin(id, "deep", "Farol"),
+    intent: (b: OperationLedgerBridge) => b.intent(id),
+    finish: (b: OperationLedgerBridge) => b.finish(id, sent),
     acknowledge: (b: OperationLedgerBridge) => b.acknowledge(null, id),
     recover: (b: OperationLedgerBridge) => b.recover(false, false),
     read: (b: OperationLedgerBridge) => b.read(null),
@@ -151,17 +173,16 @@ describe("the operation ledger bridge", () => {
     },
   );
 
-  it("refuses a record that was not asked for as unproven", async () => {
+  it("takes a record that was not asked for as unproven", async () => {
     for (const record of [
       held({ operationId: other }),
       held({ createdAt: "yesterday" }),
+      held({ kind: "attachment" }),
     ])
-      expect(
-        await core(ok(record)).bridge.prepare(null, id, "readonly"),
-      ).toEqual({ status: "unknown", code: failed });
-    expect(
-      await core(ok(held({ kind: "attachment" }))).bridge.acknowledge(id, id),
-    ).toEqual({ status: "unknown", code: failed });
+      expect(await core(ok(record)).bridge.acknowledge(id, id)).toEqual({
+        status: "unknown",
+        code: failed,
+      });
   });
 
   // Each command ends in one phase; a done answer in another proves nothing.
@@ -173,38 +194,9 @@ describe("the operation ledger bridge", () => {
     totalBytes: "0",
   };
   const retained = { phase: "result_retained", result: completed };
-  const sent = {
-    state: "completed",
-    code: null,
-    deltaCount: 0,
-    observedCharacters: 0,
-  } as const;
   const ends = {
-    prepare: [
-      each.prepare,
-      held(),
-      [
-        held({ phase: "dispatch_intent" }),
-        held(retained),
-        held({ result: completed }),
-        held({ kind: "attachment" }),
-      ],
-    ],
-    intent: [
-      each.intent,
-      { granted: true, record: held({ phase: "dispatch_intent" }) },
-      [
-        { granted: true, record: held() },
-        { granted: true, record: held(retained) },
-        {
-          granted: true,
-          record: held({ phase: "dispatch_intent", result: completed }),
-        },
-        { granted: false, record: held({ phase: "delivery_acknowledged" }) },
-      ],
-    ],
-    retain: [
-      (b: OperationLedgerBridge) => b.retain(null, id, sent, false),
+    finish: [
+      each.finish,
       held(retained),
       [
         held(),
@@ -239,12 +231,12 @@ describe("the operation ledger bridge", () => {
 
   it("sends nothing without a core or with a value no record holds", async () => {
     const c = core(ok(held()));
-    expect(await c.bridge.prepare("short", id, "readonly")).toEqual({
+    expect(await c.bridge.begin("short", "deep", "Farol")).toEqual({
       status: "refused",
       code: failed,
     });
     c.lose();
-    expect(await c.bridge.prepare(null, id, "readonly")).toEqual({
+    expect(await c.bridge.begin(id, "deep", "Farol")).toEqual({
       status: "refused",
       code: failed,
     });
@@ -254,12 +246,15 @@ describe("the operation ledger bridge", () => {
   it("offers a call a full pipe did not take again, for a while", async () => {
     vi.useFakeTimers();
     try {
-      const passing = core(new RequestNotSentError(), ok(held()));
-      const first = passing.bridge.prepare(null, id, "readonly");
+      const passing = core(
+        new RequestNotSentError(),
+        ok({ prompt: "message" }),
+      );
+      const first = passing.bridge.begin(id, "deep", "Farol");
       await vi.advanceTimersByTimeAsync(20);
       expect(await first).toMatchObject({ status: "done" });
       const full = core(new RequestNotSentError());
-      const second = full.bridge.intent(null, id);
+      const second = full.bridge.intent(id);
       await vi.advanceTimersByTimeAsync(2_100);
       expect(await second).toEqual({ status: "refused", code: failed });
     } finally {

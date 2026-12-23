@@ -1,28 +1,28 @@
 package process
 
-// NativeRefusalReason contains safe pre-start policy/measurement classes only.
-// It never carries a native message, path, argv, environment or retry advice.
-type NativeRefusalReason string
+import processdomain "github.com/legrch/farol/modules/computer/domain/process"
+
+// The refusal class lives in the domain, which every native producer may use;
+// these names stay for the process owners and the content-pinned producers.
+type (
+	NativeRefusalReason = processdomain.NativeRefusalReason
+	NativeFailure       = processdomain.NativeFailure
+)
 
 const (
-	RefusalAdmissionPolicy       NativeRefusalReason = "admission_policy"
-	RefusalConfinementPolicy     NativeRefusalReason = "confinement_policy"
-	RefusalExecutableIntegrity   NativeRefusalReason = "executable_integrity"
-	RefusalWorkspaceRootIdentity NativeRefusalReason = "workspace_root_identity"
-	RefusalCwdFence              NativeRefusalReason = "cwd_fence"
-	RefusalDirectoryPolicy       NativeRefusalReason = "directory_policy"
-	RefusalFilesystemPolicy      NativeRefusalReason = "filesystem_policy"
-	RefusalRuntimeIntegrity      NativeRefusalReason = "runtime_integrity"
-	RefusalHelperPreflight       NativeRefusalReason = "helper_preflight"
-	RefusalUnclassified          NativeRefusalReason = "unclassified"
+	RefusalAdmissionPolicy       = processdomain.RefusalAdmissionPolicy
+	RefusalConfinementPolicy     = processdomain.RefusalConfinementPolicy
+	RefusalExecutableIntegrity   = processdomain.RefusalExecutableIntegrity
+	RefusalWorkspaceRootIdentity = processdomain.RefusalWorkspaceRootIdentity
+	RefusalCwdFence              = processdomain.RefusalCwdFence
+	RefusalDirectoryPolicy       = processdomain.RefusalDirectoryPolicy
+	RefusalFilesystemPolicy      = processdomain.RefusalFilesystemPolicy
+	RefusalRuntimeIntegrity      = processdomain.RefusalRuntimeIntegrity
+	RefusalHelperPreflight       = processdomain.RefusalHelperPreflight
+	RefusalUnclassified          = processdomain.RefusalUnclassified
 )
 
 // ParseNativeRefusalReason fails closed for absent, future or malformed input.
 func ParseNativeRefusalReason(value string) NativeRefusalReason {
-	switch reason := NativeRefusalReason(value); reason {
-	case RefusalAdmissionPolicy, RefusalConfinementPolicy, RefusalExecutableIntegrity, RefusalWorkspaceRootIdentity, RefusalCwdFence, RefusalDirectoryPolicy, RefusalFilesystemPolicy, RefusalRuntimeIntegrity, RefusalHelperPreflight, RefusalUnclassified:
-		return reason
-	default:
-		return RefusalUnclassified
-	}
+	return processdomain.ParseNativeRefusalReason(value)
 }

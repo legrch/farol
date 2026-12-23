@@ -44,7 +44,7 @@ const chatGptRoute = {captureManualTaskTarget:()=>()=>true,runReadonlyTask:async
 const liveTaskRoutes=new Map(), buildIdentity={buildId:fixtureBuildId};
 // Every ledger call done: the order under proof is the host's, not the ledger's.
 const done=(value)=>async()=>({status:'done',value});
-const operationLedger = createOperationLedger(()=>({prepare:done({}),intent:done({record:{},granted:true}),retain:done({}),acknowledge:done({}),discard:done({}),recover:done([]),read:done(null)}));
+const operationLedger = createOperationLedger(()=>({begin:done({prompt:'synthetic check'}),intent:done({granted:true}),finish:done({}),acknowledge:done({}),recover:done([]),read:done(null)}));
 let selectedTaskId='', deepTestRecoveryReady=true, recoverableDeepTests=[], connectorStartInFlight=null, browserHomeSurfaceOpen=true, section='browser', shellOverlay='task-menu', pendingChatGptReadonlyTask=null, pendingChatGptAttachmentTask=null, recoverableChatGptTask=null;
 // Go's side of the admission: it takes every push and enters the task until it is left.
 const entered=[], left=[], held=[], freed=[];

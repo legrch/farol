@@ -4,9 +4,9 @@ import {
   type ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
 import type { StagedChatGptAttachments } from "../../../src/apps/desktop/chatgpt/staging";
-import { buildChatGptAttachmentTaskPrompt } from "../../../src/apps/desktop/chatgpt/readonly";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
-import type { ChatTaskFacts } from "../bridge/wire";
+import type { TaskFinished } from "../bridge/prepared";
+import type { ChatTaskFacts, ChatTaskFile } from "../bridge/wire";
 import { taskFacts } from "../chat/facts";
 import { ledgerFailure } from "../chat/ledger";
 import { taskFailure, taskReason } from "../chat/prepared";
@@ -48,6 +48,16 @@ export type AttachmentPorts = Pick<
   | "preparedTasks"
 >;
 
+// The private copies, as Go names them.
+const staged = (files: readonly ChatTaskFile[]) =>
+  files.map((file) => ({
+    name: file.name,
+    mimeType: file.mimeType,
+    bytes: Number(file.bytes),
+    sha256: file.sha256,
+    stagedPath: file.stagedPath,
+  }));
+
 export function createChatgptAttachment(ports: AttachmentPorts) {
   const {
     configuration,
@@ -73,26 +83,6 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
 
   const facts = (): ChatTaskFacts =>
     taskFacts(configuration()?.snapshot(), buildIdentity.buildId);
-
-  const question = (operationId?: string) =>
-    preparedTasks.current({
-      kind: "attachment",
-      facts: facts(),
-      ...(operationId === undefined ? {} : { operationId }),
-    });
-
-  // A preview that will not be sent: its copies and its record are given up. A
-  // record that was not discarded is what the owner is told of.
-  async function giveUp(
-    operationId: string,
-    code: Extract<ProductConfigurationResult, { ok: false }>["error"],
-  ): Promise<ProductConfigurationResult> {
-    setPendingChatGptAttachmentTask(null);
-    const cancelled = await preparedTasks.cancel(operationId, false);
-    return configurationFailure(
-      cancelled.status === "done" ? code : ledgerFailure(cancelled),
-    );
-  }
 
   async function configureAttachment(
     command: AttachmentCommand,
@@ -196,21 +186,11 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
           }
           const attachments: StagedChatGptAttachments = {
             operationId,
-            attachments: prepared.value.files.map((file) => ({
-              name: file.name,
-              mimeType: file.mimeType,
-              bytes: Number(file.bytes),
-              sha256: file.sha256,
-              stagedPath: file.stagedPath,
-            })),
+            attachments: staged(prepared.value.files),
           };
-          const prompt = buildChatGptAttachmentTaskPrompt({
-            attachments: attachments.attachments,
-          });
           setPendingChatGptAttachmentTask({
             operationId,
             attachments,
-            prompt: prompt.text,
             expiresAt: prepared.value.expiresAt,
             conversationMark,
           });
@@ -239,32 +219,17 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
           if (!pending || pending.operationId !== command.operationId) {
             return configurationFailure("CHATGPT_ATTACHMENT_PREVIEW_NOT_FOUND");
           }
-          const current = await question(pending.operationId);
-          if (current.status !== "done")
-            return configurationFailure(taskFailure(current));
-          const verdict = current.value;
-          if (verdict.code) {
-            return verdict.drop
-              ? giveUp(pending.operationId, taskReason(verdict.code))
-              : configurationFailure(taskReason(verdict.code));
-          }
-          // Asked again here: the record may have changed, or stopped being
-          // proven, since the preview was made.
-          if (!retainedConversation.holds(pending.conversationMark)) {
-            return giveUp(
-              pending.operationId,
-              retainedConversation.refusal() ??
-                "CHATGPT_ATTACHMENT_PREVIEW_EXPIRED",
-            );
-          }
-          // Nor over a conversation: this preview waits until there is none.
-          const running = chatGptConversationAdmissionFailure();
+          const saved = retainedConversation.holds(pending.conversationMark);
+          // Not over a conversation: this preview waits until there is none. One
+          // made beside another saved conversation is Go's to give up.
+          const running = saved ? chatGptConversationAdmissionFailure() : null;
           if (running) return running;
-          // The permit: Go judges the task and its copies again and records the
-          // intent.
+          // The permit: Go judges the task and its copies, gives up one that is
+          // over and records the intent of the one Send.
           const permit = await preparedTasks.submit(
             pending.operationId,
             facts(),
+            saved,
           );
           if (permit.status !== "done") {
             // An intent that may be stored is not asked for again, and its
@@ -275,66 +240,72 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
             }
             return configurationFailure(taskFailure(permit));
           }
-          if (!permit.value.granted) {
-            const code = taskReason(permit.value.code ?? "");
-            return permit.value.drop
-              ? giveUp(pending.operationId, code)
-              : configurationFailure(code);
-          }
+          const { send, code: reason = "", dropped } = permit.value;
+          if (dropped) setPendingChatGptAttachmentTask(null);
+          // A record that was not discarded is what the owner is told of.
+          if (dropped?.discard)
+            return configurationFailure(
+              ledgerFailure({
+                status: dropped.discard,
+                code: dropped.code ?? "",
+              }),
+            );
+          if (!send)
+            return configurationFailure(
+              (saved ? null : retainedConversation.refusal()) ??
+                taskReason(reason),
+            );
           setPendingChatGptAttachmentTask(null);
 
+          const attachments = staged(send.files);
           let task: Awaited<ReturnType<ChatGptRoute["runReadonlyTask"]>>;
-          let stagingCleanup: "removed" | "pending_startup_cleanup" = "removed";
           try {
-            try {
-              task = await chatGptRoute()!.runReadonlyTask(
-                pending.prompt,
-                pending.attachments.attachments,
-                {
-                  beforeSend: () =>
-                    operationLedger.open() &&
-                    retainedConversation.holds(pending.conversationMark),
-                },
-              );
-            } catch {
-              task = {
-                state: "outcome_unknown",
-                code: "CHATGPT_TASK_ERROR",
-                deltaCount: 0,
-                observedCharacters: 0,
-              };
-            }
-          } finally {
-            const removed = await preparedTasks.cancel(
-              pending.operationId,
-              true,
+            task = await chatGptRoute()!.runReadonlyTask(
+              send.prompt,
+              attachments,
+              {
+                beforeSend: () =>
+                  operationLedger.open() &&
+                  retainedConversation.holds(pending.conversationMark),
+              },
             );
-            if (removed.status !== "done" || !removed.value.removed)
-              stagingCleanup = "pending_startup_cleanup";
+          } catch {
+            task = {
+              state: "outcome_unknown",
+              code: "CHATGPT_TASK_ERROR",
+              deltaCount: 0,
+              observedCharacters: 0,
+            };
           }
-          const journalResult = {
-            state: task.state,
-            code: task.code,
-            deltaCount: task.deltaCount,
-            observedCharacters: task.observedCharacters,
-            attachmentCount: pending.attachments.attachments.length,
-            totalBytes: pending.attachments.attachments.reduce(
+          // One command removes the copies and keeps the conversation and the
+          // result, in that order.
+          let finished: TaskFinished | undefined;
+          const conversationContinuity = await retainChatGptConversation(
+            task.state,
+            async (page) => {
+              finished = await preparedTasks.finish({
+                operationId: pending.operationId,
+                state: task.state,
+                ...(task.code === null ? {} : { code: task.code }),
+                deltaCount: String(task.deltaCount),
+                observedCharacters: String(task.observedCharacters),
+                ...(page === null ? {} : { page }),
+              });
+              return finished.saved;
+            },
+          );
+          const retained = finished?.record;
+          const stagingCleanup = finished?.removed
+            ? "removed"
+            : "pending_startup_cleanup";
+          const totals = {
+            attachmentCount: attachments.length,
+            totalBytes: attachments.reduce(
               (total, attachment) => total + attachment.bytes,
               0,
             ),
-            stagingCleanup,
-          } as const;
-          const conversationContinuity = await retainChatGptConversation(
-            pending.operationId,
-            task.state,
-          );
-          const retained = await operationLedger.retain(
-            null,
-            pending.operationId,
-            journalResult,
-            false,
-          );
-          if (retained.status === "done") {
+          };
+          if (retained?.status === "done") {
             setRecoverableChatGptTask(retained.value);
           } else {
             const unknown = await configuration()!.recordChatGptObservation({
@@ -353,8 +324,7 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
                 code: "CHATGPT_TASK_RESULT_PERSIST_FAILED",
                 deltaCount: task.deltaCount,
                 observedCharacters: task.observedCharacters,
-                attachmentCount: journalResult.attachmentCount,
-                totalBytes: journalResult.totalBytes,
+                ...totals,
                 stagingCleanup,
                 conversationContinuity,
                 redelivered: false,
@@ -392,11 +362,7 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
               operationId: pending.operationId,
               state: task.state,
               code: task.code,
-              attachmentCount: pending.attachments.attachments.length,
-              totalBytes: pending.attachments.attachments.reduce(
-                (total, attachment) => total + attachment.bytes,
-                0,
-              ),
+              ...totals,
               deltaCount: task.deltaCount,
               observedCharacters: task.observedCharacters,
               stagingCleanup,

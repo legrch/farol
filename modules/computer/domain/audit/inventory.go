@@ -1723,6 +1723,7 @@ host_history_unavailable
 host_mutation_profile_crossed
 host_mutation_storage_unavailable
 host_read_intent_unavailable
+host_readonly_task_unavailable
 host_retired_replies_unavailable
 host_settings_policy_changed
 host_settings_policy_unavailable
@@ -2726,6 +2727,7 @@ provider_outcome_unknown
 provider_stream_ended_without_terminal
 publish_intent
 read
+read_chat_owner_crossed
 receipt
 removed
 request_unobserved

@@ -15,21 +15,6 @@ func journal(attempt *string) operation.Journal {
 	return operation.Journal{Attempt: *attempt}
 }
 
-// result takes over how an operation ended. The domain judges the values: a
-// count past what it can hold is refused there, not clipped here.
-func result(r wire.ChatOperationResult) operation.Result {
-	return operation.Result{
-		State: operation.State(r.State), Code: value(r.Code),
-		Deltas: count(r.DeltaCount), Characters: count(r.ObservedCharacters),
-		Attachments: count(r.AttachmentCount), Bytes: count(r.TotalBytes),
-		Cleanup: operation.Cleanup(value(r.StagingCleanup)),
-	}
-}
-
-// count reads a validated decimal. One too large for int64 becomes negative,
-// which no record holds.
-func count(decimal string) int64 { return int64(desktop.Uint(decimal)) }
-
 func value(optional *string) string {
 	if optional == nil {
 		return ""
@@ -44,9 +29,9 @@ func optional(value string) *string {
 	return &value
 }
 
-// record spells a stored record as its file does. Every stored time has such a
+// Record spells a stored record as its file does. Every stored time has such a
 // spelling, or the record was not read or saved.
-func record(r operation.Record) wire.ChatOperationRecord {
+func Record(r operation.Record) wire.ChatOperationRecord {
 	created, _ := clock.Stamp(r.Created)
 	updated, _ := clock.Stamp(r.Updated)
 	out := wire.ChatOperationRecord{

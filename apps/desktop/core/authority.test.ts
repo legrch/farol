@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { GoComputerAuthority } from "./authority";
-import { BridgeError, type Client } from "../bridge/client";
+import type { Client } from "../bridge/client";
+import type { LedgerAnswer } from "../bridge/operation";
 import type {
   ComputerAuthorityPublication,
   Json,
@@ -28,18 +29,7 @@ async function fixture(fault?: (method: string, result: Outcome) => Outcome) {
           entries: ["note.md", "folder/"],
           truncated: false,
         };
-      else
-        data = {
-          ownerId: "owner-desktop",
-          sessionId: input.sessionId!,
-          taskId: input.taskId!,
-          taskEpoch: "1",
-          participantId: "minted-by-go",
-          turnId: input.turnId!,
-          generation: "1",
-          admissionOperationId: options.operationId!,
-          storeRevision: "2",
-        };
+      else throw new Error(`Unexpected RPC: ${method}`);
       const result: Outcome = {
         status: "ok",
         requestId: options.id!,
@@ -70,15 +60,12 @@ async function fixture(fault?: (method: string, result: Outcome) => Outcome) {
     bridge.serve(served, served === "none" ? undefined : next);
     return next;
   };
-  return { bridge, request, serve };
+  // Go's one admission under the publication lent to it.
+  const admit = vi.fn<
+    (publication: ComputerAuthorityPublication) => Promise<LedgerAnswer<string>>
+  >(async () => ({ status: "done", value: "admitted" }));
+  return { bridge, request, serve, admit };
 }
-const intent = {
-  sessionId: "session",
-  taskId: "task",
-  turnId: "turn",
-  workspaceIds: ["work"],
-};
-
 describe("Go Computer host authority mapping", () => {
   it("lists for Settings under the exact publication without creating a Chat owner", async () => {
     const f = await fixture();
@@ -100,11 +87,9 @@ describe("Go Computer host authority mapping", () => {
     expect(f.request).toHaveBeenCalledTimes(1);
     // Actual Chat admission consumes only its own admission receipt. A later
     // owner list neither fabricates nor renews that Chat membership.
-    await f.bridge.admitRead(intent);
+    await f.bridge.spend(f.admit);
     await f.bridge.listSettings(generation, workspaces[0]!.workspaceId, ".");
-    expect(
-      f.request.mock.calls.filter((call) => call[0] === "chat.turn"),
-    ).toHaveLength(1);
+    expect(f.admit).toHaveBeenCalledTimes(1);
   });
 
   it.each(["publication", "workspace", "backend", "operation", "shape"])(
@@ -252,28 +237,29 @@ describe("Go Computer host authority mapping", () => {
 
   it("requires a served publication before admission", async () => {
     const f = await fixture();
-    await expect(f.bridge.admitRead(intent)).rejects.toMatchObject({
+    await expect(f.bridge.spend(f.admit)).rejects.toMatchObject({
       code: "computer_publication_unavailable",
     });
-    expect(f.request).not.toHaveBeenCalled();
+    expect(f.admit).not.toHaveBeenCalled();
   });
 
-  it("admits one Chat read per publication Go serves", async () => {
+  it("lends each publication Go serves to one admission", async () => {
     const f = await fixture();
     const publication = f.serve();
-    const admitted = await f.bridge.admitRead(intent);
-    expect(admitted.participantId).toBe("minted-by-go");
-    expect(f.request.mock.calls.map((call) => call[0])).toEqual(["chat.turn"]);
+    await expect(f.bridge.spend(f.admit)).resolves.toEqual({
+      status: "done",
+      value: "admitted",
+    });
+    expect(f.admit).toHaveBeenCalledExactlyOnceWith(publication);
     // The same publication named again by a later state restores nothing.
     f.serve("granted", publication);
-    await expect(f.bridge.admitRead(intent)).rejects.toMatchObject({
+    await expect(f.bridge.spend(f.admit)).rejects.toMatchObject({
       code: "computer_publication_unavailable",
     });
-    expect(f.request).toHaveBeenCalledTimes(1);
-    f.serve();
-    await expect(f.bridge.admitRead(intent)).resolves.toMatchObject({
-      participantId: "minted-by-go",
-    });
+    expect(f.admit).toHaveBeenCalledTimes(1);
+    const next = f.serve();
+    await f.bridge.spend(f.admit);
+    expect(f.admit).toHaveBeenLastCalledWith(next);
   });
 
   // A slow wait reads only the state after a withdrawal and the publication
@@ -281,18 +267,17 @@ describe("Go Computer host authority mapping", () => {
   it("takes another fence as a withdrawal of the publication it held", async () => {
     const f = await fixture();
     const held = f.serve();
-    await f.bridge.admitRead(intent);
+    await f.bridge.spend(f.admit);
     f.serve("granted", { ...held, fence: "3" });
-    await expect(f.bridge.admitRead(intent)).resolves.toMatchObject({
-      participantId: "minted-by-go",
+    await expect(f.bridge.spend(f.admit)).resolves.toMatchObject({
+      status: "done",
     });
-    expect(f.request).toHaveBeenCalledTimes(2);
+    expect(f.admit).toHaveBeenCalledTimes(2);
 
     const implementation = f.request.getMockImplementation()!;
     f.request.mockImplementation(async (method, body, options) => {
       const result = await implementation(method, body, options);
-      if (method === "computer.settings.list")
-        f.serve("granted", { ...held, fence: "5" });
+      f.serve("granted", { ...held, fence: "5" });
       return result;
     });
     const { generation, workspaces } = computer;
@@ -301,68 +286,66 @@ describe("Go Computer host authority mapping", () => {
     ).rejects.toMatchObject({ code: "settings_workspace_withdrawn" });
   });
 
-  // Go refuses an admission before it claims anything: only that admission ends.
+  // A refusal admitted nothing: only that admission ends.
   it.each(["before", "during"] as const)(
     "admits under a newer publication served %s a refused admission",
     async (served) => {
       const f = await fixture();
       const publication = f.serve();
-      f.request.mockImplementationOnce(async (_method, _body, options = {}) => {
+      const refused = { status: "refused", code: "AUTHORITY_EXPIRED" } as const;
+      f.admit.mockImplementationOnce(async () => {
         if (served === "during") f.serve();
-        return {
-          status: "refused",
-          code: "AUTHORITY_EXPIRED",
-          requestId: options.id!,
-          operationId: options.operationId!,
-          context: { profileId: "profile", backendGeneration: "backend" },
-        };
+        return refused;
       });
-      await expect(f.bridge.admitRead(intent)).rejects.toMatchObject({
-        state: "refused",
-        code: "AUTHORITY_EXPIRED",
-      });
+      await expect(f.bridge.spend(f.admit)).resolves.toEqual(refused);
       if (served === "before") {
         // The refused publication is spent, also when a later state names it.
         f.serve("granted", publication);
-        await expect(f.bridge.admitRead(intent)).rejects.toMatchObject({
+        await expect(f.bridge.spend(f.admit)).rejects.toMatchObject({
           code: "computer_publication_unavailable",
         });
-        expect(f.request).toHaveBeenCalledTimes(1);
+        expect(f.admit).toHaveBeenCalledTimes(1);
         f.serve();
       }
-      await expect(f.bridge.admitRead(intent)).resolves.toMatchObject({
-        participantId: "minted-by-go",
+      await expect(f.bridge.spend(f.admit)).resolves.toMatchObject({
+        status: "done",
       });
     },
   );
 
-  it.each(["unknown", "unavailable", "crossed", "invalid", "lost"] as const)(
+  it.each(["unknown", "thrown"] as const)(
     "keeps blocking after an %s admission",
     async (answer) => {
-      const f = await fixture((_method, result) => {
-        const { data, ...outcome } = result;
-        if (answer === "crossed")
-          return { ...outcome, status: "refused", requestId: "other" };
-        if (answer === "invalid") return { ...outcome, status: "ok" };
-        if (answer === "lost") throw new BridgeError("refused", "lost");
-        return { ...outcome, status: answer, code: "owner_outcome_unknown" };
-      });
+      const f = await fixture();
       f.serve();
-      await expect(f.bridge.admitRead(intent)).rejects.toBeInstanceOf(
-        BridgeError,
-      );
+      if (answer === "thrown") f.admit.mockRejectedValueOnce(new Error("lost"));
+      else f.admit.mockResolvedValueOnce({ status: "unknown", code: "lost" });
+      await f.bridge.spend(f.admit).catch(() => undefined);
       f.serve();
-      await expect(f.bridge.admitRead(intent)).rejects.toMatchObject({
+      await expect(f.bridge.spend(f.admit)).rejects.toMatchObject({
         code: "computer_publication_unavailable",
       });
-      expect(f.request).toHaveBeenCalledTimes(1);
+      expect(f.admit).toHaveBeenCalledTimes(1);
     },
   );
+
+  it("lends nothing while another admission is under way", async () => {
+    const f = await fixture();
+    f.serve();
+    await f.bridge.spend(async () => {
+      f.serve();
+      await expect(f.bridge.spend(f.admit)).rejects.toMatchObject({
+        code: "computer_publication_unavailable",
+      });
+      return { status: "done", value: null };
+    });
+    expect(f.admit).not.toHaveBeenCalled();
+  });
 
   it("serves an empty approval to the owner and admits no file read", async () => {
     const f = await fixture();
     f.serve("empty");
-    await expect(f.bridge.admitRead(intent)).rejects.toMatchObject({
+    await expect(f.bridge.spend(f.admit)).rejects.toMatchObject({
       code: "computer_publication_unavailable",
     });
     expect(

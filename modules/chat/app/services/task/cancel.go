@@ -33,17 +33,22 @@ func (s *Service) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 	if !operation.Identifier(cmd.ID) {
 		return nil, ErrUnavailable
 	}
+	return s.cancel(ctx, cmd), nil
+}
+
+// cancel gives up the task of one valid operation ID. The gate is held.
+func (s *Service) cancel(ctx context.Context, cmd CancelCommand) *CancelResult {
 	// A copy under way cannot be deleted from under its own writing: nothing of
 	// it is held or recorded, and its files go when it ends.
 	if s.pending != nil && s.pending.id == cmd.ID {
 		s.pending.abandoned = true
-		return &CancelResult{Removed: true}, nil
+		return &CancelResult{Removed: true}
 	}
 	if s.held == nil || s.held.ID != cmd.ID {
-		return &CancelResult{Removed: s.removed(ctx, cmd.ID)}, nil
+		return &CancelResult{Removed: s.removed(ctx, cmd.ID)}
 	}
 	removed, err := s.forget(ctx, cmd.KeepRecord)
-	return &CancelResult{Removed: removed, Discard: err}, nil
+	return &CancelResult{Removed: removed, Discard: err}
 }
 
 // forget ends the held task, if there is one. It is gone also where its record

@@ -18,19 +18,28 @@ func cancel(owner *service.Service) desktop.Method {
 		if err != nil {
 			return refusal(err)
 		}
-		cancelled := wire.ChatTaskCancelled{Removed: answer.Removed}
-		if answer.Discard != nil {
-			// The record's failure is told as a call's own would be.
-			failed, err := refusal(answer.Discard)
-			status, code := "unknown", ledgerFailed
-			if err == nil {
-				code = failed.Code
-				if failed.Status != "unknown" {
-					status = "refused"
-				}
-			}
-			cancelled.Discard, cancelled.Code = &status, &code
-		}
-		return done(cancelled)
+		return done(cancelled(answer))
 	})
+}
+
+func cancelled(answer *service.CancelResult) wire.ChatTaskCancelled {
+	out := wire.ChatTaskCancelled{Removed: answer.Removed}
+	if answer.Discard != nil {
+		status, code := failed(answer.Discard)
+		out.Discard, out.Code = &status, &code
+	}
+	return out
+}
+
+// failed tells one step's failure as a call's own would be: whether it may have
+// written, and its code.
+func failed(why error) (status, code string) {
+	refused, err := refusal(why)
+	switch {
+	case err != nil:
+		return "unknown", ledgerFailed
+	case refused.Status == "unknown":
+		return "unknown", refused.Code
+	}
+	return "refused", refused.Code
 }

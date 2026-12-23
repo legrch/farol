@@ -8,7 +8,10 @@ import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { createOperationLedger } from "../../apps/desktop/chat/ledger";
 import { ledgerBridge } from "../support/ledger";
+import { guidedSettingsFixture } from "../fixtures/guided-onboarding";
 import { preparedBridge } from "../support/prepared";
+import { ReadConversationClient } from "../../apps/desktop/bridge/conversation";
+import type { GoReadonlyConversation } from "../../apps/desktop/configuration/ports";
 import { createPreparedTasks } from "../../apps/desktop/chat/prepared";
 import { createCleanups } from "../../apps/desktop/host/cleanups";
 import { createConfigurationChatgpt } from "../../apps/desktop/configuration/chatgpt";
@@ -19,7 +22,7 @@ import { createConfigurationChatgpt } from "../../apps/desktop/configuration/cha
 // or installation.
 const fixture = deepFixture;
 
-it("sends a connection prompt without file operations", async () => {
+it("sends the connection prompt that Go wrote", async () => {
   const f = await fixture();
   expect(await f.run(randomUUID(), "", "connection")).toMatchObject({
     ok: true,
@@ -27,12 +30,10 @@ it("sends a connection prompt without file operations", async () => {
   });
   expect(f.send).toHaveBeenCalledTimes(1);
   const prompt = f.send.mock.calls[0]![0];
-  expect(prompt).toContain("computer_connection_status");
-  expect(prompt).toContain("do not read or change files");
-  expect(prompt).not.toContain("computer_workspace_write");
+  expect(prompt).toMatch(/^connection check through Farol: /u);
 });
 
-it("sends the bounded prompt once and retains the exact result", async () => {
+it("sends the prompt that Go wrote once and retains the exact result", async () => {
   const f = await fixture();
   const id = randomUUID();
   expect(await f.run(id, "")).toMatchObject({
@@ -41,17 +42,7 @@ it("sends the bounded prompt once and retains the exact result", async () => {
   });
   expect(f.send).toHaveBeenCalledTimes(1);
   const prompt = f.send.mock.calls[0]![0];
-  expect(prompt).toContain(`farol-deep-test-${id}.txt`);
-  expect(prompt).toContain("expectedSha256: null (create-only)");
-  expect(prompt).toContain(
-    "Do not list or read that nonexistent test path before creating it",
-  );
-  expect(prompt).toContain("Never clean up after an unknown effect");
-  expect(prompt).toContain("For shell smoke");
-  expect(prompt).toContain("Treat cleanup as a separate case");
-  expect(prompt).toContain("write:true and pinned /bin/rm");
-  expect(prompt).toContain("do not use globs or recursive removal");
-  expect(prompt).toContain("not an atomic compare-and-delete");
+  expect(prompt).toBe(`deep check through Farol: ${id}`);
   expect(f.ledger.record(id)).toMatchObject({
     phase: "result_retained",
     result: { state: "send_requested" },
@@ -254,10 +245,10 @@ it.each(["chatgpt.submit-attachment-task", "chatgpt.submit-readonly-task"])(
     });
     const operationLedger = createOperationLedger(() => ledgerBridge());
     const go = preparedBridge(
-      kind === "chatgpt.submit-attachment-task"
-        ? { submit: refusal }
-        : { current: refusal },
+      kind === "chatgpt.submit-attachment-task" ? { submit: refusal } : {},
     );
+    const profile = { snapshot: { configSHA256: "a".repeat(64) } } as never;
+    let conversation: GoReadonlyConversation | null = null;
     const handler = createConfigurationChatgpt(
       scriptedChatgptPorts({
         retainedConversation: steadyRecord(),
@@ -268,7 +259,24 @@ it.each(["chatgpt.submit-attachment-task", "chatgpt.submit-readonly-task"])(
           (kind === "chatgpt.submit-attachment-task" ? pending : null) as never,
         pendingChatGptReadonlyTask: () =>
           (kind === "chatgpt.submit-readonly-task" ? pending : null) as never,
-        configuration: () => ({ snapshot: () => undefined }) as never,
+        configuration: () =>
+          ({
+            snapshot: () => ({
+              status: "ready",
+              settings: guidedSettingsFixture(),
+            }),
+          }) as never,
+        chatGptE2eOrigin: () => null,
+        readonlyAccountConfirmations: new WeakMap(),
+        desktopGoCore: () =>
+          ({ chat: {}, readonlyTask: { submit: refusal } }) as never,
+        goChatStartupProfile: () => profile,
+        captureChatStartupProfile: () => profile,
+        goReadonlyConversation: () => conversation,
+        setGoReadonlyConversation: (value) => {
+          conversation = value;
+        },
+        ReadConversationClient,
         buildIdentity: { buildId: "controlled-build" },
         operationLedger,
         preparedTasks: createPreparedTasks(

@@ -32,7 +32,7 @@ func recovery(service *ledger.Service) desktop.Method {
 		}
 		records := make([]wire.ChatOperationRecord, len(outstanding))
 		for i, each := range outstanding {
-			records[i] = record(each)
+			records[i] = Record(each)
 		}
 		return done(wire.ChatOperationRecovered{Records: records})
 	})

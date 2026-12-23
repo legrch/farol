@@ -159,3 +159,28 @@ func TestHolderServesOnlyAKnownInstalledRoute(t *testing.T) {
 		t.Fatal("selection missed the committed route", out)
 	}
 }
+
+// A read in this process passes the selection and the admission of the method.
+func TestHolderReadsOnlyOverItsInstalledRoute(t *testing.T) {
+	unknown := false
+	holder := NewHolder(&sync.Mutex{}, func() bool { return unknown })
+	read := func() error {
+		out, err := holder.Read(context.Background(), workspacect.ReadRequest{})
+		if out != nil {
+			t.Fatal(out)
+		}
+		return err
+	}
+	if err := read(); !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		t.Fatal(err)
+	}
+	cause := errors.New("refresh refused")
+	holder.Install(&Route{Issuer: &execution.Service{}, BeforeAdmission: func(context.Context) error { return cause }})
+	if err := read(); err != cause {
+		t.Fatal(err)
+	}
+	unknown = true
+	if err := read(); !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		t.Fatal(err)
+	}
+}

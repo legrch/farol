@@ -38,15 +38,8 @@ type Service struct {
 	saved         conversation.Saved
 }
 
-// Known is what the desktop app shows of the conversation: its view, what a
-// task reports of it and why a new task is not admitted over its record.
-type Known struct {
-	State, Continuity conversation.View
-	Refusal           conversation.Refusal
-}
-
-func (s *Service) known() Known {
-	return Known{State: s.saved.State(), Continuity: s.saved.Continuity(), Refusal: s.saved.Refusal(false)}
+func (s *Service) known() client.Known {
+	return client.Known{State: s.saved.State(), Continuity: s.saved.Continuity(), Refusal: s.saved.Refusal(false)}
 }
 
 // New is inert: it calls no port.

@@ -1,0 +1,169 @@
+package read
+
+import (
+	"testing"
+
+	rules "github.com/legrch/farol/modules/chat/domain/read"
+	"github.com/legrch/farol/modules/chat/domain/task"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
+)
+
+func TestASendIsJudgedResolvedPromotedAndSentOnce(t *testing.T) {
+	w := approved(t)
+	out, err := w.submit(true)
+	if err != nil || !out.Sent || out.Code != "" || out.Dropped || *out.Started != (Started{Turn: turn, Capture: capture}) {
+		t.Fatal(out, err)
+	}
+	w.heard("judge", "resolve", "choose", "promote", "send")
+	// From here on the preview is neither sent again nor withdrawn.
+	if out, err := w.submit(true); out != nil || err != rules.ErrUnconfirmed {
+		t.Fatal(out, err)
+	}
+	if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != rules.ErrRefused {
+		t.Fatal(err)
+	}
+	if err := w.approve(); err != rules.ErrAccount {
+		t.Fatal(err)
+	}
+	w.heard()
+	// The next file may be previewed.
+	if _, err := w.prepare(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestATurnWithoutAFreePageIsStartedAndNotSent(t *testing.T) {
+	w := approved(t)
+	w.full = true
+	if out, err := w.submit(true); err != nil || out.Started == nil || out.Sent {
+		t.Fatal(out, err)
+	}
+}
+
+// Both page steps would outlast the answer, so the next question sends it.
+func TestATurnThatWasSlowToQueueIsNotSentByTheSameCommand(t *testing.T) {
+	w := approved(t)
+	w.slow = uint64(budget.Milliseconds()) + 1
+	if out, err := w.submit(true); err != nil || out.Started == nil || out.Sent {
+		t.Fatal(out, err)
+	}
+	w.heard("judge", "resolve", "choose", "promote")
+}
+
+func TestAPreviewThatMayNotBeSentStartsNothing(t *testing.T) {
+	for name, row := range map[string]struct {
+		set     func(*world)
+		saved   bool
+		code    string
+		dropped bool
+		said    []string
+	}{
+		"stays":              {func(w *world) { w.over = task.Verdict{Code: "SETTINGS_UNAVAILABLE"} }, true, "SETTINGS_UNAVAILABLE", false, []string{"judge"}},
+		"is over":            {func(w *world) { w.over = task.Verdict{Code: "CHATGPT_TASK_PREVIEW_EXPIRED", Drop: true} }, true, "CHATGPT_TASK_PREVIEW_EXPIRED", true, []string{"judge", "withdraw", "forget"}},
+		"other conversation": {func(*world) {}, false, "CHATGPT_TASK_PREVIEW_EXPIRED", true, []string{"judge", "withdraw", "forget"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := approved(t)
+			row.set(w)
+			out, err := w.submit(row.saved)
+			if err != nil || *out != (SubmitResult{Code: row.code, Dropped: row.dropped}) {
+				t.Fatal(out, err)
+			}
+			w.heard(row.said...)
+		})
+	}
+}
+
+func TestAnUnansweredJudgementStartsNothingAndKeepsThePreview(t *testing.T) {
+	w := approved(t)
+	w.fail["judge"] = no
+	if out, err := w.submit(true); out != nil || err != no {
+		t.Fatal(out, err)
+	}
+	delete(w.fail, "judge")
+	if out, err := w.submit(true); err != nil || !out.Sent {
+		t.Fatal(out, err)
+	}
+}
+
+func TestADropWhoseIntentStayedIsUnknown(t *testing.T) {
+	w := approved(t)
+	w.fail["withdraw"] = errLost
+	if out, err := w.submit(false); out != nil || err != rules.ErrReview {
+		t.Fatal(out, err)
+	}
+}
+
+func TestNothingIsSentWithoutAnApprovedAccount(t *testing.T) {
+	w := previewed(t)
+	for range 2 {
+		if out, err := w.submit(true); err != nil || out.Code != rules.ErrAccount.Code() || out.Dropped {
+			t.Fatal(out, err)
+		}
+		w.heard("judge")
+		w.fail["approve"] = errLost
+		_ = w.approve()
+		w.said = nil
+	}
+	// Nor with one the owner was never shown as approved.
+	w = approved(t)
+	w.unseen = true
+	if out, err := w.submit(true); err != nil || out.Code != rules.ErrAccount.Code() || out.Dropped {
+		t.Fatal(out, err)
+	}
+	w.heard("judge")
+}
+
+// A preview whose model or promotion was refused, or that met a busy Chat, was
+// given to no turn: it may be discarded or sent again. Every other failure leaves
+// it to its Send.
+func TestWhatARefusedStartLeaves(t *testing.T) {
+	for name, row := range map[string]struct {
+		set       func(*world)
+		code      string
+		unknown   bool
+		discarded error
+		again     bool
+	}{
+		"model refused":     {func(w *world) { w.fail["resolve"] = no }, rules.ErrRefused.Code(), false, nil, true},
+		"model unknown":     {func(w *world) { w.fail["resolve"] = errLost }, rules.ErrUnconfirmed.Code(), true, rules.ErrRefused, false},
+		"model not shown":   {func(w *world) { w.wrong = true }, rules.ErrRefused.Code(), false, nil, true},
+		"no model":          {func(w *world) { w.fail["choose"] = errLost }, rules.ErrRefused.Code(), false, nil, true},
+		"no operation":      {func(w *world) { w.fail["id"] = errLost }, rules.ErrRefused.Code(), false, nil, true},
+		"chat busy":         {func(w *world) { w.busy, w.fail["promote"] = true, no }, rules.ErrConversationBusy.Code(), false, nil, true},
+		"promotion refused": {func(w *world) { w.fail["promote"] = no }, rules.ErrRefused.Code(), false, nil, true},
+		"promotion unknown": {func(w *world) { w.fail["promote"] = errLost }, rules.ErrUnconfirmed.Code(), true, rules.ErrRefused, false},
+		"send unknown":      {func(w *world) { w.fail["send"] = errLost }, rules.ErrUnconfirmed.Code(), true, rules.ErrRefused, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, next := range []string{"discard", "submit"} {
+				w := approved(t)
+				row.set(w)
+				out, err := w.submit(true)
+				if row.unknown {
+					if out != nil || err == nil || err.Error() != row.code || failure.Of(err) != failure.Unknown {
+						t.Fatal(out, err)
+					}
+				} else if err != nil || *out != (SubmitResult{Code: row.code}) {
+					t.Fatal(out, err)
+				}
+				w.fail, w.busy, w.wrong, w.said = map[string]error{}, false, false, nil
+				if next == "discard" {
+					if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != row.discarded {
+						t.Fatal(err)
+					}
+				} else if out, err := w.submit(true); row.again && (err != nil || !out.Sent) || !row.again && (out != nil || err != rules.ErrUnconfirmed) {
+					t.Fatal(out, err)
+				}
+			}
+		})
+	}
+}
+
+func TestAnotherPreviewIsNotSent(t *testing.T) {
+	w := newWorld(t)
+	if out, err := w.submit(true); err != nil || out.Code != rules.ErrAbsent.Code() || out.Dropped {
+		t.Fatal(out, err)
+	}
+	w.heard()
+}

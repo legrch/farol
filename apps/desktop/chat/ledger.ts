@@ -1,6 +1,5 @@
 import type {
   LedgerAnswer,
-  OperationAttempt,
   OperationLedgerBridge,
   OperationRecord,
 } from "../bridge/operation.ts";
@@ -13,7 +12,7 @@ import { withinQuitDeadline } from "../quit/drain";
 
 export type LedgerBridge = Pick<
   OperationLedgerBridge,
-  "prepare" | "intent" | "retain" | "acknowledge" | "recover" | "read"
+  "begin" | "intent" | "finish" | "acknowledge" | "recover" | "read"
 >;
 
 type NotDone = Exclude<LedgerAnswer<never>, { status: "done" }>;
@@ -31,7 +30,8 @@ export type SendPermit = LedgerOutcome;
 
 export type OperationLedger = Readonly<
   Omit<LedgerBridge, "intent"> & {
-    permit(attempt: OperationAttempt, operationId: string): Promise<SendPermit>;
+    /** The permit of a check, asked directly before its click. */
+    permit(operationId: string): Promise<SendPermit>;
     /**
      * Runs one command that writes, from before its first await to after its
      * last write and cleanup, which Quit waits for. Refused once Quit claimed.
@@ -42,6 +42,8 @@ export type OperationLedger = Readonly<
      * for as one of its own. Refused unsent once nothing more is taken.
      */
     owed<T>(send: () => Promise<LedgerAnswer<T>>): Promise<LedgerAnswer<T>>;
+    /** An owed call that keeps a known result: a refusal of it is lost. */
+    kept<T>(send: () => Promise<LedgerAnswer<T>>): Promise<LedgerAnswer<T>>;
     /**
      * Quit claimed: no command is admitted, no preview taken and no Send
      * permitted from here. What was admitted still writes its result.
@@ -128,6 +130,15 @@ export function createOperationLedger(
     return answer;
   }
 
+  // A result that did not reach the ledger is known here alone.
+  async function kept<T>(
+    send: () => Promise<LedgerAnswer<T>>,
+  ): Promise<LedgerAnswer<T>> {
+    const answer = await count(send, true);
+    lost ||= answer.status === "refused";
+    return answer;
+  }
+
   async function settled(): Promise<void> {
     while (flying.size > 0) await Promise.all(flying);
   }
@@ -145,30 +156,28 @@ export function createOperationLedger(
   }
 
   return {
-    prepare: async (attempt, operationId, kind) => {
+    begin: async (operationId, test, appName) => {
       if (stopped) return none;
-      const answer = await call((go) => go.prepare(attempt, operationId, kind));
-      // Quit claimed meanwhile: the record may be stored, and no preview of it
-      // is to be kept.
+      const answer = await call((go) => go.begin(operationId, test, appName));
+      // Quit claimed meanwhile: the record may be stored, and no page is to be
+      // driven for it.
       return answer.status === "done" && stopped
         ? { status: "unknown", code: FAILED }
         : answer;
     },
-    permit: async (attempt, operationId) => {
+    permit: async (operationId) => {
       if (stopped) return none;
-      const answer = await call((go) => go.intent(attempt, operationId));
+      const answer = await call((go) => go.intent(operationId));
       if (answer.status === "refused") return answer;
       return answer.status === "done" && answer.value.granted && !stopped
         ? { status: "done" }
         : { status: "unknown", code: FAILED };
     },
-    retain: async (attempt, operationId, result, beforeDispatch) => {
-      const answer = await call((go) =>
-        go.retain(attempt, operationId, result, beforeDispatch),
-      );
-      lost ||= answer.status === "refused";
-      return answer;
-    },
+    finish: (operationId, result) =>
+      kept(() => {
+        const go = bridge();
+        return go ? go.finish(operationId, result) : Promise.resolve(none);
+      }),
     operation: async (run, refused) => {
       if (stopped) return refused();
       let end!: () => void;
@@ -184,6 +193,7 @@ export function createOperationLedger(
     acknowledge: (attempt, operationId) =>
       call((go) => go.acknowledge(attempt, operationId)),
     owed: (send) => count(send, true),
+    kept,
     recover: (deep, fresh) =>
       call<readonly OperationRecord[]>((go) => go.recover(deep, fresh)),
     read: (attempt) => call((go) => go.read(attempt), false),

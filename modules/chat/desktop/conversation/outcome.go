@@ -6,7 +6,7 @@ import (
 	"errors"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	saved "github.com/legrch/farol/modules/chat/app/services/conversation"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	conversationct "github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
 	"github.com/legrch/farol/transport/desktop"
@@ -43,8 +43,8 @@ func effect[T any](shape string, handle func(context.Context, T) (*desktop.Outco
 	}}
 }
 
-// told is the wire spelling of what is known of the conversation.
-func told(known saved.Known) wire.ChatSaved {
+// Told is the wire spelling of what is known of the conversation.
+func Told(known client.Known) wire.ChatSaved {
 	out := wire.ChatSaved{View: string(known.State), Continuity: string(known.Continuity)}
 	if known.Refusal != "" {
 		refusal := string(known.Refusal)
