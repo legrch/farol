@@ -108,7 +108,9 @@ Composition still needs three adapters:
 The key change has one owner of its reservation: `Configure` of the custody
 service asks `Reserve` before its gate, for the settings command and for
 save-and-connect alike, and releases it after the settlement
-(`desktop/authority` answers that port). `Change` only applies the command.
+(`desktop/authority` answers that port). `Change` only applies the command. Until
+this switch the reservation is the desktop's, and the custody service takes it as
+a [fact of the request](connector.md#the-key-and-the-app-check).
 
 The switch deletes `configuration/{admission,pipeline,quiesce,drain}.ts` (the
 reply publication stays), the reservation in `host/transition.ts`,
