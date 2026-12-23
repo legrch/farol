@@ -339,7 +339,13 @@ func (c tunnels) Doctor(ctx context.Context, doctor client.TunnelDoctor) error {
 	if err := doctor.Check(ctx); err != nil {
 		return err
 	}
-	return c.w.port("doctor")
+	switch c.w.call("doctor") {
+	case "":
+		return nil
+	case "lost":
+		return failure.New(failure.Unknown, "CONNECTOR_DOCTOR_OUTCOME_UNKNOWN")
+	}
+	return errors.New("synthetic")
 }
 func (c tunnels) Start(ctx context.Context, start client.TunnelStart) (*client.TunnelStarted, error) {
 	// The owner prepares before it asks its last question.

@@ -441,6 +441,8 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 		return a.withdrawn()
 	}
 	if err := deps.Tunnel.Doctor(a.kept, client.TunnelDoctor{Executable: selected, Check: question(a.permitted)}); err != nil {
+		// The doctor only reads, and no rule clears an unknown runtime: a lost
+		// answer of it is unreachable too.
 		return unreachable("doctor", connector.RefusedDoctor)
 	}
 	// Nothing is launched once the drain of a Quit or a Stop began.

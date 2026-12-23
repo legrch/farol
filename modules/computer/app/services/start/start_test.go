@@ -295,6 +295,18 @@ func TestAWithdrawnOpenOrConfigurationOfUnknownEndIsRecorded(t *testing.T) {
 	}
 }
 
+// The doctor only reads, so even a lost answer of it records an unreachable
+// runtime, which a later start clears.
+func TestALostDoctorAnswerIsNotAnUnknownRuntime(t *testing.T) {
+	w, s := newWorld(t, "stopped")
+	w.answers["doctor"] = "lost"
+	outcome := run(t, s, StartCommand{})
+	if runtime := w.runtime(t); outcome.Code != string(connector.RefusedDoctor) || runtime == nil ||
+		runtime.State != connector.RuntimeUnreachable {
+		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
+}
+
 func TestAnOpenNobodyClassifiedIsUnknown(t *testing.T) {
 	for _, answer := range []string{"bare", "crossed"} {
 		w, s := newWorld(t, "stopped")
