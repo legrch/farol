@@ -257,6 +257,7 @@ func (d *desktop) Claim() (func(), bool) {
 }
 func (d *desktop) Busy() bool    { return d.slotHeld }
 func (d *desktop) Claimed() bool { return d.slotHeld }
+func (d *desktop) EndChecks()    {}
 
 // The stop journal and the lifecycle.
 

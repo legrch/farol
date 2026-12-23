@@ -50,6 +50,12 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	if !known {
 		return s.refused(ctx, codeInput)
 	}
+	// A check that lasts between its calls would refuse every change until it
+	// ends or its time runs out. A revocation ends it, unless something else
+	// refuses the command anyway.
+	if admission.Revokes(kind, command.Command.Text("access")) && !s.deps.Desktop.AgentActive() && !s.taken() {
+		s.deps.Connector.EndChecks()
+	}
 	if code := rule.Refusal(s.facts()); code != "" && !(code == admission.ConnectorStop && s.changing()) {
 		return s.refused(ctx, code)
 	}
@@ -132,8 +138,7 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 // changing reports a change under way that has the slot of a connector which
 // neither runs nor starts: the refusal names its holder, not the connector.
 func (s *Service) changing() bool {
-	taken, _ := s.Taken(context.Background(), TakenQuery{})
-	return taken.Taken && !s.deps.Connector.Running() && !s.deps.Connector.Starting()
+	return s.taken() && !s.deps.Connector.Running() && !s.deps.Connector.Starting()
 }
 
 // facts is who holds the authority now. A connector that is starting holds it

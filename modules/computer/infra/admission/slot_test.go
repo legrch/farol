@@ -122,3 +122,45 @@ func TestAClaimAndChecksNeverHoldTogether(t *testing.T) {
 		t.Fatal("still held")
 	}
 }
+
+// EndChecks frees the slot of every check that lasts between its calls and
+// tells each once, outside the lock; a call under way ends by itself.
+func TestTheHoldsOfChecksAreEnded(t *testing.T) {
+	var slot Slot
+	told := 0
+	hold := func() func() {
+		t.Helper()
+		release, ok := slot.Hold(func() { told++; slot.Busy() })
+		if !ok {
+			t.Fatal("not held")
+		}
+		return release
+	}
+	first, second := hold(), hold()
+	call, _ := slot.Check()
+	second()
+	slot.EndChecks()
+	if _, ok := slot.Claim(); ok || told != 1 {
+		t.Fatal("a call under way was overtaken, or a check that ended was told", told)
+	}
+	call()
+	claim, ok := slot.Claim()
+	if !ok {
+		t.Fatal("an ended hold kept the slot")
+	}
+	// What was ended frees nothing any more, and nothing is held over a claim.
+	first()
+	if _, ok := slot.Hold(func() {}); ok || !slot.Claimed() {
+		t.Fatal("held beside a claim")
+	}
+	slot.EndChecks()
+	if !slot.Claimed() || told != 1 {
+		t.Fatal("a claim was ended", told)
+	}
+	claim()
+	third := hold()
+	third()
+	if slot.Busy() {
+		t.Fatal("still held")
+	}
+}

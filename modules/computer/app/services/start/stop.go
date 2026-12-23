@@ -58,6 +58,9 @@ func (s *Service) stopNow(until context.Context, owner bool) Outcome {
 	if !s.stopClear(kept) {
 		return s.refused(kept, connector.RefusedStopUnconfirmed)
 	}
+	// A check that lasts between its calls locks no Stop out, and none goes on
+	// over a connector that was stopped.
+	s.deps.Slot.EndChecks()
 	// Asked before the withdrawal: what it ends at once was still under way.
 	under := s.starting()
 	// The cancellation precedes the wait for the turn, so that a repair which

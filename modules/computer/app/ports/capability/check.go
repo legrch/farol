@@ -86,5 +86,10 @@ type ConnectorVerification struct {
 // a change holds the slot, and refuses each of them until released. Checks do
 // not refuse each other.
 type CheckSlot interface {
+	// Check claims it for one call.
 	Check() (release func(), ok bool)
+	// Hold claims it for a check that lasts between its calls. ended is called
+	// where the owner's Stop or removal ended the hold; it may not wait for a
+	// call that claims the slot.
+	Hold(ended func()) (release func(), ok bool)
 }

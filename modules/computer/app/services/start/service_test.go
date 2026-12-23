@@ -245,7 +245,10 @@ func (w *world) Claim() (func(), bool) {
 	w.claimed = true
 	return func() { w.mu.Lock(); w.claimed = false; w.mu.Unlock() }, true
 }
-func (w *world) Busy() bool    { w.mu.Lock(); defer w.mu.Unlock(); return w.claimed || w.shared }
+func (w *world) Busy() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.claimed || w.shared }
+
+// EndChecks frees what a check holds, as the slot does.
+func (w *world) EndChecks()    { w.mu.Lock(); defer w.mu.Unlock(); w.shared = false }
 func (w *world) Claimed() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.claimed }
 
 func (w *world) Status(context.Context) (journal.StopLedger, error) {

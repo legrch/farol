@@ -122,7 +122,10 @@ type Service struct {
 	shown connector.FolderCheck
 
 	// The rest belongs to the service's goroutine.
-	mark    *mark
+	mark *mark
+	// owed is a start that the connector's slot refused: nothing was sent, so it
+	// is asked again once the slot is free.
+	owed    func() Outcome
 	due     <-chan time.Time
 	stopDue func() bool
 	// armed is the count of sleeps when the wait was armed.
@@ -170,7 +173,7 @@ func (s *Service) serve() {
 		if suspended || s.armed != slept {
 			s.disarm()
 		}
-		if !suspended && s.due == nil && s.mark != nil && s.mark.pause != nil {
+		if !suspended && s.due == nil && (s.owed != nil || s.mark != nil && s.mark.pause != nil) {
 			s.arm()
 		}
 		select {
@@ -181,7 +184,9 @@ func (s *Service) serve() {
 			held, stops := s.suspended || s.closed || s.armed != s.suspensions, s.stops
 			s.mu.unlock()
 			if !held {
-				s.mark.pause = nil
+				if s.mark != nil {
+					s.mark.pause = nil
+				}
 				s.again(stops)
 			}
 		}

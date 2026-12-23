@@ -17,6 +17,8 @@ type slotDouble struct {
 	mu      sync.Mutex
 	held    int
 	claimed bool
+	// lasting are the checks told where their hold is ended.
+	lasting map[*func()]struct{}
 }
 
 func (s *slotDouble) Check() (func(), bool) {
@@ -27,6 +29,38 @@ func (s *slotDouble) Check() (func(), bool) {
 	}
 	s.held++
 	return sync.OnceFunc(func() { s.mu.Lock(); defer s.mu.Unlock(); s.held-- }), true
+}
+func (s *slotDouble) Hold(ended func()) (func(), bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.claimed {
+		return nil, false
+	}
+	if s.lasting == nil {
+		s.lasting = map[*func()]struct{}{}
+	}
+	s.held++
+	hold := &ended
+	s.lasting[hold] = struct{}{}
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if _, held := s.lasting[hold]; held {
+			delete(s.lasting, hold)
+			s.held--
+		}
+	}, true
+}
+
+// end is what an owner's Stop or removal asks of the slot.
+func (s *slotDouble) end() {
+	s.mu.Lock()
+	ended := s.lasting
+	s.lasting, s.held = nil, s.held-len(ended)
+	s.mu.Unlock()
+	for hold := range ended {
+		(*hold)()
+	}
 }
 func (s *slotDouble) count() int { s.mu.Lock(); defer s.mu.Unlock(); return s.held }
 
@@ -286,5 +320,61 @@ func TestAHalfComposedSlotRefusesEveryCheck(t *testing.T) {
 		if err := claiming.call(context.Background(), owner); !errors.Is(err, check.ErrBusy) {
 			t.Fatal(err)
 		}
+	}
+}
+
+// The owner's Stop or removal ends a check for good: what was never armed was
+// not sent, and anything later is unknown. No step that leads to a Send is taken
+// for it again, and the record of one answers unknown.
+func TestAnEndedCheckIsSettledAndNeverSent(t *testing.T) {
+	for name, row := range map[string]struct {
+		before []step
+		phase  check.Phase
+	}{
+		"claimed":  {[]step{claiming}, check.RefusedBeforeSend},
+		"prepared": {[]step{claiming, preparing}, check.RefusedBeforeSend},
+		"armed":    {[]step{claiming, preparing, arming}, check.OutcomeUnknown},
+		"sent":     {[]step{claiming, preparing, arming, sent}, check.OutcomeUnknown},
+	} {
+		t.Run(name, func(t *testing.T) {
+			owner, store, native, slot, _ := holding(t)
+			taken(t, owner, row.before...)
+			armed := native.armed
+			slot.end()
+			if slot.count() != 0 || store.entry().Phase != row.phase {
+				t.Fatal(slot.count(), store.entry().Phase)
+			}
+			for _, one := range []step{preparing, arming} {
+				if err := one.call(context.Background(), owner); !errors.Is(err, check.ErrRefused) {
+					t.Fatal(one.name, err)
+				}
+			}
+			for _, one := range []step{sent, confirming} {
+				if err := one.call(context.Background(), owner); !errors.Is(err, check.ErrUnknown) || errors.Is(err, check.ErrRefused) {
+					t.Fatal(one.name, err)
+				}
+			}
+			if native.armed != armed || slot.count() != 0 || store.entry().Phase != row.phase {
+				t.Fatal("it went on", native.armed, slot.count(), store.entry().Phase)
+			}
+			// The next click is a check of its own.
+			if _, first, err := owner.Claim(context.Background(), checkCall, checkDigest); err != nil || !first || slot.count() != 1 {
+				t.Fatal(first, err, slot.count())
+			}
+		})
+	}
+}
+
+// Ended while the native arms it: the intent stands, so the answer is unknown and
+// the desktop has nothing to send.
+func TestACheckEndedWhileItIsArmedIsUnknown(t *testing.T) {
+	owner, store, native, slot, _ := holding(t)
+	taken(t, owner, claiming, preparing)
+	native.arming = slot.end
+	if err := arming.call(context.Background(), owner); !errors.Is(err, check.ErrUnknown) || errors.Is(err, check.ErrRefused) {
+		t.Fatal(err)
+	}
+	if slot.count() != 0 || store.entry().Phase != check.OutcomeUnknown {
+		t.Fatal(slot.count(), store.entry().Phase)
 	}
 }

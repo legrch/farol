@@ -102,6 +102,8 @@ type ExecutionConnector interface {
 	// Claim takes the slot, so that no start, check or verification runs; false
 	// where another task holds it.
 	Claim() (release func(), ok bool)
+	// EndChecks ends the hold of every check that lasts between its calls.
+	EndChecks()
 	// Binding is the running connector's; false where none runs.
 	Binding() (connector.Binding, bool)
 	// Halt stops the connector under the original stop, as the one owner of its

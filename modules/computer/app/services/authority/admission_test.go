@@ -260,3 +260,40 @@ func TestAPanicFreesTheReservation(t *testing.T) {
 		}
 	}
 }
+
+// An abandoned check does not lock the owner out of taking a folder or the
+// writing in one away. Everything else waits for it.
+func TestARevocationEndsTheHoldOfACheck(t *testing.T) {
+	const folder = `"workspaceId":"00000000-0000-4000-8000-000000000001"`
+	remove, narrow := `{"kind":"computer.remove-workspace",`+folder+`}`, `{"kind":"computer.update-access",`+folder+`,"access":"read"}`
+	for _, text := range []string{remove, narrow} {
+		for _, running := range []bool{false, true} {
+			s, w := open(t)
+			w.checking, w.running = true, running
+			if got := change(t, s, w, text); got.Status != Done || !got.Applied || w.checking || got.ConnectorStopped != running {
+				t.Error(text, running, got.Status, got.Code, w.checking)
+			}
+		}
+	}
+	for name, row := range map[string]struct {
+		text  string
+		given func(*world, *Service)
+		code  string
+	}{
+		"more access": {`{"kind":"computer.update-access",` + folder + `,"access":"write"}`, nil, "CONNECTOR_STOP_REQUIRED"},
+		"a rename":    {rename, nil, "CONNECTOR_STOP_REQUIRED"},
+		"an agent":    {remove, func(w *world, _ *Service) { w.agent = true }, "CODEX_HOST_TASK_IN_PROGRESS"},
+		"a holder": {remove, func(_ *world, s *Service) {
+			_, _ = s.Hold(context.Background(), HoldCommand{Holder: AuthorityChange})
+		}, codeTransition},
+	} {
+		s, w := open(t)
+		w.checking = true
+		if row.given != nil {
+			row.given(w, s)
+		}
+		if got := change(t, s, w, row.text); got.Status != Refused || got.Code != row.code || !w.checking || w.asked != nil {
+			t.Error(name, got.Status, got.Code, w.checking, w.asked)
+		}
+	}
+}

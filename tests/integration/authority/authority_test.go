@@ -239,6 +239,7 @@ func (d *bench) ConfirmedStop(_ context.Context, seen capability.StartRevision) 
 
 func (d *bench) Busy() bool    { return d.plan.Busy || d.claimed }
 func (d *bench) Claimed() bool { return d.claimed }
+func (d *bench) EndChecks()    {}
 func (d *bench) Claim() (func(), bool) {
 	if d.Busy() {
 		return nil, false

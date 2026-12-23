@@ -49,6 +49,9 @@ type StartSlot interface {
 	// Claimed reports that it is claimed alone: a caller that holds it so finds
 	// nobody beside it, which a check that holds it does not say.
 	Claimed() bool
+	// EndChecks ends the hold of every check that lasts between its calls. What
+	// the owner must never be locked out of asks it: a Stop and a removal.
+	EndChecks()
 }
 
 // StartStops is the durable record of original stops, which restricts every

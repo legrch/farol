@@ -59,16 +59,11 @@ func (o *ConnectionCheckOwner) Claim(ctx context.Context, id, fingerprint string
 	if !o.valid() || ctx == nil || ctx.Err() != nil {
 		return check.Entry{}, false, check.ErrRefused
 	}
-	release, err := o.holds.enter()
+	release, err := o.holds.enter("")
 	if err != nil {
 		return check.Entry{}, false, err
 	}
-	kept := false
-	defer func() {
-		if !kept {
-			release()
-		}
-	}()
+	defer release()
 	e, first, err := o.store.ClaimConnectionCheck(ctx, check.Request{
 		OperationID: id, Fingerprint: fingerprint, ProfileID: o.scope.ProfileID,
 		OwnerID: o.scope.OwnerID, ComputerID: o.scope.ComputerID,
@@ -78,8 +73,7 @@ func (o *ConnectionCheckOwner) Claim(ctx context.Context, id, fingerprint string
 	switch {
 	case err != nil || ctx.Err() != nil:
 	case first:
-		kept = true
-		o.holds.keep(id, release, claimed)
+		o.holds.keep(id, claimed)
 	default:
 		o.holds.ask(id)
 	}
@@ -107,15 +101,15 @@ func (o *ConnectionCheckOwner) Prepare(ctx context.Context, id string, selected 
 	if !o.valid() || ctx == nil {
 		return check.Entry{}, "", check.ErrRefused
 	}
-	release, err := o.holds.enter()
+	release, err := o.holds.enter(id)
 	if err != nil {
 		return check.Entry{}, "", err
 	}
+	defer release()
 	// The desktop takes a check it could not prepare no further.
 	kept := false
 	defer func() {
 		if !kept {
-			release()
 			o.holds.fail(id, armed)
 		}
 	}()
@@ -176,8 +170,11 @@ func (o *ConnectionCheckOwner) Prepare(ctx context.Context, id string, selected 
 		DocumentDigest: selected.DocumentDigest,
 	})
 	if err == nil && ctx.Err() == nil {
+		// Ended while it was prepared: nothing was armed, and nothing will be.
+		if !o.holds.keep(id, claimed) {
+			return check.Entry{}, "", check.ErrRefused
+		}
 		kept = true
-		o.holds.keep(id, release, claimed)
 	}
 	return prepared, prompt, err
 }
@@ -189,14 +186,14 @@ func (o *ConnectionCheckOwner) Arm(ctx context.Context, id string) (check.Entry,
 	if !o.valid() || ctx == nil {
 		return check.Entry{}, check.ErrRefused
 	}
-	release, err := o.holds.enter()
+	release, err := o.holds.enter(id)
 	if err != nil {
 		return check.Entry{}, err
 	}
+	defer release()
 	kept := false
 	defer func() {
 		if !kept {
-			release()
 			o.holds.fail(id, armed)
 		}
 	}()
@@ -218,8 +215,12 @@ func (o *ConnectionCheckOwner) Arm(ctx context.Context, id string) (check.Entry,
 	if ctx.Err() != nil {
 		return check.Entry{}, check.ErrUnknown
 	}
+	// Ended while it was armed: the intent is recorded, so the outcome is
+	// unknown, and the desktop sends nothing for a check that did not arm.
+	if !o.holds.keep(id, armed) {
+		return check.Entry{}, check.ErrUnknown
+	}
 	kept = true
-	o.holds.keep(id, release, armed)
 	return e, nil
 }
 
@@ -251,6 +252,9 @@ func (o *ConnectionCheckOwner) RetainSend(ctx context.Context, id string, knownS
 		phase = check.SendAcknowledged
 	}
 	e, _, err := o.store.AdvanceConnectionCheck(ctx, id, phase, nil)
+	if err != nil && o.holds.ended(id) {
+		return check.Entry{}, check.ErrUnknown
+	}
 	if err != nil || !knownSend || e.Scope == nil {
 		over = err == nil
 		return e, err
@@ -293,6 +297,15 @@ func (o *ConnectionCheckOwner) Confirm(ctx context.Context, id string) (check.En
 	if ctx.Err() != nil {
 		return check.Entry{}, check.ErrRefused
 	}
+	entry, err := o.confirm(ctx, id)
+	// The owner's Stop or removal ended it: what became of its Send is unknown.
+	if err != nil && o.holds.ended(id) {
+		return check.Entry{}, check.ErrUnknown
+	}
+	return entry, err
+}
+
+func (o *ConnectionCheckOwner) confirm(ctx context.Context, id string) (check.Entry, error) {
 	e, err := o.Observe(ctx, id)
 	if err != nil || (e.Phase != check.SendAcknowledged && e.Phase != check.DispatchIntent) || e.Scope == nil {
 		return check.Entry{}, check.ErrRefused

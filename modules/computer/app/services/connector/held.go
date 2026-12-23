@@ -1,6 +1,7 @@
 package connector
 
 import (
+	"context"
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
@@ -23,6 +24,11 @@ type checkHolds struct {
 	// turn guards held. It is held over no call of another owner but the slot's.
 	turn chan struct{}
 	held *underWay
+	// over is the newest check whose hold the owner's Stop or removal ended. No
+	// step that leads to a Send is taken for it any more.
+	over string
+	// settle records what is left of a check that was ended so.
+	settle func(id string)
 }
 
 // underWay is the check whose claim lasts between calls.
@@ -48,17 +54,32 @@ const (
 // as long as it lasts. Composition calls it once, before the owner serves; an
 // owner it was not called on claims nothing.
 func (o *ConnectionCheckOwner) Holds(slot capability.CheckSlot, timers client.Timers) {
-	o.holds = &checkHolds{slot: slot, timers: timers, turn: make(chan struct{}, 1)}
+	o.holds = &checkHolds{slot: slot, timers: timers, turn: make(chan struct{}, 1), settle: o.settle}
 }
 
-// enter claims the slot for one step. The step releases it unless it keeps it
-// for the check under way.
-func (h *checkHolds) enter() (func(), error) {
+// settle ends the attempt id for good, as Journal.Begin does with one a new
+// click supersedes: what was never armed was never sent, and anything later is
+// unknown. It is never sent again and never verified. A record that fails leaves
+// the attempt as it was; the next owner check settles it.
+func (o *ConnectionCheckOwner) settle(id string) {
+	ctx := context.Background()
+	if _, _, err := o.store.AdvanceConnectionCheck(ctx, id, check.RefusedBeforeSend, nil); err != nil {
+		_, _, _ = o.store.AdvanceConnectionCheck(ctx, id, check.OutcomeUnknown, nil)
+	}
+}
+
+// enter claims the slot for one step of the check id, which the step releases.
+// A check that was ended is refused: nothing more is sent for it.
+// The claim that begins or repeats an attempt names none.
+func (h *checkHolds) enter(id string) (func(), error) {
 	if h == nil {
 		return func() {}, nil
 	}
 	if h.slot == nil || h.timers == nil {
 		return nil, check.ErrBusy
+	}
+	if h.ended(id) {
+		return nil, check.ErrRefused
 	}
 	release, ok := h.slot.Check()
 	if !ok {
@@ -67,19 +88,55 @@ func (h *checkHolds) enter() (func(), error) {
 	return release, nil
 }
 
-// keep makes release the hold of the check id, which ends any hold before it.
-func (h *checkHolds) keep(id string, release func(), at reached) {
+// ended reports a check whose hold the owner's Stop or removal ended.
+func (h *checkHolds) ended(id string) bool {
 	if h == nil {
-		return
+		return false
 	}
 	h.turn <- struct{}{}
 	defer func() { <-h.turn }()
+	return id != "" && h.over == id
+}
+
+// keep makes the check id the one that holds the slot between calls, which ends
+// any hold before it. Its caller still has the claim of its step. It is false
+// where the check was ended while the step ran.
+func (h *checkHolds) keep(id string, at reached) bool {
+	if h == nil {
+		return true
+	}
+	h.turn <- struct{}{}
+	defer func() { <-h.turn }()
+	if id != "" && h.over == id {
+		return false
+	}
 	if h.held != nil && h.held.id == id {
-		at = max(at, h.held.reached)
+		h.held.reach(at)
+		return true
+	}
+	next := &underWay{id: id, reached: at, asked: make(chan struct{}, 1), ended: make(chan struct{})}
+	release, ok := h.slot.Hold(func() { h.take(next) })
+	if !ok {
+		return false
 	}
 	h.drop()
-	h.held = &underWay{id: id, release: release, reached: at, asked: make(chan struct{}, 1), ended: make(chan struct{})}
-	go h.watch(h.held)
+	next.release, h.held = release, next
+	go h.watch(next)
+	return true
+}
+
+// take ends a hold that the slot took back, and settles its check.
+func (h *checkHolds) take(held *underWay) {
+	h.turn <- struct{}{}
+	mine := h.held == held
+	if mine {
+		h.over = held.id
+		h.drop()
+	}
+	<-h.turn
+	if mine {
+		h.settle(held.id)
+	}
 }
 
 // ask restarts the idle time of the check id.
@@ -95,9 +152,14 @@ func (h *checkHolds) reach(id string, at reached) {
 	if h.held == nil || h.held.id != id {
 		return
 	}
-	h.held.reached = max(h.held.reached, at)
+	h.held.reach(at)
+}
+
+// reach is asked with the turn held.
+func (u *underWay) reach(at reached) {
+	u.reached = max(u.reached, at)
 	select {
-	case h.held.asked <- struct{}{}:
+	case u.asked <- struct{}{}:
 	default:
 	}
 }
