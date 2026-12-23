@@ -36,7 +36,7 @@ func (s *Service) Recover(ctx context.Context, cmd RecoverCommand) (*RecoverResu
 		s.shared.writable = !found
 		return &RecoverResult{}, nil
 	}
-	record, outstanding, err := s.restarted(ctx, operation.Journal{}, false)
+	record, outstanding, _, err := s.restarted(ctx, operation.Journal{}, false)
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +56,8 @@ type RecoverDeepCommand struct{}
 type RecoverDeepResult struct{ Outstanding []operation.Record }
 
 // RecoverDeep opens the deep-test journals for changes, once. A failure leaves
-// them closed; attempts recovered before it stay recovered.
+// them closed. Attempts recovered before it stay recovered, so one that follows a
+// change is answered as unproven and never as refused.
 func (s *Service) RecoverDeep(ctx context.Context, _ RecoverDeepCommand) (*RecoverDeepResult, error) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
@@ -68,15 +69,19 @@ func (s *Service) RecoverDeep(ctx context.Context, _ RecoverDeepCommand) (*Recov
 	if err != nil {
 		return nil, ErrRecovery
 	}
-	result := &RecoverDeepResult{}
+	result, changed := &RecoverDeepResult{}, false
 	for _, attempt := range history.Records {
 		if attempt.Phase == operation.Acknowledged {
 			continue
 		}
-		record, outstanding, err := s.restarted(ctx, operation.Journal{Attempt: attempt.ID}, true)
+		record, outstanding, wrote, err := s.restarted(ctx, operation.Journal{Attempt: attempt.ID}, true)
 		if err != nil {
+			if changed {
+				return nil, ErrUnconfirmed
+			}
 			return nil, err
 		}
+		changed = changed || wrote
 		if outstanding {
 			result.Outstanding = append(result.Outstanding, record)
 		}
@@ -85,10 +90,10 @@ func (s *Service) RecoverDeep(ctx context.Context, _ RecoverDeepCommand) (*Recov
 	return result, nil
 }
 
-// restarted makes of one journal what a restart makes of it. The gate is held.
-func (s *Service) restarted(ctx context.Context, journal operation.Journal, leased bool) (operation.Record, bool, error) {
-	outstanding := false
-	record, _, err := s.step(ctx, change{
+// restarted makes of one journal what a restart makes of it; wrote says that it
+// changed the record. The gate is held.
+func (s *Service) restarted(ctx context.Context, journal operation.Journal, leased bool) (record operation.Record, outstanding, wrote bool, err error) {
+	record, wrote, err = s.step(ctx, change{
 		journal: journal, leased: leased,
 		rule: func(held operation.Record, found bool, at time.Time) (operation.Record, bool, error) {
 			next, write, waiting := operation.Recover(held, found, at)
@@ -96,5 +101,5 @@ func (s *Service) restarted(ctx context.Context, journal operation.Journal, leas
 			return next, write, nil
 		},
 	})
-	return record, outstanding, err
+	return record, outstanding, wrote, err
 }

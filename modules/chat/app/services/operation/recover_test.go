@@ -180,3 +180,47 @@ func TestADeepRecoveryThatFailsLeavesTheJournalsClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A refusal says that nothing was written. Once one attempt was changed, a later
+// one that fails leaves the recovery unproven.
+func TestADeepRecoveryThatFailsAfterAWriteIsUnproven(t *testing.T) {
+	first, later := operation.Journal{Attempt: one}, operation.Journal{Attempt: other}
+	broken := repo.ErrOperationUnsaved
+	for name, c := range map[string]struct {
+		// written says that the first attempt is one that recovery changes.
+		written bool
+		want    error
+		kind    failure.Kind
+	}{
+		"after a write":   {true, service.ErrUnconfirmed, failure.Unknown},
+		"nothing written": {false, service.ErrUnavailable, failure.Refused},
+	} {
+		d := profile(t)
+		setup, _ := d.opened()
+		for _, journal := range []operation.Journal{first, later} {
+			must(t, prepare(setup, journal, journal.Attempt))
+		}
+		if !c.written {
+			must(t, intent(setup, first, one))
+			must(t, retain(setup, first, one))
+		}
+		s, kept := d.process()
+		saves := 0
+		kept.saved = func(write func() error, _ repo.OperationHold) error {
+			if saves++; c.written && saves == 1 {
+				return write()
+			}
+			return broken
+		}
+		result, err := s.RecoverDeep(background, service.RecoverDeepCommand{})
+		if result != nil || !errors.Is(err, c.want) || failure.Of(err) != c.kind {
+			t.Error(name, result, err)
+		}
+		if got := strings.Contains(d.file(first), "delivery_acknowledged"); got != c.written {
+			t.Error(name, d.file(first))
+		}
+		if err := discard(s, later, other); !errors.Is(err, service.ErrUnavailable) {
+			t.Error(name, "open", err)
+		}
+	}
+}
