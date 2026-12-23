@@ -9,7 +9,8 @@ import {
   parseHostCompactionRequest,
   type ParsedHostCompaction,
 } from "../../../src/modules/chat/infra/client/codec";
-import { CodexContextContinuity } from "./continuity";
+import limits from "../../../tests/fixtures/handoff-limits.json";
+import { CodexContextContinuity, HANDOFF_LIMITS } from "./continuity";
 
 // The host's wire shapes over a scripted context owner: what is asked of Go,
 // and how each of its three answers reaches the host.
@@ -111,6 +112,11 @@ function fake(
     }),
   };
 }
+
+// Go applies the same limits; its test reads the same file.
+it("bounds a handoff by the limits both sides share", () => {
+  expect(HANDOFF_LIMITS).toEqual(limits);
+});
 
 describe("a compaction request of the host", () => {
   it("is asked of Go as parsed and answered with the stored checkpoint's handoff", async () => {

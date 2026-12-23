@@ -29,7 +29,7 @@ import {
 // Room kept for what the next turn adds to a replacement: the new user
 // message and the host-tool relay instruction.
 const NEXT_TURN_RESERVE_CHARACTERS = 16 * 1_024;
-const HANDOFF_LIMITS = {
+export const HANDOFF_LIMITS = {
   maximumCheckpointContentBytes: MAXIMUM_CHECKPOINT_CONTENT_BYTES,
   retainedTailMaximumBytes: 64 * 1_024,
   // A conservative encoded transport ceiling, not a token estimate. The

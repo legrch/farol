@@ -1,0 +1,6 @@
+{
+  "maximumCheckpointContentBytes": 262144,
+  "retainedTailMaximumBytes": 65536,
+  "maximumHandoffBytes": 131072,
+  "maximumNextPromptCharacters": 114688
+}
