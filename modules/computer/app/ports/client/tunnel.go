@@ -23,6 +23,9 @@ type TunnelStart struct {
 	ConnectorGeneration, ComputerGeneration uint64
 	BuildID, LaunchContractSHA256           string
 	Check                                   func(context.Context) error
+	// Confirm is asked once, after everything else, right before the spawn. It
+	// may wait for the caller's yes. Nil asks nothing.
+	Confirm func(context.Context) error
 }
 
 // TunnelMCP names the MCP command the configured client runs: the runtime, its
@@ -36,6 +39,8 @@ type TunnelConfiguration struct {
 	TunnelID, CredentialReference string
 	MCP                           TunnelMCP
 	Check                         func(context.Context) error
+	// Confirm is TunnelStart's, asked right before the write.
+	Confirm func(context.Context) error
 }
 
 // TunnelDoctor checks the written profile.

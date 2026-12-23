@@ -146,6 +146,7 @@
     "computer.tunnel.stop": "effect",
     "computer.tunnel.probe": "read",
     "computer.tunnel.withdraw": "effect",
+    "computer.tunnel.admit": "effect",
     "task.registry.open": "effect",
     "task.registry.read": "read",
     "task.registry.admit": "effect",
@@ -598,7 +599,8 @@
         "health": { "type": "ComputerTunnelHealth", "optional": true },
         "polling": { "type": "ComputerTunnelPolling", "optional": true },
         "done": { "type": "ComputerTunnelDone", "optional": true },
-        "report": { "type": "ComputerTunnelReport", "optional": true }
+        "report": { "type": "ComputerTunnelReport", "optional": true },
+        "admit": { "type": "decimal", "optional": true }
       }
     },
     "Empty": {

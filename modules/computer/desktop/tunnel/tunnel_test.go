@@ -18,17 +18,19 @@ import (
 // owner is a scripted tunnel owner. gate, when set, holds a start or a
 // configuration until closed, and checked keeps what its check then said.
 type owner struct {
-	mutex    sync.Mutex
-	calls    []string
-	err      error
-	started  *client.TunnelStarted
-	state    client.TunnelState
-	ready    bool
-	gate     chan struct{}
-	entered  chan struct{}
-	checked  error
-	closing  []bool
-	selected []client.TunnelSelection
+	mutex   sync.Mutex
+	calls   []string
+	err     error
+	started *client.TunnelStarted
+	state   client.TunnelState
+	ready   bool
+	gate    chan struct{}
+	entered chan struct{}
+	checked error
+	// confirmed is what the last wait for the final yes came to.
+	confirmed error
+	closing   []bool
+	selected  []client.TunnelSelection
 }
 
 func (o *owner) call(name string) {
@@ -55,13 +57,26 @@ func (o *owner) Verify(context.Context, client.TunnelExecutable) error {
 func (o *owner) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
 	o.call("configure")
 	o.hold(ctx, configuration.Check)
+	if err := o.confirm(ctx, configuration.Confirm); err != nil {
+		return err
+	}
 	return o.err
 }
 func (o *owner) Doctor(context.Context, client.TunnelDoctor) error { o.call("doctor"); return o.err }
 func (o *owner) Start(ctx context.Context, start client.TunnelStart) (*client.TunnelStarted, error) {
 	o.call("start")
 	o.hold(ctx, start.Check)
+	if err := o.confirm(ctx, start.Confirm); err != nil {
+		return nil, err
+	}
 	return o.started, o.err
+}
+func (o *owner) confirm(ctx context.Context, yes func(context.Context) error) error {
+	err := yes(ctx)
+	o.mutex.Lock()
+	defer o.mutex.Unlock()
+	o.confirmed = err
+	return err
 }
 func (o *owner) hold(ctx context.Context, check func(context.Context) error) {
 	if o.gate != nil {
@@ -141,7 +156,11 @@ func (s *served) done(out *desktop.Outcome) wire.ComputerTunnelDone {
 	}
 	next := true
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
-		if got := s.observe(wire.ComputerTunnelObserve{Next: &next}).Done; got != nil {
+		seen := s.observe(wire.ComputerTunnelObserve{Next: &next})
+		if seen.Admit != nil {
+			s.call("computer.tunnel.admit", wire.ComputerTunnelJob{Job: *seen.Admit})
+		}
+		if got := seen.Done; got != nil {
 			if got.Job != job.Job {
 				s.t.Fatal("another job", got.Job, job.Job)
 			}
@@ -273,6 +292,88 @@ func TestAWithdrawnJobIsNoLongerAdmitted(t *testing.T) {
 				t.Fatal(name, "a later call is refused", got)
 			}
 		}
+	}
+}
+
+// asked waits for the owner's question of the job a call answered.
+func (s *served) asked(out *desktop.Outcome) wire.ComputerTunnelJob {
+	s.t.Helper()
+	var job wire.ComputerTunnelJob
+	if out.Status != "ok" || json.Unmarshal(out.Data, &job) != nil {
+		s.t.Fatal(out)
+	}
+	next := true
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
+		seen := s.observe(wire.ComputerTunnelObserve{Next: &next})
+		if seen.Done != nil {
+			s.t.Fatal("ended without asking", *seen.Done)
+		}
+		if seen.Admit != nil {
+			if *seen.Admit != job.Job {
+				s.t.Fatal("another job", *seen.Admit, job.Job)
+			}
+			return job
+		}
+	}
+	s.t.Fatal("never asked")
+	return job
+}
+
+// A configuration or a start waits for one yes for its job, asked through the
+// queue. A Stop or a withdrawal that came first refuses it, and so does no yes
+// in time: nothing is written or spawned.
+func TestACallWaitsForTheFinalYes(t *testing.T) {
+	for method, body := range map[string]any{
+		"computer.tunnel.start":     starting("0"),
+		"computer.tunnel.configure": wire.ComputerTunnelConfigure{Host: host},
+	} {
+		for name, c := range map[string]struct {
+			before  string
+			admits  string
+			outcome string
+		}{
+			"yes":        {"", "ok", "ok"},
+			"stop":       {"computer.tunnel.stop", "refused", "refused"},
+			"withdrawal": {"computer.tunnel.withdraw", "refused", "refused"},
+		} {
+			s := serve(t)
+			s.owner.started = &client.TunnelStarted{Outcome: client.TunnelReady, RuntimeGeneration: "generation"}
+			out := s.call(method, body)
+			job := s.asked(out)
+			switch c.before {
+			case "computer.tunnel.stop":
+				s.call(c.before, wire.Empty{})
+			case "computer.tunnel.withdraw":
+				s.call(c.before, job)
+			}
+			if got := s.call("computer.tunnel.admit", job); got.Status != c.admits {
+				t.Fatal(method, name, got)
+			}
+			var done wire.ComputerTunnelDone
+			next := true
+			for done.Job != job.Job {
+				if got := s.observe(wire.ComputerTunnelObserve{Next: &next}).Done; got != nil {
+					done = *got
+				}
+			}
+			if done.Status != c.outcome || (s.owner.confirmed == nil) != (c.outcome == "ok") {
+				t.Fatal(method, name, done, s.owner.confirmed)
+			}
+		}
+		s := serve(t)
+		s.adapter.yesWait = 20 * time.Millisecond
+		out := s.call(method, body)
+		job := s.asked(out)
+		if got := s.done(out); got.Status != "refused" || value(got.Code) != withdrawn {
+			t.Fatal(method, "no yes", got)
+		}
+		if late := s.call("computer.tunnel.admit", job); late.Status != "refused" || late.Code != withdrawn {
+			t.Fatal(method, "late yes", late)
+		}
+	}
+	s := serve(t)
+	if got := s.call("computer.tunnel.admit", wire.ComputerTunnelJob{Job: "9"}); got.Status != "refused" {
+		t.Fatal("a job that never asked", got)
 	}
 }
 

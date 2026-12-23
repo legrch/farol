@@ -8,14 +8,16 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-// item is one finished job or one lifecycle report.
+// item is one finished job, one lifecycle report, or one job that waits for the
+// desktop's yes.
 type item struct {
 	done   *wire.ComputerTunnelDone
 	report *wire.ComputerTunnelReport
+	admit  *string
 }
 
 // queue holds what the desktop has not taken yet, in order. It is bounded by
-// its producers: one result per job and a few reports per tunnel.
+// its producers: one question and one result per job, and a few reports.
 type queue struct {
 	mutex sync.Mutex
 	items []item

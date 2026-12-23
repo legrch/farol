@@ -6,8 +6,10 @@
 // it may have: the owner then refuses to configure, start or stop again. A Stop
 // wins over every start the desktop asked for before it saw that stop.
 //
-// The desktop may also withdraw one call without stopping anything: what that
-// call has not yet spawned or written, it then never does.
+// A configuration or a start writes or spawns only after the desktop's yes for
+// its job. The owner asks through the queue once everything is prepared, and the
+// desktop answers with admit at that moment. It may instead withdraw the job,
+// which stops nothing that runs.
 package tunnel
 
 import (
@@ -34,6 +36,9 @@ var errStopped = failure.New(failure.Refused, withdrawn)
 // nextWait bounds one wait for the next item, so that the call ends by itself.
 const nextWait = 2 * time.Second
 
+// yesWait bounds one wait for the desktop's final yes.
+const yesWait = 10 * time.Second
+
 // Host is where the desktop keeps the connector: its private root and what the
 // client is given as HOME and TMPDIR.
 type Host struct{ Root, Home, Temp string }
@@ -56,14 +61,33 @@ type Adapter struct {
 	stops  uint64
 	number uint64
 	shut   bool
-	// running holds the jobs under way: true once the desktop withdrew one.
-	running map[string]bool
+	// running holds the jobs under way.
+	running map[string]*admission
+	yesWait time.Duration
+}
+
+// admission is where one job under way stands with the desktop.
+type admission struct {
+	// asked is true while the owner waits for the yes, said once it came.
+	asked, said, withdrawn bool
+	// over is closed once nothing is left to wait for.
+	over chan struct{}
+}
+
+// end closes over; the adapter's mutex is held.
+func (a *admission) end() {
+	select {
+	case <-a.over:
+	default:
+		close(a.over)
+	}
 }
 
 // New serves the owner build makes once the desktop names its host.
 func New(build Build) *Adapter {
 	stop, cancel := context.WithCancel(context.Background())
-	return &Adapter{build: build, queue: newQueue(), stop: stop, cancel: cancel, running: map[string]bool{}}
+	return &Adapter{build: build, queue: newQueue(), stop: stop, cancel: cancel,
+		running: map[string]*admission{}, yesWait: yesWait}
 }
 
 // Methods exposes the tunnel owner and its queue.
@@ -74,6 +98,7 @@ func (a *Adapter) Methods() map[string]desktop.Method {
 		"computer.tunnel.stop":      effect("Empty", a.end),
 		"computer.tunnel.doctor":    read("ComputerTunnelDoctor", a.doctor),
 		"computer.tunnel.probe":     read("ComputerTunnelProbe", a.probe),
+		"computer.tunnel.admit":     effect("ComputerTunnelJob", a.admit),
 		"computer.tunnel.withdraw":  effect("ComputerTunnelJob", a.withdraw),
 		"computer.tunnel.observe":   {Concurrent: true, Handle: a.observe},
 	}
@@ -134,7 +159,7 @@ func (a *Adapter) job(run func(ctx context.Context, number string) wire.Computer
 	}
 	a.number++
 	number := strconv.FormatUint(a.number, 10)
-	a.running[number] = false
+	a.running[number] = &admission{over: make(chan struct{})}
 	a.jobs.Add(1)
 	a.mutex.Unlock()
 	go func() {
@@ -155,11 +180,57 @@ func (a *Adapter) admitted(seen uint64, number string) func(context.Context) err
 	return func(context.Context) error {
 		a.mutex.Lock()
 		defer a.mutex.Unlock()
-		if a.stops != seen || a.running[number] {
+		if a.stops != seen || a.running[number].withdrawn {
 			return errStopped
 		}
 		return nil
 	}
+}
+
+// confirm asks the desktop for the yes of one job and waits for it, at most
+// yesWait. A Stop or a withdrawal that came first, or before the answer is
+// used, refuses it.
+func (a *Adapter) confirm(seen uint64, number string) func(context.Context) error {
+	check := a.admitted(seen, number)
+	return func(ctx context.Context) error {
+		if err := check(ctx); err != nil {
+			return err
+		}
+		a.mutex.Lock()
+		job := a.running[number]
+		job.asked = true
+		a.mutex.Unlock()
+		a.queue.push(item{admit: &number})
+		limit := time.NewTimer(a.yesWait)
+		defer limit.Stop()
+		select {
+		case <-job.over:
+		case <-ctx.Done():
+		case <-limit.C:
+		}
+		a.mutex.Lock()
+		job.asked = false
+		said := job.said
+		a.mutex.Unlock()
+		if !said || ctx.Err() != nil {
+			return errStopped
+		}
+		return check(ctx)
+	}
+}
+
+// admit is the desktop's yes. A job that does not wait for it, or that a Stop or
+// a withdrawal reached first, is refused.
+func (a *Adapter) admit(body wire.ComputerTunnelJob) (*desktop.Outcome, error) {
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	job := a.running[body.Job]
+	if job == nil || !job.asked || job.withdrawn {
+		return refused(withdrawn)
+	}
+	job.said = true
+	job.end()
+	return desktop.ShapedResult("ComputerTunnelJob", body, nil)
 }
 
 // withdraw marks one job under way as no longer admitted. It stops nothing that
@@ -167,11 +238,22 @@ func (a *Adapter) admitted(seen uint64, number string) func(context.Context) err
 // alone.
 func (a *Adapter) withdraw(body wire.ComputerTunnelJob) (*desktop.Outcome, error) {
 	a.mutex.Lock()
-	if _, under := a.running[body.Job]; under {
-		a.running[body.Job] = true
+	if job := a.running[body.Job]; job != nil {
+		job.withdrawn = true
+		job.end()
 	}
 	a.mutex.Unlock()
 	return desktop.ShapedResult("ComputerTunnelJob", body, nil)
+}
+
+// stopped counts a Stop and ends every wait for a yes: a call asked before it
+// is over. The mutex is held.
+func (a *Adapter) stopped() {
+	a.stops++
+	for _, job := range a.running {
+		job.asked = false
+		job.end()
+	}
 }
 
 func executable(selected wire.ComputerTunnelExecutable) client.TunnelExecutable {
@@ -186,7 +268,8 @@ func (a *Adapter) configure(body wire.ComputerTunnelConfigure) (*desktop.Outcome
 	return a.job(func(ctx context.Context, number string) wire.ComputerTunnelDone {
 		return ended(owner.Configure(ctx, client.TunnelConfiguration{
 			Executable: executable(body.Executable), TunnelID: body.TunnelId, CredentialReference: body.CredentialReference,
-			MCP: client.TunnelMCP{Electron: body.Electron, Entry: body.Entry, LaunchContract: body.LaunchContract}, Check: a.admitted(stops, number),
+			MCP:   client.TunnelMCP{Electron: body.Electron, Entry: body.Entry, LaunchContract: body.LaunchContract},
+			Check: a.admitted(stops, number), Confirm: a.confirm(stops, number),
 		}))
 	})
 }
@@ -219,7 +302,8 @@ func (a *Adapter) start(body wire.ComputerTunnelStart) (*desktop.Outcome, error)
 	return a.job(func(ctx context.Context, number string) wire.ComputerTunnelDone {
 		started, err := owner.Start(ctx, client.TunnelStart{
 			Executable: executable(body.Executable), ConnectorGeneration: connectorGeneration, ComputerGeneration: computerGeneration,
-			BuildID: body.BuildId, LaunchContractSHA256: body.LaunchContractSha256, Check: a.admitted(stops, number),
+			BuildID: body.BuildId, LaunchContractSHA256: body.LaunchContractSha256,
+			Check: a.admitted(stops, number), Confirm: a.confirm(stops, number),
 		})
 		if err != nil {
 			return ended(err)
@@ -235,7 +319,7 @@ func (a *Adapter) start(body wire.ComputerTunnelStart) (*desktop.Outcome, error)
 // before it is withdrawn however the two calls run.
 func (a *Adapter) end(wire.Empty) (*desktop.Outcome, error) {
 	a.mutex.Lock()
-	a.stops++
+	a.stopped()
 	owner := a.owner
 	a.mutex.Unlock()
 	return a.job(func(context.Context, string) wire.ComputerTunnelDone {
@@ -302,7 +386,7 @@ func (a *Adapter) observe(ctx context.Context, r desktop.Request) (*desktop.Outc
 	var answer wire.ComputerTunnelObservation
 	if body.Next != nil && *body.Next {
 		next := a.queue.take(ctx, nextWait)
-		answer.Done, answer.Report = next.done, next.report
+		answer.Done, answer.Report, answer.Admit = next.done, next.report, next.admit
 	}
 	if owner != nil && body.Closing != nil {
 		owner.Closing(*body.Closing)
@@ -368,7 +452,7 @@ func (a *Adapter) reported(report client.TunnelReport) {
 func (a *Adapter) Close() error {
 	a.mutex.Lock()
 	a.shut = true
-	a.stops++
+	a.stopped()
 	owner := a.owner
 	a.mutex.Unlock()
 	a.cancel()

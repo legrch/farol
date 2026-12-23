@@ -115,9 +115,12 @@ func (s *Supervisor) prepare(ctx context.Context, start client.TunnelStart) (att
 	if err := verifyExecutable(start.Executable); err != nil {
 		return nil, false, err
 	}
-	// The last question to the caller before the one attempt.
 	if !admitted(ctx, start.Check) {
 		return attempt, false, nil
+	}
+	// The last question to the caller before the one attempt.
+	if !admitted(ctx, start.Confirm) {
+		return nil, false, errWithdrawn
 	}
 	return attempt, true, nil
 }

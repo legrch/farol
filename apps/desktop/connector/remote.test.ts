@@ -34,6 +34,8 @@ type Script = Readonly<{
   state?: Partial<ComputerTunnelState>;
   // Holds back the answer that names the job.
   held?: Promise<void>;
+  // Go asks for the yes first: the result waits for it.
+  asks?: true;
 }>;
 
 function core() {
@@ -42,10 +44,14 @@ function core() {
   const state: {
     -readonly [K in keyof ComputerTunnelState]: ComputerTunnelState[K];
   } = { running: false, unresolved: false, stops: "0" };
-  const queue: Pick<ComputerTunnelObservation, "done" | "report">[] = [];
+  const queue: Pick<ComputerTunnelObservation, "done" | "report" | "admit">[] =
+    [];
   const answers: Partial<ComputerTunnelObservation> = {};
   let number = 0;
   let alive = true;
+  // Results that wait for the yes of their job.
+  const awaiting = new Map<string, Script["done"]>();
+  const hooks = { pause: () => {} };
   const client = {
     get verifiedContext() {
       if (!alive) throw new BridgeError("unavailable", "backend_unavailable");
@@ -84,6 +90,24 @@ function core() {
       // Go answers a withdraw with the job it was told of, and runs nothing.
       if (name === "withdraw")
         return { ...outcome, status: "ok" as const, data: body };
+      if (name === "admit") {
+        const answer = scripts.get(name)?.shift();
+        if (answer?.refused)
+          return {
+            ...outcome,
+            status: "refused" as const,
+            code: answer.refused,
+          };
+        if (answer?.done === "lost") {
+          alive = false;
+          throw new BridgeError("unknown", "response_timeout");
+        }
+        const job = (body as { job: string }).job;
+        const done = awaiting.get(job);
+        if (done && typeof done === "object")
+          queue.push({ done: { job, ...done } });
+        return { ...outcome, status: "ok" as const, data: body };
+      }
       const script = scripts.get(name)?.shift() ?? { done: { status: "ok" } };
       if (script.refused)
         return {
@@ -102,14 +126,17 @@ function core() {
         delete state.exit;
       }
       Object.assign(state, script.state);
-      if (script.done !== "never")
+      if (script.asks) {
+        awaiting.set(job, script.done ?? { status: "ok" });
+        queue.push({ admit: job });
+      } else if (script.done !== "never")
         queue.push({ done: { job, ...script.done! } });
       await script.held;
       return { ...outcome, status: "ok" as const, data: { job } };
     },
   } as unknown as Client;
   const link = {
-    tunnel: new TunnelBridge(client, async () => undefined),
+    tunnel: new TunnelBridge(client, async () => hooks.pause()),
     get backendAvailable() {
       return alive;
     },
@@ -120,6 +147,7 @@ function core() {
     state,
     queue,
     answers,
+    hooks,
     on: (name: string, ...next: Script[]) => scripts.set(name, next),
     sent: (name: string) =>
       calls.filter((call) => call.method === `computer.tunnel.${name}`),
@@ -408,6 +436,122 @@ describe("the desktop's side of Go's tunnel", () => {
     closed = true;
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(host.sent("withdraw")).toEqual([]);
+  });
+
+  // The caller's admission: each question is recorded among the calls.
+  function admission(host: ReturnType<typeof core>) {
+    const caller = {
+      closed: false,
+      beforeEffect: () => {
+        host.calls.push({ method: "beforeEffect", body: null });
+        if (caller.closed) throw new Error("closed");
+      },
+    };
+    return caller;
+  }
+
+  it("says yes only when Go asks, right after asking the caller", async () => {
+    const host = core();
+    const tunnel = runtime(host);
+    const caller = admission(host);
+    host.on("configure", { asks: true });
+    await tunnel.configure({ ...configuration, ...caller });
+    host.on("start", { ...ready, asks: true });
+    expect((await tunnel.start({ ...start, ...caller })).state).toBe("ready");
+    const sent = host.calls.map((call) => call.method);
+    for (const method of ["configure", "start", "admit"])
+      for (const [at, name] of sent.entries())
+        if (name === `computer.tunnel.${method}`)
+          expect(sent[at - 1]).toBe("beforeEffect");
+    expect(host.sent("admit")).toHaveLength(2);
+  });
+
+  it.each(["configure", "start"] as const)(
+    "sends no second %s once admission went in the pause",
+    async (effect) => {
+      const host = core();
+      const tunnel = runtime(host);
+      const caller = admission(host);
+      host.on(effect, { refused: "handler_backpressure" });
+      host.hooks.pause = () => (caller.closed = true);
+      await expect(
+        effect === "start"
+          ? tunnel.start({ ...start, ...caller })
+          : tunnel.configure({ ...configuration, ...caller }),
+      ).rejects.toThrow(/closed|CONNECTOR_ADMISSION_WITHDRAWN/u);
+      expect(host.sent(effect)).toHaveLength(1);
+      expect(host.sent("admit")).toEqual([]);
+    },
+  );
+
+  it("sends no second yes once admission went in the pause", async () => {
+    const host = core();
+    const tunnel = runtime(host);
+    const caller = admission(host);
+    host.on("start", { ...ready, asks: true });
+    host.on("admit", { refused: "handler_backpressure" });
+    host.hooks.pause = () => (caller.closed = true);
+    await expect(tunnel.start({ ...start, ...caller })).rejects.toThrow(
+      "closed",
+    );
+    await vi.waitFor(() => expect(host.sent("withdraw")).toHaveLength(1));
+    expect(host.sent("admit")).toHaveLength(1);
+    host.queue.push({ done: { job: "1", status: "refused" } });
+  });
+
+  it("says no yes to a job named after admission went", async () => {
+    const host = core();
+    const tunnel = runtime(host);
+    const caller = admission(host);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    host.on("start", { ...ready, asks: true, held });
+    const starting = tunnel.start({ ...start, ...caller });
+    await vi.waitFor(() => expect(host.sent("start")).toHaveLength(1));
+    caller.closed = true;
+    await expect(starting).rejects.toThrow("closed");
+    release();
+    await vi.waitFor(() => expect(host.sent("withdraw")).toHaveLength(1));
+    expect(host.sent("admit")).toEqual([]);
+    host.queue.push({ done: { job: "1", status: "refused" } });
+  });
+
+  it("answers a question that came before the answer naming its job", async () => {
+    const host = core();
+    const tunnel = runtime(host);
+    // A running tunnel is watched, so the question is taken at once.
+    host.on("start", ready);
+    await tunnel.start(start);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    host.on("configure", { asks: true, held });
+    const configuring = tunnel.configure(configuration);
+    await vi.waitFor(() => expect(host.queue).toEqual([]));
+    expect(host.sent("admit")).toEqual([]);
+    release();
+    await configuring;
+    expect(host.sent("admit")).toHaveLength(1);
+    host.on("stop", stopped);
+    await tunnel.stop();
+  });
+
+  it("keeps a yes whose answer was lost unknown", async () => {
+    const configured = core();
+    configured.on("configure", { asks: true });
+    configured.on("admit", { done: "lost" });
+    const first = runtime(configured);
+    await expect(first.configure(configuration)).rejects.toBeInstanceOf(
+      ConnectorRuntimeEffectUnknown,
+    );
+    expect(first.hasUnresolvedEffect()).toBe(true);
+    const started = core();
+    started.on("start", { ...ready, asks: true });
+    started.on("admit", { done: "lost" });
+    const second = runtime(started);
+    const result = await second.start(start);
+    expect(result.state).toBe("outcome_unknown");
+    expect(await second.start(start)).toEqual(result);
+    expect(started.sent("start")).toHaveLength(1);
   });
 
   it("observes an exit, its report and what Go judges", async () => {

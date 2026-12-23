@@ -68,7 +68,7 @@ func (s *Supervisor) Configure(ctx context.Context, configuration client.TunnelC
 	if err := verifyExecutable(configuration.Executable); err != nil {
 		return err
 	}
-	if !admitted(ctx, configuration.Check) {
+	if !admitted(ctx, configuration.Check) || !admitted(ctx, configuration.Confirm) {
 		return errWithdrawn
 	}
 	launched, err := s.system.run(ctx, s.command(configuration.Executable.Path, arguments, s.limits.configure))
