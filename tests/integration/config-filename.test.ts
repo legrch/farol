@@ -2,10 +2,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it } from "vitest";
-import {
-  ProductConfigurationService,
-  ProductSettingsStore,
-} from "../../apps/desktop/configuration/product";
+import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
+import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -13,8 +11,8 @@ afterEach(async () => {
     await fs.rm(root, { recursive: true, force: true });
 });
 async function fixture() {
-  const userData = await fs.mkdtemp(
-    path.join(os.tmpdir(), "farol-config-name-"),
+  const userData = await fs.realpath(
+    await fs.mkdtemp(path.join(os.tmpdir(), "farol-config-name-")),
   );
   roots.push(userData);
   const root = path.join(userData, "farol-state");
@@ -54,12 +52,12 @@ it("refuses two competing filenames without merging or overwriting either", asyn
   const f = await fixture();
   const before = await fs.readFile(f.file);
   await fs.writeFile(f.legacy, "older configuration", { mode: 0o600 });
-  await expect(f.store.load()).rejects.toThrow("CONFIG_RENAME_REQUIRED");
-  const snapshot = f.service.snapshot();
-  if (snapshot.status !== "ready") throw new Error("fixture");
-  await expect(f.store.save(snapshot.settings)).rejects.toThrow(
+  await expect(f.store.loadExisting()).rejects.toThrow(
     "CONFIG_RENAME_REQUIRED",
   );
+  await expect(f.service.renameComputer("Refused")).resolves.toMatchObject({
+    ok: false,
+  });
   expect(await fs.readFile(f.file)).toEqual(before);
   expect(await fs.readFile(f.legacy, "utf8")).toBe("older configuration");
 });

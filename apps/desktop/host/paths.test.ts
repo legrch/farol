@@ -33,7 +33,6 @@ describe("desktopStatePaths", () => {
     expect(desktopStatePaths({ userData, tmpdir: "/var/folders/t" })).toEqual({
       state: s,
       private: p,
-      attachmentStaging: `${s}/attachment-staging`,
       chatGptTaskJournal: `${s}/chatgpt-task-journal`,
       chatGptConversation: `${s}/chatgpt-conversation`,
       liveTasks: `${s}/live-tasks`,
@@ -42,15 +41,11 @@ describe("desktopStatePaths", () => {
       secureMcpLaunch: `${s}/secure-mcp-connector/computer-authority`,
       secureMcpCredential: `${p}/secure-mcp-connector`,
       modelEndpoint: `${p}/model-endpoint`,
-      devMcpProof: `${p}/dev-mcp-proof`,
       codexHostProbe: `${s}/codex-host-probe`,
       codexHostRuntime: `${s}/codex-host-runtime`,
       codexAgentAssignments: `${s}/native-agent-assignments`,
       productAgentInputs: `${s}/product-agent-inputs`,
       workspaceMutations: `${s}/workspace-mutations`,
-      operations: `${s}/operations`,
-      savedChatHandoff: `${s}/saved-chat-handoff`,
-      summaryFenceRecovery: `${s}/summary-fence-recovery.json`,
       callerRelay: `/var/folders/t/farol-relay-${relay}`,
     });
   });

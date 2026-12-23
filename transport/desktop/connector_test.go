@@ -62,10 +62,11 @@ func TestConnectorConfigAcceptsCompleteSelectedCapabilitiesOnly(t *testing.T) {
 		"computer.connector.catalogueverify", "computer.connector.verification", "computer.workspace.write",
 		"computer.workspace.edit", "computer.workspace.remove", "computer.workspace.mutation.read",
 		"computer.process.start", "computer.process.read", "computer.process.cancel", "task.codex.selected.read",
+		"operation.log.append", "operation.log.labels", "operation.log.lookup", "operation.log.flush",
 	} {
 		config.Methods[name] = handler
 	}
-	if len(config.Methods) != 17 || validateConnectorConfig(config) != nil {
+	if len(config.Methods) != 21 || validateConnectorConfig(config) != nil {
 		t.Fatal("complete selected capability set rejected")
 	}
 	delete(config.Methods, "computer.process.cancel")
@@ -74,9 +75,14 @@ func TestConnectorConfigAcceptsCompleteSelectedCapabilitiesOnly(t *testing.T) {
 	}
 	config.Methods["computer.process.cancel"] = handler
 	delete(config.Methods, "computer.workspace.remove")
-	config.Methods["computer.authority.publish"] = handler
+	config.Methods["computer.settings.document.publish"] = handler
 	if validateConnectorConfig(config) == nil {
 		t.Fatal("unselected authority route accepted")
+	}
+	delete(config.Methods, "computer.settings.document.publish")
+	config.Methods["operation.log.snapshot"] = handler
+	if validateConnectorConfig(config) == nil {
+		t.Fatal("an attached process was offered the whole log")
 	}
 }
 
@@ -166,7 +172,7 @@ func TestConnectionAuthThenCanonicalHandshakeAndClosedRoutes(t *testing.T) {
 	if json.Unmarshal(reply.Result.Data, &identity) != nil || len(identity.Capabilities) != 2 {
 		t.Fatal("unexpected exposed capabilities")
 	}
-	for i, method := range []string{"computer.workspace.list", "computer.authority.publish"} {
+	for i, method := range []string{"computer.workspace.list", "computer.settings.document.publish"} {
 		id := seq(uint64(i) + 2)
 		params := map[string]any{"context": reply.Result.Context, "body": map[string]any{}}
 		if i == 1 {
@@ -243,7 +249,7 @@ func TestConnectionRejectsDuplicateHelloAndAuthorityRegistration(t *testing.T) {
 	if err := <-done; err != ErrConnectorUnavailable || calls.Load() != 0 {
 		t.Fatal("duplicate accepted")
 	}
-	config.Methods["computer.authority.publish"] = config.Methods["computer.workspace.list"]
+	config.Methods["computer.settings.document.publish"] = config.Methods["computer.workspace.list"]
 	if validateConnectorConfig(config) == nil {
 		t.Fatal("authority issuer exposed to MCP")
 	}
@@ -271,7 +277,7 @@ func TestConnectorProcessSlicePreflight(t *testing.T) {
 		}
 		config.Methods[name] = handler
 	}
-	config.Methods["computer.authority.publish"] = handler
+	config.Methods["computer.settings.document.publish"] = handler
 	if validateConnectorConfig(config) != ErrConnectorUnavailable {
 		t.Fatal("process slice exposed authority issuer")
 	}

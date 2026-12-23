@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/snapshot"
 )
 
@@ -131,4 +132,112 @@ func sameVerification(a, b snapshot.Verification) bool {
 		a.WorkspaceID != nil && b.WorkspaceID != nil && *a.WorkspaceID == *b.WorkspaceID
 	a.WorkspaceID, b.WorkspaceID = nil, nil
 	return folders && a == b
+}
+
+// The delta as it is written, with the names the file stores.
+type (
+	identity struct {
+		Device string `json:"device"`
+		Inode  string `json:"inode"`
+	}
+	metadata struct {
+		GitDirectory    string `json:"gitDirectory"`
+		CommonDirectory string `json:"commonDirectory"`
+	}
+	check struct {
+		CheckID            string   `json:"checkId,omitempty"`
+		BuildID            string   `json:"buildId"`
+		ComputerGeneration uint64   `json:"computerGeneration"`
+		VerifiedAt         string   `json:"verifiedAt"`
+		RootIdentity       identity `json:"rootIdentity"`
+		WritableByOthers   bool     `json:"writableByOthers,omitempty"`
+	}
+	folder struct {
+		WorkspaceID        string           `json:"workspaceId"`
+		Root               string           `json:"root"`
+		Label              string           `json:"label"`
+		Access             authority.Access `json:"access"`
+		ExcludedPaths      []string         `json:"excludedPaths"`
+		RootIdentity       *identity        `json:"rootIdentity,omitempty"`
+		GitMetadata        *metadata        `json:"gitMetadata,omitempty"`
+		GitHistoryApproved *bool            `json:"gitHistoryApproved,omitempty"`
+		AccessCheck        *check           `json:"accessCheck"`
+	}
+)
+
+// Spell writes a delta with the file's field names: an absent name is unchanged
+// and null is cleared.
+func Spell(d Delta) map[string]any {
+	out := map[string]any{}
+	emit(out, "revision", d.Revision)
+	emit(out, "generation", d.Generation)
+	emit(out, "name", d.Name)
+	emit(out, "commands", d.Commands)
+	emit(out, "filePolicy", d.FilePolicy)
+	if w := d.Added; w != nil {
+		added := folder{WorkspaceID: w.WorkspaceID, Root: w.Root, Label: w.Label, Access: w.Access, ExcludedPaths: w.ExcludedPaths, GitHistoryApproved: w.GitHistoryApproved}
+		if w.RootIdentity != nil {
+			added.RootIdentity = new(identity(*w.RootIdentity))
+		}
+		out["added"] = added
+	}
+	if d.Removed != "" {
+		out["removed"] = d.Removed
+	}
+	var folders []map[string]any
+	for _, f := range d.Folders {
+		changed := map[string]any{"workspaceId": f.WorkspaceID}
+		emit(changed, "access", f.Access)
+		emit(changed, "excludedPaths", f.ExcludedPaths)
+		emit(changed, "gitHistoryApproved", f.GitHistoryApproved)
+		if f.RootIdentity != nil {
+			changed["rootIdentity"] = identity(*f.RootIdentity)
+		}
+		if f.GitMetadata != nil {
+			changed["gitMetadata"] = nil
+			if m := f.GitMetadata.Value; m != nil {
+				changed["gitMetadata"] = metadata(*m)
+			}
+		}
+		if f.AccessCheck != nil {
+			changed["accessCheck"] = nil
+			if c := f.AccessCheck.Value; c != nil {
+				changed["accessCheck"] = check{CheckID: c.CheckID, BuildID: c.BuildID, ComputerGeneration: c.ComputerGeneration,
+					VerifiedAt: c.VerifiedAt, RootIdentity: identity(c.RootIdentity), WritableByOthers: c.WritableByOthers}
+			}
+		}
+		folders = append(folders, changed)
+	}
+	if folders != nil {
+		out["folders"] = folders
+	}
+	step := map[string]any{}
+	emit(step, "configured", d.Step.Configured)
+	emit(step, "reachable", d.Step.Reachable)
+	emit(step, "outcomeUnknown", d.Step.OutcomeUnknown)
+	if v := d.Step.Verified; v != nil {
+		step["verified"] = nil
+		if v.Value != nil {
+			step["verified"] = connector.Verification(*v.Value)
+		}
+	}
+	if v := d.Step.NeedsAction; v != nil {
+		step["needsAction"] = v.Value
+	}
+	if v := d.Step.Unavailable; v != nil {
+		step["unavailable"] = v.Value
+	}
+	if len(step) != 0 {
+		out["step"] = step
+	}
+	if d.DropRuntime {
+		out["dropRuntime"] = true
+	}
+	return out
+}
+
+func emit[T any](out map[string]any, name string, value *T) {
+	if value != nil {
+		out[name] = *value
+	}
 }

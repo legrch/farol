@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ProductSettings } from "../../../pkg/product-settings/contract";
-import { ownerSettingsComputerApproval } from "../../../modules/computer/infra/repo/settings";
 import {
-  advanceComputerApprovalGeneration,
+  advanceMarkedGeneration,
+  carriedConnectorRuntime,
   connectorConfigured,
   defaultSettings,
   invalidateStaleAgentVerification,
@@ -15,12 +15,10 @@ import {
   settingsError,
   withoutRecovery,
 } from "./rules";
+import { ownerSettingsComputerApproval } from "../../../modules/computer/infra/repo/settings";
 
 const COMPUTER_ID = "5f7c2b0e-3a1d-4e8b-9c6a-0d4f1e2b3a45";
 const sha = (digit: string): string => digit.repeat(64);
-
-const approvedPolicy = (settings: ProductSettings): unknown =>
-  ownerSettingsComputerApproval(settings, 0);
 
 const fresh = (): ProductSettings => defaultSettings(() => COMPUTER_ID);
 
@@ -178,65 +176,6 @@ describe("invalidateUnboundComputerVerification", () => {
       verified: null,
       needsAction: "Verify a folder.",
     });
-  });
-});
-
-describe("advanceComputerApprovalGeneration", () => {
-  it("keeps the candidate when the approved policy is unchanged", () => {
-    const previous = fresh();
-    const candidate = { ...previous, revision: previous.revision + 1 };
-    expect(
-      advanceComputerApprovalGeneration(previous, candidate, approvedPolicy),
-    ).toBe(candidate);
-  });
-
-  it("advances the generation when the approved policy changes", () => {
-    const previous = withWorkspace(fresh(), { device: "9", inode: "77" });
-    const candidate: ProductSettings = {
-      ...previous,
-      computer: { ...previous.computer, commands: "verification" },
-    };
-    const next = advanceComputerApprovalGeneration(
-      previous,
-      candidate,
-      approvedPolicy,
-    );
-    expect(next.computer.generation).toBe(previous.computer.generation + 1);
-  });
-
-  it("carries a verification and fresh evidence to the new generation only", () => {
-    const base = withComputerVerification(
-      withWorkspace(fresh(), { device: "9", inode: "77" }),
-    );
-    const previous: ProductSettings = {
-      ...base,
-      computer: {
-        ...base.computer,
-        workspaces: base.computer.workspaces.map((workspace) => ({
-          ...workspace,
-          accessCheck: {
-            buildId: sha("c"),
-            computerGeneration: base.computer.generation,
-            verifiedAt: "2026-09-01T00:00:00.000Z",
-            rootIdentity: { device: "9", inode: "77" },
-          },
-        })),
-      },
-    };
-    const candidate: ProductSettings = {
-      ...previous,
-      computer: { ...previous.computer, commands: "verification" },
-    };
-    const next = advanceComputerApprovalGeneration(
-      previous,
-      candidate,
-      approvedPolicy,
-    );
-    const generation = previous.computer.generation + 1;
-    expect(next.setup.computer.verified?.configRevision).toBe(generation);
-    expect(next.computer.workspaces[0]?.accessCheck?.computerGeneration).toBe(
-      generation,
-    );
   });
 });
 
@@ -425,5 +364,126 @@ describe("connector rules", () => {
     expect(next.setup.connect.needsAction).toBe(
       "Restart the connector after changing Computer authority.",
     );
+  });
+});
+
+describe("the generation of a new file mark", () => {
+  // A verified folder with Shell and a connector that was ready for it.
+  const shell = (
+    commands: "workspace" | "verification" = "workspace",
+  ): ProductSettings => {
+    const identity = { device: "1", inode: "2" };
+    const base = withComputerVerification(withWorkspace(fresh(), identity));
+    const generation = base.computer.generation;
+    return {
+      ...base,
+      computer: {
+        ...base.computer,
+        commands,
+        filePolicy: "approved-roots-v1",
+        workspaces: base.computer.workspaces.map((folder) => ({
+          ...folder,
+          accessCheck: {
+            checkId: "00000000-0000-4000-8000-000000000040",
+            buildId: sha("c"),
+            computerGeneration: generation,
+            verifiedAt: "2026-09-01T00:00:00.000Z",
+            rootIdentity: identity,
+          },
+        })),
+      },
+      connectors: {
+        ...base.connectors,
+        secureMcp: {
+          ...base.connectors.secureMcp,
+          runtime: {
+            state: "ready",
+            runtimeGeneration: sha("b"),
+            connectorGeneration: base.connectors.secureMcp.generation,
+            computerGeneration: generation,
+            buildId: sha("c"),
+            observedAt: "2026-09-01T00:00:00.000Z",
+          },
+        },
+      },
+    };
+  };
+  const approval = (settings: ProductSettings) =>
+    ownerSettingsComputerApproval(settings, 0);
+  const mark = (settings: ProductSettings): ProductSettings => ({
+    ...settings,
+    setup: {
+      ...settings.setup,
+      computer: {
+        ...settings.setup.computer,
+        reachable: "unknown",
+        verified: null,
+        outcomeUnknown: true,
+      },
+    },
+  });
+
+  it("moves where Shell goes away, carrying the folder checks and the runtime", () => {
+    const before = shell();
+    const generation = before.computer.generation;
+    const after = carriedConnectorRuntime(
+      before,
+      advanceMarkedGeneration(before, mark(before), approval),
+    );
+    expect(after.computer.generation).toBe(generation + 1);
+    expect(after.computer.workspaces[0]!.accessCheck?.computerGeneration).toBe(
+      generation + 1,
+    );
+    expect(after.connectors.secureMcp.runtime).toMatchObject({
+      state: "ready",
+      computerGeneration: generation + 1,
+    });
+    expect(invalidateStaleConnectorRuntime(after)).toBe(after);
+  });
+
+  it("moves a drained runtime with its own check, and leaves a ready one to it", () => {
+    const before = shell();
+    const moved: ProductSettings = {
+      ...before,
+      computer: {
+        ...before.computer,
+        generation: before.computer.generation + 1,
+      },
+    };
+    expect(carriedConnectorRuntime(before, moved)).toBe(moved);
+    const drained = (settings: ProductSettings): ProductSettings => ({
+      ...settings,
+      connectors: {
+        ...settings.connectors,
+        secureMcp: {
+          ...settings.connectors.secureMcp,
+          runtime: {
+            ...settings.connectors.secureMcp.runtime!,
+            state: "unreachable",
+          },
+        },
+      },
+      setup: {
+        ...settings.setup,
+        connect: {
+          ...settings.setup.connect,
+          unavailable: "CONNECTOR_UPDATE_DRAINED",
+        },
+      },
+    });
+    expect(
+      carriedConnectorRuntime(drained(before), drained(moved)).connectors
+        .secureMcp.runtime,
+    ).toMatchObject({
+      state: "unreachable",
+      computerGeneration: moved.computer.generation,
+    });
+  });
+
+  it("stays where the mark approves the same", () => {
+    const before = shell("verification");
+    const marked = mark(before);
+    expect(advanceMarkedGeneration(before, marked, approval)).toBe(marked);
+    expect(carriedConnectorRuntime(before, marked)).toBe(marked);
   });
 });

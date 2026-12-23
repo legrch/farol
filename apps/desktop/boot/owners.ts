@@ -11,7 +11,7 @@ import { FAROL_MODEL_ENABLED } from "../host/features";
 import { PrivateProductAgentStore } from "../task/inputs";
 import type { ProductConfigurationService } from "../configuration/product";
 import { ROUTE_B_MODEL } from "../runtime/route";
-import { SecureMcpConnectorRuntime } from "../connector/runtime";
+import { SecureMcpConnectorRuntime } from "../connector/remote";
 import { channels } from "../../../src/pkg/ipc/channels";
 import { selectChatGptHome } from "../chat/home";
 import { chatStartupProfile, readySettings } from "../chat/profile";
@@ -23,7 +23,7 @@ import { GoChatBrowserDriver } from "../browser/chat";
 import { createDesktopChatBrowser } from "../chat/host";
 import { startDesktopGoCore } from "../core/host";
 import { captureChatStartupProfile } from "../chat/startup";
-import { startProcessAudit } from "../operations/audit";
+import { noticeInterruptedCommand } from "../operations/interrupted";
 import {
   recordedCompaction,
   recordedModelTurn,
@@ -108,15 +108,12 @@ export async function startOwners(
       );
     },
     audit: () =>
-      startProcessAudit({
+      noticeInterruptedCommand({
         core: cells.desk.goCore.get,
         operationsStore: done.operationsStore,
         archivedShell: () =>
           done.connectorHost.computerMcpLifecycle().hasInterruptedShellHistory,
         warn: (message) => console.warn(message),
-        proceed,
-        setCollector: cells.desk.processAuditCollector.set,
-        setObserver: cells.desk.processAuditObserver.set,
       }),
     proceed,
     environment: runtimeEnvironment,
@@ -130,10 +127,10 @@ export async function startOwners(
           core: cells.desk.goCore.get,
           window: cells.view.window.get,
           admissionClosed: () => done.desktopAdmission.closed(),
-          ownerId: "owner-desktop",
           configurationChanged: channels.configurationChanged,
         }),
       ),
+    capture: () => configuration.captureLiveAttachment(),
   });
   proceed();
   cells.agent.store.set(
@@ -152,10 +149,12 @@ export async function startOwners(
       root: statePaths().secureMcpConnector,
       homePath,
       tempPath: app.getPath("temp"),
-      electronPath: done.installedUpdates.resources().executable,
       recheckExecution: done.installedUpdates.resources().recheck,
     },
-    { onLifecycleObservation: done.reportOwnedBackendLifecycle },
+    {
+      core: cells.desk.goCore.get,
+      onLifecycleObservation: done.reportOwnedBackendLifecycle,
+    },
   );
   cells.connector.runtime.set(connectorRuntime);
   // Starts with the app, on the persisted port, and never autospawns a

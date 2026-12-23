@@ -48,11 +48,8 @@ describe("the E2E lane selector", () => {
     expect(
       createSelection(["--only=n04b-model,window-close"])?.segments,
     ).toEqual(["demo-main", "n04b-model"]);
-    // `isolated-start-order-*` genuinely runs in two segments; selecting the
-    // family must not silently drop one of them.
     expect(createSelection(["--only=isolated-start"])?.segments).toEqual([
       "legacy-start-order",
-      "process-death",
     ]);
   });
 
@@ -116,12 +113,10 @@ describe("the runner's selection gates", () => {
     ...e2eSource.matchAll(/segmentSelected\("([a-z0-9-]+)"\)/gu),
   ].map((match) => match[1]);
 
-  // `process-death` owns two adjacent top-level regions: the instance it
-  // launches, and the startup-death stages that follow it outside that
-  // instance's try.  Both are gated, so selecting the segment runs the whole
-  // family and skipping it leaves neither half behind.
+  // `legacy-start-order` is gated twice: around its two launches, and around
+  // the quit-proof budget that counts their closes after the last of them.
   const expectedGateCount = new Map(declared.map((name) => [name, 1]))
-    .set("process-death", 2)
+    .set("legacy-start-order", 2)
     .set("dev-new-task-affordance", 0);
 
   it("gates every declared segment, and nothing it has not declared", () => {
@@ -135,9 +130,9 @@ describe("the runner's selection gates", () => {
 
   it("keeps the quit-proof budget inside the segment that earns it", () => {
     // The budget must never be asserted in a run that deliberately skipped
-    // the segments whose closes earn the proofs.
+    // the segment whose closes earn the proofs.
     const tail = e2eSource.slice(
-      e2eSource.indexOf('if (segmentSelected("process-death")) {'),
+      e2eSource.indexOf('if (segmentSelected("legacy-start-order")) {'),
     );
     expect(tail.slice(0, tail.indexOf("\n}\n"))).toContain(
       "E2E_QUIT_PROOF_INCOMPLETE",

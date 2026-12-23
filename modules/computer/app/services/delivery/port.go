@@ -74,7 +74,7 @@ type Snapshot struct {
 	Current  Identity
 	Pending  *Pending
 	// True only for verified=null, reachable=unknown, outcomeUnknown=true
-	// and the fixed inspection/verification guidance, not merely verified=null.
+	// and the fixed "checking folder access" guidance, not merely verified=null.
 	VerificationInvalidated bool
 }
 

@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/domain/session"
 )
@@ -31,4 +32,51 @@ type ContextStore interface {
 	PutSource(ctx context.Context, original session.Original) error
 	// DeleteSource is refused while the operation is not proven over.
 	DeleteSource(ctx context.Context, binding session.Binding, operationID string) error
+}
+
+// Recovery is what one start's reconciliation concluded about the execution
+// fence. Unresolved and Held are absent where a start has nothing to say of
+// them.
+type Recovery struct {
+	At         time.Time
+	Status     string
+	Code       string
+	Unresolved *int
+	Held       *bool
+}
+
+// ContextRecoveries keeps what the last start concluded, for diagnostics.
+type ContextRecoveries interface {
+	PutRecovery(ctx context.Context, recovery Recovery) error
+}
+
+// ContextCheckpoints reads the checkpoints a context keeps.
+type ContextCheckpoints interface {
+	Checkpoint(ctx context.Context, binding session.Binding, id string) (session.Envelope, bool, error)
+}
+
+// ContextTraces is what the summary requests of one task leave beside its
+// session. Errors carry their kind as those of ContextStore do.
+type ContextTraces interface {
+	Attempt(ctx context.Context, binding session.Binding, operationID string) (session.Attempt, bool, error)
+	// PutAttempt only moves an attempt forward.
+	PutAttempt(ctx context.Context, attempt session.Attempt) error
+	DeleteAttempt(ctx context.Context, binding session.Binding, operationID string) error
+	Summary(ctx context.Context, binding session.Binding, operationID string) (session.Summary, bool, error)
+	PutSummary(ctx context.Context, summary session.Summary) error
+	DeleteSummary(ctx context.Context, binding session.Binding, operationID string) error
+	Retirement(ctx context.Context, binding session.Binding) (session.Retirement, bool, error)
+	PutRetirement(ctx context.Context, retirement session.Retirement) error
+}
+
+// ContextTasks is what a start and a close of tasks do with every stored
+// context. One that cannot be read is an error or an unreadable entry, never a
+// missing one.
+type ContextTasks interface {
+	Tasks(ctx context.Context) ([]session.TaskBinding, error)
+	Attempts(ctx context.Context, binding session.Binding) ([]session.Attempt, error)
+	// DeleteTask is refused while a publication of the task is open.
+	DeleteTask(ctx context.Context, binding session.Binding) error
+	// Sweep deletes what closed tasks left, only of a loaded inventory.
+	Sweep(ctx context.Context, live session.Inventory, bindingFor func(taskID string) session.Binding) (session.Swept, error)
 }

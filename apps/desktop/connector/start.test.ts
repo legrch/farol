@@ -1,11 +1,17 @@
 import { createHash } from "node:crypto";
+import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthorityTransitionReservation } from "../host/transition";
-import { ConnectorRuntimeEffectUnknown } from "./runtime";
+import { ConnectorRuntimeEffectUnknown } from "./remote";
 import { ConnectorHostError } from "../bridge/connector-host";
+import { ProductSettingsStore } from "../configuration/product";
+import { RuledConfigurationService as ProductConfigurationService } from "../../../tests/support/rules";
+import { guidedSettingsFixture } from "../../../tests/fixtures/guided-onboarding";
 import { DesktopAdmission } from "../host/admission";
 import { TUNNEL_CLIENT } from "../tunnel-client-contract";
+import { mappedOperationOutcome } from "../renderer/operation-outcomes";
 import {
   createConnectorStart,
   reportConnectorTransport,
@@ -67,7 +73,6 @@ function build(options: Options = {}) {
     directChatStart: () => false,
     chatGptAttachmentTask: () => false,
     workspaceEdit: () => false,
-    computer: () => false,
     codexAgent: () => false,
     hostCheck: () => false,
     connectorStart: () => false,
@@ -713,6 +718,23 @@ describe("startAdmittedSecureMcpConnector refusals, in precedence order", () => 
     },
   );
 
+  it("leaves a drained runtime saved for an automatic start, which a refusal then keeps", async () => {
+    const f = build({ credentialError: new Error("SOMETHING_ELSE") });
+    f.settings.setup.connect = {
+      outcomeUnknown: false,
+      unavailable: "CONNECTOR_UPDATE_DRAINED",
+    } as never;
+    f.settings.connectors.secureMcp.runtime = { state: "unreachable" };
+    expect(await f.direct({ resume: true })).toMatchObject({ ok: false });
+    expect(f.owner.recordSecureMcpStopped).not.toHaveBeenCalled();
+    expect(f.settings.connectors.secureMcp.runtime).toEqual({
+      state: "unreachable",
+    });
+    // A repair stops something, so it still records that.
+    await f.direct({ repair: true, resume: true });
+    expect(f.owner.recordSecureMcpStopped).toHaveBeenCalled();
+  });
+
   it("returns the owner's refusal when the stopped publication is refused", async () => {
     const f = build();
     const refused = { ok: false, error: "SETTINGS_WRITE_FAILED" };
@@ -955,29 +977,25 @@ describe("startAdmittedSecureMcpConnector Go open", () => {
     expect(f.runtime.start).not.toHaveBeenCalled();
   });
 
-  it("returns the owner's refusal when the unknown record is refused, keeping the attempt", async () => {
-    const f = build({ openError: unknownOpen() });
-    f.owner.recordSecureMcpRuntime.mockResolvedValueOnce({
-      ok: false,
-      error: "SETTINGS_WRITE_FAILED",
-    } as never);
-    expect(await f.direct()).toEqual({
-      ok: false,
-      error: "SETTINGS_WRITE_FAILED",
-      connectorAttempt: expect.objectContaining({ outcome: "unknown" }),
-    });
-  });
-
-  it("names a thrown unknown record as a failed write, keeping the attempt", async () => {
-    const f = build({ openError: unknownOpen() });
-    f.owner.recordSecureMcpRuntime.mockRejectedValueOnce(new Error("DISK"));
-    expect(await f.direct()).toEqual({
-      ok: false,
-      error: "SETTINGS_WRITE_FAILED",
-      connectorAttempt: expect.objectContaining({ outcome: "unknown" }),
-    });
-    expect(f.core.openComputerConnector).toHaveBeenCalledOnce();
-  });
+  it.each([
+    [
+      "refused",
+      () => Promise.resolve({ ok: false, error: "SETTINGS_UNAVAILABLE" }),
+    ],
+    ["thrown", () => Promise.reject(new Error("DISK"))],
+  ])(
+    "answers unknown, keeping the attempt, when the unknown record is %s",
+    async (_name, answer) => {
+      const f = build({ openError: unknownOpen() });
+      f.owner.recordSecureMcpRuntime.mockImplementationOnce(answer as never);
+      expect(await f.direct()).toEqual({
+        ok: false,
+        error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+        connectorAttempt: expect.objectContaining({ outcome: "unknown" }),
+      });
+      expect(f.core.openComputerConnector).toHaveBeenCalledOnce();
+    },
+  );
 
   it("keeps a known refusal retryable only by a later owner command, never here", async () => {
     const f = build({
@@ -1351,5 +1369,99 @@ describe("start through the observed reservation", () => {
     expect(await f.observed()).toMatchObject({ ok: true });
     expect(during).toBe(true);
     expect(f.state.inFlight).toBeNull();
+  });
+});
+
+// The rules are lost after an effect of Connect: the record that follows is
+// refused, and the answer must still read as unknown.
+describe("Connect over lost settings rules", () => {
+  const gone = { ok: false, error: "SETTINGS_UNAVAILABLE" };
+  type Write =
+    | "recordSecureMcpRuntime"
+    | "recordSecureMcpChallenge"
+    | "recordSecureMcpStopped"
+    | "selectSecureMcpChatGptApp";
+
+  it.each<[string, Options, readonly Write[], boolean?]>([
+    [
+      "an unknown configure",
+      { configureError: new ConnectorRuntimeEffectUnknown() },
+      ["recordSecureMcpRuntime"],
+    ],
+    [
+      "a failed configure",
+      { configureError: new Error("CONFIGURE") },
+      ["recordSecureMcpRuntime"],
+    ],
+    [
+      "a failed doctor",
+      { doctorError: new Error("DOCTOR") },
+      ["recordSecureMcpRuntime"],
+    ],
+    [
+      "a failed start",
+      { startError: new Error("START") },
+      ["recordSecureMcpRuntime"],
+    ],
+    [
+      "an unknown start",
+      { startResult: { ...readyStart, state: "outcome_unknown" } },
+      ["recordSecureMcpRuntime"],
+    ],
+    ["a ready start", {}, ["recordSecureMcpRuntime"]],
+    [
+      "the recorded runtime",
+      {},
+      ["recordSecureMcpChallenge", "recordSecureMcpStopped"],
+    ],
+    ["a repair's Stop", {}, ["recordSecureMcpStopped"], true],
+  ])("answers unknown after %s", async (_name, options, writes, repair) => {
+    const f = build(options);
+    for (const write of writes) f.owner[write].mockResolvedValue(gone as never);
+    const result = await f.direct({ repair: repair ?? false });
+    expect(result.error).toBe("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
+    expect(mappedOperationOutcome(result.error)).toBe("unknown");
+  });
+
+  it("answers unknown when only the app choice is lost", async () => {
+    const f = build();
+    f.settings.connectors.secureMcp.chatgptApp = {
+      name: "Farol Dev",
+      tunnelId: "fixture-tunnel",
+      connectorGeneration: 1,
+    };
+    f.owner.selectSecureMcpChatGptApp.mockResolvedValueOnce(gone as never);
+    expect((await f.direct()).error).toBe("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
+  });
+
+  it("keeps the refusal's own code before any effect", async () => {
+    const f = build();
+    f.owner.recordSecureMcpStopped.mockResolvedValue(gone as never);
+    expect(await f.direct({ resume: true })).toEqual(gone);
+    expect(f.core.openComputerConnector).not.toHaveBeenCalled();
+  });
+});
+
+// The limit: with the core itself gone no change can be asked. Nothing is
+// saved and the caller still hears unknown.
+describe("Connect over a lost core", () => {
+  it("writes nothing and answers unknown", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "farol-lost-core-"));
+    const service = new ProductConfigurationService(
+      new ProductSettingsStore({ root }),
+    );
+    await service.initialize();
+    await service.seed(guidedSettingsFixture());
+    await service.stopCore();
+    const file = path.join(root, "config.json");
+    const before = await fs.readFile(file, "utf8");
+    const f = build({ openError: unknownOpen() });
+    f.state.configuration = service;
+
+    const result = await f.direct();
+
+    expect(result.error).toBe("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
+    await expect(fs.readFile(file, "utf8")).resolves.toBe(before);
+    await fs.rm(root, { recursive: true, force: true });
   });
 });

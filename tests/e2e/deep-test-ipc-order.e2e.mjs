@@ -23,12 +23,9 @@ try {
       loader: "ts",
       contents: `
 import assert from 'node:assert/strict';
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { app, BrowserWindow, ipcMain } from 'electron';
-import os from 'node:os';
-import { desktopStatePaths } from './apps/desktop/host/paths.ts';
+import { createOperationLedger } from './apps/desktop/chat/ledger.ts';
 import { DesktopAdmission } from './apps/desktop/host/admission.ts';
 import { createConfigurationDeep } from './apps/desktop/configuration/deep.ts';
 import { fixtureBuildId, guidedSettingsFixture } from './tests/fixtures/guided-onboarding.ts';
@@ -37,7 +34,6 @@ keepDictionaryLocal(app);
 const root = ${JSON.stringify(scratch)};
 // The Dock exists only on macOS.
 app.setPath('userData', root); app.dock?.hide();
-const statePaths = () => desktopStatePaths({ userData: app.getPath('userData'), tmpdir: os.tmpdir() });
 const binding = { buildId:fixtureBuildId, connectorGeneration:'1' };
 const desktopGoCore = { backendAvailable:true, currentComputerConnectorBinding: () => binding };
 const secureMcpConnectorRuntime = { isRunning: () => true, hasUnresolvedEffect: () => false, getTunnelObservation:()=>null };
@@ -46,7 +42,9 @@ const configuration = {snapshot:()=>snapshot};
 let sends=0, observedOverlay='';
 const chatGptRoute = {captureManualTaskTarget:()=>()=>true,runReadonlyTask:async(prompt,_attachments,observer)=>{ observedOverlay=shellOverlay; await observer.onDispatchIntent(); assert.equal(observer.beforeSend(),true); assert.equal(observer.manualSubmissionOnly,true); sends++; return {state:'send_requested',code:null,deltaCount:0,observedCharacters:0}; }};
 const liveTaskRoutes=new Map(), buildIdentity={buildId:fixtureBuildId};
-const promotionFence={withPromotionLease:async(work)=>({ok:true,value:await work(async()=>{})})};
+// Every ledger call done: the order under proof is the host's, not the ledger's.
+const done=(value)=>async()=>({status:'done',value});
+const operationLedger = createOperationLedger(()=>({prepare:done({}),intent:done({record:{},granted:true}),retain:done({}),acknowledge:done({}),discard:done({}),recover:done([]),read:done(null)}));
 let selectedTaskId='', deepTestRecoveryReady=true, recoverableDeepTests=[], connectorStartInFlight=null, browserHomeSurfaceOpen=true, section='browser', shellOverlay='task-menu', pendingChatGptReadonlyTask=null, pendingChatGptAttachmentTask=null, recoverableChatGptTask=null;
 const desktopAdmission = new DesktopAdmission({
   chatGptReadonlyTask:()=>pendingChatGptReadonlyTask!==null,
@@ -75,14 +73,13 @@ const { runManualDeepTest } = createConfigurationDeep({
   recoverableChatGptTask: () => recoverableChatGptTask,
   connectorStartInFlight: () => connectorStartInFlight,
   summaryFenceRecovery: () => null,
-  desktopAdmission, promotionFence, buildIdentity, statePaths, configurationFailure,
+  desktopAdmission, operationLedger, buildIdentity, configurationFailure,
   chatGptConversationAdmissionFailure, currentSurfaceLayout, connectorRuntimeUncertain,
   computerConnectorAdmission, currentConnectorAttachment, selectedConnectorApp,
   connectorWorkspaceSelection, connectorAppBindingCurrent,
 });
 app.whenReady().then(async()=>{
   try {
-    await fs.mkdir(path.join(root,'farol-state'),{mode:0o700});
     ipcMain.on('fixture-layout',()=>setTimeout(()=>{shellOverlay='none'},75));
     ipcMain.handle('fixture-run',(_event,id)=>runManualDeepTest(id,''));
     const win=new BrowserWindow({show:false,focusable:false,webPreferences:{nodeIntegration:true,contextIsolation:false,sandbox:false}});

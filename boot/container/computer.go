@@ -30,6 +30,7 @@ import (
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	"github.com/legrch/farol/modules/computer/desktop/continuity"
 	intentdesktop "github.com/legrch/farol/modules/computer/desktop/intent"
+	policydesktop "github.com/legrch/farol/modules/computer/desktop/policy"
 	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
 	selftestdesktop "github.com/legrch/farol/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
@@ -137,7 +138,12 @@ func (a *computerArea) connector() (*connectordesktop.Connector, error) {
 		if err != nil {
 			return nil, err
 		}
-		return newComputerConnector(a.lifetime, a.owned.ingress, a.buildID, journal, accessrepo.Clock{}, dialConnector, a.owned.store, a.owned.store)
+		connector, err := newComputerConnector(a.lifetime, a.owned.ingress, a.buildID, journal, accessrepo.Clock{}, dialConnector, a.owned.store, a.owned.store)
+		if err != nil {
+			return nil, err
+		}
+		connector.Log = a.stores.operationsLog(a.lifetime, connector.ProcessEnd)
+		return connector, nil
 	})
 }
 
@@ -284,6 +290,10 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 	return err
 }
 
+// SettingsPolicyMethods is the rules of the saved settings. They are pure, so a
+// launch-less serve registers them too.
+func SettingsPolicyMethods() map[string]desktop.Method { return policydesktop.Methods() }
+
 // computerIntents builds the root's read intent owner over the root's own
 // effects and state gates, publication service, claim set and Store.
 func computerIntents(root *ComputerIngress) (*intentsvc.Service, error) {
@@ -358,12 +368,12 @@ func newComputerConnector(ctx context.Context, root *ComputerIngress, buildID st
 	return connector, err
 }
 
-// ownerMethods is the closed owner-publication and Settings-read surface.
+// ownerMethods is the closed Settings-read and continuity surface. An approval
+// is published and withdrawn in process only, by the settings' writer.
 // It creates no Chat, mutation, process, connector or Task capability.
 func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
 	methods := s.settingsReads().Methods()
 	maps.Copy(methods, continuity.ForOwner(s.continuityOwner).Methods())
-	maps.Copy(methods, settingsdesktop.Authority{OwnerID: s.ownerID, ComputerID: s.computerID, Deactivate: s.Deactivate, Publish: s.Publish}.Methods())
 	return methods
 }
 

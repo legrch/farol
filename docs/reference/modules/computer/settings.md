@@ -1,8 +1,8 @@
 # Computer settings rules
 
 Pure Go rules over the owner's saved Computer settings. They are values in and
-values out: no file, clock, wire or port. **The desktop does not use them yet**;
-the TypeScript originals still decide, and no settings format changed.
+values out: no file, clock, wire or port. They decide every Computer and
+connector record change of the desktop; no settings format changed.
 
 - `domain/snapshot` holds the saved values the rules read.
 - `domain/approval.Derive` projects them into the approval the owner publishes.
@@ -22,36 +22,171 @@ the TypeScript originals still decide, and no settings format changed.
   that is not a canonical path. Drift withdrawal refuses rather than
   drop a connector state that is still unknown.
 
-`tests/unit/computer-approval-rows.test.ts` and
-`tests/unit/computer-settings-rows.test.ts` record the rows from TypeScript and
-the Go tests replay them.
+`tests/unit/computer-approval-rows.test.ts` records the approval rows from
+TypeScript. The settings rows in `tests/fixtures/computer-settings-cases.json`
+were recorded while TypeScript still decided and are not recorded again; only the
+guidance text of an unknown outcome has changed since. The
+domain tests replay both, and `tests/contract/settings-policy.test.ts` asks the
+settings and connector rows of a real `farol serve`.
+
+## How the desktop asks
+
+`config.json` has one writer, in Go. `serve` opens the document in the launch's
+state directory, migrates it before the first command and attaches the authority
+of the approval it publishes; a launch without a state directory composes none.
+The desktop writes nothing and judges nothing about the file.
+
+`desktop/policy.Document` is the wire surface: `computer.settings.document.` +
+
+| Method    | What it asks                                                                             |
+| --------- | ---------------------------------------------------------------------------------------- |
+| `change`  | One change: its kind, the measured input, the time and, where it matters, the revision.  |
+| `clear`   | Acknowledge the pending edit of an older delivery.                                       |
+| `release` | Give up the hold of a guarded edit.                                                      |
+| `publish` | Serve the approval of the saved document anew.                                           |
+| `stop`    | Publish the one stopped document of an original stop, after its journal intent.          |
+| `next`    | The next state newer than the named one, for the writes Go makes itself (edit delivery). |
+
+Every method but `next` consumes the request's operation ID before the effect,
+for the backend's lifetime. A repeated one reaches nothing and is answered
+`settings_document_repeated`, which the desktop reads as unknown.
+
+Each command answers done, refused (nothing was written) or unknown, with the
+state to show: its sequence, the document or why it cannot be read, and what the
+approval serves. All of it is one snapshot, taken when the sequence last moved. A
+publication with another fence means the one held before was withdrawn, also
+where no state saying so was read. The document travels as its own bytes in
+base64, so that the wire judges none of its numbers or its depth, and a document
+of the file's size fits one frame; only the desktop's schema reads it. The desktop (`bridge/settings.ts`) applies a
+state only when it
+is newer than the one shown, so a late answer never replaces a later write, and
+`configuration/product.ts` keeps the last one as the value `snapshot()` returns.
+It asks one change at a time and never a second time. A request that never left
+is refused with `SETTINGS_UNAVAILABLE`; any other missing answer is unknown and
+reads as `SETTINGS_WRITE_FAILED`, or the connector's unknown-outcome code, never
+as a refusal. The next answer or start shows what the file holds. Without a core
+every change is refused and the last shown document stays readable. A retiring
+core ends the wait with `settings_document_quiet`.
+
+Before the core runs the desktop reads the file for the computer's identity,
+whether Setup can be offered and the fresh-start integrity check
+(`configuration/store.ts`): it creates, repairs and migrates nothing. A first run
+shows the defaults, under the computer the core profile recorded, until Go writes
+them. Go saves a first document only where the access store never held an
+approval. Where one was held, or the store cannot be asked, a missing file is a
+lost one: nothing is written or published, and the settings read as
+`SETTINGS_READ_FAILED` until the file is back.
+
+Admission stays with the desktop. Quit, an installed update and an authority
+change hold theirs for the whole call, and it is checked right before the request
+leaves; Go does not call back during a write. A change already sent is not taken
+back by a Quit that claims after it: a withdrawal of drifted folder checks sent
+just before may still be written. A guarded edit and the updater
+exclude each other through the kernel lock of `promotion.lease` in the state
+directory.
+
+`computer.settings.policy` remains a read, for what may be resumed after a
+launch or an abandoned update (`configuration/policy.ts`).
+
+The approval derivation and consent digest are not on this wire: they change no
+record.
 
 ## What the caller still owns
 
-- Parsing: trimming and bounds of names and labels, the shape of IDs, digests,
-  times and folder identities, and the limits of the settings document.
-- The published approval's limits (32 folders, 32 restrictions, non-zero
-  decimal identity), which the wire parser applies and the derivation does not.
-- Writing `config.json`, and applying a `Delta` to it.
-- After any `Delta`: invalidating stale connector records and refusing a write
-  that would clear an unknown connector outcome.
-- Task and host evidence that a change makes stale, and admission while an
-  agent or connector is running.
+- Measuring: folder identity and Git metadata, executable digests, the Codex
+  route, and the dialogs that choose them.
+- Admission, and the host facts that only a first Setup Finish needs. Finish is
+  proven by the state at the click: the desktop judges the document shown then
+  with the live facts of that moment, and Go writes over that revision without
+  proving them again.
+- The desktop's zod schema of the document, which checks what it shows.
+
+Go parses every input at the boundary, applies the rule and the invalidations of
+`domain/settings`, refuses a write that would clear an unknown connector outcome,
+and writes.
 
 ## Unknown outcome
 
-`MarkUnknown` records that a write in a folder may have happened. Verification of
-access and confirmation of that write are separate operations, so only
-`Confirm` clears the mark. Verify, check, folder and machine choices, drift
-withdrawal and a reload keep it, for any folder, and Shell stays unavailable
-while it stands. `Confirm` takes the original operation's final record,
-completed or failed, and refuses without a mark. No rule runs or repeats an
-operation.
+`MarkUnknown` records that a write in a folder may have happened. It withdraws
+the verification, and Shell stays unavailable while the mark stands; where that
+changes the approval, the approval generation moves with it. A successful
+verification of a folder and the folder and machine choices clear it, so the
+owner is never asked to inspect or compare files. A folder access check, drift
+withdrawal, a binding and a reload keep it. The saved mark is one flag that names
+neither a folder nor an operation, so one such change clears it for all of them.
+No rule runs or repeats the write, and its journal record keeps its phase.
 
-This differs from the desktop on purpose: there a new owner choice or a
-verification clears the mark. The shared rows name each such difference.
+The desktop runs that verification itself, as the first step of the connector
+resume: at launch and after the command that recorded the mark has answered
+(`apps/desktop/configuration/recheck.ts`, run by
+`apps/desktop/connector/automatic.ts`). It is the ordinary
+`computer.verify-workspace` command, naming the document revision it looked at,
+so a write recorded during the check leaves it unrecorded. It confirms and never
+grants: another directory at the path than the one just measured, or other Git
+metadata than saved (changed or gone, with or without history approval), records
+nothing and is a failed check for the owner.
 
-The saved mark is one flag that names neither a folder nor an operation, and
-`config.json` keeps that shape. Whoever calls `Confirm` has to know that the
-record is the original one, and one confirmation clears the flag even if a
-second unknown write raised it again.
+- While something is busy (a connector task, a file write, an Agent, another
+  authority change, a delivered edit not yet taken up, a lost Go core, and with a
+  running connector a ChatGPT or Codex host task) it looks again every 30 seconds.
+  Waiting costs no attempt.
+- A running connector is stopped through the confirmed drain first, and the
+  drained runtime is saved as owed. A passed check goes on to the ordinary resume,
+  which starts it. The debt is the saved runtime, so it outlives a cleared mark, a
+  refused start and a restart of the app.
+- The owner's Stop is taken at once: it cancels an automatic start and then ends
+  what was started. An unconfirmed stop is not tried again.
+- A failed check is tried once more after 30 seconds. After the second failure,
+  or when the folder's path holds another directory or cannot be measured, the
+  folders lose their access checks, so the window shows the ordinary access
+  problem with its ordinary check action. The mark stays.
+- A check that lost only to another write of the settings costs no attempt, three
+  times. It binds no folder, and a device number that alone moved at a reboot is
+  the same folder.
+- The window shows what this check says (`folderCheck` of the configuration
+  snapshot: checking, waiting, failed or stop-unconfirmed). It is never saved.
+- An edit whose outcome is unknown stays unknown and is not offered again. Once
+  the window has seen its result delivery recorded, its receipt fences nothing:
+  what is left is the mark, which holds everything but the folder check and Stop.
+  A receipt without a recorded delivery, or of another unknown outcome, fences as
+  before.
+
+## The owner of the document
+
+- `domain/document` reads and writes the file: key order, defaults, refusals and
+  bytes are those of the desktop's former writer, so an older profile opens and
+  an earlier build reads what this one wrote.
+- `domain/settings` holds every invalidation a write runs
+  (`Publication`), the load migrations, the host, observation, progress, delivery
+  and stop transforms.
+- `infra/repos/settings` is the file: private, at most 256 KiB, replaced through
+  a synced sibling.
+- `app/services/settings` owns one change: rule, invalidations, refusal,
+  withdrawal, write, readback, publication. Edit delivery and the drain call it
+  in process.
+
+The writer's withdrawal does not cross an admission under way: an admission
+starts from a withdrawn fence, so nothing is served while it runs. While the
+fence is not active the withdrawal waits up to 2 s for the effects gate and holds
+it, then withdraws whatever happened. An active fence, the original stop and a
+shutdown are never waited for. An admission that finds the fence withdrawn at its
+claim is refused before Chat is asked.
+
+`tests/fixtures/settings-document-cases.json` holds calls of the former
+TypeScript writer with their answers, the order of the serving calls and the
+digest of the file. It is frozen; `tests/integration/settings` replays it.
+
+A write that was submitted and never read back leaves the document from before
+it shown, and nothing more. The approval stays withdrawn, and nothing is judged,
+served or saved over that document: the next publication, change, stop, clear or
+delivery reads the file once more first and is refused while it cannot. The
+change itself is never sent again.
+
+Kept as the desktop had it, though a reader of this page would not expect it:
+
+- An ordinary change has no durable fence. Only a credential settlement and the
+  delivery and stop writes compare with the file first.
+- A delivery replacement runs only the generation, runtime and attachment rules,
+  not the other invalidations or the unknown-outcome refusal.
+- The published approval leaves an unstated Git history choice out, so stating
+  "no" is a change of the approval although it grants nothing.

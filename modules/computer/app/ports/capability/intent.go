@@ -20,6 +20,8 @@ type IntentRoot interface {
 	// Retiring is the root's retirement; the caller holds the effects gate.
 	Retiring() bool
 	Inactive(uint64) bool
+	// Withdrawing is a withdrawal under way, beside which nothing is claimed.
+	Withdrawing() bool
 	Active(uint64) bool
 	Admission(uint64, peer.CurrentTaskAdmission) peer.CurrentTaskAdmission
 	Commit(uint64, bool, func()) error

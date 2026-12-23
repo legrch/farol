@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	chat "github.com/legrch/farol/modules/chat/app/services/session"
 	"github.com/legrch/farol/modules/chat/domain/session"
 	store "github.com/legrch/farol/modules/chat/infra/repos/session"
@@ -24,6 +25,8 @@ const (
 	rootName  = "FAROL_CONTINUITY_ROOT"
 	crashName = "FAROL_CONTINUITY_CRASH"
 	wayName   = "FAROL_CONTINUITY_WAY"
+	endName   = "FAROL_CONTINUITY_END"
+	caseName  = "FAROL_CONTINUITY_CASE"
 	crashed   = 7
 )
 
@@ -121,6 +124,8 @@ func (p *product) Observe(context.Context, session.SummaryAsk, session.Original)
 	}
 	return summary(), nil
 }
+
+func (p *product) Conclude(context.Context, session.SummaryAsk) error { return nil }
 
 func (p *product) Retire(context.Context, session.RetirementAsk, session.Original) (session.Receipt, error) {
 	p.effect("retire")
@@ -281,11 +286,230 @@ func finished(t *testing.T, p *product, c *chat.Continuity) {
 	}
 }
 
+// chatgpt is the desktop side of the summary turns: its page and its fence,
+// both kept beside the state so that they outlast a process. end ends one after
+// the boundary named.
+type chatgpt struct {
+	*product
+	output, end string
+	// elsewhere is the conversation the page moves to while the route gets
+	// ready for the send.
+	elsewhere string
+}
+
+const conversation = "https://chatgpt.com/c/one"
+
+func (c *chatgpt) Save(ctx context.Context, next session.Session, grant *session.Grant) error {
+	err := c.Store.Save(ctx, next, grant)
+	if err == nil && c.end == "blocked" && next.Phase == session.Blocked {
+		os.Exit(crashed)
+	}
+	return err
+}
+
+func (c *chatgpt) DeleteAttempt(ctx context.Context, b session.Binding, operation string) error {
+	err := c.Store.DeleteAttempt(ctx, b, operation)
+	if err == nil && c.end == "deleted" {
+		os.Exit(crashed)
+	}
+	return err
+}
+
+func (c *chatgpt) Check(context.Context, session.Original) (string, error) { return "", nil }
+
+func (c *chatgpt) Open(context.Context, client.PageRef) (client.PageView, bool, error) {
+	return client.PageView{Current: conversation, Retained: conversation}, true, nil
+}
+
+// shown is what the page notes of itself.
+func (c *chatgpt) shown() string {
+	switch c.elsewhere {
+	case "":
+		return conversation
+	case "none":
+		return ""
+	}
+	return c.elsewhere
+}
+
+func (c *chatgpt) answer() (client.PageAnswer, error) {
+	return client.PageAnswer{
+		State: client.PageCompleted, Output: c.output,
+		Turn: client.PageTurn{UserID: "user-1", AssistantID: "assistant-1", URL: conversation},
+	}, nil
+}
+
+func (c *chatgpt) Send(_ context.Context, _ client.PageRef, _ session.Original, note func(client.PageTurn) error) (client.PageAnswer, error) {
+	if err := note(client.PageTurn{URL: c.shown()}); err != nil {
+		return client.PageAnswer{}, err
+	}
+	c.effect("send")
+	return c.answer()
+}
+
+func (c *chatgpt) Observe(context.Context, client.PageRef, session.Original, client.PageTurn) (client.PageAnswer, error) {
+	return c.answer()
+}
+
+func (c *chatgpt) Reset(context.Context, client.PageRef) (bool, error) { return true, nil }
+func (c *chatgpt) Dispose(context.Context, client.PageRef) error       { return nil }
+
+// fences is the connector's side of the same desktop: a file for each fence.
+type fences struct{ *chatgpt }
+
+func (c *chatgpt) fence(operation string) string { return filepath.Join(c.root, "fence-"+operation) }
+
+func (c *chatgpt) Raise(_ context.Context, operation, _ string) error {
+	return os.WriteFile(c.fence(operation), nil, 0o600)
+}
+
+func (c *chatgpt) Lower(_ context.Context, operation string) error {
+	if err := os.Remove(c.fence(operation)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+func (c *chatgpt) raised() []string {
+	names, err := filepath.Glob(c.fence("*"))
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return names
+}
+
+func (c fences) Reconcile(ctx context.Context, open []client.FencedSummary) error {
+	for _, name := range c.raised() {
+		if err := os.Remove(name); err != nil {
+			return err
+		}
+	}
+	for _, summary := range open {
+		if err := c.Raise(ctx, summary.OperationID, summary.TaskID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c fences) Release(context.Context, string) error { return nil }
+
+// unusable are completed outputs that give no checkpoint: no JSON, more than a
+// checkpoint holds, and a claim the host's record cannot carry over.
+func unusable() map[string][2]string {
+	encoded := func(content session.Content) string { return string(session.Encode(content.Value())) }
+	unproven := session.Content{Goal: "invented goal", NextSafeStep: "continue", CompletedWork: []session.Evidence{
+		{Description: strings.Repeat("d", 4096), EvidenceRefs: []string{"receipt-never-issued"}},
+	}}
+	return map[string][2]string{
+		"malformed": {"not json", "CHECKPOINT_CONTENT_INVALID"},
+		"oversized": {encoded(session.Content{Goal: strings.Repeat("g", 300*1024), NextSafeStep: "continue"}), "CHECKPOINT_CONTENT_OVERSIZED"},
+		"rejected":  {encoded(unproven), "CHECKPOINT_QUESTIONS_OVERFLOW"},
+	}
+}
+
+func openChat(t *testing.T, root, output, end string) (*chatgpt, *chat.Continuity) {
+	t.Helper()
+	p, _ := open(t, root, 0)
+	c := &chatgpt{product: p, output: output, end: end}
+	turns := chat.NewSummaryTurns(chat.SummaryDependencies{Traces: c, Checkpoints: c, Pages: c, Fence: c, Gate: &sync.Mutex{}})
+	continuity, err := chat.NewContinuity(chat.ContinuityDependencies{
+		Owner: "owner-1", Profile: "profile-1", Store: c, Tasks: p.Store, Fences: fences{c}, Engine: turns, Codec: p, Clock: p,
+		IDs: names{}, Gate: &sync.Mutex{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c, continuity
+}
+
+// A completed turn that gave nothing usable is over once its blocked result is
+// stored: wherever the process ends after that, the next start drops the
+// attempt and the fence, and nothing is ever sent again.
+func TestARestartFinishesAnUnusableSummary(t *testing.T) {
+	restore := chat.RestoreCommand{Tasks: []string{"thread-1"}, Loaded: true, ModelID: binding.ModelID}
+	for name, output := range unusable() {
+		for _, end := range []string{"blocked", "deleted", ""} {
+			t.Run(name+" "+end, func(t *testing.T) {
+				root := t.TempDir()
+				if err := os.Chmod(root, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if end != "" {
+					child := exec.Command(os.Args[0], "-test.run=^TestCrashing$", "-test.count=1")
+					child.Env = append(os.Environ(), rootName+"="+root, endName+"="+end, caseName+"="+name)
+					out, err := child.CombinedOutput()
+					var exit *exec.ExitError
+					if !errors.As(err, &exit) || exit.ExitCode() != crashed {
+						t.Fatalf("%v\n%s", err, out)
+					}
+				} else {
+					_, c := openChat(t, root, output[0], "")
+					if _, err := c.Replace(ctx, chat.ReplaceCommand{Compaction: compaction}); !errors.Is(err, chat.SummaryBlocked) {
+						t.Fatal(err)
+					}
+				}
+				p, c := openChat(t, root, output[0], "")
+				restored, err := c.Restore(ctx, restore)
+				if err != nil || restored.Fence.Status != chat.FenceReconciled || restored.Fence.Unresolved != 0 {
+					t.Fatal(restored, err)
+				}
+				current, _, err := p.Store.Load(ctx, binding)
+				if err != nil || current.Phase != session.Blocked || current.BlockedCode == nil || *current.BlockedCode != output[1] {
+					t.Fatal(current.Phase, current.BlockedCode, err)
+				}
+				attempts, err := p.Store.Attempts(ctx, binding)
+				if err != nil || len(attempts) != 0 || len(p.raised()) != 0 {
+					t.Fatal(attempts, p.raised(), err)
+				}
+				if _, err := c.Replace(ctx, chat.ReplaceCommand{Compaction: compaction}); !errors.Is(err, chat.SummaryBlocked) {
+					t.Fatal(err)
+				}
+				if sent := p.effects(); len(sent) != 1 {
+					t.Fatal("sent again", sent)
+				}
+			})
+		}
+	}
+}
+
+// A page that moved to another conversation while the route got ready is
+// refused its note: nothing is sent, nothing of the send is stored, and the
+// compaction can be asked again.
+func TestAPageThatMovedIsRefusedItsSend(t *testing.T) {
+	for name, moved := range map[string]string{"to another conversation": conversation + "-b", "to none": "none"} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			if err := os.Chmod(root, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			p, c := openChat(t, root, "not json", "")
+			p.elsewhere = moved
+			if _, err := c.Replace(ctx, chat.ReplaceCommand{Compaction: compaction}); !errors.Is(err, chat.CheckpointNotFound) {
+				t.Fatal(err)
+			}
+			current, _, err := p.Store.Load(ctx, binding)
+			if err != nil || current.Phase != session.Active {
+				t.Fatal(current.Phase, err)
+			}
+			attempts, err := p.Store.Attempts(ctx, binding)
+			if err != nil || len(attempts) != 0 || len(p.raised()) != 0 || len(p.effects()) != 0 {
+				t.Fatal(attempts, p.raised(), p.effects(), err)
+			}
+		})
+	}
+}
+
 // Crashing is not a test: the run below starts it to end part way.
 func TestCrashing(t *testing.T) {
 	root := os.Getenv(rootName)
 	if root == "" {
 		t.Skip("run by TestARestartAfterAnyStepFinishesWithOneSummary")
+	}
+	if end := os.Getenv(endName); end != "" {
+		_, c := openChat(t, root, unusable()[os.Getenv(caseName)][0], end)
+		_, err := c.Replace(ctx, chat.ReplaceCommand{Compaction: compaction})
+		t.Fatal("did not end", err)
 	}
 	remaining, err := strconv.Atoi(os.Getenv(crashName))
 	if err != nil {

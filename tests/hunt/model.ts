@@ -1,6 +1,5 @@
 import {
   HUNT_IDENTITY,
-  type ModelRelease,
   type ModelState,
   type ModelStep,
   type ModelTurn,
@@ -58,21 +57,9 @@ function createModelTurn(): ModelTurn {
   };
 }
 
-function createModelRelease(): ModelRelease {
-  return {
-    phase: "open",
-    activeGeneration: "generation-a",
-    previousGeneration: null,
-    candidateGeneration: null,
-    acceptedWork: [],
-    lastOutcome: "none",
-  };
-}
-
 export function initialModelState(): ModelState {
   return {
     turn: createModelTurn(),
-    release: createModelRelease(),
     computerExecutions: 0,
     visibleDeltaCount: 0,
   };
@@ -252,115 +239,6 @@ function applyComputer(
   };
 }
 
-function applyRelease(
-  state: ModelState,
-  command: Extract<SemanticCommand, { kind: `release.${string}` }>,
-): Readonly<{ state: ModelState; result: StepResult }> {
-  const release = state.release;
-
-  switch (command.kind) {
-    case "release.admit_work":
-      if (release.phase !== "open")
-        return { state, result: rejected("RELEASE_CLOSED") };
-      if (release.acceptedWork.includes(command.workId)) {
-        return { state, result: rejected("RELEASE_DUPLICATE_WORK") };
-      }
-      return {
-        state: {
-          ...state,
-          release: {
-            ...release,
-            acceptedWork: [...release.acceptedWork, command.workId],
-          },
-        },
-        result: accepted(),
-      };
-
-    case "release.release_work":
-      if (!release.acceptedWork.includes(command.workId)) {
-        return { state, result: rejected("RELEASE_UNKNOWN_WORK") };
-      }
-      return {
-        state: {
-          ...state,
-          release: {
-            ...release,
-            acceptedWork: release.acceptedWork.filter(
-              (workId) => workId !== command.workId,
-            ),
-          },
-        },
-        result: accepted(),
-      };
-
-    case "release.prepare_update":
-      if (release.phase !== "open") {
-        return { state, result: rejected("RELEASE_INVALID_PHASE") };
-      }
-      if (release.activeGeneration === command.candidateGeneration) {
-        return { state, result: rejected("RELEASE_SAME_GENERATION") };
-      }
-      return {
-        state: {
-          ...state,
-          release: {
-            ...release,
-            phase: "draining",
-            candidateGeneration: command.candidateGeneration,
-          },
-        },
-        result: accepted(),
-      };
-
-    case "release.switch_generation":
-      if (
-        release.phase !== "draining" ||
-        release.candidateGeneration === null
-      ) {
-        return { state, result: rejected("RELEASE_INVALID_PHASE") };
-      }
-      if (release.acceptedWork.length > 0) {
-        return { state, result: rejected("RELEASE_DRAIN_REQUIRED") };
-      }
-      return {
-        state: {
-          ...state,
-          release: {
-            ...release,
-            phase: "verifying",
-            previousGeneration: release.activeGeneration,
-            activeGeneration: release.candidateGeneration,
-          },
-        },
-        result: accepted(),
-      };
-
-    case "release.verify_generation":
-      if (
-        release.phase !== "verifying" ||
-        release.previousGeneration === null
-      ) {
-        return { state, result: rejected("RELEASE_INVALID_PHASE") };
-      }
-      return {
-        state: {
-          ...state,
-          release: {
-            ...release,
-            phase: "open",
-            activeGeneration: command.accepted
-              ? release.activeGeneration
-              : release.previousGeneration,
-            previousGeneration: null,
-            candidateGeneration: null,
-            lastOutcome: command.accepted ? "activated" : "rolled_back",
-          },
-        },
-        result: accepted(),
-      };
-  }
-}
-
 export function modelStep(
   state: ModelState,
   command: SemanticCommand,
@@ -370,12 +248,10 @@ export function modelStep(
         state,
         command as Extract<SemanticCommand, { kind: `chat.${string}` }>,
       )
-    : command.kind === "computer.authorize"
-      ? applyComputer(state, command)
-      : applyRelease(
-          state,
-          command as Extract<SemanticCommand, { kind: `release.${string}` }>,
-        );
+    : applyComputer(
+        state,
+        command as Extract<SemanticCommand, { kind: "computer.authorize" }>,
+      );
   return { command, state: result.state, result: result.result };
 }
 
@@ -404,20 +280,12 @@ export function projectModelState(state: ModelState): StateProjection {
     },
     stream: { visibleDeltaCount: state.visibleDeltaCount },
     computer: { executions: state.computerExecutions },
-    release: {
-      phase: state.release.phase,
-      activeGeneration: state.release.activeGeneration,
-      previousGeneration: state.release.previousGeneration,
-      candidateGeneration: state.release.candidateGeneration,
-      acceptedWork: [...state.release.acceptedWork],
-      lastOutcome: state.release.lastOutcome,
-    },
   };
 }
 
 export function modelInvariantViolations(step: ModelStep): readonly string[] {
   const violations: string[] = [];
-  const { turn, release } = step.state;
+  const { turn } = step.state;
   const terminalPhases = new Set(["completed", "cancelled", "outcome_unknown"]);
 
   if (turn.terminal !== terminalPhases.has(turn.phase)) {
@@ -430,12 +298,6 @@ export function modelInvariantViolations(step: ModelStep): readonly string[] {
     violations.push(
       "every accepted delta must be visible before terminal completion",
     );
-  }
-  if (release.phase === "verifying" && release.acceptedWork.length > 0) {
-    violations.push("generation switching requires an empty accepted-work set");
-  }
-  if (release.phase === "open" && release.candidateGeneration !== null) {
-    violations.push("an open release cannot retain a candidate generation");
   }
   return violations;
 }

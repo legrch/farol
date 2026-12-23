@@ -3,6 +3,7 @@ import {
   openNativeProfileStorage,
   refuseProfileNewerThanBuild,
   openExistingNativeProfileStorage,
+  recordedComputerId,
 } from "./storage.ts";
 
 // CPU-only provisioning double: no real files, fsync, descriptors or native
@@ -369,6 +370,19 @@ it("the early probe ignores an absent or unreadable profile", () => {
   fixture.existing();
   fixture.node("/fixture/state/go-core/profile.json").content = "{not json";
   expect(() => refuseProfileNewerThanBuild("/fixture/state")).not.toThrow();
+});
+
+it("reads the Computer identity an earlier start recorded, or none", () => {
+  expect(recordedComputerId("/fixture/state")).toBeNull();
+  fixture.existing();
+  const marker = fixture.node("/fixture/state/go-core/profile.json");
+  expect(recordedComputerId("/fixture/state")).toBe("computer");
+  for (const content of ["{not json", "null", '{"computerId":"a b"}']) {
+    marker.content = content;
+    expect(recordedComputerId("/fixture/state")).toBeNull();
+  }
+  expect(fixture.closed).toEqual(fixture.opened);
+  expect(fixture.mkdirs).toEqual([]);
 });
 
 it.each(["farol-native-profile/0", "farol-native-profile/03", "other/3"])(

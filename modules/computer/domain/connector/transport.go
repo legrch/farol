@@ -1,5 +1,7 @@
 package connector
 
+import "time"
+
 // TunnelObservation is a terminal observation of one tunnel process; nil while
 // nothing was seen.
 type TunnelObservation struct {
@@ -33,4 +35,117 @@ func TransportVerdict(terminal *TunnelObservation, runtimeGeneration string, hea
 		return TransportHealthy
 	}
 	return TransportUnreachable
+}
+
+// SampleDelays are the waits before each observation of one supervision: a
+// runtime that only fails its health check is asked again, later each time.
+var SampleDelays = [...]time.Duration{0, time.Second, 5 * time.Second, 15 * time.Second}
+
+// Move is what one observation asks of the supervision.
+type Move uint8
+
+const (
+	// MoveLeave ends it: healthy, or no sample was taken and so no record and no
+	// attempt is used.
+	MoveLeave Move = iota + 1
+	// MoveAgain asks again after the next delay.
+	MoveAgain
+	// MoveRecord saves the runtime as unknown.
+	MoveRecord
+	// MoveRecover stops the lost connector and starts it again.
+	MoveRecover
+)
+
+// Judge reads observation number attempt, counted from zero, of SampleDelays.
+// Anything it does not know is unknown, never a reason to recover.
+func Judge(verdict Verdict, sampled bool, attempt int) Move {
+	switch {
+	case !sampled:
+		return MoveLeave
+	case verdict == TransportHealthy:
+		return MoveLeave
+	case verdict == TransportExited:
+		return MoveRecover
+	case verdict != TransportUnreachable:
+		return MoveRecord
+	case attempt >= len(SampleDelays)-1:
+		return MoveRecover
+	}
+	return MoveAgain
+}
+
+// SupervisedLimit bounds the runtimes one process ever acts on. A full record
+// refuses new effects rather than forget that one was used.
+const SupervisedLimit = 64
+
+// Supervision counts what the observations of the transport may still do. Sleep
+// expires an observation; Stop, a settings change, an update and Quit also end
+// what an admitted recovery may continue. Each runtime is acted on once. The
+// zero value supervises and has used nothing.
+type Supervision struct {
+	revision, cancellation uint64
+	suspended, closed      bool
+	used                   map[string]bool
+}
+
+// Epoch names what one observation started under.
+type Epoch struct{ revision, cancellation uint64 }
+
+// Epoch is the present one.
+func (s *Supervision) Epoch() Epoch { return Epoch{s.revision, s.cancellation} }
+
+// Current reports that nothing expired the observation made under epoch.
+func (s *Supervision) Current(epoch Epoch) bool {
+	return !s.closed && !s.suspended && s.revision == epoch.revision
+}
+
+// Admitted reports that a recovery begun under epoch may still go on, once this
+// process is awake again.
+func (s *Supervision) Admitted(epoch Epoch) bool {
+	return !s.closed && s.cancellation == epoch.cancellation
+}
+
+// Suspended reports a sleeping host, Closed the end of the supervision.
+func (s *Supervision) Suspended() bool { return s.suspended }
+
+// Closed reports that nothing is observed any more.
+func (s *Supervision) Closed() bool { return s.closed }
+
+// Fresh reports a runtime that may still be acted on.
+func (s *Supervision) Fresh(key string) bool {
+	return len(s.used) < SupervisedLimit && !s.used[key]
+}
+
+// Spend takes the one action on a runtime; false where it was taken already or
+// the record is full.
+func (s *Supervision) Spend(key string) bool {
+	if !s.Fresh(key) {
+		return false
+	}
+	if s.used == nil {
+		s.used = map[string]bool{}
+	}
+	s.used[key] = true
+	return true
+}
+
+// Invalidate ends what was observed and what an admitted recovery may continue.
+func (s *Supervision) Invalidate() {
+	s.revision++
+	s.cancellation++
+}
+
+// Suspend expires what was observed and keeps the admitted recovery.
+func (s *Supervision) Suspend() {
+	s.suspended = true
+	s.revision++
+}
+
+// Resume observes again.
+func (s *Supervision) Resume() { s.suspended = false }
+
+// Close ends the supervision.
+func (s *Supervision) Close() {
+	s.closed = true
+	s.Invalidate()
 }

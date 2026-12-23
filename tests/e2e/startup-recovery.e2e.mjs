@@ -665,19 +665,14 @@ async function crashNormalHost() {
     assert.equal(backends.length, 1, "ORIGINAL_HOST_BACKEND_COUNT");
     assert.doesNotMatch(backends[0].command, /--startup-mode recovery/u);
     original.backend = backends[0];
-    // Ordinary startup owns its in-memory preview service independently of
-    // Go and any connector. Identify that exact child instead of mistaking
-    // runtime.cjs for a configured tunnel or an external effect.
-    const previews = original.children.filter(({ command }) =>
-      /(?:^|\/)runtime\.cjs(?:\s|$)/u.test(command),
-    );
-    assert.equal(previews.length, 1, "ORIGINAL_PREVIEW_RUNTIME_COUNT");
+    // Ordinary startup starts no runtime child beside the backend.
     assert.equal(
-      previews[0].command,
-      `${createRequire(import.meta.url)("electron")} ${path.join(buildRoot, "runtime.cjs")}`,
-      "ORIGINAL_PREVIEW_RUNTIME_IDENTITY",
+      original.children.filter(({ command }) =>
+        /(?:^|\/)runtime\.cjs(?:\s|$)/u.test(command),
+      ).length,
+      0,
+      "ORIGINAL_HOST_RUNTIME_CHILD",
     );
-    original.previewRuntime = previews[0];
     assert.equal(
       await isPromotionLeaseHeld(userData),
       false,

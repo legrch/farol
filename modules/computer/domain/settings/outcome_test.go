@@ -1,14 +1,12 @@
 package settings
 
 import (
-	"reflect"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/modules/computer/domain/approval"
 	"github.com/legrch/farol/modules/computer/domain/authority"
-	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/modules/computer/domain/snapshot"
 )
 
@@ -103,12 +101,10 @@ func remove(id string) func(State) (Delta, error) {
 	return func(s State) (Delta, error) { return Remove(s, id) }
 }
 
-var changes = map[string]func(State) (Delta, error){
+// ends names the changes after which the mark is gone; keeps names the rest.
+var ends = map[string]func(State) (Delta, error){
 	"verify the other folder": verifyFolder("b"),
 	"verify the same folder":  verifyFolder("a"),
-	"check the other folder": func(s State) (Delta, error) {
-		return Check(s, CheckCommand{WorkspaceID: "b", ExpectedGeneration: 3, Success: true, RootIdentity: pair, At: "later"})
-	},
 	"remove the other folder": remove("b"),
 	"remove the same folder":  remove("a"),
 	"add a third folder": func(s State) (Delta, error) {
@@ -117,7 +113,7 @@ var changes = map[string]func(State) (Delta, error){
 	"exclude a path": func(s State) (Delta, error) { return Exclude(s, "b", []string{"/b/private"}) },
 	"change access":  func(s State) (Delta, error) { return SetAccess(s, "b", authority.WriteAccess) },
 	"grant history": func(s State) (Delta, error) {
-		s.Step.Verified = &snapshot.Verification{ConfigRevision: 3, WorkspaceID: new("b")}
+		s.Step.Verified = &snapshot.Verification{ConfigRevision: s.Computer.Generation, WorkspaceID: new("b")}
 		return SetHistory(s, "b", true)
 	},
 	"rename": func(s State) (Delta, error) { return Rename(s, "Studio") },
@@ -125,7 +121,13 @@ var changes = map[string]func(State) (Delta, error){
 		return SetCommands(s, authority.VerificationCommands)
 	},
 	"change the file policy": func(s State) (Delta, error) { return SetPolicy(s, "") },
-	"another unknown write":  func(s State) (Delta, error) { return MarkUnknown(s, "b") },
+}
+
+var keeps = map[string]func(State) (Delta, error){
+	"check the other folder": func(s State) (Delta, error) {
+		return Check(s, CheckCommand{WorkspaceID: "b", ExpectedGeneration: s.Computer.Generation, Success: true, RootIdentity: pair, At: "later"})
+	},
+	"another unknown write": func(s State) (Delta, error) { return MarkUnknown(s, "b") },
 	"drift": func(s State) (Delta, error) {
 		folder := s.Computer.Workspaces[1]
 		return Withdraw(s, []Observation{{WorkspaceID: "b", Root: folder.Root, RootIdentity: *folder.RootIdentity, AccessCheck: folder.AccessCheck, Verified: s.Step.Verified}}, Connector{})
@@ -139,16 +141,18 @@ var changes = map[string]func(State) (Delta, error){
 	},
 }
 
-func TestAnUnknownOutcomeSurvivesEveryOtherChange(t *testing.T) {
+func TestOnlyVerificationAndOwnerChoicesEndAnUnknownOutcome(t *testing.T) {
 	for origin, state := range map[string]State{"marked for a folder": uncertain(t), "old mark": old()} {
-		for name, change := range changes {
-			delta, err := change(state)
-			if err != nil {
-				t.Errorf("%s, %s: %v", origin, name, err)
-				continue
-			}
-			if !apply(state, delta).Step.OutcomeUnknown {
-				t.Errorf("%s: %s dropped the mark", origin, name)
+		for marked, table := range map[bool]map[string]func(State) (Delta, error){false: ends, true: keeps} {
+			for name, change := range table {
+				delta, err := change(state)
+				if err != nil {
+					t.Errorf("%s, %s: %v", origin, name, err)
+					continue
+				}
+				if apply(state, delta).Step.OutcomeUnknown != marked {
+					t.Errorf("%s, %s: mark left %v", origin, name, !marked)
+				}
 			}
 		}
 	}
@@ -159,74 +163,28 @@ func shell(state State) bool {
 	return slices.Contains(derived.Approval.Capabilities, authority.Shell)
 }
 
-func TestVerificationDoesNotReturnShellOverAnUnknownOutcome(t *testing.T) {
+// The mark takes Shell away and a verification returns it, so the approval
+// generation moves both times; the mark carries the folder checks with it.
+func TestAVerificationReturnsShellAfterAnUnknownOutcome(t *testing.T) {
 	if !shell(two()) {
 		t.Fatal("the example grants no Shell at all")
 	}
-	for _, change := range []func(State) (Delta, error){verifyFolder("b"), verifyFolder("a")} {
-		state := uncertain(t)
-		delta, err := change(state)
-		after := apply(state, delta)
-		if err != nil || after.Step.Verified == nil || after.Step.Reachable != snapshot.Reachable {
-			t.Fatal("access was not verified", after.Step, err)
-		}
-		if shell(after) || after.Computer.Generation != 3 {
-			t.Fatal("verification granted over an unknown outcome", after.Computer.Generation)
-		}
-	}
-}
-
-func TestConfirmationOfTheOriginalOperationClearsTheMarkOnce(t *testing.T) {
-	for origin, marked := range map[string]State{"marked for a folder": uncertain(t), "old mark": old()} {
-		for _, phase := range []mutation.Phase{mutation.Completed, mutation.Failed} {
-			delta, err := Confirm(marked, Reconciled{OperationID: "operation", Phase: phase})
-			if err != nil {
-				t.Fatal(origin, phase, err)
-			}
-			want := Delta{Revision: new(marked.Revision + 1), Step: Step{OutcomeUnknown: new(false)}}
-			if !reflect.DeepEqual(delta, want) {
-				t.Fatalf("%s, %s: %v", origin, phase, spell(delta))
-			}
-			if again, err := Confirm(apply(marked, delta), Reconciled{OperationID: "operation", Phase: phase}); err != InputInvalid || !reflect.DeepEqual(again, Delta{}) {
-				t.Fatalf("%s, %s: confirmed twice: %v %v", origin, phase, spell(again), err)
-			}
-		}
-	}
-}
-
-func TestConfirmNeedsAMarkAndAKnownOutcome(t *testing.T) {
-	for name, c := range map[string]struct {
-		state    State
-		original Reconciled
-	}{
-		"no mark":             {two(), Reconciled{OperationID: "operation", Phase: mutation.Completed}},
-		"no operation":        {uncertain(t), Reconciled{Phase: mutation.Completed}},
-		"no outcome":          {uncertain(t), Reconciled{OperationID: "operation"}},
-		"still prepared":      {uncertain(t), Reconciled{OperationID: "operation", Phase: mutation.Prepared}},
-		"still unknown":       {uncertain(t), Reconciled{OperationID: "operation", Phase: mutation.OutcomeUnknown}},
-		"nothing but a claim": {old(), Reconciled{}},
-	} {
-		if delta, err := Confirm(c.state, c.original); err != InputInvalid || !reflect.DeepEqual(delta, Delta{}) {
-			t.Error(name, spell(delta), err)
-		}
-	}
-}
-
-// Confirmation restores what the folder's own verification supports, so the
-// approval generation moves and carries that evidence with it.
-func TestConfirmationReturnsShellForTheVerifiedFolder(t *testing.T) {
 	marked := uncertain(t)
-	verified, err := verifyFolder("b")(marked)
-	if err != nil {
-		t.Fatal(err)
+	if shell(marked) {
+		t.Fatal("Shell over an unknown outcome")
 	}
-	state := apply(marked, verified)
-	confirmed, err := Confirm(state, Reconciled{OperationID: "operation", Phase: mutation.Completed})
-	if err != nil {
-		t.Fatal(err)
+	if marked.Computer.Generation != 4 || marked.Computer.Workspaces[0].AccessCheck.ComputerGeneration != 4 || marked.Computer.Workspaces[1].AccessCheck.ComputerGeneration != 4 {
+		t.Fatal("the changed approval kept its generation", marked.Computer)
 	}
-	after := apply(state, confirmed)
-	if !shell(after) || after.Computer.Generation != 4 || after.Step.Verified.ConfigRevision != 4 || *after.Step.Verified.WorkspaceID != "b" {
-		t.Fatal(spell(confirmed))
+	// A mark over a folder without Shell approves the same and moves nothing.
+	plain := two()
+	plain.Computer.Commands = authority.VerificationCommands
+	if delta, err := MarkUnknown(plain, "a"); err != nil || delta.Generation != nil {
+		t.Fatal("an unchanged approval moved its generation", delta.Generation, err)
+	}
+	delta, err := verifyFolder("b")(marked)
+	after := apply(marked, delta)
+	if err != nil || !shell(after) || after.Computer.Generation != 5 || after.Step.Verified.ConfigRevision != 5 || *after.Step.Verified.WorkspaceID != "b" {
+		t.Fatal(after.Step, err)
 	}
 }

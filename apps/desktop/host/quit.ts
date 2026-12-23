@@ -48,17 +48,16 @@ export type QuitPorts = Readonly<
       CollectPorts,
       | "connectorStartCancellation"
       | "connectorStartQuitBudgetMs"
+      | "flushOperationsLog"
       | "installedUpdates"
       | "now"
-      | "savedBridge"
       | "startupConfirmed"
-      | "statePaths"
       | "takeRelay"
       | "takeRouteB"
       | "taskSaveQuitBudgetMs"
       | "coreCloseReserveMs"
     > &
-    Pick<RecordPorts, "operationsLog" | "processAuditCollector"> & {
+    Pick<RecordPorts, "operationsLog"> & {
       app: Readonly<{
         on: (
           event: "before-quit",
@@ -75,7 +74,7 @@ export type QuitPorts = Readonly<
         chatGptPartition: string;
         runtimePartition: string;
       }>;
-      statePaths: () => Readonly<{ state: string; attachmentStaging: string }>;
+      statePaths: () => Readonly<{ state: string }>;
       windowMode: string;
       selectedVisibleTestPlacement: (
         size: typeof QUIT_PANEL_SIZE,
@@ -104,7 +103,6 @@ export type QuitPorts = Readonly<
         }>;
       }>;
       /** Claimed, not copied: Quit empties each cell as it takes its owner. */
-      savedBridge: CollectPorts["savedBridge"];
       routeB: Claimed<ReturnType<CollectPorts["takeRouteB"]>>;
       relay: Claimed<ReturnType<CollectPorts["takeRelay"]>>;
     }
@@ -213,7 +211,6 @@ export function assembleQuit(ports: QuitPorts): void {
       stopTaskAdmission: ports.stopTaskAdmission,
       cancelConnectorResume: ports.cancelConnectorResume,
       connectorStartCancellation: ports.connectorStartCancellation,
-      processAuditObserver: ports.processAuditObserver,
       connectorTransportWatch: ports.connectorTransportWatch,
       connectorTransportTimer: ports.connectorTransportTimer,
       connectorConnection: ports.connectorConnection,
@@ -233,7 +230,6 @@ export function assembleQuit(ports: QuitPorts): void {
     // written at start (N03/D2); see apps/desktop/host/record.
     record: recordQuit({
       operationsLog: ports.operationsLog,
-      processAuditCollector: ports.processAuditCollector,
       recordReserveMs: QUIT_RECORD_RESERVE_MS,
       warn: (message) => console.warn(message),
       recordQuitReceipt,
@@ -268,7 +264,7 @@ export function assembleQuit(ports: QuitPorts): void {
           ports.compiledGoCore === null),
       installedUpdates: ports.installedUpdates,
       coreCloseReserveMs: CORE_CLOSE_LIMIT_MS,
-      statePaths,
+      preparedTasks: ports.preparedTasks,
       takeAttachmentTask: ports.takeAttachmentTask,
       stagingCleanups: ports.stagingCleanups,
       takeAgentCheck: ports.takeAgentCheck,
@@ -277,15 +273,19 @@ export function assembleQuit(ports: QuitPorts): void {
       hostCheckClients: ports.hostCheckClients,
       secureMcpConnectorRuntime: ports.secureMcpConnectorRuntime,
       desktopGoCore: ports.desktopGoCore,
-      savedBridge: ports.savedBridge,
       closeTaskSaves: ports.closeTaskSaves,
+      commandsEnded: ports.commandsEnded,
       taskSaveQuitBudgetMs: TASK_SAVE_QUIT_BUDGET_MS,
       connectorStartInFlight: ports.connectorStartInFlight,
       startupConnectionChecking: ports.startupConnectionChecking,
       connectorStartCancellation: ports.connectorStartCancellation,
       connectorStartQuitBudgetMs: CONNECTOR_START_QUIT_BUDGET_MS,
       stopAndConfirmComputerMcp: ports.stopAndConfirmComputerMcp,
-      operationsStore: ports.operationsStore,
+      // The log's last flush needs the core, so it precedes its close. The
+      // record step reports the same answer.
+      flushOperationsLog: async () => {
+        await ports.operationsLog()?.shutdown(QUIT_RECORD_RESERVE_MS / 2);
+      },
       takeModelLifecycle: ports.takeModelLifecycle,
       takeRouteB: () => {
         const routeB = ports.routeB.get();
@@ -299,7 +299,6 @@ export function assembleQuit(ports: QuitPorts): void {
       },
       disposeChatGptRoutes: ports.disposeChatGptRoutes,
       disposeRuntimeTaskViews: ports.disposeRuntimeTaskViews,
-      ownedLocalRuntimes: ports.ownedLocalRuntimes,
       stopRuntime: ports.stopRuntime,
       now: () => Date.now(),
     }),

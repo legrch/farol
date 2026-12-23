@@ -1,0 +1,30 @@
+//go:build darwin || linux
+
+package staging
+
+import (
+	"io/fs"
+	"os"
+	"syscall"
+)
+
+// open follows no link and does not wait for a pipe in the file's place.
+func open(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+}
+
+// create makes a new private file and refuses a name that exists.
+func create(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
+}
+
+func owned(info fs.FileInfo) bool {
+	held, ok := info.Sys().(*syscall.Stat_t)
+	return ok && int(held.Uid) == os.Geteuid()
+}
+
+// single reports a plain file of this user that has no second name.
+func single(info fs.FileInfo) bool {
+	held, ok := info.Sys().(*syscall.Stat_t)
+	return ok && info.Mode().IsRegular() && uint64(held.Nlink) == 1 && owned(info)
+}

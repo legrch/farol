@@ -150,10 +150,12 @@ describe("Route B and context host wiring in main", () => {
     expect(all.match(/createContextHost\(/g)).toHaveLength(1);
   });
 
-  it("reaches the one owner for the binding, the admission and Go's turns", async () => {
+  it("reaches the one owner for the context, the admission and Go's turns", async () => {
     const { threadFlat, assemblyFlat } = await read();
+    // Go's context owner is asked over the core's one bridge too.
+    expect(threadFlat).toContain(" connectContextSession,");
     expect(assemblyFlat).toContain(
-      " contextBinding: thread.contextHost.binding,",
+      " connectContextSession: (callbacks) => ports.desktopGoCore()?.connectContextSession(callbacks) ?? null,",
     );
     expect(threadFlat).toContain(
       " openTask: (threadId, claim) => contextHost.openRouteBTask(threadId, claim),",
@@ -166,7 +168,10 @@ describe("Route B and context host wiring in main", () => {
     );
     expect(assemblyFlat).toContain(" tasksChanged: taskOwner.refresh,");
     expect(assemblyFlat).toContain(
-      "return taskOwner.seal(deadlineAt, thread.routeTurns.close());",
+      "return taskOwner.seal( deadlineAt, Promise.all([thread.routeTurns.close(), context]).then( ([written]) => written, ), );",
+    );
+    expect(assemblyFlat).toContain(
+      "function stopTaskAdmission(): void { void thread.routeTurns.close(); void drainContext(); }",
     );
   });
 
@@ -203,7 +208,7 @@ describe("Route B and context host wiring in main", () => {
   it("starts the context controller, its recovery and Route B in that order at startup", async () => {
     const { flat } = await read();
     expect(flat).toContain(
-      "await done.contextHost.initializeCodexContextController(); proceed(); await done.contextHost.reconcileContextAfterRestart(); proceed(); await done.bridge.initializeCallerRelay(); proceed(); await done.bridge.initializeSavedChatBridge(); proceed(); await done.contextHost.initializeRouteBRuntime(); });",
+      "await done.contextHost.initializeCodexContextController(); proceed(); await done.contextHost.reconcileContextAfterRestart(); proceed(); await done.bridge.initializeCallerRelay(); proceed(); await done.contextHost.initializeRouteBRuntime(); });",
     );
     for (const call of [
       "initializeCodexContextController",
@@ -221,7 +226,7 @@ describe("Route B and context host wiring in main", () => {
       "owns: (taskId) => contextHost.routeB.get()?.owns(taskId) ?? false,",
     );
     expect(threadFlat).toContain(
-      'deleteContext: (taskId) => { const controller = contextHost.controller.get(); return controller ? deleteTaskContext( controller.store, contextHost.binding(taskId), contextHost.fence.get() ?? undefined, ) : Promise.resolve("none"); },',
+      'deleteContext: (taskId) => { // Without Go\'s context owner nothing shows the context is gone. const controller = contextHost.controller.get(); return controller ? controller.delete(taskId, contextModel) : Promise.resolve("failed"); },',
     );
   });
 
@@ -248,9 +253,6 @@ describe("Route B and context host wiring in main", () => {
     expect(
       configuration.match(/routeBRuntime: ports\.routeBRuntime,/g),
     ).toHaveLength(2);
-    expect(source).toContain(
-      "  summaryExecutionFence: () => done.contextHost.fence.get(),",
-    );
   });
 
   it("reads the controller for the E2E context fixture at the start of the call", async () => {
@@ -262,10 +264,10 @@ describe("Route B and context host wiring in main", () => {
       " ",
     );
     expect(flat).toContain(
-      " taskOwner: done.taskOwner, contextHost: done.contextHost, contextBinding: done.contextBinding, contextModel: base.contextModel, buildHostCompactionHandoff: parts.buildHostCompactionHandoff, }",
+      " taskOwner: done.taskOwner, contextHost: done.contextHost, contextModel: base.contextModel, }",
     );
     expect(fixture).toContain(
-      'const task = taskOf(taskOwner, taskId); const controller = contextHost.controller.get(); if (!task || task.provider !== "chatgpt" || !controller) { return { error: "CONTEXT_FIXTURE_UNAVAILABLE" }; } const binding = contextBinding(taskId);',
+      'const task = taskOf(taskOwner, taskId); const controller = contextHost.controller.get(); if (!task || task.provider !== "chatgpt" || !controller) { return { error: "CONTEXT_FIXTURE_UNAVAILABLE" }; }',
     );
   });
 

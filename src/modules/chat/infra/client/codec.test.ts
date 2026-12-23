@@ -1,20 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
-  authoritativeHistoryFacts,
   buildHostCompactionHandoff,
   parseHostCompactionRequest,
   replayHostCheckpoint,
   type ParsedHostCompaction,
 } from "./codec";
-import {
-  beginCompaction,
-  createContextSession,
-  requestCheckpoint,
-  type ContextBinding,
-} from "../../domain/context-continuity";
-import {
-  createCheckpointEnvelope,
-  type CheckpointContent,
+import type {
+  CheckpointContent,
+  CheckpointEnvelopeV1,
+  ContextBinding,
 } from "../../domain/checkpoint";
 
 const metadata = JSON.stringify({
@@ -79,28 +73,30 @@ function checkpointFor(request: ParsedHostCompaction) {
     modelId: request.identity.modelId,
     mode: "high",
   };
-  const session = value(
-    requestCheckpoint(
-      value(
-        beginCompaction(createContextSession(binding), {
-          operationId: "compact-atlantic-1",
-          source: "canonical_history",
-          sourceBoundary: request.sourceBoundary,
-        }),
-      ),
-    ),
-  );
-  return createCheckpointEnvelope(session, content, {
+  return {
+    schemaVersion: 1,
     checkpointId: "checkpoint-atlantic-1",
+    operationId: "compact-atlantic-1",
     providerOperationId: "provider-summary-1",
-    parentCheckpointId: null,
+    binding,
+    epoch: 1,
+    source: "canonical_history",
+    sourceBoundary: request.sourceBoundary,
     sourceCursor: "turn-compact-1:tail",
+    parentCheckpointId: null,
+    provider: {
+      profileId: binding.providerProfileId,
+      modelId: binding.modelId,
+      mode: binding.mode,
+    },
     createdAt: 1_000,
-  });
+    validation: "validated",
+    content: structuredClone(content),
+  } satisfies CheckpointEnvelopeV1;
 }
 
 describe("native host compaction codec", () => {
-  it("accepts public semantic status history without treating display text as an effect", () => {
+  it("accepts public semantic status history", () => {
     const status = {
       id: "response_status_0",
       type: "reasoning",
@@ -113,11 +109,6 @@ describe("native host compaction codec", () => {
       metadata,
     );
     expect(parsed).toMatchObject({ ok: true, value: { history } });
-    expect(authoritativeHistoryFacts(history, 16_384)).toEqual({
-      receipts: [],
-      carriedWork: [],
-      unresolved: [],
-    });
   });
 
   it.each([
@@ -147,7 +138,7 @@ describe("native host compaction codec", () => {
     ).toMatchObject({ ok: false, error: { code: "HOST_COMPACTION_OPAQUE" } });
   });
 
-  it("accepts transparent custom tool history and keeps a missing result unresolved", () => {
+  it("accepts transparent custom tool history with and without its result", () => {
     const history = [
       ...baseInput,
       {
@@ -158,36 +149,25 @@ describe("native host compaction codec", () => {
         input: "synthetic patch",
       },
     ];
-    const parsed = value(
-      parseHostCompactionRequest(
-        "responses_compact",
-        { model: "chatgpt", input: history },
-        metadata,
-      ),
-    );
-    expect(
-      authoritativeHistoryFacts(parsed.history, 16_384).unresolved,
-    ).toEqual([expect.objectContaining({ operationRef: "write-17" })]);
-    const delivered = value(
-      parseHostCompactionRequest(
-        "responses_compact",
+    for (const input of [
+      history,
+      [
+        ...history,
         {
-          model: "chatgpt",
-          input: [
-            ...history,
-            {
-              type: "custom_tool_call_output",
-              call_id: "write-17",
-              output: "failed",
-            },
-          ],
+          type: "custom_tool_call_output",
+          call_id: "write-17",
+          output: "failed",
         },
-        metadata,
-      ),
-    );
-    expect(
-      authoritativeHistoryFacts(delivered.history, 16_384).unresolved,
-    ).toEqual([]);
+      ],
+    ]) {
+      expect(
+        parseHostCompactionRequest(
+          "responses_compact",
+          { model: "chatgpt", input },
+          metadata,
+        ),
+      ).toMatchObject({ ok: true, value: { history: input } });
+    }
   });
 
   it("recognizes the qualified manual trigger in the header, not only in embedded metadata", () => {
@@ -383,41 +363,6 @@ describe("native host compaction codec", () => {
       ok: false,
       error: { code: "HOST_COMPACTION_TRIGGER_MISSING" },
     });
-  });
-
-  it("retires a carried unknown outcome once its result is delivered", () => {
-    const parsed = value(
-      parseHostCompactionRequest(
-        "responses_compact",
-        { model: "chatgpt-web/high", input: baseInput },
-        metadata,
-      ),
-    );
-    const handoff = value(
-      buildHostCompactionHandoff(parsed, checkpointFor(parsed), {
-        maximumCheckpointContentBytes: 16_384,
-        retainedTailMaximumBytes: 16_384,
-        maximumHandoffBytes: 64 * 1_024,
-      }),
-    );
-    if (handoff.variant !== "unary_replacement_history") {
-      throw new Error("unexpected variant");
-    }
-    const history = handoff.response.output;
-    // The previous checkpoint carries write-17 as unknown until its result
-    // arrives in the history.
-    expect(authoritativeHistoryFacts(history, 16_384).unresolved).toEqual([
-      expect.objectContaining({ operationRef: "write-17" }),
-    ]);
-    const facts = authoritativeHistoryFacts(
-      [
-        ...history,
-        { type: "function_call_output", call_id: "write-17", output: "ok" },
-      ],
-      16_384,
-    );
-    expect(facts.unresolved).toEqual([]);
-    expect(facts.receipts).toContain("write-17");
   });
 
   it("builds and replays the exact unary checkpoint with a bounded user tail", () => {

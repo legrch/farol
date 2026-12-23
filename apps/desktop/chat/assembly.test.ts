@@ -10,38 +10,35 @@ import { assembleChatTasks, type ChatAssemblyPorts } from "./assembly";
 function fixture() {
   const recovery = recoveryCells();
   const chatTask = chatTaskCells();
-  const discardPrepared = vi.fn(() => Promise.resolve(true));
-  chatTask.journal.set({ discardPrepared } as never);
+  const forget = vi.fn(async () => undefined);
   const readonlyDiscardAttempts = new WeakMap();
   const tasks = assembleChatTasks({
     recovery,
     chatTask,
+    preparedTasks: { forget },
     goChatStartupProfile: () => null,
-    desktopGoCore: () => null,
+    desktopGoCore: () => ({ withdrawReadIntent: async () => undefined }),
     goReadonlyConversation: () => null,
     directChatStart: () => null,
     chatGptRoute: () => null,
     readonlyAccountConfirmations: new WeakMap(),
     readonlyDiscardAttempts,
   } as unknown as ChatAssemblyPorts);
-  return { tasks, chatTask, discardPrepared };
+  return { tasks, chatTask, forget };
 }
 
 describe("chat task assembly", () => {
-  it("discards a prepared task through the journal cell", async () => {
-    const { tasks, discardPrepared } = fixture();
-    await expect(tasks.discardPreparedChatGptTask("op")).resolves.toBe(true);
-    expect(discardPrepared).toHaveBeenCalledTimes(1);
-  });
-
   it("clears the pending read-only task it discarded, once", async () => {
-    const { tasks, chatTask, discardPrepared } = fixture();
-    const pending = { operationId: "op", go: undefined } as never;
+    const { tasks, chatTask, forget } = fixture();
+    const pending = { operationId: "op", goAdmission: {} } as never;
     chatTask.readonlyTask.set(pending);
     const first = tasks.discardPreparedReadonlyTask(pending);
     const second = tasks.discardPreparedReadonlyTask(pending);
-    await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
-    expect(discardPrepared).toHaveBeenCalledTimes(1);
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      { status: "done" },
+      { status: "done" },
+    ]);
+    expect(forget).toHaveBeenCalledTimes(1);
     expect(chatTask.readonlyTask.get()).toBeNull();
   });
 });

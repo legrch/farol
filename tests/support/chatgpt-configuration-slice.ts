@@ -34,7 +34,6 @@ export function sliceScene() {
     directChatStart: () => false,
     chatGptAttachmentTask: () => false,
     workspaceEdit: () => false,
-    computer: () => false,
     codexAgent: () => false,
     hostCheck: () => false,
     connectorStart: () => false,

@@ -156,6 +156,22 @@ func TestPrivateStoreStartsEmptyAndRestoresExactBoundIdentity(t *testing.T) {
 		t.Fatal("missing store became default consent")
 	}
 }
+func TestAnApprovalOnceHeldIsRememberedAfterARevocationAndARestart(t *testing.T) {
+	f := fixtureState(t)
+	held := func(s *Store, want bool) {
+		t.Helper()
+		if got, err := s.Approved(context.Background()); err != nil || got != want {
+			t.Fatal(got, err)
+		}
+	}
+	held(f.store, false)
+	approve(t, f)
+	held(f.store, true)
+	if err := f.store.RevokeApproval(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	held(restored(t, f), true)
+}
 func TestApprovalGenerationAndRevocationDefeatCachedReissueAcrossRestart(t *testing.T) {
 	f := fixtureState(t)
 	approve(t, f)

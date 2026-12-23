@@ -26,6 +26,7 @@ type stagedWorkspace interface {
 
 var (
 	_ store.DirectoryInspector    = (*Policies)(nil)
+	_ store.GitDiscoverer         = (*Policies)(nil)
 	_ store.Search                = (*Policies)(nil)
 	_ store.ScratchBoundWorkspace = (*Policies)(nil)
 	_ store.ScratchBoundList      = (*Policies)(nil)

@@ -74,6 +74,29 @@ func chatComputerWireConnectRelay(t *testing.T, f *chatComputerFixture, computer
 	}
 	return p
 }
+
+// A publication replaced before chat.turn reaches its owner refuses that
+// admission, which changed nothing: the admission under the publication that
+// replaced it succeeds.
+func TestChatComputerWireAdmissionUnderAReplacedPublicationIsRefused(t *testing.T) {
+	p := newTaskPublicationFixture(t)
+	replaced := p.publish(t, nil)
+	current := p.publish(t, nil)
+	peer := chatComputerWireConnect(t, p.f.chat, p.ingress)
+	admit := func(operation, turn string, receipt wire.ComputerAuthorityPublication) wire.Response {
+		return peer.call("chat.turn", operation, chatComputerWireJSON(t, wire.ChatComputerAdmissionRequest{Publication: receipt, SessionId: "session", TaskId: "task", TurnId: turn, WorkspaceIds: []string{p.metadata.WorkspaceId}}))
+	}
+	refused := admit("admit-replaced", "turn", *replaced)
+	if refused.Result == nil || refused.Result.Status != "refused" || refused.Result.Code == nil || *refused.Result.Code != "COMPUTER_ADMISSION_REFUSED" || operationClaimed(p.ingress, "admit-replaced") || p.store.admits != 0 {
+		t.Fatal("admission under the replaced publication", chatComputerWireJSON(t, refused))
+	}
+	// The refused admission consumed neither its Task nor its Turn.
+	admitted := taskWireTestData[wire.ChatComputerAdmissionResponse](t, admit("admit-current", "turn", *current), "ChatComputerAdmissionResponse")
+	if admitted.TaskId != "task" || admitted.TurnId != "turn" || p.store.admits != 1 {
+		t.Fatal("admission under the current publication", admitted)
+	}
+}
+
 func chatComputerWireInput(h turndesktop.Handle) wire.ChatComputerRead {
 	return wire.ChatComputerRead{HandleId: h.ID, CallId: "relay-call", RelayBinding: strings.Repeat("a", 64), RequestSHA256: strings.Repeat("b", 64), WorkspaceId: "work", RelativePath: "note.md"}
 }

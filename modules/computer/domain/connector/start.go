@@ -160,6 +160,23 @@ func classifyOpen(fault StartFault) StartOutcome {
 	return StartOutcome{Refusal: RefusedStart}
 }
 
+// OpenError says how an open ended without a session.
+type OpenError struct {
+	// Code is the failure's own code, empty when it has none.
+	Code string
+	// Classified: the backend answered that it published nothing.
+	Classified bool
+	// Unknown: the session may have been published.
+	Unknown bool
+}
+
+func (e *OpenError) Error() string { return "connector open: " + e.Code }
+
+// Fault is the open's end as the start rule classifies it.
+func (e *OpenError) Fault() StartFault {
+	return StartFault{Stage: StageOpen, Code: e.Code, Classified: e.Classified, Unknown: e.Unknown}
+}
+
 // Attempt names the coordinates of one connector start.
 type Attempt struct {
 	ConnectorGeneration  uint64 `json:"connectorGeneration"`
@@ -204,4 +221,11 @@ func (i Intent) Digest() (string, error) {
 	}
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:]), nil
+}
+
+// Drained reports a runtime Farol drained itself and still owes: it holds no
+// live proof, so a start that is not a repair leaves it saved.
+func Drained(settings Settings) bool {
+	runtime := settings.Connector.Runtime
+	return runtime != nil && runtime.State == RuntimeUnreachable && drained(settings)
 }

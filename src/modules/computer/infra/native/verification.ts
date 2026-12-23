@@ -300,12 +300,12 @@ function resolveMetadataPath(base: string, value: string): string | null {
 // the approved root simply has no .git entry.
 // A linked worktree keeps its metadata outside the root. Its structure (the
 // `.git` pointer, `commondir` and the backlink) proves a relationship, not a
-// permission, so outside owner verification ("discover") the pointed-to
-// directories must be exactly the ones the owner approved, and that is decided
+// permission, so the pointed-to directories must be exactly the ones the owner
+// approved at verification (Go reads the layout there), and that is decided
 // before any file inside them is opened.
 async function resolveWorkspaceGitMetadata(
   root: string,
-  grant: WorkspaceGitMetadataGrant | "discover" | undefined,
+  grant: WorkspaceGitMetadataGrant | undefined,
 ): Promise<WorkspaceGitMetadata | "not-repository" | "not-approved" | null> {
   if (!plainPath(root)) return null;
   const uid = process.getuid?.();
@@ -339,7 +339,7 @@ async function resolveWorkspaceGitMetadata(
   }
   const gitDirectory = resolveMetadataPath(root, gitDirectoryLine);
   if (gitDirectory === null) return null;
-  if (grant !== "discover" && grant?.gitDirectory !== gitDirectory) {
+  if (grant?.gitDirectory !== gitDirectory) {
     return "not-approved";
   }
   if (!(await isOwnedDirectory(gitDirectory, BigInt(uid)))) return null;
@@ -352,11 +352,7 @@ async function resolveWorkspaceGitMetadata(
   );
   if (commonLine === null) return null;
   const commonDirectory = resolveMetadataPath(gitDirectory, commonLine);
-  if (
-    grant !== "discover" &&
-    commonDirectory !== null &&
-    grant?.commonDirectory !== commonDirectory
-  ) {
+  if (commonDirectory !== null && grant?.commonDirectory !== commonDirectory) {
     return "not-approved";
   }
   if (
@@ -807,41 +803,6 @@ async function approvedRootUnchanged(
   } catch {
     return false;
   }
-}
-
-/**
- * Owner verification is when linked-worktree metadata is approved: this reads
- * the current layout and returns the grant the owner is approving, or null for
- * a root whose metadata lives inside it, or that is not a repository.
- */
-export async function discoverLinkedGitMetadata(
-  root: string,
-): Promise<WorkspaceGitMetadataGrant | null> {
-  return discoverWorkspaceGitMetadata(root, false);
-}
-
-/**
- * Bind a primary checkout's internal metadata only after explicit full-Git
- * approval. Linked worktrees retain their separately verified external grant.
- * Admission still re-measures the physical Git layout on every task.
- */
-export async function discoverWorkspaceGitMetadata(
-  root: string,
-  gitHistoryApproved: boolean,
-): Promise<WorkspaceGitMetadataGrant | null> {
-  const metadata = await resolveWorkspaceGitMetadata(root, "discover");
-  if (
-    metadata === null ||
-    metadata === "not-repository" ||
-    metadata === "not-approved" ||
-    (!gitHistoryApproved && metadata.gitDirectory === path.join(root, ".git"))
-  ) {
-    return null;
-  }
-  return {
-    gitDirectory: metadata.gitDirectory,
-    commonDirectory: metadata.commonDirectory,
-  };
 }
 
 // The shell's broader Git history grant must still name the Git layout the

@@ -63,7 +63,6 @@ describe("configuration dispatch wiring in main", () => {
       "configurationChatgpt",
       "configurationSupport",
       "configurationConnector",
-      "devProof",
       "configurationHost",
       "configurationModel",
     ])
@@ -100,7 +99,8 @@ describe("configuration dispatch wiring in main", () => {
   it("keeps thin wrappers under the old names for every remaining caller", async () => {
     const { source } = await factoryBody();
     for (const wrapper of [
-      "function configureProduct( value: unknown, ): Promise<ProductConfigurationResult> { return configurationDispatch().configureProduct(value); }",
+      // The file mark owner looks again after every command's reply.
+      "function configureProduct( value: unknown, ): Promise<ProductConfigurationResult> { return markRecheck().around(value, () => configurationDispatch().configureProduct(value), ); }",
       "function deliverConfigurationReply( commandKind: string, result: ProductConfigurationResult, ): ProductConfigurationResult | Promise<ProductConfigurationResult> { return configurationDispatch().deliverConfigurationReply( commandKind, result, ); }",
       "async function configureAdmittedProduct( command: ProductConfigurationCommand, ): Promise<ProductConfigurationResult> { return configurationDispatch().configureAdmittedProduct(command); }",
     ])

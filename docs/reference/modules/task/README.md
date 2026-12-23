@@ -65,7 +65,7 @@ once; a failed close is reported by the lifetime's close.
 
 Go is the one owner of the live tasks (the ChatGPT tabs, `domain/registry`), of
 `live-tasks.json` and of the rules over them. The desktop launches its core with
-`--state-directory` (the composition option `liveTasks`) and calls
+`--state-directory` and calls
 `task.registry.*`; it neither reads nor writes the file, apart from the
 read-only update check in `update/obligations.ts`. `update/lease.ts` still does
 the desktop's share of the promotion lease.
@@ -113,6 +113,30 @@ those steps stay. The remote owner keeps no rule of its own:
   `unavailable` with `TASK_STATE_UNAVAILABLE`.
 - A refused native Agent start removes the saved Agent input; an unknown or
   unsent one keeps it.
+
+Whether a task command goes on is Go's (`domain/registry/command.go`,
+`task.registry.steps`). The desktop sends what only it knows: whether it takes
+work, shows fixtures, holds its one task mutation or can write tasks; for a
+create whether the connection is verified and a page can be made; for a close or
+a thread's first turn whether the thread is in use or closing and its page is
+open; for a Cancel the route and the turn it captured. Go judges them with the
+tasks it holds, in the order frozen in `tests/fixtures/task-command-order.txt`,
+and answers the refusal or the steps in order; it changes nothing. No answer is
+`TASK_STATE_UNAVAILABLE`, and no step is taken, except that an open desktop
+whose core is gone still shows a held task's page on `task.activate`, which
+stores nothing; a live core's unreadable answer shows none. The desktop takes an
+answer only where it is one of that command's whole plans
+(`tests/fixtures/task-command-plans.json`, held by both sides) that the facts it
+sent and the tasks it holds allow. It removes nothing private before the task's
+removal is done, and clears nothing of a thread under an open page, without its
+mutation or of a task it holds. A close is named whole, so a
+core lost after the removal leaves the context reported as kept while the input
+and the route still go; a removal that is not proven stops it there. The desktop
+keeps the mutation gate, the closing threads and the order of its own start and
+rejoin of an Agent. A turn or a summary that arrives while its thread's close is
+under way first waits for Go's judgement: where the close goes on it is refused
+as `TASK_CLOSING` before anything is read, held or recorded for it, also when the
+close has ended meanwhile; where Go refused the close it goes on as any other.
 
 An update takes the promotion lease, then waits for a `read` sent behind the
 earlier commands; a read that is not done, a report still owed or an answer Go
@@ -239,6 +263,7 @@ written. Its consumer is the turn service of Chat's `chat.route` methods.
 | Method      | Lease | After drain | Answer                             |
 | ----------- | ----- | ----------- | ---------------------------------- |
 | `open`      | no    | yes         | the whole state                    |
+| `steps`     | no    | yes         | the steps of a command             |
 | `read`      | no    | yes         | the whole state                    |
 | `admit`     | yes   | refused     | revision and the new task          |
 | `begin`     | yes   | refused     | revision and the task              |

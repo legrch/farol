@@ -107,6 +107,10 @@ const allowlist = new Map([
     "Records the displayed notices about withdrawn folder checks.",
   ],
   [
+    "tests/fixtures/connector-resume-cases.json",
+    "Records the displayed app name in connection and folder notices.",
+  ],
+  [
     "tests/fixtures/connector-record-cases.json",
     "Records the displayed app name and connection notice.",
   ],
@@ -150,10 +154,6 @@ const allowlist = new Map([
   [
     "tests/e2e/fixtures/go-read-discard-witness.mjs",
     "Asserts exact displayed multilingual read-canary content.",
-  ],
-  [
-    "tests/e2e/codex-task-mcp.e2e.mjs",
-    "Asserts the displayed native-observer canary title.",
   ],
 ]);
 const identities = ["preview", "dev", "owner-preview"].map((environment) =>

@@ -22,6 +22,50 @@ func auditExcerptWire(value processsvc.AuditExcerpt) wire.ComputerProcessAuditEx
 	return result
 }
 
+// OperationLog is the root's operations log as this connector offers it: on the
+// host pipe, and to the process attached to a slot under that slot's path
+// authority. The connector only carries the methods.
+type OperationLog interface {
+	Host() map[string]desktop.Method
+	Socket(authorize desktop.Method) map[string]desktop.Method
+	Close()
+	Stopped(confirmed bool)
+}
+
+// terminalFact is how one process ended, nil where this owner has not observed
+// a publication.
+func terminalFact(ctx context.Context, connector *processsvc.Connector, query processsvc.AuditQuery) *wire.ComputerProcessTerminalAudit {
+	audit, _ := connector.Audit(query)
+	if !audit.Observed {
+		return nil
+	}
+	fact := audit.Audit
+	value := &wire.ComputerProcessTerminalAudit{OperationId: fact.OperationID, BuildId: fact.BuildID, RuntimeId: fact.RuntimeID,
+		ExitSignal: uint32(fact.ExitSignal), RootWaited: fact.RootWaited, OutputDrained: fact.OutputDrained,
+		GroupCleanup: string(fact.GroupCleanup), DescendantCleanup: string(fact.DescendantCleanup), TimedOut: fact.TimedOut, AuthorityLost: fact.AuthorityLost}
+	if fact.ExitCode != nil {
+		code := uint32(*fact.ExitCode)
+		value.ExitCode = &code
+	}
+	if found, _ := connector.Details(ctx, query); found.Available {
+		details := found.Details
+		value.AuditDetails = &wire.ComputerProcessAuditDetails{Command: auditExcerptWire(details.Command), Stdout: auditExcerptWire(details.Stdout), Stderr: auditExcerptWire(details.Stderr)}
+	} else {
+		unavailable := "filter_unavailable"
+		excerpt := wire.ComputerProcessAuditExcerpt{State: "unavailable", Reason: &unavailable}
+		value.AuditDetails = &wire.ComputerProcessAuditDetails{Command: excerpt, Stdout: excerpt, Stderr: excerpt}
+	}
+	return value
+}
+
+// ProcessEnd is how one process of this lifetime ended, for the operations log.
+func (c *Connector) ProcessEnd(ctx context.Context, operationID, buildID, runtimeID string) *wire.ComputerProcessTerminalAudit {
+	if c.Lifetime.Err() != nil {
+		return nil
+	}
+	return terminalFact(ctx, c.ProcessConnector(), processsvc.AuditQuery{OperationID: operationID, BuildID: buildID, RuntimeID: runtimeID})
+}
+
 // AuditMethod is a read-only host-pipe method, not an MCP capability. A
 // missing fact says only that this owner has not observed a publication.
 // connector returns the process operations over the root's current state.
@@ -36,23 +80,7 @@ func AuditMethod(lifetime context.Context, connector func() *processsvc.Connecto
 		}
 		result := wire.ComputerProcessAuditResult{State: "not_observed"}
 		query := processsvc.AuditQuery{OperationID: request.OperationId, BuildID: request.BuildId, RuntimeID: request.RuntimeId}
-		if audit, _ := connector().Audit(query); audit.Observed {
-			fact := audit.Audit
-			value := &wire.ComputerProcessTerminalAudit{OperationId: fact.OperationID, BuildId: fact.BuildID, RuntimeId: fact.RuntimeID,
-				ExitSignal: uint32(fact.ExitSignal), RootWaited: fact.RootWaited, OutputDrained: fact.OutputDrained,
-				GroupCleanup: string(fact.GroupCleanup), DescendantCleanup: string(fact.DescendantCleanup), TimedOut: fact.TimedOut, AuthorityLost: fact.AuthorityLost}
-			if fact.ExitCode != nil {
-				code := uint32(*fact.ExitCode)
-				value.ExitCode = &code
-			}
-			if found, _ := connector().Details(ctx, query); found.Available {
-				details := found.Details
-				value.AuditDetails = &wire.ComputerProcessAuditDetails{Command: auditExcerptWire(details.Command), Stdout: auditExcerptWire(details.Stdout), Stderr: auditExcerptWire(details.Stderr)}
-			} else {
-				unavailable := "filter_unavailable"
-				excerpt := wire.ComputerProcessAuditExcerpt{State: "unavailable", Reason: &unavailable}
-				value.AuditDetails = &wire.ComputerProcessAuditDetails{Command: excerpt, Stdout: excerpt, Stderr: excerpt}
-			}
+		if value := terminalFact(ctx, connector(), query); value != nil {
 			result.State, result.Fact = "observed", value
 		}
 		return desktop.Result(result, nil)

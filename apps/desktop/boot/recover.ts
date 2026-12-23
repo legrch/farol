@@ -1,23 +1,12 @@
-import { canonicalChatGptConversationUrl } from "../../../src/apps/desktop/chatgpt/policy";
-import {
-  PrivateChatGptConversationStore,
-  type ChatGptConversationRecord,
-} from "../../../src/apps/desktop/chatgpt/conversations";
-import {
-  PrivateChatGptTaskJournal,
-  type ChatGptTaskJournalRecord,
-  type ChatGptTaskJournalResult,
-} from "../../../src/apps/desktop/chatgpt/journal";
+import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/record";
 import type { PrivateConnectorKeyStore } from "../connector/key";
-import { recoverDeepTestAttempts } from "../recovery/deep";
 import { runDesktopStartupBoundary } from "../host/reason";
-import { journalUnderPromotionLease } from "../../../src/apps/desktop/chatgpt/lease";
 import type { ProductConfigurationService } from "../configuration/product";
 import {
   publishDeepTests,
-  recoverChatGptConversation,
-  recoverChatGptTaskJournal,
+  recoverChatGptTask,
   recoverDeepTests,
+  recoveredOperations,
 } from "../chat/recover";
 import { startupRouteOptions } from "../chat/route";
 import { settleConnectorCredential } from "../connector/credential";
@@ -37,7 +26,7 @@ export async function recoverChat(
   proceed: () => void,
 ): Promise<void> {
   const { cells } = base;
-  const { runtimeEnvironment, statePaths } = base.environment;
+  const { runtimeEnvironment } = base.environment;
   const { freshStartup } = admission;
   const chatGptUrl = cells.chat.homeUrl.get();
   const e2eChatGptOrigin = cells.chat.e2eOrigin.get();
@@ -47,50 +36,34 @@ export async function recoverChat(
     forgetStore: () => cells.connector.credentialStore.set(null),
   });
   proceed();
-  await recoverChatGptTaskJournal<
-    PrivateChatGptTaskJournal,
-    ChatGptTaskJournalRecord,
-    ChatGptTaskJournalResult
-  >({
-    freshStartup,
-    create: () =>
-      new PrivateChatGptTaskJournal({
-        root: statePaths().chatGptTaskJournal,
-      }),
-    recordObservation: (result) =>
+  await recoverChatGptTask({
+    recover: async () =>
+      (
+        await recoveredOperations(done.operationLedger, false, freshStartup)
+      )[0] ?? null,
+    recordObservation: (result: ChatGptTaskJournalResult) =>
       configuration.recordChatGptObservation(
         done.chatGptJournalObservation(result),
       ),
-    setJournal: cells.chatTask.journal.set,
     setRecoverableTask: cells.recovery.task.set,
     setObservationPersisted: cells.recovery.observationPersisted.set,
   });
   proceed();
   const deepTests = await recoverDeepTests(() =>
-    recoverDeepTestAttempts(statePaths().state, (work) =>
-      journalUnderPromotionLease(done.promotionFence, work),
-    ),
+    recoveredOperations(done.operationLedger, true, freshStartup),
   );
   publishDeepTests(deepTests, {
     setTests: cells.recovery.deepTests.set,
     setReady: cells.recovery.deepTestsReady.set,
   });
   proceed();
-  const retainedConversation = await recoverChatGptConversation<
-    PrivateChatGptConversationStore,
-    ChatGptConversationRecord
-  >({
-    create: () =>
-      new PrivateChatGptConversationStore({
-        root: statePaths().chatGptConversation,
-      }),
-    canonicalUrl: (url) =>
-      canonicalChatGptConversationUrl(url, e2eChatGptOrigin),
-    setStore: cells.recovery.conversationStore.set,
-    setConversation: cells.recovery.conversation.set,
-  });
+  // Go removes the attachment copies that an earlier run left.
+  await done.preparedTasks.recover();
   proceed();
-  const chatGptInitialUrl = retainedConversation.retainedUrl ?? chatGptUrl;
+  // Go reads the retained conversation: the route opens it, or home.
+  const retainedUrl = await done.retainedConversation.recover(e2eChatGptOrigin);
+  proceed();
+  const chatGptInitialUrl = retainedUrl ?? chatGptUrl;
   cells.chat.route.set(
     done.createManagedChatGptRoute(
       startupRouteOptions({
@@ -124,8 +97,6 @@ export async function recoverChat(
     await done.contextHost.reconcileContextAfterRestart();
     proceed();
     await done.bridge.initializeCallerRelay();
-    proceed();
-    await done.bridge.initializeSavedChatBridge();
     proceed();
     await done.contextHost.initializeRouteBRuntime();
   });

@@ -6,10 +6,9 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  ProductConfigurationService,
-  ProductSettingsStore,
-} from "../../apps/desktop/configuration/product";
+import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
+import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
+import { writeSettings } from "../support/settings";
 import { allFoldersChecked, folderAccessChecked } from "../../src/ui/access";
 import {
   fixtureBuildId,
@@ -25,8 +24,8 @@ afterEach(async () => {
   );
 });
 async function fixture() {
-  const root = await fs.mkdtemp(
-    path.join(os.tmpdir(), "farol-setup-evidence-"),
+  const root = await fs.realpath(
+    await fs.mkdtemp(path.join(os.tmpdir(), "farol-setup-evidence-")),
   );
   roots.push(root);
   const store = new ProductSettingsStore({ root: path.join(root, "state") });
@@ -37,7 +36,7 @@ async function fixture() {
     root: path.join(root, "another-project"),
     accessCheck: null,
   });
-  await store.save(settings);
+  writeSettings(path.join(root, "state"), settings);
   const service = new ProductConfigurationService(store, {
     now: () => "2026-09-23T18:00:00.000Z",
   });
@@ -73,7 +72,7 @@ describe("durable setup evidence, without changing workspace authority", () => {
       const pending = workspaceReadbackBinding(before, fixtureBuildId, command);
       // This request never reaches the native check. Reopening unchanged
       // durable settings must not turn the prior success into its receipt.
-      const unchanged = await store.load();
+      const unchanged = await store.loadExisting();
       expect(
         workspaceReadbackConfirms(pending, unchanged!, fixtureBuildId),
       ).toBe(false);
@@ -103,13 +102,13 @@ describe("durable setup evidence, without changing workspace authority", () => {
               },
             );
       expect((await record(otherId)).ok).toBe(true);
-      const other = await store.load();
+      const other = await store.loadExisting();
       expect(other!.computer.workspaces[0]!.accessCheck?.checkId).toBe(otherId);
       expect(workspaceReadbackConfirms(pending, other!, fixtureBuildId)).toBe(
         false,
       );
       expect((await record(issuedId)).ok).toBe(true);
-      const issued = await store.load();
+      const issued = await store.loadExisting();
       expect(issued!.computer.workspaces[0]!.accessCheck?.checkId).toBe(
         issuedId,
       );
@@ -177,7 +176,7 @@ describe("durable setup evidence, without changing workspace authority", () => {
       false,
     );
     expect(failed.ok).toBe(true);
-    const persisted = await store.load();
+    const persisted = await store.loadExisting();
     if (!persisted) throw new Error("missing settings");
     expect(persisted.setup.computer.verified).toEqual(
       settings.setup.computer.verified,

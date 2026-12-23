@@ -22,9 +22,6 @@ func ownerReadProbe(t *testing.T, c *Conversation) []byte {
 	defer s.deps.Gate.Unlock()
 	view, _ := s.queue.Snapshot(identity(h.fixed))
 	probe := map[string]any{"revision": s.revision, "fence": s.fence, "unknown": s.unknown, "frozen": s.frozen, "retiring": s.retiring, "pending": s.pending != nil, "retired": s.retired != nil, "view": view, "fixed": h.fixed, "registered": s.handles[h.fixed.OperationID] == h, "closed": h.closed, "observing": h.observing, "prompt": h.prompt, "sourceSequence": h.sourceSequence, "unresolved": h.unresolvedCallID, "released": h.releasedRevision, "ack": h.ackRevision, "settled": h.settledRevision, "output": h.output, "frames": h.frames.Snapshot(), "provider": c.providerID, "verification": h.verification}
-	if call := h.caller; call != nil {
-		probe["caller"] = map[string]any{"phase": call.phase, "claimed": call.dispatchClaimed, "request": call.request, "output": call.output, "offset": call.textOffset, "roundOpened": call.roundOpened}
-	}
 	encoded, err := json.Marshal(probe)
 	if err != nil {
 		t.Fatal(err)

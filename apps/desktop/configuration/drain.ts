@@ -9,10 +9,9 @@ import type { WorkspaceConfigurationCommand } from "./quiesce";
 import { WorkspaceConfigurationDrain } from "./quiesce";
 
 import type { ProductConfigurationService } from "./product";
-import type { SecureMcpConnectorRuntime } from "../connector/runtime";
+import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
-import type { startSavedChatBridge } from "../../../src/apps/desktop/saved-chat-bridge";
 import type { AuthorityTransitionReservation } from "../host/transition";
 
 type ComputerMcpLifecycle = Readonly<{
@@ -56,14 +55,10 @@ export type ConfigurationDrainPorts = Readonly<{
     connector: SecureMcpConnectorRuntime | null,
     inFlightStart: Promise<void> | null,
     core: DesktopGoCore | null,
-    savedChat: Awaited<ReturnType<typeof startSavedChatBridge>> | null,
     reason?: "owner_stop",
     originalStopParent?: string,
     quitStartDeadlineAt?: number,
   ) => Promise<void>;
-  savedChatBridgeRuntime: () => Awaited<
-    ReturnType<typeof startSavedChatBridge>
-  > | null;
   statePaths: () => Readonly<{ secureMcpLaunch: string }>;
   configureAdmittedProduct: (
     command: ProductConfigurationCommand,
@@ -207,7 +202,6 @@ export function createConfigurationDrain(
               connector,
               null,
               core,
-              ports.savedChatBridgeRuntime(),
               undefined,
               originalStopId,
             );
@@ -260,6 +254,7 @@ export function createConfigurationDrain(
               );
             };
             const stopped = await owner.commitOriginalStoppedSettings(
+              originalStopId,
               {
                 effectId: settingsEffectId,
                 expectedRevision: revision,
@@ -267,13 +262,6 @@ export function createConfigurationDrain(
                 computerGeneration,
                 connectorGeneration,
                 consentDigest: request.consentDigest,
-              },
-              async (plan) => {
-                await core.advanceOriginalStop({
-                  parentOperationId: originalStopId,
-                  phase: "settings_intent",
-                  settingsIntent: plan,
-                });
               },
               originalCurrent,
             );

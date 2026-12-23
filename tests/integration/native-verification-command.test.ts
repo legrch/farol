@@ -12,7 +12,6 @@ import {
   SAFE_OPEN_HELPER,
 } from "../../src/modules/computer/infra/native/readonly";
 import {
-  discoverLinkedGitMetadata,
   executeNativeVerificationCommand,
   isUnderAnyPrefix,
   statusArguments,
@@ -93,6 +92,14 @@ function snapshotFactory(): SnapshotFactory {
       attestInterpreter: async () => "/usr/bin/python3",
       runtimeDirectory,
     });
+}
+
+// The grant Go reads at verification for the `checkout` worktree made here.
+function linkedGrant(mainRoot: string) {
+  return {
+    gitDirectory: path.join(mainRoot, ".git", "worktrees", "checkout"),
+    commonDirectory: path.join(mainRoot, ".git"),
+  };
 }
 
 async function compileCommandFixture(
@@ -451,18 +458,12 @@ int main(void) {
       await fs.writeFile(path.join(root, "README.md"), "linked change\n", {
         mode: 0o600,
       });
-      const grant = await discoverLinkedGitMetadata(root);
-      expect(grant).toEqual({
-        gitDirectory: path.join(mainRoot, ".git", "worktrees", "checkout"),
-        commonDirectory: path.join(mainRoot, ".git"),
-      });
+      const grant = linkedGrant(mainRoot);
 
       // N02: a linked worktree is supported for real now -- both its own
       // gitdir and the repository's common gitdir are snapshotted into the
       // same private destination, so Git needs no path outside it.
-      await expect(
-        workspace().execute(request(grant ?? undefined)),
-      ).resolves.toMatchObject({
+      await expect(workspace().execute(request(grant))).resolves.toMatchObject({
         ok: true,
         value: {
           kind: "workspace.command",
@@ -490,9 +491,7 @@ int main(void) {
       // listing ("nothing tracked"), so the second runs over the
       // metadata-only snapshot and its denial is what is reported.
       await expect(
-        workspace(async () => parentReader).execute(
-          request(grant ?? undefined),
-        ),
+        workspace(async () => parentReader).execute(request(grant)),
       ).resolves.toMatchObject({
         ok: true,
         value: { stdout: "## parent denied\n" },
@@ -1107,14 +1106,10 @@ int main(void) {
           linkedRoot,
         ]);
         root = await fs.realpath(linkedRoot);
-        const grant = await discoverLinkedGitMetadata(root);
-        expect(grant).toEqual({
-          gitDirectory: path.join(mainRoot, ".git", "worktrees", "checkout"),
-          commonDirectory: path.join(mainRoot, ".git"),
-        });
+        const grant = linkedGrant(mainRoot);
 
         await expect(
-          workspace().execute(request(grant ?? undefined)),
+          workspace().execute(request(grant)),
         ).resolves.toMatchObject({
           ok: true,
           value: { coverage: "tracked-files-only", layout: "linked-worktree" },
@@ -1123,7 +1118,7 @@ int main(void) {
           await executeFile(git, ["-C", root, "rev-parse", "--verify", "HEAD"])
         ).stdout;
         await expect(
-          workspace().execute(headRequest(grant ?? undefined)),
+          workspace().execute(headRequest(grant)),
         ).resolves.toMatchObject({
           ok: true,
           value: {
@@ -1132,8 +1127,6 @@ int main(void) {
             stdout: expectedHead,
           },
         });
-        // A primary checkout keeps its metadata inside the root: no grant.
-        await expect(discoverLinkedGitMetadata(mainRoot)).resolves.toBeNull();
       } finally {
         root = mainRoot;
         await executeFile(git, [
@@ -2239,13 +2232,11 @@ int main(void) {
           linkedRoot,
         ]);
         root = await fs.realpath(linkedRoot);
-        const grant = await discoverLinkedGitMetadata(root);
+        const grant = linkedGrant(mainRoot);
         const future = new Date(Date.now() + 60_000);
         await fs.utimes(path.join(root, "README.md"), future, future);
 
-        expect(await indexRefreshHappened(request(grant ?? undefined))).toBe(
-          true,
-        );
+        expect(await indexRefreshHappened(request(grant))).toBe(true);
       } finally {
         root = mainRoot;
         await executeFile(git, [

@@ -46,3 +46,13 @@ func (c Computer) selects(expected *string) bool {
 		verified.WorkspaceID != nil && *verified.WorkspaceID == *expected &&
 		slices.ContainsFunc(c.Workspaces, func(w Workspace) bool { return w.WorkspaceID == *expected })
 }
+
+// Invalidate is what a write of settings must withdraw: live records the
+// Computer or connector generation left behind.
+func Invalidate(settings Settings) Delta { return diff(settings, invalidate(settings)) }
+
+// Pending is the Connect step a saved runtime is left with when it moves to
+// another generation without its live proofs.
+func Pending(settings Settings) Readiness {
+	return pendingReadiness(settings.Connect, settings.Connector, "")
+}

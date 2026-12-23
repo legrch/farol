@@ -2,13 +2,15 @@ import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import {
   startDesktopGoCore,
   type DesktopGoCore,
 } from "../../apps/desktop/core/host";
+import type { GoComputerAuthority } from "../../apps/desktop/core/authority";
 import type { SettingsStorePending } from "../../apps/desktop/bridge/wire";
 import type { BrowserDriver } from "../../apps/desktop/bridge/browser";
+import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/settings";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
@@ -19,45 +21,16 @@ import type { BuildIdentity } from "../../src/pkg/build-info/identity";
 // The build declaration is synthetic test input, not package attestation. No
 // Electron window, provider or owner profile is exercised. Empty-owner reopen
 // uses actual origin retirement and child terminal observation through the host.
-const comparisonHosts = new WeakMap<
-  ProductConfigurationService,
-  DesktopGoCore
->();
-function settingsOwner(
-  stateRoot: string,
-  home: string,
-): ProductConfigurationService {
-  const owner = new ProductConfigurationService(
+const settingsOwner = (stateRoot: string, home: string) =>
+  new ProductConfigurationService(
     new ProductSettingsStore({ root: stateRoot }),
-    {
-      homeDirectory: home,
-      taskSettingsCompare: (before, candidate) => {
-        const host = comparisonHosts.get(owner);
-        if (!host) throw new Error("TASK_CURRENT_SETTINGS_UNAVAILABLE");
-        return host.compareTaskSettings(before, candidate);
-      },
-    },
+    { homeDirectory: home },
   );
-  return owner;
-}
-function connectSettings(
+// The host's core is the only writer of the settings the desktop shows.
+const connectSettings = (
   host: DesktopGoCore,
   configuration: ProductConfigurationService,
-) {
-  configuration.attachComputerAuthority(() => host.withdraw());
-  comparisonHosts.set(configuration, host);
-  host.connectSettingsStore((profileId) => {
-    const store = configuration.attachSettingsDeliveryStore({
-      profileId,
-      ownerId: "owner-desktop",
-    });
-    return {
-      read: (input) => store.read(input.deadlineMillis),
-      replace: (input) => store.replace(input.change, input.deadlineMillis),
-      fence: () => store.fence(),
-    };
-  });
-}
+) => configuration.attachDocuments(host.documents);
 let root: string;
 let artifactRoot: string;
 let artifact: unknown;
@@ -194,6 +167,50 @@ it("starts the normal host with fresh default settings before any workspace is c
       status: "ok",
       data: { text: "Configured Go read.\n" },
     });
+    // A settings change reaches Go between the publication and the admission,
+    // and the desktop has not heard of it: Go refuses the admission, which
+    // changed nothing, so the next read is served.
+    const second = path.join(root, "second");
+    fs.mkdirSync(second, { mode: 0o700 });
+    const other = fs.lstatSync(second, { bigint: true });
+    const { authority } = host as unknown as { authority: GoComputerAuthority };
+    const publishCurrent = host.publishCurrent.bind(host);
+    const crossed = vi
+      .spyOn(host, "publishCurrent")
+      .mockImplementationOnce(async () => {
+        await publishCurrent();
+        const unheard = vi
+          .spyOn(authority, "serve")
+          .mockImplementation(() => {});
+        try {
+          const changed = await configuration.addReadonlyWorkspace({
+            root: second,
+            label: "Second workspace",
+            rootIdentity: {
+              device: String(other.dev),
+              inode: String(other.ino),
+            },
+          });
+          expect(changed.ok).toBe(true);
+        } finally {
+          unheard.mockRestore();
+        }
+      });
+    await expect(
+      host.readForIntent("crossed-change", workspaceId, "note.md"),
+    ).rejects.toMatchObject({
+      state: "refused",
+      code: "COMPUTER_ADMISSION_REFUSED",
+    });
+    crossed.mockRestore();
+    expect(
+      (await host.readForIntent("after-change", workspaceId, "note.md")).result,
+    ).toMatchObject({
+      status: "ok",
+      data: { text: "Configured Go read.\n" },
+    });
+    const secondId = settings().computer.workspaces[1]!.workspaceId;
+    expect((await configuration.removeWorkspace(secondId)).ok).toBe(true);
     expect((await configuration.removeWorkspace(workspaceId)).ok).toBe(true);
     await expect(
       host.readForIntent("after-removal", workspaceId, "note.md"),
@@ -345,20 +362,6 @@ it("saves Go pending before one native edit and reopens to exact Go result ACK",
     if (v.status !== "ready") throw new Error("SETTINGS_UNAVAILABLE");
     return v.settings;
   };
-  const stat = fs.lstatSync(workspace, { bigint: true });
-  expect(
-    (
-      await configuration.addReadonlyWorkspace({
-        root: workspace,
-        label: "Disposable edit",
-        rootIdentity: { device: String(stat.dev), inode: String(stat.ino) },
-      })
-    ).ok,
-  ).toBe(true);
-  const workspaceId = settings().computer.workspaces[0]!.workspaceId;
-  expect(
-    (await configuration.updateWorkspaceAccess(workspaceId, "write")).ok,
-  ).toBe(true);
   let providerCalls = 0;
   const forbidden = async (): Promise<never> => {
     providerCalls++;
@@ -384,6 +387,20 @@ it("saves Go pending before one native edit and reopens to exact Go result ACK",
   };
   const host = await startDesktopGoCore(selected);
   connectSettings(host, configuration);
+  const stat = fs.lstatSync(workspace, { bigint: true });
+  expect(
+    (
+      await configuration.addReadonlyWorkspace({
+        root: workspace,
+        label: "Disposable edit",
+        rootIdentity: { device: String(stat.dev), inode: String(stat.ino) },
+      })
+    ).ok,
+  ).toBe(true);
+  const workspaceId = settings().computer.workspaces[0]!.workspaceId;
+  expect(
+    (await configuration.updateWorkspaceAccess(workspaceId, "write")).ok,
+  ).toBe(true);
   const operationId = randomUUID(),
     generation = settings().computer.generation;
   const { offered, journal, entries, saved } = await (async () => {
@@ -453,3 +470,173 @@ it("saves Go pending before one native edit and reopens to exact Go result ACK",
   }
   cleanupConfirmed = true;
 }, 25000);
+
+// A saved Computer whose one folder has Shell, published to the real access
+// store by a running core. `verify` is the owner's folder check.
+async function shellFolder(name: string) {
+  const stateRoot = path.join(root, `${name}-state`),
+    home = path.join(root, `${name}-home`),
+    workspace = path.join(root, `${name}-workspace`);
+  for (const directory of [stateRoot, home, workspace])
+    fs.mkdirSync(directory, { mode: 0o700 });
+  fs.writeFileSync(path.join(workspace, "note.md"), "one old fragment\n", {
+    mode: 0o600,
+  });
+  const forbidden = async (): Promise<never> => {
+    throw new Error("PROVIDER_FORBIDDEN");
+  };
+  const driver: BrowserDriver = {
+    prepare: forbidden,
+    verifySend: forbidden,
+    send: forbidden,
+    observe: forbidden,
+    cancel: forbidden,
+    dispose: forbidden,
+  };
+  let configuration = settingsOwner(stateRoot, home);
+  await configuration.initialize();
+  const settings = () => {
+    const value = configuration.snapshot();
+    if (value.status !== "ready") throw new Error("SETTINGS_UNAVAILABLE");
+    return value.settings;
+  };
+  const selected = {
+    previousHostDrainConfirmed: true,
+    compiledArtifact: artifact,
+    build,
+    artifactRoot,
+    stateRoot,
+    home,
+    settings,
+    browser: () => ({ driver, withdraw: () => undefined }),
+  };
+  let host = await startDesktopGoCore(selected);
+  connectSettings(host, configuration);
+  const stat = fs.lstatSync(workspace, { bigint: true });
+  const rootIdentity = {
+    device: String(stat.dev),
+    inode: String(stat.ino),
+  };
+  expect(
+    (
+      await configuration.addReadonlyWorkspace({
+        root: workspace,
+        label: "Shell folder",
+        rootIdentity,
+      })
+    ).ok,
+  ).toBe(true);
+  const workspaceId = settings().computer.workspaces[0]!.workspaceId;
+  const verify = () =>
+    configuration.recordComputerVerification(
+      workspaceId,
+      {
+        profile: "computer.local.read/1",
+        runtimeGeneration: "runtime-1",
+        buildId: build.buildId,
+        protocol: "readonly-workspace/1",
+      },
+      { rootIdentity },
+    );
+  for (const result of [
+    await configuration.updateWorkspaceAccess(workspaceId, "write"),
+    await configuration.updateComputerFilePolicy("approved-roots-v1"),
+    await configuration.updateComputerCommands("workspace"),
+    await verify(),
+  ])
+    expect(result.ok).toBe(true);
+  return {
+    stateRoot,
+    workspace,
+    workspaceId,
+    settings,
+    verify,
+    service: () => configuration,
+    host: () => host,
+    async reopen() {
+      await host.close().catch(() => undefined);
+      configuration = settingsOwner(stateRoot, home);
+      await configuration.initialize();
+      host = await startDesktopGoCore(selected);
+      connectSettings(host, configuration);
+    },
+    shell: () =>
+      ownerSettingsComputerApproval(settings(), 0).workspaces[0]!.shellVerified,
+  };
+}
+
+// The unknown mark takes Shell away, so it changes what is approved. The store
+// accepts a changed approval only under a new generation.
+it("publishes the unknown file mark of a Shell folder to the real access store and checks it again", async () => {
+  cleanupConfirmed = false;
+  const f = await shellFolder("mark");
+  try {
+    expect(f.shell()).toBe(true);
+    const generation = f.settings().computer.generation;
+    const marked = await f
+      .service()
+      .recordComputerMutationOutcomeUnknown(f.workspaceId);
+    expect(marked).toMatchObject({ ok: true });
+    expect(f.settings().setup.computer.outcomeUnknown).toBe(true);
+    expect(f.shell()).toBe(false);
+    expect(f.settings().computer.generation).toBe(generation + 1);
+    expect(await f.verify()).toMatchObject({ ok: true });
+    expect(f.settings().setup.computer.outcomeUnknown).toBe(false);
+    expect(f.shell()).toBe(true);
+  } finally {
+    // A core that published an approval may refuse retirement; the assertions
+    // above are what this case is about.
+    await f
+      .host()
+      .close()
+      .catch(() => undefined);
+  }
+  cleanupConfirmed = true;
+}, 40000);
+
+it("offers, acknowledges and checks an unknown edit of a Shell folder through the real access store", async () => {
+  cleanupConfirmed = false;
+  const f = await shellFolder("edit");
+  try {
+    const operationId = randomUUID();
+    const generation = f.settings().computer.generation;
+    const offered = await f.host().editSettingsWorkspace(
+      operationId,
+      generation,
+      f.workspaceId,
+      "note.md",
+      createHash("sha256")
+        .update(fs.readFileSync(path.join(f.workspace, "note.md")))
+        .digest("hex"),
+      "old",
+      "new",
+    );
+    expect(offered.state).toBe("offered");
+    // Without its journal entry the edit's outcome cannot be known again.
+    const journal = path.join(f.stateRoot, "go-core", "computer", "mutations");
+    await f.reopen();
+    for (const entry of fs.readdirSync(journal))
+      fs.rmSync(path.join(journal, entry));
+    const observed = await f
+      .host()
+      .observeSettingsMutation(offered.pending as SettingsStorePending);
+    expect(observed.result?.phase).toBe("outcome_unknown");
+    expect(f.settings().setup.computer.outcomeUnknown).toBe(true);
+    expect(f.shell()).toBe(false);
+    expect(f.settings().computer.generation).toBe(generation + 1);
+    expect(
+      (await f.host().acknowledgeSettingsMutation(operationId)).acknowledged,
+    ).toBe(true);
+    expect(f.settings().computer.pendingEdit).toBeNull();
+    expect(await f.verify()).toMatchObject({ ok: true });
+    expect(f.shell()).toBe(true);
+  } finally {
+    // A core that published an approval may refuse retirement; the assertions
+    // above are what this case is about.
+    await f
+      .host()
+      .close()
+      .catch(() => undefined);
+  }
+  cleanupConfirmed = true;
+}, 40000);

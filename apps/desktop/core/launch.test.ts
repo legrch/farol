@@ -30,6 +30,7 @@ function fixture(
     shellAvailable: () => true,
     info: (line: string) => calls.push(line),
     connectSettings: async () => void calls.push("settings"),
+    capture: async () => void calls.push("capture"),
   } as never;
   return {
     calls,
@@ -51,15 +52,18 @@ describe("Go core at startup", () => {
     },
   );
 
-  it("starts, audits and links settings in order", async () => {
+  // The capture is awaited here, so it precedes the window, the drift check and
+  // the connector resume that startup runs after its owners.
+  it("starts, audits, links settings and captures in order", async () => {
     const { calls, ports } = fixture();
     await launchGoCore(ports);
-    expect(calls).toEqual(["start", "audit", "settings"]);
+    expect(calls).toEqual(["start", "audit", "settings", "capture"]);
   });
 
   it.each([
     ["start", ["start"]],
     ["audit", ["start", "audit"]],
+    ["settings", ["start", "audit", "settings"]],
   ])(
     "opens nothing more once Quit began during %s",
     async (after, expected) => {

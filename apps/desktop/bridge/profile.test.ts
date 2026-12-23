@@ -162,7 +162,7 @@ function nativeError(code: string): object {
   return Object.assign(new Error("private diagnostic /secret/path"), { code });
 }
 
-it.each(["linux", "win32"] as const)(
+it.each(["win32", "freebsd"] as const)(
   "refuses the unsupported %s host before opening a mocked descriptor",
   (platform) => {
     Object.defineProperty(process, "platform", {

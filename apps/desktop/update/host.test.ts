@@ -48,7 +48,6 @@ function fixture(
     directChatStart: () => false,
     chatGptAttachmentTask: () => false,
     workspaceEdit: () => false,
-    computer: () => false,
     codexAgent: () => false,
     hostCheck: () => false,
     connectorStart: () => false,
@@ -97,7 +96,7 @@ function fixture(
         status: "ready" as const,
         settings: guidedSettingsFixture(),
       }),
-      recordSecureMcpDrainedForUpdate: async () => {
+      recordSecureMcpDrained: async () => {
         throw new Error("Unexpected scripted drain");
       },
     }),

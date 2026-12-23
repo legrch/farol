@@ -121,7 +121,7 @@ describe("controlled real-Go Chat peer", () => {
             frames.some(
               (frame) =>
                 frame.kind === "response.output_text.delta" &&
-                JSON.stringify(frame.data).includes("Useful before tool."),
+                JSON.stringify(frame.data).includes("First segment."),
             ),
           ).toBe(true);
           expect(

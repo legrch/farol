@@ -1,9 +1,10 @@
 package connector
 
-// The rules replay two tables that TypeScript tests generate from the desktop's
-// current owners: tests/fixtures/connector-record-cases.json (the record
-// transforms) and connector-verdict-cases.json (the decisions). Each rule's test
-// runs the rows of its operation.
+// The rules replay two tables of the desktop's answers:
+// tests/fixtures/connector-record-cases.json (the record transforms, recorded
+// while TypeScript still decided them) and connector-verdict-cases.json (the
+// decisions, which a TypeScript test still generates). Each rule's test runs
+// the rows of its operation.
 
 import (
 	"bytes"

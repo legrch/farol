@@ -311,7 +311,7 @@ func (s *Server) admitPoll(req wire.Request) bool {
 	method, shape := "chat.browser.next", "BrowserNext"
 	switch parts[1] {
 	case "settings":
-		method, shape = "computer.settings.store.next", "SettingsStoreNext"
+		method, shape = "computer.settings.document.next", "SettingsDocumentNext"
 	case "health":
 		method, shape = "computer.connector.health", "ComputerConnectorHealthRequest"
 	case "audit":

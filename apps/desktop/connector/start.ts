@@ -6,12 +6,12 @@ import type { ProductConfigurationService } from "../configuration/product";
 import {
   ConnectorRuntimeEffectUnknown,
   type SecureMcpConnectorRuntime,
-} from "./runtime";
+} from "./remote";
 import {
   computerConnectorAdmission,
   type SummaryFenceRecovery,
 } from "../recovery/fence";
-import type { verifySelectedTunnelClient } from "./executable";
+import { drainedRuntime } from "./resumption";
 import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import {
   restartedConnectorAppSelection,
@@ -33,6 +33,7 @@ import type {
   connectorSupervisor,
   ConnectorTransportCapture,
 } from "./supervisor";
+import { unrecordedEffect } from "./unrecorded";
 
 // Starting the one Secure MCP connector: the observed reservation Quit waits
 // on, the admitted start sequence and the runtime evidence it records. Main
@@ -93,7 +94,9 @@ export type ConnectorStartPorts = Readonly<{
   verifyTunnelClientExecutable: (
     executablePath: string,
   ) => Promise<ProductConfigurationResult>;
-  verifySelectedTunnelClient: typeof verifySelectedTunnelClient;
+  verifySelectedTunnelClient: (
+    selection: Readonly<{ executablePath: string; executableSha256: string }>,
+  ) => Promise<void>;
   clearConnectorVerificationReceipt: (root: string) => Promise<void>;
   connectorAttemptGeneration: Supervisor["connectorAttemptGeneration"];
 }>;
@@ -165,6 +168,18 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
     return recorded.ok
       ? null
       : ProductConfigurationResultSchema.parse(recorded);
+  }
+
+  // Once Connect has had an effect, a record that could not be written answers
+  // unknown over the latest settings, whatever refused the record.
+  function unrecorded(
+    failed: ProductConfigurationResult,
+  ): ProductConfigurationResult {
+    return failed.ok
+      ? failed
+      : configurationFailure(
+          unrecordedEffect(failed.error, "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"),
+        );
   }
 
   function startSecureMcpConnector(
@@ -294,13 +309,22 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
         return configurationFailure("CONNECTOR_STOP_UNCONFIRMED");
       }
     }
-    if (repair || resumeAfterQuit) {
+    // A drained runtime holds no live proof, and it is what a start that is
+    // refused below still owes: an automatic start leaves it saved.
+    const saved = configuration()!.snapshot();
+    const owed =
+      !repair && saved.status === "ready" && drainedRuntime(saved.settings);
+    if ((repair || resumeAfterQuit) && !owed) {
       if (!startPermitted()) return startRefusal();
       // The previous process has exited. Withdraw its live proof under this
       // start reservation before any new launch can succeed or be refused.
       // Historical completion remains available, but is never live readiness.
       const stopped = await configuration()!.recordSecureMcpStopped();
-      if (!stopped.ok) return ProductConfigurationResultSchema.parse(stopped);
+      if (!stopped.ok) {
+        const failed = ProductConfigurationResultSchema.parse(stopped);
+        // Only a repair has stopped something here.
+        return repair ? unrecorded(failed) : failed;
+      }
     }
     if (!startPermitted()) return startRefusal();
     // The ordinary Computer route is the selected Go backend. Its absence
@@ -426,23 +450,13 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
           const generation = createHash("sha256")
             .update([error.requestId, error.operationId].join("\0"))
             .digest("hex");
-          try {
-            const recorded = await recordConnectorRuntime(
-              "outcome_unknown",
-              generation,
-              snapshot.settings.computer.generation,
-            );
-            if (recorded && !recorded.ok)
-              return ProductConfigurationResultSchema.parse({
-                ...recorded,
-                connectorAttempt,
-              });
-          } catch {
-            return configurationFailure(
-              "SETTINGS_WRITE_FAILED",
-              connectorAttempt,
-            );
-          }
+          // The effect is known to be unknown: that is the answer whether or
+          // not it could be recorded.
+          await recordConnectorRuntime(
+            "outcome_unknown",
+            generation,
+            snapshot.settings.computer.generation,
+          ).catch(() => undefined);
           return configurationFailure(
             "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
             connectorAttempt,
@@ -484,6 +498,7 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
       await secureMcpConnectorRuntime()!.configure({
         beforeEffect: beforeConnectorEffect,
         executablePath: connector.tunnelClient.executablePath,
+        executableSha256: connector.tunnelClient.executableSha256,
         tunnelId: connector.tunnelId,
         credentialReference,
         mcp: {
@@ -499,18 +514,17 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
         attempt("configure"),
         snapshot.settings.computer.generation,
       );
-      if (failed) return failed;
-      return configurationFailure(
-        unknown
-          ? "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"
-          : "CONNECTOR_CONFIGURE_FAILED",
-      );
+      if (unknown)
+        return configurationFailure("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
+      if (failed) return unrecorded(failed);
+      return configurationFailure("CONNECTOR_CONFIGURE_FAILED");
     }
     if (!startPermitted()) return startRefusal();
     try {
       await secureMcpConnectorRuntime()!.doctor({
         beforeEffect: beforeConnectorEffect,
         executablePath: connector.tunnelClient.executablePath,
+        executableSha256: connector.tunnelClient.executableSha256,
       });
     } catch {
       const failed = await recordConnectorRuntime(
@@ -518,7 +532,7 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
         attempt("doctor"),
         snapshot.settings.computer.generation,
       );
-      if (failed) return failed;
+      if (failed) return unrecorded(failed);
       return configurationFailure("CONNECTOR_DOCTOR_FAILED");
     }
 
@@ -545,7 +559,7 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
         attempt("start"),
         snapshot.settings.computer.generation,
       );
-      if (failed) return failed;
+      if (failed) return unrecorded(failed);
       return configurationFailure("CONNECTOR_START_FAILED");
     }
     const failed = await recordConnectorRuntime(
@@ -553,12 +567,12 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
       started.runtimeGeneration,
       snapshot.settings.computer.generation,
     );
-    if (failed) return failed;
-    if (started.state === "unreachable") {
-      return configurationFailure("CONNECTOR_RUNTIME_UNREACHABLE");
-    }
     if (started.state === "outcome_unknown") {
       return configurationFailure("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
+    }
+    if (failed) return unrecorded(failed);
+    if (started.state === "unreachable") {
+      return configurationFailure("CONNECTOR_RUNTIME_UNREACHABLE");
     }
     // Retain an already-issued Start's real result even when its observation was
     // invalidated. That completion cannot authorize a new challenge publication.
@@ -575,10 +589,11 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
       } catch {
         return configurationFailure("CONNECTOR_STOP_UNCONFIRMED");
       }
-      await configuration()!
+      const withdrawn = await configuration()!
         .recordSecureMcpStopped()
         .catch(() => undefined);
-      return ProductConfigurationResultSchema.parse(challenged);
+      const refused = ProductConfigurationResultSchema.parse(challenged);
+      return withdrawn?.ok ? refused : unrecorded(refused);
     }
     const afterChallenge = configuration()!.snapshot();
     const retainedSelection =
@@ -594,7 +609,8 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
       if (!startPermitted()) return startRefusal();
       const selected =
         await configuration()!.selectSecureMcpChatGptApp(retainedSelection);
-      if (!selected.ok) return ProductConfigurationResultSchema.parse(selected);
+      if (!selected.ok)
+        return unrecorded(ProductConfigurationResultSchema.parse(selected));
     }
     return ProductConfigurationResultSchema.parse({
       ok: true,

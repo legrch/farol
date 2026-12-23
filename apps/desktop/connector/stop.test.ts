@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import { createCell } from "../host/cell";
 import {
   createConnectorStop,
   type ConnectorStopPorts,
@@ -50,17 +49,10 @@ function fixture(calls: Calls = []) {
       },
     ),
   });
-  const makeSaved = (name = "chat") => ({
-    name,
-    close: vi.fn(async () => {
-      calls.push(`close-saved:${name}`);
-    }),
-  });
   const state = {
     connector: makeConnector() as ReturnType<typeof makeConnector> | null,
     core: makeCore() as ReturnType<typeof makeCore> | null,
   };
-  const saved = createCell<ReturnType<typeof makeSaved> | null>(makeSaved());
   const record = vi.fn();
   const store = { record };
   const launchPaths: string[] = [];
@@ -69,7 +61,6 @@ function fixture(calls: Calls = []) {
   const ports = {
     secureMcpConnectorRuntime: () => state.connector,
     desktopGoCore: () => state.core,
-    saved,
     operationsStore: () => store,
     statePaths: () => paths,
     createLifecycle: (launch: string) => {
@@ -84,7 +75,6 @@ function fixture(calls: Calls = []) {
   return {
     stop,
     state,
-    saved,
     lifecycle,
     calls,
     record,
@@ -93,7 +83,6 @@ function fixture(calls: Calls = []) {
     created,
     makeConnector,
     makeCore,
-    makeSaved,
   };
 }
 
@@ -102,21 +91,16 @@ describe("connector stop", () => {
     const f = fixture();
     const connector = f.state.connector!;
     const core = f.state.core!;
-    const first = f.saved.get()!;
     // Replace each owner after the factory was built; the call must see these.
     const lateConnector = f.makeConnector();
     const lateCore = f.makeCore();
-    const lateSaved = f.makeSaved("late");
     f.state.connector = lateConnector;
     f.state.core = lateCore;
-    f.saved.set(lateSaved);
     await f.stop.stopAndConfirmComputerMcp();
     expect(lateConnector.stop).toHaveBeenCalledOnce();
     expect(lateCore.closeComputerConnector).toHaveBeenCalledOnce();
-    expect(lateSaved.close).toHaveBeenCalledOnce();
     expect(connector.stop).not.toHaveBeenCalled();
     expect(core.closeComputerConnector).not.toHaveBeenCalled();
-    expect(first.close).not.toHaveBeenCalled();
   });
 
   it("defaults the in-flight start to none and never to a live owner", async () => {
@@ -128,16 +112,14 @@ describe("connector stop", () => {
       "begin",
       "wait",
       "stop-connector",
-      "close-saved:chat",
       "close-core",
       "confirm",
     ]);
   });
 
-  it("stops and confirms in order, then clears the saved chat it closed", async () => {
+  it("stops and confirms in order", async () => {
     const f = fixture();
     await f.stop.stopAndConfirmComputerMcp(
-      undefined,
       undefined,
       undefined,
       undefined,
@@ -148,11 +130,9 @@ describe("connector stop", () => {
       "begin",
       "wait",
       "stop-connector",
-      "close-saved:chat",
       "close-core",
       "confirm",
     ]);
-    expect(f.saved.get()).toBeNull();
     expect(f.state.core!.closeComputerConnector).toHaveBeenCalledWith(
       "owner_stop",
       undefined,
@@ -187,7 +167,6 @@ describe("connector stop", () => {
       "observe",
       "begin",
       "stop-connector",
-      "close-saved:chat",
       "close-core",
     ]);
   });
@@ -220,7 +199,6 @@ describe("connector stop", () => {
       undefined,
       undefined,
       undefined,
-      undefined,
       "parent-1",
     );
     expect(f.state.core!.observeOriginalStop).not.toHaveBeenCalled();
@@ -238,15 +216,12 @@ describe("connector stop", () => {
       undefined,
       undefined,
       undefined,
-      undefined,
       "owner_stop",
     );
-    expect(f.calls).toEqual(["close-saved:chat", "close-core"]);
-    // Neither the lifecycle nor an observed Operations entry is involved, and
-    // the saved chat is closed without being cleared, as before.
+    expect(f.calls).toEqual(["close-core"]);
+    // Neither the lifecycle nor an observed Operations entry is involved.
     expect(f.created).toEqual([]);
     expect(f.record).not.toHaveBeenCalled();
-    expect(f.saved.get()).not.toBeNull();
   });
 
   it("refuses an independent session's original parent without closing anything", async () => {
@@ -255,7 +230,6 @@ describe("connector stop", () => {
     f.state.connector = f.makeConnector(false);
     await expect(
       f.stop.stopAndConfirmComputerMcp(
-        undefined,
         undefined,
         undefined,
         undefined,
@@ -289,63 +263,17 @@ describe("connector stop", () => {
     );
   });
 
-  it("keeps an absent saved chat absent instead of reading the live one", async () => {
-    const f = fixture();
-    const live = f.saved.get()!;
-    await f.stop.stopAndConfirmComputerMcp(
-      undefined,
-      undefined,
-      undefined,
-      null,
-    );
-    expect(live.close).not.toHaveBeenCalled();
-    expect(f.saved.get()).toBe(live);
-  });
-
-  it("clears the saved chat only when it is still the one it closed", async () => {
-    const f = fixture();
-    const original = f.saved.get()!;
-    const replacement = f.makeSaved("replacement");
-    // A new bridge is published while the original is being closed.
-    original.close.mockImplementationOnce(async () => {
-      f.calls.push("close-saved:chat");
-      f.saved.set(replacement);
-    });
-    await f.stop.stopAndConfirmComputerMcp();
-    expect(f.saved.get()).toBe(replacement);
-    expect(replacement.close).not.toHaveBeenCalled();
-  });
-
-  it("clears the saved chat when it was not replaced in between", async () => {
-    const f = fixture();
-    await f.stop.stopAndConfirmComputerMcp();
-    expect(f.saved.get()).toBeNull();
-  });
-
-  it("closes the Go owner even when closing the saved chat fails", async () => {
-    const f = fixture();
-    f.saved.get()!.close.mockRejectedValueOnce(new Error("chat close failed"));
-    await expect(f.stop.stopAndConfirmComputerMcp()).rejects.toThrow(
-      "chat close failed",
-    );
-    expect(f.state.core!.closeComputerConnector).toHaveBeenCalledOnce();
-    expect(f.lifecycle.confirmStop).not.toHaveBeenCalled();
-    // A failed close leaves the saved chat where it was.
-    expect(f.saved.get()).not.toBeNull();
-  });
-
   it("names the stop unconfirmed and skips the Go owner once the quit deadline passed", async () => {
     vi.useFakeTimers();
     try {
       vi.setSystemTime(1_000);
       const f = fixture();
       const deadline = 2_000;
-      f.saved.get()!.close.mockImplementationOnce(async () => {
+      f.state.connector!.stop.mockImplementationOnce(async () => {
         vi.setSystemTime(2_500);
       });
       await expect(
         f.stop.stopAndConfirmComputerMcp(
-          undefined,
           undefined,
           undefined,
           undefined,
@@ -361,7 +289,7 @@ describe("connector stop", () => {
     }
   });
 
-  it("works without a Go core, closing only the saved chat and the connector", async () => {
+  it("works without a Go core, stopping only the connector", async () => {
     const f = fixture();
     f.state.core = null;
     await f.stop.stopAndConfirmComputerMcp();
@@ -370,7 +298,6 @@ describe("connector stop", () => {
       "begin",
       "wait",
       "stop-connector",
-      "close-saved:chat",
       "confirm",
     ]);
   });

@@ -1,26 +1,20 @@
-import os from "node:os";
-import path from "node:path";
-import fs from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GoSettingsListWorkspace } from "../configuration/directory";
 import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
 import { createShellWorkspace, type ShellWorkspacePorts } from "./workspace";
+import { fakeOperationsLog } from "../../../tests/support/operations-log";
 
 // The composition only: that each owner is built on first use, reads main's
 // state at the call, and reaches the dialogs and the log it was given. The
 // commands and folder rules are tested in apps/desktop/configuration.
 
-const roots: string[] = [];
 const logs: { shutdown: () => Promise<boolean> }[] = [];
 afterEach(async () => {
-  // A live writer could recreate its directory after the removal.
   const settled = await Promise.all(
     logs.splice(0).map((log) => log.shutdown()),
   );
   expect(settled).not.toContain(false);
-  for (const root of roots.splice(0))
-    fs.rmSync(root, { recursive: true, force: true });
 });
 
 function fixture() {
@@ -29,7 +23,6 @@ function fixture() {
     core: null as object | null,
     compiled: null as unknown,
     env: {} as Record<string, string | undefined>,
-    directory: () => "/unused",
   };
   const authority = { withReservation: vi.fn() };
   const admission = { occupied: () => false, closed: () => false };
@@ -57,7 +50,6 @@ function fixture() {
     dialog,
     discoverExecutables: vi.fn(),
     env: state.env,
-    operationsDirectory: () => state.directory(),
   };
   const shell = createShellWorkspace(ports as unknown as ShellWorkspacePorts);
   return { state, ports, dialog, nativeWorkspace, shell };
@@ -169,33 +161,29 @@ describe("shell workspace owners", () => {
 
 describe("operations log", () => {
   it("opens one log on first use and never for a peek", () => {
-    const { shell, state } = fixture();
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "farol-ops-"));
-    roots.push(directory);
-    const asked = vi.fn(() => directory);
-    state.directory = asked;
+    const { shell } = fixture();
     expect(shell.openedOperationsStore()).toBeUndefined();
-    expect(asked).not.toHaveBeenCalled();
     const log = shell.operationsStore();
     logs.push(log);
-    expect(log.directory).toBe(directory);
     expect(shell.operationsStore()).toBe(log);
     expect(shell.openedOperationsStore()).toBe(log);
-    expect(asked).toHaveBeenCalledOnce();
   });
 
-  it("surfaces a failed open and caches nothing", () => {
+  it("records through the core running when it sends", async () => {
     const { shell, state } = fixture();
-    state.directory = () => {
-      throw new Error("PROFILE_PATH_UNAVAILABLE");
-    };
-    expect(() => shell.operationsStore()).toThrow("PROFILE_PATH_UNAVAILABLE");
-    expect(shell.openedOperationsStore()).toBeUndefined();
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "farol-ops-"));
-    roots.push(directory);
-    state.directory = () => directory;
     const log = shell.operationsStore();
     logs.push(log);
-    expect(log.directory).toBe(directory);
+    const go = fakeOperationsLog();
+    // Recorded before the core is attached; kept and sent after it.
+    log.record(
+      { source: "You", kind: "connection.start", target: {} },
+      "done",
+      null,
+      1,
+    );
+    expect(await log.flush(20)).toBe(false);
+    state.core = { operationsLink: go.link };
+    expect(await log.flush(5000)).toBe(true);
+    expect(go.entries).toMatchObject([{ kind: "connection.start" }]);
   });
 });

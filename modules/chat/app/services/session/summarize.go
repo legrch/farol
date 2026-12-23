@@ -2,7 +2,9 @@ package session
 
 import (
 	"context"
+	"errors"
 
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/session"
 )
 
@@ -14,6 +16,17 @@ const (
 	engineNotSelected = "SUMMARY_ENGINE_NOT_SELECTED"
 	currentEngine     = "current_chatgpt"
 )
+
+// turnOver says of the code a session is blocked with that only a completed
+// turn gives it: nothing of that summary is still running.
+func turnOver(code string) bool {
+	switch code {
+	case session.ContentInvalid.Error(), session.ContentOversized.Error(), session.QuestionsOverflow.Error(),
+		summaryCheckpointRefused, summaryCursorMissing, summaryCleanupFailed:
+		return true
+	}
+	return false
+}
 
 // advance takes an admitted compaction from where it stands as far as it can.
 func (c *Compaction) advance(ctx context.Context, cmd CompactCommand, current session.Session, grant session.Grant) (*CompactResult, error) {
@@ -42,7 +55,11 @@ func (c *Compaction) advance(ctx context.Context, cmd CompactCommand, current se
 			call = c.deps.Summarizer.Request
 		}
 		receipt, err := call(ctx, ask)
-		if err != nil {
+		switch {
+		case errors.Is(err, client.ErrSummaryUnread):
+			// Nothing terminal is stored: the next run observes again.
+			return nil, StoreFailed
+		case err != nil:
 			receipt = session.SummaryReceipt{Outcome: session.ReceiptUnknown, Code: observationFailed}
 		}
 		result, err := c.summarized(ctx, &current, grant, receipt)
@@ -133,7 +150,13 @@ func (c *Compaction) summarized(ctx context.Context, current *session.Session, g
 	}
 	switch receipt.Outcome {
 	case session.ReceiptBlocked:
-		return ended(current.BlockContext(receipt.Code))
+		result, err := ended(current.BlockContext(receipt.Code))
+		if ask, ok := summaryAsk(*current); ok && err == nil && turnOver(receipt.Code) {
+			// Stored blocked, nothing sends it again. A cleanup that fails
+			// leaves the fence up for the next start.
+			_ = c.deps.Summarizer.Conclude(context.WithoutCancel(ctx), ask)
+		}
+		return result, err
 	case session.ReceiptCompleted:
 	case session.ReceiptUnknown:
 		return ended(current.MarkOutcomeUnknown(receipt.Code))

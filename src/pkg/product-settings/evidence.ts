@@ -202,14 +202,6 @@ export const ProductConfigurationEvidenceSchema = z.discriminatedUnion("kind", [
     observedCharacters: z.number().int().nonnegative(),
   }),
   z.strictObject({
-    kind: z.literal("host.codex-live"),
-    model: z.literal("gpt-6-astra"),
-    threadState: z.literal("completed"),
-    dynamicToolCalls: z.literal(1),
-    executableSha256: Sha256Schema,
-    schemaSha256: Sha256Schema,
-  }),
-  z.strictObject({
     kind: z.literal("connector.client-probe"),
     version: z
       .string()
@@ -240,31 +232,6 @@ export const ProductConfigurationEvidenceSchema = z.discriminatedUnion("kind", [
     workspaceId: IdentifierSchema.nullable(),
     challengeSha256: Sha256Schema,
     receiptSha256: Sha256Schema,
-  }),
-  z.strictObject({
-    kind: z.literal("dev-proof.prepared"),
-    proofId: IdentifierSchema,
-    workspaceId: IdentifierSchema,
-    computerGeneration: z.number().int().positive(),
-    buildId: Sha256Schema,
-    allowedPath: z.literal("sentinel.txt"),
-    deniedPath: z.literal("outside-link.txt"),
-  }),
-  z.strictObject({
-    kind: z.literal("dev-proof.verified"),
-    proofId: IdentifierSchema,
-    workspaceId: IdentifierSchema,
-    environment: z.literal("dev"),
-    runtimeGeneration: Sha256Schema,
-    computerGeneration: z.number().int().positive(),
-    buildId: Sha256Schema,
-    sentinelSha256: Sha256Schema,
-    answerSha256: Sha256Schema,
-    receiptSha256: Sha256Schema,
-    outsideGrantError: z
-      .string()
-      .regex(/^[A-Z][A-Z0-9_]*$/u)
-      .max(120),
   }),
   CodexAgentVerificationFieldsSchema.extend({
     kind: z.literal("host.codex-agent-lineage"),

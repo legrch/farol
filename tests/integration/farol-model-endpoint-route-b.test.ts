@@ -17,17 +17,21 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { claimedSurfaces, testOwner } from "../support/owner";
 
-import type { ChatGptContextSummaryRoute } from "../../src/apps/desktop/chatgpt/summary";
+import type { ContextSummaryRoute as ChatGptContextSummaryRoute } from "../../apps/desktop/chat/summary";
 import type {
   ChatGptReadonlyTaskResult,
   ChatGptTaskObserver,
 } from "../../src/apps/desktop/chatgpt/route";
-import { CodexCallerRelayClient } from "../../apps/desktop/computer-mcp/codex-caller-relay-client";
+import { CodexCallerRelayClient } from "../support/relay";
 import {
   startCodexCallerRelay,
   type CodexCallerRelayRuntime,
 } from "../../src/apps/desktop/codex-caller-relay";
-import { createCodexContextController } from "../../apps/desktop/provider/context";
+import {
+  CONTEXT_CORE_MS,
+  openContextOwner,
+  type ContextOwner,
+} from "../support/context";
 import {
   FarolModelEndpoint,
   routeBModelTurnHandler,
@@ -44,6 +48,7 @@ const threadId = "0199c0de-0000-7000-8000-00000000e001";
 
 const roots: string[] = [];
 let runtime: RouteBRuntime | null = null;
+let owner: ContextOwner | null = null;
 let endpoint: FarolModelEndpoint | null = null;
 let relayHandle: CodexCallerRelayRuntime | null = null;
 
@@ -52,6 +57,8 @@ afterEach(async () => {
   endpoint = null;
   await runtime?.close();
   runtime = null;
+  await owner?.close();
+  owner = null;
   await relayHandle?.close();
   relayHandle = null;
   await Promise.all(
@@ -90,18 +97,17 @@ async function compose(
   relay?: CodexCallerRelayRuntime,
 ): Promise<RouteBRuntime> {
   const root = await tempRoot("farol-model-endpoint-route-b-");
-  const controller = createCodexContextController({
-    ownerId: "owner-desktop",
-    providerProfileId: "profile-isolated-farol",
-    stateRoot: path.join(root, "context-continuity"),
+  await fs.mkdir(path.join(root, "core"), { mode: 0o700 });
+  owner = await openContextOwner(path.join(root, "core"), {
     summaryRoutes: {
-      retained: (binding) => (binding.taskId === threadId ? task : null),
+      retained: (kept) => (kept.taskId === threadId ? task : null),
       createFallback: vi.fn(),
+      forget: async () => true,
     },
   });
+  const { controller } = owner;
   runtime = await startRouteBRuntime({
     ready: () => true,
-    stateRoot: root,
     surfaces,
     owner: testOwner(root),
     compaction: controller.continuity,
@@ -210,6 +216,9 @@ function expectNoRouteTokenLeak(
   expect(JSON.stringify(served.evidence())).not.toContain(internal);
 }
 
+// Each test starts a core; the first one builds it.
+vi.setConfig({ testTimeout: CONTEXT_CORE_MS });
+
 describe("Farol Model endpoint dispatches through the real Route B provider (packet N04c)", () => {
   it("carries one real tool roundtrip: the route calls a host tool and the endpoint's answer carries its result", async () => {
     relayHandle = await startCodexCallerRelay({
@@ -252,6 +261,7 @@ describe("Farol Model endpoint dispatches through the real Route B provider (pac
           deltaCount: 1,
           observedCharacters: text.length,
           outputText: text,
+          conversationUrl: "https://chatgpt.com/c/route-b-endpoint",
         };
       },
       currentConversationUrl: () => "https://chatgpt.com/c/route-b-endpoint",
@@ -359,6 +369,7 @@ describe("Farol Model endpoint dispatches through the real Route B provider (pac
           deltaCount: 1,
           observedCharacters: text.length,
           outputText: text,
+          conversationUrl: "https://chatgpt.com/c/route-b-busy",
         };
       },
       currentConversationUrl: () => "https://chatgpt.com/c/route-b-busy",

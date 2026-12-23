@@ -1,3 +1,4 @@
+import type { OperationsLink } from "../operations/store.ts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { AttestedCore } from "../bridge/attested.ts";
@@ -14,7 +15,6 @@ import {
   type NativeCodexReadSelection,
 } from "../bridge/client.ts";
 import { ComputerBridge } from "../bridge/computer.ts";
-import { ProcessAuditBridge } from "../bridge/audit.ts";
 import { SelfTestManager } from "../bridge/manager.ts";
 import { SelfTestObserver } from "../bridge/observer.ts";
 import type { SelfTestSelection } from "../bridge/diagnostic.ts";
@@ -24,20 +24,23 @@ import { ChatBridge } from "../bridge/chat.ts";
 import { ChatHistoryBridge } from "../bridge/history.ts";
 import { RecoveryArchiveReader } from "../recovery/archive.ts";
 import { ChatComputerBridge } from "../bridge/workspace.ts";
-import { ChatCallerBridge } from "../bridge/caller.ts";
 import { ReadIntentBridge } from "../bridge/intent.ts";
 import { SettingsDeliveryBridge } from "../bridge/delivery.ts";
 import { TaskModelPolicyBridge } from "../bridge/policy.ts";
 import { TaskModelCatalogueBridge } from "../bridge/catalogue.ts";
-import { TaskCurrentSettingsBridge } from "../bridge/current.ts";
 import { TaskRegistryBridge } from "../bridge/registry.ts";
 import { UpdateChannel } from "../bridge/channel.ts";
+import { OperationLedgerBridge } from "../bridge/operation.ts";
+import { PreparedTaskBridge } from "../bridge/prepared.ts";
+import { RetainedConversationBridge } from "../bridge/retained.ts";
 import { RouteTurnBridge, type RouteTurnCallbacks } from "../bridge/route.ts";
-import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contract";
 import {
-  SettingsStorePump,
-  type SettingsStoreDriver,
-} from "../bridge/settings.ts";
+  ContextSessionBridge,
+  type ContextSessionCallbacks,
+} from "../bridge/session.ts";
+import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contract";
+import { SettingsDocuments, SettingsPolicyBridge } from "../bridge/settings.ts";
+import { TunnelBridge } from "../bridge/tunnel.ts";
 import {
   type Context,
   type CoreRetirementAcknowledged,
@@ -99,8 +102,6 @@ export type DesktopCoreSelection = Readonly<{
   // Trusted opt-in only. Ordinary Electron startup leaves this unselected;
   // saved source metadata is not native/provider qualification.
   codexRead?: NativeCodexReadSelection;
-  // Gives this core the live tasks under `stateRoot`: it is their one owner.
-  liveTasks?: boolean;
   // Compiled into this host by the exact production builder, not environment,
   // renderer data, a runtime file's own claim or a freshly measured binary hash.
   compiledArtifact: unknown;
@@ -134,11 +135,12 @@ const CORE_DRAIN_REPLY_MS = 16_000;
 const CORE_ACK_REPLY_MS = 1_000;
 export const CORE_CLOSE_LIMIT_MS =
   CORE_DRAIN_REPLY_MS + CORE_ACK_REPLY_MS + CHILD_END_MS;
+const unpublished = (status: "refused" | "unknown") =>
+  new BridgeError(status, "computer_publication_failed");
 
 // One normal Electron-owned backend lifetime. This class only composes the real
 // Go authorities and typed adapters; it cannot grant permission or restart work.
 export class DesktopGoCore {
-  readonly processAudit: ProcessAuditBridge;
   private readonly authority: GoComputerAuthority;
   private readonly continuity: ContinuityStatusBridge;
   private readonly originalStop: OriginalStopBridge;
@@ -151,21 +153,30 @@ export class DesktopGoCore {
   private readonly settingsDelivery: SettingsDeliveryBridge;
   private readonly taskModelPolicy: TaskModelPolicyBridge;
   private readonly taskModelCatalogue: TaskModelCatalogueBridge;
-  private readonly taskCurrentSettings: TaskCurrentSettingsBridge;
+  private readonly settingsPolicy: SettingsPolicyBridge;
+  // Go's settings document: the changes asked of it and the states it shows.
+  readonly documents: SettingsDocuments;
   // The live tasks' owner; nothing is touched until it is asked to open.
   readonly liveTasks: TaskRegistryBridge;
   // The installed updater's methods; ended before the pipe is closed.
   readonly updates: UpdateChannel;
+  // Go's owner of the one tunnel client, which lives and ends with this core.
+  readonly tunnel: TunnelBridge;
+  // The ledger of one-shot ChatGPT operations; it is recovered once, at start.
+  readonly operations: OperationLedgerBridge;
+  // The prepared ChatGPT task, which Go alone holds and judges.
+  readonly preparedTasks: PreparedTaskBridge;
+  // The saved ChatGPT conversation, which Go alone reads and writes.
+  readonly retainedConversation: RetainedConversationBridge;
   private routeTurns: RouteTurnBridge | undefined;
+  private contextSession: ContextSessionBridge | undefined;
   private selfTests: SelfTestManager | undefined;
   private selfTestBinding: Readonly<ComputerConnectorBinding> | undefined;
-  private settingsStorePump: SettingsStorePump | undefined;
   private readonly sessionId = randomUUID();
   private browser: DesktopBrowserConnection | undefined;
   private pump: BrowserPump | undefined;
   private chatBridge: ChatBridge | undefined;
   private chatComputerBridge: ChatComputerBridge | undefined;
-  private chatCallerBridge: ChatCallerBridge | undefined;
   private closeResult: Promise<void> | undefined;
   private browserConnected = false;
   constructor(
@@ -179,8 +190,10 @@ export class DesktopGoCore {
     private readonly qualifiedShell = false,
     private readonly freshSession = false,
   ) {
-    this.processAudit = new ProcessAuditBridge(client);
     this.authority = new GoComputerAuthority(client, client.verifiedContext);
+    this.documents = new SettingsDocuments(client, (state) =>
+      this.authority.serve(state.served, state.publication),
+    );
     this.continuity = new ContinuityStatusBridge(client);
     this.originalStop = new OriginalStopBridge(client);
     this.connectionCheck = new ConnectionCheckBridge(client);
@@ -197,23 +210,15 @@ export class DesktopGoCore {
       "chat.retired",
     );
     this.settingsDelivery = new SettingsDeliveryBridge(client);
+    this.settingsPolicy = new SettingsPolicyBridge(client);
     this.taskModelPolicy = new TaskModelPolicyBridge(client);
     this.taskModelCatalogue = new TaskModelCatalogueBridge(client);
-    this.taskCurrentSettings = new TaskCurrentSettingsBridge(client);
     this.liveTasks = new TaskRegistryBridge(client);
     this.updates = new UpdateChannel(client);
-  }
-  connectSettingsStore(
-    driver: (profileId: string) => SettingsStoreDriver,
-  ): void {
-    if (this.closeResult || this.settingsStorePump)
-      throw new BridgeError("refused", "host_settings_store_unavailable");
-    if (!this.hasMutationStorage) return;
-    this.settingsStorePump = new SettingsStorePump(
-      this.client,
-      driver(this.client.verifiedContext.profileId),
-    );
-    this.settingsStorePump.start();
+    this.tunnel = new TunnelBridge(client);
+    this.operations = new OperationLedgerBridge(client);
+    this.preparedTasks = new PreparedTaskBridge(client);
+    this.retainedConversation = new RetainedConversationBridge(client);
   }
   // The one bridge of this client to Go's Route B turns: a second consumer
   // would take items of the first. Closing the core ends its polling.
@@ -222,6 +227,17 @@ export class DesktopGoCore {
     this.routeTurns = new RouteTurnBridge(this.client, callbacks);
     if (this.closeResult) void this.routeTurns.close();
     return this.routeTurns;
+  }
+  // The one bridge of this client to Go's context owner, as for the turns.
+  connectContextSession(
+    callbacks: ContextSessionCallbacks,
+  ): ContextSessionBridge {
+    if (this.contextSession) {
+      throw new Error("CONTEXT_SESSION_ALREADY_CONNECTED");
+    }
+    this.contextSession = new ContextSessionBridge(this.client, callbacks);
+    if (this.closeResult) void this.contextSession.close();
+    return this.contextSession;
   }
   connectBrowser(connection: DesktopBrowserConnection): void {
     if (this.browser || this.closeResult)
@@ -232,7 +248,6 @@ export class DesktopGoCore {
     });
     this.chatBridge = new ChatBridge(this.client);
     this.chatComputerBridge = new ChatComputerBridge(this.client);
-    this.chatCallerBridge = new ChatCallerBridge(this.client);
     this.pump.start();
     this.browserConnected = true;
   }
@@ -251,6 +266,10 @@ export class DesktopGoCore {
     if (!this.chatBridge || this.closeResult || this.pump?.state !== "running")
       throw new BridgeError("unavailable", "host_chat_unavailable");
     return this.chatBridge;
+  }
+  /** The pipe the operations log is written and read through. */
+  get operationsLink(): OperationsLink {
+    return this.client;
   }
   get historyContext(): Readonly<Context> | null {
     if (this.closeResult) return null;
@@ -278,18 +297,6 @@ export class DesktopGoCore {
     )
       throw new BridgeError("unavailable", "host_chat_unavailable");
     return this.chatComputerBridge;
-  }
-  get chatCaller(): ChatCallerBridge {
-    if (
-      !this.chatCallerBridge ||
-      this.closeResult ||
-      this.pump?.state !== "running"
-    )
-      throw new BridgeError("unavailable", "host_chat_unavailable");
-    return this.chatCallerBridge;
-  }
-  withdraw() {
-    return this.authority.withdraw();
   }
   // Cannot clear a pending original WAL; caller must refuse before stop/Settings.
   async observeComputerContinuity() {
@@ -341,11 +348,18 @@ export class DesktopGoCore {
       throw new BridgeError("unavailable", "host_original_stop_unavailable");
     return this.originalStop.refuse(id);
   }
+  // Go serves the approval of the document it holds, under its own turn.
   async publishCurrent(): Promise<void> {
-    const publication = await this.withdraw();
-    // Re-read only after withdrawal. A settings mutation withdraws the same
-    // fence before its durable save; racing old publication cannot activate it.
-    await publication.publish(this.settings());
+    const reply = await this.documents.publish();
+    if (reply.status !== "done") throw unpublished(reply.status);
+  }
+  // A settings fault only Go finds is shown by the settings and publishes
+  // nothing; it does not end the app. An unknown answer and a failed request do.
+  async publishStarted(): Promise<void> {
+    const { status } = await this.documents.publish();
+    if (status === "done") return;
+    if (status === "refused" && this.documents.fault !== undefined) return;
+    throw unpublished(status);
   }
   async readForIntent(
     operationId: string,
@@ -447,10 +461,10 @@ export class DesktopGoCore {
       catalogue,
     );
   }
-  compareTaskSettings(before: ProductSettings, candidate: ProductSettings) {
+  ruleSettings(revision: number, facts: string, command: string) {
     if (this.closeResult)
-      throw new BridgeError("unavailable", "host_task_settings_unavailable");
-    return this.taskCurrentSettings.compare(before, candidate);
+      throw new BridgeError("unavailable", "host_settings_policy_unavailable");
+    return this.settingsPolicy.decide(revision, facts, command);
   }
   openComputerConnector(
     runtimeId: string,
@@ -568,7 +582,7 @@ export class DesktopGoCore {
     if (
       this.closeResult ||
       !this.hasMutationStorage ||
-      this.settingsStorePump?.state !== "running"
+      this.documents.state !== "running"
     )
       throw new BridgeError("unavailable", "host_mutation_storage_unavailable");
     return this.client.verifiedContext.profileId;
@@ -667,23 +681,34 @@ export class DesktopGoCore {
     newText: string,
   ) {
     this.settingsMutationProfile();
-    return this.settingsDelivery.apply(operationId, {
-      publication:
-        this.authority.settingsMutationPublication(computerGeneration),
-      workspaceId,
-      relativePath,
-      expectedSHA256,
-      edits: [{ oldText, newText }],
-    });
+    return this.thenShown(
+      this.settingsDelivery.apply(operationId, {
+        publication:
+          this.authority.settingsMutationPublication(computerGeneration),
+        workspaceId,
+        relativePath,
+        expectedSHA256,
+        edits: [{ oldText, newText }],
+      }),
+    );
   }
   observeSettingsMutation(input: SettingsStorePending) {
     if (this.settingsMutationProfile() !== input.profileId)
       throw new BridgeError("refused", "host_mutation_profile_crossed");
-    return this.settingsDelivery.observe(input);
+    return this.thenShown(this.settingsDelivery.observe(input));
   }
   acknowledgeSettingsMutation(operationId: string) {
     this.settingsMutationProfile();
-    return this.settingsDelivery.acknowledge(operationId);
+    return this.thenShown(this.settingsDelivery.acknowledge(operationId));
+  }
+  // Go writes the pending edit and its outcome itself during these calls: they
+  // are shown before the caller reads the settings again.
+  private async thenShown<T>(call: Promise<T>): Promise<T> {
+    try {
+      return await call;
+    } finally {
+      await this.documents.refresh();
+    }
   }
   promoteReadIntent(input: ChatReadIntentPromote) {
     if (this.closeResult)
@@ -726,6 +751,7 @@ export class DesktopGoCore {
     // No further poll leaves. The one that is out returns when Go seals its
     // turns, and is joined before EOF wherever the other polls are.
     const turnsPolled = this.routeTurns?.close();
+    const contextPolled = this.contextSession?.close();
     try {
       await this.connector?.close();
     } catch (error) {
@@ -751,17 +777,15 @@ export class DesktopGoCore {
         // Go has stopped idle polls after actual owner retirement. Preserve the
         // pipe for explicit ACK; do not use transport loss to stop this pump.
         await turnsPolled;
+        await contextPolled;
         await this.pump?.stop();
         if (this.pump && this.pump.state !== "stopped")
           throw new BridgeError(
             "unknown",
             "core_retirement_browser_unconfirmed",
           );
-        await this.settingsStorePump?.stop();
-        if (
-          this.settingsStorePump &&
-          this.settingsStorePump.state !== "stopped"
-        )
+        await this.documents.stop();
+        if (this.documents.state !== "stopped")
           throw new BridgeError(
             "unknown",
             "core_retirement_settings_unconfirmed",
@@ -792,12 +816,13 @@ export class DesktopGoCore {
         // Join every poll before EOF can cancel a still-writing Go poll worker.
         await Promise.all([
           turnsPolled,
+          contextPolled,
           this.pump?.stop(),
-          this.settingsStorePump?.stop(),
+          this.documents.stop(),
         ]);
         if (
           (this.pump && this.pump.state !== "stopped") ||
-          (this.settingsStorePump && this.settingsStorePump.state !== "stopped")
+          this.documents.state !== "stopped"
         )
           throw new BridgeError("unknown", "fresh_session_drain_unconfirmed");
       } catch (error) {
@@ -814,7 +839,7 @@ export class DesktopGoCore {
     // Do not wait up to its deadline before starting exact child cleanup.
     const results = await Promise.allSettled([
       this.pump?.stop(),
-      this.settingsStorePump?.stop(),
+      this.documents.stop(),
       this.freshSession
         ? this.client.closeAndObserve().then((terminal) => {
             confirmFreshTerminal(terminal);
@@ -971,9 +996,8 @@ async function startSelectedDesktopGoCore(
       hostLifetimeId,
       childLaunchId,
       ...(codexRead ? { codexRead } : {}),
-      ...(selection.liveTasks === true
-        ? { stateDirectory: selection.stateRoot }
-        : {}),
+      // Go owns the settings document and the live tasks of this directory.
+      stateDirectory: selection.stateRoot,
       ...(shellMetadata ? { shellMetadata } : {}),
       ...(selection.onLifecycleObservation
         ? { onLifecycleObservation: selection.onLifecycleObservation }
@@ -997,7 +1021,7 @@ async function startSelectedDesktopGoCore(
     fresh,
   );
   try {
-    await host.publishCurrent();
+    await host.publishStarted();
     host.connectBrowser(selection.browser(client.verifiedContext));
     return host;
   } catch (error) {

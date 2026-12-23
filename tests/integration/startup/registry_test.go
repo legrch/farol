@@ -43,7 +43,13 @@ func TestTheLiveTasksLiveInTheLaunchStateDirectory(t *testing.T) {
 			}
 			return out
 		}
-		if entries, err := os.ReadDir(state); err != nil || len(entries) != 0 {
+		// The settings document is composed only over a state directory, and a
+		// first run writes it at once. Nothing of the live tasks is made yet.
+		if _, served := methods["computer.settings.document.change"]; served != named {
+			t.Fatal("document route", served)
+		}
+		entries, err := os.ReadDir(state)
+		if made := len(entries) == 1 && entries[0].Name() == "config.json"; err != nil || made != named || len(entries) > 1 {
 			t.Fatal("made before open", entries, err)
 		}
 		opened := call("task.registry.open", `{}`)

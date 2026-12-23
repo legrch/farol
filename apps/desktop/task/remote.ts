@@ -426,6 +426,22 @@ export function createRemoteTaskOwner(
       ),
     read,
     refresh,
+    // A judgement changes nothing, so it waits behind no command.
+    steps: (query) => {
+      // Nothing goes behind Quit's drain. A desktop that takes no command
+      // says what Go would have said first.
+      if (sealed || gaveUp) {
+        return Promise.resolve<RegistryAnswer<readonly string[]>>(
+          query.closed
+            ? { status: "refused", code: "TASK_OPERATION_IN_PROGRESS" }
+            : UNAVAILABLE,
+        );
+      }
+      const go = ports.registry();
+      return go
+        ? ask(() => go.steps(query))
+        : Promise.resolve<RegistryAnswer<readonly string[]>>(UNAVAILABLE);
+    },
     admit: (request: TaskAdmission) => command((go) => go.admit(request)),
     cancel: (task: TaskRef, epoch) =>
       command(

@@ -1,24 +1,21 @@
 package settings
 
-import "github.com/legrch/farol/modules/computer/domain/mutation"
+// What the folder step says while Farol checks an unknown file effect. The
+// delivery slot recognizes the withdrawal by these words.
+const checkingNeeds = "Farol is checking folder access."
 
-// Reconciled is the durable final record of an operation whose outcome was
-// unknown, looked up again. Looking it up runs nothing.
-type Reconciled struct {
-	OperationID string
-	Phase       mutation.Phase
-}
-
-// Confirm clears the unknown file effect once the original operation is known
-// to have completed or failed. No other rule clears it: verification of access
-// says nothing about that operation. The saved mark names neither a folder nor
-// an operation, so only the caller can tell that the record is the original's.
-func Confirm(state State, original Reconciled) (Delta, error) {
-	known := original.Phase == mutation.Completed || original.Phase == mutation.Failed
-	if !state.Step.OutcomeUnknown || original.OperationID == "" || !known {
-		return Delta{}, InputInvalid
+// MarkUnknown records a file effect that may have happened. It withdraws the
+// verification; the mark it sets stays until the next verification, which the
+// desktop runs itself, or a folder or machine choice. No rule repeats the
+// effect. The mark takes Shell away, so where a folder had it the approval
+// changes and its generation moves: a store refuses another approval under the
+// same one.
+func MarkUnknown(state State, workspaceID string) (Delta, error) {
+	if find(state.Computer, workspaceID) == nil {
+		return Delta{}, FolderMissing
 	}
 	next := revise(state)
-	next.Step.OutcomeUnknown = false
+	next.Step = changedAuthority(next.Step, checkingNeeds)
+	next.Step.OutcomeUnknown = true
 	return settle(state, advance(state, next)), nil
 }

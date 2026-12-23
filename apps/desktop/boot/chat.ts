@@ -4,13 +4,18 @@ import type { PendingChatGptReadonlyTask } from "../configuration/chatgpt";
 import { assembleChatTasks } from "../chat/assembly";
 import { readonlyAccountCurrent as readonlyAccountCurrentCheck } from "../chat/current";
 import { ReadAccountCommands } from "../chat/commands";
+import type { ReadonlyDiscard } from "../chat/readonly";
 import type { ReadAccountConfirmation } from "../chat/verification";
 import type { DesktopBase } from "./base";
+import type { ServiceStep } from "./services";
 
 // The retained conversation and pending read-only task hosts, and what the
 // read-only account lane remembers about them.
 
-export function composeChat(base: DesktopBase) {
+export function composeChat(
+  base: DesktopBase,
+  services: Pick<ServiceStep, "preparedTasks" | "retainedConversation">,
+) {
   const { cells } = base;
   const { activeDesktopIdentity, buildIdentity } = base.environment;
   const readonlyAccountCommands = new ReadAccountCommands();
@@ -20,7 +25,7 @@ export function composeChat(base: DesktopBase) {
   >();
   const readonlyDiscardAttempts = new WeakMap<
     PendingChatGptReadonlyTask,
-    Promise<boolean>
+    Promise<ReadonlyDiscard>
   >();
   const deepTestRequests = new Map<
     string,
@@ -36,8 +41,9 @@ export function composeChat(base: DesktopBase) {
   >();
   // See apps/desktop/chat/assembly.ts.
   const chatTasks = assembleChatTasks({
-    recovery: cells.recovery,
     chatTask: cells.chatTask,
+    preparedTasks: services.preparedTasks,
+    retainedConversation: services.retainedConversation,
     chatGptRoute: cells.chat.route.get,
     goReadonlyConversation: cells.chat.readonlyConversation.get,
     directChatStart: cells.chat.directStart.get,
@@ -57,8 +63,8 @@ export function composeChat(base: DesktopBase) {
     pendingTask: cells.chatTask.readonlyTask.get,
     chatGptRoute: cells.chat.route.get,
     desktopGoCore: cells.desk.goCore.get,
+    preparedTasks: services.preparedTasks,
     buildId: buildIdentity.buildId,
-    now: () => Date.now(),
   });
 
   return {

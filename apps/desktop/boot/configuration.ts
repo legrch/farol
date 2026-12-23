@@ -1,5 +1,4 @@
 import { app, shell } from "electron";
-import { chatGptWorkspace } from "../chat/workspace";
 import { assembleConfiguration } from "../configuration/assembly";
 import type { DesktopBase } from "./base";
 import type { ChatStep } from "./chat";
@@ -24,7 +23,6 @@ export function composeConfiguration(
   const { cells, parts } = base;
   const {
     buildIdentity,
-    buildEnvironment,
     runtimeEnvironment,
     activeDesktopIdentity,
     statePaths,
@@ -42,8 +40,6 @@ export function composeConfiguration(
     window: cells.view.window.get,
     runtime: cells.run.ready.get,
     runtimeState: cells.run.state.get,
-    runtimeError: cells.run.error.get,
-    taskCountsBeforeRuntimeExit: cells.taskState.countsBeforeRuntimeExit.get,
     section: cells.surface.section.get,
     shellOverlay: cells.surface.overlay.get,
     selectedTaskId: cells.surface.selectedTaskId.get,
@@ -51,7 +47,9 @@ export function composeConfiguration(
     setBrowserHomeSurfaceOpen: cells.surface.browserHomeOpen.set,
     chatGptRoute: cells.chat.route.get,
     chatGptE2eOrigin: cells.chat.e2eOrigin.get,
-    chatGptTaskJournal: cells.chatTask.journal.get,
+    operationLedger: done.operationLedger,
+    preparedTasks: done.preparedTasks,
+    retainedConversation: done.retainedConversation,
     goChatStartupProfile: cells.chat.startupProfile.get,
     directChatStart: cells.chat.directStart.get,
     setDirectChatStart: cells.chat.directStart.set,
@@ -61,9 +59,6 @@ export function composeConfiguration(
     setPendingChatGptReadonlyTask: cells.chatTask.readonlyTask.set,
     pendingChatGptAttachmentTask: cells.chatTask.attachmentTask.get,
     setPendingChatGptAttachmentTask: cells.chatTask.attachmentTask.set,
-    attachmentStagingReady: cells.chatTask.stagingReady.get,
-    setAttachmentStagingReady: cells.chatTask.stagingReady.set,
-    stagingCleanups: cells.chatTask.stagingCleanups,
     getPendingWorkspacePick: cells.work.pick.get,
     setPendingWorkspacePick: cells.work.pick.set,
     getPendingWorkspaceEdit: cells.work.edit.get,
@@ -74,7 +69,6 @@ export function composeConfiguration(
     modelLifecycle: cells.desk.modelLifecycle.get,
     summaryFenceRecovery: () => done.contextHost.recovery.get(),
     routeBRuntime: () => done.contextHost.routeB.get(),
-    savedChatBridgeRuntime: () => done.bridge.saved.get(),
     openExternal: (url) => shell.openExternal(url),
     tempPath: () => app.getPath("temp"),
     writeStderr: (text) => {
@@ -82,20 +76,14 @@ export function composeConfiguration(
     },
     desktopAdmission: done.desktopAdmission,
     buildIdentity,
-    buildEnvironment,
     runtimeEnvironment,
     activeDesktopIdentity,
     SIGN_IN_WINDOW_TITLE: base.environment.signInWindowTitle,
     directory: base.directory,
     statePaths,
     operationsStore: done.operationsStore,
-    nativeWorkspace: done.nativeWorkspace,
-    chatGptWorkspace: chatGptWorkspace(done.nativeWorkspace),
     verificationWorkspaceAction: done.verificationWorkspaceAction,
-    promotionFence: done.promotionFence,
     liveTaskRoutes: done.liveTaskRoutes,
-    streamControllers: cells.views.streamControllers,
-    pendingComputer: cells.views.pendingComputer,
     taskSurfaceFailures: cells.views.taskSurfaceFailures,
     hostCheckClients: cells.work.hostCheckClients,
     chatGptSignInBlocked: done.chatGptSignInBlocked,
@@ -146,8 +134,6 @@ export function composeConfiguration(
     chatGptAppPreSubmitObservation: done.chatGptAppPreSubmitObservation,
     chatGptAttachmentTaskPreview: done.chatGptAttachmentTaskPreview,
     chatGptReadonlyTaskPreview: done.chatGptReadonlyTaskPreview,
-    attachmentStagingFailure: done.attachmentStagingFailure,
-    discardPreparedChatGptTask: done.discardPreparedChatGptTask,
     discardPreparedReadonlyTask: done.discardPreparedReadonlyTask,
     withdrawGoReadonlyAdmission: done.withdrawGoReadonlyAdmission,
     readonlyAccountCurrent: done.readonlyAccountCurrent,
@@ -156,20 +142,12 @@ export function composeConfiguration(
     ownerComputerConsentDigest: parts.ownerComputerConsentDigest,
     clearAndConfirmOriginalConnectorVerificationReceipt:
       parts.clearAndConfirmOriginalConnectorVerificationReceipt,
-    discoverWorkspaceGitMetadata: parts.discoverWorkspaceGitMetadata,
     SharedCodexProxyHost: parts.SharedCodexProxyHost,
     ReadCodexModelCatalogue: parts.ReadCodexModelCatalogue,
     PhysicalCodexHandoffAuthority: parts.PhysicalCodexHandoffAuthority,
     exactProject: parts.exactProject,
     CodexNativeAgentHost: parts.CodexNativeAgentHost,
     PrivateAssignmentStore: parts.PrivateAssignmentStore,
-    DEV_MCP_PROOF_ALLOWED_PATH: parts.DEV_MCP_PROOF_ALLOWED_PATH,
-    DEV_MCP_PROOF_DENIED_PATH: parts.DEV_MCP_PROOF_DENIED_PATH,
-    readDevMcpProofPreparation: parts.readDevMcpProofPreparation,
-    writeDevMcpProofPreparation: parts.writeDevMcpProofPreparation,
-    createDevMcpProofFixture: parts.createDevMcpProofFixture,
-    claimDevMcpProofAttempt: parts.claimDevMcpProofAttempt,
-    readDevMcpProofReceipt: parts.readDevMcpProofReceipt,
   });
 
   return configurationHosts;

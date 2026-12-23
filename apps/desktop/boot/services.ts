@@ -2,9 +2,11 @@ import { app, BrowserWindow, dialog, powerMonitor } from "electron";
 import { promises as rawFs } from "original-fs";
 import { startCodexCallerRelay } from "../../../src/apps/desktop/codex-caller-relay";
 import { createInstalledUpdateRuntime } from "../update/runtime";
-import { startSavedChatBridge } from "../../../src/apps/desktop/saved-chat-bridge";
 import { ChatGptSignInBlockLedger } from "../../../src/apps/desktop/chatgpt/route";
 import { channels } from "../../../src/pkg/ipc/channels";
+import { createOperationLedger } from "../chat/ledger";
+import { createPreparedTasks } from "../chat/prepared";
+import { createRetainedConversation } from "../chat/retained";
 import { assembleConnector } from "../connector/assembly";
 import { DesktopAdmission } from "../host/admission";
 import { retainedRoutes } from "../host/stop";
@@ -39,19 +41,34 @@ export function composeServices(
     buildEnvironment,
     runtimeEnvironment,
     isolatedE2EHome,
-    activeDesktopIdentity,
     statePaths,
     windowMode,
     allowPrimaryDisplay,
     sidecarDisplayOnly,
   } = base.environment;
+  // Go's ledger of ChatGPT operations, over whichever core is there.
+  const operationLedger = createOperationLedger(
+    () => cells.desk.goCore.get()?.operations ?? null,
+  );
+  // Go's prepared ChatGPT task; its removals of copies are what Quit waits for.
+  const preparedTasks = createPreparedTasks(
+    () => cells.desk.goCore.get()?.preparedTasks ?? null,
+    operationLedger,
+    cells.chatTask.stagingCleanups,
+    () =>
+      (cells.chatTask.readonlyTask.get() ?? cells.chatTask.attachmentTask.get())
+        ?.operationId,
+  );
+  // Go's saved conversation, as it last answered it.
+  const retainedConversation = createRetainedConversation(
+    () => cells.desk.goCore.get()?.retainedConversation ?? null,
+  );
   // Pending owners are read lazily; construction does not observe later state.
   const desktopAdmission = new DesktopAdmission({
     chatGptReadonlyTask: () => cells.chatTask.readonlyTask.get() !== null,
     directChatStart: () => cells.chat.directStart.get() !== null,
     chatGptAttachmentTask: () => cells.chatTask.attachmentTask.get() !== null,
     workspaceEdit: () => cells.work.edit.get() !== null,
-    computer: () => cells.views.pendingComputer.size > 0,
     codexAgent: () => done.codexAgentOperationActive(),
     hostCheck: () => cells.work.hostCheckClients.size > 0,
     connectorStart: () => cells.connector.startInFlight.get() !== null,
@@ -69,7 +86,6 @@ export function composeServices(
     liveTaskRoutes: () => done.liveTaskRoutes,
     summaryFenceRecovery: () => done.contextHost.recovery.get(),
     installedUpdates: () => installedUpdates,
-    savedChatBridge: () => bridge.saved,
     powerMonitor: () => powerMonitor,
     desktopAdmission,
     authorityTransitions: cells.authority.transitions,
@@ -134,7 +150,10 @@ export function composeServices(
       ...done.managedChatGptRoutes,
       ...retainedRoutes(cells.chat.route.get()),
     ],
-    saved: () => done.taskOwner.saved(),
+    saved: async () =>
+      (await done.taskOwner.saved()) &&
+      (await retainedConversation.saved()) &&
+      (await operationLedger.saved()),
     launchRoot: () => statePaths().secureMcpLaunch,
     stopConnector: connectorHost.stopAndConfirmComputerMcp,
     startConnector: (...args) =>
@@ -149,25 +168,12 @@ export function composeServices(
   // clean, so a stale block from a previous attempt is never shown as current
   // (UX34-07); the rule itself is unit-tested with the ledger.
   const chatGptSignInBlocked = new ChatGptSignInBlockLedger();
-  // The relay and the saved-chat bridge own their handles; the composition
-  // reads and clears them through the cells the owner exposes.
+  // The relay owns its handle; the composition reads it through the cell the
+  // owner exposes.
   const bridge = createBridge({
     statePaths,
     isolatedE2EHome,
-    runtimeEnvironment,
-    activeDesktopIdentity,
-    buildIdentity,
-    env: process.env,
-    configuration: cells.desk.configuration.get,
-    summaryExecutionFence: () => done.contextHost.fence.get(),
-    window: cells.view.window.get,
-    chatGptHomeUrl: cells.chat.homeUrl.get,
-    chatGptE2eOrigin: cells.chat.e2eOrigin.get,
-    createManagedChatGptRoute: done.createManagedChatGptRoute,
-    showMessageBox: (owner, options) => dialog.showMessageBox(owner, options),
     startCodexCallerRelay,
-    startSavedChatBridge,
-    createSavedChatHandoff: parts.createSavedChatHandoff,
   });
   exposeRelayDirectory(app, process.env, () => bridge.directoryWitness.get());
 
@@ -177,6 +183,9 @@ export function composeServices(
     installedUpdates,
     chatGptSignInBlocked,
     bridge,
+    operationLedger,
+    preparedTasks,
+    retainedConversation,
   };
 }
 

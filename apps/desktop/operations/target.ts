@@ -18,12 +18,11 @@ function workspaceIdentity(workspaceId: string): string {
   return createHash("sha256").update(workspaceId, "utf8").digest("hex");
 }
 
-/** Adapter targets carry IDs; persisted targets carry opaque identity and owner
- * labels. Persisted reads must prove identity, never a name. */
-export function resolveOperationTarget(
+/** Persisted targets carry opaque identity and owner labels. A read must prove
+ * identity, never a name. */
+function resolveOperationTarget(
   target: OperationMetadata["target"] & { workspaceIdentity?: unknown },
   workspaces: OperationWorkspaceLabels,
-  representation: "identifier" | "persisted",
 ) {
   const labels = OperationWorkspaceLabelsSchema.parse(
     workspaces.map(({ workspaceId, label }) => ({ workspaceId, label })),
@@ -34,10 +33,8 @@ export function resolveOperationTarget(
     workspaceIdentity: suppliedIdentity,
     ...rest
   } = target;
-  const matches = labels.filter((entry) =>
-    representation === "identifier"
-      ? entry.workspaceId === supplied
-      : suppliedIdentity === workspaceIdentity(entry.workspaceId),
+  const matches = labels.filter(
+    (entry) => suppliedIdentity === workspaceIdentity(entry.workspaceId),
   );
   // An ambiguous owner index cannot establish a workspace binding either.
   const workspace = matches.length === 1 ? matches[0] : undefined;
@@ -62,7 +59,7 @@ export function resolveOperationsSnapshot(
     ...snapshot,
     entries: snapshot.entries.map((entry) => ({
       ...entry,
-      target: resolveOperationTarget(entry.target, workspaces, "persisted"),
+      target: resolveOperationTarget(entry.target, workspaces),
     })),
   });
 }

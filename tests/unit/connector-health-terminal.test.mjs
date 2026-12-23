@@ -223,3 +223,13 @@ it("does not turn a healthy current endpoint into a terminal operation", async (
     lastSuccessMillis: "123456789",
   });
 });
+
+it("saves nothing for a health check that was never taken", async () => {
+  const h = harness(null);
+  h.context.secureMcpConnectorRuntime.checkHealth.mockResolvedValue(null);
+  expect(await h.handle()).toEqual({
+    ok: false,
+    error: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
+  });
+  expect(h.context.recordConnectorRuntime).not.toHaveBeenCalled();
+});

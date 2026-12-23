@@ -1,0 +1,109 @@
+package resume
+
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+)
+
+// part is the drain or start of the run under way: the only thing an owner's
+// Stop waits for.
+type part struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+// begin opens the part and answers its end. The caller holds mu.
+func (s *Service) begin(cancel context.CancelFunc) func() {
+	opened := &part{cancel: cancel, done: make(chan struct{})}
+	s.part = opened
+	return func() {
+		s.mu.lock()
+		s.part = nil
+		s.mu.unlock()
+		close(opened.done)
+	}
+}
+
+// start gives the connector back, unless an owner's Stop came after the run
+// began, or the owner took the connector over before the launch's start.
+func (s *Service) start(stops uint64, atLaunch bool) Outcome {
+	ctx, cancel := context.WithCancel(s.ctx)
+	defer cancel()
+	s.mu.lock()
+	if s.closed || s.stopping > 0 || s.stops != stops || atLaunch && s.superseded {
+		s.mu.unlock()
+		return StartRefused
+	}
+	end := s.begin(cancel)
+	s.mu.unlock()
+	defer end()
+	answer := s.deps.Connector.Start(ctx, false, true)
+	switch {
+	case succeeded(answer):
+		return Started
+	case answer.Status == capability.RecordUnknown:
+		return Unknown
+	}
+	return StartRefused
+}
+
+// StopCommand is the owner's Stop of the connector.
+type StopCommand struct{}
+
+// StopResult is its answer.
+type StopResult struct{}
+
+// Stop takes the owner's Stop at once: it cancels the start of the run under
+// way and returns when that drain or start has ended. No run that had begun
+// starts anything afterwards. The caller then runs the ordinary Stop, and calls
+// Stopped once it was answered, also where this returned an error.
+func (s *Service) Stop(ctx context.Context, _ StopCommand) (*StopResult, error) {
+	s.mu.lock()
+	s.stopping++
+	s.stops++
+	s.superseded = true
+	under := s.part
+	s.mu.unlock()
+	if under == nil {
+		return &StopResult{}, nil
+	}
+	under.cancel()
+	select {
+	case <-under.done:
+		return &StopResult{}, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// StoppedCommand says that the ordinary Stop was answered.
+type StoppedCommand struct{}
+
+// StoppedResult is its answer.
+type StoppedResult struct{}
+
+// Stopped ends one owner's Stop and looks again, as after any command.
+func (s *Service) Stopped(context.Context, StoppedCommand) (*StoppedResult, error) {
+	s.mu.lock()
+	s.stopping = max(s.stopping-1, 0)
+	s.mu.unlock()
+	s.observe()
+	return &StoppedResult{}, nil
+}
+
+// SupersedeCommand says that the owner started, repaired or saved and connected
+// the connector by hand.
+type SupersedeCommand struct{}
+
+// SupersedeResult is its answer.
+type SupersedeResult struct{}
+
+// Supersede leaves the connector to the owner: the launch resume starts
+// nothing.
+func (s *Service) Supersede(context.Context, SupersedeCommand) (*SupersedeResult, error) {
+	s.mu.lock()
+	defer s.mu.unlock()
+	s.superseded = true
+	return &SupersedeResult{}, nil
+}

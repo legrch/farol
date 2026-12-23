@@ -14,6 +14,8 @@ import {
   type DesktopGoCore,
 } from "../../apps/desktop/core/host.ts";
 import type { BrowserDriver } from "../../apps/desktop/bridge/browser.ts";
+import { parseCoreArtifactDeclaration } from "../../apps/desktop/bridge/attested.ts";
+import { openSettingsCore, type SettingsCore } from "../support/settings.ts";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
@@ -21,8 +23,6 @@ import {
 import { PrivateMcpLifecycle } from "../../src/modules/computer/infra/mcp/lifecycle.ts";
 import type { BuildIdentity } from "../../src/pkg/build-info/identity.ts";
 import { OperationsStore } from "../../apps/desktop/operations/store.ts";
-import { operationsDirectoryFromLifecycleRoot } from "../../apps/desktop/operations/paths.ts";
-import { ProcessAuditCollector } from "../../apps/desktop/operations/collector.ts";
 
 import { createOrdinaryGitEnvironment } from "../fixtures/ordinary-git-environment.mjs";
 import {
@@ -89,7 +89,9 @@ export async function run(input: {
     await fs.mkdir(root, { mode: 0o700, recursive: true });
   const initialRoot = await fs.lstat(temporary, { bigint: true });
   const peers: Peer[] = [];
+  let seed: SettingsCore | undefined;
   let host: DesktopGoCore | undefined,
+    recorder: OperationsStore | undefined,
     hostClosed = false,
     providerCalls = 0,
     passed = false;
@@ -136,7 +138,11 @@ export async function run(input: {
         BUDGETS.hostCleanup,
         "HOST_CLEANUP_UNCONFIRMED",
         async () => {
+          // The closing flush ends the core's observing of process ends, so it
+          // belongs here alone. A host that failed is still closed.
+          const flushed = await recorder?.shutdown(5000);
           await host!.close();
+          assert.notEqual(flushed, false);
           hostClosed = true;
           go.close = "returned";
           // Public host close aggregates retirement and child drain. It exposes no
@@ -194,7 +200,16 @@ export async function run(input: {
       "computer-route-synthetic\n",
       { mode: 0o600 },
     );
-    const configuration = new ProductConfigurationService(
+    // Go writes the document: a core of the same build, with a disposable
+    // profile of its own, serves the state directory until the host runs.
+    const artifact = parseCoreArtifactDeclaration(input.artifact);
+    seed = await openSettingsCore({
+      executable: path.join(input.artifactRoot, artifact.binary.path),
+      buildId: artifact.build.buildId,
+      stateDirectory: stateRoot,
+      home,
+    });
+    let configuration = new ProductConfigurationService(
       new ProductSettingsStore({ root: stateRoot }),
       { homeDirectory: home },
     );
@@ -202,7 +217,11 @@ export async function run(input: {
       "settings-initialize",
       BUDGETS.initialize,
       "WITNESS_PHASE_UNKNOWN",
-      () => configuration.initialize(),
+      async () => {
+        await configuration.initialize();
+        configuration.attachDocuments(seed!.documents);
+        assert.equal((await seed!.documents.publish()).status, "done");
+      },
     );
     const settings = () => {
       const snapshot = configuration.snapshot();
@@ -259,6 +278,13 @@ export async function run(input: {
         true,
       );
     }
+    await seed.close();
+    seed = undefined;
+    configuration = new ProductConfigurationService(
+      new ProductSettingsStore({ root: stateRoot }),
+      { homeDirectory: home },
+    );
+    await configuration.initialize();
     const forbidden = async (): Promise<never> => {
       providerCalls++;
       throw new Error("PROVIDER_FORBIDDEN");
@@ -315,20 +341,8 @@ export async function run(input: {
         return host;
       },
     );
-    // Match normal main's required storage transport before retirement can read
-    // Settings. This is the existing document owner, not a fixture answer port.
-    host.connectSettingsStore((profileId) => {
-      const store = configuration.attachSettingsDeliveryStore({
-        profileId,
-        ownerId: "owner-desktop",
-      });
-      return {
-        read: (request) => store.read(request.deadlineMillis),
-        replace: (request) =>
-          store.replace(request.change, request.deadlineMillis),
-        fence: () => store.fence(),
-      };
-    });
+    // The settings owner asks its changes of the host's core, as main does.
+    configuration.attachDocuments(host.documents);
     if (gitWorkspaceId) {
       await verifyGitWorkspaceScopes({
         configuration,
@@ -363,11 +377,9 @@ export async function run(input: {
     // The normal desktop publishes workspace labels to the shared operations
     // store before the separate MCP adapter starts. This headless host has no
     // desktop renderer, so reproduce that owner publication explicitly.
-    const labels = new OperationsStore(
-      operationsDirectoryFromLifecycleRoot(lifecycleRoot),
-    );
-    labels.setWorkspaceLabels(settings().computer.workspaces);
-    assert.equal(await labels.shutdown(5000), true);
+    recorder = new OperationsStore(() => host!.operationsLink);
+    recorder.setWorkspaceLabels(settings().computer.workspaces);
+    assert.equal(await recorder.flush(5000), true);
     const challenge = randomUUID();
     const opened = await diagnostics.stage(
       "go-connector-open",
@@ -495,26 +507,14 @@ export async function run(input: {
           async () => {
             const operationId = object(input.report.gitShell).operationId;
             assert.equal(typeof operationId, "string");
-            const store = new OperationsStore(
-              operationsDirectoryFromLifecycleRoot(lifecycleRoot),
-            );
+            const store = new OperationsStore(() => host!.operationsLink);
             try {
               const context = host!.historyContext;
               assert.ok(context, "verified Go context is unavailable");
-              const collector = new ProcessAuditCollector(
-                store,
-                Date.now,
-                context.backendGeneration,
-              );
               const deadline = Date.now() + 12000;
               let observed = false;
               while (Date.now() < deadline && !observed) {
                 const snapshot = await store.snapshot(5000);
-                collector.observe(
-                  snapshot,
-                  host!.processAudit,
-                  () => !hostClosed,
-                );
                 const terminal = snapshot.entries.find(
                   (entry) =>
                     "schema" in entry &&
@@ -555,7 +555,7 @@ export async function run(input: {
                 operationId,
               });
             } finally {
-              assert.equal(await store.shutdown(5000), true);
+              assert.equal(await store.flush(5000), true);
             }
           },
         );
@@ -775,7 +775,14 @@ export async function run(input: {
       "go-withdraw",
       BUDGETS.request,
       "HOST_WITHDRAW_UNKNOWN",
-      () => host!.withdraw(),
+      // The host has no withdrawal of its own: Go withdraws around the write
+      // that removes the folder.
+      async () => {
+        assert.equal(
+          (await configuration.removeWorkspace(workspaceId)).ok,
+          true,
+        );
+      },
     );
     const revoked = await peer.call(
       "computer_workspace_read",
@@ -845,6 +852,11 @@ export async function run(input: {
       } catch (error) {
         noteCleanup(error);
       }
+    }
+    try {
+      await seed?.close();
+    } catch (error) {
+      noteCleanup(error);
     }
     // Terminal events are retained by Peer independently of close validation.
     // Do not spend another timeout or call close again to obtain these facts.

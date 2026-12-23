@@ -36,8 +36,6 @@ describe("runtime status wiring in main", () => {
     for (const name of [
       "runtime",
       "runtimeState",
-      "runtimeError",
-      "window",
       "desktopGoCore",
       "configuration",
       "selectedTaskId",
@@ -98,30 +96,20 @@ describe("runtime status wiring in main", () => {
     );
   });
 
-  it("reaches the request function at the call, through the global", async () => {
-    const { body } = await read();
-    // A stub installed on the global after start is still the one called.
-    expect(body).toContain("fetch: (input, init) => fetch(input, init),");
-  });
-
   it("builds the status lazily and caches it", async () => {
     const { source, body } = await read();
     expect(body).toContain("(runtimeStatusCache ??= createRuntimeStatus({");
     expect(source).toContain("let runtimeStatusCache");
   });
 
-  it("keeps thin wrappers that delegate to the one status under the old names", async () => {
+  it("keeps the thin wrapper that delegates to the one status", async () => {
     const { flat } = await read();
-    for (const wrapper of [
-      "function runtimeBase(): string | null { return runtimeStatus().runtimeBase(); }",
+    expect(flat).toContain(
       "function bootstrap() { return runtimeStatus().bootstrap(); }",
-      "function publishRuntimeStatus(): void { runtimeStatus().publishRuntimeStatus(); }",
-      'function runtimeJson( pathname: string, method = "GET", body?: unknown, ): Promise<unknown> { return runtimeStatus().runtimeJson(pathname, method, body); }',
-    ])
-      expect(flat).toContain(wrapper);
+    );
   });
 
-  it("no longer owns the payload, the status event, the mark or the runtime call", async () => {
+  it("no longer owns the payload or the mark, and calls no runtime", async () => {
     const source = everyStep();
     for (const moved of [
       "schema: 3,",
@@ -132,7 +120,6 @@ describe("runtime status wiring in main", () => {
       "farol-dev-mark.png",
       "farol-preview-mark.png",
       "nativeImage.createFromPath",
-      "channels.runtimeState",
       "authorization: `Bearer",
     ])
       expect(source).not.toContain(moved);
@@ -140,22 +127,10 @@ describe("runtime status wiring in main", () => {
 
   it("still lends the wrappers to every consumer by their old names", async () => {
     const flat = (step: string) => composition(step).replace(/\s+/g, " ");
-    // The task surfaces take the base address.
-    expect(flat("views")).toContain(
-      " runtimePartition: activeDesktopIdentity.runtimePartition, signInSurfaceId: base.signInSurfaceId, session, runtimeBase: later.runtimeBase,",
-    );
-    // The preview runtime publishes the status event.
-    expect(flat("views")).toContain(
-      " publishRuntimeStatus: later.publishRuntimeStatus,",
-    );
     const host = flat("host");
-    expect(host).toContain("runtimeBase: () => status.runtimeBase(),");
-    expect(host).toContain(
-      "publishRuntimeStatus: () => status.publishRuntimeStatus(),",
-    );
-    // The IPC table takes the payload and the runtime call.
+    // The IPC table takes the payload.
     expect(flat("status")).toContain(
-      " bootstrap, runtimeJson, configureProduct: later.configureProduct,",
+      " bootstrap, configureProduct: later.configureProduct,",
     );
     // The About panel, the Dock and the splash take the mark, the first and
     // last through the window chrome, which the host lends the one status.

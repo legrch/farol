@@ -15,16 +15,6 @@
   "baseline": [
     {
       "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/bridge/recovery.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/fence.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/bridge/recovery.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/lifecycle.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/computer-mcp/entry.ts",
       "detail": "Imports module internals: src/modules/computer/infra/mcp/fence.ts"
     },
@@ -32,156 +22,6 @@
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/computer-mcp/entry.ts",
       "detail": "Imports module internals: src/modules/computer/infra/mcp/lifecycle.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/chat/app/service/codex.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/chat/app/service/persistent-claude-handoff.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/native/admitted-claude-task-route.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/native/admitted-codex-task-route.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/native/authority.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/native/proxy.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/native/sandboxed-claude-print-host.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/native/sha256-handoff-request-digester.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/repo/journal.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/repo/private-claude-handoff-journal.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/computer/app/service/readonly.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/computer/app/service/run-mutable-computer-action.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/create-readonly-computer-mcp.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/dev-mcp-proof.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/fence.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/launch-contract.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/lifecycle.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/receipt.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/renewable-computer-authority.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/renewing-computer-contracts.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mutable-contract-handler.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/native/readonly.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/native/sandboxed-workspace-shell.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/native/sha256-workspace-mutation-digester.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/peer/claude-task-process-peer.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/readonly-contract-handler.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/approvals.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/current-owner-computer-approvals.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/in-memory-authorities.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/private-workspace-mutation-store.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -190,32 +30,7 @@
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/configuration/product.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/native/secrets.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/configuration/product.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/consent.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/configuration/product.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/settings.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/connector/contract.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/launch-contract.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/connector/contract.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/settings.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/core/authority.ts",
       "detail": "Imports module internals: src/modules/computer/infra/repo/settings.ts"
     },
     {
@@ -235,78 +50,8 @@
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/provider/context.ts",
-      "detail": "Imports module internals: src/modules/chat/domain/context-continuity.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/provider/context.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/repo/context.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/provider/continuity.ts",
-      "detail": "Imports module internals: src/modules/chat/app/port/source.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/provider/continuity.ts",
-      "detail": "Imports module internals: src/modules/chat/app/port/summarizer.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/provider/continuity.ts",
-      "detail": "Imports module internals: src/modules/chat/app/service/compact-context.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/provider/continuity.ts",
-      "detail": "Imports module internals: src/modules/chat/domain/checkpoint.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/provider/continuity.ts",
-      "detail": "Imports module internals: src/modules/chat/domain/context-continuity.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/provider/continuity.ts",
       "detail": "Imports module internals: src/modules/chat/infra/client/codec.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/provider/continuity.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/repo/context.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/recovery/computer.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/repo/journal.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/recovery/computer.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/fence.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/recovery/computer.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/lifecycle.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/recovery/computer.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/private-workspace-mutation-store.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/recovery/fence.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/repo/context.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/task/cleanup.ts",
-      "detail": "Imports module internals: src/modules/chat/domain/context-continuity.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -347,11 +92,6 @@
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/task/scope.ts",
       "detail": "Imports module internals: src/modules/computer/infra/native/readonly.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/task/state.ts",
-      "detail": "Imports module internals: src/modules/chat/domain/context-continuity.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -407,46 +147,6 @@
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/update/runtime.ts",
       "detail": "Imports module internals: src/modules/release/infra/native/verifier.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/chatgpt/summary.ts",
-      "detail": "Imports module internals: src/modules/chat/app/port/source.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/chatgpt/summary.ts",
-      "detail": "Imports module internals: src/modules/chat/app/port/summarizer.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/chatgpt/summary.ts",
-      "detail": "Imports module internals: src/modules/chat/domain/checkpoint.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/chatgpt/summary.ts",
-      "detail": "Imports module internals: src/modules/chat/domain/context-continuity.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/chatgpt/summary.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/client/codec.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/chatgpt/summary.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/repo/context.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/closed-empty-chat-recovery.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/fence.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/closed-empty-chat-recovery.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/lifecycle.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -571,37 +271,12 @@
     {
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "src/apps/desktop/main.ts",
-      "detail": "Imports module internals: src/modules/chat/app/service/persistent-chatgpt-handoff.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/main.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/client/codec.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/main.ts",
       "detail": "Imports module internals: src/modules/chat/infra/native/authority.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "src/apps/desktop/main.ts",
       "detail": "Imports module internals: src/modules/chat/infra/native/proxy.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/main.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/native/sha256-saved-chat-digester.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/main.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/repo/private-saved-chat-journal.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/dev-mcp-proof.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -622,11 +297,6 @@
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "src/apps/desktop/main.ts",
       "detail": "Imports module internals: src/modules/computer/infra/native/readonly.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/main.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/native/verification.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -695,16 +365,6 @@
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/saved-chat-bridge.ts",
-      "detail": "Imports module internals: src/modules/chat/app/service/persistent-chatgpt-handoff.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/saved-chat-browser.ts",
-      "detail": "Imports module internals: src/modules/chat/app/service/persistent-chatgpt-handoff.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
       "file": "src/apps/desktop/verification.ts",
       "detail": "Imports module internals: src/modules/computer/app/service/readonly.ts"
     },
@@ -762,16 +422,6 @@
       "code": "TS_FILE_WORD",
       "file": "apps/desktop/bridge/shell-runtime.ts",
       "detail": "File name is not one lowercase word: shell-runtime"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "apps/desktop/computer-mcp/codex-caller-relay-client.ts",
-      "detail": "File name is not one lowercase word: codex-caller-relay-client"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "apps/desktop/computer-mcp/saved-chat-bridge-client.ts",
-      "detail": "File name is not one lowercase word: saved-chat-bridge-client"
     },
     {
       "code": "TS_FILE_WORD",
@@ -845,21 +495,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/chatgpt-model-observation.ts",
-      "detail": "File name is not one lowercase word: chatgpt-model-observation"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/closed-empty-chat-recovery.ts",
-      "detail": "File name is not one lowercase word: closed-empty-chat-recovery"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/closed-startup-compatibility.ts",
-      "detail": "File name is not one lowercase word: closed-startup-compatibility"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/codex-agent-check-admission.ts",
       "detail": "File name is not one lowercase word: codex-agent-check-admission"
     },
@@ -867,11 +502,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/codex-caller-relay.ts",
       "detail": "File name is not one lowercase word: codex-caller-relay"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/codex-host-smoke.ts",
-      "detail": "File name is not one lowercase word: codex-host-smoke"
     },
     {
       "code": "TS_FILE_WORD",
@@ -945,23 +575,8 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/saved-chat-bridge.ts",
-      "detail": "File name is not one lowercase word: saved-chat-bridge"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/saved-chat-browser.ts",
-      "detail": "File name is not one lowercase word: saved-chat-browser"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/saved-chat-page-scripts.ts",
       "detail": "File name is not one lowercase word: saved-chat-page-scripts"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/saved-chat-preview-admission.ts",
-      "detail": "File name is not one lowercase word: saved-chat-preview-admission"
     },
     {
       "code": "TS_FILE_WORD",
@@ -975,11 +590,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/workspace-continuity-sequence.ts",
-      "detail": "File name is not one lowercase word: workspace-continuity-sequence"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/workspace-descriptor.ts",
       "detail": "File name is not one lowercase word: workspace-descriptor"
     },
@@ -987,16 +597,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/workspace-edit.ts",
       "detail": "File name is not one lowercase word: workspace-edit"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/runtime/parent-owned-runtime.ts",
-      "detail": "File name is not one lowercase word: parent-owned-runtime"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/boot/runtime-server.ts",
-      "detail": "File name is not one lowercase word: runtime-server"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1045,43 +645,8 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/app/port/claude-handoff.ts",
-      "detail": "File name is not one lowercase word: claude-handoff"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/app/service/compact-context.ts",
-      "detail": "File name is not one lowercase word: compact-context"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/app/service/persistent-chatgpt-handoff.ts",
-      "detail": "File name is not one lowercase word: persistent-chatgpt-handoff"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/app/service/persistent-claude-handoff.ts",
-      "detail": "File name is not one lowercase word: persistent-claude-handoff"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/modules/chat/app/service/read-codex-thread-runtime.ts",
       "detail": "File name is not one lowercase word: read-codex-thread-runtime"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/app/service/run-turn.ts",
-      "detail": "File name is not one lowercase word: run-turn"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/contract/claude-task-route.ts",
-      "detail": "File name is not one lowercase word: claude-task-route"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/contract/codex-task-route.ts",
-      "detail": "File name is not one lowercase word: codex-task-route"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1090,83 +655,8 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/domain/claude-print-stream.ts",
-      "detail": "File name is not one lowercase word: claude-print-stream"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/domain/context-continuity.ts",
-      "detail": "File name is not one lowercase word: context-continuity"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/infra/client/scripted-provider.ts",
-      "detail": "File name is not one lowercase word: scripted-provider"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/infra/native/admitted-claude-task-route.ts",
-      "detail": "File name is not one lowercase word: admitted-claude-task-route"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/infra/native/admitted-codex-task-route.ts",
-      "detail": "File name is not one lowercase word: admitted-codex-task-route"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/infra/native/sandboxed-claude-print-host.ts",
-      "detail": "File name is not one lowercase word: sandboxed-claude-print-host"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/modules/chat/infra/native/sha256-handoff-request-digester.ts",
       "detail": "File name is not one lowercase word: sha256-handoff-request-digester"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/infra/native/sha256-saved-chat-digester.ts",
-      "detail": "File name is not one lowercase word: sha256-saved-chat-digester"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/infra/peer/readonly-computer-peer.ts",
-      "detail": "File name is not one lowercase word: readonly-computer-peer"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/infra/repo/activity-log.ts",
-      "detail": "File name is not one lowercase word: activity-log"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/infra/repo/in-memory-checkpoints.ts",
-      "detail": "File name is not one lowercase word: in-memory-checkpoints"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/infra/repo/in-memory-context-sessions.ts",
-      "detail": "File name is not one lowercase word: in-memory-context-sessions"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/infra/repo/in-memory-turns.ts",
-      "detail": "File name is not one lowercase word: in-memory-turns"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/infra/repo/private-claude-handoff-journal.ts",
-      "detail": "File name is not one lowercase word: private-claude-handoff-journal"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/infra/repo/private-saved-chat-journal.ts",
-      "detail": "File name is not one lowercase word: private-saved-chat-journal"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/infra/server/preview-runtime.ts",
-      "detail": "File name is not one lowercase word: preview-runtime"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1175,18 +665,8 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/app/service/run-mutable-computer-action.ts",
-      "detail": "File name is not one lowercase word: run-mutable-computer-action"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/modules/computer/contract/execution-authority-contract.ts",
       "detail": "File name is not one lowercase word: execution-authority-contract"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/contract/mutable-computer-contract.ts",
-      "detail": "File name is not one lowercase word: mutable-computer-contract"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1195,98 +675,8 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/domain/task-grant-lifetime.ts",
-      "detail": "File name is not one lowercase word: task-grant-lifetime"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/modules/computer/infra/authority-contract-handler.ts",
       "detail": "File name is not one lowercase word: authority-contract-handler"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/fixture/create-fixture-contract.ts",
-      "detail": "File name is not one lowercase word: create-fixture-contract"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/fixture/fixture-readonly-workspace.ts",
-      "detail": "File name is not one lowercase word: fixture-readonly-workspace"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/mcp/codex-caller-relay-port.ts",
-      "detail": "File name is not one lowercase word: codex-caller-relay-port"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/mcp/create-readonly-computer-mcp.ts",
-      "detail": "File name is not one lowercase word: create-readonly-computer-mcp"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/mcp/dev-mcp-proof.ts",
-      "detail": "File name is not one lowercase word: dev-mcp-proof"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/mcp/launch-contract.ts",
-      "detail": "File name is not one lowercase word: launch-contract"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/mcp/published-guidance.ts",
-      "detail": "File name is not one lowercase word: published-guidance"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/mcp/renewable-computer-authority.ts",
-      "detail": "File name is not one lowercase word: renewable-computer-authority"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/mcp/renewing-computer-contracts.ts",
-      "detail": "File name is not one lowercase word: renewing-computer-contracts"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/mcp/workspace-bootstrap.ts",
-      "detail": "File name is not one lowercase word: workspace-bootstrap"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/mcp/workspace-catalogue.ts",
-      "detail": "File name is not one lowercase word: workspace-catalogue"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/mutable-contract-handler.ts",
-      "detail": "File name is not one lowercase word: mutable-contract-handler"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/native/sandboxed-workspace-shell.ts",
-      "detail": "File name is not one lowercase word: sandboxed-workspace-shell"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/native/sha256-workspace-mutation-digester.ts",
-      "detail": "File name is not one lowercase word: sha256-workspace-mutation-digester"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/peer/claude-task-process-peer.ts",
-      "detail": "File name is not one lowercase word: claude-task-process-peer"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/peer/claude-task-route-peer.ts",
-      "detail": "File name is not one lowercase word: claude-task-route-peer"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/peer/codex-task-route-peer.ts",
-      "detail": "File name is not one lowercase word: codex-task-route-peer"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1295,18 +685,8 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/repo/current-owner-computer-approvals.ts",
-      "detail": "File name is not one lowercase word: current-owner-computer-approvals"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/modules/computer/infra/repo/in-memory-authorities.ts",
       "detail": "File name is not one lowercase word: in-memory-authorities"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/repo/in-memory-workspace-mutations.ts",
-      "detail": "File name is not one lowercase word: in-memory-workspace-mutations"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1317,16 +697,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/modules/release/app/github-release.ts",
       "detail": "File name is not one lowercase word: github-release"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/pkg/async/deferred-gate.ts",
-      "detail": "File name is not one lowercase word: deferred-gate"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/pkg/kernel/infra/system-clock.ts",
-      "detail": "File name is not one lowercase word: system-clock"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1342,11 +712,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/pkg/product-settings/setup-entry.ts",
       "detail": "File name is not one lowercase word: setup-entry"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/pkg/sse/event-stream.ts",
-      "detail": "File name is not one lowercase word: event-stream"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1420,11 +785,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/ui/task-page.ts",
-      "detail": "File name is not one lowercase word: task-page"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/ui/update-block-message.ts",
       "detail": "File name is not one lowercase word: update-block-message"
     },
@@ -1462,11 +822,6 @@
       "code": "TS_FOLDER_WORD",
       "file": "src/pkg/product-settings",
       "detail": "Folder name is not one lowercase word: product-settings"
-    },
-    {
-      "code": "TS_FOLDER_WORD",
-      "file": "src/pkg/saved-chat-bridge",
-      "detail": "Folder name is not one lowercase word: saved-chat-bridge"
     },
     {
       "code": "TS_FOLDER_WORD",
@@ -1590,18 +945,8 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/computer-mcp/codex-caller-relay-client.ts",
-      "detail": "File with behavior has no co-located test: codex-caller-relay-client.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "apps/desktop/computer-mcp/main.ts",
       "detail": "File with behavior has no co-located test: main.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/computer-mcp/saved-chat-bridge-client.ts",
-      "detail": "File with behavior has no co-located test: saved-chat-bridge-client.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -1710,21 +1055,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/chatgpt-model-observation.ts",
-      "detail": "File with behavior has no co-located test: chatgpt-model-observation.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/closed-empty-chat-recovery.ts",
-      "detail": "File with behavior has no co-located test: closed-empty-chat-recovery.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/closed-startup-compatibility.ts",
-      "detail": "File with behavior has no co-located test: closed-startup-compatibility.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/codex-agent-check-admission.ts",
       "detail": "File with behavior has no co-located test: codex-agent-check-admission.test.ts"
     },
@@ -1732,11 +1062,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/codex-caller-relay.ts",
       "detail": "File with behavior has no co-located test: codex-caller-relay.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/codex-host-smoke.ts",
-      "detail": "File with behavior has no co-located test: codex-host-smoke.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -1820,23 +1145,8 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/saved-chat-bridge.ts",
-      "detail": "File with behavior has no co-located test: saved-chat-bridge.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/saved-chat-browser.ts",
-      "detail": "File with behavior has no co-located test: saved-chat-browser.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/saved-chat-page-scripts.ts",
       "detail": "File with behavior has no co-located test: saved-chat-page-scripts.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/saved-chat-preview-admission.ts",
-      "detail": "File with behavior has no co-located test: saved-chat-preview-admission.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -1850,11 +1160,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/workspace-continuity-sequence.ts",
-      "detail": "File with behavior has no co-located test: workspace-continuity-sequence.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/workspace-descriptor.ts",
       "detail": "File with behavior has no co-located test: workspace-descriptor.test.ts"
     },
@@ -1862,16 +1167,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/workspace-edit.ts",
       "detail": "File with behavior has no co-located test: workspace-edit.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/runtime/main.ts",
-      "detail": "File with behavior has no co-located test: main.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/runtime/parent-owned-runtime.ts",
-      "detail": "File with behavior has no co-located test: parent-owned-runtime.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -1915,38 +1210,8 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/app/service/compact-context.ts",
-      "detail": "File with behavior has no co-located test: compact-context.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/app/service/persistent-chatgpt-handoff.ts",
-      "detail": "File with behavior has no co-located test: persistent-chatgpt-handoff.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/app/service/persistent-claude-handoff.ts",
-      "detail": "File with behavior has no co-located test: persistent-claude-handoff.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/modules/chat/app/service/read-codex-thread-runtime.ts",
       "detail": "File with behavior has no co-located test: read-codex-thread-runtime.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/app/service/run-turn.ts",
-      "detail": "File with behavior has no co-located test: run-turn.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/contract/claude-task-route.ts",
-      "detail": "File with behavior has no co-located test: claude-task-route.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/contract/codex-task-route.ts",
-      "detail": "File with behavior has no co-located test: codex-task-route.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -1955,38 +1220,8 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/domain/claude-print-stream.ts",
-      "detail": "File with behavior has no co-located test: claude-print-stream.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/domain/context-continuity.ts",
-      "detail": "File with behavior has no co-located test: context-continuity.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/modules/chat/domain/turn.ts",
       "detail": "File with behavior has no co-located test: turn.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/infra/client/scripted-provider.ts",
-      "detail": "File with behavior has no co-located test: scripted-provider.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/infra/native/admitted-claude-task-route.ts",
-      "detail": "File with behavior has no co-located test: admitted-claude-task-route.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/infra/native/admitted-codex-task-route.ts",
-      "detail": "File with behavior has no co-located test: admitted-codex-task-route.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/infra/native/sandboxed-claude-print-host.ts",
-      "detail": "File with behavior has no co-located test: sandboxed-claude-print-host.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -1995,63 +1230,8 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/infra/native/sha256-saved-chat-digester.ts",
-      "detail": "File with behavior has no co-located test: sha256-saved-chat-digester.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/infra/peer/readonly-computer-peer.ts",
-      "detail": "File with behavior has no co-located test: readonly-computer-peer.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/infra/repo/activity-log.ts",
-      "detail": "File with behavior has no co-located test: activity-log.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/infra/repo/in-memory-checkpoints.ts",
-      "detail": "File with behavior has no co-located test: in-memory-checkpoints.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/infra/repo/in-memory-context-sessions.ts",
-      "detail": "File with behavior has no co-located test: in-memory-context-sessions.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/infra/repo/in-memory-turns.ts",
-      "detail": "File with behavior has no co-located test: in-memory-turns.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/infra/repo/private-claude-handoff-journal.ts",
-      "detail": "File with behavior has no co-located test: private-claude-handoff-journal.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/infra/repo/private-saved-chat-journal.ts",
-      "detail": "File with behavior has no co-located test: private-saved-chat-journal.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/infra/server/preview-runtime.ts",
-      "detail": "File with behavior has no co-located test: preview-runtime.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/modules/computer/app/service/delegate-execution-authority.ts",
       "detail": "File with behavior has no co-located test: delegate-execution-authority.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/app/service/run-mutable-computer-action.ts",
-      "detail": "File with behavior has no co-located test: run-mutable-computer-action.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/contract/mutable-computer-contract.ts",
-      "detail": "File with behavior has no co-located test: mutable-computer-contract.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -2060,93 +1240,8 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/domain/task-grant-lifetime.ts",
-      "detail": "File with behavior has no co-located test: task-grant-lifetime.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/modules/computer/infra/authority-contract-handler.ts",
       "detail": "File with behavior has no co-located test: authority-contract-handler.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/fixture/create-fixture-contract.ts",
-      "detail": "File with behavior has no co-located test: create-fixture-contract.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/fixture/fixture-readonly-workspace.ts",
-      "detail": "File with behavior has no co-located test: fixture-readonly-workspace.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/mcp/create-readonly-computer-mcp.ts",
-      "detail": "File with behavior has no co-located test: create-readonly-computer-mcp.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/mcp/dev-mcp-proof.ts",
-      "detail": "File with behavior has no co-located test: dev-mcp-proof.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/mcp/launch-contract.ts",
-      "detail": "File with behavior has no co-located test: launch-contract.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/mcp/published-guidance.ts",
-      "detail": "File with behavior has no co-located test: published-guidance.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/mcp/renewable-computer-authority.ts",
-      "detail": "File with behavior has no co-located test: renewable-computer-authority.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/mcp/renewing-computer-contracts.ts",
-      "detail": "File with behavior has no co-located test: renewing-computer-contracts.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/mcp/workspace-bootstrap.ts",
-      "detail": "File with behavior has no co-located test: workspace-bootstrap.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/mcp/workspace-catalogue.ts",
-      "detail": "File with behavior has no co-located test: workspace-catalogue.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/mutable-contract-handler.ts",
-      "detail": "File with behavior has no co-located test: mutable-contract-handler.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/native/sandboxed-workspace-shell.ts",
-      "detail": "File with behavior has no co-located test: sandboxed-workspace-shell.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/native/sha256-workspace-mutation-digester.ts",
-      "detail": "File with behavior has no co-located test: sha256-workspace-mutation-digester.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/peer/claude-task-process-peer.ts",
-      "detail": "File with behavior has no co-located test: claude-task-process-peer.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/peer/claude-task-route-peer.ts",
-      "detail": "File with behavior has no co-located test: claude-task-route-peer.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/peer/codex-task-route-peer.ts",
-      "detail": "File with behavior has no co-located test: codex-task-route-peer.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -2155,18 +1250,8 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/repo/current-owner-computer-approvals.ts",
-      "detail": "File with behavior has no co-located test: current-owner-computer-approvals.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/modules/computer/infra/repo/in-memory-authorities.ts",
       "detail": "File with behavior has no co-located test: in-memory-authorities.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/repo/in-memory-workspace-mutations.ts",
-      "detail": "File with behavior has no co-located test: in-memory-workspace-mutations.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -2185,18 +1270,8 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/pkg/async/deferred-gate.ts",
-      "detail": "File with behavior has no co-located test: deferred-gate.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/pkg/caller-relay/protocol.ts",
       "detail": "File with behavior has no co-located test: protocol.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/pkg/kernel/infra/system-clock.ts",
-      "detail": "File with behavior has no co-located test: system-clock.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -2212,11 +1287,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/pkg/product-settings/setup-entry.ts",
       "detail": "File with behavior has no co-located test: setup-entry.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/pkg/sse/event-stream.ts",
-      "detail": "File with behavior has no co-located test: event-stream.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -2302,11 +1372,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/ui/shell-action-policy.ts",
       "detail": "File with behavior has no co-located test: shell-action-policy.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/ui/task-page.ts",
-      "detail": "File with behavior has no co-located test: task-page.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

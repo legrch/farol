@@ -1,9 +1,8 @@
-// The two size limits of a context summary: how many characters the prompt may
-// carry, and how many bytes the checkpoint content may hold. Both are fixed
-// rules; the prompt budget can be overridden only by a valid whole number.
+// The size limit of a context summary's prompt, in characters. It is a fixed
+// rule, overridden only by a valid whole number. What a handoff and its
+// checkpoint may hold is Go's to say.
 
 export const DEFAULT_MAXIMUM_PROMPT_CHARACTERS = 128 * 1_024;
-export const MAXIMUM_CHECKPOINT_CONTENT_BYTES = 256 * 1_024;
 
 export function promptBudgetValid(budget: number): boolean {
   return Number.isSafeInteger(budget) && budget >= 1;

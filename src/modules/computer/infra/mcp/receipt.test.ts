@@ -1,11 +1,10 @@
-import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
-  PrivateConnectorVerificationRecorder,
+  CONNECTOR_VERIFICATION_RECEIPT_BASENAME,
   readConnectorVerificationReceipt,
 } from "./receipt";
 
@@ -46,41 +45,11 @@ describe("connector verification receipt", () => {
     expect((await fs.stat(root)).mode & 0o777).toBe(0o755);
   });
 
-  it("accepts one exact challenge and writes one content-free private receipt", async () => {
+  it("reads a private receipt an older version wrote, and only a private one", async () => {
     const root = await receiptRoot();
-    const challenge = "00000000-0000-4000-8000-000000000001";
-    const challengeSha256 = createHash("sha256")
-      .update(challenge)
-      .digest("hex");
-    const recorder = new PrivateConnectorVerificationRecorder(
-      { root, challengeSha256 },
-      { now: () => 1_789_516_800_000 },
-    );
-
-    expect(recorder.accepts(challenge)).toBe(true);
-    expect(recorder.accepts("00000000-0000-4000-8000-000000000002")).toBe(
-      false,
-    );
-    const recorded = await recorder.record({
-      challenge,
-      binding: {
-        ownerId: "owner-desktop",
-        sessionId: "session-route-a",
-        taskId: "task-route-a",
-        taskEpoch: 7,
-        participantId: "main-route-a",
-        turnId: "turn-route-a",
-        generation: 7,
-      },
-      callId: "remote-call-123",
-      workspaceId: "00000000-0000-4000-8000-000000000003",
-      entryCount: 4,
-      truncated: false,
-    });
-
-    expect(recorded.receipt).toEqual({
+    const receipt = {
       schema: 1,
-      challengeSha256,
+      challengeSha256: "a".repeat(64),
       ownerId: "owner-desktop",
       sessionId: "session-route-a",
       taskId: "task-route-a",
@@ -88,74 +57,24 @@ describe("connector verification receipt", () => {
       participantId: "main-route-a",
       turnId: "turn-route-a",
       generation: 7,
-      callIdSha256: createHash("sha256")
-        .update("remote-call-123")
-        .digest("hex"),
+      callIdSha256: "b".repeat(64),
       workspaceId: "00000000-0000-4000-8000-000000000003",
       operation: "workspace.list",
       entryCount: 4,
       truncated: false,
       recordedAt: "2026-09-16T00:00:00.000Z",
-    });
-    expect(recorded.receiptSha256).toMatch(/^[a-f0-9]{64}$/u);
-    expect(await readConnectorVerificationReceipt(root)).toEqual(
-      recorded.receipt,
-    );
-    expect((await fs.stat(root)).mode & 0o777).toBe(0o700);
-    expect(
-      (await fs.stat(path.join(root, "connector-verification-receipt.json")))
-        .mode & 0o777,
-    ).toBe(0o600);
-    expect(JSON.stringify(recorded.receipt)).not.toMatch(
-      /remote-call-123|Users\/|entry name/iu,
+    };
+    const target = path.join(root, CONNECTOR_VERIFICATION_RECEIPT_BASENAME);
+    await fs.mkdir(root, { mode: 0o700 });
+    await fs.writeFile(target, JSON.stringify(receipt), { mode: 0o600 });
+
+    await expect(readConnectorVerificationReceipt(root)).resolves.toEqual(
+      receipt,
     );
 
-    await expect(
-      recorder.record({
-        challenge,
-        binding: {
-          ownerId: "owner-desktop",
-          sessionId: "session-route-a",
-          taskId: "task-route-a",
-          taskEpoch: 7,
-          participantId: "main-route-a",
-          turnId: "turn-route-a",
-          generation: 7,
-        },
-        callId: "remote-call-456",
-        workspaceId: "00000000-0000-4000-8000-000000000003",
-        entryCount: 4,
-        truncated: false,
-      }),
-    ).rejects.toThrow("CONNECTOR_VERIFICATION_ALREADY_RECORDED");
-  });
-
-  it("refuses a wrong challenge without creating a receipt", async () => {
-    const root = await receiptRoot();
-    const challenge = "00000000-0000-4000-8000-000000000001";
-    const recorder = new PrivateConnectorVerificationRecorder({
-      root,
-      challengeSha256: createHash("sha256").update(challenge).digest("hex"),
-    });
-
-    await expect(
-      recorder.record({
-        challenge: "00000000-0000-4000-8000-000000000002",
-        binding: {
-          ownerId: "owner-desktop",
-          sessionId: "session-route-a",
-          taskId: "task-route-a",
-          taskEpoch: 7,
-          participantId: "main-route-a",
-          turnId: "turn-route-a",
-          generation: 7,
-        },
-        callId: "remote-call-123",
-        workspaceId: "00000000-0000-4000-8000-000000000003",
-        entryCount: 4,
-        truncated: false,
-      }),
-    ).rejects.toThrow("CONNECTOR_VERIFICATION_CHALLENGE_MISMATCH");
-    await expect(readConnectorVerificationReceipt(root)).resolves.toBeNull();
+    await fs.chmod(target, 0o644);
+    await expect(readConnectorVerificationReceipt(root)).rejects.toThrow(
+      "CONNECTOR_VERIFICATION_RECEIPT_UNSAFE",
+    );
   });
 });

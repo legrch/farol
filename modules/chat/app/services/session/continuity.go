@@ -52,14 +52,29 @@ func handoffLimits() session.HandoffLimits {
 	}
 }
 
+// LimitsQuery asks what the desktop's codec must hold a replacement to.
+type LimitsQuery struct{}
+
+// LimitsResult is what every replacement of this owner is held to.
+type LimitsResult struct{ Limits session.HandoffLimits }
+
+// Limits answers the ceilings of a handoff, which the desktop applies where it
+// writes the host's wire shapes.
+func (c *Continuity) Limits(context.Context, LimitsQuery) (*LimitsResult, error) {
+	return &LimitsResult{Limits: handoffLimits()}, nil
+}
+
 // ContinuityDependencies are what continuity needs of the outside.
 type ContinuityDependencies struct {
 	Owner, Profile string
 	// Live says whether a task is live in the product. A thread that is not
 	// has no epoch to continue: what the store still holds under its binding is
 	// left of a closed task and never goes into a turn. Nil means every one is.
-	Live   func(taskID string) bool
-	Store  repo.ContextStore
+	Live  func(taskID string) bool
+	Store repo.ContextStore
+	// Tasks and Fences serve a start and the close of a task.
+	Tasks  repo.ContextTasks
+	Fences client.ContextFences
 	Engine client.ContextEngine
 	Codec  client.ContextCodec
 	Clock  client.ContextClock
@@ -69,6 +84,8 @@ type ContinuityDependencies struct {
 	Gate owner.Gate
 	// Persisted, when set, hears of each durable state.
 	Persisted func(session.Session)
+	// Records, when set, keeps what a start concluded.
+	Records repo.ContextRecoveries
 }
 
 // Continuity owns the compactions of one provider profile.
@@ -87,6 +104,8 @@ type Continuity struct {
 type built struct {
 	replacement any
 	refusal     string
+	// unheard: the codec could not say, so refusal is no verdict.
+	unheard bool
 }
 
 func NewContinuity(deps ContinuityDependencies) (*Continuity, error) {
@@ -105,15 +124,33 @@ func NewContinuity(deps ContinuityDependencies) (*Continuity, error) {
 	return c, nil
 }
 
-// turn waits until no other call about the task runs, and returns its end.
-func (c *Continuity) turn(ctx context.Context, task string) (func(), error) {
+// lane holds one call about a task at a time.
+func (c *Continuity) lane(task string) chan struct{} {
 	c.deps.Gate.Lock()
+	defer c.deps.Gate.Unlock()
 	held := c.turns[task]
 	if held == nil {
 		held = make(chan struct{}, 1)
 		c.turns[task] = held
 	}
-	c.deps.Gate.Unlock()
+	return held
+}
+
+// idle is the end of a call that runs only when no other call about the task
+// does, or false.
+func (c *Continuity) idle(task string) (func(), bool) {
+	held := c.lane(task)
+	select {
+	case held <- struct{}{}:
+		return func() { <-held }, true
+	default:
+		return nil, false
+	}
+}
+
+// turn waits until no other call about the task runs, and returns its end.
+func (c *Continuity) turn(ctx context.Context, task string) (func(), error) {
+	held := c.lane(task)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -220,6 +257,9 @@ func (c *Continuity) Replace(ctx context.Context, cmd ReplaceCommand) (*ReplaceR
 	delete(c.preflights, operation)
 	c.deps.Gate.Unlock()
 	if err != nil {
+		if checked && preflight.unheard {
+			return nil, Code(preflight.refusal)
+		}
 		return nil, StateFailed
 	}
 	if code := classified(compacted.Session); code != "" {
@@ -240,9 +280,9 @@ func (c *Continuity) Replace(ctx context.Context, cmd ReplaceCommand) (*ReplaceR
 func (c *Continuity) build(request session.HostCompaction, checkpoint session.Envelope) built {
 	replacement, refusal, err := c.deps.Codec.Build(request, checkpoint, handoffLimits())
 	if err != nil {
-		return built{refusal: preflightFailed}
+		return built{refusal: preflightFailed, unheard: true}
 	}
-	return built{replacement, refusal}
+	return built{replacement: replacement, refusal: refusal}
 }
 
 func (b built) result() (*ReplaceResult, error) {

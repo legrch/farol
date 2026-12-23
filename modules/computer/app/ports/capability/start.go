@@ -1,0 +1,161 @@
+package capability
+
+import (
+	"context"
+	"time"
+
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/domain/document"
+	journal "github.com/legrch/farol/modules/computer/domain/journal"
+)
+
+// The owners around one start of the connector and its recovery, as their owner
+// uses them. Every one is in process. Each bounds its own wait: a start gives
+// them a context a cancellation does not end, so that what was dispatched is
+// waited for and recorded.
+
+// StartRecords is the settings document's owner as a start uses it. Every
+// change is one turn of that owner under the connector rule that decides it.
+type StartRecords interface {
+	// Current is the document, nil where the settings cannot be shown. It waits
+	// for no turn.
+	Current(context.Context) *document.Object
+	Stopped(context.Context, connector.Stop, time.Time) Recorded
+	Runtime(context.Context, connector.RuntimeObservation, time.Time) Recorded
+	Challenge(context.Context, connector.ChallengeRequest, time.Time) Recorded
+	CredentialMissing(context.Context) Recorded
+	App(context.Context, connector.AppSelection) Recorded
+	Client(context.Context, connector.ClientSelection, time.Time) Recorded
+}
+
+// StartReservation is the owner of a change of the authority as a start asks
+// it. Nothing waits for the reservation.
+type StartReservation interface {
+	// HoldStart takes it for a connector start; false where another holds it.
+	HoldStart(context.Context) (release func(), ok bool)
+	// Held reports that somebody holds it now.
+	Held(context.Context) bool
+}
+
+// StartSlot is the connector's one slot: whoever claims it excludes every other
+// start, check and verification.
+type StartSlot interface {
+	// Claim takes it without waiting; false where another task holds it.
+	Claim() (release func(), ok bool)
+	Busy() bool
+}
+
+// StartStops is the durable record of original stops, which restricts every
+// start while one is not over.
+type StartStops interface {
+	Status(context.Context) (journal.StopLedger, error)
+}
+
+// StartRevision orders what the lifecycle owner is asked against its Stops: the
+// owner's lifetime and the number of its newest Stop.
+type StartRevision struct {
+	Lifetime string
+	Stop     int
+}
+
+// StartLifecycle is the owner of the processes that execute Computer calls. A
+// preparation and a confirmation carry the revision their asker saw last and are
+// refused once it is not the current one, so neither speaks over a newer Stop.
+type StartLifecycle interface {
+	// Revision is the current one.
+	Revision(context.Context) (StartRevision, error)
+	// Prepare admits the launch contract of that digest. A refused one leaves the
+	// stop marker as it is.
+	Prepare(ctx context.Context, digest string, seen StartRevision) error
+	// HasUnconfirmedStop reports a stop that was asked for and never confirmed.
+	HasUnconfirmedStop(context.Context) (bool, error)
+	// BeginStop answers the revision of its Stop.
+	BeginStop(context.Context) (StartRevision, error)
+	WaitForStop(context.Context) error
+	ConfirmStop(ctx context.Context, seen StartRevision) error
+}
+
+// OpenRequest asks for one connector session.
+type OpenRequest struct {
+	RequestID, OperationID                  string
+	RuntimeID                               string
+	ComputerGeneration, ConnectorGeneration uint64
+	IntentDigest, ChallengeSHA256           string
+	// RecoveryFrom is the closed binding a recovery replaces.
+	RecoveryFrom *connector.Binding
+}
+
+// Opened is the launch contract of an opened session.
+type Opened struct{ LaunchFile, LaunchSHA256 string }
+
+// SessionClosure is the acknowledgement of one close of the session. Closed is
+// false where nothing was closed; the rest then says nothing.
+type SessionClosure struct {
+	Closed  bool
+	Binding connector.Binding
+	// Recovery is the receipt's own word on what may be opened next.
+	Recovery string
+}
+
+// StartSession is the connector session of the Go backend.
+type StartSession interface {
+	// Open answers a *connector.OpenError where it can say how it ended; any
+	// other error may have published.
+	Open(context.Context, OpenRequest) (Opened, error)
+	// Binding is the open session's; false where none is open.
+	Binding() (connector.Binding, bool)
+	// Close closes what the session serves and then the session. Nothing open is
+	// no error.
+	Close(context.Context) (SessionClosure, error)
+}
+
+// StartTunnel is the tunnel client as a start runs it.
+type StartTunnel interface {
+	Probe(context.Context, client.TunnelSelection) (*client.TunnelProbed, error)
+	Verify(context.Context, client.TunnelExecutable) error
+	Configure(context.Context, client.TunnelConfiguration) error
+	Doctor(context.Context, client.TunnelDoctor) error
+	Start(context.Context, client.TunnelStart) (*client.TunnelStarted, error)
+	Stop() error
+	Closing(bool)
+	State() client.TunnelState
+}
+
+// StartSamples takes one passive sample of the running transport and judges it.
+type StartSamples interface {
+	// Sample is false where no sample was taken. A backend that cannot be asked,
+	// or answers badly, is a sample of unknown verdict.
+	Sample(ctx context.Context, runtimeGeneration string) (connector.Verdict, bool)
+}
+
+// StartKeys is the private file of the control plane key.
+type StartKeys interface {
+	// Reference names the saved key for the tunnel client; stored is false where
+	// none is saved.
+	Reference(context.Context) (reference string, stored bool, err error)
+}
+
+// StartReceipts is the private verification receipt of the connector.
+type StartReceipts interface {
+	// Clear removes it; an absent one is no error.
+	Clear(context.Context) error
+}
+
+// StartDesktop is what only the desktop knows. All but Resources answer from
+// memory.
+type StartDesktop interface {
+	// Closed reports a Quit or an installed update.
+	Closed() bool
+	AgentActive() bool
+	// Configuring reports a configuration request being served.
+	Configuring() bool
+	// Fresh reports a session that never owned a tunnel an earlier run left.
+	Fresh() bool
+	// Fence is what the launch recovery of the execution fence left, nil where it
+	// could keep no record.
+	Fence() *connector.FenceRecovery
+	// Resources rechecks the installed image and names what the tunnel client
+	// runs from it.
+	Resources(context.Context) (client.TunnelMCP, error)
+}

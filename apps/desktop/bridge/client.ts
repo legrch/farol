@@ -3,7 +3,11 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
 import type { Writable } from "node:stream";
-import { BridgeError, RequestNotSentError } from "./errors.ts";
+import {
+  BridgeError,
+  RequestNotSentError,
+  ReadExpiredError,
+} from "./errors.ts";
 import { Decoder, frame } from "./frame.ts";
 import {
   diagnosticExpired,
@@ -61,6 +65,7 @@ export {
   BridgeError,
   HealthObservationExpiredError,
   PollingObservationExpiredError,
+  ReadExpiredError,
   RequestNotSentError,
 } from "./errors.ts";
 type Pending = {
@@ -71,10 +76,12 @@ type Pending = {
   timeoutCheck?: ReturnType<typeof setImmediate>;
   poll?: Readonly<{
     deadlineMillis: number;
-    shape: "BrowserNextResult" | "SettingsStoreNextResult";
+    shape: "BrowserNextResult" | "SettingsDocumentState";
   }>;
   observation?: PollingObservation;
   healthObservation?: HealthObservation;
+  // Where the answer of a read goes if it comes after its deadline.
+  late?: (outcome: Outcome) => void;
   operationId?: string;
   handshake?: Handshake;
 };
@@ -100,6 +107,12 @@ export class Client {
   // its correlation. At capacity only new diagnostics backpressure; ordinary
   // requests stay independent.
   private expiredDiagnostics = new Map<string, DiagnosticObservation>();
+  // Reads that expired alone and are still awaited. At capacity only new ones
+  // backpressure.
+  private expiredReads = new Map<
+    string,
+    Readonly<{ callerId: string; late: (outcome: Outcome) => void }>
+  >();
   // Every wire request carries the next sequence of its lane under this
   // connection nonce: ordinary calls share one lane, each registered read-only
   // poll has its own. Constant state replaces a lifetime request history, so
@@ -283,6 +296,9 @@ export class Client {
       timeoutMs?: number;
       // Trusted host budget only; never sent as transport or provider authority.
       deadlineAtMillis?: number;
+      // For a read that may take long: its expiry ends this call only, and a
+      // later answer goes here.
+      late?: (outcome: Outcome) => void;
     } = {},
   ): Promise<Outcome> {
     if (!this.context)
@@ -297,6 +313,7 @@ export class Client {
       options.operationId,
       undefined,
       options.deadlineAtMillis,
+      options.late,
     );
   }
   subscribe(listener: (event: EventData, stale: boolean) => void): () => void {
@@ -355,6 +372,7 @@ export class Client {
     operationId?: string,
     handshake?: Handshake,
     deadlineAtMillis?: number,
+    late?: (outcome: Outcome) => void,
   ): Promise<Outcome> {
     if (this.stopped)
       return Promise.reject(
@@ -372,7 +390,11 @@ export class Client {
       this.writerBusy ||
       (readLane === "health" || pollingObservation
         ? this.expiredDiagnostics.size + pendingDiagnostics >= 32
-        : this.pending.size - pendingDiagnostics >= 32)
+        : this.pending.size - pendingDiagnostics >= 32) ||
+      (late &&
+        this.expiredReads.size +
+          [...this.pending.values()].filter((item) => item.late).length >=
+          16)
     )
       return Promise.reject(new RequestNotSentError());
     if (reservedRequestId(id))
@@ -439,6 +461,14 @@ export class Client {
         if (!pending) return;
         const diagnostic = diagnosticObservation(pending);
         this.pending.delete(wireId);
+        if (pending.late) {
+          this.expiredReads.set(wireId, {
+            callerId: pending.callerId,
+            late: pending.late,
+          });
+          pending.reject(new ReadExpiredError());
+          return;
+        }
         if (diagnostic) {
           // This read timed out, not its shared backend. Retain bounded
           // metadata until the original reply, never resend or restore it.
@@ -471,7 +501,7 @@ export class Client {
                 shape:
                   readLane === "browser"
                     ? ("BrowserNextResult" as const)
-                    : ("SettingsStoreNextResult" as const),
+                    : ("SettingsDocumentState" as const),
               },
             }),
         ...(pollingObservation
@@ -502,6 +532,7 @@ export class Client {
             }
           : {}),
         ...(operationId !== undefined ? { operationId } : {}),
+        ...(late ? { late } : {}),
         ...(handshake ? { handshake } : {}),
       });
       try {
@@ -539,6 +570,31 @@ export class Client {
       return;
     }
     const response = value as Response;
+    const overdue = response.id
+      ? this.expiredReads.get(response.id)
+      : undefined;
+    if (overdue) {
+      const result = response.result;
+      if (
+        !result ||
+        result.requestId !== response.id ||
+        result.operationId !== undefined ||
+        (this.context &&
+          (result.context.profileId !== this.context.profileId ||
+            result.context.backendGeneration !==
+              this.context.backendGeneration))
+      ) {
+        this.fail("crossed_response_context");
+        return;
+      }
+      this.expiredReads.delete(response.id!);
+      try {
+        overdue.late({ ...result, requestId: overdue.callerId });
+      } catch {
+        // The receiver cannot invalidate the pipe.
+      }
+      return;
+    }
     const expired = response.id
       ? this.expiredDiagnostics.get(response.id)
       : undefined;
@@ -690,6 +746,7 @@ export class Client {
     }
     this.pending.clear();
     this.expiredDiagnostics.clear();
+    this.expiredReads.clear();
     if (!this.owned) {
       for (const detach of this.detachStreams) detach();
       this.detachStreams = [];

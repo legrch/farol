@@ -100,10 +100,9 @@ describe("ChatGPT read-only host wiring in main", () => {
     expect(source.match(/readonlyDiscardAttempts/g)).toHaveLength(2);
   });
 
-  it("shares the discard helper by reference and keeps the authority construction in the desktop composition", async () => {
+  it("lends Go's prepared task by reference and keeps the authority construction in the desktop composition", async () => {
     const { source, owner, body } = await factoryBody();
-    expect(body).toContain(" discardPreparedChatGptTask, }");
-    expect(owner).toMatch(/\n  function discardPreparedChatGptTask\(/);
+    expect(body).toContain(" preparedTasks: ports.preparedTasks, }");
     // The host holds no authority port: the read-only verification authority is
     // built by the desktop composition (verification.ts, wired in the tasks step),
     // against the real authority types.
@@ -131,8 +130,8 @@ describe("ChatGPT read-only host wiring in main", () => {
     expect(source).toContain(
       'import { assembleChatTasks } from "../chat/assembly";',
     );
-    expect(owner).toContain(
-      'import { createReadonlyHost, type ReadonlyHostPorts } from "./readonly";',
+    expect(flat(owner)).toContain(
+      'import { createReadonlyHost, type ReadonlyDiscard, type ReadonlyHostPorts, } from "./readonly";',
     );
   });
 

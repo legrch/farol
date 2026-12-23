@@ -11,7 +11,6 @@ import { waitForConnectorAppReceipt } from "./wait";
 import { connectorVerificationProof } from "./proof";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { SummaryFenceRecovery } from "../recovery/fence";
-import { verifySelectedTunnelClient } from "./executable";
 import type {
   ProductConfigurationResult,
   SeparateAppVerificationScope,
@@ -24,11 +23,7 @@ import type { OperationsStore } from "../operations/store";
 import type { createInstalledUpdateHost } from "../update/host";
 import { createConnectorCheck } from "./check";
 import { createConnectorStart, reportConnectorTransport } from "./start";
-import {
-  createConnectorStop,
-  type ConnectorStopPorts,
-  type StopLifecycle,
-} from "./stop";
+import { createConnectorStop, type StopLifecycle } from "./stop";
 import { connectorSupervisor } from "./supervisor";
 import { createConnectorVerify } from "./verify";
 
@@ -66,7 +61,6 @@ export type ConnectorAssemblyPorts<L extends ConnectorLifecycle> = Readonly<{
   liveTaskRoutes: () => Map<string, ChatGptRoute>;
   summaryFenceRecovery: () => SummaryFenceRecovery | null;
   installedUpdates: () => ReturnType<typeof createInstalledUpdateHost>;
-  savedChatBridge: () => ConnectorStopPorts<L>["saved"];
   powerMonitor: () => Pick<PowerMonitor, "on" | "removeListener">;
   desktopAdmission: DesktopAdmission;
   authorityTransitions: AuthorityTransitionReservation;
@@ -163,6 +157,15 @@ export function assembleConnector<L extends ConnectorLifecycle>(
     return connectorVerify().verifySecureMcpApp(separate);
   }
 
+  // Go confirms the saved file; without its runtime it is not trusted.
+  async function verifySelectedTunnelClient(
+    selection: Readonly<{ executablePath: string; executableSha256: string }>,
+  ): Promise<void> {
+    const runtime = state.runtime.get();
+    if (!runtime) throw new Error("TUNNEL_CLIENT_EXECUTABLE_UNSAFE");
+    await runtime.verify(selection);
+  }
+
   function connectorStart() {
     return (connectorStartCache ??= createConnectorStart({
       configuration: ports.configuration,
@@ -200,7 +203,6 @@ export function assembleConnector<L extends ConnectorLifecycle>(
     return (connectorStopCache ??= createConnectorStop({
       secureMcpConnectorRuntime: state.runtime.get,
       desktopGoCore: ports.desktopGoCore,
-      saved: ports.savedChatBridge(),
       operationsStore,
       statePaths,
       createLifecycle: ports.createLifecycle,

@@ -2,10 +2,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  ProductConfigurationService,
-  ProductSettingsStore,
-} from "../../apps/desktop/configuration/product";
+import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
+import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
 
 // Real disposable filesystem and original Settings schema. No Go process,
 // Electron, authority, provider, migration or installed profile is exercised.
@@ -47,7 +45,7 @@ async function fingerprint(file: string) {
 describe("existing-only Settings input for recovery", () => {
   it("reads saved Settings while preserving configuration and interrupted-session evidence", async () => {
     const f = await fixture();
-    const expected = await f.store.load();
+    const expected = JSON.parse(await fs.readFile(f.file, "utf8")) as unknown;
     const marker = path.join(f.root, "running.json");
     await fs.writeFile(
       marker,

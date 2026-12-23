@@ -16,8 +16,8 @@ import {
   ProductConfigurationEvidenceSchema,
   type ProductConfigurationSnapshot,
 } from "../../src/pkg/product-settings/contract";
+import type { ComputerReadRequest } from "../../apps/desktop/bridge/wire";
 import {
-  resolveOperationTarget,
   unknownWorkspace,
   type OperationWorkspaceLabels,
 } from "../../apps/desktop/operations/target";
@@ -39,6 +39,16 @@ import {
   writeSupportExport,
 } from "../../src/apps/desktop/support-export";
 import { OperationsStore } from "../../apps/desktop/operations/store";
+import { queuedEntry } from "../../apps/desktop/operations/queue";
+import {
+  BridgeError,
+  RequestNotSentError,
+} from "../../apps/desktop/bridge/errors";
+import {
+  answered,
+  fakeOperationsLog,
+  type FakeLog,
+} from "../support/operations-log";
 import {
   operationResult,
   observeOperation,
@@ -66,18 +76,34 @@ afterEach(async () => {
     .forEach((root) => fs.rmSync(root, { recursive: true, force: true }));
 });
 function setup(
-  limits = { days: 30, bytes: 8192, segmentBytes: 512, entries: 100 },
+  queueLimit?: number,
+  queueByteLimit?: number,
+  log = fakeOperationsLog(),
 ) {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "farol-operations-"));
-  roots.push(directory);
   let now = 1792670400000;
-  const store = new OperationsStore(directory, () => now, limits);
+  const store = new OperationsStore(
+    () => log.link,
+    () => now,
+    queueLimit,
+    queueByteLimit,
+    5,
+  );
   stores.push(store);
-  return {
-    directory,
-    now: (n: number) => (now += n),
-    store,
+  return { log, now: (n: number) => (now += n), store };
+}
+/** A log whose first answer of one method waits until released. */
+function held(method: string, queueLimit = 4, queueByteLimit?: number) {
+  const entered = deferred(),
+    release = deferred();
+  const f = setup(queueLimit, queueByteLimit);
+  f.log.intercept = (called) => {
+    if (called !== method) return undefined;
+    f.log.intercept = undefined;
+    entered.resolve();
+    const body = f.log.calls.at(-1)!.body;
+    return release.promise.then(() => f.log.take(method, body));
   };
+  return { ...f, entered, release };
 }
 it("retains a correlated safe diagnostic on the original read lifecycle", async () => {
   const { store } = setup();
@@ -101,65 +127,64 @@ it("retains a correlated safe diagnostic on the original read lifecycle", async 
     readDiagnostic: { stage: "policy", reason: "policy_denied" },
   });
 });
-it("looks up one bounded diagnostic only while its exact target is authorized", async () => {
-  const { store } = setup();
-  store.setWorkspaceLabels([{ workspaceId: "workspace", label: "Docs" }]);
-  const metadata: OperationMetadata = {
-    source: "ChatGPT",
-    kind: "computer_workspace_read",
-    target: { workspace: "workspace", relativePath: "note.md" },
-    requestId: "07f13182-1414-4e08-b579-f468c6fa2e64",
-  };
-  const finish = store.begin(metadata);
-  metadata.readDiagnostic = { stage: "target", reason: "link_not_supported" };
-  metadata.diagnosticBinding = "a".repeat(64);
-  finish("refused", "WORKSPACE_PATH_REFUSED", 1);
-  expect(await store.flush(5000)).toBe(true);
-  const allow = vi.fn(async () => "a".repeat(64));
-  expect(
-    await store.lookupReadDiagnostic(
-      metadata.requestId!,
-      "workspace",
-      "note.md",
-      allow,
-    ),
-  ).toEqual({
+it("asks the log to look up a diagnostic only once its own records are stored", async () => {
+  const { store, log } = setup();
+  const requestId = "07f13182-1414-4e08-b579-f468c6fa2e64";
+  const read = {
+    workspaceId: "workspace",
+    relativePath: "note.md",
+  } as ComputerReadRequest;
+  let answer: unknown = {
     status: "found",
-    requestId: metadata.requestId,
+    stage: "target",
+    reason: "link_not_supported",
+  };
+  log.intercept = (method) =>
+    method === "operation.log.lookup"
+      ? Promise.resolve(answered(answer))
+      : undefined;
+  store.record(metadata, "done", null, 1);
+  expect(await store.lookupReadDiagnostic(requestId, read)).toEqual({
+    status: "found",
+    requestId,
     diagnostic: { stage: "target", reason: "link_not_supported" },
   });
-  expect(allow).toHaveBeenCalledTimes(2);
-  const revoked = vi
-    .fn()
-    .mockResolvedValueOnce("a".repeat(64))
-    .mockResolvedValueOnce(null);
-  expect(
-    await store.lookupReadDiagnostic(
-      metadata.requestId!,
-      "workspace",
-      "note.md",
-      revoked,
-    ),
-  ).toEqual({ status: "unavailable" });
-  expect(
-    await store.lookupReadDiagnostic(
-      metadata.requestId!,
-      "workspace",
-      "note.md",
-      async () => "b".repeat(64),
-    ),
-  ).toEqual({ status: "unavailable" });
-  expect(
-    await store.lookupReadDiagnostic(
-      metadata.requestId!,
-      "workspace",
-      "other.md",
-      allow,
-    ),
-  ).toEqual({ status: "not_retained" });
+  expect(log.calls.map(({ method }) => method)).toEqual([
+    "operation.log.append",
+    "operation.log.flush",
+    "operation.log.lookup",
+  ]);
+  expect(log.calls.at(-1)!.body).toMatchObject({
+    requestId,
+    read,
+    diagnostics: { writeFailures: 0 },
+  });
+  for (const status of ["unavailable", "incomplete", "not_retained"]) {
+    answer = { status };
+    expect(await store.lookupReadDiagnostic(requestId, read)).toEqual({
+      status,
+    });
+  }
+  answer = { status: "found", stage: "target", reason: "/private/path" };
+  expect(await store.lookupReadDiagnostic(requestId, read)).toEqual({
+    status: "unavailable",
+  });
+  // What this process could not store proves nothing about the log.
+  log.intercept = (method) =>
+    method === "operation.log.flush"
+      ? Promise.reject(new BridgeError("unknown", "response_timeout"))
+      : undefined;
+  expect(await store.lookupReadDiagnostic(requestId, read)).toEqual({
+    status: "incomplete",
+  });
+  log.intercept = undefined;
+  await store.shutdown(5000);
+  expect(await store.lookupReadDiagnostic(requestId, read)).toEqual({
+    status: "unavailable",
+  });
 });
 it("persists unmapped-code counts across restart and exposes only safe unknown records", async () => {
-  const { store, directory } = setup();
+  const { store, log } = setup();
   const metadata = {
     source: "You",
     kind: "general.update",
@@ -171,8 +196,7 @@ it("persists unmapped-code counts across restart and exposes only safe unknown r
   }));
   store.record(metadata, "done", "PRIVATE_FUTURE_CODE", 1);
   expect(await store.shutdown(5000)).toBe(true);
-  const restarted = new OperationsStore(directory, () => 1792670400000);
-  stores.push(restarted);
+  const restarted = setup(undefined, undefined, log).store;
   const snapshot = await restarted.snapshot(5000);
   expect(snapshot.unmappedCodes).toBe(2);
   expect(snapshot.entries).toMatchObject([
@@ -270,109 +294,8 @@ it.each([
 ] as const)("preserves classified outcome %#", (value, outcome) =>
   expect(operationResult(value).outcome).toBe(outcome),
 );
-it("survives restart and skips/counts corrupt and content-bearing lines", async () => {
-  const { store, directory } = setup();
-  store.record(
-    {
-      source: "ChatGPT",
-      kind: "computer_workspace_read",
-      target: { workspace: "Test", relativePath: "README.md" },
-    },
-    "unknown",
-    "UNCONFIRMED",
-    12,
-  );
-  await store.flush(5000);
-  const file = path.join(
-    directory,
-    fs.readdirSync(directory).find((f) => f.endsWith(".jsonl"))!,
-  );
-  fs.appendFileSync(
-    file,
-    "corrupt\n" +
-      JSON.stringify({
-        ...(await store.snapshot(5000)).entries[0],
-        prompt: "PRIVATE-CANARY",
-      }) +
-      "\n",
-  );
-  const restarted = new OperationsStore(directory, () => 1792670400000);
-  stores.push(restarted);
-  expect(await restarted.snapshot(5000)).toMatchObject({
-    entries: [{ outcome: "unknown", durationMs: 12 }],
-    corruptLines: 2,
-  });
-  expect(JSON.stringify(await restarted.snapshot(5000))).not.toContain(
-    "PRIVATE-CANARY",
-  );
-  expect(fs.statSync(file).mode & 0o777).toBe(0o600);
-  expect(fs.statSync(directory).mode & 0o777).toBe(0o700);
-});
-
-it("reads mixed V1 and bounded V2 observations without rewriting history or accepting future schemas", async () => {
-  const { store, directory } = setup({
-    days: 30,
-    bytes: 8192,
-    segmentBytes: 4096,
-    entries: 100,
-  });
-  store.record(
-    { source: "You", kind: "hub.start", target: {} },
-    "unknown",
-    "UNCONFIRMED",
-    12,
-  );
-  await store.flush(5000);
-  const file = path.join(
-    directory,
-    fs.readdirSync(directory).find((name) => name.endsWith(".jsonl"))!,
-  );
-  const v1Bytes = fs.readFileSync(file, "utf8");
-  const v1 = JSON.parse(v1Bytes);
-  const v2 = {
-    ...v1,
-    id: "c7b853ec-0862-4540-8e29-e1b680d5149d",
-    schema: "farol.operation/2",
-    durationMs: null,
-    operationRef: {
-      owner: "computer.process",
-      operationId: "start-1",
-      buildId: "build",
-      runtimeId: "runtime-1",
-      binding: "accepted",
-    },
-    subjectRef: null,
-    timing: { requestedAt: v1.at, startedAt: null, endedAt: null },
-    exit: null,
-    executionFacts: null,
-  };
-  fs.appendFileSync(
-    file,
-    JSON.stringify(v2) +
-      "\n" +
-      JSON.stringify({ ...v2, schema: "farol.operation/3" }) +
-      "\n" +
-      JSON.stringify({ ...v2, stdout: "PRIVATE-CANARY" }) +
-      "\n",
-  );
-  const savedBytes = fs.readFileSync(file, "utf8");
-  const restarted = new OperationsStore(directory, () => 1792670400000);
-  stores.push(restarted);
-  const snapshot = await restarted.snapshot(5000);
-  expect(snapshot.entries).toHaveLength(2);
-  expect(snapshot.entries).toContainEqual(v2);
-  expect(
-    snapshot.entries.some(
-      (entry) => entry.outcome === "unknown" && !("schema" in entry),
-    ),
-  ).toBe(true);
-  expect(snapshot.corruptLines).toBe(2);
-  expect(JSON.stringify(snapshot)).not.toContain("PRIVATE-CANARY");
-  expect(fs.readFileSync(file, "utf8")).toBe(savedBytes);
-  expect(savedBytes.startsWith(v1Bytes)).toBe(true);
-});
 it("persists requested process identity separately from a distinct cancel subject", async () => {
-  const { store, directory } = setup();
+  const { store, log } = setup();
   const ref = {
     owner: "computer.process" as const,
     operationId: "start-id",
@@ -413,12 +336,7 @@ it("persists requested process identity separately from a distinct cancel subjec
       }),
     ]),
   );
-  const all = fs
-    .readdirSync(directory)
-    .filter((name) => name.endsWith(".jsonl"))
-    .map((name) => fs.readFileSync(path.join(directory, name), "utf8"))
-    .join("");
-  expect(all).not.toContain("secret command");
+  expect(JSON.stringify(log.sent())).not.toContain("secret command");
 });
 it("marks the start binding accepted only after a confirmed start response", async () => {
   const { store } = setup();
@@ -445,230 +363,6 @@ it("marks the start binding accepted only after a confirmed start response", asy
       operationRef: { ...ref, binding: "accepted" },
     }),
   ]);
-});
-it("appends a late terminal fact once without replacing the original unknown", async () => {
-  const { store, directory } = setup();
-  const ref = {
-    owner: "computer.process" as const,
-    operationId: "start-id",
-    buildId: "build",
-    runtimeId: "runtime",
-    binding: "requested" as const,
-  };
-  const fact = {
-    operationId: "start-id",
-    buildId: "build",
-    runtimeId: "runtime",
-    exitCode: 7,
-    exitSignal: 0,
-    rootWaited: true,
-    outputDrained: true,
-    groupCleanup: "confirmed" as const,
-    descendantCleanup: "unverified" as const,
-    timedOut: false,
-    authorityLost: false,
-  };
-  const finish = store.beginExecution(
-    { source: "ChatGPT", kind: "computer_shell_start", target: {} },
-    { operationRef: ref, subjectRef: null },
-  );
-  finish("unknown", "UNCONFIRMED", 12);
-  await store.flush(5000);
-  const file = path.join(
-    directory,
-    fs.readdirSync(directory).find((name) => name.endsWith(".jsonl"))!,
-  );
-  const before = fs.readFileSync(file, "utf8");
-  expect(
-    await store.recordTerminalObservation(ref, {
-      ...fact,
-      auditDetails: {
-        command: {
-          state: "withheld",
-          reason: "inline_body",
-          text: "PRIVATE-CANARY",
-        },
-        stdout: { state: "filtered" },
-        stderr: { state: "filtered" },
-      },
-    }),
-  ).toBe("unavailable");
-  expect(fs.readFileSync(file, "utf8")).not.toContain("PRIVATE-CANARY");
-  const large = { state: "filtered" as const, text: "\n".repeat(2048) };
-  const largeFact = {
-    ...fact,
-    auditDetails: { command: large, stdout: large, stderr: large },
-  };
-  expect(
-    await Promise.all([
-      store.recordTerminalObservation(ref, largeFact),
-      store.recordTerminalObservation(ref, largeFact),
-    ]),
-  ).toEqual(["recorded", "duplicate"]);
-  expect(
-    await store.recordTerminalObservation(ref, { ...fact, exitCode: 9 }),
-  ).toBe("conflict");
-  expect(
-    await store.recordTerminalObservation(ref, {
-      ...fact,
-      runtimeId: "foreign",
-    }),
-  ).toBe("unavailable");
-  const entries = (await store.snapshot(5000)).entries;
-  expect(entries).toHaveLength(2);
-  expect(entries).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({
-        outcome: "unknown",
-        kind: "computer_shell_start",
-        operationRef: ref,
-      }),
-      expect.objectContaining({
-        kind: "computer.process.terminal",
-        durationMs: null,
-        exit: { kind: "code", value: 7 },
-        operationRef: { ...ref, binding: "accepted" },
-        auditDetails: {
-          command: { state: "withheld", reason: "entry_limit" },
-          stdout: { state: "withheld", reason: "entry_limit" },
-          stderr: { state: "withheld", reason: "entry_limit" },
-        },
-      }),
-    ]),
-  );
-  expect(fs.readFileSync(file, "utf8").startsWith(before)).toBe(true);
-});
-
-it("does not repeat a terminal journal write whose acknowledgement is unknown", async () => {
-  const { store } = setup();
-  const ref = {
-    owner: "computer.process" as const,
-    operationId: "start-id",
-    buildId: "build",
-    runtimeId: "runtime",
-    binding: "requested" as const,
-  };
-  const fact = {
-    operationId: "start-id",
-    buildId: "build",
-    runtimeId: "runtime",
-    exitCode: 0,
-    exitSignal: 0,
-    rootWaited: true,
-    outputDrained: true,
-    groupCleanup: "confirmed" as const,
-    descendantCleanup: "confirmed" as const,
-    timedOut: false,
-    authorityLost: false,
-  };
-  const finish = store.beginExecution(
-    { source: "ChatGPT", kind: "computer_shell_start", target: {} },
-    { operationRef: ref, subjectRef: null },
-  );
-  finish("unknown", "UNCONFIRMED", 1);
-  await store.flush(5000);
-  const flush = vi.spyOn(store, "flush").mockResolvedValueOnce(false);
-  expect(await store.recordTerminalObservation(ref, fact)).toBe("unknown");
-  expect(await store.recordTerminalObservation(ref, fact)).toBe("unknown");
-  expect(flush).toHaveBeenCalledTimes(1);
-  flush.mockRestore();
-});
-it("does not append a terminal observation when the journal snapshot is unreliable", async () => {
-  const { store } = setup();
-  const ref = {
-    owner: "computer.process" as const,
-    operationId: "start-id",
-    buildId: "build",
-    runtimeId: "runtime",
-    binding: "requested" as const,
-  };
-  const fact = {
-    operationId: "start-id",
-    buildId: "build",
-    runtimeId: "runtime",
-    exitCode: 0,
-    exitSignal: 0,
-    rootWaited: true,
-    outputDrained: true,
-    groupCleanup: "confirmed" as const,
-    descendantCleanup: "confirmed" as const,
-    timedOut: false,
-    authorityLost: false,
-  };
-  const finish = store.beginExecution(
-    { source: "ChatGPT", kind: "computer_shell_start", target: {} },
-    { operationRef: ref, subjectRef: null },
-  );
-  finish("unknown", "PROCESS_OUTCOME_UNKNOWN", 1);
-  await store.flush(5000);
-  const baseline = await store.snapshot(5000);
-  const read = vi
-    .spyOn(store, "snapshot")
-    .mockResolvedValueOnce({ ...baseline, readIncomplete: true });
-  expect(await store.recordTerminalObservation(ref, fact)).toBe("unavailable");
-  read.mockRestore();
-  expect((await store.snapshot(5000)).entries).toHaveLength(1);
-});
-it("does not confuse a historical write failure with an incomplete current snapshot", async () => {
-  const { store } = setup();
-  const ref = {
-    owner: "computer.process" as const,
-    operationId: "start-id",
-    buildId: "build",
-    runtimeId: "runtime",
-    binding: "requested" as const,
-  };
-  const fact = {
-    operationId: "start-id",
-    buildId: "build",
-    runtimeId: "runtime",
-    exitCode: 0,
-    exitSignal: 0,
-    rootWaited: true,
-    outputDrained: true,
-    groupCleanup: "confirmed" as const,
-    descendantCleanup: "confirmed" as const,
-    timedOut: false,
-    authorityLost: false,
-  };
-  store.beginExecution(
-    { source: "ChatGPT", kind: "computer_shell_start", target: {} },
-    { operationRef: ref, subjectRef: null },
-  )("unknown", "PROCESS_OUTCOME_UNKNOWN", 1);
-  await store.flush(5000);
-  const baseline = await store.snapshot(5000);
-  vi.spyOn(store, "snapshot").mockResolvedValueOnce({
-    ...baseline,
-    writeFailures: 1,
-  });
-  expect(await store.recordTerminalObservation(ref, fact)).toBe("recorded");
-  vi.restoreAllMocks();
-});
-it("bounds disk bytes, age and entry count across independent writer lifetimes", async () => {
-  const f = setup({ days: 30, bytes: 1500, segmentBytes: 300, entries: 4 });
-  for (let i = 0; i < 20; i++) {
-    f.now(1);
-    f.store.record(
-      { source: "You", kind: "computer.add-workspace", target: {} },
-      "done",
-      null,
-      1,
-    );
-  }
-  await f.store.flush(5000);
-  expect((await f.store.snapshot(5000)).entries.length).toBeGreaterThan(0);
-  expect((await f.store.snapshot(5000)).entries.length).toBeLessThanOrEqual(4);
-  expect(
-    fs
-      .readdirSync(f.directory)
-      .reduce(
-        (n, file) => n + fs.statSync(path.join(f.directory, file)).size,
-        0,
-      ),
-  ).toBeLessThanOrEqual(1500);
-  f.now(31 * 86400000);
-  await f.store.flush(5000);
-  expect((await f.store.snapshot(5000)).entries).toEqual([]);
 });
 it("never overwrites unknown/pending observations and preserves the original exception", async () => {
   const { store } = setup();
@@ -703,42 +397,6 @@ it("never overwrites unknown/pending observations and preserves the original exc
     "PRIVATE-CANARY",
   );
 });
-it("refuses unsafe files and extraneous metadata without following symlinks", async () => {
-  const { store, directory } = setup();
-  store.record(
-    {
-      source: "You",
-      kind: "computer_workspace_read",
-      target: {},
-      prompt: "PRIVATE-CANARY",
-    } as never,
-    "done",
-    null,
-    1,
-  );
-  expect((await store.snapshot(5000)).entries).toEqual([]);
-  // A schema rejection is not a disk failure, and names no value.
-  const rejected = await store.snapshot(5000);
-  expect(rejected).toMatchObject({ writeFailures: 0, rejectedMetadata: 1 });
-  expect(rejected.recentRejections).toEqual([
-    {
-      kind: "computer_workspace_read",
-      issues: [{ path: "(root)", code: "unrecognized_keys" }],
-    },
-  ]);
-  expect(JSON.stringify(rejected)).not.toContain("PRIVATE-CANARY");
-  const target = path.join(directory, "outside");
-  fs.writeFileSync(target, "secret");
-  fs.symlinkSync(
-    target,
-    path.join(
-      directory,
-      "1792670400000-00000000-0000-4000-8000-000000000000.jsonl",
-    ),
-  );
-  expect((await store.snapshot(5000)).corruptLines).toBe(1);
-  expect(fs.readFileSync(target, "utf8")).toBe("secret");
-});
 it("uses names-only workspace labels and excludes paths, arguments and payloads", async () => {
   const { store } = setup();
   store.setWorkspaceLabels([{ workspaceId: "w", label: "Docs" }]);
@@ -770,7 +428,7 @@ it("uses names-only workspace labels and excludes paths, arguments and payloads"
   ]);
 });
 it("retains an unknown start's handle across restart without accepting content", async () => {
-  const { store, directory } = setup();
+  const { store, log } = setup();
   const target = { handle: "unrecognized", start: "unknown" } as const;
   store.record(
     { source: "ChatGPT", kind: "computer_shell_read", target },
@@ -789,8 +447,7 @@ it("retains an unknown start's handle across restart without accepting content",
     1,
   );
   await store.flush(5000);
-  const restarted = new OperationsStore(directory, () => 1792670400000);
-  stores.push(restarted);
+  const restarted = setup(undefined, undefined, log).store;
   const snapshot = await restarted.snapshot(5000);
   expect(snapshot.entries).toHaveLength(1);
   expect(snapshot.entries[0]?.target).toEqual(target);
@@ -835,28 +492,24 @@ it.each([
 });
 
 it("retains an unmatched start across process replacement and appends its observation without editing it", async () => {
-  const { store, directory } = setup();
+  const { store, log } = setup();
   const finish = store.begin({
     source: "You",
     kind: "computer_workspace_write",
     target: { relativePath: "x" },
   });
   await store.flush(5000);
-  const reader = new OperationsStore(directory, () => 1792670400000);
-  stores.push(reader);
+  const reader = setup(undefined, undefined, log).store;
   const before = await reader.snapshot();
   expect(before.entries).toMatchObject([
     { outcome: "pending", lifecycle: { phase: "started" } },
   ]);
-  await store.flush(5000);
-  const file = path.join(
-    directory,
-    fs.readdirSync(directory).find((f) => f.endsWith(".jsonl"))!,
-  );
-  const original = fs.readFileSync(file, "utf8");
+  const original = JSON.stringify(log.entries[0]);
   finish("unknown", "WRITE_UNCONFIRMED", 20);
-  expect(fs.readFileSync(file, "utf8").startsWith(original)).toBe(true);
   await store.flush(5000);
+  // The observation is appended; the start stays as it was recorded.
+  expect(log.entries).toHaveLength(2);
+  expect(JSON.stringify(log.entries[0])).toBe(original);
   expect((await store.snapshot(5000)).entries).toMatchObject([
     { outcome: "unknown", lifecycle: { phase: "observed" } },
   ]);
@@ -916,38 +569,6 @@ it("keeps an explicit refusal classification even when its code ends in FAILED",
     operationResult({ status: "refused", code: "OPERATION_FAILED" }),
   ).toEqual({ outcome: "refused", code: "OPERATION_FAILED" });
 });
-it("separates a damaged trailing line before appending the next valid observation", async () => {
-  const { store, directory } = setup({
-    days: 30,
-    bytes: 8192,
-    segmentBytes: 4096,
-    entries: 100,
-  });
-  store.record(
-    { source: "You", kind: "hub.start", target: {} },
-    "done",
-    null,
-    1,
-  );
-  await store.flush(5000);
-  const file = path.join(
-    directory,
-    fs.readdirSync(directory).find((f) => f.endsWith(".jsonl"))!,
-  );
-  fs.appendFileSync(file, "{broken tail");
-  store.record(
-    { source: "You", kind: "hub.stop", target: {} },
-    "done",
-    null,
-    2,
-  );
-  await store.flush(5000);
-  expect(
-    (await store.snapshot(5000)).entries.map((e) => e.kind).sort(),
-  ).toEqual(["hub.start", "hub.stop"]);
-  expect((await store.snapshot(5000)).corruptLines).toBe(1);
-});
-
 it.each([
   "TURN_OUTCOME_UNKNOWN",
   "FAROL_MODEL_ROUTE_UNREACHABLE",
@@ -1007,302 +628,11 @@ const metadata = {
   kind: "connection.health",
   target: {},
 } as const;
-const dayMs = 86400000;
-const retentionLimits = {
-  days: 30,
-  bytes: 1024 * 1024,
-  segmentBytes: 65536,
-  entries: 1000,
-};
-function segmentFiles(directory: string) {
-  return fs
-    .readdirSync(directory)
-    .filter((name) => name.endsWith(".jsonl"))
-    .sort();
+function exportPath() {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "farol-operations-"));
+  roots.push(directory);
+  return path.join(directory, "support.json");
 }
-it("prunes expired segments on open without recording or flushing", async () => {
-  const f = setup(retentionLimits);
-  f.store.record(metadata, "done", null, 1);
-  f.now(dayMs);
-  f.store.record(metadata, "done", null, 1);
-  expect(await f.store.shutdown(5000)).toBe(true);
-  expect(segmentFiles(f.directory)).toHaveLength(2);
-  f.now(31 * dayMs);
-  const reopened = new OperationsStore(
-    f.directory,
-    () => f.now(0),
-    retentionLimits,
-  );
-  stores.push(reopened);
-  await expect.poll(() => fs.readdirSync(f.directory)).toEqual([]);
-  expect(await reopened.snapshot(5000)).toMatchObject({
-    entries: [],
-    writeFailures: 0,
-  });
-});
-it("prunes an idle profile daily with an unref'd timer cleared on shutdown", async () => {
-  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-  const interval = vi.spyOn(globalThis, "setInterval");
-  const clear = vi.spyOn(globalThis, "clearInterval");
-  const f = setup(retentionLimits);
-  try {
-    expect(interval).toHaveBeenCalledTimes(1);
-    expect(interval.mock.calls[0]?.[1]).toBe(dayMs);
-    const timer = interval.mock.results[0]!.value as NodeJS.Timeout;
-    expect(timer.hasRef()).toBe(false);
-    f.store.record(metadata, "done", null, 1);
-    expect(await f.store.flush(5000)).toBe(true);
-    expect(segmentFiles(f.directory)).toHaveLength(1);
-    f.now(30 * dayMs + 1);
-    vi.advanceTimersByTime(dayMs - 1);
-    expect(segmentFiles(f.directory)).toHaveLength(1);
-    vi.advanceTimersByTime(1);
-    await expect.poll(() => segmentFiles(f.directory)).toEqual([]);
-    expect(await f.store.shutdown(5000)).toBe(true);
-    expect(clear).toHaveBeenCalledWith(timer);
-    expect(vi.getTimerCount()).toBe(0);
-  } finally {
-    await f.store.shutdown(5000);
-    interval.mockRestore();
-    clear.mockRestore();
-    vi.useRealTimers();
-  }
-});
-it("counts an open-time prune failure without throwing or busy retries", async () => {
-  const f = setup(retentionLimits);
-  f.store.record(metadata, "done", null, 1);
-  expect(await f.store.shutdown(5000)).toBe(true);
-  f.now(31 * dayMs);
-  const unlink = vi.fn(async (file: fs.PathLike) => {
-    if (String(file).endsWith(".jsonl")) throw Error("PRIVATE-PRUNE-FAILURE");
-    return fs.promises.unlink(file);
-  });
-  const reopened = new OperationsStore(
-    f.directory,
-    () => f.now(0),
-    retentionLimits,
-    { ...fs.promises, unlink },
-  );
-  stores.push(reopened);
-  await expect
-    .poll(async () => (await reopened.snapshot(5000)).writeFailures)
-    .toBe(1);
-  await expect
-    .poll(() => {
-      const file = fs
-        .readdirSync(f.directory)
-        .find((name) => name.endsWith(".diagnostics.json"));
-      return file
-        ? JSON.parse(fs.readFileSync(path.join(f.directory, file), "utf8"))
-        : undefined;
-    })
-    .toEqual({
-      writeFailures: 1,
-      droppedEntries: 0,
-      unrecordedUncertainEntries: 0,
-      unmappedCodes: 0,
-      rejectedMetadata: 0,
-      recentRejections: [],
-    });
-  expect(
-    unlink.mock.calls.filter(([file]) => String(file).endsWith(".jsonl")),
-  ).toHaveLength(1);
-  expect(segmentFiles(f.directory)).toHaveLength(1);
-  expect(JSON.stringify(await reopened.snapshot(5000))).not.toContain(
-    "PRIVATE-PRUNE-FAILURE",
-  );
-});
-it("coalesces idle ticks behind stalled startup retention without blocking operations", async () => {
-  const f = setup(retentionLimits);
-  f.store.record(metadata, "done", null, 1);
-  expect(await f.store.shutdown(5000)).toBe(true);
-  f.now(31 * dayMs);
-  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-  const entered = deferred(),
-    release = deferred();
-  const unlink = vi.fn(async (file: fs.PathLike) => {
-    if (String(file).endsWith(".jsonl")) {
-      entered.resolve();
-      await release.promise;
-    }
-    return fs.promises.unlink(file);
-  });
-  const open = vi.fn(fs.promises.open);
-  const mkdir = vi.fn(fs.promises.mkdir);
-  const reopened = new OperationsStore(
-    f.directory,
-    () => f.now(0),
-    retentionLimits,
-    { ...fs.promises, unlink, open, mkdir: mkdir as typeof fs.promises.mkdir },
-  );
-  stores.push(reopened);
-  try {
-    expect(mkdir).not.toHaveBeenCalled(); // Opening schedules IO; it never waits for it.
-    await entered.promise;
-    open.mockClear();
-    vi.advanceTimersByTime(10 * dayMs);
-    const value = { status: "ok" };
-    expect(await observeOperation(reopened, metadata, async () => value)).toBe(
-      value,
-    );
-    expect(open).not.toHaveBeenCalled(); // Queued behind the single writer.
-    expect(await reopened.shutdown(10)).toBe(false);
-    release.resolve();
-    expect(await reopened.flush(5000)).toBe(true);
-    expect(mkdir).toHaveBeenCalledTimes(2); // Startup plus one coalesced drain.
-    expect((await reopened.snapshot(5000)).entries).toMatchObject([
-      { outcome: "done" },
-    ]);
-  } finally {
-    release.resolve();
-    await reopened.shutdown(5000);
-    vi.useRealTimers();
-  }
-});
-it("keeps the last 30 days on a quiet profile writing once a day for 40 days", async () => {
-  const f = setup(retentionLimits);
-  for (let day = 0; day < 40; day++) {
-    f.store.record(
-      { ...metadata, kind: operationKinds[day]! },
-      "done",
-      null,
-      1,
-    );
-    expect(await f.store.flush(5000)).toBe(true);
-    if (day < 39) f.now(dayMs);
-  }
-  f.now(1);
-  expect(await f.store.flush(5000)).toBe(true);
-  expect(
-    (await f.store.snapshot(5000)).entries.map((entry) => entry.kind),
-  ).toEqual(Array.from({ length: 30 }, (_, i) => operationKinds[i + 10]!));
-  expect(segmentFiles(f.directory)).toHaveLength(30);
-  expect(
-    fs.readdirSync(f.directory).filter((n) => n.endsWith(".index.json")),
-  ).toHaveLength(30);
-});
-it("rotates at UTC midnight within a batch and reuses the segment during that day", async () => {
-  const f = setup(retentionLimits);
-  f.now(Date.parse("2026-10-22T23:59:59.999Z") - 1792670400000);
-  f.store.record({ ...metadata, kind: "connection.start" }, "done", null, 1);
-  f.now(1);
-  f.store.record({ ...metadata, kind: "connection.stop" }, "done", null, 1);
-  expect(await f.store.flush(5000)).toBe(true);
-  f.now(1000);
-  f.store.record({ ...metadata, kind: "connection.health" }, "done", null, 1);
-  expect(await f.store.flush(5000)).toBe(true);
-  const files = segmentFiles(f.directory);
-  expect(files).toHaveLength(2);
-  expect(
-    files.map((name) =>
-      fs
-        .readFileSync(path.join(f.directory, name), "utf8")
-        .trim()
-        .split("\n")
-        .map((line) => JSON.parse(line).kind),
-    ),
-  ).toEqual([["connection.start"], ["connection.stop", "connection.health"]]);
-});
-it.each(["missing", "corrupt", "stale"])(
-  "rebuilds a %s index and retains recent records in a legacy long-open segment",
-  async (damage) => {
-    const f = setup(retentionLimits);
-    f.store.record(metadata, "done", null, 1);
-    expect(await f.store.flush(5000)).toBe(true);
-    const original = (await f.store.snapshot(5000)).entries[0]!;
-    const file = path.join(f.directory, segmentFiles(f.directory)[0]!);
-    // Simulate a pre-day-rotation segment, including an exact-cutoff record.
-    const last = f.now(40 * dayMs);
-    fs.appendFileSync(
-      file,
-      [last - 30 * dayMs - 1, last - 30 * dayMs, last - 1, last]
-        .map(
-          (at, i) =>
-            JSON.stringify({ ...original, at, kind: operationKinds[i]! }) +
-            "\n",
-        )
-        .join(""),
-    );
-    const indexFile = `${file}.index.json`;
-    if (damage === "missing") fs.unlinkSync(indexFile);
-    else
-      fs.writeFileSync(
-        indexFile,
-        damage === "corrupt"
-          ? "{broken"
-          : JSON.stringify({ first: original.at, last: original.at, count: 1 }),
-      );
-    const reader = new OperationsStore(
-      f.directory,
-      () => last,
-      retentionLimits,
-    );
-    stores.push(reader);
-    // Readers neither trust creation time nor need a valid index or writer flush.
-    expect(
-      (await reader.snapshot(5000)).entries.map((entry) => entry.kind),
-    ).toEqual([operationKinds[1], operationKinds[2], operationKinds[3]]);
-    expect(await f.store.flush(5000)).toBe(true);
-    expect(fs.existsSync(file)).toBe(true);
-    expect(JSON.parse(fs.readFileSync(indexFile, "utf8"))).toEqual({
-      first: original.at,
-      last,
-      count: 5,
-    });
-    expect(fs.statSync(indexFile).mode & 0o777).toBe(0o600);
-    expect(
-      (await f.store.snapshot(5000)).entries.map((entry) => entry.kind),
-    ).toEqual([operationKinds[1], operationKinds[2], operationKinds[3]]);
-    // Drain the second fixture's startup maintenance before advancing only the
-    // writer's clock; otherwise it can recreate an index after expiry removal.
-    expect(await reader.shutdown(5000)).toBe(true);
-    f.now(30 * dayMs + 1);
-    expect(await f.store.flush(5000)).toBe(true);
-    expect(fs.existsSync(file)).toBe(false);
-    expect(fs.existsSync(indexFile)).toBe(false);
-  },
-);
-it("keeps future observations when the clock moves backwards across days", async () => {
-  const f = setup(retentionLimits);
-  const present = f.now(0);
-  f.now(60 * dayMs);
-  f.store.record({ ...metadata, kind: "hub.start" }, "done", null, 1);
-  expect(await f.store.flush(5000)).toBe(true);
-  f.now(-60 * dayMs);
-  f.store.record({ ...metadata, kind: "hub.stop" }, "done", null, 1);
-  expect(await f.store.flush(5000)).toBe(true);
-  expect(segmentFiles(f.directory)).toHaveLength(2);
-  expect(
-    (await f.store.snapshot(5000)).entries.map((entry) => entry.kind),
-  ).toEqual(["hub.stop", "hub.start"]);
-  f.now(31 * dayMs);
-  expect(await f.store.flush(5000)).toBe(true);
-  expect((await f.store.snapshot(5000)).entries).toMatchObject([
-    { kind: "hub.start", at: present + 60 * dayMs },
-  ]);
-  expect(segmentFiles(f.directory)).toHaveLength(1);
-});
-it("indexes minimum and maximum record times when the clock moves backwards within a day", async () => {
-  const f = setup(retentionLimits);
-  const last = f.now(1000);
-  f.store.record({ ...metadata, kind: "hub.start" }, "done", null, 1);
-  const first = f.now(-1000);
-  f.store.record({ ...metadata, kind: "hub.stop" }, "done", null, 1);
-  expect(await f.store.flush(5000)).toBe(true);
-  const files = segmentFiles(f.directory);
-  expect(files).toHaveLength(1);
-  expect(
-    JSON.parse(
-      fs.readFileSync(path.join(f.directory, `${files[0]}.index.json`), "utf8"),
-    ),
-  ).toEqual({ first, last, count: 2 });
-  f.now(30 * dayMs + 1);
-  expect(await f.store.flush(5000)).toBe(true);
-  expect((await f.store.snapshot(5000)).entries).toMatchObject([
-    { kind: "hub.start", at: last },
-  ]);
-  expect(segmentFiles(f.directory)).toEqual(files);
-});
 function deferred() {
   let resolve!: () => void;
   const promise = new Promise<void>((done) => {
@@ -1310,31 +640,14 @@ function deferred() {
   });
   return { promise, resolve };
 }
-function injectedStore(
-  io: typeof fs.promises,
-  queueLimit = 4,
-  queueByteLimit?: number,
-) {
-  const { directory } = setup();
-  const store = new OperationsStore(
-    directory,
-    () => 1792670400000,
-    { days: 30, bytes: 8192, segmentBytes: 4096, entries: 100 },
-    io,
-    queueLimit,
-    queueByteLimit,
-  );
-  stores.push(store);
-  return { store, directory };
-}
 function queuedLine(
   outcome: "done" | "unknown" | "pending",
   durationMs = 1,
   target: OperationMetadata["target"] = {},
 ) {
   return Buffer.from(
-    JSON.stringify(
-      OperationEntrySchema.parse({
+    JSON.stringify({
+      entry: OperationEntrySchema.parse({
         ...metadata,
         target,
         id: "11111111-1111-4111-8111-111111111111",
@@ -1343,7 +656,7 @@ function queuedLine(
         code: null,
         durationMs,
       }),
-    ) + "\n",
+    }) + "\n",
   );
 }
 
@@ -1370,14 +683,13 @@ it("preserves pending records when a larger completion cannot fit", async () => 
   };
   const completion = entry("55555555-5555-4555-8555-555555555555", "observed");
   const bytes = (value: unknown) =>
-    Buffer.byteLength(JSON.stringify(value) + "\n");
-  const { store } = injectedStore(fs.promises, 8, bytes(first) + bytes(second));
-  const enqueue = (
-    store as unknown as { enqueue: (value: typeof first) => boolean }
-  ).enqueue.bind(store);
-  expect(enqueue(first)).toBe(true);
-  expect(enqueue(second)).toBe(true);
-  expect(enqueue(completion)).toBe(false);
+    Buffer.byteLength(JSON.stringify({ entry: value }) + "\n");
+  const { store } = setup(8, bytes(first) + bytes(second));
+  const { enqueue } = store as unknown as {
+    enqueue: (value: ReturnType<typeof queuedEntry>) => void;
+  };
+  for (const value of [first, second, completion])
+    enqueue.call(store, queuedEntry(value));
   expect(await store.flush(5000)).toBe(true);
   const snapshot = await store.snapshot(5000);
   expect(snapshot.entries.map((value) => value.id)).toEqual([
@@ -1386,34 +698,13 @@ it("preserves pending records when a larger completion cannot fit", async () => 
   ]);
   expect(snapshot.droppedEntries).toBe(1);
 });
-
 it("bounds queued and in-flight bytes under slow writer pressure while preserving uncertain rows", async () => {
-  const entered = deferred(),
-    release = deferred();
-  let block = true;
-  const io = {
-    ...fs.promises,
-    open: async (...args: Parameters<typeof fs.promises.open>) => {
-      const handle = await fs.promises.open(...args);
-      if (String(args[0]).endsWith(".jsonl")) {
-        const writeFile = handle.writeFile.bind(handle);
-        handle.writeFile = async (...writeArgs) => {
-          if (block) {
-            entered.resolve();
-            await release.promise;
-          }
-          return writeFile(...writeArgs);
-        };
-      }
-      return handle;
-    },
-  };
   const budget =
     queuedLine("done").length +
     queuedLine("unknown").length +
     queuedLine("pending").length +
     2 * queuedLine("done", 10).length;
-  const { store } = injectedStore(io, 128, budget);
+  const { store, entered, release } = held("operation.log.append", 128, budget);
   store.record(metadata, "done", null, 1);
   await entered.promise;
   try {
@@ -1423,7 +714,6 @@ it("bounds queued and in-flight bytes under slow writer pressure while preservin
       store.record(metadata, "done", null, duration);
     expect(await store.flush(10)).toBe(false);
   } finally {
-    block = false;
     release.resolve();
   }
   expect(await store.flush(5000)).toBe(true);
@@ -1440,92 +730,190 @@ it("bounds queued and in-flight bytes under slow writer pressure while preservin
   });
 });
 
-it.each(["writeFile", "sync", "close"] as const)(
-  "reserves the whole active batch through %s and releases bytes after settlement",
-  async (method) => {
-    const entered = deferred(),
-      release = deferred();
-    let block = true;
-    const io = {
-      ...fs.promises,
-      open: async (...args: Parameters<typeof fs.promises.open>) => {
-        const handle = await fs.promises.open(...args);
-        if (
-          String(args[0]).endsWith(".jsonl") &&
-          (Number(args[1]) & fs.constants.O_APPEND) !== 0
-        ) {
-          const wait = async () => {
-            if (block) {
-              entered.resolve();
-              await release.promise;
-            }
-          };
-          if (method === "writeFile") {
-            const original = handle.writeFile.bind(handle);
-            handle.writeFile = async (...writeArgs) => {
-              await wait();
-              return original(...writeArgs);
-            };
-          } else {
-            const original = handle[method].bind(handle);
-            handle[method] = async () => {
-              await wait();
-              return original();
-            };
-          }
-        }
-        return handle;
-      },
-    };
-    const { store } = injectedStore(io, 128, 2 * queuedLine("done").length);
-    store.record(metadata, "done", null, 1);
-    store.record(metadata, "done", null, 1);
-    await entered.promise;
-    try {
-      // Even settled rows in the active batch cannot be evicted or replayed.
-      store.record(metadata, "done", null, 1);
-      store.record(metadata, "unknown", null, 1);
-      store.record(metadata, "pending", null, 1);
-      expect(await store.flush(10)).toBe(false);
-    } finally {
-      block = false;
-      release.resolve();
-    }
-    expect(await store.flush(5000)).toBe(true);
-    expect(await store.snapshot(5000)).toMatchObject({
-      entries: [{ outcome: "done" }, { outcome: "done" }],
-      droppedEntries: 3,
-      unrecordedUncertainEntries: 2,
-    });
-    // Rejected rows reserve nothing; the completed batch releases its full budget.
-    store.record(metadata, "done", null, 1);
-    store.record(metadata, "done", null, 1);
-    expect(await store.flush(5000)).toBe(true);
-    const after = await store.snapshot(5000);
-    expect(after.entries).toHaveLength(4);
-    expect(after.droppedEntries).toBe(3);
-  },
-);
-
-it("counts encoded UTF-8 bytes and rejects oversized rows without evicting existing rows or raw fallback", async () => {
-  const labels = [{ workspaceId: "w", label: "界".repeat(100) }];
-  const target = resolveOperationTarget(
-    { workspace: "w" },
-    labels,
-    "identifier",
+it("reserves the whole batch in flight until it is answered", async () => {
+  const { store, entered, release } = held(
+    "operation.log.append",
+    128,
+    2 * queuedLine("done").length,
   );
+  store.record(metadata, "done", null, 1);
+  store.record(metadata, "done", null, 1);
+  await entered.promise;
+  try {
+    // Even settled rows in the batch in flight cannot be evicted or replayed.
+    store.record(metadata, "done", null, 1);
+    store.record(metadata, "unknown", null, 1);
+    store.record(metadata, "pending", null, 1);
+    expect(await store.flush(10)).toBe(false);
+  } finally {
+    release.resolve();
+  }
+  expect(await store.flush(5000)).toBe(true);
+  expect(await store.snapshot(5000)).toMatchObject({
+    entries: [{ outcome: "done" }, { outcome: "done" }],
+    droppedEntries: 3,
+    unrecordedUncertainEntries: 2,
+  });
+  // Rejected rows reserve nothing; the answered batch releases its full budget.
+  store.record(metadata, "done", null, 1);
+  store.record(metadata, "done", null, 1);
+  expect(await store.flush(5000)).toBe(true);
+  const after = await store.snapshot(5000);
+  expect(after.entries).toHaveLength(4);
+  expect(after.droppedEntries).toBe(3);
+});
+it("counts the rows in flight against the row limit until they are answered", async () => {
+  const { store, entered, release } = held("operation.log.append", 4);
+  store.record(metadata, "done", null, 1);
+  store.record(metadata, "done", null, 2);
+  await entered.promise;
+  try {
+    // Two are in flight and cannot be evicted: two more places are left.
+    for (let duration = 3; duration < 6; duration++)
+      store.record(metadata, "unknown", null, duration);
+  } finally {
+    release.resolve();
+  }
+  expect(await store.flush(5000)).toBe(true);
+  expect(await store.snapshot(5000)).toMatchObject({
+    entries: [1, 2, 3, 4].map((durationMs) => ({ durationMs })),
+    droppedEntries: 1,
+  });
+});
+it("gives back the rows of a batch that was not sent once", async () => {
+  const entered = deferred(),
+    release = deferred();
+  const { store, log } = setup(4);
+  log.intercept = () => {
+    log.intercept = undefined;
+    entered.resolve();
+    return release.promise.then(() => {
+      throw new RequestNotSentError("backpressure");
+    });
+  };
+  store.record(metadata, "pending", null, 1);
+  store.record(metadata, "pending", null, 2);
+  await entered.promise;
+  release.resolve();
+  await new Promise((resolve) => setImmediate(resolve));
+  for (let duration = 3; duration < 6; duration++)
+    store.record(metadata, "pending", null, duration);
+  expect(await store.flush(5000)).toBe(true);
+  expect(await store.snapshot(5000)).toMatchObject({
+    entries: [1, 2, 3, 4].map((durationMs) => ({ durationMs })),
+    droppedEntries: 1,
+  });
+});
+/** A store with no core until one is given, and a way to rename and record. */
+function coreless(workspaceId = "reused") {
+  const log = fakeOperationsLog();
+  let core = false;
+  const store = new OperationsStore(() => (core ? log.link : undefined));
+  stores.push(store);
+  return {
+    log,
+    store,
+    rename: (label: string) =>
+      store.setWorkspaceLabels([{ workspaceId, label }]),
+    record: (durationMs: number) =>
+      store.record(
+        { ...metadata, target: { workspace: workspaceId } },
+        "done",
+        null,
+        durationMs,
+      ),
+    told: async () => {
+      core = true;
+      expect(await store.flush(5000)).toBe(true);
+      // The stored names: a read shows each identity its current one.
+      const stored = log.entries.map(({ target }) => target.workspace);
+      return { stored, ...(await store.snapshot(5000)) };
+    },
+  };
+}
+it("never names an entry after a change it did not follow", async () => {
+  const { rename, record, told, log } = coreless();
+  for (let n = 0; n < 70; n++) {
+    rename(`name ${n}`);
+    record(n);
+  }
+  const snapshot = await told();
+  expect(snapshot.stored).toHaveLength(70);
+  snapshot.stored.forEach((name, n) =>
+    expect([`name ${n}`, "[unknown workspace]"]).toContain(name),
+  );
+  // Sixty-four names are kept: six entries lost theirs, and say so.
+  const unresolved = snapshot.stored.filter(
+    (name) => name === "[unknown workspace]",
+  );
+  expect(unresolved).toHaveLength(6);
+  expect(snapshot.rejectedMetadata).toBe(6);
+  expect(
+    log.calls.filter(({ method }) => method === "operation.log.labels"),
+  ).toHaveLength(64);
+});
+it("never grows a row whose name it gives up", async () => {
+  // As short as an identifier gets: what replaces it may not be longer.
+  const { rename, record, told, log } = coreless("w");
+  for (let n = 0; n < 70; n++) {
+    rename(`name ${n}`);
+    record(n);
+  }
+  const snapshot = await told();
+  const sent = log.sent().map(({ workspaceId }) => workspaceId as string);
+  expect(sent.filter((id) => id !== "w")).toEqual(Array<string>(6).fill(""));
+  expect(
+    snapshot.stored.filter((name) => name === "[unknown workspace]"),
+  ).toHaveLength(6);
+});
+it("drops a name change no kept entry depends on before any other", async () => {
+  const { rename, record, told } = coreless();
+  for (let n = 0; n < 3; n++) {
+    rename(`name ${n}`);
+    record(n);
+  }
+  // Names that nothing was recorded between are one change, and equal
+  // neighbours merge.
+  for (let n = 3; n < 80; n++) {
+    rename(`name ${n}`);
+    rename("same");
+    record(n);
+  }
+  const snapshot = await told();
+  expect(snapshot.stored).toEqual([
+    "name 0",
+    "name 1",
+    "name 2",
+    ...Array<string>(77).fill("same"),
+  ]);
+  expect(snapshot.rejectedMetadata).toBe(0);
+});
+it("drops the change nothing depends on, not the oldest", async () => {
+  const { rename, record, told, store } = coreless();
+  rename("first");
+  record(0);
+  // Each later change is followed by a row that names no workspace, so nothing
+  // depends on it.
+  for (let n = 1; n < 70; n++) {
+    rename(`name ${n}`);
+    store.record(metadata, "done", null, n);
+  }
+  const snapshot = await told();
+  expect(snapshot.stored[0]).toBe("first");
+  expect(snapshot.rejectedMetadata).toBe(0);
+});
+it("counts encoded UTF-8 bytes and rejects oversized rows without evicting existing rows or raw fallback", async () => {
+  const target = { relativePath: "界".repeat(100) };
   const encoded = queuedLine("done", 1, target);
   expect(encoded.length).toBeGreaterThan(encoded.toString("utf8").length);
-  const { store, directory } = injectedStore(
-    fs.promises,
-    128,
-    encoded.length - 1,
-  );
-  store.setWorkspaceLabels(labels);
+  const { store, log } = setup(128, encoded.length - 1);
   store.record(metadata, "done", null, 1);
   for (const outcome of ["done", "unknown", "pending"] as const)
     store.record(
-      { ...metadata, target: { workspace: "w", relativePath: "PRIVATE-RAW" } },
+      {
+        ...metadata,
+        target: { relativePath: `${target.relativePath}PRIVATE-RAW` },
+      },
       outcome,
       null,
       1,
@@ -1536,46 +924,34 @@ it("counts encoded UTF-8 bytes and rejects oversized rows without evicting exist
     droppedEntries: 3,
     unrecordedUncertainEntries: 2,
   });
-  const raw = segmentFiles(directory)
-    .map((name) => fs.readFileSync(path.join(directory, name), "utf8"))
-    .join("");
-  expect(raw).not.toContain("PRIVATE-RAW");
-  expect(raw.trim().split("\n")).toHaveLength(1);
+  expect(JSON.stringify(log.sent())).not.toContain("PRIVATE-RAW");
+  expect(log.sent()).toHaveLength(1);
   store.record(metadata, "done", null, 1);
   expect(await store.flush(5000)).toBe(true);
   expect((await store.snapshot(5000)).entries).toHaveLength(2);
 });
-
 it("evicts multiple settled rows to admit a UTF-8 entry at the exact byte limit", async () => {
-  const labels = [{ workspaceId: "w", label: "界".repeat(100) }];
-  const target = resolveOperationTarget(
-    { workspace: "w" },
-    labels,
-    "identifier",
-  );
+  const target = { relativePath: "界".repeat(100) };
   const budget = queuedLine("unknown", 1, target).length;
   const settledCount = Math.floor(budget / queuedLine("done").length);
   expect(settledCount).toBeGreaterThan(1);
-  const { store } = injectedStore(fs.promises, 128, budget);
-  store.setWorkspaceLabels(labels);
+  const { store, log } = setup(128, budget);
   for (let i = 0; i < settledCount; i++)
     store.record(metadata, "done", null, 1);
-  store.record({ ...metadata, target: { workspace: "w" } }, "unknown", null, 1);
+  store.record({ ...metadata, target }, "unknown", null, 1);
   expect(await store.flush(5000)).toBe(true);
+  expect(log.sent()).toMatchObject([{ entry: { outcome: "unknown", target } }]);
   expect(await store.snapshot(5000)).toMatchObject({
-    entries: [{ outcome: "unknown", target }],
     droppedEntries: settledCount,
     unrecordedUncertainEntries: 0,
   });
-  // Evictions and the completed batch both release exactly their own bytes.
-  store.record({ ...metadata, target: { workspace: "w" } }, "unknown", null, 1);
+  // Evictions and the answered batch both release exactly their own bytes.
+  store.record({ ...metadata, target }, "unknown", null, 1);
   expect(await store.flush(5000)).toBe(true);
   expect((await store.snapshot(5000)).entries).toHaveLength(2);
 });
-
 it("reports protected byte exhaustion across restart without evicting pending or unknown rows", async () => {
-  const { store, directory } = injectedStore(
-    fs.promises,
+  const { store, log } = setup(
     128,
     queuedLine("pending").length + queuedLine("unknown").length,
   );
@@ -1584,129 +960,61 @@ it("reports protected byte exhaustion across restart without evicting pending or
   store.record(metadata, "unknown", null, 1);
   store.record(metadata, "done", null, 1);
   expect(await store.flush(5000)).toBe(true);
-  const reader = new OperationsStore(directory, () => 1792670400000);
-  stores.push(reader);
+  const reader = setup(undefined, undefined, log).store;
   expect(await reader.snapshot(5000)).toMatchObject({
     entries: [{ outcome: "pending" }, { outcome: "unknown" }],
     droppedEntries: 2,
     unrecordedUncertainEntries: 1,
   });
 });
-
-it.each(["prepare", "writeFile", "sync", "close"] as const)(
-  "releases byte reservations after %s failure without retrying unknown writes",
+it.each([
+  "the answer is lost after the write",
+  "the log says unknown",
+  "the log refuses the call",
+])(
+  "releases byte reservations when %s and never sends the batch again",
   async (failure) => {
-    let fail = true;
-    let writes = 0;
-    const io = {
-      ...fs.promises,
-      mkdir: (async (...args: Parameters<typeof fs.promises.mkdir>) => {
-        if (failure === "prepare" && fail) {
-          fail = false;
-          throw Error("injected preparation failure");
-        }
-        return fs.promises.mkdir(...args);
-      }) as typeof fs.promises.mkdir,
-      open: async (...args: Parameters<typeof fs.promises.open>) => {
-        const handle = await fs.promises.open(...args);
-        if (
-          String(args[0]).endsWith(".jsonl") &&
-          (Number(args[1]) & fs.constants.O_APPEND) !== 0
-        ) {
-          const writeFile = handle.writeFile.bind(handle);
-          handle.writeFile = async (...writeArgs) => {
-            writes++;
-            await writeFile(...writeArgs);
-            if (failure === "writeFile" && fail) {
-              fail = false;
-              throw Error("injected unknown write");
-            }
-          };
-          if (failure === "sync" || failure === "close") {
-            const original = handle[failure].bind(handle);
-            handle[failure] = async () => {
-              await original();
-              if (fail) {
-                fail = false;
-                throw Error("injected unknown durability");
-              }
-            };
-          }
-        }
-        return handle;
-      },
+    const { store, log } = setup(128, queuedLine("unknown").length);
+    let attempts = 0;
+    log.intercept = (method, body) => {
+      if (method !== "operation.log.append" || !body.entries.length) return;
+      attempts++;
+      log.intercept = undefined;
+      if (failure === "the log says unknown")
+        return Promise.resolve(answered({ entries: ["unknown"], saved: true }));
+      if (failure === "the log refuses the call")
+        return Promise.resolve({
+          status: "refused",
+          code: "OPERATION_LOG_UNAVAILABLE",
+        } as unknown as Outcome);
+      log.take(method, body);
+      return Promise.reject(new BridgeError("unknown", "response_timeout"));
     };
-    const { store, directory } = injectedStore(
-      io,
-      128,
-      queuedLine("unknown").length,
-    );
     store.record(metadata, "unknown", null, 1);
     expect(await store.flush(5000)).toBe(false);
-    expect(await store.snapshot(5000)).toMatchObject({
+    const counts = {
       writeFailures: 1,
       droppedEntries: 1,
       unrecordedUncertainEntries: 1,
-    });
-    const attempts = writes;
+    };
+    expect(await store.snapshot(5000)).toMatchObject(counts);
     await store.flush(5000);
-    expect(writes).toBe(attempts);
     store.record(metadata, "done", null, 1);
     await store.flush(5000);
-    expect(writes).toBe(attempts + 1);
+    expect(attempts).toBe(1);
+    expect(log.sent().map(({ entry }: any) => entry.outcome)).toEqual([
+      "unknown",
+      "done",
+    ]);
     const after = await store.snapshot(5000);
     expect(
       after.entries.filter((entry) => entry.outcome === "done"),
     ).toHaveLength(1);
-    expect(after).toMatchObject({
-      writeFailures: 1,
-      droppedEntries: 1,
-      unrecordedUncertainEntries: 1,
-    });
-    const raw = segmentFiles(directory)
-      .flatMap((name) =>
-        fs.readFileSync(path.join(directory, name), "utf8").trim().split("\n"),
-      )
-      .map((line) => JSON.parse(line));
-    expect(raw.filter((entry) => entry.outcome === "unknown")).toHaveLength(
-      failure === "prepare" ? 0 : 1,
-    );
+    expect(after).toMatchObject(counts);
   },
 );
-
-it("does not start a new retention scan for an already drained shutdown", async () => {
-  const readdir = vi.fn(fs.promises.readdir);
-  const { store } = injectedStore({
-    ...fs.promises,
-    readdir: readdir as unknown as typeof fs.promises.readdir,
-  });
-  store.record(metadata, "done", null, 1);
-  expect(await store.flush(5000)).toBe(true);
-  readdir.mockClear();
-  expect(await store.shutdown(5000)).toBe(true);
-  expect(readdir).not.toHaveBeenCalled();
-});
-it("returns begin/completion immediately while async durability is stalled and bounds shutdown", async () => {
-  const entered = deferred(),
-    release = deferred();
-  let syncs = 0;
-  const io = {
-    ...fs.promises,
-    open: async (...args: Parameters<typeof fs.promises.open>) => {
-      const handle = await fs.promises.open(...args);
-      if (String(args[0]).endsWith(".jsonl")) {
-        const sync = handle.sync.bind(handle);
-        handle.sync = async () => {
-          syncs++;
-          entered.resolve();
-          await release.promise;
-          await sync();
-        };
-      }
-      return handle;
-    },
-  };
-  const { store, directory } = injectedStore(io);
+it("returns begin/completion immediately while the log is stalled and bounds shutdown", async () => {
+  const { store, log, entered, release } = held("operation.log.append");
   const finish = store.begin(metadata);
   finish("done", null, 1);
   await entered.promise;
@@ -1721,18 +1029,8 @@ it("returns begin/completion immediately while async durability is stalled and b
   } finally {
     release.resolve();
   }
-  expect(await store.flush(5000)).toBe(true);
-  expect(syncs).toBe(2); // One sync per batch, not per begin/completion.
-  const rows = fs
-    .readdirSync(directory)
-    .filter((n) => n.endsWith(".jsonl"))
-    .flatMap((n) =>
-      fs
-        .readFileSync(path.join(directory, n), "utf8")
-        .trim()
-        .split("\n")
-        .map((line) => JSON.parse(line)),
-    );
+  await vi.waitFor(() => expect(log.sent()).toHaveLength(4));
+  const rows = log.sent().map(({ entry }: any) => entry);
   expect(rows.map((e) => e.lifecycle.phase)).toEqual([
     "started",
     "observed",
@@ -1741,21 +1039,20 @@ it("returns begin/completion immediately while async durability is stalled and b
   ]);
   expect(rows[0].lifecycle.id).toBe(rows[1].lifecycle.id);
   expect(rows[2].lifecycle.id).toBe(rows[3].lifecycle.id);
+  // One batch per answer, not one call per begin or completion.
+  expect(
+    log.calls.filter(({ method }) => method === "operation.log.append"),
+  ).toHaveLength(2);
 });
-it("does no filesystem work on begin/completion, including workspace-label updates", async () => {
-  const release = deferred();
-  const mkdir = vi.fn(async (...args: Parameters<typeof fs.promises.mkdir>) => {
-    await release.promise;
-    return fs.promises.mkdir(...args);
-  }) as typeof fs.promises.mkdir;
-  const { store } = injectedStore({ ...fs.promises, mkdir });
+it("sends nothing from inside begin/completion, including workspace-label updates", async () => {
+  const { store, log, release } = held("operation.log.labels");
   try {
     const start = performance.now();
     store.setWorkspaceLabels([{ workspaceId: "w", label: "Docs" }]);
     const complete = store.begin(metadata);
     complete("done", null, 1);
     expect(performance.now() - start).toBeLessThan(100);
-    expect(mkdir).not.toHaveBeenCalled();
+    expect(log.calls).toEqual([]);
     expect(await store.flush(10)).toBe(false);
   } finally {
     release.resolve();
@@ -1763,7 +1060,7 @@ it("does no filesystem work on begin/completion, including workspace-label updat
   expect(await store.flush(5000)).toBe(true);
 });
 it("evicts the oldest settled rows, preserves unknown/pending and reports overflow once across restart", async () => {
-  const { store, directory } = injectedStore(fs.promises);
+  const { store, log } = setup(4);
   for (const [kind, outcome] of [
     [operationKinds[0], "done"],
     [operationKinds[1], "unknown"],
@@ -1779,8 +1076,7 @@ it("evicts the oldest settled rows, preserves unknown/pending and reports overfl
     operationKinds[3],
     operationKinds[4],
   ]);
-  const restarted = new OperationsStore(directory, () => 1792670400000);
-  stores.push(restarted);
+  const restarted = setup(undefined, undefined, log).store;
   expect(await restarted.snapshot(5000)).toMatchObject({
     droppedEntries: 1,
     unrecordedUncertainEntries: 0,
@@ -1788,7 +1084,7 @@ it("evicts the oldest settled rows, preserves unknown/pending and reports overfl
   expect(await restarted.snapshot(5000)).toMatchObject({ droppedEntries: 1 });
 });
 it("reports protected-queue exhaustion explicitly without evicting queued uncertain outcomes", async () => {
-  const { store } = injectedStore(fs.promises, 2);
+  const { store } = setup(2);
   store.record({ ...metadata, kind: "connection.start" }, "pending", null, 1);
   store.record({ ...metadata, kind: "connection.stop" }, "unknown", null, 1);
   store.begin({ ...metadata, kind: "connection.start" })(
@@ -1807,7 +1103,7 @@ it("reports protected-queue exhaustion explicitly without evicting queued uncert
   });
 });
 it("records a completion with full known metadata when its settled begin was evicted", async () => {
-  const { store, directory } = injectedStore(fs.promises, 1);
+  const { store, log } = setup(1);
   const finish = store.begin({ ...metadata, target: { relativePath: "x" } });
   finish("done", "PHYSICAL_TERMINAL_CONFIRMED", 17);
   finish("failed", "LATE", 18);
@@ -1824,24 +1120,16 @@ it("records a completion with full known metadata when its settled begin was evi
     ],
     droppedEntries: 1,
   });
-  const raw = fs.readdirSync(directory).filter((n) => n.endsWith(".jsonl"));
-  expect(
-    fs.readFileSync(path.join(directory, raw[0]!), "utf8").trim().split("\n"),
-  ).toHaveLength(1);
+  expect(log.sent()).toHaveLength(1);
 });
 it("isolates write failure from operation values/exceptions and publishes cross-writer diagnostics without replay", async () => {
+  const { store, log } = setup();
   let attempts = 0;
-  const io = {
-    ...fs.promises,
-    open: async (...args: Parameters<typeof fs.promises.open>) => {
-      if (String(args[0]).endsWith(".jsonl")) {
-        attempts++;
-        throw Error("PRIVATE-CANARY");
-      }
-      return fs.promises.open(...args);
-    },
+  log.intercept = (method, body) => {
+    if (method !== "operation.log.append" || !body.entries.length) return;
+    attempts++;
+    return Promise.reject(new Error("PRIVATE-CANARY"));
   };
-  const { store, directory } = injectedStore(io);
   const value = { status: "ok" };
   expect(await observeOperation(store, metadata, async () => value)).toBe(
     value,
@@ -1854,8 +1142,7 @@ it("isolates write failure from operation values/exceptions and publishes cross-
   ).rejects.toBe(error);
   expect(await store.flush(5000)).toBe(false);
   expect(attempts).toBe(1);
-  const reader = new OperationsStore(directory, () => 1792670400000);
-  stores.push(reader);
+  const reader = setup(undefined, undefined, log).store;
   expect(await reader.snapshot(5000)).toMatchObject({
     entries: [],
     writeFailures: 1,
@@ -1867,32 +1154,8 @@ it("isolates write failure from operation values/exceptions and publishes cross-
   );
   expect(attempts).toBe(1);
 });
-it("preserves order through segment rotation with identical observation timestamps", async () => {
-  const { directory } = setup();
-  const store = new OperationsStore(directory, () => 1792670400000, {
-    days: 30,
-    bytes: 8192,
-    segmentBytes: 100,
-    entries: 100,
-  });
-  stores.push(store);
-  for (let i = 0; i < 8; i++)
-    store.record({ ...metadata, kind: operationKinds[i]! }, "done", null, 1);
-  expect(await store.shutdown(5000)).toBe(true);
-  expect((await store.snapshot(5000)).entries.map((e) => e.kind)).toEqual(
-    Array.from({ length: 8 }, (_, i) => operationKinds[i]!),
-  );
-});
 it("bounds stalled snapshot reads without delaying operation recording", async () => {
-  const release = deferred();
-  const io = {
-    ...fs.promises,
-    readdir: vi.fn(async () => {
-      await release.promise;
-      return [];
-    }) as unknown as typeof fs.promises.readdir,
-  };
-  const { store } = injectedStore(io);
+  const { store, release } = held("operation.log.snapshot", 1024);
   try {
     const started = performance.now();
     expect(await store.snapshot(10)).toMatchObject({
@@ -1908,44 +1171,6 @@ it("bounds stalled snapshot reads without delaying operation recording", async (
   }
   await store.shutdown(5000);
 });
-
-it.each(["write", "sync"])(
-  "isolates asynchronous %s errors without replaying a batch",
-  async (failure) => {
-    let attempts = 0;
-    const io = {
-      ...fs.promises,
-      open: async (...args: Parameters<typeof fs.promises.open>) => {
-        const handle = await fs.promises.open(...args);
-        if (String(args[0]).endsWith(".jsonl")) {
-          if (failure === "write")
-            handle.writeFile = async () => {
-              attempts++;
-              throw Error("PRIVATE-WRITE");
-            };
-          else
-            handle.sync = async () => {
-              attempts++;
-              throw Error("PRIVATE-SYNC");
-            };
-        }
-        return handle;
-      },
-    };
-    const { store } = injectedStore(io);
-    const value = { status: "ok" };
-    expect(await observeOperation(store, metadata, async () => value)).toBe(
-      value,
-    );
-    expect(await store.flush(5000)).toBe(false);
-    expect(attempts).toBe(1);
-    const snapshot = await store.snapshot(5000);
-    expect(snapshot).toMatchObject({ writeFailures: 1, droppedEntries: 2 });
-    expect(JSON.stringify(snapshot)).not.toMatch(/PRIVATE/);
-    expect(attempts).toBe(1);
-  },
-);
-
 function controlledPromise<T>() {
   let resolve!: (value: T) => void;
   let reject!: (error: Error) => void;
@@ -2013,7 +1238,7 @@ it("observes completion without adding a settlement turn or waiting for recordin
 it.each(["begin", "finish", "record", "labels"] as const)(
   "counts invalid %s input at the store boundary without throwing",
   async (method) => {
-    const { store, directory } = setup(retentionLimits);
+    const { store, log } = setup();
     const invalid = { ...metadata, kind: "invalid kind" };
     if (method === "begin") {
       const finish = store.begin(invalid);
@@ -2035,8 +1260,7 @@ it.each(["begin", "finish", "record", "labels"] as const)(
       unrecordedUncertainEntries:
         method === "begin" || method === "record" ? 1 : 0,
     });
-    const restarted = new OperationsStore(directory, () => 1792670400000);
-    stores.push(restarted);
+    const restarted = setup(undefined, undefined, log).store;
     const again = await restarted.snapshot(5000);
     expect(again.writeFailures).toBe(1 - rejection);
     expect(again.rejectedMetadata).toBe(rejection);
@@ -2045,7 +1269,7 @@ it.each(["begin", "finish", "record", "labels"] as const)(
 it.each(["begin", "finish", "record", "labels"] as const)(
   "absorbs queue scheduling failures in %s and keeps diagnostics available",
   async (method) => {
-    const { store } = setup(retentionLimits);
+    const { store } = setup();
     const finish = method === "finish" ? store.begin(metadata) : undefined;
     // Complete the valid start first so each failing method must schedule.
     await store.flush(5000);
@@ -2068,7 +1292,7 @@ it.each(["begin", "finish", "record", "labels"] as const)(
   },
 );
 it("marks unrepresentable labels before serialization without delaying an operation", async () => {
-  const { store } = setup(retentionLimits);
+  const { store, log } = setup();
   store.setWorkspaceLabels([{ workspaceId: "w", label: 1n as never }]);
   const result = { status: "ok" };
   expect(await observeOperation(store, metadata, async () => result)).toBe(
@@ -2077,13 +1301,8 @@ it("marks unrepresentable labels before serialization without delaying an operat
   expect(await store.flush(5000)).toBe(true);
   expect((await store.snapshot(5000)).writeFailures).toBe(0);
   expect(
-    JSON.parse(
-      fs.readFileSync(
-        path.join(store.directory, "workspace-labels.json"),
-        "utf8",
-      ),
-    ),
-  ).toEqual({ w: "[unrepresentable]" });
+    log.calls.find(({ method }) => method === "operation.log.labels")!.body,
+  ).toEqual({ workspaces: [{ id: "w", label: "[unrepresentable]" }] });
 });
 
 // Synthetic adversarial inputs exercise the recorder and real support projection,
@@ -2163,7 +1382,7 @@ function supportWith(
       buildId: "c".repeat(64),
     },
     configuration,
-    runtime: { state: "offline", errorCode: null, identity: null },
+    runtime: { state: "starting", errorCode: null, identity: null },
     capabilities: {
       nativeFilesystem: false,
       nativeAgent: false,
@@ -2182,7 +1401,7 @@ function supportWith(
 it.each(hostileText)(
   "closes every external text field and support export for hostile value %#",
   async (text) => {
-    const { store, directory } = setup(retentionLimits);
+    const { store, log } = setup();
     // Every write route, including a retained begin handle, uses the same code map.
     store.record(metadata, "failed", text, 1);
     store.begin(metadata)("refused", text, 2);
@@ -2219,14 +1438,9 @@ it.each(hostileText)(
     expect(snapshot.rejectedMetadata).toBe(5);
     expect(JSON.stringify(supportWith(snapshot))).not.toContain("PRIVATE_");
     expect(JSON.stringify(snapshot.recentRejections)).not.toContain("PRIVATE_");
-    const disk = fs
-      .readdirSync(directory)
-      .map((file) => fs.readFileSync(path.join(directory, file), "utf8"))
-      .join("\n");
-    expect(disk).not.toContain("PRIVATE_");
+    expect(JSON.stringify(log.calls)).not.toContain("PRIVATE_");
     // Closed fields reject arbitrary text; legacy command names become "other".
     const valid = snapshot.entries[0]!;
-    const file = path.join(directory, segmentFiles(directory)[0]!);
     const variants = [
       { code: text },
       { kind: text },
@@ -2241,18 +1455,10 @@ it.each(hostileText)(
       { at: text },
       { durationMs: text },
     ];
-    fs.appendFileSync(
-      file,
-      variants
-        .map((fields) => JSON.stringify({ ...valid, ...fields }) + "\n")
-        .join(""),
+    log.entries.push(
+      ...(variants.map((fields) => ({ ...valid, ...fields })) as never[]),
     );
-    const restarted = new OperationsStore(
-      directory,
-      () => 1792670400000,
-      retentionLimits,
-    );
-    stores.push(restarted);
+    const restarted = setup(undefined, undefined, log).store;
     const readback = await restarted.snapshot(5000);
     expect(readback.corruptLines).toBe(variants.length - 1);
     expect(readback.entries).toHaveLength(snapshot.entries.length + 1);
@@ -2376,7 +1582,7 @@ const ownerTargets: [Record<string, unknown>, Record<string, string>][] = [
 it.each(ownerTargets)(
   "normalizes owner target fields without losing a record %#",
   async (target, expected) => {
-    const { store, directory } = setup(retentionLimits);
+    const { store, log } = setup();
     const labels = [
       { workspaceId: "owner", label: (target.workspace ?? "Docs") as string },
     ];
@@ -2434,16 +1640,8 @@ it.each(ownerTargets)(
         workspaceIdentity: identity("owner"),
       },
     };
-    fs.appendFileSync(
-      path.join(directory, segmentFiles(directory)[0]!),
-      JSON.stringify(raw) + "\n",
-    );
-    const restarted = new OperationsStore(
-      directory,
-      () => 1792670400000,
-      retentionLimits,
-    );
-    stores.push(restarted);
+    log.entries.push(raw as never);
+    const restarted = setup(undefined, undefined, log).store;
     const readback = await restarted.snapshot(5000);
     expect(readback.corruptLines).toBe(0);
     expect(readback.entries).toHaveLength(3);
@@ -2459,7 +1657,7 @@ it.each(ownerTargets)(
     );
     expect(report.operations!.entries).toHaveLength(1);
     expect(report.operations!.entries[0]!.target).toEqual(resolved);
-    const exported = path.join(directory, "support.json");
+    const exported = exportPath();
     await writeSupportExport(exported, { operations: rawSnapshot }, labels);
     expect(
       JSON.parse(fs.readFileSync(exported, "utf8")).operations.entries[0]
@@ -2467,70 +1665,6 @@ it.each(ownerTargets)(
     ).toEqual(resolved);
   },
 );
-
-it("resolves unusual workspace names per field without discarding sibling labels", async () => {
-  const { store } = setup(retentionLimits);
-  store.setWorkspaceLabels([
-    { workspaceId: "a", label: "工程 + [dev] #1" },
-    { workspaceId: "b", label: "\n\u202e" },
-    { workspaceId: "c", label: "x".repeat(161) },
-  ]);
-  for (const workspace of ["a", "b", "c"])
-    store.record(
-      { ...metadata, target: { workspace, relativePath: "a+b.txt" } },
-      "done",
-      null,
-      1,
-    );
-  await store.flush(5000);
-  const snapshot = await store.snapshot(5000);
-  expect(snapshot.entries.map((entry) => entry.target.workspace)).toEqual([
-    "工程 + [dev] #1",
-    "[unrepresentable]",
-    "x".repeat(159) + "…",
-  ]);
-  expect(snapshot.writeFailures).toBe(0);
-});
-it("preserves bounded international owner names and relative paths, and rejects nonnumeric counters", async () => {
-  const { store } = setup(retentionLimits);
-  const target = {
-    workspace: "Мой проект (dev)",
-    relativePath: "Документы/Release notes.md",
-  };
-  store.setWorkspaceLabels([
-    { workspaceId: "workspace-1", label: target.workspace },
-  ]);
-  store.record(
-    { ...metadata, target: { ...target, workspace: "workspace-1" } },
-    "done",
-    null,
-    1,
-  );
-  await store.flush(5000);
-  const snapshot = await store.snapshot(5000);
-  expect(snapshot.entries[0]!.target).toEqual({
-    ...target,
-    workspaceIdentity: identity("workspace-1"),
-  });
-  for (const text of hostileText) {
-    for (const field of [
-      "corruptLines",
-      "writeFailures",
-      "droppedEntries",
-      "unrecordedUncertainEntries",
-    ])
-      expect(() =>
-        supportWith({ ...snapshot, [field]: text } as never),
-      ).toThrow();
-    for (const field of ["at", "durationMs"])
-      expect(
-        OperationEntrySchema.safeParse({
-          ...snapshot.entries[0],
-          [field]: text,
-        }).success,
-      ).toBe(false);
-  }
-});
 
 const wrappedKinds: OperationMetadata[] = [
   { source: "You", kind: "computer.add-workspace", target: {} },
@@ -2545,7 +1679,7 @@ const wrappedKinds: OperationMetadata[] = [
 it.each(wrappedKinds)(
   "observes sync throws, async rejection and success for $kind without changing settlement",
   async (metadata) => {
-    const { store } = setup(retentionLimits);
+    const { store } = setup();
     const events: string[] = [];
     const recorder = createTotalOperationsRecorder({
       begin(value) {
@@ -2589,7 +1723,7 @@ it.each(wrappedKinds)(
 it.each(hostileText)(
   "redacts provider failed-frame code and handler reason %# while forwarding original frames",
   async (code) => {
-    const { store } = setup(retentionLimits);
+    const { store } = setup();
     const frame = {
       event: "response.failed",
       data: { response: { error: { code } } },
@@ -2647,7 +1781,7 @@ it.each([...hostileText, null, 42, { nested: "PRIVATE_PROMPT" }])(
 it.each(["sync", "reject", "success"])(
   "observes the real updater wrapper's %s settlement",
   async (settlement) => {
-    const { store } = setup(retentionLimits);
+    const { store } = setup();
     const error = Error("PRIVATE_PROMPT");
     const value = { status: "ok" };
     const original =
@@ -2694,7 +1828,7 @@ it.each(["sync", "reject", "success"])(
 );
 
 it("validates only names from full owner workspace metadata and enriches a begun target safely", async () => {
-  const { store } = setup(retentionLimits);
+  const { store } = setup();
   store.setWorkspaceLabels([
     { workspaceId: "w", label: "Docs", root: "/private/OWNER_ROOT" } as never,
   ]);
@@ -2716,7 +1850,7 @@ it("validates only names from full owner workspace metadata and enriches a begun
 });
 
 it("records an opaque synchronous exception even when inspecting it would throw", async () => {
-  const { store } = setup(retentionLimits);
+  const { store } = setup();
   const error = new Proxy(
     {},
     {
@@ -2741,7 +1875,7 @@ it("records an opaque synchronous exception even when inspecting it would throw"
 });
 
 it("preserves compaction's promise and synchronous exception through its actual wrapper", async () => {
-  const { store } = setup(retentionLimits);
+  const { store } = setup();
   const value = { ok: false, reason: "OPERATION_REFUSED" } as const;
   const original = Promise.resolve(value);
   const request = { body: {}, headers: {} };
@@ -2782,9 +1916,9 @@ it.each([
   "w\u202e",
   "w" + "x".repeat(160),
 ])(
-  "resolves IDs exactly before normalization and never queues caller text: case %#",
+  "sends the workspace ID exactly as given, apart from the entry: case %#",
   async (workspace) => {
-    const { store, directory } = setup(retentionLimits);
+    const { store, log } = setup();
     store.setWorkspaceLabels(ownerLabels);
     const target = {
       workspace,
@@ -2798,27 +1932,24 @@ it.each([
       2,
     );
     await store.flush(5000);
-    const snapshot = await store.snapshot(5000);
-    expect(snapshot.entries).toHaveLength(2);
-    expect(snapshot.entries.map((entry) => entry.target)).toEqual([
-      { workspace: unknownWorkspace, command: "other" },
-      { workspace: unknownWorkspace, command: "other" },
-    ]);
-    const raw = segmentFiles(directory)
-      .map((name) => fs.readFileSync(path.join(directory, name), "utf8"))
-      .join("");
-    for (const value of [privateWorkspace, privatePath]) {
-      expect(raw).not.toContain(value);
-      expect(JSON.stringify(snapshot)).not.toContain(value);
-      expect(
-        JSON.stringify(supportWith(snapshot, ownerConfiguration(ownerLabels))),
-      ).not.toContain(value);
+    expect(log.sent()).toHaveLength(3);
+    for (const item of log.sent()) {
+      expect(item.workspaceId).toBe(workspace);
+      expect(item.entry.target).toEqual({
+        relativePath: privatePath,
+        command: "other",
+      });
     }
+    const snapshot = await store.snapshot(5000);
+    expect(JSON.stringify(snapshot)).not.toContain(privatePath);
+    expect(
+      JSON.stringify(supportWith(snapshot, ownerConfiguration(ownerLabels))),
+    ).not.toContain(privatePath);
   },
 );
 
-it("resolves at each observation before enqueue, including settlement and later configuration changes", async () => {
-  const { store, directory } = setup(retentionLimits);
+it("tells a name change between the entries recorded before and after it", async () => {
+  const { store, log } = setup();
   const target = { workspace: "w", relativePath: "README.md" };
   const finish = store.begin({ ...metadata, target });
   store.setWorkspaceLabels(ownerLabels);
@@ -2826,33 +1957,22 @@ it("resolves at each observation before enqueue, including settlement and later 
   store.record({ ...metadata, target }, "done", null, 3);
   store.setWorkspaceLabels([]);
   await store.flush(5000);
-  const raw = segmentFiles(directory).flatMap((name) =>
-    fs
-      .readFileSync(path.join(directory, name), "utf8")
-      .trim()
-      .split("\n")
-      .map((line) => JSON.parse(line)),
-  );
-  expect(raw.map((entry) => entry.target)).toEqual([
+  const known = {
+    workspace: "Owner Docs",
+    relativePath: "README.md",
+    workspaceIdentity: identity("w"),
+  };
+  expect(log.entries.map((entry) => entry.target)).toEqual([
     { workspace: unknownWorkspace },
-    {
-      workspace: "Owner Docs",
-      relativePath: "README.md",
-      workspaceIdentity: identity("w"),
-    },
-    {
-      workspace: "Owner Docs",
-      relativePath: "README.md",
-      workspaceIdentity: identity("w"),
-    },
+    known,
+    known,
   ]);
   expect(
     (await store.snapshot(5000)).entries.map((entry) => entry.target),
   ).toEqual([{ workspace: unknownWorkspace }, { workspace: unknownWorkspace }]);
 });
-
-it("sanitizes old raw targets on read and both export boundaries", async () => {
-  const { store, directory } = setup(retentionLimits);
+it("sanitizes raw targets at both export boundaries", async () => {
+  const { store } = setup();
   store.setWorkspaceLabels(ownerLabels);
   store.record(metadata, "done", null, 1);
   await store.flush(5000);
@@ -2863,28 +1983,11 @@ it("sanitizes old raw targets on read and both export boundaries", async () => {
       target: { workspace, relativePath: privatePath, command: "git" as const },
     }),
   );
-  const file = path.join(directory, segmentFiles(directory)[0]!);
-  fs.appendFileSync(
-    file,
-    rawEntries.map((entry) => JSON.stringify(entry) + "\n").join(""),
-  );
-  const restarted = new OperationsStore(
-    directory,
-    () => 1792670400000,
-    retentionLimits,
-  );
-  stores.push(restarted);
-  const readback = await restarted.snapshot(5000);
-  expect(readback.corruptLines).toBe(0);
-  expect(readback.entries.slice(1).map((entry) => entry.target)).toEqual(
-    rawEntries.map(() => ({ workspace: unknownWorkspace, command: "git" })),
-  );
   const rawSnapshot = { ...snapshot, entries: rawEntries };
   const report = supportWith(rawSnapshot, ownerConfiguration(ownerLabels));
-  const exported = path.join(directory, "support.json");
+  const exported = exportPath();
   await writeSupportExport(exported, { operations: rawSnapshot }, ownerLabels);
   for (const value of [
-    JSON.stringify(readback),
     JSON.stringify(report),
     fs.readFileSync(exported, "utf8"),
   ]) {
@@ -2892,8 +1995,6 @@ it("sanitizes old raw targets on read and both export boundaries", async () => {
     expect(value).not.toContain(privatePath);
     expect(value).toContain(unknownWorkspace);
   }
-  // Reading/exporting never rewrites historical evidence.
-  expect(fs.readFileSync(file, "utf8")).toContain(privateWorkspace);
   const known = {
     ...snapshot,
     entries: [
@@ -2917,73 +2018,37 @@ it("sanitizes old raw targets on read and both export boundaries", async () => {
     JSON.parse(fs.readFileSync(exported, "utf8")).operations.entries[0].target,
   ).toEqual({ workspace: unknownWorkspace });
 });
-
-it("initializes a separate MCP recorder from the private owner index and fails closed without it", async () => {
-  const { store, directory } = setup(retentionLimits);
+it("reads the owner's names from the log for a process that does not tell them", async () => {
+  const { store, log } = setup();
   store.setWorkspaceLabels(ownerLabels);
   await store.flush(5000);
-  const mcp = new OperationsStore(
-    directory,
-    () => 1792670400000,
-    retentionLimits,
-  );
-  stores.push(mcp);
+  const mcp = setup(undefined, undefined, log).store;
   await mcp.loadWorkspaceLabels();
-  mcp.record(
-    { ...metadata, target: { workspace: "w", relativePath: "README.md" } },
-    "done",
-    null,
-    1,
-  );
-  await mcp.flush(5000);
-  expect((await mcp.snapshot(5000)).entries[0]!.target).toEqual({
-    workspace: "Owner Docs",
-    workspaceIdentity: identity("w"),
-    relativePath: "README.md",
-  });
-  const missing = setup(retentionLimits).store;
+  expect(mcp.workspaceLabel("w")).toBe("Owner Docs");
+  const missing = setup().store;
   await missing.loadWorkspaceLabels();
-  missing.record(
-    {
-      ...metadata,
-      target: { workspace: privateWorkspace, relativePath: privatePath },
-    },
-    "done",
-    null,
-    1,
-  );
-  await missing.flush(5000);
-  expect((await missing.snapshot(5000)).entries[0]!.target).toEqual({
-    workspace: unknownWorkspace,
-  });
+  expect(missing.workspaceLabel("w")).toBeUndefined();
 });
-
-it("resolves before arbitrary begin/record sinks and re-resolves enriched finish metadata", () => {
+it("hands sinks the workspace ID as given and refreshes it with enriched finish metadata", () => {
   const record = vi.fn();
   const begin = vi.fn((_metadata: OperationMetadata) => vi.fn());
   const recorder = createTotalOperationsRecorder({ record, begin });
-  recorder.setWorkspaceLabels(ownerLabels);
   const mutable = {
     ...metadata,
-    target: { workspace: privateWorkspace, relativePath: privatePath },
+    target: { workspace: "w\n", relativePath: "README.md" },
   };
   const finish = recorder.begin(mutable);
   const started = structuredClone(begin.mock.calls[0]![0]);
   recorder.record(mutable, "done", null, 1);
   mutable.target = { workspace: "w", relativePath: "README.md" };
   finish("done", null, 2);
-  expect(started.target).toEqual({ workspace: unknownWorkspace });
-  expect(record.mock.calls[0]![0].target).toEqual({
-    workspace: unknownWorkspace,
-  });
+  // The log owner resolves an exact ID, so normalization must not reach it.
+  expect(started.target.workspace).toBe("w\n");
+  expect(record.mock.calls[0]![0].target.workspace).toBe("w\n");
   expect(begin.mock.calls[0]![0].target).toEqual({
-    workspace: "Owner Docs",
-    workspaceIdentity: identity("w"),
+    workspace: "w",
     relativePath: "README.md",
   });
-  expect(
-    JSON.stringify([started, record.mock.calls, begin.mock.calls]),
-  ).not.toContain(privateWorkspace);
 });
 
 const configurationTargetCases = [
@@ -3005,7 +2070,7 @@ it.each(
 )(
   "resolves every configuration $route projection: $kind, $workspaceId",
   async ({ route, kind, fields, workspaceId }) => {
-    const { store } = setup(retentionLimits);
+    const { store } = setup();
     store.setWorkspaceLabels(ownerLabels);
     // Projection fixtures only: no configuration command or provider is executed.
     const input = {
@@ -3032,9 +2097,6 @@ it.each(
     if (workspaceId !== "w" || !fields.includes("workspaceId"))
       expect(recorded.relativePath).toBeUndefined();
     expect(JSON.stringify(recorded)).not.toContain(privateWorkspace);
-    expect(resolveOperationTarget(target, ownerLabels, "identifier")).toEqual(
-      recorded,
-    );
   },
 );
 
@@ -3050,18 +2112,9 @@ it.each([
     },
   ],
 ] as const)(
-  "revalidates cached targets on stalled IO for ID %s and label %s",
+  "revalidates cached targets while a read stalls, for ID %s and label %s",
   async (workspaceId, label, expected) => {
-    let stalled = false;
-    const release = deferred();
-    const io = {
-      ...fs.promises,
-      lstat: async (...args: Parameters<typeof fs.promises.lstat>) => {
-        if (stalled) await release.promise;
-        return fs.promises.lstat(...args);
-      },
-    } as typeof fs.promises;
-    const { store } = injectedStore(io);
+    const { store, log } = setup();
     store.setWorkspaceLabels(ownerLabels);
     store.record(
       { ...metadata, target: { workspace: "w", relativePath: "README.md" } },
@@ -3075,7 +2128,11 @@ it.each([
     );
     store.setWorkspaceLabels([{ workspaceId, label }]);
     await store.flush(5000);
-    stalled = true;
+    const release = deferred();
+    log.intercept = (method, body) =>
+      method === "operation.log.snapshot"
+        ? release.promise.then(() => log.take(method, body))
+        : undefined;
     try {
       const started = performance.now();
       const fallback = await store.snapshot(10);
@@ -3084,47 +2141,23 @@ it.each([
       expect(fallback.readPending).toBe(true);
       expect(fallback.entries[0]!.target).toEqual(expected);
     } finally {
-      stalled = false;
       release.resolve();
     }
     await store.snapshot(5000);
   },
 );
 
-it("bounds MCP label loading and records unknown targets when the owner index stalls", async () => {
-  const release = deferred();
-  let stalled = true;
-  const io = {
-    ...fs.promises,
-    lstat: async (...args: Parameters<typeof fs.promises.lstat>) => {
-      if (stalled) await release.promise;
-      return fs.promises.lstat(...args);
-    },
-  } as typeof fs.promises;
-  const { store } = injectedStore(io);
+it("bounds label loading when the log stalls", async () => {
+  const { store, release } = held("operation.log.labels");
   try {
     const started = performance.now();
     await store.loadWorkspaceLabels(10);
     expect(performance.now() - started).toBeLessThan(500);
-    store.record(
-      {
-        ...metadata,
-        target: { workspace: privateWorkspace, relativePath: privatePath },
-      },
-      "done",
-      null,
-      1,
-    );
+    expect(store.workspaceLabel("w")).toBeUndefined();
   } finally {
-    stalled = false;
     release.resolve();
   }
-  expect(await store.flush(5000)).toBe(true);
-  expect((await store.snapshot(5000)).entries[0]!.target).toEqual({
-    workspace: unknownWorkspace,
-  });
 });
-
 it("does not let an older MCP label refresh replace a newer owner update", async () => {
   const { store } = setup();
   let finish!: (labels: OperationWorkspaceLabels) => void;
@@ -3153,315 +2186,6 @@ it("does not let an older MCP label refresh replace a newer owner update", async
     relativePath: "note.md",
   });
 });
-
-it("never reattaches a removed workspace's path to a different ID with the same label", async () => {
-  const { store, directory } = setup(retentionLimits);
-  store.setWorkspaceLabels([{ workspaceId: "original", label: "Shared" }]);
-  store.record(
-    {
-      ...metadata,
-      target: { workspace: "original", relativePath: "original.txt" },
-    },
-    "unknown",
-    "ACTION_OUTCOME_UNKNOWN",
-    1,
-  );
-  await store.flush(5000);
-  const original = await store.snapshot(5000);
-  store.setWorkspaceLabels([{ workspaceId: "replacement", label: "Shared" }]);
-  await store.flush(5000);
-  const restarted = new OperationsStore(
-    directory,
-    () => 1792670400000,
-    retentionLimits,
-  );
-  stores.push(restarted);
-  const exported = path.join(directory, "identity-support.json");
-  await writeSupportExport(exported, { operations: original }, [
-    { workspaceId: "replacement", label: "Shared" },
-  ]);
-  const targets = [
-    (await store.snapshot(5000)).entries[0]!.target,
-    (await restarted.snapshot(5000)).entries[0]!.target,
-    supportWith(
-      original,
-      ownerConfiguration([{ workspaceId: "replacement", label: "Shared" }]),
-    ).operations!.entries[0]!.target,
-    JSON.parse(fs.readFileSync(exported, "utf8")).operations.entries[0].target,
-  ];
-  expect(targets).toEqual(targets.map(() => ({ workspace: unknownWorkspace })));
-  expect((await restarted.snapshot(5000)).entries[0]).toMatchObject({
-    outcome: "unknown",
-    code: "ACTION_OUTCOME_UNKNOWN",
-  });
-});
-
-it("keeps an exact workspace identity through renames and duplicate labels", async () => {
-  const { store, directory } = setup(retentionLimits);
-  store.setWorkspaceLabels([
-    { workspaceId: "original", label: "Shared" },
-    { workspaceId: "sibling", label: "Shared" },
-  ]);
-  for (const workspace of ["original", "sibling"])
-    store.record(
-      { ...metadata, target: { workspace, relativePath: `${workspace}.txt` } },
-      "done",
-      null,
-      1,
-    );
-  await store.flush(5000);
-  const before = await store.snapshot(5000);
-  expect(before.entries.map((e) => e.target.workspaceIdentity)).toEqual([
-    identity("original"),
-    identity("sibling"),
-  ]);
-  store.setWorkspaceLabels([
-    { workspaceId: "original", label: "Renamed" },
-    { workspaceId: "replacement", label: "Shared" },
-  ]);
-  await store.flush(5000);
-  const restarted = new OperationsStore(
-    directory,
-    () => 1792670400000,
-    retentionLimits,
-  );
-  stores.push(restarted);
-  const expected = [
-    {
-      workspace: "Renamed",
-      workspaceIdentity: identity("original"),
-      relativePath: "original.txt",
-    },
-    { workspace: unknownWorkspace },
-  ];
-  expect((await restarted.snapshot(5000)).entries.map((e) => e.target)).toEqual(
-    expected,
-  );
-  expect(
-    supportWith(
-      before,
-      ownerConfiguration([
-        { workspaceId: "original", label: "Renamed" },
-        { workspaceId: "replacement", label: "Shared" },
-      ]),
-    ).operations!.entries.map((e) => e.target),
-  ).toEqual(expected);
-});
-
-it.each([
-  undefined,
-  "",
-  "PRIVATE_IDENTITY",
-  "a".repeat(63),
-  "A".repeat(64),
-  { private: "PRIVATE_IDENTITY" },
-])(
-  "preserves legacy or invalid-identity outcomes but drops their matching-label path: case %#",
-  async (workspaceIdentity) => {
-    const { store, directory } = setup(retentionLimits);
-    store.setWorkspaceLabels(ownerLabels);
-    store.record(metadata, "unknown", "ACTION_OUTCOME_UNKNOWN", 1);
-    await store.flush(5000);
-    const snapshot = await store.snapshot(5000);
-    const entry = {
-      ...snapshot.entries[0]!,
-      target: {
-        workspace: "Owner Docs",
-        relativePath: privatePath,
-        ...(workspaceIdentity === undefined ? {} : { workspaceIdentity }),
-      },
-    };
-    fs.appendFileSync(
-      path.join(directory, segmentFiles(directory)[0]!),
-      JSON.stringify(entry) + "\n",
-    );
-    const readback = await store.snapshot(5000);
-    expect(readback.corruptLines).toBe(0);
-    expect(readback.entries[1]).toMatchObject({
-      outcome: "unknown",
-      code: "ACTION_OUTCOME_UNKNOWN",
-      target: { workspace: unknownWorkspace },
-    });
-    expect(readback.entries[1]!.target).not.toHaveProperty("relativePath");
-    const raw = { ...snapshot, entries: [entry] } as never;
-    const exported = path.join(directory, "legacy-support.json");
-    await writeSupportExport(exported, { operations: raw }, ownerLabels);
-    for (const value of [
-      supportWith(raw, ownerConfiguration(ownerLabels)),
-      JSON.parse(fs.readFileSync(exported, "utf8")),
-    ]) {
-      expect(value.operations!.entries[0]!.target).toEqual({
-        workspace: unknownWorkspace,
-      });
-      expect(value.operations!.entries[0]!.outcome).toBe("unknown");
-    }
-  },
-);
-
-it.each(["w", privateWorkspace, "Owner Docs", "w\n", "w\u202e"])(
-  "drops caller-supplied identity and binds only the exact configured ID: case %#",
-  async (workspace) => {
-    const { store, directory } = setup(retentionLimits);
-    store.setWorkspaceLabels(ownerLabels);
-    const record = vi.fn();
-    const begin = vi.fn(() => vi.fn());
-    const recorder = createTotalOperationsRecorder({ record, begin });
-    recorder.setWorkspaceLabels(ownerLabels);
-    for (const workspaceIdentity of [
-      identity("w"),
-      identity("other"),
-      "PRIVATE_IDENTITY",
-      { private: "PRIVATE_IDENTITY" },
-    ]) {
-      const input = {
-        ...metadata,
-        target: { workspace, relativePath: privatePath, workspaceIdentity },
-      } as never;
-      recorder.record(input, "done", null, 1);
-      recorder.begin(input)("done", null, 1);
-      store.record(input, "done", null, 1);
-      store.begin(input)("done", null, 1);
-    }
-    await store.flush(5000);
-    const expected =
-      workspace === "w"
-        ? {
-            workspace: "Owner Docs",
-            workspaceIdentity: identity("w"),
-            relativePath: privatePath,
-          }
-        : { workspace: unknownWorkspace };
-    for (const [input] of [...record.mock.calls, ...begin.mock.calls])
-      expect((input as OperationMetadata).target).toEqual(expected);
-    const snapshot = await store.snapshot(5000);
-    expect(snapshot.entries).toHaveLength(8);
-    expect(snapshot.writeFailures).toBe(0);
-    for (const entry of snapshot.entries)
-      expect(entry.target).toEqual(expected);
-    const raw = segmentFiles(directory)
-      .map((name) => fs.readFileSync(path.join(directory, name), "utf8"))
-      .join("");
-    expect(raw).not.toContain("PRIVATE_IDENTITY");
-    if (workspace !== "w") {
-      expect(raw).not.toContain(privatePath);
-      expect(raw).not.toContain(identity("w"));
-    }
-  },
-);
-
-it("fails closed when owner configuration has an ambiguous duplicate ID", async () => {
-  const { store } = setup(retentionLimits);
-  const duplicates = [
-    { workspaceId: "w", label: "First" },
-    { workspaceId: "w", label: "Second" },
-  ];
-  store.setWorkspaceLabels(ownerLabels);
-  store.record(
-    { ...metadata, target: { workspace: "w", relativePath: "README.md" } },
-    "done",
-    null,
-    1,
-  );
-  await store.flush(5000);
-  const earlier = await store.snapshot(5000);
-  store.setWorkspaceLabels(duplicates);
-  store.record(
-    { ...metadata, target: { workspace: "w", relativePath: "README.md" } },
-    "refused",
-    "OPERATION_REFUSED",
-    2,
-  );
-  await store.flush(5000);
-  const current = await store.snapshot(5000);
-  expect(current.entries.map((entry) => entry.target)).toEqual([
-    { workspace: unknownWorkspace },
-    { workspace: unknownWorkspace },
-  ]);
-  expect(
-    supportWith(earlier, ownerConfiguration(duplicates)).operations!.entries[0]!
-      .target,
-  ).toEqual({ workspace: unknownWorkspace });
-});
-
-it.each(["symlink", "mkdir failure"])(
-  "stops all maintenance after rejected preparation: %s",
-  async (failure) => {
-    const parent = fs.mkdtempSync(
-      path.join(os.tmpdir(), "farol-rejected-operations-"),
-    );
-    roots.push(parent);
-    const target = path.join(parent, "target");
-    fs.mkdirSync(target, { mode: 0o700 });
-    const directory =
-      failure === "symlink" ? path.join(parent, "operations") : target;
-    if (failure === "symlink") fs.symlinkSync(target, directory, "dir");
-    const now = 1792670400000;
-    const expired = OperationEntrySchema.parse({
-      ...metadata,
-      id: "11111111-1111-4111-8111-111111111111",
-      at: now - 31 * dayMs,
-      outcome: "done",
-      code: null,
-      durationMs: 1,
-    });
-    const name = `${expired.at}-11111111-1111-4111-8111-111111111111.jsonl`;
-    fs.writeFileSync(path.join(target, name), JSON.stringify(expired) + "\n", {
-      mode: 0o600,
-    });
-    const before = fs
-      .readdirSync(target)
-      .sort()
-      .map((entry) => [entry, fs.readFileSync(path.join(target, entry))]);
-    const mkdir = vi.fn(
-      async (...args: Parameters<typeof fs.promises.mkdir>) => {
-        if (failure === "mkdir failure")
-          throw Error("injected preparation failure");
-        return fs.promises.mkdir(...args);
-      },
-    );
-    const io = { ...fs.promises, mkdir: mkdir as typeof fs.promises.mkdir };
-    const readdir = vi.spyOn(io, "readdir");
-    const store = new OperationsStore(
-      directory,
-      () => now,
-      retentionLimits,
-      io,
-    );
-    stores.push(store);
-    const unchanged = () =>
-      expect(
-        fs
-          .readdirSync(target)
-          .sort()
-          .map((entry) => [entry, fs.readFileSync(path.join(target, entry))]),
-      ).toEqual(before);
-    // Wait for startup retention without using flush to initiate it.
-    await expect
-      .poll(async () => (await store.snapshot(5000)).writeFailures)
-      .toBeGreaterThan(0);
-    unchanged();
-    const value = { status: "unknown", code: "PROCESS_OBSERVATION_UNKNOWN" };
-    const original = Promise.resolve(value);
-    expect(observeOperation(store, metadata, () => original)).toBe(original);
-    expect(await original).toBe(value);
-    store.setWorkspaceLabels([{ workspaceId: "w", label: "Docs" }]);
-    expect(await store.flush(5000)).toBe(false);
-    unchanged();
-    expect(await store.snapshot(5000)).toMatchObject({
-      entries: [],
-      droppedEntries: 2,
-      unrecordedUncertainEntries: 2,
-    });
-    const attempts = mkdir.mock.calls.length;
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    expect(mkdir.mock.calls.length).toBe(attempts);
-    expect(await store.shutdown(5000)).toBe(false);
-    unchanged();
-    // Reads on a safe directory are allowed; no drain may follow failed prepare.
-    if (failure === "symlink") expect(readdir).not.toHaveBeenCalled();
-  },
-);
 
 it("preserves the settings producer's unknown effect after failed write readback", () => {
   const value = {
@@ -3683,7 +2407,7 @@ it("keeps unknown, pending and sticky producer uncertainty above confirmed termi
 });
 
 it("reports only exact current-writer live lifecycles without persisting liveness", async () => {
-  const { store, directory } = setup();
+  const { store, log } = setup();
   const finish = store.begin({
     source: "You",
     kind: "computer.choose-workspace",
@@ -3693,20 +2417,14 @@ it("reports only exact current-writer live lifecycles without persisting livenes
   const live = await store.snapshot(5000);
   const id = live.entries[0]!.lifecycle!.id;
   expect(live.activeLifecycleIds).toEqual([id]);
-  const reader = new OperationsStore(directory, () => 1792670400000);
-  stores.push(reader);
+  const reader = setup(undefined, undefined, log).store;
   expect((await reader.snapshot(5000)).activeLifecycleIds).toEqual([]);
   expect((await reader.snapshot(5000)).entries[0]!.outcome).toBe("pending");
   finish("unknown", "OPERATION_OUTCOME_UNKNOWN", 1);
   await store.flush(5000);
   expect((await store.snapshot(5000)).activeLifecycleIds).toEqual([]);
   expect((await store.snapshot(5000)).entries[0]!.outcome).toBe("unknown");
-  const raw = fs
-    .readdirSync(directory)
-    .filter((n) => n.endsWith(".jsonl"))
-    .map((n) => fs.readFileSync(path.join(directory, n), "utf8"))
-    .join("");
-  expect(raw).not.toContain("activeLifecycleIds");
+  expect(JSON.stringify(log.sent())).not.toContain("activeLifecycleIds");
 });
 
 it("records a busy browser request as refused while explicit uncertainty still dominates", () => {
@@ -3762,19 +2480,8 @@ it.each([0, 128])(
 );
 
 it("reports a slow snapshot as updating without inventing a failed write or trusting cached lifecycles", async () => {
-  let block = false;
-  let release!: () => void;
-  const pending = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const io = {
-    ...fs.promises,
-    readdir: async (...args: Parameters<typeof fs.promises.readdir>) => {
-      if (block) await pending;
-      return fs.promises.readdir(...args);
-    },
-  } as typeof fs.promises;
-  const { store } = injectedStore(io);
+  const { store, log } = setup();
+  let release = () => {};
   store.record(metadata, "unknown", "PROCESS_OUTCOME_UNKNOWN", 1);
   const finish = store.begin({
     source: "You",
@@ -3784,7 +2491,13 @@ it("reports a slow snapshot as updating without inventing a failed write or trus
   await store.flush(5000);
   const before = await store.snapshot(5000);
   expect(before.activeLifecycleIds).toHaveLength(1);
-  block = true;
+  const pending = new Promise<void>((done) => {
+    release = done;
+  });
+  log.intercept = (method, body) =>
+    method === "operation.log.snapshot"
+      ? pending.then(() => log.take(method, body))
+      : undefined;
   const during = await store.snapshot(1);
   expect(during).toMatchObject({
     readPending: true,
@@ -3794,175 +2507,12 @@ it("reports a slow snapshot as updating without inventing a failed write or trus
   expect(during.entries.some((entry) => entry.outcome === "unknown")).toBe(
     true,
   );
-  block = false;
+  log.intercept = undefined;
   release();
   const after = await store.snapshot(5000);
   expect(after.readPending).toBeUndefined();
   expect(after.activeLifecycleIds).toHaveLength(1);
   finish("unknown", "OPERATION_OUTCOME_UNKNOWN", 1);
-});
-
-it("reads complete log records across a partial append without inventing corruption or losing UNKNOWN", async () => {
-  const { store, directory } = setup();
-  store.record(metadata, "unknown", "PROCESS_OUTCOME_UNKNOWN", 1);
-  await store.flush(5000);
-  const file = path.join(
-    directory,
-    fs.readdirSync(directory).find((n) => n.endsWith(".jsonl"))!,
-  );
-  const next = {
-    id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-    at: 1792670400000,
-    source: "ChatGPT",
-    kind: "computer_shell_read",
-    target: {},
-    outcome: "done",
-    code: null,
-    durationMs: 1,
-  };
-  const encoded = JSON.stringify(next) + "\n";
-  const split = Math.floor(encoded.length / 2);
-  fs.appendFileSync(file, encoded.slice(0, split));
-  const during = await store.snapshot(5000);
-  expect(during.corruptLines).toBe(0);
-  expect(during.writeFailures).toBe(1);
-  expect(during.entries).toHaveLength(1);
-  expect(during.entries[0]!.outcome).toBe("unknown");
-  fs.appendFileSync(file, encoded.slice(split));
-  const completed = await store.snapshot(5000);
-  expect(completed.corruptLines).toBe(0);
-  expect(completed.writeFailures).toBe(0);
-  expect(completed.entries).toHaveLength(2);
-  fs.appendFileSync(file, "{complete-malformed}\n");
-  const damaged = await store.snapshot(5000);
-  expect(damaged.corruptLines).toBe(1);
-  expect(damaged.entries).toHaveLength(2);
-});
-
-it.each([
-  "same-tail",
-  "same-tail-utf8",
-  "foreign-append",
-  "foreign-newline",
-  "tail-read-failure",
-] as const)(
-  "suppresses an append/read warning only for the completed original tail (%s)",
-  async (kind) => {
-    let completeDuringRead = false;
-    let remainder = Buffer.alloc(0);
-    const io = {
-      ...fs.promises,
-      open: async (...args: Parameters<typeof fs.promises.open>) => {
-        const handle = await fs.promises.open(...args);
-        if (String(args[0]).endsWith(".jsonl")) {
-          const readFile = handle.readFile.bind(handle);
-          handle.readFile = (async (
-            ...readArgs: Parameters<typeof readFile>
-          ) => {
-            const snapshot = await readFile(...readArgs);
-            if (completeDuringRead) {
-              completeDuringRead = false;
-              await fs.promises.appendFile(args[0], remainder);
-              if (kind === "tail-read-failure")
-                handle.read = (async () => {
-                  throw Object.assign(Error("synthetic read failure"), {
-                    code: "EIO",
-                  });
-                }) as typeof handle.read;
-            }
-            return snapshot;
-          }) as typeof handle.readFile;
-        }
-        return handle;
-      },
-    };
-    const { store, directory } = injectedStore(io);
-    store.record(metadata, "unknown", "PROCESS_OUTCOME_UNKNOWN", 1);
-    await store.flush(5000);
-    const finish = store.begin({
-      source: "You",
-      kind: "connection.start",
-      target: {},
-    });
-    await store.flush(5000);
-    const liveId = (await store.snapshot(5000)).activeLifecycleIds![0]!;
-    const file = path.join(directory, segmentFiles(directory)[0]!);
-    const next = Buffer.from(
-      JSON.stringify({
-        id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-        at: 1792670400000,
-        source: "ChatGPT",
-        kind: "computer_shell_read",
-        target: { workspace: "Café" },
-        outcome: "done",
-        code: null,
-        durationMs: 1,
-      }) + "\n",
-    );
-    const split =
-      kind === "same-tail-utf8"
-        ? next.indexOf(Buffer.from("é")) + 1
-        : Math.floor(next.length / 2);
-    const continuation =
-      kind === "same-tail" ||
-      kind === "same-tail-utf8" ||
-      kind === "tail-read-failure";
-    await fs.promises.appendFile(
-      file,
-      continuation ? next.slice(0, split) : "{damaged-tail",
-    );
-    remainder = continuation
-      ? next.slice(split)
-      : Buffer.concat([
-          Buffer.from(kind === "foreign-newline" ? "\n" : ""),
-          next,
-        ]);
-    completeDuringRead = true;
-    const during = await store.snapshot(5000);
-    expect(completeDuringRead).toBe(false);
-    expect(during).toMatchObject({
-      corruptLines: 0,
-      writeFailures: kind === "same-tail" || kind === "same-tail-utf8" ? 0 : 1,
-    });
-    expect(during.readIncomplete === true).toBe(
-      kind !== "same-tail" && kind !== "same-tail-utf8",
-    );
-    expect(during.entries).toHaveLength(2);
-    expect(during.activeLifecycleIds).toEqual(
-      kind === "same-tail" || kind === "same-tail-utf8" ? [liveId] : [],
-    );
-    expect(during.entries[0]!.outcome).toBe("unknown");
-    const after = await store.snapshot(5000);
-    expect(after).toMatchObject({
-      corruptLines: continuation ? 0 : 1,
-      writeFailures: 0,
-    });
-    expect(after.entries).toHaveLength(kind === "foreign-append" ? 2 : 3);
-    expect(after.entries.some((entry) => entry.outcome === "unknown")).toBe(
-      true,
-    );
-    finish("unknown", "OPERATION_OUTCOME_UNKNOWN", 1);
-  },
-);
-
-it("keeps a readable historical UNKNOWN tail even without its final newline", async () => {
-  const { store, directory } = setup();
-  store.record(metadata, "unknown", "PROCESS_OUTCOME_UNKNOWN", 1);
-  await store.flush(5000);
-  const file = path.join(
-    directory,
-    fs.readdirSync(directory).find((n) => n.endsWith(".jsonl"))!,
-  );
-  const bytes = fs.readFileSync(file);
-  expect(bytes.at(-1)).toBe(10);
-  fs.truncateSync(file, bytes.length - 1);
-  const snapshot = await store.snapshot(5000);
-  expect(snapshot.corruptLines).toBe(0);
-  expect(snapshot.entries).toHaveLength(1);
-  expect(snapshot.entries[0]).toMatchObject({
-    outcome: "unknown",
-    code: "PROCESS_OUTCOME_UNKNOWN",
-  });
 });
 
 it.each([
@@ -3973,7 +2523,7 @@ it.each([
 ])(
   "retains native refusal %s from validated wire in the durable V2 journal",
   async (reason) => {
-    const { store, directory } = setup();
+    const { store, log } = setup();
     const bridge = new ConnectorProcessBridge(
       {
         request: async () =>
@@ -4035,12 +2585,350 @@ it.each([
         executionFacts: null,
       }),
     ]);
-    const bytes = fs
-      .readdirSync(directory)
-      .filter((name) => name.endsWith(".jsonl"))
-      .map((name) => fs.readFileSync(path.join(directory, name), "utf8"))
-      .join("");
+    const bytes = JSON.stringify(log.sent());
     expect(bytes).not.toContain("PRIVATE-CANARY");
     expect(reply).toMatchObject({ status: "refused", retry: "never" });
   },
 );
+
+it("sends its counts only when one changed since it was saved", async () => {
+  const { store, log } = setup(1);
+  const counts = () =>
+    log.calls
+      .filter(({ method }) => /operation\.log\.(append|flush)/u.test(method))
+      .map(({ method, body }) => [
+        method.slice("operation.log.".length),
+        body.diagnostics?.droppedEntries,
+      ]);
+  store.record(metadata, "done", null, 1);
+  expect(await store.flush(5000)).toBe(true);
+  expect(counts()).toEqual([
+    ["append", undefined],
+    ["flush", undefined],
+  ]);
+  log.calls.length = 0;
+  store.record(metadata, "unknown", null, 2);
+  store.record(metadata, "unknown", null, 3);
+  expect(await store.flush(5000)).toBe(true);
+  store.record(metadata, "done", null, 4);
+  expect(await store.shutdown(5000)).toBe(true);
+  expect(counts()).toEqual([
+    ["append", 1],
+    ["flush", undefined],
+    ["append", undefined],
+    ["flush", undefined],
+  ]);
+});
+
+it("sends its counts with every lookup, saved ones too", async () => {
+  const { store, log } = setup(1);
+  const read = {
+    workspaceId: "ws",
+    relativePath: "note.md",
+  } as ComputerReadRequest;
+  log.intercept = (method) =>
+    method === "operation.log.lookup"
+      ? Promise.resolve(answered({ status: "not_retained" }))
+      : undefined;
+  store.record(metadata, "unknown", null, 1);
+  store.record(metadata, "unknown", null, 2);
+  expect(await store.flush(5000)).toBe(true);
+  await store.lookupReadDiagnostic(
+    "07f13182-1414-4e08-b579-f468c6fa2e64",
+    read,
+  );
+  const lookups = log.calls.filter(
+    ({ method }) => method === "operation.log.lookup",
+  );
+  expect(lookups.map(({ body }) => body.diagnostics?.droppedEntries)).toEqual([
+    1,
+  ]);
+});
+
+it("sends counts the log did not save again", async () => {
+  const { store, log } = setup(1);
+  log.intercept = (method) =>
+    method === "operation.log.append"
+      ? Promise.resolve(answered({ entries: ["kept"], saved: false }))
+      : undefined;
+  store.record(metadata, "unknown", null, 1);
+  store.record(metadata, "unknown", null, 2);
+  await store.flush(5000);
+  expect(
+    log.calls.find(({ method }) => method === "operation.log.flush")!.body
+      .diagnostics,
+  ).toMatchObject({ droppedEntries: 1, writeFailures: 1 });
+});
+
+it("sends no flush while a batch that another waiter began is in flight", async () => {
+  const entered = deferred(),
+    release = deferred();
+  const { store, log } = setup();
+  let attempts = 0;
+  log.intercept = (method, body) => {
+    if (method !== "operation.log.append" || !body.entries.length)
+      return undefined;
+    if (++attempts === 1)
+      return Promise.reject(new RequestNotSentError("backpressure"));
+    entered.resolve();
+    return release.promise.then(() => {
+      throw new BridgeError("unknown", "transport_closed");
+    });
+  };
+  store.record(metadata, "done", null, 1);
+  const waiters = [store.flush(5000), store.flush(5000)];
+  await entered.promise;
+  await pause(100);
+  const flushed = log.calls.filter(
+    ({ method }) => method === "operation.log.flush",
+  );
+  release.resolve();
+  expect(flushed).toHaveLength(0);
+  expect(await Promise.all(waiters)).toEqual([false, false]);
+  expect(attempts).toBe(2);
+});
+
+it("keeps a name change until the log accepts it, with what follows it behind", async () => {
+  const { store, log } = setup();
+  store.setWorkspaceLabels([{ workspaceId: "ws", label: "Docs" }]);
+  expect(await store.flush(5000)).toBe(true);
+  // The removal's first answer is unknown, its next one not taken.
+  const answers = [
+    { status: "unknown", code: "OPERATION_LOG_STALLED" },
+    { status: "unavailable", code: "handler_backpressure" },
+  ];
+  log.intercept = (method) => {
+    if (method !== "operation.log.labels") return undefined;
+    const answer = answers.shift();
+    return answer && Promise.resolve(answer as never);
+  };
+  store.setWorkspaceLabels([]);
+  store.record(
+    { ...metadata, target: { workspace: "ws", relativePath: "private.md" } },
+    "done",
+    null,
+    1,
+  );
+  expect(await store.flush(5000)).toBe(true);
+  expect(log.calls.slice(-5).map(({ method }) => method)).toEqual([
+    "operation.log.labels",
+    "operation.log.labels",
+    "operation.log.labels",
+    "operation.log.append",
+    "operation.log.flush",
+  ]);
+  expect(log.entries.at(-1)!.target).toEqual({
+    workspace: "[unknown workspace]",
+  });
+});
+
+it("answers a failed read with the last good rows and no running operation", async () => {
+  const { store, log } = setup();
+  store.begin(metadata);
+  expect(await store.flush(5000)).toBe(true);
+  const good = await store.snapshot(5000);
+  expect(good.activeLifecycleIds).toHaveLength(1);
+  for (const fail of [
+    () =>
+      Promise.resolve({
+        status: "unavailable",
+        code: "handler_backpressure",
+      } as never),
+    () => Promise.reject(new BridgeError("unknown", "transport_closed")),
+  ]) {
+    log.intercept = (method) =>
+      method === "operation.log.snapshot" ? fail() : undefined;
+    const failed = await store.snapshot(5000);
+    expect(failed).toMatchObject({
+      entries: good.entries,
+      readIncomplete: true,
+      activeLifecycleIds: [],
+    });
+    expect(failed.readPending).toBeUndefined();
+    // The next answer, an unchanged one included, is complete again.
+    log.intercept = undefined;
+    const after = await store.snapshot(5000);
+    expect(after.readIncomplete).toBeUndefined();
+    expect(after.entries).toEqual(good.entries);
+    expect(after.activeLifecycleIds).toHaveLength(1);
+  }
+});
+
+it("keeps a full queue while the core is gone, counts the loss and sends it in order after", async () => {
+  const log = fakeOperationsLog();
+  let attached = false;
+  const store = new OperationsStore(
+    () => (attached ? log.link : null),
+    () => 1792670400000,
+    2,
+    undefined,
+    5,
+  );
+  stores.push(store);
+  store.record(metadata, "pending", null, 1);
+  store.record(metadata, "unknown", null, 2);
+  store.record(metadata, "done", null, 3);
+  expect(await store.flush(20)).toBe(false);
+  expect(log.calls).toEqual([]);
+  // Nothing is being read: what waits here is missing from the answer.
+  const without = await store.snapshot(10);
+  expect(without).toMatchObject({
+    readIncomplete: true,
+    droppedEntries: 3,
+    unrecordedUncertainEntries: 2,
+  });
+  expect(without.readPending).toBeUndefined();
+  attached = true;
+  expect(await store.flush(5000)).toBe(true);
+  expect(log.sent().map(({ entry }) => entry.outcome)).toEqual([
+    "pending",
+    "unknown",
+  ]);
+  expect(await store.snapshot(5000)).toMatchObject({ droppedEntries: 1 });
+});
+
+it("finishes the batch in flight before the closing flush of Quit", async () => {
+  const { store, log, entered, release } = held("operation.log.append");
+  store.record(metadata, "done", null, 1);
+  await entered.promise;
+  store.record(metadata, "unknown", null, 2);
+  const closed = store.shutdown(5000);
+  expect(store.shutdown(5000)).toBe(closed);
+  release.resolve();
+  expect(await closed).toBe(true);
+  expect(log.calls.map(({ method }) => method)).toEqual([
+    "operation.log.append",
+    "operation.log.append",
+    "operation.log.flush",
+  ]);
+  expect(log.calls.at(-1)!.body).toMatchObject({ closing: true });
+  // Nothing is admitted once the log is closing.
+  store.record(metadata, "done", null, 3);
+  expect(await store.flush(20)).toBe(true);
+  expect(log.sent()).toHaveLength(2);
+});
+
+const read = {
+  workspaceId: "workspace",
+  relativePath: "note.md",
+} as ComputerReadRequest;
+const methods = (log: FakeLog) => log.calls.map(({ method }) => method);
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+it("joins the one batch in flight before it flushes or looks up, with nothing behind it", async () => {
+  const { store, log, entered, release } = held("operation.log.append");
+  store.record(metadata, "done", null, 1);
+  await entered.promise;
+  const flushed = store.flush(5000);
+  const looked = store.lookupReadDiagnostic("request", read);
+  await pause(50);
+  expect(methods(log)).toEqual(["operation.log.append"]);
+  release.resolve();
+  expect(await flushed).toBe(true);
+  await looked;
+  expect(methods(log).indexOf("operation.log.lookup")).toBeGreaterThan(0);
+  expect(methods(log).at(-1)).not.toBe("operation.log.append");
+});
+
+it("does not confirm a flush that joined a batch whose answer was lost", async () => {
+  const release = deferred();
+  const { store, log } = setup();
+  log.intercept = (method) => {
+    if (method !== "operation.log.append") return undefined;
+    log.intercept = undefined;
+    return release.promise.then(() => {
+      throw new BridgeError("unknown", "response_timeout");
+    });
+  };
+  store.record(metadata, "done", null, 1);
+  await pause(10);
+  const flushed = store.flush(5000);
+  release.resolve();
+  expect(await flushed).toBe(false);
+  // What follows the lost batch carries the counts only.
+  expect(log.calls.filter(({ body }) => body.entries?.length)).toHaveLength(1);
+});
+
+const untakenAnswers = {
+  "no room in this process": () => Promise.reject(new RequestNotSentError()),
+  "no room for the call in time": () =>
+    Promise.reject(new RequestNotSentError("request_deadline_expired")),
+  "no handler free": () =>
+    Promise.resolve({
+      status: "unavailable",
+      code: "handler_backpressure",
+    } as unknown as Outcome),
+};
+
+it.each(Object.entries(untakenAnswers))(
+  "tries an append and a flush that were not taken again inside shutdown: %s",
+  async (_, answer) => {
+    const { store, log } = setup();
+    const refused = new Set<string>();
+    log.intercept = (method) => {
+      if (refused.has(method)) return undefined;
+      refused.add(method);
+      return answer();
+    };
+    store.record(metadata, "unknown", null, 1);
+    expect(await store.shutdown(1000)).toBe(true);
+    expect(methods(log)).toEqual([
+      "operation.log.append",
+      "operation.log.append",
+      "operation.log.flush",
+      "operation.log.flush",
+    ]);
+    expect(log.entries).toHaveLength(1);
+  },
+);
+
+it("tries a lookup that was not taken again", async () => {
+  const { store, log } = setup();
+  let refusals = 0;
+  log.intercept = (method) => {
+    if (method !== "operation.log.lookup") return undefined;
+    return refusals++
+      ? Promise.resolve(answered({ status: "not_retained" }))
+      : untakenAnswers["no room in this process"]();
+  };
+  expect(await store.lookupReadDiagnostic("request", read)).toEqual({
+    status: "not_retained",
+  });
+  expect(refusals).toBe(2);
+});
+
+it("gives up a flush that is never taken at its deadline, and at once without a link", async () => {
+  const { store, log } = setup();
+  log.intercept = () => untakenAnswers["no handler free"]();
+  store.record(metadata, "done", null, 1);
+  const started = performance.now();
+  expect(await store.flush(100)).toBe(false);
+  expect(performance.now() - started).toBeGreaterThanOrEqual(70);
+  expect(log.calls.length).toBeGreaterThan(1);
+  const attempts = log.calls.length;
+  await pause(60);
+  // Nothing keeps asking after the deadline beyond the queue's own retry.
+  expect(log.calls.length - attempts).toBeLessThan(20);
+  const absent = new OperationsStore(() => null);
+  absent.record(metadata, "done", null, 1);
+  const asked = performance.now();
+  expect(await absent.flush(5000)).toBe(false);
+  expect(performance.now() - asked).toBeLessThan(1000);
+  await absent.shutdown(10);
+});
+
+it("keeps every append frame under 32 KiB", async () => {
+  const { store, log, release } = held("operation.log.append", 1024);
+  const target = { relativePath: "界".repeat(400) };
+  for (let i = 0; i < 100; i++)
+    store.record({ ...metadata, target }, "done", null, i);
+  release.resolve();
+  expect(await store.flush(5000)).toBe(true);
+  const appends = log.calls.filter(
+    ({ method }) => method === "operation.log.append",
+  );
+  expect(appends.length).toBeGreaterThan(1);
+  for (const { body } of appends)
+    expect(Buffer.byteLength(JSON.stringify(body))).toBeLessThan(32 * 1024);
+  expect(log.sent()).toHaveLength(100);
+});

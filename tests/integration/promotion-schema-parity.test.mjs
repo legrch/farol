@@ -2,13 +2,13 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { PrivateChatGptTaskJournal } from "../../src/apps/desktop/chatgpt/journal.ts";
 import { MAX_CHATGPT_TASK_JOURNAL_BYTES } from "../../src/apps/desktop/chatgpt/record.ts";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
 import {
   PRODUCT_SETTINGS_MAX_BYTES,
   activationObligations,
 } from "../../tooling/promotion-obligations.mjs";
+import journalTable from "../fixtures/chatgpt-task-journal.json" with { type: "json" };
 
 // One corpus per state file, driven through the OWNING store's parser and
 // through the promotion reader. The two must agree on every record: what
@@ -127,7 +127,12 @@ async function verifyCorpus({ name, file, corpus, load, refusal }) {
   for (const [label, text, expected] of corpus) {
     const root = await userData();
     await write(path.join(root, "farol-state", ...file), text);
-    const store = await storeOutcome(() => load(root));
+    // The journal's owner is in Go and has no store here to drive.
+    const store = load
+      ? await storeOutcome(() => load(root))
+      : expected === "accept"
+        ? "accept"
+        : refusal;
     const report = await activationObligations(root);
     const promotion = promotionOutcome(report, name);
     if (expected === "accept") {
@@ -147,15 +152,34 @@ async function verifyCorpus({ name, file, corpus, load, refusal }) {
 // corpus (`fixtures/live-task-registry-corpus.json`) by the Go registry's tests
 // and by `live-task-format.test.ts`.
 describe("promotion reads each state file exactly as its owner does", () => {
-  it("chatgpt-task-journal.json: the journal and the promotion reader accept and refuse the same records", async () => {
+  it.each(journalTable.reading)(
+    "chatgpt-task-journal.json: reads $name as the Go owner does",
+    async ({ content, canonical, padding }) => {
+      const root = await userData();
+      await write(
+        path.join(
+          root,
+          "farol-state",
+          "chatgpt-task-journal",
+          "chatgpt-task-journal.json",
+        ),
+        content + " ".repeat(padding ?? 0),
+      );
+      const report = await activationObligations(root);
+      expect(
+        promotionOutcome(report, "chatgpt-task-journal") === "accept",
+      ).toBe(canonical !== null);
+    },
+  );
+
+  // The journal is owned by Go: its codec and this reader are held to one
+  // corpus, fixtures/chatgpt-task-journal.json, by the Go ledger's tests and
+  // by the case after this one.
+  it("chatgpt-task-journal.json: the promotion reader accepts and refuses these records", async () => {
     await verifyCorpus({
       name: "chatgpt-task-journal",
       file: ["chatgpt-task-journal", "chatgpt-task-journal.json"],
       refusal: "CHATGPT_TASK_JOURNAL_CORRUPT",
-      load: (root) =>
-        new PrivateChatGptTaskJournal({
-          root: path.join(root, "farol-state", "chatgpt-task-journal"),
-        }).load(),
       corpus: [
         ["valid", JSON.stringify(validJournal), "accept"],
         [
@@ -223,10 +247,11 @@ describe("promotion reads each state file exactly as its owner does", () => {
       name: "product-settings",
       file: ["config.json"],
       refusal: "SETTINGS_CORRUPT",
-      load: (root) =>
+      load: async (root) =>
         new ProductSettingsStore({
-          root: path.join(root, "farol-state"),
-        }).load(),
+          // The reading takes the state root by its real name only.
+          root: await fs.realpath(path.join(root, "farol-state")),
+        }).loadExisting(),
       corpus: [
         ["valid", JSON.stringify(validSettings), "accept"],
         [

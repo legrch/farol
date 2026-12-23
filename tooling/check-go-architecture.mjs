@@ -160,7 +160,7 @@ const words = new Set(
   intent ipc journal lease lifecycle main migration mutation observation output
   parent policy port process provider rejection release repo reservation resolver response
   result state stream task turn update workflow workspace
-  budget credential history model openai peer plan progress recovery settings sse thread
+  budget credential history model openai peer plan progress recovery settings thread
   audit channel check clone connection dev document identity input inspect lock
   machine move probe protocol route scratch slot stop tree wait
   activation chat cli computer delegation install ledger publication read relay
@@ -170,7 +170,7 @@ const words = new Set(
   cleanup custody remove stable stage
   host macho measure mount namespace path platform python scope spawn watchdog
   integration startup updater error detail selftest json codec
-  owner search observe list prepare retained preservation cancel runtime caller
+  owner search observe list prepare retained preservation cancel runtime
   relaunch context write delivery publish execute operation anchor refusal
   bootstrap current start binding health retention snapshot submission verifier
   apply polling selection resolve source create terminal continue empty held
@@ -179,7 +179,7 @@ const words = new Set(
   retired store transition availability binary buffer cache completed confinement
   consent cursor download edit effect estimate frame invocation launch lifetime
   mapping memory milestone parser plist proxy queue quit reader select usage
-  verify websocket boundary derive evidence materialize readiness rollback xml
+  verify websocket boundary derive evidence readiness rollback xml
   metadata preserved system closed interrupted fresh shell terminated capability capture
   config predecessor record revoke sweep approve describe marker renewal resume
   settled withdraw authorization capacity continuity discover freeze guest
@@ -194,7 +194,7 @@ const words = new Set(
   preserve proof protection receipt reconcile reconnect recorder recover
   refresher reverify runner send shared signature storage summarize summarizer
   trace transport validator vault window wire
-    assembly lazy once tunnel`
+    assembly lazy once tunnel folder`
     .trim()
     .split(/\s+/u),
 );

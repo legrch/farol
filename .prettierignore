@@ -21,3 +21,12 @@ tests/fixtures/connector-record-cases.json
 tests/fixtures/connector-verdict-cases.json
 # Verdicts and bytes computed by tests/unit/context-*-rows.test.ts: one row per line.
 tests/fixtures/context-*-rows.json
+# Recorded from the desktop settings owner, one case per line; Go replays it.
+tests/fixtures/settings-document-cases.json
+# Recorded from the desktop connector owners, one case per line; Go replays it.
+tests/fixtures/connector-credential-cases.json
+tests/fixtures/connector-start-cases.json
+# One row per line: what the desktop does to change the authority, replayed by Go.
+tests/fixtures/authority-change-*.json
+# Recorded from the desktop automatic resume, one row per line; Go replays them.
+tests/fixtures/connector-resume-cases.json

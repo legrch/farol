@@ -1,21 +1,22 @@
 import { admissionFixture } from "../support/desktop-admission";
-import { scriptedChatgptPorts } from "../support/chatgpt-configuration-ports";
 import {
-  cleanupDeepFixtures,
-  deepFixture,
-  type DeepObserver,
-} from "../support/deep-test-fixture";
+  scriptedChatgptPorts,
+  steadyRecord,
+} from "../support/chatgpt-configuration-ports";
+import { deepFixture, type DeepObserver } from "../support/deep-test-fixture";
 import { randomUUID } from "node:crypto";
-import fs from "node:fs/promises";
-import path from "node:path";
-import { afterEach, expect, it, vi } from "vitest";
-import { readFlatDeepTestRecords } from "../../apps/desktop/update/obligations";
+import { expect, it, vi } from "vitest";
+import { createOperationLedger } from "../../apps/desktop/chat/ledger";
+import { ledgerBridge } from "../support/ledger";
+import { preparedBridge } from "../support/prepared";
+import { createPreparedTasks } from "../../apps/desktop/chat/prepared";
+import { createCleanups } from "../../apps/desktop/host/cleanups";
 import { createConfigurationChatgpt } from "../../apps/desktop/configuration/chatgpt";
 
-// Exercises the production deep-test host module against a real journal in a
-// disposable directory and a scripted route. This does not qualify an Electron
-// view, provider, native connector or installation.
-afterEach(cleanupDeepFixtures);
+// Exercises the production deep-test host module against a ledger in memory and
+// a scripted route. The Go ledger's own rules, its history bound included, are
+// its tests'. This does not qualify an Electron view, provider, native connector
+// or installation.
 const fixture = deepFixture;
 
 it("sends a connection prompt without file operations", async () => {
@@ -31,83 +32,6 @@ it("sends a connection prompt without file operations", async () => {
   expect(prompt).not.toContain("computer_workspace_write");
 });
 
-it("admits a new request after 256 acknowledged records while retaining unknown history and no-replay", async () => {
-  const f = await fixture();
-  const root = f.stateRoot;
-  const original = randomUUID();
-  const unknown = {
-    state: "outcome_unknown",
-    code: "CHATGPT_TASK_TIMEOUT",
-    deltaCount: 0,
-    observedCharacters: 0,
-    attachmentCount: 0,
-    totalBytes: 0,
-    stagingCleanup: null,
-  };
-  const writeRecord = async (id: string, phase: string) => {
-    const record = {
-      schema: 1,
-      operationId: id,
-      kind: "readonly",
-      phase,
-      createdAt: "2026-11-02T00:00:00.000Z",
-      updatedAt: "2026-11-02T00:00:00.000Z",
-      result: unknown,
-    };
-    await fs.writeFile(
-      path.join(root, `deep-test-${id}.json`),
-      JSON.stringify(record),
-      { mode: 0o600 },
-    );
-  };
-  await Promise.all(
-    Array.from({ length: 256 }, () =>
-      writeRecord(randomUUID(), "delivery_acknowledged"),
-    ),
-  );
-  await writeRecord(original, "result_retained");
-  const originalBytes = await fs.readFile(
-    path.join(root, `deep-test-${original}.json`),
-  );
-  expect(await f.run(randomUUID(), "", "connection")).toMatchObject({
-    ok: true,
-    evidence: { state: "send_requested" },
-  });
-  expect(f.send).toHaveBeenCalledTimes(1);
-  expect((await f.run(original, "")).ok).toBe(false);
-  expect(f.send).toHaveBeenCalledTimes(1);
-  expect(
-    await fs.readFile(path.join(root, `deep-test-${original}.json`)),
-  ).toEqual(originalBytes);
-});
-
-it("refuses a new send when 256 original results remain unacknowledged", async () => {
-  const f = await fixture();
-  const root = f.stateRoot;
-  const record = (id: string) => ({
-    schema: 1,
-    operationId: id,
-    kind: "readonly",
-    phase: "dispatch_intent",
-    createdAt: "2026-11-02T00:00:00.000Z",
-    updatedAt: "2026-11-02T00:00:00.000Z",
-    result: null,
-  });
-  await Promise.all(
-    Array.from({ length: 256 }, async () => {
-      const id = randomUUID();
-      await fs.writeFile(
-        path.join(root, `deep-test-${id}.json`),
-        JSON.stringify(record(id)),
-        { mode: 0o600 },
-      );
-    }),
-  );
-  expect((await f.run(randomUUID(), "", "connection")).ok).toBe(false);
-  expect(f.send).not.toHaveBeenCalled();
-  expect(f.route.runReadonlyTask).not.toHaveBeenCalled();
-  expect((await readFlatDeepTestRecords(root)).status).toBe("read");
-});
 it("sends the bounded prompt once and retains the exact result", async () => {
   const f = await fixture();
   const id = randomUUID();
@@ -128,7 +52,7 @@ it("sends the bounded prompt once and retains the exact result", async () => {
   expect(prompt).toContain("write:true and pinned /bin/rm");
   expect(prompt).toContain("do not use globs or recursive removal");
   expect(prompt).toContain("not an atomic compare-and-delete");
-  expect(await f.journal(id).load()).toMatchObject({
+  expect(f.ledger.record(id)).toMatchObject({
     phase: "result_retained",
     result: { state: "send_requested" },
   });
@@ -172,7 +96,7 @@ it("retains a known refusal when the connector changes after intent but before c
     evidence: { state: "failed_before_submit" },
   });
   expect(f.send).not.toHaveBeenCalled();
-  expect(await f.journal(id).load()).toMatchObject({
+  expect(f.ledger.record(id)).toMatchObject({
     result: { state: "failed_before_submit" },
   });
 });
@@ -255,7 +179,7 @@ it.each([false, true])(
       },
     });
     expect(f.send).not.toHaveBeenCalled();
-    expect(await f.journal(id).load()).toMatchObject({
+    expect(f.ledger.record(id)).toMatchObject({
       phase: "result_retained",
       result: { state: "failed_before_submit" },
     });
@@ -279,7 +203,7 @@ it("retains an unknown result without re-sending", async () => {
     ok: true,
     evidence: { state: "outcome_unknown" },
   });
-  expect(await f.journal(id).load()).toMatchObject({
+  expect(f.ledger.record(id)).toMatchObject({
     result: { state: "outcome_unknown" },
   });
   expect((await f.run(id, "")).ok).toBe(false);
@@ -290,31 +214,35 @@ it("retains an unknown result without re-sending", async () => {
     evidence: { state: "send_requested" },
   });
   expect(f.route.runReadonlyTask).toHaveBeenCalledTimes(2);
-  expect(await f.journal(id).load()).toMatchObject({
+  expect(f.ledger.record(id)).toMatchObject({
     result: { state: "outcome_unknown" },
   });
 });
 
-// The production ChatGPT command handler with a controlled journal refusal: no Send.
+// The production ChatGPT command handler with a controlled refusal by Go: the
+// permit of an attachment task, the judgement of a read-only one. No Send.
 it.each(["chatgpt.submit-attachment-task", "chatgpt.submit-readonly-task"])(
-  "reserves the chat lane before dispatch-intent preparation for %s",
+  "reserves the chat lane before Go is asked for %s",
   async (kind) => {
     let reached!: () => void;
-    const journalReached = new Promise<void>((resolve) => {
+    const asked = new Promise<void>((resolve) => {
       reached = resolve;
     });
-    let reject!: (error: Error) => void;
-    const journalWait = new Promise<void>((_resolve, fail) => {
-      reject = fail;
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
     });
-    const verification = { controlled: true };
+    const refusal = async () => {
+      reached();
+      await answered;
+      return {
+        status: "refused",
+        code: "CHATGPT_TASK_JOURNAL_FAILED",
+      } as const;
+    };
     const pending = {
       operationId: "controlled-operation",
-      expiresAt: Date.now() + 60_000,
-      chatGptVerification: verification,
-      workspaceId: "controlled-workspace",
-      computerGeneration: 1,
-      prompt: "controlled prompt",
+      conversationMark: 0,
       attachments: { attachments: [] },
     };
     const route = { runReadonlyTask: vi.fn() };
@@ -324,49 +252,30 @@ it.each(["chatgpt.submit-attachment-task", "chatgpt.submit-readonly-task"])(
       pendingChatGptReadonlyTask:
         kind === "chatgpt.submit-readonly-task" ? pending : null,
     });
-    const snapshot = {
-      status: "ready",
-      settings: {
-        setup: {
-          chatgpt: { outcomeUnknown: false, verified: verification },
-          computer: {
-            verified: {
-              workspaceId: pending.workspaceId,
-              configRevision: 1,
-            },
-          },
-        },
-        computer: {
-          generation: 1,
-          workspaces: [{ workspaceId: pending.workspaceId }],
-        },
-      },
-    };
-    const journal = {
-      markDispatchIntent: () => {
-        reached();
-        return journalWait;
-      },
-    };
+    const operationLedger = createOperationLedger(() => ledgerBridge());
+    const go = preparedBridge(
+      kind === "chatgpt.submit-attachment-task"
+        ? { submit: refusal }
+        : { current: refusal },
+    );
     const handler = createConfigurationChatgpt(
       scriptedChatgptPorts({
+        retainedConversation: steadyRecord(),
+        chatGptConversationAdmissionFailure: () => null,
         chatGptRoute: () => route as never,
         desktopAdmission: context.desktopAdmission,
         pendingChatGptAttachmentTask: () =>
           (kind === "chatgpt.submit-attachment-task" ? pending : null) as never,
         pendingChatGptReadonlyTask: () =>
           (kind === "chatgpt.submit-readonly-task" ? pending : null) as never,
-        configuration: () => ({ snapshot: () => snapshot }) as never,
-        verifyStagedChatGptAttachments: async () => {},
-        chatGptTaskJournal: () => journal as never,
-        promotionFence: {
-          withPromotionLease: async (
-            work: (fence: () => Promise<void>) => Promise<unknown>,
-          ) => ({
-            ok: true,
-            value: await work(async () => {}),
-          }),
-        } as never,
+        configuration: () => ({ snapshot: () => undefined }) as never,
+        buildIdentity: { buildId: "controlled-build" },
+        operationLedger,
+        preparedTasks: createPreparedTasks(
+          () => go,
+          operationLedger,
+          createCleanups(),
+        ),
         configurationFailure: (error: string) =>
           ({ ok: false, error }) as never,
       }),
@@ -375,9 +284,9 @@ it.each(["chatgpt.submit-attachment-task", "chatgpt.submit-readonly-task"])(
       handler.configureAdmittedChatgpt(command as never);
     const first = submit({ kind, operationId: pending.operationId });
     await Promise.race([
-      journalReached,
+      asked,
       first.then(() => {
-        throw Error("Journal barrier not reached");
+        throw Error("Barrier not reached");
       }),
     ]);
     const competingCheck = context.desktopAdmission.acquire("chatgpt-task");
@@ -385,7 +294,7 @@ it.each(["chatgpt.submit-attachment-task", "chatgpt.submit-readonly-task"])(
       expect(competingCheck).toBeNull();
     } finally {
       competingCheck?.release();
-      reject(new Error("controlled journal refusal"));
+      answer();
       await expect(first).resolves.toEqual({
         ok: false,
         error: "CHATGPT_TASK_JOURNAL_FAILED",

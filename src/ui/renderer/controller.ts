@@ -95,7 +95,6 @@ import {
   BrowserRouteStatusSchema,
   BrowserHistoryStateSchema,
   BrowserHistoryReplySchema,
-  RuntimeStatusSchema,
 } from "../../pkg/ipc/runtime";
 import { TaskSurfaceStatusSchema } from "../../pkg/ipc/surface";
 import {
@@ -197,7 +196,6 @@ export class WindowController implements RendererFacade {
   private disposed = false;
   private booting = true;
   private readonly configOrder = new ConfigurationRequestOrder();
-  private runtimeRevision = 0;
   private browserRouteRevision = 0;
   private browserHistoryRevision = 0;
   private updateRevision = 0;
@@ -277,7 +275,6 @@ export class WindowController implements RendererFacade {
       patch: (value) => this.patch(value),
       counters: {
         order: this.configOrder,
-        runtime: () => this.runtimeRevision,
         browserRoute: () => this.browserRouteRevision,
         stale: () => this.staleRevision,
       },
@@ -374,22 +371,6 @@ export class WindowController implements RendererFacade {
       this.api.onRuntimeEvent((value) => this.record(value)),
       this.api.onConnectionStatus?.((value) => this.connection.adopt(value)) ??
         (() => undefined),
-      this.api.onRuntimeState((value) => {
-        this.signin.invalidate();
-        const parsed = RuntimeStatusSchema.safeParse(value);
-        if (parsed.success) {
-          this.runtimeRevision++;
-          if (parsed.data.state !== "ready") this.invalidateHistory();
-          this.patch({
-            runtime: parsed.data.state,
-            ...(parsed.data.state === "offline" ||
-            parsed.data.state === "failed"
-              ? { status: "stale" as const }
-              : {}),
-          });
-          if (parsed.data.state === "ready") this.signin.reconcile();
-        }
-      }),
       this.api.onInstalledUpdateState((value) => this.adoptUpdate(value)),
       this.api.onBrowserHistoryState?.((value) => {
         const parsed = BrowserHistoryStateSchema.safeParse(value);
@@ -432,7 +413,6 @@ export class WindowController implements RendererFacade {
         if (parsed.success) this.patch({ window: parsed.data });
       }),
     ];
-    const runtimeAtStart = this.runtimeRevision;
     const browserRouteAtStart = this.browserRouteRevision;
     const browserHistoryAtStart = this.browserHistoryRevision;
     const windowAtStart = this.state.window;
@@ -464,7 +444,6 @@ export class WindowController implements RendererFacade {
               this.browserHistoryRevision !== browserHistoryAtStart,
             browserRouteMoved:
               this.browserRouteRevision !== browserRouteAtStart,
-            runtimeMoved: this.runtimeRevision !== runtimeAtStart,
             windowAtStart,
           }),
         );
@@ -719,7 +698,6 @@ export class WindowController implements RendererFacade {
   private readRevisions() {
     return {
       stale: this.staleRevision,
-      runtime: this.runtimeRevision,
       history: this.historyRevision,
     };
   }
@@ -949,6 +927,17 @@ export class WindowController implements RendererFacade {
         const delivery = workspaceEditToAcknowledge(command, outcome);
         if (delivery && this.configOrder.isLatest(order))
           this.patch({ workspaceEditDelivery: delivery });
+        if (
+          command.kind === "computer.ack-workspace-edit" &&
+          outcome.kind === "applied" &&
+          before.workspaceEditDelivery === command.operationId
+        )
+          this.patch({
+            deliveredEdits: [
+              ...(this.state.deliveredEdits ?? []),
+              command.operationId,
+            ],
+          });
         const revision = this.state.configuration
           ? configurationEvidenceRevision(
               this.state.configuration,
@@ -1118,7 +1107,6 @@ export class WindowController implements RendererFacade {
     const nav = this.navigationRevision;
     return this.dispatch(intention, command, async () => {
       const build = this.state.buildId;
-      const runtimeRevision = this.runtimeRevision;
       const staleRevision = this.staleRevision;
       const result = ProductTaskCommandResultSchema.safeParse(
         await this.api.task(command),
@@ -1127,7 +1115,6 @@ export class WindowController implements RendererFacade {
       const sameContext = () =>
         !this.disposed &&
         build === this.state.buildId &&
-        runtimeRevision === this.runtimeRevision &&
         staleRevision === this.staleRevision;
       // The operation receipt can settle without replacing a newer owner view.
       if (sameContext()) this.readback.adoptTasks(result.data.state);

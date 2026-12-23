@@ -34,7 +34,6 @@ function fixture() {
     directChatStart: () => false,
     chatGptAttachmentTask: () => false,
     workspaceEdit: () => false,
-    computer: () => false,
     codexAgent: () => false,
     hostCheck: () => false,
     connectorStart: () => state.startInFlight.get() !== null,
@@ -50,7 +49,6 @@ function fixture() {
   const createLifecycle = vi.fn(() => lifecycle);
   const installedUpdates = vi.fn(() => ({ resources: vi.fn() }) as never);
   const liveTaskRoutes = vi.fn(() => new Map());
-  const savedChatBridge = vi.fn(() => ({ get: () => null, set: vi.fn() }));
   const authorityTransitions = new AuthorityTransitionReservation();
   const ports: ConnectorAssemblyPorts<typeof lifecycle> = {
     state,
@@ -62,7 +60,6 @@ function fixture() {
     liveTaskRoutes,
     summaryFenceRecovery: () => null,
     installedUpdates,
-    savedChatBridge,
     powerMonitor: () => ({ on: vi.fn(), removeListener: vi.fn() }),
     desktopAdmission,
     authorityTransitions,
@@ -93,7 +90,6 @@ function fixture() {
     createLifecycle,
     installedUpdates,
     liveTaskRoutes,
-    savedChatBridge,
     connector: assembleConnector(ports),
   };
 }
@@ -111,7 +107,6 @@ describe("connector assembly", () => {
       expect(build).not.toHaveBeenCalled();
     expect(made.installedUpdates).not.toHaveBeenCalled();
     expect(made.liveTaskRoutes).not.toHaveBeenCalled();
-    expect(made.savedChatBridge).not.toHaveBeenCalled();
     expect(made.createLifecycle).not.toHaveBeenCalled();
   });
 

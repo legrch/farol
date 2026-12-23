@@ -4,7 +4,7 @@ import type {
   PendingChatGptAttachmentTask,
   PendingChatGptReadonlyTask,
 } from "../configuration/chatgpt";
-import { createReadonlyHost } from "./readonly";
+import { createReadonlyHost, type ReadonlyDiscard } from "./readonly";
 
 // The read-only and attachment pending-task helpers over scripted owners. The
 // pending task is a field the getter reads afresh and the setter clears, the
@@ -24,24 +24,24 @@ const admission: ChatComputerAdmissionResponse = {
   storeRevision: "1",
 };
 
-const expiresAt = Date.parse("2026-11-24T10:00:00.000Z");
+const expiresAt = "2026-11-24T10:00:00.000Z";
 
 function readonlyTask(
   extra: Partial<PendingChatGptReadonlyTask> = {},
 ): PendingChatGptReadonlyTask {
   return {
+    goAdmission: admission,
     operationId: "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11",
     workspaceId: "workspace-1",
     workspaceLabel: "Project",
-    computerGeneration: 3,
     relativePath: "README.md",
     bytes: 120,
     contextCharacters: 100,
     contextTruncated: false,
     excludedPaths: ["/work/project/.env"],
     prompt: "prompt text",
-    chatGptVerification: {} as never,
     expiresAt,
+    conversationMark: 0,
     ...extra,
   };
 }
@@ -69,8 +69,8 @@ function attachmentTask(): PendingChatGptAttachmentTask {
       ],
     },
     prompt: "prompt text",
-    chatGptVerification: {} as never,
     expiresAt,
+    conversationMark: 0,
   };
 }
 
@@ -81,6 +81,8 @@ type Confirmation = Readonly<{
   } | null;
 }>;
 
+const done = { status: "done" as const };
+
 function build(
   options: Readonly<{
     pending?: PendingChatGptReadonlyTask | null;
@@ -90,7 +92,7 @@ function build(
         value: ChatComputerAdmissionResponse,
       ) => Promise<void>;
     } | null;
-    discard?: (operationId: string) => Promise<boolean>;
+    forget?: (operationId: string) => Promise<void>;
     confirmations?: WeakMap<PendingChatGptReadonlyTask, Confirmation>;
   }> = {},
 ) {
@@ -101,7 +103,10 @@ function build(
   const confirmations =
     options.confirmations ??
     new WeakMap<PendingChatGptReadonlyTask, Confirmation>();
-  const attempts = new WeakMap<PendingChatGptReadonlyTask, Promise<boolean>>();
+  const attempts = new WeakMap<
+    PendingChatGptReadonlyTask,
+    Promise<ReadonlyDiscard>
+  >();
   const ports = {
     goChatStartupProfile: () =>
       options.profile === undefined ? {} : options.profile,
@@ -115,13 +120,14 @@ function build(
         state.pending = value;
       },
     ),
-    discardPreparedChatGptTask: vi.fn(
-      options.discard ??
-        ((operationId: string) => {
-          events.push(`journal.discard ${operationId}`);
-          return Promise.resolve(true);
-        }),
-    ),
+    preparedTasks: {
+      forget: vi.fn(
+        options.forget ??
+          (async (operationId: string) => {
+            events.push(`go.forget ${operationId}`);
+          }),
+      ),
+    },
   };
   // The port types are the real classes', so a mismatch fails to compile.
   const host = createReadonlyHost(ports);
@@ -143,7 +149,7 @@ describe("chatGptReadonlyTaskPreview", () => {
     const pending = readonlyTask();
     expect(host.chatGptReadonlyTaskPreview(pending)).toEqual({
       kind: "chatgpt.readonly-task-preview",
-      sendAvailable: false,
+      sendAvailable: true,
       operationId: pending.operationId,
       workspaceId: "workspace-1",
       workspaceLabel: "Project",
@@ -157,7 +163,7 @@ describe("chatGptReadonlyTaskPreview", () => {
     });
   });
 
-  it("offers send only when the task holds a Go admission and the startup profile exists", () => {
+  it("offers send only when the startup profile exists", () => {
     const withAdmission = readonlyTask({ goAdmission: admission });
     expect(
       build({ profile: {} }).host.chatGptReadonlyTaskPreview(withAdmission)
@@ -165,10 +171,6 @@ describe("chatGptReadonlyTaskPreview", () => {
     ).toBe(true);
     expect(
       build({ profile: null }).host.chatGptReadonlyTaskPreview(withAdmission)
-        .sendAvailable,
-    ).toBe(false);
-    expect(
-      build({ profile: {} }).host.chatGptReadonlyTaskPreview(readonlyTask())
         .sendAvailable,
     ).toBe(false);
   });
@@ -326,109 +328,90 @@ describe("withdrawGoReadonlyAdmission", () => {
 });
 
 describe("discardPreparedReadonlyTask", () => {
-  it("withdraws a Go task and clears it without touching the legacy journal", async () => {
-    const pending = readonlyTask({ goAdmission: admission });
-    const s = build({ pending });
-    const fake = core(s.events);
-    const live = createReadonlyHost({ ...s.ports, desktopGoCore: () => fake });
-    await expect(live.discardPreparedReadonlyTask(pending)).resolves.toBe(true);
-    expect(s.events).toEqual([`core.withdraw admission`, "set null"]);
-    expect(s.ports.discardPreparedChatGptTask).not.toHaveBeenCalled();
-    expect(s.state.pending).toBeNull();
-  });
+  // A preview over a running core whose withdrawal answers.
+  function live(options: Parameters<typeof build>[0] = {}, failure?: Error) {
+    const s = build(options);
+    const fake = core(s.events, failure);
+    return {
+      ...s,
+      host: createReadonlyHost({ ...s.ports, desktopGoCore: () => fake }),
+    };
+  }
 
-  it("discards a legacy task from the journal and clears it", async () => {
+  it("withdraws the admission, has Go forget the task and clears it", async () => {
     const pending = readonlyTask();
-    const s = build({ pending });
-    await expect(s.host.discardPreparedReadonlyTask(pending)).resolves.toBe(
-      true,
+    const s = live({ pending });
+    await expect(s.host.discardPreparedReadonlyTask(pending)).resolves.toEqual(
+      done,
     );
     expect(s.events).toEqual([
-      `journal.discard ${pending.operationId}`,
+      "core.withdraw admission",
+      `go.forget ${pending.operationId}`,
       "set null",
     ]);
     expect(s.state.pending).toBeNull();
   });
 
-  it("keeps the task when the Go withdrawal fails, and never reaches the journal", async () => {
-    const pending = readonlyTask({ goAdmission: admission });
-    const s = build({ pending });
-    const fake = core(s.events, new Error("refused"));
-    const live = createReadonlyHost({ ...s.ports, desktopGoCore: () => fake });
-    await expect(live.discardPreparedReadonlyTask(pending)).resolves.toBe(
-      false,
-    );
-    expect(s.state.pending).toBe(pending);
-    expect(s.ports.discardPreparedChatGptTask).not.toHaveBeenCalled();
-    expect(s.events).toEqual(["core.withdraw admission"]);
-  });
-
-  it("keeps the task when the journal refuses the discard", async () => {
+  it("keeps the task when the Go withdrawal fails, and never asks for the task", async () => {
     const pending = readonlyTask();
-    const s = build({ pending, discard: () => Promise.resolve(false) });
-    await expect(s.host.discardPreparedReadonlyTask(pending)).resolves.toBe(
-      false,
-    );
+    const s = live({ pending }, new Error("refused"));
+    await expect(s.host.discardPreparedReadonlyTask(pending)).resolves.toEqual({
+      status: "kept",
+    });
     expect(s.state.pending).toBe(pending);
-    expect(s.ports.setPendingChatGptReadonlyTask).not.toHaveBeenCalled();
+    expect(s.ports.preparedTasks.forget).not.toHaveBeenCalled();
+    expect(s.events).toEqual(["core.withdraw admission"]);
   });
 
   it("is already gone when no task is pending, and clears nothing", async () => {
     const pending = readonlyTask();
-    const s = build({ pending: null });
-    await expect(s.host.discardPreparedReadonlyTask(pending)).resolves.toBe(
-      true,
+    const s = live({ pending: null });
+    await expect(s.host.discardPreparedReadonlyTask(pending)).resolves.toEqual(
+      done,
     );
     expect(s.ports.setPendingChatGptReadonlyTask).not.toHaveBeenCalled();
     expect(s.state.pending).toBeNull();
   });
 
-  it("does not clear a different task that took the place while the journal waited", async () => {
+  it("does not clear a different task that took the place while Go was asked", async () => {
     const pending = readonlyTask();
     const replacement = readonlyTask({ operationId: "replacement" });
-    let release: (value: boolean) => void = () => undefined;
-    const s = build({
+    let release: () => void = () => undefined;
+    const s = live({
       pending,
-      discard: () =>
-        new Promise<boolean>((resolve) => {
+      forget: () =>
+        new Promise<void>((resolve) => {
           release = resolve;
         }),
     });
     const result = s.host.discardPreparedReadonlyTask(pending);
     await vi.waitFor(() =>
-      expect(s.ports.discardPreparedChatGptTask).toHaveBeenCalledTimes(1),
+      expect(s.ports.preparedTasks.forget).toHaveBeenCalledTimes(1),
     );
     s.state.pending = replacement;
-    release(true);
-    await expect(result).resolves.toBe(true);
+    release();
+    await expect(result).resolves.toEqual(done);
     expect(s.state.pending).toBe(replacement);
     expect(s.ports.setPendingChatGptReadonlyTask).not.toHaveBeenCalled();
   });
 
   it("answers a repeated request with the first attempt, never a second try", async () => {
     const pending = readonlyTask();
-    let calls = 0;
-    const s = build({
-      pending,
-      discard: () => {
-        calls += 1;
-        return Promise.resolve(false);
-      },
-    });
+    const s = live({ pending }, new Error("refused"));
     const first = s.host.discardPreparedReadonlyTask(pending);
     const second = s.host.discardPreparedReadonlyTask(pending);
     expect(second).toBe(first);
-    await expect(first).resolves.toBe(false);
+    await expect(first).resolves.toEqual({ status: "kept" });
     // A retained failure stays retained: the owner's repetition is not a retry.
-    await expect(s.host.discardPreparedReadonlyTask(pending)).resolves.toBe(
-      false,
-    );
-    expect(calls).toBe(1);
+    await expect(s.host.discardPreparedReadonlyTask(pending)).resolves.toEqual({
+      status: "kept",
+    });
+    expect(s.events).toEqual(["core.withdraw admission"]);
   });
 
   it("remembers the attempt in main's own WeakMap, keyed by the task", async () => {
     const pending = readonlyTask();
-    const s = build({ pending });
+    const s = live({ pending });
     const result = s.host.discardPreparedReadonlyTask(pending);
     expect(s.attempts.get(pending)).toBe(result);
     await result;
@@ -436,19 +419,19 @@ describe("discardPreparedReadonlyTask", () => {
 
   it("answers from an attempt main's WeakMap already holds, without a new one", async () => {
     const pending = readonlyTask();
-    const s = build({ pending });
-    const held = Promise.resolve(false);
+    const s = live({ pending });
+    const held = Promise.resolve({ status: "kept" as const });
     s.attempts.set(pending, held);
     expect(s.host.discardPreparedReadonlyTask(pending)).toBe(held);
-    expect(s.ports.discardPreparedChatGptTask).not.toHaveBeenCalled();
+    expect(s.events).toEqual([]);
   });
 
   it("keeps each task's attempt apart", async () => {
     const one = readonlyTask({ operationId: "one" });
     const two = readonlyTask({ operationId: "two" });
-    const s = build({ pending: one });
+    const s = live({ pending: one });
     await s.host.discardPreparedReadonlyTask(one);
     await s.host.discardPreparedReadonlyTask(two);
-    expect(s.ports.discardPreparedChatGptTask).toHaveBeenCalledTimes(2);
+    expect(s.ports.preparedTasks.forget).toHaveBeenCalledTimes(2);
   });
 });

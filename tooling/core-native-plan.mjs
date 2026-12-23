@@ -143,6 +143,12 @@ export function nativeCoreSteps(plan, { node, go }) {
   });
   return [
     ...steps,
+    // Not selected by platform: these tests are gated, not tagged.
+    {
+      id: "ingress-native",
+      executable: node,
+      args: ["tooling/check-ingress-native.mjs"],
+    },
     {
       id: "protocol-core",
       executable: node,

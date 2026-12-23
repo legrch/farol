@@ -535,7 +535,7 @@ Every request on a connection (the inherited desktop pipe or one connector
 socket stream) is sequenced under one random per-connection nonce. Ordinary
 requests use `desktop-call:<nonce>:<uint64 sequence>`, starting at 1 with the
 handshake. The four registered read-only reciprocal polls (`chat.browser.next`,
-`computer.settings.store.next`, `computer.connector.health`,
+`computer.settings.document.next`, `computer.connector.health`,
 `computer.process.audit`) use their own lanes,
 `desktop-poll-<lane>:<nonce>:<uint64 sequence>`. The Go reader keeps only the
 nonce, the last ordinary sequence and one counter per poll lane, so state is
@@ -549,13 +549,12 @@ context, registered method, closed body and absent effect identity are checked;
 a refused poll does not advance its lane and cannot invoke an owner. Operation
 IDs remain the module-owned effect fences.
 
-The browser (`chat.browser.next`) and settings store
-(`computer.settings.store.next`) reciprocal polls share one reverse-poll queue,
-[`pkg/exchange`](../pkg/exchange/exchange.go): eight live browser calls and one
-live settings call, each delivered at most once and answered at most once, with
-the poll and command deadlines checked again under the delivery lock. The
-settings store additionally fences the queue for its lifetime on its first
-unknown answer; the browser exchange leaves that decision to Chat.
+The browser (`chat.browser.next`) reciprocal poll has one reverse-poll queue,
+[`pkg/exchange`](../pkg/exchange/exchange.go): eight live browser calls, each
+delivered at most once and answered at most once, with the poll and command
+deadlines checked again under the delivery lock. The settings lane only waits for
+a newer [settings state](reference/modules/computer/settings.md#how-the-desktop-asks);
+it carries no command.
 
 Wire responses are checked before the host maps a sequenced ID back to its
 caller's ID. Unknown outcomes still
@@ -745,26 +744,10 @@ The bridge still uses the original operation ID, and reading an unknown operatio
 after reconnect cannot turn it into a new Send. Protocol method registration does
 not establish provider capability or normal startup qualification.
 
-`apps/desktop/bridge/task.ts` uses this routed surface through the existing
-verified desktop `Client`. It snapshots the selected handle, request and backend
-context; checks the actual reply and nested dispatch/operation identities; and
-preserves partial lineage on unknown outcomes. An attempted effect ID remains
-consumed after refusal or loss. The adapter neither selects a provider nor
-reconnects or resends. An actual Client timeout closes that transport; a mock
-allowing subsequent reads on the same Client is not recovery evidence. Reading
-retained Go state after transport loss requires a separately trusted connection
-to the original retained owner, without issuing another mutation.
-
-The controlled cross-language Task journey uses the actual TypeScript Client and
-TaskBridge, inherited pipes, Go Server/TaskSurface, Task Owner and concrete Codex
-adapter. Its scripted provider records one connection/thread and two turns for
-same-thread follow-up, with useful progress before retained completion. A lost
-provider reply retains the original unknown operation; a duplicate effect ID
-and a new Create are both refused without another physical Send. The desktop
-pipe remains connected in that fault, so it does not qualify transport recovery.
-Follow-up and lost-reply each passed scoped runs; this is not a complete green
-run of the final suite bytes. The fixture directly selects TaskSurface and does
-not exercise the settings-backed selector or qualify native persistence/startup.
+No desktop code calls this routed surface: the protocol methods are registered
+in Go, and the TypeScript adapter and its cross-language journey, which nothing
+in the product reached, are removed. A future caller must preserve the original
+operation ID, partial lineage on unknown outcomes, and never reconnect or resend.
 
 The Task service rechecks the original parent after capability waits, before
 admission, before dispatch and before returning a mutation result. Withdrawal
@@ -824,13 +807,11 @@ lost Resolve acknowledgement or another transport operation cannot repeat the re
 or owner callback. Generated Go and TypeScript definitions share the same schema.
 
 `ChatComputerBridge` verifies the common response identity, closed payload, original
-operation correlation and exact output bytes. `chatComputerReadRelay` connects that
-bridge to the existing caller-relay's optional `invokeOwned` callback for one actual
-Chat handle and the whole-file `computer_workspace_read` capability. Other tools,
-namespaces and windowed requests are refused without legacy execution. `boot` only
-composes the owners. The Computer relay service owns the attachment and the
-one-shot order, Computer's authority and execution services own the lease and the
-native read, and Chat owns the lifecycle settlement of its call.
+operation correlation and exact output bytes. No desktop caller connects that
+bridge to the caller relay, so its `invokeOwned` callback has no Go-backed
+producer. The Computer relay service owns the attachment and the one-shot order,
+Computer's authority and execution services own the lease and the native read, and
+Chat owns the lifecycle settlement of its call.
 
 The relay's trusted client parses the complete original result before sending one
 private receipt through the same endpoint. The server checks its original bounded
@@ -863,9 +844,7 @@ receipt; missing/unknown receipt keeps that chain closed.
 This remains one attachment for one running turn. Normal product routing must
 select the adapter for an actual Go conversation and qualify the complete path.
 A new turn/backend or follow-up cannot inherit this route; multi-turn Computer
-attachment remains pending. The external Responses owner/function-call SSE path
-is a separate join; an internally executed read must not become a second
-caller-executed function call. No native storage, package, install or live-provider
+attachment remains pending. No native storage, package, install or live-provider
 acceptance is claimed.
 
 ## Internal Computer mutation source join
@@ -1096,50 +1075,10 @@ same context. History actions remain explicit; remount does not issue reads.
 
 Production translations and output profiles remain
 unqualified. External Responses new-user-turn delivery/settlement and selected
-Codex compatibility are separate from both this UI journey and its existing
-same-turn tool-output continuation. No second registry or model engine is added.
+Codex compatibility are separate from this UI journey. No second registry or
+model engine is added.
 
-## External caller-tool round source join
-
-`chat.caller.begin`, `claim`, `output` and `return` compose one external
-caller-native tool round on an already admitted Go conversation. The existing
-host catalogue supplies its resolved function name, namespace and exact argument
-bytes. The Chat turn adapter (`modules/chat/desktop/turn`) captures the actual
-logical/physical Chat context and retains the opaque `CallerToolCall`; the wire
-carries correlation and an opaque ticket, never admission, a Computer route or
-a caller-supplied authority snapshot.
-
-The first `response.completed` ends the HTTP round while the same Chat turn and
-worker remain outstanding. A single current `ClaimDispatch` is required before
-its original executable delivery. Reading retained frames or acknowledging a
-frame does not grant another dispatch. Exact external scope, call/item IDs,
-namespace and arguments bind the returned string or typed-text output. Accepting
-that output opens the next HTTP round on the same handle and does not Send again.
-The next round has distinct response/message IDs and only the new text suffix;
-the retained conversation result still contains the full answer.
-
-Output acceptance does not settle the tool. Only the original private relay
-parser receipt can return the receipt the Chat turn adapter minted and kept,
-through `chat.caller.return`.
-That receipt binds a fresh receipt ID, original ticket/relay/call correlation and
-normalized UTF-8 output digest/length. Unknown publication, dispatch or settlement
-cannot mint another ticket or retry through another method. Cancellation keeps
-the existing unknown outcome and lease behavior. No external caller tool is
-executed by this attachment; an internal Go Computer read remains a distinct
-selected path and never produces another executable external function call.
-
-When the private relay can no longer obtain that receipt, it tells the owned
-result once, with a content-free code: the output was refused or could not be
-sent, the native callback failed, the receipt was invalid or expired, or the
-relay turn closed. The Responses adapter then withdraws that exact connection,
-which ends the waiting response. The ticket stays spent and unsettled: no
-return, reissue, second Send or retry follows. A receipt that already arrived
-wins, and a later failure is ignored.
-
-`chat.caller.check` reads the current state of the same already-claimed call
-under the actual Go owner gate. It issues no claim, write permit, execution,
-journal entry or acknowledgement. Cancellation or freeze can occur after the
-snapshot; a successful check is not a transport fence across an awaited write.
+## Chat submission observation
 
 `chat.conversation.submission` reports the actual owner snapshot as
 `not-dispatched`, `intent-committed` or `unknown`, bound to the exact handle and
@@ -1148,54 +1087,3 @@ particular, a queued or prepared handle can report `not-dispatched` and still
 perform its original Send later. Lost intent/Send replies remain unknown; even a
 known browser `NotSent` after durable intent remains `intent-committed`. These
 read methods cannot withdraw a handle or grant a replacement request.
-
-`chat.caller.issue` consumes one delivery attempt for that same claimed call.
-The Go owner returns only the original contiguous completion group captured at
-publication, including preceding text-completion frames. The adapter uses the
-existing Responses encoder that composition injects, validates original
-correlation and bounds, and binds an opaque issuance ID plus SHA-256 and UTF-8
-byte length to those exact bytes.
-Neither retained Events nor a successful `check` can replace this issuance.
-Lost reply, encoding failure, unavailable frames and unknown publication cannot
-reissue the group.
-
-The thin `writeGoCallerDelivery` adapter binds that issuance to one original HTTP
-response and its preceding sequence cursor. It installs monotonic abort/close/
-error listeners before awaiting issuance, then makes at most one exact
-`response.write` without an await after its final local fence check. A false
-write result means bytes were already buffered; drain never grants another
-write. Late withdrawal discards an in-transit reply or leaves a possibly written
-group unknown. Returned metadata is neither output acceptance nor a parsed
-receipt, frame ACK or proof of atomic network delivery. Composition must close
-its local fence before awaiting its own Go cancellation; already-issued remote
-data can remain in flight, so a Go freeze alone is not confirmed transport stop.
-
-The typed bridge is available from the existing desktop Go lifetime. The optional
-`goResponses` startup input selects the Go transport in `startRouteBRuntime` before
-a legacy provider turn exists. Existing HTTP authentication, model/schema parsing,
-compaction exclusion and durable external replay identity remain in that path.
-There is no legacy fallback after Go admission. The trusted `resolveCreate` producer
-must supply a legitimate browser account/model selection; ordinary production
-startup has not yet qualified that producer.
-
-The selected transport emits Go SSE frames incrementally, retains the original
-handle through a tool round, and resumes observation only after the original
-private parsed-result receipt returns to Go. The actual global Prepare result
-selects the connection; a known `CHAT_CAPACITY` from Prepare leaves the sixth
-conversation queued without a Send. Other preparation failures stay unknown.
-A successful Send command response does not erase submission uncertainty reported
-by the owning Go lifecycle.
-
-HTTP response observers remain attached until the original local `finish` event.
-Premature close/error first withdraws the local write fence. A continuation arriving
-before finish has a separate fenced response and cannot replace the old binding.
-Local finish, socket write and drain never become Go business acknowledgement.
-A later ordinary user turn and worker reuse still require their separate delivery
-settlement; this optional transport currently refuses that reuse. It supports one
-external tool round per Chat turn, not a general multi-round tool engine.
-
-The controlled Go process/ordinary HTTP tests use the real services, framed bridge
-and existing relay with scripted physical browser and memory journal ports.
-They are not a launched Electron, native filesystem, live provider, packaged or
-installed journey. The finish-order regressions require their own executed test
-receipt; prior transport results do not qualify changed afterimages.

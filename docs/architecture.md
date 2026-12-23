@@ -13,9 +13,7 @@ contracts; HTTP is not an internal module boundary.
 
 The current source combines that target with remaining TypeScript routes under
 `src/`. A Go-enabled normal host starts an attested backend and composes Chat and
-Computer; the legacy utility process and its loopback endpoint still serve
-unmigrated behavior. The following utility-process description applies to that
-remaining route. It is not evidence that every capability has moved to Go.
+Computer; unmigrated behaviour runs in the Electron main process.
 See the [bounded packaged startup/reopen witness](desktop-core.md#normal-startup-and-empty-profile-reopen-candidate)
 and the remaining cutover limits there.
 
@@ -25,34 +23,19 @@ socket clients live under `apps/desktop/computer-mcp`; the Go launch route uses
 the adjacent bridge without constructing a second Computer owner. Its packaged
 entry remains `computer-mcp.cjs`. The explicit legacy launch route remains
 transitional and is never selected after a failed Go launch.
-`src/apps/runtime` owns the separate parent-owned Node IPC entrypoint. The Chat-owned preview
-server adapter lives under `modules/chat/infra/server`; it receives Computer and
-UI capabilities at composition rather than importing their implementations.
-`src/boot/runtime-server.ts` only wires those concrete dependencies.
 
-The production local runtime is launched as a Node child with IPC, using
-`ELECTRON_RUN_AS_NODE=1` and the exact embedded Electron executable. It requires
-no ambient Node, npm, Bun or Python runtime. The main process owns its original
-exit, IPC disconnection and stream-drain observations; a shutdown ACK or root
-exit alone cannot confirm cleanup. Nonzero or forced termination remains an
-unconfirmed Quit obligation and must not be recast as a clean drain.
+Farol starts no runtime child. The local runtime step of startup
+(`apps/desktop/runtime/start.ts`) rechecks the installed execution resources and
+marks the shell ready; a refused recheck fails startup there. The package still
+carries an inert `runtime.cjs`, for the reason in the
+[bridge rule](installed-update-helper.md#retiring-the-runtime-child-bridge-rule).
+The `--demo` argument shows static synthetic task pages from data URLs, with no
+server behind them.
 
-On macOS, closing the last window disposes views and streams while keeping the
-application and local runtime alive. Dock activation or a matching second launch
-recreates one window against that runtime. Explicit Quit requests bounded runtime
-shutdown. Unexpected runtime exit becomes an explicit failed state while keeping
-an already open shell available. Lifecycle fixtures select the exact direct child
-of their owned main process from native process observations, including private
-execution paths; Electron's `getAppMetrics()` does not list Node IPC children.
-Historical utility-process fixtures retain their explicit metrics witness, bound
-to the same native parent PID. Fault injection rechecks the original process
-identity before signaling. This bounded fixture witness does not prove arbitrary
-descendant cleanup. The build-qualified in-memory preview runtime has only HTTP, crypto and event
-host dependencies, no filesystem or process-execution owners. Its observed
-original terminal settles that helper's ownership even after a failed exit;
-the failed runtime state is not recast as successful service operation. Missing
-terminal observations remain unconfirmed. Real Go, connector and Shell owners
-retain their independent drain and unknown-effect fences.
+On macOS, closing the last window disposes views while keeping the application
+alive. Dock activation or a matching second launch recreates one window. Real Go,
+connector and Shell owners retain their independent drain and unknown-effect
+fences.
 
 The local package is an unsigned outer Farol bundle with a fixed, argument-safe
 launcher. It embeds the pinned vendor `Electron.app` byte-for-byte under its own
@@ -225,11 +208,9 @@ module infrastructure, adapters and boot, and a boot-built shared peer under
 `pkg/kernel/infra/peer`. The TypeScript paths below describe the current
 TypeScript tree.
 
-`pkg/kernel/infra/system-clock.ts` is shared because the Chat turn service and
-Computer authorization service both consume the same `Clock` semantics. Each receives a
-separate object through its own composition; there is no shared mutable singleton.
-Module failures and cancellation remain separately owned. Generic SSE framing lives
-under `pkg/sse`, because it is a transport mechanism rather than kernel policy.
+`src/pkg/kernel/app/clock.ts` is the `Clock` port the Computer services consume;
+each receives its own object through composition, and there is no shared mutable
+singleton. Module failures and cancellation remain separately owned.
 
 ## Isolation and evidence boundary
 
@@ -237,12 +218,12 @@ The preview identity is `io.github.legrch.farol`, its product name is
 `Farol`, and its state lives only under its distinct Electron
 `userData` root. Browser views use `persist:farol-runtime` in an ordinary launch
 and E2E runs the same bytes under a throwaway `HOME` plus an explicit
-`--user-data-dir`, so that partition resolves only inside the test root. Runtime ports
-are allocated by the OS on loopback and protected with per-run bearer values. No
+`--user-data-dir`, so that partition resolves only inside the test root. Loopback ports
+are allocated by the OS and protected with per-run bearer values. No
 tunnel, provider slot, global MCP registration, launch agent, legacy state path, or
 installed browser profile is used.
 
-The explicit demo provider and Computer remain controlled fixtures. Ordinary product
+The `--demo` task pages are static synthetic documents. Ordinary product
 composition is separate: `ChatGptRoute` owns the isolated Farol partition and bounded
 submission lifecycle, while `NativeReadonlyWorkspace` supplies descriptor-relative
 list/read/search, guarded edit operations, and explicitly enabled fixed `git status`
@@ -313,12 +294,6 @@ parent-delivery acknowledgement. The in-memory host remains for exhaustive negat
 tests, and the product runtime selects the seam through both the bounded native Codex
 lineage check and task-menu Product Agent. Neither grants arbitrary commands, network
 access, generic handoff, nor proof of authenticated provider work.
-
-The SSE stream is bounded and delivery-aware. Capacity pressure may discard only
-events already acknowledged by the receiving client. If the unacknowledged window
-is full, that task fails closed with `EVENT_STREAM_CAPACITY_EXCEEDED`; its stream is
-closed and late subscribers receive a conflict response. No other task or the
-runtime process is stopped by that local failure.
 
 The tracked machine-readable ownership table is `resources.json` and the build copies
 it to `Contents/Resources/app/resource-manifest.json`. Tunnel, global MCP/provider

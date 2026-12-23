@@ -18,6 +18,7 @@ import {
   type ApprovedProductWorkspace,
   type ProductConfigurationResult,
   type ProductSettings,
+  type WorkspaceGitMetadata,
   type WorkspaceRootIdentity,
 } from "../../../src/pkg/product-settings/contract";
 
@@ -36,7 +37,7 @@ export type WorkspaceCommandPorts = Readonly<{
   ) => ProductConfigurationResult;
   desktopGoCore: () => Pick<
     DesktopGoCore,
-    "inspectSettingsWorkspace" | "listSettingsWorkspace"
+    "inspectSettingsWorkspace" | "listSettingsWorkspace" | "operationsLink"
   > | null;
   compiledGoCore: () => unknown;
   nativeWorkspace: ConstructorParameters<typeof CodexAgentWorkspaceProbe>[1];
@@ -148,7 +149,12 @@ export function createWorkspaceCommands(ports: WorkspaceCommandPorts) {
     identity: WorkspaceRootIdentity | null,
     diagnosticAction: string,
   ): Promise<
-    { ok: true; writableByOthers?: true } | { ok: false; code: string }
+    | {
+        ok: true;
+        writableByOthers?: true;
+        gitMetadata?: WorkspaceGitMetadata;
+      }
+    | { ok: false; code: string }
   > {
     const core = desktopGoCore();
     if (!core) return { ok: false, code: "WORKSPACE_READ_FAILED" };
@@ -168,9 +174,13 @@ export function createWorkspaceCommands(ports: WorkspaceCommandPorts) {
         current.settings.computer.generation !== generation
       )
         return { ok: false, code: "WORKSPACE_ROOT_CHANGED" };
-      return result.writableByOthers === true
-        ? { ok: true, writableByOthers: true }
-        : { ok: true };
+      return {
+        ok: true,
+        ...(result.writableByOthers === true
+          ? { writableByOthers: true as const }
+          : {}),
+        ...(result.gitMetadata ? { gitMetadata: result.gitMetadata } : {}),
+      };
     } catch (error) {
       return refuseComputerSettingsList(
         error,
