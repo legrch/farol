@@ -602,6 +602,7 @@ export const unknownCodes = [
   "UPDATE_WRITE_REFUSED",
   // Context owner failures: what they asked of a page may have happened.
   "CONTEXT_NOT_OPEN",
+  "CONTEXT_SUMMARY_ADDRESS_KEPT",
   "CONTEXT_SUMMARY_ASK_UNKNOWN",
   "CONTEXT_SUMMARY_RECORD_REFUSED",
   "context_session_job_failed",
