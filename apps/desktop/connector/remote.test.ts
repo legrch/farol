@@ -36,6 +36,8 @@ type Script = Readonly<{
   held?: Promise<void>;
   // Go asks for the yes first: the result waits for it.
   asks?: true;
+  // Reports queued behind the result.
+  behind?: ComputerTunnelReport[];
 }>;
 
 function core() {
@@ -161,6 +163,7 @@ function core() {
         queue.push({ admit: job });
       } else if (script.done !== "never")
         queue.push({ done: { job, ...script.done! } });
+      for (const report of script.behind ?? []) queue.push({ report });
       await script.held;
       return { ...outcome, status: "ok" as const, data: { job } };
     },
@@ -719,6 +722,31 @@ describe("the desktop's side of Go's tunnel", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("takes what is still queued behind the last result", async () => {
+    const host = core();
+    const observed: ConnectorRuntimeLifecycleObservation[] = [];
+    const tunnel = runtime(host, observed);
+    const report: ComputerTunnelReport = {
+      source: "connector-anchor",
+      event: "close",
+      code: "CONNECTOR_ANCHOR_CLOSE",
+      state: "observed",
+      phase: "closing",
+      runtimeGeneration: sha("d"),
+      signal: "SIGKILL",
+      forced: true,
+    };
+    host.on("start", ready);
+    await tunnel.start(start);
+    host.on("stop", {
+      ...stopped,
+      behind: [report, { ...report, event: "cleanup-unknown" }],
+    });
+    await tunnel.stop();
+    await vi.waitFor(() => expect(observed).toHaveLength(2));
+    expect(host.queue).toEqual([]);
   });
 
   it("keeps watching after an expired read and takes its late answer", async () => {

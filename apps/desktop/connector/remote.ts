@@ -641,8 +641,10 @@ export class SecureMcpConnectorRuntime {
   private async watch(link: TunnelLink): Promise<void> {
     if (this.watching) return;
     this.watching = true;
+    // Whether the last read brought something: more may be queued behind it.
+    let more = false;
     try {
-      while (this.waiting.size > 0 || this.state.running) {
+      while (this.waiting.size > 0 || this.state.running || more) {
         let seen: ComputerTunnelObservation;
         try {
           seen = await this.look(link, { next: true });
@@ -655,8 +657,8 @@ export class SecureMcpConnectorRuntime {
         }
         // Go waits for the next item itself; an empty answer that came at once
         // must not turn this into a busy loop.
-        if (!seen.done && !seen.report && seen.admit === undefined)
-          await pause(pauseMillis);
+        more = !!seen.done || !!seen.report || seen.admit !== undefined;
+        if (!more) await pause(pauseMillis);
       }
     } finally {
       this.watching = false;
