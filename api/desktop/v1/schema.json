@@ -9,7 +9,6 @@
     "core.handshake": "read",
     "core.status": "read",
     "computer.workspace.read": "read",
-    "computer.workspace.readdiagnosticauthorize": "read",
     "task.create": "effect",
     "chat.retired.list": "read",
     "chat.retired.read": "read",

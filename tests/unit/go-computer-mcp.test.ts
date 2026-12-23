@@ -297,42 +297,48 @@ it("offers a bounded diagnostic lookup without dispatching a file read", async (
   expect(request).not.toHaveBeenCalled();
 });
 
-it("validates diagnostic authorization correlation and binding", async () => {
+it("validates a read refusal's correlation and diagnostic binding", async () => {
   const body = {
     ...binding,
-    callId: "authorization",
+    callId: "diagnostic",
     workspaceId: "workspace",
     relativePath: "note.md",
   };
-  const request = vi.fn(async (_method: string, params: Json) => ({
-    status: "ok" as const,
-    requestId: "authorization",
+  const refusal = (params: Json, diagnosticBinding: string) => ({
+    status: "refused" as const,
+    requestId: "diagnostic",
     context,
-    data: { request: params, diagnosticBinding: "a".repeat(64) },
-  }));
-  const bridge = new ComputerBridge({ request });
-  expect(
-    await bridge.authorizeReadDiagnostic(body, {
-      requestId: "authorization",
-      context,
-    }),
-  ).toMatchObject({
-    status: "ok",
-    data: { diagnosticBinding: "a".repeat(64) },
+    code: "WORKSPACE_PATH_REFUSED",
+    data: {
+      request: params,
+      code: "WORKSPACE_PATH_REFUSED",
+      source: "native-workspace",
+      retry: "never",
+      stage: "policy",
+      reason: "policy_denied",
+      diagnosticBinding,
+    },
   });
-  expect(request).toHaveBeenCalledOnce();
-  request.mockImplementationOnce(async (_method, params) => ({
-    status: "ok" as const,
-    requestId: "authorization",
-    context,
-    data: { request: params, diagnosticBinding: "X".repeat(64) },
-  }));
-  expect(
-    await bridge.authorizeReadDiagnostic(body, {
-      requestId: "authorization",
-      context,
-    }),
-  ).toMatchObject({ status: "unknown", retry: "never" });
+  const request = vi.fn(async (_method: string, params: Json) =>
+    refusal(params, "a".repeat(64)),
+  );
+  const bridge = new ComputerBridge({ request });
+  const read = () => bridge.read(body, { requestId: "diagnostic", context });
+  expect(await read()).toMatchObject({
+    status: "refused",
+    refusal: { diagnosticBinding: "a".repeat(64) },
+  });
+  request.mockImplementationOnce(async (_method, params) =>
+    refusal(params, "X".repeat(64)),
+  );
+  expect(await read()).toMatchObject({ status: "unknown", retry: "never" });
+  request.mockImplementationOnce(async (_method, params) =>
+    refusal(
+      { ...(params as Record<string, Json>), relativePath: "other.md" },
+      "a".repeat(64),
+    ),
+  );
+  expect(await read()).toMatchObject({ status: "unknown", retry: "never" });
 });
 
 describe("selected Go process MCP projection", () => {

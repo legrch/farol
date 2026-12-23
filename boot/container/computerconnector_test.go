@@ -1617,7 +1617,6 @@ func TestComputerConnectorRegistryParity(t *testing.T) {
 		"computer.workspace.list concurrent=false",
 		"computer.workspace.mutation.read concurrent=true",
 		"computer.workspace.read concurrent=false",
-		"computer.workspace.readdiagnosticauthorize concurrent=false",
 		"computer.workspace.remove concurrent=true",
 		"computer.workspace.search concurrent=false",
 		"computer.workspace.write concurrent=true",
@@ -2054,7 +2053,6 @@ ingress computer.workspace.bootstrap false | unavailable COMPUTER_AUTHORITY_STOR
 ingress computer.workspace.catalogue false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
 ingress computer.workspace.list false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
 ingress computer.workspace.read false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
-ingress computer.workspace.readdiagnosticauthorize false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
 ingress computer.workspace.search false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
 socket computer.connector.catalogueverify false | refused invalid_ingress_request | refused invalid_ingress_request
 socket computer.connector.verification false | refused invalid_ingress_request | refused invalid_ingress_request
@@ -2068,7 +2066,6 @@ socket computer.workspace.edit true | refused invalid_ingress_request | refused 
 socket computer.workspace.list false | refused invalid_list_request | refused invalid_list_request
 socket computer.workspace.mutation.read true | refused invalid_ingress_request | refused invalid_ingress_request
 socket computer.workspace.read false | refused invalid_read_request | refused invalid_read_request
-socket computer.workspace.readdiagnosticauthorize false | refused invalid_read_request | refused invalid_read_request
 socket computer.workspace.remove true | refused invalid_ingress_request | refused invalid_ingress_request
 socket computer.workspace.search false | refused invalid_search_request | refused invalid_search_request
 socket computer.workspace.write true | refused invalid_ingress_request | refused invalid_ingress_request

@@ -129,9 +129,11 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 	// opened and legacy protected names remain withheld.
 	probe := read
 	probe.RelativePath = "missing-diagnostic-fixture.md"
-	invoke("computer.workspace.readdiagnosticauthorize", probe)
+	if granted := computerInvoke(t, route.ReadAuthorization(), probe); granted.Status != "ok" {
+		t.Fatalf("diagnostic authorization refused: %+v", granted)
+	}
 	probe.RelativePath = ".env"
-	if denied := computerInvoke(t, methods["computer.workspace.readdiagnosticauthorize"], probe); denied.Status != "refused" {
+	if denied := computerInvoke(t, route.ReadAuthorization(), probe); denied.Status != "refused" {
 		t.Fatalf("protected diagnostic was authorized: %+v", denied)
 	}
 	var decoded map[string]any
