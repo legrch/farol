@@ -407,6 +407,12 @@ func TestSummaryTurns(t *testing.T) {
 				if w.pages.disposed != 1 || len(w.traces.attempts) != 1 {
 					t.Fatal("the owned page stayed or the attempt left", w.pages.disposed, w.traces.attempts)
 				}
+				// An attempt the store still holds keeps its fence.
+				w.traces.fail = "deleteAttempt"
+				if err := w.s.Conclude(bg, w.ask); err == nil || !w.fence.raised["operation-1"] {
+					t.Fatal("the fence fell before the attempt did", err, w.fence.raised)
+				}
+				w.traces.fail = ""
 				if err := w.s.Conclude(bg, w.ask); err != nil || len(w.traces.attempts) != 0 || len(w.fence.raised) != 0 {
 					t.Fatal(err, w.traces.attempts, w.fence.raised)
 				}
