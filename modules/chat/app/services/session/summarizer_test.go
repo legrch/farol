@@ -31,7 +31,10 @@ func (t *traces) Attempt(_ context.Context, _ session.Binding, op string) (sessi
 	return a, ok, t.err("attempt")
 }
 
-func (t *traces) PutAttempt(_ context.Context, a session.Attempt) error {
+func (t *traces) PutAttempt(ctx context.Context, a session.Attempt) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := t.err("put " + string(a.Phase)); err != nil {
 		return err
 	}
@@ -52,7 +55,10 @@ func (t *traces) Summary(_ context.Context, _ session.Binding, op string) (sessi
 	return s, ok, t.err("summary")
 }
 
-func (t *traces) PutSummary(_ context.Context, s session.Summary) error {
+func (t *traces) PutSummary(ctx context.Context, s session.Summary) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := t.err("putSummary"); err != nil {
 		return err
 	}
@@ -91,6 +97,7 @@ type pages struct {
 	answer     client.PageAnswer
 	lost       bool // the answer to a sent prompt never arrives
 	unobserved bool
+	quit       context.CancelFunc // ends the call while its turn runs
 }
 
 func (p *pages) Check(context.Context, session.Original) (string, error) { return p.refusal, nil }
@@ -99,13 +106,18 @@ func (p *pages) Open(context.Context, client.PageRef) (client.PageView, bool, er
 	return p.view, !p.gone, nil
 }
 
-func (p *pages) Send(_ context.Context, _ client.PageRef, _ session.Original, note func(client.PageTurn) error) (client.PageAnswer, error) {
+func (p *pages) Send(ctx context.Context, _ client.PageRef, _ session.Original, note func(client.PageTurn) error) (client.PageAnswer, error) {
 	if err := note(client.PageTurn{}); err != nil {
 		return client.PageAnswer{}, err
 	}
 	p.sends++
 	if err := note(client.PageTurn{UserID: "user-1"}); err != nil {
 		return client.PageAnswer{}, err
+	}
+	if p.quit != nil {
+		p.quit()
+		<-ctx.Done()
+		return client.PageAnswer{}, ctx.Err()
 	}
 	if p.lost {
 		return client.PageAnswer{}, failed
@@ -260,6 +272,19 @@ func TestSummaryTurns(t *testing.T) {
 			w.want(w.observe(), session.ReceiptCompleted, "", 1, false)
 			if w.pages.observes != 2 {
 				t.Fatal(w.pages.observes)
+			}
+		},
+		"a close during a turn ends the wait and keeps it open": func(t *testing.T) {
+			w := newTurns(t, session.RetainedAgent)
+			ctx, cancel := context.WithCancel(context.Background())
+			w.pages.quit = cancel
+			receipt, err := w.s.Request(ctx, w.ask, w.original)
+			if err != nil {
+				t.Fatal(err)
+			}
+			w.want(receipt, session.ReceiptUnknown, unresolved, 1, true)
+			if w.traces.attempts["operation-1"].Phase != session.PossibleSend {
+				t.Fatal(w.traces.attempts)
 			}
 		},
 		"a usage limit after the send stays unknown": func(t *testing.T) {

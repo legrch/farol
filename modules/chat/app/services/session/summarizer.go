@@ -182,8 +182,9 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 	if !fits(ask, original) {
 		return blocked(summaryCapability)
 	}
-	// A turn under way outlives the call that started it.
-	ctx = context.WithoutCancel(ctx)
+	// What is recorded is recorded even when the call is given up. The pages
+	// keep the caller's context, so that a close can end a wait on one.
+	record := context.WithoutCancel(ctx)
 	binding, operation := original.Binding, original.OperationID
 	key := keyOf(binding, operation)
 	release := s.lock()
@@ -192,15 +193,15 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 	if dispatched {
 		return s.observe(ctx, original)
 	}
-	_, kept, err := s.deps.Traces.Summary(ctx, binding, operation)
+	_, stored, err := s.deps.Traces.Summary(record, binding, operation)
 	if err != nil {
 		return blocked(summaryStoreFailed)
 	}
-	_, recorded, err := s.deps.Traces.Attempt(ctx, binding, operation)
+	_, recorded, err := s.deps.Traces.Attempt(record, binding, operation)
 	if err != nil {
 		return blocked(summaryStoreFailed)
 	}
-	if kept || recorded {
+	if stored || recorded {
 		return s.observe(ctx, original)
 	}
 	switch refusal, err := s.deps.Pages.Check(ctx, original); {
@@ -227,12 +228,12 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 		OperationID: operation, Binding: binding, Source: original.Source,
 		SourceBoundary: original.SourceBoundary, Phase: session.Prepared, ConversationURL: text(prepared),
 	}
-	if s.deps.Traces.PutAttempt(ctx, attempt) != nil {
+	if s.deps.Traces.PutAttempt(record, attempt) != nil {
 		return blocked(summaryStoreFailed)
 	}
 	// withdraw takes back a request of which nothing left.
 	withdraw := func(receipt session.SummaryReceipt) (session.SummaryReceipt, error) {
-		if s.deps.Traces.DeleteAttempt(ctx, binding, operation) != nil {
+		if s.deps.Traces.DeleteAttempt(record, binding, operation) != nil {
 			return blocked(summaryStoreFailed)
 		}
 		if !s.released(ctx, key) {
@@ -243,7 +244,7 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 		release()
 		return receipt, nil
 	}
-	if s.deps.Fence.Raise(ctx, operation, binding.TaskID) != nil {
+	if s.deps.Fence.Raise(record, operation, binding.TaskID) != nil {
 		receipt, _ := blocked(summaryFenceAbsent)
 		return withdraw(receipt)
 	}
@@ -266,7 +267,7 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 			url = shownURL(view)
 		}
 		next := advanced(attempt, session.PossibleSend, url, turn)
-		if err := s.deps.Traces.PutAttempt(ctx, next); err != nil {
+		if err := s.deps.Traces.PutAttempt(record, next); err != nil {
 			return err
 		}
 		attempt = next
@@ -298,7 +299,7 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 		url = shownURL(view)
 	}
 	// The earlier record stays fail closed when this one cannot be written.
-	_ = s.deps.Traces.PutAttempt(ctx, advanced(attempt, session.SentUnknown, url, answer.Turn))
+	_ = s.deps.Traces.PutAttempt(record, advanced(attempt, session.SentUnknown, url, answer.Turn))
 	if answer.Turn.UserID != "" {
 		release = s.lock()
 		s.pending[key] = answer.Turn
@@ -315,12 +316,13 @@ func (s *SummaryTurns) Observe(ctx context.Context, ask session.SummaryAsk, orig
 	if !fits(ask, original) {
 		return blocked(summaryCapability)
 	}
-	return s.observe(context.WithoutCancel(ctx), original)
+	return s.observe(ctx, original)
 }
 
 // observe answers from a result this process received, from a kept summary,
 // or from the correlated turn the attempt names.
 func (s *SummaryTurns) observe(ctx context.Context, original session.Original) (session.SummaryReceipt, error) {
+	record := context.WithoutCancel(ctx)
 	binding, operation := original.Binding, original.OperationID
 	key := keyOf(binding, operation)
 	release := s.lock()
@@ -330,25 +332,25 @@ func (s *SummaryTurns) observe(ctx context.Context, original session.Original) (
 	release()
 	if ok {
 		// Only the local publication is tried again.
-		_ = s.deps.Traces.PutSummary(ctx, received)
+		_ = s.deps.Traces.PutSummary(record, received)
 		return completedReceipt(received, original.SourceBoundary)
 	}
-	summary, kept, err := s.deps.Traces.Summary(ctx, binding, operation)
+	summary, stored, err := s.deps.Traces.Summary(record, binding, operation)
 	switch {
 	case err != nil:
 		return blocked(summaryStoreFailed)
-	case kept:
+	case stored:
 		return completedReceipt(summary, original.SourceBoundary)
 	}
 
 	var attempt session.Attempt
 	recorded := false
 	if !pending || !leased {
-		if attempt, recorded, err = s.deps.Traces.Attempt(ctx, binding, operation); err != nil {
+		if attempt, recorded, err = s.deps.Traces.Attempt(record, binding, operation); err != nil {
 			return blocked(summaryStoreFailed)
 		}
 		if recorded && attempt.Phase == session.Prepared {
-			if s.deps.Traces.DeleteAttempt(ctx, binding, operation) != nil {
+			if s.deps.Traces.DeleteAttempt(record, binding, operation) != nil {
 				return blocked(summaryStoreFailed)
 			}
 			return unsent(summaryNotSubmitted)
@@ -382,7 +384,7 @@ func (s *SummaryTurns) observe(ctx context.Context, original session.Original) (
 		return unsettled(unresolved)
 	}
 	// A summary that may still be running on its page keeps its fence.
-	if s.deps.Fence.Raise(ctx, operation, binding.TaskID) != nil {
+	if s.deps.Fence.Raise(record, operation, binding.TaskID) != nil {
 		return blocked(summaryFenceAbsent)
 	}
 	answer, err := s.deps.Pages.Observe(ctx, held.ref, original, turn)
@@ -395,7 +397,7 @@ func (s *SummaryTurns) observe(ctx context.Context, original session.Original) (
 			if view, found := s.shown(ctx, held.ref); found {
 				url = shownURL(view)
 			}
-			_ = s.deps.Traces.PutAttempt(ctx, advanced(attempt, session.SentUnknown, url, answer.Turn))
+			_ = s.deps.Traces.PutAttempt(record, advanced(attempt, session.SentUnknown, url, answer.Turn))
 		}
 		return unsettled(unresolved)
 	}
@@ -406,7 +408,7 @@ func (s *SummaryTurns) observe(ctx context.Context, original session.Original) (
 
 // lower takes a fence down. One that cannot be lowered stays up: fail closed.
 func (s *SummaryTurns) lower(ctx context.Context, operation string) {
-	_ = s.deps.Fence.Lower(ctx, operation)
+	_ = s.deps.Fence.Lower(context.WithoutCancel(ctx), operation)
 }
 
 // released disposes of the page an operation owns.
@@ -473,8 +475,8 @@ func (s *SummaryTurns) accept(ctx context.Context, key summaryKey, original sess
 	delete(s.pending, key)
 	s.received[key] = summary
 	release()
-	if s.deps.Traces.PutSummary(ctx, summary) == nil {
-		_ = s.deps.Traces.DeleteAttempt(ctx, original.Binding, original.OperationID)
+	if s.deps.Traces.PutSummary(context.WithoutCancel(ctx), summary) == nil {
+		_ = s.deps.Traces.DeleteAttempt(context.WithoutCancel(ctx), original.Binding, original.OperationID)
 	}
 	receipt, _ := completedReceipt(summary, original.SourceBoundary)
 	return receipt
@@ -492,7 +494,7 @@ func (s *SummaryTurns) Retire(ctx context.Context, ask session.RetirementAsk, or
 	if ask.OperationID != original.OperationID || ask.Binding != original.Binding {
 		return refused(summaryMismatch)
 	}
-	ctx = context.WithoutCancel(ctx)
+	record := context.WithoutCancel(ctx)
 	binding, operation := ask.Binding, ask.OperationID
 	key := keyOf(binding, operation)
 	retained := original.Source == session.RetainedAgent
@@ -515,7 +517,7 @@ func (s *SummaryTurns) Retire(ctx context.Context, ask session.RetirementAsk, or
 	}
 	detach := ""
 	if found {
-		committed, ok, err := s.deps.Traces.Retirement(ctx, binding)
+		committed, ok, err := s.deps.Traces.Retirement(record, binding)
 		if err != nil {
 			return refused(retirementStoreFailed)
 		}
@@ -524,7 +526,7 @@ func (s *SummaryTurns) Retire(ctx context.Context, ask session.RetirementAsk, or
 			// Committed before any reset: exactly this source is detached.
 			cursor = committed.SourceCursor
 		} else {
-			summary, have, err := s.kept(ctx, key, binding, operation)
+			summary, have, err := s.kept(record, key, binding, operation)
 			if err != nil {
 				return refused(retirementStoreFailed)
 			}
@@ -533,7 +535,7 @@ func (s *SummaryTurns) Retire(ctx context.Context, ask session.RetirementAsk, or
 				// attempt is enough to observe it again.
 				recovered, _ := s.observe(ctx, original)
 				if recovered.Outcome == session.ReceiptCompleted {
-					if summary, have, err = s.kept(ctx, key, binding, operation); err != nil {
+					if summary, have, err = s.kept(record, key, binding, operation); err != nil {
 						return refused(retirementStoreFailed)
 					}
 					if held, leased, found = resolve(); !found {
@@ -554,7 +556,7 @@ func (s *SummaryTurns) Retire(ctx context.Context, ask session.RetirementAsk, or
 			}
 			// The reset clears the page's identity, so the proof is made
 			// durable first: a retry finishes this same retirement.
-			if s.deps.Traces.PutRetirement(ctx, session.Retirement{
+			if s.deps.Traces.PutRetirement(record, session.Retirement{
 				OperationID: operation, Binding: binding, Epoch: ask.Epoch, SourceCursor: summary.SourceCursor,
 			}) != nil {
 				return refused(retirementStoreFailed)
@@ -585,7 +587,7 @@ func (s *SummaryTurns) Retire(ctx context.Context, ask session.RetirementAsk, or
 			return refused(retirementSuperseded)
 		}
 	}
-	if s.deps.Traces.DeleteSummary(ctx, binding, operation) != nil || s.deps.Traces.DeleteAttempt(ctx, binding, operation) != nil {
+	if s.deps.Traces.DeleteSummary(record, binding, operation) != nil || s.deps.Traces.DeleteAttempt(record, binding, operation) != nil {
 		return refused(summaryCleanupFailed)
 	}
 	release := s.lock()
