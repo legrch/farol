@@ -65,7 +65,10 @@ func (s *Service) stopNow(until context.Context, owner bool) Outcome {
 	_, _ = s.Withdraw(kept, WithdrawCommand{})
 	if s.take(until) {
 		defer s.turn.unlock()
-		asked := order{ordinary: true, under: under, owner: owner, row: owner}
+		asked := order{ordinary: true, under: under, owner: owner, source: capability.LogFarol}
+		if owner {
+			asked.source = capability.LogOwner
+		}
 		switch _, end := s.ordered(until, asked, new(capability.StartRevision)); end {
 		case haltConfirmed:
 			return s.answer(kept, Done, "")
@@ -110,6 +113,37 @@ func (s *Service) Halt(ctx context.Context, command HaltCommand) (*HaltResult, e
 	return result, nil
 }
 
+// StopIdleCommand raises and confirms the lifecycle's Stop for a change of the
+// authority which finds no tunnel running. The caller holds the reservation.
+type StopIdleCommand struct{}
+
+// StopIdleResult is its answer. Asked is false where nothing was asked: without
+// the reservation, over an original stop or beside a tunnel that runs.
+type StopIdleResult struct{ Asked, Confirmed bool }
+
+// StopIdle takes the turn of a halt, so that no other stop begins between its
+// Stop and the confirmation. Once begun it runs to its end.
+func (s *Service) StopIdle(ctx context.Context, _ StopIdleCommand) (*StopIdleResult, error) {
+	kept := context.WithoutCancel(ctx)
+	result := &StopIdleResult{}
+	if !s.deps.Reservation.Held(kept) {
+		return result, nil
+	}
+	s.turn.lock()
+	defer s.turn.unlock()
+	if !s.stopClear(kept) || s.deps.Tunnel.State().Running {
+		return result, nil
+	}
+	result.Asked = true
+	revision, err := s.deps.Lifecycle.BeginStop(kept)
+	result.Confirmed = err == nil && s.deps.Lifecycle.ConfirmStop(kept, revision) == nil
+	// It ends no session and no tunnel, so it never clears what a halt left.
+	if !result.Confirmed {
+		s.prove(false)
+	}
+	return result, nil
+}
+
 // The one ordered halt of the connector. A repair, a recovery, a drain, an
 // original stop, the owner's Stop and Quit all run it, one at a time: begin the
 // lifecycle's Stop, for the Stop itself wait for the start under way, wait for
@@ -126,11 +160,24 @@ func (s *Service) stopClear(ctx context.Context) bool {
 	return err == nil && !ledger.Pending()
 }
 
-// confirmed reports that no Stop of the lifecycle awaits its confirmation. One
-// that cannot be read does.
+// confirmed reports that no Stop awaits its confirmation: none of this process,
+// and none the lifecycle marks. One that cannot be read does.
 func (s *Service) confirmed(ctx context.Context) bool {
+	s.mu.lock()
+	unproven := s.unproven
+	s.mu.unlock()
+	if unproven {
+		return false
+	}
 	pending, err := s.deps.Lifecycle.HasUnconfirmedStop(ctx)
 	return err == nil && !pending
+}
+
+// prove records whether the whole halt just run was confirmed.
+func (s *Service) prove(confirmed bool) {
+	s.mu.lock()
+	defer s.mu.unlock()
+	s.unproven = !confirmed
 }
 
 // halting is what became of one halt.
@@ -163,9 +210,10 @@ type order struct {
 	// under way; under says there was one when it was asked, owner that the
 	// owner asked for it.
 	ordinary, under, owner bool
-	// row marks a halt with a row of its own in the operations log: the
-	// owner's Stop and a drain's.
-	row bool
+	// source marks a halt with a row of its own in the operations log and says
+	// who asked: the owner's Stop and a drain's, and as Farol's own Quit's and a
+	// recovery's.
+	source string
 	// parent is the original stop it runs under, and admit records that stop;
 	// false asks nothing.
 	parent string
@@ -246,19 +294,16 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 	session := capability.CloseOrder{OwnerStop: asked.owner, OriginalStopParent: asked.parent}
 	// A fresh session never owned the tunnel an earlier run left: only its own
 	// session is closed, and the old lifecycle marks stay history. A Stop of this
-	// lifetime that nobody confirmed still has to be.
-	if s.deps.Desktop.Fresh() && !asked.under && !s.deps.Tunnel.State().Running && s.confirmed(kept) {
-		// An original stop is of a running connector: there is none here.
-		if asked.parent != "" {
-			return capability.SessionClosure{}, haltUntouched
-		}
+	// lifetime that nobody confirmed still has to be. An admitted original stop
+	// takes the whole way: the journal waits for its close.
+	if asked.parent == "" && s.deps.Desktop.Fresh() && !asked.under && !s.deps.Tunnel.State().Running && s.confirmed(kept) {
 		closure, err := s.deps.Session.Close(kept, session)
 		return closure, ended(err == nil)
 	}
 	// Opened only here, past every look that may refuse: a halt that asked
 	// nothing leaves no row, however often it is tried.
-	if asked.row {
-		told := s.deps.Log.Begin(kept, capability.ConnectorOperation{Kind: capability.LogStop, Source: capability.LogOwner})
+	if asked.source != "" {
+		told := s.deps.Log.Begin(kept, capability.ConnectorOperation{Kind: capability.LogStop, Source: asked.source})
 		defer func() { told(kept, stopEnd(end)) }()
 	}
 	// Publishing the durable Stop can end the tunnel before Stop is asked: its
@@ -279,7 +324,9 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 	closure, closed := s.deps.Session.Close(kept, session)
 	if errors.Join(err, closed, until.Err()) != nil || s.deps.Lifecycle.ConfirmStop(kept, revision) != nil {
 		s.deps.Tunnel.Closing(false)
+		s.prove(false)
 		return closure, haltUnconfirmed
 	}
+	s.prove(true)
 	return closure, haltConfirmed
 }

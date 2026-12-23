@@ -417,21 +417,27 @@ the tunnel is stopped and the session closed whatever the lifecycle said.
   stop restricts. Otherwise it withdraws the start under way, waits for its end
   inside the halt until the caller's deadline, and admits no start until it ends.
   A second `Stop` joins the one under way. A fresh session with no start under
-  way and no tunnel running closes only its own session. A `Stop` whose deadline
+  way, no tunnel running and no Stop left unconfirmed closes only its own
+  session. A `Stop` whose deadline
   passed before the confirmation still stops and closes, and answers unknown.
   It records nothing of the runtime and clears no receipt: the command that asks
   it does.
 - `Drain` is the halt a resume asks under its own holds.
 - `Halt` is the halt under an original stop. The journal records that stop under
   the turn of the halt, so that no other stop runs between the record and the
-  close.
+  close. An admitted one always takes the whole halt.
+- `StopIdle` is the lifecycle's Stop of a change of the authority that finds no
+  tunnel running, begun and confirmed under the same turn.
+- A halt that was not confirmed is remembered by the process until one is: a
+  Stop that could not be marked leaves nothing for the lifecycle to tell.
 - A halt which waits for another gives up once its start is withdrawn.
 
 The start owner writes the connector's rows of the operations log through
 `ConnectorLog`: of a start or a repair that is its own command (not of one inside
-a change that holds already), of the owner's Stop and of a drain's, and of each
-change of the running connector's health. A stop's row is opened past every look
-that may refuse, right before the halt, so a refused one leaves none.
+a change that holds already), of the owner's Stop, a drain's, Quit's and a
+recovery's halt, and of each change of the running connector's health. A stop's
+row is opened past every look that may refuse, right before the halt, so a
+refused one leaves none.
 
 `StartSession` sends the close of each, with the owner's reason or the original
 stop's parent, and answers the operation and the digest of the reply. Where no
@@ -444,8 +450,10 @@ Where Go differs from the desktop, on purpose:
   joined.
 - After Quit's deadline the tunnel is still stopped and the session closed. The
   desktop leaves both to the retirement of the core.
-- A Quit, a repair, a recovery, a withdrawn challenge and an original stop write
-  no `connection.stop` row. The desktop writes one for each.
+- A repair, a withdrawn challenge and an original stop write no
+  `connection.stop` row: their own command has a row. The desktop writes one.
+- The rows of Quit's Stop and of a recovery's halt are Farol's own (`Setup`).
+  The desktop says `You`.
 
 ### The switch
 

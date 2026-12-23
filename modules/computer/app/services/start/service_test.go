@@ -284,9 +284,13 @@ func (w *world) HasUnconfirmedStop(context.Context) (bool, error) {
 	}
 	return false, errors.New("unreadable")
 }
+
+// A Stop that could not be marked outranks older ones and leaves none standing.
 func (w *world) BeginStop(context.Context) (capability.StartRevision, error) {
-	w.foreign()
-	return w.revision(), w.port("begin-stop")
+	w.stops++
+	err := w.port("begin-stop")
+	w.pending = w.pending || err == nil
+	return w.revision(), err
 }
 func (w *world) WaitForStop(context.Context) error { return w.port("wait-stop") }
 func (w *world) ConfirmStop(_ context.Context, seen capability.StartRevision) error {

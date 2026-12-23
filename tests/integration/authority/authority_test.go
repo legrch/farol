@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -29,6 +30,7 @@ import (
 	owner "github.com/legrch/farol/modules/computer/app/services/settings"
 	"github.com/legrch/farol/modules/computer/app/services/start"
 	adapter "github.com/legrch/farol/modules/computer/desktop/authority"
+	launch "github.com/legrch/farol/modules/computer/desktop/lifecycle"
 	starting "github.com/legrch/farol/modules/computer/desktop/start"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
@@ -312,9 +314,17 @@ func (s starts) State(context.Context, start.StateQuery) (*start.StateResult, er
 
 // over composes the connector of a change over the owner of its stops.
 func over(d *bench, lifecycle capability.StartLifecycle, stopped capability.StartTunnel, sessions capability.StartSession) adapter.Connector {
-	owner := start.New(start.Dependencies{Slot: d, Reservation: reserved{d}, Lifecycle: lifecycle, Tunnel: stopped,
-		Session: sessions, Desktop: onDesktop{}})
+	owner := start.New(start.Dependencies{Records: nothingShown{}, Stops: unrecorded{d}, Slot: d, Reservation: reserved{d},
+		Lifecycle: lifecycle, Tunnel: stopped, Session: sessions, Desktop: onDesktop{}, Log: unlogged{}})
 	return adapter.Connector{Tunnel: stopped, Slot: d, Session: sessions, Starts: starts{owner, d}}
+}
+
+// unrecorded is the journal as the owner of the stops looks at it, apart from
+// the steps the change is recorded to take.
+type unrecorded struct{ *bench }
+
+func (u unrecorded) Status(context.Context) (journal.StopLedger, error) {
+	return journal.StopLedger{}, nil
 }
 
 // reserved is the start owner's view of the reservation the change holds.
@@ -701,4 +711,63 @@ func spelled(t *testing.T, approval any) map[string]any {
 	}
 	out, _ := lower(members).(map[string]any)
 	return out
+}
+
+// overlapped is the launch root's owner; begun runs once a change's Stop of the
+// lifecycle has answered, and only the first time.
+type overlapped struct {
+	launch.Owner
+	begun func()
+}
+
+func (o *overlapped) BeginStop(ctx context.Context) (capability.StartRevision, error) {
+	revision, err := o.Owner.BeginStop(ctx)
+	if begun := o.begun; begun != nil {
+		o.begun = nil
+		begun()
+	}
+	return revision, err
+}
+
+// An owner's Stop asked while a change stops an idle connector waits for it:
+// neither takes the other's confirmation away.
+func TestAnOwnerStopOverlappingAStoppedChange(t *testing.T) {
+	var text string
+	for _, c := range load(t, "authority-change-cases.json") {
+		if c.Name == "document:ready" {
+			text = c.Text
+		}
+	}
+	synctest.Test(t, func(t *testing.T) {
+		ctx := context.Background()
+		d := open(t, plan{}, text)
+		lifetime := &overlapped{Owner: launchRoot(t, d.root)}
+		idle := over(d, lifetime, tunnel{d: d}, session{d: d})
+		stops := idle.Starts.(starts).Service
+		changes := service.New(service.Dependencies{Records: adapter.Records{Settings: d.owner}, Stops: d,
+			Continuity: d, Lifecycle: lifetime, Connector: idle, Receipts: d, Desktop: d,
+			Now: clock{}.Now, NewID: func() string { return id("01") }})
+		d.service = changes
+		var stopped *start.StopResult
+		done := make(chan struct{})
+		lifetime.begun = func() {
+			go func() {
+				defer close(done)
+				stopped, _ = stops.Stop(ctx, start.StopCommand{Owner: true})
+			}()
+			synctest.Wait()
+		}
+		command, err := document.Decode([]byte(`{"kind":"host.verify-codex"}`))
+		must(t, err)
+		object, _ := command.(*document.Object)
+		result, err := changes.Change(ctx, service.ChangeCommand{Command: object,
+			Apply: func(context.Context) (capability.Recorded, error) {
+				return capability.Recorded{Status: capability.RecordDone}, nil
+			}})
+		must(t, err)
+		<-done
+		if result.Status != service.Done || stopped.Status != start.Done {
+			t.Fatal(result.Status, result.Code, stopped.Status, stopped.Code)
+		}
+	})
 }

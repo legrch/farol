@@ -12,11 +12,12 @@
 //
 // It is also the one owner of every stop of the connector (stop.go): a repair,
 // a recovery, a drain, an original stop, the owner's Stop and Quit run the same
-// ordered halt, one at a time.
+// ordered halt, one at a time. A change of the authority which finds no tunnel
+// running raises the lifecycle's Stop under the same turn.
 //
 // It writes the connector's rows of the operations log: of a start or a repair
-// that is its own command, of the owner's Stop and of a drain's, and of each
-// change of the running connector's health.
+// that is its own command, of the owner's Stop, a drain's, Quit's and a
+// recovery's halt, and of each change of the running connector's health.
 //
 // One start runs at a time, under the reservation of the authority owner and
 // the connector's one slot; a second is refused at once, and so is every start
@@ -125,6 +126,10 @@ type Service struct {
 	// lost says that an unknown runtime could not be recorded: no later start of
 	// this process may read the settings as clean.
 	lost bool
+	// unproven says that the last whole halt of this process, or its Stop of an
+	// idle connector, was not confirmed. A Stop that could not be marked leaves
+	// nothing for the lifecycle to tell.
+	unproven bool
 	// The supervision: its counting, the check under way with the epoch it began
 	// in, whether one more is owed, and what a sleeping recovery waits on.
 	supervision connector.Supervision

@@ -526,20 +526,121 @@ func TestTheRowOfAStopSaysWhatItCameTo(t *testing.T) {
 	}
 }
 
-// Quit's Stop, a fresh session's short way and the halt of an original stop
-// write no row here.
-func TestAStopWithoutARow(t *testing.T) {
+// Quit's Stop and a recovery's halt are Farol's own.
+func TestQuitAndARecoveryHaveARowOfFarols(t *testing.T) {
+	const farols = "Setup connection.stop pending"
 	w, s := connected(t)
 	stop(t, s, context.Background(), StopCommand{})
-	w.wrote(t)
+	w.wrote(t, farols, stopDone)
 
-	w, s = newWorld(t, "stopped")
-	w.fresh, w.binding = true, nil
-	stop(t, s, context.Background(), StopCommand{Owner: true})
-	w.wrote(t)
+	w, s, original := lost(t)
+	recovery(t, s, RecoverCommand{Original: original})
+	w.wrote(t, farols, stopDone)
+}
 
-	w, s = connected(t)
+// A fresh session's short way and the halt of an original stop write no row.
+func TestAStopWithoutARow(t *testing.T) {
+	for _, owner := range []bool{true, false} {
+		w, s := newWorld(t, "stopped")
+		w.fresh, w.binding = true, nil
+		stop(t, s, context.Background(), StopCommand{Owner: owner})
+		w.wrote(t)
+	}
+
+	w, s := connected(t)
 	w.reserved, w.claimed = true, true
 	halted(t, s, HaltCommand{Parent: "parent", Admit: func(context.Context) bool { return true }})
 	w.wrote(t)
+}
+
+// A Stop whose begin failed leaves no marker: a recovery, a plain start and the
+// next Stop still see that nobody confirmed it.
+func TestAStopWhoseBeginFailedIsNotForgotten(t *testing.T) {
+	w, s, original := lost(t)
+	w.fresh = true
+	w.answers["begin-stop"], w.answers["close-session"] = "fail", "fail"
+	unconfirmedStop(t, "the first", stop(t, s, context.Background(), StopCommand{Owner: true}))
+	clear(w.answers)
+
+	recovered := recovery(t, s, RecoverCommand{Original: original}).Outcome
+	started := run(t, s, StartCommand{})
+	for name, got := range map[string]Outcome{"a recovery": recovered, "a plain start": started} {
+		if got.Status != Refused || got.Code != string(connector.RefusedStopUnconfirmed) {
+			t.Fatal(name, got.Status, got.Code, w.calls())
+		}
+	}
+	w.events = nil
+	if again := stop(t, s, context.Background(), StopCommand{Owner: true}); again.Status != Done ||
+		!slices.Equal(w.calls(), wholeStop) {
+		t.Fatal(again.Status, again.Code, w.calls())
+	}
+	// Confirmed, the short way is open again.
+	w.events = nil
+	stop(t, s, context.Background(), StopCommand{Owner: true})
+	if !slices.Equal(w.calls(), []string{"original-stop", "original-stop", "close-session"}) {
+		t.Fatal(w.calls())
+	}
+}
+
+// An admitted original stop takes the whole way even where the short one stands
+// open: that one sends no close, and the journal's entry would stay for ever.
+func TestAnAdmittedOriginalStopTakesTheWholeWay(t *testing.T) {
+	w, s := newWorld(t, "ready")
+	w.fresh, w.reserved, w.claimed = true, true, true
+	got := halted(t, s, HaltCommand{Parent: "parent", Admit: func(context.Context) bool { return true }})
+	if !got.Confirmed || !got.Closure.Closed || w.count("close-session") != 1 || !w.called("confirm-stop") ||
+		!slices.Equal(w.orders, []capability.CloseOrder{{OriginalStopParent: "parent"}}) {
+		t.Fatal(got.Confirmed, w.calls(), w.orders)
+	}
+}
+
+func stoppedIdle(t *testing.T, s *Service) StopIdleResult {
+	t.Helper()
+	result, err := s.StopIdle(context.Background(), StopIdleCommand{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return *result
+}
+
+func TestTheStopOfAnIdleConnectorAsksOnlyWhereNothingRestricts(t *testing.T) {
+	for name, given := range map[string]func(*world){
+		"without the reservation": func(w *world) { w.reserved = false },
+		"an original stop":        func(w *world) { w.answers["original-stop"] = "restricted" },
+		"an unread journal":       func(w *world) { w.answers["original-stop"] = "fail" },
+		"a tunnel that runs":      func(w *world) { w.running = true },
+	} {
+		w, s := newWorld(t, "ready")
+		w.reserved = true
+		given(w)
+		if got := stoppedIdle(t, s); got.Asked || got.Confirmed || w.called("begin-stop") {
+			t.Fatal(name, got, w.calls())
+		}
+	}
+	w, s := newWorld(t, "ready")
+	w.reserved = true
+	if got := stoppedIdle(t, s); !got.Asked || !got.Confirmed ||
+		!slices.Equal(w.calls(), []string{"original-stop", "begin-stop", "confirm-stop"}) {
+		t.Fatal(got, w.calls())
+	}
+}
+
+// One that is not confirmed is remembered as a halt's is, and a later confirmed
+// one does not clear what only a halt ends.
+func TestAnUnconfirmedIdleStopIsNotForgotten(t *testing.T) {
+	for _, fails := range []string{"begin-stop", "confirm-stop"} {
+		w, s := newWorld(t, "stopped")
+		w.reserved, w.answers[fails] = true, "fail"
+		if got := stoppedIdle(t, s); !got.Asked || got.Confirmed {
+			t.Fatal(fails, got, w.calls())
+		}
+		clear(w.answers)
+		if got := stoppedIdle(t, s); !got.Confirmed {
+			t.Fatal(fails, got, w.calls())
+		}
+		w.reserved = false
+		if next := run(t, s, StartCommand{}); next.Code != string(connector.RefusedStopUnconfirmed) || w.called("open") {
+			t.Fatal(fails, next.Status, next.Code, w.calls())
+		}
+	}
 }

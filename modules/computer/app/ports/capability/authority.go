@@ -54,14 +54,12 @@ type WorkspaceContinuity interface {
 type ConfirmedStop struct{ LifecycleID, StopRevision, PreparationRevision string }
 
 // ExecutionLifecycle is the owner of the processes that execute Computer
-// calls, as a change of the authority uses it. Its revisions are those of
+// calls, as a change of the authority asks about it: the owner of the
+// connector's stops begins and confirms them. Its revisions are those of
 // StartLifecycle: nothing is remembered of a Stop for its asker.
 type ExecutionLifecycle interface {
 	// HasUnconfirmedStop reports a stop that was asked for and never confirmed.
 	HasUnconfirmedStop(context.Context) (bool, error)
-	// BeginStop answers the revision of its Stop.
-	BeginStop(context.Context) (StartRevision, error)
-	ConfirmStop(ctx context.Context, seen StartRevision) error
 	// ConfirmedStop is the confirmation of the Stop of that revision; false
 	// where there is none, or it is not the newest any more.
 	ConfirmedStop(ctx context.Context, seen StartRevision) (ConfirmedStop, bool)
@@ -111,6 +109,11 @@ type ExecutionConnector interface {
 	// error is a stop that is not confirmed. A close that left no receipt answers
 	// the zero Closure.
 	Halt(context.Context, OriginalHalt) (Halted, error)
+	// StopIdle begins and confirms the lifecycle's Stop of a connector that does
+	// not run, under the turn of its stops. asked is false where an original stop
+	// restricts or a tunnel runs: nothing was asked. An error is a Stop that is
+	// not confirmed.
+	StopIdle(context.Context) (asked bool, err error)
 }
 
 // KeyReservation is the owner of a change of the authority as a connector key

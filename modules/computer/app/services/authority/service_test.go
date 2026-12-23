@@ -130,12 +130,6 @@ func (w *world) Pending(context.Context) (bool, error) { return w.continuity, w.
 func (w *world) HasUnconfirmedStop(context.Context) (bool, error) {
 	return w.unconfirmed, w.reached("unconfirmed")
 }
-func (w *world) BeginStop(context.Context) (capability.StartRevision, error) {
-	return capability.StartRevision{Lifetime: "lifecycle", Stop: 1}, w.reached("begin")
-}
-func (w *world) ConfirmStop(context.Context, capability.StartRevision) error {
-	return w.reached("confirm")
-}
 func (w *world) ConfirmedStop(context.Context, capability.StartRevision) (capability.ConfirmedStop, bool) {
 	return capability.ConfirmedStop{LifecycleID: "lifecycle", StopRevision: "1", PreparationRevision: "0"}, !w.failures["confirmed"]
 }
@@ -174,6 +168,17 @@ func (w *world) Binding() (connector.Binding, bool) {
 
 // Halt is the one owner of the connector's stops, whose order its own package
 // keeps: the stop is recorded under its turn, then it runs as one step.
+// StopIdle stands for the owner of the stops, which begins and confirms one.
+func (w *world) StopIdle(context.Context) (bool, error) {
+	if w.failures["idle"] {
+		return false, nil
+	}
+	if err := w.reached("begin"); err != nil {
+		return true, err
+	}
+	return true, w.reached("confirm")
+}
+
 func (w *world) Halt(ctx context.Context, halt capability.OriginalHalt) (capability.Halted, error) {
 	if !halt.Admit(ctx) {
 		return capability.Halted{}, errPort

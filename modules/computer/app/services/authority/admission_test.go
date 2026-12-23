@@ -110,6 +110,8 @@ func TestAdmissionAnswers(t *testing.T) {
 		"unfinished stop": {rename, func(w *world) { w.pending = true }, Refused, codeTransition, []string{"status"}},
 		"unread journal": {rename, func(w *world) { w.failures["status"] = true },
 			Unknown, codeUnconfirmed, []string{"status"}},
+		"the stop not asked": {rename, func(w *world) { w.failures["idle"] = true },
+			Refused, codeTransition, []string{"status"}},
 		"stop not begun": {rename, func(w *world) { w.failures["begin"] = true },
 			Unknown, codeUnconfirmed, []string{"status", "begin"}},
 		"stop not confirmed": {rename, func(w *world) { w.failures["confirm"] = true },

@@ -18,6 +18,7 @@ type owners struct {
 	state  app.StateResult
 	halted app.HaltResult
 	asked  app.HaltCommand
+	idle   app.StopIdleResult
 	err    error
 }
 
@@ -27,6 +28,9 @@ func (o *owners) State(context.Context, app.StateQuery) (*app.StateResult, error
 func (o *owners) Halt(_ context.Context, command app.HaltCommand) (*app.HaltResult, error) {
 	o.asked = command
 	return &o.halted, o.err
+}
+func (o *owners) StopIdle(context.Context, app.StopIdleCommand) (*app.StopIdleResult, error) {
+	return &o.idle, o.err
 }
 func (o *owners) Binding() (domain.Binding, bool) {
 	return domain.Binding{RuntimeID: "runtime"}, true
@@ -77,5 +81,20 @@ func TestAHaltIsConfirmedOrAnError(t *testing.T) {
 		Digest: "digest", BackendGeneration: "backend", RuntimeID: "runtime"}}
 	if err != nil || got != want || o.asked.Parent != "parent" || o.asked.Admit == nil {
 		t.Fatal(got, err, o.asked.Parent)
+	}
+}
+
+func TestAnIdleStopIsNotAskedConfirmedOrAnError(t *testing.T) {
+	o := &owners{}
+	c := Connector{Starts: o}
+	for answer, want := range map[app.StopIdleResult]struct{ asked, failed bool }{
+		{}:                             {},
+		{Asked: true}:                  {asked: true, failed: true},
+		{Asked: true, Confirmed: true}: {asked: true},
+	} {
+		o.idle = answer
+		if asked, err := c.StopIdle(context.Background()); asked != want.asked || (err != nil) != want.failed {
+			t.Fatal(answer, asked, err)
+		}
 	}
 }

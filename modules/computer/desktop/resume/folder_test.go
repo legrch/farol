@@ -77,15 +77,6 @@ func (a *around) Advance(context.Context, string, journal.StopPhase, *journal.St
 type lifecycle struct{ a *around }
 
 func (l lifecycle) HasUnconfirmedStop(context.Context) (bool, error) { return false, nil }
-func (l lifecycle) BeginStop(context.Context) (capability.StartRevision, error) {
-	l.a.asked = append(l.a.asked, "begin")
-	return capability.StartRevision{Lifetime: "lifecycle", Stop: 1}, l.a.lifecycle
-}
-func (l lifecycle) WaitForStop(context.Context) error { return nil }
-func (l lifecycle) ConfirmStop(context.Context, capability.StartRevision) error {
-	l.a.asked = append(l.a.asked, "confirm")
-	return nil
-}
 func (l lifecycle) ConfirmedStop(context.Context, capability.StartRevision) (capability.ConfirmedStop, bool) {
 	return capability.ConfirmedStop{}, false
 }
@@ -98,6 +89,15 @@ type connectorOwner struct {
 func (c connectorOwner) Running() bool  { return c.a.running }
 func (c connectorOwner) Busy() bool     { return false }
 func (c connectorOwner) Starting() bool { return false }
+
+func (c connectorOwner) StopIdle(context.Context) (bool, error) {
+	c.a.asked = append(c.a.asked, "begin")
+	if c.a.lifecycle != nil {
+		return true, c.a.lifecycle
+	}
+	c.a.asked = append(c.a.asked, "confirm")
+	return true, nil
+}
 
 type admissions struct{ a *around }
 
