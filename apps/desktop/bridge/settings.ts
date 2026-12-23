@@ -117,9 +117,23 @@ export class SettingsDocuments {
     return this.effect("clear", { operationId }, "SettingsDocumentOperation");
   }
 
-  /** Gives up the hold of a guarded edit. */
+  // Gives up the hold of a guarded edit. A release that did not run is sent
+  // again after a pause, until it is or the core ends: it is idempotent, and a
+  // hold left behind keeps an installed update out. The caller has the first
+  // answer and does not wait for another.
   release(operationId: string): Promise<SettingsReply> {
-    return this.effect("release", { operationId }, "SettingsDocumentOperation");
+    const send = (): Promise<SettingsReply> =>
+      this.effect(
+        "release",
+        { operationId },
+        "SettingsDocumentOperation",
+        () => {
+          void pause().then(() => {
+            if (!this.stopRequested) void send();
+          });
+        },
+      );
+    return send();
   }
 
   /** Serves the approval of the saved document anew. */
@@ -150,10 +164,13 @@ export class SettingsDocuments {
     }
   }
 
+  // unrun hears that the request was never written, or that every handler of
+  // the core was taken.
   private async effect(
     method: string,
     body: Json,
     shape: string,
+    unrun?: () => void,
   ): Promise<SettingsReply> {
     if (!validate(shape, body)) return refusedReply("SETTINGS_INPUT_INVALID");
     const id = randomUUID();
@@ -166,6 +183,7 @@ export class SettingsDocuments {
         { id, operationId, timeoutMs: changeMillis },
       );
     } catch (error) {
+      if (error instanceof RequestNotSentError) unrun?.();
       return notSent(error)
         ? refusedReply("SETTINGS_UNAVAILABLE")
         : unknownReply;
@@ -176,8 +194,10 @@ export class SettingsDocuments {
     if (outcome.code === "settings_document_repeated") return unknownReply;
     if (outcome.status === "refused")
       return refusedReply("SETTINGS_INPUT_INVALID");
-    if (outcome.status === "unavailable")
+    if (outcome.status === "unavailable") {
+      if (outcome.code === "handler_backpressure") unrun?.();
       return refusedReply("SETTINGS_UNAVAILABLE");
+    }
     if (
       outcome.status !== "ok" ||
       !validate("SettingsDocumentAnswer", outcome.data)

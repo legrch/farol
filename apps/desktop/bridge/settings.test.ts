@@ -215,6 +215,49 @@ describe("the settings document bridge", () => {
     await expect(reply).resolves.toEqual({ status: "unknown" });
   });
 
+  // A hold that is not given up keeps an installed update out. Giving it up is
+  // idempotent, and the edit that asks does not wait.
+  it("sends a release that never left again until it has, or the core ends", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    const releases = () => h.call("document.release");
+    const reply = h.documents.release("held");
+    releases()[0]!.fail(new RequestNotSentError());
+    await expect(reply).resolves.toEqual({
+      status: "refused",
+      code: "SETTINGS_UNAVAILABLE",
+    });
+    await vi.advanceTimersByTimeAsync(100);
+    releases()[1]!.answer({
+      status: "unavailable",
+      code: "handler_backpressure",
+    } as Partial<Outcome>);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(releases()).toHaveLength(3);
+    releases()[2]!.answer(done("2"));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(releases()).toHaveLength(3);
+    expect(new Set(releases().map((call) => call.operationId)).size).toBe(3);
+
+    // A core that is gone takes its holds with it, and one that may have the
+    // request is not asked again.
+    for (const code of ["backend_unavailable", "client_closed"]) {
+      const lost = h.documents.release(code);
+      releases().at(-1)!.fail(new BridgeError("unavailable", code));
+      await lost;
+      const asked = releases().length;
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(releases()).toHaveLength(asked);
+    }
+    const ending = h.documents.release("ending");
+    releases().at(-1)!.fail(new RequestNotSentError());
+    await ending;
+    const asked = releases().length;
+    await h.documents.stop();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(releases()).toHaveLength(asked);
+  });
+
   it("refuses what the wire cannot carry, without a request", async () => {
     const h = harness();
     await expect(
