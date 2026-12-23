@@ -16,11 +16,13 @@ import (
 // retained on every outcome: root exit does not prove descendant settlement.
 // There is no recursive or crash-time cleanup. The bounded connector
 // operation ledger limits allocation attempts.
-func newScratch(ctx context.Context) (Scratch, error) {
+func newScratch(ctx context.Context) (Scratch, error) { return scratchIn(ctx, "/private/tmp") }
+
+func scratchIn(ctx context.Context, parent string) (Scratch, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return Scratch{}, ErrUnavailable
 	}
-	path, err := os.MkdirTemp("/private/tmp", "farol-shell-")
+	path, err := os.MkdirTemp(parent, "farol-shell-")
 	if err != nil {
 		return Scratch{}, ErrUnavailable
 	}

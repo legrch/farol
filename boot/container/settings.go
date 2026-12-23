@@ -156,11 +156,12 @@ func (r *nativeRuntime) Connect(tunnel *tunneldesktop.Adapter) {
 	tunnel.Key(startdesktop.Keys{Custody: r.custody.Custody})
 }
 
-// readShell verifies the launch's trusted Shell support and selects it; a
-// launch without usable support selects no Shell.
+// readShell verifies the launch's trusted Shell support, or on Linux the host's
+// own, and selects it; a launch without usable support selects no Shell.
 func (a *settingsArea) readShell() computercapability.ShellSelection {
 	computer := a.stores.computer
-	return shellinfra.Selection(a.lifetime, a.launch.Shell, accessrepo.Clock{}, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode), desktop.ValidID)
+	host := shellinfra.Host(a.launch.Shell, shellinfra.Launch{ChildLaunchID: a.launch.ChildLaunchID, Home: a.launch.Home, SettingsMutations: a.launch.SettingsMutations})
+	return shellinfra.Selection(a.lifetime, host, accessrepo.Clock{}, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode), desktop.ValidID)
 }
 
 // settingsMutations composes the Settings mutation owner of this root over a
