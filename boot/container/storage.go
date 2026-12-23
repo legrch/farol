@@ -118,6 +118,17 @@ func dialConnector(members desktop.Sessions) func(context.Context, wire.Computer
 	}
 }
 
+// LaunchRoot is the launch root of one state directory as a composition that
+// serves a connector's member itself takes it: what the desktop asks of the
+// root, and the sessions that admit members to it.
+func LaunchRoot(directory string) (map[string]desktop.Method, desktop.Sessions, error) {
+	launch, err := newLaunchOwners(directory)
+	if err != nil {
+		return nil, nil, err
+	}
+	return launch.pipe.Methods(), launch.members(), nil
+}
+
 // ContextFences is the execution fence of one state directory as the context
 // owner raises it, for a composition that serves the context owner alone.
 func ContextFences(directory string) (client.ContextFences, error) {
