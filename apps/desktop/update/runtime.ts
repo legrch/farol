@@ -766,6 +766,7 @@ async function confirmedNoEffect(
 }
 
 export type InstalledUpdateAdmission = Admission;
+
 /** What the desktop asks of an updater, whoever decides for it. */
 export type UpdateOwner = Pick<InstalledUpdater, keyof InstalledUpdater>;
 
