@@ -74,7 +74,9 @@ func TestRecover(t *testing.T) {
 	task := []session.TaskBinding{{Readable: true, Binding: binding}}
 	recover := func(s stored, f *fences) RecoverResult {
 		t.Helper()
-		result, err := Recover(context.Background(), RecoverDependencies{Tasks: s, Fence: f}, RecoverCommand{})
+		result, err := Recover(context.Background(), RecoverDependencies{
+			Tasks: s, Store: newMemory(), Engine: newEngine(newMemory()), Fence: f,
+		}, RecoverCommand{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -114,6 +116,48 @@ func TestRecover(t *testing.T) {
 	f = &fences{fail: true, unheld: true}
 	if got := recover(stored{tasks: task}, f); got.Held || got.Code != fenceUnreconciled {
 		t.Fatal(got)
+	}
+}
+
+// A session stored blocked by its completed turn ends that attempt; any other
+// state of it keeps the fence.
+func TestRecoverConcludes(t *testing.T) {
+	task := []session.TaskBinding{{Readable: true, Binding: binding}}
+	attempts := []session.Attempt{{OperationID: "sent", Binding: binding, Phase: session.PossibleSend}}
+	blocked := func(phase session.Phase, code, operation string) session.Session {
+		s := session.New(binding)
+		s.Phase, s.BlockedCode = phase, ptr(code)
+		s.Operation = &session.Operation{Request: session.Request{OperationID: operation}}
+		return s
+	}
+	for name, c := range map[string]struct {
+		stored session.Session
+		fails  bool
+		open   int
+	}{
+		"blocked by its turn":    {blocked(session.Blocked, session.ContentOversized.Error(), "sent"), false, 0},
+		"a cleanup that fails":   {blocked(session.Blocked, session.ContentInvalid.Error(), "sent"), true, 1},
+		"blocked otherwise":      {blocked(session.Blocked, summaryStoreFailed, "sent"), false, 1},
+		"another operation":      {blocked(session.Blocked, session.ContentInvalid.Error(), "other"), false, 1},
+		"an unknown outcome":     {blocked(session.OutcomeUnknown, session.ContentInvalid.Error(), "sent"), false, 1},
+		"no session to prove it": {session.Session{}, false, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, f := newMemory(), &fences{}
+			if c.stored.Phase != "" {
+				store.sessions[binding] = c.stored
+			}
+			e := newEngine(store)
+			if c.fails {
+				e.fail["conclude"] = failed
+			}
+			result, err := Recover(context.Background(), RecoverDependencies{
+				Tasks: stored{tasks: task, attempts: attempts}, Store: store, Engine: e, Fence: f,
+			}, RecoverCommand{})
+			if err != nil || result.Unresolved != c.open || len(f.reconciled[0]) != c.open {
+				t.Fatal(result, err, f.reconciled)
+			}
+		})
 	}
 }
 

@@ -59,6 +59,11 @@ func (e *engine) Observe(_ context.Context, ask session.SummaryAsk, _ session.Or
 	return e.summarize("observe", ask)
 }
 
+func (e *engine) Conclude(context.Context, session.SummaryAsk) error {
+	e.effects = append(e.effects, "conclude")
+	return e.fail["conclude"]
+}
+
 func (e *engine) Retire(context.Context, session.RetirementAsk, session.Original) (session.Receipt, error) {
 	e.effects = append(e.effects, "retire")
 	receipt := session.Receipt{Outcome: session.ReceiptRetired}

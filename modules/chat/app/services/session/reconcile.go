@@ -33,8 +33,10 @@ var sentinel = client.FencedSummary{OperationID: "farol-fence-recovery-unreconci
 
 // RecoverDependencies are what the fence recovery reads and writes.
 type RecoverDependencies struct {
-	Tasks repo.ContextTasks
-	Fence client.ContextFences
+	Tasks  repo.ContextTasks
+	Store  repo.ContextStore
+	Engine client.ContextEngine
+	Fence  client.ContextFences
 }
 
 // RecoverCommand is empty: the store is the truth.
@@ -70,7 +72,7 @@ func Recover(ctx context.Context, deps RecoverDependencies, _ RecoverCommand) (*
 		}
 		for _, attempt := range attempts {
 			// A prepared attempt never reached the page.
-			if attempt.Phase != session.Prepared {
+			if attempt.Phase != session.Prepared && !concluded(ctx, deps, task.Binding, attempt.OperationID) {
 				open = append(open, client.FencedSummary{OperationID: attempt.OperationID, TaskID: task.Binding.TaskID})
 			}
 		}
@@ -81,6 +83,17 @@ func Recover(ctx context.Context, deps RecoverDependencies, _ RecoverCommand) (*
 		return &RecoverResult{Status: FenceKept, Code: fenceUnreconciled, Held: held}, nil
 	}
 	return &RecoverResult{Status: FenceReconciled, Unresolved: len(open)}, nil
+}
+
+// concluded finishes what a process left between storing a compaction blocked
+// by its completed turn and dropping the attempt of that turn.
+func concluded(ctx context.Context, deps RecoverDependencies, binding session.Binding, operation string) bool {
+	current, found, err := deps.Store.Load(ctx, binding)
+	if err != nil || !found || current.Phase != session.Blocked || current.BlockedCode == nil || !turnOver(*current.BlockedCode) {
+		return false
+	}
+	ask, ok := summaryAsk(current)
+	return ok && ask.Request.OperationID == operation && deps.Engine.Conclude(context.WithoutCancel(ctx), ask) == nil
 }
 
 // View is what a task shows of its context. An empty Source is none.
@@ -167,7 +180,9 @@ func (c *Continuity) Restore(ctx context.Context, cmd RestoreCommand) (*RestoreR
 			_ = c.deps.Fences.Release(context.WithoutCancel(ctx), task)
 		}
 	}
-	fence, err := Recover(ctx, RecoverDependencies{Tasks: c.deps.Tasks, Fence: c.deps.Fences}, RecoverCommand{})
+	fence, err := Recover(ctx, RecoverDependencies{
+		Tasks: c.deps.Tasks, Store: c.deps.Store, Engine: c.deps.Engine, Fence: c.deps.Fences,
+	}, RecoverCommand{})
 	if err != nil {
 		return nil, err
 	}

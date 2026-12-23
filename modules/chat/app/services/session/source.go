@@ -46,6 +46,10 @@ func (a adapter) Observe(ctx context.Context, ask session.SummaryAsk) (session.S
 	return a.summarize(ctx, ask, a.c.deps.Engine.Observe)
 }
 
+func (a adapter) Conclude(ctx context.Context, ask session.SummaryAsk) error {
+	return a.c.deps.Engine.Conclude(ctx, ask)
+}
+
 func (a adapter) Retire(ctx context.Context, ask session.RetirementAsk) (session.Receipt, error) {
 	original, found := a.original(ctx, ask.Binding, ask.OperationID)
 	if !found {

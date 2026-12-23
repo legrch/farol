@@ -23,6 +23,9 @@ type ContextSummarizer interface {
 	Request(context.Context, session.SummaryAsk) (session.SummaryReceipt, error)
 	// Observe never sends.
 	Observe(context.Context, session.SummaryAsk) (session.SummaryReceipt, error)
+	// Conclude drops what a completed turn with no usable output left, its
+	// fence last. The caller has stored that result.
+	Conclude(context.Context, session.SummaryAsk) error
 }
 
 // ContextHost hands a stored checkpoint to the host's conversation.
@@ -47,6 +50,7 @@ type ContextEngine interface {
 	Select(ctx context.Context, binding session.Binding, variant session.Variant, history []any) (session.Source, error)
 	Request(context.Context, session.SummaryAsk, session.Original) (session.SummaryReceipt, error)
 	Observe(context.Context, session.SummaryAsk, session.Original) (session.SummaryReceipt, error)
+	Conclude(context.Context, session.SummaryAsk) error
 	Retire(context.Context, session.RetirementAsk, session.Original) (session.Receipt, error)
 }
 

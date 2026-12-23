@@ -236,6 +236,10 @@ func (o *outside) Observe(context.Context, session.SummaryAsk) (session.SummaryR
 	return o.summary, err
 }
 
+func (o *outside) Conclude(context.Context, session.SummaryAsk) error {
+	return o.effect("conclude")
+}
+
 func (o *outside) Preflight(context.Context, session.Envelope) (session.Receipt, error) {
 	return o.ready, o.effect("preflight")
 }

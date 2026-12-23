@@ -386,16 +386,21 @@ func TestSummaryTurns(t *testing.T) {
 			for _, output := range []string{"not json", "{}"} {
 				w := newTurns(t, session.CanonicalHistory)
 				w.pages.answer.Output = output
-				w.want(w.request(), session.ReceiptBlocked, "CHECKPOINT_CONTENT_INVALID", 1, false)
-				if w.pages.disposed != 1 {
-					t.Fatal("the owned page stayed")
+				// The attempt and its fence wait for the blocked result to be
+				// stored.
+				w.want(w.request(), session.ReceiptBlocked, "CHECKPOINT_CONTENT_INVALID", 1, true)
+				if w.pages.disposed != 1 || len(w.traces.attempts) != 1 {
+					t.Fatal("the owned page stayed or the attempt left", w.pages.disposed, w.traces.attempts)
+				}
+				if err := w.s.Conclude(bg, w.ask); err != nil || len(w.traces.attempts) != 0 || len(w.fence.raised) != 0 {
+					t.Fatal(err, w.traces.attempts, w.fence.raised)
 				}
 			}
 		},
 		"a summary without a conversation has no cursor": func(t *testing.T) {
 			w := newTurns(t, session.RetainedAgent)
 			w.pages.view, w.pages.answer.Turn.URL = client.PageView{}, ""
-			w.want(w.request(), session.ReceiptBlocked, summaryCursorMissing, 1, false)
+			w.want(w.request(), session.ReceiptBlocked, summaryCursorMissing, 1, true)
 		},
 		"a summary stays with its conversation when the page moves on": func(t *testing.T) {
 			w := newTurns(t, session.RetainedAgent)

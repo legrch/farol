@@ -420,8 +420,26 @@ func (s *SummaryTurns) settle(ctx context.Context, key summaryKey, original sess
 		return receipt
 	}
 	receipt := s.accept(ctx, key, original, answer)
-	s.lower(ctx, original.OperationID)
+	// An unusable output keeps its attempt and its fence until the caller has
+	// stored that the compaction is blocked: see Conclude.
+	if receipt.Outcome == session.ReceiptCompleted {
+		s.lower(ctx, original.OperationID)
+	}
 	return receipt
+}
+
+// Conclude takes away the attempt of a completed turn that gave nothing
+// usable, and only then its fence.
+func (s *SummaryTurns) Conclude(ctx context.Context, ask session.SummaryAsk) error {
+	binding, operation := ask.Binding, ask.Request.OperationID
+	if err := s.deps.Traces.DeleteAttempt(context.WithoutCancel(ctx), binding, operation); err != nil {
+		return err
+	}
+	release := s.lock()
+	delete(s.pending, keyOf(binding, operation))
+	release()
+	s.lower(ctx, operation)
+	return nil
 }
 
 // recorded says whether a completed turn is the one the stored attempt names:
