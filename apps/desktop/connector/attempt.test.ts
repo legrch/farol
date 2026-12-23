@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   confirmSeparateAppVerificationAttempt,
   type SeparateAppVerification,
-} from "../../apps/desktop/connector/attempt";
+} from "./attempt";
 
 // Native confirmation is a controlled port. These tests never show a dialog,
 // send a message, claim Computer authority or read an owner profile.
