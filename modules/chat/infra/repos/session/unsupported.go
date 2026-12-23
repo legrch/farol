@@ -2,7 +2,12 @@
 
 package session
 
-import "github.com/legrch/farol/pkg/kernel/domain/failure"
+import (
+	"context"
+	"time"
+
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
+)
 
 // ErrExists refuses a Create over a record that is already there.
 var ErrExists = failure.New(failure.Refused, "CONTEXT_RECORD_EXISTS")
@@ -18,7 +23,10 @@ type Stored struct {
 // Disk has no adapter here: nothing is read or written.
 type Disk struct{}
 
-func (Disk) Read(string, Class) (Stored, bool, error)          { return Stored{}, false, errUnsupported }
+func (Disk) Read(string, Class) (Stored, bool, error) { return Stored{}, false, errUnsupported }
+func (Disk) Hold(context.Context, string, time.Duration) (func(), error) {
+	return nil, errUnsupported
+}
 func (Disk) Directory(string) error                            { return errUnsupported }
 func (Disk) Replace(string, Class, []byte, func() error) error { return errUnsupported }
 func (Disk) Create(string, Class, []byte, func() error) error  { return errUnsupported }

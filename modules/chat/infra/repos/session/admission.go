@@ -2,6 +2,8 @@ package session
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -25,8 +27,8 @@ func (s *Store) admissionFiles(a session.Admission) (string, string) {
 }
 
 // Admit takes the lease of the session and admits one compaction for its source
-// epoch and boundary, once for all processes and restarts. A lease another
-// holder in this process has answers without a grant; a compaction other than
+// epoch and boundary, once for all processes and restarts. A busy lease answers
+// without a grant; a compaction other than
 // the admitted one answers with the difference and releases the lease.
 func (s *Store) Admit(ctx context.Context, binding session.Binding, sourceEpoch int64, request session.Request) (session.Admitted, error) {
 	var none session.Admitted
@@ -39,7 +41,7 @@ func (s *Store) Admit(ctx context.Context, binding session.Binding, sourceEpoch 
 	if err := s.directory(s.layout.Task(binding)); err != nil {
 		return none, err
 	}
-	grant, err := s.acquire(binding)
+	grant, err := s.acquire(ctx, binding)
 	if err != nil || grant == nil {
 		return none, err
 	}
@@ -49,7 +51,7 @@ func (s *Store) Admit(ctx context.Context, binding session.Binding, sourceEpoch 
 		answer.Grant = grant
 		return answer, nil
 	}
-	released := s.release(*grant)
+	released := s.release(context.WithoutCancel(ctx), *grant)
 	switch {
 	case written:
 		return none, unproven(err)
@@ -120,14 +122,24 @@ func (s *Store) Release(ctx context.Context, grant session.Grant) error {
 		return refused(err)
 	}
 	defer locked(filepath.Join(filepath.Dir(path), ".context-owner"))()
-	return s.release(grant)
+	return s.release(ctx, grant)
 }
 
-func (s *Store) release(grant session.Grant) error {
+func (s *Store) release(ctx context.Context, grant session.Grant) error {
 	path, err := s.layout.Lease(grant.SessionKey)
 	if err != nil {
 		return refused(err)
 	}
+	unlock, err := s.disk.Hold(ctx, s.layout.Root, s.patience)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return refused(leaseMissing)
+	case err != nil:
+		return refused(err)
+	case unlock == nil:
+		return refused(contention)
+	}
+	defer unlock()
 	lease, _, found, err := s.readLease(path)
 	switch {
 	case err != nil:

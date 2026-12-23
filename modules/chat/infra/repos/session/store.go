@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/domain/session"
 	"github.com/legrch/farol/pkg/descriptor"
@@ -21,6 +22,8 @@ import (
 const (
 	rootNotAbsolute = Code("CONTEXT_STATE_ROOT_NOT_ABSOLUTE")
 	identifierBytes = 16
+	// patience: the lock is held for a few reads and the two syncs of a lease.
+	patience = 2 * time.Second
 )
 
 // instance names this process in the leases it holds, as long as it runs.
@@ -48,6 +51,11 @@ type Store struct {
 	// staleRead runs between reading a stale lease and removing it. Tests use
 	// it.
 	staleRead func()
+	// reread runs after the last read of a stale lease, before its removal.
+	// Tests use it.
+	reread func()
+	// patience bounds the wait for the lock of the state root.
+	patience time.Duration
 	// durable holds the directories whose name this store has synced.
 	durable sync.Map
 }
@@ -66,7 +74,7 @@ func New(root string, limits Limits) (*Store, error) {
 	}
 	return &Store{
 		layout: Layout{filepath.Clean(root)}, limits: limits,
-		processID: int64(os.Getpid()), instance: id, alive: alive,
+		processID: int64(os.Getpid()), instance: id, alive: alive, patience: patience,
 	}, nil
 }
 

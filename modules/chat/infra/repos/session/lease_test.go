@@ -3,8 +3,13 @@
 package session
 
 import (
+	"bufio"
+	"io"
 	"os"
+	"os/exec"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/domain/session"
 )
@@ -62,17 +67,21 @@ func TestADelayedReclaimerDoesNotRemoveALiveSuccessor(t *testing.T) {
 	granted(t, as(opened(t, dir), 4101, 'a', true))
 	delayed := as(opened(t, dir), 4102, 'b', false)
 	successor := as(opened(t, dir), 4103, 'c', false)
-	var current session.Grant
+	successor.patience = 50 * time.Millisecond
 	delayed.staleRead = func() {
-		if delayed.staleRead = nil; current.Token == "" {
-			current = granted(t, successor)
-			delayed.alive = func(int64) bool { return true }
+		delayed.staleRead = nil
+		got, err := successor.Admit(ctx, binding, 1, asked)
+		check(t, err)
+		if got.Grant != nil || got.Conflict != "" {
+			t.Errorf("overtook the reclaimer: %+v", got)
 		}
 	}
-	_, err := delayed.Admit(ctx, binding, 1, asked)
+	current := granted(t, delayed)
+	successor.alive = func(int64) bool { return true }
+	_, err := successor.Admit(ctx, binding, 1, asked)
 	refusal(t, err, "CONTEXT_ADMISSION_OWNER_AMBIGUOUS")
-	check(t, successor.Save(ctx, requestedSession(t, session.New(binding), asked), &current))
-	check(t, successor.Release(ctx, current))
+	check(t, delayed.Save(ctx, requestedSession(t, session.New(binding), asked), &current))
+	check(t, delayed.Release(ctx, current))
 }
 
 func TestGivesUpOnALeaseThatKeepsChanging(t *testing.T) {
@@ -148,4 +157,89 @@ func TestALeaseThatCannotBeReadIsNotTakenOver(t *testing.T) {
 		_, err := s.Admit(ctx, binding, 1, asked)
 		refusal(t, err, code)
 	}
+}
+
+const takeoverRoot = "FAROL_CONTEXT_TAKEOVER_ROOT"
+
+// Reclaimer is not a test: the takeover test starts it. It stops after its
+// last read of the stale lease until told to go on, and then holds what it got
+// until told to end.
+func TestReclaimer(t *testing.T) {
+	dir := os.Getenv(takeoverRoot)
+	if dir == "" {
+		t.Skip("run by TestASlowReclaimerIsNotOvertaken")
+	}
+	told := bufio.NewReader(os.Stdin)
+	wait := func() { _, err := told.ReadString('\n'); check(t, err) }
+	s := opened(t, dir)
+	s.reread = func() {
+		s.reread = nil
+		os.Stdout.WriteString("paused\n")
+		wait()
+	}
+	got, err := s.Admit(ctx, binding, 1, asked)
+	check(t, err)
+	if got.Grant == nil {
+		t.Fatalf("%+v", got)
+	}
+	os.Stdout.WriteString("granted " + got.Grant.Token + "\n")
+	wait()
+}
+
+// Another process must not take over a stale lease while one is about to remove
+// it: the slow one would then remove the successor's.
+func TestASlowReclaimerIsNotOvertaken(t *testing.T) {
+	dir := root(t)
+	s := opened(t, dir)
+	s.patience = 100 * time.Millisecond
+	ended := exec.Command("true")
+	check(t, ended.Run())
+	check(t, s.directory(s.layout.Task(binding)))
+	stale, err := EncodeLease(Lease{int64(ended.Process.Pid), strings.Repeat("d", 32), strings.Repeat("e", 32)})
+	check(t, err)
+	put(t, leaseFile(t, s), string(stale), 0o600)
+
+	child := exec.Command(os.Args[0], "-test.run=^TestReclaimer$", "-test.count=1")
+	child.Env = append(os.Environ(), takeoverRoot+"="+dir)
+	input, err := child.StdinPipe()
+	check(t, err)
+	output, err := child.StdoutPipe()
+	check(t, err)
+	check(t, child.Start())
+	defer func() {
+		input.Close()
+		io.Copy(io.Discard, output)
+		child.Wait()
+	}()
+	lines := bufio.NewReader(output)
+	said := func(prefix string) string {
+		t.Helper()
+		for {
+			line, err := lines.ReadString('\n')
+			if err != nil {
+				t.Fatalf("waiting for %q: %v", prefix, err)
+			}
+			if rest, ok := strings.CutPrefix(strings.TrimSpace(line), prefix); ok {
+				return strings.TrimSpace(rest)
+			}
+		}
+	}
+	tell := func() { _, err := io.WriteString(input, "\n"); check(t, err) }
+
+	said("paused")
+	got, err := s.Admit(ctx, binding, 1, asked)
+	check(t, err)
+	if got.Grant != nil || got.Conflict != "" {
+		t.Errorf("took over beside the reclaimer: %+v", got)
+	}
+	tell()
+	token := said("granted")
+	_, err = s.Admit(ctx, binding, 1, asked)
+	refusal(t, err, "CONTEXT_ADMISSION_OWNER_AMBIGUOUS")
+	lease, found, err := s.held(binding)
+	check(t, err)
+	if !found || lease.Token != token {
+		t.Errorf("the reclaimer's lease is gone: %v %+v", found, lease)
+	}
+	tell()
 }

@@ -17,7 +17,8 @@ type ContextStore interface {
 	Save(ctx context.Context, next session.Session, grant *session.Grant) error
 	// Admit takes the task's lease and records the request of one epoch and
 	// source boundary. An answer with neither a grant nor a conflict means
-	// that this process already holds the lease.
+	// that the lease is busy: this process holds it already, or another stayed
+	// at work on a lease too long.
 	Admit(ctx context.Context, binding session.Binding, sourceEpoch int64, request session.Request) (session.Admitted, error)
 	Release(ctx context.Context, grant session.Grant) error
 	Checkpoint(ctx context.Context, binding session.Binding, id string) (session.Envelope, bool, error)

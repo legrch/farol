@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -68,15 +69,24 @@ func (s *Store) assert(binding session.Binding, grant *session.Grant) error {
 }
 
 // acquire takes the admission lease of a session, or nil when this process
-// holds it already. A lease of another process stands until the kernel says
-// that process does not exist; one of an earlier run of this process number is
-// stale.
-func (s *Store) acquire(binding session.Binding) (*session.Grant, error) {
+// holds it already or another is at work on a lease for too long. A lease of
+// another process stands until the kernel says that process does not exist; one
+// of an earlier run of this process number is stale.
+//
+// It runs, as release does, under the kernel lock of the state root: a removal
+// is by name, so without it a slow reclaimer in another process could remove
+// the lease of its successor. The TypeScript store does not take this lock.
+func (s *Store) acquire(ctx context.Context, binding session.Binding) (*session.Grant, error) {
 	key := BindingKey(binding)
 	path, err := s.layout.Lease(key)
 	if err != nil {
 		return nil, refused(err)
 	}
+	unlock, err := s.disk.Hold(ctx, s.layout.Root, s.patience)
+	if err != nil || unlock == nil {
+		return nil, refused(err)
+	}
+	defer unlock()
 	for attempt := range leaseAttempts {
 		token, err := descriptor.Name("", identifierBytes, "")
 		if err != nil {
@@ -121,13 +131,15 @@ func (s *Store) acquire(binding session.Binding) (*session.Grant, error) {
 	return nil, refused(contention)
 }
 
-// repair removes the lease at path if it is still the one found stale. Only
-// this process is held off meanwhile, as in the TypeScript store.
+// repair removes the lease at path if it is still the one found stale, which
+// it reads once more: a writer that takes no lock may have replaced it.
 func (s *Store) repair(path string, seen []byte) error {
-	defer locked(path)()
 	_, current, found, err := s.readLease(path)
 	if err != nil || !found || string(current) != string(seen) {
 		return err
+	}
+	if s.reread != nil {
+		s.reread()
 	}
 	directory := filepath.Dir(path)
 	stale, err := descriptor.Name(filepath.Join(directory, ".admission.lock.stale-"), 8, "")

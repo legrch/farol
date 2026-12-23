@@ -3,10 +3,12 @@
 package session
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/domain/session"
 	"github.com/legrch/farol/pkg/descriptor"
@@ -198,6 +200,33 @@ func (d Disk) syncStep(step, directory string) error {
 		}
 		return err
 	})
+}
+
+// Hold takes the exclusive kernel lock of directory, waiting at most patience.
+// Calling release gives it back. There is no lock file, and no release when
+// another kept the lock that long.
+func (d Disk) Hold(ctx context.Context, directory string, patience time.Duration) (release func(), err error) {
+	file, err := open(directory, unix.O_RDONLY|unix.O_DIRECTORY, 0)
+	if err != nil {
+		return nil, err
+	}
+	expired := time.After(patience)
+	for {
+		err = unix.Flock(int(file.Fd()), unix.LOCK_EX|unix.LOCK_NB)
+		if err == nil {
+			return func() { file.Close() }, nil
+		}
+		if !errors.Is(err, unix.EWOULDBLOCK) {
+			return nil, errors.Join(err, file.Close())
+		}
+		select {
+		case <-ctx.Done():
+			return nil, errors.Join(ctx.Err(), file.Close())
+		case <-expired:
+			return nil, file.Close()
+		case <-time.After(2 * time.Millisecond):
+		}
+	}
 }
 
 // Directory makes a private directory of the current user, and takes group and
