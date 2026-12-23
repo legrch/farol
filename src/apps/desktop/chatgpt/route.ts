@@ -2908,7 +2908,7 @@ export class ChatGptRoute {
     if (epoch !== this.turnEpoch) return () => undefined;
     let open: () => void = () => undefined;
     const released = new Promise<void>((resolve) => (open = resolve));
-    const samePage = this.manualTargets.captureTarget() ?? (() => true);
+    const samePage = this.manualTargets.captureTarget() ?? (() => false);
     this.heldSends.set(released, { epoch, open, samePage });
     return () => {
       this.heldSends.delete(released);

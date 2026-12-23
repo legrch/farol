@@ -11519,6 +11519,18 @@ describe("ChatGPT route cancellation binding", () => {
     expect(execute).toHaveBeenCalled();
   });
 
+  it("touches no page that finished loading while a Cancel waited", async () => {
+    const execute = vi.fn();
+    const { candidate } = routeWith(execute, {});
+    Reflect.set(candidate, "load", "failed");
+    const release = candidate.holdSend(candidate.pageTurnEpoch());
+    await expect(candidate.cancelActiveTask()).resolves.toBe("not_running");
+    Reflect.set(candidate, "load", "loaded");
+    await expect(candidate.cancelActiveTask()).resolves.toBe("page_changed");
+    expect(execute).not.toHaveBeenCalled();
+    release();
+  });
+
   it("binds a Route B turn's cancel to the conversation the turn pinned", async () => {
     const h = await turnInFlight(true);
     await h.moveTo(PINNED);

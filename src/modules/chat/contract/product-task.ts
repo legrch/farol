@@ -183,6 +183,7 @@ export const ProductTaskCommandResultSchema = z.discriminatedUnion("ok", [
       "TASK_SURFACE_UNREACHABLE",
       "TASK_OPERATION_IN_PROGRESS",
       "TASK_STATE_UNAVAILABLE",
+      "TASK_OUTCOME_UNKNOWN",
       "TASK_NOT_RUNNING",
       "TASK_CANCEL_FAILED",
       "TASK_CANCEL_PAGE_CHANGED",
