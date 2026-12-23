@@ -104,8 +104,8 @@ Electron tests should not interrupt the owner's desktop merely because they exer
 a renderer. Use the least visible route that preserves the evidence:
 
 1. Pure policy and geometry run under Vitest with no Electron process.
-2. DOM, screenshot, provider-failure, stream-failure, and runtime-death scenarios run
-   in a `BrowserWindow` created with `show: false` and never shown.
+2. DOM and screenshot scenarios run in a `BrowserWindow` created with
+   `show: false` and never shown.
 3. One interaction run may be visible because it proves the native
    `WebContentsView` surface and focus transfer. It is positioned before first show
    and displayed with `showInactive()`. The window is activated only for the final
@@ -159,10 +159,12 @@ inactive-reopen fixture activates only its own isolated window on the built-in
 display and measures both applications' real active state before and after
 the second launch. It is closed immediately after that proof.
 
-`preview.e2e.mjs` still describes the retired shell page and the runtime child
-that Farol no longer starts, so its default selection cannot pass. Historical
-evidence case IDs containing `utility-process` remain wire-compatible
-identifiers.
+The default selection of `preview.e2e.mjs` covers a second launch during startup,
+the ordinary startup, both start orders beside the synthetic Legacy fixture and
+the two execution-fence cases; its other segments report `NOT_RUN`. The `--demo`
+tasks are static pages: the lane opens each through Find a page, closes the
+window, reopens it by a second launch, opens them again, and requires that Farol
+started no runtime child.
 
 The ordinary-product E2E fixture also implements the installed Codex App Server
 contract closely enough to exercise the product's two dynamic tools on their required
@@ -199,8 +201,8 @@ of five ordinary task surfaces. Task-menu and Quick Switcher overlays alternate,
 two fixed batches restart the application on the same private state before the final
 zero-task restart. The lane records provider navigation separately from local create,
 overlay, and close latency, plus windows, `WebContentsView` instances, renderer
-contents, the shared download listener, exact runtime process, main/runtime file
-descriptors, Electron working set, and main-process active resources. Its budgets are
+contents, the shared download listener, the absence of a runtime child,
+main-process file descriptors, Electron working set, and main-process active resources. Its budgets are
 declared in the driver before measurement. Every batch must return to zero tasks and
 provider surfaces. The result is the `report.json` of its attempt under
 `_output/evidence/lifecycle-soak/`; it is
@@ -282,8 +284,8 @@ evidence attempt with `trackRecords`, so a run interrupted by a late exception
 records the journeys it actually executed instead of a terminal receipt reading
 `cases: []`.
 
-`close()` reads the application three times — window presentation, utility
-metrics, and the close itself. An application that has already exited cannot
+`close()` reads the application three times — window presentation, runtime
+children, and the close itself. An application that has already exited cannot
 answer any of them, and Playwright reports that by message alone. Those reads
 go through a guard that recognises exactly the "target is gone" shapes and
 rethrows everything else. When it fires, the run records a

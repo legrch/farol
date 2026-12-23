@@ -3,11 +3,7 @@ import {
   desktopIdentity as harnessDesktopIdentity,
 } from "../../tooling/harness-identity.ts";
 import assert from "node:assert/strict";
-import {
-  runtimeProcessId,
-  runtimeProcessSnapshots,
-  killRuntimeProcess,
-} from "./runtime-process.mjs";
+import { runtimeProcessSnapshots } from "./runtime-process.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import fsSync from "node:fs";
@@ -17,7 +13,6 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
-import { pathToFileURL } from "node:url";
 import { _electron as electron } from "playwright-core";
 import { treeDigest } from "../../tooling/artifact-digest.mjs";
 import { openEvidenceAttempt } from "../../tooling/evidence-attempt.mjs";
@@ -1026,7 +1021,7 @@ function assertVisibleWindowPlacement(
 async function waitForWindowPresentation(
   application,
   windowMode,
-  expectedTaskViewCount = 2,
+  expectedTaskViewCount = 0,
   { focusProof = true } = {},
 ) {
   let last = null;
@@ -1633,24 +1628,15 @@ if (args[0] === "app-server" && args[1] === "--stdio") {
     LAUNCH_PHASE_BUDGET_MS,
     () => markActivation(application, `${mode}/${windowMode} at first window`),
   );
-  await phases.step(`${label}.sidebarVisible`, LAUNCH_PHASE_BUDGET_MS, () =>
-    window.locator("#sidebar").waitFor({ state: "visible" }),
-  );
-  await phases.step(`${label}.runtimeReady`, LAUNCH_PHASE_BUDGET_MS, () =>
-    window
-      .locator('#runtime-pill[data-state="ready"]')
-      .waitFor({ state: "attached" }),
+  await phases.step(`${label}.shellReady`, LAUNCH_PHASE_BUDGET_MS, () =>
+    waitForShellReady(window),
   );
   if (mode === "demo") {
-    await phases.step(`${label}.firstTaskTab`, LAUNCH_PHASE_BUDGET_MS, () =>
-      window
-        .locator("#task-tabs .task-tab")
-        .first()
-        .waitFor({ state: "visible" }),
+    await phases.step(`${label}.demoViews`, LAUNCH_PHASE_BUDGET_MS, () =>
+      waitForDemoViews({ application, window }),
     );
   }
-  const expectedTaskViewCount =
-    options.expectedTaskViewCount ?? (mode === "demo" ? 2 : 0);
+  const expectedTaskViewCount = 0;
   const presentation = await phases.step(
     `${label}.presentation`,
     LAUNCH_PHASE_BUDGET_MS,
@@ -1681,6 +1667,8 @@ if (args[0] === "app-server" && args[1] === "--stdio") {
       throw new Error(`E2E_PRIMARY_STARTUP_INCOMPLETE:${lastStage}`);
     },
   );
+  // Another generation's executable may still have the child it was built with.
+  if (options.executable === undefined) await assertNoRuntimeChild(application);
   return {
     application,
     ownedProcessGroup: captureOwnedProcessGroup(application.process().pid),
@@ -1888,15 +1876,6 @@ async function proveSecondLaunchDuringStartup() {
       () => application.firstWindow({ timeout: 15_000 }),
     );
     await phases.step(
-      "startup-second-launch.firstTaskTab",
-      LAUNCH_PHASE_BUDGET_MS,
-      () =>
-        instance.window
-          .locator("#task-tabs .task-tab")
-          .first()
-          .waitFor({ state: "visible" }),
-    );
-    await phases.step(
       "startup-second-launch.presentation",
       LAUNCH_PHASE_BUDGET_MS,
       () => waitForWindowPresentation(application, windowMode),
@@ -1911,15 +1890,29 @@ async function proveSecondLaunchDuringStartup() {
       bootstrap.runtimeIdentity,
       harnessDesktopIdentity("preview", "/").runtimeIdentity,
     );
-    assert.equal(
-      (
-        await phases.step(
-          "startup-second-launch.taskSurfaces",
-          LAUNCH_PHASE_BUDGET_MS,
-          () => taskSurfaces(application),
-        )
-      ).length,
-      2,
+    await phases.step(
+      "startup-second-launch.demoViews",
+      LAUNCH_PHASE_BUDGET_MS,
+      () => proveDemoViews(instance),
+    );
+    // The same views come back when a second launch reopens the closed window.
+    await phases.step(
+      "startup-second-launch.reopen",
+      LAUNCH_PHASE_BUDGET_MS,
+      async () => {
+        await instance.window.close();
+        await waitForWindowCount(application, 0);
+        await assertNoRuntimeChild(application);
+        const reopened = application.waitForEvent("window", {
+          timeout: 15_000,
+        });
+        await repeatLaunch(instance);
+        instance.window = await reopened;
+        await waitForShellReady(instance.window);
+        await proveDemoViews(instance);
+        await waitForWindowPresentation(application, windowMode, 1);
+        await assertNoRuntimeChild(application);
+      },
     );
   } catch (error) {
     evidenceAttempt.recordFailure(
@@ -1940,58 +1933,6 @@ async function proveSecondLaunchDuringStartup() {
       // Keep the disposable profile for diagnosis: a child that deliberately
       // detached from the group is not proved absent by group disappearance.
     }
-  }
-}
-
-async function proveSecondLaunchRejectsFailedStartup() {
-  const isolatedHome = await fs.realpath(
-    await fs.mkdtemp(path.join(temporaryRoot, "farol-e2e-home-")),
-  );
-  const profile = await isolatedProfileEnvironment(isolatedHome);
-  const userData = path.join(isolatedHome, testUserDataLeaf);
-  const launchArgs = [
-    ...launchPrefix,
-    "--demo",
-    `--user-data-dir=${userData}`,
-    "--preview-window-mode=hidden",
-    "--preview-startup-delay-ms=500",
-    "--preview-runtime-start-failure",
-  ];
-  const launchEnvironment = {
-    ...profile.environment,
-    HOME: isolatedHome,
-    LANG: "en_US.UTF-8",
-    PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
-    TMPDIR: temporaryRoot,
-  };
-  const application = await electron.launch({
-    executablePath: executable,
-    args: launchArgs,
-    env: launchEnvironment,
-    timeout: 15_000,
-  });
-  const instance = {
-    application,
-    ownedProcessGroup: captureOwnedProcessGroup(application.process().pid),
-    isolatedHome,
-    userData,
-  };
-  try {
-    const repeated = await runBoundedProcess(executable, launchArgs, {
-      cwd: root,
-      env: launchEnvironment,
-      timeoutMs: 15_000,
-    });
-    assert.equal(
-      parseOwnerLaunchResult(`${repeated.stdout}${repeated.stderr}`),
-      "reopen-failed",
-    );
-    const window = await application.firstWindow({ timeout: 15_000 });
-    const bootstrap = await window.evaluate(() => window.farol.bootstrap());
-    assert.equal(bootstrap.runtimeState, "failed");
-    assert.equal((await taskSurfaces(application)).length, 0);
-  } finally {
-    await close(instance);
   }
 }
 
@@ -2889,8 +2830,8 @@ async function restart(instance) {
     LAUNCH_PHASE_BUDGET_MS,
     () => instance.application.firstWindow({ timeout: 15_000 }),
   );
-  await phases.step(`${label}.sidebarVisible`, LAUNCH_PHASE_BUDGET_MS, () =>
-    instance.window.locator("#sidebar").waitFor({ state: "visible" }),
+  await phases.step(`${label}.shellReady`, LAUNCH_PHASE_BUDGET_MS, () =>
+    waitForShellReady(instance.window),
   );
   const bootstrap = await phases.step(
     `${label}.bootstrap`,
@@ -2910,174 +2851,130 @@ async function restart(instance) {
         expectedTaskViewCount,
       ),
   );
+  await assertNoRuntimeChild(instance.application);
 }
 
-async function proveStartupRuntimeDeath(stage) {
-  const isolatedHome = await fs.realpath(
-    await fs.mkdtemp(path.join(temporaryRoot, "farol-e2e-home-")),
-  );
-  const profile = await isolatedProfileEnvironment(isolatedHome);
-  const userData = path.join(isolatedHome, testUserDataLeaf);
-  const application = await electron.launch({
-    executablePath: executable,
-    args: [
-      ...launchPrefix,
-      "--demo",
-      `--user-data-dir=${userData}`,
-      "--preview-window-mode=hidden",
-    ],
-    env: {
-      ...profile.environment,
-      HOME: isolatedHome,
-      LANG: "en_US.UTF-8",
-      PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
-      TMPDIR: temporaryRoot,
-    },
-    timeout: 15_000,
-  });
-  const instance = {
-    application,
-    ownedProcessGroup: captureOwnedProcessGroup(application.process().pid),
-    isolatedHome,
-    userData,
-  };
-  let runtimeKilled = false;
-  try {
-    const killed = await instance.application.evaluate(
-      async ({ app, BrowserWindow }, input) => {
-        const { readRuntimeProcessSnapshots, killRuntimeProcess } =
-          await import(input.observerModule);
-        const deadline = Date.now() + 10_000;
-        while (Date.now() < deadline) {
-          const targetWindow = BrowserWindow.getAllWindows().find(
-            (candidate) =>
-              candidate.webContents.getURL() ===
-              new URL("shell.html", `file://${app.getAppPath()}/`).href,
-          );
-          const viewCount =
-            targetWindow?.contentView.children.filter(
-              (view) => "webContents" in view,
-            ).length ?? null;
-          const reached =
-            input.stage === "after-runtime-ready"
-              ? viewCount === 0
-              : input.stage === "during-first-view-load"
-                ? viewCount === 1
-                : viewCount >= 2;
-          if (reached) {
-            const utilityPids = app
-              .getAppMetrics()
-              .filter(
-                (metric) =>
-                  metric.type === "Utility" &&
-                  input.runtimeNames.includes(metric.name) &&
-                  metric.serviceName === "node.mojom.NodeService",
-              )
-              .map((metric) => metric.pid);
-            const matches = readRuntimeProcessSnapshots(
-              process.pid,
-              utilityPids,
-            );
-            if (matches.length > 1)
-              throw new Error("E2E_RUNTIME_PROCESS_AMBIGUOUS");
-            if (matches.length === 1) {
-              killRuntimeProcess(matches[0]);
-              return { pid: matches[0].pid, viewCount };
-            }
-          }
-          await new Promise((resolve) => setTimeout(resolve, 1));
-        }
-        throw new Error(`STARTUP_FAULT_POINT_TIMEOUT:${input.stage}`);
-      },
-      {
-        stage,
-        runtimeNames: ["preview", "dev", "owner-preview"].map(
-          (environment) =>
-            harnessDesktopIdentity(environment, "/").runtimeServiceName,
-        ),
-        observerModule: pathToFileURL(
-          path.join(root, "tests/e2e/runtime-process.mjs"),
-        ).href,
-      },
-    );
-    runtimeKilled = true;
-    assert.ok(killed.pid > 0);
-    const startupWindow = await application.firstWindow({ timeout: 15_000 });
-    await startupWindow
-      .locator("#runtime-pill")
-      .getByText("failed", { exact: true })
-      .waitFor({ state: "attached", timeout: 5_000 });
-    assert.equal(startupWindow.isClosed(), false);
-    assert.equal(
-      await instance.application.evaluate(({ app, BrowserWindow }) => {
-        const shell = BrowserWindow.getAllWindows().find((candidate) => {
-          const url = candidate.webContents.getURL();
-          return (
-            url === new URL("shell.html", `file://${app.getAppPath()}/`).href
-          );
-        });
-        return shell?.isVisible() ?? null;
-      }),
-      false,
-    );
-    const remainingTaskViews = await instance.application.evaluate(
-      ({ app, BrowserWindow }) => {
-        const shell = BrowserWindow.getAllWindows().find((candidate) => {
-          const url = candidate.webContents.getURL();
-          return (
-            url === new URL("shell.html", `file://${app.getAppPath()}/`).href
-          );
-        });
-        return (shell?.contentView.children ?? []).filter(
-          (view) => "webContents" in view,
-        ).length;
-      },
-    );
-    assert.equal(remainingTaskViews, 0);
-  } finally {
-    await close(instance);
-  }
-}
-
+// A `--demo` view is a static synthetic page in a data URL, titled with its
+// task's label. Only the view of the open task is attached to the window.
 async function taskSurfaces(application) {
   return application.evaluate(async ({ app, BrowserWindow, webContents }) => {
-    const shell = BrowserWindow.getAllWindows().find((candidate) => {
-      const url = candidate.webContents.getURL();
-      return url === new URL("shell.html", `file://${app.getAppPath()}/`).href;
-    });
+    const views = webContents
+      .getAllWebContents()
+      .filter(
+        (contents) =>
+          contents.getURL().startsWith("data:text/html") &&
+          contents.getURL().includes("Synthetic%20demo%20task."),
+      );
+    if (views.length === 0) return [];
+    const shellUrl = new URL("shell.html", `file://${app.getAppPath()}/`).href;
+    const shell = BrowserWindow.getAllWindows().find(
+      (candidate) => candidate.webContents.getURL() === shellUrl,
+    );
+    const tasks = shell
+      ? (await shell.webContents.executeJavaScript("window.farol.bootstrap()"))
+          .tasks
+      : [];
     const viewByContentsId = new Map(
       (shell?.contentView.children ?? [])
         .filter((view) => "webContents" in view)
         .map((view) => [view.webContents.id, view]),
     );
     return Promise.all(
-      webContents
-        .getAllWebContents()
-        .filter((contents) => contents.getURL().includes("/task/"))
-        .map(async (contents) => {
-          const hostView = viewByContentsId.get(contents.id);
-          return {
-            url: contents.getURL(),
-            hostVisible: hostView?.getVisible() ?? null,
-            hostBounds: hostView?.getBounds() ?? null,
-            focused: contents.isFocused(),
-            state: await contents.executeJavaScript(
-              `({
-              taskId: document.body.dataset.taskId,
-              deltaCount: Number(document.body.dataset.deltaCount),
-              terminal: document.body.dataset.terminal === "true",
-              failed: document.body.dataset.failed === "true",
-              visibility: document.visibilityState,
-              answer: document.getElementById("answer")?.textContent ?? "",
-              status: document.getElementById("status")?.textContent ?? "",
-              recovery: document.getElementById("recovery")?.textContent ?? "",
-              offline: document.body.dataset.offline === "true"
-            })`,
-            ),
-          };
-        }),
+      views.map(async (contents) => {
+        const hostView = viewByContentsId.get(contents.id);
+        const page = await contents.executeJavaScript(`({
+          title: document.title,
+          heading: document.querySelector("h1")?.textContent ?? "",
+          visibility: document.visibilityState
+        })`);
+        return {
+          url: contents.getURL(),
+          hostVisible: hostView?.getVisible() ?? false,
+          hostBounds: hostView?.getBounds() ?? null,
+          focused: contents.isFocused(),
+          state: {
+            ...page,
+            taskId: tasks.find((task) => task.label === page.title)?.taskId,
+          },
+        };
+      }),
     );
   });
+}
+
+async function demoViewUrl(application, taskId) {
+  const surface = (await taskSurfaces(application)).find(
+    (candidate) => candidate.state.taskId === taskId,
+  );
+  if (!surface) throw new Error("TASK_SURFACE_MISSING");
+  return surface.url;
+}
+
+// Farol starts no runtime child: the window's own process owns the state.
+async function assertNoRuntimeChild(application) {
+  assert.deepEqual(
+    await runtimeProcessSnapshots(application),
+    [],
+    "E2E_RUNTIME_CHILD_PRESENT",
+  );
+}
+
+// The React shell is up and the main process reports its runtime ready.
+async function waitForShellReady(page) {
+  await page.locator("#main-sidebar").waitFor({ state: "visible" });
+  await waitForPageState(
+    page,
+    async () => (await window.farol.bootstrap()).runtimeState === "ready",
+  );
+}
+
+// Every demo task has its one static view, named after it.
+async function waitForDemoViews(instance) {
+  const { demoMode, tasks } = await instance.window.evaluate(() =>
+    window.farol.bootstrap(),
+  );
+  assert.equal(demoMode, true);
+  assert.equal(tasks.length, 2);
+  const expected = tasks
+    .map(({ taskId, label }) => `${taskId} ${label}`)
+    .sort();
+  let seen = [];
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    seen = (await taskSurfaces(instance.application))
+      .map(({ state }) => `${state.taskId} ${state.heading}`)
+      .sort();
+    if (seen.join("\n") === expected.join("\n")) return tasks;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  assert.deepEqual(seen, expected, "E2E_DEMO_VIEWS");
+  return tasks;
+}
+
+// The owner reaches a task page through Find a page; only then is its view
+// attached to the window, and it is the only one attached.
+async function proveDemoViews(instance) {
+  const page = instance.window;
+  for (const task of await waitForDemoViews(instance)) {
+    await page
+      .getByRole("button", { name: "Find a page", exact: true })
+      .click();
+    await page
+      .locator(".search-results")
+      .getByRole("button", { name: task.label, exact: true })
+      .click();
+    await waitForTaskSurface(
+      instance.application,
+      task.taskId,
+      (surface) => surface.hostVisible === true,
+      `${task.taskId} shown`,
+    );
+    assert.deepEqual(
+      (await taskSurfaces(instance.application))
+        .filter((surface) => surface.hostVisible)
+        .map((surface) => surface.state.taskId),
+      [task.taskId],
+    );
+  }
 }
 
 async function liveChatGptSurfaces(application, expectedOrigin) {
@@ -3198,28 +3095,12 @@ async function waitForTaskSurface(application, taskId, predicate, message) {
   throw new Error(`E2E_SURFACE_TIMEOUT:${message}:${JSON.stringify(last)}`);
 }
 
-async function waitForTask(application, taskId, predicate, message) {
-  let last = [];
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    const surfaces = await taskSurfaces(application);
-    last = surfaces;
-    const state = surfaces.find(
-      (surface) => surface.state.taskId === taskId,
-    )?.state;
-    if (state && predicate(state)) return state;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  throw new Error(`E2E_TASK_TIMEOUT:${message}:${JSON.stringify(last)}`);
-}
-
 async function captureTask(application, taskId, filename) {
   const base64 = await application.evaluate(
-    async ({ webContents }, targetTask) => {
+    async ({ webContents }, url) => {
       const contents = webContents
         .getAllWebContents()
-        .find((candidate) =>
-          candidate.getURL().endsWith(`/task/${targetTask}`),
-        );
+        .find((candidate) => candidate.getURL() === url);
       if (!contents) throw new Error("TASK_SURFACE_MISSING");
       contents.invalidate();
       const nativeCapture = (
@@ -3244,7 +3125,7 @@ async function captureTask(application, taskId, filename) {
         if (!attached) contents.debugger.detach();
       }
     },
-    taskId,
+    await demoViewUrl(application, taskId),
   );
   assert.ok(base64.length > 1_000, "TASK_SCREENSHOT_EMPTY");
   await fs.writeFile(
@@ -3265,15 +3146,18 @@ async function proveTaskEgressDenied(application) {
     const address = probe.address();
     assert.ok(address && typeof address !== "string");
     const target = `http://127.0.0.1:${address.port}/unexpected-egress`;
-    const outcome = await application.evaluate(async ({ webContents }, url) => {
-      const contents = webContents
-        .getAllWebContents()
-        .find((candidate) => candidate.getURL().includes("/task/"));
-      if (!contents) throw new Error("TASK_SURFACE_MISSING");
-      return contents.executeJavaScript(
-        `fetch(${JSON.stringify(url)}).then(() => "reached", () => "blocked")`,
-      );
-    }, target);
+    const outcome = await application.evaluate(
+      async ({ webContents }, input) => {
+        const contents = webContents
+          .getAllWebContents()
+          .find((candidate) => candidate.getURL() === input.view);
+        if (!contents) throw new Error("TASK_SURFACE_MISSING");
+        return contents.executeJavaScript(
+          `fetch(${JSON.stringify(input.target)}).then(() => "reached", () => "blocked")`,
+        );
+      },
+      { target, view: await demoViewUrl(application, "task-atlantic") },
+    );
     assert.equal(outcome, "blocked");
     await new Promise((resolve) => setTimeout(resolve, 50));
     assert.equal(requests, 0);
@@ -3284,35 +3168,26 @@ async function proveTaskEgressDenied(application) {
   }
 }
 
+// A demo page has no bridge, no Node and no script of its own.
 async function proveTaskCapabilityIsolation(application) {
-  const result = await application.evaluate(async ({ webContents }) => {
-    const contents = webContents
-      .getAllWebContents()
-      .find((candidate) => candidate.getURL().endsWith("/task/task-atlantic"));
-    if (!contents) throw new Error("TASK_SURFACE_MISSING");
-    return contents.executeJavaScript(`(async () => {
-      const source = [...document.scripts].map((script) => script.textContent || "").join("\\n");
-      const encoded = /const token = ("[^"]+");/.exec(source)?.[1];
-      if (!encoded) throw new Error("TASK_READ_TOKEN_MISSING");
-      const taskToken = JSON.parse(encoded);
-      const read = await fetch("/events/task-harbor", {
-        headers: { authorization: "Bearer " + taskToken }
-      });
-      const control = await fetch("/control/task-harbor/finish-demo", {
-        method: "POST",
-        headers: { authorization: "Bearer " + taskToken }
-      });
-      return {
-        readStatus: read.status,
-        controlStatus: control.status,
-        privilegedBridge: typeof window.farol
-      };
-    })()`);
-  });
+  const result = await application.evaluate(
+    async ({ webContents }, url) => {
+      const contents = webContents
+        .getAllWebContents()
+        .find((candidate) => candidate.getURL() === url);
+      if (!contents) throw new Error("TASK_SURFACE_MISSING");
+      return contents.executeJavaScript(`({
+        privilegedBridge: typeof window.farol,
+        node: typeof window.require,
+        scripts: document.scripts.length
+      })`);
+    },
+    await demoViewUrl(application, "task-atlantic"),
+  );
   assert.deepEqual(result, {
-    readStatus: 401,
-    controlStatus: 401,
     privilegedBridge: "undefined",
+    node: "undefined",
+    scripts: 0,
   });
 }
 
@@ -3321,9 +3196,7 @@ async function sendKeyFromTask(application, taskId, keyCode, modifiers) {
     ({ webContents }, input) => {
       const contents = webContents
         .getAllWebContents()
-        .find((candidate) =>
-          candidate.getURL().endsWith(`/task/${input.taskId}`),
-        );
+        .find((candidate) => candidate.getURL() === input.url);
       if (!contents) throw new Error("TASK_SURFACE_MISSING");
       contents.focus();
       contents.sendInputEvent({
@@ -3337,7 +3210,7 @@ async function sendKeyFromTask(application, taskId, keyCode, modifiers) {
         modifiers: input.modifiers,
       });
     },
-    { taskId, keyCode, modifiers },
+    { url: await demoViewUrl(application, taskId), keyCode, modifiers },
   );
 }
 
@@ -4672,34 +4545,14 @@ async function lifecycleMetrics(instance) {
     },
     { value: providerOrigin, identity: harnessDesktopIdentity("preview", "/") },
   );
-  const nativeRuntimes = await runtimeProcessSnapshots(instance.application);
-  measured.runtimePids = nativeRuntimes.map((row) => row.pid);
-  measured.nativeRuntimeWorkingSetKiB = nativeRuntimes.reduce(
-    (total, row) => total + row.rssKiB,
-    0,
-  );
-  measured.processCount += nativeRuntimes.filter(
-    (row) => !measured.processMetrics.some((metric) => metric.pid === row.pid),
-  ).length;
-  measured.workingSetSizeKiB += nativeRuntimes
-    .filter(
-      (row) =>
-        !measured.processMetrics.some((metric) => metric.pid === row.pid),
-    )
-    .reduce((total, row) => total + row.rssKiB, 0);
-  measured.privateBytesScope =
-    "Electron metrics only; Node IPC private bytes are not observed";
-  const measuredPids = [
-    instance.application.process().pid,
-    ...measured.runtimePids,
-  ];
-  assert.equal(measured.runtimePids.length, 1, "E2E_SOAK_RUNTIME_COUNT");
+  const runtimes = await runtimeProcessSnapshots(instance.application);
+  measured.runtimePids = runtimes.map((row) => row.pid);
+  assert.equal(measured.runtimePids.length, 0, "E2E_SOAK_RUNTIME_CHILD");
   return {
     ...measured,
-    measuredFdPids: measuredPids.length,
-    fileDescriptorCount: measuredPids.reduce(
-      (total, pid) => total + fileDescriptorCount(pid),
-      0,
+    measuredFdPids: 1,
+    fileDescriptorCount: fileDescriptorCount(
+      instance.application.process().pid,
     ),
   };
 }
@@ -4868,7 +4721,7 @@ function assertQuiescentMetrics(metrics, baseline) {
   assert.equal(metrics.providerSurfaceCount, 0);
   assert.equal(metrics.webContentsCount, baseline.webContentsCount);
   assert.ok(metrics.downloadListenerCount <= 1);
-  assert.equal(metrics.runtimePids.length, 1);
+  assert.equal(metrics.runtimePids.length, 0);
   assert.ok(
     metrics.processCount <=
       baseline.processCount + lifecycleSoakBudget.finalProcessDelta,
@@ -5088,7 +4941,7 @@ async function runLifecycleSoak() {
         "two-same-state-application-recoveries",
         "zero-provider-surfaces-after-each-batch",
         "single-shared-download-guard",
-        "single-runtime-process",
+        "no-runtime-child",
         "bounded-process-fd-resource-and-memory-trend",
         "zero-task-restart",
       ],
@@ -5786,8 +5639,6 @@ if (twoGenerationState) {
 
 await proveSecondLaunchDuringStartup();
 cases.push("second-launch-waits-for-complete-primary-startup");
-await proveSecondLaunchRejectsFailedStartup();
-cases.push("second-launch-rejects-failed-primary-startup");
 
 const ordinary = await launch([], "hidden", "ordinary");
 ordinaryStartupSegment: try {
@@ -5798,43 +5649,6 @@ ordinaryStartupSegment: try {
   assert.equal(ordinaryBootstrap.demoMode, false);
   assert.deepEqual(ordinaryBootstrap.tasks, []);
   assert.equal((await taskSurfaces(ordinary.application)).length, 0);
-  const ordinarySnapshot = await ordinary.window.evaluate(() =>
-    window.farol.snapshot(),
-  );
-  assert.deepEqual(ordinarySnapshot.tasks, []);
-  assert.equal(
-    await ordinary.window.evaluate(
-      () => document.documentElement.dataset.hasTasks,
-    ),
-    "false",
-  );
-  assert.equal(
-    await ordinary.window.locator("#browser-state-title").innerText(),
-    "No tasks yet",
-  );
-  const emptyGeometry = await ordinary.window.evaluate(() =>
-    [".task-bar", ".dossier", ".surface"].map((selector) => {
-      const element = document.querySelector(selector);
-      if (!element) throw new Error(`EMPTY_GEOMETRY_MISSING:${selector}`);
-      const bounds = element.getBoundingClientRect();
-      return {
-        selector,
-        y: Math.round(bounds.y),
-        height: Math.round(bounds.height),
-      };
-    }),
-  );
-  assert.equal(
-    await ordinary.window.evaluate(
-      () => document.documentElement.dataset.browserChrome,
-    ),
-    "true",
-  );
-  assert.deepEqual(emptyGeometry, [
-    { selector: ".task-bar", y: 52, height: 54 },
-    { selector: ".dossier", y: 0, height: 0 },
-    { selector: ".surface", y: 106, height: 654 },
-  ]);
   cases.push("ordinary-launch-has-no-synthetic-tasks");
 } finally {
   await close(ordinary);
@@ -7791,13 +7605,7 @@ demoMainSegment: try {
   );
   cases.push("running-build-version-and-time");
   cases.push("explicit-demo-retains-synthetic-fixtures");
-  const runtimeLabel = await normal.window.locator("#runtime-pill").innerText();
-  if (!runtimeLabel.includes("Local runtime")) {
-    await normal.window.locator('[data-section="settings"]').click();
-    throw new Error(
-      `E2E_RUNTIME_NOT_READY:${runtimeLabel}:${await normal.window.locator("#settings-list").innerText()}`,
-    );
-  }
+  await assertNoRuntimeChild(normal.application);
   await completeSetup(normal, true, true, true, true, "demo");
   // Activation is a property of the asking process, so the two top-level
   // second-launch probes cannot be sampled after the fact — they run before
@@ -7948,15 +7756,6 @@ demoMainSegment: try {
     ),
   );
   assert.equal(path.basename(resourceIdentity.userData), testUserDataLeaf);
-  await waitForTask(
-    normal.application,
-    "task-atlantic",
-    (state) =>
-      state.deltaCount >= 1 &&
-      state.status.includes("approval") &&
-      !state.terminal,
-    "first delta before tool approval",
-  );
   await proveTaskEgressDenied(normal.application);
   await proveTaskCapabilityIsolation(normal.application);
   await captureTask(
@@ -8090,53 +7889,11 @@ demoMainSegment: try {
     "Escape restores Browser surface after quick switcher",
   );
 
-  await normal.window.locator('[data-section="computer"]').click();
-  const approve = normal.window.locator("#approve-tool");
-  await approve.waitFor({ state: "visible" });
-  await normal.window.waitForFunction(
-    () => !document.querySelector("#approve-tool")?.hasAttribute("disabled"),
-    undefined,
-    { timeout: 5_000 },
-  );
-  assert.equal(await approve.isEnabled(), true);
-  await normal.window.screenshot({
-    path: path.join(evidenceRoot, "tool-wait-wide.png"),
-  });
-  await setWindowSize(normal.application, 700, 600);
-  await normal.window.screenshot({
-    path: path.join(evidenceRoot, "tool-wait-compact.png"),
-  });
-  await setWindowSize(normal.application, 1180, 760);
-  await approve.click();
-  const resumed = await waitForTask(
-    normal.application,
-    "task-atlantic",
-    (state) =>
-      state.deltaCount === 2 &&
-      state.answer.includes(
-        "Fixture read returned 28 bytes bound to turn-atlantic-1-computer-1",
-      ) &&
-      !state.terminal,
-    "tool result resumed exact turn",
-  );
-  assert.match(
-    resumed.answer,
-    /Fixture read returned 28 bytes bound to turn-atlantic-1-computer-1/u,
-  );
-
   await normal.window.locator('[data-section="browser"]').click();
   const beforeTabSwitch = await shellGeometry(normal.window);
   await normal.window.locator('[data-task-id="task-harbor"]').click();
   assert.deepEqual(await shellGeometry(normal.window), beforeTabSwitch);
   const switched = await taskSurfaces(normal.application);
-  const atlantic = switched.find(
-    (surface) => surface.state.taskId === "task-atlantic",
-  )?.state;
-  const harbor = switched.find(
-    (surface) => surface.state.taskId === "task-harbor",
-  )?.state;
-  assert.equal(atlantic?.terminal, false);
-  assert.equal(harbor?.terminal, false);
   assert.equal(
     switched.find((surface) => surface.state.taskId === "task-harbor")
       ?.hostVisible,
@@ -8146,32 +7903,6 @@ demoMainSegment: try {
     switched.find((surface) => surface.state.taskId === "task-atlantic")
       ?.hostVisible,
     false,
-  );
-
-  await normal.window.locator("#finish-demo").click();
-  await waitForTask(
-    normal.application,
-    "task-harbor",
-    (state) => state.terminal && state.status === "Completed",
-    "hidden-independent task completion",
-  );
-  await normal.window.locator('[data-task-id="task-atlantic"]').click();
-  const retained = await waitForTask(
-    normal.application,
-    "task-atlantic",
-    (state) => state.deltaCount === 2 && !state.terminal,
-    "atlantic retained while harbor completed",
-  );
-  assert.match(
-    retained.answer,
-    /Fixture read returned 28 bytes bound to turn-atlantic-1-computer-1/u,
-  );
-  await normal.window.locator("#finish-demo").click();
-  await waitForTask(
-    normal.application,
-    "task-atlantic",
-    (state) => state.terminal && state.status === "Completed",
-    "atlantic completion",
   );
 
   await normal.window.keyboard.press("Meta+3");
@@ -8188,13 +7919,6 @@ demoMainSegment: try {
   assert.doesNotMatch(activityText, /Fixture result|Fixture read|computer-1/u);
   assert.doesNotMatch(activityText, /Bearer|token|\/private\//u);
   assert.doesNotMatch(activityText, /task-atlantic|turn-atlantic/u);
-  assert.equal(
-    await normal.window
-      .locator("#activity-list")
-      .getByText("Client delivery acknowledged", { exact: true })
-      .count(),
-    0,
-  );
   await normal.window.screenshot({
     path: path.join(evidenceRoot, "complete-wide.png"),
   });
@@ -8818,13 +8542,6 @@ demoMainSegment: try {
     "support-export-native-agent-state-current",
   );
   await markActivation(normal.application, "after the support export");
-  await normal.window.keyboard.press("Meta+3");
-  await normal.window.locator('[data-panel="activity"].active').waitFor();
-  await normal.window
-    .locator("#activity-list")
-    .getByText("Client delivery acknowledged", { exact: true })
-    .first()
-    .waitFor();
   await invokeApplicationMenu(normal.application, "app.settings");
   await normal.window.locator('[data-panel="settings"].active').waitFor();
   await normal.window.screenshot({
@@ -9048,13 +8765,9 @@ demoMainSegment: try {
     );
   }
 
-  const runtimeBeforeWindowClose = await runtimeProcessId(normal.application);
   await normal.window.close();
   await waitForWindowCount(normal.application, 0);
-  assert.equal(
-    await runtimeProcessId(normal.application),
-    runtimeBeforeWindowClose,
-  );
+  await assertNoRuntimeChild(normal.application);
   await markActivation(normal.application, "before mismatched-build refusal");
   await rejectMismatchedBuildLaunch(normal);
   await markActivation(normal.application, "after mismatched-build refusal");
@@ -9144,7 +8857,7 @@ demoMainSegment: try {
     reopenPresentation = await waitForWindowPresentation(
       normal.application,
       normal.windowMode,
-      2,
+      0,
       { focusProof: activeBeforeReopen === false },
     );
     activeAfterPresentation = await markActivation(
@@ -9194,11 +8907,8 @@ demoMainSegment: try {
     reopenedBootstrap.runtimeIdentity,
     harnessDesktopIdentity("preview", "/").runtimeIdentity,
   );
-  assert.equal((await taskSurfaces(normal.application)).length, 2);
-  assert.equal(
-    await runtimeProcessId(normal.application),
-    runtimeBeforeWindowClose,
-  );
+  await waitForDemoViews(normal);
+  await assertNoRuntimeChild(normal.application);
   assert.equal(
     await normal.application.evaluate(
       ({ BrowserWindow }) => BrowserWindow.getAllWindows().length,
@@ -9397,9 +9107,6 @@ demoMainSegment: try {
     "isolated-state-root",
     "task-network-default-deny",
     "task-capability-isolation",
-    "two-tabs-independent",
-    "incremental-before-terminal",
-    "computer-exact-correlation",
     "watch-rail-native-geometry",
     "sidebar-native-menu-and-shortcut",
     "settings-native-menu-and-global-chrome",
@@ -9414,7 +9121,6 @@ demoMainSegment: try {
     "activity-detail-preference",
     "compact-layout",
     "stable-layout-geometry",
-    "client-delivery-acknowledged",
     "first-run-setup-journey",
     "settings-setup-reentry",
     "native-workspace-picker-save-readback",
@@ -9442,181 +9148,29 @@ legacyStartOrderSegment: try {
   const nextAfterLegacy = await launch();
   try {
     await probeLegacyAppFixture(legacyFirst);
-    assert.ok((await runtimeProcessId(nextAfterLegacy.application)) > 0);
   } finally {
     await close(nextAfterLegacy);
   }
   await probeLegacyAppFixture(legacyFirst);
   cases.push("isolated-start-order-legacy-then-next");
+
+  const nextFirst = await launch();
+  let legacySecond = null;
+  try {
+    try {
+      legacySecond = await startLegacyAppFixture();
+      await probeLegacyAppFixture(legacySecond);
+    } finally {
+      await close(nextFirst);
+    }
+    // Quitting Farol leaves the other app serving.
+    await probeLegacyAppFixture(legacySecond);
+  } finally {
+    if (legacySecond) await closeLegacyAppFixture(legacySecond);
+  }
+  cases.push("isolated-start-order-farol-then-legacy");
 } finally {
   await closeLegacyAppFixture(legacyFirst);
-}
-
-const failed = await launch(["--preview-failure"]);
-providerFailureSegment: try {
-  if (!segmentSelected("provider-failure")) break providerFailureSegment;
-  await completeSetup(failed);
-  await failed.window
-    .locator('[data-task-id="task-atlantic"] small')
-    .getByText("Needs attention")
-    .waitFor();
-  assert.equal(await failed.window.locator("#finish-demo").isDisabled(), true);
-  await failed.window.locator('[data-section="activity"]').click();
-  assert.match(
-    await failed.window.locator("#activity-list").innerText(),
-    /Turn finished/u,
-  );
-  await failed.window.screenshot({
-    path: path.join(evidenceRoot, "failure-wide.png"),
-  });
-  await setWindowSize(failed.application, 700, 600);
-  await failed.window.screenshot({
-    path: path.join(evidenceRoot, "failure-compact.png"),
-  });
-  cases.push("provider-failure-state");
-} finally {
-  await close(failed);
-}
-
-const streamFailure = await launch(["--preview-stream-failure"]);
-streamFailureSegment: try {
-  if (!segmentSelected("stream-failure")) break streamFailureSegment;
-  await completeSetup(streamFailure);
-  await streamFailure.window
-    .locator('[data-task-id="task-atlantic"] small')
-    .getByText("Surface failed")
-    .waitFor({ timeout: 5_000 });
-  assert.match(
-    await streamFailure.window.locator("#runtime-pill").innerText(),
-    /Local runtime/u,
-  );
-  await waitForTask(
-    streamFailure.application,
-    "task-atlantic",
-    (state) => state.offline && !state.terminal,
-    "task-local stream failure",
-  );
-  await waitForTask(
-    streamFailure.application,
-    "task-harbor",
-    (state) => state.deltaCount === 2 && !state.terminal && !state.offline,
-    "independent task survives stream failure",
-  );
-  await streamFailure.window.locator('[data-task-id="task-harbor"]').click();
-  await streamFailure.window.locator("#finish-demo").click();
-  await waitForTask(
-    streamFailure.application,
-    "task-harbor",
-    (state) => state.terminal && state.status === "Completed",
-    "surviving task completion",
-  );
-  const isolated = await taskSurfaces(streamFailure.application);
-  assert.equal(
-    isolated.find((surface) => surface.state.taskId === "task-atlantic")?.state
-      .offline,
-    true,
-  );
-  assert.equal(
-    isolated.find((surface) => surface.state.taskId === "task-atlantic")
-      ?.hostVisible,
-    false,
-  );
-  assert.equal(
-    isolated.find((surface) => surface.state.taskId === "task-harbor")?.state
-      .terminal,
-    true,
-  );
-  assert.equal(
-    isolated.find((surface) => surface.state.taskId === "task-harbor")
-      ?.hostVisible,
-    true,
-  );
-  await captureTask(
-    streamFailure.application,
-    "task-atlantic",
-    "stream-failure-offline-task.png",
-  );
-  await captureTask(
-    streamFailure.application,
-    "task-harbor",
-    "stream-failure-survivor-task.png",
-  );
-  await streamFailure.window.screenshot({
-    path: path.join(evidenceRoot, "stream-failure-wide.png"),
-  });
-  await setWindowSize(streamFailure.application, 700, 600);
-  await streamFailure.window.screenshot({
-    path: path.join(evidenceRoot, "stream-failure-compact.png"),
-  });
-  cases.push("task-stream-failure-isolation");
-} finally {
-  await close(streamFailure);
-}
-
-const processDeath = await launch();
-let nextFirstLegacy = null;
-processDeathSegment: try {
-  if (!segmentSelected("process-death")) break processDeathSegment;
-  await completeSetup(processDeath);
-  nextFirstLegacy = await startLegacyAppFixture();
-  await probeLegacyAppFixture(nextFirstLegacy);
-  const deathRuntimes = await runtimeProcessSnapshots(processDeath.application);
-  assert.equal(deathRuntimes.length, 1, "E2E_RUNTIME_PROCESS_IDENTITY_INVALID");
-  killRuntimeProcess(deathRuntimes[0]);
-  processDeath.runtimeKilled = true;
-  await processDeath.window
-    .locator("#runtime-pill")
-    .getByText("failed", { exact: true })
-    .waitFor({ state: "attached", timeout: 5_000 });
-  await processDeath.window
-    .locator("#browser-loading")
-    .getByText("local runtime stopped", { exact: false })
-    .waitFor();
-  const remainingTaskViews = await processDeath.application.evaluate(
-    ({ app, BrowserWindow }) => {
-      const shell = BrowserWindow.getAllWindows().find((candidate) => {
-        const url = candidate.webContents.getURL();
-        return (
-          url === new URL("shell.html", `file://${app.getAppPath()}/`).href
-        );
-      });
-      return (shell?.contentView.children ?? []).filter(
-        (view) => "webContents" in view,
-      ).length;
-    },
-  );
-  assert.equal(remainingTaskViews, 0);
-  await processDeath.window.screenshot({
-    path: path.join(evidenceRoot, "process-death-wide.png"),
-  });
-  await setWindowSize(processDeath.application, 700, 600);
-  assert.equal(processDeath.window.isClosed(), false);
-  await probeLegacyAppFixture(nextFirstLegacy);
-  await processDeath.window.screenshot({
-    path: path.join(evidenceRoot, "process-death-compact.png"),
-  });
-  cases.push(
-    "utility-process-sigkill-state",
-    "isolated-start-order-farol-then-legacy",
-    "farol-only-failure-preserves-legacy-fixture",
-  );
-} finally {
-  if (nextFirstLegacy) await closeLegacyAppFixture(nextFirstLegacy);
-  await close(processDeath);
-}
-
-if (segmentSelected("process-death")) {
-  for (const stage of [
-    "after-runtime-ready",
-    "during-first-view-load",
-    "during-second-view-load",
-  ]) {
-    await proveStartupRuntimeDeath(stage);
-    cases.push(`utility-process-sigkill-${stage}`);
-  }
-  cases.push("fault-scenarios-remain-hidden");
-  assert.ok(quitProofs >= 8, `E2E_QUIT_PROOF_INCOMPLETE:${quitProofs}`);
-  cases.push("quit-terminates-exact-owned-processes");
 }
 
 // The "held:false desktop witness": at startup, `initializeCodexContextController`,
@@ -9750,6 +9304,11 @@ fenceReconciledSegment: try {
   cases.push("connector-start-admitted-when-fence-reconciled");
 } finally {
   await close(reconciledFence);
+}
+
+if (segmentSelected("legacy-start-order")) {
+  assert.ok(quitProofs >= 8, `E2E_QUIT_PROOF_INCOMPLETE:${quitProofs}`);
+  cases.push("quit-terminates-exact-owned-processes");
 }
 
 // UX34-05 / UX34-06 / UX34-08 / UX34-07 — native layout and sign-in surface
@@ -13797,14 +13356,6 @@ const report = {
       nativeFocusRequested: !skipNativeFocus,
       macHostLockState,
     },
-    hiddenRuns: [
-      "provider-failure",
-      "stream-failure",
-      "runtime-process-death",
-      "startup-runtime-death-after-ready",
-      "startup-runtime-death-during-first-view",
-      "startup-runtime-death-during-second-view",
-    ],
   },
   caseCount: cases.length,
   uniqueCaseCount: new Set(cases).size,
@@ -13820,8 +13371,6 @@ const report = {
     "watch-task-menu-wide.png",
     "watch-quick-switcher-wide.png",
     ...(nativeFocusProofCompleted ? ["watch-fullscreen-rail.png"] : []),
-    "tool-wait-wide.png",
-    "tool-wait-compact.png",
     "complete-wide.png",
     "complete-compact.png",
     "settings-compact.png",
@@ -13831,14 +13380,6 @@ const report = {
     "setup-4-hosts-wide.png",
     "setup-5-verify-wide.png",
     "setup-review-compact.png",
-    "failure-wide.png",
-    "failure-compact.png",
-    "stream-failure-wide.png",
-    "stream-failure-compact.png",
-    "stream-failure-offline-task.png",
-    "stream-failure-survivor-task.png",
-    "process-death-wide.png",
-    "process-death-compact.png",
   ],
 };
 // A selected run only produces the captures of the segments it ran, so the

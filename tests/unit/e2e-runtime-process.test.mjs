@@ -7,7 +7,6 @@ import path from "node:path";
 import {
   selectRuntimeProcesses,
   readRuntimeProcessSnapshots,
-  killRuntimeProcess,
   readOwnedChildProcesses,
 } from "../e2e/runtime-process.mjs";
 
@@ -182,9 +181,6 @@ describe("E2E owned local runtime identity", () => {
         (x) => x.pid === child.pid,
       );
       expect(snapshot?.kind).toBe("node-ipc");
-      expect(() =>
-        killRuntimeProcess({ ...snapshot, processStart: "changed" }),
-      ).toThrow("PROCESS_CHANGED");
       expect(child.connected).toBe(true);
       child.send("shutdown");
       expect(await closed).toEqual([0, null]);
