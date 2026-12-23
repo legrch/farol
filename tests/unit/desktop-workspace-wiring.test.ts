@@ -94,16 +94,12 @@ describe("workspace host wiring in main", () => {
     const configuration = (
       await readFile(configurationAssemblySource, "utf8")
     ).replace(/\s+/g, " ");
-    for (const name of [
-      "selectedWorkspace",
-      "measuredRootIdentity",
-      "reverifyDiscoveredCandidate",
-    ])
+    for (const name of ["selectedWorkspace", "reverifyDiscoveredCandidate"])
       expect(lent).toContain(` ${name}: done.${name},`);
     expect(configuration).toContain(
       " reverifyDiscoveredCandidate: ports.reverifyDiscoveredCandidate, discoverExecutables,",
     );
-    for (const name of ["selectedWorkspace", "measuredRootIdentity"])
+    for (const name of ["selectedWorkspace"])
       expect(configuration).toContain(` ${name}: ports.${name},`);
     // The launch scan is awaited once before the app resumes.
     expect(composition("startup")).toContain(

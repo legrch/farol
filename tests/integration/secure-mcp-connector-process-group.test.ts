@@ -33,8 +33,8 @@ const groupGone = (group: number) => {
 };
 
 async function started(fixture: Fixture, behaviour: string) {
-  const result = await fixture.runtime.start(await fixture.select(behaviour));
-  expect(result.state).toBe("ready");
+  const result = await fixture.start(await fixture.select(behaviour));
+  expect(result.outcome).toBe("ready");
   const leader = Number(await fs.readFile(fixture.pidFile, "utf8"));
   expect(Number.isSafeInteger(leader) && leader > 1).toBe(true);
   return { leader, group: await column(leader, "pgid") };
@@ -156,46 +156,6 @@ for (const [name, leaderTerm, childTerm] of [
     },
     120_000,
   );
-
-// Admission that goes after the spawn ends the wait and withdraws the job. It
-// stops nothing: the tunnel stays owned, and a Stop ends it.
-it("keeps a spawned tunnel owned when admission is withdrawn, until Stop", async () => {
-  const fixture = await tunnelFixture("farol-connector-withdrawn-");
-  try {
-    // A client that never publishes its health is never ready.
-    const selected = await fixture.select(
-      'process.on("SIGTERM", () => process.exit(0));\nsetInterval(() => {}, 1000);\n',
-    );
-    let spawned = false;
-    const starting = fixture.runtime.start({
-      ...selected,
-      beforeEffect: () => {
-        if (spawned) throw new Error("closed");
-      },
-    });
-    const refused = expect(starting).rejects.toThrow("closed");
-    const leader = await vi.waitFor(
-      async () => {
-        const pid = Number(await fs.readFile(fixture.pidFile, "utf8"));
-        expect(pid > 1).toBe(true);
-        return pid;
-      },
-      { timeout: 10_000, interval: 20 },
-    );
-    const group = await column(leader, "pgid");
-    spawned = true;
-    await refused;
-    // Long enough for the withdraw to arrive and Go to act on it.
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    expect(groupGone(group)).toBe(false);
-    expect(fixture.runtime.isRunning()).toBe(true);
-    await fixture.runtime.stop();
-    expect(groupGone(group)).toBe(true);
-    await vi.waitFor(() => expect(fixture.runtime.isRunning()).toBe(false));
-  } finally {
-    await fixture.remove();
-  }
-}, 120_000);
 
 it("leaves no tunnel process when the core is killed", async () => {
   const fixture = await tunnelFixture("farol-connector-eof-");

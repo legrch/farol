@@ -63,9 +63,6 @@ function composeDesktop(base: DesktopBase): DesktopSteps {
     base,
     { ...tasks, ...shell },
     {
-      e2eTunnelClientExecutable: () => status.e2eTunnelClientExecutable(),
-      verifyTunnelClientExecutable: (...args) =>
-        status.verifyTunnelClientExecutable(...args),
       applyLayout: () => navigation.applyLayout(),
     },
   );

@@ -99,11 +99,9 @@ describe("connector stop wiring in main", () => {
     expect(composition("quit")).toContain(
       "stopAndConfirmComputerMcp: connectorHost.stopAndConfirmComputerMcp,",
     );
-    // The supervisor and the connector start take both, and so does the
-    // configuration drain.
+    // The assembled host lends both, and the configuration drain takes them.
     const { flat } = await read();
     expect(flat).toContain(" computerMcpLifecycle, stopAndConfirmComputerMcp,");
-    expect(flat).toContain(" stopAndConfirmComputerMcp, computerMcpLifecycle,");
     const configuration = (
       await readFile(configurationAssemblySource, "utf8")
     ).replace(/\s+/g, " ");

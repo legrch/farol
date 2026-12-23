@@ -23,13 +23,7 @@ import type { TaskStep } from "./tasks";
 // Admission, the connector, the installed update host and the two local
 // bridges. Nothing here starts; each reads later owners when it runs.
 
-type ConnectorPorts = Parameters<typeof assembleConnector>[0];
-
-export type ServiceStepPorts = Pick<
-  ConnectorPorts,
-  "e2eTunnelClientExecutable" | "verifyTunnelClientExecutable"
-> &
-  Readonly<{ applyLayout: () => void }>;
+export type ServiceStepPorts = Readonly<{ applyLayout: () => void }>;
 
 export function composeServices(
   base: DesktopBase,
@@ -85,22 +79,13 @@ export function composeServices(
     selectedTaskId: cells.surface.selectedTaskId.get,
     chatGptRoute: cells.chat.route.get,
     liveTaskRoutes: () => done.liveTaskRoutes,
-    summaryFenceRecovery: () => done.contextHost.recovery.get(),
-    installedUpdates: () => installedUpdates,
     powerMonitor: () => powerMonitor,
     desktopAdmission,
-    authorityTransitions: cells.authority.transitions,
     buildIdentity,
-    directory: base.directory,
     runtimeEnvironment,
     isolatedE2EHome,
-    statePaths,
     operationsStore: done.operationsStore,
-    codexAgentOperationActive: done.codexAgentOperationActive,
     configurationFailure: base.configurationFailure,
-    transitionRefusal: base.transitionRefusal,
-    e2eTunnelClientExecutable: later.e2eTunnelClientExecutable,
-    verifyTunnelClientExecutable: later.verifyTunnelClientExecutable,
     embeddedBrowserEnabled: base.embeddedBrowserEnabled,
     chatGptTaskAdmissionReady: base.chatGptTaskAdmissionReady,
     showMessageBox: (owner, options) => dialog.showMessageBox(owner, options),
@@ -157,8 +142,7 @@ export function composeServices(
     launchRoot: () => statePaths().secureMcpLaunch,
     drained: (work) => connectorHost.computerMcpLifecycle().drained(work),
     stopConnector: connectorHost.stopAndConfirmComputerMcp,
-    startConnector: (...args) =>
-      connectorHost.start().startSecureMcpConnector(...args),
+    startConnector: (...args) => connectorHost.commands().start(...args),
     stage: done.startupStage,
     applyLayout: later.applyLayout,
   });

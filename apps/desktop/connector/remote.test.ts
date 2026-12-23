@@ -11,13 +11,12 @@ import type {
   Json,
 } from "../bridge/wire";
 import {
-  ConnectorRuntimeEffectUnknown,
   SecureMcpConnectorRuntime,
   type ConnectorRuntimeLifecycleObservation,
 } from "./remote";
 
-// The desktop's side of the tunnel over the real bridge and a scripted client
-// that plays Go's answers. No process, core, key or network takes part.
+// What the desktop reads of Go's tunnel, over the real bridge and a scripted
+// client that plays Go's answers. No process, core, key or network takes part.
 
 const context = { profileId: "p", backendGeneration: "g" };
 const sha = (digit: string) => digit.repeat(64);
@@ -27,10 +26,6 @@ type Script = Readonly<{
   done?: Omit<ComputerTunnelDone, "job"> | "lost" | "never";
   refused?: string;
   state?: Partial<ComputerTunnelState>;
-  // Holds back the answer that names the job.
-  held?: Promise<void>;
-  // Go asks for the yes first: the result waits for it.
-  asks?: true;
   // Reports queued behind the result.
   behind?: ComputerTunnelReport[];
 }>;
@@ -44,13 +39,12 @@ function core() {
   // Reads whose answers the test delivers when it likes.
   let revision = 0;
   let delayed: Promise<void> | null = null;
-  const queue: Pick<ComputerTunnelObservation, "done" | "report" | "admit">[] =
-    [];
+  const queue: Pick<ComputerTunnelObservation, "done" | "report">[] = [];
   const answers: Partial<ComputerTunnelObservation> = {};
   let number = 0;
   let alive = true;
-  // Results that wait for the yes of their job.
-  const awaiting = new Map<string, Script["done"]>();
+  // What Go's owner of the starts and stops shows.
+  let shown: { running: boolean; unresolved: boolean } | undefined;
   const hooks = { pause: () => {} };
   // Reads that the core has no room for.
   let busy = 0;
@@ -117,27 +111,6 @@ function core() {
         return answer;
       }
       const name = method.slice("computer.tunnel.".length);
-      // Go answers a withdraw with the job it was told of, and runs nothing.
-      if (name === "withdraw")
-        return { ...outcome, status: "ok" as const, data: body };
-      if (name === "admit") {
-        const answer = scripts.get(name)?.shift();
-        if (answer?.refused)
-          return {
-            ...outcome,
-            status: "refused" as const,
-            code: answer.refused,
-          };
-        if (answer?.done === "lost") {
-          alive = false;
-          throw new BridgeError("unknown", "response_timeout");
-        }
-        const job = (body as { job: string }).job;
-        const done = awaiting.get(job);
-        if (done && typeof done === "object")
-          queue.push({ done: { job, ...done } });
-        return { ...outcome, status: "ok" as const, data: body };
-      }
       const script = scripts.get(name)?.shift() ?? { done: { status: "ok" } };
       if (script.refused)
         return {
@@ -156,24 +129,40 @@ function core() {
         delete state.exit;
       }
       Object.assign(state, script.state);
-      if (script.asks) {
-        awaiting.set(job, script.done ?? { status: "ok" });
-        queue.push({ admit: job });
-      } else if (script.done !== "never")
+      if (script.done !== "never")
         queue.push({ done: { job, ...script.done! } });
       for (const report of script.behind ?? []) queue.push({ report });
-      await script.held;
       return { ...outcome, status: "ok" as const, data: { job } };
     },
   } as unknown as Client;
   const link = {
     tunnel: new TunnelBridge(client, async () => hooks.pause()),
+    connection: {
+      get seen() {
+        return shown as never;
+      },
+      // Go's next word: a stopped tunnel is shown no longer.
+      read: async () => {
+        if (!state.running) shown = undefined;
+        return shown as never;
+      },
+    },
     get backendAvailable() {
       return alive;
     },
   };
   return {
     link,
+    // Go shows a tunnel running, as its own start left it.
+    run: () => {
+      Object.assign(state, { running: true, runtimeGeneration: sha("d") });
+      shown = {
+        running: true,
+        unresolved: false,
+        runtimeGeneration: sha("d"),
+      } as never;
+    },
+    show: (next: typeof shown) => (shown = next),
     calls,
     state,
     queue,
@@ -193,14 +182,12 @@ function core() {
 function runtime(
   host: ReturnType<typeof core>,
   observed: ConnectorRuntimeLifecycleObservation[] = [],
-  recheckExecution?: () => Promise<void>,
 ) {
   return new SecureMcpConnectorRuntime(
     {
       root: "/private/connector",
       homePath: "/private/home",
       tempPath: "/private/tmp",
-      ...(recheckExecution ? { recheckExecution } : {}),
     },
     {
       core: () => host.link,
@@ -209,471 +196,58 @@ function runtime(
   );
 }
 
-const configuration = {
-  executablePath: "/app/tunnel-client",
-  executableSha256: sha("a"),
-  tunnelId: "tunnel_fixture",
-  mcp: {
-    electronPath: "/app/electron",
-    entryPath: "/app/computer-mcp.cjs",
-    launchContractPath: "/private/launch.json",
-  },
-};
-const start = {
-  executablePath: "/app/tunnel-client",
-  executableSha256: sha("a"),
-  connectorGeneration: 3,
-  computerGeneration: 4,
-  buildId: sha("b"),
-  launchContractSha256: sha("c"),
-};
-const ready = {
-  done: {
-    status: "ok" as const,
-    outcome: "ready" as const,
-    runtimeGeneration: sha("d"),
-    healthBaseUrl: "http://127.0.0.1:1",
-  },
-  state: { running: true, runtimeGeneration: sha("d") },
-};
 const stopped = {
   done: { status: "ok" as const },
   state: { running: false, stops: "1" },
 };
 
-describe("the desktop's side of Go's tunnel", () => {
-  it("delivers each result, keeps the state and stops", async () => {
+describe("what the desktop reads of Go's tunnel", () => {
+  it("stops the tunnel Go shows running, though it asked for none", async () => {
     const host = core();
     const tunnel = runtime(host);
-    await tunnel.configure(configuration);
-    await tunnel.doctor(configuration);
-    host.on("start", ready);
-    expect(await tunnel.start(start)).toEqual({
-      state: "ready",
-      runtimeGeneration: sha("d"),
-      healthBaseUrl: "http://127.0.0.1:1",
-    });
+    host.run();
     expect(tunnel.isRunning()).toBe(true);
     expect(tunnel.hasUnresolvedEffect()).toBe(false);
-    expect(tunnel.getTunnelObservation()).toBeNull();
     host.on("stop", stopped);
     await tunnel.stop();
     expect(tunnel.isRunning()).toBe(false);
-    expect(host.sent("start")[0]!.body).toMatchObject({
-      connectorGeneration: "3",
-      computerGeneration: "4",
-      stops: "0",
-    });
-    // A later start names the Stops the desktop has seen since.
-    await tunnel.start(start).catch(() => undefined);
-    expect(host.sent("start")[1]!.body).toMatchObject({ stops: "1" });
-    await tunnel.stop();
+    expect(host.sent("stop")).toHaveLength(1);
   });
 
-  it("makes no call to stop what was never asked for", async () => {
+  it("makes no call to stop where nothing was asked and nothing shows", async () => {
     const host = core();
     await runtime(host).stop();
     expect(host.calls).toEqual([]);
   });
 
-  it("keeps a refusal and a failure apart from an unknown outcome", async () => {
+  it("asks for a stop while Go is still starting", async () => {
+    const host = core();
+    host.show({ running: false, unresolved: false, starting: true } as never);
+    host.on("stop", stopped);
+    await runtime(host).stop();
+    expect(host.sent("stop")).toHaveLength(1);
+  });
+
+  it("is unresolved where Go says so", () => {
     const host = core();
     const tunnel = runtime(host);
+    host.show({ running: false, unresolved: true });
+    expect(tunnel.hasUnresolvedEffect()).toBe(true);
+  });
+
+  it("keeps a failed stop apart from an unknown one", async () => {
+    const host = core();
+    const tunnel = runtime(host);
+    host.run();
     host.on(
-      "configure",
-      { done: { status: "refused", code: "CONNECTOR_ALREADY_RUNNING" } },
-      { done: { status: "unknown" }, state: { unresolved: true } },
+      "stop",
+      { done: { status: "refused" }, state: { running: true } },
+      { done: { status: "unknown" }, state: { running: true } },
     );
-    await expect(tunnel.configure(configuration)).rejects.toThrow(
-      "CONNECTOR_ALREADY_RUNNING",
-    );
-    expect(tunnel.hasUnresolvedEffect()).toBe(false);
-    await expect(tunnel.configure(configuration)).rejects.toBeInstanceOf(
-      ConnectorRuntimeEffectUnknown,
-    );
-    expect(tunnel.hasUnresolvedEffect()).toBe(true);
-  });
-
-  for (const method of ["configure", "start", "stop"] as const)
-    it(`never repeats a ${method} whose answer was lost`, async () => {
-      const host = core();
-      const tunnel = runtime(host);
-      host.on(method, { done: "lost" });
-      if (method === "stop") {
-        host.on("start", ready);
-        await tunnel.start(start);
-        await expect(tunnel.stop()).rejects.toThrow(
-          "CONNECTOR_STOP_UNCONFIRMED",
-        );
-      } else if (method === "configure") {
-        await expect(tunnel.configure(configuration)).rejects.toBeInstanceOf(
-          ConnectorRuntimeEffectUnknown,
-        );
-        await expect(tunnel.configure(configuration)).rejects.toBeInstanceOf(
-          ConnectorRuntimeEffectUnknown,
-        );
-        await expect(tunnel.start(start)).rejects.toThrow(
-          "CONNECTOR_CONFIGURE_OUTCOME_UNKNOWN",
-        );
-      } else {
-        const first = await tunnel.start(start);
-        expect(first.state).toBe("outcome_unknown");
-        expect(await tunnel.start(start)).toBe(first);
-        expect(tunnel.isRunning()).toBe(true);
-      }
-      expect(tunnel.hasUnresolvedEffect()).toBe(true);
-      await expect(tunnel.stop()).rejects.toThrow("CONNECTOR_STOP_UNCONFIRMED");
-      expect(host.sent(method)).toHaveLength(1);
-    });
-
-  it("leaves a start unknown when the core ends before its result", async () => {
-    const host = core();
-    const tunnel = runtime(host);
-    host.on("start", { done: "never" });
-    const starting = tunnel.start(start);
-    await vi.waitFor(() => expect(host.sent("start")).toHaveLength(1));
-    host.kill();
-    expect((await starting).state).toBe("outcome_unknown");
-    expect(tunnel.hasUnresolvedEffect()).toBe(true);
-  });
-
-  it("asks again only what did not run", async () => {
-    const host = core();
-    const tunnel = runtime(host);
-    host.on("configure", { refused: "handler_backpressure" });
-    await tunnel.configure(configuration);
-    expect(host.sent("configure")).toHaveLength(2);
-  });
-
-  it("refuses without a core and sends nothing", async () => {
-    const host = core();
-    host.kill();
-    const tunnel = runtime(host);
-    await expect(tunnel.configure(configuration)).rejects.toThrow(
-      "CONNECTOR_CONFIGURE_FAILED",
-    );
-    expect((await tunnel.start(start)).state).toBe("unreachable");
-    expect(tunnel.hasUnresolvedEffect()).toBe(false);
-    expect(await tunnel.observeTransport(sha("d"))).toEqual({
-      healthy: false,
-      verdict: "unknown",
-    });
-    expect(host.calls).toEqual([]);
-  });
-
-  it("does not confirm the stop of a tunnel whose core is gone", async () => {
-    const host = core();
-    const tunnel = runtime(host);
-    host.on("start", ready);
-    await tunnel.start(start);
-    host.kill();
     await expect(tunnel.stop()).rejects.toThrow("CONNECTOR_STOP_UNCONFIRMED");
-    expect(tunnel.isRunning()).toBe(true);
-  });
-
-  it("ends the wait, not the ownership, when admission is withdrawn", async () => {
-    const host = core();
-    const tunnel = runtime(host);
-    host.on("start", { done: "never" });
-    let closed = false;
-    const starting = tunnel.start({
-      ...start,
-      beforeEffect: () => {
-        if (closed) throw new Error("closed");
-      },
-    });
-    await vi.waitFor(() => expect(host.sent("start")).toHaveLength(1));
-    closed = true;
-    await expect(starting).rejects.toThrow("closed");
-    expect(tunnel.isRunning()).toBe(true);
-    // Go is told which job is no longer admitted, once, and nothing is stopped.
-    await vi.waitFor(() => expect(host.sent("withdraw")).toHaveLength(1));
-    expect(host.sent("withdraw")[0]!.body).toEqual({ job: "1" });
-    expect(host.sent("stop")).toEqual([]);
-    host.on("stop", stopped);
-    // The abandoned start's answer arrives withdrawn, as Go sends it.
-    host.queue.push({
-      done: {
-        job: "1",
-        status: "refused",
-        code: "CONNECTOR_ADMISSION_WITHDRAWN",
-      },
-    });
-    await tunnel.stop();
-    await vi.waitFor(() => expect(tunnel.isRunning()).toBe(false));
-  });
-
-  it("withdraws a job that is named only after admission went", async () => {
-    const host = core();
-    const tunnel = runtime(host);
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => (release = resolve));
-    host.on("start", { done: "never", held });
-    let closed = false;
-    const starting = tunnel.start({
-      ...start,
-      beforeEffect: () => {
-        if (closed) throw new Error("closed");
-      },
-    });
-    await vi.waitFor(() => expect(host.sent("start")).toHaveLength(1));
-    closed = true;
-    await expect(starting).rejects.toThrow("closed");
-    expect(host.sent("withdraw")).toEqual([]);
-    release();
-    await vi.waitFor(() => expect(host.sent("withdraw")).toHaveLength(1));
-    expect(host.sent("withdraw")[0]!.body).toEqual({ job: "1" });
-    host.queue.push({ done: { job: "1", status: "ok" } });
-  });
-
-  it("withdraws a configuration and still waits for what Go says", async () => {
-    const host = core();
-    const tunnel = runtime(host);
-    host.on("configure", { done: "never" });
-    let closed = false;
-    let settled = false;
-    const configuring = tunnel
-      .configure({
-        ...configuration,
-        beforeEffect: () => {
-          if (closed) throw new Error("closed");
-        },
-      })
-      .finally(() => (settled = true));
-    const refused = expect(configuring).rejects.toThrow(
-      "CONNECTOR_ADMISSION_WITHDRAWN",
-    );
-    await vi.waitFor(() => expect(host.sent("configure")).toHaveLength(1));
-    closed = true;
-    await vi.waitFor(() => expect(host.sent("withdraw")).toHaveLength(1));
-    expect(host.sent("withdraw")[0]!.body).toEqual({ job: "1" });
-    // The write may have run, so only Go's answer ends the wait.
-    expect(settled).toBe(false);
-    host.queue.push({
-      done: {
-        job: "1",
-        status: "refused",
-        code: "CONNECTOR_ADMISSION_WITHDRAWN",
-      },
-    });
-    await refused;
-  });
-
-  it("withdraws nothing for a call that already ended", async () => {
-    const host = core();
-    const tunnel = runtime(host);
-    let closed = false;
-    const beforeEffect = () => {
-      if (closed) throw new Error("closed");
-    };
-    await tunnel.configure({ ...configuration, beforeEffect });
-    host.on("start", ready);
-    await tunnel.start({ ...start, beforeEffect });
-    closed = true;
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    expect(host.sent("withdraw")).toEqual([]);
-  });
-
-  // The caller's admission: each question is recorded among the calls.
-  function admission(host: ReturnType<typeof core>) {
-    const caller = {
-      closed: false,
-      beforeEffect: () => {
-        host.calls.push({ method: "beforeEffect", body: null });
-        if (caller.closed) throw new Error("closed");
-      },
-    };
-    return caller;
-  }
-
-  it("says yes only when Go asks, right after asking the caller", async () => {
-    const host = core();
-    const tunnel = runtime(host);
-    const caller = admission(host);
-    host.on("configure", { asks: true });
-    await tunnel.configure({ ...configuration, ...caller });
-    host.on("start", { ...ready, asks: true });
-    expect((await tunnel.start({ ...start, ...caller })).state).toBe("ready");
-    const sent = host.calls.map((call) => call.method);
-    for (const method of ["configure", "start", "admit"])
-      for (const [at, name] of sent.entries())
-        if (name === `computer.tunnel.${method}`)
-          expect(sent[at - 1]).toBe("beforeEffect");
-    expect(host.sent("admit")).toHaveLength(2);
-  });
-
-  it.each(["configure", "start"] as const)(
-    "sends no second %s once admission went in the pause",
-    async (effect) => {
-      const host = core();
-      const tunnel = runtime(host);
-      const caller = admission(host);
-      host.on(effect, { refused: "handler_backpressure" });
-      host.hooks.pause = () => (caller.closed = true);
-      await expect(
-        effect === "start"
-          ? tunnel.start({ ...start, ...caller })
-          : tunnel.configure({ ...configuration, ...caller }),
-      ).rejects.toThrow(/closed|CONNECTOR_ADMISSION_WITHDRAWN/u);
-      expect(host.sent(effect)).toHaveLength(1);
-      expect(host.sent("admit")).toEqual([]);
-    },
-  );
-
-  it("sends no second yes once admission went in the pause", async () => {
-    const host = core();
-    const tunnel = runtime(host);
-    const caller = admission(host);
-    host.on("start", { ...ready, asks: true });
-    host.on("admit", { refused: "handler_backpressure" });
-    host.hooks.pause = () => (caller.closed = true);
-    await expect(tunnel.start({ ...start, ...caller })).rejects.toThrow(
-      "closed",
-    );
-    await vi.waitFor(() => expect(host.sent("withdraw")).toHaveLength(1));
-    expect(host.sent("admit")).toHaveLength(1);
-    host.queue.push({ done: { job: "1", status: "refused" } });
-  });
-
-  it("says no yes to a job named after admission went", async () => {
-    const host = core();
-    const tunnel = runtime(host);
-    const caller = admission(host);
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => (release = resolve));
-    host.on("start", { ...ready, asks: true, held });
-    const starting = tunnel.start({ ...start, ...caller });
-    await vi.waitFor(() => expect(host.sent("start")).toHaveLength(1));
-    caller.closed = true;
-    await expect(starting).rejects.toThrow("closed");
-    release();
-    await vi.waitFor(() => expect(host.sent("withdraw")).toHaveLength(1));
-    expect(host.sent("admit")).toEqual([]);
-    host.queue.push({ done: { job: "1", status: "refused" } });
-  });
-
-  it("answers a question that came before the answer naming its job", async () => {
-    const host = core();
-    const tunnel = runtime(host);
-    // A running tunnel is watched, so the question is taken at once.
-    host.on("start", ready);
-    await tunnel.start(start);
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => (release = resolve));
-    host.on("configure", { asks: true, held });
-    const configuring = tunnel.configure(configuration);
-    await vi.waitFor(() => expect(host.queue).toEqual([]));
-    expect(host.sent("admit")).toEqual([]);
-    release();
-    await configuring;
-    expect(host.sent("admit")).toHaveLength(1);
-    host.on("stop", stopped);
-    await tunnel.stop();
-  });
-
-  it("keeps a yes whose answer was lost unknown", async () => {
-    const configured = core();
-    configured.on("configure", { asks: true });
-    configured.on("admit", { done: "lost" });
-    const first = runtime(configured);
-    await expect(first.configure(configuration)).rejects.toBeInstanceOf(
-      ConnectorRuntimeEffectUnknown,
-    );
-    expect(first.hasUnresolvedEffect()).toBe(true);
-    const started = core();
-    started.on("start", { ...ready, asks: true });
-    started.on("admit", { done: "lost" });
-    const second = runtime(started);
-    const result = await second.start(start);
-    expect(result.state).toBe("outcome_unknown");
-    expect(await second.start(start)).toEqual(result);
-    expect(started.sent("start")).toHaveLength(1);
-  });
-
-  // A resource recheck that the test holds, once it says so.
-  function recheck() {
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => (release = resolve));
-    const gate = {
-      hold: false,
-      release: () => release(),
-      run: () => (gate.hold ? held : Promise.resolve()),
-    };
-    return gate;
-  }
-
-  it.each([
-    ["configure", false],
-    ["configure", true],
-    ["start", false],
-    ["start", true],
-  ] as const)(
-    "refuses a %s from before a Stop, core bound: %s",
-    async (effect, bound) => {
-      const host = core();
-      const gate = recheck();
-      const tunnel = runtime(host, [], gate.run);
-      if (bound) await tunnel.doctor(configuration);
-      gate.hold = true;
-      const asked =
-        effect === "start"
-          ? tunnel.start(start)
-          : tunnel.configure(configuration);
-      const refused = expect(asked).rejects.toThrow(
-        "CONNECTOR_ADMISSION_WITHDRAWN",
-      );
-      await tunnel.stop();
-      gate.release();
-      await refused;
-      expect(host.sent(effect)).toEqual([]);
-    },
-  );
-
-  it("sends the count of Stops it knew when the start was asked", async () => {
-    const host = core();
-    const gate = recheck();
-    const tunnel = runtime(host, [], gate.run);
-    await tunnel.doctor(configuration);
-    gate.hold = true;
-    const starting = tunnel.start(start);
-    // Go counts a Stop that this runtime was not asked for, and a read says so.
-    host.state.stops = "1";
-    Object.assign(host.answers, { ready: false, verdict: "unreachable" });
-    expect((await tunnel.observeTransport(sha("d")))?.verdict).toBe(
-      "unreachable",
-    );
-    gate.release();
-    await starting.catch(() => undefined);
-    expect(host.sent("start")[0]!.body).toMatchObject({ stops: "0" });
-  });
-
-  it("says no yes after a Stop, and leaves the answer to Go", async () => {
-    const host = core();
-    const tunnel = runtime(host);
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => (release = resolve));
-    host.on("start", { ...ready, asks: true, held });
-    let settled = false;
-    const starting = tunnel.start(start).finally(() => (settled = true));
-    const refused = expect(starting).rejects.toThrow(
-      "CONNECTOR_ADMISSION_WITHDRAWN",
-    );
-    await vi.waitFor(() => expect(host.sent("start")).toHaveLength(1));
-    host.on("stop", stopped);
-    const stopping = tunnel.stop();
-    release();
-    await vi.waitFor(() => expect(host.sent("withdraw")).toHaveLength(1));
-    expect(host.sent("admit")).toEqual([]);
-    expect(settled).toBe(false);
-    host.queue.push({
-      done: {
-        job: "1",
-        status: "refused",
-        code: "CONNECTOR_ADMISSION_WITHDRAWN",
-      },
-    });
-    await refused;
-    await stopping;
+    expect(tunnel.hasUnresolvedEffect()).toBe(false);
+    await expect(tunnel.stop()).rejects.toThrow("CONNECTOR_STOP_UNCONFIRMED");
+    expect(tunnel.hasUnresolvedEffect()).toBe(true);
   });
 
   it.each(["delivered", "lost"])(
@@ -681,8 +255,7 @@ describe("the desktop's side of Go's tunnel", () => {
     async (how) => {
       const host = core();
       const tunnel = runtime(host);
-      host.on("start", ready);
-      await tunnel.start(start);
+      host.run();
       host.on("stop", {
         done:
           how === "lost"
@@ -693,15 +266,41 @@ describe("the desktop's side of Go's tunnel", () => {
       expect(tunnel.hasUnresolvedEffect()).toBe(true);
       const sent = host.calls.length;
       await expect(tunnel.stop()).rejects.toThrow("CONNECTOR_STOP_UNCONFIRMED");
-      await expect(tunnel.start(start)).rejects.toThrow(
-        "CONNECTOR_STOP_UNCONFIRMED",
-      );
-      await expect(tunnel.configure(configuration)).rejects.toBeInstanceOf(
-        ConnectorRuntimeEffectUnknown,
-      );
       expect(host.calls).toHaveLength(sent);
     },
   );
+
+  it("asks again only what did not run", async () => {
+    const host = core();
+    const tunnel = runtime(host);
+    host.run();
+    host.on("stop", { refused: "handler_backpressure" }, stopped);
+    await tunnel.stop();
+    expect(host.sent("stop")).toHaveLength(2);
+  });
+
+  it("refuses without a core and sends nothing", async () => {
+    const host = core();
+    host.kill();
+    const tunnel = runtime(host);
+    await expect(
+      tunnel.probe({ executablePath: "/app/tunnel-client" }),
+    ).rejects.toThrow("TUNNEL_CLIENT_PROBE_FAILED");
+    expect(await tunnel.observeTransport(sha("d"))).toEqual({
+      healthy: false,
+      verdict: "unknown",
+    });
+    expect(host.calls).toEqual([]);
+  });
+
+  it("does not confirm the stop of a tunnel whose core is gone", async () => {
+    const host = core();
+    const tunnel = runtime(host);
+    host.run();
+    host.kill();
+    await expect(tunnel.stop()).rejects.toThrow("CONNECTOR_STOP_UNCONFIRMED");
+    expect(tunnel.isRunning()).toBe(true);
+  });
 
   it.each([
     ["no room in the core", 4, null],
@@ -711,7 +310,6 @@ describe("the desktop's side of Go's tunnel", () => {
     try {
       const host = core();
       const tunnel = runtime(host);
-      await tunnel.doctor(configuration);
       Object.assign(host.answers, { ready: true, verdict: "healthy" });
       host.busy(busy);
       let settled = false;
@@ -740,8 +338,7 @@ describe("the desktop's side of Go's tunnel", () => {
       signal: "SIGKILL",
       forced: true,
     };
-    host.on("start", ready);
-    await tunnel.start(start);
+    host.run();
     host.on("stop", {
       ...stopped,
       behind: [report, { ...report, event: "cleanup-unknown" }],
@@ -754,29 +351,33 @@ describe("the desktop's side of Go's tunnel", () => {
   it("keeps watching after an expired read and takes its late answer", async () => {
     const host = core();
     const tunnel = runtime(host);
+    host.run();
     host.expire();
-    await tunnel.configure(configuration);
+    host.on("stop", stopped);
+    await tunnel.stop();
     expect(host.sent("observe").length).toBeGreaterThan(1);
   });
 
-  it("gives up on a core that answers no read, and never starts twice", async () => {
+  it("gives up on a core that answers no read, and never stops twice", async () => {
     const host = core();
     const tunnel = runtime(host);
+    host.run();
     host.silence();
-    host.on("start", ready);
-    const first = await tunnel.start(start);
-    expect(first.state).toBe("outcome_unknown");
+    host.on("stop", stopped);
+    await expect(tunnel.stop()).rejects.toThrow("CONNECTOR_STOP_UNCONFIRMED");
     expect(host.sent("observe")).toHaveLength(6);
-    expect(await tunnel.start(start)).toBe(first);
-    expect(host.sent("start")).toHaveLength(1);
+    await expect(tunnel.stop()).rejects.toThrow("CONNECTOR_STOP_UNCONFIRMED");
+    expect(host.sent("stop")).toHaveLength(1);
   });
 
   it("keeps the newer state when an older read is answered after a Stop", async () => {
     const host = core();
     const tunnel = runtime(host);
-    host.on("start", ready);
-    await tunnel.start(start);
+    // Without an owner's state the tunnel's own says what runs.
+    Object.assign(host.state, { running: true, runtimeGeneration: sha("d") });
     Object.assign(host.answers, { ready: true, verdict: "healthy" });
+    await tunnel.observeTransport(sha("d"));
+    expect(tunnel.isRunning()).toBe(true);
     let release!: () => void;
     host.delay(new Promise<void>((resolve) => (release = resolve)));
     // Read while the tunnel runs, answered only after the Stop ended it.
@@ -795,8 +396,10 @@ describe("the desktop's side of Go's tunnel", () => {
     const host = core();
     const observed: ConnectorRuntimeLifecycleObservation[] = [];
     const tunnel = runtime(host, observed);
-    host.on("start", ready);
-    await tunnel.start(start);
+    host.run();
+    Object.assign(host.answers, { ready: true, verdict: "healthy" });
+    // A read of a running tunnel starts the watch over its queue.
+    await tunnel.observeTransport(sha("d"));
     const report: ComputerTunnelReport = {
       source: "connector-tunnel",
       event: "exit",
@@ -832,8 +435,8 @@ describe("the desktop's side of Go's tunnel", () => {
     const tunnel = runtime(host);
     expect(await tunnel.observeHealth()).toBeNull();
     expect(await tunnel.observePolling()).toBeNull();
-    host.on("start", ready);
-    await tunnel.start(start);
+    expect(await tunnel.checkHealth()).toBe(false);
+    host.run();
     Object.assign(host.answers, {
       health: { runtimeGeneration: sha("d"), expectedInstanceId: "i" },
       polling: { runtimeGeneration: sha("d"), samples: { cycles: "1" } },
@@ -847,8 +450,7 @@ describe("the desktop's side of Go's tunnel", () => {
   it("announces a stop before it, and takes a failed one back", async () => {
     const host = core();
     const tunnel = runtime(host);
-    host.on("start", ready);
-    await tunnel.start(start);
+    host.run();
     const announced = () =>
       host
         .sent("observe")
@@ -904,15 +506,5 @@ describe("the desktop's side of Go's tunnel", () => {
       "TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE",
     );
     expect(host.sent("probe")[1]!.body).toMatchObject({ verifyOnly: true });
-  });
-
-  // Go names the saved key to its own tunnel owner: the desktop holds neither
-  // the key nor its file.
-  it("asks for a configuration without naming a key", async () => {
-    const host = core();
-    await runtime(host).configure(configuration);
-    expect(JSON.stringify(host.sent("configure")[0]!.body)).not.toMatch(
-      /credential|key/iu,
-    );
   });
 });

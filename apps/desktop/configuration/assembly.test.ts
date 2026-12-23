@@ -70,7 +70,6 @@ function fixture(
         confirmStop: async () => {},
       }),
       stopAndConfirmComputerMcp: unused,
-      connectorTransportWatch: { current: null },
     },
     connectorState,
     authority,
@@ -80,7 +79,8 @@ function fixture(
     configuration: () => configuration,
     // Read by the direct authority change while it holds the reservation.
     desktopGoCore: () => {
-      seenKinds.push(authority.activeKind.get());
+      const kind = authority.activeKind.get();
+      if (kind !== null) seenKinds.push(kind);
       return null;
     },
     desktopAdmission,
@@ -101,10 +101,15 @@ function fixture(
         ? null
         : { operationId: options.attachment },
     setPendingChatGptAttachmentTask: () => {},
-    configurationFailure: (error: string) => ({ ok: false, error }),
+    configurationFailure: (error: string) => ({
+      ok: false,
+      error,
+      snapshot: { status: "error" },
+    }),
     transitionRefusal: () => ({
       ok: false,
       error: "AUTHORITY_CHANGE_IN_PROGRESS",
+      snapshot: { status: "error" },
     }),
     codexAgentOperationActive: () => false,
     directChatStart: () => null,
@@ -146,7 +151,7 @@ describe("configuration assembly", () => {
         kind: "chatgpt.cancel-attachment-task",
         operationId,
       }),
-    ).toEqual({ ok: false, error: "CHATGPT_ATTACHMENT_STAGING_FAILED" });
+    ).toMatchObject({ ok: false, error: "CHATGPT_ATTACHMENT_STAGING_FAILED" });
     await expect(made.stagingCleanups.settled()).rejects.toThrow(
       "quit_attachment_cleanup_unconfirmed",
     );
@@ -157,6 +162,7 @@ describe("configuration assembly", () => {
     expect(await made.host.configureProduct({ kind: "model.status" })).toEqual({
       ok: false,
       error: "SETTINGS_UNAVAILABLE",
+      snapshot: { status: "error" },
     });
   });
 
@@ -176,7 +182,7 @@ describe("configuration assembly", () => {
         kind: "computer.update-commands",
         commands: "none",
       }),
-    ).toEqual({ ok: false, error: "AUTHORITY_CHANGE_IN_PROGRESS" });
+    ).toMatchObject({ ok: false, error: "AUTHORITY_CHANGE_IN_PROGRESS" });
     expect(made.seenKinds).toEqual([]);
     expect(made.authority.transitions.current()).toBe("agent-admission");
     held.release();
@@ -192,7 +198,7 @@ describe("configuration assembly", () => {
         kind: "computer.update-commands",
         commands: "none",
       }),
-    ).toEqual({ ok: false, error: "AUTHORITY_CHANGE_IN_PROGRESS" });
+    ).toMatchObject({ ok: false, error: "AUTHORITY_CHANGE_IN_PROGRESS" });
     expect(made.seenKinds).toEqual(["computer.update-commands"]);
     expect(made.authority.activeKind.get()).toBeNull();
     expect(made.authority.transitions.current()).toBeNull();

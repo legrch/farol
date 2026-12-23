@@ -100,7 +100,6 @@ export function composeConfiguration(
     applyLayout: done.applyLayout,
     currentSurfaceLayout: done.currentSurfaceLayout,
     selectedWorkspace: done.selectedWorkspace,
-    measuredRootIdentity: done.measuredRootIdentity,
     verifiedProductWorkspace: done.verifiedProductWorkspace,
     selectedWorkspaceFile: done.selectedWorkspaceFile,
     pickedWorkspaceFile: done.pickedWorkspaceFile,

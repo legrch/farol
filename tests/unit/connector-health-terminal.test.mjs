@@ -53,6 +53,9 @@ function harness(observation, healthy = false) {
     },
     desktopGoCore: {
       backendAvailable: true,
+      // What the runtime then is, Go finds and records itself.
+      connection: { signal: vi.fn(async () => ({ status: "done" })) },
+      currentComputerConnectorBinding: () => ({ runtimeId: "runtime" }),
       observeComputerConnectorPolling: vi.fn(async (samples) => ({
         binding: {
           buildId: fixtureBuildId,
@@ -69,7 +72,6 @@ function harness(observation, healthy = false) {
     connectorTaskAdmission: false,
     configuration: { snapshot: vi.fn(() => snapshot) },
     buildIdentity: { buildId: fixtureBuildId },
-    recordConnectorRuntime: vi.fn(async () => null),
     configurationFailure: (error) => {
       // The host branch uses a deliberately partial snapshot double. Validate
       // its outgoing error against the real contract with a valid error snapshot.
@@ -109,11 +111,9 @@ it("retains exact-generation terminal UNKNOWN instead of publishing unreachable"
     ok: false,
     error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
   });
-  expect(h.context.recordConnectorRuntime).toHaveBeenCalledExactlyOnceWith(
-    "outcome_unknown",
-    generation,
-    7,
-  );
+  expect(
+    h.context.desktopGoCore.connection.signal,
+  ).toHaveBeenCalledExactlyOnceWith("sample");
   expect(h.context.connectorTaskAdmission).toBe(false);
   expect(
     h.context.secureMcpConnectorRuntime.observePolling,
@@ -129,11 +129,9 @@ it("classifies the dead tunnel without asserting anchor or process-group closure
     ok: false,
     error: "CONNECTOR_TUNNEL_EXITED",
   });
-  expect(h.context.recordConnectorRuntime).toHaveBeenCalledExactlyOnceWith(
-    "unreachable",
-    generation,
-    7,
-  );
+  expect(
+    h.context.desktopGoCore.connection.signal,
+  ).toHaveBeenCalledExactlyOnceWith("sample");
   expect(h.context.connectorTaskAdmission).toBe(false);
   expect(
     h.context.secureMcpConnectorRuntime.observePolling,
@@ -149,7 +147,7 @@ it("does not publish a different runtime's terminal observation into current Set
     ok: false,
     error: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
   });
-  expect(h.context.recordConnectorRuntime).not.toHaveBeenCalled();
+  expect(h.context.desktopGoCore.connection.signal).not.toHaveBeenCalled();
   expect(
     h.context.secureMcpConnectorRuntime.observePolling,
   ).not.toHaveBeenCalled();
@@ -167,11 +165,9 @@ it("does not hide UNKNOWN behind a successful asynchronous health probe", async 
     ok: false,
     error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
   });
-  expect(h.context.recordConnectorRuntime).toHaveBeenCalledExactlyOnceWith(
-    "outcome_unknown",
-    generation,
-    7,
-  );
+  expect(
+    h.context.desktopGoCore.connection.signal,
+  ).toHaveBeenCalledExactlyOnceWith("sample");
   expect(
     h.context.secureMcpConnectorRuntime.observePolling,
   ).not.toHaveBeenCalled();
@@ -186,11 +182,9 @@ it("does not hide a late tunnel exit behind a successful health probe", async ()
     ok: false,
     error: "CONNECTOR_TUNNEL_EXITED",
   });
-  expect(h.context.recordConnectorRuntime).toHaveBeenCalledExactlyOnceWith(
-    "unreachable",
-    generation,
-    7,
-  );
+  expect(
+    h.context.desktopGoCore.connection.signal,
+  ).toHaveBeenCalledExactlyOnceWith("sample");
   expect(
     h.context.secureMcpConnectorRuntime.observePolling,
   ).not.toHaveBeenCalled();
@@ -211,7 +205,7 @@ it("does not turn a healthy current endpoint into a terminal operation", async (
       buildId: fixtureBuildId,
     },
   });
-  expect(h.context.recordConnectorRuntime).not.toHaveBeenCalled();
+  expect(h.context.desktopGoCore.connection.signal).not.toHaveBeenCalled();
   expect(
     h.context.secureMcpConnectorRuntime.observePolling,
   ).toHaveBeenCalledExactlyOnceWith();
@@ -231,5 +225,5 @@ it("saves nothing for a health check that was never taken", async () => {
     ok: false,
     error: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
   });
-  expect(h.context.recordConnectorRuntime).not.toHaveBeenCalled();
+  expect(h.context.desktopGoCore.connection.signal).not.toHaveBeenCalled();
 });

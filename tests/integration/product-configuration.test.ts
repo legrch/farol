@@ -11,10 +11,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
-import {
-  goSettingsRules,
-  RuledConfigurationService as ProductConfigurationService,
-} from "../support/rules";
+import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
 import { writeSettings } from "../support/settings";
 import {
   ProductConfigurationCommandSchema,
@@ -27,12 +24,6 @@ import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/
 import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
 
 import { taskPolicy, fixtureTaskModelPolicy } from "../fixtures/task-policy";
-import {
-  askConnectorResumable,
-  resumeComputerConnector,
-  planConnectorResume,
-} from "../../apps/desktop/connector/resumption";
-import { startConnectorResume } from "../../apps/desktop/connector/resume";
 import { createWorkspaceHost } from "../../apps/desktop/configuration/workspace";
 import { GuidedWorkspaceAccess } from "../../src/ui/workspace";
 import { onboardingFacts } from "../../src/ui/onboarding";
@@ -614,7 +605,6 @@ describe("unknown file mark and the saved connector", () => {
     const settings = checked.snapshot.settings;
     expect(settings.setup.computer.outcomeUnknown).toBe(false);
     expect(settings.setup.connect.unavailable).toBe("CONNECTOR_UPDATE_DRAINED");
-    expect(await askConnectorResumable(goSettingsRules, settings)).toBe(true);
   });
 
   it("keeps an owner's own authority change withdrawing the runtime", async () => {
@@ -629,7 +619,7 @@ describe("unknown file mark and the saved connector", () => {
 });
 
 describe("launch drift withdrawal", () => {
-  it("withdraws a verified folder's check and the saved ready runtime so resume skips", async () => {
+  it("withdraws a verified folder's check and the saved ready runtime", async () => {
     const { service, workspaceId, rootIdentity, verification } =
       await computerEvidenceFixture("none");
     await service.recordSecureMcpTunnelClient({
@@ -660,22 +650,7 @@ describe("launch drift withdrawal", () => {
     ).toBe(true);
     const before = service.snapshot();
     if (before.status !== "ready") throw new Error("settings missing");
-    const input = {
-      environment: "preview" as const,
-      buildEnvironment: "preview" as const,
-      previousRunClean: true,
-      buildId: "c".repeat(64),
-    };
-    // The same saved state would resume before drift is withdrawn.
     expect(before.settings.connectors.secureMcp.runtime?.state).toBe("ready");
-    expect(
-      (
-        await planConnectorResume(goSettingsRules, {
-          ...input,
-          snapshot: before,
-        })
-      ).resume,
-    ).toBe(true);
     // The saved folder is not there: Go withdraws its check.
     await expect(launchCheck(service)).resolves.toBe(true);
     const after = service.snapshot();
@@ -685,20 +660,6 @@ describe("launch drift withdrawal", () => {
     expect(after.settings.computer.workspaces[0]!.rootIdentity).toEqual(
       rootIdentity,
     );
-    const start = vi.fn(async () => ({ ok: true }));
-    await expect(
-      resumeComputerConnector(
-        { ...input, snapshot: after },
-        {
-          current: () => service.snapshot(),
-          rules: goSettingsRules,
-          mayContinue: () => true,
-          verifyWorkspace: vi.fn(async () => ({ ok: true })),
-          start,
-        },
-      ),
-    ).resolves.toBe("skipped");
-    expect(start).not.toHaveBeenCalled();
   });
 });
 
@@ -835,44 +796,12 @@ describe("legacy live-only attachment capture at launch", () => {
     return snapshot.settings.connectors.secureMcp;
   }
 
-  // The production launch sequence over the real settings owner: the drift gate
-  // that main hands to the resume as `driftSettled`, then the resume itself.
-  // `start` stands in for the connector start, whose first owner write on a
-  // resume is the stopped record that clears the live attachment.
-  async function launch(
-    service: ProductConfigurationService,
-    options: {
-      buildId?: string;
-      verifyWorkspace?: (id: string) => Promise<{ ok: boolean }>;
-    } = {},
-  ) {
-    const stages: string[] = [];
-    const driftSettled = await launchCheck(service);
-    const start = vi.fn(async () => {
-      const stopped = await service.recordSecureMcpStopped();
-      return { ok: stopped.ok };
-    });
-    await startConnectorResume({
-      resume: resumeComputerConnector,
-      rules: goSettingsRules,
-      launch: {
-        environment: "preview",
-        buildEnvironment: "preview",
-        buildId: options.buildId ?? "c".repeat(64),
-        previousRunClean: true,
-      },
-      driftSettled,
-      snapshot: () => service.snapshot(),
-      cancelled: () => false,
-      desktopAdmission: { closed: () => false, quitInProgress: false },
-      verifyWorkspace: options.verifyWorkspace ?? (async () => ({ ok: false })),
-      start,
-      startupStage: (stage) => void stages.push(stage),
-      window: () => null,
-      startConnectorTransportWatch: () => undefined,
-      finishConnectionCheck: () => undefined,
-    });
-    return Object.assign(start, { stages });
+  // The launch's writes over the real settings owner: the drift gate, then the
+  // first write of a resumed start, which clears the live attachment. Whether
+  // it resumes is Go's to decide (tests/integration/resume).
+  async function launch(service: ProductConfigurationService) {
+    await launchCheck(service);
+    expect((await service.recordSecureMcpStopped()).ok).toBe(true);
   }
 
   // As startup does: load, then capture once the core is attached.
@@ -904,9 +833,8 @@ describe("legacy live-only attachment capture at launch", () => {
     const unsaved = await unsavedCapture(root);
     const live = secureMcp(unsaved.snapshot()).attachment;
 
-    const start = await launch(unsaved);
+    await launch(unsaved);
 
-    expect(start).toHaveBeenCalledOnce();
     expect(secureMcp(unsaved.snapshot()).attachment).toBeNull();
     expect(secureMcp(unsaved.snapshot()).lastVerifiedAttachment).toEqual(live);
   });
@@ -917,7 +845,7 @@ describe("legacy live-only attachment capture at launch", () => {
     const live = secureMcp(unsaved.snapshot()).attachment;
     expect(live).not.toBeNull();
 
-    await launch(unsaved);
+    await launchCheck(unsaved);
 
     const after = secureMcp(unsaved.snapshot());
     expect(after.runtime).toBeNull();
@@ -1030,21 +958,21 @@ describe("legacy live-only attachment capture at launch", () => {
     expect(live).not.toBeNull();
     const buildId = "d".repeat(64);
 
-    const start = await launch(unsaved, {
-      buildId,
-      verifyWorkspace: (id) =>
-        unsaved.recordComputerVerification(
-          id,
-          { ...verification, buildId },
-          {
-            rootIdentity: identities.get(id)!,
-            expectedGeneration: approval(unsaved.snapshot()).generation,
-          },
-        ),
-    });
+    for (const [id, rootIdentity] of identities)
+      expect(
+        (
+          await unsaved.recordComputerVerification(
+            id,
+            { ...verification, buildId },
+            {
+              rootIdentity,
+              expectedGeneration: approval(unsaved.snapshot()).generation,
+            },
+          )
+        ).ok,
+      ).toBe(true);
+    await launch(unsaved);
 
-    expect(start.stages).toEqual(["connector-resumed"]);
-    expect(start).toHaveBeenCalledOnce();
     const after = secureMcp(unsaved.snapshot());
     expect(after.attachment).toBeNull();
     expect(after.lastVerifiedAttachment).toEqual(live);
@@ -1059,9 +987,8 @@ describe("legacy live-only attachment capture at launch", () => {
     await started(saved);
     expect(secureMcp(saved.snapshot()).lastVerifiedAttachment).not.toBeNull();
 
-    const start = await launch(saved);
+    await launch(saved);
 
-    expect(start).toHaveBeenCalledOnce();
     expect(secureMcp(saved.snapshot()).attachment).toBeNull();
     expect(secureMcp(saved.snapshot()).lastVerifiedAttachment).not.toBeNull();
   });
@@ -1094,7 +1021,7 @@ describe("legacy live-only attachment capture at launch", () => {
 
 describe("Computer evidence approval generations", () => {
   it.each(["ready", "update-drained"] as const)(
-    "resumes %s after a real verification commit withdraws old-build Shell evidence",
+    "moves a %s runtime over a new build's checks of old-build Shell evidence",
     async (mode) => {
       const { service, workspaceId, rootIdentity, verification } =
         await computerEvidenceFixture();
@@ -1148,61 +1075,44 @@ describe("Computer evidence approval generations", () => {
         true,
       ]);
       const buildId = "d".repeat(64);
-      const start = vi.fn(async () => {
-        const snapshot = service.snapshot();
-        expect(snapshot).toMatchObject({
-          settings: {
-            computer: { generation: generation + 2 },
-            connectors: {
-              secureMcp: {
-                // A drained runtime moves with the check's own generations and
-                // stays owed until the launch succeeds.
-                runtime:
-                  mode === "update-drained"
-                    ? {
-                        state: "unreachable",
-                        computerGeneration: generation + 2,
-                      }
-                    : null,
+      for (const [id, identity] of [
+        [workspaceId, rootIdentity],
+        [otherId, { device: "1", inode: "3" }],
+      ] as const)
+        expect(
+          (
+            await service.recordComputerVerification(
+              id,
+              { ...verification, buildId },
+              {
+                rootIdentity: identity,
+                expectedGeneration: approval(service.snapshot()).generation,
               },
+            )
+          ).ok,
+        ).toBe(true);
+      const snapshot = service.snapshot();
+      expect(snapshot).toMatchObject({
+        settings: {
+          computer: { generation: generation + 2 },
+          connectors: {
+            secureMcp: {
+              // A drained runtime moves with the check's own generations and
+              // stays owed until a launch succeeds.
+              runtime:
+                mode === "update-drained"
+                  ? {
+                      state: "unreachable",
+                      computerGeneration: generation + 2,
+                    }
+                  : null,
             },
           },
-        });
-        expect(
-          approval(snapshot).workspaces.map((w) => w.shellVerified),
-        ).toEqual([true, true]);
-        return { ok: true };
+        },
       });
-      expect(
-        await resumeComputerConnector(
-          {
-            environment: "preview",
-            buildEnvironment: "preview",
-            previousRunClean: true,
-            buildId,
-            snapshot: before,
-          },
-          {
-            current: () => service.snapshot(),
-            rules: goSettingsRules,
-            mayContinue: () => true,
-            verifyWorkspace: (id) =>
-              service.recordComputerVerification(
-                id,
-                { ...verification, buildId },
-                {
-                  rootIdentity:
-                    id === workspaceId
-                      ? rootIdentity
-                      : { device: "1", inode: "3" },
-                  expectedGeneration: approval(service.snapshot()).generation,
-                },
-              ),
-            start,
-          },
-        ),
-      ).toBe("started");
-      expect(start).toHaveBeenCalledOnce();
+      expect(approval(snapshot).workspaces.map((w) => w.shellVerified)).toEqual(
+        [true, true],
+      );
       // This proves settings-owner composition, not a native tunnel launch.
     },
   );

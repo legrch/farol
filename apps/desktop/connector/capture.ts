@@ -2,19 +2,6 @@ import type { ProductConfigurationService } from "../configuration/product";
 import type { SecureMcpConnectorRuntime } from "./remote";
 import type { ComputerConnectorBinding } from "../bridge/wire";
 import type { DesktopGoCore } from "../core/host";
-import type { OwnerStopPresentation } from "../owner-stop-presentation";
-
-export type ConnectorTransportCapture = Readonly<{
-  key: string;
-  owner: ProductConfigurationService;
-  connector: SecureMcpConnectorRuntime;
-  core: DesktopGoCore;
-  binding: Readonly<ComputerConnectorBinding>;
-  revision: number;
-  computerGeneration: number;
-  connectorGeneration: number;
-  runtimeGeneration: string;
-}>;
 
 export type ConnectorHealthCapture = Readonly<{
   owner: ProductConfigurationService;
@@ -26,28 +13,10 @@ export type ConnectorHealthCapture = Readonly<{
   connectorGeneration: number;
 }>;
 
-export type OwnerStoppedCapture = OwnerStopPresentation &
-  Readonly<{
-    owner: ProductConfigurationService;
-    connector: SecureMcpConnectorRuntime;
-    core: DesktopGoCore;
-  }>;
-export type ConnectionStatusCapture =
-  | Readonly<{ kind: "running"; original: ConnectorHealthCapture }>
-  | Readonly<{ kind: "owner-stopped"; original: OwnerStoppedCapture }>;
-
-/** The correlation key of one admitted tunnel runtime. */
-export function transportKey(
-  binding: Readonly<ComputerConnectorBinding>,
-  runtimeGeneration: string,
-): string {
-  return [
-    binding.profileId,
-    binding.backendGeneration,
-    binding.runtimeId,
-    runtimeGeneration,
-  ].join("/");
-}
+export type ConnectionStatusCapture = Readonly<{
+  kind: "running";
+  original: ConnectorHealthCapture;
+}>;
 
 /** Whether every field of the original binding still holds in the current one. */
 export function bindingMatches(

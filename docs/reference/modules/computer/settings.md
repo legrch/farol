@@ -119,13 +119,12 @@ withdrawal, a binding and a reload keep it. The saved mark is one flag that name
 neither a folder nor an operation, so one such change clears it for all of them.
 No rule runs or repeats the write, and its journal record keeps its phase.
 
-The desktop runs that verification itself, as the first step of the connector
-resume: at launch and after the command that recorded the mark has answered
-(`apps/desktop/configuration/recheck.ts`, run by
-`apps/desktop/connector/automatic.ts`). It is the ordinary
-`computer.verify-workspace` command, naming the document revision it looked at,
-so a write recorded during the check leaves it unrecorded. It confirms and never
-grants: another directory at the path than the one just measured, or other Git
+Go runs that verification itself, as the first step of the
+[connector resume](connector.md#the-go-owner-of-the-automatic-resume): at launch
+and after the desktop says that the command which recorded the mark was answered.
+It is the ordinary `computer.verify-workspace` command, naming the document
+revision it looked at, so a write recorded during the check leaves it
+unrecorded. It confirms and never grants: another directory at the path than the one just measured, or other Git
 metadata than saved (changed or gone, with or without history approval), records
 nothing and is a failed check for the owner.
 

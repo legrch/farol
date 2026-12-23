@@ -400,11 +400,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "apps/desktop/owner-stop-presentation.ts",
-      "detail": "File name is not one lowercase word: owner-stop-presentation"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "apps/desktop/renderer/activity-presentation.ts",
       "detail": "File name is not one lowercase word: activity-presentation"
     },
@@ -942,11 +937,6 @@
       "code": "TS_TEST_MISSING",
       "file": "apps/desktop/operations/target.ts",
       "detail": "File with behavior has no co-located test: target.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/owner-stop-presentation.ts",
-      "detail": "File with behavior has no co-located test: owner-stop-presentation.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
