@@ -1,7 +1,8 @@
 // Package receipt removes the private file of the connector's verification
 // receipt for an original stop, with the checks the desktop made: the folder
 // stays the same private one, and the file is read back absent before and after
-// the folder is synced.
+// the folder is synced. Every look and the removal go by the held folder, so a
+// folder put in its place is never touched.
 package receipt
 
 import (
@@ -16,6 +17,8 @@ import (
 	"regexp"
 	"strconv"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
@@ -40,8 +43,10 @@ var (
 
 // File is the receipt of one launch folder.
 type File struct {
-	root   string
-	remove func(string) error
+	root string
+	// unlink and close are the two calls whose failure a test makes.
+	unlink func(folder int, name string) error
+	close  func(*os.File) error
 }
 
 var _ repo.VerificationReceipt = (*File)(nil)
@@ -51,23 +56,30 @@ func Open(root string) (*File, error) {
 	if !filepath.IsAbs(root) {
 		return nil, errRoot
 	}
-	return &File{root: filepath.Clean(root), remove: os.Remove}, nil
+	return &File{root: filepath.Clean(root), close: (*os.File).Close,
+		unlink: func(folder int, name string) error { return unix.Unlinkat(folder, name, 0) }}, nil
 }
 
 // Remove removes the receipt once. Where none is, that is what it certifies.
-func (f *File) Remove(_ context.Context, parentOperationID, effectID string) (journal.Removal, error) {
+func (f *File) Remove(_ context.Context, parentOperationID, effectID string) (removal journal.Removal, err error) {
 	none := journal.Removal{}
 	if !identity.MatchString(parentOperationID) || !identity.MatchString(effectID) {
 		return none, errIdentity
 	}
-	if err := f.ensure(); err != nil {
+	if err = f.ensure(); err != nil {
 		return none, err
+	}
+	// A close that fails leaves the removal uncertified.
+	closing := func(file *os.File) {
+		if closed := f.close(file); closed != nil {
+			removal, err = journal.Removal{}, errors.Join(err, closed)
+		}
 	}
 	folder, err := os.OpenFile(f.root, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return none, err
 	}
-	defer folder.Close()
+	defer closing(folder)
 	original, err := folder.Stat()
 	if err != nil {
 		return none, err
@@ -84,25 +96,30 @@ func (f *File) Remove(_ context.Context, parentOperationID, effectID string) (jo
 	if !same() {
 		return none, errUnconfirmed
 	}
-	prior, err := f.read()
+	file, prior, err := read(folder)
 	if err != nil {
 		return none, err
 	}
-	if err = f.clear(); err != nil {
+	// The receipt stays open until its name is gone, so that no other file can
+	// take its identity.
+	if file != nil {
+		defer closing(file)
+	}
+	if err = f.clear(folder, file); err != nil {
 		return none, err
 	}
 	absent := func() error {
 		if !same() {
 			return errUnconfirmed
 		}
-		left, err := f.read()
-		if err != nil {
+		var left unix.Stat_t
+		switch err := unix.Fstatat(int(folder.Fd()), name, &left, unix.AT_SYMLINK_NOFOLLOW); {
+		case errors.Is(err, unix.ENOENT):
+			return nil
+		case err != nil:
 			return err
 		}
-		if left != nil {
-			return errUnconfirmed
-		}
-		return nil
+		return errUnconfirmed
 	}
 	if err = absent(); err != nil {
 		return none, err
@@ -117,7 +134,7 @@ func (f *File) Remove(_ context.Context, parentOperationID, effectID string) (jo
 	if !ok {
 		return none, errUnconfirmed
 	}
-	removal := journal.Removal{ParentOperationID: parentOperationID, EffectID: effectID,
+	removal = journal.Removal{ParentOperationID: parentOperationID, EffectID: effectID,
 		RootDevice: strconv.FormatUint(uint64(stat.Dev), 10), RootInode: strconv.FormatUint(uint64(stat.Ino), 10)}
 	if prior != nil {
 		sum := sha256.Sum256(prior)
@@ -149,29 +166,40 @@ func (f *File) ensure() error {
 	return nil
 }
 
-func private(info fs.FileInfo) bool {
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	return ok && info.Mode().IsRegular() && stat.Nlink == 1 && owned(info) && info.Mode().Perm()&0o077 == 0
+// private reports a regular file of this user alone with one name.
+func private(stat *unix.Stat_t) bool {
+	return uint32(stat.Mode)&unix.S_IFMT == unix.S_IFREG && uint64(stat.Nlink) == 1 &&
+		int(stat.Uid) == os.Geteuid() && uint32(stat.Mode)&0o077 == 0
 }
 
-// read is the receipt as it is hashed, nil where there is none.
-func (f *File) read() ([]byte, error) {
-	file, err := os.OpenFile(filepath.Join(f.root, name), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+// read opens the receipt of the held folder and answers it as it is hashed;
+// both are nil where there is none. The caller closes the file.
+func read(folder *os.File) (*os.File, []byte, error) {
+	descriptor, err := unix.Openat(int(folder.Fd()), name,
+		unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if errors.Is(err, unix.ENOENT) {
+		return nil, nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	defer file.Close()
-	info, err := file.Stat()
+	file := os.NewFile(uintptr(descriptor), name)
+	spelled, err := spell(file)
 	if err != nil {
+		return nil, nil, errors.Join(err, file.Close())
+	}
+	return file, spelled, nil
+}
+
+func spell(file *os.File) ([]byte, error) {
+	var stat unix.Stat_t
+	if err := unix.Fstat(int(file.Fd()), &stat); err != nil {
 		return nil, err
 	}
-	if !private(info) {
+	if !private(&stat) {
 		return nil, errUnsafe
 	}
-	if info.Size() < 1 || info.Size() > bound {
+	if stat.Size < 1 || stat.Size > bound {
 		return nil, errInvalid
 	}
 	text, err := io.ReadAll(io.LimitReader(file, bound+1))
@@ -185,25 +213,32 @@ func (f *File) read() ([]byte, error) {
 	return spelled, nil
 }
 
-// clear unlinks a private receipt and syncs its folder.
-func (f *File) clear() error {
-	target := filepath.Join(f.root, name)
-	info, err := os.Lstat(target)
-	if errors.Is(err, fs.ErrNotExist) {
+// clear unlinks the receipt that was read, by the held folder, and syncs it.
+// A name that holds anything else is left alone.
+func (f *File) clear(folder, file *os.File) error {
+	var named unix.Stat_t
+	err := unix.Fstatat(int(folder.Fd()), name, &named, unix.AT_SYMLINK_NOFOLLOW)
+	if errors.Is(err, unix.ENOENT) && file == nil {
 		return nil
 	}
 	if err != nil {
-		return err
+		return errors.Join(errUnconfirmed, err)
 	}
-	if !private(info) {
+	if file == nil {
+		return errUnconfirmed
+	}
+	if !private(&named) {
 		return errUnsafe
 	}
-	if err = f.remove(target); err != nil {
+	var held unix.Stat_t
+	if err := unix.Fstat(int(file.Fd()), &held); err != nil {
 		return err
 	}
-	folder, err := os.OpenFile(f.root, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
-	if err != nil {
+	if held.Dev != named.Dev || held.Ino != named.Ino {
+		return errUnconfirmed
+	}
+	if err := f.unlink(int(folder.Fd()), name); err != nil {
 		return err
 	}
-	return errors.Join(folder.Sync(), folder.Close())
+	return folder.Sync()
 }

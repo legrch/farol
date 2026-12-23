@@ -121,13 +121,91 @@ func TestWhatCannotBeCertifiedIsLeftAlone(t *testing.T) {
 func TestARemovalThatDoesNotHappenIsNotCertified(t *testing.T) {
 	ctx := context.Background()
 	file, _ := folder(t, held, 0o600)
-	file.remove = func(string) error { return nil }
+	file.unlink = func(int, string) error { return nil }
 	if removal, err := file.Remove(ctx, parent, effect); !errors.Is(err, errUnconfirmed) || removal.EffectID != "" {
 		t.Fatal(removal, err)
 	}
 	refused := errors.New("refused")
-	file.remove = func(string) error { return refused }
+	file.unlink = func(int, string) error { return refused }
 	if _, err := file.Remove(ctx, parent, effect); !errors.Is(err, refused) {
 		t.Fatal(err)
+	}
+}
+
+// A folder put in the place of the held one keeps its receipt, and the removal
+// is not certified.
+func TestAReplacedFolderKeepsItsReceipt(t *testing.T) {
+	file, path := folder(t, held, 0o600)
+	root, unlink := filepath.Dir(path), file.unlink
+	file.unlink = func(descriptor int, target string) error {
+		for _, err := range []error{
+			os.Rename(root, root+".old"), os.Mkdir(root, 0o700), os.WriteFile(path, []byte(held), 0o600),
+		} {
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		return unlink(descriptor, target)
+	}
+	removal, err := file.Remove(context.Background(), parent, effect)
+	if !errors.Is(err, errUnconfirmed) || removal.EffectID != "" {
+		t.Fatal(removal, err)
+	}
+	if _, err := os.Lstat(path); err != nil {
+		t.Fatal("the other receipt was removed", err)
+	}
+}
+
+// Only the receipt that was read is removed.
+func TestAReceiptPutInPlaceOfTheReadOneIsKept(t *testing.T) {
+	file, path := folder(t, held, 0o600)
+	opened, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer opened.Close()
+	read, _, err := read(opened)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer read.Close()
+	other := path + ".other"
+	if err := os.WriteFile(other, []byte(held), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(other, path); err != nil {
+		t.Fatal(err)
+	}
+	for label, given := range map[string]*os.File{"another file": read, "one that was not read": nil} {
+		if err := file.clear(opened, given); !errors.Is(err, errUnconfirmed) {
+			t.Error(label, err)
+		}
+		if _, err := os.Lstat(path); err != nil {
+			t.Error(label, "removed", err)
+		}
+	}
+}
+
+func TestAFailingCloseFailsTheRemoval(t *testing.T) {
+	refused := errors.New("close refused")
+	for _, directory := range []bool{true, false} {
+		file, _ := folder(t, held, 0o600)
+		file.close = func(closed *os.File) error {
+			info, err := closed.Stat()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := closed.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if info.IsDir() == directory {
+				return refused
+			}
+			return nil
+		}
+		removal, err := file.Remove(context.Background(), parent, effect)
+		if !errors.Is(err, refused) || removal.EffectID != "" {
+			t.Error("folder", directory, removal, err)
+		}
 	}
 }
