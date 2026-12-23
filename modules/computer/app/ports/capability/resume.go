@@ -81,6 +81,10 @@ type ResumeRoots interface {
 type ResumeDesktop interface {
 	// Facts answers from memory.
 	Facts() ResumeFacts
+	// Quiet holds every task and edit off until release, in the one step they
+	// are taken in; false where a task, an edit, an Agent or a configuration
+	// request is under way, or nothing is admitted. It never waits.
+	Quiet() (release func(), ok bool)
 	// Changed says that what the window shows about a file mark moved. It never
 	// blocks and never calls back.
 	Changed()

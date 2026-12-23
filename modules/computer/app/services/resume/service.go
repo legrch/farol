@@ -14,8 +14,10 @@
 //
 // Lock order: mu guards what a run shares with the callers and is held over no
 // port call. A run holds nothing of this service while it asks another owner; a
-// quiet drain holds the authority reservation, then the connector's slot, gives
-// them back in the other order, and decides on what it reads under both.
+// quiet drain holds the authority reservation, then the connector's slot, then
+// for a running connector the desktop's quiet, gives them back in the other
+// order, and decides on what it reads under them. The quiet waits for nothing
+// and is waited for by nothing.
 //
 // A start takes no hold here. It decides over the document as it then is, under
 // its own admissions, and does not know the one the resume read: a write between
@@ -318,10 +320,13 @@ type CloseResult struct{}
 // goroutine; a drain under way is finished first. No run starts after it. It may
 // be called again. Ending ctx ends the waiting, not the close.
 func (s *Service) Close(ctx context.Context, _ CloseCommand) (*CloseResult, error) {
+	// Closed and cancelled are one step: whoever takes mu and finds the service
+	// closed finds the start under way already cancelled. Cancelling calls
+	// nothing that takes mu.
 	s.mu.lock()
 	s.closed = true
-	s.mu.unlock()
 	s.cancel()
+	s.mu.unlock()
 	s.poke()
 	select {
 	case <-s.ended:

@@ -133,10 +133,7 @@ func (w *world) Pending(context.Context) (bool, error) { return w.continuity, w.
 func (w *world) HasUnconfirmedStop(context.Context) (bool, error) {
 	return w.unconfirmed, w.reached("unconfirmed")
 }
-func (w *world) BeginStop(context.Context) error   { return w.reached("begin") }
-func (w *world) WaitForStop(context.Context) error { return w.reached("wait") }
-func (w *world) ConfirmStop(context.Context) error { return w.reached("confirm") }
-func (w *world) ConfirmedStop() (capability.ConfirmedStop, bool) {
+func (w *world) ConfirmedStop(context.Context, capability.StartRevision) (capability.ConfirmedStop, bool) {
 	return capability.ConfirmedStop{LifecycleID: "lifecycle", StopRevision: "1", PreparationRevision: "0"}, !w.failures["confirmed"]
 }
 
@@ -172,9 +169,26 @@ func (w *world) Binding() (connector.Binding, bool) {
 		ConnectorGeneration: cmp.Or(w.generation, "1")}, !w.failures["binding"]
 }
 
-func (w *world) Close(context.Context, string) (capability.Closure, error) {
-	return capability.Closure{Closed: !w.open, OperationID: "closure", Digest: "digest", BackendGeneration: "backend",
-		RuntimeID: "runtime"}, w.reached("close")
+// Halt is the one owner of the connector's stops, whose order its own package
+// keeps: the stop is recorded under its turn, then it runs as one step.
+// StopIdle stands for the owner of the stops, which begins and confirms one.
+func (w *world) StopIdle(context.Context) (bool, error) {
+	if w.failures["idle"] {
+		return false, nil
+	}
+	if err := w.reached("begin"); err != nil {
+		return true, err
+	}
+	return true, w.reached("confirm")
+}
+
+func (w *world) Halt(ctx context.Context, halt capability.OriginalHalt) (capability.Halted, error) {
+	if !halt.Admit(ctx) {
+		return capability.Halted{}, errPort
+	}
+	return capability.Halted{Revision: capability.StartRevision{Lifetime: "lifecycle", Stop: 1},
+		Closure: capability.Closure{Closed: !w.open, OperationID: "closure", Digest: "digest",
+			BackendGeneration: "backend", RuntimeID: "runtime"}}, w.reached("halt")
 }
 
 // Closed is the question whether a drain is still current: each one is noted.
@@ -195,17 +209,12 @@ func (w *world) Remove(_ context.Context, parentID, effectID string) (journal.Re
 	return journal.Removal{ParentOperationID: parentID, EffectID: effectID}, w.reached("remove")
 }
 
-// tunnel adds the connector's Stop, whose name the journal fake also needs.
-type tunnel struct{ *world }
-
-func (c tunnel) Stop(context.Context) error { return c.reached("tunnel") }
-
 func open(t *testing.T) (*Service, *world) {
 	t.Helper()
 	w := &world{saved: ready(t), failures: map[string]bool{}, on: map[string]func(){}}
 	ids := 0
 	return New(Dependencies{
-		Records: w, Stops: w, Continuity: w, Lifecycle: w, Connector: tunnel{w}, Receipts: w, Desktop: w,
+		Records: w, Stops: w, Continuity: w, Lifecycle: w, Connector: w, Receipts: w, Desktop: w,
 		Now:   func() time.Time { return time.Unix(0, 0) },
 		NewID: func() string { ids++; return fmt.Sprintf("id-%d", ids) },
 	}), w

@@ -17,6 +17,9 @@ func (r *Repository) FreshHistory(ctx context.Context, fresh bool, selection Set
 	if !fresh {
 		return false, nil
 	}
+	if err := r.setAsideStages(ctx); err != nil {
+		return false, errors.Join(errProcessSafetyUnconfirmed, settledRefusal(), err)
+	}
 	unknown, err := r.InspectFreshProcesses(ctx, selection)
 	if err != nil {
 		return false, errors.Join(errProcessSafetyUnconfirmed, err)
@@ -73,6 +76,8 @@ type historyQualifier struct {
 	selfTestMarkers     map[string]*domain.SelfTestMarker
 	claims              map[string]processOutputPart
 	chunks              map[string]processOutputPart
+	// reservations are the processes that have no terminal result.
+	reservations map[string]bool
 }
 
 // processOutputPart is one output chunk as a terminal names it (claims) or as
@@ -102,6 +107,7 @@ func newHistoryQualifier(ctx context.Context, selection SettledSelection) (*hist
 		selfTestMarkers:     map[string]*domain.SelfTestMarker{},
 		claims:              map[string]processOutputPart{},
 		chunks:              map[string]processOutputPart{},
+		reservations:        map[string]bool{},
 	}, nil
 }
 
@@ -186,6 +192,7 @@ func (q *historyQualifier) add(key string, raw []byte) error {
 			return preservedRefusal()
 		}
 		identity = processIdentity(scope, intent.OperationID)
+		q.reservations[key] = true
 		if intent.Seal.Write {
 			q.unknownWrite = true
 		}
@@ -299,8 +306,11 @@ func (q *historyQualifier) finish() (bool, error) {
 			return false, preservedRefusal()
 		}
 	}
-	// Every chunk is named by exactly one terminal and describes itself exactly
-	// as that terminal names it. Orphans and partial publications refuse.
+	// Every named chunk describes itself exactly as its terminal names it. A
+	// chunk no terminal names is admitted only under its own key below a process
+	// that is still a reservation: an engine killed while it saved an output
+	// leaves those, the operation stays unknown and nothing reads them as a
+	// result. Every other orphan and partial publication refuses.
 	for key, claim := range q.claims {
 		if q.ctx.Err() != nil {
 			return false, unavailable()
@@ -314,9 +324,10 @@ func (q *historyQualifier) finish() (bool, error) {
 			return false, unavailable()
 		}
 		if _, named := q.claims[key]; !named {
-			return false, preservedRefusal()
-		}
-		if _, ok := q.parents[chunk.parent]; !ok {
+			if !q.reservations[chunk.parent] || processOutputKey(chunk.parent, chunk.stream, chunk.digest) != key {
+				return false, preservedRefusal()
+			}
+		} else if _, ok := q.parents[chunk.parent]; !ok {
 			return false, preservedRefusal()
 		}
 	}

@@ -109,6 +109,11 @@ func (s *Service) executeBound(ctx context.Context, binding state.Binding, op st
 	}
 	if admitted.Record.Binding() != binding {
 		if admitted.Status == repo.MutationExisting && admitted.Record.Binding().Identity == binding.Identity {
+			// The journal held this operation before this attempt, which
+			// therefore admitted nothing and runs nothing.
+			s.gate.Lock()
+			s.refusedAsHeld = true
+			s.gate.Unlock()
 			return finish(nil, "", authority.Fail("COMPUTER_MUTATION_OPERATION_CONFLICT", "operation-store"))
 		}
 		return finish(nil, "", unknown("operation-store"))

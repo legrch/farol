@@ -2,6 +2,8 @@ package connector
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"slices"
 	"strings"
@@ -96,8 +98,11 @@ func (p *starting) ExecutionCeiling(context.Context) (*capability.ConnectorExecu
 }
 func (p *starting) Withdraw(context.Context) error                     { return nil }
 func (p *starting) WithdrawOriginalStop(context.Context, string) error { return nil }
-func (p *starting) Release(context.Context) error                      { return nil }
-func (p *starting) ConfirmOwnerStop(context.Context) error             { return nil }
+func (p *starting) ValidateOriginalStopConnector(context.Context, string, string, string, string, string) error {
+	return nil
+}
+func (p *starting) Release(context.Context) error          { return nil }
+func (p *starting) ConfirmOwnerStop(context.Context) error { return nil }
 
 // Close is the slot guard's.
 func (p *starting) Close() {}
@@ -133,7 +138,7 @@ func started(t *testing.T) (*StartSession, *starting) {
 	lifetime, cancel := context.WithCancel(context.Background())
 	var clock port.Clock = fake.Clock{At: time.Unix(1900000000, 0)}
 	service, err := session.New(session.Dependencies[struct{}]{Lifetime: lifetime, Cancel: cancel, Admission: &connectorOpenAdmission{},
-		Clock: clock, Timers: &fake.Timers{}, Root: p, Restriction: p, Unavailable: func() error { return errors.New("unavailable") },
+		Clock: clock, Timers: &fake.Timers{}, Root: p, OriginalStop: p, Restriction: p, Unavailable: func() error { return errors.New("unavailable") },
 		Settings: p, Gate: p, Home: p, IDs: p, Codec: p, Parts: p, Journal: p, Observer: p})
 	if err != nil {
 		t.Fatal(err)
@@ -187,9 +192,13 @@ func TestAStartOpensAndClosesTheRealSession(t *testing.T) {
 	if _, err := s.Open(ctx, startRequest("second", "second")); openFailure(t, err) != (domain.OpenError{Code: codeBusy}) || p.count("publish") != 1 {
 		t.Fatal("a second open beside the first", err)
 	}
-	closure, err := s.Close(ctx)
-	if err != nil || closure != (capability.SessionClosure{Closed: true, Binding: want, Recovery: "settled"}) {
+	closure, err := s.Close(ctx, capability.CloseOrder{})
+	if err != nil || closure.OperationID != "close-x" || len(closure.Digest) != 64 {
 		t.Fatal(closure, err)
+	}
+	closure.OperationID, closure.Digest = "", ""
+	if closure != (capability.SessionClosure{Closed: true, Binding: want, Recovery: "settled"}) {
+		t.Fatal(closure)
 	}
 	if got := p.log[1:]; !slices.Equal(got, []string{"chat closed", "session closed"}) {
 		t.Fatal("what is served is closed first", got)
@@ -198,7 +207,7 @@ func TestAStartOpensAndClosesTheRealSession(t *testing.T) {
 		t.Fatal("the closed session is still named")
 	}
 	// Nothing open is no error, and what is served is still closed.
-	if again, err := s.Close(ctx); err != nil || again != (capability.SessionClosure{}) || p.count("chat closed") != 2 {
+	if again, err := s.Close(ctx, capability.CloseOrder{}); err != nil || again != (capability.SessionClosure{}) || p.count("chat closed") != 2 {
 		t.Fatal(again, err, p.log)
 	}
 	// A recovery names exactly the last closure, once.
@@ -260,7 +269,7 @@ func TestEveryFailedOpenKeepsItsClass(t *testing.T) {
 		case test.next != "" && (openFailure(t, err) != (domain.OpenError{Code: test.next}) || p.count("publish") != published):
 			t.Fatal(name, "asked again", err)
 		}
-		closure, err := s.Close(ctx)
+		closure, err := s.Close(ctx, capability.CloseOrder{})
 		switch {
 		case test.want.Unknown && (!errors.Is(err, errCloseUnconfirmed) || closure.Closed || p.count("chat closed") != 1):
 			t.Fatal(name, "a close over an unknown open", closure, err)
@@ -276,7 +285,7 @@ func TestAnOpenWithoutItsLaunchContractIsUnknown(t *testing.T) {
 	if _, err := s.Open(context.Background(), startRequest("open", "first")); !openFailure(t, err).Unknown {
 		t.Fatal(err)
 	}
-	if _, err := s.Close(context.Background()); !errors.Is(err, errCloseUnconfirmed) {
+	if _, err := s.Close(context.Background(), capability.CloseOrder{}); !errors.Is(err, errCloseUnconfirmed) {
 		t.Fatal(err)
 	}
 }
@@ -289,17 +298,17 @@ func TestAFailedCloseIsNeverAskedAgain(t *testing.T) {
 	}
 	// Nothing is sent without its identity, so the close may be asked again.
 	p.idErr = errors.New("no entropy")
-	if _, err := s.Close(ctx); err == nil || p.count("session closed") != 0 {
+	if _, err := s.Close(ctx, capability.CloseOrder{}); err == nil || p.count("session closed") != 0 {
 		t.Fatal(err, p.log)
 	}
 	p.idErr, p.closeErr = nil, errors.New("lost")
-	if closure, err := s.Close(ctx); err == nil || closure.Closed {
+	if closure, err := s.Close(ctx, capability.CloseOrder{}); err == nil || closure.Closed {
 		t.Fatal(closure, err)
 	}
 	if _, open := s.Binding(); !open {
 		t.Fatal("a session not known to be closed is forgotten")
 	}
-	if _, err := s.Close(ctx); !errors.Is(err, errCloseUnconfirmed) || p.count("session closed") != 1 {
+	if _, err := s.Close(ctx, capability.CloseOrder{}); !errors.Is(err, errCloseUnconfirmed) || p.count("session closed") != 1 {
 		t.Fatal("asked again", err, p.log)
 	}
 }
@@ -311,9 +320,97 @@ func TestTheSessionIsClosedWhereWhatItServesDoesNot(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.served = errors.New("chat left open")
-	closure, err := s.Close(ctx)
+	closure, err := s.Close(ctx, capability.CloseOrder{})
 	if !errors.Is(err, p.served) || !closure.Closed || p.count("session closed") != 1 {
 		t.Fatal(closure, err, p.log)
+	}
+}
+
+// The journal of an original stop is handed what the session acknowledged, and
+// the session proves it: the digest is that of the reply's wire bytes, which is
+// what the desktop digests.
+func TestACloseUnderAnOriginalStopIsProvenByTheSession(t *testing.T) {
+	ctx := context.Background()
+	s, p := started(t)
+	proofs := s.Host.Sessions.(*session.Service[struct{}])
+	if _, err := s.Open(ctx, startRequest("open", "first")); err != nil {
+		t.Fatal(err)
+	}
+	closure, err := s.Close(ctx, capability.CloseOrder{OriginalStopParent: "parent"})
+	if err != nil || !closure.Closed {
+		t.Fatal(closure, err)
+	}
+	reply := `{"recovery":"settled","binding":{"buildId":"build","profileId":"profile","backendGeneration":"backend",` +
+		`"runtimeId":"first","connectorGeneration":"7"},"closed":true}`
+	sum := sha256.Sum256([]byte(reply))
+	if closure.Digest != hex.EncodeToString(sum[:]) {
+		t.Fatal("another digest than the desktop's", closure.Digest)
+	}
+	if _, err := proofs.VerifyOriginalClose(ctx, session.VerifyOriginalCloseQuery{ParentID: "parent",
+		OperationID: closure.OperationID, ReceiptDigest: closure.Digest,
+		BackendGeneration: closure.Binding.BackendGeneration, RuntimeID: closure.Binding.RuntimeID}); err != nil {
+		t.Fatal("the session does not prove its own close", err)
+	}
+	if p.count("chat closed") != 1 || p.count("session closed") != 1 {
+		t.Fatal(p.log)
+	}
+}
+
+func TestAParentWithoutAnOpenSessionSendsNothing(t *testing.T) {
+	ctx := context.Background()
+	parent := capability.CloseOrder{OriginalStopParent: "parent"}
+	s, p := started(t)
+	if closure, err := s.Close(ctx, parent); !errors.Is(err, errStopAbsent) || closure.Closed || len(p.log) != 0 {
+		t.Fatal(closure, err, p.log)
+	}
+	if _, err := s.Open(ctx, startRequest("open", "first")); err != nil {
+		t.Fatal(err)
+	}
+	p.closeErr = errors.New("lost")
+	if _, err := s.Close(ctx, parent); err == nil {
+		t.Fatal("a lost close was told as closed")
+	}
+	log := slices.Clone(p.log)
+	if _, err := s.Close(ctx, parent); !errors.Is(err, errCloseUnconfirmed) || !slices.Equal(p.log, log) {
+		t.Fatal("asked again", err, p.log)
+	}
+}
+
+// closes records what each close asked of the sessions owner.
+type closes struct {
+	Sessions
+	commands []session.CloseCommand
+}
+
+func (c *closes) Close(ctx context.Context, command session.CloseCommand) (*session.CloseResult, error) {
+	c.commands = append(c.commands, command)
+	return c.Sessions.Close(ctx, command)
+}
+
+func TestTheOrderOfACloseReachesTheSession(t *testing.T) {
+	ctx := context.Background()
+	for name, test := range map[string]struct {
+		order                capability.CloseOrder
+		ordinary, ownerStops bool
+		parent               string
+	}{
+		"any other":      {ordinary: true},
+		"the owner's":    {order: capability.CloseOrder{OwnerStop: true}, ownerStops: true},
+		"under a parent": {order: capability.CloseOrder{OriginalStopParent: "parent"}, ordinary: true, parent: "parent"},
+	} {
+		s, _ := started(t)
+		asked := &closes{Sessions: s.Host.Sessions}
+		s.Host.Sessions = asked
+		if _, err := s.Open(ctx, startRequest("open", "first")); err != nil {
+			t.Fatal(name, err)
+		}
+		if _, err := s.Close(ctx, test.order); err != nil || len(asked.commands) != 1 {
+			t.Fatal(name, err)
+		}
+		if got := asked.commands[0]; got.Ordinary != test.ordinary || got.OwnerStop != test.ownerStops ||
+			got.OriginalStopParent != test.parent {
+			t.Fatal(name, got.Ordinary, got.OwnerStop, got.OriginalStopParent)
+		}
 	}
 }
 
@@ -349,7 +446,7 @@ func TestWhatIsServedDoesNotHoldTheCloseWithoutALimit(t *testing.T) {
 		watched := &timed{Sessions: s.Host.Sessions}
 		s.Host.Sessions, s.Served = watched, unending
 		began := time.Now()
-		closure, err := s.Close(ctx)
+		closure, err := s.Close(ctx, capability.CloseOrder{})
 		if !errors.Is(err, context.DeadlineExceeded) || !closure.Closed || p.count("session closed") != 1 {
 			t.Fatal(closure, err, p.log)
 		}
@@ -431,7 +528,7 @@ type closing struct {
 func (s *StartSession) closeAside() <-chan closing {
 	done := make(chan closing, 1)
 	go func() {
-		closure, err := s.Close(context.Background())
+		closure, err := s.Close(context.Background(), capability.CloseOrder{})
 		done <- closing{closure, err}
 	}()
 	return done

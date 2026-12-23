@@ -147,8 +147,9 @@ function selectNativeProfileStorage(
   computerId: string,
   existingOnly: boolean,
 ): NativeProfileStorage {
+  // The hosts the core qualifies a profile on.
   if (
-    process.platform !== "darwin" ||
+    (process.platform !== "darwin" && process.platform !== "linux") ||
     typeof process.getuid !== "function" ||
     !path.isAbsolute(stateRoot) ||
     path.resolve(stateRoot) !== stateRoot ||
