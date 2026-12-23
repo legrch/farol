@@ -5,8 +5,6 @@
 package session
 
 import (
-	"encoding/json"
-
 	"github.com/legrch/farol/modules/chat/domain/session"
 	"github.com/legrch/farol/pkg/kernel/domain/digest"
 )
@@ -170,16 +168,15 @@ func nullable(s *string) any {
 	return *s
 }
 
-// line is one record as stored. It makes none the reader would refuse: the
-// grammar that judges a read judges the whole record here, its nesting with
-// its wrappers.
+// line is one record as stored. It makes none that reads back differently or
+// is refused: the whole record, its wrappers counted in its nesting, is the
+// ordered representation the reader yields.
 func line(prefix, kind string, rest ...session.Member) ([]byte, error) {
 	record := append(session.Object{{Name: "schemaVersion", Value: 1.0}, {Name: "kind", Value: kind}}, rest...)
-	data := session.Encode(record)
-	if !json.Valid(data) {
+	if !session.Representable(record) {
 		return nil, Code(prefix + "_INVALID")
 	}
-	return append(data, '\n'), nil
+	return append(session.Encode(record), '\n'), nil
 }
 
 func body(prefix, kind, name string, value any) ([]byte, error) {
@@ -297,6 +294,8 @@ func readOriginal(value any) (Original, bool) {
 	o.Variant = Variant(variant)
 	valid[4] = o.Variant == ReplacementHistory || o.Variant == CompactionItem
 	o.History, valid[5] = f["history"].([]any)
+	// Before any digest or comparison is taken over it.
+	valid[5] = valid[5] && session.Representable(o.History)
 	return o, valid == [6]bool{true, true, true, true, true, true} && len(o.History) <= historyLimit
 }
 

@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"math"
 	"os"
 	"regexp"
 	"slices"
@@ -227,6 +228,46 @@ func TestReadsStrictSchemaFields(t *testing.T) {
 		}
 		if got, ok := Nullable(c.value, 2); ok != (c.ok || c.value == nil) || (c.value == nil && got != nil) {
 			t.Errorf("Nullable(%v) = %v %v", c.value, got, ok)
+		}
+	}
+}
+
+func TestRepresentable(t *testing.T) {
+	nested := func(depth int) any {
+		var value any = 1.0
+		for range depth {
+			value = []any{value}
+		}
+		return value
+	}
+	object := Object{}
+	object = append(object, Member{"self", nil})
+	object[0].Value = object
+	for name, value := range map[string]any{
+		"null": nil, "false": false, "zero": 0.0, "text": "a\u2028\U0001F600", "a lone high half": "\xed\xa0\x80",
+		"a lone low half": "\xed\xb0\x80", "low before high": "\xed\xb0\x80\xed\xa0\x80", "halves apart": "\xed\xa0\x80a\xed\xb0\x80",
+		"a replacement": "\ufffd", "empty": Object{}, "nil list": []any(nil), "indexes first": Object{{"0", 1.0}, {"2", nil}, {"b", nil}, {"a", nil}},
+		"at the bound": nested(10000),
+	} {
+		if !Representable(value) {
+			t.Errorf("%s refused", name)
+		}
+		read, ok := Parse(Encode(value))
+		if !ok || string(Encode(read)) != string(Encode(value)) {
+			t.Errorf("%s does not read back", name)
+		}
+	}
+	for name, value := range map[string]any{
+		"int": 1, "float32": float32(1), "map": map[string]any{}, "nil pointer": (*string)(nil), "strings": []string{},
+		"not a number": math.NaN(), "infinity": math.Inf(-1), "a byte": "\xff", "a cut character": "\xed\xa0",
+		"an overlong form": "\xc0\x80", "a pair apart": "\xed\xa0\x80\xed\xb0\x80", "inside a list": []any{[]any{1}},
+		"inside an object": Object{{"a", Object{{"b", 1}}}}, "a repeated name": Object{{"a", nil}, {"a", nil}},
+		"an index after a name": Object{{"a", nil}, {"0", nil}}, "indexes reversed": Object{{"2", nil}, {"0", nil}},
+		"a name that is a byte": Object{{"\xff", nil}}, "past the bound": nested(10001),
+		"an object past the bound": Object{{"a", nested(10000)}}, "a cycle": object,
+	} {
+		if Representable(value) {
+			t.Errorf("%s accepted", name)
 		}
 	}
 }

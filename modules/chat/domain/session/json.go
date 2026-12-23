@@ -227,7 +227,8 @@ func indexesFirst(members Object) Object {
 }
 
 // Encode spells a value as JSON.stringify(value) does. It writes what Parse
-// yields.
+// yields; anything else must be refused with Representable first, since Encode
+// spells it as null or as text that reads back differently.
 func Encode(value any) []byte { return appendValue(nil, value) }
 
 func appendValue(out []byte, value any) []byte {
@@ -258,6 +259,89 @@ func appendValue(out []byte, value any) []byte {
 		return strconv.AppendBool(out, v)
 	}
 	return append(out, "null"...)
+}
+
+// nesting is how deep encoding/json reads.
+const nesting = 10000
+
+// Representable reports whether value is the ordered JSON representation that
+// Parse yields, at every depth and nested no deeper than it is read, so that
+// Encode neither loses nor changes any of it. It ends on a cycle too.
+func Representable(value any) bool { return representable(value, 0) }
+
+func representable(value any, depth int) bool {
+	switch v := value.(type) {
+	case nil, bool:
+		return true
+	case float64:
+		return !math.IsNaN(v) && !math.IsInf(v, 0)
+	case string:
+		return text(v)
+	case []any:
+		if depth == nesting {
+			return false
+		}
+		for _, element := range v {
+			if !representable(element, depth+1) {
+				return false
+			}
+		}
+		return true
+	case Object:
+		if depth == nesting || !ordered(v) {
+			return false
+		}
+		for _, member := range v {
+			if !representable(member.Value, depth+1) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// ordered reports whether the names are text, each held once, and the array
+// indexes come first in numeric order.
+func ordered(object Object) bool {
+	seen := make(map[string]bool, len(object))
+	last, others := int64(-1), false
+	for _, member := range object {
+		if !text(member.Name) || seen[member.Name] {
+			return false
+		}
+		seen[member.Name] = true
+		n, indexed := index(member.Name)
+		switch {
+		case !indexed:
+			others = true
+		case others || int64(n) < last:
+			return false
+		default:
+			last = int64(n)
+		}
+	}
+	return true
+}
+
+// text reports whether s is UTF-8 apart from lone surrogates, each held in its
+// three-byte form. Two halves of a pair held apart read back as one character.
+func text(s string) bool {
+	high := false
+	for i := 0; i < len(s); {
+		if r, size := utf8.DecodeRuneInString(s[i:]); r != utf8.RuneError || size > 1 {
+			i, high = i+size, false
+			continue
+		}
+		if i+2 >= len(s) || s[i] != 0xED || s[i+1] < 0xA0 || s[i+1] > 0xBF || s[i+2]&0xC0 != 0x80 {
+			return false
+		}
+		if low := s[i+1] >= 0xB0; low && high {
+			return false
+		}
+		i, high = i+3, s[i+1] < 0xB0
+	}
+	return true
 }
 
 // appendString escapes a quote, a backslash, a control character and a lone

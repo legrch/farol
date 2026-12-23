@@ -1,6 +1,7 @@
 package session
 
 import (
+	"math"
 	"os"
 	"strings"
 	"testing"
@@ -428,4 +429,53 @@ func publicationRow(t *testing.T) string {
 	}
 	t.Fatal("no publication in the tree")
 	return ""
+}
+
+// Nothing outside the ordered JSON representation is written or digested: it
+// would be spelled as null, or read back as another value.
+func TestOnlyTheOrderedRepresentationIsWritten(t *testing.T) {
+	cycle := []any{nil}
+	cycle[0] = cycle
+	text := "s"
+	valid := decodedPublication(t)
+	for name, value := range map[string]any{
+		"int": 1, "int64": int64(1), "pointer": &text, "nil pointer": (*string)(nil), "map": map[string]any{},
+		"not a number": math.NaN(), "infinity": math.Inf(1), "strings": []string{"a"},
+		"bytes that are not text": "\xff", "a pair held in halves": "\xed\xa0\xbd\xed\xb8\x80",
+		"a repeated name":      session.Object{{Name: "a", Value: 1.0}, {Name: "a", Value: 2.0}},
+		"a name out of order":  session.Object{{Name: "b", Value: 1.0}, {Name: "1", Value: 2.0}},
+		"a name that is bytes": session.Object{{Name: "\xff", Value: 1.0}},
+		"a cycle":              cycle,
+	} {
+		history := []any{session.Object{{Name: "nested", Value: []any{value}}}}
+		if data, err := EncodeOriginal(deepOriginal(t, history)); data != nil || err == nil || err.Error() != "CONTEXT_SOURCE_INVALID" {
+			t.Errorf("source %s: %s %v", name, data, err)
+		}
+		request := valid
+		request.Expected.Source.History = history
+		if name != "a cycle" {
+			request.Expected.SourceSHA256 = Digest(request.Expected.Source.value())
+		}
+		if data, sum, err := EncodePublication(request, contentBudget); data != nil || sum != "" || err != publicationInvalid {
+			t.Errorf("publication %s: %v", name, err)
+		}
+		if _, err := CheckPublication(request.Value(), contentBudget); err != publicationInvalid {
+			t.Errorf("check %s: %v", name, err)
+		}
+	}
+	legitimate := []any{nil, "\xed\xa0\x80", session.Object{{Name: "1", Value: nil}, {Name: "a", Value: false}}, []any(nil)}
+	data, err := EncodeOriginal(deepOriginal(t, legitimate))
+	if err != nil || !strings.Contains(string(data), `"history":[null,"\ud800",{"1":null,"a":false},[]]`) {
+		t.Errorf("legitimate: %s %v", data, err)
+	}
+}
+
+// decodedPublication is the publication of the tree TypeScript wrote.
+func decodedPublication(t *testing.T) Publication {
+	t.Helper()
+	p, _, err := DecodePublication(parsed(t, publicationRow(t)), recordBinding(t), contentBudget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
 }
