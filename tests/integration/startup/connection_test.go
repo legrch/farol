@@ -341,6 +341,39 @@ func TestAStartIsRefusedWhileNobodySaidWhatTheDesktopKnows(t *testing.T) {
 	}
 }
 
+// A Stop whose end nobody confirmed restricts a start however long it stands.
+// The owner's own Stop settles it, and a repair gets past it.
+func TestAnUnconfirmedStopIsSettledByTheOwnersStopAlone(t *testing.T) {
+	s := begin(t)
+	s.push("1", false, false)
+	start := func(kind string) string {
+		got := ask[wire.ComputerConnectorStarted](s, "computer.connector.start", wire.ComputerConnectorStart{Kind: kind})
+		return got.Status + " " + code(got.Code)
+	}
+	free := start("start")
+	const unconfirmed = "refused CONNECTOR_STOP_UNCONFIRMED"
+	if free == unconfirmed {
+		t.Fatal("restricted before any Stop")
+	}
+	if out := s.send(context.Background(), "raise", "computer.launch.stop", struct{}{}); out.Status != "ok" {
+		t.Fatal(out.Status, out.Code)
+	}
+	for range 2 {
+		if got := start("start"); got != unconfirmed {
+			t.Fatal("a start over it", got)
+		}
+	}
+	if got := start("repair"); got == unconfirmed {
+		t.Fatal("a repair is held back", got)
+	}
+	if got := ask[wire.ComputerConnectorStopped](s, "computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}); got.Status != "done" {
+		t.Fatal(got.Status, code(got.Code))
+	}
+	if got := start("start"); got != free {
+		t.Fatal("still restricted after the owner's Stop", got)
+	}
+}
+
 func TestAStopAnswersItsKind(t *testing.T) {
 	s := begin(t)
 	s.push("1", false, false)

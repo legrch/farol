@@ -343,7 +343,7 @@ asks.
 `StartSession`, which stands where the desktop's host bridge stands: every open
 and close of the backend goes through it, and only the session's own refusal
 before publication is classified. The composer gives it the publication of a
-Computer generation, the launch folder and the closing of the saved chat. Each
+Computer generation and the launch folder. Each
 call has its own bound, the publication and the closing included, and what is
 composed returns when its context ends. The one exception is the publication
 effects gate, whose wait no context ends.
@@ -408,6 +408,11 @@ Where Go differs, on purpose:
 - A plain start is refused while a Stop of the lifecycle is unconfirmed, or
   cannot be read; a repair stops and confirms again, and a fresh session then
   stops the whole way. The desktop asks before a recovery only.
+- The owner's Stop runs over a saved runtime of unknown outcome: it ends what
+  runs and settles the Stops that nobody confirmed. The saved unknown stays, for
+  no rule clears it, and the answer is unknown with
+  `CONNECTOR_RUNTIME_OUTCOME_UNKNOWN`. The desktop refuses the Stop and leaves
+  running what runs.
 - An unknown runtime that could not be recorded restricts every later start of
   the process, whatever refused the record. The desktop keeps it only where the
   settings were unavailable.
@@ -417,7 +422,7 @@ Where Go differs, on purpose:
 A repair, a recovery, a failed challenge, the resume's drain, an authority
 change's original stop, the owner's Stop and Quit run one ordered halt, one at a
 time (`app/services/start/stop.go`): begin the lifecycle's Stop, wait for the
-members, stop the tunnel, close what is served and the session, and confirm under
+members, stop the tunnel, close the session, and confirm under
 the revision of that Stop. A step that fails ends the confirmation, not the halt:
 the tunnel is stopped and the session closed whatever the lifecycle said.
 
