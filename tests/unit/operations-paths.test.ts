@@ -18,7 +18,7 @@ import { runGoComputerMcp } from "../../apps/desktop/computer-mcp/entry";
 import { answered, fakeOperationsLog } from "../support/operations-log";
 
 // Real composition/store and SDK tool dispatch over an in-memory operations log.
-// Socket, lifecycle and fence ports are fixtures, not native/provider qualification.
+// The socket to the core is a fixture, not native/provider qualification.
 const ports = vi.hoisted(() => ({
   lifecycleRoot: "",
   log: undefined as import("../support/operations-log").FakeLog | undefined,
@@ -77,6 +77,8 @@ vi.mock("../../apps/desktop/bridge/connector", () => ({
       return () => {};
     }
     async request(method: string, params: object, call: { id: string }) {
+      // No Stop ever reaches this member: its waiting read stays open.
+      if (method === "computer.member.observe") return new Promise(() => {});
       if (method.startsWith("operation.log."))
         return ports.log!.link.request(method, params as never);
       if (method === "computer.workspace.read")
@@ -101,28 +103,6 @@ vi.mock("../../apps/desktop/bridge/connector", () => ({
         context: this.verifiedContext,
         data: { ...params, entries: ["README.md"], truncated: false },
       };
-    }
-  },
-}));
-vi.mock("../../src/modules/computer/infra/mcp/lifecycle", () => ({
-  PrivateMcpLifecycle: class {
-    async join() {
-      return { release: async () => {} };
-    }
-    async isStopping() {
-      return false;
-    }
-    enterHandler() {
-      return () => {};
-    }
-    closeHandlers() {}
-    async waitForHandlers() {}
-  },
-}));
-vi.mock("../../src/modules/computer/infra/mcp/fence", () => ({
-  PrivateExecutionFence: class {
-    async acquireAdmission() {
-      return { admitted: true, release: async () => {} };
     }
   },
 }));

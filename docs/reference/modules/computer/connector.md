@@ -247,13 +247,14 @@ about it. Where Go is deliberately stricter, a row keeps
 the desktop's answer and names the difference: do not align Go with the desktop
 there.
 
-## Launch root owners in Go (not connected)
+## Launch root owners
 
-The Go Computer module can read and write the three states under the launch root
-that decide whether work may start and whether a Stop is proven. Nothing calls
-these owners yet: the TypeScript in `src/modules/computer/infra/mcp` still
-decides. Names, bytes, modes, lock protocol and archive layout are the same, so
-either side reads what the other left, including what a crash left.
+Go alone decides the three states under the launch root that say whether work may
+start and whether a Stop is proven. Names, bytes, modes, lock protocol and
+archive layout are the ones TypeScript wrote, so a root left by an older version,
+or by its crash, is read as before, and an older process that still holds a lock
+is respected. A core without a state directory admits no member and serves no
+launch or receipt method.
 
 | State                                                   | Owner (`app/services`) | Files (`infra/repos`) |
 | ------------------------------------------------------- | ---------------------- | --------------------- |
@@ -262,65 +263,63 @@ either side reads what the other left, including what a crash left.
 | `connector-verification-receipt.json`                   | `receipt`              | `receipt`             |
 
 - An unreadable, foreign or half-written file refuses new work and is left
-  where it is. A start's fence reconciliation is the one removal: it drops what
-  the context store no longer holds as running.
+  where it is. A start's fence reconciliation drops what the context store no
+  longer holds as running.
 - A change that may have reached the disk fails with an unknown outcome. A
   raise that answers unknown counts as raised.
-- No process identifier is recorded or consulted. A member holds the shared
-  `lifetime.lock` while it lives, and only the exclusive lock proves that none
-  is left; a marker that stays behind is history. A shell marker and the
-  mutation lock outlive their process and are never taken by age.
-- One service instance is one owner. A confirmed Stop and a reserved shell
-  marker are known only to the instance that made them.
+- No process identifier is recorded or consulted. Only the exclusive
+  `lifetime.lock` proves that no member is left; a marker that stays behind is
+  history. A shell marker and the mutation lock outlive their process and are
+  never taken by age.
+- One removal is new: a fresh start that holds the lifetime and the admission
+  alone removes the mutation directory if it is empty, because every holder is
+  then proven gone. TypeScript left the fence shut for good.
 
-The closed reconciliation below is not in Go: its callers were removed. Go reads
-a pending `reconciling-` claim and refuses.
+### Members are connections
 
-`tests/unit/computer-mcp-golden.test.ts` records the trees and answers of the
-TypeScript owners, and `tests/integration/computer` holds Go to the same rows.
-Regenerate them with `FAROL_GOLDEN=write` on the TypeScript test.
+The MCP process runs no effect of its own: each one goes over its connector
+connection to the core. That connection is the member.
+[`desktop/lifecycle`](../../../../modules/computer/desktop/lifecycle/session.go)
+states what it may call:
 
-## Closed MCP reconciliation provenance
+- `computer.member.join`, with the digest of the launch file, is its first call.
+  Until it is answered every other call of the connection is refused, and a
+  second join is refused. The core then holds the shared lifetime lock for it.
+- Every tool call runs inside the execution fence, asked once by the service that
+  raises it. A standing Stop refuses the call; a Stop that arrives while it runs
+  leaves its outcome unknown. The operations log calls need the join only.
+- `computer.member.observe` is the one waiting read by which a Stop reaches the
+  process. It is bounded and asked again; when it fails the process closes.
+- `computer.member.leave` ends the membership and is refused while calls are
+  under way. A connection that ends without it is a member that crashed: its
+  marker stays and its lock goes, after the core has ended or classified every
+  call that connection started.
 
-The transitional TypeScript `PrivateMcpLifecycle` adapter retains one native
-exclusive lifetime claim while it validates the existing stopping marker,
-bounded private instance namespace, absence of shell groups and the enclosing
-host's work proof. It journals and archives inactive markers through the
-existing pending fence and exact operation identity. This does not confirm an
-old stop, settle an effect or grant a new connector owner.
+A process that outlives its core is harmless. It can start nothing: it has no
+path to the workspace or a shell except its connection, which is gone with the
+core, and it closes itself. The next core finds its marker and no lock.
 
-`reconcileInactive` preserves the schema 1 failed-Quit identity. The separate
-`reconcileInactiveAfterCrash` primitive records schema 2
-with `basis: "failed-run"`, exact run/config digests and the same bounded
-instance list. Completed metadata remains `retired_unconfirmed`; it contains no
-fabricated Quit digest, drain, ACK or terminal observation. Neither entry may
-adopt the other schema's prepared plan, even when digest strings match. Changed
-run, config or operation identity refuses further relocation. Both use the same
-native exclusion, private-file checks, revocation, journal durability and
-partial-operation fences.
+### The desktop calls
 
-The crash primitive requires trusted enclosing promotion/Computer exclusion and
-canonical work proof; digest values and a free lifetime claim supply neither.
-The explicit closed Dev preserved-history maintenance host selects it only
-after canonical Go idle observation, before Chat preparation. That host binds
-the retained run/config snapshots, holds the original promotion and Computer
-exclusions, and repeats its process, state and promotion-lease proofs inside the
-native lifetime claim. Every proof also reuses the existing closed-Computer
-durable-work guard: unresolved connector mutation and delegation journals refuse,
-independently of the separate Go Computer/Task namespaces. Computer exclusion
-proves that no admitted owner is active; it does not settle durable effects.
-Source/build attestation is rechecked before and after
-canonical observation. After reconciliation it confirms only its own maintenance
-stop and repeats zero-wait idle checks. Unsafe markers, live lifetime claims,
-shell groups and unknown work still refuse. Startup UI and ordinary MCP ingress
-do not select it; original child terminal custody, assembled startup recovery
-and installed/live-provider acceptance remain separate gates.
+`computer.launch.{prepare,stop,wait,confirm,observe,drain,release}` and
+`computer.receipt.{clear,confirm}` are all the desktop asks. A preparation is
+served in the order of the pipe, so a Stop sent after it wins, and a second one
+revokes the first. `drain` holds the execution fence for an installed update
+until `release`, or until the desktop connection ends. Raising, lowering,
+releasing and reconciling the fence happen inside the context owner and cross no
+pipe. A fresh start is part of the core's own start and passes an inherited Stop.
 
-The [Darwin crash-reconciliation tests](../../../../tests/integration/private-mcp-crash-reconciliation.test.ts)
-exercise actual private files and native lifetime claims, retaining every new
-fixture root. Their run/config hashes and enclosing work proofs are synthetic;
-they qualify schema separation, marker custody and native refusal fences, not
-real failed-run provenance or application recovery.
+Without a core the desktop prepares nothing, drains nothing and proves no
+receipt cleanup. A Stop asked of a core that is gone, or whose answer was lost,
+stays unconfirmed for the run.
+
+The closed reconciliation of the TypeScript owner was removed with it; its
+callers had been removed before. Go reads a pending `reconciling-` claim and
+refuses.
+
+[`tests/integration/computer`](../../../../tests/integration/computer) holds Go
+to the trees and answers the TypeScript owners recorded before they were
+deleted. Nothing records those rows again.
 
 The app/root/TypeScript adapter tests use offline value or stream fixtures and
 synchronization. Four native Store suites cover journal publication, withdrawal

@@ -18,7 +18,6 @@ import {
   startRouteBRuntime,
   type RouteBRuntime,
 } from "../../apps/desktop/runtime/route";
-import { PrivateExecutionFence } from "../../src/modules/computer/infra/mcp/fence";
 import type { CheckpointContent } from "../../src/modules/chat/domain/checkpoint";
 
 const threadId = "0199c0de-0000-7000-8000-00000000f001";
@@ -95,14 +94,22 @@ describe("summary-only phase fences the Computer connector as the product compos
       );
 
       // The independent effect observer: it counts every read the fence admits.
-      // The connector's process holds its own reader over the same records.
+      // The core refuses a connector's call while a phase record stands under
+      // the launch root (Go holds that half to it); this reads those records.
       let contractCalls = 0;
-      const connector = new PrivateExecutionFence({ root: launchRoot });
       const computerRead = async () => {
-        const lease = await connector.acquireAdmission();
-        if (!lease.admitted) return { ok: false, error: { code: lease.code } };
+        const records = await fs
+          .readdir(path.join(launchRoot, "execution-fence"))
+          .catch((error: NodeJS.ErrnoException) => {
+            if (error.code !== "ENOENT") throw error;
+            return [];
+          });
+        if (records.some((name) => name.endsWith(".json")))
+          return {
+            ok: false,
+            error: { code: "COMPUTER_SUMMARY_PHASE_ACTIVE" },
+          };
         contractCalls += 1;
-        await lease.release();
         return { ok: true };
       };
 

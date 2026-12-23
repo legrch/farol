@@ -8,7 +8,6 @@ import {
   createQuitDrain,
   type QuitDrainReceipt,
 } from "../../apps/desktop/quit/drain";
-import { PrivateMcpLifecycle } from "../../src/modules/computer/infra/mcp/lifecycle";
 import { tunnelFixture } from "../support/tunnel";
 
 // Real processes owned by the real core: the fake client and what it spawns.
@@ -45,7 +44,7 @@ it.skipIf(process.platform !== "darwin")(
   "drains the owned connector and idle MCP within the real Quit deadline",
   async () => {
     const fixture = await tunnelFixture("farol-connector-group-");
-    const { runtime, root } = fixture;
+    const { runtime } = fixture;
     let draining: Promise<void> | undefined;
     try {
       const { leader, group } = await started(
@@ -55,11 +54,12 @@ it.skipIf(process.platform !== "darwin")(
       // The anchor leads the group, apart from this process's own.
       expect(group).toBe(await column(leader, "ppid"));
       expect(group).not.toBe(await column(process.pid, "pgid"));
-      // Compose real native process ownership, native MCP locks and Desktop's
-      // absolute Quit deadline.
-      const lifecycle = new PrivateMcpLifecycle(root);
-      const digest = "d".repeat(64);
-      await lifecycle.prepare(digest);
+      // Compose real native process ownership and Desktop's absolute Quit
+      // deadline. The proof of the launch root is the core's, answered at once.
+      const steps: string[] = [];
+      const step = (name: string) => async () => {
+        steps.push(name);
+      };
       const receipts: QuitDrainReceipt[] = [];
       let finishQuit!: () => void;
       const quitCompleted = new Promise<void>((resolve) => {
@@ -72,12 +72,15 @@ it.skipIf(process.platform !== "darwin")(
             name: "connector",
             close: () => {
               draining = drainComputerConnector({
-                beginStop: () => lifecycle.beginStop(),
+                beginStop: step("begin"),
                 startInFlight: null,
-                waitForMcpStop: () => lifecycle.waitForStop(),
-                stopConnector: () => runtime.stop(),
+                waitForMcpStop: step("wait"),
+                stopConnector: async () => {
+                  await runtime.stop();
+                  steps.push("stop");
+                },
                 withdrawOwner: async () => {},
-                confirmStop: () => lifecycle.confirmStop(),
+                confirmStop: step("confirm"),
               });
               return draining;
             },
@@ -94,12 +97,7 @@ it.skipIf(process.platform !== "darwin")(
       expect(quit.state()).toBe("done");
       expect(runtime.isRunning()).toBe(false);
       expect(groupGone(group)).toBe(true);
-      expect(
-        await fs.readFile(
-          path.join(root, "mcp-lifecycle", `revoked-${digest}`),
-          "utf8",
-        ),
-      ).toBe("1\n");
+      expect(steps).toEqual(["begin", "wait", "stop", "confirm"]);
     } finally {
       // A deadline does not cancel the admitted drain.
       await draining?.catch(() => undefined);

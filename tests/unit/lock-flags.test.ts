@@ -30,8 +30,6 @@ import {
   acquirePromotionLease,
   isPromotionLeaseHeldSync,
 } from "../../apps/desktop/update/lease";
-import { PrivateExecutionFence } from "../../src/modules/computer/infra/mcp/fence";
-import { PrivateMcpLifecycle } from "../../src/modules/computer/infra/mcp/lifecycle";
 // @ts-expect-error Tooling deliberately runs as plain JavaScript.
 import * as tooling from "../../tooling/promotion-lease.mjs";
 
@@ -106,56 +104,4 @@ describe("promotion lease probes", () => {
       mode: undefined,
     });
   });
-});
-
-describe("Computer locks", () => {
-  it("takes the execution fence shared for one Computer effect", async () => {
-    const fence = new PrivateExecutionFence({ root });
-    await expect(fence.acquireAdmission()).resolves.toEqual({
-      admitted: false,
-      code: "COMPUTER_EXECUTION_FENCE_UNREADABLE",
-    });
-    expect(only()).toEqual({
-      file: path.join("execution-fence", "admission.lock"),
-      flags: acquire | SHARED,
-      mode: 0o600,
-    });
-  });
-
-  it("takes the execution fence exclusive to raise a phase", async () => {
-    const fence = new PrivateExecutionFence({ root });
-    await expect(
-      fence.raise({ operationId: "op", taskId: "task" }),
-    ).rejects.toThrow("fixture");
-    expect(only()).toEqual({
-      file: path.join("execution-fence", "admission.lock"),
-      flags: acquire | EXCLUSIVE,
-      mode: 0o600,
-    });
-  });
-
-  it.each([
-    [
-      "shared",
-      SHARED,
-      (life: PrivateMcpLifecycle) => life.join("a".repeat(64)),
-    ],
-    [
-      "exclusive",
-      EXCLUSIVE,
-      (life: PrivateMcpLifecycle) => life.prepare("a".repeat(64)),
-    ],
-  ] as const)(
-    "takes the MCP lifetime %s in the open call itself",
-    async (_name, lock, use) => {
-      await expect(use(new PrivateMcpLifecycle(root))).rejects.toThrow(
-        "COMPUTER_MCP_LIFECYCLE_UNVERIFIED",
-      );
-      expect(only()).toEqual({
-        file: path.join("mcp-lifecycle", "lifetime.lock"),
-        flags: acquire | lock,
-        mode: 0o600,
-      });
-    },
-  );
 });

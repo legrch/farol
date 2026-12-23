@@ -1,7 +1,7 @@
 //go:build darwin || linux
 
 // Package computer_test holds the Go owners of the launch root to the rows the
-// TypeScript owners recorded (tests/unit/computer-mcp-golden.test.ts). A row's
+// TypeScript owners recorded before they were deleted. A row's
 // tree is what TypeScript leaves, so Go reads it here; the tree a call leaves
 // is compared byte for byte, so TypeScript reads what Go writes.
 package computer_test
