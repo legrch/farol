@@ -261,6 +261,7 @@ describe("Farol Model endpoint dispatches through the real Route B provider (pac
           deltaCount: 1,
           observedCharacters: text.length,
           outputText: text,
+          conversationUrl: "https://chatgpt.com/c/route-b-endpoint",
         };
       },
       currentConversationUrl: () => "https://chatgpt.com/c/route-b-endpoint",
@@ -368,6 +369,7 @@ describe("Farol Model endpoint dispatches through the real Route B provider (pac
           deltaCount: 1,
           observedCharacters: text.length,
           outputText: text,
+          conversationUrl: "https://chatgpt.com/c/route-b-busy",
         };
       },
       currentConversationUrl: () => "https://chatgpt.com/c/route-b-busy",

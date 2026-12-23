@@ -181,6 +181,7 @@ describe("summary-only phase fences the Computer connector as the product compos
           deltaCount: 1,
           observedCharacters: text.length,
           outputText: text,
+          conversationUrl: "https://chatgpt.com/c/fence-a",
         };
       };
       // Task A's conversation: an ordinary turn, and, as the retained route,

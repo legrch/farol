@@ -71,6 +71,7 @@ class Page {
       outputText,
       turnUserId: "user-1",
       turnAssistantId: "assistant-1",
+      conversationUrl: this.url,
     };
   }
 

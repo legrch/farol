@@ -91,7 +91,7 @@ func (d desk) turn(ctx context.Context, out *question) (client.PageAnswer, error
 		return client.PageAnswer{}, err
 	}
 	said := client.PageAnswer{State: client.PageState(text(answer.State)), Code: text(answer.Code),
-		Turn: client.PageTurn{UserID: text(answer.UserId), AssistantID: text(answer.AssistantId)}}
+		Turn: client.PageTurn{UserID: text(answer.UserId), AssistantID: text(answer.AssistantId), URL: text(answer.Url)}}
 	if said.State != client.PageCompleted {
 		return said, nil
 	}

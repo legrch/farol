@@ -102,6 +102,10 @@ function completed(
       output: output.length > OUTPUT_CHARACTERS ? "" : output,
       facts: summaryHistory(history).facts() as unknown as Json,
     },
+    // What the page held as the turn ended, before anything more is awaited.
+    ...present("url", result.conversationUrl),
+    ...present("userId", result.turnUserId),
+    ...present("assistantId", result.turnAssistantId),
   };
 }
 

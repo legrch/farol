@@ -162,14 +162,14 @@ func stated(value *string) string {
 }
 
 // advanced is the attempt with what the page now says of it. What an earlier
-// record fixed is never taken back.
+// record fixed is never taken back or replaced.
 func advanced(a session.Attempt, phase session.Progress, url string, turn client.PageTurn) session.Attempt {
 	a.Phase = phase
 	for _, field := range []struct {
 		into  **string
 		value string
 	}{{&a.ConversationURL, url}, {&a.TurnUserID, turn.UserID}, {&a.TurnAssistantID, turn.AssistantID}} {
-		if field.value != "" {
+		if field.value != "" && stated(*field.into) == "" {
 			*field.into = text(field.value)
 		}
 	}
@@ -285,10 +285,7 @@ func (s *SummaryTurns) Request(ctx context.Context, ask session.SummaryAsk, orig
 		receipt, _ := unsent(code)
 		return withdraw(receipt)
 	case client.PageCompleted:
-		receipt := s.accept(ctx, key, original, held, answer)
-		// The turn is over whatever its output was worth.
-		s.lower(ctx, operation)
-		return receipt, nil
+		return s.settle(ctx, key, original, answer), nil
 	}
 	url := ""
 	if view, found := s.shown(ctx, held.ref); found {
@@ -397,9 +394,32 @@ func (s *SummaryTurns) observe(ctx context.Context, original session.Original) (
 		}
 		return unsettled(unresolved)
 	}
-	receipt := s.accept(ctx, key, original, held, answer)
-	s.lower(ctx, operation)
-	return receipt, nil
+	return s.settle(ctx, key, original, answer), nil
+}
+
+// settle takes a completed turn. The turn the attempt fixed is over whatever
+// its output was worth; another one says nothing about it, so the attempt and
+// its fence stay as they are.
+func (s *SummaryTurns) settle(ctx context.Context, key summaryKey, original session.Original, answer client.PageAnswer) session.SummaryReceipt {
+	if !s.recorded(ctx, original, answer.Turn) {
+		receipt, _ := unsettled(unresolved)
+		return receipt
+	}
+	receipt := s.accept(ctx, key, original, answer)
+	s.lower(ctx, original.OperationID)
+	return receipt
+}
+
+// recorded says whether a completed turn is the one the stored attempt names:
+// the same conversation and messages, wherever the page has moved since.
+func (s *SummaryTurns) recorded(ctx context.Context, original session.Original, turn client.PageTurn) bool {
+	attempt, found, err := s.deps.Traces.Attempt(context.WithoutCancel(ctx), original.Binding, original.OperationID)
+	if err != nil || !found {
+		return false
+	}
+	agrees := func(kept *string, said string) bool { return kept == nil || *kept == said }
+	return agrees(attempt.ConversationURL, turn.URL) && agrees(attempt.TurnUserID, turn.UserID) &&
+		agrees(attempt.TurnAssistantID, turn.AssistantID)
 }
 
 // lower takes a fence down. One that cannot be lowered stays up: fail closed.
@@ -428,8 +448,9 @@ func digestText(value string) string {
 
 func sourceCursor(url string) string { return "conversation:" + digestText(url) }
 
-// accept judges the output of a completed turn and keeps it.
-func (s *SummaryTurns) accept(ctx context.Context, key summaryKey, original session.Original, held heldPage, answer client.PageAnswer) session.SummaryReceipt {
+// accept judges the output of a completed turn and keeps it. The conversation
+// it is bound to is the one the turn ended in; no later read of the page is.
+func (s *SummaryTurns) accept(ctx context.Context, key summaryKey, original session.Original, answer client.PageAnswer) session.SummaryReceipt {
 	refuse := func(code string) session.SummaryReceipt {
 		if !s.released(ctx, key) {
 			code = summaryCleanupFailed
@@ -454,18 +475,14 @@ func (s *SummaryTurns) accept(ctx context.Context, key summaryKey, original sess
 	if content, err = session.Reconcile(content, answer.Facts, contentBytes); err != nil {
 		return refuse(err.Error())
 	}
-	view, found := s.shown(ctx, held.ref)
-	if !found {
-		receipt, _ := unsettled(unresolved)
-		return receipt
-	}
-	if view.Current == "" {
+	url := answer.Turn.URL
+	if url == "" {
 		return refuse(summaryCursorMissing)
 	}
-	identity := digestText(string(session.Encode([]any{original.OperationID, original.SourceBoundary, view.Current})))
+	identity := digestText(string(session.Encode([]any{original.OperationID, original.SourceBoundary, url})))
 	summary := session.Summary{
 		OperationID: original.OperationID, Binding: original.Binding,
-		ProviderOperationID: "summary-" + identity[:40], SourceCursor: sourceCursor(view.Current), Content: content,
+		ProviderOperationID: "summary-" + identity[:40], SourceCursor: sourceCursor(url), Content: content,
 	}
 	release := s.lock()
 	delete(s.pending, key)

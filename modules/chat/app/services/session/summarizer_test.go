@@ -98,6 +98,7 @@ type pages struct {
 	lost       bool // the answer to a sent prompt never arrives
 	unobserved bool
 	quit       context.CancelFunc // ends the call while its turn runs
+	after      string             // the conversation shown once the turn ended
 }
 
 func (p *pages) Check(context.Context, session.Original) (string, error) { return p.refusal, nil }
@@ -121,6 +122,9 @@ func (p *pages) Send(ctx context.Context, _ client.PageRef, _ session.Original, 
 	}
 	if p.lost {
 		return client.PageAnswer{}, failed
+	}
+	if p.after != "" {
+		p.view = client.PageView{Current: p.after, Retained: p.after}
 	}
 	return p.answer, nil
 }
@@ -165,7 +169,10 @@ func (f *fence) Lower(_ context.Context, op string) error {
 	return nil
 }
 
-const conversation = "https://chatgpt.com/c/one"
+const (
+	conversation = "https://chatgpt.com/c/one"
+	elsewhere    = "https://chatgpt.com/c/two"
+)
 
 type turns struct {
 	t        *testing.T
@@ -182,10 +189,18 @@ func summaryOutput() string {
 	return string(session.Encode(content.Value()))
 }
 
+// answered is the answer of a turn that ended in the summarized conversation.
+func answered() client.PageAnswer {
+	return client.PageAnswer{
+		State: client.PageCompleted, Output: summaryOutput(),
+		Turn: client.PageTurn{UserID: "user-1", URL: conversation},
+	}
+}
+
 func newTurns(t *testing.T, source session.Source) *turns {
 	p := &pages{
 		view:   client.PageView{Current: conversation, Retained: conversation},
-		answer: client.PageAnswer{State: client.PageCompleted, Output: summaryOutput()},
+		answer: answered(),
 	}
 	w := &turns{
 		t: t, pages: p, fence: &fence{raised: map[string]bool{}, pages: p},
@@ -268,7 +283,7 @@ func TestSummaryTurns(t *testing.T) {
 			}
 			w.restart()
 			w.want(w.observe(), session.ReceiptUnknown, unresolved, 1, true)
-			w.pages.answer = client.PageAnswer{State: client.PageCompleted, Output: summaryOutput()}
+			w.pages.answer = answered()
 			w.want(w.observe(), session.ReceiptCompleted, "", 1, false)
 			if w.pages.observes != 2 {
 				t.Fatal(w.pages.observes)
@@ -359,8 +374,39 @@ func TestSummaryTurns(t *testing.T) {
 		},
 		"a summary without a conversation has no cursor": func(t *testing.T) {
 			w := newTurns(t, session.RetainedAgent)
-			w.pages.view = client.PageView{}
+			w.pages.view, w.pages.answer.Turn.URL = client.PageView{}, ""
 			w.want(w.request(), session.ReceiptBlocked, summaryCursorMissing, 1, false)
+		},
+		"a summary stays with its conversation when the page moves on": func(t *testing.T) {
+			w := newTurns(t, session.RetainedAgent)
+			w.pages.after = elsewhere
+			receipt := w.request()
+			w.want(receipt, session.ReceiptCompleted, "", 1, false)
+			if receipt.SourceCursor != sourceCursor(conversation) || w.traces.summaries["operation-1"].SourceCursor != sourceCursor(conversation) {
+				t.Fatal("the summary went to another conversation", receipt.SourceCursor)
+			}
+		},
+		"a turn that is not the recorded one stays open, also after a restart": func(t *testing.T) {
+			for name, move := range map[string]func(*client.PageTurn){
+				"another conversation": func(turn *client.PageTurn) { turn.URL = elsewhere },
+				"no conversation":      func(turn *client.PageTurn) { turn.URL = "" },
+				"another message":      func(turn *client.PageTurn) { turn.UserID = "user-2" },
+			} {
+				w := newTurns(t, session.RetainedAgent)
+				move(&w.pages.answer.Turn)
+				for range 2 {
+					w.want(w.request(), session.ReceiptUnknown, unresolved, 1, true)
+					w.restart()
+					w.want(w.observe(), session.ReceiptUnknown, unresolved, 1, true)
+				}
+				attempt := w.traces.attempts["operation-1"]
+				if len(w.traces.summaries) != 0 || stated(attempt.ConversationURL) != conversation || stated(attempt.TurnUserID) != "user-1" || len(w.pages.resets) != 0 {
+					t.Fatal(name, w.traces.summaries, attempt, w.pages.resets)
+				}
+				// Read again where it was sent, it completes.
+				w.pages.answer = answered()
+				w.want(w.observe(), session.ReceiptCompleted, "", 1, false)
+			}
 		},
 		"a summary that could not be kept is answered from memory": func(t *testing.T) {
 			w := newTurns(t, session.RetainedAgent)
@@ -411,6 +457,14 @@ func TestSummaryRetirement(t *testing.T) {
 			if r := retire(w); r.Outcome != session.ReceiptRetired || !slices.Equal(w.pages.resets, []string{conversation}) ||
 				len(w.traces.summaries) != 0 || w.traces.retirements[binding].SourceCursor != sourceCursor(conversation) {
 				t.Fatal(r, w.pages.resets)
+			}
+		},
+		"never resets the conversation the page moved to as the turn ended": func(t *testing.T) {
+			w := newTurns(t, session.RetainedAgent)
+			w.pages.after = elsewhere
+			w.request()
+			if got := retire(w); got.Outcome != session.ReceiptBlocked || got.Code != retirementSuperseded || len(w.pages.resets) != 0 {
+				t.Fatal(got, w.pages.resets)
 			}
 		},
 		"never resets a newer conversation": func(t *testing.T) {

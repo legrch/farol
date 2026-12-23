@@ -25,6 +25,7 @@ const completed: ChatGptReadonlyTaskResult = {
   outputText: '{"a":1}',
   turnUserId: "user-1",
   turnAssistantId: "assistant-1",
+  conversationUrl: "https://chatgpt.test/c/a",
 };
 
 const ended = (
@@ -231,6 +232,22 @@ describe("submitting a summary", () => {
       },
     ]);
     expect(h.retained.state.typed).toHaveLength(1);
+  });
+
+  it("names the conversation the turn ended in, not the one shown after it", async () => {
+    const h = pages();
+    await h.driver.ask(ask("open"), link().value);
+    h.retained.fake.runReadonlyTask.mockImplementationOnce(async () => {
+      h.retained.state.url = "https://chatgpt.test/c/other";
+      return completed;
+    });
+    await expect(
+      h.driver.ask(ask("submit"), link().value),
+    ).resolves.toMatchObject({
+      url: "https://chatgpt.test/c/a",
+      userId: "user-1",
+      assistantId: "assistant-1",
+    });
   });
 
   it("types nothing when the send cannot be recorded", async () => {

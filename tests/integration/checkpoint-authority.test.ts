@@ -234,6 +234,7 @@ describe("CC-20 a checkpoint cannot resurrect revoked authority", () => {
             deltaCount: 1,
             observedCharacters: text.length,
             outputText: text,
+            conversationUrl: "https://chatgpt.com/c/authority-a",
           } satisfies ChatGptReadonlyTaskResult;
         },
         currentConversationUrl: () => "https://chatgpt.com/c/authority-a",

@@ -67,7 +67,8 @@ type PageRef struct {
 type PageView struct{ Current, Retained string }
 
 // PageTurn correlates the turn of a summary on its page. URL is the
-// conversation the page shows as it says so; empty when it shows none.
+// conversation the page shows as it says so; of a completed turn, the one it
+// held as the turn ended. Empty when it shows none.
 type PageTurn struct{ UserID, AssistantID, URL string }
 
 // PageState is how a summary turn ended on its page.
