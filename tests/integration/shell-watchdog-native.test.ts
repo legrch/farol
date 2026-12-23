@@ -6,6 +6,10 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { SHELL_WATCHDOG_SOURCE } from "../../src/modules/computer/infra/native/watchdog";
 
+// Bounds a hung controller: its readiness, its exit and its teardown each get
+// this long.
+const CONTROLLER_DEADLINE_MS = 10_000;
+
 const roots: string[] = [];
 
 afterEach(async () => {
@@ -21,23 +25,49 @@ async function directory() {
   return root;
 }
 
+async function bounded<T>(work: Promise<T>, step: "READY" | "EXIT") {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`WATCHDOG_${step}_DEADLINE`)),
+          CONTROLLER_DEADLINE_MS,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function started(command: string, authorityDeadlineAt: number, cwd: string) {
   const watchdog = spawn(process.execPath, ["-e", SHELL_WATCHDOG_SOURCE], {
     detached: true,
     stdio: ["ignore", "ignore", "ignore", "ipc"],
   });
-  const events: string[] = [];
-  const ready = new Promise<number>((resolve, reject) => {
-    watchdog.on("error", reject);
-    watchdog.on("message", (message: unknown) => {
-      const event = message as { type: string; pid?: number };
-      events.push(event.type);
-      if (event.type === "ready" && event.pid) resolve(event.pid);
+  const messages: Array<{ type: string; pid?: number }> = [];
+  const ended = new Promise<void>((resolve) => {
+    watchdog.once("exit", () => resolve());
+    // A controller that never started emits no exit.
+    watchdog.on("error", () => {
+      if (watchdog.pid === undefined) resolve();
     });
   });
-  const exited = new Promise<void>((resolve) =>
-    watchdog.once("exit", () => resolve()),
-  );
+  const ready = new Promise<number>((resolve, reject) => {
+    watchdog.on("message", (message: unknown) => {
+      const event = message as { type: string; pid?: number };
+      messages.push(event);
+      if (event.type === "ready" && event.pid) resolve(event.pid);
+    });
+    watchdog.once("error", reject);
+    watchdog.once("exit", (code, signal) =>
+      reject(new Error(`WATCHDOG_EXITED_BEFORE_READY:${code ?? signal}`)),
+    );
+  });
+  // Not every test awaits readiness.
+  ready.catch(() => undefined);
   watchdog.send({
     type: "start",
     executable: "/bin/zsh",
@@ -48,7 +78,24 @@ function started(command: string, authorityDeadlineAt: number, cwd: string) {
     commandDeadlineAt: Date.now() + 30_000,
     stdin: "",
   });
-  return { watchdog, events, ready, exited };
+  const exited = () => bounded(ended, "EXIT");
+  return {
+    watchdog,
+    messages,
+    events: () => messages.map((message) => message.type),
+    ready: () => bounded(ready, "READY"),
+    exited,
+    // Losing the channel tells the controller to end its own process group.
+    async close() {
+      if (watchdog.connected) watchdog.disconnect();
+      try {
+        await exited();
+      } catch (error) {
+        process.kill(-watchdog.pid!, "SIGKILL");
+        throw error;
+      }
+    },
+  };
 }
 
 describe.skipIf(process.platform !== "darwin")(
@@ -56,97 +103,59 @@ describe.skipIf(process.platform !== "darwin")(
   () => {
     it("never spawns a command after the absolute authority deadline", async () => {
       const workspace = await directory();
-      const watchdog = spawn(process.execPath, ["-e", SHELL_WATCHDOG_SOURCE], {
-        detached: true,
-        stdio: ["ignore", "ignore", "ignore", "ipc"],
-      });
-      const events: string[] = [];
-      const messages: unknown[] = [];
-      watchdog.on("message", (message: unknown) => {
-        events.push((message as { type: string }).type);
-        messages.push(message);
-      });
+      const run = started(
+        "printf forbidden > missed-deadline.txt",
+        Date.now() - 1,
+        workspace,
+      );
       try {
-        const exited = new Promise<void>((resolve) =>
-          watchdog.once("exit", () => resolve()),
+        await run.exited();
+        await expect(run.ready()).rejects.toThrow(
+          "WATCHDOG_EXITED_BEFORE_READY",
         );
-        watchdog.send({
-          type: "start",
-          executable: "/bin/zsh",
-          args: ["-c", "printf forbidden > missed-deadline.txt"],
-          cwd: workspace,
-          environment: { PATH: "/usr/bin:/bin" },
-          authorityDeadlineAt: Date.now() - 1,
-          commandDeadlineAt: Date.now() + 30_000,
-          stdin: "",
-        });
-        await exited;
-        expect(events).toContain("deadline");
-        expect(events).toContain("close");
-        expect(events).not.toContain("ready");
-        expect(messages).toContainEqual({
+        expect(run.events()).toContain("deadline");
+        expect(run.events()).toContain("close");
+        expect(run.events()).not.toContain("ready");
+        expect(run.messages).toContainEqual({
           type: "close",
           code: null,
           signal: null,
           reason: "deadline-before-spawn",
         });
-        expect(watchdog.exitCode !== null || watchdog.signalCode !== null).toBe(
-          true,
-        );
+        expect(
+          run.watchdog.exitCode !== null || run.watchdog.signalCode !== null,
+        ).toBe(true);
         await expect(
           fs.stat(path.join(workspace, "missed-deadline.txt")),
         ).rejects.toMatchObject({ code: "ENOENT" });
       } finally {
-        if (watchdog.connected) watchdog.send({ type: "stop" });
+        await run.close();
       }
     });
 
     it("terminates its owned process group when the MCP control channel disappears", async () => {
-      const watchdog = spawn(process.execPath, ["-e", SHELL_WATCHDOG_SOURCE], {
-        detached: true,
-        stdio: ["ignore", "ignore", "ignore", "ipc"],
-      });
+      const run = started("sleep 20", Date.now() + 60_000, os.tmpdir());
       try {
-        const ready = new Promise<number>((resolve, reject) => {
-          watchdog.on("error", reject);
-          watchdog.on("message", (message: unknown) => {
-            const event = message as { type?: string; pid?: number };
-            if (event.type === "ready" && event.pid) resolve(event.pid);
-          });
-        });
-        watchdog.send({
-          type: "start",
-          executable: "/bin/zsh",
-          args: ["-c", "sleep 20"],
-          cwd: os.tmpdir(),
-          environment: { PATH: "/usr/bin:/bin" },
-          authorityDeadlineAt: Date.now() + 60_000,
-          commandDeadlineAt: Date.now() + 30_000,
-          stdin: "",
-        });
-        const ownedPid = await ready;
+        const ownedPid = await run.ready();
         expect(() => process.kill(ownedPid, 0)).not.toThrow();
-        const exited = new Promise<void>((resolve) =>
-          watchdog.once("exit", () => resolve()),
-        );
-        watchdog.disconnect();
-        await exited;
-        expect(() => process.kill(-watchdog.pid!, 0)).toThrow();
+        run.watchdog.disconnect();
+        await run.exited();
+        expect(() => process.kill(-run.watchdog.pid!, 0)).toThrow();
       } finally {
-        if (watchdog.connected) watchdog.send({ type: "stop" });
+        await run.close();
       }
     });
 
     it("stops a running command at the absolute authority deadline, not at its timeout", async () => {
       const run = started("sleep 20", Date.now() + 2_000, await directory());
       try {
-        const pid = await run.ready;
-        await run.exited;
-        expect(run.events).toContain("deadline");
-        expect(run.events).toContain("close");
+        const pid = await run.ready();
+        await run.exited();
+        expect(run.events()).toContain("deadline");
+        expect(run.events()).toContain("close");
         expect(() => process.kill(pid, 0)).toThrow();
       } finally {
-        if (run.watchdog.connected) run.watchdog.send({ type: "stop" });
+        await run.close();
       }
     });
   },
