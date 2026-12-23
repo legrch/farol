@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { parseJSON } from "../bridge/frame";
 import { randomUUID } from "node:crypto";
-import { closedRecoveryHostMechanics as files } from "../../../src/apps/desktop/closed-empty-chat-recovery";
+import * as files from "./files";
 import {
   classifyRunMarker,
   currentBootTimeMs,

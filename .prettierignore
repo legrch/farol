@@ -11,9 +11,13 @@ modules/release/infra/native/identity/testdata/oracle.json
 tests/fixtures/release-updater-cases.json
 # Recorded by a Go test, byte for byte: one value or one row per line.
 tests/fixtures/release-update-wire.json
+# Recorded from TypeScript by its test: one row per line.
+tests/fixtures/tunnel-health.json
 # Recorded by a TypeScript test and replayed by Go: one row per line.
 tests/fixtures/computer-approval-cases.json
 tests/fixtures/computer-settings-cases.json
 # Recorded from the TypeScript owners, one row per line; Go replays them.
 tests/fixtures/connector-record-cases.json
 tests/fixtures/connector-verdict-cases.json
+# Verdicts and bytes computed by tests/unit/context-*-rows.test.ts: one row per line.
+tests/fixtures/context-*-rows.json

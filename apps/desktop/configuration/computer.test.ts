@@ -280,7 +280,6 @@ describe("configuration computer", () => {
     const settings = settingsWithWorkspace(workspace);
     const configuration = {
       snapshot: () => ({ status: "ready" as const, settings }),
-      rebindWorkspaceRootIdentity: vi.fn(),
       bindWorkspaceRootIdentity: vi.fn(),
       recordComputerVerification: vi.fn(async () => ({
         ok: true,
@@ -307,7 +306,6 @@ describe("configuration computer", () => {
     // pair is never rebound.
     expect(ports.inspectOwnerWorkspace).toHaveBeenCalledOnce();
     expect(configuration.withdrawDriftedWorkspaceChecks).not.toHaveBeenCalled();
-    expect(configuration.rebindWorkspaceRootIdentity).not.toHaveBeenCalled();
     expect(configuration.bindWorkspaceRootIdentity).not.toHaveBeenCalled();
     expect(configuration.recordComputerVerification).toHaveBeenCalledOnce();
   });
@@ -326,7 +324,6 @@ describe("configuration computer", () => {
       const settings = settingsWithWorkspace(workspace);
       const configuration = {
         snapshot: () => ({ status: "ready" as const, settings }),
-        rebindWorkspaceRootIdentity: vi.fn(),
         bindWorkspaceRootIdentity: vi.fn(),
         recordComputerVerification: vi.fn(async () => ({
           ok: true,
@@ -372,7 +369,6 @@ describe("configuration computer", () => {
       const settings = settingsWithWorkspace(workspace);
       const configuration = {
         snapshot: () => ({ status: "ready" as const, settings }),
-        rebindWorkspaceRootIdentity: vi.fn(),
         bindWorkspaceRootIdentity: vi.fn(),
         recordComputerVerification: vi.fn(async () => ({
           ok: true,
@@ -462,7 +458,6 @@ describe("configuration computer", () => {
     const settings = settingsWithWorkspace(workspace);
     const configuration = {
       snapshot: () => ({ status: "ready" as const, settings }),
-      rebindWorkspaceRootIdentity: vi.fn(),
       bindWorkspaceRootIdentity: vi.fn(),
       recordComputerVerification: vi.fn(async () => ({
         ok: true,

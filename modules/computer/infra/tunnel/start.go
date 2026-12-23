@@ -1,0 +1,270 @@
+//go:build unix
+
+package tunnel
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
+)
+
+const withdrawn = "CONNECTOR_ADMISSION_WITHDRAWN"
+
+var (
+	errWithdrawn = failure.New(failure.Refused, withdrawn)
+	// The same withdrawal after the start: the tunnel runs.
+	errInterrupted       = failure.New(failure.Unknown, withdrawn)
+	errExecutableInvalid = failure.New(failure.Refused, "CONNECTOR_EXECUTABLE_INVALID")
+	errStartInput        = failure.New(failure.Refused, "CONNECTOR_START_INPUT_INVALID")
+	errAlreadyRunning    = failure.New(failure.Refused, "CONNECTOR_ALREADY_RUNNING")
+)
+
+var digestText = regexp.MustCompile(`^[a-f0-9]{64}$`)
+
+// Start starts the tunnel and waits for its readiness. Ending the wait through
+// ctx or Check leaves the tunnel running for Stop.
+func (s *Supervisor) Start(ctx context.Context, start client.TunnelStart) (*client.TunnelStarted, error) {
+	r, result, err := s.launch(ctx, start)
+	if r == nil {
+		return result, err
+	}
+	return s.await(ctx, r, start.Check)
+}
+
+// launch spawns the group and registers it. It returns the run to wait for, or
+// the start's final answer.
+func (s *Supervisor) launch(ctx context.Context, start client.TunnelStart) (*run, *client.TunnelStarted, error) {
+	preparation, withdraw := context.WithCancel(ctx)
+	defer withdraw()
+	// A start whose outcome is unknown is not authority for another one, so
+	// every later caller gets its identity, whatever it asks for.
+	held, unresolved, err := s.claimStart(withdraw)
+	if held == nil {
+		return nil, unresolved, err
+	}
+	// The gate opens only after what this start came to is recorded.
+	defer s.release(held)
+	attempt, permitted, err := s.prepare(preparation, start)
+	// A start that Stop withdrew spawns nothing, whatever its preparation said.
+	if !s.dispatch(held) {
+		return nil, nil, errWithdrawn
+	}
+	if !permitted {
+		return nil, attempt, err
+	}
+	root := s.config.Root
+	for _, path := range []string{healthURLFile(root), pidFile(root)} {
+		if err := removeRuntimeFile(path); err != nil {
+			return nil, nil, err
+		}
+	}
+	arguments := runArguments(profileRoot(root), healthURLFile(root), pidFile(root))
+	process, err := s.system.spawn(s.config.Anchor, s.command(start.Executable.Path, arguments, 0))
+	if err != nil {
+		if failure.Of(err) == failure.Unknown {
+			attempt.Outcome = client.TunnelUnknown
+			s.mutex.Lock()
+			uncertain := *attempt
+			s.uncertain = &uncertain
+			s.mutex.Unlock()
+		}
+		return nil, attempt, nil
+	}
+	r := &run{process: process, generation: attempt.RuntimeGeneration, observed: make(chan struct{}), watched: make(chan struct{})}
+	s.mutex.Lock()
+	s.current = r
+	s.mutex.Unlock()
+	go s.watch(r)
+	return r, nil, nil
+}
+
+// prepare is everything before the one attempt. It may take long and call out,
+// so it holds the claim and no lock, and it touches nothing a later start owns.
+// Unless permitted, its other two results are the start's answer.
+func (s *Supervisor) prepare(ctx context.Context, start client.TunnelStart) (attempt *client.TunnelStarted, permitted bool, err error) {
+	if !admitted(ctx, start.Check) {
+		return nil, false, errWithdrawn
+	}
+	if err := validateStart(start); err != nil {
+		return nil, false, err
+	}
+	if s.State().Running {
+		return nil, false, errAlreadyRunning
+	}
+	if err := ensureRoots(s.config.Root); err != nil {
+		return nil, false, err
+	}
+	id, err := nonce()
+	if err != nil {
+		return nil, false, errNotStarted
+	}
+	attempt = &client.TunnelStarted{Outcome: client.TunnelUnreachable, RuntimeGeneration: deriveGeneration(id, start), Code: client.TunnelStartFailed}
+	if !admitted(ctx, start.Check) {
+		return nil, false, errWithdrawn
+	}
+	if s.config.Recheck != nil && s.config.Recheck(ctx) != nil {
+		return attempt, false, nil
+	}
+	if err := verifyExecutable(start.Executable); err != nil {
+		return nil, false, err
+	}
+	// The last question to the caller before the one attempt.
+	if !admitted(ctx, start.Check) {
+		return attempt, false, nil
+	}
+	return attempt, true, nil
+}
+
+// await observes one run until it is ready, ended, superseded by a Stop or out
+// of time.
+func (s *Supervisor) await(ctx context.Context, r *run, check func(context.Context) error) (*client.TunnelStarted, error) {
+	result := func(outcome client.TunnelOutcome, code string) *client.TunnelStarted {
+		return &client.TunnelStarted{Outcome: outcome, RuntimeGeneration: r.generation, Code: code}
+	}
+	superseded := func() *client.TunnelStarted { return result(client.TunnelUnreachable, client.TunnelExitedEarly) }
+	// terminal is what the client's observed end or a Stop says about the start.
+	terminal := func() *client.TunnelStarted {
+		s.mutex.Lock()
+		defer s.mutex.Unlock()
+		switch {
+		case s.current != r:
+			return superseded()
+		case r.exit == nil:
+			return nil
+		case r.exit.Exited:
+			return superseded()
+		}
+		return result(client.TunnelUnreachable, client.TunnelUnobserved)
+	}
+	// fail ends the group before a failed start is reported, keeping its code.
+	// The proof of that end alone decides the outcome: with it the start is
+	// unreachable, without it unknown and the run stays owned.
+	fail := func(failed *client.TunnelStarted, grace, limit time.Duration) *client.TunnelStarted {
+		if !s.holds(r) {
+			return superseded()
+		}
+		proven := s.end(r, grace, limit)
+		if !s.holds(r) {
+			return superseded()
+		}
+		if !proven {
+			failed.Outcome = client.TunnelUnknown
+			return failed
+		}
+		s.forget(r)
+		return failed
+	}
+	// stopped is the answer to one question between two steps: the client's
+	// end wins over a withdrawn admission.
+	stopped := func() (*client.TunnelStarted, error) {
+		if failed := terminal(); failed != nil {
+			return fail(failed, s.limits.grace, s.limits.kill), nil
+		}
+		if !admitted(ctx, check) {
+			return nil, errInterrupted
+		}
+		return nil, nil
+	}
+	healthFile := healthURLFile(s.config.Root)
+	deadline := s.system.now().Add(s.config.Readiness)
+	published := false
+	for !s.system.now().After(deadline) {
+		if answer, err := stopped(); answer != nil || err != nil {
+			return answer, err
+		}
+		base, err := readHealthURL(healthFile)
+		if err != nil {
+			return fail(result(client.TunnelUnreachable, client.TunnelStartFailed), s.limits.grace, s.limits.kill), nil
+		}
+		if answer, err := stopped(); answer != nil || err != nil {
+			return answer, err
+		}
+		published = published || base != ""
+		if left := deadline.Sub(s.system.now()); base != "" && left > 0 {
+			// The request has only the readiness time that is left. Its end is
+			// ours, not the caller's: ctx stays alive.
+			probe, cancel := context.WithTimeout(ctx, left)
+			ready := s.system.ready(probe, base+"/readyz")
+			cancel()
+			if answer, err := stopped(); answer != nil || err != nil {
+				return answer, err
+			}
+			// Asked again: a late answer publishes nothing.
+			if ready && !s.system.now().After(deadline) && s.publish(r, base) {
+				started := result(client.TunnelReady, "")
+				started.HealthURL = base
+				return started, nil
+			}
+		}
+		remaining := deadline.Sub(s.system.now())
+		if remaining <= 0 {
+			break
+		}
+		<-s.system.after(min(s.limits.poll, remaining))
+		if answer, err := stopped(); answer != nil || err != nil {
+			return answer, err
+		}
+	}
+	if !s.holds(r) {
+		return superseded(), nil
+	}
+	if !published {
+		return fail(result(client.TunnelUnreachable, client.TunnelReadinessTimeout), s.limits.startup, s.limits.startup), nil
+	}
+	// A client that published its health but never became ready may be at
+	// work: it keeps running until Stop.
+	return result(client.TunnelUnknown, client.TunnelReadinessTimeout), nil
+}
+
+func (s *Supervisor) holds(r *run) bool {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	return s.current == r
+}
+
+// publish makes base the endpoint of a run that is still the current one and
+// whose client has not ended.
+func (s *Supervisor) publish(r *run, base string) bool {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	if s.current != r || r.exit != nil {
+		return false
+	}
+	r.health = base
+	return true
+}
+
+func admitted(ctx context.Context, check func(context.Context) error) bool {
+	return ctx.Err() == nil && (check == nil || check(ctx) == nil)
+}
+
+func validateStart(start client.TunnelStart) error {
+	if !absolute(start.Executable.Path) {
+		return errExecutableInvalid
+	}
+	if !digestText.MatchString(start.Executable.SHA256) || start.ConnectorGeneration == 0 || start.ComputerGeneration == 0 ||
+		!digestText.MatchString(start.BuildID) || !digestText.MatchString(start.LaunchContractSHA256) {
+		return errStartInput
+	}
+	return nil
+}
+
+// deriveGeneration is one digest over a nonce and the exact identity started.
+func deriveGeneration(nonce string, start client.TunnelStart) string {
+	sum := sha256.Sum256([]byte(strings.Join([]string{
+		nonce,
+		start.Executable.SHA256,
+		strconv.FormatUint(start.ConnectorGeneration, 10),
+		strconv.FormatUint(start.ComputerGeneration, 10),
+		start.BuildID,
+		start.LaunchContractSHA256,
+	}, "\x00")))
+	return hex.EncodeToString(sum[:])
+}
