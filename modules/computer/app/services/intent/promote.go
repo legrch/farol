@@ -52,7 +52,7 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 	if c.withdrawn {
 		return nil, intentdomain.Refusal("read_intent_withdrawn")
 	}
-	if c.account == nil || c.accountRevoked {
+	if c.account == nil {
 		return nil, intentdomain.Refusal("read_intent_account_not_approved")
 	}
 	if c.modelCapture == nil || c.modelCapture.Selection != in.Selection || c.modelCapture.Resolution != in.Resolution || c.modelCapture.Required != in.Required {

@@ -9,10 +9,7 @@ import (
 	intentdomain "github.com/legrch/farol/modules/computer/domain/intent"
 )
 
-var (
-	errAccountUnconfirmed = errors.New("read_intent_account_unconfirmed")
-	errRevokeUnconfirmed  = errors.New("read_intent_account_revoke_unconfirmed")
-)
+var errAccountUnconfirmed = errors.New("read_intent_account_unconfirmed")
 
 // Approval is an explicit owner confirmation of one retained account
 // observation, kept exactly as it was sent so that a replay compares exactly.
@@ -50,7 +47,7 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 	if err != nil {
 		return nil, err
 	}
-	if c.withdrawn || c.accountRevoked {
+	if c.withdrawn {
 		return nil, intentdomain.Refusal("read_intent_account_retired")
 	}
 	if c.accountReceipt != nil {
@@ -95,46 +92,4 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 	retained := approved
 	c.accountInput, c.accountReceipt = &in, &retained
 	return &ApproveResult{Approved: approved}, nil
-}
-
-// RevokeCommand revokes one preview's approval by its ID.
-type RevokeCommand struct {
-	OperationID string
-	Invalid     bool
-	Receipt     peer.IntentReceipt
-	ApprovalID  string
-}
-
-// RevokeResult reports the known revocation.
-type RevokeResult struct{}
-
-// Revoke withdraws the preview's one approval. It consults and refreshes no
-// provider and remains available after expiry or promotion.
-func (s *Service) Revoke(ctx context.Context, cmd RevokeCommand) (*RevokeResult, error) {
-	s.deps.Effects.Lock()
-	defer s.deps.Effects.Unlock()
-	if ctx == nil || ctx.Err() != nil || cmd.Invalid {
-		return nil, intentdomain.Refusal("read_intent_account_invalid")
-	}
-	c, err := s.lookup(cmd.Receipt)
-	if err != nil {
-		return nil, err
-	}
-	if c.account == nil || c.accountReceipt == nil || c.accountReceipt.ApprovalID != cmd.ApprovalID {
-		return nil, intentdomain.Refusal("read_intent_account_not_owned")
-	}
-	if c.accountRevoked {
-		return &RevokeResult{}, nil
-	}
-	if err = s.deps.Claim(cmd.OperationID); err != nil {
-		return nil, err
-	}
-	// The one-shot account owner has exactly one approval: revision 1 to 2.
-	revision, err := c.account.Revoke(ctx, 1)
-	if err != nil || revision != 2 || ctx.Err() != nil {
-		s.deps.Root.Poison()
-		return nil, errRevokeUnconfirmed
-	}
-	c.accountRevoked = true
-	return &RevokeResult{}, nil
 }

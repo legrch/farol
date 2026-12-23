@@ -13,7 +13,7 @@ import (
 // unclassified, so the desktop reports it unknown.
 func TestCancelAndResumeReachTheExactHandle(t *testing.T) {
 	f, h := wired(t)
-	step(t, f, "send", "send", h)
+	send(t, f, h)
 	writes := len(f.journal.entries)
 	out, err := chatStartWireCall(t, f.ingress, "chat.conversation.cancel", "cancel", wire.ChatHandleRequest{HandleId: h.HandleId})
 	decoded[wire.Empty](t, out, err)

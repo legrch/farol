@@ -82,7 +82,7 @@ func TestAccountGuardsOnlyTheApprovedPrincipal(t *testing.T) {
 			t.Fatal(current, err)
 		}
 	}
-	if revision, err := account.Revoke(ctx, 1); revision != 2 || err != nil {
+	if revision, err := revokeGrant(ctx, account); revision != 2 || err != nil {
 		t.Fatal(revision, err)
 	}
 	if err := current.WithCurrent(ctx, func(*peer.TaskBinding) error { return nil }); err == nil || inspected != 1 {
@@ -119,4 +119,9 @@ func TestAccountNeedsACompleteScope(t *testing.T) {
 	if account, err := owner.Account(clock{}); account != nil || err == nil {
 		t.Fatal(account, err)
 	}
+}
+
+// revokeGrant withdraws the grant at Chat's own owner of it.
+func revokeGrant(ctx context.Context, opened peer.IntentAccount) (uint64, error) {
+	return opened.(*account).owner.Revoke(ctx, 1)
 }

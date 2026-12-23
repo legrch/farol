@@ -99,10 +99,7 @@ func TestPromoteRefusalsFollowTheirOrder(t *testing.T) {
 
 func TestPromoteNeedsALiveApprovalAndNoWithdrawal(t *testing.T) {
 	ctx := context.Background()
-	w, receipt, approval := resolvedWorld(t)
-	if _, err := w.service.Revoke(ctx, intentsvc.RevokeCommand{OperationID: "revoke", Receipt: receipt, ApprovalID: approval}); err != nil {
-		t.Fatal(err)
-	}
+	w, receipt := admitted(t)
 	if _, err := w.service.Promote(ctx, promoteCommand(receipt)); outcome(err) != "refused read_intent_account_not_approved" {
 		t.Fatal(err)
 	}

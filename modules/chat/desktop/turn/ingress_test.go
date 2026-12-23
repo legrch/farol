@@ -43,7 +43,7 @@ func TestIngressMethodSetAndConcurrency(t *testing.T) {
 		got = append(got, name)
 	}
 	slices.Sort(got)
-	want := []string{"account.revoke", "cancel concurrent", "create", "events", "frame.ack", "observe concurrent", "prepare concurrent", "result", "result.ack", "resume concurrent", "send concurrent", "start", "state", "submission"}
+	want := []string{"account.revoke", "cancel concurrent", "create", "events", "frame.ack", "observe concurrent", "result", "result.ack", "resume concurrent", "start", "state", "submission"}
 	for i := range want {
 		want[i] = "chat.conversation." + want[i]
 	}
@@ -61,7 +61,6 @@ func TestIngressRefusesEnvelopesAndUnknownHandles(t *testing.T) {
 	}
 	deadline := "1"
 	bodies := map[string]func(handle string) any{
-		"send":       func(id string) any { return wire.ChatAction{HandleId: id, DeadlineMillis: deadline} },
 		"observe":    func(id string) any { return wire.ChatAction{HandleId: id, DeadlineMillis: deadline} },
 		"cancel":     func(id string) any { return wire.ChatHandleRequest{HandleId: id} },
 		"resume":     func(id string) any { return wire.ChatHandleRequest{HandleId: id} },
@@ -89,7 +88,7 @@ func TestIngressRefusesEnvelopesAndUnknownHandles(t *testing.T) {
 			}
 		}
 	}
-	for _, method := range []string{"start", "account.revoke", "create", "prepare"} {
+	for _, method := range []string{"start", "account.revoke", "create"} {
 		out, err := chatStartWireCall(t, f.ingress, "chat.conversation."+method, "", map[string]string{})
 		if err != nil || out == nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
 			t.Fatal(method, out, err)

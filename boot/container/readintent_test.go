@@ -681,11 +681,6 @@ func TestReadIntentRefusalOrderAndClasses(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	revoke := func(t *testing.T, o *owner) {
-		if _, err := o.computer.revokeReadAccount(ctx, "setup-revoke", readRevocation{Admission: o.receipt, ApprovalId: o.approval}); err != nil {
-			t.Fatal(err)
-		}
-	}
 	promote := func(t *testing.T, o *owner) {
 		if _, err := o.computer.promoteRead(ctx, "setup-promote", readIntentPromotion(o.receipt)); err != nil {
 			t.Fatal(err)
@@ -730,10 +725,6 @@ func TestReadIntentRefusalOrderAndClasses(t *testing.T) {
 		v, err := o.computer.withdrawRead(ctx, "probe", readWithdrawal{Admission: o.receipt})
 		return readIntentClass(v, err)
 	}
-	doRevoke := func(o *owner) string {
-		v, err := o.computer.revokeReadAccount(ctx, "probe", readRevocation{Admission: o.receipt, ApprovalId: o.approval})
-		return readIntentClass(v, err)
-	}
 	crossed := func(o *owner) { o.receipt.StoreRevision = "999" }
 	type step = func(*testing.T, *owner)
 	for _, test := range []struct {
@@ -744,15 +735,12 @@ func TestReadIntentRefusalOrderAndClasses(t *testing.T) {
 		claim bool
 	}{
 		{"promote a withdrawn preview before its account", []step{withdraw}, doPromote(nil), "refused read_intent_withdrawn", false},
-		{"promote a withdrawn preview before its revocation", []step{approve, revoke, withdraw}, doPromote(nil), "refused read_intent_withdrawn", false},
-		{"promote a revoked account before its selection", []step{approve, revoke}, doPromote(nil), "refused read_intent_account_not_approved", false},
+		{"promote a withdrawn preview before its approval", []step{approve, withdraw}, doPromote(nil), "refused read_intent_withdrawn", false},
 		{"promote without a resolution", []step{approve}, doPromote(nil), "refused read_intent_selection_not_owned", false},
 		{"promote a changed replay", []step{approve, resolve, promote}, doPromote(func(in *readPromotion) { in.Prompt = "other" }), "unknown read_intent_conflict", false},
-		{"promote an exact replay after revocation", []step{approve, resolve, promote, revoke}, doPromote(nil), "ok", false},
 		{"promote an exact replay after deactivation", []step{approve, resolve, promote, deactivate}, doPromote(nil), "ok", false},
 		{"promote after deactivation", []step{approve, resolve, deactivate}, doPromote(nil), "unknown read_intent_authority_withdrawn", true},
 		{"approve a withdrawn exact replay", []step{approve, withdraw}, doApprove(nil), "refused read_intent_account_retired", false},
-		{"approve a revoked exact replay", []step{approve, revoke}, doApprove(nil), "refused read_intent_account_retired", false},
 		{"approve a changed replay", []step{approve}, doApprove(func(in *readAccountConfirmation) { in.Observation.ExpiresAtMillis = "99" }), "refused read_intent_account_conflict", false},
 		{"approve an exact replay after promotion", []step{approve, resolve, promote}, doApprove(nil), "ok", false},
 		{"approve an exact replay after deactivation", []step{approve, deactivate}, doApprove(nil), "ok", false},
@@ -762,7 +750,6 @@ func TestReadIntentRefusalOrderAndClasses(t *testing.T) {
 			return doApprove(func(in *readAccountConfirmation) { in.ConfirmedPrincipalKey = strings.Repeat("d", 64) })(o)
 		}, "refused read_intent_account_invalid", false},
 		{"approve crossed", nil, func(o *owner) string { crossed(o); return doApprove(nil)(o) }, "unknown read_intent_not_owned", false},
-		{"resolve a revoked exact replay", []step{approve, resolve, revoke}, doResolve(nil), "refused read_intent_account_not_approved", false},
 		{"resolve a withdrawn exact replay", []step{approve, resolve, withdraw}, doResolve(nil), "refused read_intent_account_not_approved", false},
 		{"resolve a changed replay", []step{approve, resolve}, doResolve(func(in *readSelection) { in.Profiles[0].Id = "other" }), "refused read_intent_selection_conflict", false},
 		{"resolve an exact replay after promotion", []step{approve, resolve, promote}, doResolve(nil), "ok", false},
@@ -775,10 +762,6 @@ func TestReadIntentRefusalOrderAndClasses(t *testing.T) {
 		{"withdraw a promoted preview", []step{approve, resolve, promote}, doWithdraw, "unknown read_intent_already_promoted", false},
 		{"withdraw after deactivation", []step{deactivate}, doWithdraw, "ok", true},
 		{"withdraw crossed", nil, func(o *owner) string { crossed(o); return doWithdraw(o) }, "unknown read_intent_not_owned", false},
-		{"revoke without an approval", nil, func(o *owner) string { o.approval = "unowned"; return doRevoke(o) }, "refused read_intent_account_not_owned", false},
-		{"revoke after withdrawal", []step{approve, withdraw}, doRevoke, "ok", true},
-		{"revoke after promotion", []step{approve, resolve, promote}, doRevoke, "ok", true},
-		{"revoke after deactivation", []step{approve, deactivate}, doRevoke, "ok", true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f, computer, a := readIntentUnapprovedFixture(t)
@@ -827,10 +810,6 @@ func TestReadIntentLateOutcomesAfterTheClaim(t *testing.T) {
 		v, err := l.computer.withdrawRead(l.ctx, "probe", readWithdrawal{Admission: l.receipt})
 		return readIntentClass(v, err)
 	}
-	revoke := func(l late) string {
-		v, err := l.computer.revokeReadAccount(l.ctx, "probe", readRevocation{Admission: l.receipt, ApprovalId: l.approval})
-		return readIntentClass(v, err)
-	}
 	for _, test := range []struct {
 		name               string
 		approved, resolved bool
@@ -845,7 +824,6 @@ func TestReadIntentLateOutcomesAfterTheClaim(t *testing.T) {
 		{"resolve withdrawn", true, false, false, resolve, "unknown read_intent_selection_unconfirmed", true},
 		{"promote cancelled", true, true, true, promote, "unknown read_intent_promotion_unconfirmed", true},
 		{"withdraw cancelled", false, false, true, withdraw, "unknown read_intent_withdrawal_unconfirmed", true},
-		{"revoke cancelled", true, false, true, revoke, "unknown read_intent_account_revoke_unconfirmed", true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f, computer, a := readIntentUnapprovedFixture(t)
@@ -1457,10 +1435,6 @@ type (
 		Admission                computerpeer.IntentReceipt
 		ApprovalId, PrincipalKey string
 	}
-	readRevocation struct {
-		Admission  computerpeer.IntentReceipt
-		ApprovalId string
-	}
 	readSelection struct {
 		Admission computerpeer.IntentReceipt
 		Policy    wire.ChatModelPolicy
@@ -1505,12 +1479,6 @@ func (s *ComputerIngress) approveReadAccount(ctx context.Context, operation stri
 		return nil, err
 	}
 	return &readApproved{Admission: in.Admission, ApprovalId: out.Approved.ApprovalID, PrincipalKey: out.Approved.PrincipalKey}, nil
-}
-func (s *ComputerIngress) revokeReadAccount(ctx context.Context, operation string, in readRevocation) (*readWithdrawn, error) {
-	if _, err := s.intents.Revoke(ctx, intentsvc.RevokeCommand{OperationID: operation, Receipt: in.Admission, ApprovalID: in.ApprovalId}); err != nil {
-		return nil, err
-	}
-	return &readWithdrawn{Admission: in.Admission}, nil
 }
 
 // resolveRead resolves as the read-only task does: the wire arrays mapped by

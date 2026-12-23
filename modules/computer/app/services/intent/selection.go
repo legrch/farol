@@ -39,7 +39,7 @@ func (s *Service) Resolve(ctx context.Context, cmd ResolveCommand) (*ResolveResu
 	if err != nil {
 		return nil, err
 	}
-	if c.withdrawn || c.accountRevoked || c.account == nil || c.accountReceipt == nil {
+	if c.withdrawn || c.account == nil || c.accountReceipt == nil {
 		return nil, intentdomain.Refusal("read_intent_account_not_approved")
 	}
 	if c.modelCapture != nil {

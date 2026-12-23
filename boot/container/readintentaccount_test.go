@@ -2,7 +2,6 @@ package container
 
 import (
 	"context"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -115,47 +114,6 @@ func TestReadIntentAccountRefusesInvalidOrStaleConfirmationBeforeGrant(t *testin
 	}
 }
 
-func TestReadIntentAccountRevokeBlocksQueuedSendAndCannotBeReapproved(t *testing.T) {
-	f, computer, a := readIntentFixture(t)
-	ctx := context.Background()
-	c, _ := computer.capturedRead(a)
-	receipt := *c.Approved()
-	h, err := computer.promoteRead(ctx, "queued-send", readIntentPromotion(a))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = f.ingress.Facade().PrepareNext(ctx, 10000); err != nil {
-		t.Fatal(err)
-	}
-	request := readRevocation{Admission: a, ApprovalId: receipt.ApprovalID}
-	wrong := request
-	wrong.ApprovalId = "copied-unowned"
-	if _, err = computer.revokeReadAccount(ctx, "wrong-revoke", wrong); err == nil {
-		t.Fatal("wrong approval selected")
-	}
-	before := len(f.journal.entries)
-	result, err := computer.revokeReadAccount(ctx, "explicit-revoke", request)
-	if err != nil || result == nil || result.Admission != a || len(f.journal.entries) != before {
-		t.Fatal("revoke", result, err)
-	}
-	claims := computer.claims().Len()
-	again, err := computer.revokeReadAccount(ctx, "duplicate-revoke", request)
-	if err != nil || !reflect.DeepEqual(result, again) || computer.claims().Len() != claims {
-		t.Fatal("revoke replay", again, err)
-	}
-	if _, err = computer.approveReadAccount(ctx, "replace-revoked", readAccountInput(a)); err == nil {
-		t.Fatal("revoked intent approved again")
-	}
-	actual, _ := f.ingress.Get(h.HandleId)
-	if err = actual.Conversation.Send(ctx, 10000); err != nil || f.physical.sends != 0 {
-		t.Fatal("revoked grant sent", err)
-	}
-	terminal, err := actual.Conversation.Result(ctx)
-	if err != nil || terminal.Code != "SEND_NOT_SENT" {
-		t.Fatal("refusal lost", terminal, err)
-	}
-}
-
 func readAccountAdmitted(t *testing.T) (*chatComputerFixture, *ComputerIngress, computerpeer.IntentReceipt) {
 	t.Helper()
 	f := newChatComputerFixture(t)
@@ -174,15 +132,14 @@ func readAccountAdmitted(t *testing.T) (*chatComputerFixture, *ComputerIngress, 
 	return f, computer, *a
 }
 
-func TestReadIntentAccountApprovalAndRevoke(t *testing.T) {
+func TestReadIntentAccountApproval(t *testing.T) {
 	f, computer, a := readAccountAdmitted(t)
 	r, err := computer.approveReadAccount(context.Background(), "account", readAccountInput(a))
 	if err != nil || r.Admission != a || r.PrincipalKey != readAccountInput(a).ConfirmedPrincipalKey {
 		t.Fatal("approval crossed", r, err)
 	}
-	v, err := computer.revokeReadAccount(context.Background(), "revoke", readRevocation{Admission: a, ApprovalId: r.ApprovalId})
-	if err != nil || v.Admission != a || f.physical.sends != 0 {
-		t.Fatal("revoke", v, err)
+	if f.physical.sends != 0 {
+		t.Fatal("an approval sent")
 	}
 }
 
@@ -192,7 +149,7 @@ func (c readAccountHookClock) NowMillis() uint64 { c.hook(); return 1 }
 
 func TestReadIntentAccountClassifiesKnownRefusalWithoutGrant(t *testing.T) {
 	ctx := context.Background()
-	for _, variant := range []string{"stale", "expired", "principal", "revoke-id"} {
+	for _, variant := range []string{"stale", "expired", "principal"} {
 		t.Run(variant, func(t *testing.T) {
 			f, computer, a := readAccountAdmitted(t)
 			input := readAccountInput(a)
@@ -206,22 +163,15 @@ func TestReadIntentAccountClassifiesKnownRefusalWithoutGrant(t *testing.T) {
 			case "principal":
 				input.ConfirmedPrincipalKey = strings.Repeat("d", 64)
 				code = "read_intent_account_invalid"
-			case "revoke-id":
-				_ = approveReadAccountFixture(t, computer, a)
-				code = "read_intent_account_not_owned"
 			}
 			before := len(f.journal.entries)
 			var err error
-			if variant == "revoke-id" {
-				_, err = computer.revokeReadAccount(ctx, "known-refusal", readRevocation{Admission: a, ApprovalId: "other-approval"})
-			} else {
-				_, err = computer.approveReadAccount(ctx, "known-refusal", input)
-			}
+			_, err = computer.approveReadAccount(ctx, "known-refusal", input)
 			if out, mapped := readAccountOutcome(err); mapped != nil || out.Status != "refused" || out.Code != code {
 				t.Fatal("known refusal lost", out, mapped)
 			}
 			c, err := computer.capturedRead(a)
-			if err != nil || (variant != "revoke-id" && c.Account() != nil) || (variant == "revoke-id" && c.Revoked()) || len(f.journal.entries) != before || f.physical.sends != 0 {
+			if err != nil || c.Account() != nil || len(f.journal.entries) != before || f.physical.sends != 0 {
 				t.Fatal("refusal changed grant/journal or sent", err)
 			}
 			if (variant == "stale" || variant == "expired") && computer.claims().State("known-refusal") == fence.Absent {

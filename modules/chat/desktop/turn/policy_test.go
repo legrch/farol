@@ -6,7 +6,8 @@ import (
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/domain/selection"
 )
 
 func TestChatModelPolicyBoundsItsWireArrays(t *testing.T) {
@@ -72,44 +73,24 @@ func TestChatModelPolicyBoundsItsWireArrays(t *testing.T) {
 	}
 }
 
-func TestCataloguePolicyPublishesEveryMappedValue(t *testing.T) {
+func TestChatModelPolicyKeepsEveryMappedValue(t *testing.T) {
 	effort := "effort"
 	policy := wire.ChatModelPolicy{DefaultHarness: "harness", Harnesses: []wire.ChatHarnessPolicy{{Name: "harness", DefaultModel: "alias", Models: []wire.ChatConfiguredModel{{Alias: "alias", Model: "runtime", DefaultEffort: &effort}}}}}
 	profiles := []wire.ChatBrowserModelProfile{{Id: "id", Executor: "executor", RuntimeModel: "runtime", ModelId: "canonical", DefaultEffort: "default", Mode: "mode",
 		Efforts: []wire.ChatModelEffort{{Requested: "requested", Resolved: "resolved"}}}}
 	profiles[0].Required.Model, profiles[0].Required.Mode = true, true
-	gotPolicy, gotProfiles, err := CataloguePolicy(policy, profiles)
+	gotPolicy, gotProfiles, err := ModelPolicy(policy, profiles)
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantPolicy := conversation.ModelPolicy{DefaultHarness: "harness", Harnesses: map[string]conversation.ModelHarnessPolicy{"harness": {DefaultModel: "alias", Models: map[string]conversation.ConfiguredModel{"alias": {Model: "runtime", DefaultEffort: &effort}}}}}
-	wantProfiles := []conversation.BrowserModelProfile{{ID: "id", Executor: "executor", RuntimeModel: "runtime", ModelID: "canonical", DefaultEffort: "default", Mode: "mode",
-		Efforts: []conversation.BrowserModelEffort{{Requested: "requested", Resolved: "resolved"}}, Required: conversation.RequiredControls{Model: true, Mode: true}}}
+	wantPolicy := client.ModelPolicy{DefaultHarness: "harness", Harnesses: map[string]client.ModelHarnessPolicy{"harness": {DefaultModel: "alias", Models: map[string]client.ConfiguredModel{"alias": {Model: "runtime", DefaultEffort: &effort}}}}}
+	wantProfiles := []client.BrowserModelProfile{{ID: "id", Executor: "executor", RuntimeModel: "runtime", ModelID: "canonical", DefaultEffort: "default", Mode: "mode",
+		Efforts: []client.BrowserModelEffort{{Requested: "requested", Resolved: "resolved"}}, Required: selection.RequiredControls{Model: true, Mode: true}}}
 	if !reflect.DeepEqual(gotPolicy, wantPolicy) || !reflect.DeepEqual(gotProfiles, wantProfiles) {
 		t.Fatalf("%+v %+v", gotPolicy, gotProfiles)
 	}
 	policy.Harnesses = nil
-	if _, got, err := CataloguePolicy(policy, profiles); err == nil || err.Error() != "chat_model_selection_invalid" || got != nil {
+	if _, got, err := ModelPolicy(policy, profiles); err == nil || err.Error() != "chat_model_selection_invalid" || got != nil {
 		t.Fatal("refusal changed", got, err)
-	}
-}
-
-func TestCataloguePolicySharesNoEffortWithTheWire(t *testing.T) {
-	effort := "effort"
-	policy := wire.ChatModelPolicy{DefaultHarness: "harness", Harnesses: []wire.ChatHarnessPolicy{{Name: "harness", DefaultModel: "alias", Models: []wire.ChatConfiguredModel{{Alias: "alias", Model: "runtime", DefaultEffort: &effort}}}}}
-	profiles := []wire.ChatBrowserModelProfile{{Id: "id", Executor: "executor", RuntimeModel: "runtime", ModelId: "canonical", DefaultEffort: "default", Mode: "mode",
-		Efforts: []wire.ChatModelEffort{{Requested: "requested", Resolved: "resolved"}}}}
-	published, _, err := CataloguePolicy(policy, profiles)
-	if err != nil {
-		t.Fatal(err)
-	}
-	kept := published.Harnesses["harness"].Models["alias"].DefaultEffort
-	effort = "changed by the host"
-	if kept == nil || *kept != "effort" {
-		t.Fatal("the host changed the published effort")
-	}
-	*kept = "changed by the reader"
-	if effort != "changed by the host" {
-		t.Fatal("the reader changed the host's effort")
 	}
 }

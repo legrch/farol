@@ -88,7 +88,6 @@ type preview struct {
 	account        peer.IntentAccount
 	accountInput   *Approval
 	accountReceipt *Approved
-	accountRevoked bool
 	modelInput     [32]byte
 	modelCapture   *peer.IntentCapture
 	promoteInput   *peer.IntentPromotion

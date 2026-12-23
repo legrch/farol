@@ -130,10 +130,10 @@ func TestReadIntentSelectionRefusesCrossedPromotion(t *testing.T) {
 	}
 }
 func TestReadIntentSelectionRefusesInvalidPolicyBeforeClaim(t *testing.T) {
-	for _, variant := range []string{"duplicate-harness", "duplicate-model", "unsupported-runtime", "duplicate-profile", "unsupported-effort", "wrong-mode", "connector", "owner", "task", "withdrawn", "revoked", "authority", "cancelled"} {
+	for _, variant := range []string{"duplicate-harness", "duplicate-model", "unsupported-runtime", "duplicate-profile", "unsupported-effort", "wrong-mode", "connector", "owner", "task", "withdrawn", "authority", "cancelled"} {
 		t.Run(variant, func(t *testing.T) {
 			f, s, a := readIntentUnapprovedFixture(t)
-			approval := approveReadAccountFixture(t, s, a)
+			approveReadAccountFixture(t, s, a)
 			in := readSelectionInput(a)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
@@ -159,10 +159,6 @@ func TestReadIntentSelectionRefusesInvalidPolicyBeforeClaim(t *testing.T) {
 				in.Admission.TaskID = "crossed"
 			case "withdrawn":
 				if _, err := s.withdrawRead(ctx, "withdraw", readWithdrawal{Admission: a}); err != nil {
-					t.Fatal(err)
-				}
-			case "revoked":
-				if _, err := s.revokeReadAccount(ctx, "revoke", readRevocation{Admission: a, ApprovalId: approval.ApprovalId}); err != nil {
 					t.Fatal(err)
 				}
 			case "authority":

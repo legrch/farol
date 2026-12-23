@@ -570,7 +570,7 @@ func TestRootPublicationPoisonAfterUnknownCommit(t *testing.T) {
 	}
 }
 
-// Publish and chat.turn admission share the effects gate. An admission that
+// Publish and a read-intent admission share the effects gate. An admission that
 // arrives while a Publish is inside its Store write waits for it, then sees
 // the new publication and refuses the old receipt before its claim. The new
 // receipt admits.
@@ -809,7 +809,7 @@ func (g *rootClaimProbe) take() []rootClaimSite {
 
 // The lock order at each root claim. The claim gate is the root state lock,
 // last in the order, and no claim runs inside the activation fence. Publish,
-// chat.turn admission and the continuity withdrawal claim inside the effects
+// a read-intent admission and the continuity withdrawal claim inside the effects
 // gate; a renewal claims inside both the effects gate and the write-held
 // approval projection; Deactivate and a connector Open claim outside both.
 func TestRootClaimSitesKeepTheLockOrder(t *testing.T) {

@@ -102,7 +102,6 @@ type IntentOwner interface {
 // it and cannot be rebuilt from identifiers.
 type IntentAccount interface {
 	Approve(context.Context, string, uint64, IntentObservation) error
-	Revoke(context.Context, uint64) (uint64, error)
 	// Guard reads the Send's account facts now and returns the admission that
 	// checks the grant and then the exact Send.
 	Guard(context.Context, IntentSend) (CurrentTaskAdmission, error)

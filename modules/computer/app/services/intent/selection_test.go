@@ -101,11 +101,11 @@ func TestResolveNeedsALiveApproval(t *testing.T) {
 	if _, err := w.service.Resolve(ctx, resolveCommand(w, receipt)); outcome(err) != "refused read_intent_account_not_approved" {
 		t.Fatal(err)
 	}
-	w, receipt, approval := resolvedWorld(t)
-	if _, err := w.service.Revoke(ctx, intentsvc.RevokeCommand{OperationID: "revoke", Receipt: receipt, ApprovalID: approval}); err != nil {
+	// Withdrawal refuses ahead of the exact replay.
+	w, receipt, _ = resolvedWorld(t)
+	if _, err := w.service.Withdraw(ctx, intentsvc.WithdrawCommand{OperationID: "w", Receipt: receipt}); err != nil {
 		t.Fatal(err)
 	}
-	// Retirement refuses ahead of the exact replay.
 	if _, err := w.service.Resolve(ctx, resolveCommand(w, receipt)); outcome(err) != "refused read_intent_account_not_approved" {
 		t.Fatal(err)
 	}

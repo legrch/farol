@@ -21,7 +21,7 @@ func TestFixtureReadsOneService(t *testing.T) {
 		t.Fatal(err)
 	}
 	p, err := fixture.Captured(out.Receipt)
-	if err != nil || p.Account() != nil || p.Approved() != nil || p.Revoked() || p.Capture() != nil {
+	if err != nil || p.Account() != nil || p.Approved() != nil || p.Capture() != nil {
 		t.Fatal(err)
 	}
 	fixture.SetApprovals(clockFake{w})
