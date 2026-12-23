@@ -95,3 +95,51 @@ func TestUncertain(t *testing.T) {
 		t.Fatal("uncertainty")
 	}
 }
+
+// The settling proof admits one write: the stop of an unknown runtime, with the
+// flag left to a pending app check alone.
+func TestPublicationSettlesOnlyTheStopOfAnUnknownRuntime(t *testing.T) {
+	d := rich(t)
+	unknown := d.With("connectors.secureMcp.runtime.state", "outcome_unknown").With("setup.connect.outcomeUnknown", true).
+		With("connectors.secureMcp.challenge", nil).With("connectors.secureMcp.attachment", nil)
+	pending := unknown.With("connectors.secureMcp.appVerificationPending", true)
+	stopped := func(flag bool, more ...func(*document.Object) *document.Object) Change {
+		return func(d *document.Object) (*document.Object, error) {
+			next := d.With("connectors.secureMcp.runtime", nil).With("setup.connect.outcomeUnknown", flag)
+			for _, edit := range more {
+				next = edit(next)
+			}
+			return next, nil
+		}
+	}
+	answered := func(d *document.Object) *document.Object {
+		return d.With("connectors.secureMcp.appVerificationPending", false)
+	}
+	for name, row := range map[string]struct {
+		before *document.Object
+		change Change
+		want   error
+	}{
+		"the stop":                 {unknown, stopped(false), nil},
+		"beside a pending check":   {pending, stopped(true), nil},
+		"a pending check's flag":   {pending, stopped(false), ConnectorUnknown},
+		"the pending check itself": {pending, stopped(false, answered), ConnectorUnknown},
+		"the flag kept by nothing": {unknown, stopped(true), ConnectorUnknown},
+		"the flag alone":           {unknown, setting("setup.connect.outcomeUnknown", false), ConnectorUnknown},
+		"a runtime put in place":   {unknown, setting("connectors.secureMcp.runtime.state", "ready"), ConnectorUnknown},
+		"no unknown runtime": {d.With("setup.connect.outcomeUnknown", true), setting("setup.connect.outcomeUnknown", false),
+			ConnectorUnknown},
+	} {
+		next, err := Publication(row.before, row.change, Write{Settling: true})
+		if !errors.Is(err, row.want) {
+			t.Error(name, err)
+		}
+		if err == nil && (Unsettled(next) || Uncertain(next)) {
+			t.Error(name, "still unknown")
+		}
+		// No other proof admits any write over an unknown runtime.
+		if _, err := Publication(row.before, row.change, Write{Proven: true}); Unsettled(row.before) && !errors.Is(err, ConnectorUnknown) {
+			t.Error(name, "admitted without the settling proof", err)
+		}
+	}
+}

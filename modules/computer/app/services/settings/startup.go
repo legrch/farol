@@ -8,18 +8,20 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/settings"
 )
 
-// InitializeCommand loads the document.
-type InitializeCommand struct{}
+// InitializeCommand loads the document. Fresh says that the launcher started a
+// fresh session of this core, one that owns nothing of an earlier run.
+type InitializeCommand struct{ Fresh bool }
 
 // InitializeResult is its answer.
 type InitializeResult struct{ Outcome }
 
 // Initialize reads the document, saving the default of a first run, and then
-// does what settings of an older build need before anything reads them.
-func (s *Service) Initialize(ctx context.Context, _ InitializeCommand) (*InitializeResult, error) {
+// does what settings of an older build and the end of an earlier run need before
+// anything reads them.
+func (s *Service) Initialize(ctx context.Context, command InitializeCommand) (*InitializeResult, error) {
 	s.turn.lock()
 	defer s.turn.unlock()
-	return &InitializeResult{s.initialize(ctx)}, nil
+	return &InitializeResult{s.initialize(ctx, command)}, nil
 }
 
 // load reads the document, saving the default where none is and none was lost.
@@ -62,7 +64,7 @@ func fault(err error) string {
 	return codeReadFailed
 }
 
-func (s *Service) initialize(ctx context.Context) Outcome {
+func (s *Service) initialize(ctx context.Context, command InitializeCommand) Outcome {
 	if s.lost() {
 		return s.refused(codeReadFailed)
 	}
@@ -86,6 +88,14 @@ func (s *Service) initialize(ctx context.Context) Outcome {
 		if outcome := s.commit(ctx, writing{change: settings.Separate}); outcome.Status != Done {
 			return outcome
 		}
+	}
+	// The tunnel client of an earlier run ends with that run. A core that closes
+	// in order ends it before it lets go of the profile's store, which this core
+	// holds, and one that is killed closes the pipe of its anchor, which kills
+	// the client's group at once. A write that fails leaves the unknown, and the
+	// next fresh start tries again.
+	if command.Fresh && s.current() != nil {
+		s.settle(ctx)
 	}
 	// A withdrawal is persisted like any other change, and held in memory when
 	// it cannot be.

@@ -112,7 +112,7 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 	area.writer = settingssvc.New(settingssvc.Dependencies{Documents: files, History: r.store, Tasks: tasks, Models: models, Leases: leases,
 		NewID: func() string { return area.launch.ComputerID }, Delivery: area.launch.SettingsMutations, WithTimeout: context.WithTimeout})
 	// start: the reading, with what an older file needs.
-	if _, err := area.writer.Initialize(ctx, settingssvc.InitializeCommand{}); err != nil {
+	if _, err := area.writer.Initialize(ctx, settingssvc.InitializeCommand{Fresh: area.launch.StartupMode == "fresh"}); err != nil {
 		return err
 	}
 	// connect: the authority of the approval the writer publishes.

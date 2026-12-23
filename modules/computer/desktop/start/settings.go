@@ -35,15 +35,21 @@ var statuses = map[app.Status]capability.RecordStatus{
 func (r Records) change(ctx context.Context, rule func(connector.Settings) (connector.Delta, error)) capability.Recorded {
 	result, err := r.Settings.Change(ctx, app.ChangeCommand{Rule: settings.Recorded(rule)})
 	if err != nil {
-		// The owner answers every outcome as a result: no answer says nothing
-		// about the file.
-		return capability.Recorded{Status: capability.RecordUnknown, Code: "SETTINGS_WRITE_FAILED"}
+		return unanswered
 	}
-	status, known := statuses[result.Status]
+	return recorded(result.Outcome)
+}
+
+// unanswered is a call the owner answered nothing to. It answers every outcome
+// as a result, so no answer says nothing about the file.
+var unanswered = capability.Recorded{Status: capability.RecordUnknown, Code: "SETTINGS_WRITE_FAILED"}
+
+func recorded(outcome app.Outcome) capability.Recorded {
+	status, known := statuses[outcome.Status]
 	if !known {
 		status = capability.RecordUnknown
 	}
-	return capability.Recorded{Status: status, Code: result.Code, Document: result.Document}
+	return capability.Recorded{Status: status, Code: outcome.Code, Document: outcome.Document}
 }
 
 func stamp(at time.Time) string { return at.UTC().Format("2006-01-02T15:04:05.000Z") }
@@ -53,6 +59,16 @@ func (r Records) Stopped(ctx context.Context, stop connector.Stop, at time.Time)
 	return r.change(ctx, func(s connector.Settings) (connector.Delta, error) {
 		return connector.PublishStop(s, stop, stamp(at))
 	})
+}
+
+// Settled publishes the stop of a connector whose runtime was of unknown
+// outcome, for a caller that knows that its tunnel client has ended.
+func (r Records) Settled(ctx context.Context) capability.Recorded {
+	result, err := r.Settings.Settle(ctx, app.SettleCommand{})
+	if err != nil {
+		return unanswered
+	}
+	return recorded(result.Outcome)
 }
 
 // Runtime saves what a start saw.

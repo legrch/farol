@@ -17,6 +17,8 @@ type writing struct {
 	// fresh is a trusted host check, which the floor does not withdraw.
 	fresh  bool
 	proven bool
+	// settling is the stop of an unknown runtime, which settle alone writes.
+	settling bool
 	// adopt reports a write as applied when only its first readback failed.
 	adopt bool
 }
@@ -118,7 +120,7 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 	s.mu.lock()
 	floor := s.floor
 	s.mu.unlock()
-	candidate, err := settings.Publication(before, w.change, settings.Write{Floor: floor, Fresh: w.fresh, Proven: w.proven})
+	candidate, err := settings.Publication(before, w.change, settings.Write{Floor: floor, Fresh: w.fresh, Proven: w.proven, Settling: w.settling})
 	switch {
 	case errors.Is(err, settings.ConnectorUnknown):
 		return s.refused(codeUncertain)

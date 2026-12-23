@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -31,8 +32,16 @@ const standInName = "tunnel-client"
 // standInPrefix is before the process ID in the instance a stand-in reports.
 const standInPrefix = "stand-in-"
 
-// holdName is the file in HOME that keeps the stand-in from getting ready.
-const holdName = "hold-client"
+// holdName is the file in HOME that keeps the stand-in from publishing its
+// health, unreadyName the one that keeps a published stand-in from getting
+// ready, failName the one that makes writing its profile end badly and deafName
+// the one that makes a stand-in ignore TERM.
+const (
+	holdName    = "hold-client"
+	unreadyName = "unready-client"
+	failName    = "fail-profile"
+	deafName    = "deaf-client"
+)
 
 // tunnelClient stands in for the tunnel-client: the three commands the engine
 // runs, the health file and the readiness endpoint on loopback. It reaches no
@@ -48,7 +57,13 @@ func tunnelClient() int {
 		return 1
 	}
 	if os.Args[1] != "run" {
+		if _, err := os.Lstat(filepath.Join(os.Getenv("HOME"), failName)); err == nil && os.Args[1] == "init" {
+			return 1
+		}
 		return 0
+	}
+	if _, err := os.Lstat(filepath.Join(os.Getenv("HOME"), deafName)); err == nil {
+		signal.Ignore(syscall.SIGTERM)
 	}
 	flags := map[string]string{}
 	for i := 2; i+1 < len(os.Args); i += 2 {
@@ -78,6 +93,9 @@ func tunnelClient() int {
 	_ = http.Serve(listener, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.String() {
 		case "/readyz":
+			if _, err := os.Lstat(filepath.Join(os.Getenv("HOME"), unreadyName)); err == nil {
+				w.WriteHeader(http.StatusServiceUnavailable)
+			}
 		case "/health?details=true":
 			_ = json.NewEncoder(w).Encode(report(standInPrefix+strconv.Itoa(os.Getpid()), started))
 		case "/metrics":

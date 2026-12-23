@@ -155,6 +155,13 @@ func TestStopSendsTermThenKillAndAsksUntilTheGroupIsGone(t *testing.T) {
 	if f.supervisor.current != nil {
 		t.Fatal("not released")
 	}
+	// The owner's close after it, however often, touches nothing.
+	f.events = nil
+	must(t, f.supervisor.Shutdown())
+	must(t, f.supervisor.Shutdown())
+	if len(f.events) != 0 {
+		t.Fatalf("events %q", f.events)
+	}
 }
 
 // EPERM and success both mean that members remain; neither is an end.

@@ -300,6 +300,25 @@ func TestCloseEndsTheTunnelAndTakesNoMoreWork(t *testing.T) {
 	}
 }
 
+// The runtime closes the tunnel before it releases the store, and the backend
+// closes it again for a composition that failed: the second Close asks the owner
+// again and answers what the owner says.
+func TestASecondCloseAsksTheOwnerAgain(t *testing.T) {
+	for _, outcome := range []error{nil, errors.New("unconfirmed")} {
+		s := serve(t)
+		s.owned()
+		s.owner.err = outcome
+		for range 2 {
+			if err := s.adapter.Close(); !errors.Is(err, outcome) {
+				t.Fatal(err)
+			}
+		}
+		if calls := s.owner.said(); len(calls) < 2 || calls[len(calls)-2] != "shutdown" || calls[len(calls)-1] != "shutdown" {
+			t.Fatal(calls)
+		}
+	}
+}
+
 func TestRunningIsTheSupervisedClientOfAJoinedOwner(t *testing.T) {
 	var none *Adapter
 	s := serve(t)

@@ -26,6 +26,9 @@ type Write struct {
 	Fresh bool
 	// Proven is a settlement that proved the cause of a pending app check.
 	Proven bool
+	// Settling is the stop of an unknown runtime whose tunnel client is known to
+	// have ended. It admits that exact stop and nothing else.
+	Settling bool
 }
 
 // Publication is the document that writing change over before would save: the
@@ -68,7 +71,7 @@ func Publication(before *document.Object, change Change, write Write) (*document
 	if candidate, err = document.Parse(candidate); err != nil {
 		return nil, InputInvalid
 	}
-	if erases(before, candidate, write.Proven) {
+	if !(write.Settling && settles(before, candidate)) && erases(before, candidate, write.Proven) {
 		return nil, ConnectorUnknown
 	}
 	return candidate, nil
@@ -96,6 +99,24 @@ func erases(before, candidate *document.Object, proven bool) bool {
 	held := before.Flag("connectors.secureMcp.appVerificationPending") &&
 		candidate.Flag("connectors.secureMcp.appVerificationPending")
 	return unknown && (changed && !held || cleared && !proven)
+}
+
+// settles reports that candidate is a stop of the unknown runtime before held:
+// its live records are gone, and the unknown flag is left to a pending app check
+// alone, which the write neither raises nor settles.
+func settles(before, candidate *document.Object) bool {
+	const pending = "connectors.secureMcp.appVerificationPending"
+	return Unsettled(before) &&
+		candidate.Get("connectors.secureMcp.runtime") == nil &&
+		candidate.Get("connectors.secureMcp.challenge") == nil &&
+		candidate.Get("connectors.secureMcp.attachment") == nil &&
+		candidate.Flag(pending) == before.Flag(pending) &&
+		candidate.Flag("setup.connect.outcomeUnknown") == before.Flag(pending)
+}
+
+// Unsettled reports a saved runtime of unknown outcome.
+func Unsettled(d *document.Object) bool {
+	return d.Text("connectors.secureMcp.runtime.state") == "outcome_unknown"
 }
 
 // Uncertain reports a connector write or process of unknown outcome. A pending

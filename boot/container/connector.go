@@ -14,8 +14,10 @@ import (
 	hostdesktop "github.com/legrch/farol/modules/computer/desktop/host"
 	resumedesktop "github.com/legrch/farol/modules/computer/desktop/resume"
 	startdesktop "github.com/legrch/farol/modules/computer/desktop/start"
+	tunneldesktop "github.com/legrch/farol/modules/computer/desktop/tunnel"
 	"github.com/legrch/farol/modules/computer/infra/admission"
 	"github.com/legrch/farol/modules/computer/infra/peer/image"
+	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	folderrepo "github.com/legrch/farol/modules/computer/infra/repos/folder"
 	imagect "github.com/legrch/farol/modules/release/contracts/image"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -104,6 +106,18 @@ func (r *nativeRuntime) closeOwnWork() error {
 		return err
 	}
 	return desktop.Owned(r.connection, closeConnection)()
+}
+
+// releaseStore ends the tunnel client of this run and only then lets go of the
+// profile's store, which the next core takes before it settles what this one
+// left unknown. Where the client's end is not confirmed the store stays held
+// until this process ends, which also closes the pipe of the client's anchor.
+func (r *nativeRuntime) releaseStore() error {
+	err := desktop.Owned(r.tunnel, (*tunneldesktop.Adapter).Close)()
+	if err != nil {
+		return err
+	}
+	return desktop.Owned(r.store, (*accessrepo.Store).Close)()
 }
 
 // factsMethods is the route of the facts the desktop pushes.
