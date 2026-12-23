@@ -18,7 +18,7 @@ import {
 } from "./placement";
 import type { DesktopEnvironment } from "../host/settings";
 import type { observeRendererLifecycle } from "./lifecycle";
-import type { SurfaceRuntime, TaskSurfaceActions } from "./surface";
+import type { TaskSurfaceActions } from "./surface";
 
 export type WindowAdmissionState = {
   window: BrowserWindow | null;
@@ -61,7 +61,6 @@ export function windowAdmission(host: WindowAdmissionPorts) {
 }
 export type MainWindowState = WindowAdmissionState & {
   windowPresentationReady: boolean;
-  readonly runtime: SurfaceRuntime | null;
   readonly runtimeState: "starting" | "ready" | "offline" | "failed";
   readonly selectedTaskId: string;
 };
@@ -71,7 +70,6 @@ export type MainWindowPorts = Readonly<{
     options: BrowserWindowConstructorOptions,
   ) => BrowserWindow;
   surfaces: TaskSurfaceActions;
-  pendingComputer: Readonly<{ clear(): void }>;
   taskSurfaceFailures: Readonly<{ clear(): void }>;
   coordinator: Pick<WindowOpenCoordinator, "ensure">;
   nativeViewVisibility: Readonly<{ detachHost(window: BrowserWindow): void }>;
@@ -235,7 +233,6 @@ export function mainWindow(host: MainWindowPorts) {
           }),
       );
     }
-    host.surfaces.startStreams(taskViewHost);
     if (!startupIsCurrent()) return;
     host.state.windowPresentationReady = true;
     revealWindow();
@@ -248,7 +245,6 @@ export function mainWindow(host: MainWindowPorts) {
     host.state.window!.on("closed", () => {
       host.nativeViewVisibility.detachHost(taskViewHost);
       if (host.state.window !== taskViewHost) return;
-      host.surfaces.stopStreams();
       host.state.window = null;
       host.state.windowPresentationReady = false;
     });
@@ -350,10 +346,8 @@ export function mainWindow(host: MainWindowPorts) {
   }
 
   function recoverWindowOpenFailure(): void {
-    host.surfaces.stopStreams();
     host.surfaces.disposeTaskViews("runtime");
     host.surfaces.detachTaskViews();
-    host.pendingComputer.clear();
     host.taskSurfaceFailures.clear();
     const failedWindow = host.state.window;
     host.state.window = null;

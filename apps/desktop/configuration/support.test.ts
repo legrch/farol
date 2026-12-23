@@ -12,7 +12,6 @@ import {
 import { DesktopAdmission } from "../host/admission";
 import {
   createConfigurationSupport,
-  supportRuntimeErrorCode,
   type ConfigurationSupportPorts,
   type SupportConfigurationCommand,
 } from "./support";
@@ -93,11 +92,9 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
   const state: {
     snapshot: Snapshot;
     runtimeState: "starting" | "ready" | "offline" | "failed";
-    runtimeError: string | null;
     runtime: { identity: string } | null;
     agentCapability: boolean;
     routeB: object | null;
-    counts: { running: number; waiting: number; failed: number } | null;
     route: Route | null;
     signInCheck: ReturnType<ConfigurationSupportPorts["setupSignInCheck"]>;
     authorityKind: ReturnType<
@@ -108,11 +105,9 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
   } = {
     snapshot: readySnapshot,
     runtimeState: "ready",
-    runtimeError: null,
     runtime: { identity: "runtime-1" },
     agentCapability: true,
     routeB: {},
-    counts: null,
     route: null,
     signInCheck: null,
     authorityKind: null,
@@ -178,11 +173,6 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
       };
     },
   );
-  const streamControllers = new Map<string, unknown>([["a", 1]]);
-  const pendingComputer = new Map<string, unknown>([
-    ["b", 1],
-    ["c", 1],
-  ]);
   const taskSurfaceFailures = new Map<string, string>();
   const observeSignInStatus = vi.fn(async () => {
     events.push("observe");
@@ -201,7 +191,6 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
     directChatStart: () => false,
     chatGptAttachmentTask: () => false,
     workspaceEdit: () => false,
-    computer: () => false,
     codexAgent: () => false,
     hostCheck: () => false,
     connectorStart: () => false,
@@ -216,13 +205,9 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
     writeSupportExport: writeSupportExport as never,
     buildIdentity,
     runtimeState: () => state.runtimeState,
-    runtimeError: () => state.runtimeError,
     runtime: () => state.runtime,
     productAgentCapabilityAvailable: () => state.agentCapability,
     routeBRuntime: () => state.routeB,
-    taskCountsBeforeRuntimeExit: () => state.counts,
-    streamControllers,
-    pendingComputer,
     taskSurfaceFailures,
     chatGptRoute: () => state.route,
     setupSignInCheck: () => state.signInCheck,
@@ -613,8 +598,8 @@ describe("support.export", () => {
       },
       tasks: {
         total: 3,
-        running: 1,
-        waiting: 2,
+        running: 0,
+        waiting: 0,
         failed: 0,
         countsFrom: "current",
       },
@@ -631,47 +616,28 @@ describe("support.export", () => {
     });
   });
 
-  it("maps the runtime error and a missing runtime identity", async () => {
+  it("reports a runtime that is still starting without an identity", async () => {
     const s = scene();
-    s.state.runtimeState = "offline";
-    s.state.runtimeError = "RUNTIME_START_TIMEOUT";
+    s.state.runtimeState = "starting";
     s.state.runtime = null;
     await s.run(exportCommand);
     expect(writtenReport(s).runtime).toEqual({
-      state: "offline",
-      errorCode: "start_timeout",
+      state: "starting",
+      errorCode: null,
       identity: null,
     });
   });
 
-  it("uses the counts taken before a runtime exit once the runtime failed", async () => {
-    const s = scene();
-    s.state.runtimeState = "failed";
-    s.state.counts = { running: 4, waiting: 5, failed: 6 };
+  it("counts the task surfaces that failed", async () => {
+    const s = scene({
+      taskSurfaceFailures: new Map([["task-a", "TASK_SURFACE_FAILED"]]),
+    });
     await s.run(exportCommand);
     expect(writtenReport(s).tasks).toEqual({
       total: 3,
-      running: 4,
-      waiting: 5,
-      failed: 6,
-      countsFrom: "before_runtime_exit",
-    });
-  });
-
-  it("falls back to the live counts when a failed runtime left none", async () => {
-    const s = scene();
-    s.state.runtimeState = "failed";
-    s.state.counts = null;
-    await s.run(exportCommand);
-    expect(writtenReport(s).tasks).toMatchObject({ countsFrom: "current" });
-  });
-
-  it("ignores retained counts while the runtime has not failed", async () => {
-    const s = scene();
-    s.state.counts = { running: 4, waiting: 5, failed: 6 };
-    await s.run(exportCommand);
-    expect(writtenReport(s).tasks).toMatchObject({
-      running: 1,
+      running: 0,
+      waiting: 0,
+      failed: 1,
       countsFrom: "current",
     });
   });
@@ -728,22 +694,5 @@ describe("support.export", () => {
     const result = await s.run(exportCommand);
     expect(failureOf(result)).toBe("SUPPORT_EXPORT_FAILED");
     expect(s.writeSupportExport).not.toHaveBeenCalled();
-  });
-});
-
-describe("supportRuntimeErrorCode", () => {
-  it.each([
-    [null, null],
-    ["RUNTIME_PROCESS_EXITED", "process_exited"],
-    ["RUNTIME_PROCESS_FAILED", "process_failed"],
-    ["RUNTIME_START_TIMEOUT", "start_timeout"],
-    ["RUNTIME_TASK_MANIFEST_MISMATCH", "manifest_mismatch"],
-    ["RUNTIME_EXITED", "startup_failed"],
-    ["RUNTIME_START_FAILED", "startup_failed"],
-    ["RUNTIME_START_FAILED_-9", "startup_failed"],
-    ["RUNTIME_START_FAILED_x", "other"],
-    ["SOMETHING_ELSE", "other"],
-  ] as const)("maps %s to %s", (error, code) => {
-    expect(supportRuntimeErrorCode(error)).toBe(code);
   });
 });

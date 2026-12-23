@@ -299,7 +299,6 @@ export function assembleQuit(ports: QuitPorts): void {
       },
       disposeChatGptRoutes: ports.disposeChatGptRoutes,
       disposeRuntimeTaskViews: ports.disposeRuntimeTaskViews,
-      ownedLocalRuntimes: ports.ownedLocalRuntimes,
       stopRuntime: ports.stopRuntime,
       now: () => Date.now(),
     }),

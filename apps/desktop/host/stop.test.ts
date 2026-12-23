@@ -2,28 +2,15 @@ import { describe, expect, it } from "vitest";
 import { chatGptRouteDisposal, retainedRoutes, runtimeStop } from "./stop";
 
 describe("runtime stop", () => {
-  it("marks stopping first and then asks every owned child", () => {
+  it("marks stopping first and then forgets the surface failures", () => {
     const calls: string[] = [];
     const stop = runtimeStop({
       setStopping: (value) => calls.push(`stopping:${value}`),
-      stopStreams: () => calls.push("streams"),
-      pendingComputer: { clear: () => calls.push("computer") },
       taskSurfaceFailures: { clear: () => calls.push("failures") },
-      owned: new Map([
-        [{ requestStop: () => calls.push("first") }, "a"],
-        [{ requestStop: () => calls.push("second") }, "b"],
-      ]),
     });
     expect(calls).toEqual([]);
     stop();
-    expect(calls).toEqual([
-      "stopping:true",
-      "streams",
-      "computer",
-      "failures",
-      "first",
-      "second",
-    ]);
+    expect(calls).toEqual(["stopping:true", "failures"]);
   });
 });
 

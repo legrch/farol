@@ -144,8 +144,6 @@ function host(lifecycle: ProductTaskLifecycle = "idle") {
   const sends: { channel: string; value: unknown }[] = [];
   const persisted: ProductTasksState[] = [];
   const presentation: string[] = [];
-  const streamController = new AbortController();
-  const pendingCall = { callId: "CONTROLLED_EXISTING_COMPUTER_OBLIGATION" };
   let publish: () => void = () => undefined;
   let saveFails = false;
   const { owner } = remoteOwner({
@@ -166,8 +164,6 @@ function host(lifecycle: ProductTaskLifecycle = "idle") {
     tasksOf,
     liveTaskRoutes: new Map<string, Route>([[taskId, route]]),
     taskSurfaceFailures: new Map([[taskId, "CONTROLLED_SURFACE_FAILURE"]]),
-    streamControllers: new Map([[taskId, streamController]]),
-    pendingComputer: new Map([[taskId, pendingCall]]),
     quitInProgress: false,
     installedUpdateAdmission: false,
     demoMode: false,
@@ -243,8 +239,6 @@ function host(lifecycle: ProductTaskLifecycle = "idle") {
     sends,
     persisted,
     presentation,
-    streamController,
-    pendingCall,
     opens: () => opens,
     onSend: (callback: (channel: string) => void) => {
       onSend = callback;
@@ -276,11 +270,6 @@ const failedSurface = {
   state: "failed",
   error: "TASK_SURFACE_UNREACHABLE",
 };
-function expectPreservedStream(h: ReturnType<typeof host>) {
-  expect(h.context.streamControllers.get(taskId)).toBe(h.streamController);
-  expect(h.streamController.signal.aborted).toBe(false);
-  expect(h.context.pendingComputer.get(taskId)).toBe(h.pendingCall);
-}
 
 it.each(
   (
@@ -318,7 +307,6 @@ it.each(
       // The owed address, then the failed window.
       expect(h.persisted).toHaveLength(2);
       expect(surfaceStatuses(h)).toEqual([failedSurface]);
-      expectPreservedStream(h);
       return;
     }
     if (lifecycle === "outcome_unknown") {
@@ -337,7 +325,6 @@ it.each(
     expect(h.context.taskSurfaceFailures.get(taskId)).toBe(
       "TASK_SURFACE_UNREACHABLE",
     );
-    expectPreservedStream(h);
     // A later explicit controlled load result is separate surface observation,
     // not replay of an UNKNOWN task or a native/provider retry.
     h.route.open = () => Promise.resolve({ status: "opened" });
@@ -551,7 +538,6 @@ it.each(
     );
     expect(h.persisted).toHaveLength(0);
     expect(h.presentation).toHaveLength(0);
-    expectPreservedStream(h);
   },
 );
 
@@ -571,7 +557,6 @@ it("rechecks current binding after a failed surface publication withdraws its ro
   expect(h.context.taskSurfaceFailures.get(taskId)).toBe(
     "TASK_SURFACE_UNREACHABLE",
   );
-  expectPreservedStream(h);
 });
 
 it.each(
@@ -602,7 +587,6 @@ it.each(
     expect(h.registry.get(taskId)?.lifecycle).toBe(
       lifecycle === "idle" ? "failed" : lifecycle,
     );
-    expectPreservedStream(h);
   },
 );
 
@@ -627,6 +611,5 @@ it.each(["unreachable", "rejected"] as const)(
     // The failure is stored before anything is published, so the observer's
     // fault cannot interrupt the save.
     expect(h.persisted).toHaveLength(1);
-    expectPreservedStream(h);
   },
 );

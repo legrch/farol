@@ -9,7 +9,6 @@ import { onboardingHelpUrl } from "../../../src/apps/desktop/onboarding-help";
 import type { ProductConfigurationService } from "./product";
 import {
   createSupportExport,
-  type SupportRuntimeErrorCode,
   type writeSupportExport,
 } from "../../../src/apps/desktop/support-export";
 import {
@@ -39,7 +38,7 @@ type SetupRoute = Pick<
 // Main owns the mutable state and the helper definitions. Everything here is a
 // late getter or callback, bound to its real receiver at call time; the module
 // copies no state and constructs no owner of its own. `buildIdentity` and the
-// three task maps are `const` in main and are shared by reference.
+// task failure map are `const` in main and are shared by reference.
 export type ConfigurationSupportPorts = Readonly<{
   configuration: () => ProductConfigurationService | null;
   configurationFailure: (
@@ -52,43 +51,17 @@ export type ConfigurationSupportPorts = Readonly<{
   writeSupportExport: typeof writeSupportExport;
   buildIdentity: BuildIdentity;
   runtimeState: () => "starting" | "ready" | "offline" | "failed";
-  runtimeError: () => string | null;
   runtime: () => Readonly<{
     identity: SupportExportInput["runtime"]["identity"];
   }> | null;
   productAgentCapabilityAvailable: () => boolean;
   routeBRuntime: () => object | null;
-  taskCountsBeforeRuntimeExit: () => Readonly<{
-    running: number;
-    waiting: number;
-    failed: number;
-  }> | null;
-  streamControllers: Readonly<{ size: number }>;
-  pendingComputer: Readonly<{ size: number }>;
   taskSurfaceFailures: Readonly<{ size: number }>;
   chatGptRoute: () => SetupRoute | null;
   setupSignInCheck: () => SetupCompletionContext["signInCheck"];
   desktopAdmission: Pick<DesktopAdmission, "closed" | "occupied">;
   activeAuthorityChangeKind: () => ProductConfigurationCommand["kind"] | null;
 }>;
-
-export function supportRuntimeErrorCode(
-  error: string | null,
-): SupportRuntimeErrorCode | null {
-  if (error === null) return null;
-  if (error === "RUNTIME_PROCESS_EXITED") return "process_exited";
-  if (error === "RUNTIME_PROCESS_FAILED") return "process_failed";
-  if (error === "RUNTIME_START_TIMEOUT") return "start_timeout";
-  if (error === "RUNTIME_TASK_MANIFEST_MISMATCH") return "manifest_mismatch";
-  if (
-    error === "RUNTIME_EXITED" ||
-    error === "RUNTIME_START_FAILED" ||
-    /^RUNTIME_START_FAILED_-?\d+$/u.test(error)
-  ) {
-    return "startup_failed";
-  }
-  return "other";
-}
 
 export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
   const {
@@ -101,13 +74,9 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
     writeSupportExport,
     buildIdentity,
     runtimeState,
-    runtimeError,
     runtime,
     productAgentCapabilityAvailable,
     routeBRuntime,
-    taskCountsBeforeRuntimeExit,
-    streamControllers,
-    pendingComputer,
     taskSurfaceFailures,
     chatGptRoute,
     setupSignInCheck,
@@ -149,7 +118,7 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
               configuration: supportConfiguration,
               runtime: {
                 state: runtimeState(),
-                errorCode: supportRuntimeErrorCode(runtimeError()),
+                errorCode: null,
                 identity: runtime()?.identity ?? null,
               },
               capabilities: {
@@ -162,20 +131,13 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
                 electron: process.versions.electron ?? null,
                 chrome: process.versions.chrome ?? null,
               },
-              tasks:
-                runtimeState() === "failed" && taskCountsBeforeRuntimeExit()
-                  ? {
-                      total: tasks.length,
-                      ...taskCountsBeforeRuntimeExit()!,
-                      countsFrom: "before_runtime_exit" as const,
-                    }
-                  : {
-                      total: tasks.length,
-                      running: streamControllers.size,
-                      waiting: pendingComputer.size,
-                      failed: taskSurfaceFailures.size,
-                      countsFrom: "current" as const,
-                    },
+              tasks: {
+                total: tasks.length,
+                running: 0,
+                waiting: 0,
+                failed: taskSurfaceFailures.size,
+                countsFrom: "current",
+              },
             }),
             supportConfiguration.status === "ready"
               ? supportConfiguration.settings.computer.workspaces

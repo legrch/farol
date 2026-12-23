@@ -35,7 +35,6 @@ export type PreloadApi = Readonly<{
   operations?(): Promise<unknown>;
   selfTest?(command: unknown): Promise<unknown>;
   bootstrap(): Promise<unknown>;
-  snapshot(): Promise<unknown>;
   configure(command: ProductConfigurationCommand): Promise<unknown>;
   chatHistory?(request: unknown): Promise<unknown>;
   retiredReplies?(request: unknown): Promise<unknown>;

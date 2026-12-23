@@ -118,7 +118,6 @@ export const unitIntegrationFiles = Object.freeze([
   "tests/integration/owner-fixture-supervisor.test.mjs",
 ]);
 export const fastIntegrationFiles = Object.freeze([
-  "tests/integration/chat-turn.test.ts",
   "tests/integration/agent-delivery.test.ts",
   "tests/unit/codex-caller-relay-receipt.test.ts",
 ]);

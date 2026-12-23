@@ -1590,30 +1590,19 @@ function environmentRecord(
   };
 }
 // The extra HOME / CODEX_HOME requirements, on top of the classifier. HOME must
-// be set and inside THIS instance's disposable root; the one exception is the
-// Node runtime child, which the shell spawns with an explicit minimal
-// environment that never includes HOME (startRuntime in apps/desktop/runtime/host.ts) and is
-// recorded as a finding. CODEX_HOME, if present, must lie inside this
-// instance's own profile.
+// be set and inside THIS instance's disposable root. CODEX_HOME, if present,
+// must lie inside this instance's own profile.
 function assertProcessEnvironment(entry) {
   assert.ok(entry.environment.keys.length > 0, `ENV_EMPTY:${entry.pid}`);
-  if (entry.environment.homePresent) {
-    assert.ok(
-      entry.environment.homeInsideOwnRoot,
-      `HOME_OUTSIDE_INSTANCE_ROOT:${entry.role}:${entry.pid}`,
-    );
-    assert.equal(entry.environment.homeInsideOtherRoot, false);
-  } else {
-    assert.equal(
-      entry.role,
-      "runtime",
-      `OWNED_PROCESS_HOME_MISSING:${entry.role}:${entry.pid}`,
-    );
-    assert.ok(
-      entry.environment.keys.includes("ELECTRON_RUN_AS_NODE"),
-      `RUNTIME_CHILD_NOT_NODE_MODE:${entry.pid}`,
-    );
-  }
+  assert.ok(
+    entry.environment.homePresent,
+    `OWNED_PROCESS_HOME_MISSING:${entry.role}:${entry.pid}`,
+  );
+  assert.ok(
+    entry.environment.homeInsideOwnRoot,
+    `HOME_OUTSIDE_INSTANCE_ROOT:${entry.role}:${entry.pid}`,
+  );
+  assert.equal(entry.environment.homeInsideOtherRoot, false);
   if (entry.environment.codexHomePresent)
     assert.ok(
       entry.environment.codexHomeInsideProfile &&
@@ -1758,52 +1747,29 @@ async function observe(instance, expected) {
     ),
     `${instance.kind}-partitions`,
   );
-  // The Go backend and the Node runtime are children of the shell and start a
-  // little after it. The runtime child is the one that serves a loopback port.
-  const runtimeScript = path.join(instance.appRoot, "runtime.cjs");
+  // The Go backend is a child of the shell and starts a little after it.
   let tree = [];
   let backend = null;
-  let runtimeChild = null;
-  for (
-    let attempt = 0;
-    attempt < 100 && (backend === null || runtimeChild === null);
-    attempt += 1
-  ) {
+  for (let attempt = 0; attempt < 100 && backend === null; attempt += 1) {
     tree = await scanTree(instance);
     for (const pid of tree.slice(1)) {
       const text = await command(pid);
       if (text === null) continue;
       if (/farol-backend serve /u.test(text)) backend = { pid, command: text };
-      else if (text.endsWith(` ${runtimeScript}`))
-        runtimeChild = { pid, command: text };
     }
-    if (backend === null || runtimeChild === null)
-      await new Promise((r) => setTimeout(r, 200));
+    if (backend === null) await new Promise((r) => setTimeout(r, 200));
   }
   assert.ok(backend, `OWNER_PREVIEW_ISOLATION_NO_BACKEND:${instance.kind}`);
-  assert.ok(
-    runtimeChild,
-    `OWNER_PREVIEW_ISOLATION_NO_RUNTIME:${instance.kind}`,
-  );
   instance.known.add(backend.pid);
-  instance.known.add(runtimeChild.pid);
-  // Wait for the runtime child's listener, one strict lsof per attempt.
-  for (let attempt = 0; attempt < 40; attempt += 1) {
-    const inventory = await openFiles(runtimeChild.pid);
-    if (inventory.outcome === "exited") break;
-    if (listenerReport(inventory.files).accepted.length > 0) break;
-    await new Promise((r) => setTimeout(r, 200));
-  }
   // Per-pid checks run on the union of every pid ever seen, in rounds, each
   // after the tree has been stable across two snapshots, until a round finds
   // nothing new. Each pid yields a command, a readable non-empty environment
-  // and a clean lsof inventory, or the explicit "exited" outcome. The parent,
-  // the backend and the runtime child may not exit: for them any gap is an
-  // error, never a skipped check.
+  // and a clean lsof inventory, or the explicit "exited" outcome. The parent
+  // and the backend may not exit: for them any gap is an error, never a
+  // skipped check.
   const required = new Map([
     [instance.pid, "parent"],
     [backend.pid, "backend"],
-    [runtimeChild.pid, "runtime"],
   ]);
   const context = classificationContext(instance, expected.other);
   const processes = [];
@@ -1881,7 +1847,6 @@ async function observe(instance, expected) {
     partitions,
     outbound,
     backend,
-    runtimeChild,
     processes,
     files,
     listeners: listenerReport(files).accepted,
@@ -1930,11 +1895,7 @@ async function assertInstance(observed, instance, identity, other) {
   const live = observed.processes.filter(
     (entry) => entry.outcome === "observed",
   );
-  for (const required of [
-    instance.pid,
-    observed.backend.pid,
-    observed.runtimeChild.pid,
-  ])
+  for (const required of [instance.pid, observed.backend.pid])
     assert.ok(
       live.some((entry) => entry.pid === required),
       `OWNER_PREVIEW_ISOLATION_OWNED_PROCESS_NOT_OBSERVED:${required}`,
@@ -1946,6 +1907,14 @@ async function assertInstance(observed, instance, identity, other) {
     );
     assertProcessEnvironment(entry);
   }
+  // Farol starts no runtime child: nothing either instance runs is one.
+  assert.deepEqual(
+    live
+      .filter((entry) => /(?:^|\/)runtime\.cjs(?:\s|$)/u.test(entry.command))
+      .map((entry) => entry.pid),
+    [],
+    "RUNTIME_CHILD_PRESENT",
+  );
   const parent = live.find((entry) => entry.pid === instance.pid);
   assert.equal(parent.environment.homeIsInstanceRoot, true);
   assert.equal(
@@ -1972,23 +1941,13 @@ async function assertInstance(observed, instance, identity, other) {
     false,
     "A Codex child needs a live provider and cannot be witnessed here",
   );
-  // Sockets: TCP LISTEN on 127.0.0.1 only, at least one; any other network
-  // listener on an owned pid fails with its code (see classifySocket).
+  // Sockets: TCP LISTEN on 127.0.0.1 only; any other network listener on an
+  // owned pid fails with its code (see classifySocket). An idle instance may
+  // listen on no TCP port at all.
   assert.deepEqual(
     observed.listenerViolations,
     [],
     `NON_LOOPBACK_LISTENER:${JSON.stringify(observed.listenerViolations[0] ?? null)}`,
-  );
-  assert.ok(observed.listeners.length > 0);
-  // The Node runtime child serves its loopback port under this instance's
-  // runtime identity; it is not the other channel's and not the owner's.
-  const runtimeProcess = live.find(
-    (entry) => entry.pid === observed.runtimeChild.pid,
-  );
-  assert.equal(runtimeProcess.environment.runtimeIdentityMatches, true);
-  assert.ok(
-    observed.listeners.some((entry) => entry.pid === observed.runtimeChild.pid),
-    "RUNTIME_NOT_LISTENING",
   );
   // Files: this instance reaches its own roots and no other root.
   assert.ok(
@@ -3701,7 +3660,6 @@ export async function runOwnerPreviewIsolation(
           partitions: entry.partitions,
           processes: entry.processes,
           backendPid: entry.backend.pid,
-          runtimePid: entry.runtimeChild.pid,
           listeners: entry.listeners,
           connections: entry.connections,
           listenerViolations: entry.listenerViolations,
@@ -3710,24 +3668,6 @@ export async function runOwnerPreviewIsolation(
           openPathCount: entry.paths.length,
         },
       ]),
-    );
-    receipt.findings = Object.entries(observed).flatMap(([kind, entry]) =>
-      entry.processes
-        .filter(
-          (process_) =>
-            process_.outcome === "observed" &&
-            process_.role === "runtime" &&
-            !process_.environment.homePresent,
-        )
-        .map((process_) => ({
-          code: "RUNTIME_CHILD_HOME_UNSET",
-          severity: "info",
-          kind,
-          pid: process_.pid,
-          detail:
-            "Informational observation, not an open defect. The Node runtime child is spawned with an explicit minimal environment and no HOME. Its host scope is limited to node:crypto, node:events and node:http, enforced at build by assertPreviewRuntimeHostScope, so it has no fs, os or child_process access to reach a home directory.",
-          reference: "tooling/preview-runtime-scope.mjs",
-        })),
     );
     await checkpoint();
     for (const instance of instances)

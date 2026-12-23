@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { TaskMutationGate } from "./gate";
-import { agentCells, taskCells } from "../host/state";
+import { agentCells } from "../host/state";
 import { assembleTaskThread, type ThreadAssemblyPorts } from "./thread";
 
 // The thread side over fake owners: building it starts nothing, and each
@@ -24,7 +24,6 @@ function fixture() {
     liveTaskRegistry: { get: () => null },
     liveTaskRoutes: new Map([["task", route]]),
     liveTaskConversationUrls: new Map(),
-    taskState: taskCells(),
     agent: agentCells(),
     callerRelay,
   } as unknown as ThreadAssemblyPorts);

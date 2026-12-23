@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { BrowserWindow, NativeImage } from "electron";
+import type { NativeImage } from "electron";
 import type {
   ChatGptRoute,
   ChatGptSignInBlockLedger,
@@ -11,33 +11,23 @@ import type { e2eBudget } from "../configuration/fault";
 import type { DesktopIdentity } from "../host/settings";
 import type { ProductTasksState } from "../../../src/modules/chat/contract/product-task";
 import type { ProductConfigurationService } from "../configuration/product";
-import { channels } from "../../../src/pkg/ipc/channels";
 import type { RuntimeStatus } from "../../../src/pkg/ipc/runtime";
 import type { CredentialRecovery } from "../../../src/pkg/product-settings/uncertainty";
 import type { WindowState } from "../../../src/pkg/ipc/shell";
 import type { DesktopGoCore } from "../core/host";
+import type { RuntimeReady } from "./start";
 
-// The renderer's runtime status: the base address of the local runtime, the
-// bootstrap payload the renderer reads once at load, the status event, the
-// product mark and the one authenticated call into the runtime. Main keeps
-// every owner: each `let` there is a late getter here, read afresh at every
-// call, and the const owners are shared by reference. Nothing in this module
-// holds state of its own or assigns any of main's, so no cell is needed. The
-// payload keeps every field and its order.
-
-type RuntimeReady = Readonly<{
-  port: number;
-  token: string;
-  identity: NonNullable<RuntimeStatus["identity"]>;
-  embeddedNode: string;
-  embeddedElectron: string;
-}>;
+// The renderer's runtime status: the bootstrap payload the renderer reads once
+// at load and the product mark. Main keeps every owner: each `let` there is a
+// late getter here, read afresh at every call, and the const owners are shared
+// by reference. Nothing in this module holds state of its own or assigns any of
+// main's, so no cell is needed. The payload keeps every field and its order:
+// the runtime is this process, so the embedded versions are this process's, and
+// it has no error to report.
 
 export type RuntimeStatusPorts = Readonly<{
   runtime: () => RuntimeReady | null;
   runtimeState: () => RuntimeStatus["state"];
-  runtimeError: () => string | null;
-  window: () => Pick<BrowserWindow, "webContents"> | null;
   desktopGoCore: () => Pick<
     DesktopGoCore,
     "historyContext" | "limitedSession"
@@ -53,13 +43,9 @@ export type RuntimeStatusPorts = Readonly<{
   chatGptSignInOutcome: () => ChatGptSignInOutcomeDiagnostic | null;
   chatGptSignInBlocked: Pick<ChatGptSignInBlockLedger, "current">;
   nativeImage: Readonly<{ createFromPath: (file: string) => NativeImage }>;
-  fetch: (
-    input: string,
-    init: RequestInit,
-  ) => Promise<Pick<Response, "status" | "ok" | "json">>;
   directory: string;
   env: Readonly<Record<string, string | undefined>>;
-  versions: Readonly<{ electron: string }>;
+  versions: Readonly<{ node: string; electron: string }>;
   productName: string;
   bundleId: string;
   activeDesktopIdentity: DesktopIdentity;
@@ -83,8 +69,6 @@ export function createRuntimeStatus(ports: RuntimeStatusPorts) {
   const {
     runtime,
     runtimeState,
-    runtimeError,
-    window,
     desktopGoCore,
     configuration,
     selectedTaskId,
@@ -94,7 +78,6 @@ export function createRuntimeStatus(ports: RuntimeStatusPorts) {
     chatGptSignInOutcome,
     chatGptSignInBlocked,
     nativeImage,
-    fetch,
     directory,
     env,
     versions,
@@ -115,11 +98,6 @@ export function createRuntimeStatus(ports: RuntimeStatusPorts) {
     productAgentCapabilityAvailable,
     currentWindowState,
   } = ports;
-
-  function runtimeBase(): string | null {
-    const ready = runtime();
-    return ready ? `http://127.0.0.1:${ready.port}` : null;
-  }
 
   function bootstrap() {
     const taskState = productTasksState();
@@ -156,10 +134,10 @@ export function createRuntimeStatus(ports: RuntimeStatusPorts) {
       },
       connectionStatus: currentConnectionStatus(),
       credentialRecovery: credentialRecovery(),
-      runtimeError: runtimeError(),
+      runtimeError: null,
       runtimeIdentity: runtime()?.identity ?? null,
-      embeddedNode: runtime()?.embeddedNode ?? null,
-      embeddedElectron: runtime()?.embeddedElectron ?? versions.electron,
+      embeddedNode: runtime() ? versions.node : null,
+      embeddedElectron: versions.electron,
       taskRevision: taskState.revision,
       tasks: taskState.tasks,
       selectedTaskId: selectedTaskId(),
@@ -191,20 +169,6 @@ export function createRuntimeStatus(ports: RuntimeStatusPorts) {
     };
   }
 
-  function currentRuntimeStatus(): RuntimeStatus {
-    return {
-      state: runtimeState(),
-      error: runtimeError(),
-      identity: runtime()?.identity ?? null,
-      embeddedNode: runtime()?.embeddedNode ?? null,
-      embeddedElectron: runtime()?.embeddedElectron ?? versions.electron,
-    };
-  }
-
-  function publishRuntimeStatus(): void {
-    window()?.webContents.send(channels.runtimeState, currentRuntimeStatus());
-  }
-
   function desktopBrandImage() {
     const icon = nativeImage.createFromPath(
       path.join(
@@ -220,36 +184,8 @@ export function createRuntimeStatus(ports: RuntimeStatusPorts) {
     return icon;
   }
 
-  async function runtimeJson(
-    pathname: string,
-    method = "GET",
-    body?: unknown,
-  ): Promise<unknown> {
-    const ready = runtime();
-    if (!ready) return { error: "RUNTIME_OFFLINE" };
-    const options: RequestInit = {
-      method,
-      headers: {
-        authorization: `Bearer ${ready.token}`,
-        ...(body === undefined ? {} : { "content-type": "application/json" }),
-      },
-    };
-    if (body !== undefined) options.body = JSON.stringify(body);
-    const response = await fetch(
-      `http://127.0.0.1:${ready.port}${pathname}`,
-      options,
-    );
-    if (response.status === 204) return { ok: true };
-    const value = (await response.json()) as unknown;
-    return response.ok ? value : { ok: false, status: response.status, value };
-  }
-
   return {
-    runtimeBase,
     bootstrap,
-    currentRuntimeStatus,
-    publishRuntimeStatus,
     desktopBrandImage,
-    runtimeJson,
   };
 }

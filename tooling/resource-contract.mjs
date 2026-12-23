@@ -37,8 +37,8 @@ export const EXPECTED_RESOURCE_MANIFEST = Object.freeze({
     },
     {
       name: "Farol Runtime",
-      // Schema-1 wire tag retained for previously installed package verifiers.
-      // The active implementation uses the owned Node IPC runtime.
+      // Schema-1 wire tags, this entry and `runtime` below, retained for
+      // previously installed package verifiers. No runtime process is started.
       kind: "electron-utility-process",
       ownedBy: "Farol",
     },
