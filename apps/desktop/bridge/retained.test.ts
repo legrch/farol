@@ -74,6 +74,48 @@ describe("the saved conversation bridge", () => {
     expect(c.calls).toHaveLength(1);
   });
 
+  const failure = { refusal: failed } as const;
+  const review = {
+    view: "review_required",
+    continuity: "review_required",
+    refusal: "CHATGPT_CONVERSATION_REVIEW_REQUIRED",
+  } as const;
+  const fresh = { view: "new", continuity: "not_observed" } as const;
+  const lost = { view: "unavailable", continuity: "unavailable" } as const;
+  const opened = { ...kept, address };
+
+  it.each([
+    ["recover", opened, "done"],
+    ["recover", fresh, "done"],
+    ["recover", review, "done"],
+    ["recover", { ...lost, ...failure }, "done"],
+    ["recover", kept, "unknown"],
+    ["recover", { ...fresh, address }, "unknown"],
+    ["recover", lost, "unknown"],
+    ["recover", { ...review, refusal: undefined }, "unknown"],
+    ["recover", { ...review, refusal: failed }, "unknown"],
+    ["recover", { ...opened, ...failure }, "unknown"],
+    ["recover", { ...opened, continuity: "not_observed" }, "unknown"],
+    ["retain", kept, "done"],
+    ["retain", review, "done"],
+    ["retain", { ...kept, continuity: "unavailable" }, "done"],
+    ["retain", opened, "unknown"],
+    ["retain", { ...fresh, continuity: "retained" }, "unknown"],
+    ["remove", fresh, "done"],
+    ["remove", kept, "unknown"],
+    ["remove", { ...fresh, ...failure }, "unknown"],
+    ["remove", { ...fresh, address }, "unknown"],
+    ["remove", { ...fresh, continuity: "unavailable" }, "unknown"],
+  ] as const)("takes an answer of %s, %o, as %s", async (call, data, status) => {
+    const { bridge } = core({ data: JSON.parse(JSON.stringify(data)) as Json });
+    const answer = await (call === "recover"
+      ? bridge.recover(null)
+      : call === "retain"
+        ? bridge.retain(task)
+        : bridge.remove());
+    expect(answer.status).toBe(status);
+  });
+
   it("refuses a body the wire cannot carry, without sending it", async () => {
     const c = core({ data: kept });
     expect(

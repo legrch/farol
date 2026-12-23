@@ -33,7 +33,7 @@ export class RetainedConversationBridge {
   }
 
   private send(
-    name: string,
+    name: "recover" | "retain" | "remove",
     shape: string,
     body: Json,
   ): Promise<RetainedAnswer> {
@@ -42,9 +42,33 @@ export class RetainedConversationBridge {
       shape,
       body,
       answerShape: "ChatSaved",
-      parse: (data) => data as ChatSaved,
+      parse: (data) => coherent(name, data as ChatSaved),
       effect: true,
       failed: "CHATGPT_CONVERSATION_STATE_FAILED",
     });
   }
+}
+
+// An answer that contradicts itself or its call proves nothing: it is taken as
+// unknown.
+function coherent(
+  call: "recover" | "retain" | "remove",
+  answer: ChatSaved,
+): ChatSaved | null {
+  const { view, continuity, refusal, address } = answer;
+  const refused =
+    view === "unavailable"
+      ? "CHATGPT_CONVERSATION_STATE_FAILED"
+      : view === "review_required"
+        ? "CHATGPT_CONVERSATION_REVIEW_REQUIRED"
+        : undefined;
+  // Only a task whose page was gone reports something else than the view.
+  const told =
+    continuity === (view === "new" ? "not_observed" : view) ||
+    (call === "retain" && continuity === "unavailable");
+  if (refusal !== refused || !told) return null;
+  if (call === "remove" && view !== "new") return null;
+  return (address !== undefined) === (call === "recover" && view === "retained")
+    ? answer
+    : null;
 }
