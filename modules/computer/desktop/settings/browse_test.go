@@ -11,6 +11,7 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/port"
 	"github.com/legrch/farol/modules/computer/app/ports/store"
 	browsesvc "github.com/legrch/farol/modules/computer/app/services/browse"
 	publicationsvc "github.com/legrch/farol/modules/computer/app/services/publication"
@@ -27,6 +28,11 @@ var browseNow = time.UnixMilli(1900000000000)
 type browseOwner struct {
 	matches, size int
 	calls         []string
+	git           *store.GitMetadata
+}
+
+func (o *browseOwner) GitMetadata(context.Context, port.Root, bool) (*store.GitMetadata, error) {
+	return o.git, nil
 }
 
 func (o *browseOwner) Now() time.Time { return browseNow }
@@ -121,6 +127,15 @@ func TestBrowseAnswersEachReadAfterRefreshAndSelection(t *testing.T) {
 				t.Fatal("order", order, owner.calls)
 			}
 		})
+	}
+}
+
+func TestBrowseAnswersTheRootsGitLayoutWithItsAccess(t *testing.T) {
+	owner, order := &browseOwner{git: &store.GitMetadata{GitDirectory: "/main/.git/worktrees/disposable", CommonDirectory: "/main/.git"}}, []string{}
+	out, err := browseCall(t, browsing(owner, &order), context.Background(), "inspect", "", browseBody(t, "inspect"))
+	if err != nil || out == nil || out.Status != "ok" || !strings.Contains(string(out.Data),
+		`"gitMetadata":{"gitDirectory":"/main/.git/worktrees/disposable","commonDirectory":"/main/.git"}`) {
+		t.Fatalf("%+v %v %s", out, err, out.Data)
 	}
 }
 

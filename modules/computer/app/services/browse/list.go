@@ -2,6 +2,7 @@ package browse
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -20,6 +21,9 @@ type ListResult struct {
 	WritableByOthers bool
 	Entries          []string
 	Truncated        bool
+	// GitMetadata is what a verification of the workspace root approves. Only
+	// an inspection of that root reads it.
+	GitMetadata *store.GitMetadata
 }
 
 // List dispatches exactly one native listing between two current-approval reads.
@@ -56,6 +60,7 @@ func (s *Service) directory(ctx context.Context, query ListQuery, inspectOnly bo
 	var descriptor store.Descriptor
 	var target string
 	var deadline time.Time
+	var historyApproved bool
 	err := s.withCurrent(ctx, func(a authority.Approval) error {
 		now := s.clock.Now()
 		if err := active(ctx, now); err != nil {
@@ -70,6 +75,7 @@ func (s *Service) directory(ctx context.Context, query ListQuery, inspectOnly bo
 			return err
 		}
 		initial = a.Clone()
+		historyApproved = w.GitHistoryApproved
 		deadline = now.Add(authority.OrdinaryExecutionLifetime)
 		if a.ExpiresAt.Before(deadline) {
 			deadline = a.ExpiresAt
@@ -119,6 +125,12 @@ func (s *Service) directory(ctx context.Context, query ListQuery, inspectOnly bo
 	if binding.RelativePath != query.RelativePath || binding.Root != descriptor.Root || binding.ApprovedRoot != descriptor.ApprovedRoot {
 		return nil, authority.Fail("WORKSPACE_ROOT_CHANGED", "native-workspace")
 	}
+	var metadata *store.GitMetadata
+	if inspectOnly && query.RelativePath == "." {
+		if metadata, err = s.discover(ctx, witnessedRoot(binding), historyApproved); err != nil {
+			return nil, err
+		}
+	}
 	seen := map[string]bool{}
 	for _, entry := range entries {
 		name := strings.TrimSuffix(entry, "/")
@@ -143,7 +155,8 @@ func (s *Service) directory(ctx context.Context, query ListQuery, inspectOnly bo
 			return err
 		}
 		result = &ListResult{WorkspaceID: query.WorkspaceID, RelativePath: query.RelativePath,
-			Root: witnessedRoot(binding), WritableByOthers: binding.WritableByOthers, Entries: slices.Clone(entries), Truncated: truncated}
+			Root: witnessedRoot(binding), WritableByOthers: binding.WritableByOthers, Entries: slices.Clone(entries), Truncated: truncated,
+			GitMetadata: metadata}
 		return nil
 	})
 	// A successful callback is insufficient: the enclosing port must also succeed.
@@ -154,6 +167,22 @@ func (s *Service) directory(ctx context.Context, query ListQuery, inspectOnly bo
 		return nil, err
 	}
 	return result, nil
+}
+
+// discover reads the Git layout of the inspected root. A layout that is not
+// followed grants nothing and the folder still passes. A path that no longer
+// names the inspected folder publishes nothing.
+func (s *Service) discover(ctx context.Context, root port.Root, historyApproved bool) (*store.GitMetadata, error) {
+	discoverer, ok := s.native.(store.GitDiscoverer)
+	if !ok {
+		return nil, unavailable()
+	}
+	found, err := discoverer.GitMetadata(ctx, root, historyApproved)
+	var refused *authority.Failure
+	if errors.As(err, &refused) && refused.Code != "WORKSPACE_ROOT_CHANGED" && ctx.Err() == nil {
+		return nil, nil
+	}
+	return found, err
 }
 
 // witnessedRoot reports the approved root's path with the identity this

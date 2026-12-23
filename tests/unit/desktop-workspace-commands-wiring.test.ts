@@ -142,9 +142,6 @@ describe("workspace commands wiring in main", () => {
       expect(configuration).toContain(` ${name}: ports.${name},`);
     }
     expect(lent).toContain(
-      " discoverWorkspaceGitMetadata: parts.discoverWorkspaceGitMetadata,",
-    );
-    expect(lent).toContain(
       " compiledGoCore: () => base.declarations.compiledGoCore,",
     );
     expect(lent).toContain(lends("desktopGoCore"));

@@ -133,7 +133,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "verifiedProductWorkspace"
       | "listOwnerWorkspace"
       | "compiledGoCore"
-      | "discoverWorkspaceGitMetadata"
       | "verificationWorkspaceAction"
       | "getPendingWorkspaceEdit"
       | "setPendingWorkspaceEdit"
@@ -405,7 +404,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       listOwnerWorkspace: ports.listOwnerWorkspace,
       desktopGoCore,
       compiledGoCore: ports.compiledGoCore,
-      discoverWorkspaceGitMetadata: ports.discoverWorkspaceGitMetadata,
       verificationWorkspaceAction: ports.verificationWorkspaceAction,
       getPendingWorkspaceEdit: ports.getPendingWorkspaceEdit,
       setPendingWorkspaceEdit: ports.setPendingWorkspaceEdit,

@@ -453,3 +453,15 @@ func TestGitMetadataRefusesAChangeAfterTheReads(t *testing.T) {
 		})
 	}
 }
+
+// The inspection asks whichever producer the Computer composes.
+func TestProducersDiscoverGitAlike(t *testing.T) {
+	base, measured := row(t, "primary checkout with history approval")
+	want := store.GitMetadata{GitDirectory: filepath.Join(base, "work", ".git"), CommonDirectory: filepath.Join(base, "work", ".git")}
+	for name, discoverer := range map[string]store.GitDiscoverer{"one policy": &Workspace{}, "both policies": &Policies{}} {
+		got, err := discoverer.GitMetadata(context.Background(), measured, true)
+		if err != nil || got == nil || *got != want {
+			t.Fatal(name, got, err)
+		}
+	}
+}

@@ -134,3 +134,9 @@ type DirectoryInspector interface {
 // owner approves with it. Both paths equal the root's `.git` for a primary
 // checkout; a linked worktree keeps them outside the root.
 type GitMetadata struct{ GitDirectory, CommonDirectory string }
+
+// GitDiscoverer reads where Git keeps the repository of a measured workspace
+// root. No result means that there is nothing to approve.
+type GitDiscoverer interface {
+	GitMetadata(ctx context.Context, measured port.Root, historyApproved bool) (*GitMetadata, error)
+}

@@ -156,7 +156,6 @@ export function composeConfiguration(
     ownerComputerConsentDigest: parts.ownerComputerConsentDigest,
     clearAndConfirmOriginalConnectorVerificationReceipt:
       parts.clearAndConfirmOriginalConnectorVerificationReceipt,
-    discoverWorkspaceGitMetadata: parts.discoverWorkspaceGitMetadata,
     SharedCodexProxyHost: parts.SharedCodexProxyHost,
     ReadCodexModelCatalogue: parts.ReadCodexModelCatalogue,
     PhysicalCodexHandoffAuthority: parts.PhysicalCodexHandoffAuthority,

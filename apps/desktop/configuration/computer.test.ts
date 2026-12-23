@@ -121,7 +121,6 @@ function makePorts(
     })),
     desktopGoCore: () => null,
     compiledGoCore: () => null,
-    discoverWorkspaceGitMetadata: vi.fn(async () => null),
     verificationWorkspaceAction: vi.fn(() => null),
     getPendingWorkspaceEdit: () => null,
     setPendingWorkspaceEdit: vi.fn(),
@@ -446,7 +445,51 @@ describe("configuration computer", () => {
     expect(call[6]).toBeUndefined();
   });
 
-  it("refuses evidence when the folder is replaced during Git discovery", async () => {
+  it.each([
+    [
+      "the layout the inspection named",
+      { gitDirectory: "/main/.git/worktrees/x", commonDirectory: "/main/.git" },
+    ],
+    ["that there is none when the inspection named none", undefined],
+  ])("records %s", async (_name, gitMetadata) => {
+    const workspace = {
+      workspaceId: "00000000-0000-4000-8000-000000000001",
+      root: "/tmp/project",
+      label: "project",
+      access: "read" as const,
+      excludedPaths: [],
+      rootIdentity: { device: "1", inode: "2" },
+    };
+    const settings = settingsWithWorkspace(workspace);
+    const recordComputerVerification = vi.fn(
+      async (_id: string, _input: unknown, _observed: unknown) => ({
+        ok: true,
+        snapshot: { status: "ready" as const, settings },
+      }),
+    );
+    await createConfigurationComputer(
+      makePorts({
+        configuration: () => ({
+          snapshot: () => ({ status: "ready" as const, settings }),
+          recordComputerVerification,
+        }),
+        measuredRootIdentity: vi.fn(async () => ({ device: "1", inode: "2" })),
+        inspectOwnerWorkspace: vi.fn(async () => ({
+          ok: true as const,
+          ...(gitMetadata ? { gitMetadata } : {}),
+        })),
+        secureMcpConnectorRuntime: () => ({ isRunning: () => false }),
+      }),
+    ).configureAdmittedComputer({
+      kind: "computer.verify-workspace",
+      workspaceId: workspace.workspaceId,
+    } as ComputerConfigurationCommand);
+    expect(recordComputerVerification.mock.calls[0]?.[2]).toMatchObject({
+      gitMetadata: gitMetadata ?? null,
+    });
+  });
+
+  it("refuses evidence when the folder is replaced during the inspection", async () => {
     const workspace = {
       workspaceId: "00000000-0000-4000-8000-000000000001",
       root: "/tmp/project",

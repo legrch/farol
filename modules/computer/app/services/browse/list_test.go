@@ -2,6 +2,7 @@ package browse
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -410,12 +411,86 @@ func TestInspectChecksWithoutListing(t *testing.T) {
 	assertFailure(t, nil, err, "AUTHORITY_CAPABILITY_DENIED")
 }
 
-// inspected answers a measurement that differs from the approval record and
-// notes how many approval reads preceded each inspection.
+// The inspection of a workspace root also answers its Git layout, read under
+// the approval's history choice at the folder just measured. A layout that is
+// not followed still passes without one; a root that is no longer that folder,
+// or an ended request, answers nothing.
+func TestInspectDiscoversTheRootsGitLayout(t *testing.T) {
+	grant := store.GitMetadata{GitDirectory: "/work/.git", CommonDirectory: "/work/.git"}
+	refused := func(code string) error { return authority.Fail(code, "native-workspace") }
+	for name, row := range map[string]struct {
+		found   *store.GitMetadata
+		err     error
+		history bool
+		code    string
+	}{
+		"a grant":             {found: &grant, history: true},
+		"nothing to approve":  {history: false},
+		"a layout refused":    {err: refused("WORKSPACE_PATH_REFUSED"), history: true},
+		"a changed layout":    {err: refused("WORKSPACE_RACE_DETECTED"), history: true},
+		"a swapped root":      {err: refused("WORKSPACE_ROOT_CHANGED"), history: true, code: "WORKSPACE_ROOT_CHANGED"},
+		"an unexplained fail": {err: context.Canceled, history: true, code: context.Canceled.Error()},
+	} {
+		f := newFixture()
+		f.approval.Workspaces[0].GitHistoryApproved = row.history
+		native := &inspected{Workspace: f.native, approvals: &f.currentCalls, git: row.found, gitErr: row.err}
+		f.service.native = native
+		out, err := f.service.Inspect(context.Background(), InspectQuery(request()))
+		want := gitAsk{root: port.Root{Path: "/work", Device: "56", Inode: "78"}, history: row.history}
+		if !slices.Equal(native.asked, []gitAsk{want}) {
+			t.Fatal(name, "asked", native.asked)
+		}
+		switch row.code {
+		case "":
+			if err != nil || out == nil || !reflect.DeepEqual(out.GitMetadata, row.found) {
+				t.Fatal(name, out, err)
+			}
+		case context.Canceled.Error():
+			if out != nil || !errors.Is(err, context.Canceled) {
+				t.Fatal(name, out, err)
+			}
+		default:
+			assertFailure(t, (*ListResult)(out), err, row.code)
+		}
+	}
+}
+
+// Neither a listing nor the inspection of a folder below the root reads Git.
+func TestOnlyTheRootInspectionReadsGit(t *testing.T) {
+	f := newFixture()
+	native := &inspected{Workspace: f.native, approvals: &f.currentCalls}
+	f.service.native = native
+	if _, err := f.service.List(context.Background(), request()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.Inspect(context.Background(), InspectQuery{WorkspaceID: "work", RelativePath: "folder"}); err != nil {
+		t.Fatal(err)
+	}
+	if native.asked != nil {
+		t.Fatal("read Git", native.asked)
+	}
+}
+
+// inspected answers a measurement that differs from the approval record,
+// notes how many approval reads preceded each inspection and scripts the Git
+// discovery.
 type inspected struct {
 	store.Workspace
 	approvals *int
 	at        []int
+	git       *store.GitMetadata
+	gitErr    error
+	asked     []gitAsk
+}
+
+type gitAsk struct {
+	root    port.Root
+	history bool
+}
+
+func (n *inspected) GitMetadata(_ context.Context, root port.Root, history bool) (*store.GitMetadata, error) {
+	n.asked = append(n.asked, gitAsk{root, history})
+	return n.git, n.gitErr
 }
 
 func (n *inspected) Inspect(_ context.Context, r store.ListRequest) (*store.DirectoryBinding, error) {

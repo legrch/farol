@@ -60,6 +60,16 @@ func GitMetadata(ctx context.Context, measured port.Root, historyApproved bool) 
 	return (&metadataSearch{uid: uint32(os.Getuid())}).discover(ctx, measured, historyApproved)
 }
 
+// GitMetadata reads Git the same way under either file policy.
+func (w *Workspace) GitMetadata(ctx context.Context, measured port.Root, historyApproved bool) (*store.GitMetadata, error) {
+	return GitMetadata(ctx, measured, historyApproved)
+}
+
+// GitMetadata reads Git the same way under either file policy.
+func (o *Policies) GitMetadata(ctx context.Context, measured port.Root, historyApproved bool) (*store.GitMetadata, error) {
+	return GitMetadata(ctx, measured, historyApproved)
+}
+
 func (s *metadataSearch) discover(ctx context.Context, measured port.Root, historyApproved bool) (*store.GitMetadata, error) {
 	if ctx == nil || !measuredRoot(measured) {
 		return nil, refusal("WORKSPACE_INVALID_REQUEST")
