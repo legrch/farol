@@ -22,14 +22,33 @@ type BeginResult struct {
 // is also asked to settle that epoch, since the task may be marked running. One
 // that names no admission yet is asked once it does, and the thread takes no
 // turn until then.
+//
+// A thread that still owes the registry a write after one more attempt is
+// refused before it is numbered: numbering drops a Stop still out for the turn
+// before, and no successor began. A write already in line can fail only after the
+// number is taken. Nothing is begun past it, but a Stop unanswered by then no
+// longer counts.
 func (s *Service) Begin(ctx context.Context, cmd BeginCommand) (*BeginResult, error) {
 	s.parts.Gate.Lock()
-	kept := s.at(cmd.Turn, admitted)
-	if kept == nil {
+	var kept *held
+	var next turn.Route
+	var step turn.Step
+	for tried := false; ; tried = true {
+		if kept = s.at(cmd.Turn, admitted); kept == nil {
+			s.parts.Gate.Unlock()
+			return nil, turn.TurnState
+		}
+		next, step = s.route.Claim(cmd.Turn)
+		if tried || step.Code != "" || s.unsettled[kept.thread] || s.debts[kept.thread] == nil {
+			break
+		}
+		// Nothing of the claim is kept while the thread's debt is sent.
+		thread := kept.thread
+		place := s.slot(thread)
 		s.parts.Gate.Unlock()
-		return nil, turn.TurnState
+		place.run(func() { s.repay(thread) })
+		s.parts.Gate.Lock()
 	}
-	next, step := s.route.Claim(cmd.Turn)
 	s.route = next
 	if step.Code != "" {
 		alarm := s.drop(cmd.Turn)
@@ -39,7 +58,11 @@ func (s *Service) Begin(ctx context.Context, cmd BeginCommand) (*BeginResult, er
 		return nil, declined(step.Code, unproven)
 	}
 	code := turn.ThreadBusy
-	if !s.unsettled[kept.thread] {
+	switch {
+	case s.unsettled[kept.thread]:
+	case s.debts[kept.thread] != nil:
+		code = unsaved
+	default:
 		next, step = s.route.Advance(cmd.Turn)
 		s.route, code = next, step.Code
 	}
@@ -55,7 +78,8 @@ func (s *Service) Begin(ctx context.Context, cmd BeginCommand) (*BeginResult, er
 	write := s.slot(thread)
 	s.parts.Gate.Unlock()
 
-	// A thread that still owes a write begins nothing.
+	// A write ahead in the line may have left a debt since the thread was
+	// numbered.
 	answer := peer.TaskBegun{Answer: behind}
 	write.run(func() {
 		if s.repay(thread) {

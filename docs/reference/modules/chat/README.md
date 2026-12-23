@@ -167,7 +167,8 @@ the adapter can do its own work between the steps:
   answer that names the admission, the service also asks the registry to settle
   that epoch. An admission that is still being written is named later: the
   service then settles it, and the thread takes no turn until it has. A thread
-  that still owes the registry a write begins nothing either.
+  that still owes the registry a write begins nothing either, and the refused
+  turn takes no epoch, so a Stop still out for the turn before keeps counting.
 - `Start` asks the registry to launch the turn. No Send is granted before the
   launch is proven, and one that is not ends the turn as a page run that
   submitted nothing.

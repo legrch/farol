@@ -150,6 +150,80 @@ func TestBeginRepaysWhatTheThreadOwesFirst(t *testing.T) {
 	}
 }
 
+// A Begin refused for a debt takes no epoch: no successor began, so the Stop
+// that is still out for the turn before counts when the page answers it.
+func TestABeginRefusedForADebtKeepsTheStopThatIsOut(t *testing.T) {
+	w := newWorld(t)
+	w.strict = false
+	r := w.sent("t", "a")
+	arrived, answer := w.page.held()
+	w.fail("settle")
+	cancelled := make(chan turn.Stop, 1)
+	go func() { cancelled <- w.cancel("t", r.epoch) }()
+	got(t, arrived)
+	w.answer(r)
+	next := w.admitted("t", "b")
+	if _, err := w.service.Begin(ctx, BeginCommand{next.Turn}); !errors.Is(err, turn.Code("TASK_STATE_UNAVAILABLE")) {
+		t.Fatal(err)
+	}
+	inspected, err := w.service.Inspect(ctx, InspectQuery{"t"})
+	if err != nil || inspected.Epoch != r.epoch || inspected.Active != 0 || w.records.has(keyOf("t", "b")) {
+		t.Fatal(inspected, err)
+	}
+	answer <- turn.StopCancelled
+	if stop := got(t, cancelled); stop != turn.StopCancelled {
+		t.Fatal(stop)
+	}
+	w.eventually("both are owed", func() bool { return w.owes("t") == 2 })
+	w.heal()
+	before := len(w.tasks.seen())
+	w.clock.advance(2 * time.Second)
+	if !slices.Equal(w.since(before), []string{"settle t 1 idle", "finish t 1 cancelled"}) || w.tasks.wrote("t") != "idle,cancelled" {
+		t.Fatal(w.since(before), w.tasks.wrote("t"))
+	}
+	// The host's turn was released, so it is admitted and begins again.
+	again := w.admitted("t", "b")
+	if begun, err := w.service.Begin(ctx, BeginCommand{again.Turn}); err != nil || begun.Epoch != r.epoch+1 {
+		t.Fatal(begun, err)
+	}
+	w.close()
+	w.quiet()
+}
+
+// A write that was already in line can leave its debt after Begin numbered the
+// turn. Nothing is begun past it either.
+func TestABeginDoesNotPassAWriteThatFailsAheadOfIt(t *testing.T) {
+	w := newWorld(t)
+	w.strict = false
+	r := w.sent("t", "a")
+	w.fail("settle")
+	arrived, release := make(chan struct{}), make(chan struct{})
+	w.at["tasks.settle"] = func() {
+		close(arrived)
+		<-release
+	}
+	settled := make(chan *SettleResult, 1)
+	go func() { settled <- w.answer(r) }()
+	got(t, arrived)
+	next := w.admitted("t", "b")
+	before := w.line("t")
+	refused := make(chan error, 1)
+	go func() {
+		_, err := w.service.Begin(ctx, BeginCommand{next.Turn})
+		refused <- err
+	}()
+	w.eventually("numbered", func() bool { return w.line("t") != before })
+	close(release)
+	got(t, settled)
+	if err := got(t, refused); !errors.Is(err, turn.Code("TASK_STATE_UNAVAILABLE")) {
+		t.Fatal(err)
+	}
+	if seen := w.tasks.seen(); slices.Contains(seen, "begin t 2") || w.records.has(keyOf("t", "b")) || w.owes("t") != 1 {
+		t.Fatal(seen, w.owes("t"))
+	}
+	w.close()
+}
+
 // Nothing begins while something is owed, so a begun turn cannot meet a debt.
 // Its launch would not pass one either.
 func TestALaunchDoesNotPassAnOwedWrite(t *testing.T) {
