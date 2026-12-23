@@ -870,7 +870,7 @@ export class UpdateDriver {
 
   private async call(
     method: string,
-    body: Json,
+    body: Json | (() => Json),
     operationId?: string,
   ): Promise<Reply> {
     // Giving up on these would leave an update unknown for a busy moment.
@@ -881,10 +881,14 @@ export class UpdateDriver {
       let outcome: Outcome | "gone" | "busy";
       try {
         outcome = await this.unlessLost(
-          this.client.request(method, body, {
-            ...(operationId ? { operationId } : {}),
-            timeoutMs: REPLY_MS,
-          }),
+          this.client.request(
+            method,
+            typeof body === "function" ? body() : body,
+            {
+              ...(operationId ? { operationId } : {}),
+              timeoutMs: REPLY_MS,
+            },
+          ),
         );
       } catch (error) {
         outcome =
@@ -1020,9 +1024,10 @@ export class UpdateDriver {
   private async poll(): Promise<void> {
     let refusals = 0;
     while (!this.lost) {
-      const reply = await this.call("release.update.next", {
+      // Backpressure can outlast a deadline, so each attempt names its own.
+      const reply = await this.call("release.update.next", () => ({
         deadlineMillis: deadline(),
-      });
+      }));
       // A reply already resolved is not taken back by a loss in the same turn.
       // Busy is given only once the driver has closed.
       if (this.lost || reply.kind === "busy") return;

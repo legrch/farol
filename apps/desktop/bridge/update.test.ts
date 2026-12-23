@@ -1140,6 +1140,28 @@ describe("release update driver over a pipe", () => {
     expect(wire.ports.cancelPending).not.toHaveBeenCalled();
   });
 
+  // Go refuses a deadline that has passed or lies further than 15 s ahead, so
+  // an attempt that reused the first one would end the driver.
+  it("gives each attempt after backpressure its own deadline", async () => {
+    const wire = pipe();
+    await wire.ready(choices);
+    const inTime = (request: Request) => {
+      const wait = Number(request.body.deadlineMillis) - Date.now();
+      return wait > 0 && wait <= 15_000;
+    };
+    for (const started = Date.now(); Date.now() - started <= 14_000;) {
+      const request = await wire.take("next");
+      request.reply(
+        inTime(request)
+          ? outcome({ status: "unavailable", code: "handler_backpressure" })
+          : outcome({ status: "refused", code: "invalid_request" }),
+      );
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    expect(inTime(await wire.take("next"))).toBe(true);
+    expect(wire.ports.cancelPending).not.toHaveBeenCalled();
+  });
+
   it("keeps sending an answer through backpressure", async () => {
     const wire = pipe({ skip: vi.fn(async () => ({ ok: true })) });
     await wire.ready(choices);
