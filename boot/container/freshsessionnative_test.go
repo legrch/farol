@@ -103,18 +103,17 @@ func testFreshSessionWritableReopen(t *testing.T, interruptedProcess bool) {
 		}
 		hash := sha256.Sum256([]byte("before"))
 		request := wire.ComputerSettingsEditRequest{Publication: publication, WorkspaceId: "00000000-0000-4000-8000-000000000004", RelativePath: name, ExpectedSHA256: hex.EncodeToString(hash[:]), Edits: []wire.ComputerTextEdit{{OldText: "before", NewText: "after"}}}
-		out := nativeSettingsCall(t, r, "computer.settings.delivery.apply", fmt.Sprintf("00000000-0000-4000-8000-%012d", n+1000), wire.SettingsDeliveryApply{DeadlineMillis: fmt.Sprint(time.Now().Add(10 * time.Second).UnixMilli()), Request: request})
-		var offered wire.SettingsDeliveryResult
-		if out.Status != "ok" || json.Unmarshal(out.Data, &offered) != nil || offered.Result == nil || offered.Result.Phase != "completed" || offered.Result.Publication != "durable" || offered.ReceiptId == nil {
-			t.Fatalf("fresh real mutation receipt unavailable: %#v", out)
+		owner := deliveryRoot{owner: r.settingsDelivery}
+		out, err := owner.apply(context.Background(), fmt.Sprintf("00000000-0000-4000-8000-%012d", n+1000), request)
+		if err != nil || !offered(out) || out.Outcome.Phase != "completed" || out.Outcome.Publication != "durable" {
+			t.Fatalf("fresh real mutation receipt unavailable: %+v %v", out, err)
 		}
 		data, err := os.ReadFile(filepath.Join(workspace, name))
 		if err != nil || string(data) != "after" {
 			t.Fatal("new file edit did not execute exactly once", err)
 		}
-		ack := nativeSettingsCall(t, r, "computer.settings.delivery.ack", fmt.Sprintf("new-ack-%d", n), wire.SettingsDeliveryACK{DeadlineMillis: fmt.Sprint(time.Now().Add(10 * time.Second).UnixMilli()), ReceiptId: *offered.ReceiptId, Pending: offered.Pending})
-		if ack.Status != "ok" {
-			t.Fatal("current delivery ACK unconfirmed", ack)
+		if err := owner.acknowledge(context.Background(), out.ReceiptID, out.Pending); err != nil {
+			t.Fatal("current delivery ACK unconfirmed", err)
 		}
 		closed := nativeSettingsCall(t, r, "core.fresh.close", "close-current", wire.CoreFreshClose{})
 		if closed.Status != "ok" || r.Close() != nil {

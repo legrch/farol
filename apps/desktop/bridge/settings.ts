@@ -25,6 +25,13 @@ export type SettingsReply = Readonly<{
   receipt?: ComputerStopSettingsAck | undefined;
 }>;
 
+/** The part every owner's answer has. */
+export type OwnerAnswer = Readonly<{
+  status: string;
+  code?: string;
+  state?: SettingsDocumentState;
+}>;
+
 const changeMillis = 16000;
 const waitMillis = 15000;
 // A read the client could not write is asked again after this long.
@@ -112,30 +119,6 @@ export class SettingsDocuments {
     );
   }
 
-  /** Clears the pending edit of an older delivery. */
-  clear(operationId: string): Promise<SettingsReply> {
-    return this.effect("clear", { operationId }, "SettingsDocumentOperation");
-  }
-
-  // Gives up the hold of a guarded edit. A release that did not run is sent
-  // again after a pause, until it is or the core ends: it is idempotent, and a
-  // hold left behind keeps an installed update out. The caller has the first
-  // answer and does not wait for another.
-  release(operationId: string): Promise<SettingsReply> {
-    const send = (): Promise<SettingsReply> =>
-      this.effect(
-        "release",
-        { operationId },
-        "SettingsDocumentOperation",
-        () => {
-          void pause().then(() => {
-            if (!this.stopRequested) void send();
-          });
-        },
-      );
-    return send();
-  }
-
   /** Serves the approval of the saved document anew. */
   publish(): Promise<SettingsReply> {
     return this.effect("publish", {}, "Empty");
@@ -164,26 +147,50 @@ export class SettingsDocuments {
     }
   }
 
-  // unrun hears that the request was never written, or that every handler of
-  // the core was taken.
   private async effect(
     method: string,
     body: Json,
     shape: string,
-    unrun?: () => void,
   ): Promise<SettingsReply> {
-    if (!validate(shape, body)) return refusedReply("SETTINGS_INPUT_INVALID");
+    const { answer, ...reply } = await this.ask<SettingsDocumentAnswer>(
+      `computer.settings.document.${method}`,
+      body,
+      { body: shape, answer: "SettingsDocumentAnswer" },
+      { effect: true, timeoutMs: changeMillis },
+    );
+    return answer
+      ? {
+          ...reply,
+          sourceChanged: answer.sourceChanged,
+          receipt: answer.receipt,
+        }
+      : reply;
+  }
+
+  /**
+   * One call of a Go owner that writes or reads over the settings document. It
+   * is made once: refused means nothing was done, unknown that it may have
+   * been. An answer that carries the document shows it before the caller reads
+   * the settings again. A query changes nothing and takes no operation ID.
+   */
+  async ask<A extends OwnerAnswer>(
+    method: string,
+    body: Json,
+    shapes: Readonly<{ body: string; answer: string }>,
+    call: Readonly<{ effect: boolean; timeoutMs: number }>,
+  ): Promise<SettingsReply & Readonly<{ answer?: A }>> {
+    if (!validate(shapes.body, body))
+      return refusedReply("SETTINGS_INPUT_INVALID");
     const id = randomUUID();
-    const operationId = randomUUID();
+    const operationId = call.effect ? randomUUID() : undefined;
     let outcome: Outcome;
     try {
-      outcome = await this.client.request(
-        `computer.settings.document.${method}`,
-        body,
-        { id, operationId, timeoutMs: changeMillis },
-      );
+      outcome = await this.client.request(method, body, {
+        id,
+        ...(operationId === undefined ? {} : { operationId }),
+        timeoutMs: call.timeoutMs,
+      });
     } catch (error) {
-      if (error instanceof RequestNotSentError) unrun?.();
       return notSent(error)
         ? refusedReply("SETTINGS_UNAVAILABLE")
         : unknownReply;
@@ -194,22 +201,17 @@ export class SettingsDocuments {
     if (outcome.code === "settings_document_repeated") return unknownReply;
     if (outcome.status === "refused")
       return refusedReply("SETTINGS_INPUT_INVALID");
-    if (outcome.status === "unavailable") {
-      if (outcome.code === "handler_backpressure") unrun?.();
+    // Every handler of the core was taken: the call did not run.
+    if (outcome.status === "unavailable")
       return refusedReply("SETTINGS_UNAVAILABLE");
-    }
-    if (
-      outcome.status !== "ok" ||
-      !validate("SettingsDocumentAnswer", outcome.data)
-    )
+    if (outcome.status !== "ok" || !validate(shapes.answer, outcome.data))
       return unknownReply;
-    const answer = outcome.data as unknown as SettingsDocumentAnswer;
-    this.adopt(answer.state);
+    const answer = outcome.data as unknown as A;
+    if (answer.state) this.adopt(answer.state);
     return {
       status: answer.status as SettingsReply["status"],
       code: answer.code,
-      sourceChanged: answer.sourceChanged,
-      receipt: answer.receipt,
+      answer,
     };
   }
 

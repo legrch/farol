@@ -88,9 +88,6 @@
     "computer.settings.snapshot": "read",
     "computer.settings.edit": "effect",
     "computer.settings.mutation.read": "read",
-    "computer.settings.delivery.apply": "effect",
-    "computer.settings.delivery.observe": "effect",
-    "computer.settings.delivery.ack": "effect",
     "chat.readintent.resolve": "effect",
     "chat.conversation.state": "read",
     "chat.history.list": "read",
@@ -4114,39 +4111,6 @@
         }
       }
     },
-    "SettingsStorePending": {
-      "type": "object",
-      "fields": {
-        "backend": {
-          "type": "string",
-          "values": ["go-owner-v2"]
-        },
-        "operationId": {
-          "type": "id"
-        },
-        "profileId": {
-          "type": "id"
-        },
-        "workspaceId": {
-          "type": "id"
-        },
-        "relativePath": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 4096
-        },
-        "computerGeneration": {
-          "type": "decimal"
-        },
-        "beforeSHA256": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "submittedAt": {
-          "type": "utc"
-        }
-      }
-    },
     "SettingsDocumentChange": {
       "type": "object",
       "fields": {
@@ -4479,81 +4443,6 @@
         "code": { "type": "text", "optional": true },
         "state": { "type": "SettingsDocumentState" },
         "mutation": { "type": "FolderMutation", "optional": true }
-      }
-    },
-    "SettingsDeliveryApply": {
-      "type": "object",
-      "fields": {
-        "deadlineMillis": {
-          "type": "decimal"
-        },
-        "request": {
-          "type": "ComputerSettingsEditRequest"
-        }
-      }
-    },
-    "SettingsDeliveryObserve": {
-      "type": "object",
-      "fields": {
-        "deadlineMillis": {
-          "type": "decimal"
-        },
-        "pending": {
-          "type": "SettingsStorePending"
-        }
-      }
-    },
-    "SettingsDeliveryResult": {
-      "type": "object",
-      "fields": {
-        "state": {
-          "type": "string",
-          "values": ["pending", "offered"]
-        },
-        "pending": {
-          "type": "SettingsStorePending"
-        },
-        "receiptId": {
-          "type": "id",
-          "optional": true
-        },
-        "result": {
-          "type": "ComputerSettingsMutationResponse",
-          "optional": true
-        },
-        "retention": {
-          "type": "string",
-          "values": ["durable", "memory_only"],
-          "optional": true
-        }
-      }
-    },
-    "SettingsDeliveryACK": {
-      "type": "object",
-      "fields": {
-        "deadlineMillis": {
-          "type": "decimal"
-        },
-        "receiptId": {
-          "type": "id"
-        },
-        "pending": {
-          "type": "SettingsStorePending"
-        }
-      }
-    },
-    "SettingsDeliveryACKResult": {
-      "type": "object",
-      "fields": {
-        "receiptId": {
-          "type": "id"
-        },
-        "pending": {
-          "type": "SettingsStorePending"
-        },
-        "acknowledged": {
-          "type": "boolean"
-        }
       }
     },
     "ChatConfiguredModel": {

@@ -153,6 +153,10 @@ function world(options: { running?: boolean; marked?: boolean } = {}) {
     stop: async () => {},
     start: async () => true,
     withdraws: true,
+    // A check whose answer was lost, and the folder whose record reading the
+    // settings then shows.
+    unconfirmed: false,
+    recorded: null as string | null,
   };
   const commands: ProductConfigurationCommand[] = [];
   const log: string[] = [];
@@ -185,16 +189,20 @@ function world(options: { running?: boolean; marked?: boolean } = {}) {
     )
       return { ok: false, error: "AUTHORITY_CHANGE_IN_PROGRESS" };
     if (answer === "failed") return { ok: false, error: "WORKSPACE_DENIED" };
+    record(command.workspaceId);
+    return { ok: true };
+  }
+
+  function record(workspaceId: string) {
     state.settings.revision++;
-    folderOf(command.workspaceId).accessCheck = access(7);
+    folderOf(workspaceId).accessCheck = access(7);
     state.settings.setup.computer = {
       ...state.settings.setup.computer,
       reachable: "reachable",
-      verified: witness(command.workspaceId),
+      verified: witness(workspaceId),
       needsAction: null,
       outcomeUnknown: false,
     };
-    return { ok: true };
   }
 
   const ports: MarkRecheckPorts = {
@@ -267,6 +275,15 @@ function world(options: { running?: boolean; marked?: boolean } = {}) {
       }
     },
     cancelConnectorStart: () => log.push("cancel-start"),
+    takeUnconfirmedCheck: () => {
+      const taken = state.unconfirmed;
+      state.unconfirmed = false;
+      return taken;
+    },
+    refreshSettings: async () => {
+      log.push("refresh");
+      if (state.recorded) record(state.recorded);
+    },
     changed: () => views.push(undefined),
     later: (work) => {
       timers.push(work);
@@ -595,6 +612,30 @@ describe("unknown file mark: failed check", () => {
     expect(await w.launch()).toBe("check-failed");
     expect(w.log).not.toContain("start");
   });
+
+  it.each([
+    ["shows the mark gone", written, "started", undefined],
+    ["still shows the mark", null, "check-failed", "failed"],
+  ])(
+    "only reads the settings after a check that may have been recorded, which %s",
+    async (_name, recorded, outcome, view) => {
+      const w = world();
+      w.state.recorded = recorded;
+      w.state.answer = async () => {
+        w.state.unconfirmed = true;
+        return "failed";
+      };
+      expect(await w.launch()).toBe(outcome);
+      // No second check of the same mark, and nothing is withdrawn.
+      await w.command("computer.list-workspace");
+      await flush();
+      expect(w.verified()).toHaveLength(1);
+      expect(w.log).toContain("refresh");
+      expect(w.timers).toHaveLength(0);
+      expect(w.checks()).toBe(2);
+      expect(await w.view()).toBe(view);
+    },
+  );
 
   it("counts no attempt for a check another write of the settings beat, three times", async () => {
     const w = world();

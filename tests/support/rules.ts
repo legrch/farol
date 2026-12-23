@@ -11,8 +11,13 @@ import { afterAll, beforeAll } from "vitest";
 import { spawnCore, type Client } from "../../apps/desktop/bridge/client";
 import {
   SettingsPolicyBridge,
+  type OwnerAnswer,
   type SettingsReply,
 } from "../../apps/desktop/bridge/settings";
+import {
+  askFolder,
+  type FolderName,
+} from "../../apps/desktop/configuration/folder";
 import type { SettingsRules } from "../../apps/desktop/configuration/policy";
 import {
   ProductConfigurationService,
@@ -139,8 +144,6 @@ export class RuledConfigurationService extends ProductConfigurationService {
           ? this.intercept(kind, send, { now, input })
           : send();
       },
-      clear: (id) => this.write(() => this.core!.documents.clear(id)),
-      release: (id) => this.core!.documents.release(id),
       stopped: (input) =>
         this.stop?.(input) ??
         this.write(() => this.core!.documents.stopped(input)),
@@ -149,6 +152,16 @@ export class RuledConfigurationService extends ProductConfigurationService {
         this.core!.documents.follow(...follower);
       },
     });
+  }
+
+  /** Marks the Computer, as Go does for an edit that may have taken effect. */
+  recordComputerMutationOutcomeUnknown(workspaceId: string) {
+    return this.ask("uncertain", { workspaceId });
+  }
+
+  /** One folder command, asked of the core as the desktop asks it. */
+  folder<A extends OwnerAnswer>(name: FolderName, body: object) {
+    return askFolder<A>(this.core!.documents, name, body, 30_000);
   }
 
   private write(send: () => Promise<SettingsReply>): Promise<SettingsReply> {

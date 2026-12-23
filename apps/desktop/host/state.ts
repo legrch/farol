@@ -21,7 +21,6 @@ import { CHATGPT_HOME } from "../../../src/apps/desktop/chatgpt/policy";
 import type { FarolModelLifecycle } from "../../../src/apps/desktop/farol-model-lifecycle";
 import type { ProductConfigurationService } from "../configuration/product";
 import { shellGeometry } from "../../../src/apps/desktop/surface-layout";
-import type { PendingWorkspaceEdit } from "../../../src/apps/desktop/workspace-edit";
 import type { launchCodexAppServer } from "../provider/process";
 import {
   defaultNavigationShortcuts,
@@ -37,7 +36,7 @@ import type {
   DirectChatStart,
   GoReadonlyConversation,
 } from "../configuration/chatgpt";
-import type { PendingWorkspacePickValue } from "../configuration/computer";
+import type { PreviewedEdit } from "../configuration/folder";
 import type { DesktopGoCore } from "../core/host";
 import type { captureChatStartupProfile } from "../chat/startup";
 import { createCell, type Cell } from "./cell";
@@ -254,8 +253,7 @@ export function desktopCells() {
  */
 export function workspaceCells() {
   return {
-    pick: createCell<PendingWorkspacePickValue | null>(null),
-    edit: createCell<PendingWorkspaceEdit | null>(null),
+    edit: createCell<PreviewedEdit | null>(null),
     hostCheckClients: new Set<
       Awaited<ReturnType<typeof launchCodexAppServer>>
     >(),

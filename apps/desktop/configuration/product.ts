@@ -21,7 +21,6 @@ import type {
 import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contract";
 import {
   WORKSPACE_DRIFT_NEEDS_ACTION,
-  workspaceCheckEvidence,
   type MutationResult,
   type ProductSettingsStoreOptions,
   type OriginalStopSelection,
@@ -31,11 +30,7 @@ import {
 } from "./input";
 import { ProductSettingsStore } from "./store";
 
-export {
-  ProductSettingsStore,
-  WORKSPACE_DRIFT_NEEDS_ACTION,
-  workspaceCheckEvidence,
-};
+export { ProductSettingsStore, WORKSPACE_DRIFT_NEEDS_ACTION };
 export type {
   ProductSettingsStoreOptions,
   OriginalStopSelection,
@@ -51,7 +46,7 @@ export type {
 /** What the service asks of the core; see bridge/settings. */
 export type SettingsLink = Pick<
   SettingsDocuments,
-  "change" | "clear" | "release" | "stopped" | "follow"
+  "change" | "stopped" | "follow"
 >;
 
 type Refused = Extract<MutationResult, { ok: false }>["error"];
@@ -384,48 +379,6 @@ export class ProductConfigurationService {
     });
   }
 
-  async bindWorkspaceRootIdentity(
-    workspaceId: string,
-    expectedRevision: number,
-    expectedRoot: string,
-    rootIdentity: WorkspaceRootIdentity,
-  ): Promise<MutationResult> {
-    return this.ask("bind", {
-      workspaceId,
-      expectedRevision,
-      expectedRoot,
-      rootIdentity,
-    });
-  }
-
-  // A saved folder's directory identity no longer matches its binding. The
-  // withdrawal is conditioned on exactly what the caller observed: the folder's
-  // stored identity and its check evidence (from workspaceCheckEvidence).
-  async withdrawDriftedWorkspaceChecks(
-    drifted: readonly Readonly<{
-      workspaceId: string;
-      root: string;
-      rootIdentity: WorkspaceRootIdentity;
-      observed: string;
-    }>[],
-    // The caller's admission (Quit), asked right before the request leaves.
-    admissionOpen: () => boolean = () => true,
-  ): Promise<MutationResult> {
-    if (drifted.length === 0) return this.failure("SETTINGS_INPUT_INVALID");
-    let observed: object[];
-    try {
-      observed = drifted.map((item) => ({
-        workspaceId: item.workspaceId,
-        root: item.root,
-        rootIdentity: item.rootIdentity,
-        evidence: JSON.parse(item.observed) as unknown,
-      }));
-    } catch {
-      return this.failure("WORKSPACE_ROOT_CHANGED");
-    }
-    return this.ask("drift", { drifted: observed }, { admit: admissionOpen });
-  }
-
   // Owner verification is when a workspace's folder is bound.
   async recordComputerVerification(
     workspaceId: string,
@@ -457,28 +410,6 @@ export class ProductConfigurationService {
       },
       { revision: observed.expectedRevision },
     );
-  }
-
-  // A pending record of an older delivery is cleared here; Go's own is cleared
-  // only through its exact receipt.
-  clearPendingWorkspaceEdit(operationId: string): Promise<MutationResult> {
-    return this.exclusive(async () =>
-      this.link
-        ? this.result(await this.link.clear(operationId))
-        : this.failure("SETTINGS_UNAVAILABLE"),
-    );
-  }
-
-  recordComputerMutationOutcomeUnknown(
-    workspaceId: string,
-  ): Promise<MutationResult> {
-    return this.ask("uncertain", { workspaceId });
-  }
-
-  // The host's withSettingsEditLease finally gives up the hold after the effect
-  // outcome. Repeated release, or no hold, is a no-op.
-  async releaseWorkspaceEditLease(operationId: string): Promise<void> {
-    await this.link?.release(operationId);
   }
 
   async recordChatGptObservation(
@@ -611,18 +542,13 @@ export class ProductConfigurationService {
   }
 
   // One change of the document, asked once.
-  private ask(
+  protected ask(
     kind: string,
     input: unknown,
-    options: Readonly<{
-      revision?: number | undefined;
-      admit?: () => boolean;
-    }> = {},
+    options: Readonly<{ revision?: number | undefined }> = {},
   ): Promise<MutationResult> {
     return this.exclusive(async () => {
       if (!this.link) return this.failure("SETTINGS_UNAVAILABLE");
-      if (options.admit && !options.admit())
-        return this.failure("AUTHORITY_CHANGE_IN_PROGRESS");
       return this.result(
         await this.link.change(
           kind,

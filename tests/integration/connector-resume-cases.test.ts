@@ -389,6 +389,8 @@ async function play(script: Script, steps: readonly Step[]) {
   }
 
   const ports: MarkRecheckPorts = {
+    takeUnconfirmedCheck: () => false,
+    refreshSettings: async () => {},
     configuration: () => ({
       snapshot,
       recordSecureMcpDrained: (async () => {

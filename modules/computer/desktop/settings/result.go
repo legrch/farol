@@ -77,34 +77,3 @@ func ResponseFromWire(v *wire.ComputerSettingsMutationResponse, err error) (*del
 	}
 	return out, nil
 }
-
-// offerToWire names the retained pending alone while there is no outcome to show.
-func offerToWire(offer delivery.Offer) (*wire.SettingsDeliveryResult, error) {
-	pending := offer.Pending
-	if offer.Outcome == nil {
-		return &wire.SettingsDeliveryResult{State: "pending", Pending: *PendingToWire(&pending)}, nil
-	}
-	result, err := outcomeToWire(offer.Outcome, pending)
-	if err != nil {
-		return nil, err
-	}
-	retention := "memory_only"
-	if offer.Retention == delivery.Durable {
-		retention = "durable"
-	}
-	return &wire.SettingsDeliveryResult{State: "offered", Pending: *PendingToWire(&pending), ReceiptId: &offer.ReceiptID, Result: result, Retention: &retention}, nil
-}
-
-func outcomeToWire(v *delivery.Outcome, pending delivery.Pending) (*wire.ComputerSettingsMutationResponse, error) {
-	if v == nil {
-		return nil, delivery.ErrInvalid
-	}
-	out := &mutationct.OwnerResponse{OperationID: v.OperationID, WorkspaceID: v.WorkspaceID, ComputerGeneration: v.ComputerGeneration, Phase: v.Phase, Publication: v.Publication}
-	if r := v.Receipt; r != nil {
-		out.Receipt = &mutationct.Receipt{Operation: r.Operation, RelativePath: r.RelativePath, Bytes: r.Bytes, Replacements: r.Replacements, BeforeSHA256: r.BeforeSHA256, AfterSHA256: r.AfterSHA256}
-	}
-	if f := v.Failure; f != nil {
-		out.Failure = &mutationct.OutcomeFailure{Code: f.Code, Source: f.Source, Retry: "never"}
-	}
-	return MutationResult(pending.OperationID, pending.WorkspaceID, pending.RelativePath, pending.ComputerGeneration, out)
-}

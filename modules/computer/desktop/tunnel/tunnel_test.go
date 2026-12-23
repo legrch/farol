@@ -499,3 +499,19 @@ func TestCloseEndsTheTunnelAndTakesNoMoreWork(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestRunningIsTheSupervisedClientOfAJoinedOwner(t *testing.T) {
+	var none *Adapter
+	s := serve(t)
+	if none.Running() || s.adapter.Running() {
+		t.Fatal("a client without an owner")
+	}
+	s.done(s.call("computer.tunnel.configure", wire.ComputerTunnelConfigure{Host: host}))
+	if s.adapter.Running() {
+		t.Fatal("running before a start")
+	}
+	s.owner.state = client.TunnelState{Running: true}
+	if !s.adapter.Running() {
+		t.Fatal("the running client is not told")
+	}
+}

@@ -1,7 +1,6 @@
 import { app, dialog } from "electron";
 import path from "node:path";
 import { discoverExecutables } from "../host/discovery";
-import { workspaceCheckEvidence } from "../configuration/product";
 import { createVerificationWorkspaceAction } from "../../../src/apps/desktop/verification";
 import type { DesktopAdmission } from "../host/admission";
 import { createShellWorkspace } from "../shell/workspace";
@@ -104,7 +103,6 @@ export function composeTasks(base: DesktopBase, later: TaskStepPorts) {
     desktopAdmission: later.desktopAdmission,
     codexAgentOperationActive: tasks.codexAgentOperationActive,
     secureMcpConnectorRuntime: () => cells.connector.runtime.get(),
-    workspaceCheckEvidence,
     desktopGoCore: cells.desk.goCore.get,
     compiledGoCore: () => base.declarations.compiledGoCore,
     nativeWorkspace,

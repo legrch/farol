@@ -33,9 +33,11 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	folderdesktop "github.com/legrch/farol/modules/computer/desktop/folder"
 	policydesktop "github.com/legrch/farol/modules/computer/desktop/policy"
 	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
+	tunneldesktop "github.com/legrch/farol/modules/computer/desktop/tunnel"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
@@ -75,6 +77,8 @@ type owners struct {
 	mutations                *settingsdesktop.Owner
 	settingsDelivery         *delivery.Delivery
 	document                 *policydesktop.Document
+	folders                  *folderdesktop.Wire
+	tunnel                   *tunneldesktop.Adapter
 	mutationStore            *mutationrepo.Repository
 	stageOwner               *stageinfra.Owner
 	handoffRepo              *handoffrepo.Repository
@@ -212,6 +216,11 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 	}
 	// open: the Settings mutation route, when the launch qualified one.
 	err = launch.Settings(func() error { return r.startSettings(ctx, settings) })
+	if err != nil {
+		return err
+	}
+	// wire: the folder commands, over the document and the mutation owner.
+	err = launch.State(func(directory string) error { return r.startFolders(settings, directory) })
 	if err != nil {
 		return err
 	}
@@ -376,8 +385,8 @@ func (r *nativeRuntime) methods() (map[string]desktop.Method, error) {
 		desktop.When(r.prepared != nil, func() map[string]desktop.Method { return taskdesktop.Methods(r.prepared) }),
 		desktop.When(r.retirement != nil, r.retirementMethods),
 		desktop.When(r.fresh != nil, r.freshSessionMethods),
-		desktop.When(r.settingsDelivery != nil, func() map[string]desktop.Method { return settingsdesktop.Delivery{Owner: r.settingsDelivery}.Methods() }),
 		desktop.When(r.document != nil, func() map[string]desktop.Method { return r.document.Methods() }),
+		desktop.When(r.folders != nil, func() map[string]desktop.Method { return r.folders.Methods() }),
 		desktop.When(r.updates != nil, func() map[string]desktop.Method { return r.updates.Methods() }),
 	)
 	if err != nil {

@@ -101,9 +101,9 @@ func answer(outcome service.Outcome, receipt *journal.StopSettingsReceipt) (*des
 	return desktop.Result(body, nil)
 }
 
-// Current is the document as it stands, as every answer carries it. A command
-// of another owner that wrote the settings answers with it too.
-func (d Document) Current(ctx context.Context) (wire.SettingsDocumentState, error) {
+// Shown is the settings as the owner now shows them, for the answer of another
+// owner's method that changed them.
+func (d Document) Shown(ctx context.Context) (wire.SettingsDocumentState, error) {
 	shown, err := d.Owner.Snapshot(ctx, service.SnapshotQuery{})
 	if err != nil {
 		return wire.SettingsDocumentState{}, err

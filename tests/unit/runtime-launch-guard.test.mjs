@@ -411,131 +411,82 @@ describe("selected Settings Go route", () => {
 });
 
 describe("actual computer settings search Go route", () => {
-  const actualFile = "apps/desktop/configuration/computer.ts";
+  const actualFile = "apps/desktop/configuration/folder.ts";
   const actualSource = readFileSync(
     new URL("../../" + actualFile, import.meta.url),
     "utf8",
   );
-  const allowedCalls = [
-    "verifiedProductWorkspace",
-    "configurationFailure",
-    "configuration().snapshot",
-    "configuration",
-    "desktopGoCore",
-    "desktopGoCore().searchSettingsWorkspace",
-    "ProductConfigurationResultSchema.parse",
-    "result.matches.map",
-    "Number",
-    "workspaceReadFailure",
-  ];
+  const [row] = RUNTIME_LAUNCH_MANIFEST.commands;
   const commandManifest = (changes = {}) =>
-    manifest({
-      commands: [
-        {
-          id: "computer.settings.search",
-          file: actualFile,
-          symbol: "createConfigurationComputer.configureAdmittedComputer",
-          command: "computer.search-workspace",
-          classification: "selected-go",
-          requiredCall: "desktopGoCore().searchSettingsWorkspace",
-          allowedCalls,
-          ...changes,
-        },
-      ],
-    });
+    manifest({ commands: [{ ...row, ...changes }] });
+  const changed = (from, to) => {
+    expect(actualSource).toContain(from);
+    return inspect(
+      actualSource.replace(from, to),
+      commandManifest(),
+      actualFile,
+    );
+  };
+  const caught =
+    "          // An answer the window cannot show is a failed read.\n";
 
-  it("accepts the actual moved owner", () => {
+  it("accepts the actual owner", () => {
     const result = inspect(actualSource, commandManifest(), actualFile);
     expect(result.ok).toBe(true);
     expect(result.issues).toEqual([]);
   });
 
   it("rejects missing dispatch", () => {
-    const source = actualSource.replace(
-      "desktopGoCore()!.searchSettingsWorkspace",
-      "desktopGoCore()!.searchSettingsWorkspaceDisabled",
+    const result = changed(
+      "await ask<FolderSearchAnswer>(",
+      "await askElsewhere<FolderSearchAnswer>(",
     );
-    expect(
-      issue(
-        inspect(source, commandManifest(), actualFile),
-        "SELECTED_ROUTE_CHANGED",
-      ),
-    ).toBe(true);
+    expect(issue(result, "SELECTED_ROUTE_CHANGED")).toBe(true);
   });
 
   it("rejects duplicate dispatch", () => {
-    const source = actualSource.replace(
-      '        if (!desktopGoCore())\n          return configurationFailure("WORKSPACE_READ_FAILED");',
-      '        if (!desktopGoCore())\n          return configurationFailure("WORKSPACE_READ_FAILED");\n        desktopGoCore()!.searchSettingsWorkspace(\n          snapshot.settings.computer.generation,\n          selected.workspace.workspaceId,\n          command.relativePath,\n          command.pattern,\n        );',
+    const result = changed(
+      "          if (found.failure) return found.failure;",
+      '          await ask("search", {}, lost.read);\n          if (found.failure) return found.failure;',
     );
-    expect(
-      issue(
-        inspect(source, commandManifest(), actualFile),
-        "SELECTED_ROUTE_CHANGED",
-      ),
-    ).toBe(true);
+    expect(issue(result, "SELECTED_ROUTE_CHANGED")).toBe(true);
   });
 
   it("rejects wrong owner", () => {
-    expect(
-      issue(
-        inspect(
-          actualSource,
-          commandManifest({ symbol: "configureAdmittedProduct" }),
-          actualFile,
+    for (const changes of [
+      { symbol: "createFolderCommands.ask" },
+      { file: "apps/desktop/configuration/computer.ts" },
+    ])
+      expect(
+        issue(
+          inspect(actualSource, commandManifest(changes), actualFile),
+          "SELECTED_ROUTE_CHANGED",
         ),
-        "SELECTED_ROUTE_CHANGED",
-      ),
-    ).toBe(true);
-    expect(
-      issue(
-        inspect(
-          actualSource,
-          commandManifest({ file: "src/apps/desktop/main.ts" }),
-          actualFile,
-        ),
-        "SELECTED_ROUTE_CHANGED",
-      ),
-    ).toBe(true);
+      ).toBe(true);
   });
 
   it("rejects fallback in catch", () => {
-    const source = actualSource.replace(
-      "          // A failed selected Go read never dispatches the legacy Python helper.\n          return workspaceReadFailure(",
-      "          // A failed selected Go read never dispatches the legacy Python helper.\n          return fallback(",
+    const result = changed(
+      caught + "          return ports.configurationFailure(",
+      caught + "          return fallback(",
     );
-    expect(
-      issue(
-        inspect(source, commandManifest(), actualFile),
-        "SELECTED_ROUTE_CHANGED",
-      ),
-    ).toBe(true);
+    expect(issue(result, "SELECTED_ROUTE_CHANGED")).toBe(true);
   });
 
   it("rejects nonterminal catch", () => {
-    const source = actualSource.replace(
-      "          // A failed selected Go read never dispatches the legacy Python helper.\n          return workspaceReadFailure(",
-      "          // A failed selected Go read never dispatches the legacy Python helper.\n          workspaceReadFailure(",
+    const result = changed(
+      caught + "          return ports.configurationFailure(",
+      caught + "          ports.configurationFailure(",
     );
-    expect(
-      issue(
-        inspect(source, commandManifest(), actualFile),
-        "SELECTED_ROUTE_NOT_TERMINAL",
-      ),
-    ).toBe(true);
+    expect(issue(result, "SELECTED_ROUTE_NOT_TERMINAL")).toBe(true);
   });
 
   it("rejects missing await", () => {
-    const source = actualSource.replace(
-      "const result = await desktopGoCore()!.searchSettingsWorkspace(",
-      "const result = desktopGoCore()!.searchSettingsWorkspace(",
+    const result = changed(
+      "const found = await ask<FolderSearchAnswer>(",
+      "const found = ask<FolderSearchAnswer>(",
     );
-    expect(
-      issue(
-        inspect(source, commandManifest(), actualFile),
-        "SELECTED_ROUTE_NOT_TERMINAL",
-      ),
-    ).toBe(true);
+    expect(issue(result, "SELECTED_ROUTE_NOT_TERMINAL")).toBe(true);
   });
 });
 

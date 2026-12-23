@@ -10,10 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  ProductSettingsStore,
-  workspaceCheckEvidence,
-} from "../../apps/desktop/configuration/product";
+import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 import {
   goSettingsRules,
   RuledConfigurationService as ProductConfigurationService,
@@ -41,6 +38,28 @@ import { createWorkspaceHost } from "../../apps/desktop/configuration/workspace"
 import { GuidedWorkspaceAccess } from "../../src/ui/workspace";
 import { onboardingFacts } from "../../src/ui/onboarding";
 const roots: string[] = [];
+
+// The launch check of the saved folders, as the desktop asks it of Go.
+function launchCheck(service: ProductConfigurationService): Promise<boolean> {
+  const host = createWorkspaceHost({
+    folderLink: () => service.core!.documents,
+    authorityTransitions: {
+      withReservation: async (_kind: string, work: () => Promise<unknown>) => ({
+        admitted: true,
+        value: await work(),
+      }),
+    },
+    desktopAdmission: { closed: () => false, occupied: () => false },
+    codexAgentOperationActive: () => false,
+    secureMcpConnectorRuntime: () => ({ isRunning: () => false }),
+    window: () => null,
+    showOpenDialog: async () => ({ canceled: true, filePaths: [] }),
+    showMessageBox: async () => ({ response: 1 }),
+    discoverExecutables: async () => ({ candidates: [], searched: [] }),
+    env: {},
+  } as unknown as Parameters<typeof createWorkspaceHost>[0]);
+  return host.withdrawDriftedWorkspaceChecksAtLaunch();
+}
 
 describe("workspace stopped publication revision", () => {
   async function connected() {
@@ -784,18 +803,8 @@ describe("launch drift withdrawal", () => {
         })
       ).resume,
     ).toBe(true);
-    expect(
-      (
-        await service.withdrawDriftedWorkspaceChecks([
-          {
-            workspaceId,
-            root: "/Users/example/project",
-            rootIdentity,
-            observed: workspaceCheckEvidence(before.settings, workspaceId),
-          },
-        ])
-      ).ok,
-    ).toBe(true);
+    // The saved folder is not there: Go withdraws its check.
+    await expect(launchCheck(service)).resolves.toBe(true);
     const after = service.snapshot();
     if (after.status !== "ready") throw new Error("settings missing");
     expect(after.settings.connectors.secureMcp.runtime).toBeNull();
@@ -965,24 +974,7 @@ describe("legacy live-only attachment capture at launch", () => {
     } = {},
   ) {
     const stages: string[] = [];
-    const withReservation = async (
-      _kind: string,
-      work: () => Promise<unknown>,
-    ) => ({ admitted: true, value: await work() });
-    const host = createWorkspaceHost({
-      configuration: () => service,
-      authorityTransitions: { withReservation },
-      desktopAdmission: { closed: () => false, occupied: () => false },
-      codexAgentOperationActive: () => false,
-      secureMcpConnectorRuntime: () => ({ isRunning: () => false }),
-      workspaceCheckEvidence,
-      window: () => null,
-      showOpenDialog: async () => ({ canceled: true, filePaths: [] }),
-      showMessageBox: async () => ({ response: 1 }),
-      discoverExecutables: async () => ({ candidates: [], searched: [] }),
-      env: {},
-    } as unknown as Parameters<typeof createWorkspaceHost>[0]);
-    const driftSettled = await host.withdrawDriftedWorkspaceChecksAtLaunch();
+    const driftSettled = await launchCheck(service);
     const start = vi.fn(async () => {
       const stopped = await service.recordSecureMcpStopped();
       return { ok: stopped.ok };
@@ -4241,29 +4233,34 @@ describe("Farol product configuration", () => {
       );
       await restarted.initialize();
       expect(restarted.snapshot()).toEqual(recorded);
-      if (backend === "legacy") {
-        await expect(
-          restarted.clearPendingWorkspaceEdit(
-            "00000000-0000-4000-8000-0000000000bb",
-          ),
-        ).resolves.toMatchObject({
-          ok: false,
-          error: "WORKSPACE_MUTATION_NOT_PENDING",
+      const acknowledge = (operationId: string) =>
+        restarted.folder("acknowledge", {
+          facts: {
+            agent: false,
+            connecting: false,
+            closed: false,
+            editing: false,
+          },
+          operationId,
+          deadlineMillis: String(Date.now() + 10_000),
         });
-        expect(restarted.snapshot()).toEqual(recorded);
-        await expect(
-          restarted.clearPendingWorkspaceEdit(pendingEdit.operationId),
-        ).resolves.toMatchObject({ ok: true });
-      } else {
-        // The historical compatibility ACK must never clear a Go-owned record.
-        expect(
-          await restarted.clearPendingWorkspaceEdit(pendingEdit.operationId),
-        ).toMatchObject({
-          ok: false,
-          error: "WORKSPACE_MUTATION_NOT_PENDING",
-        });
-        expect(restarted.snapshot()).toEqual(recorded);
-      }
+      await expect(
+        acknowledge("00000000-0000-4000-8000-0000000000bb"),
+      ).resolves.toMatchObject({
+        status: "refused",
+        code: "WORKSPACE_MUTATION_NOT_PENDING",
+      });
+      expect(restarted.snapshot()).toEqual(recorded);
+      // A Go-owned record is cleared only over the outcome this core offered.
+      await expect(acknowledge(pendingEdit.operationId)).resolves.toMatchObject(
+        backend === "legacy"
+          ? { status: "done" }
+          : {
+              status: "unknown",
+              code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+            },
+      );
+      if (backend === "go") expect(restarted.snapshot()).toEqual(recorded);
       expect(restarted.snapshot()).toMatchObject({
         status: "ready",
         settings: {
