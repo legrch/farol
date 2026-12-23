@@ -97,14 +97,13 @@ func (p *page) turn(status string) wire.ChatHandle {
 		Resolution: wire.BrowserResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard",
 			ConfigSHA256: buildID, TranslationId: "configured", Resolved: selection}}, "create"))
 
-	prepare := p.e.start("chat.conversation.prepare", wire.ChatDeadline{DeadlineMillis: soon(10 * time.Second)}, "prepare")
+	// The engine gives the queued turn its page and sends it in one call, and
+	// drives the page only as its browser half is asked to.
+	dispatched := p.dispatch(created.HandleId, "send")
 	serve(p, "prepare", func(asked wire.BrowserPrepare) any {
 		return wire.BrowserPrepared{Readiness: "ready", Binding: wire.BrowserBinding{ProviderState: "home", Lease: asked.Lease,
 			ViewId: "controlled-view", ViewGeneration: asked.Lease.SlotGeneration, DocumentGeneration: asked.Lease.SlotGeneration}}
 	})
-	p.done(prepare)
-
-	send := p.e.start("chat.conversation.send", action(created.HandleId), "send")
 	serve(p, "verify-send", func(asked wire.BrowserVerifySend) any {
 		return wire.BrowserVerified{Verification: wire.BrowserVerification{Binding: asked.Binding, Pinned: asked.Requested, Required: asked.Required,
 			Observed: controls(asked.Requested), PreviousUserTurnId: asked.PreviousUserTurnId, PreviousReplyId: asked.PreviousReplyId,
@@ -113,8 +112,26 @@ func (p *page) turn(status string) wire.ChatHandle {
 	serve(p, "send", func(asked wire.BrowserSend) any {
 		return wire.BrowserSent{Binding: asked.Binding, VerificationId: asked.Verification.EvidenceId, Status: status}
 	})
-	p.done(send)
+	// The page keeps reading while the call is under way, as the desktop does: a
+	// second Send of the same call would reach it here.
+	p.idle()
+	p.sent(dispatched)
 	return created
+}
+
+func (p *page) dispatch(handle, operation string) string {
+	p.e.t.Helper()
+	return p.e.start("chat.conversation.dispatch", wire.ChatDispatch{HandleId: handle}, operation)
+}
+
+// sent requires that the dispatch says the message was given to its Send.
+func (p *page) sent(id string) {
+	t := p.e.t
+	t.Helper()
+	response := p.e.await(id)
+	if response.Result == nil || response.Result.Status != "ok" || !data[wire.ChatDispatched](t, "ChatDispatched", *response.Result).Sent {
+		t.Fatalf("dispatch: %+v %+v", response.Result, response.Error)
+	}
 }
 
 func action(handle string) wire.ChatAction {
@@ -128,15 +145,25 @@ func (p *page) done(id string) {
 	}
 }
 
-// sendsNothing requires that another Send of the turn is not served and that the
-// page is asked for nothing. The page is read while the engine holds the request:
-// a Send that it took up would wait there for the page, then fail like a refusal.
-func (p *page) sendsNothing(handle, operation string) {
+// repeats requires that another dispatch of a sent turn asks the page for
+// nothing and answers what the first one did. The page is read while the engine
+// holds the request: a Send that it took up would wait there for the page.
+func (p *page) repeats(handle, operation string) {
 	p.e.t.Helper()
-	asked := p.e.start("chat.conversation.send", action(handle), operation)
+	asked := p.dispatch(handle, operation)
 	p.idle()
-	if response := p.e.await(asked); response.Result != nil && response.Result.Status == "ok" {
-		p.e.t.Fatalf("the second Send was served: %s", response.Result.Data)
+	p.sent(asked)
+}
+
+// forgets requires that a later run, asked for a turn of an earlier one, asks
+// the page for nothing and does not say that it sent it.
+func (p *page) forgets(handle, operation string) {
+	t := p.e.t
+	t.Helper()
+	asked := p.dispatch(handle, operation)
+	p.idle()
+	if response := p.e.await(asked); response.Result != nil && response.Result.Status == "ok" && data[wire.ChatDispatched](t, "ChatDispatched", *response.Result).Sent {
+		t.Fatalf("a later run sent an earlier turn: %s", response.Result.Data)
 	}
 }
 
@@ -187,7 +214,7 @@ func TestAChatTurnIsAnsweredAndALostAnswerIsReadAgain(t *testing.T) {
 	if again := read(); again.ResultId != result.ResultId || again.Text != answered {
 		t.Fatalf("read again: %+v", again)
 	}
-	p.sendsNothing(turn.HandleId, "send-after-answer")
+	p.repeats(turn.HandleId, "send-after-answer")
 	e.ok("chat.conversation.result.ack", wire.ChatResultAck{HandleId: turn.HandleId, ResultId: result.ResultId}, "result-ack")
 	p.observe(turn.HandleId, "quiescent")
 
@@ -214,7 +241,7 @@ func TestASendWithNoAnswerStaysUnknownAndIsNeverSentAgain(t *testing.T) {
 	e := fx.start(t)
 	p := &page{e: e}
 	turn := p.turn("unknown")
-	p.sendsNothing(turn.HandleId, "send-again")
+	p.repeats(turn.HandleId, "send-again")
 	// What is left is read, and says that it is not known.
 	named := wire.ChatHandleRequest{HandleId: turn.HandleId}
 	if got := data[wire.ChatSubmissionState](t, "ChatSubmissionState", e.ok("chat.conversation.submission", named, "")); got.State != "unknown" {
@@ -235,7 +262,7 @@ func TestASendWithNoAnswerStaysUnknownAndIsNeverSentAgain(t *testing.T) {
 
 	e.kill(t)
 	next := &page{e: fx.start(t)}
-	next.sendsNothing(turn.HandleId, "send-after-restart")
+	next.forgets(turn.HandleId, "send-after-restart")
 	if p.sends+next.sends != 1 {
 		t.Fatalf("%d sends", p.sends+next.sends)
 	}
