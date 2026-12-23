@@ -145,7 +145,6 @@ export async function startOwners(
       root: statePaths().secureMcpConnector,
       homePath,
       tempPath: app.getPath("temp"),
-      recheckExecution: done.installedUpdates.resources().recheck,
     },
     {
       core: cells.desk.goCore.get,

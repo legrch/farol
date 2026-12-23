@@ -1,12 +1,10 @@
 import type { BrowserWindow, MessageBoxOptions, PowerMonitor } from "electron";
 import { randomUUID } from "node:crypto";
-import type { AuthorityTransitionReservation } from "../host/transition";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { confirmSeparateAppVerificationAttempt } from "./attempt";
 import { waitForConnectorAppReceipt } from "./wait";
 import { connectorVerificationProof } from "./proof";
 import type { ProductConfigurationService } from "../configuration/product";
-import type { SummaryFenceRecovery } from "../recovery/fence";
 import type {
   ProductConfigurationResult,
   SeparateAppVerificationScope,
@@ -16,17 +14,17 @@ import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 import type { connectorCells } from "../host/state";
 import type { OperationsStore } from "../operations/store";
-import type { createInstalledUpdateHost } from "../update/host";
 import { createConnectorCheck } from "./check";
-import { createConnectorStart, reportConnectorTransport } from "./start";
+import { createConnectorCommands } from "./command";
 import { createConnectorStop, type StopLifecycle } from "./stop";
 import { connectorSupervisor } from "./supervisor";
 import { createConnectorVerify } from "./verify";
 
-// The connector host: supervision, start, stop, the attachment check and the
-// app verification of the one Secure MCP connector. Supervision is built with
-// the assembly; each of the others is built once, on first use. Main keeps
-// every owner; what it declares after this call arrives as a function.
+// The connector host: what the window shows of the one Secure MCP connector,
+// the owner's commands over it, the stop of Quit and of the update, the
+// attachment check and the app verification. Supervision is built with the
+// assembly; each of the others is built once, on first use. Main keeps every
+// owner; what it declares after this call arrives as a function.
 
 /** What this host and its consumers call on the launch root the core owns. */
 type ConnectorLifecycle = StopLifecycle &
@@ -67,18 +65,12 @@ export type ConnectorAssemblyPorts<L extends ConnectorLifecycle> = Readonly<{
   selectedTaskId: () => string;
   chatGptRoute: () => ChatGptRoute | null;
   liveTaskRoutes: () => Map<string, ChatGptRoute>;
-  summaryFenceRecovery: () => SummaryFenceRecovery | null;
-  installedUpdates: () => ReturnType<typeof createInstalledUpdateHost>;
   powerMonitor: () => Pick<PowerMonitor, "on" | "removeListener">;
   desktopAdmission: DesktopAdmission;
-  authorityTransitions: AuthorityTransitionReservation;
   buildIdentity: Readonly<{ buildId: string }>;
-  directory: string;
   runtimeEnvironment: string;
   isolatedE2EHome: string | undefined;
-  statePaths: () => Readonly<{ secureMcpLaunch: string }>;
   operationsStore: () => OperationsStore;
-  codexAgentOperationActive: () => boolean;
   configurationFailure: (
     code: Extract<ProductConfigurationResult, { ok: false }>["error"],
     connectorAttempt?: Extract<
@@ -86,11 +78,6 @@ export type ConnectorAssemblyPorts<L extends ConnectorLifecycle> = Readonly<{
       { ok: false }
     >["connectorAttempt"],
   ) => ProductConfigurationResult;
-  transitionRefusal: () => ProductConfigurationResult;
-  e2eTunnelClientExecutable: () => string | "invalid" | undefined;
-  verifyTunnelClientExecutable: (
-    executablePath: string,
-  ) => Promise<ProductConfigurationResult>;
   embeddedBrowserEnabled: () => boolean;
   chatGptTaskAdmissionReady: () => boolean;
   showMessageBox: (
@@ -103,9 +90,8 @@ export type ConnectorAssemblyPorts<L extends ConnectorLifecycle> = Readonly<{
 export function assembleConnector<L extends ConnectorLifecycle>(
   ports: ConnectorAssemblyPorts<L>,
 ) {
-  const { state, desktopAdmission, authorityTransitions, buildIdentity } =
-    ports;
-  const { configurationFailure, transitionRefusal, statePaths } = ports;
+  const { state, desktopAdmission, buildIdentity } = ports;
+  const { configurationFailure } = ports;
   const { operationsStore, embeddedBrowserEnabled } = ports;
 
   // Connector supervision reads each owner below when a predicate runs. It is
@@ -118,32 +104,12 @@ export function assembleConnector<L extends ConnectorLifecycle>(
     quitInProgress: () => desktopAdmission.quitInProgress,
     installedUpdateAdmission: () => desktopAdmission.installedUpdateAdmission,
     connectorTaskAdmission: () => desktopAdmission.occupied("connector-task"),
-    reserveConnectorTask: () =>
-      desktopAdmission.reserveAdmitted("connector-task"),
     connectorTaskAdmissionPurpose: () =>
       desktopAdmission.connectorTaskAdmissionPurpose,
-    connectorStartInFlight: state.startInFlight.get,
-    configurationRequests: () => desktopAdmission.configurationRequests,
-    summaryFenceRecovery: ports.summaryFenceRecovery,
-    workspaceMutationAdmission: () =>
-      desktopAdmission.occupied("workspace-mutation"),
-    codexAgentOperationActive: ports.codexAgentOperationActive,
-    authorityTransitions: () => authorityTransitions,
     operationsStore,
     buildId: buildIdentity.buildId,
     isolatedE2EHome: ports.isolatedE2EHome,
     powerMonitor: ports.powerMonitor,
-    computerMcpLifecycle,
-    stopAndConfirmComputerMcp,
-    observeConnectorStart: (work) =>
-      connectorStart().observeConnectorStart(work),
-    startAdmittedSecureMcpConnector: (...args) =>
-      connectorStart().startAdmittedSecureMcpConnector(...args),
-    recordConnectorRuntime: (...args) =>
-      connectorStart().recordConnectorRuntime(...args),
-    reportConnectorTransport,
-    transitionRefusal,
-    configurationFailure,
   });
 
   function computerMcpLifecycle(): L {
@@ -164,44 +130,28 @@ export function assembleConnector<L extends ConnectorLifecycle>(
     return connectorVerify().verifySecureMcpApp(separate);
   }
 
-  // Go confirms the saved file; without its runtime it is not trusted.
-  async function verifySelectedTunnelClient(
-    selection: Readonly<{ executablePath: string; executableSha256: string }>,
-  ): Promise<void> {
-    const runtime = state.runtime.get();
-    if (!runtime) throw new Error("TUNNEL_CLIENT_EXECUTABLE_UNSAFE");
-    await runtime.verify(selection);
-  }
-
-  function connectorStart() {
-    return (connectorStartCache ??= createConnectorStart({
-      configuration: ports.configuration,
-      secureMcpConnectorRuntime: state.runtime.get,
-      desktopGoCore: ports.desktopGoCore,
-      summaryFenceRecovery: ports.summaryFenceRecovery,
-      connectorStartCancellation: state.startCancellation.get,
-      setConnectorStartCancellation: state.startCancellation.set,
-      setConnectorStartInFlight: state.startInFlight.set,
+  function connectorCommands() {
+    return (connectorCommandsCache ??= createConnectorCommands({
+      connection: () => ports.desktopGoCore()?.connection ?? null,
       desktopAdmission,
-      authorityTransitions,
-      buildIdentity,
-      randomUUID,
-      directory: ports.directory,
-      installedUpdates: ports.installedUpdates(),
+      setStartInFlight: state.startInFlight.set,
       operationsStore,
-      statePaths,
       configurationFailure,
-      transitionRefusal,
-      stopAndConfirmComputerMcp,
-      computerMcpLifecycle,
-      e2eTunnelClientExecutable: ports.e2eTunnelClientExecutable,
-      verifyTunnelClientExecutable: ports.verifyTunnelClientExecutable,
-      verifySelectedTunnelClient,
-      connectorAttemptGeneration: supervisor.connectorAttemptGeneration,
+      observeStatus: (moment) => {
+        if (moment === "stopping") supervisor.connectorConnection.invalidate();
+        // The passive timer runs every 30 seconds; presentation must not wait
+        // for its next tick.
+        else
+          void supervisor.connectorConnection
+            .sample()
+            .then(supervisor.currentConnectionStatus)
+            .catch(() => undefined);
+      },
     }));
   }
-  let connectorStartCache: ReturnType<typeof createConnectorStart> | null =
-    null;
+  let connectorCommandsCache: ReturnType<
+    typeof createConnectorCommands
+  > | null = null;
 
   function connectorStop() {
     return (connectorStopCache ??= createConnectorStop({
@@ -269,7 +219,7 @@ export function assembleConnector<L extends ConnectorLifecycle>(
     computerMcpLifecycle,
     stopAndConfirmComputerMcp,
     verifySecureMcpApp,
-    start: connectorStart,
+    commands: connectorCommands,
     check: connectorCheck,
   };
 }

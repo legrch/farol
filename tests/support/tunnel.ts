@@ -1,15 +1,21 @@
-// The tunnel as the product runs it, over disposable parts: the real `farol
-// serve` built from this tree, the desktop's runtime over the real frames, and
-// a local Node script for tunnel-client. It listens on loopback only and takes
-// no tunnel, account or key.
+// A tunnel Go owns, read and stopped by the desktop, over disposable parts: the
+// real `farol serve` built from this tree, the desktop's runtime over the real
+// frames, and a local Node script for tunnel-client. It listens on loopback
+// only and takes no tunnel, account or key. The desktop starts no tunnel: the
+// fixture asks the core for one as its connector owner does.
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
 import { spawnCore, type Client } from "../../apps/desktop/bridge/client";
 import { TunnelBridge } from "../../apps/desktop/bridge/tunnel";
+import type {
+  ComputerTunnelDone,
+  ComputerTunnelJob,
+  Json,
+} from "../../apps/desktop/bridge/wire";
 import {
   SecureMcpConnectorRuntime,
   type ConnectorRuntimeLifecycleObservation,
@@ -54,6 +60,8 @@ async function parts(root: string, spawned: (client: Client) => void) {
   const tunnel = new TunnelBridge(client);
   const link = {
     tunnel,
+    // Go's connector owner shows nothing here: the tunnel's own reads stand.
+    connection: { seen: undefined, read: async () => undefined },
     get backendAvailable() {
       try {
         void client.verifiedContext;
@@ -71,6 +79,23 @@ async function parts(root: string, spawned: (client: Client) => void) {
       onLifecycleObservation: (observation) => observed.push(observation),
     },
   );
+  const call = async (method: string, body: Json) => {
+    const answer = await client.request(method as never, body, {
+      operationId: randomUUID(),
+    });
+    if (answer.status !== "ok") throw new Error(answer.code ?? method);
+    return answer.data as unknown as ComputerTunnelJob;
+  };
+  // Until the job ends: Go asks for one yes before it spawns.
+  const ended = async (job: string): Promise<ComputerTunnelDone> => {
+    for (;;) {
+      const seen = await tunnel.observe({ next: true });
+      if (seen.admit === job) await call("computer.tunnel.admit", { job });
+      if (seen.done?.job === job) return seen.done;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  };
+
   return {
     root,
     client,
@@ -79,7 +104,7 @@ async function parts(root: string, spawned: (client: Client) => void) {
     pidFile: path.join(connector, "runtime/tunnel-client.pid"),
     /**
      * Writes the fake tunnel-client, which reports ready on its own loopback
-     * port and then runs `behaviour`, and answers the start that selects it.
+     * port and then runs `behaviour`, and answers the file that was written.
      */
     async select(behaviour: string) {
       const executablePath = path.join(root, "tunnel-client.cjs");
@@ -101,13 +126,27 @@ async function parts(root: string, spawned: (client: Client) => void) {
         behaviour;
       await fs.writeFile(executablePath, body, { mode: 0o700 });
       return {
-        executablePath,
-        executableSha256: createHash("sha256").update(body).digest("hex"),
-        connectorGeneration: 1,
-        computerGeneration: 1,
+        path: executablePath,
+        sha256: createHash("sha256").update(body).digest("hex"),
+      };
+    },
+    /** Starts the selected client and lets the runtime read what Go owns. */
+    async start(
+      executable: Readonly<{ path: string; sha256: string }>,
+    ): Promise<ComputerTunnelDone> {
+      const { job } = await call("computer.tunnel.start", {
+        host: { root: connector, home: root, temp: root },
+        executable,
+        connectorGeneration: "1",
+        computerGeneration: "1",
         buildId: "b".repeat(64),
         launchContractSha256: "c".repeat(64),
-      };
+        stops: "0",
+      });
+      const done = await ended(job);
+      if (done.runtimeGeneration !== undefined)
+        await runtime.observeTransport(done.runtimeGeneration);
+      return done;
     },
   };
 }

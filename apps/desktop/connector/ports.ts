@@ -1,14 +1,8 @@
-import type { DesktopReservation } from "../host/admission";
 import type { BrowserWindow, PowerMonitor } from "electron";
-import type { AuthorityTransitionReservation } from "../host/transition";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { SecureMcpConnectorRuntime } from "./remote";
-import type { SummaryFenceRecovery } from "../recovery/fence";
-import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
-import type { ComputerConnectorBinding } from "../bridge/wire";
 import type { DesktopGoCore } from "../core/host";
 import type { OperationsStore } from "../operations/store";
-import type { ConnectorTransportCapture } from "./capture";
 
 /** Main-process state and owners, read at the moment a predicate runs. */
 export type ConnectorSupervisorPorts = Readonly<{
@@ -19,46 +13,11 @@ export type ConnectorSupervisorPorts = Readonly<{
   quitInProgress(): boolean;
   installedUpdateAdmission(): boolean;
   connectorTaskAdmission(): boolean;
-  reserveConnectorTask(): DesktopReservation;
   connectorTaskAdmissionPurpose(): "manual-diagnostic" | null;
-  connectorStartInFlight(): Promise<void> | null;
-  configurationRequests(): number;
-  summaryFenceRecovery(): SummaryFenceRecovery | null;
-  workspaceMutationAdmission(): boolean;
-  codexAgentOperationActive(): boolean;
-  authorityTransitions(): AuthorityTransitionReservation;
   operationsStore(): OperationsStore;
   /** `buildIdentity.buildId` of this process. */
   buildId: string;
   /** The isolated native-test home, absent from ordinary owner launches. */
   isolatedE2EHome: string | undefined;
   powerMonitor(): Pick<PowerMonitor, "on" | "removeListener">;
-  computerMcpLifecycle(): Readonly<{ hasUnconfirmedStop(): Promise<boolean> }>;
-  stopAndConfirmComputerMcp(
-    connector: SecureMcpConnectorRuntime,
-    inFlightStart: null,
-    core: DesktopGoCore,
-  ): Promise<void>;
-  observeConnectorStart(
-    work: () => Promise<ProductConfigurationResult>,
-  ): Promise<ProductConfigurationResult>;
-  startAdmittedSecureMcpConnector(
-    repair: boolean,
-    resumeAfterQuit: boolean,
-    recoveryFrom: ComputerConnectorBinding,
-    recoveryCurrent: () => boolean,
-  ): Promise<ProductConfigurationResult>;
-  recordConnectorRuntime(
-    state: "ready" | "unreachable" | "outcome_unknown",
-    runtimeGeneration: string,
-    computerGeneration: number,
-  ): Promise<ProductConfigurationResult | null>;
-  reportConnectorTransport(
-    original: ConnectorTransportCapture,
-    code: string,
-  ): void;
-  transitionRefusal(): ProductConfigurationResult;
-  configurationFailure(
-    error: Extract<ProductConfigurationResult, { ok: false }>["error"],
-  ): ProductConfigurationResult;
 }>;

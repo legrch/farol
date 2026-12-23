@@ -10,7 +10,8 @@ import {
   dependencyFences,
 } from "../../src/ui/renderer/command-eligibility";
 import { initial } from "../../apps/desktop/renderer/snapshot";
-import { runAdmittedConnectorSetup } from "../../apps/desktop/connector/setup";
+import { createConnectorCommands } from "../../apps/desktop/connector/command";
+import { openAdmission } from "../support/desktop-admission";
 import { deferred } from "./fixture";
 import { buildId, change, mount, readySettings } from "./setup-fixture";
 
@@ -18,8 +19,8 @@ import { buildId, change, mount, readySettings } from "./setup-fixture";
 // recovery for the exact fenced document. These tests pin that the renderer's
 // copy of that statement is advisory and narrow: one command, one exact match.
 // Scripted replies only; main still re-validates, which its own tests pin.
-// Failed and refused replies are built by the real connector-setup host, so
-// they carry the receipt shape the window actually receives.
+// Failed and refused replies are built by the real commands owner from Go's
+// answer, so they carry the receipt shape the window actually receives.
 const key = "synthetic-key-do-not-retain";
 const generation = 3;
 const revision = 5;
@@ -368,31 +369,43 @@ async function setup(
   return { ...h, inputs, sent, hintText, gate };
 }
 
-// The reply the window really receives: the connector-setup host maps the
-// scripted owner results into the receipt-bearing result.
+// The reply the window really receives: the commands owner maps the step Go's
+// answer names into the receipt-bearing result.
 function setupReply(
   command: Extract<
     ProductConfigurationCommand,
     { kind: "connector.save-and-connect" }
   >,
-  owner: {
-    before: ProductConfigurationResult["snapshot"];
-    save: ProductConfigurationResult;
-    start?: ProductConfigurationResult;
-    admission?: ProductConfigurationResult;
-  },
+  answer: Readonly<{
+    status: "refused" | "unknown";
+    step: "credential-admission" | "credentials" | "connection";
+    code: string;
+    snapshot: ProductConfigurationResult["snapshot"];
+  }>,
 ) {
-  const ok = { ok: true as const, snapshot: owner.before };
-  return runAdmittedConnectorSetup(
-    { operationId: command.operationId, buildId: command.buildId },
-    command.tunnelId,
-    {
-      admission: () => owner.admission ?? ok,
-      current: () => (owner.save.ok ? owner.save.snapshot : owner.before),
-      save: async () => owner.save,
-      start: async () => owner.start ?? ok,
-    },
-  );
+  const { snapshot: after, ...said } = answer;
+  const idle = () => false;
+  return createConnectorCommands({
+    connection: () =>
+      ({ connect: async () => ({ ...said, answer: said }) }) as never,
+    desktopAdmission: openAdmission({
+      chatGptReadonlyTask: idle,
+      directChatStart: idle,
+      chatGptAttachmentTask: idle,
+      workspaceEdit: idle,
+      codexAgent: idle,
+      hostCheck: idle,
+      connectorStart: idle,
+    }),
+    setStartInFlight: () => {},
+    operationsStore: () => ({ record() {} }) as never,
+    configurationFailure: (error) => ({
+      ok: false,
+      error,
+      snapshot: after,
+    }),
+    observeStatus: () => {},
+  }).saveAndConnect(command, () => {});
 }
 const ready = (settings: ReturnType<typeof document>) =>
   ({ status: "ready" as const, settings }) as const;
@@ -453,12 +466,10 @@ describe("Setup Connect this Mac page over a recoverable credential fence", () =
     h.reply(async (command) =>
       command.kind === "connector.save-and-connect"
         ? setupReply(command, {
-            before: ready(open()),
-            save: {
-              ok: false,
-              error: "SETTINGS_WRITE_FAILED",
-              snapshot: ready(fenced()),
-            },
+            status: "unknown",
+            step: "credentials",
+            code: "SETTINGS_WRITE_FAILED",
+            snapshot: ready(fenced()),
           })
         : { ok: true, snapshot: h.configuration() },
     );
@@ -526,13 +537,10 @@ describe("Setup Connect this Mac page over a recoverable credential fence", () =
     h.reply(async (command) =>
       command.kind === "connector.save-and-connect"
         ? setupReply(command, {
-            before: ready(fenced()),
-            save: { ok: true, snapshot: ready(fenced()) },
-            admission: {
-              ok: false,
-              error: "CONNECTOR_RECOVERY_STALE",
-              snapshot: ready(fenced()),
-            },
+            status: "refused",
+            step: "credential-admission",
+            code: "CONNECTOR_RECOVERY_STALE",
+            snapshot: ready(fenced()),
           })
         : { ok: true, snapshot: h.configuration() },
     );
@@ -577,12 +585,10 @@ describe("Setup Connect this Mac page over a recoverable credential fence", () =
     h.reply(async (command) =>
       command.kind === "connector.save-and-connect"
         ? setupReply(command, {
-            before: ready(bare),
-            save: {
-              ok: false,
-              error: "CONNECTOR_CREDENTIAL_STORE_FAILED",
-              snapshot: ready(bare),
-            },
+            status: "refused",
+            step: "credentials",
+            code: "CONNECTOR_CREDENTIAL_STORE_FAILED",
+            snapshot: ready(bare),
           })
         : { ok: true, snapshot: h.configuration() },
     );
@@ -666,9 +672,10 @@ describe("Setup Connect this Mac page over a recoverable credential fence", () =
         return { ok: true, snapshot: h.configuration() };
       const saved = ready(document(revision + 1, false));
       return setupReply(command, {
-        before: ready(fenced()),
-        save: { ok: true, snapshot: saved },
-        start: { ok: false, error: "CONNECTOR_START_FAILED", snapshot: saved },
+        status: "refused",
+        step: "connection",
+        code: "CONNECTOR_START_FAILED",
+        snapshot: saved,
       });
     });
     await change(h.inputs()[1]!, key);

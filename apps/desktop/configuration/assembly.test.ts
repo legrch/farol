@@ -60,6 +60,11 @@ function fixture(
     options.settings === false
       ? null
       : ({ snapshot: () => ({ status: "error" }) } as never);
+  const failure = (error: string) => ({
+    ok: false,
+    error,
+    snapshot: { status: "error" },
+  });
   const change = vi.fn(async () => ({
     status: "refused" as const,
     code: "AUTHORITY_CHANGE_IN_PROGRESS",
@@ -73,7 +78,6 @@ function fixture(
         confirmStop: async () => {},
       }),
       stopAndConfirmComputerMcp: unused,
-      connectorTransportWatch: { current: null },
     },
     connectorState,
     authority,
@@ -83,7 +87,7 @@ function fixture(
     configuration: () => configuration,
     authorityCommands: createAuthorityCommands({
       configuration: () => configuration,
-      configurationFailure: (error) => ({ ok: false, error }) as never,
+      configurationFailure: failure as never,
       authority: { change },
     }),
     desktopAuthority: { change },
@@ -106,10 +110,11 @@ function fixture(
         ? null
         : { operationId: options.attachment },
     setPendingChatGptAttachmentTask: () => {},
-    configurationFailure: (error: string) => ({ ok: false, error }),
+    configurationFailure: failure,
     transitionRefusal: () => ({
       ok: false,
       error: "AUTHORITY_CHANGE_IN_PROGRESS",
+      snapshot: { status: "error" },
     }),
     codexAgentOperationActive: () => false,
     directChatStart: () => null,
@@ -151,7 +156,7 @@ describe("configuration assembly", () => {
         kind: "chatgpt.cancel-attachment-task",
         operationId,
       }),
-    ).toEqual({ ok: false, error: "CHATGPT_ATTACHMENT_STAGING_FAILED" });
+    ).toMatchObject({ ok: false, error: "CHATGPT_ATTACHMENT_STAGING_FAILED" });
     await expect(made.stagingCleanups.settled()).rejects.toThrow(
       "quit_attachment_cleanup_unconfirmed",
     );
@@ -162,6 +167,7 @@ describe("configuration assembly", () => {
     expect(await made.host.configureProduct({ kind: "model.status" })).toEqual({
       ok: false,
       error: "SETTINGS_UNAVAILABLE",
+      snapshot: { status: "error" },
     });
   });
 
@@ -183,6 +189,7 @@ describe("configuration assembly", () => {
     expect(await made.host.configureProduct(command)).toEqual({
       ok: false,
       error: "CONNECTOR_STOP_REQUIRED",
+      snapshot: { status: "error" },
     });
     expect(made.change).toHaveBeenCalledExactlyOnceWith(command, {
       change: {
@@ -202,7 +209,7 @@ describe("configuration assembly", () => {
         kind: "computer.update-commands",
         commands: "none",
       }),
-    ).toEqual({ ok: false, error: "AUTHORITY_CHANGE_IN_PROGRESS" });
+    ).toMatchObject({ ok: false, error: "AUTHORITY_CHANGE_IN_PROGRESS" });
     expect(made.change).not.toHaveBeenCalled();
   });
 });

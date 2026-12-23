@@ -14,10 +14,6 @@ const connectorAssemblySource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/connector/assembly.ts",
 );
-const configurationAssemblySource = path.resolve(
-  import.meta.dirname,
-  "../../apps/desktop/configuration/assembly.ts",
-);
 
 async function read(): Promise<{ source: string; flat: string; body: string }> {
   const source = await readFile(connectorAssemblySource, "utf8");
@@ -99,19 +95,8 @@ describe("connector stop wiring in main", () => {
     expect(composition("quit")).toContain(
       "stopAndConfirmComputerMcp: connectorHost.stopAndConfirmComputerMcp,",
     );
-    // The supervisor and the connector start take both, and so does the
-    // configuration drain.
+    // The assembled host lends both.
     const { flat } = await read();
     expect(flat).toContain(" computerMcpLifecycle, stopAndConfirmComputerMcp,");
-    expect(flat).toContain(" stopAndConfirmComputerMcp, computerMcpLifecycle,");
-    const configuration = (
-      await readFile(configurationAssemblySource, "utf8")
-    ).replace(/\s+/g, " ");
-    expect(configuration).toContain(
-      "const { computerMcpLifecycle, stopAndConfirmComputerMcp } = connector;",
-    );
-    expect(configuration).toContain(
-      " stopAndConfirmComputerMcp, computerMcpLifecycle,",
-    );
   });
 });

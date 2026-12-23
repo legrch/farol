@@ -137,6 +137,6 @@ export async function startDesktop(
     // resume at all.
     const driftSettled = await done.withdrawDriftedWorkspaceChecksAtLaunch();
     proceed();
-    resumeConnector(base, done, admission, configuration, driftSettled);
+    resumeConnector(base, done, admission, driftSettled);
   });
 }

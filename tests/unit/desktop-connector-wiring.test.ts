@@ -57,118 +57,39 @@ describe("connector supervisor wiring in main", () => {
       );
     }
     expect(flat).toContain(" secureMcpConnectorRuntime: state.runtime.get,");
-    expect(flat).toContain(" connectorStartInFlight: state.startInFlight.get,");
-    expect(flat).toContain(
-      " authorityTransitions: () => authorityTransitions,",
-    );
     expect(lent).toContain(" state: cells.connector,");
-    expect(lent).toContain(
-      " authorityTransitions: cells.authority.transitions,",
-    );
-    // The last fence recovery lives in the context owner, read through its cell.
-    expect(flat).toContain(
-      " summaryFenceRecovery: ports.summaryFenceRecovery,",
-    );
-    expect(lent).toContain(
-      " summaryFenceRecovery: () => done.contextHost.recovery.get(),",
-    );
     for (const [name, expression] of Object.entries({
       quitInProgress: "desktopAdmission.quitInProgress",
       installedUpdateAdmission: "desktopAdmission.installedUpdateAdmission",
       connectorTaskAdmission: 'desktopAdmission.occupied("connector-task")',
       connectorTaskAdmissionPurpose:
         "desktopAdmission.connectorTaskAdmissionPurpose",
-      configurationRequests: "desktopAdmission.configurationRequests",
-      workspaceMutationAdmission:
-        'desktopAdmission.occupied("workspace-mutation")',
-      reserveConnectorTask:
-        'desktopAdmission.reserveAdmitted("connector-task")',
     }))
       expect(flat).toContain(`${name}: () => ${expression},`);
     expect(body).toContain("\n    buildId: buildIdentity.buildId,\n");
-    for (const [name, lending] of [
-      [
-        "codexAgentOperationActive",
-        "codexAgentOperationActive: done.codexAgentOperationActive",
-      ],
-      ["isolatedE2EHome", "isolatedE2EHome"],
-    ]) {
-      expect(flat).toContain(` ${name}: ports.${name},`);
-      expect(lent).toContain(` ${lending},`);
-    }
-    for (const name of [
-      "operationsStore",
-      "computerMcpLifecycle",
-      "stopAndConfirmComputerMcp",
-      "reportConnectorTransport",
-      "transitionRefusal",
-      "configurationFailure",
-    ])
-      expect(body).toContain(`\n    ${name},\n`);
-    // The start functions live in connector/start.ts and the assembly builds
-    // them lazily; each port forwards to the same lazily built instance.
-    expect(flat).toContain(
-      "observeConnectorStart: (work) => connectorStart().observeConnectorStart(work),",
-    );
-    expect(flat).toContain(
-      "startAdmittedSecureMcpConnector: (...args) => connectorStart().startAdmittedSecureMcpConnector(...args),",
-    );
-    expect(flat).toContain(
-      "recordConnectorRuntime: (...args) => connectorStart().recordConnectorRuntime(...args),",
-    );
+    expect(flat).toContain(" isolatedE2EHome: ports.isolatedE2EHome,");
+    expect(lent).toContain(" isolatedE2EHome,");
+    expect(body).toContain("\n    operationsStore,\n");
   });
 
-  it("lends the connector start each main-process owner, late for every let", async () => {
+  it("lends the connector commands the live core and the start cell", async () => {
     const source = await readFile(connectorAssemblySource, "utf8");
-    const begin = source.indexOf("function connectorStart() {");
+    const begin = source.indexOf("function connectorCommands() {");
     expect(begin).toBeGreaterThanOrEqual(0);
     const body = source
       .slice(begin, source.indexOf("\n  }\n", begin) + 4)
       .replace(/\s+/g, " ");
-    const lent = await lentTo("assembleConnector");
-    // Each owner startup assigns is read afresh at every use through a getter.
-    for (const name of ["configuration", "desktopGoCore"] as const) {
-      expect(body).toContain(`${name}: ports.${name},`);
-      expect(lent).toContain(lends(name));
-    }
-    for (const [name, cell] of Object.entries({
-      secureMcpConnectorRuntime: "runtime",
-      connectorStartCancellation: "startCancellation",
-    }))
-      expect(body).toContain(`${name}: state.${cell}.get,`);
-    // The last fence recovery lives in the context owner, read through its cell.
-    expect(body).toContain("summaryFenceRecovery: ports.summaryFenceRecovery,");
     expect(body).toContain(
-      "setConnectorStartCancellation: state.startCancellation.set,",
+      "connection: () => ports.desktopGoCore()?.connection ?? null,",
     );
-    expect(body).toContain(
-      "setConnectorStartInFlight: state.startInFlight.set,",
-    );
-    // Each `const` owner is shared by reference, never copied.
-    for (const [name, lending] of [
-      ["desktopAdmission", "desktopAdmission"],
-      [
-        "authorityTransitions",
-        "authorityTransitions: cells.authority.transitions",
-      ],
-      ["buildIdentity", "buildIdentity"],
-    ]) {
+    expect(body).toContain("setStartInFlight: state.startInFlight.set,");
+    for (const name of [
+      "desktopAdmission",
+      "operationsStore",
+      "configurationFailure",
+    ])
       expect(body).toContain(` ${name},`);
-      expect(lent).toContain(` ${lending},`);
-    }
-    expect(body).toContain(" directory: ports.directory,");
-    expect(lent).toContain(" directory: base.directory,");
-    // Built after this assembly, so read when the start is built.
-    expect(body).toContain(" installedUpdates: ports.installedUpdates(),");
-    expect(lent).toContain(" installedUpdates: () => installedUpdates,");
-    expect(body).toContain(
-      " connectorAttemptGeneration: supervisor.connectorAttemptGeneration,",
-    );
-    // The assembly's own stop is lent directly: the start paths pass no
-    // arguments, so its defaults still read the live owners at call time.
-    expect(body).toContain(" stopAndConfirmComputerMcp,");
-    expect(body).not.toContain("stopAndConfirmComputerMcp: (");
-    expect(source).toContain("let connectorStartCache");
+    expect(source).toContain("let connectorCommandsCache");
   });
 
   it("lends the connector check each main-process owner, late for every let", async () => {
@@ -227,6 +148,7 @@ describe("connector supervisor wiring in main", () => {
       "connectorTransportTimer",
       "connectorStatusTimer",
       "startConnectorTransportWatch",
+      "followConnection",
     ]) {
       expect(source).toContain(`connectorHost.${name}`);
       expect(source).not.toMatch(
@@ -236,13 +158,10 @@ describe("connector supervisor wiring in main", () => {
     }
     // What only the other hosts call, they take from the same supervisor.
     const configuration = await readFile(configurationAssemblySource, "utf8");
-    for (const name of [
-      "captureConnectorStop",
-      "ownerStoppedCurrent",
-      "completedOwnerStop",
-      "observedConnectorHealth",
-    ])
-      expect(configuration).toContain(`${name}: connector.${name},`);
+    expect(configuration).toContain(
+      "observedConnectorHealth: connector.observedConnectorHealth,",
+    );
+    expect(configuration).toContain("connectorCommands: connector.commands,");
     expect(await readFile(connectorAssemblySource, "utf8")).toContain(
       "...supervisor,",
     );

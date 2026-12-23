@@ -233,20 +233,14 @@ effect that may have happened stays unknown: it is never read or recorded as
 unreachable.
 
 The record rules decide every connector change the desktop asks for
-([how the desktop asks](settings.md#how-the-desktop-asks)). Of the
-connector's decisions, Go makes two: the transport verdict of a tunnel sample
-(below) and what may be resumed after a launch. TypeScript still makes the
-others.
+([how the desktop asks](settings.md#how-the-desktop-asks)). Go makes every one of
+the connector's decisions.
 
-`tests/fixtures/connector-record-cases.json` holds the record rows, recorded
-while TypeScript still decided them; nothing records them again. In
-`tests/fixtures/connector-verdict-cases.json` the `transport` rows are frozen as
-well: Go alone decides them now. Its other rows are written by the test of the
-same name under `tests/unit/`, run with `FAROL_WRITE_FIXTURES=1`, from the current
-owners; the `resume` rows ask Go's own rule, so writing them again proves nothing
-about it. Where Go is deliberately stricter, a row keeps
-the desktop's answer and names the difference: do not align Go with the desktop
-there.
+`tests/fixtures/connector-record-cases.json` and
+`connector-verdict-cases.json` hold the rows recorded while TypeScript still
+decided them. Both are frozen: nothing records them again. Where Go is
+deliberately stricter, a row keeps the desktop's answer and names the
+difference: do not align Go with the desktop there.
 
 ## The key and the app check
 
@@ -297,8 +291,9 @@ package comment of the service states the lock order.
 `configure` holds the one [reservation](authority.md) of the authority in Go and
 the connector's slot until its answer; where another holds either it is refused.
 Whether a connector runs or is unresolved is what the tunnel owner and the start
-owner hold. The members `reserved`, `running` and `unresolved` of a request are not
-read and go once no desktop sends them. The window keeps the last `configure`
+owner hold. Save-and-connect is not
+among these calls: it is one command of
+[the connector's owner](#what-the-desktop-asks). The window keeps the last `configure`
 answer's recovery only to show it and to name it back; Go judges the name.
 
 `tests/integration/custody` replays
@@ -328,13 +323,11 @@ Where Go differs from what the desktop did, on purpose:
 - A claim of a recovery that Go does not hold is refused at the save step of
   save-and-connect, not at its admission.
 
-## The Go owner of a start (served, not yet asked by the desktop)
+## The Go owner of a start
 
 `app/services/start` owns the start of the connector, its repair, the recovery of
 a lost transport, the supervision that decides one and
-[every stop](#one-owner-of-every-stop). `serve` composes it and serves
-`computer.connector.*` over it; the desktop does not ask it yet and still does all
-of it. Its ports are in
+[every stop](#one-owner-of-every-stop). Its ports are in
 `app/ports/capability/start.go`; `desktop/start` answers the record port over
 `app/services/settings`, the reservation port over `app/services/authority` and
 the key port over `app/services/custody`, which the tunnel's configuration already
@@ -384,11 +377,10 @@ An answer is done, refused (nothing was sent or written) or unknown, which also
 covers a start that failed after it had an effect. Nothing is retried. The package
 comment states the lock order.
 
-`tests/integration/connector-start-cases.test.ts` records each path of the desktop
-with its answer, its calls in order and the digest of the settings, a crash after
-each step of a repair included; `tests/integration/start` replays them. The rows
-are recorded again while the desktop still does this, and are frozen at the
-switch.
+`tests/integration/start` replays `tests/fixtures/connector-start-cases.json`:
+each path of the removed desktop code with its answer, its calls in order and the
+digest of the settings, a crash after each step of a repair included. The rows are
+frozen: nothing records them again.
 
 Where Go differs, on purpose:
 
@@ -469,20 +461,34 @@ Where Go differs from the desktop, on purpose:
 - The rows of Quit's Stop and of a recovery's halt are Farol's own (`Setup`).
   The desktop says `You`.
 
-### The switch
+### What the desktop asks
 
-| Desktop today                                                                     | Becomes                            |
-| --------------------------------------------------------------------------------- | ---------------------------------- |
-| `connector.start` and `connector.repair` (`configuration/connector.ts`)           | `Start`                            |
-| The start of save-and-connect, under its own reservation                          | `Start` with `Held`                |
-| The resume of a launch (`configuration/assembly.ts`)                              | The resume owner's call of `Start` |
-| `startCancellation` and the start in flight (`boot/quit.ts`, `connector/stop.ts`) | `Withdraw` and its `Settled`       |
-| The 30 s watch and the power events (`connector/supervisor.ts`)                   | `Observe` and `Signal`             |
-| `recoverConnectorTransport`                                                       | Inside `Observe`                   |
+`app/services/connection` is what the desktop calls of this owner and of the
+[resume owner](#the-go-owner-of-the-automatic-resume):
+`computer.connector.start`, `stop`, `connect`, `observe` and `signal`, and
+`computer.resume.signal`. `bridge/connection.ts` asks each once, under its own
+operation ID; a lost answer is unknown, the state is read again and nothing is
+sent twice. A read that expires ends alone and does not end the core's pipe. It
+follows `observe`, whose answers carry the newest state and the recoveries not
+yet told, and keeps what Go last showed once the core is gone.
 
-The switch deletes `connector/{start,recovery,watch}.ts`, the capture and
-recovery functions of `connector/supervisor.ts`, and their tests.
-`connector/unrecorded.ts` stays while the desktop's Stop uses it.
+- `connector/command.ts` asks the owner's start, repair, stop and
+  save-and-connect, and builds the window's receipt from the one step the answer
+  names. It keeps the window's one connector command at a time.
+- `connector/launch.ts` tells Go that the launch is done and that a command was
+  answered.
+- `connector/supervisor.ts` passes sleep and wake on and projects what Go shows.
+  `check-health` records nothing: over an ended or unhealthy tunnel it asks Go to
+  sample.
+- `connector/remote.ts` reads the tunnel Go owns. It configures and starts none.
+- Quit and the installed update still close the connector through
+  `connector/{stop,drain}.ts`, and the update resumes it through
+  `connector/resumption.ts`.
+
+The session Go opens for the connector is not on the wire. The window therefore
+has no binding for it: the health view, `check-health`'s polling evidence, the
+connection check and the app verification refuse, and the owner-stopped view is
+gone.
 
 ### The task slot in checks and verifications
 
@@ -547,13 +553,11 @@ until it is made or an owner's Stop, a write of the settings or a Quit ends it.
 One `Slot` is composed in `serve` for all of them: the start owner, the
 connection check, custody and the folder owner.
 
-## The Go owner of the automatic resume (served, not yet asked by the desktop)
+## The Go owner of the automatic resume
 
 `app/services/resume` owns what Farol does by itself with the saved connection:
 at launch, after a command, after a delay over an unknown file mark and after an
-update that was called off. `serve` composes it under the owner of the
-connection's life; the desktop does not ask it yet and still does all of it (`connector/{resumption,resume,automatic,quiet}.ts`,
-`configuration/recheck.ts`).
+update that was called off.
 
 - One run at a time, on one goroutine that `Close` ends and joins. `Suspend`
   holds runs and the delay until `Wake`.
@@ -592,10 +596,9 @@ connection's life; the desktop does not ask it yet and still does all of it (`co
   where it asked nothing, without them or over an original stop, and records
   nothing of the runtime.
 
-`tests/integration/connector-resume-cases.test.ts` records each path of the
-desktop with the order of its calls; `tests/integration/resume` replays them. The
-rows are recorded again while the desktop still does this, and are frozen at the
-switch.
+`tests/integration/resume` replays `tests/fixtures/connector-resume-cases.json`:
+each path of the removed desktop code with the order of its calls. The rows are
+frozen: nothing records them again.
 
 Where Go differs, on purpose:
 
@@ -611,23 +614,6 @@ Where Go differs, on purpose:
 - An owner's Stop also refuses a called-off update's start, and each such record
   is answered once.
 - Looks after several commands coalesce into one.
-
-### The switch
-
-| Desktop today                                                  | Becomes                                                                                                   |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `startConnectorResume` (`boot/quit.ts`)                        | `Launch`, last in startup                                                                                 |
-| `around` of each product command (`configuration/assembly.ts`) | `Answered`, `View`, `Stop`, `Stopped`                                                                     |
-| `cancelStartupConnectorResume` (`configuration/observed.ts`)   | `Supersede`                                                                                               |
-| `createUpdateAbortConnectorRecovery` (`update/host.ts`)        | `CalledOff`                                                                                               |
-| The power events                                               | `Suspend` and `Wake`                                                                                      |
-| Quit                                                           | `Close`                                                                                                   |
-| The admissions `quiet.busy` reads in the turn of the stop      | `Quiet` of the [desktop's facts](authority.md#the-desktops-facts), held until the stop and its record end |
-
-It needs wire methods for those calls and, for its folder check, the adapters the
-[authority's owner](authority.md) still lacks. The row of a drain's stop and the
-desktop's admissions are answered.
-It deletes the five files above and their tests.
 
 ## Launch root owners
 

@@ -49,28 +49,6 @@ describe("tunnel transport", () => {
     expect(h.sent[0]!.operationId).toBeDefined();
   });
 
-  it("names the job it withdraws, as an effect", async () => {
-    const h = bridge();
-    expect(await h.tunnel.withdraw({ job: "1" })).toEqual({
-      status: "done",
-      job: "1",
-    });
-    expect(h.sent[0]!.method).toBe("computer.tunnel.withdraw");
-    expect(h.sent[0]!.operationId).toBeDefined();
-  });
-
-  it("asks before every try and sends nothing once admission is gone", async () => {
-    const busy = { status: "refused", code: "handler_backpressure" } as const;
-    const h = bridge(busy, busy);
-    let asked = 0;
-    expect(await h.tunnel.admit({ job: "1" }, () => ++asked < 2)).toEqual({
-      status: "refused",
-      code: "CONNECTOR_ADMISSION_WITHDRAWN",
-    });
-    expect(asked).toBe(2);
-    expect(h.sent).toHaveLength(1);
-  });
-
   it.each<[string, Reply]>([
     ["a server refusal", { status: "refused", code: "invalid_request" }],
     [

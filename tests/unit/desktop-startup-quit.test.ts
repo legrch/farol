@@ -11,7 +11,6 @@ import {
   runMarkerPath,
   writeRunMarker,
 } from "../../src/apps/desktop/run-marker";
-import { resumeComputerConnector } from "../../apps/desktop/connector/resumption";
 import {
   createOperationLedger,
   type LedgerBridge,
@@ -284,7 +283,8 @@ function fixture(
     stopAndConfirmComputerMcp: async () => void log.push("connector-stop"),
     currentConnectionStatus: () => ({ state: "off", label: "Off" }),
     startConnectorTransportWatch: () => void log.push("transport-watch"),
-    start: () => ({}),
+    followConnection: () => {},
+    commands: () => ({}),
   };
   const operationLedger = createOperationLedger(() => options.ledger ?? null);
   // Go's clean-up of the attachment copies an earlier run left.
@@ -377,8 +377,6 @@ function fixture(
       return options.drift ?? false;
     },
     configureProduct: async () => ({ ok: true }),
-    // No saved file mark here, so the launch resume is the plain one.
-    resumeSavedConnector: resumeComputerConnector,
   };
   const signals = { ready: vi.fn(), dispose: vi.fn() };
   const start = () =>

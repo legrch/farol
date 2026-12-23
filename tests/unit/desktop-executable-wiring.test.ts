@@ -1,5 +1,3 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { composition, everyStep, lends } from "../support/composition";
 
@@ -9,11 +7,6 @@ import { composition, everyStep, lends } from "../support/composition";
 // every consumer still gets them by their old names, so a swapped getter or a
 // port left on a stale copy would pass every other test. This asserts the
 // wiring as text; it executes nothing from the composition.
-
-const connectorAssemblySource = path.resolve(
-  import.meta.dirname,
-  "../../apps/desktop/connector/assembly.ts",
-);
 
 async function read(): Promise<{ source: string; flat: string; body: string }> {
   const source = composition("status");
@@ -117,22 +110,6 @@ describe("executable host wiring in main", () => {
   });
 
   it("still lends the wrappers to every consumer by their old names", async () => {
-    // The connector start takes the fixture check and the verification.
-    expect(await lentTo("services", "assembleConnector")).toContain(
-      " e2eTunnelClientExecutable: later.e2eTunnelClientExecutable, verifyTunnelClientExecutable: later.verifyTunnelClientExecutable,",
-    );
-    const host = composition("host").replace(/\s+/g, " ");
-    expect(host).toContain(
-      "e2eTunnelClientExecutable: () => status.e2eTunnelClientExecutable(),",
-    );
-    expect(host).toContain(
-      "verifyTunnelClientExecutable: (...args) => status.verifyTunnelClientExecutable(...args),",
-    );
-    expect(
-      (await readFile(connectorAssemblySource, "utf8")).replace(/\s+/g, " "),
-    ).toContain(
-      " e2eTunnelClientExecutable: ports.e2eTunnelClientExecutable, verifyTunnelClientExecutable: ports.verifyTunnelClientExecutable, verifySelectedTunnelClient,",
-    );
     // The tunnel-client and Codex steps take the selection, the fixture check
     // and the verification.
     const configuration = await lentTo(

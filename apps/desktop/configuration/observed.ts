@@ -6,7 +6,6 @@ import {
   type ProductConfigurationCommand,
   type ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
-import { changesComputerAuthority } from "./authority";
 import { ConnectorSetupReplies } from "../connector/setup";
 import type { ReadAccountCommands } from "../chat/commands";
 
@@ -48,8 +47,6 @@ export type ConfigurationObservedPorts = Readonly<{
     >["connectorAttempt"],
   ) => ProductConfigurationResult;
   cancelStartupConnectorResume: () => void;
-  suppressConnectorTransportCurrent: () => void;
-  invalidateConnectorTransport: () => void;
   connectorSetupReplies: ConnectorSetupReplies;
   configureSaveAndConnect: (
     command: Extract<
@@ -83,8 +80,6 @@ export function createConfigurationObserved(
     configureNewProductRequest,
     configurationFailure,
     cancelStartupConnectorResume,
-    suppressConnectorTransportCurrent,
-    invalidateConnectorTransport,
     connectorSetupReplies,
     configureSaveAndConnect,
     connectorSetupRefusal,
@@ -189,18 +184,6 @@ export function createConfigurationObserved(
       ].includes(parsed.data.kind)
     )
       cancelStartupConnectorResume();
-    if (
-      parsed.success &&
-      (changesComputerAuthority(parsed.data.kind) ||
-        parsed.data.kind === "connector.stop")
-    )
-      suppressConnectorTransportCurrent();
-    else if (
-      parsed.success &&
-      (parsed.data.kind === "connector.start" ||
-        parsed.data.kind === "connector.repair")
-    )
-      invalidateConnectorTransport();
     if (parsed.success && parsed.data.kind === "connector.save-and-connect") {
       const command = parsed.data;
       const fingerprint = createHash("sha256")

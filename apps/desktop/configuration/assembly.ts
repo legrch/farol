@@ -22,8 +22,7 @@ import { probeCodexHost } from "../provider/probe";
 import { runCodexNativeAgentCheck } from "../../../src/apps/desktop/codex-native-agent-check";
 import { CodexAgentWorkspaceProbe } from "../task/probe";
 import { launchCodexAppServer } from "../provider/process";
-import { coreSettingsRules } from "./policy";
-import { createMarkRecheck, type MarkRecheckPorts } from "./recheck";
+import { answeredCommands } from "../connector/launch";
 import { createConfigurationReplyFault } from "./fault";
 import { currentConnectorAttachment } from "../connector/wait";
 import { discoverExecutables } from "../host/discovery";
@@ -120,7 +119,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "getPreviewedEdit"
       | "setPreviewedEdit"
     > &
-    Pick<MarkRecheckPorts, "measuredRootIdentity"> &
     Pick<Chatgpt, "selectedWorkspaceFile" | "workspaceReadFailure"> &
     Pick<
       Host,
@@ -240,59 +238,20 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
   const setActiveAuthorityChangeKind = authority.activeKind.set;
   const authorityTransitions = authority.transitions;
   const buildIdentity = () => ports.buildIdentity;
-  const { computerMcpLifecycle, stopAndConfirmComputerMcp } = connector;
 
   // The E2E reply fault: one process-wide budget of dropped replies, built once
   // from the environment and lent to the dispatch by reference.
   const configurationReplyFault = createConfigurationReplyFault(ports.env);
   const connectorSetupReplies = new ConnectorSetupReplies();
 
-  // Every command passes the file mark owner, which settles an unknown file
-  // outcome once the command that recorded or delivered it has answered.
+  // Once a command was answered Go looks again, and over an unknown file mark
+  // the reply says what Go does about it.
+  const around = answeredCommands(() => desktopGoCore()?.connection ?? null);
   function configureProduct(
     value: unknown,
   ): Promise<ProductConfigurationResult> {
-    return markRecheck().around(value, () =>
-      configurationDispatch().configureProduct(value),
-    );
+    return around(() => configurationDispatch().configureProduct(value));
   }
-
-  function markRecheck() {
-    return (markRecheckCache ??= createMarkRecheck({
-      configuration,
-      buildId: () => ports.buildIdentity.buildId,
-      desktopAdmission,
-      authorityTransitions,
-      codexAgentOperationActive: ports.codexAgentOperationActive,
-      connectorStartInFlight,
-      connector: secureMcpConnectorRuntime,
-      coreAvailable: () => desktopGoCore() !== null,
-      rules: coreSettingsRules(desktopGoCore),
-      measuredRootIdentity: ports.measuredRootIdentity,
-      command: (command) => configurationDispatch().configureProduct(command),
-      // Go settles its own unknown check; the desktop asks none of its own.
-      takeUnconfirmedCheck: () => false,
-      refreshSettings: async () => {
-        await desktopGoCore()?.documents.refresh();
-      },
-      stopConnector: () =>
-        stopAndConfirmComputerMcp(
-          secureMcpConnectorRuntime(),
-          null,
-          desktopGoCore(),
-        ),
-      startConnector: () =>
-        connector.start().startSecureMcpConnector(false, true),
-      cancelConnectorStart: () =>
-        connectorState.startCancellation.get()?.abort(),
-      changed: () => {
-        const window = ports.window();
-        if (window && !window.isDestroyed())
-          window.webContents.send(channels.configurationChanged);
-      },
-    }));
-  }
-  let markRecheckCache: ReturnType<typeof createMarkRecheck> | null = null;
 
   function configurationRequest() {
     return (configurationRequestCache ??= createConfigurationRequest({
@@ -347,10 +306,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       authority: ports.desktopAuthority,
       authorityTransitions,
       setActiveAuthorityChangeKind,
-      observeConnectorStart: (work) =>
-        connector.start().observeConnectorStart(work),
-      startAdmittedSecureMcpConnector: (...args) =>
-        connector.start().startAdmittedSecureMcpConnector(...args),
+      connectorCommands: connector.commands,
       deliverConfigurationReply,
       configuration,
       secureMcpConnectorRuntime,
@@ -362,21 +318,10 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       e2eTunnelClientExecutable: ports.e2eTunnelClientExecutable,
       directory: ports.directory,
       verifyTunnelClientExecutable: ports.verifyTunnelClientExecutable,
-      startSecureMcpConnector: (...args) =>
-        connector.start().startSecureMcpConnector(...args),
       checkSecureMcpAttachment: (...args) =>
         connector.check().checkSecureMcpAttachment(...args),
       verifySecureMcpApp: connector.verifySecureMcpApp,
-      recordConnectorRuntime: (...args) =>
-        connector.start().recordConnectorRuntime(...args),
-      stopAndConfirmComputerMcp,
-      computerMcpLifecycle,
-      captureConnectorStop: connector.captureConnectorStop,
-      ownerStoppedCurrent: connector.ownerStoppedCurrent,
-      completedOwnerStop: connector.completedOwnerStop,
       observedConnectorHealth: connector.observedConnectorHealth,
-      connectorConnection: connector.connectorConnection,
-      currentConnectionStatus: connector.currentConnectionStatus,
       // The retained recovery changed or was dropped: the window re-reads it.
       credentialRecoveryChanged: () => {
         const window = ports.window();
@@ -602,10 +547,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       cancelStartupConnectorResume: () => {
         connectorState.startupResumeCancelled.set(true);
       },
-      suppressConnectorTransportCurrent: () =>
-        connector.connectorTransportWatch.current?.suppressCurrent(),
-      invalidateConnectorTransport: () =>
-        connector.connectorTransportWatch.current?.invalidate(),
       connectorSetupReplies,
       configureSaveAndConnect: (command) =>
         configurationConnector().configureSaveAndConnect(command),
@@ -667,10 +608,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
 
   return {
     configureProduct,
-    /** The launch resume, which settles a saved file mark first. */
-    resumeSavedConnector: (
-      ...args: Parameters<ReturnType<typeof createMarkRecheck>["resume"]>
-    ) => markRecheck().resume(...args),
     /** Read by the bootstrap: nothing is retained before the owner exists. */
     credentialRecovery: () =>
       configurationConnectorCache?.credentialRecovery() ?? null,

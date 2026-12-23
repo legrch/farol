@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bindingMatches, transportKey } from "./capture";
+import { bindingMatches } from "./capture";
 
 const binding = {
   buildId: "build",
@@ -10,12 +10,6 @@ const binding = {
 };
 
 describe("capture", () => {
-  it("joins the runtime coordinates into one key", () => {
-    expect(transportKey(binding, "tunnel")).toBe(
-      "profile/backend/runtime/tunnel",
-    );
-  });
-
   it("matches only a binding whose every original field holds", () => {
     expect(bindingMatches(binding, { ...binding })).toBe(true);
     expect(bindingMatches(binding, { ...binding, runtimeId: "other" })).toBe(

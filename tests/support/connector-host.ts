@@ -23,20 +23,7 @@ export function connectorHost(
     quitInProgress: read("quitInProgress"),
     installedUpdateAdmission: read("installedUpdateAdmission"),
     connectorTaskAdmission: read("connectorTaskAdmission"),
-    reserveConnectorTask: () => {
-      fixture.connectorTaskAdmission = true;
-      return {
-        release: () => {
-          fixture.connectorTaskAdmission = false;
-        },
-      };
-    },
     connectorTaskAdmissionPurpose: read("connectorTaskAdmissionPurpose"),
-    connectorStartInFlight: read("connectorStartInFlight"),
-    configurationRequests: read("configurationRequests"),
-    summaryFenceRecovery: read("summaryFenceRecovery"),
-    workspaceMutationAdmission: read("workspaceMutationAdmission"),
-    authorityTransitions: read("authorityTransitions"),
     powerMonitor: read("powerMonitor"),
     get buildId() {
       return (fixture.buildIdentity as { buildId: string }).buildId;
@@ -44,16 +31,7 @@ export function connectorHost(
     get isolatedE2EHome() {
       return fixture.isolatedE2EHome as string | undefined;
     },
-    codexAgentOperationActive: call("codexAgentOperationActive"),
     operationsStore: call("operationsStore"),
-    computerMcpLifecycle: call("computerMcpLifecycle"),
-    stopAndConfirmComputerMcp: call("stopAndConfirmComputerMcp"),
-    observeConnectorStart: call("observeConnectorStart"),
-    startAdmittedSecureMcpConnector: call("startAdmittedSecureMcpConnector"),
-    recordConnectorRuntime: call("recordConnectorRuntime"),
-    reportConnectorTransport: call("reportConnectorTransport"),
-    transitionRefusal: call("transitionRefusal"),
-    configurationFailure: call("configurationFailure"),
   };
   return host as unknown as ConnectorSupervisorPorts;
 }

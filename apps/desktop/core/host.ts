@@ -38,6 +38,7 @@ import {
 import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contract";
 import { SettingsDocuments, SettingsPolicyBridge } from "../bridge/settings.ts";
 import { TunnelBridge } from "../bridge/tunnel.ts";
+import { ConnectionBridge } from "../bridge/connection.ts";
 import { LifetimeBridge } from "../bridge/lifetime.ts";
 import { DesktopFactsBridge } from "../bridge/facts.ts";
 import {
@@ -148,6 +149,8 @@ export class DesktopGoCore {
   readonly liveTasks: TaskRegistryBridge;
   // Go's owner of the one tunnel client, which lives and ends with this core.
   readonly tunnel: TunnelBridge;
+  // Go's owner of the connector's starts, stops, resume and supervision.
+  readonly connection: ConnectionBridge;
   // Go's owner of the Computer launch root: Stop, drain and receipt.
   readonly lifetime: LifetimeBridge;
   // What only the desktop knows, pushed to Go and held there with this core.
@@ -204,6 +207,7 @@ export class DesktopGoCore {
     this.taskModelCatalogue = new TaskModelCatalogueBridge(client);
     this.liveTasks = new TaskRegistryBridge(client);
     this.tunnel = new TunnelBridge(client);
+    this.connection = new ConnectionBridge(client, this.documents);
     this.lifetime = new LifetimeBridge(client);
     this.facts = new DesktopFactsBridge(client);
     this.operations = new OperationLedgerBridge(client);
@@ -670,6 +674,7 @@ export class DesktopGoCore {
         // pipe for explicit ACK; do not use transport loss to stop this pump.
         await turnsPolled;
         await contextPolled;
+        await this.connection.unfollow();
         await this.pump?.stop();
         if (this.pump && this.pump.state !== "stopped")
           throw new BridgeError(
@@ -711,6 +716,7 @@ export class DesktopGoCore {
           contextPolled,
           this.pump?.stop(),
           this.documents.stop(),
+          this.connection.unfollow(),
         ]);
         if (
           (this.pump && this.pump.state !== "stopped") ||
@@ -732,6 +738,7 @@ export class DesktopGoCore {
     const results = await Promise.allSettled([
       this.pump?.stop(),
       this.documents.stop(),
+      this.connection.unfollow(),
       this.freshSession
         ? this.client.closeAndObserve().then((terminal) => {
             confirmFreshTerminal(terminal);
