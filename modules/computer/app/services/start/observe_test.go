@@ -194,3 +194,32 @@ func TestAnObservationThatExpiresBeforeItsRecordWritesNothing(t *testing.T) {
 		}
 	}
 }
+
+// A suppression may spend between the look of a later observation and its
+// action: the runtime is still acted on once.
+func TestASuppressedRuntimeIsNotActedOnByALaterObservation(t *testing.T) {
+	w, s, _ := lost(t)
+	w.verdicts = repeated(connector.TransportExited, 1)
+	reached, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	first := true
+	// The suppression stands in its own capture while the observation looks.
+	w.hooks["held"] = func() {
+		if first {
+			first = false
+			close(reached)
+			<-release
+		}
+	}
+	go func() {
+		defer close(done)
+		signal(t, s, Suppressed)
+	}()
+	<-reached
+	w.hooks["sample"] = func() {
+		close(release)
+		<-done
+	}
+	if result := observe(t, s); len(result.Reports) != 0 || w.called("begin-stop") {
+		t.Fatal(result.Reports, w.calls())
+	}
+}

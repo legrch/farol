@@ -63,7 +63,7 @@ func TestSleepExpiresAnObservationAndKeepsTheRecovery(t *testing.T) {
 
 func TestARuntimeIsActedOnOnceAndAFullRecordRefuses(t *testing.T) {
 	var s Supervision
-	if !s.Fresh("first") || !s.Spend("first") || s.Fresh("first") || !s.Fresh("second") {
+	if !s.Fresh("first") || !s.Spend("first") || s.Spend("first") || s.Fresh("first") || !s.Fresh("second") {
 		t.Fatal("one action for each runtime")
 	}
 	for i := 1; i < SupervisedLimit; i++ {

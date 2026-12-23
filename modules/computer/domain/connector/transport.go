@@ -116,9 +116,10 @@ func (s *Supervision) Fresh(key string) bool {
 	return len(s.used) < SupervisedLimit && !s.used[key]
 }
 
-// Spend records the one action on a runtime; false where the record is full.
+// Spend takes the one action on a runtime; false where it was taken already or
+// the record is full.
 func (s *Supervision) Spend(key string) bool {
-	if len(s.used) >= SupervisedLimit {
+	if !s.Fresh(key) {
 		return false
 	}
 	if s.used == nil {
