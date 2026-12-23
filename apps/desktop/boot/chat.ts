@@ -6,11 +6,15 @@ import { readonlyAccountCurrent as readonlyAccountCurrentCheck } from "../chat/c
 import { ReadAccountCommands } from "../chat/commands";
 import type { ReadAccountConfirmation } from "../chat/verification";
 import type { DesktopBase } from "./base";
+import type { ServiceStep } from "./services";
 
 // The retained conversation and pending read-only task hosts, and what the
 // read-only account lane remembers about them.
 
-export function composeChat(base: DesktopBase) {
+export function composeChat(
+  base: DesktopBase,
+  services: Pick<ServiceStep, "operationLedger">,
+) {
   const { cells } = base;
   const { activeDesktopIdentity, buildIdentity } = base.environment;
   const readonlyAccountCommands = new ReadAccountCommands();
@@ -38,6 +42,7 @@ export function composeChat(base: DesktopBase) {
   const chatTasks = assembleChatTasks({
     recovery: cells.recovery,
     chatTask: cells.chatTask,
+    operationLedger: services.operationLedger,
     chatGptRoute: cells.chat.route.get,
     goReadonlyConversation: cells.chat.readonlyConversation.get,
     directChatStart: cells.chat.directStart.get,

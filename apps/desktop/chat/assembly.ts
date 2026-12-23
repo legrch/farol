@@ -1,4 +1,4 @@
-import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/journal";
+import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/record";
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
 import type { ChatComputerAdmissionResponse } from "../bridge/wire";
 import type {
@@ -34,6 +34,7 @@ export type ChatAssemblyPorts = Pick<
     | "readonlyAccountConfirmations"
     | "readonlyDiscardAttempts"
   > &
+  Pick<SessionPorts, "operationLedger"> &
   Readonly<{
     recovery: ReturnType<typeof recoveryCells>;
     chatTask: ReturnType<typeof chatTaskCells>;
@@ -52,7 +53,7 @@ export function assembleChatTasks(ports: ChatAssemblyPorts) {
         chatGptRoute: ports.chatGptRoute,
         goReadonlyConversation: ports.goReadonlyConversation,
         directChatStart: ports.directChatStart,
-        chatGptTaskJournal: chatTask.journal.get,
+        operationLedger: ports.operationLedger,
         window: ports.window,
         activeDesktopIdentity: ports.activeDesktopIdentity,
         buildIdentity: ports.buildIdentity,

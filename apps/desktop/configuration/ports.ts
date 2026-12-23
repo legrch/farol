@@ -5,7 +5,6 @@ import type {
   ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
 import type { SetupCompletionContext } from "../../../src/ui/setup-completion";
-import type { PromotionFence } from "../host/fence";
 import type {
   PrivateChatGptConversationStore,
   ChatGptConversationRecord,
@@ -22,10 +21,10 @@ import type {
   ChatGptSignInOutcomeDiagnostic,
 } from "../../../src/apps/desktop/chatgpt/route";
 import type {
-  PrivateChatGptTaskJournal,
   ChatGptTaskJournalRecord,
   ChatGptTaskJournalResult,
-} from "../../../src/apps/desktop/chatgpt/journal";
+} from "../../../src/apps/desktop/chatgpt/record";
+import type { OperationLedger } from "../chat/ledger";
 import type { ProductConfigurationService } from "./product";
 import type { workspaceDescriptor } from "../../../src/apps/desktop/workspace-descriptor";
 import type { AccountObservationConfirmation } from "../chat/confirmation";
@@ -152,7 +151,7 @@ export type ConfigurationChatgptPorts = Readonly<{
   setRecoverableChatGptObservationPersisted: (value: boolean) => void;
   chatGptConversationStore: () => PrivateChatGptConversationStore | null;
   setChatGptConversation: (value: ChatGptConversationRecord | null) => void;
-  chatGptTaskJournal: () => PrivateChatGptTaskJournal | null;
+  operationLedger: OperationLedger;
   chatGptSignInGeneration: () => number;
   setChatGptSignInGeneration: (value: number) => void;
   chatGptSignInOpenGeneration: () => number | null;
@@ -177,7 +176,6 @@ export type ConfigurationChatgptPorts = Readonly<{
   >;
   chatGptSignInBlocked: Pick<ChatGptSignInBlockLedger, "beginAttempt">;
   liveTaskRoutes: ReadonlyMap<string, ChatGptRoute>;
-  promotionFence: PromotionFence;
   readonlyAccountConfirmations: WeakMap<
     PendingChatGptReadonlyTask,
     ReadAccountConfirmation

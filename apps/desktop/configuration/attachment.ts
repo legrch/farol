@@ -4,13 +4,10 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
-import {
-  journalUnderPromotionLease,
-  PromotionPendingRefusal,
-} from "../../../src/apps/desktop/chatgpt/lease";
 import type { StagedChatGptAttachments } from "../../../src/apps/desktop/chatgpt/staging";
 import { buildChatGptAttachmentTaskPrompt } from "../../../src/apps/desktop/chatgpt/readonly";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import { ledgerFailure } from "../chat/ledger";
 import type {
   ConfigurationChatgptPorts,
   ChatgptConfigurationCommand,
@@ -35,11 +32,10 @@ export type AttachmentPorts = Pick<
   | "setPendingChatGptAttachmentTask"
   | "setRecoverableChatGptTask"
   | "setRecoverableChatGptObservationPersisted"
-  | "chatGptTaskJournal"
+  | "operationLedger"
   | "attachmentStagingReady"
   | "setAttachmentStagingReady"
   | "desktopAdmission"
-  | "promotionFence"
   | "buildIdentity"
   | "activeDesktopIdentity"
   | "statePaths"
@@ -65,11 +61,10 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
     setPendingChatGptAttachmentTask,
     setRecoverableChatGptTask,
     setRecoverableChatGptObservationPersisted,
-    chatGptTaskJournal,
+    operationLedger,
     attachmentStagingReady,
     setAttachmentStagingReady,
     desktopAdmission,
-    promotionFence,
     buildIdentity,
     activeDesktopIdentity,
     statePaths,
@@ -163,35 +158,19 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
         const prompt = buildChatGptAttachmentTaskPrompt({
           attachments: attachments.attachments,
         });
-        if (!chatGptTaskJournal()) {
+        const prepared = await operationLedger.prepare(
+          null,
+          operationId,
+          "attachment",
+        );
+        if (prepared.status !== "done") {
           await discardChatGptAttachments(
             statePaths().attachmentStaging,
             operationId,
           ).catch(() => {
             setAttachmentStagingReady(false);
           });
-          return configurationFailure("CHATGPT_TASK_JOURNAL_FAILED");
-        }
-        try {
-          const journal = chatGptTaskJournal()!;
-          await journalUnderPromotionLease(promotionFence, () =>
-            journal.prepare({
-              operationId,
-              kind: "attachment",
-            }),
-          );
-        } catch (error) {
-          await discardChatGptAttachments(
-            statePaths().attachmentStaging,
-            operationId,
-          ).catch(() => {
-            setAttachmentStagingReady(false);
-          });
-          return configurationFailure(
-            error instanceof PromotionPendingRefusal
-              ? "CHATGPT_TASK_PROMOTION_PENDING"
-              : "CHATGPT_TASK_JOURNAL_FAILED",
-          );
+          return configurationFailure(ledgerFailure(prepared));
         }
         setPendingChatGptAttachmentTask({
           operationId,
@@ -273,20 +252,23 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
             }
             return attachmentStagingFailure(error);
           }
-          if (!chatGptTaskJournal()) {
-            return configurationFailure("CHATGPT_TASK_JOURNAL_FAILED");
-          }
-          try {
-            const journal = chatGptTaskJournal()!;
-            await journalUnderPromotionLease(promotionFence, () =>
-              journal.markDispatchIntent(pending.operationId),
-            );
-          } catch (error) {
-            return configurationFailure(
-              error instanceof PromotionPendingRefusal
-                ? "CHATGPT_TASK_PROMOTION_PENDING"
-                : "CHATGPT_TASK_JOURNAL_FAILED",
-            );
+          const permit = await operationLedger.permit(
+            null,
+            pending.operationId,
+          );
+          if (permit.status !== "done") {
+            // An intent that may be stored is not asked for again, and its
+            // staged copies will not be sent.
+            if (permit.status === "unknown") {
+              setPendingChatGptAttachmentTask(null);
+              await discardChatGptAttachments(
+                statePaths().attachmentStaging,
+                pending.operationId,
+              ).catch(() => {
+                setAttachmentStagingReady(false);
+              });
+            }
+            return configurationFailure(ledgerFailure(permit));
           }
           setPendingChatGptAttachmentTask(null);
 
@@ -334,13 +316,15 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
             pending.operationId,
             task.state,
           );
-          try {
-            await chatGptTaskJournal()!.retainResult(
-              pending.operationId,
-              journalResult,
-            );
-            setRecoverableChatGptTask(await chatGptTaskJournal()!.load());
-          } catch {
+          const retained = await operationLedger.retain(
+            null,
+            pending.operationId,
+            journalResult,
+            false,
+          );
+          if (retained.status === "done") {
+            setRecoverableChatGptTask(retained.value);
+          } else {
             const unknown = await configuration()!.recordChatGptObservation({
               state: "outcome_unknown",
             });

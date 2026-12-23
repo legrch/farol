@@ -1,3 +1,4 @@
+import { createOperationLedger } from "../chat/ledger";
 import { app, BrowserWindow, dialog, powerMonitor } from "electron";
 import { promises as rawFs } from "original-fs";
 import { startCodexCallerRelay } from "../../../src/apps/desktop/codex-caller-relay";
@@ -45,6 +46,10 @@ export function composeServices(
     allowPrimaryDisplay,
     sidecarDisplayOnly,
   } = base.environment;
+  // Go's ledger of ChatGPT operations, over whichever core is there.
+  const operationLedger = createOperationLedger(
+    () => cells.desk.goCore.get()?.operations ?? null,
+  );
   // Pending owners are read lazily; construction does not observe later state.
   const desktopAdmission = new DesktopAdmission({
     chatGptReadonlyTask: () => cells.chatTask.readonlyTask.get() !== null,
@@ -133,7 +138,8 @@ export function composeServices(
       ...done.managedChatGptRoutes,
       ...retainedRoutes(cells.chat.route.get()),
     ],
-    saved: () => done.taskOwner.saved(),
+    saved: async () =>
+      (await done.taskOwner.saved()) && (await operationLedger.saved()),
     launchRoot: () => statePaths().secureMcpLaunch,
     stopConnector: connectorHost.stopAndConfirmComputerMcp,
     startConnector: (...args) =>
@@ -176,6 +182,7 @@ export function composeServices(
     installedUpdates,
     chatGptSignInBlocked,
     bridge,
+    operationLedger,
   };
 }
 

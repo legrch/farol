@@ -1,7 +1,6 @@
 // Package operation is the one owner of the ledger of one-shot ChatGPT
 // operations: what a preview, an attachment or a deep test of the chat window
-// has promised to send, sent and delivered. The desktop app does not call it
-// yet: the TypeScript journal still decides every operation.
+// has promised to send, sent and delivered.
 //
 // A change has three answers. A result is done: the record is stored and
 // durable. A failure of kind failure.Refused wrote nothing. One of kind
@@ -115,8 +114,7 @@ func (s *Service) step(ctx context.Context, c change) (next operation.Record, wr
 	var hold client.Hold
 	if c.leased {
 		held, busy, err := s.parts.Lease.Acquire(ctx)
-		// As in the TypeScript host, a lease that cannot be used admits nothing,
-		// like one an update holds.
+		// A lease that cannot be used admits nothing, like one an update holds.
 		if err != nil || busy {
 			return none, false, ErrExcluded
 		}

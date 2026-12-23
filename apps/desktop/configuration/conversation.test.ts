@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { scriptedChatgptPorts } from "../../../tests/support/chatgpt-configuration-ports";
+import { ledgerBridge } from "../../../tests/support/ledger";
+import { createOperationLedger } from "../chat/ledger";
 import {
   failureOf,
   sliceScene,
@@ -7,7 +9,7 @@ import {
 import { createChatgptConversation } from "./conversation";
 import type { GoReadonlyConversation } from "./ports";
 
-// Command routing, refusal order and effect order only; no Go core, journal or
+// Command routing, refusal order and effect order only; no Go core, ledger or
 // real ChatGPT page is involved.
 const operationId = "00000000-0000-4000-8000-000000000001";
 const handleId = "00000000-0000-4000-8000-000000000004";
@@ -17,7 +19,6 @@ function scene() {
   const state = {
     route: null as unknown,
     store: null as unknown,
-    journal: null as unknown,
     core: { id: "core" } as unknown,
     active: null as GoReadonlyConversation | null,
     recoverable: null as { operationId: string; result: unknown } | null,
@@ -34,14 +35,14 @@ function scene() {
       base.events.push("store.clear");
     }),
   };
-  const journal = {
-    acknowledgeDelivery: vi.fn(async (id: string) => {
-      base.events.push(`journal.ack:${id}`);
-    }),
-  };
+  const ledger = ledgerBridge({
+    acknowledge: async (_attempt, id) => {
+      base.events.push(`ledger.ack:${id}`);
+      return { status: "done", value: {} as never };
+    },
+  });
   state.route = route;
   state.store = store;
-  state.journal = journal;
   const ports = scriptedChatgptPorts({
     configuration: () => base.configuration as never,
     chatGptRoute: () => state.route as never,
@@ -66,7 +67,7 @@ function scene() {
     setChatGptConversation: () => {
       base.events.push("conversation:cleared");
     },
-    chatGptTaskJournal: () => state.journal as never,
+    operationLedger: createOperationLedger(() => ledger),
     desktopAdmission: base.admission,
     configurationFailure: base.failure,
     chatGptConversationContinuity: () => "not_observed",
@@ -77,7 +78,7 @@ function scene() {
     state,
     route,
     store,
-    journal,
+    ledger,
     handler: createChatgptConversation(ports),
   };
 }
@@ -158,9 +159,12 @@ describe("conversation slice", () => {
     ]);
   });
 
-  it("refuses an acknowledgement without a journal", async () => {
+  it("refuses an acknowledgement that the ledger refuses", async () => {
     const s = scene();
-    s.state.journal = null;
+    s.ledger.acknowledge.mockResolvedValue({
+      status: "refused",
+      code: "CHATGPT_TASK_JOURNAL_FAILED",
+    });
     const result = await s.handler.configureConversation({
       kind: "chatgpt.ack-task-result",
       operationId,
@@ -177,7 +181,7 @@ describe("conversation slice", () => {
     });
     expect(s.events).toEqual([
       'recordChatGptObservation:{"journal":{"text":"done"}}',
-      `journal.ack:${operationId}`,
+      `ledger.ack:${operationId}`,
       "recoverable:cleared",
     ]);
     expect(s.state.persisted).toBe(false);

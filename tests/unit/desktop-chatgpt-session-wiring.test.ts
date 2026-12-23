@@ -57,7 +57,7 @@ describe("ChatGPT session wiring in main", () => {
       expect(body).toContain(` ${name}: ports.${name},`);
       expect(lent).toContain(lends(name));
     }
-    expect(body).toContain(" chatGptTaskJournal: chatTask.journal.get,");
+    expect(body).toContain(" operationLedger: ports.operationLedger,");
     expect(owner).toContain("let chatGptSessionCache");
     // The retained conversation lives in the recovery cells.
     expect(lent).toContain(
@@ -148,11 +148,10 @@ describe("ChatGPT session wiring in main", () => {
     );
     const recovery = composition("recover").replace(/\s+/g, " ");
     expect(recovery).toContain(
-      "recordObservation: (result) => configuration.recordChatGptObservation( done.chatGptJournalObservation(result), ),",
+      "recordObservation: (result: ChatGptTaskJournalResult) => configuration.recordChatGptObservation( done.chatGptJournalObservation(result), ),",
     );
     // Startup recovery writes each owner through its own setter: a swapped or
     // dropped mapping would publish state to the wrong owner.
-    expect(recovery).toContain("setJournal: cells.chatTask.journal.set,");
     for (const [setter, member] of [
       ["setRecoverableTask", "task"],
       ["setObservationPersisted", "observationPersisted"],
@@ -160,9 +159,11 @@ describe("ChatGPT session wiring in main", () => {
       ["setConversation", "conversation"],
     ])
       expect(recovery).toContain(` ${setter}: cells.recovery.${member}.set,`);
-    expect(recovery).toContain(
-      "freshStartup, create: () => new PrivateChatGptTaskJournal(",
-    );
+    // Go recovers both kinds of journal, each told how this start began.
+    for (const deep of [false, true])
+      expect(recovery).toContain(
+        `recoveredOperations(done.operationLedger, ${deep}, freshStartup)`,
+      );
     expect(recovery).toContain(
       "publishDeepTests(deepTests, { setTests: cells.recovery.deepTests.set, setReady: cells.recovery.deepTestsReady.set, });",
     );

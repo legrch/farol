@@ -6,6 +6,7 @@ export const cloudDeferredFiles = Object.freeze(
       "promotion-apply.test.mjs",
       "core-profile-storage.test.ts",
       "go-core-startup.test.ts",
+      "chat-operation-ledger.test.ts",
       "update-archive.test.mjs",
       "update-package-resource-types.test.mjs",
       "native-verification-command.test.ts",

@@ -10,6 +10,7 @@ import type {
   ConfigurationChatgptPorts,
   ChatgptConfigurationCommand,
 } from "./ports";
+import { ledgerFailure } from "../chat/ledger";
 
 type ConversationCommand = Extract<
   ChatgptConfigurationCommand,
@@ -45,7 +46,7 @@ export type ConversationPorts = Pick<
   | "setRecoverableChatGptObservationPersisted"
   | "chatGptConversationStore"
   | "setChatGptConversation"
-  | "chatGptTaskJournal"
+  | "operationLedger"
   | "desktopAdmission"
   | "runtimeEnvironment"
   | "configurationFailure"
@@ -75,7 +76,7 @@ export function createChatgptConversation(ports: ConversationPorts) {
     setRecoverableChatGptObservationPersisted,
     chatGptConversationStore,
     setChatGptConversation,
-    chatGptTaskJournal,
+    operationLedger,
     desktopAdmission,
     runtimeEnvironment,
     configurationFailure,
@@ -338,9 +339,6 @@ export function createChatgptConversation(ports: ConversationPorts) {
         });
       }
       case "chatgpt.ack-task-result": {
-        if (!chatGptTaskJournal()) {
-          return configurationFailure("CHATGPT_TASK_JOURNAL_FAILED");
-        }
         const retained = recoverableChatGptTask();
         if (
           retained?.operationId === command.operationId &&
@@ -354,10 +352,12 @@ export function createChatgptConversation(ports: ConversationPorts) {
             return ProductConfigurationResultSchema.parse(recorded);
           setRecoverableChatGptObservationPersisted(true);
         }
-        try {
-          await chatGptTaskJournal()!.acknowledgeDelivery(command.operationId);
-        } catch {
-          return configurationFailure("CHATGPT_TASK_JOURNAL_FAILED");
+        const acknowledged = await operationLedger.acknowledge(
+          null,
+          command.operationId,
+        );
+        if (acknowledged.status !== "done") {
+          return configurationFailure(ledgerFailure(acknowledged));
         }
         if (recoverableChatGptTask()?.operationId === command.operationId) {
           setRecoverableChatGptTask(null);
