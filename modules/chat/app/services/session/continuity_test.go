@@ -398,7 +398,8 @@ func TestHandoffLimitsAreThoseBothSidesShare(t *testing.T) {
 	if err := json.Unmarshal(raw, &shared); err != nil {
 		t.Fatal(err)
 	}
-	if got := handoffLimits(); got != session.HandoffLimits(shared) {
-		t.Fatalf("%+v", got)
+	got, err := (&Continuity{}).Limits(context.Background(), LimitsQuery{})
+	if err != nil || got.Limits != session.HandoffLimits(shared) {
+		t.Fatalf("%+v %v", got, err)
 	}
 }

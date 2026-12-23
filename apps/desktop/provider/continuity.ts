@@ -18,26 +18,14 @@ import {
   type ParsedHostCompaction,
 } from "../../../src/modules/chat/infra/client/codec";
 import type { ContextSessionBridge } from "../bridge/session";
-import type { ChatSessionPrepare } from "../bridge/wire";
-import { MAXIMUM_CHECKPOINT_CONTENT_BYTES } from "../chat/limit";
-import {
-  MAX_PROMPT_CHARACTERS,
-  type CodexChatGptCompaction,
-  type CodexChatGptCompactionErrorCode,
+import type { ChatSessionOpened, ChatSessionPrepare } from "../bridge/wire";
+import type {
+  CodexChatGptCompaction,
+  CodexChatGptCompactionErrorCode,
 } from "./chatgpt";
 
-// Room kept for what the next turn adds to a replacement: the new user
-// message and the host-tool relay instruction.
-const NEXT_TURN_RESERVE_CHARACTERS = 16 * 1_024;
-export const HANDOFF_LIMITS = {
-  maximumCheckpointContentBytes: MAXIMUM_CHECKPOINT_CONTENT_BYTES,
-  retainedTailMaximumBytes: 64 * 1_024,
-  // A conservative encoded transport ceiling, not a token estimate. The
-  // ordinary provider enforces its complete prompt boundary separately.
-  maximumHandoffBytes: 128 * 1_024,
-  maximumNextPromptCharacters:
-    MAX_PROMPT_CHARACTERS - NEXT_TURN_RESERVE_CHARACTERS,
-} as const;
+// The ceilings of a handoff, as Go's context owner names them when it opens.
+export type HandoffLimits = ChatSessionOpened;
 
 const preparedTurnSchema = z
   .object({
@@ -59,18 +47,17 @@ export type HostCheckpointContent = NonNullable<
 
 // What a summary of a history starts from: why the history cannot be carried,
 // the checkpoint it carries, and what the host's record itself proves.
-export function summaryHistory(history: readonly unknown[]) {
-  const replayed = replayHostCheckpoint(
-    history,
-    MAXIMUM_CHECKPOINT_CONTENT_BYTES,
-  );
+export function summaryHistory(
+  history: readonly unknown[],
+  contentBytes: number,
+) {
+  const replayed = replayHostCheckpoint(history, contentBytes);
   const unreadable =
     !replayed.ok && replayed.error.code !== "HOST_CHECKPOINT_NOT_FOUND";
   return {
     code: unreadable ? replayed.error.code : null,
     previous: replayed.ok ? replayed.value.checkpoint.content : null,
-    facts: () =>
-      authoritativeHistoryFacts(history, MAXIMUM_CHECKPOINT_CONTENT_BYTES),
+    facts: () => authoritativeHistoryFacts(history, contentBytes),
   };
 }
 
@@ -99,6 +86,7 @@ export type CodexContextContinuityOptions = Readonly<{
     ContextSessionBridge,
     "compact" | "prepare" | "confirm" | "deliver"
   >;
+  limits: HandoffLimits;
   // Whether a task is live in the product right now. A thread that is not
   // has no epoch to continue.
   liveTask?: (taskId: string) => boolean;
@@ -121,7 +109,7 @@ export class CodexContextContinuity implements CodexChatGptCompaction {
     const built = buildHostCompactionHandoff(
       held.request,
       decoded(checkpoint),
-      HANDOFF_LIMITS,
+      this.options.limits,
     );
     return built.ok ? "" : built.error.code;
   }
@@ -184,7 +172,7 @@ export class CodexContextContinuity implements CodexChatGptCompaction {
     const built = buildHostCompactionHandoff(
       request,
       decoded(checkpoint),
-      HANDOFF_LIMITS,
+      this.options.limits,
     );
     return built.ok ? built : failure(built.error.code);
   }
@@ -205,7 +193,7 @@ export class CodexContextContinuity implements CodexChatGptCompaction {
     const { model, client_metadata: metadata } = parsed.data;
     const replayed = replayHostCheckpoint(
       parsed.data.input,
-      MAXIMUM_CHECKPOINT_CONTENT_BYTES,
+      this.options.limits.maximumCheckpointContentBytes,
     );
     const body: ChatSessionPrepare = {
       thread: metadata.thread_id,

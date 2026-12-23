@@ -15,6 +15,7 @@ import {
   type ChatSessionJob,
   type ChatSessionNext,
   type ChatSessionNote,
+  type ChatSessionOpened,
   type ChatSessionPrepare,
   type ChatSessionPrepared,
   type ChatSessionRestored,
@@ -143,11 +144,18 @@ export class ContextSessionBridge {
     });
   }
 
-  open(owner: string, profile: string): Promise<SessionAnswer<null>> {
-    return this.done("chat.session.open", "ChatSessionOwner", {
-      owner,
-      profile,
-    });
+  /** Names the profile whose contexts this launch owns; answers its limits. */
+  open(
+    owner: string,
+    profile: string,
+  ): Promise<SessionAnswer<ChatSessionOpened>> {
+    return this.send(
+      "chat.session.open",
+      "ChatSessionOwner",
+      { owner, profile },
+      "ChatSessionOpened",
+      (data) => data as ChatSessionOpened,
+    );
   }
 
   async compact(

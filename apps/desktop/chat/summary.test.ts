@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ChatGptReadonlyTaskResult } from "../../../src/apps/desktop/chatgpt/route";
 import type { ContextLink, ContextReply, PageNote } from "../bridge/session";
 import type { ChatSessionAsk } from "../bridge/wire";
+import limits from "../../../tests/fixtures/handoff-limits.json";
 import {
   createContextSummaryPages,
   type ContextSummaryRoute,
@@ -108,6 +109,7 @@ function pages(routes: Partial<ContextSummaryRoutes> = {}, budget?: number) {
     routes: all,
     driver: createContextSummaryPages({
       routes: all,
+      contentBytes: () => limits.maximumCheckpointContentBytes,
       ...(budget === undefined ? {} : { maximumPromptCharacters: budget }),
     }),
   };

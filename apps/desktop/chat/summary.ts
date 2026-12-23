@@ -73,8 +73,9 @@ export type CheckpointShapeIsExact = MustBeTrue<
 function summaryPrompt(
   ask: ChatSessionAsk,
   history: readonly unknown[],
+  contentBytes: number,
 ): Readonly<{ prompt: string }> | Readonly<{ code: string }> {
-  const carried = summaryHistory(history);
+  const carried = summaryHistory(history, contentBytes);
   if (carried.code) return { code: carried.code };
   return {
     prompt: composeSummaryPrompt({
@@ -97,10 +98,14 @@ const present = <K extends string>(key: K, value: string | null | undefined) =>
 function completed(
   result: ChatGptReadonlyTaskResult,
   history: readonly unknown[],
+  contentBytes: number,
 ): ContextReply {
   const parsed = parseSummaryOutput(result.outputText);
   const output = parsed.ok ? JSON.stringify(parsed.candidate) : "";
-  const facts = summaryHistory(history).facts() as unknown as Json;
+  const facts = summaryHistory(
+    history,
+    contentBytes,
+  ).facts() as unknown as Json;
   // An answer one upload cannot hold is no checkpoint, whatever it says: it is
   // left out, and the turn counts as completed without one.
   const fits =
@@ -117,6 +122,8 @@ function completed(
 
 export type ContextSummaryPagesOptions = Readonly<{
   routes: ContextSummaryRoutes;
+  // The bound of a checkpoint's content, once Go has named it.
+  contentBytes: () => number;
   maximumPromptCharacters?: number;
 }>;
 
@@ -160,7 +167,11 @@ export function createContextSummaryPages(options: ContextSummaryPagesOptions) {
     ask: ChatSessionAsk,
     link: ContextLink,
   ): Promise<ContextReply> {
-    const prepared = summaryPrompt(ask, await link.history());
+    const prepared = summaryPrompt(
+      ask,
+      await link.history(),
+      options.contentBytes(),
+    );
     if ("code" in prepared) return { code: prepared.code };
     return promptWithinBudget(prepared.prompt, budget)
       ? {}
@@ -186,7 +197,7 @@ export function createContextSummaryPages(options: ContextSummaryPagesOptions) {
     if (shownUrl(route) !== (ask.url ?? null)) {
       return { state: "not_submitted", code: "SUMMARY_SOURCE_MOVED" };
     }
-    const prepared = summaryPrompt(ask, history);
+    const prepared = summaryPrompt(ask, history, options.contentBytes());
     if ("code" in prepared) {
       return { state: "not_submitted", code: prepared.code };
     }
@@ -223,7 +234,7 @@ export function createContextSummaryPages(options: ContextSummaryPagesOptions) {
           ...present("assistantId", result.turnAssistantId),
         };
       default:
-        return completed(result, history);
+        return completed(result, history, options.contentBytes());
     }
   }
 
@@ -233,7 +244,7 @@ export function createContextSummaryPages(options: ContextSummaryPagesOptions) {
   ): Promise<ContextReply> {
     const history = await link.history();
     const route = pages.get(ask.operation ?? "")?.route;
-    const prepared = summaryPrompt(ask, history);
+    const prepared = summaryPrompt(ask, history, options.contentBytes());
     if (
       !route?.observeReadonlyTask ||
       !("prompt" in prepared) ||
@@ -248,7 +259,7 @@ export function createContextSummaryPages(options: ContextSummaryPagesOptions) {
       turnAssistantId: ask.assistantId ?? null,
     });
     return result.state === "completed"
-      ? completed(result, history)
+      ? completed(result, history, options.contentBytes())
       : {
           state: "outcome_unknown",
           ...present("userId", result.turnUserId),

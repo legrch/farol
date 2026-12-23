@@ -10,7 +10,7 @@ import {
   type ParsedHostCompaction,
 } from "../../../src/modules/chat/infra/client/codec";
 import limits from "../../../tests/fixtures/handoff-limits.json";
-import { CodexContextContinuity, HANDOFF_LIMITS } from "./continuity";
+import { CodexContextContinuity } from "./continuity";
 
 // The host's wire shapes over a scripted context owner: what is asked of Go,
 // and how each of its three answers reaches the host.
@@ -108,15 +108,12 @@ function fake(
     session,
     continuity: new CodexContextContinuity({
       session: session as unknown as Session,
+      // What Go names; its test reads the same file.
+      limits,
       ...(liveTask ? { liveTask } : {}),
     }),
   };
 }
-
-// Go applies the same limits; its test reads the same file.
-it("bounds a handoff by the limits both sides share", () => {
-  expect(HANDOFF_LIMITS).toEqual(limits);
-});
 
 describe("a compaction request of the host", () => {
   it("is asked of Go as parsed and answered with the stored checkpoint's handoff", async () => {
@@ -133,9 +130,7 @@ describe("a compaction request of the host", () => {
     });
     expect(result).toEqual(
       buildHostCompactionHandoff(source, checkpoint(), {
-        maximumCheckpointContentBytes: 256 * 1_024,
-        retainedTailMaximumBytes: 64 * 1_024,
-        maximumHandoffBytes: 128 * 1_024,
+        ...limits,
         maximumNextPromptCharacters: 1_000_000,
       }),
     );

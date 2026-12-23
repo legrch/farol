@@ -6677,6 +6677,15 @@
         "active": { "type": "uint32" }
       }
     },
+    "ChatSessionOpened": {
+      "type": "object",
+      "fields": {
+        "maximumCheckpointContentBytes": { "type": "uint32" },
+        "retainedTailMaximumBytes": { "type": "uint32" },
+        "maximumHandoffBytes": { "type": "uint32" },
+        "maximumNextPromptCharacters": { "type": "uint32" }
+      }
+    },
     "ChatSessionOwner": {
       "type": "object",
       "fields": {
