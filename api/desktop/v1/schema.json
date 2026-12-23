@@ -8,7 +8,6 @@
   "methods": {
     "core.handshake": "read",
     "core.status": "read",
-    "core.operation.status": "read",
     "computer.workspace.read": "read",
     "computer.workspace.readdiagnosticauthorize": "read",
     "task.create": "effect",

@@ -81,10 +81,6 @@ func TestIdentityAndAvailability(t *testing.T) {
 			t.Fatalf("%+v", r)
 		}
 	}
-	r := s.dispatch(context.Background(), request(nextID(s), "core.operation.status", `{}`, &ctx))
-	if r.Result.Status != "unsupported" {
-		t.Fatal(r)
-	}
 	if s.dispatch(context.Background(), request(nextID(s), "eval", `{}`, &ctx)).Error.Code != -32601 {
 		t.Fatal("unknown method admitted")
 	}
@@ -94,7 +90,7 @@ func TestIdentityAndAvailability(t *testing.T) {
 	}
 	ctx = s.context()
 	status := nextID(s)
-	r = s.dispatch(context.Background(), request(status, "core.status", `{ }`, &ctx))
+	r := s.dispatch(context.Background(), request(status, "core.status", `{ }`, &ctx))
 	if r.Result == nil || r.Result.Status != "ok" {
 		t.Fatal(r)
 	}
@@ -416,7 +412,7 @@ func TestOperationIdentityBeforeAvailability(t *testing.T) {
 	for _, test := range []struct {
 		method    string
 		operation *string
-	}{{"computer.workspace.read", optional("op")}, {"core.operation.status", optional("op")}, {"task.create", nil}, {"chat.conversation.dispatch", nil}} {
+	}{{"computer.workspace.read", optional("op")}, {"release.status", optional("op")}, {"task.create", nil}, {"chat.conversation.dispatch", nil}} {
 		s := server(t)
 		handshake(s)
 		bound := s.context()

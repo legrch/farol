@@ -83,7 +83,7 @@ func New(config Config) (*Server, error) {
 	}
 	methods := make(map[string]Method, len(config.Methods))
 	for name, method := range config.Methods {
-		if !wire.KnownMethod(name) || name == "core.handshake" || name == "core.status" || name == "core.operation.status" || method.Handle == nil {
+		if !wire.KnownMethod(name) || name == "core.handshake" || name == "core.status" || method.Handle == nil {
 			return nil, errors.New("invalid method registration")
 		}
 		methods[name] = method
@@ -269,9 +269,6 @@ func (s *Server) prepareDispatch(data []byte) (wire.Response, *invocation) {
 		}
 		data, _ := json.Marshal(wire.Status{Pid: strconv.Itoa(os.Getpid()), StartedAt: s.started.UTC().Format(time.RFC3339Nano), UptimeNanoseconds: strconv.FormatInt(time.Since(s.started).Nanoseconds(), 10), BuildId: s.config.BuildID, ProfileId: s.config.ProfileID, BackendGeneration: s.config.Generation})
 		return s.result(req, &Outcome{Status: "ok", Data: data}), nil
-	}
-	if req.Method == "core.operation.status" {
-		return s.result(req, &Outcome{Status: "unsupported", Code: "operation_owner_unavailable"}), nil
 	}
 	method, exists := s.config.Methods[req.Method]
 	if !exists {

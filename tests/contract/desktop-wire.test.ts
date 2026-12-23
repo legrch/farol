@@ -177,9 +177,6 @@ describe("K0 real inherited-pipe process", () => {
       expect((await client.request("computer.workspace.read", {})).status).toBe(
         "unavailable",
       );
-      expect((await client.request("core.operation.status", {})).status).toBe(
-        "unsupported",
-      );
       // A settled caller ID is not a lifetime fence: the call gets the next
       // wire sequence, and the reply maps back to the caller's ID.
       expect(
@@ -688,7 +685,6 @@ it("generates one immutable method effect authority for both peers", () => {
   for (const method of [
     "core.handshake",
     "core.status",
-    "core.operation.status",
     "computer.workspace.read",
     "release.status",
   ]) {
