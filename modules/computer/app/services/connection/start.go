@@ -15,8 +15,13 @@ type StartCommand struct{ Repair bool }
 type StartResult struct{ Outcome }
 
 // Start takes the connector over from the launch's own resume and runs one start
-// to its recorded end.
+// to its recorded end. A Stop withdraws it, and refuses it while under way.
 func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult, error) {
+	ctx, done, begins := s.begin(ctx, false)
+	if !begins {
+		return &StartResult{refused(connector.RefusedRunning)}, nil
+	}
+	defer done()
 	if s.deps.Desktop.Closed() {
 		return &StartResult{refused(connector.RefusedAuthority)}, nil
 	}
@@ -67,8 +72,8 @@ type ConnectResult struct {
 // Connect runs both steps. A Stop withdraws the start, never a key change that
 // was sent.
 func (s *Service) Connect(ctx context.Context, command ConnectCommand) (*ConnectResult, error) {
-	ctx, done, begun := s.connect(ctx)
-	if !begun {
+	ctx, done, begins := s.begin(ctx, true)
+	if !begins {
 		return &ConnectResult{Outcome: refused(connector.RefusedRunning), Step: KeyAdmission}, nil
 	}
 	defer done()
@@ -119,19 +124,33 @@ func (s *Service) record(ctx context.Context) (connector.Settings, bool) {
 	return held, err == nil
 }
 
-// connect registers the one save-and-connect, which a Stop then finds.
-func (s *Service) connect(ctx context.Context) (context.Context, func(), bool) {
+// begun is the withdrawal of one start of the owner.
+type begun struct{ cancel context.CancelFunc }
+
+// begin registers one start of the owner, which a Stop then finds. Of those that
+// save and connect there is one at a time.
+func (s *Service) begin(ctx context.Context, connects bool) (context.Context, func(), bool) {
 	s.mu.lock()
 	defer s.mu.unlock()
-	if s.closed || s.stopping > 0 || s.connecting != nil {
+	if s.closed || s.stopping > 0 || connects && s.connecting {
 		return ctx, nil, false
 	}
 	own, cancel := context.WithCancel(ctx)
-	s.connecting = cancel
+	mine := &begun{cancel}
+	s.starts[mine] = struct{}{}
+	s.connecting = s.connecting || connects
 	return own, func() {
 		s.mu.lock()
-		s.connecting = nil
+		delete(s.starts, mine)
+		s.connecting = s.connecting && !connects
 		s.mu.unlock()
 		cancel()
 	}, true
+}
+
+// withdraw ends every start of the owner under way. The caller holds mu.
+func (s *Service) withdraw() {
+	for start := range s.starts {
+		start.cancel()
+	}
 }

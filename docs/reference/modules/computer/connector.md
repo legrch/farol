@@ -156,10 +156,11 @@ connector. A failed or uncertain start retains its slot and cannot be upgraded
 to clean by a later shutdown. Root withdraws ingress before shutdown IO; shutdown
 cancels liveness before waiting for the bounded effect gate.
 
-The TypeScript host adapter retains exact original open/close replies. The socket
-adapter authenticates the selected binding and then performs the canonical
-handshake. It bounds pending calls, request history, frames and writes, and never
-reconnects or retries automatically. Transport loss cannot become a known result.
+The start owner in Go opens and closes the session; the desktop asks neither and
+keeps no reply of them. The socket adapter of the MCP process authenticates the
+selected binding and then performs the canonical handshake. It bounds pending
+calls, request history, frames and writes, and never reconnects or retries
+automatically. Transport loss cannot become a known result.
 The normal desktop now selects `computer-go-launch.json`. The MCP entrypoint
 loads that protected launch once, joins the existing adapter drain lifecycle and
 connects to this exact backend. It never constructs a workspace helper, shell or
@@ -273,7 +274,8 @@ either.
   before a start. A key file that cannot be read records nothing.
 - The record these commands write (the tunnel, the credential and its fence, the
   pending check and the attachment) is no change of
-  `computer.settings.document.change`, which refuses each of them.
+  `computer.settings.document.change`, which reads only what the
+  [desktop records itself](settings.md#how-the-desktop-asks).
 - `infra/repos/custody` holds the key and claim files, under the private and
   state directories the core was started over. A key is saved where its private
   file opens: one that does not open is an error and not a missing key, and no
@@ -555,6 +557,13 @@ answers `CONNECTOR_ALREADY_RUNNING`, a change of the authority answers
 `CONNECTOR_STOP_REQUIRED` and one that drains
 `AUTHORITY_CHANGE_IN_PROGRESS`.
 
+From the beginning of a Stop until its record is written no check begins that
+could send (`Slot.Stop`): the connection check's claim and hold, the hold of kind
+`check` and `custody.Claim` are refused, so no challenge is spent for a connector
+that is being stopped. What a check already sent is still recorded. A start and a
+repair of the owner are refused meanwhile too, as saving and connecting is, with
+`CONNECTOR_ALREADY_RUNNING`, and a Stop withdraws the one it finds.
+
 The hold of a connection check ends with its confirmation, its refusal, an
 unknown or unrecorded Send, and any preparation, arming or record of a Send that
 fails or loses its caller. A repeated step of a check that already got further
@@ -581,7 +590,8 @@ before send` where it was never armed, `unknown` after that. No later step of it
 taken, the record of its Send and its confirmation answer unknown, and it is never
 sent again. A command of a check under way ends by itself. Every other change, the
 key's included, a start and a repair are refused while a check holds the slot. A
-resume that the slot refused sent nothing and is asked again every 30 seconds,
+resume refused for the slot, or for a change of the authority or an Agent that
+holds it, sent nothing and is asked again after each command and every 30 seconds,
 until it is made or an owner's Stop, a write of the settings or a Quit ends it.
 
 One `Slot` is composed in `serve` for all of them: the start owner, the
@@ -616,7 +626,8 @@ update that was called off.
   once another write has moved it, nothing is spent, stopped or withdrawn, and a
   write among the withdrawals ends them. Farol looks again.
 - `CalledOff` gives the connection back for exactly the record the update's drain
-  published, once.
+  published, once. It is refused, and the drain kept, while Go still takes the
+  desktop as closed: the desktop then tells its facts again and asks once more.
 - The ports are in `app/ports/capability/resume.go`; `desktop/resume` answers the
   record port over `app/services/settings`. Its folder check is the owner's
   ordinary `computer.verify-workspace`: admitted by the

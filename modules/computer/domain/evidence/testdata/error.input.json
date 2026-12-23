@@ -1,0 +1,275 @@
+{
+ "facts": {
+  "generatedAt": "2026-12-23T12:00:00.000Z",
+  "build": {
+   "schema": 1,
+   "product": "Farol",
+   "version": "0.2.7",
+   "bundleId": "io.github.legrch.farol",
+   "updateChannel": "local-preview-only",
+   "builtAt": "2026-12-20T09:00:00.000Z",
+   "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "sourceTreeDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "sourceDirty": true,
+   "buildId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "runtime": {
+   "state": "starting",
+   "identity": null
+  },
+  "capabilities": {
+   "nativeFilesystem": true,
+   "nativeAgent": false,
+   "liveProvider": true
+  },
+  "embedded": {
+   "node": "24.20.0",
+   "electron": null,
+   "chrome": null
+  },
+  "tasks": {
+   "total": 0,
+   "running": 0,
+   "waiting": 0,
+   "failed": 0
+  }
+ },
+ "error": "SETTINGS_READ_FAILED",
+ "log": {
+  "lines": [
+   {
+    "id": "00000001-0000-4000-8000-000000000001",
+    "at": 1790000000001,
+    "source": "You",
+    "kind": "general.update",
+    "target": {},
+    "outcome": "done",
+    "code": null,
+    "durationMs": 1
+   },
+   {
+    "id": "00000002-0000-4000-8000-000000000002",
+    "at": 1790000000002,
+    "source": "ChatGPT",
+    "kind": "computer_workspace_read",
+    "target": {
+     "workspace": "old name",
+     "workspaceIdentity": "031009df8f327c202bc921836db0b8ac72588e5d1fb227cf0f76e320b99c41c7",
+     "relativePath": "a/<&> b.txt"
+    },
+    "outcome": "pending",
+    "code": null,
+    "durationMs": 0,
+    "requestId": "00000900-0000-4000-8000-000000000900",
+    "lifecycle": {
+     "id": "00000801-0000-4000-8000-000000000801",
+     "phase": "started"
+    }
+   },
+   {
+    "id": "00000003-0000-4000-8000-000000000003",
+    "at": 1790000000003,
+    "source": "ChatGPT",
+    "kind": "general.update",
+    "target": {
+     "workspace": "Removed folder",
+     "workspaceIdentity": "8df045ca8689790c72dae61fa6c0f57bd900b3acfd928096edbbc8aa00125371",
+     "relativePath": "private.txt"
+    },
+    "outcome": "unknown",
+    "code": "ACTION_OUTCOME_UNKNOWN",
+    "durationMs": 3
+   },
+   {
+    "id": "00000004-0000-4000-8000-000000000004",
+    "at": 1790000000004,
+    "source": "ChatGPT",
+    "kind": "general.update",
+    "target": {
+     "workspaceIdentity": "23cf47334cfa1597d4619a27c3122653279fb9db91488a92abda767ddb986a55",
+     "relativePath": "src/x.go"
+    },
+    "outcome": "done",
+    "code": null,
+    "durationMs": 4
+   },
+   {
+    "id": "00000005-0000-4000-8000-000000000005",
+    "at": 1790000000005,
+    "source": "Codex",
+    "kind": "general.update",
+    "target": {
+     "command": "git",
+     "handle": "unrecognized",
+     "start": "unknown"
+    },
+    "outcome": "failed",
+    "code": "WORKSPACE_READ_FAILED",
+    "durationMs": 5
+   },
+   {
+    "id": "00000006-0000-4000-8000-000000000006",
+    "at": 1790000000006,
+    "source": "Setup",
+    "kind": "connector.check-health",
+    "target": {
+     "command": "rm -rf /"
+    },
+    "outcome": "refused",
+    "code": "CONNECTION_NOT_READY",
+    "durationMs": 6
+   },
+   {
+    "id": "00000007-0000-4000-8000-000000000007",
+    "at": 1790000000007,
+    "source": "ChatGPT",
+    "kind": "computer_workspace_read",
+    "target": {
+     "workspace": "x",
+     "workspaceIdentity": "6c45d7a03fd9428f1dc19f49596dfc477aff37a9ab87902002b4d32d7bd75588"
+    },
+    "outcome": "refused",
+    "code": "WORKSPACE_PATH_REFUSED",
+    "durationMs": 7,
+    "requestId": "00000901-0000-4000-8000-000000000901",
+    "readDiagnostic": {
+     "stage": "target",
+     "reason": "link_not_supported"
+    },
+    "diagnosticBinding": "9999999999999999999999999999999999999999999999999999999999999999"
+   },
+   {
+    "id": "00000008-0000-4000-8000-000000000008",
+    "at": 1790000000008,
+    "source": "ChatGPT",
+    "kind": "computer_shell_start",
+    "target": {
+     "workspace": "x",
+     "workspaceIdentity": "23cf47334cfa1597d4619a27c3122653279fb9db91488a92abda767ddb986a55",
+     "relativePath": ".",
+     "command": "git"
+    },
+    "outcome": "done",
+    "code": null,
+    "durationMs": 8,
+    "schema": "farol.operation/2",
+    "operationRef": {
+     "owner": "computer.process",
+     "operationId": "operation-8",
+     "buildId": "build-1",
+     "runtimeId": "runtime-1",
+     "backendGeneration": "generation-1",
+     "binding": "accepted"
+    },
+    "subjectRef": {
+     "owner": "computer.process",
+     "operationId": "operation-9",
+     "buildId": "build-1",
+     "runtimeId": "runtime-1",
+     "binding": "accepted"
+    },
+    "timing": {
+     "requestedAt": 1,
+     "startedAt": 2,
+     "endedAt": 3
+    },
+    "exit": {
+     "kind": "signal",
+     "value": 9
+    },
+    "executionFacts": {
+     "rootWaited": true,
+     "outputDrained": false,
+     "groupCleanup": "confirmed",
+     "descendantCleanup": "unverified",
+     "timedOut": true,
+     "authorityLost": false
+    },
+    "lifecycle": {
+     "id": "00000802-0000-4000-8000-000000000802",
+     "phase": "observed"
+    },
+    "auditDetails": {
+     "command": {
+      "state": "filtered",
+      "text": "SYNTHETIC-LOCAL-COMMAND"
+     },
+     "stdout": {
+      "state": "filtered"
+     },
+     "stderr": {
+      "state": "unavailable",
+      "reason": "source_incomplete"
+     }
+    }
+   },
+   {
+    "id": "00000009-0000-4000-8000-000000000009",
+    "at": 1790000000009,
+    "source": "ChatGPT",
+    "kind": "computer_shell_start",
+    "target": {},
+    "outcome": "refused",
+    "code": "PROCESS_NATIVE_REFUSED",
+    "durationMs": null,
+    "schema": "farol.operation/2",
+    "operationRef": null,
+    "subjectRef": null,
+    "timing": null,
+    "exit": null,
+    "executionFacts": null,
+    "nativeRefusalReason": "cwd_fence"
+   },
+   {
+    "id": "00000010-0000-4000-8000-000000000010",
+    "at": 1790000000010,
+    "source": "ChatGPT",
+    "kind": "computer.process.terminal",
+    "target": {},
+    "outcome": "done",
+    "code": null,
+    "durationMs": null,
+    "schema": "farol.operation/2",
+    "operationRef": {
+     "owner": "computer.process",
+     "operationId": "operation-10",
+     "buildId": "build-1",
+     "runtimeId": "runtime-1",
+     "binding": "accepted"
+    },
+    "subjectRef": null,
+    "timing": {
+     "requestedAt": 5,
+     "startedAt": null,
+     "endedAt": null
+    },
+    "exit": {
+     "kind": "code",
+     "value": 0
+    },
+    "executionFacts": null
+   }
+  ],
+  "read": {
+   "unmappedCodes": 0,
+   "rejectedMetadata": 0,
+   "recentRejections": [],
+   "writeFailures": 0,
+   "droppedEntries": 0,
+   "unrecordedUncertainEntries": 0
+  },
+  "writer": {
+   "unmappedCodes": 0,
+   "rejectedMetadata": 0,
+   "recentRejections": [],
+   "writeFailures": 0,
+   "droppedEntries": 0,
+   "unrecordedUncertainEntries": 0
+  },
+  "corrupt": 2,
+  "incomplete": true,
+  "active": [
+   "00000801-0000-4000-8000-000000000801"
+  ]
+ }
+}

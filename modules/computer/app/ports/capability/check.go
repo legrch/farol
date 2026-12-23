@@ -88,7 +88,10 @@ type ConnectorVerification struct {
 type CheckSlot interface {
 	// Check claims it for one call.
 	Check() (release func(), ok bool)
-	// Hold claims it for a check that lasts between its calls. ended is called
+	// Send claims it for one call that may lead to a Send. A Stop under way
+	// refuses it.
+	Send() (release func(), ok bool)
+	// Hold claims it as Send for a check that lasts between its calls. ended is called
 	// where the owner's Stop or removal ended the hold; it may not wait for a
 	// call that claims the slot.
 	Hold(ended func()) (release func(), ok bool)

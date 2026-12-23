@@ -196,9 +196,6 @@ export type ConfigurationChatgptPorts = Readonly<{
   discardPreparedReadonlyTask: (
     pending: PendingChatGptReadonlyTask,
   ) => Promise<ReadonlyDiscard>;
-  withdrawGoReadonlyAdmission: (
-    operationId: string,
-  ) => Promise<ReadonlyDiscard>;
   readonlyAccountCurrent: (
     pending: PendingChatGptReadonlyTask,
     route: ChatGptRoute,

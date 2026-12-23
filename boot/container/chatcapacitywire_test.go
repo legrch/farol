@@ -11,12 +11,17 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-func TestChatPrepareCapacityKeepsSixthQueuedBeforeAnyEffect(t *testing.T) {
+// dispatched asks Go to give the turn a page and send it.
+func dispatched(t *testing.T, peer *taskWireTestPeer, operation, handle string) wire.Response {
+	t.Helper()
+	return peer.call("chat.conversation.dispatch", operation, chatComputerWireJSON(t, wire.ChatDispatch{HandleId: handle}))
+}
+
+func TestChatDispatchCapacityKeepsSixthQueuedBeforeAnyEffect(t *testing.T) {
 	f := newChatComputerFixture(t)
 	f.physical.distinctViews = true
 	computer, _, _, _ := f.computer(t)
 	peer := chatComputerWireConnect(t, f, computer)
-	deadline := strconv.FormatInt(time.Now().Add(10*time.Second).UnixMilli(), 10)
 	var sixth wire.ChatHandle
 	for n := 0; n < 6; n++ {
 		h := taskWireTestData[wire.ChatHandle](t, peer.call("chat.conversation.create", fmt.Sprintf("create-%d", n), chatComputerWireJSON(t, chatComputerInput(false))), "ChatHandle")
@@ -24,16 +29,17 @@ func TestChatPrepareCapacityKeepsSixthQueuedBeforeAnyEffect(t *testing.T) {
 			sixth = h
 			break
 		}
-		prepared := taskWireTestData[wire.ChatPrepared](t, peer.call("chat.conversation.prepare", fmt.Sprintf("prepare-%d", n), chatComputerWireJSON(t, wire.ChatDeadline{DeadlineMillis: deadline})), "ChatPrepared")
-		if prepared.Handle != h || prepared.SlotOrdinal != uint32(n+1) {
-			t.Fatal("global FIFO owner crossed", prepared, h)
+		if got := taskWireTestData[wire.ChatDispatched](t, dispatched(t, peer, fmt.Sprintf("dispatch-%d", n), h.HandleId), "ChatDispatched"); !got.Sent {
+			t.Fatal("not sent", n)
 		}
-		taskWireTestData[wire.Empty](t, peer.call("chat.conversation.send", fmt.Sprintf("send-%d", n), chatComputerWireJSON(t, wire.ChatAction{HandleId: h.HandleId, DeadlineMillis: deadline})), "Empty")
+		sent := f.journal.entries[len(f.journal.entries)-1].After.Binding
+		if sent.Reservation.Identity.OperationID != h.Binding.OperationId || int(sent.Reservation.Ordinal) != n+1 {
+			t.Fatal("global FIFO owner crossed", sent.Reservation, h)
+		}
 	}
 	before := len(f.journal.entries)
-	response := peer.call("chat.conversation.prepare", "prepare-sixth", chatComputerWireJSON(t, wire.ChatDeadline{DeadlineMillis: deadline}))
-	if response.Result == nil || response.Result.Status != "refused" || response.Result.Code == nil || *response.Result.Code != "CHAT_CAPACITY" {
-		t.Fatal("capacity lost its no-effect classification", response)
+	if got := taskWireTestData[wire.ChatDispatched](t, dispatched(t, peer, "dispatch-sixth", sixth.HandleId), "ChatDispatched"); got.Sent {
+		t.Fatal("a sixth page was given")
 	}
 	if len(f.journal.entries) != before || f.physical.prepares != 5 || f.physical.sends != 5 || f.count("reserve") != 5 || f.count("dispatch") != 5 {
 		t.Fatal("sixth capacity check caused an effect")
@@ -44,13 +50,13 @@ func TestChatPrepareCapacityKeepsSixthQueuedBeforeAnyEffect(t *testing.T) {
 	}
 }
 
-func TestChatPrepareLostJournalReceiptStaysUnknown(t *testing.T) {
+func TestChatDispatchLostJournalReceiptStaysUnknown(t *testing.T) {
 	f := newChatComputerFixture(t)
 	computer, _, _, _ := f.computer(t)
 	peer := chatComputerWireConnect(t, f, computer)
-	taskWireTestData[wire.ChatHandle](t, peer.call("chat.conversation.create", "create", chatComputerWireJSON(t, chatComputerInput(false))), "ChatHandle")
+	h := taskWireTestData[wire.ChatHandle](t, peer.call("chat.conversation.create", "create", chatComputerWireJSON(t, chatComputerInput(false))), "ChatHandle")
 	f.journal.fail = "reserve"
-	response := peer.call("chat.conversation.prepare", "prepare-unknown", chatComputerWireJSON(t, wire.ChatDeadline{DeadlineMillis: strconv.FormatInt(time.Now().Add(10*time.Second).UnixMilli(), 10)}))
+	response := dispatched(t, peer, "dispatch-unknown", h.HandleId)
 	if response.Result == nil || response.Result.Status != "unknown" || response.Result.Code == nil || *response.Result.Code == "CHAT_CAPACITY" {
 		t.Fatal("uncertain publication became harmless capacity", response)
 	}
@@ -65,18 +71,9 @@ func TestChatIngressRefusesADeadlineTheBrowserExchangeCannotHonor(t *testing.T) 
 	peer := chatComputerWireConnect(t, f, computer)
 	handle := taskWireTestData[wire.ChatHandle](t, peer.call("chat.conversation.create", "create", chatComputerWireJSON(t, chatComputerInput(false))), "ChatHandle")
 	far := strconv.FormatInt(time.Now().Add(20*time.Second).UnixMilli(), 10)
-	for n, request := range []struct {
-		method string
-		body   any
-	}{
-		{"chat.conversation.prepare", wire.ChatDeadline{DeadlineMillis: far}},
-		{"chat.conversation.send", wire.ChatAction{HandleId: handle.HandleId, DeadlineMillis: far}},
-		{"chat.conversation.observe", wire.ChatAction{HandleId: handle.HandleId, DeadlineMillis: far}},
-	} {
-		response := peer.call(request.method, fmt.Sprintf("far-%d", n), chatComputerWireJSON(t, request.body))
-		if response.Result == nil || response.Result.Status != "refused" || response.Result.Code == nil || *response.Result.Code != "invalid_ingress_request" {
-			t.Fatal(request.method, "admitted an out-of-range deadline", response)
-		}
+	response := peer.call("chat.conversation.observe", "far", chatComputerWireJSON(t, wire.ChatAction{HandleId: handle.HandleId, DeadlineMillis: far}))
+	if response.Result == nil || response.Result.Status != "refused" || response.Result.Code == nil || *response.Result.Code != "invalid_ingress_request" {
+		t.Fatal("admitted an out-of-range deadline", response)
 	}
 	if f.count("reserve") != 0 || f.physical.prepares != 0 || f.physical.sends != 0 {
 		t.Fatal("refused deadline reached reservation or the browser")

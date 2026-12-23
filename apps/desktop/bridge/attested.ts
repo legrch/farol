@@ -64,6 +64,14 @@ function expectation(value: unknown): TrustedCoreExpectation {
     profileId: expected.profileId as string,
   });
 }
+// The same recheck for a run that opens no profile: the declaration names the
+// expected build and binary, and the bytes on disk are the declared ones.
+export function verifyCoreBinary(
+  artifact: unknown,
+  expected: CoreArtifactExpectation,
+): string {
+  return verification.verifyCoreExecutable(artifact, expected);
+}
 // Reuse the same attestation for a one-shot bundled Go capability. The trusted
 // caller still owns an immutable accepted tree through the original child close.
 // This performs no spawn, profile opening, admission or new trust production.

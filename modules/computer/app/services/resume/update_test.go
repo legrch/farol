@@ -67,11 +67,18 @@ func TestACalledOffUpdateRestoresOnlyItsOwnRecord(t *testing.T) {
 	}
 }
 
-// A start that the slot refused sent nothing: it is asked again, until it is
-// made, or an owner's Stop, a write or a Quit ends it.
-func TestAResumeRefusedForTheSlotIsAskedAgain(t *testing.T) {
+// A start that the slot or another change of the authority refused sent nothing:
+// it is asked again, until it is made, or an owner's Stop, a write or a Quit
+// ends it.
+func TestAResumeRefusedForWhatHoldsNowIsAskedAgain(t *testing.T) {
+	for _, code := range []connector.Refusal{connector.RefusedRunning, connector.RefusedAuthority} {
+		t.Run(string(code), func(t *testing.T) { askedAgain(t, code) })
+	}
+}
+
+func askedAgain(t *testing.T, code connector.Refusal) {
 	busy := func(context.Context) capability.ResumeAnswer {
-		return capability.ResumeAnswer{Status: capability.RecordRefused, Code: string(connector.RefusedRunning)}
+		return capability.ResumeAnswer{Status: capability.RecordRefused, Code: string(code)}
 	}
 	for name, given := range map[string]func(*world) Outcome{
 		"called off": func(w *world) Outcome { return w.calledOff(drained(w)) },

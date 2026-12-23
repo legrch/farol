@@ -33,11 +33,10 @@ import (
 const (
 	// buildID is linked into the binary; the connector and the tunnel accept
 	// only a digest.
-	buildID     = "e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0"
-	profileID   = "00000000-0000-4000-8000-0000000000f1" // the desktop draws a UUID
-	ownerID     = "owner-desktop"
-	computerID  = "00000000-0000-4000-8000-0000000000c1"
-	workspaceID = "00000000-0000-4000-8000-0000000000a1"
+	buildID    = "e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0"
+	profileID  = "00000000-0000-4000-8000-0000000000f1" // the desktop draws a UUID
+	ownerID    = "owner-desktop"
+	computerID = "00000000-0000-4000-8000-0000000000c1"
 	// answerBound is how long one reply may take. A reply that did not come is
 	// unknown: nothing is asked again.
 	answerBound = 20 * time.Second
@@ -82,6 +81,8 @@ type fixture struct {
 	before ending
 	// client is the stand-in, once it was placed.
 	client *tunnel
+	// folder is the approved folder's name, which the engine gave it.
+	folder string
 }
 
 type ending int
@@ -296,6 +297,8 @@ type engine struct {
 	ended    bool
 	// fresh: the desktop could only ask for a fresh session.
 	fresh bool
+	// pushes counts what the desktop told this engine of itself.
+	pushes int
 }
 
 // serve is the command of a desktop that qualified this profile for mutation
@@ -492,24 +495,41 @@ func (e *engine) document(outcome wire.Outcome) (wire.SettingsDocumentState, []b
 	return answer.State, document
 }
 
-// approve adds folder to the settings, which is the owner's consent, and
-// returns the publication it is served under.
+// authority makes one change of the authority, as the owner's command does.
+func (e *engine) authority(operation string, change wire.ComputerAuthorityChange) wire.ComputerAuthorityChanged {
+	e.t.Helper()
+	made := e.changed(e.ok("computer.authority.change", change, operation))
+	if made.Status != "done" {
+		e.t.Fatalf("%s: %s %s", operation, made.Status, value(made.Code))
+	}
+	return made
+}
+
+// approve adds folder through the authority, which is the owner's consent, and
+// returns the publication it is served under. The engine names the folder.
 func (e *engine) approve(folder, access string, excluded ...string) wire.ComputerAuthorityPublication {
 	e.t.Helper()
 	device, inode := identity(e.t, folder)
-	state, _ := e.change("approve-"+workspaceID, "add", map[string]any{"id": workspaceID, "home": e.fx.home, "root": folder, "label": "Project", "access": access,
-		"rootIdentity": map[string]string{"device": strconv.FormatUint(device, 10), "inode": strconv.FormatUint(inode, 10)}})
+	e.push(e.fx.standIn(e.t), false)
+	root, label := folder, "Project"
+	made := e.authority("approve", wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace"}`,
+		Add: &wire.ComputerAuthorityAdd{Access: &access, Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label,
+			Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(device, 10), Inode: strconv.FormatUint(inode, 10)}}}})
+	e.fx.folder = value(made.WorkspaceId)
 	if len(excluded) > 0 {
 		paths := []string{}
 		for _, relative := range excluded {
 			paths = append(paths, filepath.Join(folder, relative))
 		}
-		state, _ = e.change("exclude-"+workspaceID, "exclude", map[string]any{"workspaceId": workspaceID, "excludedPaths": paths})
+		input, err := json.Marshal(map[string]any{"workspaceId": e.fx.folder, "excludedPaths": paths})
+		must(e.t, err)
+		made = e.authority("exclude", wire.ComputerAuthorityChange{Command: `{"kind":"computer.update-exclusions","workspaceId":"` + e.fx.folder + `"}`,
+			Change: &wire.SettingsDocumentChange{Kind: "exclude", Now: "2026-12-23T00:00:00.000Z", Input: string(input)}})
 	}
-	if state.Served != "granted" || state.Publication == nil {
-		e.t.Fatalf("the approval was not published: %s %+v", state.Served, state.Publication)
+	if made.State.Served != "granted" || made.State.Publication == nil {
+		e.t.Fatalf("the approval was not published: %s %+v", made.State.Served, made.State.Publication)
 	}
-	return *state.Publication
+	return *made.State.Publication
 }
 
 // connector is one open session of the connector: what its launch file says and
@@ -518,6 +538,7 @@ type connector struct {
 	*peer
 	identity wire.Identity
 	opened   wire.ComputerConnectorOpened
+	folder   string
 	stream   net.Conn
 	calls    int
 }
@@ -534,7 +555,7 @@ func (fx *fixture) markers(t *testing.T) []string {
 func (e *engine) connect() *connector {
 	e.t.Helper()
 	client := e.fx.standIn(e.t)
-	e.push(client, 1, false)
+	e.push(client, false)
 	e.choose(client)
 	e.connects("connect")
 	return e.joins()
@@ -543,7 +564,7 @@ func (e *engine) connect() *connector {
 // reconnect starts the saved connector in a later run and joins it.
 func (e *engine) reconnect() *connector {
 	e.t.Helper()
-	e.push(e.fx.standIn(e.t), 1, false)
+	e.push(e.fx.standIn(e.t), false)
 	if got := e.starts("start", "reconnect"); got != "done" {
 		e.t.Fatal("the start of a later run:", got)
 	}
@@ -584,7 +605,7 @@ func (e *engine) joins() *connector {
 		e.t.Fatalf("the socket answered another binding: %+v", binding)
 	}
 	must(e.t, stream.SetDeadline(time.Time{}))
-	c := &connector{peer: newPeer(e.t, stream, stream), opened: opened, stream: stream}
+	c := &connector{peer: newPeer(e.t, stream, stream), opened: opened, folder: e.fx.folder, stream: stream}
 	shake := c.ok("core.handshake", wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: binding.BuildId, ProfileId: binding.ProfileId}, "")
 	c.context = &shake.Context
 	c.identity = data[wire.Identity](e.t, "Identity", shake)
@@ -619,18 +640,18 @@ func (c *connector) target(extra map[string]any) map[string]any {
 func (c *connector) discover() {
 	c.t.Helper()
 	c.ok("computer.workspace.catalogue", c.target(nil), "")
-	c.ok("computer.workspace.bootstrap", c.target(map[string]any{"workspaceId": workspaceID, "relativeDirectory": "."}), "")
+	c.ok("computer.workspace.bootstrap", c.target(map[string]any{"workspaceId": c.folder, "relativeDirectory": "."}), "")
 }
 
 func (c *connector) read(relative string) wire.ComputerReadResponse {
 	c.t.Helper()
 	return data[wire.ComputerReadResponse](c.t, "ComputerReadResponse",
-		c.ok("computer.workspace.read", c.target(map[string]any{"workspaceId": workspaceID, "relativePath": relative}), ""))
+		c.ok("computer.workspace.read", c.target(map[string]any{"workspaceId": c.folder, "relativePath": relative}), ""))
 }
 
 // edit is one exact-hash replacement.
 func (c *connector) edit(relative, digest, old, replacement string) wire.ComputerConnectorEdit {
-	return wire.ComputerConnectorEdit{Execution: c.opened.Execution, CallId: c.callID(), WorkspaceId: workspaceID, RelativePath: relative,
+	return wire.ComputerConnectorEdit{Execution: c.opened.Execution, CallId: c.callID(), WorkspaceId: c.folder, RelativePath: relative,
 		ExpectedSHA256: digest, Edits: []wire.ComputerTextEdit{{OldText: old, NewText: replacement}}}
 }
 
@@ -638,7 +659,7 @@ func (c *connector) edit(relative, digest, old, replacement string) wire.Compute
 func (c *connector) receipt(operation, relative string) wire.Outcome {
 	c.t.Helper()
 	return c.call("computer.workspace.mutation.read", wire.ComputerConnectorMutationRead{Execution: c.opened.Execution, CallId: c.callID(),
-		OperationId: operation, WorkspaceId: workspaceID, RelativePath: relative}, "")
+		OperationId: operation, WorkspaceId: c.folder, RelativePath: relative}, "")
 }
 
 // close is the owner's Stop of the connector.

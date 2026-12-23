@@ -300,6 +300,21 @@ describe("what Go shows", () => {
     });
   });
 
+  it("shows the status over a window that lost its page", () => {
+    const f = fixture();
+    f.supervisor.followConnection();
+    const send = vi.spyOn(f.state.window.webContents, "send");
+    send.mockImplementation(() => {
+      throw new Error("Render frame was disposed");
+    });
+    expect(() => f.changed()).not.toThrow();
+    // The change and the status were both offered to it.
+    expect(send.mock.calls.map(([channel]) => channel)).toEqual([
+      channels.configurationChanged,
+      channels.connectionStatus,
+    ]);
+  });
+
   it("is not followed during Quit, and tells no window then", () => {
     const f = fixture();
     f.supervisor.followConnection();

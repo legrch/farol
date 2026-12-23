@@ -123,8 +123,8 @@ type Service struct {
 
 	// The rest belongs to the service's goroutine.
 	mark *mark
-	// owed is a start that the connector's slot refused: nothing was sent, so it
-	// is asked again once the slot is free.
+	// owed is a start that the connector's slot or a change of the authority
+	// refused: nothing was sent, so it is asked again.
 	owed    func() Outcome
 	due     <-chan time.Time
 	stopDue func() bool

@@ -1,4 +1,9 @@
-import { useSettingsFeedback, useSetupIntents } from "./intents";
+import {
+  actionFeedback,
+  intention,
+  useSettingsFeedback,
+  useSetupIntents,
+} from "./intents";
 import { Command, type Actions, type SettingsProps } from "./page";
 import { WorkspaceEditResults } from "./results";
 import { unresolvedActions } from "./actions";
@@ -15,10 +20,8 @@ export function UnresolvedActionsContent({
     snapshot.configuration?.status === "ready"
       ? snapshot.configuration.settings
       : null;
-  const evidence =
-    settings && snapshot.evidence?.revision === settings.revision
-      ? snapshot.evidence.value
-      : null;
+  // The export is no row here: what became of it is said under its button.
+  const exported = snapshot.intents[intention("support.export")];
   return (
     <>
       {rows.length === 0 ? (
@@ -111,10 +114,8 @@ export function UnresolvedActionsContent({
       <Command actions={actions} command={{ kind: "support.export" }}>
         Save support file…
       </Command>
-      {evidence?.kind === "support.exported" && (
-        <p role="status">
-          Saved {evidence.fileName} · {evidence.bytes} bytes.
-        </p>
+      {(exported?.supportFile || exported?.state === "unknown") && (
+        <p role="status">{actionFeedback(exported)}</p>
       )}
     </>
   );

@@ -96,6 +96,7 @@ type owners struct {
 	codexRead                *selection.Service
 	liveTasks                *registry.Service
 	operations               *chatoperation.Service
+	support                  func() map[string]desktop.Method // the support report over the connector's log
 	savedChat                *chatsaved.Service
 	prepared                 *chattask.Service
 	checks                   *check.Service
@@ -384,7 +385,7 @@ func (r *nativeRuntime) methods() (map[string]desktop.Method, error) {
 		desktop.When(r.launch.pipe != nil, r.launch.pipe.Methods), r.ingress.Methods(), taskregistry.Methods(r.liveTasks), r.turns.Methods(), r.contexts.Methods(), desktop.When(r.connector != nil, func() map[string]desktop.Method { return r.ingress.selfTest(r.connector).Beside(r.connector.Methods()) }), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
 		desktop.When(r.retirement != nil, r.retirementMethods),
 		desktop.When(r.fresh != nil, r.freshSessionMethods),
-		desktop.When(r.document != nil, func() map[string]desktop.Method { return r.document.Methods() }),
+		desktop.When(r.document != nil, func() map[string]desktop.Method { return r.document.Methods() }), desktop.When(r.document != nil && r.support != nil, r.support),
 		desktop.When(r.custody.Custody != nil, r.custody.Methods),
 		desktop.When(r.folders != nil, func() map[string]desktop.Method { return r.folders.Methods() }),
 		desktop.When(r.updates != nil, func() map[string]desktop.Method { return r.updates.Methods() }),

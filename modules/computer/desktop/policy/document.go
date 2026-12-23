@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	service "github.com/legrch/farol/modules/computer/app/services/settings"
+	"github.com/legrch/farol/modules/computer/domain/admission"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	"github.com/legrch/farol/pkg/exchange"
 	"github.com/legrch/farol/pkg/kernel/domain/fence"
@@ -59,12 +60,15 @@ const (
 	codeRepeated = "settings_document_repeated"
 )
 
-// custodied are the changes of the connector record that the owner of the key and
-// the app check makes alone, under its own order of effects: this route reads
-// none of them from the desktop.
-var custodied = map[string]bool{
-	"selectTunnel": true, "recordCredential": true, "beginCredential": true, "completeCredential": true,
-	"releaseCredential": true, "recordPending": true, "clearPending": true, "attach": true,
+// recordable are the changes this route reads from the desktop: what it measured
+// and what the owner prefers. Any other kind is refused, a new one too: a change
+// of the authority belongs to its owner (Applied), and the records of the key,
+// the connector and the edits to theirs. The Agent check records the host under
+// its own hold of the authority, so those two kinds have both ways.
+var recordable = map[string]bool{
+	"general": true, "visitStep": true, "journey": true, "observeChatGpt": true, "capture": true,
+	"selectClient": true, "selectApp": true, "prepareChallenge": true,
+	"codexHost": true, "codexHostFailure": true, "codexAgent": true, "codexAgentFailure": true,
 }
 
 var recorded = map[service.Status]capability.RecordStatus{
@@ -132,8 +136,9 @@ func effected(request desktop.Request, shape string, into any) bool {
 }
 
 // Applied reads one change of the settings for the owner of the authority, which
-// makes it once it is admitted. Its error is an input that is no change: nothing
-// was asked of the owner.
+// makes it once it is admitted. It reads only what a command of the authority
+// applies. Its error is an input that is no change: nothing was asked of the
+// owner.
 func (d Document) Applied(body wire.SettingsDocumentChange) (func(context.Context) (capability.Recorded, error), error) {
 	asked := Asked{Kind: body.Kind, Now: body.Now, Input: []byte(body.Input)}
 	if body.Revision != nil {
@@ -144,7 +149,7 @@ func (d Document) Applied(body wire.SettingsDocumentChange) (func(context.Contex
 		asked.Revision = &revision
 	}
 	run, err := Command(asked)
-	if err != nil || custodied[asked.Kind] {
+	if err != nil || !admission.Applied(asked.Kind) {
 		return nil, errInput
 	}
 	return func(ctx context.Context) (capability.Recorded, error) {
@@ -171,7 +176,7 @@ func (d Document) change(ctx context.Context, request desktop.Request) (*desktop
 		asked.Revision = &revision
 	}
 	run, err := Command(asked)
-	if err != nil || custodied[asked.Kind] {
+	if err != nil || !recordable[asked.Kind] {
 		return d.refused(ctx)
 	}
 	outcome, err := run(ctx, d.Owner)

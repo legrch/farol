@@ -76,7 +76,6 @@ const defaults: ConfigurationChatgptPorts = {
   chatGptAttachmentTaskPreview: fn("chatGptAttachmentTaskPreview"),
   chatGptReadonlyTaskPreview: fn("chatGptReadonlyTaskPreview"),
   discardPreparedReadonlyTask: fn("discardPreparedReadonlyTask"),
-  withdrawGoReadonlyAdmission: fn("withdrawGoReadonlyAdmission"),
   readonlyAccountCurrent: fn("readonlyAccountCurrent"),
   selectedChatGptAttachmentPaths: fn("selectedChatGptAttachmentPaths"),
   selectedWorkspaceFile: fn("selectedWorkspaceFile"),

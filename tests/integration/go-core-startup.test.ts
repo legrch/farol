@@ -13,29 +13,32 @@ import type { BrowserDriver } from "../../apps/desktop/bridge/browser";
 import { createFolderCommands } from "../../apps/desktop/configuration/folder";
 import { ownerSettingsComputerApproval } from "../support/approval";
 import {
-  ProductConfigurationService,
+  type ProductConfigurationService,
   ProductSettingsStore,
 } from "../../apps/desktop/configuration/product";
 import type { BuildIdentity } from "../../src/pkg/build-info/identity";
 import { openAdmission, coreAuthority } from "../support/desktop-admission";
-import { tellCore } from "../support/settings";
-import { readForIntent } from "../support/read-intent";
+import {
+  approving,
+  OwnerConfigurationService,
+  tellCore,
+} from "../support/settings";
+import { previewForIntent } from "../support/read-intent";
 
 // Real host composition, serialized pipes, Go process and disposable stores.
 // The build declaration is synthetic test input, not package attestation. No
 // Electron window, provider or owner profile is exercised. Empty-owner reopen
 // uses actual origin retirement and child terminal observation through the host.
 const settingsOwner = (stateRoot: string, home: string) =>
-  new ProductConfigurationService(
-    new ProductSettingsStore({ root: stateRoot }),
-    { homeDirectory: home },
-  );
+  new OwnerConfigurationService(new ProductSettingsStore({ root: stateRoot }), {
+    homeDirectory: home,
+  });
 // The host's core is the only writer of the settings the desktop shows.
 const connectSettings = async (
   host: DesktopGoCore,
   configuration: ProductConfigurationService,
 ) => {
-  configuration.attachDocuments(host.documents);
+  configuration.attachDocuments(approving(host.documents));
   // No desktop runs here to push what it knows.
   await tellCore((host as unknown as { client: Client }).client, 1);
 };
@@ -198,7 +201,7 @@ it("starts the normal host with fresh default settings before any workspace is c
   try {
     expect(host.chat).toBeDefined();
     await expect(
-      readForIntent(host, "before-setup", "absent", "note.md"),
+      previewForIntent(host, "absent", "note.md"),
     ).rejects.toMatchObject({
       code: "computer_publication_unavailable",
     });
@@ -206,6 +209,7 @@ it("starts the normal host with fresh default settings before any workspace is c
     const workspace = path.join(root, "workspace");
     fs.mkdirSync(workspace, { mode: 0o700 });
     fs.writeFileSync(path.join(workspace, "note.md"), "Configured Go read.\n");
+    fs.writeFileSync(path.join(workspace, "private.md"), "Excluded.\n");
     const stat = fs.lstatSync(workspace, { bigint: true });
     const added = await configuration.addReadonlyWorkspace({
       root: workspace,
@@ -214,16 +218,27 @@ it("starts the normal host with fresh default settings before any workspace is c
     });
     expect(added.ok).toBe(true);
     const workspaceId = settings().computer.workspaces[0]!.workspaceId;
-    const read = await readForIntent(
-      host,
-      "after-setup",
-      workspaceId,
-      "note.md",
-    );
-    expect(read.result).toMatchObject({
-      status: "ok",
-      data: { text: "Configured Go read.\n" },
+    // Go read the whole configured file.
+    const readWhole = {
+      status: "done",
+      value: { bytes: "20", contextCharacters: 20 },
+    };
+    const read = await previewForIntent(host, workspaceId, "note.md");
+    expect(read.answer).toMatchObject(readWhole);
+    expect(await host.readonlyTask.discard(read.operationId)).toMatchObject({
+      status: "done",
     });
+    // An excluded file of the folder is not read, and no preview is kept.
+    expect(
+      (
+        await configuration.updateWorkspaceExclusions(workspaceId, [
+          path.join(workspace, "private.md"),
+        ])
+      ).ok,
+    ).toBe(true);
+    expect(
+      (await previewForIntent(host, workspaceId, "private.md")).answer,
+    ).toEqual({ status: "refused", code: "AUTHORITY_PATH_DENIED" });
     // A settings change reaches Go between the publication and the admission,
     // and the desktop has not heard of it: Go refuses the admission, which
     // changed nothing, so the next read is served.
@@ -253,31 +268,24 @@ it("starts the normal host with fresh default settings before any workspace is c
           unheard.mockRestore();
         }
       });
-    await expect(
-      readForIntent(host, "crossed-change", workspaceId, "note.md"),
-    ).rejects.toMatchObject({
-      state: "refused",
-      code: "COMPUTER_ADMISSION_REFUSED",
-    });
+    expect(
+      (await previewForIntent(host, workspaceId, "note.md")).answer,
+    ).toEqual({ status: "refused", code: "CHATGPT_TASK_REQUIRES_REVIEW" });
     crossed.mockRestore();
     expect(
-      (await readForIntent(host, "after-change", workspaceId, "note.md"))
-        .result,
-    ).toMatchObject({
-      status: "ok",
-      data: { text: "Configured Go read.\n" },
-    });
+      (await previewForIntent(host, workspaceId, "note.md")).answer,
+    ).toMatchObject(readWhole);
     const secondId = settings().computer.workspaces[1]!.workspaceId;
     expect((await configuration.removeWorkspace(secondId)).ok).toBe(true);
     expect((await configuration.removeWorkspace(workspaceId)).ok).toBe(true);
     await expect(
-      readForIntent(host, "after-removal", workspaceId, "note.md"),
+      previewForIntent(host, workspaceId, "note.md"),
     ).rejects.toMatchObject({
       code: "computer_publication_unavailable",
     });
     expect(browserCalls).toBe(0);
   } finally {
-    // This read still owns a Chat admission. Cleanup closes the child but must
+    // The held preview still owns a Chat admission. Cleanup closes the child but must
     // not misreport that unsettled owner as eligible for successor retirement.
     await expect(host.close()).rejects.toMatchObject({
       code: "core_retirement_prepare_unconfirmed",
@@ -635,38 +643,6 @@ async function shellFolder(name: string) {
 
 // The unknown mark takes Shell away, so it changes what is approved. The store
 // accepts a changed approval only under a new generation.
-it("publishes the unknown file mark of a Shell folder to the real access store and checks it again", async () => {
-  cleanupConfirmed = false;
-  const f = await shellFolder("mark");
-  try {
-    expect(f.shell()).toBe(true);
-    const generation = f.settings().computer.generation;
-    await expect(
-      f
-        .host()
-        .documents.change(
-          "uncertain",
-          new Date().toISOString(),
-          JSON.stringify({ workspaceId: f.workspaceId }),
-        ),
-    ).resolves.toMatchObject({ status: "done" });
-    expect(f.settings().setup.computer.outcomeUnknown).toBe(true);
-    expect(f.shell()).toBe(false);
-    expect(f.settings().computer.generation).toBe(generation + 1);
-    expect(await f.verify()).toMatchObject({ ok: true });
-    expect(f.settings().setup.computer.outcomeUnknown).toBe(false);
-    expect(f.shell()).toBe(true);
-  } finally {
-    // A core that published an approval may refuse retirement; the assertions
-    // above are what this case is about.
-    await f
-      .host()
-      .close()
-      .catch(() => undefined);
-  }
-  cleanupConfirmed = true;
-}, 40000);
-
 it("offers, acknowledges and checks an unknown edit of a Shell folder through the real access store", async () => {
   cleanupConfirmed = false;
   const f = await shellFolder("edit");
@@ -703,6 +679,7 @@ it("offers, acknowledges and checks an unknown edit of a Shell folder through th
     ).resolves.toMatchObject({ ok: true });
     expect(f.settings().computer.pendingEdit).toBeNull();
     expect(await f.verify()).toMatchObject({ ok: true });
+    expect(f.settings().setup.computer.outcomeUnknown).toBe(false);
     expect(f.shell()).toBe(true);
   } finally {
     // A core that published an approval may refuse retirement; the assertions

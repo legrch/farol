@@ -104,6 +104,31 @@ describe("the facts Go holds of the desktop", () => {
     },
   );
 
+  it("are measured and pushed once more where they changed during a push that failed", async () => {
+    const h = harness();
+    const first = h.owner.changed();
+    h.set({ agent: true });
+    const second = h.owner.changed();
+    h.answers.shift()!("unknown");
+    await settle();
+    expect(h.pushed).toEqual([open, { ...open, agent: true }]);
+    h.answers.shift()!("applied");
+    await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
+  });
+
+  it("are pushed once for each change at most to a core that keeps refusing", async () => {
+    const h = harness();
+    const first = h.owner.changed();
+    void h.owner.changed();
+    void h.owner.changed();
+    h.answers.shift()!("refused");
+    await settle();
+    h.answers.shift()!("refused");
+    await expect(first).resolves.toBe(false);
+    await settle();
+    expect(h.pushed).toHaveLength(2);
+  });
+
   it("are asked again where the push never left", async () => {
     vi.useFakeTimers();
     const h = harness();

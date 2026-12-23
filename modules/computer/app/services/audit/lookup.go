@@ -43,7 +43,7 @@ func (s *Service) incomplete(writer string, counters []byte) (entries []audit.En
 	if sent {
 		exclude = []string{writer}
 	}
-	read := s.read(exclude...)
+	read := s.read(s.current(), exclude...)
 	read.Counters.Add(value)
 	return read.Entries, read.Incomplete || read.Corrupt > 0 || read.Counters.WriteFailures > 0 ||
 		read.Counters.DroppedEntries > 0 || len(read.Entries) >= s.Limits.Entries

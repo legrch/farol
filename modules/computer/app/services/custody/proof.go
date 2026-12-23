@@ -33,7 +33,7 @@ type AttachResult struct {
 // Attach records the answered challenge. A proof that already stands is
 // answered again and nothing is written.
 func (s *Service) Attach(ctx context.Context, command AttachCommand) (*AttachResult, error) {
-	release, free := s.checking()
+	release, free := s.checking(false)
 	if !free {
 		return &AttachResult{Outcome: s.refused(ctx, codeBusy)}, nil
 	}

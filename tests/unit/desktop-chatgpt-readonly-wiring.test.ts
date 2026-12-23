@@ -140,7 +140,6 @@ describe("ChatGPT read-only host wiring in main", () => {
     for (const [name, parameter] of [
       ["chatGptReadonlyTaskPreview", "pending"],
       ["chatGptAttachmentTaskPreview", "pending"],
-      ["withdrawGoReadonlyAdmission", "operationId"],
       ["discardPreparedReadonlyTask", "pending"],
     ]) {
       const at = text.indexOf(` ${name}(${parameter}:`);
@@ -156,7 +155,6 @@ describe("ChatGPT read-only host wiring in main", () => {
       "chatGptAttachmentTaskPreview",
       "chatGptReadonlyTaskPreview",
       "discardPreparedReadonlyTask",
-      "withdrawGoReadonlyAdmission",
       "verificationWorkspaceAction",
     ]) {
       expect(composition("configuration")).toContain(

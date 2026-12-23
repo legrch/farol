@@ -534,6 +534,8 @@ export const ProductConfigurationEvidenceSchema = z.discriminatedUnion("kind", [
       .refine((value) => !value.includes("/") && !value.includes("\\")),
     bytes: z.number().int().positive(),
     sha256: z.string().regex(/^[a-f0-9]{64}$/u),
+    // The one-shot run wrote it, without the core's log and settings.
+    withoutCore: z.literal(true).optional(),
   }),
   z.strictObject({
     kind: z.literal("model.status"),

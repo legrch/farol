@@ -8,7 +8,10 @@ import type { Peer } from "./go-computer-mcp.diagnostics.ts";
 
 // Test-only sequential use of the normal Settings listing and evidence owner.
 export async function verifyGitWorkspaceScopes(input: {
-  configuration: import("../../apps/desktop/configuration/product.ts").ProductConfigurationService;
+  configuration: Pick<
+    import("../support/settings.ts").OwnerConfigurationService,
+    "snapshot" | "recordComputerVerification"
+  >;
   host: {
     publishCurrent(): Promise<unknown>;
     listSettingsWorkspace(

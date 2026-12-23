@@ -73,7 +73,8 @@ func (a *Account) Approve(ctx context.Context, approvalID string, expectedRevisi
 	return &AccountGrant{grant: approved.Grant}, nil
 }
 
-// Revoke withdraws the current grant and returns the new revision.
+// Revoke withdraws the current grant and returns the new revision. The product
+// asks no revocation of one read-only approval; its tests withdraw grants here.
 func (a *Account) Revoke(ctx context.Context, expectedRevision uint64) (uint64, error) {
 	if a == nil {
 		return 0, domainapproval.Invalid

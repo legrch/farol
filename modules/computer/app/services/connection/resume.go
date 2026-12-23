@@ -56,8 +56,12 @@ type CalledOffResult struct {
 
 // CalledOff gives the connection back for exactly that drain, once. A drain this
 // process does not know gives back nothing: the next launch looks at what is
-// saved.
+// saved. It is refused, and the drain not spent, while the desktop is closed: its
+// word that it is open again may not have arrived yet.
 func (s *Service) CalledOff(ctx context.Context, command CalledOffCommand) (*CalledOffResult, error) {
+	if s.deps.Desktop.Closed() {
+		return &CalledOffResult{Outcome: refused(connector.RefusedAuthority)}, nil
+	}
 	s.mu.lock()
 	taken := s.drain
 	if command.Drain == "" || command.Drain != s.drained {

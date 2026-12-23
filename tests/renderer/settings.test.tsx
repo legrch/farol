@@ -100,14 +100,16 @@ describe("Settings", () => {
     expect(h.f.api.installedUpdate).not.toHaveBeenCalled();
     expect(h.f.api.configure).not.toHaveBeenCalled();
   });
-  it("blocks support changes across remount after an unknown result", async () => {
+  it("still offers the export across remount after an unknown result", async () => {
     const h = await mount({ page: "general" });
     h.reply(async () => {
       throw new Error("scripted transport loss");
     });
     await h.click("Save support file…");
     await h.remount();
-    expect(h.button("Save support file…")?.disabled).toBe(true);
+    expect(h.button("Save support file…")?.disabled).toBe(false);
+    expect(h.button("Check for updates")?.disabled).toBe(false);
+    expect(h.host.textContent).toContain("look in the folder you chose");
     expect(h.host.textContent).not.toContain("Diagnostics");
   });
 });

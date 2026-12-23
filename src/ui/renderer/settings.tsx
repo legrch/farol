@@ -8,6 +8,7 @@ import {
 import {
   commandAllowed,
   dependencyFences,
+  fencesNothing,
   folderCheck,
   onlyFileMark,
 } from "./command-eligibility";
@@ -25,7 +26,7 @@ import {
 export { retainedSetupIntents, useSetupIntents, useSettingsAttention };
 import type { Intent, WindowSnapshot } from "./contract";
 import { Connection } from "../../../apps/desktop/renderer/connection";
-import { General } from "../../../apps/desktop/renderer/general";
+import { General, SupportGroup } from "../../../apps/desktop/renderer/general";
 import { AppearancePage } from "../../../apps/desktop/renderer/appearance";
 import { Shortcuts } from "../../../apps/desktop/renderer/shortcuts";
 import {
@@ -75,24 +76,16 @@ export function Settings({
     Object.values(feedback.intents).map(
       (intent) => settledEdit(intent, current) ?? intent,
     );
-  const exportAllowed = (current: WindowSnapshot) =>
-    Boolean(
-      unresolvedSheet &&
-      current.status === "current" &&
-      current.runtime === "ready" &&
-      current.buildId &&
-      current.configuration?.status === "ready" &&
-      ![...Object.values(current.intents), ...retained(current)].some(
-        (intent) =>
-          intent.id === intention("support.export") &&
-          (intent.state === "pending" || intent.state === "unknown"),
-      ),
-    );
+  // A lost receipt holds everything but the support export, which holds and is
+  // held by nothing besides its own pending run.
+  const permitted = (
+    current: WindowSnapshot,
+    ...[kind, workspaceId]: Parameters<Actions["allowed"]>
+  ) =>
+    (kind === "support.export" || !feedback.unretained) &&
+    commandAllowed(current, kind, workspaceId, retained(current));
   const allowed: Actions["allowed"] = (kind, workspaceId) =>
-    kind === "support.export" && unresolvedSheet
-      ? exportAllowed(snapshot)
-      : !feedback.unretained &&
-        commandAllowed(snapshot, kind, workspaceId, retained(snapshot));
+    permitted(snapshot, kind, workspaceId);
   const computerFences = dependencyFences(
     snapshot,
     "computer",
@@ -214,15 +207,11 @@ export function Settings({
       );
       if (
         composing.current ||
-        !(command.kind === "support.export" && unresolvedSheet
-          ? exportAllowed(current)
-          : !feedback.unretained &&
-            commandAllowed(
-              current,
-              command.kind,
-              "workspaceId" in command ? command.workspaceId : undefined,
-              retained(current),
-            ))
+        !permitted(
+          current,
+          command.kind,
+          "workspaceId" in command ? command.workspaceId : undefined,
+        )
       ) {
         feedback.pages[page] = {
           request,
@@ -285,12 +274,17 @@ export function Settings({
         );
         return { state: "attempted", result };
       } catch {
-        // Keep a local fence too if an adapter throws before retaining its intent.
-        feedback.unretained = true;
-        feedback.intents[id] = { id, state: "unknown", code: null };
+        // Keep a local fence too if an adapter throws before retaining its
+        // intent; an export fences nothing even then.
+        const lost: Intent = { id, state: "unknown", code: null };
+        const holds = !fencesNothing(id);
+        feedback.unretained ||= holds;
+        feedback.intents[id] = lost;
         report(
-          "Outcome unknown. Do not repeat this action; inspect the existing result.",
-          { id, state: "unknown", code: null },
+          holds
+            ? "Outcome unknown. Do not repeat this action; inspect the existing result."
+            : actionFeedback(lost),
+          lost,
         );
         return { state: "attempted", result: null };
       } finally {
@@ -317,6 +311,12 @@ export function Settings({
         <button className="subtle" onClick={() => void actions.refresh()}>
           Refresh status
         </button>
+        {!setupStep && <SupportGroup actions={actions} />}
+        {feedback.pages[feedbackPage(snapshot.destination)] && (
+          <p className="description" role="status">
+            {feedback.pages[feedbackPage(snapshot.destination)]!.text}
+          </p>
+        )}
       </div>
     );
   const props: PageProps = {

@@ -9,11 +9,12 @@ import {
 import { openNativeProfileStorage } from "../../apps/desktop/bridge/storage";
 import { qualifyProfileLaunch } from "../../apps/desktop/bridge/profile";
 import { SettingsDocuments } from "../../apps/desktop/bridge/settings";
-import { openSettingsCore } from "../support/settings";
 import {
-  ProductConfigurationService,
-  ProductSettingsStore,
-} from "../../apps/desktop/configuration/product";
+  approving,
+  openSettingsCore,
+  OwnerConfigurationService,
+} from "../support/settings";
+import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 
 type RecoveryFixtureInput = Readonly<{
   stateRoot: string;
@@ -51,11 +52,11 @@ export async function prepareRecoverySettings(input: RecoveryFixtureInput) {
     stateDirectory: input.stateRoot,
     home: input.home,
   });
-  const service = new ProductConfigurationService(store, {
+  const service = new OwnerConfigurationService(store, {
     homeDirectory: input.home,
   });
   await service.initialize();
-  service.attachDocuments(seed.documents);
+  service.attachDocuments(approving(seed.documents));
   assert.equal((await seed.documents.publish()).status, "done");
   const added = await service.addReadonlyWorkspace({
     root: input.workspace,

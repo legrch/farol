@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { Intent, RendererFacade, WindowSnapshot } from "./contract";
 import { folderAccessChecked } from "../access";
+import { fencingIntents } from "./command-eligibility";
 import { ReadConversation } from "./reading";
 
 export type ChatReadonlyProps = Readonly<{
@@ -41,7 +42,7 @@ function fenced(snapshot: WindowSnapshot): boolean {
   return (
     snapshot.status !== "current" ||
     !value ||
-    Object.values(snapshot.intents).some(
+    fencingIntents(snapshot).some(
       (intent) => intent.state === "pending" || intent.state === "unknown",
     ) ||
     Boolean(
@@ -159,9 +160,7 @@ export function ChatReadonly({ snapshot, facade }: ChatReadonlyProps) {
   const retained = unresolvedPrepare(snapshot) || visiblePreview !== null;
   const outcomeUnknown =
     uncertain ||
-    Object.values(snapshot.intents).some(
-      (intent) => intent.state === "unknown",
-    );
+    fencingIntents(snapshot).some((intent) => intent.state === "unknown");
   const paused = pending || uncertain || fenced(snapshot);
   const discardId =
     preview && current

@@ -5,7 +5,22 @@ import {
   automaticUpdateEnabled,
   updateCheckAllowed,
 } from "../../../src/ui/renderer/update-eligibility";
-import { Group, Command, type PageProps } from "./page";
+import { Group, Command, type Actions, type PageProps } from "./page";
+
+// Also shown where the settings were never read and no page can stand.
+export function SupportGroup({ actions }: { actions: Actions }) {
+  return (
+    <Group title="Something wrong?">
+      <p className="description">
+        Save a support file and attach it to a GitHub issue. It holds no
+        messages, keys or file contents.
+      </p>
+      <Command actions={actions} command={{ kind: "support.export" }}>
+        Save support file…
+      </Command>
+    </Group>
+  );
+}
 
 export function General({ snapshot, facade, actions }: PageProps) {
   const [checking, setChecking] = useState(false);
@@ -129,15 +144,7 @@ export function General({ snapshot, facade, actions }: PageProps) {
           )}
         </Group>
       </div>
-      <Group title="Something wrong?">
-        <p className="description">
-          Save a support file and attach it to a GitHub issue. It holds no
-          messages, keys or file contents.
-        </p>
-        <Command actions={actions} command={{ kind: "support.export" }}>
-          Save support file…
-        </Command>
-      </Group>
+      <SupportGroup actions={actions} />
     </>
   );
 }

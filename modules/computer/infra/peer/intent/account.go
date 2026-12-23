@@ -34,11 +34,6 @@ func (a *account) Approve(ctx context.Context, approvalID string, revision uint6
 	return nil
 }
 
-// Revoke withdraws the grant.
-func (a *account) Revoke(ctx context.Context, revision uint64) (uint64, error) {
-	return a.owner.Revoke(ctx, revision)
-}
-
 // Guard takes an immutable fact copy before the outer guards. That read cannot
 // authorize a Send: the later Chat guard independently checks the same entire
 // verification.

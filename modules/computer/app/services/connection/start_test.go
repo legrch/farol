@@ -80,3 +80,60 @@ func TestAStopWithdrawsTheStartOfASaveAndConnect(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// Until a Stop has ended, a click on Start is refused as saving and connecting
+// is, and no check begins that could spend a challenge.
+func TestNothingBeginsWhileAStopIsUnderWay(t *testing.T) {
+	ctx := context.Background()
+	w := &world{stop: capability.ConnectionAnswer{Status: Done}, stopped: Done, start: capability.ConnectionAnswer{Status: Done},
+		halting: make(chan struct{}), halted: make(chan struct{})}
+	s := serve(t, w)
+	ended := make(chan *StopResult, 1)
+	go func() {
+		got, _ := s.Stop(ctx, StopCommand{By: Owner})
+		ended <- got
+	}()
+	<-w.halting
+	for _, repair := range []bool{false, true} {
+		if got, err := s.Start(ctx, StartCommand{Repair: repair}); err != nil || got.Status != Refused || got.Code != "CONNECTOR_ALREADY_RUNNING" {
+			t.Fatal(got, err)
+		}
+	}
+	w.set(func() {
+		if w.withheld != 1 {
+			t.Error("a check may begin", w.withheld)
+		}
+	})
+	close(w.halted)
+	if got := <-ended; got.Status != Done {
+		t.Fatal(got)
+	}
+	expect(t, w, "resume stop", "stopping", "stop owner", "record stop", "receipt", "resume stopped")
+	w.set(func() {
+		if w.withheld != 0 {
+			t.Error("still withheld", w.withheld)
+		}
+	})
+	if got, err := s.Start(ctx, StartCommand{}); err != nil || got.Status != Done {
+		t.Fatal(got, err)
+	}
+}
+
+// A Stop finds the start of the owner's own click, however far it got.
+func TestAStopWithdrawsAStart(t *testing.T) {
+	ctx := context.Background()
+	w := &world{starting: make(chan struct{}), stop: capability.ConnectionAnswer{Status: Done}, stopped: Done}
+	s := serve(t, w)
+	ended := make(chan *StartResult, 1)
+	go func() {
+		got, _ := s.Start(ctx, StartCommand{})
+		ended <- got
+	}()
+	<-w.starting
+	if _, err := s.Stop(ctx, StopCommand{By: Owner}); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-ended; got.Status != Refused || got.Code != "WITHDRAWN" {
+		t.Fatal(got)
+	}
+}

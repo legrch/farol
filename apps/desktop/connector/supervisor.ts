@@ -329,8 +329,13 @@ export function connectorWatch(
   function changed(): void {
     if (host.quitInProgress()) return;
     const window = host.window();
-    if (window && !window.isDestroyed())
-      window.webContents.send(channels.configurationChanged);
+    if (window && !window.isDestroyed()) {
+      try {
+        window.webContents.send(channels.configurationChanged);
+      } catch {
+        /* A window that cannot be told does not end the following. */
+      }
+    }
     currentConnectionStatus();
   }
 

@@ -69,16 +69,16 @@ const inputContract = {
   nativeAuthority:
     "Explicit --run-native; caller must hold the exclusive native lane",
   normalScenario:
-    "create -> prepare home -> one Send -> useful delta before terminal release -> retained result -> result/frame ACK -> physical quiescence -> same-CID follow-up -> second result",
+    "create -> one dispatch (prepare home, one Send) -> useful delta before terminal release -> retained result -> result/frame ACK -> physical quiescence -> same-CID follow-up -> second result",
   computerScenario:
-    "Same DesktopGoCore/profile/settings: readForIntent -> real Go admission/services -> disposable approved file bytes/hash -> note-derived same-CID follow-up -> excluded-path refusal -> withdraw/save/publish narrowed settings -> formerly allowed file refused on fresh intent",
+    "Same DesktopGoCore/profile/settings: chat.readonly.prepare -> real Go admission/services -> disposable approved file read, its size -> note-derived same-CID follow-up -> excluded-path refusal -> withdraw/save/publish narrowed settings -> formerly allowed file refused on fresh intent",
   faultScenario:
-    "Fresh fixture/profile/child; actual loseNextSendAcknowledgement seam -> one accepted physical POST -> non-ok duplicate Send -> unchanged independent ledger through exact child terminal",
+    "Fresh fixture/profile/child; actual loseNextSendAcknowledgement seam -> one accepted physical POST -> duplicate dispatch answers the first attempt -> unchanged independent ledger through exact child terminal",
   limits: [
     "Production-constructor composition, not normal main/UI acceptance",
     "Controlled provider/site/profile/selection, not live ChatGPT qualification",
-    "Computer has its own admitted intent; the harness supplies read text to the scripted follow-up, not an autonomous model tool call",
-    "Revocation checks the new settings policy through the test helper readForIntent; it does not expose a read using the prior admission after withdrawal",
+    "Computer has its own admitted intent; Go keeps the read bytes, so the harness supplies the note it wrote to the scripted follow-up, not an autonomous model tool call",
+    "Revocation checks the new settings policy through a new preview; it does not expose a read using the prior admission after withdrawal",
     "No installed app, owner profile, credentials, auth state, old operations or adapter doubles",
   ],
 };
@@ -600,10 +600,16 @@ async function nativeScenario({
     await call({ kind: "start" });
     const first = await call({ kind: "create", prompt: turns[0].prompt });
     assert.equal((await call({ kind: "snapshot" })).routeCount, 0);
-    const prepared = await call({ kind: "prepare" });
-    assert.equal(prepared.handle.handleId, first.handleId);
-    assert.equal(prepared.providerState, "home");
-    assert.equal(prepared.conversationId, "");
+    // One call gives the turn its page and sends it; what the page was prepared
+    // as is read from the harness's own record.
+    const preparation = async (handle) => {
+      const { preparations } = await call({ kind: "snapshot" });
+      const mine = preparations.filter(
+        (item) => item.operationId === handle.binding.operationId,
+      );
+      assert.equal(mine.length, 1, "ONE_PREPARATION_PER_TURN");
+      return mine[0];
+    };
     if (fault) {
       assert.equal(
         typeof site.driver.loseNextSendAcknowledgement,
@@ -614,9 +620,10 @@ async function nativeScenario({
       // Physical click acknowledgement may precede HTTP failure. This scenario
       // claims a lost provider HTTP ACK only, never a lost Go/RPC acknowledgement.
       row.sendOutcome = await callRaw({
-        kind: "send",
+        kind: "dispatch",
         handleId: first.handleId,
       });
+      assert.equal((await preparation(first)).providerState, "home");
       await wait(
         async () => site.driver.snapshot(),
         (value) =>
@@ -625,12 +632,16 @@ async function nativeScenario({
         "LOST_ACK_NOT_OBSERVED",
       );
       const duplicate = await callRaw({
-        kind: "send",
+        kind: "dispatch",
         handleId: first.handleId,
       });
-      assert.ok(duplicate?.harnessError, "DUPLICATE_SEND_RETURNED_OK");
-      // Ingress can conservatively classify this response as unknown. Record
-      // it verbatim; the independent POST ledger proves no physical duplicate.
+      // Go keeps what came of the first attempt and asks the page nothing. The
+      // independent POST ledger proves no physical duplicate.
+      assert.deepEqual(
+        duplicate,
+        row.sendOutcome,
+        "DUPLICATE_DISPATCH_ANSWERED_ANOTHER_WAY",
+      );
       row.duplicateOutcome = duplicate;
       // Read the existing frame journal without probing or recovering uncertain
       // provider work. The fresh fault scenario never issues another Send.
@@ -644,8 +655,14 @@ async function nativeScenario({
       assert.equal(site.driver.snapshot().attemptedSends, 1);
       assert.equal(site.driver.snapshot().acceptedSends, 1);
     } else {
-      const finishTurn = async (handle, turn, count) => {
-        await call({ kind: "send", handleId: handle.handleId });
+      const finishTurn = async (handle, turn, count, state, conversation) => {
+        assert.equal(
+          await call({ kind: "dispatch", handleId: handle.handleId }),
+          true,
+        );
+        const prepared = await preparation(handle);
+        assert.equal(prepared.providerState, state);
+        assert.equal(prepared.conversationId, conversation);
         await wait(
           async () => site.driver.snapshot(),
           (value) => value.acceptedSends === count,
@@ -769,96 +786,51 @@ async function nativeScenario({
         });
         return result;
       };
-      const firstResult = await finishTurn(first, turns[0], 1);
-      // Only readForIntent supplies these bytes. The fixture independently
-      // expects the fresh file's text in the physical follow-up submission.
+      const firstResult = await finishTurn(first, turns[0], 1, "home", "");
+      // Go reads the fresh file and keeps its bytes. The fixture independently
+      // expects the harness's own note in the physical follow-up submission.
       const read = await call({ kind: "computer-read" });
       row.computer = { workspaceRoot, read };
       await save();
-      assert.equal(read.result.status, "ok");
-      assert.deepEqual(read.result.context, {
-        profileId: first.binding.profileId,
-        backendGeneration: first.binding.backendGeneration,
-      });
-      const data = read.result.data;
-      const bindingKeys = [
-        "ownerId",
-        "sessionId",
-        "taskId",
-        "taskEpoch",
-        "participantId",
-        "turnId",
-        "generation",
-      ];
-      for (const key of bindingKeys)
-        assert.equal(data[key], read.admission[key]);
-      assert.equal(data.workspaceId, "controlled-workspace");
-      assert.equal(data.relativePath, "note.md");
-      assert.equal(data.text, note);
-      assert.equal(data.bytes, String(Buffer.byteLength(note)));
-      assert.equal(data.sha256, hash(note));
+      assert.equal(read.answer.status, "done");
+      assert.equal(read.answer.value.bytes, String(Buffer.byteLength(note)));
+      assert.equal(read.answer.value.contextCharacters, note.length);
+      assert.equal(read.discarded.status, "done");
       assert.equal(site.driver.snapshot().attemptedSends, 1);
       const second = await call({
         kind: "create",
-        prompt: computerPrompt(data.text),
+        prompt: computerPrompt(note),
         previousHandle: first.handleId,
       });
       assert.equal(second.binding.taskId, first.binding.taskId);
       assert.notEqual(second.binding.turnId, first.binding.turnId);
       assert.equal(second.binding.turnGeneration, "2");
-      const again = await call({ kind: "prepare" });
-      assert.equal(again.handle.handleId, second.handleId);
-      assert.equal(again.providerState, "bound");
-      assert.equal(again.conversationId, firstResult.conversationId);
-      const secondResult = await finishTurn(second, turns[1], 2);
+      const secondResult = await finishTurn(
+        second,
+        turns[1],
+        2,
+        "bound",
+        firstResult.conversationId,
+      );
       assert.equal(secondResult.conversationId, firstResult.conversationId);
       await call({ kind: "result", handleId: first.handleId });
       assert.equal(site.driver.snapshot().attemptedSends, 2);
       row.sameCID = secondResult.conversationId;
-      const requestIds = new Set([read.result.requestId]);
-      const callIds = new Set([data.callId]);
-      const taskIds = new Set([read.admission.taskId]);
-      let storeRevision = BigInt(read.admission.storeRevision);
-      // Both denials are new, one-shot reads of fixture paths. A non-ok or
+      // Both denials are new, one-shot previews of fixture paths. A non-ok or
       // unknown transport error is not accepted as a classified Go refusal.
-      for (const [kind, relativePath, revision] of [
-        ["computer-excluded-read", "excluded.md", 1],
-        ["computer-revoke-read", "note.md", 2],
+      for (const [kind, revision] of [
+        ["computer-excluded-read", 1],
+        ["computer-revoke-read", 2],
       ]) {
         const outcome = await call({ kind });
         row.computer[kind] = outcome;
         await save();
-        const { admission, result } = outcome;
         assert.equal(outcome.settingsRevision, revision);
         assert.equal(outcome.computerGeneration, revision);
-        assert.equal(admission.sessionId, read.admission.sessionId);
-        assert.equal(taskIds.has(admission.taskId), false);
-        assert.ok(BigInt(admission.storeRevision) > storeRevision);
-        assert.equal(result.status, "refused");
-        const code = "AUTHORITY_PATH_DENIED";
-        const source = "task-grant";
-        assert.equal(result.code, code);
-        assert.equal(result.retry, "never");
-        assert.deepEqual(result.context, read.result.context);
-        const request = result.refusal?.request;
-        assert.ok(request, "CLASSIFIED_READ_REFUSAL_REQUIRED");
-        for (const key of bindingKeys)
-          assert.equal(request[key], admission[key]);
-        assert.equal(request.workspaceId, data.workspaceId);
-        assert.equal(request.relativePath, relativePath);
-        assert.deepEqual(result.refusal, {
-          request,
-          code,
-          source,
-          retry: "never",
+        assert.deepEqual(outcome.answer, {
+          status: "refused",
+          code: "AUTHORITY_PATH_DENIED",
         });
-        assert.equal(Object.hasOwn(result, "data"), false);
-        assert.equal(requestIds.has(result.requestId), false);
-        assert.equal(callIds.has(request.callId), false);
-        requestIds.add(result.requestId);
-        callIds.add(request.callId);
-        taskIds.add(admission.taskId);
-        storeRevision = BigInt(admission.storeRevision);
       }
       assert.equal(site.driver.snapshot().attemptedSends, 2);
     }

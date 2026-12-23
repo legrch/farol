@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  AuditDetailsSchema,
-  OperationEntrySchema,
-} from "../../apps/desktop/renderer/operations-contract";
-import { supportOperationMetadata } from "../../apps/desktop/operations/support";
+import { AuditDetailsSchema } from "../../apps/desktop/renderer/operations-contract";
 
 const empty = { state: "filtered" };
 const details = (command: unknown) => ({
@@ -13,33 +9,6 @@ const details = (command: unknown) => ({
 });
 
 describe("local activity audit details", () => {
-  it("keeps accepted local text out of support metadata", () => {
-    const entry = OperationEntrySchema.parse({
-      id: "22222222-2222-4222-8222-222222222222",
-      at: 1,
-      source: "ChatGPT",
-      kind: "computer.process.terminal",
-      target: {},
-      outcome: "done",
-      code: null,
-      durationMs: null,
-      schema: "farol.operation/2",
-      operationRef: null,
-      subjectRef: null,
-      timing: null,
-      exit: null,
-      executionFacts: null,
-      auditDetails: {
-        command: { state: "filtered", text: "PRIVATE-LOCAL-CANARY" },
-        stdout: empty,
-        stderr: empty,
-      },
-    });
-    expect(JSON.stringify(entry)).toContain("PRIVATE-LOCAL-CANARY");
-    expect(JSON.stringify(supportOperationMetadata(entry))).not.toContain(
-      "PRIVATE-LOCAL-CANARY",
-    );
-  });
   it("accepts bounded filtered text and closed withheld states", () => {
     expect(
       AuditDetailsSchema.safeParse(

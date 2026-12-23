@@ -5,7 +5,7 @@ import type {
   MessageBoxOptions,
   OpenDialogOptions,
 } from "electron";
-import type { DesktopAuthority } from "../host/authority";
+import type { DesktopFactsOwner } from "../host/facts";
 import type {
   CodexDiscoveryLink,
   DiscoveryCandidate,
@@ -25,16 +25,15 @@ import {
 } from "./folder";
 
 // The workspace folder the owner chooses, its measured identity, and the launch
-// check of the saved folders. Go makes that check and withdraws what it finds
-// gone; this holds the authority in Go across the whole call, and never
-// retries or reinterprets a failed withdrawal: it reports that the caller must
-// not resume. Main keeps every owner; each `let` there is a late getter here,
+// check of the saved folders. Go makes that check, holds the authority across
+// it and withdraws what it finds gone; this never retries or reinterprets a
+// failed withdrawal: it reports that the caller must not resume. Main keeps every owner; each `let` there is a late getter here,
 // so a value is read at the moment it is needed, never at the moment this is
 // built.
 
 export type WorkspaceHostPorts = Readonly<{
   folderLink: () => FolderLink | null;
-  authority: Pick<DesktopAuthority, "hold">;
+  facts: Pick<DesktopFactsOwner, "changed">;
   window: () => BrowserWindow | null;
   showOpenDialog: (
     window: BrowserWindow,
@@ -52,7 +51,7 @@ export type WorkspaceHostPorts = Readonly<{
 export function createWorkspaceHost(ports: WorkspaceHostPorts) {
   const {
     folderLink,
-    authority,
+    facts,
     window,
     showOpenDialog,
     showMessageBox,
@@ -83,32 +82,26 @@ export function createWorkspaceHost(ports: WorkspaceHostPorts) {
     let settled = false;
     let withdrawn = false;
     let code: string | null = null;
-    // The window and Settings IPC are already open. Hold the authority across
-    // the WHOLE scan, so a manual Connect or Agent admission cannot start with
-    // the stale grant meanwhile.
-    const held = await authority.hold("scan");
-    if (held.held) {
-      try {
-        const reply = await askFolderWithdrawal(folderLink);
-        const answer = reply.answer;
-        if (answer) {
-          for (const drift of answer.drifts)
-            console.warn(
-              `FAROL_WORKSPACE_ROOT_OBSERVED:${JSON.stringify({ drift })}`,
-            );
-          drifted = answer.vanished;
-          settled = answer.settled;
-          withdrawn = answer.withdrawn;
-          code = answer.code ?? null;
-        } else code = reply.code ?? "SETTINGS_WRITE_FAILED";
-      } finally {
-        await held.release();
-      }
-    }
-    // A competing authority change owns this moment, or the core cannot hold
-    // it; do not resume on top of an unmeasured grant. The owner's own
-    // operation proceeds as before.
-    else code = held.code;
+    // The window and Settings IPC are already open. Go itself holds the
+    // authority across the measurement and the write, so a manual Connect or
+    // Agent admission cannot start with the stale grant meanwhile. It judges by
+    // what it was told, so nothing is asked over older facts.
+    if (await facts.changed()) {
+      const reply = await askFolderWithdrawal(folderLink);
+      const answer = reply.answer;
+      if (answer) {
+        for (const drift of answer.drifts)
+          console.warn(
+            `FAROL_WORKSPACE_ROOT_OBSERVED:${JSON.stringify({ drift })}`,
+          );
+        drifted = answer.vanished;
+        settled = answer.settled;
+        withdrawn = answer.withdrawn;
+        // Refused where a competing change owns this moment: do not resume on
+        // top of an unmeasured grant.
+        code = answer.code ?? null;
+      } else code = reply.code ?? "SETTINGS_WRITE_FAILED";
+    } else code = "SETTINGS_UNAVAILABLE";
     if (drifted > 0 || code !== null)
       console.warn(
         "FAROL_WORKSPACE_ROOT_DRIFT:" +

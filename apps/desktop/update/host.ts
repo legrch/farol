@@ -232,9 +232,15 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
           // Hide embedded input before any asynchronous probe; IPC and configuration
           // admission above stay reserved through the final helper handoff.
           host.applyLayout();
-          const transition = await host.authority.hold("update");
-          if (!transition.held || !(await host.admission.told())) {
-            if (transition.held) await transition.release();
+          // A question that is lost proves nothing, so the update waits; it is no
+          // reason for this desktop to stay closed.
+          const held = await host.authority.hold("update").catch(() => null);
+          const transition = held?.held ? held : null;
+          if (
+            !transition ||
+            !(await host.admission.told().catch(() => false))
+          ) {
+            await transition?.release().catch(() => undefined);
             taskClaim.release();
             updateAdmission.release();
             host.applyLayout();
@@ -264,11 +270,28 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
           let drain: string | undefined;
           // An update that is called off gives the connection back, once, after
           // everything it held is released: Go starts nothing under the hold.
-          const callOff = async (): Promise<void> => {
-            if (drain === undefined || host.admission.quitInProgress) return;
-            const reply = await host
-              .connection()
-              ?.resume({ kind: "calledoff", drain });
+          // Go refuses while it still takes the desktop as closed, and keeps the
+          // drain: it is told again and asked once more.
+          const callOff = async (told: boolean): Promise<void> => {
+            if (drain === undefined) return;
+            if (!told) await host.admission.told();
+            const asked = drain;
+            const ask = async () =>
+              host.admission.quitInProgress
+                ? null
+                : host
+                    .connection()
+                    ?.resume({ kind: "calledoff", drain: asked });
+            let reply = await ask();
+            if (
+              reply?.status === "refused" &&
+              reply.code === "AUTHORITY_CHANGE_IN_PROGRESS"
+            ) {
+              await host.admission.told();
+              reply = await ask();
+            }
+            // Quit keeps the saved connection for the next launch.
+            if (reply === null) return;
             const outcome = reply?.answer?.outcome;
             // The connector did not run before the update: nothing is owed.
             if (outcome === "skipped") return;
@@ -291,9 +314,9 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
               taskClaim.release();
               await transition.release();
               updateAdmission.release();
-              await host.admission.told();
+              const told = await host.admission.told();
               host.applyLayout();
-              await callOff();
+              await callOff(told);
             })());
           const abort = async (code: string) => {
             try {

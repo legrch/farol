@@ -3,7 +3,7 @@
 // Host effects are described here only by immutable values.
 //
 // It also holds the rules of the saved connector settings and of connector start,
-// close and resume, which the desktop does not call yet.
+// close and resume, which the services of this module ask.
 package connector
 
 import (

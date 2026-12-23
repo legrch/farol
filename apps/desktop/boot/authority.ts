@@ -22,10 +22,7 @@ import type { DesktopBase } from "./base";
 export type AuthorityStepPorts = Readonly<{
   desktopAdmission: () => Pick<
     DesktopAdmission,
-    | "quitInProgress"
-    | "installedUpdateAdmission"
-    | "configurationRequests"
-    | "occupied"
+    "quitInProgress" | "installedUpdateAdmission" | "configurationRequests"
   >;
   codexAgentOperationActive: () => boolean;
   fenceRecovery: () => SummaryFenceRecovery | null;
@@ -75,7 +72,6 @@ export function composeAuthority(
     link: () => cells.desk.goCore.get()?.documents ?? null,
     facts: desktopFacts,
     agentRunning: later.codexAgentOperationActive,
-    connectorTask: () => later.desktopAdmission().occupied("connector-task"),
     warn: (event, detail) => console.warn(event, detail),
   });
   return {

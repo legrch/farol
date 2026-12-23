@@ -127,3 +127,35 @@ func TestAStoredLineKeepsItsTimeAndAStoredLabelItsShape(t *testing.T) {
 		t.Fatal("bad identifier")
 	}
 }
+
+// What a stored line says of its workspace holds only as far as its identity
+// is proven by a current label: the support report reads these lines.
+func TestAStoredLineKeepsNoNameItsIdentityDoesNotProve(t *testing.T) {
+	labels := []Label{{"w", "Owner Docs"}}
+	line := func(target map[string]any) Target {
+		in := valid()
+		in["target"] = target
+		raw, _ := json.Marshal(in)
+		entry, ok := Stored(raw, labels)
+		if !ok {
+			t.Fatal(string(raw))
+		}
+		return entry.Target
+	}
+	for _, name := range []string{"My private sentence", "Owner Docs\n", "w"} {
+		for _, identity := range []any{nil, Identity("removed")} {
+			target := map[string]any{"workspace": name, "relativePath": "private notes.txt"}
+			if identity != nil {
+				target["workspaceIdentity"] = identity
+			}
+			got := line(target)
+			if got.Workspace == nil || *got.Workspace != unknownWorkspace || got.WorkspaceIdentity != nil || got.RelativePath != nil {
+				t.Fatalf("%q %+v", name, got)
+			}
+		}
+	}
+	got := line(map[string]any{"workspace": "An old name", "workspaceIdentity": Identity("w"), "relativePath": "README.md"})
+	if *got.Workspace != "Owner Docs" || *got.WorkspaceIdentity != Identity("w") || *got.RelativePath != "README.md" {
+		t.Fatalf("%+v", got)
+	}
+}

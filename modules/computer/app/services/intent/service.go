@@ -5,8 +5,8 @@
 //
 // Locks. The Service adds no lock of its own. Every operation holds the root's
 // effects gate from entry to return, so publication, admission, approval,
-// resolution, promotion, withdrawal and revocation cannot replace each other's
-// captured preview. The root state gate is held only to look a preview up or to
+// resolution, promotion and withdrawal cannot replace each other's captured
+// preview. The root state gate is held only to look a preview up or to
 // record consumed IDs, never across a claim, a root operation, Chat or an
 // account owner. The check of a Send takes neither gate.
 package intent
@@ -88,7 +88,6 @@ type preview struct {
 	account        peer.IntentAccount
 	accountInput   *Approval
 	accountReceipt *Approved
-	accountRevoked bool
 	modelInput     [32]byte
 	modelCapture   *peer.IntentCapture
 	promoteInput   *peer.IntentPromotion

@@ -1,4 +1,5 @@
 import type { ProductConfigurationCommand } from "../../pkg/product-settings/contract";
+import { fencesNothing } from "./command-eligibility";
 import type { Intent, WindowSnapshot } from "./contract";
 
 /**
@@ -73,14 +74,19 @@ export function keepsUnconfirmedCancel(
  * A settled result keeps its latch only while its outcome is unknown, except
  * for a Cancel whose click is unconfirmed: a repeat that is dispatched clicks
  * nothing, since a turn gets one Stop. The window offers none, and the result
- * itself stays unknown and retained either way.
+ * itself stays unknown and retained either way. An export fences nothing, so
+ * an unknown one does not hold the next.
  */
 export function releasesLatch(
   result: Intent,
   retainSettlement: boolean,
 ): boolean {
   if (retainSettlement) return false;
-  return result.state !== "unknown" || result.code === TASK_CANCEL_UNCONFIRMED;
+  return (
+    result.state !== "unknown" ||
+    result.code === TASK_CANCEL_UNCONFIRMED ||
+    fencesNothing(result.id)
+  );
 }
 
 /**

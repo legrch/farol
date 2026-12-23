@@ -1,0 +1,262 @@
+{
+  "facts": {
+    "generatedAt": "2026-12-23T11:00:00.000Z",
+    "build": {
+      "schema": 1,
+      "product": "Farol",
+      "version": "0.2.7-owner.beta.3",
+      "bundleId": "io.github.legrch.farol",
+      "updateChannel": "github-owner-beta",
+      "buildVersion": "42",
+      "builtAt": "2026-12-20T09:00:00.000Z",
+      "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceTreeDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "sourceDirty": false,
+      "buildId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    },
+    "runtime": {
+      "state": "ready",
+      "identity": "farol-runtime"
+    },
+    "capabilities": {
+      "nativeFilesystem": true,
+      "nativeAgent": true,
+      "liveProvider": false
+    },
+    "embedded": {
+      "node": "24.20.0",
+      "electron": "44.4.1",
+      "chrome": "150.0.0.0"
+    },
+    "tasks": {
+      "total": 5,
+      "running": 2,
+      "waiting": 1,
+      "failed": 1
+    }
+  },
+  "settings": {
+    "schema": 1,
+    "revision": 41,
+    "general": {
+      "openAtLaunch": "activity",
+      "sidebarDefault": "rail",
+      "activityDetail": "technical"
+    },
+    "computer": {
+      "computerId": "00000001-0000-4000-8000-000000000001",
+      "generation": 7,
+      "name": "This Mac",
+      "commands": "none",
+      "workspaces": [
+        {
+          "workspaceId": "00000101-0000-4000-8000-000000000101",
+          "root": "/synthetic/docs",
+          "label": "Plans \ud800 draft",
+          "access": "read",
+          "excludedPaths": [
+            "/synthetic/docs/secret",
+            "/synthetic/docs/tmp"
+          ]
+        },
+        {
+          "workspaceId": "00000102-0000-4000-8000-000000000102",
+          "root": "/synthetic/code",
+          "label": "\udc00",
+          "access": "write",
+          "excludedPaths": [
+            "/synthetic/code/node_modules"
+          ]
+        },
+        {
+          "workspaceId": "00000103-0000-4000-8000-000000000103",
+          "root": "/synthetic/notes",
+          "label": "Pair 🙂 kept ​\ud800",
+          "access": "read",
+          "excludedPaths": []
+        }
+      ],
+      "pendingEdit": null
+    },
+    "nativeHosts": {
+      "generation": 3,
+      "codex": {
+        "executablePath": "/synthetic/codex",
+        "executableSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "version": "0.153.4",
+        "protocol": "codex-app-server/v2",
+        "schemaSha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "verifiedAt": "2026-12-01T09:00:00.000Z",
+        "localVerification": null,
+        "taskSource": null,
+        "liveVerification": null,
+        "agentVerification": {
+          "model": "gpt-6-astra",
+          "executableSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "schemaSha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "buildId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "workspaceId": "00000101-0000-4000-8000-000000000101",
+          "computerGeneration": 7,
+          "transport": "codex-native-agent/spawn-prompt-sha256-v1",
+          "authorityRole": "agent",
+          "hostRole": "synthetic-host-role",
+          "delegationDigest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "parentThreadSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "childThreadSha256": "2222222222222222222222222222222222222222222222222222222222222222",
+          "boundedRunning": true,
+          "modelTurnsSubmitted": 1,
+          "fallbackAllowed": false,
+          "descendantCount": 0,
+          "resultRefProtocol": "codex-app-server",
+          "resultRetention": "durable",
+          "parentDelivery": "acknowledged",
+          "workspaceEnforcement": "not_verified",
+          "verifiedAt": "2026-12-02T10:00:00.000Z"
+        }
+      },
+      "taskRoute": null
+    },
+    "connectors": {
+      "secureMcp": {
+        "generation": 1,
+        "profile": "farol",
+        "tunnelId": null,
+        "tunnelClient": null,
+        "credential": "missing",
+        "runtime": null,
+        "challenge": null,
+        "attachment": null,
+        "lastVerifiedAttachment": null
+      }
+    },
+    "setup": {
+      "journey": {
+        "currentStep": "chatgpt",
+        "dismissed": false
+      },
+      "chatgpt": {
+        "visited": true,
+        "skipped": false,
+        "configured": true,
+        "reachable": "reachable",
+        "verified": null,
+        "needsAction": "Sign in.",
+        "unavailable": null,
+        "outcomeUnknown": true
+      },
+      "computer": {
+        "visited": true,
+        "skipped": true,
+        "configured": false,
+        "reachable": "unreachable",
+        "verified": null,
+        "needsAction": "Add a read-only workspace.",
+        "unavailable": null,
+        "outcomeUnknown": false
+      },
+      "connect": {
+        "visited": false,
+        "skipped": false,
+        "configured": false,
+        "reachable": "unknown",
+        "verified": null,
+        "needsAction": "Configure the Farol-only Computer connection.",
+        "unavailable": null,
+        "outcomeUnknown": false
+      },
+      "hosts": {
+        "visited": false,
+        "skipped": false,
+        "configured": false,
+        "reachable": "unknown",
+        "verified": null,
+        "needsAction": "Review one scoped native host integration.",
+        "unavailable": null,
+        "outcomeUnknown": false
+      },
+      "verify": {
+        "visited": false,
+        "skipped": false,
+        "configured": false,
+        "reachable": "unknown",
+        "verified": {
+          "profile": "computer.local.readonly/1",
+          "configRevision": 7,
+          "workspaceId": "00000101-0000-4000-8000-000000000101",
+          "runtimeGeneration": "runtime-1",
+          "buildId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "protocol": "readonly-workspace/1",
+          "verifiedAt": "2026-12-01T10:00:00.000Z"
+        },
+        "needsAction": "Run each configured capability check.",
+        "unavailable": null,
+        "outcomeUnknown": false
+      }
+    }
+  },
+  "log": {
+    "lines": [
+      {
+        "id": "00000001-0000-4000-8000-000000000001",
+        "at": 1790000000001,
+        "source": "ChatGPT",
+        "kind": "computer_workspace_read",
+        "target": {
+          "workspace": "old name",
+          "workspaceIdentity": "031009df8f327c202bc921836db0b8ac72588e5d1fb227cf0f76e320b99c41c7",
+          "relativePath": "a.txt"
+        },
+        "outcome": "done",
+        "code": null,
+        "durationMs": 1
+      },
+      {
+        "id": "00000001-0000-4000-8000-000000000002",
+        "at": 1790000000002,
+        "source": "ChatGPT",
+        "kind": "computer_workspace_read",
+        "target": {
+          "workspace": "old name",
+          "workspaceIdentity": "23cf47334cfa1597d4619a27c3122653279fb9db91488a92abda767ddb986a55",
+          "relativePath": "a.txt"
+        },
+        "outcome": "done",
+        "code": null,
+        "durationMs": 1
+      },
+      {
+        "id": "00000001-0000-4000-8000-000000000003",
+        "at": 1790000000003,
+        "source": "ChatGPT",
+        "kind": "computer_workspace_read",
+        "target": {
+          "workspace": "old name",
+          "workspaceIdentity": "6c45d7a03fd9428f1dc19f49596dfc477aff37a9ab87902002b4d32d7bd75588",
+          "relativePath": "a.txt"
+        },
+        "outcome": "done",
+        "code": null,
+        "durationMs": 1
+      }
+    ],
+    "read": {
+      "unmappedCodes": 0,
+      "writeFailures": 0,
+      "droppedEntries": 0,
+      "unrecordedUncertainEntries": 0,
+      "rejectedMetadata": 0,
+      "recentRejections": []
+    },
+    "writer": {
+      "unmappedCodes": 0,
+      "writeFailures": 0,
+      "droppedEntries": 0,
+      "unrecordedUncertainEntries": 0,
+      "rejectedMetadata": 0,
+      "recentRejections": []
+    },
+    "corrupt": 0,
+    "incomplete": false,
+    "active": []
+  }
+}
