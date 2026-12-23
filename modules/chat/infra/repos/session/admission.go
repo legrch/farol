@@ -28,8 +28,8 @@ func (s *Store) admissionFiles(a session.Admission) (string, string) {
 
 // Admit takes the lease of the session and admits one compaction for its source
 // epoch and boundary, once for all processes and restarts. A busy lease answers
-// without a grant; a compaction other than
-// the admitted one answers with the difference and releases the lease.
+// without a grant; a compaction other than the admitted one answers with the
+// difference and releases the lease.
 func (s *Store) Admit(ctx context.Context, binding session.Binding, sourceEpoch int64, request session.Request) (session.Admitted, error) {
 	var none session.Admitted
 	if err := begin(ctx); err != nil {
@@ -112,7 +112,8 @@ func (s *Store) admit(asked session.Admission) (session.Admitted, bool, error) {
 	return session.Admitted{Admission: asked}, written, nil
 }
 
-// Release gives back a lease this holder still has.
+// Release gives back a lease this holder still has. A release that fails has
+// given the lease up all the same: the next Admit of this process takes it back.
 func (s *Store) Release(ctx context.Context, grant session.Grant) error {
 	if err := begin(ctx); err != nil {
 		return err
@@ -137,12 +138,14 @@ func (s *Store) release(ctx context.Context, grant session.Grant) error {
 	case err != nil:
 		return refused(err)
 	case unlock == nil:
+		unsettled.Store(path, grant.Token)
 		return refused(contention)
 	}
 	defer unlock()
 	lease, _, found, err := s.readLease(path)
 	switch {
 	case err != nil:
+		unsettled.Store(path, grant.Token)
 		return err
 	case !found:
 		return refused(leaseMissing)
@@ -150,6 +153,7 @@ func (s *Store) release(ctx context.Context, grant session.Grant) error {
 		return refused(leaseMismatch)
 	}
 	if err := os.Remove(path); err != nil {
+		unsettled.Store(path, grant.Token)
 		return refused(err)
 	}
 	return s.settled(path)

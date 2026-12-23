@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/legrch/farol/modules/chat/domain/session"
@@ -23,6 +24,11 @@ const (
 	ownerAmbiguous = Code("CONTEXT_ADMISSION_OWNER_AMBIGUOUS")
 	contention     = Code("CONTEXT_ADMISSION_CONTENTION")
 )
+
+// unsettled holds, by lease path, the token of a lease this process may still
+// hold although no caller has it: its creation answered unproven, or its
+// release failed. The next call of the process takes it back.
+var unsettled sync.Map
 
 func (s *Store) readLease(path string) (Lease, []byte, bool, error) {
 	stored, found, err := s.read(path, s.limits.LeaseClass())
@@ -98,9 +104,13 @@ func (s *Store) acquire(ctx context.Context, binding session.Binding) (*session.
 		}
 		created, err := s.create(path, s.limits.LeaseClass(), data, nil)
 		if err != nil {
+			if unknown(err) {
+				unsettled.Store(path, token)
+			}
 			return nil, err
 		}
 		if created {
+			unsettled.Delete(path)
 			return &session.Grant{SessionKey: key, Token: token}, nil
 		}
 		holder, seen, found, err := s.readLease(path)
@@ -116,7 +126,14 @@ func (s *Store) acquire(ctx context.Context, binding session.Binding) (*session.
 			continue
 		}
 		if holder.ProcessID == s.processID && holder.ProcessInstanceID == s.instance {
-			return nil, nil
+			if left, _ := unsettled.Load(path); left != holder.Token {
+				return nil, nil
+			}
+			if err := s.settled(path); err != nil {
+				return nil, err
+			}
+			unsettled.Delete(path)
+			return &session.Grant{SessionKey: key, Token: holder.Token}, nil
 		}
 		if holder.ProcessID != s.processID && s.alive(holder.ProcessID) {
 			return nil, refused(ownerAmbiguous)

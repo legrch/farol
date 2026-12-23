@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/chat/domain/session"
 )
@@ -118,6 +119,9 @@ func TestAFailedAdmissionIsRefusedUntilARecordMayExist(t *testing.T) {
 			default:
 				doubt(t, err, "")
 			}
+			if err != nil {
+				retried(t, s)
+			}
 		}
 	}
 }
@@ -136,4 +140,61 @@ func TestAReleaseNeedsTheLeaseItGrants(t *testing.T) {
 	doubt(t, s.Release(ctx, grant), "no sync")
 	s.disk.around = nil
 	refusal(t, s.Release(ctx, grant), "CONTEXT_ADMISSION_LEASE_MISSING")
+}
+
+// retried requires the process that failed to admit to go on once the fault is
+// gone: a lease it may have left is its own.
+func retried(t *testing.T, s *Store) {
+	t.Helper()
+	got, err := s.Admit(ctx, binding, 1, asked)
+	check(t, err)
+	if got.Grant == nil || got.Conflict != "" {
+		t.Errorf("retry: %+v", got)
+		return
+	}
+	check(t, s.Release(ctx, *got.Grant))
+}
+
+// A release that could not be done, after a failed admission or on its own,
+// leaves a lease this process takes back.
+func TestALeaseThatCouldNotBeReleasedIsTakenBack(t *testing.T) {
+	s := opened(t, root(t))
+	s.patience = 20 * time.Millisecond
+	check(t, s.directory(s.layout.Epochs(binding)))
+	var unlock func()
+	hold := func() {
+		held, err := s.disk.Hold(ctx, s.layout.Root, time.Second)
+		check(t, err)
+		unlock = held
+	}
+	created := 0
+	s.disk.around = func(step string, do func() error) error {
+		// The second record created is the first admission, after the lease.
+		if step == "create" {
+			if created++; created == 2 {
+				hold()
+				return errors.New("disk full")
+			}
+		}
+		return do()
+	}
+	_, err := s.Admit(ctx, binding, 1, asked)
+	doubt(t, err, "")
+	s.disk.around = nil
+	unlock()
+	retried(t, s)
+
+	grant := granted(t, s)
+	hold()
+	refusal(t, s.Release(ctx, grant), "CONTEXT_ADMISSION_CONTENTION")
+	unlock()
+	retried(t, s)
+	// A lease this process does hold stays busy.
+	grant = granted(t, s)
+	got, err := s.Admit(ctx, binding, 1, asked)
+	check(t, err)
+	if got.Grant != nil {
+		t.Errorf("twice: %+v", got)
+	}
+	check(t, s.Release(ctx, grant))
 }
