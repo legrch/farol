@@ -21,8 +21,6 @@ import (
 // Owner is the one writer of the settings document as the desktop reaches it.
 type Owner interface {
 	Writes
-	Clear(context.Context, service.ClearCommand) (*service.ClearResult, error)
-	Release(context.Context, service.ReleaseCommand) (*service.ReleaseResult, error)
 	Publish(context.Context, service.PublishCommand) (*service.PublishResult, error)
 	Snapshot(context.Context, service.SnapshotQuery) (*service.SnapshotResult, error)
 	Watch(context.Context, service.WatchQuery) (*service.WatchResult, error)
@@ -30,8 +28,7 @@ type Owner interface {
 }
 
 // Document is the desktop route of the settings document: one method for a
-// change, the hold and record of a guarded edit, the publication and the states
-// the owner shows. Every answer carries the document as it then stands. The
+// change, the publication and the states the owner shows. Every answer carries the document as it then stands. The
 // stopped document of an original stop is written in this process alone.
 type Document struct {
 	Owner Owner
@@ -186,30 +183,6 @@ func (d Document) change(ctx context.Context, request desktop.Request) (*desktop
 	return answer(outcome)
 }
 
-func (d Document) clear(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
-	var body wire.SettingsDocumentOperation
-	if !effected(request, "SettingsDocumentOperation", &body) {
-		return desktop.InvalidRequest()
-	}
-	result, err := d.Owner.Clear(ctx, service.ClearCommand{OperationID: body.OperationId})
-	if err != nil {
-		return nil, err
-	}
-	return answer(result.Outcome)
-}
-
-func (d Document) release(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
-	var body wire.SettingsDocumentOperation
-	if !effected(request, "SettingsDocumentOperation", &body) {
-		return desktop.InvalidRequest()
-	}
-	result, err := d.Owner.Release(ctx, service.ReleaseCommand{OperationID: body.OperationId})
-	if err != nil {
-		return nil, err
-	}
-	return answer(result.Outcome)
-}
-
 func (d Document) publish(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
 	var body wire.Empty
 	if !effected(request, "Empty", &body) {
@@ -275,8 +248,6 @@ func (d Document) Methods() map[string]desktop.Method {
 	}
 	return map[string]desktop.Method{
 		"computer.settings.document.change":  effect(d.change),
-		"computer.settings.document.clear":   effect(d.clear),
-		"computer.settings.document.release": effect(d.release),
 		"computer.settings.document.publish": effect(d.publish),
 		"computer.settings.document.next":    method(d.next),
 	}

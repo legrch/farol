@@ -41,13 +41,11 @@ The desktop writes nothing and judges nothing about the file.
 | Method    | What it asks                                                                             |
 | --------- | ---------------------------------------------------------------------------------------- |
 | `change`  | One change: its kind, the measured input, the time and, where it matters, the revision.  |
-| `clear`   | Acknowledge the pending edit of an older delivery.                                       |
-| `release` | Give up the hold of a guarded edit.                                                      |
 | `publish` | Serve the approval of the saved document anew.                                           |
 | `next`    | The next state newer than the named one, for the writes Go makes itself (edit delivery). |
 
-The desktop no longer asks `clear` or `release`: the
-[folder commands](folder.md) acknowledge and give up a guarded edit in Go. The
+Acknowledging an older delivery's pending edit and giving up a guarded edit have
+no method: the [folder commands](folder.md) do both in Go. The
 stopped document of an original stop has no method: the [drain](authority.md)
 publishes it in Go.
 

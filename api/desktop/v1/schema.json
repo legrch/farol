@@ -55,8 +55,6 @@
     "core.retirement.ack": "effect",
     "computer.settings.policy": "read",
     "computer.settings.document.change": "effect",
-    "computer.settings.document.clear": "effect",
-    "computer.settings.document.release": "effect",
     "computer.settings.document.publish": "effect",
     "computer.settings.document.next": "read",
     "computer.custody.configure": "effect",
@@ -3777,10 +3775,6 @@
         "revision": { "type": "decimal", "optional": true },
         "input": { "type": "string", "minBytes": 1, "maxBytes": 524288 }
       }
-    },
-    "SettingsDocumentOperation": {
-      "type": "object",
-      "fields": { "operationId": { "type": "id" } }
     },
     "SettingsDocumentNext": {
       "type": "object",

@@ -34,16 +34,6 @@ func (o *owner) Change(ctx context.Context, c service.ChangeCommand) (*service.C
 	return &service.ChangeResult{Outcome: o.outcome}, nil
 }
 
-func (o *owner) Clear(_ context.Context, c service.ClearCommand) (*service.ClearResult, error) {
-	o.asked = append(o.asked, "clear "+c.OperationID)
-	return &service.ClearResult{Outcome: o.outcome}, nil
-}
-
-func (o *owner) Release(_ context.Context, c service.ReleaseCommand) (*service.ReleaseResult, error) {
-	o.asked = append(o.asked, "release "+c.OperationID)
-	return &service.ReleaseResult{Outcome: o.outcome}, nil
-}
-
 func (o *owner) Publish(context.Context, service.PublishCommand) (*service.PublishResult, error) {
 	o.asked = append(o.asked, "publish")
 	return &service.PublishResult{Outcome: o.outcome}, nil
@@ -109,11 +99,10 @@ func TestDocumentMethods(t *testing.T) {
 	}
 	o.outcome = service.Outcome{Status: service.Unknown, Code: "SETTINGS_WRITE_FAILED", Sequence: 4, SourceChanged: true,
 		Error: "SETTINGS_CORRUPT", Served: peer.Served{Kind: peer.ServedNone}}
-	_, answer = call(t, d, "computer.settings.document.clear", "op-clear", `{"operationId":"op-1"}`)
+	_, answer = call(t, d, "computer.settings.document.change", "op-lost", `{"kind":"visitStep","now":"","input":"{\"step\":\"chatgpt\"}"}`)
 	if answer.Status != "unknown" || !*answer.SourceChanged || answer.State.Document != nil || *answer.State.Error != "SETTINGS_CORRUPT" {
 		t.Fatalf("a lost write: %+v", answer)
 	}
-	call(t, d, "computer.settings.document.release", "op-release", `{"operationId":"op-1"}`)
 	call(t, d, "computer.settings.document.publish", "op-publish", `{}`)
 
 	o.outcome = service.Outcome{Status: service.Done, Document: document, Sequence: 5,
@@ -131,7 +120,7 @@ func TestDocumentMethods(t *testing.T) {
 	if err := json.Unmarshal(outcome.Data, &state); err != nil || state.Sequence != "6" {
 		t.Fatalf("the next state: %+v %v", state, err)
 	}
-	want := "clear op-1,release op-1,publish,publish,watch 5"
+	want := "publish,publish,watch 5"
 	if got := strings.Join(o.asked, ","); got != want {
 		t.Fatalf("asked %q", got)
 	}
@@ -252,8 +241,6 @@ func (b *blocked) Publish(context.Context, service.PublishCommand) (*service.Pub
 func TestDocumentEffectsAreAdmittedOnce(t *testing.T) {
 	bodies := map[string]string{
 		"computer.settings.document.change":  `{"kind":"rename","now":"","input":"{\"name\":\"A\"}"}`,
-		"computer.settings.document.clear":   `{"operationId":"guarded"}`,
-		"computer.settings.document.release": `{"operationId":"guarded"}`,
 		"computer.settings.document.publish": `{}`,
 	}
 	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Sequence: 3, Served: peer.Served{Kind: peer.ServedNone}}}
