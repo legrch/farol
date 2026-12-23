@@ -6,6 +6,7 @@
 - [Context](context.md)
 - [Workspace discovery](discovery.md)
 - [Execution leases](leases.md)
+- [Operations log](../../operations-log.md)
 - [Migration map](migration.md)
 - [Workspace mutation](mutation.md)
 - [Search](search.md)
@@ -31,3 +32,9 @@ The unselected source-bound managed Git push transport (`infra/git`,
 `domain/egress` and `app/port/egress`) never had a production composition and
 was removed on 2026-11-13. Farol uses the Git installed on the Mac through the
 ordinary scoped Shell; the transport source remains in Git history (PR #45).
+
+The operations log has one owner per launch: `domain/audit` holds its admission,
+retention and terminal rules, `infra/repos/audit` its files,
+`app/services/audit` its use cases and `desktop/audit` its pipe methods and the
+observation of process ends. The core's own writes are synchronized before they
+are answered; recording never fails the operation it records.
