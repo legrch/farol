@@ -232,7 +232,7 @@ func (s *Service) stageWithdrawnPromotion(m *mutation) error {
 // bare reads an admission that nothing has moved yet. The caller holds Gate.
 func (s *Service) bare(h *Handle) (turn.Snapshot, error) {
 	view, err := s.queue.Snapshot(identity(h.fixed))
-	if err != nil || h.closed || h.observing || h.unresolvedCallID != "" || h.caller != nil || !bareReadAdmission(view) {
+	if err != nil || h.closed || h.observing || h.unresolvedCallID != "" || !bareReadAdmission(view) {
 		return turn.Snapshot{}, turn.Transition
 	}
 	return view, nil
@@ -284,7 +284,7 @@ func (s *Service) withdrawReadIntent(ctx context.Context, h *Handle) error {
 		return err
 	}
 	before, err := s.queue.Snapshot(identity(h.fixed))
-	if err != nil || h.conversation != nil || h.staged != nil || h.observing || h.unresolvedCallID != "" || h.caller != nil {
+	if err != nil || h.conversation != nil || h.staged != nil || h.observing || h.unresolvedCallID != "" {
 		s.deps.Gate.Unlock()
 		return turn.Transition
 	}

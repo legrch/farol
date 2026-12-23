@@ -861,9 +861,7 @@ receipt; missing/unknown receipt keeps that chain closed.
 This remains one attachment for one running turn. Normal product routing must
 select the adapter for an actual Go conversation and qualify the complete path.
 A new turn/backend or follow-up cannot inherit this route; multi-turn Computer
-attachment remains pending. The external Responses owner/function-call SSE path
-is a separate join; an internally executed read must not become a second
-caller-executed function call. No native storage, package, install or live-provider
+attachment remains pending. No native storage, package, install or live-provider
 acceptance is claimed.
 
 ## Internal Computer mutation source join
@@ -1094,50 +1092,10 @@ same context. History actions remain explicit; remount does not issue reads.
 
 Production translations and output profiles remain
 unqualified. External Responses new-user-turn delivery/settlement and selected
-Codex compatibility are separate from both this UI journey and its existing
-same-turn tool-output continuation. No second registry or model engine is added.
+Codex compatibility are separate from this UI journey. No second registry or
+model engine is added.
 
-## External caller-tool round source join
-
-`chat.caller.begin`, `claim`, `output` and `return` compose one external
-caller-native tool round on an already admitted Go conversation. The existing
-host catalogue supplies its resolved function name, namespace and exact argument
-bytes. The Chat turn adapter (`modules/chat/desktop/turn`) captures the actual
-logical/physical Chat context and retains the opaque `CallerToolCall`; the wire
-carries correlation and an opaque ticket, never admission, a Computer route or
-a caller-supplied authority snapshot.
-
-The first `response.completed` ends the HTTP round while the same Chat turn and
-worker remain outstanding. A single current `ClaimDispatch` is required before
-its original executable delivery. Reading retained frames or acknowledging a
-frame does not grant another dispatch. Exact external scope, call/item IDs,
-namespace and arguments bind the returned string or typed-text output. Accepting
-that output opens the next HTTP round on the same handle and does not Send again.
-The next round has distinct response/message IDs and only the new text suffix;
-the retained conversation result still contains the full answer.
-
-Output acceptance does not settle the tool. Only the original private relay
-parser receipt can return the receipt the Chat turn adapter minted and kept,
-through `chat.caller.return`.
-That receipt binds a fresh receipt ID, original ticket/relay/call correlation and
-normalized UTF-8 output digest/length. Unknown publication, dispatch or settlement
-cannot mint another ticket or retry through another method. Cancellation keeps
-the existing unknown outcome and lease behavior. No external caller tool is
-executed by this attachment; an internal Go Computer read remains a distinct
-selected path and never produces another executable external function call.
-
-When the private relay can no longer obtain that receipt, it tells the owned
-result once, with a content-free code: the output was refused or could not be
-sent, the native callback failed, the receipt was invalid or expired, or the
-relay turn closed. The Responses adapter then withdraws that exact connection,
-which ends the waiting response. The ticket stays spent and unsettled: no
-return, reissue, second Send or retry follows. A receipt that already arrived
-wins, and a later failure is ignored.
-
-`chat.caller.check` reads the current state of the same already-claimed call
-under the actual Go owner gate. It issues no claim, write permit, execution,
-journal entry or acknowledgement. Cancellation or freeze can occur after the
-snapshot; a successful check is not a transport fence across an awaited write.
+## Chat submission observation
 
 `chat.conversation.submission` reports the actual owner snapshot as
 `not-dispatched`, `intent-committed` or `unknown`, bound to the exact handle and
@@ -1146,13 +1104,3 @@ particular, a queued or prepared handle can report `not-dispatched` and still
 perform its original Send later. Lost intent/Send replies remain unknown; even a
 known browser `NotSent` after durable intent remains `intent-committed`. These
 read methods cannot withdraw a handle or grant a replacement request.
-
-`chat.caller.issue` consumes one delivery attempt for that same claimed call.
-The Go owner returns only the original contiguous completion group captured at
-publication, including preceding text-completion frames. The adapter uses the
-existing Responses encoder that composition injects, validates original
-correlation and bounds, and binds an opaque issuance ID plus SHA-256 and UTF-8
-byte length to those exact bytes.
-Neither retained Events nor a successful `check` can replace this issuance.
-Lost reply, encoding failure, unavailable frames and unknown publication cannot
-reissue the group.

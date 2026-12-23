@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log"
-	"maps"
 	"path/filepath"
 	"sync"
 	"time"
@@ -44,7 +43,6 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/repos/admission"
 	contextrepo "github.com/legrch/farol/modules/chat/infra/repos/session"
 	"github.com/legrch/farol/modules/chat/infra/result"
-	"github.com/legrch/farol/modules/chat/infra/sse"
 	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
 	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
@@ -187,10 +185,9 @@ func (a *chatArea) openHistory() error {
 }
 
 // ChatIngress is the desktop surface of one Chat owner: the conversation
-// adapter, which owns the handle registry, and the caller-tool ingress over it.
+// adapter, which owns the handle registry.
 type ChatIngress struct {
 	*turndesktop.Ingress
-	caller *turndesktop.Caller
 }
 
 func NewChatIngress(facade *conversation.Facade, peer wire.Context, owner string) (*ChatIngress, error) {
@@ -205,14 +202,7 @@ func NewChatIngress(facade *conversation.Facade, peer wire.Context, owner string
 	if err != nil {
 		return nil, err
 	}
-	return &ChatIngress{Ingress: conversations, caller: turndesktop.NewCaller(conversations, sse.Encode)}, nil
-}
-
-// Methods adds the caller-tool methods to the conversation methods.
-func (s *ChatIngress) Methods() map[string]desktop.Method {
-	methods := s.caller.Methods()
-	maps.Copy(methods, s.Ingress.Methods())
-	return methods
+	return &ChatIngress{Ingress: conversations}, nil
 }
 
 func intentChat(facade *conversation.Facade, retain intentpeer.Retain) *intentpeer.Chat {

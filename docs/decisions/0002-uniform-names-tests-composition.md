@@ -258,7 +258,6 @@ request, each for the package or file that needs it:
 | `progress`                                   | `task/infra/progress`                                                                                                                          |
 | `recovery`                                   | `chat/domain/recovery`, `chat/app/services/recovery`, `release/app/services/recovery`                                                          |
 | `settings`                                   | `task/app/services/settings`, `task/contracts/settings`, `task/infra/settings`, `computer/app/services/settings`, `computer/app/port/settings` |
-| `sse`                                        | `chat/infra/sse`                                                                                                                               |
 | `thread`                                     | `task/contracts/thread`                                                                                                                        |
 | `audit`                                      | `computer/domain/audit`                                                                                                                        |
 | `channel`                                    | `release/infra/native/channel`                                                                                                                 |

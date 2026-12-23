@@ -160,7 +160,7 @@ const words = new Set(
   intent ipc journal lease lifecycle main migration mutation observation output
   parent policy port process provider rejection release repo reservation resolver response
   result state stream task turn update workflow workspace
-  budget credential history model openai peer plan progress recovery settings sse thread
+  budget credential history model openai peer plan progress recovery settings thread
   audit channel check clone connection dev document identity input inspect lock
   machine move probe protocol route scratch slot stop tree wait
   activation chat cli computer delegation install ledger publication read relay
