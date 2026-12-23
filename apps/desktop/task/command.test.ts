@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createAgentRecords } from "./agent";
 import { TaskMutationGate } from "./gate";
 import type {
   ShellOverlay,
@@ -648,6 +649,42 @@ describe("task.cancel", () => {
     expect(h.events).toEqual(["admission", `agent-unknown:${only.taskId}`]);
     expect(h.registry.get(only.taskId)?.lifecycle).toBe(only.lifecycle);
     expect(h.gate.inFlight()).toBe(false);
+  });
+
+  it("on an idle chat records that agent unknown and permits Close, without the browser", async () => {
+    const only = task(1, { agent: agentOf("running") });
+    let records: ReturnType<typeof createAgentRecords> | undefined;
+    const h = await build({
+      tasks: [only],
+      overrides: {
+        recordAgentUnknown: (target) => records!.recordAgentUnknown(target),
+      },
+    });
+    records = createAgentRecords({
+      owner: h.owner,
+      publishTasksState: () => undefined,
+    });
+    const route = {
+      setTitle: vi.fn(),
+      holdSend: vi.fn(holdSend),
+      cancelActiveTask: vi.fn(async () => "cancelled" as const),
+    };
+    h.routes.set(only.taskId, route);
+
+    expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
+      h.failure("AGENT_ASSIGNMENT_OUTCOME_UNKNOWN"),
+    );
+    expect(h.registry.get(only.taskId)?.agent?.phase).toBe("outcome_unknown");
+    expect(route.holdSend).not.toHaveBeenCalled();
+    expect(route.cancelActiveTask).not.toHaveBeenCalled();
+    expect(h.goCancel).not.toHaveBeenCalled();
+    // Saved and shown; no surface is opened and no route is built.
+    expect(h.events).toEqual(["admission", "persist", "publishTasks"]);
+
+    expect(
+      await h.run({ kind: "task.close", taskId: only.taskId }),
+    ).toMatchObject({ ok: true });
+    expect(h.registry.get(only.taskId)).toBeNull();
   });
 
   it("refuses a completed agent the parent has not taken", async () => {

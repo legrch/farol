@@ -143,7 +143,10 @@ export function TaskEditor({
         <button
           disabled={
             disabled("cancel") ||
-            !["running", "event_driven"].includes(task.lifecycle)
+            // A running Agent of an earlier version: Cancel is what records
+            // how it ended as unknown, whatever the chat itself is doing.
+            (task.agent?.phase !== "running" &&
+              !["running", "event_driven"].includes(task.lifecycle))
           }
           onClick={() =>
             run({ kind: "task.cancel", taskId: task.taskId }, "cancel")
