@@ -83,6 +83,9 @@ export function createPreparedTasks(
   bridge: () => PreparedBridge | null,
   ledger: Pick<OperationLedger, "owed" | "open">,
   cleanups: Cleanups,
+  // The preview on screen, of either kind. Go gives up a held one, not sent,
+  // that differs: its cancel never arrived.
+  shown: () => string | undefined = () => undefined,
 ): PreparedTasks {
   const none = { status: "refused", code: FAILED } as const;
   const unknown = { status: "unknown", code: FAILED } as const;
@@ -94,6 +97,11 @@ export function createPreparedTasks(
     // The bridge classifies its own failures; anything else may have been sent.
     return go ? send(go).catch(() => unknown) : none;
   }
+
+  const naming = <T extends object>(body: T) => {
+    const shownId = shown();
+    return shownId === undefined ? body : { ...body, shownId };
+  };
 
   // The removal of copies is tracked until it is answered; one that is not
   // confirmed is what Quit reports. A record that was not discarded is the
@@ -146,10 +154,10 @@ export function createPreparedTasks(
         })
         .catch(() => undefined);
     },
-    current: (query) => asked((go) => go.current(query)),
+    current: (query) => asked((go) => go.current(naming(query))),
     prepare: async (command) => {
       if (!ledger.open()) return none;
-      const send = () => asked((go) => go.prepare(command));
+      const send = () => asked((go) => go.prepare(naming(command)));
       // Only an attachment task writes a record.
       const answer = await (command.kind === "attachment"
         ? ledger.owed(send)

@@ -32,14 +32,61 @@ func TestOfTwoPreparationsOneIsHeld(t *testing.T) {
 	answers := make([]error, 2)
 	var both sync.WaitGroup
 	for i, id := range []string{one, other} {
-		both.Go(func() { _, answers[i] = s.Prepare(ctx, attach(id)) })
+		both.Go(func() {
+			// Whichever is held first is what the desktop shows.
+			cmd := attach(id)
+			cmd.Shown = []string{other, one}[i]
+			_, answers[i] = s.Prepare(ctx, cmd)
+		})
 	}
 	both.Wait()
 	if (answers[0] == nil) == (answers[1] == nil) || !errors.Is(errors.Join(answers...), task.ErrAttachmentPending) {
 		t.Fatal(answers)
 	}
 	did(t, e, "stage", "prepare")
-	if _, err := s.Prepare(ctx, readonly(other)); err != task.ErrReadPending {
+	next := readonly(other)
+	next.Shown = s.held.ID
+	if _, err := s.Prepare(ctx, next); err != task.ErrReadPending {
+		t.Fatal(err)
+	}
+}
+
+// A cancel that never arrived holds nothing up: the next preparation gives up a
+// held preview that was not sent and that the desktop no longer names.
+func TestAPreviewTheDesktopNoLongerNamesIsGivenUp(t *testing.T) {
+	for name, row := range map[string]struct {
+		held, next PrepareCommand
+		steps      []string
+	}{
+		"read-only for read-only":   {readonly(one), readonly(other), nil},
+		"read-only for attachment":  {readonly(one), attach(other), []string{"stage", "prepare"}},
+		"attachment for read-only":  {attach(one), readonly(other), []string{"remove", "discard"}},
+		"attachment for attachment": {attach(one), attach(other), []string{"remove", "discard", "stage", "prepare"}},
+	} {
+		s, e := started(t)
+		prepared(t, s, row.held)
+		e.done = nil
+		if got := ask(t, s, row.next.Kind, "", facts()); got.Refusal != "" {
+			t.Fatal(name, got.Refusal)
+		}
+		did(t, e)
+		prepared(t, s, row.next)
+		did(t, e, row.steps...)
+	}
+}
+
+// One that the desktop still shows, or whose Send was granted, keeps its place.
+func TestAShownOrSentPreviewIsNotReplaced(t *testing.T) {
+	s, _ := held(t)
+	next := attach(other)
+	next.Shown = one
+	if _, err := s.Prepare(ctx, next); err != task.ErrAttachmentPending {
+		t.Fatal(err)
+	}
+	if _, err := submit(s); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Prepare(ctx, attach(other)); err != task.ErrAttachmentPending {
 		t.Fatal(err)
 	}
 }

@@ -18,7 +18,7 @@ func current(owner *service.Service) desktop.Method {
 		}
 		answer, err := owner.Current(ctx, service.CurrentQuery{
 			Kind: operation.Kind(body.Kind), Workspace: value(body.WorkspaceId),
-			ID: value(body.OperationId), Facts: taken(body.Facts),
+			ID: value(body.OperationId), Shown: value(body.ShownId), Facts: taken(body.Facts),
 		})
 		if err != nil {
 			return refusal(err)

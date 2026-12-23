@@ -71,3 +71,20 @@ func TestOnlyAPreparationIsConcurrent(t *testing.T) {
 		}
 	}
 }
+
+// The preview the desktop still shows keeps its place; one it names no more is
+// given up with its copies and record.
+func TestAPreparationNamesWhatTheDesktopStillShows(t *testing.T) {
+	h := started(t, private(t))
+	first := h.prepared(one)
+	next := preparation(other, picked(t, "x"))
+	h.failed("chat.task.prepare", `{"shownId":"`+one+`",`+next[1:], "refused", "CHATGPT_ATTACHMENT_PREVIEW_PENDING")
+	var answer wire.ChatTaskPrepared
+	h.ok("chat.task.prepare", next, "ChatTaskPrepared", &answer)
+	if _, err := os.Lstat(first.Files[0].StagedPath); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if held := h.record(); held.ID != other || held.Phase != "prepared" {
+		t.Fatal(held)
+	}
+}

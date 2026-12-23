@@ -27,8 +27,9 @@ func TestWhetherAPreviewMayBeMade(t *testing.T) {
 		t.Fatal(got)
 	}
 	prepared(t, s, readonly(one))
-	if got := ask(t, s, operation.Attachment, "", facts()); got.Refusal != "CHATGPT_ATTACHMENT_PREVIEW_PENDING" {
-		t.Fatal(got)
+	got, err := s.Current(ctx, CurrentQuery{Kind: operation.Attachment, Shown: one, Facts: facts()})
+	if err != nil || got.Refusal != "CHATGPT_ATTACHMENT_PREVIEW_PENDING" {
+		t.Fatal(got, err)
 	}
 	// An expired preview of the other kind holds nothing back.
 	e.now = e.now.Add(task.Lifetime)

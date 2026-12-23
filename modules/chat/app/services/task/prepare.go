@@ -9,9 +9,11 @@ import (
 )
 
 // PrepareCommand holds a preview under the facts it was begun with. A read-only
-// one names its workspace; an attachment one its selected files.
+// one names its workspace; an attachment one its selected files. Shown is the
+// preview the desktop still shows, empty when it shows none.
 type PrepareCommand struct {
 	ID        string
+	Shown     string
 	Kind      operation.Kind
 	Workspace string
 	Facts     task.Facts
@@ -38,17 +40,18 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 	if !operation.Identifier(cmd.ID) || cmd.Kind != operation.Readonly && cmd.Kind != operation.Attachment {
 		return nil, ErrUnavailable
 	}
-	if held := s.held; held != nil && !held.Expired(s.parts.Clock.Now()) {
+	if s.standing(cmd.Shown) != nil {
 		if cmd.Kind == operation.Attachment {
 			return nil, task.ErrAttachmentPending
 		}
 		return nil, task.ErrReadPending
 	}
-	// An expired task that was never given up is given up here.
+	// A task that expired, or that the desktop names no more because its cancel
+	// never arrived, is given up here with its copies and record.
 	if _, err := s.forget(ctx, false); err != nil {
 		return nil, err
 	}
-	if err := s.admit(cmd.Kind, cmd.Workspace, cmd.Facts); err != nil {
+	if err := s.admit(cmd.Kind, cmd.Workspace, cmd.Shown, cmd.Facts); err != nil {
 		return nil, err
 	}
 	next := task.Task{

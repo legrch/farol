@@ -15,7 +15,7 @@ func TestTheOneQuestionAnswersBoth(t *testing.T) {
 		t.Fatal(answer)
 	}
 	answer = wire.ChatTaskVerdict{}
-	h.ok("chat.task.current", `{"kind":"readonly","workspaceId":"w","facts":{"buildId":"build"}}`, "ChatTaskVerdict", &answer)
+	h.ok("chat.task.current", `{"kind":"readonly","workspaceId":"w","shownId":"`+one+`","facts":{"buildId":"build"}}`, "ChatTaskVerdict", &answer)
 	if answer.Refusal == nil || *answer.Refusal != "CHATGPT_TASK_PREVIEW_PENDING" || answer.Code != nil {
 		t.Fatal(answer)
 	}

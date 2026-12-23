@@ -168,6 +168,26 @@ describe("the desktop's side of the prepared task", () => {
     expect(go.cancel).toHaveBeenCalledExactlyOnceWith(operationId, true);
   });
 
+  // A preview Go holds that the desktop names no more is Go's to give up.
+  it.each(["current", "prepare"] as const)(
+    "names the preview still shown in a %s",
+    async (name) => {
+      const go = preparedBridge();
+      let shown: string | undefined = "shown";
+      const tasks = createPreparedTasks(
+        () => go,
+        createOperationLedger(() => null),
+        createCleanups(),
+        () => shown,
+      );
+      await calls[name](tasks);
+      expect(go[name].mock.lastCall![0]).toMatchObject({ shownId: "shown" });
+      shown = undefined;
+      await calls[name](tasks);
+      expect(go[name].mock.lastCall![0]).not.toHaveProperty("shownId");
+    },
+  );
+
   it("counts no write for a read-only task", async () => {
     const go = preparedBridge();
     go.prepare.mockResolvedValue(unknown as never);

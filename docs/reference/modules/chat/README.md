@@ -705,7 +705,10 @@ A read-only task has no record and no copy: its one Send is the Go read intent
 (see [admission](admission.md)). An attachment task has both:
 
 - `prepare` copies the picked files, then records the operation; a record that
-  was not stored keeps no copy. Of two preparations one is held;
+  was not stored keeps no copy. Of two preparations one is held. `current` and
+  `prepare` name the preview the desktop still shows: a held one that was not
+  sent and is named no more, its cancel having never arrived, holds nothing back,
+  and the next preparation gives it up, its copies and record included;
 - the files are copied with no other command waiting: `chat.task.prepare` alone
   is served concurrently. Meanwhile `prepare` and `current` refuse as pending,
   and a `cancel` of that operation is answered at once: nothing of it is held or

@@ -10,12 +10,13 @@ import (
 )
 
 // CurrentQuery is the desktop's one question: may a preview of this kind be
-// made, and what is the held one worth. ID is that of the preview on screen,
-// empty when there is none.
+// made, and what is the held one worth. ID is that of the preview of this kind
+// on screen and Shown that of the one of either kind, empty when there is none.
 type CurrentQuery struct {
 	Kind      operation.Kind
 	Workspace string
 	ID        string
+	Shown     string
 	Facts     task.Facts
 }
 
@@ -34,7 +35,7 @@ func (s *Service) Current(ctx context.Context, query CurrentQuery) (*CurrentResu
 	}
 	defer unlock()
 	result := &CurrentResult{}
-	if refusal := s.admit(query.Kind, query.Workspace, query.Facts); refusal != nil {
+	if refusal := s.admit(query.Kind, query.Workspace, query.Shown, query.Facts); refusal != nil {
 		var own *failure.Error
 		if !errors.As(refusal, &own) {
 			return nil, refusal
@@ -47,8 +48,19 @@ func (s *Service) Current(ctx context.Context, query CurrentQuery) (*CurrentResu
 	return result, nil
 }
 
+// standing is the held task that a new preview may not take the place of: one
+// within its time that the desktop still shows or whose Send was granted. The
+// gate is held.
+func (s *Service) standing(shown string) *task.Task {
+	held := s.held
+	if held == nil || held.Expired(s.parts.Clock.Now()) || !held.Sent && held.ID != shown {
+		return nil
+	}
+	return held
+}
+
 // admit is why no preview of this kind may be made now. The gate is held.
-func (s *Service) admit(kind operation.Kind, workspace string, facts task.Facts) error {
+func (s *Service) admit(kind operation.Kind, workspace, shown string, facts task.Facts) error {
 	attachment := kind == operation.Attachment
 	// While files are being copied no other preview is made.
 	if s.preparing() {
@@ -62,7 +74,7 @@ func (s *Service) admit(kind operation.Kind, workspace string, facts task.Facts)
 	if attachment && (s.broken || s.pending != nil) {
 		return task.ErrStaging
 	}
-	if s.held != nil && s.held.Kind != kind && !s.held.Expired(s.parts.Clock.Now()) {
+	if held := s.standing(shown); held != nil && held.Kind != kind {
 		if attachment {
 			return task.ErrAttachmentPending
 		}

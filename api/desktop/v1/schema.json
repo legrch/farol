@@ -8208,6 +8208,13 @@
           "maxBytes": 128,
           "optional": true
         },
+        "shownId": {
+          "type": "string",
+          "minBytes": 36,
+          "maxBytes": 36,
+          "optional": true,
+          "description": "The preview the desktop still shows, of either kind."
+        },
         "facts": { "type": "ChatTaskFacts" }
       }
     },
@@ -8249,6 +8256,13 @@
           "minBytes": 1,
           "maxBytes": 128,
           "optional": true
+        },
+        "shownId": {
+          "type": "string",
+          "minBytes": 36,
+          "maxBytes": 36,
+          "optional": true,
+          "description": "The preview the desktop still shows, of either kind."
         },
         "facts": { "type": "ChatTaskFacts" },
         "paths": { "type": "ChatTaskPath[]", "maxItems": 4, "optional": true }
