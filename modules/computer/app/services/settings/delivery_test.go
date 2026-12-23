@@ -172,3 +172,21 @@ func TestACutWhoseCallerHasGoneStillWithdraws(t *testing.T) {
 		t.Fatal(order, w.bounded)
 	}
 }
+
+func TestAReadCutWhileItLoadsAnswersNothing(t *testing.T) {
+	s, w := open(t, verified(t))
+	latched := w.latches()
+	cut := make(chan struct{})
+	w.on = map[string]func(){"load": func() {
+		go func() {
+			defer close(cut)
+			_, _ = s.Cut(context.Background(), CutCommand{})
+		}()
+		<-latched
+	}}
+	read, err := s.Read(context.Background(), ReadQuery{Scope: scope})
+	<-cut
+	if err != nil || read.Status != "unavailable" {
+		t.Fatal("a slot of a fenced writer", read.Status, err)
+	}
+}

@@ -33,11 +33,15 @@ func (s *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 		return unavailable, nil
 	}
 	saved, err := s.deps.Documents.Load()
-	if err != nil || ctx.Err() != nil || saved == nil || !document.Same(saved, current) {
+	// A loss is marked without a turn, so it can arrive during the reading.
+	if err != nil || ctx.Err() != nil || saved == nil || !document.Same(saved, current) || s.unmoved(current) != nil {
 		return unavailable, nil
 	}
 	slot, err := settings.Project(current, query.Scope)
-	if err != nil {
+	switch {
+	case s.unmoved(current) != nil:
+		return unavailable, nil
+	case err != nil:
 		return &ReadResult{Status: "unsupported"}, nil
 	}
 	return &ReadResult{Status: "ok", Slot: slot}, nil
