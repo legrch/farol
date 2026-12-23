@@ -2,6 +2,7 @@ package start
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -94,7 +95,50 @@ func TestSleepAndTheOwnerExpireAnObservation(t *testing.T) {
 	}
 }
 
+// waited tells when a context is first asked for its end, which a wait does as
+// it begins to wait.
+type waited struct {
+	context.Context
+	once    *sync.Once
+	waiting chan struct{}
+}
+
+func (c waited) Done() <-chan struct{} {
+	c.once.Do(func() { close(c.waiting) })
+	return c.Context.Done()
+}
+
+// A recovery that fell asleep waits, and opens only once the host is awake.
 func TestARecoveryWaitsOutASleep(t *testing.T) {
+	w, s, original := lost(t)
+	s.mu.lock()
+	epoch := s.supervision.Epoch()
+	s.mu.unlock()
+	w.hooks["close-session"] = func() { signal(t, s, Suspended) }
+	waiting, answered := make(chan struct{}), make(chan *RecoverResult)
+	resumed := s.resumed(epoch)
+	go func() {
+		answered <- recovery(t, s, RecoverCommand{Original: original,
+			Observed: func() bool { return s.standing(epoch) },
+			Resumed: func(ctx context.Context) func() bool {
+				return resumed(waited{ctx, &sync.Once{}, waiting})
+			}})
+	}()
+	select {
+	case <-waiting:
+	case result := <-answered:
+		t.Fatal("did not wait", result.Code, w.calls())
+	}
+	if w.called("open") {
+		t.Fatal("opened on a sleeping host", w.calls())
+	}
+	signal(t, s, Resumed)
+	if result := <-answered; result.Status != Done {
+		t.Fatal(result.Status, result.Code, w.calls())
+	}
+}
+
+func TestAnObservationHandsItsRecoveryTheWayThroughASleep(t *testing.T) {
 	w, s, _ := lost(t)
 	w.verdicts = repeated(connector.TransportExited, 1)
 	woken := make(chan struct{})
