@@ -325,6 +325,8 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
         ),
       startConnector: () =>
         connector.start().startSecureMcpConnector(false, true),
+      cancelConnectorStart: () =>
+        connectorState.startCancellation.get()?.abort(),
       changed: () => {
         const window = ports.window();
         if (window && !window.isDestroyed())
@@ -802,9 +804,10 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
 
   return {
     configureProduct,
-    /** At start: settles a saved file mark before the connector resume. */
-    recheckSavedFileMark: (resumable: boolean) =>
-      markRecheck().settle(resumable),
+    /** The launch resume, which settles a saved file mark first. */
+    resumeSavedConnector: (
+      ...args: Parameters<ReturnType<typeof createMarkRecheck>["resume"]>
+    ) => markRecheck().resume(...args),
     /** Read by the bootstrap: nothing is retained before the owner exists. */
     credentialRecovery: () =>
       configurationConnectorCache?.credentialRecovery() ?? null,

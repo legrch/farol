@@ -9,11 +9,10 @@ import type { DesktopAdmission } from "../host/admission";
 // settled. It runs last, so nothing that follows it can be skipped by it. Main
 // keeps every owner; each `let` there is a late getter here, so a Quit that
 // arrives while the resume waits is seen at the next check, and the one owner
-// write, the startup-checking flag, is a setter port. A saved unknown file mark
-// is settled first, because it forbids the resume. The resume itself never
-// retries: a refused or failed one is staged and the transport watch starts
-// anyway, and the flag is cleared whatever the outcome. ChatGPT verification
-// sends are explicit owner actions, so this never sends one.
+// write, the startup-checking flag, is a setter port. Nothing retries: a
+// refused or failed resume is staged and the transport watch starts anyway,
+// and the flag is cleared whatever the outcome. ChatGPT verification sends are
+// explicit owner actions, so this never sends one.
 
 type Window = Readonly<{
   isDestroyed(): boolean;
@@ -35,11 +34,6 @@ export type ConnectorResumePorts = Readonly<{
   /** The normal command keeps authority reservation, physical-root and Go checks. */
   verifyWorkspace: (workspaceId: string) => Promise<{ ok: boolean }>;
   start: () => Promise<{ ok: boolean }>;
-  /**
-   * Settles a saved unknown file mark; `resumable` says that the previous run
-   * may be resumed. Resolves true when it already started the connector.
-   */
-  recheck: (resumable: boolean) => Promise<boolean>;
   startupStage: (stage: StartupStage) => void;
   window: () => Window | null;
   startConnectorTransportWatch: () => void;
@@ -59,37 +53,27 @@ export function startConnectorResume(
     )
       current.webContents.send(channels.configurationChanged);
   };
-  const mayContinue = () =>
-    ports.driftSettled &&
-    !ports.cancelled() &&
-    !ports.desktopAdmission.closed();
-  const { environment, buildEnvironment, previousRunClean } = ports.launch;
-  return Promise.resolve()
-    .then(() =>
-      mayContinue()
-        ? ports.recheck(previousRunClean && environment === buildEnvironment)
-        : false,
-    )
-    .then((started) =>
-      started
-        ? ("started" as const)
-        : ports.resume(
-            { ...ports.launch, snapshot: ports.snapshot() },
-            {
-              current: () => ports.snapshot(),
-              mayContinue,
-              verifyWorkspace: (workspaceId) =>
-                ports.verifyWorkspace(workspaceId),
-              start: () => ports.start(),
-            },
-          ),
+  return ports
+    .resume(
+      { ...ports.launch, snapshot: ports.snapshot() },
+      {
+        current: () => ports.snapshot(),
+        mayContinue: () =>
+          ports.driftSettled &&
+          !ports.cancelled() &&
+          !ports.desktopAdmission.closed(),
+        verifyWorkspace: (workspaceId) => ports.verifyWorkspace(workspaceId),
+        start: () => ports.start(),
+      },
     )
     .then(
       (status) => {
         ports.startupStage(
           status === "started"
             ? "connector-resumed"
-            : status === "skipped"
+            : status === "skipped" ||
+                status === "passed" ||
+                status === "waiting"
               ? "connector-resume-skipped"
               : "connector-resume-refused",
         );

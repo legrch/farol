@@ -67,28 +67,37 @@ record.
 ## Unknown outcome
 
 `MarkUnknown` records that a write in a folder may have happened. It withdraws
-the verification, and Shell stays unavailable while the mark stands. A successful
+the verification, and Shell stays unavailable while the mark stands; where that
+changes the approval, the approval generation moves with it. A successful
 verification of a folder and the folder and machine choices clear it, so the
 owner is never asked to inspect or compare files. A folder access check, drift
 withdrawal, a binding and a reload keep it. The saved mark is one flag that names
 neither a folder nor an operation, so one such change clears it for all of them.
 No rule runs or repeats the write, and its journal record keeps its phase.
 
-The desktop runs that verification itself
-(`apps/desktop/configuration/recheck.ts`): after the command that recorded the
-mark has answered, and at start when a saved mark is found. It is the ordinary
+The desktop runs that verification itself, as the first step of the connector
+resume: at launch and after the command that recorded the mark has answered
+(`apps/desktop/configuration/recheck.ts`, run by
+`apps/desktop/connector/automatic.ts`). It is the ordinary
 `computer.verify-workspace` command, naming the document revision it looked at,
 so a write recorded during the check leaves it unrecorded.
 
-- It waits while a file write, a connector start or task, another authority
-  change or an Agent is running, while a delivered edit is not yet taken up, and
-  after Quit or an update has closed admission.
-- It does not check a folder whose path now holds another directory or cannot be
-  measured, or once the owner has changed the saved access. It binds no folder.
-  A device number that alone moved at a reboot is the same folder.
-- A running connector is stopped through the confirmed drain first and started
-  again only after a passed check. The owner's Stop wins. An unconfirmed stop is
-  not tried again.
-- A failed check is tried once more after 30 seconds. After the second failure
-  the folders lose their access checks, so the window shows the ordinary access
+- While something is busy (a connector task, a file write, an Agent, another
+  authority change, a delivered edit not yet taken up, a lost Go core, and with a
+  running connector a ChatGPT or Codex host task) it looks again every 30 seconds.
+  Waiting costs no attempt.
+- A running connector is stopped through the confirmed drain first, and the
+  drained runtime is saved as owed. A passed check goes on to the ordinary resume,
+  which starts it. The debt is the saved runtime, so it outlives a cleared mark, a
+  refused start and a restart of the app.
+- The owner's Stop is taken at once: it cancels an automatic start and then ends
+  what was started. An unconfirmed stop is not tried again.
+- A failed check is tried once more after 30 seconds. After the second failure,
+  or when the folder's path holds another directory or cannot be measured, the
+  folders lose their access checks, so the window shows the ordinary access
   problem with its ordinary check action. The mark stays.
+- A check that lost only to another write of the settings costs no attempt, three
+  times. It binds no folder, and a device number that alone moved at a reboot is
+  the same folder.
+- The window shows what this check says (`folderCheck` of the configuration
+  snapshot: checking, waiting, failed or stop-unconfirmed). It is never saved.

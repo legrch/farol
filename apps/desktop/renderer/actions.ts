@@ -111,16 +111,20 @@ export function unresolvedActions(
       if (!("outcomeUnknown" in value && value.outcomeUnknown)) continue;
       // Farol checks the folder of an unknown file outcome itself.
       if (step === "computer") {
-        const checking = settings.computer.workspaces.every(
-          (folder) => folder.accessCheck,
-        );
+        const check =
+          snapshot.configuration?.status === "ready"
+            ? snapshot.configuration.folderCheck
+            : undefined;
+        const checking = check === "checking" || check === "waiting";
         rows.push({
           id: "setup:computer",
           label: "Workspace access",
           state: checking ? "pending" : "unknown",
           cause: checking
             ? "Farol is checking folder access."
-            : "Workspace access has not passed its check.",
+            : check === "stop-unconfirmed"
+              ? "The connection stop is not confirmed, so folder access is not checked."
+              : "Workspace access has not passed its check.",
         });
       } else
         rows.push({

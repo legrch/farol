@@ -15,6 +15,7 @@ import {
   settingsError,
   withoutRecovery,
 } from "./rules";
+import { ownerSettingsComputerApproval } from "../../../modules/computer/infra/repo/settings";
 
 const COMPUTER_ID = "5f7c2b0e-3a1d-4e8b-9c6a-0d4f1e2b3a45";
 const sha = (digit: string): string => digit.repeat(64);
@@ -407,6 +408,8 @@ describe("the generation of a new file mark", () => {
       },
     };
   };
+  const approval = (settings: ProductSettings) =>
+    ownerSettingsComputerApproval(settings, 0);
   const mark = (settings: ProductSettings): ProductSettings => ({
     ...settings,
     setup: {
@@ -425,7 +428,7 @@ describe("the generation of a new file mark", () => {
     const generation = before.computer.generation;
     const after = carriedConnectorRuntime(
       before,
-      advanceMarkedGeneration(before, mark(before)),
+      advanceMarkedGeneration(before, mark(before), approval),
     );
     expect(after.computer.generation).toBe(generation + 1);
     expect(after.computer.workspaces[0]!.accessCheck?.computerGeneration).toBe(
@@ -438,10 +441,49 @@ describe("the generation of a new file mark", () => {
     expect(invalidateStaleConnectorRuntime(after)).toBe(after);
   });
 
+  it("moves a drained runtime with its own check, and leaves a ready one to it", () => {
+    const before = shell();
+    const moved: ProductSettings = {
+      ...before,
+      computer: {
+        ...before.computer,
+        generation: before.computer.generation + 1,
+      },
+    };
+    expect(carriedConnectorRuntime(before, moved)).toBe(moved);
+    const drained = (settings: ProductSettings): ProductSettings => ({
+      ...settings,
+      connectors: {
+        ...settings.connectors,
+        secureMcp: {
+          ...settings.connectors.secureMcp,
+          runtime: {
+            ...settings.connectors.secureMcp.runtime!,
+            state: "unreachable",
+          },
+        },
+      },
+      setup: {
+        ...settings.setup,
+        connect: {
+          ...settings.setup.connect,
+          unavailable: "CONNECTOR_UPDATE_DRAINED",
+        },
+      },
+    });
+    expect(
+      carriedConnectorRuntime(drained(before), drained(moved)).connectors
+        .secureMcp.runtime,
+    ).toMatchObject({
+      state: "unreachable",
+      computerGeneration: moved.computer.generation,
+    });
+  });
+
   it("stays where the mark approves the same", () => {
     const before = shell("verification");
     const marked = mark(before);
-    expect(advanceMarkedGeneration(before, marked)).toBe(marked);
+    expect(advanceMarkedGeneration(before, marked, approval)).toBe(marked);
     expect(carriedConnectorRuntime(before, marked)).toBe(marked);
   });
 });

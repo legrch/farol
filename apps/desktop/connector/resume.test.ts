@@ -27,7 +27,6 @@ function build(
     destroyed: boolean;
     startupStage: ConnectorResumePorts["startupStage"];
     watch: () => void;
-    recheck: ConnectorResumePorts["recheck"];
   }> = {},
 ) {
   const log: string[] = [];
@@ -60,12 +59,6 @@ function build(
       return unavailable;
     },
     cancelled: () => state.cancelled,
-    recheck:
-      overrides.recheck ??
-      (async (resumable) => {
-        log.push(`recheck:${resumable}`);
-        return false;
-      }),
     desktopAdmission: {
       closed: () => state.closed,
       get quitInProgress() {
@@ -115,7 +108,6 @@ describe("connector resume", () => {
       });
       await startConnectorResume(ports);
       expect(log).toEqual([
-        "recheck:true",
         "snapshot",
         `stage:${stage}`,
         "notify",
@@ -136,7 +128,7 @@ describe("connector resume", () => {
     expect(log.some((entry) => /^(start|verify:)/u.test(entry))).toBe(false);
   });
 
-  it("settles a saved file mark, then takes the snapshot the resume decides on", async () => {
+  it("takes the first snapshot before the resume and hands it to the policy", async () => {
     const seen: unknown[] = [];
     const { ports, log } = build({
       resume: async (input) => {
@@ -145,8 +137,9 @@ describe("connector resume", () => {
         return "skipped";
       },
     });
-    await startConnectorResume(ports);
-    expect(log.slice(0, 3)).toEqual(["recheck:true", "snapshot", "resume"]);
+    const promise = startConnectorResume(ports);
+    expect(log).toEqual(["snapshot", "resume"]);
+    await promise;
     expect(seen).toEqual([{ ...ports.launch, snapshot: unavailable }]);
   });
 
@@ -160,35 +153,12 @@ describe("connector resume", () => {
       },
     });
     await startConnectorResume(ports);
-    expect(log.slice(0, 5)).toEqual([
-      "recheck:true",
+    expect(log.slice(0, 4)).toEqual([
       "snapshot",
       "snapshot",
       "verify:w1",
       "start",
     ]);
-  });
-
-  it("does not resume a connection the file mark check already started", async () => {
-    const { ports, log } = build({ recheck: async () => true });
-    await startConnectorResume(ports);
-    expect(log).toEqual([
-      "stage:connector-resumed",
-      "notify",
-      "watch",
-      "finish",
-      "notify",
-    ]);
-  });
-
-  it.each([
-    ["cancelled by Quit", { cancelled: true }],
-    ["refused for an unsettled drift withdrawal", { driftSettled: false }],
-    ["closed to new work", { closed: true }],
-  ])("settles no file mark when %s", async (_name, overrides) => {
-    const { ports, log } = build(overrides);
-    await startConnectorResume(ports);
-    expect(log.some((entry) => entry.startsWith("recheck"))).toBe(false);
   });
 
   it("lets the policy continue only while settled, not cancelled and admission open", async () => {
@@ -267,7 +237,6 @@ describe("connector resume", () => {
       await startConnectorResume(ports);
       expect(sent).toEqual([]);
       expect(log).toEqual([
-        "recheck:true",
         "snapshot",
         "resume",
         "stage:connector-resumed",
@@ -286,7 +255,6 @@ describe("connector resume", () => {
     });
     await expect(startConnectorResume(ports)).resolves.toBeUndefined();
     expect(log).toEqual([
-      "recheck:true",
       "snapshot",
       "resume",
       "stage:connector-resume-failed",
@@ -313,13 +281,7 @@ describe("connector resume", () => {
       },
     });
     await expect(startConnectorResume(ports)).rejects.toThrow("STAGE_FAILED");
-    expect(log).toEqual([
-      "recheck:true",
-      "snapshot",
-      "resume",
-      "finish",
-      "notify",
-    ]);
+    expect(log).toEqual(["snapshot", "resume", "finish", "notify"]);
   });
 
   it("does not start the watch twice when the watch itself throws", async () => {

@@ -11,6 +11,7 @@ import {
   computerConnectorAdmission,
   type SummaryFenceRecovery,
 } from "../recovery/fence";
+import { drainedRuntime } from "./resumption";
 import type { verifySelectedTunnelClient } from "./executable";
 import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import {
@@ -307,7 +308,12 @@ export function createConnectorStart(ports: ConnectorStartPorts) {
         return configurationFailure("CONNECTOR_STOP_UNCONFIRMED");
       }
     }
-    if (repair || resumeAfterQuit) {
+    // A drained runtime holds no live proof, and it is what a start that is
+    // refused below still owes: an automatic start leaves it saved.
+    const saved = configuration()!.snapshot();
+    const owed =
+      !repair && saved.status === "ready" && drainedRuntime(saved.settings);
+    if ((repair || resumeAfterQuit) && !owed) {
       if (!startPermitted()) return startRefusal();
       // The previous process has exited. Withdraw its live proof under this
       // start reservation before any new launch can succeed or be refused.

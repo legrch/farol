@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ProductSettingsSchema,
   type ProductConfigurationCommand,
+  type ProductConfigurationSnapshot,
   type ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
 import { DesktopAdmission } from "../host/admission";
@@ -9,7 +10,8 @@ import { AuthorityTransitionReservation } from "../host/transition";
 import { createMarkRecheck, type MarkRecheckPorts } from "./recheck";
 
 // The check over fake owners and the real admission and transition
-// reservations. The writer's own revision fence is proven over the real
+// reservations: the fake connector start and Stop take and refuse them as the
+// product's do. The writer's own revision fence is proven over the real
 // settings service in tests/integration/product-configuration.test.ts.
 
 const buildId = "a".repeat(64);
@@ -18,9 +20,9 @@ const written = "00000000-0000-4000-8000-000000000002";
 const other = "00000000-0000-4000-8000-000000000003";
 const identity = { device: "5", inode: "98" };
 
-function access(computerGeneration: number) {
+function access(computerGeneration: number, build = buildId) {
   return {
-    buildId,
+    buildId: build,
     computerGeneration,
     verifiedAt: at,
     rootIdentity: identity,
@@ -132,6 +134,8 @@ function pendingWork() {
   };
 }
 
+const drainedCode = "CONNECTOR_UPDATE_DRAINED";
+
 function world(options: { running?: boolean; marked?: boolean } = {}) {
   const settings = ready();
   if (options.marked ?? true) markUnknown(settings);
@@ -145,26 +149,73 @@ function world(options: { running?: boolean; marked?: boolean } = {}) {
     measured: identity as typeof identity | null,
     answer: (async () => "passed") as () => Promise<"passed" | "failed">,
     stop: async () => {},
+    start: async () => true,
+    withdraws: true,
   };
   const commands: ProductConfigurationCommand[] = [];
   const log: string[] = [];
-  const retries: (() => void)[] = [];
+  const timers: (() => void)[] = [];
   const cancelled: number[] = [];
+  const views: (string | undefined)[] = [];
   const desktopAdmission = new DesktopAdmission(pendingWork());
   const authorityTransitions = new AuthorityTransitionReservation();
+  const snapshot = (): ProductConfigurationSnapshot => ({
+    status: "ready",
+    settings: structuredClone(state.settings),
+  });
+  const folderOf = (workspaceId: string) =>
+    state.settings.computer.workspaces.find(
+      (folder) => folder.workspaceId === workspaceId,
+    )!;
+  const runtime = () => state.settings.connectors.secureMcp.runtime;
+
+  async function verify(
+    command: Extract<
+      ProductConfigurationCommand,
+      { kind: "computer.verify-workspace" }
+    >,
+  ) {
+    const answer = await state.answer();
+    // As the writer does: a result for an older document is not recorded.
+    if (
+      command.expectedRevision !== undefined &&
+      command.expectedRevision !== state.settings.revision
+    )
+      return { ok: false, error: "AUTHORITY_CHANGE_IN_PROGRESS" };
+    if (answer === "failed") return { ok: false, error: "WORKSPACE_DENIED" };
+    state.settings.revision++;
+    folderOf(command.workspaceId).accessCheck = access(7);
+    state.settings.setup.computer = {
+      ...state.settings.setup.computer,
+      reachable: "reachable",
+      verified: witness(command.workspaceId),
+      needsAction: null,
+      outcomeUnknown: false,
+    };
+    return { ok: true };
+  }
 
   const ports: MarkRecheckPorts = {
     configuration: () => ({
-      snapshot: () => ({
-        status: "ready" as const,
-        settings: structuredClone(state.settings),
-      }),
+      snapshot,
       recordFolderAccessCheck: (async (workspaceId: string) => {
         log.push(`withdraw:${workspaceId}`);
+        if (!state.withdraws) return { ok: false };
         state.settings.revision++;
-        state.settings.computer.workspaces.find(
-          (folder) => folder.workspaceId === workspaceId,
-        )!.accessCheck = null;
+        folderOf(workspaceId).accessCheck = null;
+        return { ok: true };
+      }) as never,
+      recordSecureMcpDrained: (async () => {
+        log.push("saved");
+        const saved = runtime();
+        if (saved?.state === "ready") {
+          state.settings.revision++;
+          state.settings.connectors.secureMcp.runtime = {
+            ...saved,
+            state: "unreachable",
+          };
+          state.settings.setup.connect.unavailable = drainedCode;
+        }
         return { ok: true };
       }) as never,
     }),
@@ -182,50 +233,86 @@ function world(options: { running?: boolean; marked?: boolean } = {}) {
     command: async (command) => {
       commands.push(command);
       log.push(command.kind);
-      if (command.kind !== "computer.verify-workspace") return { ok: true };
-      const answer = await state.answer();
-      // As the writer does: a result for an older document is not recorded.
-      if (
-        command.expectedRevision !== undefined &&
-        command.expectedRevision !== state.settings.revision
-      )
-        return { ok: false };
-      if (answer === "failed") return { ok: false };
-      state.settings.revision++;
-      state.settings.setup.computer = {
-        ...state.settings.setup.computer,
-        reachable: "reachable",
-        verified: witness(command.workspaceId),
-        needsAction: null,
-        outcomeUnknown: false,
-      };
-      return { ok: true };
+      return command.kind === "computer.verify-workspace"
+        ? verify(command)
+        : { ok: true };
     },
     stopConnector: async () => {
       log.push("drain");
       await state.stop();
       state.running = false;
     },
+    // The product's start reserves both before it does anything.
     startConnector: async () => {
       log.push("start");
-      state.running = true;
-      return { ok: true };
+      if (desktopAdmission.occupied("connector-task")) return { ok: false };
+      const transition = authorityTransitions.tryReserve("connector-start");
+      if (!transition) return { ok: false };
+      const admission = desktopAdmission.reserveAdmitted("connector-task");
+      try {
+        if (!(await state.start())) return { ok: false };
+        state.running = true;
+        state.settings.revision++;
+        state.settings.setup.connect.unavailable = null;
+        state.settings.connectors.secureMcp.runtime = {
+          ...ready().connectors.secureMcp.runtime!,
+        };
+        return { ok: true };
+      } finally {
+        admission.release();
+        transition.release();
+      }
     },
-    changed: () => {},
+    cancelConnectorStart: () => log.push("cancel-start"),
+    changed: () => views.push(undefined),
     later: (work) => {
-      retries.push(work);
-      return () => cancelled.push(retries.indexOf(work));
+      timers.push(work);
+      return () => cancelled.push(timers.indexOf(work));
     },
   };
-  const recheck = createMarkRecheck(ports);
-  const command = (kind: string) =>
-    recheck.around({ kind }, async () => ({ ok: true }));
-  const verifications = () =>
-    commands.filter((sent) => sent.kind === "computer.verify-workspace");
-  const marked = () => state.settings.setup.computer.outcomeUnknown;
-  const checks = () =>
-    state.settings.computer.workspaces.filter((folder) => folder.accessCheck)
-      .length;
+  let recheck = createMarkRecheck(ports);
+
+  const launch = (
+    input: Partial<{ previousRunClean: boolean; mayContinue: boolean }> = {},
+  ) =>
+    recheck.resume(
+      {
+        environment: "preview",
+        buildEnvironment: "preview",
+        previousRunClean: input.previousRunClean ?? true,
+        buildId,
+        snapshot: snapshot(),
+      },
+      {
+        current: snapshot,
+        mayContinue: () => input.mayContinue ?? true,
+        verifyWorkspace: (workspaceId) =>
+          ports.command({ kind: "computer.verify-workspace", workspaceId }),
+        start: () => ports.startConnector(),
+      },
+    );
+  // Any product command; the reply carries what the window is told.
+  const command = (kind: string, run?: () => Promise<{ ok: boolean }>) =>
+    recheck.around({ kind }, async () => ({
+      ...(run ? await run() : { ok: true }),
+      snapshot: snapshot(),
+    }));
+  // The owner's ordinary Stop: refused while a connector task holds the lane.
+  const stop = () =>
+    command("connector.stop", async () => {
+      if (desktopAdmission.occupied("connector-task")) return { ok: false };
+      state.running = false;
+      state.settings.revision++;
+      state.settings.setup.connect.unavailable = null;
+      state.settings.connectors.secureMcp.runtime = null;
+      return { ok: true };
+    });
+  const view = async () => {
+    const reply = await command("computer.list-workspace");
+    return reply.snapshot.status === "ready"
+      ? reply.snapshot.folderCheck
+      : undefined;
+  };
   return {
     ports: ports as {
       -readonly [K in keyof MarkRecheckPorts]: MarkRecheckPorts[K];
@@ -233,21 +320,32 @@ function world(options: { running?: boolean; marked?: boolean } = {}) {
     state,
     log,
     commands,
-    retries,
+    timers,
     cancelled,
+    views,
     desktopAdmission,
     authorityTransitions,
-    recheck,
+    launch,
     command,
-    verifications,
-    marked,
-    checks,
+    stop,
+    view,
+    restart: () => (recheck = createMarkRecheck(ports)),
+    marked: () => state.settings.setup.computer.outcomeUnknown,
+    verified: () =>
+      commands.flatMap((sent) =>
+        sent.kind === "computer.verify-workspace" ? [sent.workspaceId] : [],
+      ),
+    checks: () =>
+      state.settings.computer.workspaces.filter((folder) => folder.accessCheck)
+        .length,
+    drained: () => state.settings.setup.connect.unavailable === drainedCode,
+    folderOf,
   };
 }
 
 // The check runs after the command's reply, on its own.
 const flush = async () => {
-  for (let turn = 0; turn < 20; turn++)
+  for (let turn = 0; turn < 30; turn++)
     await new Promise((resolve) => setImmediate(resolve));
 };
 
@@ -257,23 +355,32 @@ function held<T>() {
   return { promise, resolve };
 }
 
-describe("unknown file mark check", () => {
-  it("answers the command first, then verifies the written folder and clears the mark", async () => {
-    const w = world({ marked: false });
-    const reply = await w.recheck.around(
-      { kind: "computer.apply-workspace-edit" },
-      async () => {
-        markUnknown(w.state.settings);
-        w.state.settings.computer.pendingEdit = {
-          workspaceId: written,
-        } as never;
-        return { ok: false, error: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" };
-      },
-    );
-    expect(reply.error).toBe("WORKSPACE_MUTATION_OUTCOME_UNKNOWN");
+type World = ReturnType<typeof world>;
+
+// A session that launched without a mark, then met an unknown edit.
+async function edited(options: { running?: boolean } = {}) {
+  const w = world({ ...options, marked: false });
+  await w.launch({ previousRunClean: false, mayContinue: false });
+  markUnknown(w.state.settings);
+  return w;
+}
+
+describe("unknown file mark: after an edit", () => {
+  it("answers the command first, then stops, saves, checks the written folder and starts again", async () => {
+    const w = world({ marked: false, running: true });
+    await w.launch({ mayContinue: false });
+    const reply = await w.command("computer.apply-workspace-edit", async () => {
+      markUnknown(w.state.settings);
+      w.state.settings.computer.pendingEdit = {
+        workspaceId: written,
+      } as never;
+      return { ok: false };
+    });
+    expect(reply.snapshot).toMatchObject({ folderCheck: "checking" });
     await flush();
     // The record the window still has to take up is not checked over.
-    expect(w.verifications()).toEqual([]);
+    expect(w.verified()).toEqual([]);
+    expect(await w.view()).toBe("waiting");
 
     w.state.settings.computer.pendingEdit = null;
     w.state.settings.revision++;
@@ -281,192 +388,257 @@ describe("unknown file mark check", () => {
     await w.command("computer.acknowledge-workspace-edit");
     await flush();
     // Only the check is ever sent: no write, no journal or ledger command.
+    // The revision is that of the saved drain.
     expect(w.commands).toEqual([
       {
         kind: "computer.verify-workspace",
         workspaceId: written,
-        expectedRevision: revision,
+        expectedRevision: revision + 1,
       },
     ]);
+    expect(w.log).toEqual([
+      "drain",
+      "saved",
+      "computer.verify-workspace",
+      "start",
+    ]);
     expect(w.marked()).toBe(false);
-  });
-
-  it("keeps the mark after a failed check, tries once more after the delay, then shows the access problem", async () => {
-    const w = world();
-    w.state.answer = async () => "failed";
-    await w.recheck.settle();
-    expect(w.marked()).toBe(true);
-    expect(w.verifications()).toHaveLength(1);
-    expect(w.retries).toHaveLength(1);
-    expect(w.checks()).toBe(2);
-    // Nothing else tries while the retry is waiting.
-    await w.command("computer.list-workspace");
-    await flush();
-    expect(w.verifications()).toHaveLength(1);
-
-    w.retries[0]!();
-    await flush();
-    expect(w.verifications()).toHaveLength(2);
-    expect(w.marked()).toBe(true);
-    expect(w.checks()).toBe(0);
-    await w.command("computer.list-workspace");
-    await flush();
-    expect(w.verifications()).toHaveLength(2);
-    expect(w.retries).toHaveLength(1);
-  });
-
-  it("counts a check for nothing when a second unknown write lands during it", async () => {
-    const w = world();
-    const first = held<"passed">();
-    w.state.answer = () => first.promise;
-    const settled = w.recheck.settle();
-    await flush();
-    markUnknown(w.state.settings);
-    // A second command during the check starts no second one.
-    await w.command("computer.apply-workspace-edit");
-    await flush();
-    expect(w.verifications()).toHaveLength(1);
-    first.resolve("passed");
-    await settled;
-    expect(w.marked()).toBe(true);
-    w.state.answer = async () => "passed";
-    w.retries[0]!();
-    await flush();
-    expect(w.marked()).toBe(false);
-  });
-
-  it("looks again after a check for a mark recorded while it finished", async () => {
-    const w = world({ running: true });
-    const started = held<void>();
-    const start = w.ports.startConnector;
-    w.ports.startConnector = async () => {
-      await started.promise;
-      return start();
-    };
-    const settled = w.recheck.settle();
-    await flush();
-    markUnknown(w.state.settings);
-    await w.command("computer.apply-workspace-edit");
-    started.resolve();
-    await settled;
-    await flush();
-    expect(w.verifications()).toHaveLength(2);
-    expect(w.marked()).toBe(false);
-  });
-
-  it("gives a new mark its own two attempts", async () => {
-    const w = world();
-    await w.recheck.settle();
-    expect(w.marked()).toBe(false);
-    markUnknown(w.state.settings);
-    await w.recheck.settle();
-    expect(w.marked()).toBe(false);
-    expect(w.verifications()).toHaveLength(2);
-  });
-
-  it("drops the waiting retry once the owner has settled the mark", async () => {
-    const w = world();
-    w.state.answer = async () => "failed";
-    await w.recheck.settle();
-    w.state.settings.setup.computer.outcomeUnknown = false;
-    await w.recheck.settle();
-    expect(w.cancelled).toEqual([0]);
-  });
-
-  it("does nothing without a mark", async () => {
-    const w = world({ marked: false, running: true });
-    expect(await w.recheck.settle(true)).toBe(false);
-    expect(w.log).toEqual([]);
-  });
-
-  it("stops a running connector, verifies, then starts it again", async () => {
-    const w = world({ running: true });
-    await w.recheck.settle();
-    expect(w.log).toEqual(["drain", "computer.verify-workspace", "start"]);
+    expect(w.state.running).toBe(true);
     expect(w.desktopAdmission.occupied("connector-task")).toBe(false);
     expect(w.authorityTransitions.current()).toBeNull();
+    expect(await w.view()).toBeUndefined();
   });
 
-  it("leaves the connector stopped after a failed check", async () => {
-    const w = world({ running: true });
-    w.state.answer = async () => "failed";
-    await w.recheck.settle();
-    w.retries[0]!();
+  it("starts no connector that was not owed", async () => {
+    const w = await edited();
+    w.state.settings.connectors.secureMcp.runtime = null;
+    await w.command("computer.list-workspace");
     await flush();
-    expect(w.log).not.toContain("start");
-  });
-
-  it("starts the connector it owes when the retry passes", async () => {
-    const w = world({ running: true });
-    w.state.answer = async () => "failed";
-    await w.recheck.settle();
-    w.state.answer = async () => "passed";
-    w.retries[0]!();
-    await flush();
-    expect(w.log.at(-1)).toBe("start");
-  });
-
-  it("starts no connector that was not running", async () => {
-    const w = world();
-    expect(await w.recheck.settle()).toBe(false);
     expect(w.marked()).toBe(false);
     expect(w.log).toEqual(["computer.verify-workspace"]);
   });
 
-  it("settles a saved mark at start and resumes the previous connection", async () => {
-    const w = world();
-    expect(await w.recheck.settle(true)).toBe(true);
+  it("does not stop a connector it could not give back, and checks once it is gone", async () => {
+    const w = await edited({ running: true });
+    w.state.settings.connectors.secureMcp.runtime = null;
+    expect(await w.view()).toBe("checking");
+    await flush();
+    expect(w.log).toEqual([]);
+    w.state.running = false;
+    await w.command("computer.list-workspace");
+    await flush();
     expect(w.marked()).toBe(false);
-    expect(w.log).toEqual(["computer.verify-workspace", "start"]);
   });
 
-  it("starts no connection at start that the owner had stopped", async () => {
+  it("goes on to no plain resume once the mark has gone", async () => {
+    const w = world({ marked: false });
+    await w.launch({ mayContinue: false });
+    await w.command("computer.list-workspace");
+    await flush();
+    expect(w.log).toEqual([]);
+  });
+
+  it("does nothing before the launch resume has looked", async () => {
+    const w = world();
+    await w.command("computer.list-workspace");
+    await flush();
+    expect(w.log).toEqual([]);
+  });
+});
+
+describe("unknown file mark: at launch", () => {
+  it("saves the previous connection as owed, checks and starts it", async () => {
+    const w = world();
+    expect(await w.launch()).toBe("started");
+    expect(w.marked()).toBe(false);
+    expect(w.log).toEqual(["saved", "computer.verify-workspace", "start"]);
+  });
+
+  it("starts nothing after an unclean run, and the saved debt is paid by the next launch", async () => {
+    const w = world();
+    expect(await w.launch({ previousRunClean: false })).toBe("passed");
+    expect(w.drained()).toBe(true);
+    w.restart();
+    expect(await w.launch()).toBe("started");
+  });
+
+  it("starts no connection the owner had stopped", async () => {
     const w = world();
     w.state.settings.connectors.secureMcp.runtime = null;
-    expect(await w.recheck.settle(true)).toBe(false);
-    expect(w.marked()).toBe(false);
+    expect(await w.launch()).toBe("passed");
     expect(w.log).not.toContain("start");
   });
 
-  it("does not stop a connector it could not give back, and checks once it is gone", async () => {
-    const w = world({ running: true });
-    w.state.settings.connectors.secureMcp.runtime = null;
-    await w.recheck.settle();
-    expect(w.log).toEqual([]);
+  it("checks the other folders of an older build after the marked one, then starts", async () => {
+    const w = world();
+    w.folderOf(written).accessCheck = access(7, "d".repeat(64));
+    expect(await w.launch()).toBe("started");
+    // With no record of the write left, the first folder is the marked one.
+    expect(w.verified()).toEqual([other, written]);
+  });
+
+  it("answers a refused start and sends it no second time; the next launch does", async () => {
+    const w = world();
+    w.state.start = async () => false;
+    expect(await w.launch()).toBe("start-refused");
+    await w.command("computer.list-workspace");
+    await flush();
+    expect(w.log.filter((entry) => entry === "start")).toHaveLength(1);
+    expect(w.drained()).toBe(true);
+    w.restart();
+    w.state.start = async () => true;
+    expect(await w.launch()).toBe("started");
+  });
+});
+
+describe("unknown file mark: failed check", () => {
+  it("tries once more after the delay, then withdraws the checks and keeps the debt", async () => {
+    const w = world();
+    w.state.answer = async () => "failed";
+    expect(await w.launch()).toBe("check-failed");
+    expect(w.timers).toHaveLength(1);
+    expect(w.checks()).toBe(2);
+    // No command cuts the delay short.
+    await w.command("computer.list-workspace");
+    await flush();
+    expect(w.verified()).toHaveLength(1);
+
+    w.timers[0]!();
+    await flush();
+    expect(w.verified()).toHaveLength(2);
     expect(w.marked()).toBe(true);
-    w.state.running = false;
-    await w.recheck.settle();
+    expect(w.checks()).toBe(0);
+    expect(w.drained()).toBe(true);
+    expect(await w.view()).toBe("failed");
+    await flush();
+    expect(w.verified()).toHaveLength(2);
+    expect(w.timers).toHaveLength(1);
+  });
+
+  it("takes a lost reply for a failed check, whatever the settings say", async () => {
+    const w = world();
+    w.state.answer = async () => {
+      w.state.settings.setup.computer.outcomeUnknown = false;
+      throw new Error("COMPUTER_UNAVAILABLE");
+    };
+    expect(await w.launch()).toBe("check-failed");
+    expect(w.log).not.toContain("start");
+  });
+
+  it("counts no attempt for a check another write of the settings beat, three times", async () => {
+    const w = world();
+    w.state.answer = async () => {
+      w.state.settings.revision++;
+      return "passed";
+    };
+    await w.launch();
+    for (let turn = 0; turn < 8 && w.timers[turn]; turn++) {
+      w.timers[turn]!();
+      await flush();
+    }
+    // Three free, then the two attempts.
+    expect(w.verified()).toHaveLength(5);
+    expect(w.checks()).toBe(0);
+  });
+
+  it("asks again whether anything is busy before it withdraws, and owes it until done", async () => {
+    const w = world();
+    w.state.answer = async () => "failed";
+    await w.launch();
+    let release = () => {};
+    w.state.answer = async () => {
+      release =
+        w.desktopAdmission.reserveAdmitted("workspace-mutation").release;
+      return "failed";
+    };
+    w.timers[0]!();
+    await flush();
+    expect(w.checks()).toBe(2);
+    expect(await w.view()).toBe("waiting");
+
+    release();
+    w.state.withdraws = false;
+    await w.command("computer.list-workspace");
+    await flush();
+    expect(w.checks()).toBe(2);
+    expect(await w.view()).toBe("waiting");
+
+    w.state.withdraws = true;
+    w.timers.at(-1)!();
+    await flush();
+    expect(w.checks()).toBe(0);
+    expect(w.verified()).toHaveLength(2);
+    expect(await w.view()).toBe("failed");
+  });
+
+  it.each([
+    ["is another directory", { device: "5", inode: "99" }],
+    ["cannot be measured", null],
+  ])(
+    "checks nothing when the folder at the path %s, and shows the access problem",
+    async (_name, measured) => {
+      const w = await edited({ running: true });
+      w.state.measured = measured;
+      await w.command("computer.list-workspace");
+      await flush();
+      expect(w.verified()).toEqual([]);
+      // No check is withdrawn while a connector still holds the grant.
+      expect(w.log).toEqual([
+        "drain",
+        "saved",
+        `withdraw:${other}`,
+        `withdraw:${written}`,
+      ]);
+      expect(await w.view()).toBe("failed");
+    },
+  );
+
+  it("checks a folder whose device number alone moved at a reboot", async () => {
+    const w = world();
+    w.state.measured = { device: "6", inode: "98" };
+    await w.launch();
     expect(w.marked()).toBe(false);
   });
 
-  it("never repeats an unconfirmed stop, and checks nothing behind it", async () => {
-    const w = world({ running: true });
-    w.state.stop = async () => {
-      throw new Error("CONNECTOR_STOP_UNCONFIRMED");
-    };
-    await w.recheck.settle();
-    await w.recheck.settle();
-    expect(w.log.filter((entry) => entry === "drain")).toHaveLength(1);
-    expect(w.verifications()).toEqual([]);
-    expect(w.marked()).toBe(true);
+  it("binds no unbound folder", async () => {
+    const w = world();
+    for (const folder of w.state.settings.computer.workspaces)
+      delete folder.rootIdentity;
+    expect(await w.launch()).toBe("check-failed");
+    expect(w.verified()).toEqual([]);
   });
 
-  type World = ReturnType<typeof world>;
-  it.each<[string, (w: World) => () => void]>([
+  it("drops the pending delay once the owner's choice has ended the mark", async () => {
+    const w = world();
+    w.state.answer = async () => "failed";
+    await w.launch();
+    w.state.settings.setup.computer.outcomeUnknown = false;
+    await w.command("computer.set-commands");
+    await flush();
+    expect(w.cancelled).toEqual([0]);
+  });
+});
+
+describe("unknown file mark: waiting", () => {
+  it.each<[string, boolean, (w: World) => () => void]>([
     [
       "a file write is running",
+      false,
       (w) => w.desktopAdmission.reserveAdmitted("workspace-mutation").release,
     ],
     [
       "a connector task is running",
+      false,
       (w) => w.desktopAdmission.reserveAdmitted("connector-task").release,
     ],
     [
       "another authority change holds the reservation",
+      false,
       (w) => w.authorityTransitions.tryReserve("authority-change")!.release,
     ],
     [
       "a delivered edit is not yet taken up",
+      false,
       (w) => {
         w.state.settings.computer.pendingEdit = {
           workspaceId: written,
@@ -476,6 +648,7 @@ describe("unknown file mark check", () => {
     ],
     [
       "an Agent is working",
+      false,
       (w) => {
         w.state.agent = true;
         return () => (w.state.agent = false);
@@ -483,179 +656,160 @@ describe("unknown file mark check", () => {
     ],
     [
       "the connector is starting",
+      false,
       (w) => {
         w.state.starting = Promise.resolve();
         return () => (w.state.starting = null);
       },
     ],
     [
-      "a connector effect is unconfirmed",
-      (w) => {
-        w.state.unresolved = true;
-        return () => (w.state.unresolved = false);
-      },
-    ],
-    [
       "the Go core is lost",
+      false,
       (w) => {
         w.state.core = false;
         return () => (w.state.core = true);
       },
     ],
     [
-      "the connector record is uncertain",
-      (w) => {
-        const runtime = w.state.settings.connectors.secureMcp.runtime!;
-        w.state.settings.connectors.secureMcp.runtime = {
-          ...runtime,
-          state: "outcome_unknown",
-        };
-        return () => (w.state.settings.connectors.secureMcp.runtime = runtime);
-      },
+      "a ChatGPT task may use the running connector",
+      true,
+      (w) => w.desktopAdmission.reserveAdmitted("chatgpt-task").release,
     ],
-  ])("waits while %s, without spending an attempt", async (_name, hold) => {
-    const w = world();
+    [
+      "a Codex host task may use the running connector",
+      true,
+      (w) => w.desktopAdmission.reserveAdmitted("codex-host-task").release,
+    ],
+  ])("waits while %s, spending no attempt", async (_name, running, hold) => {
+    const w = world({ running });
     const release = hold(w);
-    await w.recheck.settle();
+    expect(await w.launch()).toBe("waiting");
+    expect(w.log).toEqual([]);
+    expect(await w.view()).toBe("waiting");
+    // The delay alone looks again, however often it finds the same.
+    for (let turn = 0; turn < 3; turn++) {
+      w.timers.at(-1)!();
+      await flush();
+    }
     expect(w.log).toEqual([]);
     release();
-    await w.command("computer.list-workspace");
+    w.timers.at(-1)!();
     await flush();
     expect(w.marked()).toBe(false);
+  });
+
+  it.each<[string, (w: World) => void]>([
+    ["a connector effect is unconfirmed", (w) => (w.state.unresolved = true)],
+    [
+      "the connector record is uncertain",
+      (w) =>
+        (w.state.settings.connectors.secureMcp.runtime!.state =
+          "outcome_unknown"),
+    ],
+  ])("says the stop is not confirmed while %s", async (_name, break_) => {
+    const w = world();
+    break_(w);
+    expect(await w.launch()).toBe("check-failed");
+    expect(await w.view()).toBe("stop-unconfirmed");
+    expect(w.log).toEqual([]);
+  });
+
+  it("never repeats an unconfirmed stop, and checks nothing behind it", async () => {
+    const w = await edited({ running: true });
+    w.state.stop = async () => {
+      throw new Error("CONNECTOR_STOP_UNCONFIRMED");
+    };
+    await w.command("computer.list-workspace");
+    await flush();
+    await w.command("computer.list-workspace");
+    await flush();
+    expect(w.log).toEqual(["drain"]);
+    expect(await w.view()).toBe("stop-unconfirmed");
+    expect(w.timers).toEqual([]);
+    expect(w.desktopAdmission.occupied("connector-task")).toBe(false);
   });
 
   it("starts no check once Quit or an update has closed admission", async () => {
     const quit = world();
     quit.desktopAdmission.beginQuit();
-    await quit.recheck.settle(true);
+    expect(await quit.launch()).toBe("skipped");
     expect(quit.log).toEqual([]);
     const update = world();
     update.desktopAdmission.enterUpdate();
-    await update.recheck.settle(true);
+    expect(await update.launch()).toBe("skipped");
     expect(update.log).toEqual([]);
   });
 
   it("starts no connector when Quit arrives during the check", async () => {
-    const w = world({ running: true });
+    const w = world();
     const answer = held<"passed">();
     w.state.answer = () => answer.promise;
-    const settled = w.recheck.settle();
+    const launched = w.launch({ mayContinue: false });
     await flush();
-    w.desktopAdmission.beginQuit();
     answer.resolve("passed");
-    expect(await settled).toBe(false);
+    expect(await launched).toBe("passed");
     expect(w.log).not.toContain("start");
   });
+});
 
-  it("starts no connector when the owner stops during the check, and again only once asked", async () => {
-    const w = world({ running: true });
-    const answer = held<"passed">();
-    w.state.answer = () => answer.promise;
-    const settled = w.recheck.settle();
+describe("unknown file mark: the owner's Stop", () => {
+  it("cancels an automatic start at once, then stops what it started", async () => {
+    const w = world();
+    const started = held<boolean>();
+    w.state.start = () => started.promise;
+    const launched = w.launch();
     await flush();
-    await w.command("connector.stop");
-    answer.resolve("passed");
-    expect(await settled).toBe(false);
-    expect(w.marked()).toBe(false);
-    expect(w.log).not.toContain("start");
-
-    await w.command("connector.start");
-    markUnknown(w.state.settings);
-    w.state.running = true;
-    w.state.answer = async () => "passed";
-    await w.recheck.settle();
+    // The start holds the real lane, so an ordinary Stop would be refused now.
+    expect(w.desktopAdmission.occupied("connector-task")).toBe(true);
+    const stopped = w.stop();
+    expect(w.log.at(-1)).toBe("cancel-start");
+    started.resolve(true);
+    expect(await stopped).toMatchObject({ ok: true });
+    expect(await launched).toBe("started");
     await flush();
-    expect(w.log).toContain("start");
+    expect(w.state.running).toBe(false);
+    expect(w.state.settings.connectors.secureMcp.runtime).toBeNull();
+    expect(w.log.filter((entry) => entry === "start")).toHaveLength(1);
   });
 
-  it("makes the owner's Stop that met the drain, and starts nothing", async () => {
-    const w = world({ running: true });
+  it("waits for a drain under way, then stops, and nothing starts", async () => {
+    const w = await edited({ running: true });
     const drain = held<void>();
     w.state.stop = () => drain.promise;
-    const settled = w.recheck.settle();
+    await w.command("computer.list-workspace");
     await flush();
-    await w.command("connector.stop");
+    const stopped = w.stop();
     drain.resolve();
-    await settled;
-    expect(w.commands[0]).toEqual({ kind: "connector.stop" });
+    expect(await stopped).toMatchObject({ ok: true });
+    await flush();
+    expect(w.log).not.toContain("start");
+    expect(w.state.settings.connectors.secureMcp.runtime).toBeNull();
+    // Nothing is running or owed: the mark is still checked.
+    w.timers.at(-1)?.();
+    await flush();
     expect(w.marked()).toBe(false);
     expect(w.log).not.toContain("start");
   });
 
-  it("keeps the mark when the core is lost during the check", async () => {
-    const w = world();
-    w.state.answer = async () => {
-      w.state.core = false;
-      throw new Error("COMPUTER_UNAVAILABLE");
-    };
-    await w.recheck.settle();
-    expect(w.marked()).toBe(true);
-    w.retries[0]!();
-    await flush();
-    expect(w.verifications()).toHaveLength(1);
-    w.state.core = true;
-    w.state.answer = async () => "passed";
-    await w.recheck.settle();
-    expect(w.marked()).toBe(false);
-  });
-
-  it.each([
-    ["is another directory", { device: "5", inode: "99" }],
-    ["cannot be measured", null],
-  ])(
-    "checks nothing when the folder at the path %s, and shows the access problem",
-    async (_name, measured) => {
-      const w = world({ running: true });
-      w.state.measured = measured;
-      await w.recheck.settle();
-      expect(w.verifications()).toEqual([]);
-      // No check is withdrawn while a connector still holds the grant.
-      expect(w.log).toEqual([
-        "drain",
-        `withdraw:${other}`,
-        `withdraw:${written}`,
-      ]);
-      expect(w.marked()).toBe(true);
-      expect(w.checks()).toBe(0);
-    },
-  );
-
-  it("checks a folder whose device number alone moved at a reboot", async () => {
-    const w = world();
-    w.state.measured = { device: "6", inode: "98" };
-    await w.recheck.settle();
-    expect(w.marked()).toBe(false);
-  });
-
-  it("checks nothing once the owner has changed the saved access", async () => {
-    const w = world();
-    w.state.answer = async () => "failed";
-    await w.recheck.settle();
-    w.state.settings.computer.workspaces[0]!.access = "read";
-    w.retries[0]!();
-    await flush();
-    expect(w.verifications()).toHaveLength(1);
-    expect(w.marked()).toBe(true);
-  });
-
-  it("binds no unbound folder", async () => {
-    const w = world();
-    for (const folder of w.state.settings.computer.workspaces)
-      delete folder.rootIdentity;
-    await w.recheck.settle();
-    expect(w.verifications()).toEqual([]);
-  });
-
-  it("runs one check at a time", async () => {
-    const w = world();
+  it("is made at once during the check, and nothing starts", async () => {
+    const w = await edited({ running: true });
     const answer = held<"passed">();
     w.state.answer = () => answer.promise;
-    const first = w.recheck.settle();
-    const second = w.recheck.settle();
-    expect(second).toBe(first);
+    await w.command("computer.list-workspace");
     await flush();
+    expect(await w.stop()).toMatchObject({ ok: true });
     answer.resolve("passed");
-    await first;
-    expect(w.verifications()).toHaveLength(1);
+    await flush();
+    expect(w.log).not.toContain("start");
+    expect(w.log).not.toContain("cancel-start");
+  });
+
+  it("leaves the owner's own start to the ordinary refusal", async () => {
+    const w = world({ marked: false });
+    await w.launch({ mayContinue: false });
+    const admission = w.desktopAdmission.reserveAdmitted("connector-task");
+    expect(await w.stop()).toMatchObject({ ok: false });
+    expect(w.log).not.toContain("cancel-start");
+    admission.release();
   });
 });

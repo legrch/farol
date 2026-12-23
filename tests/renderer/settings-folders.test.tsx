@@ -25,8 +25,15 @@ function quiet(value = twoFolders()) {
   value.connectors.secureMcp.challenge = null;
   return value;
 }
-async function folders(value = readySettings()) {
-  const h = await mount({ step: "folders", value });
+async function folders(
+  value = readySettings(),
+  folderCheck?: NonNullable<Parameters<typeof mount>[0]>["folderCheck"],
+) {
+  const h = await mount({
+    step: "folders",
+    value,
+    ...(folderCheck ? { folderCheck } : {}),
+  });
   const row = (name: string) =>
     h.host.querySelector<HTMLElement>(
       `article[aria-label="Workspace ${name}"]`,
@@ -392,14 +399,31 @@ describe("Setup Folders page", () => {
     expect(reply.mock.calls[0]![0]).toEqual({ kind: "connector.stop" });
   });
 
-  it("asks nothing while Farol checks the folder of an unknown file outcome", async () => {
+  it.each(["checking", "waiting"] as const)(
+    "asks nothing while Farol is %s on the folder of an unknown file outcome",
+    async (check) => {
+      const value = quiet();
+      value.setup.computer.outcomeUnknown = true;
+      // The words come from the owner, not from the folders' own checks.
+      for (const folder of value.computer.workspaces) folder.accessCheck = null;
+      const h = await folders(value, check);
+      expect(h.host.textContent).toContain("Farol is checking folder access.");
+      expect(h.host.textContent).not.toContain("✓ Works");
+      expect(h.host.textContent).not.toContain(
+        "The last action could not be confirmed.",
+      );
+    },
+  );
+
+  it("says that a stop was not confirmed", async () => {
     const value = quiet();
     value.setup.computer.outcomeUnknown = true;
-    const h = await folders(value);
-    expect(h.host.textContent).toContain("Farol is checking folder access.");
-    expect(h.host.textContent).not.toContain("✓ Works");
+    const h = await folders(value, "stop-unconfirmed");
+    expect(h.host.textContent).toContain(
+      "The connection stop is not confirmed, so folder access is not checked.",
+    );
     expect(h.host.textContent).not.toContain(
-      "The last action could not be confirmed.",
+      "Farol is checking folder access.",
     );
   });
 
@@ -407,7 +431,7 @@ describe("Setup Folders page", () => {
     const value = quiet();
     value.setup.computer.outcomeUnknown = true;
     for (const folder of value.computer.workspaces) folder.accessCheck = null;
-    const h = await folders(value);
+    const h = await folders(value, "failed");
     const reply = vi.fn(async (_command: ProductConfigurationCommand) => ({
       ok: true as const,
       snapshot: h.configuration(),

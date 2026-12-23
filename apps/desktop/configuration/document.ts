@@ -8,6 +8,7 @@ import {
   carriedConnectorRuntime,
 } from "../../../src/apps/desktop/settings/rules";
 import { withLastVerifiedAttachmentKept } from "./legacy";
+import { standingApproval } from "../core/authority";
 import {
   validate,
   type SettingsStoreChange,
@@ -163,7 +164,7 @@ export function settingsStoreReplacement(
     };
     const marked = carriedConnectorRuntime(
       before,
-      advanceMarkedGeneration(before, candidate),
+      advanceMarkedGeneration(before, candidate, standingApproval),
     );
     return ProductSettingsSchema.parse(
       withLastVerifiedAttachmentKept(before, marked),

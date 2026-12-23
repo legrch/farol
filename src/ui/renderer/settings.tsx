@@ -8,6 +8,7 @@ import {
 import {
   commandAllowed,
   dependencyFences,
+  folderCheck,
   onlyFileMark,
 } from "./command-eligibility";
 import {
@@ -98,15 +99,16 @@ export function Settings({
     retained(snapshot),
   );
   // Once Farol's check of a saved unknown file outcome has failed, the folders
-  // hold no check, like every folder that has not passed one.
+  // hold no check, like every folder that has not passed one, and nothing here
+  // pauses their ordinary check.
   const fileMarkOnly =
     !feedback.unretained && onlyFileMark(snapshot, retained(snapshot));
   const computerPauseReason = fileMarkOnly
-    ? displayedSettings?.computer.workspaces.every(
-        (folder) => folder.accessCheck,
-      )
+    ? folderCheck(snapshot) === "checking"
       ? "Farol is checking folder access."
-      : null
+      : folderCheck(snapshot) === "stop-unconfirmed"
+        ? "The connection stop is not confirmed, so folder access is not checked."
+        : null
     : feedback.unretained || computerFences.unknown
       ? "The last action could not be confirmed. Refresh its saved result before continuing; do not repeat it."
       : computerFences.pending

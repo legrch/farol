@@ -31,6 +31,7 @@ import {
 } from "../../../src/pkg/product-settings/contract";
 import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import { ownerSettingsComputerApproval } from "../../../src/modules/computer/infra/repo/settings";
+import { standingApproval } from "../core/authority";
 import type { TaskSettingsComparator } from "../bridge/current";
 import type { SettingsStoreScope } from "./document";
 
@@ -644,7 +645,9 @@ export class ProductConfigurationService {
     });
   }
 
-  async recordSecureMcpDrainedForUpdate(): Promise<MutationResult> {
+  // A confirmed stop Farol made itself: the runtime stays saved, unreachable
+  // and owed back.
+  async recordSecureMcpDrained(): Promise<MutationResult> {
     return this.recordSecureMcpStopped(undefined, "update");
   }
 
@@ -1011,13 +1014,17 @@ export class ProductConfigurationService {
       result,
       (settings) => settings.setup.computer.outcomeUnknown,
       (settings) =>
-        advanceMarkedGeneration(settings, {
-          ...settings,
-          setup: {
-            ...settings.setup,
-            computer: { ...settings.setup.computer, outcomeUnknown: true },
+        advanceMarkedGeneration(
+          settings,
+          {
+            ...settings,
+            setup: {
+              ...settings.setup,
+              computer: { ...settings.setup.computer, outcomeUnknown: true },
+            },
           },
-        }),
+          standingApproval,
+        ),
     );
     return result;
   }

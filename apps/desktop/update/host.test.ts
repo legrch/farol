@@ -91,7 +91,7 @@ function fixture(
         status: "ready" as const,
         settings: guidedSettingsFixture(),
       }),
-      recordSecureMcpDrainedForUpdate: async () => {
+      recordSecureMcpDrained: async () => {
         throw new Error("Unexpected scripted drain");
       },
     }),

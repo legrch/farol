@@ -43,30 +43,41 @@ const causeOf = (snapshot: WindowSnapshot) =>
 
 describe("unresolved actions", () => {
   it("reports Farol's check of an unknown file outcome, then the folder's failure, without asking the owner to look", () => {
-    const marked = (accessCheck: object | null) =>
+    // The window takes the owner's word, whatever the folders hold.
+    const marked = (folderCheck?: string) =>
       ({
         ...initial,
         configuration: {
           status: "ready",
+          folderCheck,
           settings: {
             setup: { computer: { outcomeUnknown: true } },
-            computer: { pendingEdit: null, workspaces: [{ accessCheck }] },
+            computer: { pendingEdit: null, workspaces: [{ accessCheck: {} }] },
             connectors: { secureMcp: { runtime: null } },
           },
         },
       }) as unknown as WindowSnapshot;
-    const rows = (accessCheck: object | null) =>
-      unresolvedActions(marked(accessCheck)).map(({ state, cause }) => ({
+    const rows = (check?: string) =>
+      unresolvedActions(marked(check)).map(({ state, cause }) => ({
         state,
         cause,
       }));
-    expect(rows({})).toEqual([
-      { state: "pending", cause: "Farol is checking folder access." },
-    ]);
-    expect(rows(null)).toEqual([
+    for (const check of ["checking", "waiting"])
+      expect(rows(check)).toEqual([
+        { state: "pending", cause: "Farol is checking folder access." },
+      ]);
+    for (const check of ["failed", undefined])
+      expect(rows(check)).toEqual([
+        {
+          state: "unknown",
+          cause: "Workspace access has not passed its check.",
+        },
+      ]);
+    expect(rows("stop-unconfirmed")).toEqual([
       {
         state: "unknown",
-        cause: "Workspace access has not passed its check.",
+        cause:
+          "The connection stop is not confirmed, so folder access is not checked.",
       },
     ]);
   });

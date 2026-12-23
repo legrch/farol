@@ -4,7 +4,6 @@ import {
   type ProductSettings,
   type SetupStepId,
 } from "../../../pkg/product-settings/contract";
-import { ownerSettingsComputerApproval } from "../../../modules/computer/infra/repo/settings";
 
 // Pure invalidation and readiness rules over ProductSettings: no IO, no clock,
 // no store. Moved verbatim from configuration/product.ts.
@@ -274,9 +273,10 @@ export function invalidateStaleConnectorRuntime(
 export function advanceMarkedGeneration(
   before: ProductSettings,
   marked: ProductSettings,
+  approval: (settings: ProductSettings) => unknown,
 ): ProductSettings {
   const approved = (settings: ProductSettings) =>
-    JSON.stringify(ownerSettingsComputerApproval(settings, 0));
+    JSON.stringify(approval(settings));
   if (approved(before) === approved(marked)) return marked;
   const previous = before.computer.generation;
   return {
@@ -314,9 +314,10 @@ function ownerChoices(settings: ProductSettings): string {
   ]);
 }
 
-/** The saved connector runtime moves with the generation of a new file mark,
- * which the owner did not choose, without its live proofs: it is what the
- * connector still owes.
+/** The saved connector runtime moves with a generation the owner did not choose,
+ * without its live proofs: it is what the connector still owes. A new file mark
+ * moves whatever is saved; after it only a drained runtime moves, with the
+ * checks, because a ready one they made stale is restarted by their caller.
  */
 export function carriedConnectorRuntime(
   before: ProductSettings,
@@ -328,8 +329,11 @@ export function carriedConnectorRuntime(
   const marked =
     after.setup.computer.outcomeUnknown &&
     !before.setup.computer.outcomeUnknown;
+  const drained =
+    runtime?.state === "unreachable" &&
+    connect.unavailable === "CONNECTOR_UPDATE_DRAINED";
   if (
-    !marked ||
+    (!marked && !drained) ||
     after.computer.generation === before.computer.generation ||
     runtime === null ||
     runtime.computerGeneration !== before.computer.generation ||

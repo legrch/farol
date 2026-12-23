@@ -49,6 +49,11 @@ export type SettingsSearchResult = Omit<
 // Trusted desktop composition only. Go owns approval, live admission and durable
 // effects. This adapter retains exact acknowledgements and never reconstructs
 // authority from settings after an unknown response or restarts the backend.
+/** What the owner approves in these settings, apart from when it is read. */
+export function standingApproval(settings: ProductSettings) {
+  return ownerSettingsComputerApproval(settings, 0);
+}
+
 export class GoComputerAuthority {
   private blocked = false;
   private pending = false;

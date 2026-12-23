@@ -5,7 +5,11 @@ import {
 import { routeReadiness } from "../setup";
 import type { WindowSnapshot } from "./contract";
 import { signInPresentation } from "./sign-in-presentation";
-import { dependencyFences, onlyFileMark } from "./command-eligibility";
+import {
+  dependencyFences,
+  folderCheck,
+  onlyFileMark,
+} from "./command-eligibility";
 
 /** Read-only presentation of existing authority and receipts; never a grant. */
 export function computerSetup(snapshot: WindowSnapshot) {
@@ -94,9 +98,11 @@ export function computerSetup(snapshot: WindowSnapshot) {
     externalChallenge,
     embeddedChatGPT: signInPresentation(snapshot).label,
     label: onlyFileMark(snapshot)
-      ? settings?.computer.workspaces.every((folder) => folder.accessCheck)
+      ? folderCheck(snapshot) === "checking"
         ? "Connection check pending"
-        : "Setup needed"
+        : folderCheck(snapshot) === "stop-unconfirmed"
+          ? "Outcome unknown"
+          : "Setup needed"
       : unknown
         ? "Outcome unknown"
         : pending

@@ -30,6 +30,7 @@ import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
 
 import { taskPolicy, fixtureTaskModelPolicy } from "../fixtures/task-policy";
 import {
+  connectorResumable,
   resumeComputerConnector,
   shouldResumeComputerConnector,
 } from "../../apps/desktop/connector/resumption";
@@ -820,6 +821,24 @@ describe("unknown file mark and the saved connector", () => {
     },
   );
 
+  it("keeps the saved drain through the mark and the check that ends it", async () => {
+    const { service, workspaceId, rootIdentity, verification } =
+      await running("ready");
+    await service.recordComputerMutationOutcomeUnknown(workspaceId);
+    expect(await service.recordSecureMcpDrained()).toMatchObject({ ok: true });
+    const checked = await service.recordComputerVerification(
+      workspaceId,
+      verification,
+      { rootIdentity },
+    );
+    if (!checked.ok || checked.snapshot.status !== "ready")
+      throw new Error("check missing");
+    const settings = checked.snapshot.settings;
+    expect(settings.setup.computer.outcomeUnknown).toBe(false);
+    expect(settings.setup.connect.unavailable).toBe("CONNECTOR_UPDATE_DRAINED");
+    expect(connectorResumable(settings)).toBe(true);
+  });
+
   it("keeps an owner's own authority change withdrawing the runtime", async () => {
     const { service } = await running("ready");
     expect(await service.updateComputerCommands("verification")).toMatchObject({
@@ -1087,7 +1106,6 @@ describe("legacy live-only attachment capture at launch", () => {
       driftSettled,
       snapshot: () => service.snapshot(),
       cancelled: () => false,
-      recheck: async () => false,
       desktopAdmission: { closed: () => false, quitInProgress: false },
       verifyWorkspace: options.verifyWorkspace ?? (async () => ({ ok: false })),
       start,
@@ -1390,7 +1408,7 @@ describe("Computer evidence approval generations", () => {
         ).ok,
       ).toBe(true);
       if (mode === "update-drained")
-        expect((await service.recordSecureMcpDrainedForUpdate()).ok).toBe(true);
+        expect((await service.recordSecureMcpDrained()).ok).toBe(true);
       const before = service.snapshot();
       expect(approval(before).workspaces.map((w) => w.shellVerified)).toEqual([
         true,
@@ -1402,7 +1420,19 @@ describe("Computer evidence approval generations", () => {
         expect(snapshot).toMatchObject({
           settings: {
             computer: { generation: generation + 2 },
-            connectors: { secureMcp: { runtime: null } },
+            connectors: {
+              secureMcp: {
+                // A drained runtime moves with the check's own generations and
+                // stays owed until the launch succeeds.
+                runtime:
+                  mode === "update-drained"
+                    ? {
+                        state: "unreachable",
+                        computerGeneration: generation + 2,
+                      }
+                    : null,
+              },
+            },
           },
         });
         expect(
@@ -3299,7 +3329,7 @@ describe("Farol product configuration", () => {
       });
 
       if (refusal === undefined) {
-        const updateDrain = await service.recordSecureMcpDrainedForUpdate();
+        const updateDrain = await service.recordSecureMcpDrained();
         expect(updateDrain).toMatchObject({
           ok: true,
           snapshot: {

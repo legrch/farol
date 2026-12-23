@@ -258,6 +258,14 @@ export function onlyFileMark(
   return fences(false) && !fences(true);
 }
 
+// What Farol's own check of that mark is doing, as its owner says it.
+export function folderCheck(snapshot: WindowSnapshot) {
+  const configuration = snapshot.configuration;
+  const check =
+    configuration?.status === "ready" ? configuration.folderCheck : undefined;
+  return check === "waiting" ? "checking" : check;
+}
+
 export function commandAllowed(
   snapshot: WindowSnapshot,
   kind: Kind,

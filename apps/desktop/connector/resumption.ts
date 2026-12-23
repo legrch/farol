@@ -77,6 +77,14 @@ export function createUpdateAbortConnectorRecovery(
   };
 }
 
+/** A runtime Farol drained itself: unreachable, holding no proof, owed back. */
+export function drainedRuntime(settings: ProductSettings): boolean {
+  return (
+    settings.connectors.secureMcp.runtime?.state === "unreachable" &&
+    settings.setup.connect.unavailable === "CONNECTOR_UPDATE_DRAINED"
+  );
+}
+
 // The connector half of the resume rule: a previously ready Computer-only
 // route with its saved selection intact. An explicit Stop clears the saved
 // runtime, so it is not one. The unknown-file-mark check asks the same, because
@@ -89,10 +97,8 @@ export function connectorResumable(settings: ProductSettings): boolean {
     connector.credential === "stored" &&
     connector.tunnelId !== null &&
     connector.tunnelClient !== null &&
-    (connector.runtime?.state === "ready" ||
-      (connector.runtime?.state === "unreachable" &&
-        settings.setup.connect.unavailable === "CONNECTOR_UPDATE_DRAINED")) &&
-    connector.runtime.connectorGeneration === connector.generation &&
+    (connector.runtime?.state === "ready" || drainedRuntime(settings)) &&
+    connector.runtime?.connectorGeneration === connector.generation &&
     connector.runtime.computerGeneration === settings.computer.generation &&
     !connectorRuntimeUncertain(settings)
   );
@@ -209,6 +215,20 @@ export function isOwnVerificationRefresh(
       JSON.stringify(current.lastVerifiedAttachment) ===
         JSON.stringify(prior.attachment));
   if (!proofKept) return false;
+  // A drained runtime, which holds no live proof, moves with the generation.
+  if (delta === 1 && current.runtime !== null && drainedRuntime(before))
+    return (
+      current.generation === prior.generation &&
+      JSON.stringify(current.runtime) ===
+        JSON.stringify({
+          ...prior.runtime,
+          computerGeneration: after.computer.generation,
+        }) &&
+      current.challenge === null &&
+      current.attachment === null &&
+      JSON.stringify(after.setup.connect) ===
+        JSON.stringify(before.setup.connect)
+    );
   if (delta === 0)
     return (
       current.generation === prior.generation &&
@@ -229,7 +249,19 @@ export function isOwnVerificationRefresh(
   );
 }
 
+/** What the step over an unknown file mark left to the resume. Null: there is no
+ * mark. A string ends the resume. Otherwise the marked folder passed its check,
+ * and `restore` says that a running connector was stopped for it.
+ */
+export type MarkStep =
+  | null
+  | "skipped"
+  | "waiting"
+  | "check-failed"
+  | Readonly<{ restore: boolean }>;
+
 /** Compose the existing workspace check before a new-build connector start.
+ * A saved unknown file mark is settled first, by its owner's step.
  * Exactly empty workspace configuration needs no file verification.
  * The check must return a known success; readback cannot repair a lost reply.
  * Refresh already bound workspaces only, with the selected workspace last.
@@ -240,34 +272,60 @@ export async function resumeComputerConnector(
     buildId: string;
   },
   ports: Readonly<{
+    checkMark?(): Promise<MarkStep>;
     current(): ProductConfigurationSnapshot;
     mayContinue(): boolean;
     verifyWorkspace(workspaceId: string): Promise<{ ok: boolean }>;
     start(): Promise<{ ok: boolean }>;
   }>,
-): Promise<"skipped" | "verification-refused" | "started" | "start-refused"> {
-  if (!ports.mayContinue() || !shouldResumeComputerConnector(input))
-    return "skipped";
-  if (input.snapshot.status !== "ready") return "skipped";
-  const settings = input.snapshot.settings;
+): Promise<
+  | "skipped"
+  | "waiting"
+  | "check-failed"
+  | "passed"
+  | "verification-refused"
+  | "started"
+  | "start-refused"
+> {
+  const mark = (await ports.checkMark?.()) ?? null;
+  if (typeof mark === "string") return mark;
+  const state = mark
+    ? {
+        ...input,
+        previousRunClean: input.previousRunClean || mark.restore,
+        snapshot: ports.current(),
+      }
+    : input;
+  // After a passed check a resume that has nothing to start is still a pass.
+  const idle = mark ? "passed" : "skipped";
+  const failed = mark ? "check-failed" : "verification-refused";
+  if (!ports.mayContinue() || !shouldResumeComputerConnector(state))
+    return idle;
+  if (state.snapshot.status !== "ready") return idle;
+  const settings = state.snapshot.settings;
   const verified = settings.setup.computer.verified;
-  if (
-    settings.computer.workspaces.length > 0 &&
-    verified?.buildId !== input.buildId
-  ) {
-    if (!verified || verified.workspaceId === null) return "skipped";
+  const workspaces = identityBoundWorkspaces(settings.computer.workspaces);
+  // A new build: the whole selection, or after the marked folder's own check
+  // the other folders that still carry an old one.
+  const stale = mark
+    ? workspaces.some(
+        (workspace) =>
+          workspace.accessCheck &&
+          workspace.accessCheck.buildId !== input.buildId,
+      )
+    : settings.computer.workspaces.length > 0 &&
+      verified?.buildId !== input.buildId;
+  if (stale) {
+    if (!verified || verified.workspaceId === null) return idle;
     const selectedId = verified.workspaceId;
-    const workspaces = identityBoundWorkspaces(settings.computer.workspaces);
-    const ids = [
-      ...workspaces
-        .filter((workspace) => workspace.workspaceId !== selectedId)
-        .map((workspace) => workspace.workspaceId),
-      selectedId,
-    ];
+    const ids = workspaces
+      .filter((workspace) => workspace.workspaceId !== selectedId)
+      .map((workspace) => workspace.workspaceId);
+    if (!mark) ids.push(selectedId);
     let before = structuredClone(settings);
     for (const workspaceId of ids) {
       const result = await ports.verifyWorkspace(workspaceId);
-      if (!result.ok || !ports.mayContinue()) return "verification-refused";
+      if (!result.ok || !ports.mayContinue()) return failed;
       const current = ports.current();
       if (
         current.status !== "ready" ||
@@ -278,7 +336,7 @@ export async function resumeComputerConnector(
           input.buildId,
         )
       )
-        return "verification-refused";
+        return failed;
       before = structuredClone(current.settings);
     }
   }

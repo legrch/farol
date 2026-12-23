@@ -3,6 +3,8 @@ import {
   createUpdateAbortConnectorRecovery,
   shouldResumeComputerConnector,
   resumeComputerConnector,
+  isOwnVerificationRefresh,
+  type MarkStep,
 } from "./resumption";
 import {
   ProductSettingsSchema,
@@ -838,4 +840,89 @@ it("resumes known local runtime without replaying an uncertain external app chec
   expect(settings.setup.connect.outcomeUnknown).toBe(true);
   settings.connectors.secureMcp.runtime!.state = "outcome_unknown";
   expect(check(settings)).toBe(false);
+});
+
+// The mark step comes first: its answer ends the resume, or the marked folder
+// passed and the resume goes on from the settings as they are then.
+describe("the step over an unknown file mark", () => {
+  const buildId = "a".repeat(64);
+  function ports(
+    mark: MarkStep,
+    current = configured(),
+    start: { ok: boolean } = { ok: true },
+  ) {
+    return {
+      checkMark: vi.fn(async () => mark),
+      current: (): ProductConfigurationSnapshot => ({
+        status: "ready",
+        settings: current,
+      }),
+      mayContinue: () => true,
+      verifyWorkspace: vi.fn(async () => ({ ok: true })),
+      start: vi.fn(async () => start),
+    };
+  }
+  const input = (previousRunClean = true) => {
+    const settings = configured();
+    settings.setup.computer.outcomeUnknown = true;
+    settings.setup.computer.verified = null;
+    return {
+      environment: "preview" as const,
+      buildEnvironment: "preview" as const,
+      previousRunClean,
+      buildId,
+      snapshot: { status: "ready" as const, settings },
+    };
+  };
+
+  it.each(["skipped", "waiting", "check-failed"] as const)(
+    "ends the resume on %s",
+    async (mark) => {
+      const given = ports(mark);
+      expect(await resumeComputerConnector(input(), given)).toBe(mark);
+      expect(given.start).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["a clean previous run", true, false, "started"],
+    ["a connector stopped for the check", false, true, "started"],
+    ["an unclean previous run", false, false, "passed"],
+  ] as const)(
+    "goes on after a passed check with %s",
+    async (_name, clean, restore, status) => {
+      const given = ports({ restore });
+      expect(await resumeComputerConnector(input(clean), given)).toBe(status);
+    },
+  );
+
+  it("says the start was refused", async () => {
+    const given = ports({ restore: false }, configured(), { ok: false });
+    expect(await resumeComputerConnector(input(), given)).toBe("start-refused");
+  });
+
+  it("takes a drained runtime its own check moved, and no other change to it", async () => {
+    const drained = configured();
+    drained.connectors.secureMcp.runtime!.state = "unreachable";
+    drained.setup.connect.unavailable = "CONNECTOR_UPDATE_DRAINED";
+    const moved = structuredClone(drained);
+    moved.revision++;
+    moved.computer.generation++;
+    moved.connectors.secureMcp.runtime!.computerGeneration++;
+    moved.setup.computer.verified = {
+      ...moved.setup.computer.verified!,
+      configRevision: moved.computer.generation,
+    };
+    moved.computer.workspaces[0]!.accessCheck = {
+      buildId,
+      computerGeneration: moved.computer.generation,
+      verifiedAt: at,
+      rootIdentity: moved.computer.workspaces[0]!.rootIdentity!,
+    };
+    const owns = () =>
+      isOwnVerificationRefresh(drained, moved, workspaceId, buildId);
+    expect(owns()).toBe(true);
+    moved.connectors.secureMcp.runtime!.state = "ready";
+    expect(owns()).toBe(false);
+  });
 });

@@ -80,11 +80,18 @@ function configured() {
   };
   return ProductSettingsSchema.parse(value);
 }
-async function snapshot(value = configured()) {
+async function snapshot(
+  value = configured(),
+  folderCheck?: "checking" | "waiting" | "failed" | "stop-unconfirmed",
+) {
   const f = fixture();
   vi.mocked(f.api.bootstrap).mockResolvedValue({
     ...bootstrap(),
-    configuration: { status: "ready", settings: value },
+    configuration: {
+      status: "ready",
+      settings: value,
+      ...(folderCheck ? { folderCheck } : {}),
+    },
   });
   const c = new WindowController(f.api);
   try {
@@ -298,11 +305,13 @@ describe("current Computer setup projection", () => {
   it("names Farol's own check, not an unknown outcome, for a saved file mark", async () => {
     const value = configured();
     value.setup.computer.outcomeUnknown = true;
-    expect(computerSetup(await snapshot(value)).label).toBe(
-      "Connection check pending",
-    );
-    for (const folder of value.computer.workspaces) folder.accessCheck = null;
-    expect(computerSetup(await snapshot(value)).label).toBe("Setup needed");
+    const label = async (check?: Parameters<typeof snapshot>[1]) =>
+      computerSetup(await snapshot(value, check)).label;
+    expect(await label("checking")).toBe("Connection check pending");
+    expect(await label("waiting")).toBe("Connection check pending");
+    expect(await label("stop-unconfirmed")).toBe("Outcome unknown");
+    expect(await label("failed")).toBe("Setup needed");
+    expect(await label()).toBe("Setup needed");
     value.setup.connect.outcomeUnknown = true;
     expect(computerSetup(await snapshot(value)).label).toBe("Outcome unknown");
   });
