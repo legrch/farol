@@ -48,7 +48,7 @@ export type ConfigurationSupportPorts = Readonly<{
   openExternal: (url: string) => Promise<void>;
   selectedSupportExportTarget: () => Promise<string | null>;
   productTasksState: () => Readonly<{ tasks: readonly unknown[] }>;
-  operationsStore: () => Pick<OperationsStore, "own">;
+  operationsStore: () => Pick<OperationsStore, "flush" | "own">;
   // Go's report writer: the core's, and without one the bundled executable.
   desktopGoCore: () => Pick<DesktopGoCore, "exportSupport"> | null;
   supportWithoutCore: (
@@ -147,6 +147,9 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
           if (target === null) {
             return configurationFailure("SUPPORT_EXPORT_CANCELLED");
           }
+          // What was recorded last still waits to be sent, and may be why the
+          // report is wanted. A log that does not take it holds up nothing.
+          await operationsStore().flush(1000);
           const own = operationsStore().own();
           const identity = runtime()?.identity ?? null;
           const { electron, chrome } = process.versions;

@@ -398,8 +398,8 @@ failed one answers the last good rows marked incomplete and claims no running
 operation; without a core it does so at once and counts the waiting events as
 missing. The next successful or unchanged answer clears the mark. The
 interrupted-command notice is decided only on a complete read and is otherwise
-not written. The support report is a point-in-time view, not a flush
-acknowledgement.
+not written. The support report is a point-in-time view: the desktop first gives
+its queue up to one second to reach the log, and exports whether or not it did.
 
 Activity reads the same durable snapshot as Home's Recent activity. It offers
 source/outcome filters, search and expandable details. Unknown/pending rows link
