@@ -452,7 +452,7 @@ class Desktop {
         );
         const host = (code: string, outcome: "known" | "unknown") =>
           new ConnectorHostError(
-            outcome === "known" ? "failed" : "outcome_unknown",
+            outcome === "known" ? "refused" : "unknown",
             code,
             "computer.connector.open",
             id(++this.ids),
@@ -463,7 +463,7 @@ class Desktop {
           throw host("connector_open_refused_before_publication", "known");
         if (how === "lost") throw host("connector_open_unconfirmed", "unknown");
         if (how === "plain")
-          throw new BridgeError("failed", "SYNTHETIC_FAILURE");
+          throw new BridgeError("refused", "SYNTHETIC_FAILURE");
         if (how) throw new Error(how);
         this.binding = {
           buildId: fixtureBuildId,
