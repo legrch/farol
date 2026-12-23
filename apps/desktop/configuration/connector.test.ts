@@ -1296,22 +1296,36 @@ describe("Save over lost settings rules", () => {
 });
 
 describe("Save over an answer that is not the rule's", () => {
-  const fenced = (revision: number, more: object) =>
-    JSON.stringify({ revision, ...more });
+  type Answer = { revision: number; connect: { outcomeUnknown: boolean } };
 
-  it.each<[string, (revision: number) => string]>([
-    ["a list", () => "[]"],
-    ["nothing", () => "{}"],
-    ["an unknown field", (r) => fenced(r + 1, { extra: true })],
-    ["a skipped revision", (r) => fenced(r + 2, {})],
-    ["no fence", (r) => fenced(r + 1, {})],
-  ])("writes nothing and never calls the key store on %s", async (_, patch) => {
+  // Each case spoils Go's real answer in one way only.
+  it.each<[string, (answer: Answer) => unknown]>([
+    ["a list", () => []],
+    ["nothing", () => ({})],
+    ["an unknown field", (answer) => ({ ...answer, extra: true })],
+    [
+      "a skipped revision",
+      (answer) => ({ ...answer, revision: answer.revision + 1 }),
+    ],
+    [
+      "no fence",
+      (answer) => ({
+        ...answer,
+        connect: { ...answer.connect, outcomeUnknown: false },
+      }),
+    ],
+  ])("writes nothing and never calls the key store on %s", async (_, spoil) => {
     const h = await harness();
     const before = await h.settings.load();
-    h.rules.ask = async (revision) => ({
-      status: "answered",
-      patch: patch(revision),
-    });
+    const ask = h.rules.ask;
+    h.rules.ask = async (...request) => {
+      const ruling = await ask(...request);
+      if (ruling.status !== "answered") return ruling;
+      return {
+        status: "answered",
+        patch: JSON.stringify(spoil(JSON.parse(ruling.patch) as Answer)),
+      };
+    };
 
     expect(await h.configure(NEW_KEY)).toMatchObject({
       ok: false,
