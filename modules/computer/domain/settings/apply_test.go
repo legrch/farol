@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
 )
 
@@ -142,5 +143,24 @@ func TestFactsLeaveOutWhatHasItsOwnOwner(t *testing.T) {
 	if pending || facts.Count("revision") != 10 || facts.Text("step.verified.workspaceId") != docFolder ||
 		facts.Text("connector.tunnelId") != "tunnel_fixture" || facts.At("connect") == nil {
 		t.Fatalf("%s", document.Compact(facts))
+	}
+}
+
+func TestARecordedRuleChangesOnlyWhatItAnswers(t *testing.T) {
+	before := rich(t)
+	held, err := Held(before)
+	if err != nil || held.Revision != 10 || held.Connector.Generation != 3 {
+		t.Fatal(held.Revision, err)
+	}
+	unchanged, err := Recorded(func(connector.Settings) (connector.Delta, error) { return connector.Delta{}, nil })(before)
+	if err != nil || unchanged != before {
+		t.Fatal("an unchanged rule answers the same document", err)
+	}
+	next, err := Recorded(connector.BeginCredential)(before)
+	if err != nil || next.Count("connectors.secureMcp.generation") != 4 || !next.Flag("setup.connect.outcomeUnknown") {
+		t.Fatal(err)
+	}
+	if _, err = Recorded(connector.BeginCredential)(next); !errors.Is(err, connector.RefusedUnknown) {
+		t.Fatal(err)
 	}
 }
