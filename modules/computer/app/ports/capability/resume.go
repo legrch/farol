@@ -41,9 +41,9 @@ type ResumeConnector interface {
 	// Cancelling ctx ends the waiting, not the ownership: a start that was sent
 	// is recorded before Start answers, and is never refused for the cancel.
 	Start(ctx context.Context, repair, resume bool) ResumeAnswer
-	// Stop is the confirmed drain of the running connector: nil only where the
-	// stop is confirmed.
-	Stop(context.Context) error
+	// Stop is the drain of the running connector: done only where the stop is
+	// confirmed, refused only where nothing was sent, unknown otherwise.
+	Stop(context.Context) ResumeAnswer
 }
 
 // ResumeState is the connector process as this process holds it.

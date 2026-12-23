@@ -62,6 +62,7 @@ export const gateSteps = Object.freeze([
   step("ts-architecture", 15, "node tooling/check-architecture.mjs"),
   step("root-go-vet", 90, "go vet ./..."),
   nestedStep("nested-go-vet", 15, "go vet ./..."),
+  step("ingress-native", 150, "node tooling/check-ingress-native.mjs"),
   step(
     "protocol",
     60,

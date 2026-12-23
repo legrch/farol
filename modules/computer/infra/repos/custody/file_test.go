@@ -2,6 +2,7 @@ package custody
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -190,6 +191,69 @@ func TestAnOverlongKeyFileIsUnsafeToRead(t *testing.T) {
 		digest, stored, err := file.Digest()
 		if !errors.Is(err, want) || stored != (want == nil) || (digest == "") == stored {
 			t.Error(length, "bytes", stored, err)
+		}
+	}
+}
+
+// quiet asserts an error which names neither the folder nor the key.
+func quiet(t *testing.T, err error, root string) {
+	t.Helper()
+	if err == nil || strings.Contains(err.Error(), root) || strings.Contains(err.Error(), "fixture-runtime") {
+		t.Fatal(err)
+	}
+}
+
+// A key file which cannot be opened is not an absent key and not a saved one.
+func TestAKeyThatCannotBeOpenedIsAnError(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root opens a file of any mode")
+	}
+	file, root := open(t)
+	if err := file.Store(connector.NewSecret(first)); err != nil {
+		t.Fatal(err)
+	}
+	saved := filepath.Join(root, "control-plane-api-key")
+	for _, mode := range []os.FileMode{0o000, 0o200} {
+		if err := os.Chmod(saved, mode); err != nil {
+			t.Fatal(err)
+		}
+		stored, err := file.Stored()
+		if stored || !errors.Is(err, fs.ErrPermission) {
+			t.Fatal(mode, stored, err)
+		}
+		quiet(t, err, root)
+		reference, err := file.Reference()
+		if reference != "" || errors.Is(err, errMissing) {
+			t.Fatal(mode, reference, err)
+		}
+		quiet(t, err, root)
+	}
+}
+
+// What was opened has to be the private file, whatever stood there a moment ago.
+func TestTheOpenedKeyFileIsCheckedAgain(t *testing.T) {
+	for label, row := range map[string]struct {
+		change func(saved string) error
+		want   error
+	}{
+		"opened to others":    {func(saved string) error { return os.Chmod(saved, 0o640) }, errUnsafe},
+		"given a second name": {func(saved string) error { return os.Link(saved, saved+".other") }, errUnsafe},
+		"made a folder": {func(saved string) error {
+			return errors.Join(os.Remove(saved), os.Mkdir(saved, 0o700))
+		}, errUnsafe},
+		"removed": {os.Remove, nil},
+	} {
+		file, root := open(t)
+		if err := file.Store(connector.NewSecret(first)); err != nil {
+			t.Fatal(err)
+		}
+		file.looked = func() {
+			if err := row.change(filepath.Join(root, "control-plane-api-key")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if stored, err := file.Stored(); stored || !errors.Is(err, row.want) {
+			t.Fatal(label, stored, err)
 		}
 	}
 }

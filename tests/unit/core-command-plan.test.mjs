@@ -13,6 +13,7 @@ describe("preserved public core command chain", () => {
       ["node", ["tooling/check-architecture.mjs"], "."],
       ["go", ["test", "-p=2", "-race", "./..."], "."],
       ["go", ["vet", "./..."], "."],
+      ["node", ["tooling/check-ingress-native.mjs"], "."],
       ["go", ["test", "-p=2", "-race", "./..."], "resources/native/go"],
       ["go", ["vet", "./..."], "resources/native/go"],
       [

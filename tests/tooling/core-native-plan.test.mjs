@@ -284,6 +284,7 @@ describe("Darwin core steps", () => {
         "resources/native/go",
       ],
       ["go", "vet ./...", "resources/native/go"],
+      ["node", "tooling/check-ingress-native.mjs", "."],
       [
         "node",
         "node_modules/vitest/vitest.mjs run tests/contract/desktop-wire.test.ts",

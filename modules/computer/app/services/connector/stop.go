@@ -3,6 +3,7 @@ package connector
 import (
 	"context"
 
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 )
 
@@ -179,6 +180,9 @@ func (o *OriginalStopOwner) RefuseBeforeStop(ctx context.Context, parentID strin
 	return o.store.RefuseStopBeforeDispatch(ctx, parentID)
 }
 
+var _ capability.StartStops = (*OriginalStopOwner)(nil)
+
+// Status is the durable record of original stops.
 func (o *OriginalStopOwner) Status(ctx context.Context) (journal.StopLedger, error) {
 	if o == nil || o.store == nil || ctx == nil || ctx.Err() != nil {
 		return journal.StopLedger{}, journal.ErrStopRefused

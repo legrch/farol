@@ -19,6 +19,9 @@ type CredentialFile interface {
 	Digest() (string, bool, error)
 	// Store replaces the key.
 	Store(connector.Secret) error
+	// Reference names the saved key to the tunnel client, which reads it
+	// itself. It fails where none is saved.
+	Reference() (string, error)
 }
 
 var (

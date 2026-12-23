@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
@@ -21,7 +22,11 @@ type Roots struct {
 	spelled func(string) (string, error)
 }
 
-var _ repo.FolderRoots = Roots{}
+// The automatic resume measures a folder as the folders' owner does.
+var (
+	_ repo.FolderRoots       = Roots{}
+	_ capability.ResumeRoots = Roots{}
+)
 
 // proven names the failures which show that the folder is not there.
 func proven(err error) error {

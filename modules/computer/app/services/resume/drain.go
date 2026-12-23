@@ -112,7 +112,11 @@ func (s *Service) drain(decided *document.Object, returns bool) (drain, *documen
 	// Neither Close nor the owner's Stop interrupts a stop or its record.
 	kept := context.WithoutCancel(s.ctx)
 	if state.Running {
-		if s.deps.Connector.Stop(kept) != nil {
+		switch answer := s.deps.Connector.Stop(kept); {
+		// Nothing was sent: the connector runs as before.
+		case answer.Status == capability.RecordRefused:
+			return drainBusy, nil
+		case !succeeded(answer):
 			return drainUnconfirmed, nil
 		}
 		s.restoring()

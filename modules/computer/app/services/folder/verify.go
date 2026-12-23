@@ -142,8 +142,10 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 		}
 	}
 	generation := state.Computer.Generation
-	seen, code := s.inspect(ctx, generation, *w, *measured)
+	seen, code, lost := s.inspect(ctx, generation, *w, *measured)
 	switch {
+	case lost:
+		return v.answer(unknown(rules.Reads.Code(code))), nil
 	// The root can change, vanish or become unsafe between the measurement and
 	// the inspection. Any other failure leaves the evidence alone.
 	case rules.Withdraws(code):
