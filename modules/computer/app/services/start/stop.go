@@ -306,6 +306,8 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 	if asked.parent == "" && !s.stopClear(kept) || asked.admit != nil && !asked.admit(kept) {
 		return capability.SessionClosure{}, haltUntouched
 	}
+	// Whatever this halt comes to is the end of the starts that await one.
+	defer func() { s.endLeft(end) }()
 	session := capability.CloseOrder{Ended: asked.ended, OriginalStopParent: asked.parent}
 	// A fresh session never owned the tunnel an earlier run left: only its own
 	// session is closed, and the old lifecycle marks stay history. A Stop of this

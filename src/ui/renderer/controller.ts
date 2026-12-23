@@ -53,6 +53,7 @@ import {
   keepsUnconfirmedCancel,
   settledOriginalPatch,
 } from "./latch";
+import { keySavePatch, overtakenStart, pendingStarts } from "./cancel";
 import {
   commandOutcomeUnknown,
   displayable,
@@ -729,6 +730,8 @@ export class WindowController implements RendererFacade {
     this.patch({ chatHistoryEpoch: this.historyRevision });
   }
   private setupCheckSequence = 0;
+  // The Stop sent over each start that was then pending, by the start's intent.
+  private readonly stops = new Map<string, Promise<Intent>>();
   private dispatch(
     key: string,
     payload: unknown,
@@ -801,6 +804,9 @@ export class WindowController implements RendererFacade {
         result = commandOutcomeUnknown(key);
       }
       result = keepsUnconfirmedCancel(earlier, displayable(result));
+      const stop = this.stops.get(key);
+      this.stops.delete(key);
+      result = await overtakenStart(result, stop);
       if (releasesLatch(result, retainSettlement)) this.commands.delete(key);
       this.patch(intentPatch(this.state, key, result));
       // A concurrent bootstrap read can supersede the verification response
@@ -847,7 +853,9 @@ export class WindowController implements RendererFacade {
       this.patch({ setupSignInCheck: null });
       this.signin.invalidate();
     }
-    return this.dispatch(
+    const overtaken =
+      command.kind === "connector.stop" ? pendingStarts(this.state) : [];
+    const sent = this.dispatch(
       intention,
       command,
       async () => {
@@ -857,6 +865,8 @@ export class WindowController implements RendererFacade {
         // and never replaces an identity already recorded for the intention.
         const recorded = recoveryRetryPatch(this.state, command, intention);
         if (recorded) this.patch(recorded);
+        const saving = keySavePatch(this.state, command, intention);
+        if (saving) this.patch(saving);
         const before = this.state;
         const unbound = connectorSetupRefusal(
           command,
@@ -1092,6 +1102,8 @@ export class WindowController implements RendererFacade {
         ? command.operationId
         : undefined,
     );
+    for (const start of overtaken) this.stops.set(start, sent);
+    return sent;
   }
   markDeepTestUnconfirmed(operationId: string): void {
     if (this.disposed) return;

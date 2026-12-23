@@ -203,6 +203,16 @@ describe("the owner's connector commands", () => {
       expect(failure(unsaved.start)).toBe("SETTINGS_WRITE_FAILED");
     });
 
+    // Cancelled before the client was sent, after a record or the session.
+    const written = { status: "unknown", code: "CONNECTOR_START_FAILED" };
+
+    it("leaves a start withdrawn before its client a known end", async () => {
+      const { start } = await overtaken(written, { status: "done" });
+      expect(failure(start)).toBe("CONNECTOR_START_FAILED");
+      const left = await overtaken(written, { status: "unknown" });
+      expect(failure(left.start)).toBe("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
+    });
+
     it("shows no evidence of a runtime the Stop ended", async () => {
       const { start } = await overtaken(
         { status: "done", answer: { status: "done", evidence, state } },
@@ -212,6 +222,34 @@ describe("the owner's connector commands", () => {
       expect(start).not.toHaveProperty("evidence");
     });
   });
+
+  it.each(["start", "repair", "save and connect"])(
+    "asks Go's Stop while a %s is pending and ends both receipts",
+    async (kind) => {
+      const h = harness();
+      const started = deferred<object>();
+      const stopped = deferred<object>();
+      h.link.start.mockReturnValueOnce(started.promise);
+      h.link.connect.mockReturnValueOnce(started.promise);
+      h.link.stop.mockReturnValueOnce(stopped.promise);
+      const starting =
+        kind === "save and connect"
+          ? h.commands.saveAndConnect(save, () => {})
+          : h.commands.start(kind === "repair");
+      const stopping = h.commands.stop();
+      // Go has the Stop before the start has answered anything.
+      expect(h.link.stop.mock.calls).toEqual([["owner"]]);
+      const answer = { status: "unknown", code: "CONNECTOR_START_FAILED" };
+      started.resolve({
+        ...answer,
+        answer: { ...answer, step: "connection", state },
+      });
+      stopped.resolve({ status: "done" });
+      expect((await stopping).ok).toBe(true);
+      expect(failure(await starting)).toBe("CONNECTOR_START_FAILED");
+      expect(h.desktopAdmission.occupied("connector-task")).toBe(false);
+    },
+  );
 
   it.each([
     [undefined, "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"],

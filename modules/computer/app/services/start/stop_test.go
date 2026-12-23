@@ -165,6 +165,28 @@ func TestTheStopWithdrawsTheStartUnderWay(t *testing.T) {
 	})
 }
 
+// A Stop which arrives while the lifecycle prepares outranks the preparation:
+// the start is withdrawn, not one of an unconfirmed stop.
+func TestAStopDuringThePreparationWithdrawsTheStart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w, s := newWorld(t, "stopped")
+		var stopped <-chan Outcome
+		w.hooks["prepare"] = func() {
+			stopped = stopAside(t, s, context.Background(), StopCommand{Owner: true})
+			synctest.Wait()
+			if !w.called("begin-stop") {
+				t.Error("no Stop of the lifecycle began", w.calls())
+			}
+		}
+		started := run(t, s, StartCommand{})
+		outcome := <-stopped
+		if started.Status != Unknown || started.Code != string(connector.RefusedStart) || outcome.Status != Done ||
+			w.called("start") || w.runtime(t) != nil {
+			t.Fatal(started.Status, started.Code, outcome.Status, outcome.Code, w.calls())
+		}
+	})
+}
+
 // A recovery between its recorded stop and its new open opens nothing once a
 // Stop is asked.
 func TestAStopDuringARecoveryBetweenItsRecordAndItsOpen(t *testing.T) {

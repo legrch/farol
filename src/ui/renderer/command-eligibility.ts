@@ -1,4 +1,5 @@
 import { setupCompletionChecks } from "../setup-completion";
+import { stoppableStart } from "./cancel";
 import { connectorRuntimeUncertain } from "../../pkg/product-settings/uncertainty";
 import { ProductConfigurationCommandSchema } from "../../pkg/product-settings/contract";
 import type { ProductConfigurationCommand } from "../../pkg/product-settings/contract";
@@ -178,6 +179,8 @@ export function dependencyFences(
   recovering = false,
   // Leaves out the saved unknown file outcome, which fences everything else.
   settlingFileMark = false,
+  // The Stop itself passes this window's pending start, and nothing else.
+  stopping = false,
 ) {
   const settings =
     snapshot.configuration?.status === "ready"
@@ -222,6 +225,8 @@ export function dependencyFences(
     // refused receipt is not proof that its publication never happened.
     if (intent.code === "SETTINGS_WRITE_FAILED") unknown = true;
     if (intent.state !== "pending" && intent.state !== "unknown") return;
+    if (stopping && key === intent.id && stoppableStart(snapshot, intent))
+      return;
     // These commands retain their own original-attempt custody. Explicit
     // connection checks publish attachment only after Go verification through
     // the existing writer; SETTINGS_WRITE_FAILED was fenced above. External
@@ -367,6 +372,7 @@ export function commandAllowed(
       credentialRecoveryMatches(snapshot),
     // The access check settles that mark, and the owner's Stop is never held.
     kind === "computer.verify-workspace" || kind === "connector.stop",
+    kind === "connector.stop",
   );
   return !fences.pending && !fences.unknown;
 }

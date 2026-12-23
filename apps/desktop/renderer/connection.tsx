@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ProductConfigurationCommandSchema } from "../../../src/pkg/product-settings/contract";
+import { pendingStarts } from "../../../src/ui/renderer/cancel";
 import { credentialRecoveryMatches } from "../../../src/ui/renderer/command-eligibility";
 import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
 import { computerSetup } from "../../../src/ui/renderer/computer-setup";
@@ -44,7 +45,9 @@ function ConnectMac({
   const composing = useRef(false);
   const feedback = useSettingsFeedback(facade);
   const result = feedback.pages["setup:connection"]?.result;
-  const failed = result?.state === "refused" || result?.state === "unknown";
+  const failed =
+    (result?.state === "refused" && !result.cancelled) ||
+    result?.state === "unknown";
   const draftChanged =
     tunnelId !== (connector.tunnelId ?? "") || key.length > 0;
   useEffect(() => {
@@ -59,6 +62,8 @@ function ConnectMac({
     draftChanged,
     retainedSetupIntents(facade, snapshot),
   ).allowed;
+  const starting =
+    pendingStarts(snapshot, retainedSetupIntents(facade, snapshot)).length > 0;
   // The same live-tunnel light as the sidebar. A saved ready runtime stays
   // connected without a fresh server poll or a user Ping.
   const transportConnected = connectionPresentation(snapshot).connected;
@@ -132,27 +137,24 @@ function ConnectMac({
         )
           return;
         if (!stillHere()) return;
-        if (
-          (
-            await actions.run({
-              kind: "connector.save-and-connect",
-              operationId: crypto.randomUUID(),
-              buildId: current.buildId ?? "",
-              tunnelId,
-              runtimeKey: secret,
-              // Only a retry under a matching flag names the fence it recovers;
-              // main admits it solely over exactly that retained recovery.
-              ...recoveryClaim(facade.getSnapshot()),
-            })
-          )?.state !== "applied"
-        )
-          return;
+        const saved = await actions.run({
+          kind: "connector.save-and-connect",
+          operationId: crypto.randomUUID(),
+          buildId: current.buildId ?? "",
+          tunnelId,
+          runtimeKey: secret,
+          // Only a retry under a matching flag names the fence it recovers;
+          // main admits it solely over exactly that retained recovery.
+          ...recoveryClaim(facade.getSnapshot()),
+        });
+        if (saved?.state !== "applied" || saved.cancelled) return;
       } else if (!computerSetup(current).localConnectionCurrent) {
         const kind =
           current.configuration.settings.connectors.secureMcp.runtime === null
             ? "connector.start"
             : "connector.repair";
-        if ((await actions.run({ kind }))?.state !== "applied") return;
+        const started = await actions.run({ kind });
+        if (started?.state !== "applied" || started.cancelled) return;
       }
       if (stillHere()) await actions.run({ kind: "connector.check-health" });
     } finally {
@@ -276,18 +278,20 @@ function ConnectMac({
               {transportConnected ? "✓ Connected" : "Connection saved"}
             </span>
           )}
-          {connector.runtime !== null && (
+          {(starting || connector.runtime !== null) && (
             <Command
               actions={actions}
               command={{ kind: "connector.stop" }}
-              disabled={busy}
+              disabled={busy && !starting}
               admit={(current) =>
-                current.configuration?.status === "ready" &&
-                current.configuration.settings.connectors.secureMcp.runtime !==
-                  null
+                pendingStarts(current, retainedSetupIntents(facade, current))
+                  .length > 0 ||
+                (current.configuration?.status === "ready" &&
+                  current.configuration.settings.connectors.secureMcp
+                    .runtime !== null)
               }
             >
-              Disconnect
+              {starting ? "Cancel" : "Disconnect"}
             </Command>
           )}
         </div>

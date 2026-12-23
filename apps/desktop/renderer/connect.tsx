@@ -7,6 +7,7 @@ import {
 } from "../../../src/pkg/product-settings/contract";
 import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
 import { separateAppVerificationScopeCurrent } from "../../../src/pkg/product-settings/verification";
+import { pendingStarts } from "../../../src/ui/renderer/cancel";
 import { computerSetup } from "../../../src/ui/renderer/computer-setup";
 import type {
   Destination,
@@ -72,13 +73,17 @@ export function AddToChatGPT({
   const [confirmationRead, setConfirmationRead] = useState<string | null>(null);
   const feedback = useSettingsFeedback(facade);
   const result = feedback.pages["setup:attachment"]?.result;
-  const failed = result?.state === "refused" || result?.state === "unknown";
+  const failed =
+    (result?.state === "refused" && !result.cancelled) ||
+    result?.state === "unknown";
   const gate = setupStepCheck(
     snapshot,
     "attachment",
     nameChanged,
     retainedSetupIntents(facade, snapshot),
   );
+  const starting =
+    pendingStarts(snapshot, retainedSetupIntents(facade, snapshot)).length > 0;
   const unconfirmedTest =
     connector.appVerificationPending === true ||
     snapshot.intents["settings:connector.verify-app:"]?.state === "unknown";
@@ -568,6 +573,11 @@ export function AddToChatGPT({
             )}
             {setupStep !== "attachment" ? testAction : null}
           </>
+        )}
+        {starting && (
+          <Command actions={actions} command={{ kind: "connector.stop" }}>
+            Cancel
+          </Command>
         )}
       </section>
     </>
