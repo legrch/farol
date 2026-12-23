@@ -50,6 +50,9 @@ type setup struct {
 	Document                            string
 	Running, Unresolved, Unheld, Closed bool
 	SlotBusy, Reserved, Fresh           bool
+	// FreshStart loads the settings as a fresh start of the core does, and
+	// SaveFails fails the first write of that load. No row sets either.
+	FreshStart, SaveFails bool `json:"-"`
 }
 
 type row struct {
@@ -175,12 +178,18 @@ type documents struct {
 	d *desktop
 }
 
-func (s documents) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
+func (s documents) Save(next *document.Object, fence repo.DocumentFence) (attempted bool, err error) {
+	// The process dies with the write made and nothing done after it.
+	defer func() {
+		if s.d.row.Crash == "saved" && attempted && err == nil {
+			panic(death{})
+		}
+	}()
 	if s.d.save {
 		s.d.save = false
 		return false, errors.New("SYNTHETIC_SAVE_FAILURE")
 	}
-	attempted, err := s.File.Save(next, fence)
+	attempted, err = s.File.Save(next, fence)
 	if s.d.readback && attempted && err == nil {
 		s.d.readback, s.d.unreadable = false, true
 	}
@@ -490,11 +499,11 @@ func compose(t *testing.T, root string, script row) *desktop {
 	t.Helper()
 	d := &desktop{t: t, root: root, row: script, observing: true, resumable: true,
 		closed: script.Setup.Closed, running: script.Setup.Running,
-		slotHeld: script.Setup.SlotBusy, reservationHeld: script.Setup.Reserved}
+		slotHeld: script.Setup.SlotBusy, reservationHeld: script.Setup.Reserved, save: script.Setup.SaveFails}
 	file, err := store.Open(root)
 	must(t, err)
 	d.owner = owner.New(owner.Dependencies{Documents: documents{file, d}, NewID: d.id})
-	_, err = d.owner.Initialize(context.Background(), owner.InitializeCommand{})
+	_, err = d.owner.Initialize(context.Background(), owner.InitializeCommand{Fresh: script.Setup.FreshStart})
 	must(t, err)
 	at, err := time.Parse(time.RFC3339, now)
 	must(t, err)

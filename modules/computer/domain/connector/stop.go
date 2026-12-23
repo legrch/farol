@@ -61,3 +61,27 @@ func PublishStop(settings Settings, stop Stop, now string) (Delta, error) {
 	}
 	return Apply(settings, next, false)
 }
+
+// Settle is the stop of a connector whose saved runtime is of unknown outcome,
+// for a caller that knows that the tunnel client of that start has ended. It
+// withdraws the live records and leaves the readiness pending: it proves no
+// readiness and leaves nothing to resume. A runtime that is not unknown changes
+// nothing.
+//
+// The unknown flag stays only where a pending app check holds it, since the end
+// of a process says nothing about a Send. No other cause can be under an unknown
+// runtime: BeginCredential refuses over one, and no write moves a runtime under
+// an older flag that no pending check holds.
+func Settle(settings Settings) (Delta, error) {
+	connector := settings.Connector
+	if !connector.runtimeUnknown() {
+		return Delta{}, nil
+	}
+	next := settings
+	next.Revision++
+	next.Connector = withdrawn(connector)
+	next.Connect = pendingReadiness(settings.Connect, next.Connector, "")
+	next.Connect.OutcomeUnknown = connector.AppPending()
+	// Not through Apply, which refuses every write over an unknown outcome.
+	return diff(settings, next), nil
+}

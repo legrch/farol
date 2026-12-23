@@ -491,8 +491,8 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 		return a.withdrawn()
 	}
 	if err := deps.Tunnel.Doctor(a.kept, client.TunnelDoctor{Executable: selected, Check: question(a.permitted)}); err != nil {
-		// The doctor only reads, and no rule clears an unknown runtime: a lost
-		// answer of it is unreachable too.
+		// The doctor only reads, so a lost answer of it leaves no effect to keep
+		// as unknown: it is unreachable too.
 		return unreachable("doctor", connector.RefusedDoctor)
 	}
 	// Nothing is launched once the drain of a Quit or a Stop began.
@@ -508,10 +508,9 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 	})
 	a.sent = err == nil || failure.Of(err) == failure.Unknown
 	// A withdrawn start that did not end ready records nothing, however its end
-	// was told: no rule clears an unknown runtime, a confirmed Stop included, so
-	// the Stop that withdrew the start decides closure. The tunnel owner holds
-	// what it spawned until the process ends, when the anchor ends its group,
-	// and an unconfirmed Stop stays in the lifecycle's record.
+	// was told: the Stop that withdrew the start decides closure. The tunnel
+	// owner holds what it spawned until the process ends, when the anchor ends
+	// its group, and an unconfirmed Stop stays in the lifecycle's record.
 	ready := err == nil && started != nil && started.Outcome == client.TunnelReady
 	if !ready && !a.permitted() {
 		return a.withdrawn()

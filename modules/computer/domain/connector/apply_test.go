@@ -229,8 +229,10 @@ func TestEveryWritingRuleIsHeldToTheUnknownProcess(t *testing.T) {
 	}
 	// Invalidate decides no write: it names the records a write left stale, an
 	// unknown one too, and the publication refuses a write that would lose it
-	// (ConnectorUnknown in domain/settings).
-	declared = slices.DeleteFunc(declared, func(name string) bool { return name == "Invalidate" })
+	// (ConnectorUnknown in domain/settings). Settle is the one rule that ends an
+	// unknown process, on a proof only its caller has; it is held to every such
+	// state by TestSettleOverEveryUnknownProcess.
+	declared = slices.DeleteFunc(declared, func(name string) bool { return name == "Invalidate" || name == "Settle" })
 	slices.Sort(declared)
 	slices.Sort(held)
 	if !slices.Equal(declared, held) {
