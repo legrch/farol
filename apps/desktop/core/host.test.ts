@@ -731,6 +731,75 @@ describe("normal Go host startup", () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  // What the core answers to the publication at startup, in place of the fake's.
+  function publishing(
+    f: ReturnType<typeof transport>,
+    answer: () => Partial<Outcome>,
+  ) {
+    const served = f.request.getMockImplementation()!;
+    f.request.mockImplementation(async (method, body, options) => {
+      const outcome = await served(method, body, options);
+      if (method !== "computer.settings.document.publish") return outcome;
+      const answered = { ...outcome, ...answer() };
+      // A refusal of the request itself carries no answer.
+      if (answered.status === "refused") delete answered.data;
+      return answered;
+    });
+    start.mockResolvedValue(f.client);
+  }
+
+  it("keeps the host over a settings fault only Go finds and shows it", async () => {
+    const f = transport();
+    publishing(f, () => ({
+      data: {
+        status: "refused",
+        code: "SETTINGS_UNAVAILABLE",
+        state: { sequence: "1", served: "none", error: "SETTINGS_UNSAFE" },
+      },
+    }));
+    const host = await startDesktopGoCore(selection);
+    const shown: unknown[] = [];
+    host.documents.follow((state) => shown.push(state.error));
+    expect(shown).toEqual(["SETTINGS_UNSAFE"]);
+    expect(selection.browser).toHaveBeenCalledTimes(1);
+    await host.close();
+  });
+
+  it.each([
+    [
+      "an unknown publication",
+      "unknown",
+      {
+        data: {
+          status: "unknown",
+          code: "SETTINGS_UNAVAILABLE",
+          state: { sequence: "1", served: "none", error: "SETTINGS_UNSAFE" },
+        },
+      },
+    ],
+    [
+      "a refusal of a document it shows",
+      "refused",
+      {
+        data: {
+          status: "refused",
+          code: "SETTINGS_UNAVAILABLE",
+          state: { sequence: "1", served: "none" },
+        },
+      },
+    ],
+    ["a request the core refused", "refused", { status: "refused" as const }],
+    ["a crossed answer", "unknown", { requestId: "other" }],
+  ])("ends the startup over %s", async (_name, state, answer) => {
+    const f = transport();
+    publishing(f, () => answer);
+    await expect(startDesktopGoCore(selection)).rejects.toMatchObject({
+      state,
+      code: "computer_publication_failed",
+    });
+    expect(selection.browser).not.toHaveBeenCalled();
+  });
+
   it("keeps the selected-read source absent by default", async () => {
     const f = transport();
     start.mockResolvedValue(f.client);

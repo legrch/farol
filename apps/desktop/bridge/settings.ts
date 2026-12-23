@@ -67,6 +67,11 @@ export class SettingsDocuments {
     return this.stateValue;
   }
 
+  /** Why Go shows no document, if its newest state shows none. */
+  get fault(): string | undefined {
+    return this.latest?.error;
+  }
+
   // Shows every newer state from now on, the last one known first, and waits
   // for the writes Go makes on its own.
   follow(

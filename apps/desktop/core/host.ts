@@ -129,6 +129,9 @@ export type DesktopCoreSelection = Readonly<{
   onQualificationObservation?: QualificationObserver;
 }>;
 
+const unpublished = (status: "refused" | "unknown") =>
+  new BridgeError(status, "computer_publication_failed");
+
 // One normal Electron-owned backend lifetime. This class only composes the real
 // Go authorities and typed adapters; it cannot grant permission or restart work.
 export class DesktopGoCore {
@@ -339,11 +342,15 @@ export class DesktopGoCore {
   // Go serves the approval of the document it holds, under its own turn.
   async publishCurrent(): Promise<void> {
     const reply = await this.documents.publish();
-    if (reply.status !== "done")
-      throw new BridgeError(
-        reply.status === "unknown" ? "unknown" : "refused",
-        "computer_publication_failed",
-      );
+    if (reply.status !== "done") throw unpublished(reply.status);
+  }
+  // A settings fault only Go finds is shown by the settings and publishes
+  // nothing; it does not end the app. An unknown answer and a failed request do.
+  async publishStarted(): Promise<void> {
+    const { status } = await this.documents.publish();
+    if (status === "done") return;
+    if (status === "refused" && this.documents.fault !== undefined) return;
+    throw unpublished(status);
   }
   async readForIntent(
     operationId: string,
@@ -1004,7 +1011,7 @@ async function startSelectedDesktopGoCore(
     fresh,
   );
   try {
-    await host.publishCurrent();
+    await host.publishStarted();
     host.connectBrowser(selection.browser(client.verifiedContext));
     return host;
   } catch (error) {
