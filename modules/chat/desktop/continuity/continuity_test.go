@@ -119,8 +119,10 @@ func TestAdapterLifetime(t *testing.T) {
 		<-release
 		return nil, ctx.Err()
 	}
-	done := make(chan *desktop.Outcome)
-	go func() { done <- d.compact("[]") }()
+	var job wire.ChatSessionJob
+	upload := d.upload("t", "[]")
+	d.call("chat.session.compact", wire.ChatSessionCompact{Thread: "t", Turn: "u", Model: "m", Boundary: "b",
+		Variant: "streamed_compaction_item", Upload: upload}, &job)
 	<-started
 	var drained wire.ChatSessionDrained
 	d.call("chat.session.drain", wire.Empty{}, &drained)
@@ -138,11 +140,13 @@ func TestAdapterLifetime(t *testing.T) {
 		t.Fatal("a call that has not returned is not closed")
 	}
 	close(release)
-	if got := <-done; got.Status != "error" {
-		t.Fatal("a compaction ended by the close is unknown", got.Status)
-	}
 	if err := d.adapter.Seal(context.Background()); err != nil {
 		t.Fatal(err)
+	}
+	var next wire.ChatSessionNext
+	d.call("chat.session.next", wire.Empty{}, &next)
+	if next.Done == nil || next.Done.Job != job.Job || !truth(next.Done.Failed) {
+		t.Fatal("a compaction ended by the close is unknown", next.Done)
 	}
 	d.want("chat.session.deliver", wire.ChatSessionDeliver{Checkpoint: "c"}, "refused", "context_session_closing")
 

@@ -77,6 +77,13 @@ func (q *queue) show(view wire.ChatSessionView) {
 	q.add(wire.ChatSessionNext{View: &view})
 }
 
+// done queues the result of a job.
+func (q *queue) done(done wire.ChatSessionDone) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.add(wire.ChatSessionNext{Done: &done})
+}
+
 // put asks and waits for the answer. bound is zero for a turn on a page, which
 // ends with its caller only.
 func (q *queue) put(ctx context.Context, out *question, bound time.Duration) (wire.ChatSessionAnswer, error) {

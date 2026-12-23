@@ -12,6 +12,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"strconv"
 	"sync"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -61,6 +62,7 @@ type Adapter struct {
 	name, profile  string
 	draining, shut bool
 	running        int
+	jobs           uint64
 	idle           chan struct{}
 }
 
@@ -79,7 +81,7 @@ func (a *Adapter) Methods() map[string]desktop.Method {
 		"chat.session.source.read": read(a, "ChatSessionRead", a.sourceRead),
 		"chat.session.compact":     work(a, "ChatSessionCompact", true, a.compact),
 		"chat.session.prepare":     work(a, "ChatSessionPrepare", false, a.prepare),
-		"chat.session.deliver":     work(a, "ChatSessionDeliver", false, a.deliver),
+		"chat.session.deliver":     plain(a, "ChatSessionDeliver", true, a.deliver),
 		"chat.session.confirm":     work(a, "ChatSessionConfirm", false, a.confirm),
 		"chat.session.restore":     work(a, "ChatSessionRestore", false, a.restore),
 		"chat.session.delete":      work(a, "ChatSessionDelete", false, a.remove),
@@ -129,21 +131,46 @@ func read[T any](a *Adapter, shape string, handle func(context.Context, T) (*des
 	}}
 }
 
-// work is a method of the context owner: it may write and wait for the desktop,
-// so it runs beside the pipe reader and the close waits for it. compaction says
+// job is one call of the context owner, under way. It reads what it needs of the
+// pipe before it starts, or refuses with a code.
+type job func(context.Context, Contexts) (wire.ChatSessionDone, error)
+
+// work is a method of the context owner: it may write and wait for the desktop
+// for as long as a turn of a page, so it answers with a job number at once and
+// its result goes through the queue. The close waits for it. compaction says
 // that it may start one, which a drain refuses.
-func work[T any](a *Adapter, shape string, compaction bool, handle func(context.Context, Contexts, T) (*desktop.Outcome, error)) desktop.Method {
-	return plain(a, shape, true, func(ctx context.Context, body T) (*desktop.Outcome, error) {
+func work[T any](a *Adapter, shape string, compaction bool, prepare func(T) (job, string)) desktop.Method {
+	return plain(a, shape, false, func(_ context.Context, body T) (*desktop.Outcome, error) {
 		owner, code := a.enter(compaction)
 		if code != "" {
 			return refused(code)
 		}
-		defer a.leave()
-		ctx, cancel := context.WithCancel(ctx)
-		defer cancel()
-		defer context.AfterFunc(a.stop, cancel)()
-		return handle(ctx, owner, body)
+		run, code := prepare(body)
+		if code != "" {
+			a.leave()
+			return refused(code)
+		}
+		id := a.number()
+		go func() {
+			defer a.leave()
+			done, err := run(a.stop, owner)
+			if err != nil {
+				// What the call did is not known.
+				yes := true
+				done = wire.ChatSessionDone{Failed: &yes}
+			}
+			done.Job = id
+			a.queue.done(done)
+		}()
+		return answer("ChatSessionJob", wire.ChatSessionJob{Job: id})
 	})
+}
+
+func (a *Adapter) number() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.jobs++
+	return strconv.FormatUint(a.jobs, 10)
 }
 
 func (a *Adapter) enter(compaction bool) (Contexts, string) {

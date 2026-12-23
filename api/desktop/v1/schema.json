@@ -7144,9 +7144,32 @@
         }
       }
     },
+    "ChatSessionJob": {
+      "type": "object",
+      "fields": { "job": { "type": "decimal" } }
+    },
+    "ChatSessionDeleted": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "string", "values": ["done", "refused", "unknown"] }
+      }
+    },
+    "ChatSessionDone": {
+      "type": "object",
+      "fields": {
+        "job": { "type": "decimal" },
+        "failed": { "type": "boolean", "optional": true },
+        "compacted": { "type": "ChatSessionCompacted", "optional": true },
+        "prepared": { "type": "ChatSessionPrepared", "optional": true },
+        "confirmed": { "type": "ChatSessionConfirmed", "optional": true },
+        "restored": { "type": "ChatSessionRestored", "optional": true },
+        "deleted": { "type": "ChatSessionDeleted", "optional": true }
+      }
+    },
     "ChatSessionNext": {
       "type": "object",
       "fields": {
+        "done": { "type": "ChatSessionDone", "optional": true },
         "ask": { "type": "ChatSessionAsk", "optional": true },
         "view": { "type": "ChatSessionView", "optional": true }
       }
