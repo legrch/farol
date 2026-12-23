@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -194,15 +195,18 @@ func TestConcurrentStartsAndConfigurationsNeverMix(t *testing.T) {
 
 // Stop does not wait behind a preparation, and what it withdrew never spawns.
 func TestStopWithdrawsAStartThatIsStillPreparing(t *testing.T) {
-	for _, step := range []string{"recheck", "check"} {
+	for _, step := range []string{"recheck", "check", "yes"} {
 		t.Run(step, func(t *testing.T) {
 			h := newHarness(t, "ready")
 			hold, entered, release := holdFirst()
 			defer release()
-			if step == "recheck" {
+			switch step {
+			case "recheck":
 				h.supervisor.config.Recheck = hold
-			} else {
+			case "check":
 				h.start.Check = hold
+			default:
+				h.start.Confirm = hold
 			}
 			var result *client.TunnelStarted
 			started := later(func() (err error) { result, err = h.run(); return err })
@@ -278,7 +282,12 @@ func TestStopWaitsOnlyABoundedTimeForASpawn(t *testing.T) {
 		}
 		release()
 		must(t, within(t, "start", started))
-		must(t, h.supervisor.Stop())
+		// The unknown Stop is final; only the owner's own close ends the spawn.
+		refusal := within(t, "later stop", later(h.supervisor.Stop))
+		if !errors.Is(refusal, errStopUnconfirmed) || !h.supervisor.State().Running {
+			t.Fatal(refusal)
+		}
+		must(t, h.supervisor.Shutdown())
 	})
 	t.Run("settled", func(t *testing.T) {
 		h, waiting, release, started := setup(t, time.Minute)
@@ -299,4 +308,40 @@ func TestStopWaitsOnlyABoundedTimeForASpawn(t *testing.T) {
 			t.Fatalf("state: %+v", h.supervisor.State())
 		}
 	})
+}
+
+// The final yes is the last thing asked, after everything Go prepares, and
+// without it nothing is written or spawned.
+func TestNothingRunsWithoutTheFinalYes(t *testing.T) {
+	h := newHarness(t, "ready")
+	var asked []string
+	note := func(what string, err error) func(context.Context) error {
+		return func(context.Context) error {
+			asked = append(asked, what)
+			return err
+		}
+	}
+	no := errors.New("no")
+	h.supervisor.config.Recheck = note("recheck", nil)
+	h.start.Check, h.start.Confirm = note("check", nil), note("yes", no)
+	result, err := h.run()
+	refusal(t, "start", err, withdrawn)
+	if result != nil || h.spawned() != 0 || !slices.Equal(asked, []string{"check", "check", "recheck", "check", "yes"}) {
+		t.Fatal(result, h.spawned(), asked)
+	}
+	asked = nil
+	configuration := h.configuration()
+	configuration.Check, configuration.Confirm = note("check", nil), note("yes", no)
+	refusal(t, "configure", h.supervisor.Configure(context.Background(), configuration), withdrawn)
+	if len(h.arguments()) != 0 || h.supervisor.State().Unresolved ||
+		!slices.Equal(asked, []string{"check", "recheck", "check", "check", "yes"}) {
+		t.Fatal(h.arguments(), asked)
+	}
+	asked = nil
+	h.start.Confirm = note("yes", nil)
+	h.ready()
+	yes := slices.Index(asked, "yes")
+	if yes < 0 || slices.Contains(asked[yes+1:], "yes") || h.spawned() != 1 {
+		t.Fatal(asked, h.spawned())
+	}
 }

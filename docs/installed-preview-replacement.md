@@ -60,10 +60,11 @@ until that original effect child exits. Placement success alone does not complet
 maintenance. Verify placed candidate bytes, normal receipt, custody identities
 and retained updater state before completion.
 
-The existing completion pattern in `closed-empty-chat-recovery.ts` writes and
-fsyncs a completion record, reads it back, rechecks pinned identities, then moves
-pending last and fsyncs/readbacks both locations. Its final-rename error path
-attempts to restore an uncertainty fence; that attempt can itself fail. A future
+The completion pattern of the closed empty-Chat maintenance (removed on
+2026-12-23) wrote and fsynced a completion record, read it back, rechecked pinned
+identities, then moved pending last and fsynced/read back both locations. Its
+final-rename error path attempted to restore an uncertainty fence; that attempt
+could itself fail. A future
 replacement implementation must preserve and report that uncertainty explicitly,
 without claiming universal power-loss protection or allowing one-shot replay.
 The startup consumer does not establish producer completion or durability.

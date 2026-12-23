@@ -12,7 +12,7 @@ import type {
 } from "./attempt";
 import type { connectorVerificationProof } from "./proof";
 import type { ProductConfigurationService } from "../configuration/product";
-import type { SecureMcpConnectorRuntime } from "./runtime";
+import type { SecureMcpConnectorRuntime } from "./remote";
 import { channels } from "../../../src/pkg/ipc/channels";
 import { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
 import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";

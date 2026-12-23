@@ -34,6 +34,9 @@ type Config struct {
 	// Recheck, when set, re-confirms the resources the client's MCP command
 	// runs from, before a configuration and before a start.
 	Recheck func(context.Context) error
+	// Report, when set, receives the lifecycle diagnostics. It is called with
+	// no lock of the supervisor held and must not block or call back.
+	Report func(client.TunnelReport)
 }
 
 // system is what the supervisor asks of the host, so that tests can answer it.
@@ -60,10 +63,10 @@ type limits struct {
 
 // Supervisor owns at most one tunnel-client. What may change that passes one
 // gate, the claim: it is free, configuring, preparing a start or spawning it.
-// Beside it, a tunnel is owned (current), a start is unresolved (uncertain) or
-// a configuration is (unconfigured).
+// Beside it, a tunnel is owned (current), a start is unresolved (uncertain), a
+// configuration is (unconfigured) or a Stop ended unknown (unstopped).
 //
-// Lock order: a run's ending, then mutex. mutex is never held across IO or a
+// Lock order: stopping, a run's ending, then mutex. mutex is never held across IO or a
 // call, and no ending is taken while it is held. The claim is not a lock:
 // nothing waits for it, save Stop for a spawn, and never with mutex held.
 type Supervisor struct {
@@ -71,11 +74,16 @@ type Supervisor struct {
 	system system
 	limits limits
 
+	// stopping orders the public Stops, so that none signals after one that
+	// ended unknown.
+	stopping sync.Mutex
+
 	mutex        sync.Mutex
 	claim        *claim
 	current      *run
 	uncertain    *client.TunnelStarted
 	unconfigured bool
+	unstopped    bool
 }
 
 var _ client.Tunnel = (*Supervisor)(nil)
@@ -98,6 +106,7 @@ type run struct {
 	// a run stops counting as running once its group is gone; an exit of the
 	// client alone leaves it running until Stop.
 	lost bool
+	life lifetime
 }
 
 func New(config Config) (*Supervisor, error) {
@@ -127,7 +136,7 @@ func New(config Config) (*Supervisor, error) {
 func (s *Supervisor) State() client.TunnelState {
 	s.mutex.Lock()
 	current := s.current
-	state := client.TunnelState{Running: s.uncertain != nil, Unresolved: s.uncertain != nil || s.unconfigured}
+	state := client.TunnelState{Running: s.uncertain != nil, Unresolved: s.uncertain != nil || s.unconfigured || s.unstopped}
 	lost := false
 	if current != nil {
 		state.RuntimeGeneration, state.Exit, lost = current.generation, detached(current.exit), current.lost
@@ -203,18 +212,22 @@ func (s *Supervisor) proven(r *run) bool {
 func (s *Supervisor) watch(r *run) {
 	defer close(r.watched)
 	var exit client.TunnelExit
+	said := false
 	select {
 	case exit = <-r.process.reports:
+		said = true
 	case <-r.process.ended:
 		// The report, if there was one, was sent before ended closed.
 		select {
 		case exit = <-r.process.reports:
+			said = true
 		default:
 		}
 	}
 	s.mutex.Lock()
 	r.exit, r.lost = &exit, !exit.Exited
 	s.mutex.Unlock()
+	s.reportClient(r, said, exit)
 	close(r.observed)
 	s.end(r, s.limits.grace, s.limits.kill)
 }

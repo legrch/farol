@@ -45,7 +45,9 @@ func (c *Compaction) handoff(ctx context.Context, current session.Session, grant
 		if current.Phase == session.DurablyStored {
 			ready, err := c.deps.Host.Preflight(ctx, checkpoint)
 			if err != nil {
-				ready = session.Receipt{Outcome: session.ReceiptBlocked, Code: preflightFailed}
+				// The host was not heard: nothing is decided about the
+				// checkpoint, which stays stored for the next request.
+				return nil, Code(preflightFailed)
 			}
 			if ready.Outcome != session.ReceiptReady {
 				return ended(current.BlockContext(ready.Code))

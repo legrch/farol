@@ -11,7 +11,10 @@ const snapshot: ProductConfigurationSnapshot = {
 function build(step: () => Promise<MarkStep> = async () => "skipped") {
   const checkMark = vi.fn(step);
   const cancelConnectorStart = vi.fn();
+  // The settings here cannot be read, so Go is never asked.
+  const rules = async () => ({ status: "refused" as const, code: "UNASKED" });
   const automatic = createAutomaticResume({
+    rules,
     snapshot: () => snapshot,
     closed: () => false,
     verifyWorkspace: async () => ({ ok: true }),
@@ -29,6 +32,7 @@ function build(step: () => Promise<MarkStep> = async () => "skipped") {
         snapshot,
       },
       {
+        rules,
         current: () => snapshot,
         mayContinue: () => true,
         verifyWorkspace: async () => ({ ok: true }),

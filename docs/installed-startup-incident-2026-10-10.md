@@ -165,8 +165,8 @@ The same guard is present at inspected development source
 previous host drain witness. Updating the binary alone cannot unlock this
 profile.
 
-`tooling/recover-empty-chat.mjs` deliberately supports only the ordinary Dev
-namespace and a qualified empty Chat selection. This installed profile has
+`tooling/recover-empty-chat.mjs` (removed on 2026-12-23) deliberately supported
+only the ordinary Dev namespace and a qualified empty Chat selection. This installed profile has
 retained history and Computer records. Reusing that Dev tool, inventing a clean
 Quit, removing `running.json`, or treating stored handoff bytes as a fresh
 acknowledgement is not a qualified recovery.

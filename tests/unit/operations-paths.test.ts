@@ -15,11 +15,13 @@ import {
   maxFrameBytes,
 } from "../../apps/desktop/bridge/wire";
 import { runGoComputerMcp } from "../../apps/desktop/computer-mcp/entry";
+import { answered, fakeOperationsLog } from "../support/operations-log";
 
-// Real composition/store and SDK tool dispatch, with disposable filesystem state.
+// Real composition/store and SDK tool dispatch over an in-memory operations log.
 // Socket, lifecycle and fence ports are fixtures, not native/provider qualification.
 const ports = vi.hoisted(() => ({
   lifecycleRoot: "",
+  log: undefined as import("../support/operations-log").FakeLog | undefined,
   server: undefined as McpServer | undefined,
 }));
 vi.mock("../../apps/desktop/bridge/connector-launch", () => ({
@@ -67,7 +69,7 @@ vi.mock("../../apps/desktop/bridge/connector", () => ({
         buildId: "build",
         profileId: "profile",
         backendGeneration: "backend",
-        capabilities: ["computer.workspace.readdiagnosticauthorize"],
+        capabilities: ["operation.log.lookup"],
       };
     }
     async close() {}
@@ -75,6 +77,8 @@ vi.mock("../../apps/desktop/bridge/connector", () => ({
       return () => {};
     }
     async request(method: string, params: object, call: { id: string }) {
+      if (method.startsWith("operation.log."))
+        return ports.log!.link.request(method, params as never);
       if (method === "computer.workspace.read")
         return {
           status: "refused",
@@ -90,13 +94,6 @@ vi.mock("../../apps/desktop/bridge/connector", () => ({
             reason: "link_not_supported",
             diagnosticBinding: "d".repeat(64),
           },
-        };
-      if (method === "computer.workspace.readdiagnosticauthorize")
-        return {
-          status: "ok",
-          requestId: call.id,
-          context: this.verifiedContext,
-          data: { request: params, diagnosticBinding: "d".repeat(64) },
         };
       return {
         status: "ok",
@@ -140,15 +137,17 @@ vi.mock("@modelcontextprotocol/server/stdio", () => ({
   },
 }));
 
-it("wires the admitted MCP lifecycle layout to Desktop's store and owner label index", async () => {
+it("records the MCP process into the log Desktop reads, under the owner's names", async () => {
   const userData = fs.mkdtempSync(
     path.join(os.tmpdir(), "farol-operation-paths-"),
   );
-  // Desktop builds its store and its connector launch root from this module.
-  const paths = desktopStatePaths({ userData, tmpdir: os.tmpdir() });
-  const directory = paths.operations;
-  const desktop = new OperationsStore(directory);
-  ports.lifecycleRoot = paths.secureMcpLaunch;
+  const log = fakeOperationsLog();
+  ports.log = log;
+  const desktop = new OperationsStore(() => log.link);
+  ports.lifecycleRoot = desktopStatePaths({
+    userData,
+    tmpdir: os.tmpdir(),
+  }).secureMcpLaunch;
   const once = vi.spyOn(process, "once").mockReturnValue(process);
   vi.spyOn(process.stdin, "once").mockReturnValue(process.stdin);
   const exit = vi
@@ -184,7 +183,6 @@ it("wires the admitted MCP lifecycle layout to Desktop's store and owner label i
         target: { workspace: "Owner Docs", relativePath: "." },
       },
     ]);
-    expect(mcp!.directory).toBe(desktop.directory);
     // A workspace added after the MCP process started must be visible to its
     // next read and diagnostic lookup without restarting that process.
     desktop.setWorkspaceLabels([
@@ -198,6 +196,16 @@ it("wires the admitted MCP lifecycle layout to Desktop's store and owner label i
     });
     expect(refused.isError).toBe(true);
     const content = refused.structuredContent as { requestId: string };
+    log.intercept = (method) =>
+      method === "operation.log.lookup"
+        ? Promise.resolve(
+            answered({
+              status: "found",
+              stage: "target",
+              reason: "link_not_supported",
+            }),
+          )
+        : undefined;
     const diagnostic = await client.callTool({
       name: "computer_workspace_diagnostic_read",
       arguments: {
@@ -214,23 +222,12 @@ it("wires the admitted MCP lifecycle layout to Desktop's store and owner label i
         diagnostic: { stage: "target", reason: "link_not_supported" },
       },
     });
-    desktop.setWorkspaceLabels([]);
-    expect(await desktop.flush(5000)).toBe(true);
-    const withdrawn = await client.callTool({
-      name: "computer_workspace_diagnostic_read",
-      arguments: {
-        requestId: content.requestId,
-        workspaceId: "new-workspace",
-        relativePath: "link.md",
-      },
-    });
-    expect(withdrawn.structuredContent).toMatchObject({
-      status: "ok",
-      data: { lookup: "unavailable" },
-    });
     expect(
-      fs.existsSync(path.join(userData, "farol-private", "operations")),
-    ).toBe(false);
+      log.calls.find(({ method }) => method === "operation.log.lookup")!.body,
+    ).toMatchObject({
+      requestId: content.requestId,
+      read: { workspaceId: "new-workspace", relativePath: "link.md" },
+    });
   } finally {
     await client?.close();
     const stop = once.mock.calls.find(([event]) => event === "SIGTERM")?.[1];

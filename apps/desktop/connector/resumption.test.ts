@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createUpdateAbortConnectorRecovery,
-  shouldResumeComputerConnector,
+  planConnectorResume,
   resumeComputerConnector,
   isOwnVerificationRefresh,
   type MarkStep,
 } from "./resumption";
+import { goSettingsRules } from "../../../tests/support/rules";
 import {
   ProductSettingsSchema,
   type ProductSettings,
@@ -101,12 +102,22 @@ function withoutWorkspace(): ProductSettings {
   settings.setup.computer.verified = null;
   return settings;
 }
+// Go's own answer, under the build of the saved folder check.
+async function resumes(
+  launch: Omit<Parameters<typeof planConnectorResume>[1], "buildId">,
+) {
+  const plan = await planConnectorResume(goSettingsRules, {
+    ...launch,
+    buildId: "a".repeat(64),
+  });
+  return plan.resume;
+}
 function check(
   settings = configured(),
   previousRunClean = true,
   environment: "preview" | "dev" = "preview",
 ) {
-  return shouldResumeComputerConnector({
+  return resumes({
     environment,
     buildEnvironment: environment,
     previousRunClean,
@@ -128,6 +139,7 @@ describe("clean connector resume across builds", () => {
       snapshot: { status: "ready" as const, settings },
     };
     const ports = {
+      rules: goSettingsRules,
       mayContinue: () => true,
       current: (): ProductConfigurationSnapshot => ({
         status: "ready",
@@ -152,6 +164,31 @@ describe("clean connector resume across builds", () => {
     };
     return { input, ports, order, current };
   }
+  it.each(["edited", "given a task route", "not ready"] as const)(
+    "checks and starts nothing when settings were %s while Go planned",
+    async (change) => {
+      const f = fixture();
+      let unreadable = false;
+      const ports = {
+        ...f.ports,
+        rules: async (...asked: Parameters<typeof goSettingsRules>) => {
+          const answer = await goSettingsRules(...asked);
+          if (change === "not ready") unreadable = true;
+          else f.current.revision++;
+          if (change === "given a task route")
+            f.current.nativeHosts.taskRoute = {} as never;
+          return answer;
+        },
+        current: (): ProductConfigurationSnapshot =>
+          unreadable
+            ? { status: "error", error: "SETTINGS_READ_FAILED" }
+            : f.ports.current(),
+      };
+      expect(await resumeComputerConnector(f.input, ports)).toBe("skipped");
+      expect(f.order).toEqual([]);
+    },
+  );
+
   it("refreshes the exact saved workspace before starting a new-build connection", async () => {
     const f = fixture();
     expect(await resumeComputerConnector(f.input, f.ports)).toBe("started");
@@ -333,10 +370,11 @@ describe("clean connector resume across builds", () => {
   });
   it("refuses a configuration error after awaiting verification", async () => {
     const f = fixture();
-    f.ports.current = () => ({
-      status: "error",
-      error: "CONFIG_RENAME_REQUIRED",
-    });
+    const current = f.ports.current;
+    f.ports.current = () =>
+      f.order.length === 0
+        ? current()
+        : { status: "error", error: "CONFIG_RENAME_REQUIRED" };
     expect(await resumeComputerConnector(f.input, f.ports)).toBe(
       "verification-refused",
     );
@@ -375,12 +413,12 @@ function pendingEdit(): NonNullable<
 describe("exactly empty workspace connector resume", () => {
   it.each(["dev", "preview"] as const)(
     "preserves clean shutdown and %s identity gates",
-    (environment) => {
+    async (environment) => {
       const settings = withoutWorkspace();
-      expect(check(settings, true, environment)).toBe(true);
-      expect(check(settings, false, environment)).toBe(false);
+      expect(await check(settings, true, environment)).toBe(true);
+      expect(await check(settings, false, environment)).toBe(false);
       expect(
-        shouldResumeComputerConnector({
+        await resumes({
           environment,
           buildEnvironment: environment === "dev" ? "preview" : "dev",
           previousRunClean: true,
@@ -468,12 +506,13 @@ describe("exactly empty workspace connector resume", () => {
     const settings = withoutWorkspace();
     alter(settings);
     const ports = {
+      rules: goSettingsRules,
       mayContinue: () => true,
       current: () => ({ status: "ready" as const, settings }),
       verifyWorkspace: vi.fn(async () => ({ ok: true })),
       start: vi.fn(async () => ({ ok: true })),
     };
-    expect(check(settings)).toBe(false);
+    expect(await check(settings)).toBe(false);
     expect(
       await resumeComputerConnector(
         {
@@ -489,27 +528,27 @@ describe("exactly empty workspace connector resume", () => {
     expect(ports.verifyWorkspace).not.toHaveBeenCalled();
     expect(ports.start).not.toHaveBeenCalled();
   });
-  it("does not reinterpret configured but unbound workspaces as an empty array", () => {
+  it("does not reinterpret configured but unbound workspaces as an empty array", async () => {
     const settings = withoutWorkspace();
     settings.computer.workspaces = configured().computer.workspaces;
     delete settings.computer.workspaces[0]!.rootIdentity;
-    expect(check(settings)).toBe(false);
+    expect(await check(settings)).toBe(false);
     settings.setup.computer.reachable = "reachable";
     settings.setup.computer.verified = configured().setup.computer.verified;
-    expect(check(settings)).toBe(false);
+    expect(await check(settings)).toBe(false);
   });
 });
 describe("configured Computer connector resume", () => {
   it.each(["preview", "dev"] as const)(
     "resumes a previously ready approved Computer-only %s route without changing settings",
-    (environment) => {
+    async (environment) => {
       const settings = configured();
       const before = structuredClone(settings);
-      expect(check(settings, true, environment)).toBe(true);
+      expect(await check(settings, true, environment)).toBe(true);
       expect(settings).toEqual(before);
     },
   );
-  it("does not resume after launch withdrew a drifted folder's check", () => {
+  it("does not resume after launch withdrew a drifted folder's check", async () => {
     // withdrawDriftedWorkspaceChecks clears the check, the saved runtime and
     // the drifted selection's verification, and marks the step unknown. Each
     // of the runtime and reachability changes alone already blocks resume.
@@ -518,50 +557,50 @@ describe("configured Computer connector resume", () => {
     settings.connectors.secureMcp.runtime = null;
     settings.setup.computer.reachable = "unknown";
     settings.setup.computer.verified = null;
-    expect(check(settings)).toBe(false);
+    expect(await check(settings)).toBe(false);
     const unknownOnly = configured();
     unknownOnly.setup.computer.reachable = "unknown";
-    expect(check(unknownOnly)).toBe(false);
+    expect(await check(unknownOnly)).toBe(false);
     const runtimeOnly = configured();
     runtimeOnly.connectors.secureMcp.runtime = null;
-    expect(check(runtimeOnly)).toBe(false);
+    expect(await check(runtimeOnly)).toBe(false);
   });
-  it("resumes a confirmed update drain without accepting the stopped runtime as live", () => {
+  it("resumes a confirmed update drain without accepting the stopped runtime as live", async () => {
     const settings = configured();
     settings.connectors.secureMcp.runtime!.state = "unreachable";
     settings.setup.connect.unavailable = "CONNECTOR_UPDATE_DRAINED";
-    expect(check(settings)).toBe(true);
+    expect(await check(settings)).toBe(true);
     expect(settings.connectors.secureMcp.runtime!.state).toBe("unreachable");
-    expect(check(settings, false)).toBe(false);
-    expect(check(settings, true, "dev")).toBe(true);
+    expect(await check(settings, false)).toBe(false);
+    expect(await check(settings, true, "dev")).toBe(true);
     settings.connectors.secureMcp.runtime = null;
-    expect(check(settings)).toBe(false);
+    expect(await check(settings)).toBe(false);
   });
   it.each(["preview", "dev"] as const)(
     "does not resume an unconfirmed prior %s run",
-    (environment) => {
-      expect(check(configured(), false, environment)).toBe(false);
+    async (environment) => {
+      expect(await check(configured(), false, environment)).toBe(false);
     },
   );
-  it("does not automatically resume a development build using the NEW profile", () => {
+  it("does not automatically resume a development build using the NEW profile", async () => {
     const input = {
       environment: "preview" as const,
       buildEnvironment: "dev" as const,
       previousRunClean: true,
       snapshot: { status: "ready" as const, settings: configured() },
     };
-    expect(shouldResumeComputerConnector(input)).toBe(false);
+    expect(await resumes(input)).toBe(false);
     expect(
-      shouldResumeComputerConnector({
+      await resumes({
         ...input,
         environment: "dev",
         buildEnvironment: "preview",
       }),
     ).toBe(false);
   });
-  it("does not turn a configuration error into an automatic repair", () => {
+  it("does not turn a configuration error into an automatic repair", async () => {
     expect(
-      shouldResumeComputerConnector({
+      await resumes({
         environment: "preview",
         buildEnvironment: "preview",
         previousRunClean: true,
@@ -674,22 +713,22 @@ describe("configured Computer connector resume", () => {
       },
     ],
   ] as const) {
-    it(`keeps ${name} under explicit admission`, () => {
+    it(`keeps ${name} under explicit admission`, async () => {
       const settings = configured();
       alter(settings);
-      expect(check(settings)).toBe(false);
-      expect(check(settings, true, "dev")).toBe(false);
+      expect(await check(settings)).toBe(false);
+      expect(await check(settings, true, "dev")).toBe(false);
     });
   }
-  it("never starts a selected Codex task route as a side effect of Computer resume", () => {
+  it("never starts a selected Codex task route as a side effect of Computer resume", async () => {
     const settings = configured();
     // Deliberately opaque: eligibility only tests selection presence and must
     // never probe/parse a selected endpoint or create a replacement route.
     settings.nativeHosts.taskRoute = {} as NonNullable<
       ProductSettings["nativeHosts"]["taskRoute"]
     >;
-    expect(check(settings)).toBe(false);
-    expect(check(settings, true, "dev")).toBe(false);
+    expect(await check(settings)).toBe(false);
+    expect(await check(settings, true, "dev")).toBe(false);
   });
 });
 
@@ -745,6 +784,7 @@ describe("confirmed same-session update abort recovery (injected connector, no l
             snapshot: { status: "ready", settings: f.stopped },
           },
           {
+            rules: goSettingsRules,
             mayContinue: () => true,
             current: () => ({ status: "ready", settings: f.stopped }),
             verifyWorkspace,
@@ -831,15 +871,15 @@ describe("confirmed same-session update abort recovery (injected connector, no l
   });
 });
 
-it("resumes known local runtime without replaying an uncertain external app check", () => {
+it("resumes known local runtime without replaying an uncertain external app check", async () => {
   const settings = configured();
   settings.setup.connect.outcomeUnknown = true;
-  expect(check(settings)).toBe(false);
+  expect(await check(settings)).toBe(false);
   settings.connectors.secureMcp.appVerificationPending = true;
-  expect(check(settings)).toBe(true);
+  expect(await check(settings)).toBe(true);
   expect(settings.setup.connect.outcomeUnknown).toBe(true);
   settings.connectors.secureMcp.runtime!.state = "outcome_unknown";
-  expect(check(settings)).toBe(false);
+  expect(await check(settings)).toBe(false);
 });
 
 // The mark step comes first: its answer ends the resume, or the marked folder
@@ -852,6 +892,7 @@ describe("the step over an unknown file mark", () => {
     start: { ok: boolean } = { ok: true },
   ) {
     return {
+      rules: goSettingsRules,
       checkMark: vi.fn(async () => mark),
       current: (): ProductConfigurationSnapshot => ({
         status: "ready",

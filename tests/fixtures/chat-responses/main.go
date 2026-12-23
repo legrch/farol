@@ -124,7 +124,6 @@ func (s *state) Exchange(ctx context.Context, c bridge.Command) (bridge.Reply, e
 	case bridge.ObserveCommand:
 		s.mu.Lock()
 		s.receipt.Observations++
-		waitForTool := s.receipt.Scenario == "tool" && s.receipt.Commits["resolve-computer"] == 0
 		s.mu.Unlock()
 		e := bridge.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: clock{}.NowMillis(), UserTurnID: "user-" + r.Binding.Lease.Identity.TurnID, ReplyID: "reply-" + r.Binding.Lease.Identity.TurnID}
 		switch r.AfterSequence {
@@ -134,12 +133,9 @@ func (s *state) Exchange(ctx context.Context, c bridge.Command) (bridge.Reply, e
 				e.ProviderConversationID = "conversation-" + r.Binding.Lease.Identity.TaskID
 			}
 		case 1:
-			e.Kind, e.SegmentID, e.Text = "answer-delta", "prefix", "Useful before tool. "
+			e.Kind, e.SegmentID, e.Text = "answer-delta", "prefix", "First segment. "
 		case 2:
-			if waitForTool {
-				return bridge.ObservedReply{}, nil
-			}
-			e.Kind, e.SegmentID, e.Text = "answer-delta", "suffix", "Continued after tool."
+			e.Kind, e.SegmentID, e.Text = "answer-delta", "suffix", "Second segment."
 		case 3:
 			e.Kind = "completed"
 		case 4:
@@ -153,7 +149,7 @@ func (s *state) Exchange(ctx context.Context, c bridge.Command) (bridge.Reply, e
 	}
 }
 func compose(ctx context.Context, scenario string) (*desktop.Server, *state, error) {
-	if scenario != "tool" && scenario != "text" && scenario != "lost-send-reply" && scenario != "reciprocal" {
+	if scenario != "text" && scenario != "lost-send-reply" && scenario != "reciprocal" {
 		return nil, nil, errors.New("fixture_scenario_invalid")
 	}
 	s := newState(scenario)

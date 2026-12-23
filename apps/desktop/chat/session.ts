@@ -1,26 +1,20 @@
 import path from "node:path";
 import type { BrowserWindow, OpenDialogOptions } from "electron";
 import { z } from "zod";
-import type {
-  ChatGptConversationRecord,
-  PrivateChatGptConversationStore,
-} from "../../../src/apps/desktop/chatgpt/conversations";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
-import type {
-  ChatGptTaskJournalResult,
-  PrivateChatGptTaskJournal,
-} from "../../../src/apps/desktop/chatgpt/journal";
+import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/record";
+import type { LedgerOutcome, OperationLedger } from "./ledger";
+import type { RetainedConversation } from "./retained";
 
 // The ChatGPT conversation the owner is continuing and the journal beside it:
 // whether the conversation is new, retained or waiting for review, why a new
-// task is refused, what a journal result means for the account, how a finished
-// operation retains its conversation, how a prepared task is discarded and how
-// the attachments are chosen and a staging error classified. Main keeps every
-// owner and the window; each `let` there is a late getter or a setter here, so
-// a change made while a save or a dialog waits is seen at the next read. The
-// result is the caller's failure type: nothing here knows its contract. Nothing
-// here retries: a failed save leaves the conversation unavailable, never
-// repeated.
+// task is refused, what a journal result means for the account, what a finished
+// operation asks to keep of its conversation, how a prepared task is discarded
+// and how the attachments are chosen and a staging error classified. The saved
+// conversation is Go's and only shown here. Main keeps every owner and the
+// window; each `let` there is a late getter or a setter here, so a change made
+// while a dialog waits is seen at the next read. The result is the caller's
+// failure type: nothing here knows its contract. Nothing here retries.
 
 export type ChatGptSessionFailureCode =
   | "CHATGPT_TASK_IN_PROGRESS"
@@ -33,20 +27,14 @@ export type ChatGptSessionFailureCode =
   | "CHATGPT_ATTACHMENT_STAGING_FAILED";
 
 export type ChatGptSessionPorts<Failure> = Readonly<{
-  chatGptConversationStore: () => Pick<
-    PrivateChatGptConversationStore,
-    "load" | "retain" | "markUnresolved"
-  > | null;
-  setChatGptConversationStore: (value: null) => void;
-  chatGptConversation: () => ChatGptConversationRecord | null;
-  setChatGptConversation: (value: ChatGptConversationRecord | null) => void;
+  retainedConversation: Pick<
+    RetainedConversation,
+    "view" | "continuity" | "refusal" | "retain"
+  >;
   chatGptRoute: () => Pick<ChatGptRoute, "currentConversationUrl"> | null;
   goReadonlyConversation: () => object | null;
   directChatStart: () => object | null;
-  chatGptTaskJournal: () => Pick<
-    PrivateChatGptTaskJournal,
-    "discardPrepared"
-  > | null;
+  operationLedger: Pick<OperationLedger, "discard">;
   window: () => BrowserWindow | null;
   activeDesktopIdentity: Readonly<{ chatGptPartition: string }>;
   buildIdentity: Readonly<{ buildId: string }>;
@@ -62,14 +50,11 @@ export function createChatGptSession<Failure>(
   ports: ChatGptSessionPorts<Failure>,
 ) {
   const {
-    chatGptConversationStore,
-    setChatGptConversationStore,
-    chatGptConversation,
-    setChatGptConversation,
+    retainedConversation,
     chatGptRoute,
     goReadonlyConversation,
     directChatStart,
-    chatGptTaskJournal,
+    operationLedger,
     window,
     activeDesktopIdentity,
     buildIdentity,
@@ -78,30 +63,25 @@ export function createChatGptSession<Failure>(
     env,
   } = ports;
 
-  function chatGptConversationState():
-    "new" | "retained" | "review_required" | "unavailable" {
-    if (!chatGptConversationStore()) return "unavailable";
-    if (chatGptConversation()?.state === "retained") return "retained";
-    if (chatGptConversation()?.state === "unresolved") return "review_required";
-    return "new";
+  function chatGptConversationState(): ReturnType<
+    RetainedConversation["view"]
+  > {
+    return retainedConversation.view();
   }
 
+  // A running or starting conversation is the desktop's to know and is answered
+  // first; whether the record admits a task is Go's answer.
   function chatGptConversationAdmissionFailure(): Failure | null {
     if (goReadonlyConversation() || directChatStart())
       return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
-    if (!chatGptConversationStore()) {
-      return configurationFailure("CHATGPT_CONVERSATION_STATE_FAILED");
-    }
-    if (chatGptConversation()?.state === "unresolved") {
-      return configurationFailure("CHATGPT_CONVERSATION_REVIEW_REQUIRED");
-    }
-    return null;
+    const refusal = retainedConversation.refusal();
+    return refusal === null ? null : configurationFailure(refusal);
   }
 
-  function chatGptConversationContinuity():
-    "retained" | "not_observed" | "review_required" | "unavailable" {
-    const state = chatGptConversationState();
-    return state === "new" ? "not_observed" : state;
+  function chatGptConversationContinuity(): ReturnType<
+    RetainedConversation["continuity"]
+  > {
+    return retainedConversation.continuity();
   }
 
   const chatGptAppPreSubmitCodes = new Set([
@@ -123,14 +103,7 @@ export function createChatGptSession<Failure>(
     };
   }
 
-  // Main reads the store again after each await. A save that failed in the
-  // meantime has cleared it, and that read then throws inside the try below.
-  function chatGptConversationStoreNow() {
-    const store = chatGptConversationStore();
-    if (!store) throw new TypeError("The conversation store was cleared");
-    return store;
-  }
-
+  // Go decides what of it is kept and whether that succeeded.
   async function retainChatGptConversation(
     operationId: string,
     taskState:
@@ -138,31 +111,15 @@ export function createChatGptSession<Failure>(
       | "not_authenticated"
       | "failed_before_submit"
       | "outcome_unknown",
-  ): Promise<"retained" | "not_observed" | "review_required" | "unavailable"> {
-    if (
-      taskState === "not_authenticated" ||
-      taskState === "failed_before_submit"
-    ) {
-      return chatGptConversationContinuity();
-    }
-    const store = chatGptConversationStore();
+  ): Promise<ReturnType<RetainedConversation["continuity"]>> {
     const route = chatGptRoute();
-    if (!store || !route) return "unavailable";
-    const conversationUrl = route.currentConversationUrl();
-    try {
-      if (conversationUrl === null) {
-        await store.markUnresolved(operationId);
-        setChatGptConversation(await chatGptConversationStoreNow().load());
-        return "review_required";
-      }
-      await store.retain({ operationId, conversationUrl });
-      setChatGptConversation(await chatGptConversationStoreNow().load());
-      return "retained";
-    } catch {
-      setChatGptConversationStore(null);
-      setChatGptConversation(null);
-      return "unavailable";
-    }
+    const address = route?.currentConversationUrl() ?? null;
+    return retainedConversation.retain({
+      operationId,
+      outcome: taskState,
+      routed: route !== null,
+      ...(address === null ? {} : { address }),
+    });
   }
 
   function chatGptJournalObservation(result: ChatGptTaskJournalResult) {
@@ -190,15 +147,8 @@ export function createChatGptSession<Failure>(
 
   async function discardPreparedChatGptTask(
     operationId: string,
-  ): Promise<boolean> {
-    const journal = chatGptTaskJournal();
-    if (!journal) return false;
-    try {
-      await journal.discardPrepared(operationId);
-      return true;
-    } catch {
-      return false;
-    }
+  ): Promise<LedgerOutcome> {
+    return operationLedger.discard(null, operationId);
   }
 
   async function selectedChatGptAttachmentPaths(): Promise<

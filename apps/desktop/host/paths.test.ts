@@ -48,7 +48,6 @@ describe("desktopStatePaths", () => {
       codexAgentAssignments: `${s}/native-agent-assignments`,
       productAgentInputs: `${s}/product-agent-inputs`,
       workspaceMutations: `${s}/workspace-mutations`,
-      operations: `${s}/operations`,
       savedChatHandoff: `${s}/saved-chat-handoff`,
       summaryFenceRecovery: `${s}/summary-fence-recovery.json`,
       callerRelay: `/var/folders/t/farol-relay-${relay}`,

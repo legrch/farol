@@ -7,7 +7,7 @@ import type { ProductAgentInput } from "./inputs";
 // creation) elapses was unpinnable by construction — a test could only
 // replicate the branches and assert on the copy, exactly the kind of test an
 // independent review already rejected for the sibling decisions. Same
-// reason `journalUnderPromotionLease`, the registry's two durable writes,
+// reason the registry's two durable writes,
 // the Computer workspace composition, and the native freshness gate
 // (`task/background.ts`) were moved out.
 //

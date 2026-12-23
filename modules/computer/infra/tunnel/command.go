@@ -3,6 +3,7 @@
 package tunnel
 
 import (
+	"bytes"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -32,6 +33,8 @@ type command struct {
 	directory   string
 	environment []string
 	timeout     time.Duration
+	// stdout and stderr, when set, keep what the command said.
+	stdout, stderr *bytes.Buffer
 }
 
 // command runs executable in the private root with nothing inherited from this

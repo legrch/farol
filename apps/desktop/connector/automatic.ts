@@ -1,4 +1,5 @@
 import type { ProductConfigurationSnapshot } from "../../../src/pkg/product-settings/contract";
+import type { SettingsRules } from "../configuration/policy";
 import { resumeComputerConnector, type MarkStep } from "./resumption";
 
 // The resume Farol runs by itself: at launch, and again after a command or a
@@ -17,6 +18,8 @@ export type AutomaticResumePorts = Readonly<{
   startConnector: ResumePorts["start"];
   /** The present cancellation of a connector start. */
   cancelConnectorStart: () => void;
+  /** Go's rules, which decide whether a resume starts. */
+  rules: SettingsRules;
   /** The step over an unknown file mark; null without one. */
   checkMark: () => Promise<MarkStep>;
 }>;
@@ -65,6 +68,7 @@ export function createAutomaticResume(ports: AutomaticResumePorts) {
     await resume(
       { ...launch, snapshot },
       {
+        rules: ports.rules,
         current: () => ports.snapshot()!,
         mayContinue: () => !ports.closed(),
         verifyWorkspace: ports.verifyWorkspace,

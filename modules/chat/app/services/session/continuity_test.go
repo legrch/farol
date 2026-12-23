@@ -1,6 +1,6 @@
 package session
 
-// The cases are those of apps/desktop/provider/continuity.test.ts, under
+// The cases are those the TypeScript continuity adapter was held to, under
 // their names. A restart is a new Continuity over the same store.
 
 import (
@@ -57,6 +57,11 @@ func (e *engine) Request(_ context.Context, ask session.SummaryAsk, _ session.Or
 
 func (e *engine) Observe(_ context.Context, ask session.SummaryAsk, _ session.Original) (session.SummaryReceipt, error) {
 	return e.summarize("observe", ask)
+}
+
+func (e *engine) Conclude(context.Context, session.SummaryAsk) error {
+	e.effects = append(e.effects, "conclude")
+	return e.fail["conclude"]
 }
 
 func (e *engine) Retire(context.Context, session.RetirementAsk, session.Original) (session.Receipt, error) {
@@ -236,6 +241,14 @@ func TestContinuity(t *testing.T) {
 			other.engine.fail["build"] = failed
 			_, err = other.start().Replace(bg, compaction("turn-1"))
 			refused(t, err, Code("HOST_HANDOFF_PREFLIGHT_FAILED"))
+			// A codec that could not say decides nothing: the checkpoint stays
+			// stored and the next request, after a restart too, takes it up.
+			other.phase(session.DurablyStored, 1)
+			delete(other.engine.fail, "build")
+			other.replaces(other.start(), "turn-1")
+			if other.engine.count("request") != 1 {
+				t.Error(other.engine.effects)
+			}
 		},
 		"preserves an unknown summary outcome without a second submission after restart": func(t *testing.T, w *world) {
 			w.engine.summary = []session.SummaryReceipt{{Outcome: session.ReceiptUnknown, Code: "SUMMARY_SUBMISSION_UNRESOLVED"}}

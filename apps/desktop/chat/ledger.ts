@@ -1,0 +1,215 @@
+import type {
+  LedgerAnswer,
+  OperationAttempt,
+  OperationLedgerBridge,
+  OperationRecord,
+} from "../bridge/operation.ts";
+import { withinQuitDeadline } from "../quit/drain";
+
+// The ledger of one-shot ChatGPT operations is Go's: it decides them and writes
+// their files. This is the desktop's side: which answer permits a Send, what a
+// caller tells the owner when a call was not done, and what an update and Quit
+// must wait for. Nothing here is sent twice.
+
+export type LedgerBridge = Pick<
+  OperationLedgerBridge,
+  | "prepare"
+  | "intent"
+  | "retain"
+  | "acknowledge"
+  | "discard"
+  | "recover"
+  | "read"
+>;
+
+type NotDone = Exclude<LedgerAnswer<never>, { status: "done" }>;
+
+/** An answer whose class a caller still needs, without what it carried. */
+export type LedgerOutcome = Readonly<{ status: "done" }> | NotDone;
+
+/**
+ * Whether the one Send of an operation may go: done permits it. Refused wrote
+ * and sent nothing, so the preview stands. Unknown means that the intent may be
+ * stored, was stored by another call or Quit began: no Send follows, now or on a
+ * repeat.
+ */
+export type SendPermit = LedgerOutcome;
+
+export type OperationLedger = Readonly<
+  Omit<LedgerBridge, "intent"> & {
+    permit(attempt: OperationAttempt, operationId: string): Promise<SendPermit>;
+    /**
+     * Runs one command that writes, from before its first await to after its
+     * last write and cleanup, which Quit waits for. Refused once Quit claimed.
+     */
+    operation<T>(run: () => Promise<T>, refused: () => T): Promise<T>;
+    /**
+     * Quit claimed: no command is admitted, no preview taken and no Send
+     * permitted from here. What was admitted still writes its result.
+     */
+    stop(): void;
+    /** False once Quit claimed: the last look before a permitted click. */
+    open(): boolean;
+    /**
+     * Quit: resolves once `beside` and every admitted command have ended, for
+     * what must take their last writes before it closes. Rejects when one has
+     * not ended at the deadline, or `beside` rejected.
+     */
+    ended(deadlineAt: number, beside: Promise<void>): Promise<void>;
+    /**
+     * For an installed update: every call was answered, none may have left a
+     * write unproven and Go still answers. Always so for a run that never
+     * reached the ledger.
+     */
+    saved(): Promise<boolean>;
+    /**
+     * Quit: waits for `beside`, for the admitted commands and for the calls
+     * under way, then takes no more. Rejects when one has not ended at the
+     * deadline, a write is unproven or a result did not reach the ledger.
+     */
+    seal(deadlineAt: number, beside: Promise<void>): Promise<void>;
+  }
+>;
+
+const FAILED = "CHATGPT_TASK_JOURNAL_FAILED";
+
+/** What the owner is told of a call that was not done. */
+export function ledgerFailure(
+  answer: NotDone,
+):
+  | "CHATGPT_CONVERSATION_UNCONFIRMED"
+  | "CHATGPT_TASK_PROMOTION_PENDING"
+  | "CHATGPT_TASK_JOURNAL_FAILED" {
+  if (answer.status !== "refused") return "CHATGPT_CONVERSATION_UNCONFIRMED";
+  return answer.code === "CHATGPT_TASK_PROMOTION_PENDING"
+    ? "CHATGPT_TASK_PROMOTION_PENDING"
+    : FAILED;
+}
+
+export function createOperationLedger(
+  bridge: () => LedgerBridge | null,
+): OperationLedger {
+  // A call of this run may have changed a file.
+  let reached = false;
+  // One was answered unknown.
+  let unconfirmed = false;
+  // A known result was refused: the ledger still holds only its intent.
+  let lost = false;
+  // Quit: nothing new is started, and later nothing at all is sent.
+  let stopped = false;
+  let sealed = false;
+  const flying = new Set<Promise<unknown>>();
+  const admitted = new Set<Promise<void>>();
+  const none = { status: "refused", code: FAILED } as const;
+
+  function call<T>(
+    send: (go: LedgerBridge) => Promise<LedgerAnswer<T>>,
+    writes = true,
+  ): Promise<LedgerAnswer<T>> {
+    const go = bridge();
+    if (!go || sealed) return Promise.resolve(none);
+    const answer = send(go)
+      // The bridge classifies its own failures; anything else may have been
+      // sent.
+      .catch((): LedgerAnswer<T> => ({ status: "unknown", code: FAILED }))
+      .then((result) => {
+        if (writes && result.status !== "refused") reached = true;
+        if (writes && result.status === "unknown") unconfirmed = true;
+        return result;
+      });
+    flying.add(answer);
+    void answer.then(() => flying.delete(answer));
+    return answer;
+  }
+
+  async function settled(): Promise<void> {
+    while (flying.size > 0) await Promise.all(flying);
+  }
+
+  async function commands(): Promise<void> {
+    while (admitted.size > 0) await Promise.all(admitted);
+  }
+
+  // A command makes its calls one after another: both sets must be empty. No
+  // more is taken in the tick that saw them so: nothing slips in unwaited.
+  async function end(): Promise<void> {
+    while (admitted.size + flying.size > 0)
+      await Promise.all([...admitted, ...flying]);
+    sealed = true;
+  }
+
+  return {
+    prepare: async (attempt, operationId, kind) => {
+      if (stopped) return none;
+      const answer = await call((go) => go.prepare(attempt, operationId, kind));
+      // Quit claimed meanwhile: the record may be stored, and no preview of it
+      // is to be kept.
+      return answer.status === "done" && stopped
+        ? { status: "unknown", code: FAILED }
+        : answer;
+    },
+    permit: async (attempt, operationId) => {
+      if (stopped) return none;
+      const answer = await call((go) => go.intent(attempt, operationId));
+      if (answer.status === "refused") return answer;
+      return answer.status === "done" && answer.value.granted && !stopped
+        ? { status: "done" }
+        : { status: "unknown", code: FAILED };
+    },
+    retain: async (attempt, operationId, result, beforeDispatch) => {
+      const answer = await call((go) =>
+        go.retain(attempt, operationId, result, beforeDispatch),
+      );
+      lost ||= answer.status === "refused";
+      return answer;
+    },
+    operation: async (run, refused) => {
+      if (stopped) return refused();
+      let end!: () => void;
+      const running = new Promise<void>((resolve) => (end = resolve));
+      admitted.add(running);
+      try {
+        return await run();
+      } finally {
+        admitted.delete(running);
+        end();
+      }
+    },
+    acknowledge: (attempt, operationId) =>
+      call((go) => go.acknowledge(attempt, operationId)),
+    discard: (attempt, operationId) =>
+      call((go) => go.discard(attempt, operationId)),
+    recover: (deep, fresh) =>
+      call<readonly OperationRecord[]>((go) => go.recover(deep, fresh)),
+    read: (attempt) => call((go) => go.read(attempt), false),
+    stop: () => {
+      stopped = true;
+    },
+    open: () => !stopped,
+    ended: async (deadlineAt, beside) => {
+      stopped = true;
+      const [others] = await Promise.allSettled([beside]);
+      await withinQuitDeadline(commands(), deadlineAt, FAILED);
+      if (others.status === "rejected") throw others.reason;
+    },
+    saved: async () => {
+      await settled();
+      if (!reached) return true;
+      // Go answers a read after the change it was running.
+      const answer = await call((go) => go.read(null), false);
+      return answer.status === "done" && !unconfirmed;
+    },
+    seal: async (deadlineAt, beside) => {
+      stopped = true;
+      // The tasks' saves end first, so a result their turns report still leaves.
+      const [others] = await Promise.allSettled([beside]);
+      try {
+        await withinQuitDeadline(end(), deadlineAt, FAILED);
+      } finally {
+        sealed = true;
+      }
+      if (others.status === "rejected") throw others.reason;
+      if (unconfirmed || lost) throw new Error(FAILED);
+    },
+  };
+}

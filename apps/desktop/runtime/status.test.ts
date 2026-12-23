@@ -1,6 +1,5 @@
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { channels } from "../../../src/pkg/ipc/channels";
 import { createRuntimeStatus, type RuntimeStatusPorts } from "./status";
 
 // The runtime status over scripted owners. Main's `let`s are fields the ports
@@ -16,16 +15,10 @@ function fake<T>(value: unknown): T {
 
 type State = {
   runtime: {
-    port: number;
-    token: string;
     identity:
       "farol-runtime" | "farol-dev-runtime" | "farol-owner-preview-runtime";
-    embeddedNode: string;
-    embeddedElectron: string;
   } | null;
   runtimeState: "starting" | "ready" | "offline" | "failed";
-  runtimeError: string | null;
-  window: { webContents: { send: ReturnType<typeof vi.fn> } } | null;
   desktopGoCore: { historyContext: unknown; limitedSession: boolean } | null;
   configuration: { snapshot: () => unknown } | null;
   selectedTaskId: string;
@@ -42,13 +35,7 @@ type State = {
   } | null;
 };
 
-const readyRuntime = {
-  port: 4242,
-  token: "t".repeat(32),
-  identity: "farol-runtime" as const,
-  embeddedNode: "24.1.0",
-  embeddedElectron: "41.0.0",
-};
+const readyRuntime = { identity: "farol-runtime" as const };
 
 type Build = Readonly<{
   state?: Partial<State>;
@@ -58,7 +45,6 @@ type Build = Readonly<{
   compiledGoCore?: unknown;
   env?: Record<string, string | undefined>;
   liveTaskRoutes?: Map<string, unknown>;
-  fetch?: RuntimeStatusPorts["fetch"];
   image?: { isEmpty: () => boolean };
 }>;
 
@@ -67,8 +53,6 @@ function build(options: Build = {}) {
   const state: State = {
     runtime: readyRuntime,
     runtimeState: "ready",
-    runtimeError: null,
-    window: null,
     desktopGoCore: null,
     configuration: null,
     selectedTaskId: "",
@@ -82,14 +66,6 @@ function build(options: Build = {}) {
     log.push(`image:${file}`);
     return options.image ?? { isEmpty: () => false };
   });
-  const fetchMock = vi.fn(
-    options.fetch ??
-      (async () => ({
-        status: 200,
-        ok: true,
-        json: async () => ({ answered: true }),
-      })),
-  );
   const environment = options.environment ?? "production";
   const buildIdentity = {
     version: "1.2.3",
@@ -99,8 +75,6 @@ function build(options: Build = {}) {
   const ports = {
     runtime: () => state.runtime,
     runtimeState: () => state.runtimeState,
-    runtimeError: () => state.runtimeError,
-    window: () => fake<ReturnType<RuntimeStatusPorts["window"]>>(state.window),
     desktopGoCore: () =>
       fake<ReturnType<RuntimeStatusPorts["desktopGoCore"]>>(
         state.desktopGoCore,
@@ -135,10 +109,9 @@ function build(options: Build = {}) {
           createFromPath,
         ),
     },
-    fetch: (input: string, init: RequestInit) => fetchMock(input, init),
     directory: "/app/dir",
     env: options.env ?? {},
-    versions: { electron: "40.9.9" },
+    versions: { node: "24.1.0", electron: "41.0.0" },
     productName: "Farol",
     bundleId: "io.example.farol",
     activeDesktopIdentity: fake<RuntimeStatusPorts["activeDesktopIdentity"]>({
@@ -191,7 +164,6 @@ function build(options: Build = {}) {
     state,
     log,
     createFromPath,
-    fetchMock,
   };
 }
 
@@ -235,17 +207,6 @@ const payloadKeys = [
   "chatgptSignInOutcome",
   "e2eWorkspaceEditAckHold",
 ];
-
-describe("runtime base", () => {
-  it("is the loopback address of the ready runtime and null without one", () => {
-    const { status, state } = build();
-    expect(status.runtimeBase()).toBe("http://127.0.0.1:4242");
-    state.runtime = null;
-    expect(status.runtimeBase()).toBeNull();
-    state.runtime = { ...readyRuntime, port: 5151 };
-    expect(status.runtimeBase()).toBe("http://127.0.0.1:5151");
-  });
-});
 
 describe("bootstrap payload", () => {
   it("keeps every field and its order", () => {
@@ -311,13 +272,17 @@ describe("bootstrap payload", () => {
     });
     expect(log.filter((entry) => entry === "tasks")).toHaveLength(1);
     // A change in main between two calls is seen by the next one.
-    state.runtimeState = "failed";
-    state.runtimeError = "RUNTIME_FAILED";
+    state.runtimeState = "starting";
+    state.runtime = null;
     state.selectedTaskId = "task-9";
     state.recoverableChatGptTask = null;
     const next = status.bootstrap() as Record<string, unknown>;
-    expect(next.runtimeState).toBe("failed");
-    expect(next.runtimeError).toBe("RUNTIME_FAILED");
+    expect(next.runtimeState).toBe("starting");
+    expect(next.runtimeError).toBeNull();
+    // Nothing is said about a runtime that is not ready.
+    expect(next.runtimeIdentity).toBeNull();
+    expect(next.embeddedNode).toBeNull();
+    expect(next.embeddedElectron).toBe("41.0.0");
     expect(next.selectedTaskId).toBe("task-9");
     expect(next.chatgptRecoveryPending).toBe(false);
   });
@@ -343,7 +308,7 @@ describe("bootstrap payload", () => {
       browserHistoryState: { taskId: "", back: false, forward: false },
       runtimeIdentity: null,
       embeddedNode: null,
-      embeddedElectron: "40.9.9",
+      embeddedElectron: "41.0.0",
       gitVerificationAvailable: true,
       chatgptRecoveryPending: false,
       chatgptSignInOutcome: null,
@@ -417,48 +382,6 @@ describe("bootstrap payload", () => {
   });
 });
 
-describe("runtime status event", () => {
-  it("reads the current state", () => {
-    const { status, state } = build();
-    expect(status.currentRuntimeStatus()).toEqual({
-      state: "ready",
-      error: null,
-      identity: "farol-runtime",
-      embeddedNode: "24.1.0",
-      embeddedElectron: "41.0.0",
-    });
-    state.runtime = null;
-    state.runtimeState = "offline";
-    state.runtimeError = "RUNTIME_STOPPED";
-    expect(status.currentRuntimeStatus()).toEqual({
-      state: "offline",
-      error: "RUNTIME_STOPPED",
-      identity: null,
-      embeddedNode: null,
-      embeddedElectron: "40.9.9",
-    });
-  });
-
-  it("sends the status to the window that exists at the call", () => {
-    const { status, state } = build();
-    expect(() => status.publishRuntimeStatus()).not.toThrow();
-    const send = vi.fn();
-    state.window = { webContents: { send } };
-    status.publishRuntimeStatus();
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(send).toHaveBeenCalledWith(channels.runtimeState, {
-      state: "ready",
-      error: null,
-      identity: "farol-runtime",
-      embeddedNode: "24.1.0",
-      embeddedElectron: "41.0.0",
-    });
-    state.window = null;
-    status.publishRuntimeStatus();
-    expect(send).toHaveBeenCalledTimes(1);
-  });
-});
-
 describe("brand image", () => {
   it.each([
     ["dev", "farol-dev-mark.png"],
@@ -480,78 +403,5 @@ describe("brand image", () => {
     expect(() => status.desktopBrandImage()).toThrow(
       "DESKTOP_BRAND_IMAGE_INVALID",
     );
-  });
-});
-
-describe("runtime json", () => {
-  it("reports an offline runtime without a request", async () => {
-    const { status, state, fetchMock } = build({ state: { runtime: null } });
-    await expect(status.runtimeJson("/x")).resolves.toEqual({
-      error: "RUNTIME_OFFLINE",
-    });
-    expect(fetchMock).not.toHaveBeenCalled();
-    state.runtime = readyRuntime;
-    await expect(status.runtimeJson("/x")).resolves.toEqual({
-      answered: true,
-    });
-  });
-
-  it("sends an authenticated GET without a body", async () => {
-    const { status, fetchMock } = build();
-    await expect(status.runtimeJson("/health")).resolves.toEqual({
-      answered: true,
-    });
-    expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:4242/health", {
-      method: "GET",
-      headers: { authorization: `Bearer ${"t".repeat(32)}` },
-    });
-  });
-
-  it("sends a JSON body with its content type", async () => {
-    const { status, fetchMock } = build();
-    await status.runtimeJson("/mutate", "POST", { a: 1 });
-    expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:4242/mutate", {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${"t".repeat(32)}`,
-        "content-type": "application/json",
-      },
-      body: '{"a":1}',
-    });
-  });
-
-  it("answers ok for no content", async () => {
-    const json = vi.fn();
-    const { status } = build({
-      fetch: async () => ({ status: 204, ok: true, json }),
-    });
-    await expect(status.runtimeJson("/x", "DELETE")).resolves.toEqual({
-      ok: true,
-    });
-    expect(json).not.toHaveBeenCalled();
-  });
-
-  it("wraps a failing status with its body", async () => {
-    const { status } = build({
-      fetch: async () => ({
-        status: 409,
-        ok: false,
-        json: async () => ({ error: "CONFLICT" }),
-      }),
-    });
-    await expect(status.runtimeJson("/x", "POST", {})).resolves.toEqual({
-      ok: false,
-      status: 409,
-      value: { error: "CONFLICT" },
-    });
-  });
-
-  it("lets a failing request surface", async () => {
-    const { status } = build({
-      fetch: async () => {
-        throw new Error("socket closed");
-      },
-    });
-    await expect(status.runtimeJson("/x")).rejects.toThrow("socket closed");
   });
 });

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthorityTransitionReservation } from "../host/transition";
-import { ConnectorRuntimeEffectUnknown } from "./runtime";
+import { ConnectorRuntimeEffectUnknown } from "./remote";
 import { ConnectorHostError } from "../bridge/connector-host";
 import { BridgeError } from "../bridge/client";
 import {
@@ -76,7 +76,6 @@ function build(options: Options = {}) {
     directChatStart: () => false,
     chatGptAttachmentTask: () => false,
     workspaceEdit: () => false,
-    computer: () => false,
     codexAgent: () => false,
     hostCheck: () => false,
     connectorStart: () => false,

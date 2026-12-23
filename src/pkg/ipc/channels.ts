@@ -4,7 +4,6 @@ export const channels = Object.freeze({
   operations: "farol:operations",
   selfTest: "farol:self-test",
   bootstrap: "farol:bootstrap",
-  snapshot: "farol:snapshot",
   configuration: "farol:configuration",
   chatHistory: "farol:chat-history",
   retiredReplies: "farol:retired-replies",

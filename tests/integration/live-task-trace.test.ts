@@ -54,7 +54,8 @@ const world = vi.hoisted(() => ({
   // The page runs out, by their route.
   pages: new Map<string, (state: string) => void>(),
   onPage: null as null | (() => void),
-  contextChanged: null as null | ((session: unknown) => Promise<void>),
+  contextChanged: null as
+    null | ((taskId: string, context: unknown) => Promise<void>),
   contexts: new Set<string>(),
   // Identities are random, and digests of them with them: each is named by the
   // order it first appears in.
@@ -211,24 +212,34 @@ vi.mock("../../src/apps/desktop/chatgpt/route", () => ({
   },
 }));
 
-vi.mock("../../apps/desktop/provider/context", () => ({
+// Go's context owner is scripted: it holds a context for the threads named in
+// `world.contexts`, shows it at a start and takes it with a delete.
+vi.mock("../../apps/desktop/provider/context", async (original) => ({
+  ...(await original<typeof import("../../apps/desktop/provider/context")>()),
   createCodexContextController: (options: {
-    onContextStateChanged: (session: unknown) => Promise<void>;
+    onContextView: (taskId: string, context: unknown) => Promise<void>;
   }) => {
-    world.contextChanged = options.onContextStateChanged;
+    world.contextChanged = options.onContextView;
     return {
-      store: {
-        load: async (binding: { taskId: string }) =>
-          world.contexts.has(binding.taskId)
-            ? session(binding.taskId, "active")
-            : null,
-        listTaskBindings: async () => [],
-        listSummaryAttempts: async () => [],
-        deleteTask: async (binding: { taskId: string }) => {
-          world.deleted.push(binding.taskId);
-        },
-      },
       continuity: {},
+      restore: async (tasks: readonly string[]) => ({
+        status: "done",
+        value: {
+          status: "reconciled",
+          unresolved: 0,
+          held: false,
+          swept: [],
+          views: tasks
+            .filter((task) => world.contexts.has(task))
+            .map((task) => ({ task, epoch: "1", phase: "active" })),
+        },
+      }),
+      delete: async (taskId: string) => {
+        world.deleted.push(taskId);
+        return "deleted";
+      },
+      drain: async () => {},
+      viewed: async () => {},
     };
   },
 }));
@@ -252,20 +263,9 @@ vi.mock("../../apps/desktop/host/features", () => ({
   farolBackedProductAgentRoute: () => ({ model: "model", effort: "low" }),
 }));
 
-function session(taskId: string, phase: string) {
-  return {
-    binding: { taskId },
-    epoch: 1,
-    phase,
-    operation: null,
-    lastCompletedRequest: null,
-    blockedCode: null,
-  };
-}
-
 import { createPromotionFence } from "../../apps/desktop/host/fence";
 import { admissionLease } from "../../apps/desktop/host/lease";
-import { agentCells, taskCells } from "../../apps/desktop/host/state";
+import { agentCells } from "../../apps/desktop/host/state";
 import {
   assembleTasks,
   type TaskAssemblyPorts,
@@ -433,7 +433,6 @@ function main(
   root: string,
   { core = true, go: real }: { core?: boolean; go?: RealCore } = {},
 ) {
-  const taskState = taskCells();
   const agent = agentCells();
   agent.store.set(
     new PrivateProductAgentStore({ root: path.join(root, "agent-inputs") }),
@@ -471,10 +470,8 @@ function main(
   });
   const desk = real ?? goOverRegistry(go);
   const ports = {
-    taskState,
     agent,
     desktopGoCore: () => (core ? desk : null),
-    userData: () => root,
     env: {},
     statePaths: () => ({
       liveTasks: path.join(root, "tasks"),
@@ -695,7 +692,12 @@ function main(
   const context = async (taskId: string, phase: string) => {
     world.log(`> context ${taskId} ${phase}`);
     try {
-      await world.contextChanged!(session(taskId, phase));
+      await world.contextChanged!(taskId, {
+        epoch: 1,
+        phase,
+        source: null,
+        code: null,
+      });
       world.log("< context ok");
     } catch {
       // The reason is the writer's own word; only that it failed is kept.
@@ -715,7 +717,6 @@ function main(
   return {
     tasks,
     agent,
-    taskState,
     idle,
     run,
     start,
@@ -1068,7 +1069,7 @@ describe("the order of effects of the task state", () => {
       > settled thread completed
       > context thread validated
       file commit FAILED live-tasks
-      < context failed
+      < context ok
       > onConversationChanged ChatGPT task 1 https://chatgpt.com/c/three
       file commit FAILED live-tasks
       publish r32 Renamed:outcome_unknown:pinned:agent=failed:context=active Codex1:cancelled:context=active
@@ -1201,7 +1202,7 @@ describe("the order of effects of the task state", () => {
       publish r9 Codex1:idle ChatGPT1:outcome_unknown
       publish r9 Codex1:idle ChatGPT1:outcome_unknown
       > context thread active
-      < context failed
+      < context ok
       > task.rename id1
       < TASK_STATE_UNAVAILABLE r9
       = restart

@@ -1,20 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  createCheckpointEnvelope,
   validateCheckpointEnvelope,
   type CheckpointContent,
 } from "../../src/modules/chat/domain/checkpoint";
-import {
-  beginCompaction,
-  createContextSession,
-  requestCheckpoint,
-} from "../../src/modules/chat/domain/context-continuity";
 
-function value<T>(result: { ok: boolean; value?: T }): T {
-  if (!result.ok || result.value === undefined)
-    throw new Error("EXPECTED_SUCCESS");
-  return result.value;
-}
 const binding = {
   ownerId: "owner",
   taskId: "task",
@@ -24,17 +13,6 @@ const binding = {
   modelId: "chatgpt",
   mode: "chatgpt",
 };
-const session = value(
-  requestCheckpoint(
-    value(
-      beginCompaction(createContextSession(binding), {
-        operationId: "compact-1",
-        source: "canonical_history",
-        sourceBoundary: "boundary-1",
-      }),
-    ),
-  ),
-);
 const content: CheckpointContent = {
   goal: "Continue",
   activeConstraints: ["Never retry unknown write"],
@@ -48,13 +26,6 @@ const content: CheckpointContent = {
   attachmentRefs: [],
   nextSafeStep: "Observe the same write",
 };
-const metadata = {
-  checkpointId: "checkpoint-1",
-  providerOperationId: "summary-1",
-  parentCheckpointId: null,
-  sourceCursor: "cursor-1",
-  createdAt: 1,
-};
 const provenance = {
   engine: "codex_luna",
   provider: "codex",
@@ -64,7 +35,22 @@ const provenance = {
   sourceBoundary: "boundary-1",
   sourceCursor: "cursor-1",
 } as const;
-const v1 = () => createCheckpointEnvelope(session, content, metadata);
+const v1 = () => ({
+  schemaVersion: 1,
+  checkpointId: "checkpoint-1",
+  operationId: "compact-1",
+  providerOperationId: "summary-1",
+  binding,
+  epoch: 1,
+  source: "canonical_history",
+  sourceBoundary: "boundary-1",
+  sourceCursor: "cursor-1",
+  parentCheckpointId: null,
+  provider: { profileId: "farol", modelId: "chatgpt", mode: "chatgpt" },
+  createdAt: 1,
+  validation: "validated",
+  content,
+});
 const v2 = () => ({ ...v1(), schemaVersion: 2, summarizer: provenance });
 
 describe("versioned checkpoint summarizer provenance", () => {

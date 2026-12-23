@@ -456,7 +456,6 @@ describe("ChatReadonly bounded component", () => {
     await h.render("remounted");
     expect(h.calls()).toEqual([]);
     expect(h.f.api.task).not.toHaveBeenCalled();
-    expect(h.f.api.snapshot).not.toHaveBeenCalled();
     expect(h.host.textContent).not.toMatch(/sign.in|Open ChatGPT/iu);
     expect(
       [...h.host.querySelectorAll("button")].some((button) =>

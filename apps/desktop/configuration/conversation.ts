@@ -10,6 +10,7 @@ import type {
   ConfigurationChatgptPorts,
   ChatgptConfigurationCommand,
 } from "./ports";
+import { ledgerFailure } from "../chat/ledger";
 
 type ConversationCommand = Extract<
   ChatgptConfigurationCommand,
@@ -43,9 +44,8 @@ export type ConversationPorts = Pick<
   | "setRecoverableChatGptTask"
   | "recoverableChatGptObservationPersisted"
   | "setRecoverableChatGptObservationPersisted"
-  | "chatGptConversationStore"
-  | "setChatGptConversation"
-  | "chatGptTaskJournal"
+  | "retainedConversation"
+  | "operationLedger"
   | "desktopAdmission"
   | "runtimeEnvironment"
   | "configurationFailure"
@@ -73,9 +73,8 @@ export function createChatgptConversation(ports: ConversationPorts) {
     setRecoverableChatGptTask,
     recoverableChatGptObservationPersisted,
     setRecoverableChatGptObservationPersisted,
-    chatGptConversationStore,
-    setChatGptConversation,
-    chatGptTaskJournal,
+    retainedConversation,
+    operationLedger,
     desktopAdmission,
     runtimeEnvironment,
     configurationFailure,
@@ -321,15 +320,32 @@ export function createChatgptConversation(ports: ConversationPorts) {
         ) {
           return configurationFailure("CHATGPT_TASK_REQUIRES_REVIEW");
         }
-        if (!chatGptConversationStore() || !chatGptRoute()) {
-          return configurationFailure("CHATGPT_CONVERSATION_STATE_FAILED");
-        }
+        // Reset, preparation and a submit take the one lane in turn, so no
+        // task is admitted over a record that is being removed.
+        const chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
         try {
-          await chatGptConversationStore()!.clear();
-          setChatGptConversation(null);
-          chatGptRoute()!.resetConversation();
-        } catch {
-          return configurationFailure("CHATGPT_CONVERSATION_STATE_FAILED");
+          // The page is left only when Go proved the record gone.
+          const removed = chatGptRoute()
+            ? await retainedConversation.remove()
+            : null;
+          if (!removed) {
+            return configurationFailure("CHATGPT_CONVERSATION_STATE_FAILED");
+          }
+          // Go gave that operation up: its result is no longer to deliver.
+          if (
+            removed.dismissed !== null &&
+            recoverableChatGptTask()?.operationId === removed.dismissed
+          ) {
+            setRecoverableChatGptTask(null);
+            setRecoverableChatGptObservationPersisted(false);
+          }
+          try {
+            chatGptRoute()!.resetConversation();
+          } catch {
+            return configurationFailure("CHATGPT_CONVERSATION_STATE_FAILED");
+          }
+        } finally {
+          chatAdmission.release();
         }
         return ProductConfigurationResultSchema.parse({
           ok: true,
@@ -338,9 +354,6 @@ export function createChatgptConversation(ports: ConversationPorts) {
         });
       }
       case "chatgpt.ack-task-result": {
-        if (!chatGptTaskJournal()) {
-          return configurationFailure("CHATGPT_TASK_JOURNAL_FAILED");
-        }
         const retained = recoverableChatGptTask();
         if (
           retained?.operationId === command.operationId &&
@@ -354,10 +367,12 @@ export function createChatgptConversation(ports: ConversationPorts) {
             return ProductConfigurationResultSchema.parse(recorded);
           setRecoverableChatGptObservationPersisted(true);
         }
-        try {
-          await chatGptTaskJournal()!.acknowledgeDelivery(command.operationId);
-        } catch {
-          return configurationFailure("CHATGPT_TASK_JOURNAL_FAILED");
+        const acknowledged = await operationLedger.acknowledge(
+          null,
+          command.operationId,
+        );
+        if (acknowledged.status !== "done") {
+          return configurationFailure(ledgerFailure(acknowledged));
         }
         if (recoverableChatGptTask()?.operationId === command.operationId) {
           setRecoverableChatGptTask(null);

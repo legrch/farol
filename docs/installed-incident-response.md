@@ -209,7 +209,7 @@ The explicit packaged native startup harness mode `--settings-idle-delay --reope
 ## Withdrawal during execution resource recheck
 
 The original asynchronous resource recheck remains part of the admitted startup.
-After it returns, connector Configure and local runtime spawn must recheck
+After it returns, connector Configure and the local runtime start must recheck
 Quit/update/stop and the original transport observation epoch before dispatch.
 Stop or Quit while that filesystem check is pending must produce no later
 native launch. Resource validity does not establish current admission. The
@@ -228,20 +228,7 @@ private and ordinary shared origins supply this check. The native helper retains
 its final source check because another administrator is not excluded by the
 application's private lease.
 
-## Local runtime shutdown ownership
-
-The Node IPC runtime retains its original child lifetime until `close` confirms
-exit 0 without a signal, or the original exit and IPC disconnection are both
-observed with no parent-owned stdio streams remaining. Node can omit `close`
-when the parent disconnects IPC. Quit includes that lifetime in the same
-bounded drain as other owned services. A shutdown message, its send callback,
-IPC disconnection, or an `exit` event alone does not confirm closure. Failed or
-forced termination remains an unconfirmed Quit obligation. The child installs
-shutdown, disconnect and SIGTERM handlers before its asynchronous initialization;
-a late startup result is closed rather than published after parent loss. This
-root-process observation does not qualify arbitrary descendant cleanup.
-
-### Explicit preservation of a normal installation's incomplete update history
+## Explicit preservation of a normal installation's incomplete update history
 
 Selection version 4 requires `baseline: "normal"`,
 `preserveUnconfirmedUpdates: true`, an explicit installation location, physical
@@ -280,9 +267,9 @@ and connector state roots keep their separate process checks.
 
 ## Resource manifest wire compatibility
 
-Schema 1 retains the historical `electron-utility-process` discriminator because
-installed package verifiers compare the complete resource contract. The active
-implementation uses Node IPC as documented above. Renaming that wire value would
+Schema 1 retains the historical `electron-utility-process` discriminator and the
+`runtime` section because installed package verifiers compare the complete
+resource contract. No runtime process is started. Renaming that wire value would
 make existing installed verifiers reject the next package; a future discriminator
 change needs a separately qualified versioned consumer transition.
 

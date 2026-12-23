@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { DesktopAdmission } from "../host/admission";
 import { DesktopGoCore } from "../core/host";
-import { SecureMcpConnectorRuntime } from "../connector/runtime";
+import { SecureMcpConnectorRuntime } from "../connector/remote";
 import { ProductConfigurationService, workspaceCheckEvidence } from "./product";
 import { BridgeError } from "../bridge/client";
 import type { SettingsDeliveryResult } from "../bridge/wire";

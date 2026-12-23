@@ -58,7 +58,9 @@ type store struct {
 	persist func() error
 	loaded  func() error
 	history func() (operation.History, error)
-	calls   []string
+	// read, if given, runs once, after the next record is read.
+	read  func()
+	calls []string
 }
 
 func (s *store) Load(ctx context.Context, journal operation.Journal) (operation.Record, bool, error) {
@@ -68,7 +70,12 @@ func (s *store) Load(ctx context.Context, journal operation.Journal) (operation.
 			return operation.Record{}, false, err
 		}
 	}
-	return s.Operations.Load(ctx, journal)
+	record, found, err := s.Operations.Load(ctx, journal)
+	if run := s.read; run != nil {
+		s.read = nil
+		run()
+	}
+	return record, found, err
 }
 
 func (s *store) Save(ctx context.Context, journal operation.Journal, next operation.Record, hold repo.OperationHold) error {
@@ -275,9 +282,8 @@ func recovered(t *testing.T, s *service.Service, journal operation.Journal) stri
 	return string(result.Outstanding[0].Phase)
 }
 
-// The table src/apps/desktop/chatgpt/journal.test.ts holds the TypeScript writer
-// to: under the same clocks the same steps are refused alike and leave the same
-// bytes.
+// The table states the steps of the builds before this one: under the same clocks
+// the same steps are refused alike and leave the same bytes.
 func TestTheSharedSequences(t *testing.T) {
 	for _, c := range table(t) {
 		t.Run(c.Name, func(t *testing.T) {

@@ -8,9 +8,8 @@ import { parse } from "@babel/parser";
 import { expect, it } from "vitest";
 import type { DesktopEnvironment } from "../../apps/desktop/host/settings";
 
-// Actual host startup functions and existing route/stream helpers. Native
-// mechanics, route settlements and fetch dispatches are controlled; this does
-// not exercise Electron, native load ordering or a provider connection.
+// Actual host startup functions and existing route helpers. Native mechanics
+// and route settlements are controlled; this does not exercise Electron, native load ordering or a provider connection.
 // The surface load moved out of main into the task surface factory; its
 // function is read from there under the name main binds.
 const source = fs.readFileSync(
@@ -94,29 +93,17 @@ function host({
     runtimeStopping: false,
     runtimeState: "ready",
     demoMode: false,
-    runtime: {
-      port: 0,
-      tasks: [
-        { taskId: "runtime-1", readToken: "controlled-only" },
-        { taskId: "runtime-2", readToken: "controlled-only" },
-      ],
-    } as {
-      port: number;
-      tasks: { taskId: string; readToken: string }[];
-    } | null,
-    runtimeBase: () => "http://controlled.invalid",
+    expectedTasks: [
+      { taskId: "runtime-1", label: "controlled-only" },
+      { taskId: "runtime-2", label: "controlled-only" },
+    ],
     partitionName: () => "controlled-only",
     selectedTaskId: "selected",
     taskViews: new Map<string, { webContents: { isDestroyed(): boolean } }>(),
     taskViewKinds: new Map<string, string>(),
     taskSurfaceFailures: new Set(["runtime-1", "runtime-2"]),
-    streamControllers: new Map<string, AbortController>(),
-    pendingComputer: new Map(),
     observeRendererLifecycle: () => undefined,
     handleShortcut: () => false,
-    AbortController,
-    TextDecoder,
-    encodeURIComponent,
     presentationAction: () => "show-and-focus",
     // The startup splash is a separate native window outside this host.
     closeStartupSplash: () => undefined,
@@ -247,23 +234,9 @@ function host({
         if (fact.window === "failed") record("task-lifecycle", task.taskId);
       },
     },
-    failTaskSurface: (taskId: string) => record("fail-task", taskId),
     nativeViewVisibility: {
       detachHost: () => record("detach-host"),
       hide: () => record("hide-view"),
-    },
-    stopStreams: () => {
-      record("stop-streams");
-      for (const controller of context.streamControllers.values()) {
-        controller.abort();
-      }
-      context.streamControllers.clear();
-    },
-    // The real consumeSse starts, then its fetch promise remains pending with
-    // no I/O, response body, timers or native resources.
-    fetch: () => {
-      record("stream-dispatch");
-      return new Promise(() => {});
     },
     liveTaskRoutes: new Map([
       [
@@ -358,7 +331,6 @@ it.each(
       "view-create",
       "view-load",
       "background-open",
-      "stream-dispatch",
       "show",
     ]) {
       expect(h.count(kind, true), kind).toBe(0);
@@ -398,16 +370,14 @@ it.each(
     expect(h.count("view-load")).toBe(2);
     expect(h.count("selected-open")).toBe(1);
     expect(h.count("background-open")).toBe(1);
-    expect(h.count("stream-dispatch")).toBe(2);
     expect(h.count("show")).toBe(1);
   },
 );
 
-it("retains runtimeStopping-only offline diagnostic startup", async () => {
+it("presents a demo window without task views while still starting", async () => {
   const h = host();
   h.context.runtimeStopping = true;
-  h.context.runtimeState = "failed";
-  h.context.runtime = null;
+  h.context.runtimeState = "starting";
   h.context.demoMode = true;
   const creating = h.create();
   await h.reached(creating);
@@ -416,7 +386,6 @@ it("retains runtimeStopping-only offline diagnostic startup", async () => {
   expect(h.context.windowPresentationReady).toBe(true);
   expect(h.count("show")).toBe(1);
   expect(h.count("view-load")).toBe(0);
-  expect(h.count("stream-dispatch")).toBe(0);
 });
 
 it.each(["quit", "update"] as const)(
@@ -548,18 +517,6 @@ it("rechecks before each background route dispatch", async () => {
   h.finish();
   await creating;
   expect(h.count("background-open")).toBe(1);
-  expect(h.count("stream-dispatch")).toBe(0);
-  expect(h.count("show")).toBe(0);
-  expect(h.context.windowPresentationReady).toBe(false);
-});
-
-it("rechecks before each stream dispatch and presentation", async () => {
-  const h = host({ reentrant: { event: "stream-dispatch", action: "update" } });
-  const creating = h.create();
-  await h.reached(creating);
-  h.finish();
-  await creating;
-  expect(h.count("stream-dispatch")).toBe(1);
   expect(h.count("show")).toBe(0);
   expect(h.context.windowPresentationReady).toBe(false);
 });

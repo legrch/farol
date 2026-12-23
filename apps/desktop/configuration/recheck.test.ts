@@ -1,3 +1,5 @@
+import type { SettingsRules } from "./policy";
+import { goSettingsRules } from "../../../tests/support/rules";
 import { describe, expect, it } from "vitest";
 import {
   ProductSettingsSchema,
@@ -229,6 +231,7 @@ function world(options: { running?: boolean; marked?: boolean } = {}) {
       hasUnresolvedEffect: () => state.unresolved,
     }),
     coreAvailable: () => state.core,
+    rules,
     measuredRootIdentity: async () => state.measured,
     command: async (command) => {
       commands.push(command);
@@ -284,6 +287,7 @@ function world(options: { running?: boolean; marked?: boolean } = {}) {
         snapshot: snapshot(),
       },
       {
+        rules,
         current: snapshot,
         mayContinue: () => input.mayContinue ?? true,
         verifyWorkspace: (workspaceId) =>
@@ -344,9 +348,22 @@ function world(options: { running?: boolean; marked?: boolean } = {}) {
 }
 
 // The check runs after the command's reply, on its own.
+// Go's rules are asked over real frames, so a turn count alone says nothing
+// while a question is out.
+let asking = 0;
+const rules: SettingsRules = async (...question) => {
+  asking++;
+  try {
+    return await goSettingsRules(...question);
+  } finally {
+    asking--;
+  }
+};
 const flush = async () => {
-  for (let turn = 0; turn < 30; turn++)
-    await new Promise((resolve) => setImmediate(resolve));
+  do
+    for (let turn = 0; turn < 30; turn++)
+      await new Promise((resolve) => setImmediate(resolve));
+  while (asking > 0);
 };
 
 function held<T>() {
@@ -432,6 +449,30 @@ describe("unknown file mark: after an edit", () => {
     expect(w.marked()).toBe(false);
   });
 
+  it("asks again what is busy once Go has answered, before it stops anything", async () => {
+    const w = await edited({ running: true });
+    w.ports.rules = async (...question) => {
+      const answer = await rules(...question);
+      w.state.agent = true;
+      return answer;
+    };
+    await w.command("computer.list-workspace");
+    await flush();
+    expect(w.log).toEqual([]);
+    expect(await w.view()).toBe("waiting");
+  });
+
+  it("leaves the connector running while Go cannot be asked", async () => {
+    const w = await edited({ running: true });
+    w.ports.rules = async () => {
+      throw new Error("host_settings_policy_unavailable");
+    };
+    await w.command("computer.list-workspace");
+    await flush();
+    expect(w.log).toEqual([]);
+    expect(await w.view()).toBe("waiting");
+  });
+
   it("goes on to no plain resume once the mark has gone", async () => {
     const w = world({ marked: false });
     await w.launch({ mayContinue: false });
@@ -515,6 +556,34 @@ describe("unknown file mark: failed check", () => {
     await flush();
     expect(w.verified()).toHaveLength(2);
     expect(w.timers).toHaveLength(1);
+  });
+
+  it.each([
+    ["starts the stopped connector", false],
+    ["leaves it to the owner who stopped it", true],
+  ])("after the owner's own check has passed, %s", async (_, stopped) => {
+    const w = await edited({ running: true });
+    w.state.answer = async () => "failed";
+    await w.command("computer.list-workspace");
+    await flush();
+    w.timers[0]!();
+    await flush();
+    expect(await w.view()).toBe("failed");
+    expect(w.state.running).toBe(false);
+    if (stopped) await w.stop();
+    w.state.answer = async () => "passed";
+    await w.command("computer.verify-workspace", () =>
+      w.ports.command({
+        kind: "computer.verify-workspace",
+        workspaceId: written,
+      }),
+    );
+    await flush();
+    expect(w.marked()).toBe(false);
+    expect(w.log.filter((step) => step === "start")).toHaveLength(
+      stopped ? 0 : 1,
+    );
+    expect(w.state.running).toBe(!stopped);
   });
 
   it("takes a lost reply for a failed check, whatever the settings say", async () => {

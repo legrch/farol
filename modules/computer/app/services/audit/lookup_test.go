@@ -1,0 +1,111 @@
+package audit
+
+import (
+	"context"
+	"strings"
+	"testing"
+)
+
+const request = "11111111-2222-4333-8444-555555555555"
+
+var binding = strings.Repeat("a", 64)
+
+func diagnosed(t *testing.T, s *Service, id int) {
+	t.Helper()
+	raw := entry(t, id, map[string]any{"kind": "computer_workspace_read", "outcome": "refused", "code": "WORKSPACE_PATH_REFUSED",
+		"requestId": request, "diagnosticBinding": binding, "target": map[string]any{"relativePath": "a/b"},
+		"readDiagnostic": map[string]any{"stage": "target", "reason": "os_permission_denied"}})
+	workspace := "ws"
+	if result, err := s.Append(context.Background(), AppendCommand{Items: []Item{{Entry: raw, Workspace: &workspace}}}); err != nil || result.Entries[0] != Kept {
+		t.Fatal(result, err)
+	}
+}
+
+func looked(t *testing.T, s *Service, change func(*LookupQuery)) LookupResult {
+	t.Helper()
+	query := LookupQuery{Writer: writer, RequestID: request, WorkspaceID: "ws", RelativePath: "a/b",
+		Authorize: func(context.Context) string { return binding }}
+	if change != nil {
+		change(&query)
+	}
+	result, err := s.Lookup(context.Background(), query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return *result
+}
+
+func TestOnlyOneRetainedRefusalUnderTheSameAuthorityIsFound(t *testing.T) {
+	s, store, _ := composed(t)
+	if _, err := s.Label(context.Background(), LabelCommand{Set: true, Workspaces: []Workspace{{"ws", "Project"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := looked(t, s, nil); got.Status != NotRetained {
+		t.Fatal(got)
+	}
+	diagnosed(t, s, 1)
+	if got := looked(t, s, nil); got != (LookupResult{Status: Found, Stage: "target", Reason: "os_permission_denied"}) {
+		t.Fatal(got)
+	}
+	for name, c := range map[string]struct {
+		change func(*LookupQuery)
+		want   string
+	}{
+		"bad request":       {func(q *LookupQuery) { q.RequestID = "x" }, Unavailable},
+		"no authority":      {func(q *LookupQuery) { q.Authorize = func(context.Context) string { return "" } }, Unavailable},
+		"unknown workspace": {func(q *LookupQuery) { q.WorkspaceID = "other" }, Unavailable},
+		"a writer lost":     {func(q *LookupQuery) { q.Counters = []byte(`{"writeFailures":0,"droppedEntries":1}`) }, Incomplete},
+		"another authority": {func(q *LookupQuery) {
+			q.Authorize = func(context.Context) string { return strings.Repeat("b", 64) }
+		}, Unavailable},
+		"authority withdrawn": {func(q *LookupQuery) {
+			calls := 0
+			q.Authorize = func(context.Context) string {
+				calls++
+				if calls > 1 {
+					return ""
+				}
+				return binding
+			}
+		}, Unavailable},
+	} {
+		if got := looked(t, s, c.change); got.Status != c.want {
+			t.Error(name, got)
+		}
+	}
+	diagnosed(t, s, 2)
+	if got := looked(t, s, nil); got.Status != Incomplete {
+		t.Fatal("two matches", got)
+	}
+	store.entries = store.entries[:1]
+	for _, damage := range []func(){func() { store.corrupt = 1 }, func() { store.corrupt, store.incomplete = 0, true }} {
+		damage()
+		if got := looked(t, s, nil); got.Status != Incomplete {
+			t.Fatal("a damaged view proved something", got)
+		}
+	}
+	store.incomplete = false
+	s.Limits.Entries = 1
+	if got := looked(t, s, nil); got.Status != Incomplete {
+		t.Fatal("a cut view proved something", got)
+	}
+}
+
+func TestTheCountsAWriterHasSavedStandWhereItSendsNone(t *testing.T) {
+	s, _, _ := composed(t)
+	ctx := context.Background()
+	if _, err := s.Label(ctx, LabelCommand{Set: true, Workspaces: []Workspace{{"ws", "Project"}}}); err != nil {
+		t.Fatal(err)
+	}
+	diagnosed(t, s, 1)
+	if _, err := s.Flush(ctx, FlushCommand{Writer: writer, Counters: []byte(`{"writeFailures":0,"droppedEntries":1}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := looked(t, s, nil); got.Status != Incomplete {
+		t.Fatal("a stored loss was left out", got)
+	}
+	// What it sends replaces what is stored.
+	if got := looked(t, s, func(q *LookupQuery) { q.Counters = []byte(`{"writeFailures":0}`) }); got.Status != Found {
+		t.Fatal(got)
+	}
+}

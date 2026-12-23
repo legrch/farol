@@ -38,15 +38,12 @@ function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
     connectorStartCancellation: () => null,
     connectorStartQuitBudgetMs: 8_000,
     stopAndConfirmComputerMcp: () => Promise.resolve(),
-    operationsStore: () => {
-      throw new Error("unused");
-    },
+    flushOperationsLog: () => Promise.resolve(),
     takeModelLifecycle: () => null,
     takeRouteB: () => null,
     takeRelay: () => null,
     disposeChatGptRoutes: () => void log.push("dispose-routes"),
     disposeRuntimeTaskViews: () => void log.push("dispose-views"),
-    ownedLocalRuntimes: [],
     stopRuntime: () => void log.push("stop-runtime"),
     closeTaskSaves: () => Promise.resolve(),
     taskSaveQuitBudgetMs: 8_000,
@@ -94,7 +91,6 @@ describe("quitCollect", () => {
         }),
         takeRouteB: () => closeable(log, "route-b-close"),
         takeRelay: () => closeable(log, "relay-close"),
-        ownedLocalRuntimes: [[closeable(log, "local-close"), "local-runtime"]],
       }),
     )({ deadlineAt: 5_000 });
     expect(discard).toHaveBeenCalledWith("/state/staging", "op-1");
@@ -108,7 +104,6 @@ describe("quitCollect", () => {
       "model-endpoint",
       "route-b",
       "caller-relay",
-      "local-runtime",
     ]);
     expect(log).toEqual([
       "agent-host",
@@ -251,7 +246,6 @@ describe("quitCollect", () => {
         takeRelay: () => closeable(log, "relay"),
         disposeChatGptRoutes: fail("routes"),
         disposeRuntimeTaskViews: fail("views"),
-        ownedLocalRuntimes: [[closeable(log, "local"), "local-runtime"]],
         stopRuntime: fail("stop"),
       }),
     )({ deadlineAt: 5_000 });
@@ -264,7 +258,6 @@ describe("quitCollect", () => {
       "product-client",
       "route-b",
       "relay",
-      "local",
     ]);
     expect(
       closers
@@ -371,6 +364,7 @@ describe("quitCollect and the live task saves", () => {
       // A Route B turn admitted before Quit, which only the test ends.
       turn?: boolean;
       budgetMs?: number;
+      flushFails?: boolean;
     }> = {},
   ) {
     const log: string[] = [];
@@ -434,7 +428,10 @@ describe("quitCollect and the live task saves", () => {
           closeTaskSaves: (deadlineAt) => owner.seal(deadlineAt, turns.close()),
           taskSaveQuitBudgetMs: options.budgetMs ?? 1_000,
           now: () => Date.now(),
-          operationsStore: () => ({ record: () => {} }) as never,
+          flushOperationsLog: async () => {
+            log.push("log-flush");
+            if (options.flushFails) throw new Error("flush");
+          },
           desktopGoCore: () =>
             ({
               close: async () => void log.push("core-close"),
@@ -508,6 +505,15 @@ describe("quitCollect and the live task saves", () => {
     await h.finished();
     before(h.log, "dispose-routes", "save-end:1");
     before(h.log, "save-end:1", "core-close");
+    before(h.log, "log-flush", "core-close");
+    expect(h.receipt()).toEqual({ drained: true, unconfirmed: [] });
+  });
+
+  it("closes the core when the operations log flush fails", async () => {
+    const h = await harness({ flushFails: true });
+    h.beforeQuit();
+    await h.finished();
+    before(h.log, "log-flush", "core-close");
     expect(h.receipt()).toEqual({ drained: true, unconfirmed: [] });
   });
 

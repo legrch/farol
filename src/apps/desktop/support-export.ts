@@ -31,14 +31,6 @@ function supportOperations(
   };
 }
 
-export type SupportRuntimeErrorCode =
-  | "process_exited"
-  | "process_failed"
-  | "start_timeout"
-  | "manifest_mismatch"
-  | "startup_failed"
-  | "other";
-
 type SupportExportInput = Readonly<{
   operations?: OperationsSnapshot;
   generatedAt: string;
@@ -46,7 +38,7 @@ type SupportExportInput = Readonly<{
   configuration: ProductConfigurationSnapshot;
   runtime: Readonly<{
     state: "starting" | "ready" | "offline" | "failed";
-    errorCode: SupportRuntimeErrorCode | null;
+    errorCode: null;
     identity: string | null;
   }>;
   capabilities: Readonly<{
@@ -65,9 +57,7 @@ type SupportExportInput = Readonly<{
     running: number;
     waiting: number;
     failed: number;
-    // After a runtime exit the live counters are cleared, so the report
-    // uses the counts taken just before it, or says they are unavailable.
-    countsFrom: "current" | "before_runtime_exit" | "unavailable";
+    countsFrom: "current";
   }>;
 }>;
 

@@ -47,7 +47,7 @@ The journal records identities and existing request/resolve metadata only. Tool
 arguments, result text, prompts and answers are not journal payloads. This slice
 adds no activity history or tool-body retention.
 
-CPU/race fixtures exercise the real lifecycle, facade, SSE encoder and bounded
+CPU/race fixtures exercise the real lifecycle, facade and bounded
 memory retainer with controlled browser/journal/relay/Computer ports. Effect counts
 are simulated. They do not qualify the actual external Responses server, relay
 producer/ACK return transport, Computer permissions/native IO, DOM, provider,

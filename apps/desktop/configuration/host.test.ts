@@ -192,12 +192,6 @@ function scene() {
       events.push("recordCodexHost");
       return okResult();
     }),
-    recordCodexHostLiveVerification: vi.fn(async (..._arguments: unknown[]) =>
-      okResult(),
-    ),
-    recordCodexHostLiveFailure: vi.fn(async (..._arguments: unknown[]) =>
-      okResult(),
-    ),
     recordCodexAgentFailure: vi.fn(async (..._arguments: unknown[]) =>
       okResult(),
     ),
@@ -313,14 +307,6 @@ function scene() {
       return { status: "passed", deltaCount: 2, observedCharacters: 5 };
     }),
     runCodexChatGptHostRoute: vi.fn(async () => undefined),
-    runCodexHostSmoke: vi.fn(async (..._arguments: unknown[]) => {
-      events.push("smoke");
-      return {
-        model: "gpt-6-astra",
-        threadState: "completed",
-        dynamicToolCalls: 1,
-      };
-    }),
     runCodexNativeAgentCheck: vi.fn(async (..._arguments: unknown[]) => ({
       status: "failed",
       code: "FIXTURE",
@@ -1183,146 +1169,6 @@ describe("host.run-route-b-check", () => {
     );
     expect(s.hostCheckClients.size).toBe(0);
     expect(s.desktopAdmission.occupied("codex-host-task")).toBe(false);
-  });
-});
-
-describe("host.run-codex-smoke", () => {
-  const smoke = { kind: "host.run-codex-smoke" };
-
-  it.each([
-    ["an occupied host lane", "lane"],
-    ["an active Codex task", "agent"],
-  ] as const)("refuses %s first", async (_name, kind) => {
-    const s = scene();
-    const held = kind === "lane" ? await occupied(s) : null;
-    s.state.agentActive = kind === "agent";
-    expect(await s.run(smoke)).toMatchObject({
-      error: "CODEX_HOST_TASK_IN_PROGRESS",
-    });
-    held?.release();
-  });
-
-  it("refuses unreadable settings and a missing host", async () => {
-    const s = scene();
-    s.state.snapshot = unavailableSnapshot;
-    expect(await s.run(smoke)).toMatchObject({ error: "SETTINGS_UNAVAILABLE" });
-    s.state.snapshot = ready({ codex: null });
-    expect(await s.run(smoke)).toMatchObject({
-      error: "CODEX_HOST_NOT_CONFIGURED",
-    });
-    expect(s.probeCodexHost).not.toHaveBeenCalled();
-  });
-
-  it("returns a failed contract record without launching", async () => {
-    const s = scene();
-    s.configuration.recordCodexHost.mockResolvedValue({
-      ok: false,
-      error: "SETTINGS_WRITE_FAILED",
-      snapshot: s.state.snapshot,
-    } as never);
-    expect(await s.run(smoke)).toMatchObject({
-      error: "SETTINGS_WRITE_FAILED",
-    });
-    expect(s.launchCodexAppServer).not.toHaveBeenCalled();
-    expect(s.desktopAdmission.occupied("codex-host-task")).toBe(false);
-  });
-
-  it("records the probed contract, then refuses a changed one without launching", async () => {
-    const s = scene();
-    s.probeCodexHost.mockResolvedValue({
-      executablePath: "/fixture/codex",
-      executableSha256: sha("f"),
-      version: "1.0.0",
-      protocol: "codex-app-server/v2",
-      schemaSha256: sha("b"),
-      taskSource: null,
-    });
-    expect(await s.run(smoke)).toMatchObject({
-      error: "CODEX_HOST_RECHECK_REQUIRED",
-    });
-    expect(s.events).toEqual(["recordCodexHost"]);
-    expect(s.probeCodexHost).toHaveBeenCalledOnce();
-    expect(s.launchCodexAppServer).not.toHaveBeenCalled();
-  });
-
-  it("verifies live under the lane and removes its client when done", async () => {
-    const s = scene();
-    expect(await s.run(smoke)).toMatchObject({
-      ok: true,
-      evidence: {
-        kind: "host.codex-live",
-        model: "gpt-6-astra",
-        executableSha256: sha("a"),
-        schemaSha256: sha("b"),
-      },
-    });
-    expect(s.events).toEqual(["probe", "recordCodexHost", "launch", "smoke"]);
-    expect(s.boundary.runCodexHostSmoke).toHaveBeenCalledWith(
-      s.client,
-      expect.objectContaining({
-        model: "gpt-6-astra",
-        cwd: "/fixture/runtime",
-        timeoutMs: 120_000,
-      }),
-    );
-    expect(s.client.close).toHaveBeenCalledOnce();
-    expect(s.hostCheckClients.size).toBe(0);
-    expect(s.desktopAdmission.occupied("codex-host-task")).toBe(false);
-  });
-
-  it("returns a failed live record unchanged", async () => {
-    const s = scene();
-    s.configuration.recordCodexHostLiveVerification.mockResolvedValue({
-      ok: false,
-      error: "SETTINGS_WRITE_FAILED",
-      snapshot: s.state.snapshot,
-    } as never);
-    expect(await s.run(smoke)).toMatchObject({
-      error: "SETTINGS_WRITE_FAILED",
-    });
-  });
-
-  it.each([
-    [
-      "CODEX_HOST_MODEL_UNAVAILABLE",
-      "model_unavailable",
-      "CODEX_HOST_MODEL_UNAVAILABLE",
-    ],
-    [
-      "CODEX_APP_SERVER_EXITED",
-      "outcome_unknown",
-      "CODEX_HOST_LIVE_OUTCOME_UNKNOWN",
-    ],
-    [
-      "CODEX_HOST_SMOKE_TIMEOUT",
-      "outcome_unknown",
-      "CODEX_HOST_LIVE_OUTCOME_UNKNOWN",
-    ],
-    ["SOMETHING_ELSE", "failed", "CODEX_HOST_LIVE_FAILED"],
-  ] as const)("classifies %s as %s", async (thrown, state, code) => {
-    const s = scene();
-    s.boundary.runCodexHostSmoke.mockRejectedValue(new Error(thrown));
-    expect(await s.run(smoke)).toMatchObject({ ok: false, error: code });
-    expect(
-      s.configuration.recordCodexHostLiveFailure,
-    ).toHaveBeenCalledExactlyOnceWith(state);
-    expect(s.boundary.runCodexHostSmoke).toHaveBeenCalledOnce();
-    expect(s.client.close).toHaveBeenCalledOnce();
-    expect(s.hostCheckClients.size).toBe(0);
-    expect(s.desktopAdmission.occupied("codex-host-task")).toBe(false);
-  });
-
-  it("returns a failed failure-record before the classified refusal", async () => {
-    const s = scene();
-    s.boundary.runCodexHostSmoke.mockRejectedValue(new Error("x"));
-    s.configuration.recordCodexHostLiveFailure.mockResolvedValue({
-      ok: false,
-      error: "SETTINGS_WRITE_FAILED",
-      snapshot: s.state.snapshot,
-    } as never);
-    expect(await s.run(smoke)).toMatchObject({
-      error: "SETTINGS_WRITE_FAILED",
-    });
   });
 });
 

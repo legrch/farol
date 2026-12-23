@@ -34,21 +34,9 @@ import type {
 // not lent, so no caller can swap the check a handler makes. Nothing here
 // retries: a refused or failed command answers once with its classified error.
 
-type ControlCorrelation = Readonly<{
-  ownerId: string;
-  sessionId: string;
-  taskId: string;
-  turnId: string;
-  generation: number;
-}>;
-
 type ControlCommand = Readonly<{
   taskId: string;
-  action:
-    | "release-tool"
-    | "finish-demo"
-    | "compact-context-fixture"
-    | "confirm-context-fixture";
+  action: "compact-context-fixture" | "confirm-context-fixture";
 }>;
 
 type InstalledUpdateCommand = Readonly<{ kind: string }>;
@@ -108,11 +96,6 @@ export type IpcPorts = Readonly<{
       | Readonly<{ success: false }>;
   }>;
   bootstrap: () => unknown;
-  runtimeJson: (
-    pathname: string,
-    method?: string,
-    body?: unknown,
-  ) => Promise<unknown>;
   configureProduct: (value: unknown) => unknown;
   configurationFailure: (error: "SETTINGS_UNAVAILABLE") => unknown;
   readChatHistoryView: typeof readChatHistoryView;
@@ -132,13 +115,6 @@ export type IpcPorts = Readonly<{
     taskId: string,
     action: "compact-context-fixture" | "confirm-context-fixture",
   ) => Promise<unknown>;
-  expectedTasks: readonly Readonly<{ taskId: string }>[];
-  runtime: () => Readonly<{ tasks: readonly ControlCorrelation[] }> | null;
-  taskSurfaceFailures: Pick<Map<string, unknown>, "has">;
-  pendingComputer: Pick<
-    Map<string, ControlCorrelation & Readonly<{ callId: string }>>,
-    "get"
-  >;
   section: () => SurfaceSection;
   setupOpen: () => boolean;
   shellOverlay: () => ShellOverlay;
@@ -172,7 +148,6 @@ export function createIpc(ports: IpcPorts) {
     desktopGoCore,
     installedUpdateCommandSchema,
     bootstrap,
-    runtimeJson,
     configureProduct,
     configurationFailure,
     readChatHistoryView,
@@ -183,10 +158,6 @@ export function createIpc(ports: IpcPorts) {
     installApplicationMenu,
     controlSchema,
     runContextFixtureControl,
-    expectedTasks,
-    runtime,
-    taskSurfaceFailures,
-    pendingComputer,
     section,
     setupOpen,
     shellOverlay,
@@ -296,11 +267,6 @@ export function createIpc(ports: IpcPorts) {
         ? bootstrap()
         : { error: "IPC_SENDER_DENIED" },
     );
-    ipcMain.handle(channels.snapshot, (event) =>
-      isTrustedIpcSender(event, window())
-        ? runtimeJson("/snapshot")
-        : { error: "IPC_SENDER_DENIED" },
-    );
     ipcMain.handle(channels.configuration, (event, value: unknown) =>
       isTrustedIpcSender(event, window())
         ? configureProduct(value)
@@ -335,46 +301,8 @@ export function createIpc(ports: IpcPorts) {
       if (!isTrustedIpcSender(event, window()))
         return { error: "IPC_SENDER_DENIED" };
       const parsed = controlSchema.safeParse(value);
-      if (
-        parsed.success &&
-        (parsed.data.action === "compact-context-fixture" ||
-          parsed.data.action === "confirm-context-fixture")
-      ) {
-        return runContextFixtureControl(parsed.data.taskId, parsed.data.action);
-      }
-      if (
-        !parsed.success ||
-        !expectedTasks.some((task) => task.taskId === parsed.data.taskId)
-      ) {
-        return { error: "IPC_CONTROL_INVALID" };
-      }
-      const task = runtime()?.tasks.find(
-        (candidate) => candidate.taskId === parsed.data.taskId,
-      );
-      if (!task) return { error: "RUNTIME_OFFLINE" };
-      if (taskSurfaceFailures.has(task.taskId)) {
-        return { error: "TASK_STREAM_FAILED" };
-      }
-      const correlation =
-        parsed.data.action === "release-tool"
-          ? pendingComputer.get(task.taskId)
-          : { ...task, callId: null };
-      if (!correlation) return { error: "CONTROL_NOT_PENDING" };
-      return runtimeJson(
-        `/control/${encodeURIComponent(parsed.data.taskId)}/${parsed.data.action}`,
-        "POST",
-        {
-          ownerId: correlation.ownerId,
-          sessionId: correlation.sessionId,
-          taskId: correlation.taskId,
-          turnId: correlation.turnId,
-          generation: correlation.generation,
-          callId:
-            "callId" in correlation && typeof correlation.callId === "string"
-              ? correlation.callId
-              : null,
-        },
-      );
+      if (!parsed.success) return { error: "IPC_CONTROL_INVALID" };
+      return runContextFixtureControl(parsed.data.taskId, parsed.data.action);
     });
     ipcMain.handle(channels.browserHistory, (event, value: unknown) => {
       const request = z

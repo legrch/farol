@@ -63,3 +63,20 @@ it("preserves original errors and suppresses stale observations", async () => {
   ).rejects.toBe(original);
   expect(record).toHaveBeenCalledTimes(1);
 });
+
+it("records nothing for a check that was never taken", async () => {
+  const record = vi.fn();
+  const observe = passiveHealthObserver({
+    record,
+  } as unknown as OperationsRecorder);
+  const owner = {};
+  for (const value of [false, null, false])
+    expect(
+      await observe(
+        owner,
+        async () => value,
+        () => true,
+      ),
+    ).toBe(value);
+  expect(record).toHaveBeenCalledTimes(1);
+});

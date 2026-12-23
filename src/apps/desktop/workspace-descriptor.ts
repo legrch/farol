@@ -14,8 +14,8 @@ import type {
 // The adapters underneath are thoroughly tested — but they are tested against
 // descriptors the tests build themselves, so a composition that handed them
 // the wrong denied list or a stale identity would not have failed anything.
-// Same reason `journalUnderPromotionLease` and the registry's durable writes
-// were moved out: a replica in a test proves only that the replica is right.
+// Same reason the registry's durable writes were moved out: a replica in a test
+// proves only that the replica is right.
 
 /**
  * The workspace's exclusions as the root-relative prefixes the descriptor

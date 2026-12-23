@@ -13,6 +13,15 @@ import {
   writeRunMarker,
 } from "../../src/apps/desktop/run-marker";
 import { resumeComputerConnector } from "../../apps/desktop/connector/resumption";
+import {
+  createOperationLedger,
+  type LedgerBridge,
+} from "../../apps/desktop/chat/ledger";
+import {
+  createRetainedConversation,
+  type RetainedBridge,
+} from "../../apps/desktop/chat/retained";
+import { ledgerBridge } from "../support/ledger";
 
 // The real startup steps with the real Quit assembly, over a private state
 // root: a Quit arrives from the menu or the menu bar while one step is in
@@ -132,7 +141,7 @@ vi.mock("../../apps/desktop/core/start", () => ({
 vi.mock("../../apps/desktop/runtime/endpoint", () => ({
   openModelEndpoint: async () => void host.state.log.push("model-endpoint"),
 }));
-vi.mock("../../apps/desktop/connector/runtime", () => ({
+vi.mock("../../apps/desktop/connector/remote", () => ({
   SecureMcpConnectorRuntime: class {
     constructor() {
       host.state.log.push("connector-runtime");
@@ -208,10 +217,15 @@ function fixture(
     core?: Promise<unknown>;
     window?: Promise<void>;
     drift?: Promise<boolean>;
-    /** The local runtime start, which fails by state and still resolves. */
-    runtime?: Promise<"ready" | "failed">;
+    /** The local runtime start, which rejects when its recheck is refused. */
+    runtime?: Promise<"ready">;
     /** The splash is the only window, so closing it quits the app. */
     splashQuits?: boolean;
+    /** The Go ledger of one-shot ChatGPT operations. */
+    ledger?: LedgerBridge;
+    /** Go's saved ChatGPT conversation. */
+    record?: RetainedBridge;
+    disposeRoutes?: () => void;
   }> = {},
 ) {
   const { log } = host.state;
@@ -338,7 +352,11 @@ function fixture(
     reconcileVisibleTestDisplay: () => {},
     stopTaskAdmission: () => {},
     closeLiveTaskSaves: async () => {},
-    disposeChatGptRoutes: () => {},
+    operationLedger: createOperationLedger(() => options.ledger ?? null),
+    retainedConversation: createRetainedConversation(
+      () => options.record ?? null,
+    ),
+    disposeChatGptRoutes: options.disposeRoutes ?? (() => {}),
     disposeTaskViews: () => {},
     stopRuntime: () => {},
     selectedVisibleTestPlacement: () => ({ bounds: {} }),
@@ -404,6 +422,8 @@ function fixture(
     trace,
     core,
     coreClose,
+    operationLedger: done.operationLedger,
+    retainedConversation: done.retainedConversation,
     signals,
     start,
     run,
@@ -434,6 +454,84 @@ describe("Quit during startup", () => {
     expect(f.signals.ready).not.toHaveBeenCalled();
     expect(host.state.log).not.toContain("update-check");
     expect(host.state.log).not.toContain("drift");
+  });
+
+  // The ledger of one-shot operations hangs on the same two steps of the Quit
+  // assembly as the live tasks: the claim and the save closer before the core.
+  it("permits no Send after the claim and closes the core only behind a pending result", async () => {
+    const window = deferred();
+    const stored = deferred<never>();
+    const ledger = ledgerBridge({ retain: () => stored.promise });
+    const f = fixture({ window: window.promise, ledger });
+    const started = f.start();
+    await until(logged("window"));
+    void f.operationLedger.retain(null, "operation", {} as never, false);
+    host.app.quit();
+    expect(await f.operationLedger.permit(null, "operation")).toMatchObject({
+      status: "refused",
+    });
+    expect(ledger.intent).not.toHaveBeenCalled();
+    window.resolve();
+    await started;
+    await idle();
+    expect(f.coreClose).not.toHaveBeenCalled();
+    stored.resolve({ status: "done", value: {} } as never);
+    await until(exited);
+    expect(f.coreClose).toHaveBeenCalledOnce();
+    expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
+  });
+
+  // The page of a one-shot task goes with its route; the task still ends and
+  // writes its records before the conversation and the ledger close.
+  it("keeps the record of a task that ends after its route is disposed", async () => {
+    const window = deferred();
+    const disposed = deferred();
+    const ledger = ledgerBridge();
+    const kept = {
+      status: "done",
+      value: {
+        view: "review_required",
+        continuity: "review_required",
+        refusal: "CHATGPT_CONVERSATION_REVIEW_REQUIRED",
+      },
+    } as const;
+    const record = {
+      recover: vi.fn(async () => kept),
+      retain: vi.fn(async () => kept),
+      remove: vi.fn(async () => kept),
+    };
+    const f = fixture({
+      window: window.promise,
+      ledger,
+      record,
+      disposeRoutes: () => disposed.resolve(),
+    });
+    const started = f.start();
+    await until(logged("window"));
+    void f.operationLedger.operation(
+      async () => {
+        await disposed.promise;
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await f.retainedConversation.retain({
+          operationId: "operation",
+          outcome: "outcome_unknown",
+          routed: true,
+        });
+        await f.operationLedger.retain(null, "operation", {} as never, false);
+      },
+      () => {},
+    );
+    host.app.quit();
+    window.resolve();
+    await started;
+    await idle();
+    expect(f.coreClose).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(300);
+    await until(exited);
+    expect(record.retain).toHaveBeenCalledOnce();
+    expect(ledger.retain).toHaveBeenCalledOnce();
+    expect(f.coreClose).toHaveBeenCalledOnce();
+    expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
   });
 
   it("closes a Go core that finishes opening during Quit exactly once", async () => {
@@ -595,13 +693,13 @@ describe("Quit during startup", () => {
   });
 
   it("keeps the marker when the local runtime start fails during Quit", async () => {
-    const runtime = deferred<"ready" | "failed">();
+    const runtime = deferred<"ready">();
     const f = fixture({ runtime: runtime.promise });
-    const started = f.start();
+    const started = f.start().catch((error: unknown) => error);
     await until(logged("runtime"));
     host.app.quit();
     await idle();
-    runtime.resolve("failed");
+    runtime.reject(new Error("DESKTOP_RESOURCES_CHANGED"));
     await started;
     await until(exited);
     expect(await f.receipt()).toMatchObject({
@@ -610,17 +708,6 @@ describe("Quit during startup", () => {
     });
     expect(await f.marked()).toBe(true);
     expect(host.state.log).not.toContain("window");
-  });
-
-  it("confirms a later Quit after a runtime that failed on a normal start", async () => {
-    const f = fixture({ runtime: Promise.resolve("failed") });
-    await f.start();
-    expect(f.cells.run.state.get()).toBe("failed");
-    expect(host.state.log).toContain("window");
-    host.app.quit();
-    await until(exited);
-    expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
-    expect(await f.marked()).toBe(false);
   });
 
   it("waits out a startup cleanup that rejects during Quit, then keeps the marker", async () => {

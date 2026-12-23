@@ -4,9 +4,8 @@ import {
   type ProductTasksState,
 } from "../../../src/modules/chat/contract/product-task";
 
-// The demo shell's task list: the live runtime's tasks once it is ready, else
-// the expected ones, all labelled as the synthetic local fixture. Outside demo
-// mode the live registry's snapshot answers instead.
+// The demo shell's task list: the expected tasks, all labelled as the synthetic
+// local fixture. Outside demo mode the live registry's snapshot answers instead.
 
 export type DemoTask = Readonly<{
   taskId: string;
@@ -17,7 +16,6 @@ export type DemoTask = Readonly<{
 }>;
 
 export type DemoTasksPorts = Readonly<{
-  runtimeTasks: () => readonly DemoTask[] | undefined;
   expectedTasks: readonly DemoTask[];
   demoMode: boolean;
   liveSnapshot: () => ProductTasksState;
@@ -25,7 +23,7 @@ export type DemoTasksPorts = Readonly<{
 
 export function createProductTasksState(ports: DemoTasksPorts) {
   function demoShellTasks(): readonly ProductTask[] {
-    return (ports.runtimeTasks() ?? ports.expectedTasks).map((task) => ({
+    return ports.expectedTasks.map((task) => ({
       taskId: task.taskId,
       sessionId: task.sessionId,
       turnId: task.turnId,

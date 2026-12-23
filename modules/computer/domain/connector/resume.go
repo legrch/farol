@@ -7,6 +7,16 @@ type Launch struct {
 	Environment      string `json:"environment"`
 	BuildEnvironment string `json:"buildEnvironment"`
 	PreviousRunClean bool   `json:"previousRunClean"`
+	// Checked is set once the folder of an unknown file outcome has passed its
+	// check in this resume.
+	Checked *Checked `json:"checked"`
+}
+
+// Checked is what that check leaves to the resume.
+type Checked struct {
+	// Restore: a running connector was stopped for the check, so this session
+	// owes it back even where the previous run did not end cleanly.
+	Restore bool `json:"restore"`
 }
 
 // Restorable is one saved document as a resume reads it.
@@ -21,21 +31,16 @@ type Restorable struct {
 }
 
 // ShouldResume admits one resume of a Computer-only route that was ready, or
-// drained for an update, when a clean run of the same build identity ended. An
+// drained by Farol, when a clean run of the same build identity ended. An
 // explicit Stop clears the saved runtime; unknown state and a task route need
 // their own deliberate start.
 func ShouldResume(launch Launch, saved Restorable) bool {
-	settings := saved.Settings
-	connector, computer := settings.Connector, settings.Computer
-	runtime := connector.Runtime
-	if launch.Environment != launch.BuildEnvironment || !launch.PreviousRunClean ||
-		saved.TaskRoute || saved.PendingEdit || !connector.Configured() ||
-		runtime == nil || !resumable(settings) ||
-		runtime.ConnectorGeneration != connector.Generation ||
-		runtime.ComputerGeneration != computer.Generation ||
-		settings.Uncertain() || saved.ComputerUnknown {
+	clean := launch.PreviousRunClean || launch.Checked != nil && launch.Checked.Restore
+	if launch.Environment != launch.BuildEnvironment || !clean ||
+		!Resumable(saved) || saved.ComputerUnknown {
 		return false
 	}
+	computer := saved.Settings.Computer
 	if len(computer.Workspaces) == 0 {
 		return true
 	}
@@ -47,7 +52,22 @@ func ShouldResume(launch Launch, saved Restorable) bool {
 		})
 }
 
-func resumable(settings Settings) bool {
+// Resumable is the connector's half of that: the saved connection could be
+// given back, whatever the folders say. It is asked before Farol stops a running
+// connector for work of its own.
+func Resumable(saved Restorable) bool {
+	settings := saved.Settings
+	connector := settings.Connector
+	runtime := connector.Runtime
+	return !saved.TaskRoute && !saved.PendingEdit && connector.Configured() &&
+		runtime != nil && held(settings) &&
+		runtime.ConnectorGeneration == connector.Generation &&
+		runtime.ComputerGeneration == settings.Computer.Generation &&
+		!settings.Uncertain()
+}
+
+// held reports a saved runtime that was running, or that Farol drained.
+func held(settings Settings) bool {
 	switch settings.Connector.Runtime.State {
 	case RuntimeReady:
 		return true
@@ -66,10 +86,12 @@ func drained(settings Settings) bool {
 // build: every bound folder, the selected one last, because a stale secondary
 // folder would prevent the shared Shell scope. The list is empty when nothing
 // needs checking; the second value is false when the resume must be skipped.
-func RenewalOrder(settings Settings, buildID string) ([]string, bool) {
+// After the selected folder's own check (checked), only the other bound folders
+// whose check is of another build remain.
+func RenewalOrder(settings Settings, buildID string, checked bool) ([]string, bool) {
 	computer := settings.Computer
 	verified := computer.Verification
-	if len(computer.Workspaces) == 0 || verified != nil && verified.BuildID == buildID {
+	if len(computer.Workspaces) == 0 || !checked && verified != nil && verified.BuildID == buildID {
 		return []string{}, true
 	}
 	if verified == nil || verified.WorkspaceID == nil {
@@ -77,9 +99,14 @@ func RenewalOrder(settings Settings, buildID string) ([]string, bool) {
 	}
 	order := []string{}
 	for _, workspace := range computer.Workspaces {
-		if workspace.RootIdentity != nil && workspace.WorkspaceID != *verified.WorkspaceID {
-			order = append(order, workspace.WorkspaceID)
+		if workspace.RootIdentity == nil || workspace.WorkspaceID == *verified.WorkspaceID ||
+			checked && (workspace.AccessCheck == nil || workspace.AccessCheck.BuildID == buildID) {
+			continue
 		}
+		order = append(order, workspace.WorkspaceID)
 	}
-	return append(order, *verified.WorkspaceID), true
+	if !checked {
+		order = append(order, *verified.WorkspaceID)
+	}
+	return order, true
 }

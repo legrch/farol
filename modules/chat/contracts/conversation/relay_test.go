@@ -20,7 +20,6 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	retained "github.com/legrch/farol/modules/chat/infra/result"
-	"github.com/legrch/farol/modules/chat/infra/sse"
 )
 
 // Source-only contract journey uses the actual facade, state owner, SSE encoder
@@ -101,9 +100,8 @@ func TestRelayContractUsefulDeltaToolReturnContinuesSameTurn(t *testing.T) {
 	if err != nil || len(frames) != 4 {
 		t.Fatal("missing incremental prefix")
 	}
-	encoded, err := sse.Encode(frames[3])
-	if err != nil || !strings.Contains(string(encoded), "Inspecting fixture") {
-		t.Fatal("missing useful SSE delta")
+	if !strings.Contains(string(frames[3].JSON), "Inspecting fixture") {
+		t.Fatal("missing useful delta")
 	}
 	call, err := h.BeginComputer(ctx, scope, "producer-call")
 	if err != nil {
@@ -156,9 +154,6 @@ func TestRelayContractUsefulDeltaToolReturnContinuesSameTurn(t *testing.T) {
 		t.Fatalf("frames=%d %v", len(frames), err)
 	}
 	for _, frame := range frames {
-		if _, err := sse.Encode(frame); err != nil {
-			t.Fatal(err)
-		}
 		if _, err := h.AcknowledgeFrame(ctx, frame.Sequence); err != nil {
 			t.Fatal(err)
 		}

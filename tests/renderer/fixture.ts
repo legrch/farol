@@ -141,7 +141,6 @@ export function fixture() {
     };
   const api: PreloadApi = {
     bootstrap: vi.fn(async () => bootstrap()),
-    snapshot: vi.fn(async () => ({})),
     configure: vi.fn(async (command) =>
       command.kind === "chatgpt.observe-sign-in"
         ? signInReply(command)

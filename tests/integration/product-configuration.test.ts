@@ -15,7 +15,10 @@ import {
   ProductSettingsStore,
   workspaceCheckEvidence,
 } from "../../apps/desktop/configuration/product";
-import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
+import {
+  goSettingsRules,
+  RuledConfigurationService as ProductConfigurationService,
+} from "../support/rules";
 import { PrivateConnectorKeyStore } from "../../apps/desktop/connector/key";
 import {
   ProductConfigurationCommandSchema,
@@ -30,9 +33,9 @@ import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
 
 import { taskPolicy, fixtureTaskModelPolicy } from "../fixtures/task-policy";
 import {
-  connectorResumable,
+  askConnectorResumable,
   resumeComputerConnector,
-  shouldResumeComputerConnector,
+  planConnectorResume,
 } from "../../apps/desktop/connector/resumption";
 import { startConnectorResume } from "../../apps/desktop/connector/resume";
 import { createWorkspaceHost } from "../../apps/desktop/configuration/workspace";
@@ -836,7 +839,7 @@ describe("unknown file mark and the saved connector", () => {
     const settings = checked.snapshot.settings;
     expect(settings.setup.computer.outcomeUnknown).toBe(false);
     expect(settings.setup.connect.unavailable).toBe("CONNECTOR_UPDATE_DRAINED");
-    expect(connectorResumable(settings)).toBe(true);
+    expect(await askConnectorResumable(goSettingsRules, settings)).toBe(true);
   });
 
   it("keeps an owner's own authority change withdrawing the runtime", async () => {
@@ -890,9 +893,14 @@ describe("launch drift withdrawal", () => {
     };
     // The same saved state would resume before drift is withdrawn.
     expect(before.settings.connectors.secureMcp.runtime?.state).toBe("ready");
-    expect(shouldResumeComputerConnector({ ...input, snapshot: before })).toBe(
-      true,
-    );
+    expect(
+      (
+        await planConnectorResume(goSettingsRules, {
+          ...input,
+          snapshot: before,
+        })
+      ).resume,
+    ).toBe(true);
     expect(
       (
         await service.withdrawDriftedWorkspaceChecks([
@@ -918,6 +926,7 @@ describe("launch drift withdrawal", () => {
         { ...input, snapshot: after },
         {
           current: () => service.snapshot(),
+          rules: goSettingsRules,
           mayContinue: () => true,
           verifyWorkspace: vi.fn(async () => ({ ok: true })),
           start,
@@ -1097,6 +1106,7 @@ describe("legacy live-only attachment capture at launch", () => {
     });
     await startConnectorResume({
       resume: resumeComputerConnector,
+      rules: goSettingsRules,
       launch: {
         environment: "preview",
         buildEnvironment: "preview",
@@ -1451,6 +1461,7 @@ describe("Computer evidence approval generations", () => {
           },
           {
             current: () => service.snapshot(),
+            rules: goSettingsRules,
             mayContinue: () => true,
             verifyWorkspace: (id) =>
               service.recordComputerVerification(
@@ -5192,16 +5203,6 @@ describe("Farol product configuration", () => {
         },
       }).success,
     ).toBe(false);
-    expect(
-      ProductConfigurationEvidenceSchema.safeParse({
-        kind: "host.codex-live",
-        model: "gpt-6-astra",
-        threadState: "completed",
-        dynamicToolCalls: 1,
-        executableSha256: "a".repeat(64),
-        schemaSha256: "b".repeat(64),
-      }).success,
-    ).toBe(true);
   });
 
   it("admits connector setup commands and only content-free evidence", () => {

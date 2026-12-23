@@ -6,34 +6,15 @@ import type {
   WebContentsViewConstructorOptions,
 } from "electron";
 import { channels } from "../../../src/pkg/ipc/channels";
-import {
-  ClientEventSchema,
-  type ClientEventDto,
-} from "../../../src/modules/chat/contract/events";
 import type { TaskSurfaceStatus } from "../../../src/pkg/ipc/surface";
 import type {
   ChatGptRouteSurface,
   ChatGptRouteSurfaceFactory,
 } from "../../../src/apps/desktop/chatgpt/route";
 import type { NativeViewVisibility } from "../bridge/visibility";
-import type { OperationsStore } from "../operations/store";
-import { chatTerminalOperationCode } from "../renderer/operations-vocabulary";
-
-export type SurfaceTask = Readonly<{
-  taskId: string;
-  ownerId: string;
-  sessionId: string;
-  turnId: string;
-  generation: number;
-  readToken: string;
-}>;
-export type SurfaceRuntime = Readonly<{
-  port: number;
-  tasks: readonly SurfaceTask[];
-}>;
+import { demoPage } from "./demo";
 export type TaskSurfaceState = {
   readonly window: BrowserWindow | null;
-  readonly runtime: SurfaceRuntime | null;
   readonly runtimeState: "starting" | "ready" | "offline" | "failed";
   readonly quitInProgress: boolean;
   readonly installedUpdateAdmission: boolean;
@@ -50,26 +31,20 @@ export type TaskSurfacePorts = Readonly<{
     NativeViewVisibility<WebContentsView>,
     "show" | "hide" | "focus" | "detachHost"
   >;
-  streamControllers: Map<string, AbortController>;
   taskSurfaceFailures: Map<string, string>;
-  pendingComputer: Map<
-    string,
-    Extract<ClientEventDto, { kind: "computer.requested" }>
-  >;
+  /** The `--demo` tasks; empty in an ordinary launch. */
+  expectedTasks: readonly Readonly<{ taskId: string; label: string }>[];
   runtimePartition: string;
   signInSurfaceId: string;
   session: Pick<typeof import("electron").session, "fromPartition">;
-  runtimeBase(): string | null;
   currentSurfaceLayout(): Readonly<{ pageBounds: Rectangle }> | null;
   applyLayout(): void;
   handleShortcut(input: Input): boolean;
   preventEmbeddedWindowDrag(contents: WebContentsView["webContents"]): void;
-  operationsStore(): Pick<OperationsStore, "record">;
-  fetch: typeof globalThis.fetch;
 }>;
 
 // Main owns the mutable host and runtime state. Each callback reads that state
-// when it runs, including after an awaited load or stream read settles.
+// when it runs, including after an awaited load settles.
 export function taskSurfaces(host: TaskSurfacePorts) {
   function attachTaskView(
     taskId: string,
@@ -206,33 +181,15 @@ export function taskSurfaces(host: TaskSurfacePorts) {
     }
   }
 
-  function stopStreams(): void {
-    for (const controller of host.streamControllers.values())
-      controller.abort();
-    host.streamControllers.clear();
-  }
-
   function publishTaskSurfaceStatus(status: TaskSurfaceStatus): void {
     host.state.window?.webContents.send(channels.taskSurfaceState, status);
-  }
-
-  function failTaskSurface(taskId: string): void {
-    const controller = host.streamControllers.get(taskId);
-    controller?.abort();
-    host.streamControllers.delete(taskId);
-    host.pendingComputer.delete(taskId);
-    const error = "TASK_STREAM_FAILED";
-    host.taskSurfaceFailures.set(taskId, error);
-    publishTaskSurfaceStatus({ taskId, state: "failed", error });
   }
 
   function partitionName(): string {
     return host.runtimePartition;
   }
 
-  function installNetworkFence(): Electron.Session | null {
-    const base = host.runtimeBase();
-    if (!base) return null;
+  function installNetworkFence(): Electron.Session {
     const isolated = host.session.fromPartition(partitionName(), {
       cache: false,
     });
@@ -241,26 +198,23 @@ export function taskSurfaces(host: TaskSurfacePorts) {
     );
     isolated.setPermissionCheckHandler(() => false);
     isolated.webRequest.onBeforeRequest((details, callback) => {
-      callback({ cancel: !details.url.startsWith(`${base}/`) });
+      callback({ cancel: !details.url.startsWith("data:") });
     });
     return isolated;
   }
 
   async function createTaskViews(): Promise<void> {
-    if (!host.state.window || !host.state.runtime) return;
+    if (!host.state.window) return;
     const taskViewHost = host.state.window;
-    const activeRuntime = host.state.runtime;
     const startupIsCurrent = () =>
       host.state.window === taskViewHost &&
       !taskViewHost.isDestroyed() &&
       !host.state.quitInProgress &&
       !host.state.installedUpdateAdmission &&
-      host.state.runtimeState === "ready" &&
-      host.state.runtime === activeRuntime;
+      host.state.runtimeState === "ready";
     if (!startupIsCurrent()) return;
-    const base = host.runtimeBase();
-    if (!base || !installNetworkFence()) return;
-    for (const task of activeRuntime.tasks) {
+    installNetworkFence();
+    for (const task of host.expectedTasks) {
       if (!startupIsCurrent()) return;
       const retained = host.taskViews.get(task.taskId);
       if (retained && retained.webContents?.isDestroyed() === false) {
@@ -282,19 +236,12 @@ export function taskSurfaces(host: TaskSurfacePorts) {
         disposeTaskView(task.taskId, view);
       });
       view.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-      view.webContents.on("will-navigate", (event, url) => {
-        if (!url.startsWith(`${base}/`)) event.preventDefault();
-      });
+      view.webContents.on("will-navigate", (event) => event.preventDefault());
       view.webContents.on("before-input-event", (event, input) => {
         if (host.handleShortcut(input)) event.preventDefault();
       });
       try {
-        await view.webContents.loadURL(
-          `${base}/task/${encodeURIComponent(task.taskId)}`,
-          {
-            extraHeaders: `Authorization: Bearer ${task.readToken}\n`,
-          },
-        );
+        await view.webContents.loadURL(demoPage(task.label));
         if (
           !startupIsCurrent() ||
           host.taskViews.get(task.taskId) !== view ||
@@ -311,148 +258,13 @@ export function taskSurfaces(host: TaskSurfacePorts) {
         if (host.taskViews.get(task.taskId) === view) {
           disposeTaskView(task.taskId, view);
         }
-        if (
-          host.state.runtimeState !== "ready" ||
-          host.state.runtime !== activeRuntime
-        )
-          return;
+        if (host.state.runtimeState !== "ready") return;
         throw error;
       }
     }
     if (startupIsCurrent()) host.applyLayout();
   }
 
-  async function consumeSse(
-    task: SurfaceRuntime["tasks"][number],
-    controller = new AbortController(),
-  ): Promise<void> {
-    const activeRuntime = host.state.runtime;
-    const taskViewHost = host.state.window;
-    if (
-      !activeRuntime ||
-      !taskViewHost ||
-      taskViewHost.isDestroyed() ||
-      host.state.runtimeState !== "ready" ||
-      host.state.quitInProgress ||
-      host.state.installedUpdateAdmission
-    )
-      return;
-    host.streamControllers.get(task.taskId)?.abort();
-    host.streamControllers.set(task.taskId, controller);
-    const streamIsCurrent = () =>
-      !controller.signal.aborted &&
-      host.streamControllers.get(task.taskId) === controller &&
-      host.state.runtime === activeRuntime &&
-      host.state.runtimeState === "ready" &&
-      host.state.window === taskViewHost &&
-      !taskViewHost.isDestroyed();
-    const response = await host.fetch(
-      `http://127.0.0.1:${activeRuntime.port}/events/${encodeURIComponent(task.taskId)}`,
-      {
-        headers: { authorization: `Bearer ${task.readToken}` },
-        signal: controller.signal,
-      },
-    );
-    if (!streamIsCurrent()) {
-      if (host.streamControllers.get(task.taskId) === controller) {
-        host.streamControllers.delete(task.taskId);
-      }
-      return;
-    }
-    if (!response.ok || !response.body)
-      throw new Error("RUNTIME_STREAM_UNAVAILABLE");
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let carry = "";
-    while (streamIsCurrent()) {
-      const part = await reader.read();
-      // A dispatched read may still settle after its controller or host was
-      // replaced. Its bytes cannot update the replacement's projection.
-      if (!streamIsCurrent()) break;
-      if (part.done) {
-        throw new Error("RUNTIME_STREAM_ENDED");
-      }
-      carry += decoder.decode(part.value, { stream: true });
-      const frames = carry.split("\n\n");
-      carry = frames.pop() ?? "";
-      for (const frame of frames) {
-        if (!streamIsCurrent()) break;
-        const data = frame
-          .split("\n")
-          .find((line) => line.startsWith("data: "))
-          ?.slice(6);
-        if (!data) continue;
-        const parsed = ClientEventSchema.safeParse(JSON.parse(data));
-        if (!parsed.success) throw new Error("RUNTIME_EVENT_INVALID");
-        if (
-          parsed.data.ownerId !== task.ownerId ||
-          parsed.data.sessionId !== task.sessionId ||
-          parsed.data.taskId !== task.taskId ||
-          parsed.data.turnId !== task.turnId ||
-          parsed.data.generation !== task.generation
-        ) {
-          throw new Error("RUNTIME_EVENT_CORRELATION");
-        }
-        if (parsed.data.kind === "computer.requested") {
-          host.pendingComputer.set(task.taskId, parsed.data);
-        } else if (
-          parsed.data.kind === "computer.completed" ||
-          parsed.data.kind === "turn.terminal"
-        ) {
-          host.pendingComputer.delete(task.taskId);
-        }
-        if (parsed.data.kind === "turn.terminal") {
-          const event = parsed.data;
-          host
-            .operationsStore()
-            .record(
-              { source: "Codex", kind: "chat.turn", target: {} },
-              event.phase === "completed"
-                ? "done"
-                : event.phase === "outcome_unknown"
-                  ? "unknown"
-                  : "failed",
-              chatTerminalOperationCode(event.code),
-              0,
-            );
-        }
-        taskViewHost.webContents.send(channels.runtimeEvent, parsed.data);
-      }
-    }
-    if (host.streamControllers.get(task.taskId) === controller) {
-      host.streamControllers.delete(task.taskId);
-    }
-  }
-
-  function startStreams(taskViewHost: BrowserWindow): readonly Promise<void>[] {
-    const pending: Promise<void>[] = [];
-    const startupIsCurrent = () =>
-      host.state.window === taskViewHost &&
-      !taskViewHost.isDestroyed() &&
-      !host.state.quitInProgress &&
-      !host.state.installedUpdateAdmission;
-    for (const task of host.state.runtime?.tasks ?? []) {
-      if (!startupIsCurrent()) return pending;
-      const activeRuntime = host.state.runtime;
-      const controller = new AbortController();
-      const admitted = consumeSse(task, controller);
-      pending.push(admitted);
-      void admitted.catch((error: unknown) => {
-        if (error instanceof Error && error.name === "AbortError") return;
-        if (
-          host.state.window !== taskViewHost ||
-          taskViewHost.isDestroyed() ||
-          host.state.runtimeState !== "ready" ||
-          host.state.runtime !== activeRuntime ||
-          controller.signal.aborted ||
-          host.streamControllers.get(task.taskId) !== controller
-        )
-          return;
-        failTaskSurface(task.taskId);
-      });
-    }
-    return pending;
-  }
   return {
     attachTaskView,
     attachTaskViews,
@@ -461,14 +273,10 @@ export function taskSurfaces(host: TaskSurfacePorts) {
     signInChatGptSurfaceFactory,
     disposeTaskView,
     disposeTaskViews,
-    stopStreams,
     publishTaskSurfaceStatus,
-    failTaskSurface,
     partitionName,
     installNetworkFence,
     createTaskViews,
-    consumeSse,
-    startStreams,
   };
 }
 export type TaskSurfaceActions = ReturnType<typeof taskSurfaces>;
