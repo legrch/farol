@@ -41,13 +41,24 @@ func (s *Service) Deactivate(ctx context.Context, cmd DeactivateCommand) (*Deact
 // admissionLimit is how long DeactivateAfterAdmission waits for the gate.
 const admissionLimit = 2 * time.Second
 
+// DeactivateAfterAdmissionCommand withdraws the fence under one operation ID.
+type DeactivateAfterAdmissionCommand struct {
+	OperationID string
+}
+
+// DeactivateAfterAdmissionResult is what that withdrawal read, as a
+// DeactivateResult.
+type DeactivateAfterAdmissionResult struct {
+	Fence, StoreRevision uint64
+}
+
 // DeactivateAfterAdmission is Deactivate for a change of the settings document,
 // which would otherwise cross the admission under way. An admission starts from
 // a withdrawn fence, so nothing is served while it runs and waiting for it
 // delays no revocation; an active fence is withdrawn at once. It waits for the
 // effects gate up to admissionLimit and holds it over the withdrawal, then
 // withdraws whatever happens. The caller does not hold that gate.
-func (s *Service) DeactivateAfterAdmission(ctx context.Context, cmd DeactivateCommand) (*DeactivateResult, error) {
+func (s *Service) DeactivateAfterAdmission(ctx context.Context, cmd DeactivateAfterAdmissionCommand) (*DeactivateAfterAdmissionResult, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, s.unavailable()
 	}
@@ -62,7 +73,11 @@ func (s *Service) DeactivateAfterAdmission(ctx context.Context, cmd DeactivateCo
 		}
 	}
 	// A caller that ended during the wait still owes the withdrawal.
-	return s.Deactivate(context.WithoutCancel(ctx), cmd)
+	out, err := s.Deactivate(context.WithoutCancel(ctx), DeactivateCommand{OperationID: cmd.OperationID})
+	if err != nil {
+		return nil, err
+	}
+	return &DeactivateAfterAdmissionResult{Fence: out.Fence, StoreRevision: out.StoreRevision}, nil
 }
 
 // WithdrawCommand withdraws the fence without a claim.

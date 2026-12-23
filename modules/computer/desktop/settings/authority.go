@@ -37,7 +37,11 @@ func (p Publisher) Deactivate(ctx context.Context, operation string) (*wire.Comp
 // DeactivateAfterAdmission withdraws for the settings' writer, once the
 // admission under way has ended or has taken too long.
 func (p Publisher) DeactivateAfterAdmission(ctx context.Context, operation string) (*wire.ComputerAuthorityDeactivateResponse, error) {
-	return deactivated(p.Root.DeactivateAfterAdmission(ctx, publicationsvc.DeactivateCommand{OperationID: operation}))
+	out, err := p.Root.DeactivateAfterAdmission(ctx, publicationsvc.DeactivateAfterAdmissionCommand{OperationID: operation})
+	if err != nil {
+		return nil, err
+	}
+	return deactivated(&publicationsvc.DeactivateResult{Fence: out.Fence, StoreRevision: out.StoreRevision}, nil)
 }
 
 func deactivated(out *publicationsvc.DeactivateResult, err error) (*wire.ComputerAuthorityDeactivateResponse, error) {

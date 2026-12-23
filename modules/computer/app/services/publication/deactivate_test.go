@@ -100,7 +100,7 @@ func TestDeactivateAfterAdmissionWaitsForTheEffectsGate(t *testing.T) {
 	h.effects.Lock()
 	done := make(chan error, 1)
 	go func() {
-		_, err := h.svc.DeactivateAfterAdmission(context.Background(), DeactivateCommand{OperationID: "op"})
+		_, err := h.svc.DeactivateAfterAdmission(context.Background(), DeactivateAfterAdmissionCommand{OperationID: "op"})
 		done <- err
 	}()
 	// The bound, then the first pause between tries of the gate.
@@ -127,9 +127,9 @@ func TestDeactivateAfterAdmissionWithdrawsAfterTheBound(t *testing.T) {
 	h.timers.armed = make(chan time.Duration, 8)
 	h.effects.Lock()
 	defer h.effects.Unlock()
-	done := make(chan *DeactivateResult, 1)
+	done := make(chan *DeactivateAfterAdmissionResult, 1)
 	go func() {
-		out, err := h.svc.DeactivateAfterAdmission(context.Background(), DeactivateCommand{OperationID: "op"})
+		out, err := h.svc.DeactivateAfterAdmission(context.Background(), DeactivateAfterAdmissionCommand{OperationID: "op"})
 		if err != nil {
 			t.Error(err)
 		}
@@ -150,13 +150,13 @@ func TestDeactivateAfterAdmissionDoesNotWaitWithoutOne(t *testing.T) {
 	h.effects.Lock()
 	defer h.effects.Unlock()
 	h.svc.active = true
-	out, err := h.svc.DeactivateAfterAdmission(context.Background(), DeactivateCommand{OperationID: "op"})
+	out, err := h.svc.DeactivateAfterAdmission(context.Background(), DeactivateAfterAdmissionCommand{OperationID: "op"})
 	if made, _ := h.timers.counts(); err != nil || out.Fence != 1 || h.svc.active || made != 0 {
 		t.Fatal(out, err, made)
 	}
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	if out, err = h.svc.DeactivateAfterAdmission(ended, DeactivateCommand{OperationID: "other"}); out != nil || !errors.Is(err, errUnavailable) || len(h.claimed) != 1 {
+	if out, err = h.svc.DeactivateAfterAdmission(ended, DeactivateAfterAdmissionCommand{OperationID: "other"}); out != nil || !errors.Is(err, errUnavailable) || len(h.claimed) != 1 {
 		t.Fatal(out, err)
 	}
 }
