@@ -37,8 +37,7 @@ type StoppedCommand struct{ Confirmed bool }
 // StoppedResult reports whether the end is on disk.
 type StoppedResult struct{ Recorded bool }
 
-// Stopped writes the end of a stop that Stop began, once. It prunes nothing: the
-// process ends right after.
+// Stopped writes the end of a stop that Stop began, once.
 func (s *Service) Stopped(ctx context.Context, command StoppedCommand) (*StoppedResult, error) {
 	if err := s.open(); err != nil {
 		return nil, err
@@ -55,11 +54,13 @@ func (s *Service) Stopped(ctx context.Context, command StoppedCommand) (*Stopped
 	return &StoppedResult{Recorded: s.appendOwn(audit.Stopped(*s.stopping, s.Repository.NewID(), s.Clock.Now().UnixMilli(), command.Confirmed))}, nil
 }
 
-// appendOwn writes one entry of the log's own, never again when unconfirmed.
+// appendOwn writes one entry of the log's own, never again when unconfirmed,
+// and keeps the log within its limits as any append does: nothing may follow it.
 func (s *Service) appendOwn(entry audit.Entry) bool {
 	if s.Repository.Append([]audit.Entry{entry}) != nil {
 		s.failed(1)
 		return false
 	}
+	s.prune()
 	return true
 }

@@ -1,18 +1,23 @@
 package audit
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/modules/computer/app/services/audit"
 	"github.com/legrch/farol/modules/computer/domain/audit"
+	auditrepo "github.com/legrch/farol/modules/computer/infra/repos/audit"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -303,5 +308,70 @@ func TestTheClosingFlushWaitsOnlyShortlyForTheBackgroundWork(t *testing.T) {
 	}
 	if waited := time.Since(began); waited < closingBound || waited > closingBound+2*time.Second {
 		t.Fatal(waited)
+	}
+}
+
+func TestTheStopsOwnEntriesKeepTheLogWithinItsLimits(t *testing.T) {
+	for _, limited := range []string{"entries", "bytes"} {
+		t.Run(limited, func(t *testing.T) {
+			directory := filepath.Join(t.TempDir(), "operations")
+			limits := audit.Kept
+			// Each record has a segment of its own.
+			limits.SegmentBytes = 1
+			// Segments are ordered by their names' times where entries tie.
+			var ticks atomic.Int64
+			now := func() time.Time { return clock{}.Now().Add(time.Duration(ticks.Add(1)) * time.Millisecond) }
+			on := func() Log {
+				return New(service.New(service.Dependencies{Repository: auditrepo.New(directory, limits, now), Clock: clock{}, Limits: limits, Gate: &sync.Mutex{}}), nil)
+			}
+			appended := func(log Log) {
+				for range 4 {
+					if status, code, _ := call(t, log.Host(), "operation.log.append", `{"writer":"`+writer+`","entries":[{"entry":`+entry+`}]}`); status != "ok" {
+						t.Fatal(status, code)
+					}
+				}
+			}
+			appended(on())
+			held := func() (size int64, records int, stops []string) {
+				segments, err := filepath.Glob(filepath.Join(directory, "*.jsonl"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, name := range segments {
+					data, err := os.ReadFile(name)
+					if err != nil {
+						t.Fatal(err)
+					}
+					index, err := os.ReadFile(name + ".index.json")
+					if err != nil || !bytes.Contains(index, []byte(`"count":1}`)) {
+						t.Fatal("no current index", name, string(index), err)
+					}
+					size += int64(len(data) + len(index))
+					records += bytes.Count(data, []byte{'\n'})
+					if bytes.Contains(data, []byte(`"hub.stop"`)) {
+						stops = append(stops, name)
+					}
+				}
+				return size, records, stops
+			}
+			if limited == "entries" {
+				limits.Entries = 4
+			} else {
+				limits.Bytes, _, _ = held()
+			}
+			log := on()
+			if status, code, _ := call(t, log.Host(), "operation.log.flush", `{"writer":"`+writer+`","closing":true}`); status != "ok" {
+				t.Fatal(status, code)
+			}
+			log.Close()
+			log.Stopped(true)
+			size, records, stops := held()
+			if len(stops) != 2 {
+				t.Fatal("stop entries", stops)
+			}
+			if limited == "entries" && records > limits.Entries || limited == "bytes" && size > limits.Bytes {
+				t.Fatal(records, limits.Entries, size, limits.Bytes)
+			}
+		})
 	}
 }

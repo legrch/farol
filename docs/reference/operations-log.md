@@ -339,7 +339,7 @@ ordering. What Desktop records after that flush is not stored.
 
 The core records its own stop as `hub.stop`, with source `You`. It writes the
 start when Desktop's closing flush arrives and the end after its other owners
-closed: `done` when all closed, `unknown` when one did not confirm. A core that
+closed, each within retention's limits as any append is: `done` when all closed, `unknown` when one did not confirm. A core that
 is killed before that, or whose log is stalled, leaves the start unanswered, and
 the next run shows it as any other interrupted operation.
 MCP exit gives its own flush 250 ms. An operations entry is not a clean-Quit
