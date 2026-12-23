@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/fence"
 	app "github.com/legrch/farol/modules/computer/app/services/lifecycle"
 	execution "github.com/legrch/farol/modules/computer/domain/fence"
+	domain "github.com/legrch/farol/modules/computer/domain/lifecycle"
 	files "github.com/legrch/farol/modules/computer/infra/repos/fence"
 	markers "github.com/legrch/farol/modules/computer/infra/repos/lifecycle"
 	"github.com/legrch/farol/transport/desktop"
@@ -399,6 +400,66 @@ func TestAWaitingReadAnswersAStop(t *testing.T) {
 	cancel()
 	if got := <-read(patient, abandoned); !strings.HasPrefix(got, "refused ") {
 		t.Fatal("an abandoned read said there is no Stop", got)
+	}
+}
+
+// kept is a root whose departures cannot be recorded.
+type kept struct {
+	*markers.Repo
+	unmark, sync bool
+}
+
+func (k kept) Unmark(name string) error {
+	if k.unmark {
+		return errDisk
+	}
+	return k.Repo.Unmark(name)
+}
+
+func (k kept) Sync() error {
+	if k.sync {
+		return errDisk
+	}
+	return k.Repo.Sync()
+}
+
+func TestAnEndedConnectionGivesTheLifetimeUpWhateverWasRecorded(t *testing.T) {
+	for name, fail := range map[string]struct {
+		unmark, sync, leaves bool
+		answer               string
+	}{
+		"a leave whose marker stays":    {unmark: true, leaves: true, answer: "refused COMPUTER_MCP_LIFECYCLE_UNAVAILABLE"},
+		"a leave that is not synced":    {sync: true, leaves: true, answer: "unknown COMPUTER_MCP_LIFECYCLE_UNCONFIRMED"},
+		"a crash that cannot be synced": {sync: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := compose(t)
+			p.prepare(t, a)
+			repo, err := markers.New(p.root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lifetime, err := app.New(kept{repo, fail.unmark, fail.sync}, fence.Borrow(p.fence))
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := connect(Members{Lifetime: lifetime, Fence: p.fence})
+			expect(t, c.join(t, a), "ok")
+			p.stop(t)
+			if fail.leaves {
+				expect(t, c.leave(t, false), fail.answer)
+				if err := p.confirm(); !errors.Is(err, domain.ErrMember) {
+					t.Fatal("a member that is still connected was not waited for", err)
+				}
+			}
+			c.end()
+			if err := p.confirm(); err != nil {
+				t.Fatal("the ended connection kept the lifetime", err)
+			}
+			if fail.unmark && p.instances(t) != 1 {
+				t.Fatal("the history of the member is gone")
+			}
+		})
 	}
 }
 

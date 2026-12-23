@@ -45,6 +45,7 @@ func records(name string) bool {
 type Lifetime interface {
 	Join(context.Context, app.JoinCommand) (*app.JoinResult, error)
 	Leave(context.Context, app.LeaveCommand) (*app.LeaveResult, error)
+	Drop(context.Context, app.DropCommand) (*app.DropResult, error)
 	Observe(context.Context, app.ObserveQuery) (*app.ObserveResult, error)
 }
 
@@ -250,17 +251,18 @@ func state(stopping bool) (*desktop.Outcome, error) {
 	return desktop.ShapedResult("ComputerMemberState", wire.ComputerMemberState{Stopping: stopping}, nil)
 }
 
-// end is a connection that is gone. One that did not leave is a member that
-// crashed: its marker stays as history and its hold on the lifetime goes.
+// end is a connection that is gone, with every call of it returned. One that
+// did not leave, or whose departure was not recorded, is a member that crashed:
+// its marker stays as history and its hold on the lifetime goes.
 func (s *session) end() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.member == nil || s.left {
+	if s.member == nil {
 		return
 	}
 	s.left = true
-	// There is no caller left to tell; a departure that fails keeps the hold.
-	_, _ = s.owners.Lifetime.Leave(context.Background(), app.LeaveCommand{Member: s.member, EffectsUnresolved: true})
+	// There is no caller left to tell.
+	_, _ = s.owners.Lifetime.Drop(context.Background(), app.DropCommand{Member: s.member})
 }
 
 // answer is the outcome of a classified failure, its code kept also when what

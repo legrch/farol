@@ -267,6 +267,19 @@ func TestAMemberLeavesOnceAndKeepsTheLifetimeWhenItsDepartureIsNotRecorded(t *te
 		if _, err := s.Wait(ctx, WaitCommand{Patience: time.Millisecond}); !errors.Is(err, domain.ErrMember) {
 			t.Fatal(name, "the lifetime was given up", err)
 		}
+		// Its connection ending gives it up, and the departure still answers as
+		// it did.
+		for range 2 {
+			if _, err := s.Drop(ctx, DropCommand{Member: member}); err != nil {
+				t.Fatal(name, err)
+			}
+		}
+		if _, err := s.Wait(ctx, WaitCommand{}); err != nil {
+			t.Fatal(name, "an ended member kept the lifetime", err)
+		}
+		if _, third := s.Leave(ctx, LeaveCommand{Member: member}); third != first {
+			t.Fatal(name, third)
+		}
 	}
 }
 

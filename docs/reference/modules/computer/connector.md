@@ -302,7 +302,9 @@ states what it may call:
 - `computer.member.leave` ends the membership and is refused while calls are
   under way. A connection that ends without it is a member that crashed: its
   marker stays and its lock goes, after the core has ended or classified every
-  call that connection started.
+  call that connection started. A departure that could not be recorded answers
+  its failure and keeps the lock only until the connection ends; the marker stays
+  as history.
 
 A process that outlives its core is harmless. It can start nothing: it has no
 path to the workspace or a shell except its connection, which is gone with the

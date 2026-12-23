@@ -304,7 +304,7 @@ type LeaveResult struct{}
 
 // Leave ends a member once; a second call answers as the first did. A departure
 // that cannot be recorded keeps the lifetime held, so that no Stop is proven
-// until the process is gone.
+// until the member's connection ends.
 func (s *Service) Leave(_ context.Context, cmd LeaveCommand) (*LeaveResult, error) {
 	member := cmd.Member
 	member.turn <- struct{}{}
@@ -316,6 +316,26 @@ func (s *Service) Leave(_ context.Context, cmd LeaveCommand) (*LeaveResult, erro
 		return nil, member.err
 	}
 	return &LeaveResult{}, nil
+}
+
+type DropCommand struct{ Member *Member }
+
+type DropResult struct{}
+
+// Drop is a member whose connection ended with every call of it returned. One
+// that did not leave leaves its marker as history. It runs nothing any more, so
+// its hold on the lifetime goes whatever could or could not be recorded.
+func (s *Service) Drop(_ context.Context, cmd DropCommand) (*DropResult, error) {
+	member := cmd.Member
+	member.turn <- struct{}{}
+	defer func() { <-member.turn }()
+	if !member.left {
+		member.left, member.err = true, s.leave(member, true)
+	}
+	if err := released(nil, member.lock); err != nil {
+		return nil, err
+	}
+	return &DropResult{}, nil
 }
 
 func (s *Service) leave(member *Member, unresolved bool) error {
