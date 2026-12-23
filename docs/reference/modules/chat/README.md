@@ -39,73 +39,76 @@ TypeScript routes outside this accepted slice retain their separate consumers.
 task conversation, the phases of one compaction, the refusals of each transition
 and the validation and reconciliation of a checkpoint. It is pure; identities and
 times are passed in. A transition returns a new session, and none takes an
-`outcome_unknown` operation back to a phase a summary could be sent from. The desktop
-app still runs the TypeScript model, and `services/checkpoint` is a different,
-unconnected design.
+`outcome_unknown` operation back to a phase a summary could be sent from. `services/checkpoint` is
+a different, unconnected design.
 
 Budgets and stored text are JavaScript's, so the package reads and spells JSON as
 `JSON.parse` and `JSON.stringify` do, a lone surrogate included. The session's own
 rules bound an identity by 160 UTF-16 units; the record schemas bound the same
 fields by code points, as the TypeScript schemas do.
-`tests/fixtures/context-{session,checkpoint,value}-rows.json` hold the verdicts:
-`tests/unit/context-*-rows.test.ts` compute them from the TypeScript (`vitest -u`
-rewrites them) and the Go tests replay them.
+`tests/fixtures/context-{session,checkpoint,value}-rows.json` hold the verdicts
+recorded from the replaced TypeScript; the files are frozen and the Go tests
+replay them.
 
 `infra/repos/session` is the store of those records under
 `context-continuity/tasks/<binding key>/`, byte for byte as the TypeScript store
-writes them (`src/modules/chat/infra/repo/`), with the same operations in the
-same order of writes: session, admission lease, checkpoints and their retention,
-original sources, summaries and summary attempts, publication, retirement,
-deletion and the sweep of closed tasks. `app/ports/repo.ContextStore` is what
-compaction needs of it. Nothing opens it yet.
+it replaced wrote them, with the same operations in the same order of writes:
+session, admission lease, checkpoints and their retention, original sources,
+summaries and summary attempts, publication, retirement, deletion and the sweep
+of closed tasks. `app/ports/repo.ContextStore` is what compaction needs of it.
+Only the core opens that root: the desktop holds no reader or writer of it.
 
 Every change is done, refused with nothing changed (`failure.Refused`), or
 unproven; after the first write of an operation a failure is never a refusal. A
 new directory is synced into its parent before anything in it is answered done.
 A sweep deletes only when the caller states that the task registry was loaded.
 
-Go and TypeScript processes exclude each other through the admission lease, and
-`tests/integration/admission` runs one against the other. That lease covers one
-compaction. The other writers, deletion and retention among them, are serialized
-inside one process only, in both languages, so only one of the two stores may
-own a state root. The Go store also takes, repairs and releases a lease under a
+The admission lease covers one compaction. The other writers, deletion and
+retention among them, are serialized inside one process only, so one process may
+own a state root. The store also takes, repairs and releases a lease under a
 kernel lock on that root, so a slow reclaimer cannot remove the lease of its
-successor. The TypeScript store takes no such lock and keeps that defect.
-Retention orders checkpoints of one creation time by id, bytewise in Go and by
-locale in TypeScript; with one owner of a root the two orders never meet.
-`tests/fixtures/context-{record,file,tree}-rows.json` hold the verdicts, the
-bytes and one whole tree, computed by
-`tests/unit/context-record-rows.test.ts`; Go rewrites that tree unchanged and
-writes it again from the same calls.
+successor. `tests/fixtures/context-{record,file,tree}-rows.json` hold the
+verdicts, the bytes and one whole tree recorded from the replaced TypeScript
+store; the files are frozen, and Go rewrites that tree unchanged and writes it
+again from the same calls.
 
-`app/services/session` is the compaction use case over that store
-(`src/modules/chat/app/service/compact-context.ts` and
-`apps/desktop/provider/continuity.ts`): the same codes, limits and order, with
-the provider, the host compaction codec, the clock and checkpoint names behind
+`app/services/session` decides what happens to a context. Compaction uses the
+provider, the host compaction codec, the clock and checkpoint names behind
 `app/ports/client/context.go`. Each step of the session is durable before the
 effect it announces; a summary or a handoff that may have left is only observed,
 also after a restart. A turn carrying the exact marker finishes a compaction
-that stopped after the offer, a failed retirement included. Calls about one task run one at a time. Which checkpoints
-reached a conversation is kept in memory only, so the first turn after a restart
-repeats the context once. Nothing wires it yet.
+that stopped after the offer, a failed retirement included. Calls about one task
+run one at a time; a turn that arrives while its thread is compacted is refused
+before anything is sent. Which checkpoints reached a conversation is kept in
+memory only, so the first turn after a restart repeats the context once.
 `tests/integration/continuity` ends a process after each write and effect and
 finishes the compaction in another.
 
-`SummaryTurns`, in the same package, is the Go port of the summary driver
-(`src/apps/desktop/chatgpt/summary.ts`) and the engine of continuity. It drives
-pages through `ContextPages` and the connector's fence through `ContextFence`.
-A prompt leaves only after `possible_send` is stored, and a recorded request is
-only observed. The fence comes down only when the turn is known to be over. A
-page that stands in for the desktop must send into the conversation the
-reference names and no other, and reset it only while it still shows that one.
-Nothing wires it yet: there is no `chat.session.*` method and the desktop still
-runs the TypeScript driver.
+`SummaryTurns`, in the same package, drives the pages of summaries through
+`ContextPages` and the connector's fence through `ContextFence`. A prompt leaves
+only after `possible_send` is stored, and a recorded request is only observed.
+The fence comes down only when the turn is known to be over. A page sends into
+the conversation the reference names and no other, and resets it only while it
+still shows that one.
 
-`Recover` is what a start makes of the store for the fence
-(`apps/desktop/recovery/fence.ts`): every summary past `prepared` is fenced, a
-store that cannot be read keeps every fence, and a fence that cannot be
-reconciled is held by a sentinel record. `Shown` is what a restored task shows
-(`apps/desktop/task/state.ts`). The orphan sweep is the store's own `Sweep`.
+`Recover` is what a start makes of the store for the fence: every summary past
+`prepared` is fenced, a store that cannot be read keeps every fence, and a fence
+that cannot be reconciled is held by a sentinel record. `Shown` is what a
+restored task shows. The orphan sweep removes only contexts whose every
+operation is over.
+
+`desktop/continuity` serves this as `chat.session.*`. The desktop keeps what
+only it can do: it parses the host's compaction wire shapes and writes its
+handoff (`apps/desktop/provider/continuity.ts`), types a summary prompt into a
+page and reads the answer (`apps/desktop/chat/summary.ts`), and holds the
+connector's fence files. Go asks for those over a queue the desktop polls
+(`chat.session.next`, `answer`, `note`); a lost channel makes every open ask
+unknown. A history travels in parts of at most 256 KiB, checked by length and
+digest before use. A call that outlives a client deadline answers with a job
+number and its result comes on the queue. From the Quit claim no compaction
+starts, the open ones are waited for inside the drain limit, and what is still
+open stays unknown with its fence raised. Without the core nothing is compacted,
+prepared or deleted.
 
 ## Route B turn records
 

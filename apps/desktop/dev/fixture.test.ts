@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { createContextFixture, type ContextFixturePorts } from "./fixture";
 
-// The E2E context fixture over scripted owners. The task owner, the context
-// controller and the hand-off codec are fakes that record what they were given;
+// The E2E context fixture over scripted owners. The task owner and the context
+// controller are fakes that record what they were given;
 // the one ordered log shows which owner each refusal reached and which it did
 // not. No context store, Codex host or ChatGPT page runs.
 
@@ -22,10 +22,6 @@ type Build = Readonly<{
   task?: Task | null;
   controller?: boolean;
   compact?: () => Promise<unknown>;
-  session?: unknown;
-  checkpoint?: unknown;
-  source?: unknown;
-  handoff?: unknown;
   prepare?: () => Promise<unknown>;
 }>;
 
@@ -44,42 +40,10 @@ function build(options: Build = {}) {
   const prepareTurn = vi.fn(
     options.prepare ?? (async () => ({ ok: true, value: {} })),
   );
-  const load = vi.fn(async (binding: unknown) => {
-    log.push(`load:${JSON.stringify(binding)}`);
-    return "session" in options ? options.session : undefined;
-  });
-  const get = vi.fn(async (_binding: unknown, checkpointId: string) => {
-    log.push(`get:${checkpointId}`);
-    return "checkpoint" in options ? options.checkpoint : { id: "checkpoint" };
-  });
-  const getSource = vi.fn(async (_binding: unknown, operationId: string) => {
-    log.push(`getSource:${operationId}`);
-    return "source" in options
-      ? options.source
-      : {
-          variant: "unary_replacement_history",
-          sourceBoundary: "boundary-1",
-          history: ["h1"],
-        };
-  });
-  const controller = {
-    store: { load, get, getSource },
-    continuity: { compact, prepareTurn },
-  };
+  const controller = { continuity: { compact, prepareTurn } };
   const state = {
     controller: options.controller === false ? null : controller,
   };
-  const buildHandoff = vi.fn((..._args: unknown[]) =>
-    "handoff" in options
-      ? options.handoff
-      : {
-          ok: true,
-          value: {
-            variant: "unary_replacement_history",
-            response: { output: ["replacement"] },
-          },
-        },
-  );
   // The published tasks as the owner holds them at each read: the one scripted
   // task, under each ID the cases ask for.
   const readTasks = () => {
@@ -98,10 +62,6 @@ function build(options: Build = {}) {
     log.push("controller");
     return state.controller;
   });
-  const contextBinding = vi.fn((taskId: string) => {
-    log.push(`binding:${taskId}`);
-    return { taskId, binding: true };
-  });
   const ports = {
     env: options.env ?? e2e,
     demoMode: options.demoMode ?? false,
@@ -115,20 +75,13 @@ function build(options: Build = {}) {
         get: controllerGet,
       }),
     },
-    contextBinding: fake<ContextFixturePorts["contextBinding"]>(contextBinding),
     contextModel: fake<ContextFixturePorts["contextModel"]>(model),
-    buildHostCompactionHandoff:
-      fake<ContextFixturePorts["buildHostCompactionHandoff"]>(buildHandoff),
   } satisfies ContextFixturePorts;
   return {
     fixture: createContextFixture(ports),
     log,
     compact,
     prepareTurn,
-    load,
-    get,
-    getSource,
-    buildHandoff,
     setTask: (next: Task | null) => {
       task = next;
     },
@@ -227,7 +180,7 @@ describe("unavailable fixture", () => {
         built.fixture.runContextFixtureControl("task-1", action),
       ).resolves.toEqual({ error: "CONTEXT_FIXTURE_UNAVAILABLE" });
       expect(built.compact).not.toHaveBeenCalled();
-      expect(built.load).not.toHaveBeenCalled();
+      expect(built.prepareTurn).not.toHaveBeenCalled();
     }
   });
 });
@@ -250,12 +203,7 @@ describe("compact-context-fixture", () => {
         turn_id: "turn-5-context-compact-1",
       }),
     });
-    expect(built.log).toEqual([
-      "tasks",
-      "controller",
-      "binding:task-1",
-      "tasks",
-    ]);
+    expect(built.log).toEqual(["tasks", "controller", "tasks"]);
   });
 
   it("uses the epoch of an active context and reports the phase read afterwards", async () => {
@@ -326,15 +274,20 @@ describe("compact-context-fixture", () => {
 });
 
 describe("confirm-context-fixture", () => {
-  const session = {
-    phase: "handoff_offered",
-    epoch: 3,
-    operation: { checkpointId: "cp-1", operationId: "op-1" },
+  const offered = {
+    provider: "chatgpt",
+    turnId: "turn-8",
+    context: { phase: "handoff_offered", epoch: 3 },
+  };
+  const unary = {
+    variant: "unary_replacement_history",
+    response: { output: ["replacement"] },
   };
 
   async function confirm(options: Build) {
     const built = build({
-      task: { provider: "chatgpt", turnId: "turn-8" },
+      task: offered,
+      compact: async () => ({ ok: true, value: unary }),
       ...options,
     });
     const result = await built.fixture.runContextFixtureControl(
@@ -345,116 +298,74 @@ describe("confirm-context-fixture", () => {
   }
 
   it.each([
-    ["no stored session", { session: null }],
+    ["no context", { provider: "chatgpt", turnId: "turn-8" }],
     [
-      "a session not offering a handoff",
-      { session: { ...session, phase: "active" } },
+      "a context that offers no handoff",
+      { ...offered, context: { phase: "active", epoch: 3 } },
     ],
-    [
-      "an operation without a checkpoint",
-      { session: { ...session, operation: {} } },
-    ],
-    ["no operation", { session: { phase: "handoff_offered", epoch: 1 } }],
-  ] as const)("is unavailable with %s", async (_name, options) => {
-    const { built, result } = await confirm(options);
+  ] as const)("is unavailable with %s", async (_name, task) => {
+    const { built, result } = await confirm({ task });
     expect(result).toEqual({
       error: "CONTEXT_FIXTURE_CONFIRMATION_UNAVAILABLE",
     });
-    expect(built.get).not.toHaveBeenCalled();
-    expect(built.getSource).not.toHaveBeenCalled();
+    expect(built.compact).not.toHaveBeenCalled();
     expect(built.prepareTurn).not.toHaveBeenCalled();
   });
 
   it.each([
-    ["no checkpoint", { session, checkpoint: null }],
-    ["no source", { session, source: null }],
-  ] as const)("is unavailable with %s", async (_name, options) => {
-    const { built, result } = await confirm(options);
-    expect(result).toEqual({
-      error: "CONTEXT_FIXTURE_CONFIRMATION_UNAVAILABLE",
-    });
-    expect(built.buildHandoff).not.toHaveBeenCalled();
-    expect(built.prepareTurn).not.toHaveBeenCalled();
-  });
+    ["a unary replacement", unary, ["replacement"]],
+    [
+      "a streamed item",
+      { variant: "streamed_compaction_item", item: "item" },
+      ["item"],
+    ],
+  ] as const)(
+    "asks for the same compaction again and prepares a turn from %s",
+    async (_name, handoff, input) => {
+      const { built, result } = await confirm({
+        compact: async () => ({ ok: true, value: handoff }),
+      });
+      expect(result).toEqual({ ok: true, phase: "handoff_offered" });
+      expect(built.compact).toHaveBeenCalledWith({
+        endpoint: "responses_compact",
+        body: { model, input: built.fixture.contextFixtureHistory(3) },
+        metadataHeader: JSON.stringify({
+          thread_id: "task-1",
+          turn_id: "turn-8-context-compact-3",
+        }),
+      });
+      expect(built.prepareTurn).toHaveBeenCalledWith({
+        body: {
+          model,
+          input,
+          client_metadata: {
+            session_id: "task-1",
+            thread_id: "task-1",
+            turn_id: "turn-8-context-confirm-3",
+          },
+        },
+      });
+    },
+  );
 
-  it("reports the codec's error code and sends nothing", async () => {
+  it("reports the compaction's error code and sends nothing", async () => {
     const { built, result } = await confirm({
-      session,
-      handoff: { ok: false, error: { code: "HOST_CHECKPOINT_INVALID" } },
+      compact: async () => ({
+        ok: false,
+        error: { code: "HOST_CHECKPOINT_INVALID" },
+      }),
     });
     expect(result).toEqual({ error: "HOST_CHECKPOINT_INVALID" });
     expect(built.prepareTurn).not.toHaveBeenCalled();
   });
 
-  it("builds the hand-off from the stored source and prepares a turn from a unary replacement", async () => {
-    const { built, result } = await confirm({ session });
-    expect(result).toEqual({ ok: true, phase: null });
-    expect(built.log).toEqual([
-      "tasks",
-      "controller",
-      "binding:task-1",
-      'load:{"taskId":"task-1","binding":true}',
-      "get:cp-1",
-      "getSource:op-1",
-      "tasks",
-    ]);
-    expect(built.buildHandoff).toHaveBeenCalledWith(
-      {
-        variant: "unary_replacement_history",
-        identity: {
-          threadId: "task-1",
-          turnId: "turn-8-context-compact-3",
-          modelId: model,
-        },
-        sourceBoundary: "boundary-1",
-        history: ["h1"],
-      },
-      { id: "checkpoint" },
-      {
-        maximumCheckpointContentBytes: 256 * 1_024,
-        retainedTailMaximumBytes: 64 * 1_024,
-        maximumHandoffBytes: 128 * 1_024,
-      },
-    );
-    expect(built.prepareTurn).toHaveBeenCalledWith({
-      body: {
-        model,
-        input: ["replacement"],
-        client_metadata: {
-          session_id: "task-1",
-          thread_id: "task-1",
-          turn_id: "turn-8-context-confirm-3",
-        },
-      },
-    });
-  });
-
-  it("sends the single compaction item of a streamed hand-off", async () => {
-    const item = { id: "i", type: "compaction", encrypted_content: "c" };
-    const { built } = await confirm({
-      session,
-      handoff: {
-        ok: true,
-        value: { variant: "streamed_compaction_item", item },
-      },
-    });
-    expect(built.prepareTurn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        body: expect.objectContaining({ input: [item] }),
+  it("reports the prepared turn's error code", async () => {
+    const { result } = await confirm({
+      prepare: async () => ({
+        ok: false,
+        error: { code: "FAROL_COMPACTION_RECONCILIATION_FAILED" },
       }),
-    );
-  });
-
-  it("reports the phase read after the turn, or the turn's error code", async () => {
-    const accepted = await confirm({
-      session,
-      prepare: async () => ({ ok: true, value: {} }),
     });
-    expect(accepted.result).toEqual({ ok: true, phase: null });
-    const refused = await confirm({
-      session,
-      prepare: async () => ({ ok: false, error: { code: "TURN_REFUSED" } }),
-    });
-    expect(refused.result).toEqual({ error: "TURN_REFUSED" });
+    expect(result).toEqual({ error: "FAROL_COMPACTION_RECONCILIATION_FAILED" });
   });
 });

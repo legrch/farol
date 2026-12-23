@@ -30,9 +30,11 @@ func (c *Continuity) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareR
 	if !bounded(cmd.ThreadID, cmd.TurnID, cmd.ModelID) {
 		return nil, RequestInvalid
 	}
-	end, err := c.turn(ctx, cmd.ThreadID)
-	if err != nil {
-		return nil, err
+	// A turn is not held behind a compaction of its thread: it is refused
+	// before anything is sent.
+	end, idle := c.idle(cmd.ThreadID)
+	if !idle {
+		return nil, ReconciliationFailed
 	}
 	defer end()
 	binding := c.binding(cmd.ThreadID, cmd.ModelID)

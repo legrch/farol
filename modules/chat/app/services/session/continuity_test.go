@@ -1,6 +1,6 @@
 package session
 
-// The cases are those of apps/desktop/provider/continuity.test.ts, under
+// The cases are those the TypeScript continuity adapter was held to, under
 // their names. A restart is a new Continuity over the same store.
 
 import (

@@ -1,6 +1,6 @@
 package session
 
-// The cases are those of tests/integration/context-continuity.test.ts, under
+// The cases are those the TypeScript compaction use case was held to, under
 // their names.
 
 import (

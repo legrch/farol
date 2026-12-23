@@ -11,9 +11,9 @@ import (
 
 const contentBudget = 256 * 1024
 
-// The rows are computed by tests/unit/context-record-rows.test.ts from the
-// TypeScript store. They hold lone surrogates, so the domain's Parse reads
-// them.
+// The rows were recorded from the TypeScript store this one replaced, and are
+// frozen: an old profile holds what they hold. They hold lone surrogates, so
+// the domain's Parse reads them.
 func rows(t *testing.T, name string) map[string]any {
 	t.Helper()
 	data, err := os.ReadFile("../../../../../tests/fixtures/context-" + name + "-rows.json")

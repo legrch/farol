@@ -91,7 +91,6 @@ describe("task assembly", () => {
     expect(later).toEqual([]);
     expect(tasks.liveTaskRoutes.size).toBe(0);
     expect(tasks.contextHost.routeB.get()).toBeNull();
-    expect(tasks.contextBinding("task").hostThreadId).toBe("task");
   });
 
   it("publishes what the Go registry answered through one surface, built once", async () => {

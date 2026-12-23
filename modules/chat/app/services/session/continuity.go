@@ -108,15 +108,33 @@ func NewContinuity(deps ContinuityDependencies) (*Continuity, error) {
 	return c, nil
 }
 
-// turn waits until no other call about the task runs, and returns its end.
-func (c *Continuity) turn(ctx context.Context, task string) (func(), error) {
+// lane holds one call about a task at a time.
+func (c *Continuity) lane(task string) chan struct{} {
 	c.deps.Gate.Lock()
+	defer c.deps.Gate.Unlock()
 	held := c.turns[task]
 	if held == nil {
 		held = make(chan struct{}, 1)
 		c.turns[task] = held
 	}
-	c.deps.Gate.Unlock()
+	return held
+}
+
+// idle is the end of a call that runs only when no other call about the task
+// does, or false.
+func (c *Continuity) idle(task string) (func(), bool) {
+	held := c.lane(task)
+	select {
+	case held <- struct{}{}:
+		return func() { <-held }, true
+	default:
+		return nil, false
+	}
+}
+
+// turn waits until no other call about the task runs, and returns its end.
+func (c *Continuity) turn(ctx context.Context, task string) (func(), error) {
+	held := c.lane(task)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  parseSummaryOutput,
-  withoutUnverifiedAttachmentAvailability,
-} from "./parse";
+import { parseSummaryOutput } from "./parse";
 
 describe("summary output parsing", () => {
   it("parses one JSON value", () => {
@@ -28,32 +25,5 @@ describe("summary output parsing", () => {
   it("treats a missing output as the empty string", () => {
     expect(parseSummaryOutput(undefined)).toEqual({ ok: false });
     expect(parseSummaryOutput(null)).toEqual({ ok: false });
-  });
-});
-
-describe("attachment availability", () => {
-  it("marks every claimed attachment unavailable and keeps the rest", () => {
-    const content = {
-      goal: "one",
-      attachmentRefs: [
-        { reference: "a", availability: "available" },
-        { reference: "b", availability: "unavailable" },
-      ],
-    };
-    const cleaned = withoutUnverifiedAttachmentAvailability(content);
-    expect(cleaned).toEqual({
-      goal: "one",
-      attachmentRefs: [
-        { reference: "a", availability: "unavailable" },
-        { reference: "b", availability: "unavailable" },
-      ],
-    });
-    expect(content.attachmentRefs[0]?.availability).toBe("available");
-  });
-
-  it("handles an empty attachment list", () => {
-    expect(
-      withoutUnverifiedAttachmentAvailability({ attachmentRefs: [] }),
-    ).toEqual({ attachmentRefs: [] });
   });
 });
