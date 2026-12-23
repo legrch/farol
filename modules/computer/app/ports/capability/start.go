@@ -44,7 +44,11 @@ type StartReservation interface {
 type StartSlot interface {
 	// Claim takes it without waiting; false where another task holds it.
 	Claim() (release func(), ok bool)
+	// Busy reports that somebody holds it now, a check included.
 	Busy() bool
+	// Claimed reports that it is claimed alone: a caller that holds it so finds
+	// nobody beside it, which a check that holds it does not say.
+	Claimed() bool
 }
 
 // StartStops is the durable record of original stops, which restricts every

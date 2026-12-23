@@ -191,7 +191,7 @@ func (s *Service) free(ctx context.Context) bool {
 // free and nothing under way.
 func (s *Service) current(ctx context.Context, original Transport, revision uint64, stopped, admitted bool) bool {
 	if admitted {
-		if !s.deps.Slot.Busy() || !s.deps.Reservation.Held(ctx) {
+		if !s.deps.Slot.Claimed() || !s.deps.Reservation.Held(ctx) {
 			return false
 		}
 	} else if s.starting() || !s.free(ctx) {

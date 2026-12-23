@@ -49,3 +49,6 @@ func (s *Slot) Check() (release func(), ok bool) {
 
 // Busy reports that somebody holds the slot now.
 func (s *Slot) Busy() bool { return s.held.Load() != 0 }
+
+// Claimed reports that the slot is claimed alone now.
+func (s *Slot) Claimed() bool { return s.held.Load() == alone }

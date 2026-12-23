@@ -148,7 +148,8 @@ var applied = map[Command][]string{
 	"computer.update-file-policy":  {"policy"},
 }
 
-// The commands whose change is made by the owner of the folders.
+// The commands whose change is made by the owner of the folders. VerifyFolder
+// claims the connector's slot itself, as a check does.
 const (
 	AddFolder    Command = "computer.add-workspace"
 	VerifyFolder Command = "computer.verify-workspace"

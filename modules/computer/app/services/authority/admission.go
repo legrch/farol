@@ -50,7 +50,7 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	if !known {
 		return s.refused(ctx, codeInput)
 	}
-	if code := rule.Refusal(s.facts()); code != "" {
+	if code := rule.Refusal(s.facts()); code != "" && !(code == admission.ConnectorStop && s.changing()) {
 		return s.refused(ctx, code)
 	}
 	apply := func() Outcome {
@@ -108,6 +108,16 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	if ledger.Pending() {
 		return s.refused(ctx, codeTransition)
 	}
+	// The reservation refuses a start, not a check: with the slot nothing of the
+	// connector begins between its Stop and the end of the change. A
+	// verification of a folder claims the slot itself, as the check it is.
+	if kind != admission.VerifyFolder {
+		free, claimed := s.deps.Connector.Claim()
+		if !claimed {
+			return s.refused(ctx, admission.ConnectorStop)
+		}
+		defer free()
+	}
 	asked, err := s.deps.Connector.StopIdle(ctx)
 	if err != nil {
 		return s.unknown(ctx, codeUnconfirmed)
@@ -117,6 +127,13 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		return s.refused(ctx, codeTransition)
 	}
 	return apply()
+}
+
+// changing reports a change under way that has the slot of a connector which
+// neither runs nor starts: the refusal names its holder, not the connector.
+func (s *Service) changing() bool {
+	taken, _ := s.Taken(context.Background(), TakenQuery{})
+	return taken.Taken && !s.deps.Connector.Running() && !s.deps.Connector.Starting()
 }
 
 // facts is who holds the authority now. A connector that is starting holds it

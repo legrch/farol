@@ -345,6 +345,12 @@ func TestAHaltUnderAnOriginalStop(t *testing.T) {
 			t.Fatal(name, got.Confirmed, w.calls())
 		}
 	}
+	// A check has the slot, not the caller.
+	beside, stops := connected(t)
+	beside.reserved, beside.shared = true, true
+	if got := halted(t, stops, HaltCommand{Parent: "parent", Admit: admitted}); got.Confirmed || len(beside.calls()) != 0 {
+		t.Fatal("beside a check", got.Confirmed, beside.calls())
+	}
 	w, s := connected(t)
 	w.reserved, w.claimed = true, true
 	got := halted(t, s, HaltCommand{Parent: "parent", Admit: admitted})

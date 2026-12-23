@@ -482,7 +482,11 @@ recovery functions of `connector/supervisor.ts`, and their tests.
 ### The task slot in checks and verifications
 
 `Slot` of `infra/admission` has two claims. A start, a resume's drain and a change
-of the authority or the key claim it alone (`Claim`). A check or a verification
+of the authority or the key claim it alone (`Claim`). A change over an idle
+connector claims it too, from the connector's Stop to the end of the change; the
+verification of a folder does not, because it claims the slot itself. `Busy` says
+that anybody holds the slot and `Claimed` that one claim holds it alone: a caller
+that must hold it proves that with `Claimed`. A check or a verification
 claims it as a check (`Check`): checks do not refuse each other, because one runs
 inside another (the desktop's connection check records the attachment before it
 ends), and the desktop's admissions keep two of the owner's apart. Each kind

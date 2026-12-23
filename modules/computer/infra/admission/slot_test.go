@@ -57,7 +57,7 @@ func TestChecksShareTheSlotAndExcludeAClaim(t *testing.T) {
 	var slot Slot
 	first, ok := slot.Check()
 	second, also := slot.Check()
-	if !ok || !also || !slot.Busy() {
+	if !ok || !also || !slot.Busy() || slot.Claimed() {
 		t.Fatal("two checks did not hold", ok, also)
 	}
 	if release, ok := slot.Claim(); ok || release != nil {
@@ -74,7 +74,7 @@ func TestChecksShareTheSlotAndExcludeAClaim(t *testing.T) {
 		t.Fatal("still held")
 	}
 	claim, ok := slot.Claim()
-	if !ok {
+	if !ok || !slot.Claimed() {
 		t.Fatal("not free after the checks")
 	}
 	if release, ok := slot.Check(); ok || release != nil {

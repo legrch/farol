@@ -103,7 +103,7 @@ type HaltResult struct {
 func (s *Service) Halt(ctx context.Context, command HaltCommand) (*HaltResult, error) {
 	kept := context.WithoutCancel(ctx)
 	result := &HaltResult{}
-	if command.Parent == "" || command.Admit == nil || !s.deps.Slot.Busy() || !s.deps.Reservation.Held(kept) {
+	if command.Parent == "" || command.Admit == nil || !s.deps.Slot.Claimed() || !s.deps.Reservation.Held(kept) {
 		return result, nil
 	}
 	s.turn.lock()

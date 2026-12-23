@@ -65,14 +65,16 @@ type world struct {
 	resourcesEnded    error
 	pending           bool
 	reserved, claimed bool
-	binding           *connector.Binding
-	stops             int
-	prepared          capability.StartRevision
-	ids               int
-	verdicts          []connector.Verdict
-	generation        string
-	opened            []capability.OpenRequest
-	orders            []capability.CloseOrder
+	// shared: a check holds the slot, which is then taken but not held alone.
+	shared     bool
+	binding    *connector.Binding
+	stops      int
+	prepared   capability.StartRevision
+	ids        int
+	verdicts   []connector.Verdict
+	generation string
+	opened     []capability.OpenRequest
+	orders     []capability.CloseOrder
 	// rows are those of the operations log, kept apart from the calls.
 	rows []string
 }
@@ -237,13 +239,14 @@ func (w *world) Claim() (func(), bool) {
 	w.asked("claim")
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.claimed {
+	if w.claimed || w.shared {
 		return nil, false
 	}
 	w.claimed = true
 	return func() { w.mu.Lock(); w.claimed = false; w.mu.Unlock() }, true
 }
-func (w *world) Busy() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.claimed }
+func (w *world) Busy() bool    { w.mu.Lock(); defer w.mu.Unlock(); return w.claimed || w.shared }
+func (w *world) Claimed() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.claimed }
 
 func (w *world) Status(context.Context) (journal.StopLedger, error) {
 	switch w.call("original-stop") {

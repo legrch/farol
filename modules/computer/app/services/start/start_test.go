@@ -56,6 +56,7 @@ func TestAHeldStartRequiresWhatItsCallerHolds(t *testing.T) {
 		"neither":          func(*world) {},
 		"only the slot":    func(w *world) { w.claimed = true },
 		"only reservation": func(w *world) { w.reserved = true },
+		"a check's slot":   func(w *world) { w.reserved, w.shared = true, true },
 	} {
 		w, s := newWorld(t, "stopped")
 		hold(w)
