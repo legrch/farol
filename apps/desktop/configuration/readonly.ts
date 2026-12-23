@@ -23,6 +23,7 @@ import { projectReadConversation } from "../chat/projection";
 import type {
   ConfigurationChatgptPorts,
   ChatgptConfigurationCommand,
+  ReadonlyDiscard,
 } from "./ports";
 
 type ReadonlyCommand = Extract<
@@ -73,6 +74,15 @@ export type ReadonlyPorts = Pick<
   | "ReadConversationClient"
   | "ReadAccountConfirmation"
 >;
+
+// A preview Go did not take back is for review; the ledger's answer keeps its
+// class.
+const discardFailure = (
+  discarded: Exclude<ReadonlyDiscard, { status: "done" }>,
+) =>
+  discarded.status === "kept"
+    ? "CHATGPT_TASK_REQUIRES_REVIEW"
+    : ledgerFailure(discarded);
 
 export function createChatgptReadonly(ports: ReadonlyPorts) {
   const {
@@ -179,8 +189,9 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
                 evidence: chatGptReadonlyTaskPreview(pending),
               });
             }
-            if (!(await discardPreparedReadonlyTask(pending))) {
-              return configurationFailure("CHATGPT_TASK_REQUIRES_REVIEW");
+            const discarded = await discardPreparedReadonlyTask(pending);
+            if (discarded.status !== "done") {
+              return configurationFailure(discardFailure(discarded));
             }
           }
           const relativePath = await selectedWorkspaceFile(workspace, {
@@ -353,8 +364,9 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
             return configurationFailure("CHATGPT_TASK_PREVIEW_NOT_FOUND");
           }
           if (Date.now() >= pending.expiresAt) {
-            if (!(await discardPreparedReadonlyTask(pending))) {
-              return configurationFailure("CHATGPT_TASK_REQUIRES_REVIEW");
+            const discarded = await discardPreparedReadonlyTask(pending);
+            if (discarded.status !== "done") {
+              return configurationFailure(discardFailure(discarded));
             }
             return configurationFailure("CHATGPT_TASK_PREVIEW_EXPIRED");
           }
@@ -363,8 +375,9 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
             return configurationFailure("SETTINGS_UNAVAILABLE");
           }
           if (snapshot.settings.setup.chatgpt.outcomeUnknown) {
-            if (!(await discardPreparedReadonlyTask(pending))) {
-              return configurationFailure("CHATGPT_TASK_REQUIRES_REVIEW");
+            const discarded = await discardPreparedReadonlyTask(pending);
+            if (discarded.status !== "done") {
+              return configurationFailure(discardFailure(discarded));
             }
             return configurationFailure("CHATGPT_TASK_REQUIRES_REVIEW");
           }
@@ -374,8 +387,9 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
               pending.chatGptVerification,
             )
           ) {
-            if (!(await discardPreparedReadonlyTask(pending))) {
-              return configurationFailure("CHATGPT_TASK_REQUIRES_REVIEW");
+            const discarded = await discardPreparedReadonlyTask(pending);
+            if (discarded.status !== "done") {
+              return configurationFailure(discardFailure(discarded));
             }
             return configurationFailure("CHATGPT_CONNECTION_NOT_VERIFIED");
           }
@@ -391,8 +405,9 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
             computerVerification?.workspaceId !== pending.workspaceId ||
             computerVerification.configRevision !== pending.computerGeneration
           ) {
-            if (!(await discardPreparedReadonlyTask(pending))) {
-              return configurationFailure("CHATGPT_TASK_REQUIRES_REVIEW");
+            const discarded = await discardPreparedReadonlyTask(pending);
+            if (discarded.status !== "done") {
+              return configurationFailure(discardFailure(discarded));
             }
             return configurationFailure("WORKSPACE_VERIFICATION_REQUIRED");
           }
@@ -500,7 +515,9 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
           let task: Awaited<ReturnType<ChatGptRoute["runReadonlyTask"]>>;
           try {
             try {
-              task = await chatGptRoute()!.runReadonlyTask(pending.prompt);
+              task = await chatGptRoute()!.runReadonlyTask(pending.prompt, [], {
+                beforeSend: () => operationLedger.open(),
+              });
             } catch {
               task = {
                 state: "outcome_unknown",
@@ -625,8 +642,9 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
         const pending = pendingChatGptReadonlyTask()!;
         const chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
         try {
-          if (!(await discardPreparedReadonlyTask(pending)))
-            return configurationFailure("CHATGPT_TASK_REQUIRES_REVIEW");
+          const discarded = await discardPreparedReadonlyTask(pending);
+          if (discarded.status !== "done")
+            return configurationFailure(discardFailure(discarded));
           if (
             conversation?.pending === pending &&
             goReadonlyConversation() === conversation

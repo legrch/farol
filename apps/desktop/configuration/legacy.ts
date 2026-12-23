@@ -130,23 +130,6 @@ export function lastVerifiedAttachmentCapturable(
   return null;
 }
 
-export function withLastVerifiedAttachment(
-  settings: ProductSettings,
-  attachment: SecureMcpAttachment,
-): ProductSettings {
-  return {
-    ...settings,
-    revision: settings.revision + 1,
-    connectors: {
-      ...settings.connectors,
-      secureMcp: {
-        ...settings.connectors.secureMcp,
-        lastVerifiedAttachment: attachment,
-      },
-    },
-  };
-}
-
 // Structural guard for every settings write: when the outgoing settings clear
 // the live attachment while no last-verified copy exists, and the attachment
 // being cleared is a capturable saved proof, keep it as the last-verified

@@ -20,7 +20,7 @@ import type {
   ChatGptTaskJournalRecord,
   ChatGptTaskJournalResult,
 } from "../../../src/apps/desktop/chatgpt/record";
-import type { OperationLedger } from "../chat/ledger";
+import type { LedgerOutcome, OperationLedger } from "../chat/ledger";
 import type { RetainedConversation } from "../chat/retained";
 import type { ProductConfigurationService } from "./product";
 import type { workspaceDescriptor } from "../../../src/apps/desktop/workspace-descriptor";
@@ -124,6 +124,9 @@ type NativeWorkspaceReadResult =
 // late getter, setter or callback, bound to its real receiver at call time; the
 // module copies no state and constructs no owner of its own. A constant main
 // owns (map, ledger, registry) is passed by reference.
+/** kept: Go did not take its admission back, so the preview stays. */
+export type ReadonlyDiscard = LedgerOutcome | Readonly<{ status: "kept" }>;
+
 export type ConfigurationChatgptPorts = Readonly<{
   configuration: () => ProductConfigurationService | null;
   chatGptRoute: () => ChatGptRoute | null;
@@ -212,10 +215,10 @@ export type ConfigurationChatgptPorts = Readonly<{
     pending: PendingChatGptReadonlyTask,
   ) => Readonly<Record<string, unknown>>;
   attachmentStagingFailure: (error: unknown) => ProductConfigurationResult;
-  discardPreparedChatGptTask: (operationId: string) => Promise<boolean>;
+  discardPreparedChatGptTask: (operationId: string) => Promise<LedgerOutcome>;
   discardPreparedReadonlyTask: (
     pending: PendingChatGptReadonlyTask,
-  ) => Promise<boolean>;
+  ) => Promise<ReadonlyDiscard>;
   withdrawGoReadonlyAdmission: (
     admission: ChatComputerAdmissionResponse | undefined,
   ) => Promise<boolean>;

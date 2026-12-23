@@ -12,8 +12,12 @@ import {
   runMarkerPath,
   writeRunMarker,
 } from "../../src/apps/desktop/run-marker";
-import { createOperationLedger } from "../../apps/desktop/chat/ledger";
+import {
+  createOperationLedger,
+  type LedgerBridge,
+} from "../../apps/desktop/chat/ledger";
 import { createRetainedConversation } from "../../apps/desktop/chat/retained";
+import { ledgerBridge } from "../support/ledger";
 
 // The real startup steps with the real Quit assembly, over a private state
 // root: a Quit arrives from the menu or the menu bar while one step is in
@@ -98,6 +102,7 @@ vi.mock("../../apps/desktop/configuration/service", () => ({
         computer: { pendingEdit: null },
       },
     }),
+    captureLiveAttachment: async () => ({ ok: true }),
     attachComputerAuthority: () => {},
     attachSettingsDeliveryStore: () => {
       throw new Error("unused");
@@ -212,6 +217,8 @@ function fixture(
     runtime?: Promise<"ready" | "failed">;
     /** The splash is the only window, so closing it quits the app. */
     splashQuits?: boolean;
+    /** The Go ledger of one-shot ChatGPT operations. */
+    ledger?: LedgerBridge;
   }> = {},
 ) {
   const { log } = host.state;
@@ -338,7 +345,7 @@ function fixture(
     reconcileVisibleTestDisplay: () => {},
     stopTaskAdmission: () => {},
     closeLiveTaskSaves: async () => {},
-    operationLedger: createOperationLedger(() => null),
+    operationLedger: createOperationLedger(() => options.ledger ?? null),
     retainedConversation: createRetainedConversation(() => null),
     disposeChatGptRoutes: () => {},
     disposeTaskViews: () => {},
@@ -404,6 +411,7 @@ function fixture(
     trace,
     core,
     coreClose,
+    operationLedger: done.operationLedger,
     signals,
     start,
     run,
@@ -434,6 +442,31 @@ describe("Quit during startup", () => {
     expect(f.signals.ready).not.toHaveBeenCalled();
     expect(host.state.log).not.toContain("update-check");
     expect(host.state.log).not.toContain("drift");
+  });
+
+  // The ledger of one-shot operations hangs on the same two steps of the Quit
+  // assembly as the live tasks: the claim and the save closer before the core.
+  it("permits no Send after the claim and closes the core only behind a pending result", async () => {
+    const window = deferred();
+    const stored = deferred<never>();
+    const ledger = ledgerBridge({ retain: () => stored.promise });
+    const f = fixture({ window: window.promise, ledger });
+    const started = f.start();
+    await until(logged("window"));
+    void f.operationLedger.retain(null, "operation", {} as never, false);
+    host.app.quit();
+    expect(await f.operationLedger.permit(null, "operation")).toMatchObject({
+      status: "refused",
+    });
+    expect(ledger.intent).not.toHaveBeenCalled();
+    window.resolve();
+    await started;
+    await idle();
+    expect(f.coreClose).not.toHaveBeenCalled();
+    stored.resolve({ status: "done", value: {} } as never);
+    await until(exited);
+    expect(f.coreClose).toHaveBeenCalledOnce();
+    expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
   });
 
   it("closes a Go core that finishes opening during Quit exactly once", async () => {

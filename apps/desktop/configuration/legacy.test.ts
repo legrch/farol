@@ -11,13 +11,13 @@ import {
   legacyAppPendingSeparable,
   legacyVerificationWithdrawalPending,
   taskSourceWithdrawalFloor,
-  withLastVerifiedAttachment,
   withLastVerifiedAttachmentKept,
   withLegacyAppPendingSeparated,
   withLegacyVerificationWithdrawn,
   type SecureMcpAttachment,
 } from "./legacy";
-import { withSecureMcpAppPending } from "./tunnel";
+import { goSettingsRules } from "../../../tests/support/rules";
+import { settingsCommand, settingsFacts, withPatch } from "./policy";
 
 const uuid = "12345678-1234-4234-8234-123456789abc";
 const other = "22345678-1234-4234-8234-123456789abc";
@@ -151,10 +151,21 @@ describe("legacy pending app separation", () => {
     expect(legacyAppPendingSeparable(settings)).toBe(false);
   });
 
-  it("is a record the current pending transform also writes", () => {
-    const current = withSecureMcpAppPending(
-      legacyPending({}, { outcomeUnknown: false, needsAction: null }),
+  it("is a record the current pending rule also writes", async () => {
+    const before = legacyPending(
+      {},
+      { outcomeUnknown: false, needsAction: null },
     );
+    const ruling = await goSettingsRules(
+      before.revision,
+      settingsFacts(before),
+      settingsCommand({
+        kind: "recordPending",
+        input: { runtimeGeneration: sha("1") },
+      }),
+    );
+    if (ruling.status !== "answered") throw new Error(ruling.code);
+    const current = withPatch(before, ruling.patch);
     const legacy = withConnector(current, {
       appVerificationPending: undefined,
     });
@@ -527,26 +538,6 @@ describe("last verified attachment capture", () => {
     ],
   ])("captures nothing for %s", (_, settings) => {
     expect(lastVerifiedAttachmentCapturable(settings)).toBeNull();
-  });
-
-  it("records the captured proof without touching the live attachment", () => {
-    const before = liveAttachmentOnly();
-    const attachment = lastVerifiedAttachmentCapturable(before);
-    expect(attachment).not.toBeNull();
-    const next = withLastVerifiedAttachment(
-      before,
-      attachment as SecureMcpAttachment,
-    );
-    expect(next.revision).toBe(before.revision + 1);
-    expect(next.connectors.secureMcp.lastVerifiedAttachment).toEqual(
-      attachmentRecord(),
-    );
-    expect(next.connectors.secureMcp.attachment).toBe(
-      before.connectors.secureMcp.attachment,
-    );
-    expect(next.setup).toBe(before.setup);
-    ProductSettingsSchema.parse(next);
-    expect(lastVerifiedAttachmentCapturable(next)).toBeNull();
   });
 });
 

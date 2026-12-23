@@ -547,7 +547,9 @@ fresh start over any shared record leaves it closed, and so does a core that was
 not asked to recover.
 
 `Prepare` and `Intent` take the admission lease, as do a deep test's
-`Acknowledge` and recovery. `Retain`, `Discard`, the shared `Acknowledge` and the
+`Acknowledge` and recovery. A deep recovery takes it once, for the attempts that
+were prepared or intended; the retained ones are only read, so the work of a start
+does not grow with them. `Retain`, `Discard`, the shared `Acknowledge` and the
 shared recovery take none. A new attempt is prepared only while the history stays
 within the bounds its readers refuse past.
 
@@ -566,9 +568,16 @@ has none of them. `apps/desktop/chat/ledger.ts` is the one caller in the app:
 
 - a Send follows only a granted answer to its own `intent`; any other answer that
   is not a plain refusal drops the preview and is reported as unconfirmed;
+- a done answer whose record is not in the phase its command ends in is unknown;
+  a discard keeps refused and unknown apart up to the window;
 - recovery is asked once, at the start of the app, before anything can send;
-- Quit permits no further Send and waits for the calls under way; an unproven
-  write leaves the quit unconfirmed;
+- from the Quit claim no command that writes is admitted, no preview is kept and
+  no Send is permitted or clicked. A command already admitted (a submit, cancel,
+  acknowledgement, conversation reset or deep test) still writes its result, and
+  Quit waits for it, the task saves and the calls under way within its one
+  deadline. A command that has not ended, an unproven write and a result the
+  ledger refused leave the quit unconfirmed. The two previews' own preparation is
+  not waited for: it holds a file picker open and sends nothing;
 - an installed update waits while a write of the run is unconfirmed or Go does
   not answer.
 

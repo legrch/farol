@@ -1,15 +1,21 @@
 package operation_test
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	service "github.com/legrch/farol/modules/chat/app/services/operation"
 	"github.com/legrch/farol/modules/chat/domain/operation"
+	"github.com/legrch/farol/modules/chat/infra/gate"
+	"github.com/legrch/farol/modules/chat/infra/lease"
+	operationrepo "github.com/legrch/farol/modules/chat/infra/repos/operation"
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
@@ -148,12 +154,73 @@ func TestRecoverDeepLeavesTheAcknowledgedAndListsTheRest(t *testing.T) {
 		result.Outstanding[0].Result.State != operation.OutcomeUnknown || result.Outstanding[1].Result.State != operation.Completed {
 		t.Fatal(result.Outstanding)
 	}
-	if !slices.Equal(kept.calls, []string{"history", "load", "save", "load", "save", "load"}) {
+	if !slices.Equal(kept.calls, []string{"history", "load", "save", "load", "save"}) {
 		t.Fatal(kept.calls)
 	}
 	if !strings.Contains(d.file(journals[0]), "delivery_acknowledged") {
 		t.Fatal(d.file(journals[0]))
 	}
+}
+
+// The work of a start must not grow with what is already retained: one hold of
+// the lease for the whole pass, a write only for an attempt that changes.
+func TestADeepRecoveryOfManyAttemptsTakesOneLeaseAndWritesOnlyWhatChanges(t *testing.T) {
+	for name, c := range map[string]struct {
+		// open is how many of the attempts are intended; the rest are retained.
+		open, leases, saves int
+	}{
+		"all retained":  {0, 0, 0},
+		"two to change": {2, 1, 2},
+		"all to change": {256, 1, 256},
+	} {
+		d := profile(t)
+		records, err := operationrepo.New(d.state)
+		must(t, err)
+		for i := range 256 {
+			id := fmt.Sprintf("00000000-0000-4000-8000-%012d", i)
+			record := operation.Record{
+				ID: id, Kind: operation.Readonly, Phase: operation.Intended,
+				Created: d.clock.at, Updated: d.clock.at,
+			}
+			if i >= c.open {
+				record.Phase, record.HasResult = operation.Retained, true
+				record.Result = operation.Result{State: operation.Completed}
+			}
+			must(t, records.Save(background, operation.Journal{Attempt: id}, record, nil))
+		}
+		admission, err := lease.NewAdmission(d.state, "test-build")
+		must(t, err)
+		counted := &leases{Lease: admission}
+		kept := &store{Operations: records}
+		s, err := service.New(service.Dependencies{Gate: gate.New(), Records: kept, Lease: counted, Clock: d.clock, Log: d.log})
+		must(t, err)
+
+		result, err := s.RecoverDeep(background, service.RecoverDeepCommand{})
+		must(t, err)
+		saves, persists := 0, 0
+		for _, call := range kept.calls {
+			switch call {
+			case "save":
+				saves++
+			case "persist":
+				persists++
+			}
+		}
+		if len(result.Outstanding) != 256 || counted.taken != c.leases || saves != c.saves || persists != 0 {
+			t.Error(name, len(result.Outstanding), counted.taken, saves, persists)
+		}
+	}
+}
+
+// leases counts the holds taken of the real lease.
+type leases struct {
+	client.Lease
+	taken int
+}
+
+func (l *leases) Acquire(ctx context.Context) (client.Hold, bool, error) {
+	l.taken++
+	return l.Lease.Acquire(ctx)
 }
 
 func TestADeepRecoveryThatFailsLeavesTheJournalsClosed(t *testing.T) {

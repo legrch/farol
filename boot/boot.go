@@ -43,7 +43,7 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 		return err
 	}
 	return launchcommand.Host(ctx, launch, generation, NewNativeRuntime, func(native map[string]desktop.Method) error {
-		methods, err := desktop.Merge(tasks, native)
+		methods, err := desktop.Merge(tasks, container.SettingsPolicyMethods(), native)
 		if err != nil {
 			return errors.New("native_method_conflict")
 		}

@@ -35,6 +35,7 @@ import { RetainedConversationBridge } from "../bridge/retained.ts";
 import { RouteTurnBridge, type RouteTurnCallbacks } from "../bridge/route.ts";
 import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contract";
 import {
+  SettingsPolicyBridge,
   SettingsStorePump,
   type SettingsStoreDriver,
 } from "../bridge/settings.ts";
@@ -145,6 +146,7 @@ export class DesktopGoCore {
   private readonly taskModelPolicy: TaskModelPolicyBridge;
   private readonly taskModelCatalogue: TaskModelCatalogueBridge;
   private readonly taskCurrentSettings: TaskCurrentSettingsBridge;
+  private readonly settingsPolicy: SettingsPolicyBridge;
   // The live tasks' owner; nothing is touched until it is asked to open.
   readonly liveTasks: TaskRegistryBridge;
   // The ledger of one-shot ChatGPT operations; it is recovered once, at start.
@@ -192,6 +194,7 @@ export class DesktopGoCore {
       "chat.retired",
     );
     this.settingsDelivery = new SettingsDeliveryBridge(client);
+    this.settingsPolicy = new SettingsPolicyBridge(client);
     this.taskModelPolicy = new TaskModelPolicyBridge(client);
     this.taskModelCatalogue = new TaskModelCatalogueBridge(client);
     this.taskCurrentSettings = new TaskCurrentSettingsBridge(client);
@@ -442,6 +445,11 @@ export class DesktopGoCore {
       harness,
       catalogue,
     );
+  }
+  ruleSettings(revision: number, facts: string, command: string) {
+    if (this.closeResult)
+      throw new BridgeError("unavailable", "host_settings_policy_unavailable");
+    return this.settingsPolicy.decide(revision, facts, command);
   }
   compareTaskSettings(before: ProductSettings, candidate: ProductSettings) {
     if (this.closeResult)

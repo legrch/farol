@@ -156,6 +156,90 @@ describe("Quit", () => {
     ).rejects.toThrow("CHATGPT_TASK_JOURNAL_FAILED");
   });
 
+  it("waits for an admitted command between its calls, then admits none", async () => {
+    const { owner, go } = ledger();
+    let proceed!: () => void;
+    const command = owner.operation(
+      async () => {
+        await new Promise<void>((resolve) => (proceed = resolve));
+        return (await owner.retain(null, id, {} as never, false)).status;
+      },
+      () => "refused",
+    );
+    owner.stop();
+    const closed = vi.fn();
+    const sealed = owner
+      .seal(Date.now() + 1_000, Promise.resolve())
+      .then(closed);
+    const refused = vi.fn(async () => "ran");
+    expect(await owner.operation(refused, () => "refused")).toBe("refused");
+    expect(refused).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(closed).not.toHaveBeenCalled();
+    proceed();
+    expect(await command).toBe("done");
+    await sealed;
+    expect(go.retain).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails Quit for a command that does not end and for a refused result", async () => {
+    const held = ledger().owner;
+    void held.operation(
+      () => new Promise<void>(() => undefined),
+      () => undefined,
+    );
+    await expect(held.seal(Date.now() + 20, Promise.resolve())).rejects.toThrow(
+      "CHATGPT_TASK_JOURNAL_FAILED",
+    );
+
+    const { owner } = ledger({
+      retain: async () => ({ status: "refused", code: "X" }),
+    });
+    await owner.retain(null, id, {} as never, false);
+    await expect(
+      owner.seal(Date.now() + 1_000, Promise.resolve()),
+    ).rejects.toThrow("CHATGPT_TASK_JOURNAL_FAILED");
+  });
+
+  it("waits for every call it sends, whenever it is made", async () => {
+    for (let tick = 0; tick < 16; tick += 1) {
+      let answer!: (value: never) => void;
+      let sent = false;
+      const { owner } = ledger({
+        retain: () => new Promise((resolve) => (answer = resolve)),
+        acknowledge: () => {
+          sent = true;
+          return new Promise(() => undefined);
+        },
+      });
+      void owner.retain(null, id, {} as never, false);
+      const closed = vi.fn();
+      void owner
+        .seal(Date.now() + 40, Promise.resolve())
+        .then(closed, () => undefined);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      answer({ status: "done", value: {} } as never);
+      for (let passed = 0; passed < tick; passed += 1) await null;
+      void owner.acknowledge(null, id);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (sent) expect(closed, `tick ${tick}`).not.toHaveBeenCalled();
+    }
+  });
+
+  it("takes no preview stored while Quit claimed", async () => {
+    let answer!: (value: never) => void;
+    const { owner } = ledger({
+      prepare: () => new Promise((resolve) => (answer = resolve)),
+    });
+    const preparing = owner.prepare(null, id, "readonly");
+    owner.stop();
+    answer({ status: "done", value: {} } as never);
+    expect(await preparing).toEqual({
+      status: "unknown",
+      code: "CHATGPT_TASK_JOURNAL_FAILED",
+    });
+  });
+
   it("keeps the failure of the saves beside it", async () => {
     const { owner } = ledger();
     await expect(

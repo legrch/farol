@@ -24,19 +24,32 @@ export type LedgerBridge = Pick<
 
 type NotDone = Exclude<LedgerAnswer<never>, { status: "done" }>;
 
+/** An answer whose class a caller still needs, without what it carried. */
+export type LedgerOutcome = Readonly<{ status: "done" }> | NotDone;
+
 /**
  * Whether the one Send of an operation may go: done permits it. Refused wrote
  * and sent nothing, so the preview stands. Unknown means that the intent may be
  * stored, was stored by another call or Quit began: no Send follows, now or on a
  * repeat.
  */
-export type SendPermit = Readonly<{ status: "done" }> | NotDone;
+export type SendPermit = LedgerOutcome;
 
 export type OperationLedger = Readonly<
   Omit<LedgerBridge, "intent"> & {
     permit(attempt: OperationAttempt, operationId: string): Promise<SendPermit>;
-    /** Quit claimed: no preview is taken and no Send permitted from here. */
+    /**
+     * Runs one command that writes, from before its first await to after its
+     * last write and cleanup, which Quit waits for. Refused once Quit claimed.
+     */
+    operation<T>(run: () => Promise<T>, refused: () => T): Promise<T>;
+    /**
+     * Quit claimed: no command is admitted, no preview taken and no Send
+     * permitted from here. What was admitted still writes its result.
+     */
     stop(): void;
+    /** False once Quit claimed: the last look before a permitted click. */
+    open(): boolean;
     /**
      * For an installed update: every call was answered, none may have left a
      * write unproven and Go still answers. Always so for a run that never
@@ -44,8 +57,9 @@ export type OperationLedger = Readonly<
      */
     saved(): Promise<boolean>;
     /**
-     * Quit: waits for `beside` and for the calls under way, then takes no more.
-     * Rejects when one is unanswered at the deadline or a write is unproven.
+     * Quit: waits for `beside`, for the admitted commands and for the calls
+     * under way, then takes no more. Rejects when one has not ended at the
+     * deadline, a write is unproven or a result did not reach the ledger.
      */
     seal(deadlineAt: number, beside: Promise<void>): Promise<void>;
   }
@@ -73,10 +87,13 @@ export function createOperationLedger(
   let reached = false;
   // One was answered unknown.
   let unconfirmed = false;
+  // A known result was refused: the ledger still holds only its intent.
+  let lost = false;
   // Quit: nothing new is started, and later nothing at all is sent.
   let stopped = false;
   let sealed = false;
   const flying = new Set<Promise<unknown>>();
+  const admitted = new Set<Promise<void>>();
   const none = { status: "refused", code: FAILED } as const;
 
   function call<T>(
@@ -103,11 +120,24 @@ export function createOperationLedger(
     while (flying.size > 0) await Promise.all(flying);
   }
 
+  // A command makes its calls one after another: both sets must be empty. No
+  // more is taken in the tick that saw them so: nothing slips in unwaited.
+  async function end(): Promise<void> {
+    while (admitted.size + flying.size > 0)
+      await Promise.all([...admitted, ...flying]);
+    sealed = true;
+  }
+
   return {
-    prepare: (attempt, operationId, kind) =>
-      stopped
-        ? Promise.resolve(none)
-        : call((go) => go.prepare(attempt, operationId, kind)),
+    prepare: async (attempt, operationId, kind) => {
+      if (stopped) return none;
+      const answer = await call((go) => go.prepare(attempt, operationId, kind));
+      // Quit claimed meanwhile: the record may be stored, and no preview of it
+      // is to be kept.
+      return answer.status === "done" && stopped
+        ? { status: "unknown", code: FAILED }
+        : answer;
+    },
     permit: async (attempt, operationId) => {
       if (stopped) return none;
       const answer = await call((go) => go.intent(attempt, operationId));
@@ -116,8 +146,25 @@ export function createOperationLedger(
         ? { status: "done" }
         : { status: "unknown", code: FAILED };
     },
-    retain: (attempt, operationId, result, beforeDispatch) =>
-      call((go) => go.retain(attempt, operationId, result, beforeDispatch)),
+    retain: async (attempt, operationId, result, beforeDispatch) => {
+      const answer = await call((go) =>
+        go.retain(attempt, operationId, result, beforeDispatch),
+      );
+      lost ||= answer.status === "refused";
+      return answer;
+    },
+    operation: async (run, refused) => {
+      if (stopped) return refused();
+      let end!: () => void;
+      const running = new Promise<void>((resolve) => (end = resolve));
+      admitted.add(running);
+      try {
+        return await run();
+      } finally {
+        admitted.delete(running);
+        end();
+      }
+    },
     acknowledge: (attempt, operationId) =>
       call((go) => go.acknowledge(attempt, operationId)),
     discard: (attempt, operationId) =>
@@ -128,6 +175,7 @@ export function createOperationLedger(
     stop: () => {
       stopped = true;
     },
+    open: () => !stopped,
     saved: async () => {
       await settled();
       if (!reached) return true;
@@ -140,12 +188,12 @@ export function createOperationLedger(
       // The tasks' saves end first, so a result their turns report still leaves.
       const [others] = await Promise.allSettled([beside]);
       try {
-        await withinQuitDeadline(settled(), deadlineAt, FAILED);
+        await withinQuitDeadline(end(), deadlineAt, FAILED);
       } finally {
         sealed = true;
       }
       if (others.status === "rejected") throw others.reason;
-      if (unconfirmed) throw new Error(FAILED);
+      if (unconfirmed || lost) throw new Error(FAILED);
     },
   };
 }

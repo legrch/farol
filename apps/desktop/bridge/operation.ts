@@ -62,10 +62,13 @@ export class OperationLedgerBridge {
     operationId: string,
     kind: OperationRecord["kind"],
   ): Promise<LedgerAnswer<OperationRecord>> {
-    return this.record("prepare", "ChatOperationPrepare", attempt, {
-      operationId,
-      kind,
-    });
+    return this.record(
+      "prepare",
+      "ChatOperationPrepare",
+      attempt,
+      { operationId, kind },
+      (held) => inPhase(held, "prepared") && held.kind === kind,
+    );
   }
 
   intent(
@@ -80,7 +83,9 @@ export class OperationLedgerBridge {
       (data) => {
         const { record, granted } = data as ChatOperationIntent;
         const held = parseRecord(record, attempt, operationId);
-        return held === null ? null : { record: held, granted };
+        return held === null || !inPhase(held, "dispatch_intent")
+          ? null
+          : { record: held, granted };
       },
     );
   }
@@ -92,37 +97,52 @@ export class OperationLedgerBridge {
     beforeDispatch: boolean,
   ): Promise<LedgerAnswer<OperationRecord>> {
     const cleanup = result.stagingCleanup ?? null;
-    return this.record("retain", "ChatOperationRetain", attempt, {
-      operationId,
-      beforeDispatch,
-      result: {
-        state: result.state,
-        ...(result.code === null ? {} : { code: result.code }),
-        deltaCount: String(result.deltaCount),
-        observedCharacters: String(result.observedCharacters),
-        attachmentCount: String(result.attachmentCount ?? 0),
-        totalBytes: String(result.totalBytes ?? 0),
-        ...(cleanup === null ? {} : { stagingCleanup: cleanup }),
+    return this.record(
+      "retain",
+      "ChatOperationRetain",
+      attempt,
+      {
+        operationId,
+        beforeDispatch,
+        result: {
+          state: result.state,
+          ...(result.code === null ? {} : { code: result.code }),
+          deltaCount: String(result.deltaCount),
+          observedCharacters: String(result.observedCharacters),
+          attachmentCount: String(result.attachmentCount ?? 0),
+          totalBytes: String(result.totalBytes ?? 0),
+          ...(cleanup === null ? {} : { stagingCleanup: cleanup }),
+        },
       },
-    });
+      (held) =>
+        held.phase === "result_retained" && held.result?.state === result.state,
+    );
   }
 
   acknowledge(
     attempt: OperationAttempt,
     operationId: string,
   ): Promise<LedgerAnswer<OperationRecord>> {
-    return this.record("acknowledge", "ChatOperationKey", attempt, {
-      operationId,
-    });
+    return this.record(
+      "acknowledge",
+      "ChatOperationKey",
+      attempt,
+      { operationId },
+      (held) => held.phase === "delivery_acknowledged",
+    );
   }
 
   discard(
     attempt: OperationAttempt,
     operationId: string,
   ): Promise<LedgerAnswer<OperationRecord>> {
-    return this.record("discard", "ChatOperationKey", attempt, {
-      operationId,
-    });
+    return this.record(
+      "discard",
+      "ChatOperationKey",
+      attempt,
+      { operationId },
+      (held) => held.phase === "delivery_acknowledged",
+    );
   }
 
   /** What waits for delivery after the recovery a start asks for once. */
@@ -169,19 +189,28 @@ export class OperationLedgerBridge {
     );
   }
 
+  // A done answer whose record contradicts its command proves nothing: it is
+  // taken as unknown, which permits nothing.
   private record(
     name: "prepare" | "retain" | "acknowledge" | "discard",
     shape: string,
     attempt: OperationAttempt,
     body: Readonly<{ operationId: string } & Record<string, Json>>,
+    ends: (held: OperationRecord) => boolean,
   ): Promise<LedgerAnswer<OperationRecord>> {
     return this.send(
       name,
       shape,
       { ...journal(attempt), ...body },
       "ChatOperationRecord",
-      (data) =>
-        parseRecord(data as ChatOperationRecord, attempt, body.operationId),
+      (data) => {
+        const held = parseRecord(
+          data as ChatOperationRecord,
+          attempt,
+          body.operationId,
+        );
+        return held !== null && ends(held) ? held : null;
+      },
     );
   }
 
@@ -292,6 +321,9 @@ export async function askOnce<T>(
   const value = parse(out.data);
   return value === null ? unknown(failed) : { status: "done", value };
 }
+// The phase, with no result yet.
+const inPhase = (held: OperationRecord, phase: OperationRecord["phase"]) =>
+  held.phase === phase && held.result === null;
 
 const journal = (attempt: OperationAttempt) =>
   attempt === null ? {} : { attempt };

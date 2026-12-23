@@ -5,10 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  ProductConfigurationService,
   ProductSettingsStore,
   type OriginalStopSettingsPlan,
 } from "../../../../../apps/desktop/configuration/product";
+import { RuledConfigurationService as ProductConfigurationService } from "../../../../../tests/support/rules";
 
 // Actual sole-writer conditional-save/readback integration with disposable
 // ProductSettings bytes; Go and native Stop are separate, unexecuted owners.

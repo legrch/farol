@@ -134,6 +134,7 @@ export async function startOwners(
           configurationChanged: channels.configurationChanged,
         }),
       ),
+    capture: () => configuration.captureLiveAttachment(),
   });
   proceed();
   cells.agent.store.set(
