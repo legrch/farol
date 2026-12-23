@@ -247,7 +247,8 @@ func (s *Service) unfit(ctx context.Context, waiting preview) string {
 	case w == nil || w.Access != authority.WriteAccess || state.Computer.Generation != waiting.generation ||
 		step == nil || step.WorkspaceID == nil || *step.WorkspaceID != waiting.WorkspaceID || step.ConfigRevision != waiting.generation:
 		return rules.CodeUnverified
-	case s.deps.Edits.Ready(ctx) != nil:
+	// Nothing is saved or sent into a root that is known to hang.
+	case s.hangs(w.Root) || s.deps.Edits.Ready(ctx) != nil:
 		return rules.CodeMutationFailed
 	}
 	if _, held := s.pending(ctx); held {

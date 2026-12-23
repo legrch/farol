@@ -141,6 +141,29 @@ func TestAFolderThatWasNotReadInTimeIsWaitedFor(t *testing.T) {
 	}
 }
 
+// A folder that cannot be measured in time is neither gone nor another one:
+// nothing is checked, stopped or withdrawn, however often it happens.
+func TestAFolderThatIsNotMeasuredInTimeIsWaitedFor(t *testing.T) {
+	w := compose(t, marked(ready()))
+	w.unmeasured, w.state.Running = true, true
+	if got := w.launch(); got != Waiting {
+		t.Fatal(got)
+	}
+	for range 3 {
+		w.fire()
+	}
+	events := w.events()
+	if w.view() != connector.WaitingFolder || strings.Contains(events, "verify") || strings.Contains(events, "stop") ||
+		strings.Contains(events, "withdraw") {
+		t.Fatal(w.view(), events)
+	}
+	w.set(func() { w.unmeasured = false })
+	w.fire()
+	if w.view() != "" {
+		t.Fatal(w.view())
+	}
+}
+
 // The check runs over the document the drain published: a write since then
 // costs no attempt, three times.
 func TestAnotherWriteBeatsTheCheckThreeTimesForFree(t *testing.T) {

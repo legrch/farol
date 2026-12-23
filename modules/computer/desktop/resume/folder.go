@@ -4,8 +4,9 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
-	authority "github.com/legrch/farol/modules/computer/app/services/authority"
+	authorityapp "github.com/legrch/farol/modules/computer/app/services/authority"
 	folder "github.com/legrch/farol/modules/computer/app/services/folder"
+	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/document"
 )
 
@@ -13,7 +14,7 @@ import (
 // command, admitted by the authority's owner as every command that rebinds the
 // authority is, and made by the folders' owner.
 type Folders struct {
-	Authority *authority.Service
+	Authority *authorityapp.Service
 	Folders   *folder.Service
 	Desktop   capability.ResumeDesktop
 	// Slot is the connector's one operation.
@@ -24,6 +25,15 @@ type Folders struct {
 
 var _ capability.ResumeFolders = Folders{}
 
+// Identify is the folders' owner's own measurement of a root.
+func (f Folders) Identify(ctx context.Context, root string) (identity authority.RootIdentity, unread bool, err error) {
+	found, err := f.Folders.Identify(ctx, folder.IdentifyQuery{Root: root})
+	if err != nil {
+		return identity, false, err
+	}
+	return found.Identity, found.Unread, nil
+}
+
 // Verify runs one check of one folder to its end. Once admitted it is finished
 // whatever becomes of ctx.
 func (f Folders) Verify(ctx context.Context, verification capability.ResumeVerification) capability.ResumeAnswer {
@@ -33,7 +43,7 @@ func (f Folders) Verify(ctx context.Context, verification capability.ResumeVerif
 	}
 	// The kind alone says what the command is to the authority.
 	unread := false
-	result, err := f.Authority.Change(ctx, authority.ChangeCommand{
+	result, err := f.Authority.Change(ctx, authorityapp.ChangeCommand{
 		Command: document.New(document.Pair{Key: "kind", Value: "computer.verify-workspace"}),
 		Apply: func(ctx context.Context) (capability.Recorded, error) {
 			facts, runtime := f.Desktop.Facts(), ""

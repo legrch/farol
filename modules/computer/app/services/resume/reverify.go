@@ -135,7 +135,12 @@ func (s *Service) reverify() reverified {
 	}
 	// Another directory at the path is the owner's to judge. A device number
 	// alone moves at every reboot, and the check's path-bound rule ignores it.
-	measured, err := s.deps.Roots.Identity(folder.Root)
+	measured, unread, err := s.deps.Folders.Identify(s.ctx, folder.Root)
+	// Not measured in time is not another directory: it costs no attempt and
+	// nothing is withdrawn.
+	if unread {
+		return s.wait()
+	}
 	if err != nil || measured.Inode != folder.RootIdentity.Inode {
 		return s.giveUp(first)
 	}

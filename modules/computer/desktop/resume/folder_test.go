@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/desktop/folder"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/modules/computer/domain/settings"
@@ -406,7 +408,7 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 		Connector: unused{}, BuildID: strings.Repeat("a", 64), Home: "/nonexistent-home", Now: time.Now, WithTimeout: context.WithTimeout})
 	check := &counted{ResumeFolders: folders}
 	resume := resumeapp.New(resumeapp.Dependencies{Records: Records{Settings: a.owner, Now: time.Now}, Checks: records, Connector: idle{},
-		Folders: check, Roots: repo.Roots{}, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: systemclock.System{},
+		Folders: check, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: systemclock.System{},
 		BuildID: strings.Repeat("a", 64)})
 	t.Cleanup(func() { _, _ = resume.Close(context.Background(), resumeapp.CloseCommand{}) })
 	before := a.Current(ctx).Count("revision")
@@ -429,5 +431,95 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 	}
 	if len(check.answers) != 1 || a.Current(ctx).Count("revision") != before {
 		t.Fatal(check.answers, a.Current(ctx).Count("revision"), before)
+	}
+}
+
+// unchecked is the folders' owner whose check reads nothing in time.
+type unchecked struct{ capability.ResumeFolders }
+
+func (unchecked) Verify(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
+	return capability.ResumeAnswer{Status: capability.RecordRefused, Code: "WORKSPACE_VERIFICATION_FAILED", Unread: true}
+}
+
+// failing is a folder whose volume stops answering when the test says so.
+type failing struct {
+	repo.Roots
+	hangs            *atomic.Bool
+	entered, mounted chan struct{}
+}
+
+func (f failing) Identity(root string) (authority.RootIdentity, error) {
+	if f.hangs.Load() {
+		f.entered <- struct{}{}
+		<-f.mounted
+	}
+	return f.Roots.Identity(root)
+}
+
+// The look that follows an unread check measures the same folder. It is bounded
+// too: the resume goes on to what was queued behind it, and closes.
+func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
+	ctx := context.Background()
+	_, a, _ := checking(t)
+	records := folder.Records{Settings: a.owner}
+	if marked := records.MarkUnknown(ctx, workspace); marked.Status != capability.RecordDone {
+		t.Fatal(marked.Status, marked.Code)
+	}
+	disk := failing{hangs: &atomic.Bool{}, entered: make(chan struct{}, 1), mounted: make(chan struct{})}
+	defer close(disk.mounted)
+	bounds := make(chan context.CancelFunc, 16)
+	folders, _ := foldersOver(a, func(deps *folderapp.Dependencies) {
+		deps.Roots = disk
+		// The bound of a folder read ends when the test says so.
+		deps.WithTimeout = func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+			if limit != 20*time.Second {
+				return context.WithTimeout(ctx, limit)
+			}
+			bounded, end := context.WithCancel(ctx)
+			bounds <- end
+			return bounded, end
+		}
+	})
+	resume := resumeapp.New(resumeapp.Dependencies{Records: Records{Settings: a.owner, Now: time.Now}, Checks: records, Connector: idle{},
+		Folders: unchecked{folders}, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: systemclock.System{},
+		BuildID: strings.Repeat("a", 64)})
+	within, stop := context.WithTimeout(ctx, 5*time.Second)
+	defer stop()
+	launched, err := resume.Launch(within, resumeapp.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
+		PreviousRunClean: true, Settled: true})
+	if err != nil || launched.Outcome != resumeapp.Waiting {
+		t.Fatal(launched, err)
+	}
+	<-bounds
+	before := a.Current(ctx).Count("revision")
+	disk.hangs.Store(true)
+	if _, err := resume.Answered(within, resumeapp.AnsweredCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-disk.entered:
+	case <-within.Done():
+		t.Fatal("the folder was not measured again")
+	}
+	calledOff := make(chan error, 1)
+	go func() {
+		_, err := resume.CalledOff(within, resumeapp.CalledOffCommand{})
+		calledOff <- err
+	}()
+	select {
+	case end := <-bounds:
+		end()
+	case <-within.Done():
+		t.Fatal("the measurement has no bound")
+	}
+	if err := <-calledOff; err != nil {
+		t.Fatal("what was queued did not run", err)
+	}
+	view, err := resume.View(within, resumeapp.ViewQuery{})
+	if err != nil || view.Check != connector.WaitingFolder || a.Current(ctx).Count("revision") != before {
+		t.Fatal(view, err, a.Current(ctx).Count("revision"), before)
+	}
+	if _, err := resume.Close(within, resumeapp.CloseCommand{}); err != nil {
+		t.Fatal("the resume did not close", err)
 	}
 }

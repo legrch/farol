@@ -65,10 +65,12 @@ answer.
 | list, search | the listing or the search             | refused, `WORKSPACE_READ_FAILED`                                                                      |
 | preview      | the identity of the chosen file       | refused, `WORKSPACE_READ_FAILED`                                                                      |
 | launch check | the measurements of all saved folders | a folder not measured by then is unmeasured and keeps its check                                       |
+| resume       | its measurement before its own check  | it waits and looks again: no attempt is counted and nothing is withdrawn                              |
 
 While a read that was given up still runs, no other read of that root begins:
 each command is refused at once with its code above, having read and recorded
-nothing, and the launch check names the folder unmeasured. A later launch check waits for
+nothing, an approved edit is refused as `WORKSPACE_MUTATION_FAILED` before
+anything is saved or sent, and the launch check names the folder unmeasured. A later launch check waits for
 the look already under way there and starts no second one. Reads of a root that
 are within their bound do not refuse each other.
 
@@ -77,12 +79,10 @@ reads a lost answer as `WORKSPACE_READ_FAILED` before Go answers.
 
 Not bounded:
 
-- an edit, which writes, and runs under its request's deadline only as far as the
-  file system honours it;
+- an edit already under way, which writes, and runs under its request's deadline
+  only as far as the file system honours it;
 - the measurement the desktop makes itself at a pick
-  (`apps/desktop/configuration/workspace.ts`);
-- the measurement the automatic resume makes before its check
-  (`app/services/resume`).
+  (`apps/desktop/configuration/workspace.ts`).
 
 The recheck over an unknown file mark is the
 [resume owner's](connector.md#the-go-owner-of-the-automatic-resume): after a

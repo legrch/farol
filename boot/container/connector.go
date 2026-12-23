@@ -18,7 +18,6 @@ import (
 	"github.com/legrch/farol/modules/computer/infra/admission"
 	"github.com/legrch/farol/modules/computer/infra/peer/image"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	folderrepo "github.com/legrch/farol/modules/computer/infra/repos/folder"
 	imagect "github.com/legrch/farol/modules/release/contracts/image"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/transport/desktop"
@@ -67,7 +66,7 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 		Records: resumedesktop.Records{Settings: area.settings, Now: time.Now}, Checks: folderdesktop.Records{Settings: area.settings},
 		Connector: resumedesktop.Connector{Owner: owner},
 		Folders:   resumedesktop.Folders{Authority: area.authority, Folders: area.folders, Desktop: area.facts, Slot: slot, Runtime: area.facts.Runtime},
-		Roots:     folderrepo.Roots{}, Desktop: area.facts, Authority: resumedesktop.Reservation{Owner: reservation}, Slot: slot,
+		Desktop:   area.facts, Authority: resumedesktop.Reservation{Owner: reservation}, Slot: slot,
 		Timers: systemclock.System{}, BuildID: r.buildID,
 	})
 	r.connection = connectionsvc.New(connectionsvc.Dependencies{

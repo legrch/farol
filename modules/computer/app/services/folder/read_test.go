@@ -302,3 +302,32 @@ func TestTheLaunchCheckAndACommandShareWhatHangs(t *testing.T) {
 		t.Fatal(w.looked.Load(), w.calls)
 	}
 }
+
+// An edit is not sent into a root whose read still hangs.
+func TestNoEditIsSentIntoARootThatHangs(t *testing.T) {
+	ctx := context.Background()
+	w, s := opened(t, "write")
+	w.offered = completed
+	id := previewed(t, s)
+	bounds := expiring(s)
+	entered, mounted := make(chan struct{}, 1), make(chan struct{})
+	w.onFirst(entered, mounted)
+	listed := make(chan Outcome, 1)
+	go func() { listed <- must[*ListResult](t)(s.List(ctx, ListQuery{WorkspaceID: folderA})).Outcome }()
+	receive(t, entered, "read")
+	receive(t, bounds, "bound")()
+	receive(t, listed, "answer")
+	expect(t, apply(t, s, id).Outcome, Refused, rules.CodeMutationFailed)
+	if w.called("edit") != 0 || w.called("release") != 0 || s.editing {
+		t.Fatal("sent or held", w.calls, s.editing)
+	}
+	close(mounted)
+	returned(t, s)
+	// The refusal consumed the preview.
+	expect(t, apply(t, s, id).Outcome, Refused, rules.CodePreviewNotFound)
+	s.deps.WithTimeout = context.WithTimeout
+	expect(t, apply(t, s, previewed(t, s)).Outcome, Done, "")
+	if w.called("edit") != 1 {
+		t.Fatal(w.calls)
+	}
+}
