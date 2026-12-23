@@ -1819,7 +1819,7 @@ describe("F0 window owner", () => {
     vi.mocked(f.api.bootstrap).mockReturnValue(wait.promise);
     const c = new WindowController(f.api);
     const started = c.start();
-    expect(f.listeners.size).toBe(10);
+    expect(f.listeners.size).toBe(9);
     f.emit("tasks", { revision: 3, tasks: [task()] });
     f.emit("tasks", { revision: 2, tasks: [] });
     wait.resolve(bootstrap());

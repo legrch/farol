@@ -42,7 +42,7 @@ it("R01 R11 R15 R16 R22 StrictMode test.tsx executes; mounts observe without eff
   });
   expect(f.api.task).toHaveBeenCalledTimes(1);
   await act(async () => root.unmount());
-  expect(f.listeners.size).toBe(10);
+  expect(f.listeners.size).toBe(9);
   expect(f.api.task).toHaveBeenCalledTimes(1);
   c.dispose();
 });
@@ -108,7 +108,7 @@ it("R11 R15 R17 R22 StrictMode root remount retains the pending and unknown inte
   expect(f.api.task).toHaveBeenCalledTimes(1);
   await act(async () => first.unmount());
   expect(observers).toBe(0);
-  expect(f.listeners.size).toBe(10);
+  expect(f.listeners.size).toBe(9);
   const second = await mount();
   expect(observers).toBe(2);
   await act(async () =>

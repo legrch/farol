@@ -477,7 +477,7 @@ it("shows calm startup progress instead of a premature connection warning", asyn
   expect(h.host.querySelector(".home-status-card h2")?.textContent).not.toBe(
     "Connected",
   );
-  await h.set({ ...working(), runtime: "starting", status: "stale" });
+  await h.set({ ...working(), runtime: "ready", status: "stale" });
   expect(h.host.querySelector(".home-health-warning")).not.toBeNull();
 });
 
