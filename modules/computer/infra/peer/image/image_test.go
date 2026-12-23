@@ -84,7 +84,7 @@ func captured(t *testing.T) capability.Image {
 		}
 		must(t, os.Chmod(path, os.FileMode(mode)))
 	}
-	return capability.Image{Directory: app + code, Executable: filepath.Join(app, "Contents", "MacOS", "Farol"), Digest: table.Digest}
+	return capability.Image{Directory: app + code, Executable: filepath.Join(app, "Contents", "MacOS", "Sample"), Digest: table.Digest}
 }
 
 // release is Release's real verification over its real measure.
@@ -126,7 +126,7 @@ func TestWhatIsNotKnownRefuses(t *testing.T) {
 		},
 		"an executable outside the copy": func(i *capability.Image) { i.Executable = "/bin/sh" },
 		"an unclean path": func(i *capability.Image) {
-			i.Executable = app(told) + "/Contents/../Contents/MacOS/Farol"
+			i.Executable = app(told) + "/Contents/../Contents/MacOS/Sample"
 		},
 		"a slot that is no capture": func(i *capability.Image) {
 			i.Directory, i.Executable = "/Applications/Farol.app"+code, "/Applications/Farol.app/Contents/MacOS/Farol"

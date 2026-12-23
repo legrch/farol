@@ -1,6 +1,6 @@
 {
   "comment": "A small app image: links, modes, empty directories and non-ASCII names. digest is farol.tree-digest/v2 as src/pkg/artifact-tree-digest recorded it. An entry without text or link is a directory; a link has mode 777 on both platforms.",
-  "digest": "9717af1d9fd15b3a98a72296cbe639d0f9901e979c1ffbb2a746388a2005fd84",
+  "digest": "afde09208792400da2928fd1a98fc932b57281185f7a59093508e2b53df4a8ae",
   "entries": [
     {
       "path": "Contents",
@@ -11,7 +11,7 @@
       "mode": "755"
     },
     {
-      "path": "Contents/MacOS/Farol",
+      "path": "Contents/MacOS/Sample",
       "mode": "755",
       "text": "#!/bin/sh\nexit 0\n"
     },
@@ -30,7 +30,7 @@
     },
     {
       "path": "Contents/Resources/app/farol",
-      "link": "../../MacOS/Farol"
+      "link": "../../MacOS/Sample"
     },
     {
       "path": "Contents/Resources/current",

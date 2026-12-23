@@ -40,16 +40,16 @@ func TestAChangedCopyIsSeenAtTheNextUse(t *testing.T) {
 			must(t, os.Chmod(filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(app)))), 0o777))
 		},
 		"an executable with a second name": func(t *testing.T, app string) {
-			must(t, os.Link(filepath.Join(app, "Contents/MacOS/Farol"), filepath.Join(filepath.Dir(app), "second")))
+			must(t, os.Link(filepath.Join(app, "Contents/MacOS/Sample"), filepath.Join(filepath.Dir(app), "second")))
 		},
 		"an executable others can write": func(t *testing.T, app string) {
-			must(t, os.Chmod(filepath.Join(app, "Contents/MacOS/Farol"), 0o775))
+			must(t, os.Chmod(filepath.Join(app, "Contents/MacOS/Sample"), 0o775))
 		},
 		"a file that cannot be run": func(t *testing.T, app string) {
-			must(t, os.Chmod(filepath.Join(app, "Contents/MacOS/Farol"), 0o644))
+			must(t, os.Chmod(filepath.Join(app, "Contents/MacOS/Sample"), 0o644))
 		},
 		"the same bytes in another executable": func(t *testing.T, app string) {
-			path := filepath.Join(app, "Contents/MacOS/Farol")
+			path := filepath.Join(app, "Contents/MacOS/Sample")
 			raw, err := os.ReadFile(path)
 			must(t, err)
 			must(t, os.Rename(path, filepath.Join(filepath.Dir(app), "old")))
