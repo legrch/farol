@@ -21,6 +21,15 @@ export type SettingsCore = Readonly<{
   close: () => Promise<void>;
 }>;
 
+// The user's temporary directory on macOS. On Linux that is the shared sticky
+// /tmp, which no profile may have as an ancestor, so it is below the checkout.
+function profileParent(): string {
+  if (process.platform !== "linux") return os.tmpdir();
+  const parent = path.resolve(import.meta.dirname, "../../_output/tmp");
+  fs.mkdirSync(parent, { recursive: true, mode: 0o700 });
+  return parent;
+}
+
 export async function openSettingsCore(
   input: Readonly<{
     executable: string;
@@ -34,7 +43,7 @@ export async function openSettingsCore(
 ): Promise<SettingsCore> {
   fs.mkdirSync(input.stateDirectory, { recursive: true, mode: 0o700 });
   const root = fs.realpathSync(
-    fs.mkdtempSync(path.join(os.tmpdir(), "farol-profile-")),
+    fs.mkdtempSync(path.join(profileParent(), "farol-profile-")),
   );
   for (const child of ["computer", "chat", "task"])
     fs.mkdirSync(path.join(root, child), { mode: 0o700 });

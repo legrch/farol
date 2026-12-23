@@ -19,11 +19,7 @@ import type { OperationsStore } from "../operations/store";
 import type { createInstalledUpdateHost } from "../update/host";
 import { createConnectorCheck } from "./check";
 import { createConnectorStart, reportConnectorTransport } from "./start";
-import {
-  createConnectorStop,
-  type ConnectorStopPorts,
-  type StopLifecycle,
-} from "./stop";
+import { createConnectorStop, type StopLifecycle } from "./stop";
 import { connectorSupervisor } from "./supervisor";
 import { createConnectorVerify } from "./verify";
 
@@ -61,7 +57,6 @@ export type ConnectorAssemblyPorts<L extends ConnectorLifecycle> = Readonly<{
   liveTaskRoutes: () => Map<string, ChatGptRoute>;
   summaryFenceRecovery: () => SummaryFenceRecovery | null;
   installedUpdates: () => ReturnType<typeof createInstalledUpdateHost>;
-  savedChatBridge: () => ConnectorStopPorts<L>["saved"];
   powerMonitor: () => Pick<PowerMonitor, "on" | "removeListener">;
   desktopAdmission: DesktopAdmission;
   authorityTransitions: AuthorityTransitionReservation;
@@ -203,7 +198,6 @@ export function assembleConnector<L extends ConnectorLifecycle>(
     return (connectorStopCache ??= createConnectorStop({
       secureMcpConnectorRuntime: state.runtime.get,
       desktopGoCore: ports.desktopGoCore,
-      saved: ports.savedChatBridge(),
       operationsStore,
       statePaths,
       createLifecycle: ports.createLifecycle,

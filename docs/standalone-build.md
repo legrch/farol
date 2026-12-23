@@ -99,7 +99,6 @@ The broader preview fixture suite has separate display requirements:
 
 ```sh
 task test:e2e -- --skip-native-focus
-npm run test:e2e:computer:package
 ```
 
 The first command requires an eligible secondary display. For an explicitly

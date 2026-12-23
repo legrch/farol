@@ -55,9 +55,9 @@ Each command answers done, refused (nothing was written) or unknown, with the
 state to show: its sequence, the document or why it cannot be read, and what the
 approval serves. All of it is one snapshot, taken when the sequence last moved. A
 publication with another fence means the one held before was withdrawn, also
-where no state saying so was read. The document travels as its own text, so that
-the wire judges none of its numbers or its depth; only the desktop's schema reads
-it. The desktop (`bridge/settings.ts`) applies a
+where no state saying so was read. The document travels as its own bytes in
+base64, so that the wire judges none of its numbers or its depth, and a document
+of the file's size fits one frame; only the desktop's schema reads it. The desktop (`bridge/settings.ts`) applies a
 state only when it
 is newer than the one shown, so a late answer never replaces a later write, and
 `configuration/product.ts` keeps the last one as the value `snapshot()` returns.
@@ -72,7 +72,10 @@ Before the core runs the desktop reads the file for the computer's identity,
 whether Setup can be offered and the fresh-start integrity check
 (`configuration/store.ts`): it creates, repairs and migrates nothing. A first run
 shows the defaults, under the computer the core profile recorded, until Go writes
-them.
+them. Go saves a first document only where the access store never held an
+approval. Where one was held, or the store cannot be asked, a missing file is a
+lost one: nothing is written or published, and the settings read as
+`SETTINGS_READ_FAILED` until the file is back.
 
 Admission stays with the desktop. Quit, an installed update and an authority
 change hold theirs for the whole call, and it is checked right before the request

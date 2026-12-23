@@ -27,7 +27,9 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/computer/domain/document"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	settingsrepo "github.com/legrch/farol/modules/computer/infra/repos/settings"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
@@ -140,6 +142,19 @@ func TestFreshSessionEndsTheDocumentWaitBeforeDrainReply(t *testing.T) {
 	launch, _, _ := recoveryNativeFixture(t)
 	launch.StartupMode, launch.SettingsMutations = "fresh", true
 	launch = statefulLaunch(t, launch)
+	// This profile already holds an approval, so its document must be there:
+	// none would be read as lost.
+	saved, err := document.Default(launch.ComputerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := settingsrepo.Open(launch.StateDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := files.Save(saved, computerrepo.DocumentFence{}); err != nil {
+		t.Fatal(err)
+	}
 	r, err := NewNativeRuntime(context.Background(), launch, "fresh-idle-settings", BuildID)
 	if err != nil {
 		t.Fatal(err)

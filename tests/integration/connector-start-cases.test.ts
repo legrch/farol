@@ -522,7 +522,6 @@ class Desktop {
     const stop = createConnectorStop({
       secureMcpConnectorRuntime: () => runtime as any,
       desktopGoCore: () => core as any,
-      saved: { get: () => null, set: () => {} },
       operationsStore: () => operations,
       statePaths: () => ({ secureMcpLaunch: "/controlled/launch" }),
       createLifecycle: () => lifecycle,

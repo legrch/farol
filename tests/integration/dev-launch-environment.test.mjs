@@ -286,10 +286,9 @@ describe("development launcher environment", () => {
 
 describe("fresh review environment (CPU-only)", () => {
   const marker = "review:8dc34907-9b18-4cbd-9486-9cfde2d05c75";
-  it("selects only the launcher marker and strips saved-chat opt-in without changing HOME", () => {
+  it("selects only the launcher marker without changing HOME", () => {
     const environment = {
       HOME: "/Users/owner",
-      FAROL_SAVED_CHAT_PREVIEW: "1",
       FAROL_ACCEPTANCE_PROFILE: "review:inherited",
       FAROL_E2E: "1",
     };
@@ -301,11 +300,7 @@ describe("fresh review environment (CPU-only)", () => {
     );
     expect(sealed.HOME).toBe(environment.HOME);
     expect(sealed.FAROL_ACCEPTANCE_PROFILE).toBe(marker);
-    expect(sealed.FAROL_SAVED_CHAT_PREVIEW).toBeUndefined();
     expect(sealed.FAROL_E2E).toBeUndefined();
-    expect(devLaunchEnvironment(environment).FAROL_SAVED_CHAT_PREVIEW).toBe(
-      "1",
-    );
   });
   it.each([
     "1",

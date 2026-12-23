@@ -237,7 +237,7 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 	if fallback == nil {
 		fallback, unread = before, sent
 	}
-	if !s.adopt(s.floored(fallback)) {
+	if !s.reread(fallback) {
 		s.lose()
 		return failed(codeWriteFailed)
 	}

@@ -52,6 +52,9 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 	}
 	fence, revision, identity := proposed.fence, proposed.revision, proposed.identity
 	approval, admission, participantID := proposed.approval, proposed.admission, proposed.participantID
+	if s.deps.Root.Withdrawing() {
+		return nil, Refused(s.deps.Unavailable())
+	}
 	if err := s.deps.Claim(cmd.OperationID); err != nil {
 		return nil, err
 	}

@@ -79,7 +79,11 @@ function core(answer: () => SettingsReply | Promise<SettingsReply>) {
         served: "none",
         ...(document === undefined
           ? {}
-          : { document: JSON.stringify(document) }),
+          : {
+              document: Buffer.from(JSON.stringify(document)).toString(
+                "base64",
+              ),
+            }),
         ...(error === undefined ? {} : { error }),
       }),
     asked: () =>

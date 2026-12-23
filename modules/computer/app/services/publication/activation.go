@@ -29,9 +29,41 @@ func (s *Service) withdraw() (uint64, error) {
 }
 
 // current reports, with the fence gate held, whether fence is the active
-// unexhausted revision.
+// unexhausted revision and no withdrawal is under way.
 func (s *Service) current(fence uint64) bool {
-	return s.active && !s.exhausted && s.revision == fence
+	return s.active && !s.exhausted && !s.withdrawing && s.revision == fence
+}
+
+// bar makes every reader refuse at once, while the fence stays where an
+// admission under way started from.
+func (s *Service) bar() {
+	s.fence.Lock()
+	defer s.fence.Unlock()
+	s.withdrawing, s.withdrawingAt = true, s.revision
+}
+
+// published ends the bar for a publication that started after it. The caller
+// holds the fence gate.
+func (s *Service) published(fence uint64) {
+	if fence > s.withdrawingAt {
+		s.withdrawing = false
+	}
+}
+
+// WithdrawingQuery asks whether a withdrawal is under way.
+type WithdrawingQuery struct{}
+
+// WithdrawingResult answers WithdrawingQuery.
+type WithdrawingResult struct {
+	Withdrawing bool
+}
+
+// Withdrawing reports whether a withdrawal stands: no admission may claim then.
+// Inactive does not report it, so that an admission which has claimed settles.
+func (s *Service) Withdrawing(_ context.Context, _ WithdrawingQuery) (*WithdrawingResult, error) {
+	s.fence.Lock()
+	defer s.fence.Unlock()
+	return &WithdrawingResult{Withdrawing: s.withdrawing}, nil
 }
 
 // InactiveQuery asks whether one fence revision is withdrawn and current.
@@ -81,13 +113,15 @@ type ActivateResult struct{}
 
 // Activate activates fence when it is the current nonzero revision of a
 // withdrawn, unexhausted fence. Any other state refuses and changes nothing.
+// While a withdrawal is under way it activates nothing and reports no failure:
+// the admission that asks has settled, and no reader is served by it.
 func (s *Service) Activate(_ context.Context, cmd ActivateCommand) (*ActivateResult, error) {
 	s.fence.Lock()
 	defer s.fence.Unlock()
 	if s.active || s.exhausted || cmd.Fence == 0 || s.revision != cmd.Fence {
 		return nil, s.unavailable()
 	}
-	s.active = true
+	s.active = !s.withdrawing
 	return &ActivateResult{}, nil
 }
 
@@ -107,9 +141,9 @@ type CommitResult struct{}
 // Commit holds the fence for the whole commit. When the fence is still the
 // withdrawn, unexhausted nonzero revision the effect started from, it runs
 // Install under the root state gate and, for an admission, activates the
-// fence. Otherwise the known effect crossed a withdrawal, or never started
-// from one: the root becomes unknown without a further fence step, nothing
-// is installed and ErrCrossed is returned.
+// fence unless a withdrawal is under way. Otherwise the known effect crossed a
+// withdrawal, or never started from one: the root becomes unknown without a
+// further fence step, nothing is installed and ErrCrossed is returned.
 func (s *Service) Commit(_ context.Context, cmd CommitCommand) (*CommitResult, error) {
 	s.fence.Lock()
 	defer s.fence.Unlock()
@@ -124,7 +158,7 @@ func (s *Service) Commit(_ context.Context, cmd CommitCommand) (*CommitResult, e
 		cmd.Install()
 	}
 	s.state.Unlock()
-	if cmd.Activate {
+	if cmd.Activate && !s.withdrawing {
 		s.active = true
 	}
 	return &CommitResult{}, nil

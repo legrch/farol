@@ -13,7 +13,6 @@ import { ReadConversationClient } from "../bridge/conversation";
 import { connectorAppBindingCurrent } from "../connector/check";
 import type { ConnectorHost } from "../connector/assembly";
 import { ConnectorSetupReplies } from "../connector/setup";
-import { createDevProof } from "../dev/proof";
 import type { authorityCells, connectorCells } from "../host/state";
 import type { recoveryCells, signInCells } from "../host/state";
 import { runCodexChatGptHostRoute } from "../provider/route";
@@ -21,12 +20,10 @@ import { probeCodexHost } from "../provider/probe";
 import { runCodexNativeAgentCheck } from "../../../src/apps/desktop/codex-native-agent-check";
 import { CodexAgentWorkspaceProbe } from "../task/probe";
 import { launchCodexAppServer } from "../provider/process";
-import { configurationAdmission } from "./admission";
 import { coreSettingsRules } from "./policy";
 import { createMarkRecheck } from "./recheck";
 import { createConfigurationReplyFault } from "./fault";
 import { currentConnectorAttachment } from "../connector/wait";
-import { isolatedDevMcpProofAllowed } from "../host/settings";
 import { discoverExecutables } from "../host/discovery";
 import {
   applyFarolModelConfigBlock,
@@ -40,7 +37,6 @@ import { runRouteBHostCheck } from "../runtime/check";
 import { ROUTE_B_MODEL } from "../runtime/route";
 import { computerConnectorAdmission } from "../recovery/fence";
 import { writeSupportExport } from "../../../src/apps/desktop/support-export";
-import { workspaceDescriptor } from "../../../src/apps/desktop/workspace-descriptor";
 import { channels } from "../../../src/pkg/ipc/channels";
 import type {
   ProductConfigurationCommand,
@@ -75,19 +71,13 @@ type Chatgpt = PortsOf<typeof createConfigurationChatgpt>;
 type Computer = PortsOf<typeof createConfigurationComputer>;
 type Connector = PortsOf<typeof createConfigurationConnector>;
 type Deep = PortsOf<typeof createConfigurationDeep>;
-type DevProof = PortsOf<typeof createDevProof>;
 type Drain = PortsOf<typeof createConfigurationDrain>;
 type Host = PortsOf<typeof createConfigurationHost>;
 type Model = PortsOf<typeof createConfigurationModel>;
 type Observed = PortsOf<typeof createConfigurationObserved>;
 type Support = PortsOf<typeof createConfigurationSupport>;
 
-/** Named as members: a quoted constant name reads as a produced outcome code. */
-export type ProofPaths = {
-  DEV_MCP_PROOF_ALLOWED_PATH: "sentinel.txt";
-  DEV_MCP_PROOF_DENIED_PATH: "outside-link.txt";
-};
-type Constants = ProofPaths & { SIGN_IN_WINDOW_TITLE: string };
+type Constants = { SIGN_IN_WINDOW_TITLE: string };
 
 export type ConfigurationAssemblyPorts = Readonly<
   Constants &
@@ -178,6 +168,7 @@ export type ConfigurationAssemblyPorts = Readonly<
       Support,
       | "selectedSupportExportTarget"
       | "productTasksState"
+      | "runtime"
       | "runtimeState"
       | "productAgentCapabilityAvailable"
       | "taskSurfaceFailures"
@@ -185,18 +176,8 @@ export type ConfigurationAssemblyPorts = Readonly<
     > &
     Pick<Deep, "section" | "shellOverlay" | "currentSurfaceLayout"> &
     Pick<
-      DevProof,
-      | "claimDevMcpProofAttempt"
-      | "createDevMcpProofFixture"
-      | "readDevMcpProofPreparation"
-      | "readDevMcpProofReceipt"
-      | "writeDevMcpProofPreparation"
-      | "runtime"
-    > &
-    Pick<
       Drain,
       | "ownerComputerConsentDigest"
-      | "savedChatBridgeRuntime"
       | "clearAndConfirmOriginalConnectorVerificationReceipt"
     > &
     Pick<
@@ -237,11 +218,8 @@ export type ConfigurationAssemblyPorts = Readonly<
       buildIdentity: Chatgpt["buildIdentity"] &
         ReturnType<Host["buildIdentity"]> &
         Support["buildIdentity"];
-      buildEnvironment: DevProof["buildEnvironment"];
-      runtimeEnvironment: DevProof["runtimeEnvironment"] &
-        Chatgpt["runtimeEnvironment"];
+      runtimeEnvironment: Chatgpt["runtimeEnvironment"];
       activeDesktopIdentity: Chatgpt["activeDesktopIdentity"];
-      nativeWorkspace: DevProof["nativeWorkspace"];
       operationsStore: () => OperationsStore;
       statePaths: () => ReturnType<typeof desktopStatePaths>;
       configurationFailure: (
@@ -356,7 +334,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       codexAgentOperationActive: ports.codexAgentOperationActive,
       computerMcpLifecycle,
       stopAndConfirmComputerMcp,
-      savedChatBridgeRuntime: ports.savedChatBridgeRuntime,
       statePaths,
       configureAdmittedProduct,
       ownerComputerConsentDigest: ports.ownerComputerConsentDigest,
@@ -708,36 +685,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
     return configurationDispatch().configureAdmittedProduct(command);
   }
 
-  function devProof() {
-    return (devProofCache ??= createDevProof({
-      buildEnvironment: ports.buildEnvironment,
-      runtimeEnvironment: ports.runtimeEnvironment,
-      isolatedDevMcpProofAllowed,
-      configuration,
-      chatGptRoute: ports.chatGptRoute,
-      secureMcpConnectorRuntime,
-      runtime: ports.runtime,
-      desktopAdmission,
-      buildIdentity: ports.buildIdentity,
-      statePaths,
-      configurationFailure,
-      configurationAdmission,
-      codexAgentOperationActive: ports.codexAgentOperationActive,
-      chatGptTaskAdmissionReady: ports.chatGptTaskAdmissionReady,
-      measuredRootIdentity: ports.measuredRootIdentity,
-      workspaceDescriptor,
-      nativeWorkspace: ports.nativeWorkspace,
-      DEV_MCP_PROOF_ALLOWED_PATH: ports.DEV_MCP_PROOF_ALLOWED_PATH,
-      DEV_MCP_PROOF_DENIED_PATH: ports.DEV_MCP_PROOF_DENIED_PATH,
-      readDevMcpProofPreparation: ports.readDevMcpProofPreparation,
-      writeDevMcpProofPreparation: ports.writeDevMcpProofPreparation,
-      createDevMcpProofFixture: ports.createDevMcpProofFixture,
-      claimDevMcpProofAttempt: ports.claimDevMcpProofAttempt,
-      readDevMcpProofReceipt: ports.readDevMcpProofReceipt,
-    }));
-  }
-  let devProofCache: ReturnType<typeof createDevProof> | null = null;
-
   function configurationDispatch() {
     return (configurationDispatchCache ??= createConfigurationDispatch({
       configuration,
@@ -752,7 +699,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       configurationChatgpt: () => configurationChatgpt(),
       configurationSupport: () => configurationSupport(),
       configurationConnector: () => configurationConnector(),
-      devProof: () => devProof(),
       configurationHost: () => configurationHost(),
       configurationModel: () => configurationModel(),
     }));

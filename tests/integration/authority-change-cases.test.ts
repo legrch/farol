@@ -407,7 +407,6 @@ async function run(name: string, command: unknown, plan: Plan): Promise<Row> {
   const stopping = createConnectorStop({
     secureMcpConnectorRuntime: () => connector as never,
     desktopGoCore: () => core as never,
-    saved: { get: () => null, set: () => {} },
     operationsStore: () => ({ record: () => {} }) as never,
     statePaths: () => ({ secureMcpLaunch: path.join(root, "launch") }),
     createLifecycle: () => lifecycle,
@@ -444,7 +443,6 @@ async function run(name: string, command: unknown, plan: Plan): Promise<Row> {
     ...shared,
     secureMcpConnectorRuntime: () => connector as never,
     stopAndConfirmComputerMcp: stopping.stopAndConfirmComputerMcp,
-    savedChatBridgeRuntime: () => null,
     statePaths: () => ({ secureMcpLaunch: path.join(root, "launch") }),
     ownerComputerConsentDigest,
     connectorRuntimeUncertain,

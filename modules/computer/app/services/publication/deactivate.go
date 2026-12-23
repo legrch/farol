@@ -53,15 +53,17 @@ type DeactivateAfterAdmissionResult struct {
 }
 
 // DeactivateAfterAdmission is Deactivate for a change of the settings document,
-// which would otherwise cross the admission under way. An admission starts from
-// a withdrawn fence, so nothing is served while it runs and waiting for it
-// delays no revocation; an active fence is withdrawn at once. It waits for the
-// effects gate up to admissionLimit and holds it over the withdrawal, then
-// withdraws whatever happens. The caller does not hold that gate.
+// which would otherwise cross the admission under way. Before anything it bars
+// every reader, so waiting delays no revocation: a lease, a connector guard, a
+// renewal, a new admission and an activation are refused from then on. Where the
+// fence is not active it then waits for the effects gate up to admissionLimit,
+// so that the admission which has claimed settles, and holds it over the
+// withdrawal. It withdraws whatever happens. The caller does not hold that gate.
 func (s *Service) DeactivateAfterAdmission(ctx context.Context, cmd DeactivateAfterAdmissionCommand) (*DeactivateAfterAdmissionResult, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, s.unavailable()
 	}
+	s.bar()
 	s.fence.Lock()
 	active := s.active
 	s.fence.Unlock()

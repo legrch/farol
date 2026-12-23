@@ -8,6 +8,13 @@ integrated with synthetic page/IPC/MCP and packaged fake-endpoint transport
 fixtures; live Browser/account proof is still required. No native shared-runtime or
 live-model qualification has been completed.
 
+The Computer MCP server that served these tools, and the saved ChatGPT handoff
+(its service, private journal, bridge, Browser helper and the
+`FAROL_SAVED_CHAT_PREVIEW` launch opt-in), were removed on 2026-12-23; no product
+launch reached them. A journal an earlier version wrote under
+`<state>/saved-chat-handoff` is left as it is. The sections below record the
+source contracts as they were qualified, not a route the product serves.
+
 ## Two different destinations
 
 | Route                      | Owner-visible result                                                                            | Current standalone state                                                                                           |
@@ -361,13 +368,6 @@ Fixture PASS is not proof of a native shared
 host task, paid model result or provider delivery. Project creation,
 project-root rebind, title mutation, owner-task control, live control
 qualification, live terminal result retrieval and archive/delete remain open.
-
-With a selected installed Codex CLI path, the content-free local route proof is
-`FAROL_CODEX_PROXY_BINARY=/absolute/path/to/codex npm run test:e2e:codex-task-fixture`
-after `npm run build`, or `npm run test:e2e:codex-task-fixture:package` after a
-clean `task package`. Both commands create only disposable Git roots and a fake
-Unix socket; they never attach to the owner's Codex daemon or start a model
-turn. A failure on this fixture blocks any later live task canary.
 
 ## Saved ChatGPT route qualification backlog
 

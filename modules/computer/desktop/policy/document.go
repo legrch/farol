@@ -2,6 +2,7 @@ package policy
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"strconv"
@@ -72,11 +73,13 @@ func state(sequence uint64, shown *document.Object, fault string, served peer.Se
 		state.Publication = &wire.ComputerAuthorityPublication{Fence: p.Fence, StoreRevision: p.StoreRevision,
 			SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationId: p.PublishOperationID}
 	}
-	// The document travels as its own text: its numbers and depth are judged by
-	// the desktop's schema, not by the wire.
+	// The document travels as its own bytes: its numbers and depth are judged by
+	// the desktop's schema, not by the wire, and base64 keeps a document of the
+	// file's size inside a frame whatever it holds, which text escaped a second
+	// time does not.
 	if shown != nil {
-		text := string(document.Compact(shown))
-		state.Document = &text
+		encoded := base64.StdEncoding.EncodeToString(document.Compact(shown))
+		state.Document = &encoded
 		return state
 	}
 	state.Error = &fault

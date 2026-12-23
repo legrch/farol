@@ -170,6 +170,10 @@ type Service struct {
 	revision  uint64
 	active    bool
 	exhausted bool
+	// A withdrawal that may wait stands from before its wait until a
+	// publication at a fence later than withdrawingAt is acknowledged.
+	withdrawing   bool
+	withdrawingAt uint64
 	// Guarded by state.
 	unknown bool
 	known   *Known

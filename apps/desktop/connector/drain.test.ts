@@ -14,7 +14,7 @@ type FixtureOptions = Partial<
     | "beginStop"
     | "waitForMcpStop"
     | "stopConnector"
-    | "closeSavedChat"
+    | "withdrawOwner"
     | "confirmStop",
     DrainOperation
   >
@@ -51,9 +51,9 @@ function fixture(options: FixtureOptions = {}) {
       "stopConnector",
       options.stopConnector ?? (async () => {}),
     ),
-    closeSavedChat: operation(
-      "closeSavedChat",
-      options.closeSavedChat ?? (async () => {}),
+    withdrawOwner: operation(
+      "withdrawOwner",
+      options.withdrawOwner ?? (async () => {}),
     ),
     confirmStop: operation(
       "confirmStop",
@@ -79,7 +79,7 @@ describe("Computer connector drain", () => {
       ),
     ).resolves.toEqual({ drained: false, unconfirmed: ["connector"] });
     expect(f.ports.stopConnector).toHaveBeenCalledOnce();
-    expect(f.ports.closeSavedChat).toHaveBeenCalledOnce();
+    expect(f.ports.withdrawOwner).toHaveBeenCalledOnce();
     expect(f.ports.confirmStop).not.toHaveBeenCalled();
   });
 
@@ -122,7 +122,7 @@ describe("Computer connector drain", () => {
         "beginStop",
         "waitForMcpStop",
         "stopConnector",
-        "closeSavedChat",
+        "withdrawOwner",
       ]);
       expect(f.ports.confirmStop).not.toHaveBeenCalled();
     },
@@ -131,7 +131,7 @@ describe("Computer connector drain", () => {
   it.each([
     "beginStop",
     "stopConnector",
-    "closeSavedChat",
+    "withdrawOwner",
     "confirmStop",
   ] as const)(
     "retains an unconfirmed reason from %s without making it a successful Quit",
@@ -158,7 +158,7 @@ describe("Computer connector drain", () => {
         "CONNECTOR_STOP_UNCONFIRMED",
       ]);
       expect(f.ports[stage]).toHaveBeenCalledOnce();
-      expect(f.ports.closeSavedChat).toHaveBeenCalledOnce();
+      expect(f.ports.withdrawOwner).toHaveBeenCalledOnce();
     },
   );
 
@@ -235,7 +235,7 @@ describe("Computer connector drain", () => {
       "beginStop",
       "waitForMcpStop",
       "stopConnector",
-      "closeSavedChat",
+      "withdrawOwner",
       "confirmStop",
     ]);
   });
@@ -252,7 +252,7 @@ describe("Computer connector drain", () => {
     );
     expect(f.events).toEqual(["beginStop", "waitForMcpStop"]);
     expect(f.ports.stopConnector).not.toHaveBeenCalled();
-    expect(f.ports.closeSavedChat).not.toHaveBeenCalled();
+    expect(f.ports.withdrawOwner).not.toHaveBeenCalled();
     expect(f.ports.confirmStop).not.toHaveBeenCalled();
 
     mcpDrain.resolve(undefined);
@@ -261,7 +261,7 @@ describe("Computer connector drain", () => {
       "beginStop",
       "waitForMcpStop",
       "stopConnector",
-      "closeSavedChat",
+      "withdrawOwner",
       "confirmStop",
     ]);
   });
@@ -279,11 +279,11 @@ describe("Computer connector drain", () => {
       "beginStop",
       "waitForMcpStop",
       "stopConnector",
-      "closeSavedChat",
+      "withdrawOwner",
     ]);
     expect(f.ports.waitForMcpStop).toHaveBeenCalledOnce();
     expect(f.ports.stopConnector).toHaveBeenCalledOnce();
-    expect(f.ports.closeSavedChat).toHaveBeenCalledOnce();
+    expect(f.ports.withdrawOwner).toHaveBeenCalledOnce();
     expect(f.ports.confirmStop).not.toHaveBeenCalled();
   });
 
@@ -296,10 +296,10 @@ describe("Computer connector drain", () => {
     });
 
     await expect(drainComputerConnector(f.ports)).rejects.toBe(error);
-    expect(f.events).toEqual(["beginStop", "closeSavedChat"]);
+    expect(f.events).toEqual(["beginStop", "withdrawOwner"]);
     expect(f.ports.waitForMcpStop).not.toHaveBeenCalled();
     expect(f.ports.stopConnector).not.toHaveBeenCalled();
-    expect(f.ports.closeSavedChat).toHaveBeenCalledOnce();
+    expect(f.ports.withdrawOwner).toHaveBeenCalledOnce();
     expect(f.ports.confirmStop).not.toHaveBeenCalled();
   });
 
@@ -312,10 +312,10 @@ describe("Computer connector drain", () => {
     });
 
     await expect(drainComputerConnector(f.ports)).rejects.toBe(error);
-    expect(f.events).toEqual(["beginStop", "closeSavedChat"]);
+    expect(f.events).toEqual(["beginStop", "withdrawOwner"]);
     expect(f.ports.waitForMcpStop).not.toHaveBeenCalled();
     expect(f.ports.stopConnector).not.toHaveBeenCalled();
-    expect(f.ports.closeSavedChat).toHaveBeenCalledOnce();
+    expect(f.ports.withdrawOwner).toHaveBeenCalledOnce();
     expect(f.ports.confirmStop).not.toHaveBeenCalled();
   });
 
@@ -332,17 +332,17 @@ describe("Computer connector drain", () => {
       "beginStop",
       "waitForMcpStop",
       "stopConnector",
-      "closeSavedChat",
+      "withdrawOwner",
     ]);
     expect(f.ports.stopConnector).toHaveBeenCalledOnce();
-    expect(f.ports.closeSavedChat).toHaveBeenCalledOnce();
+    expect(f.ports.withdrawOwner).toHaveBeenCalledOnce();
     expect(f.ports.confirmStop).not.toHaveBeenCalled();
   });
 
-  it("propagates saved Chat bridge failure without confirming stop", async () => {
-    const error = new Error("saved Chat bridge close failed");
+  it("propagates an owner withdrawal failure without confirming stop", async () => {
+    const error = new Error("owner withdrawal failed");
     const f = fixture({
-      closeSavedChat: async () => {
+      withdrawOwner: async () => {
         throw error;
       },
     });
@@ -352,10 +352,10 @@ describe("Computer connector drain", () => {
       "beginStop",
       "waitForMcpStop",
       "stopConnector",
-      "closeSavedChat",
+      "withdrawOwner",
     ]);
     expect(f.ports.stopConnector).toHaveBeenCalledOnce();
-    expect(f.ports.closeSavedChat).toHaveBeenCalledOnce();
+    expect(f.ports.withdrawOwner).toHaveBeenCalledOnce();
     expect(f.ports.confirmStop).not.toHaveBeenCalled();
   });
 
@@ -372,12 +372,12 @@ describe("Computer connector drain", () => {
       "beginStop",
       "waitForMcpStop",
       "stopConnector",
-      "closeSavedChat",
+      "withdrawOwner",
       "confirmStop",
     ]);
     expect(f.ports.waitForMcpStop).toHaveBeenCalledOnce();
     expect(f.ports.stopConnector).toHaveBeenCalledOnce();
-    expect(f.ports.closeSavedChat).toHaveBeenCalledOnce();
+    expect(f.ports.withdrawOwner).toHaveBeenCalledOnce();
     expect(f.ports.confirmStop).toHaveBeenCalledOnce();
   });
 });
