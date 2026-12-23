@@ -117,3 +117,11 @@ func TestOnlyAnUnreachableRuntimeOfADrainIsOwed(t *testing.T) {
 		}
 	}
 }
+
+func TestAnOpensEndKeepsWhatItKnew(t *testing.T) {
+	failed := &OpenError{Code: "connector_open_unconfirmed", Unknown: true}
+	outcome := ClassifyStart(failed.Fault())
+	if outcome.Runtime != RuntimeUnknown || failed.Error() != "connector open: connector_open_unconfirmed" {
+		t.Fatal(outcome, failed.Error())
+	}
+}

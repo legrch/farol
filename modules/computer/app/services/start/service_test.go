@@ -1,0 +1,345 @@
+package start
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/domain/document"
+	journal "github.com/legrch/farol/modules/computer/domain/journal"
+	"github.com/legrch/farol/modules/computer/domain/settings"
+)
+
+var build = strings.Repeat("a", 64)
+
+// recorded is one starting document of the desktop's rows.
+func recorded(t *testing.T, name string) *document.Object {
+	t.Helper()
+	raw, err := os.ReadFile("../../../../../tests/fixtures/connector-start-cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var table struct{ Cases []struct{ Name, Text string } }
+	if err := json.Unmarshal(raw, &table); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range table.Cases {
+		if c.Name == "document "+name {
+			value, err := document.Decode([]byte(c.Text))
+			if err != nil {
+				t.Fatal(err)
+			}
+			held, _ := value.(*document.Object)
+			return held
+		}
+	}
+	t.Fatal("no document", name)
+	return nil
+}
+
+// world is every owner around a start, in memory. answers says how a call of
+// that name behaves and hooks what happens during it.
+type world struct {
+	mu       sync.Mutex
+	document *document.Object
+	events   []string
+	answers  map[string]string
+	hooks    map[string]func()
+
+	closed, agent, configuring, fresh, running, unresolved bool
+	reserved, claimed                                      bool
+	binding                                                *connector.Binding
+	stops, prepared                                        uint64
+	ids                                                    int
+	verdicts                                               []connector.Verdict
+	generation                                             string
+	opened                                                 []capability.OpenRequest
+}
+
+func newWorld(t *testing.T, name string) (*world, *Service) {
+	t.Helper()
+	w := &world{document: recorded(t, name), answers: map[string]string{}, hooks: map[string]func(){}}
+	w.binding = &connector.Binding{BuildID: build, ProfileID: "profile", BackendGeneration: "backend",
+		RuntimeID: "runtime", ConnectorGeneration: "1"}
+	return w, New(Dependencies{
+		Records: w, Reservation: w, Slot: w, Stops: w, Lifecycle: w, Session: sessions{w}, Tunnel: tunnels{w},
+		Samples: w, Keys: w, Receipts: w, Desktop: w,
+		BuildID: build,
+		Now:     func() time.Time { return time.Unix(0, 0) },
+		NewID: func() string {
+			w.ids++
+			return "id-" + string(rune('a'+w.ids))
+		},
+		Wait: func(ctx context.Context, _ time.Duration) error { return ctx.Err() },
+	})
+}
+
+func (w *world) call(event string) string {
+	w.mu.Lock()
+	w.events = append(w.events, event)
+	hook, answer := w.hooks[event], w.answers[event]
+	w.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	return answer
+}
+
+func (w *world) port(event string) error {
+	if w.call(event) != "" {
+		return errors.New("synthetic")
+	}
+	return nil
+}
+
+func (w *world) calls() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.events)
+}
+
+func (w *world) called(event string) bool { return slices.Contains(w.calls(), event) }
+
+func (w *world) Current(context.Context) *document.Object {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.document
+}
+
+func (w *world) change(event string, rule func(connector.Settings) (connector.Delta, error)) capability.Recorded {
+	if w.call(event) != "" {
+		return capability.Recorded{Status: capability.RecordUnknown, Code: codeWrite, Document: w.Current(nil)}
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	next, err := settings.Recorded(rule)(w.document)
+	if err != nil {
+		return capability.Recorded{Status: capability.RecordRefused, Code: err.Error(), Document: w.document}
+	}
+	w.document = next
+	return capability.Recorded{Status: capability.RecordDone, Document: next}
+}
+
+const stamp = "2026-10-04T09:00:00.000Z"
+
+func (w *world) Stopped(_ context.Context, stop connector.Stop, _ time.Time) capability.Recorded {
+	return w.change("stopped", func(s connector.Settings) (connector.Delta, error) {
+		return connector.PublishStop(s, stop, stamp)
+	})
+}
+func (w *world) Runtime(_ context.Context, seen connector.RuntimeObservation, _ time.Time) capability.Recorded {
+	w.generation = seen.RuntimeGeneration
+	return w.change("runtime:"+string(seen.State), func(s connector.Settings) (connector.Delta, error) {
+		return connector.ObserveRuntime(s, seen, stamp)
+	})
+}
+func (w *world) Challenge(_ context.Context, request connector.ChallengeRequest, _ time.Time) capability.Recorded {
+	return w.change("challenge", func(s connector.Settings) (connector.Delta, error) {
+		return connector.PrepareChallenge(s, request, stamp)
+	})
+}
+func (w *world) CredentialMissing(context.Context) capability.Recorded {
+	return w.change("credential", func(s connector.Settings) (connector.Delta, error) {
+		return connector.RecordCredential(s, connector.CredentialMissing)
+	})
+}
+func (w *world) App(_ context.Context, selection connector.AppSelection) capability.Recorded {
+	return w.change("app", func(s connector.Settings) (connector.Delta, error) { return connector.SelectApp(s, selection) })
+}
+func (w *world) Client(_ context.Context, selection connector.ClientSelection, _ time.Time) capability.Recorded {
+	return w.change("client", func(s connector.Settings) (connector.Delta, error) {
+		return connector.SelectClient(s, selection, stamp)
+	})
+}
+
+func (w *world) HoldStart(context.Context) (func(), bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.reserved {
+		return nil, false
+	}
+	w.reserved = true
+	return func() { w.mu.Lock(); w.reserved = false; w.mu.Unlock() }, true
+}
+func (w *world) Held(context.Context) bool { w.mu.Lock(); defer w.mu.Unlock(); return w.reserved }
+func (w *world) Claim() (func(), bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.claimed {
+		return nil, false
+	}
+	w.claimed = true
+	return func() { w.mu.Lock(); w.claimed = false; w.mu.Unlock() }, true
+}
+func (w *world) Busy() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.claimed }
+
+func (w *world) Status(context.Context) (journal.StopLedger, error) {
+	switch w.call("original-stop") {
+	case "":
+		return journal.StopLedger{}, nil
+	case "restricted":
+		return journal.StopLedger{Entries: []journal.StopEntry{{}}}, nil
+	}
+	return journal.StopLedger{}, errors.New("unreadable")
+}
+
+func (w *world) Stops() uint64 { return w.stops }
+func (w *world) Prepare(_ context.Context, _ string, stops uint64) error {
+	w.prepared = stops
+	return w.port("prepare")
+}
+func (w *world) HasUnconfirmedStop(context.Context) (bool, error) {
+	return w.call("unconfirmed") != "", nil
+}
+func (w *world) BeginStop(context.Context) error   { w.stops++; return w.port("begin-stop") }
+func (w *world) WaitForStop(context.Context) error { return w.port("wait-stop") }
+func (w *world) ConfirmStop(context.Context) error { return w.port("confirm-stop") }
+
+type sessions struct{ w *world }
+
+func (s sessions) Open(ctx context.Context, request capability.OpenRequest) (capability.Opened, error) {
+	s.w.opened = append(s.w.opened, request)
+	switch s.w.call("open") {
+	case "":
+	case "bare":
+		return capability.Opened{}, nil
+	default:
+		return capability.Opened{}, errors.New("an answer nobody classified")
+	}
+	if ctx.Err() != nil {
+		return capability.Opened{}, ctx.Err()
+	}
+	s.w.binding = &connector.Binding{BuildID: build, ProfileID: "profile", BackendGeneration: "successor",
+		RuntimeID: request.RuntimeID, ConnectorGeneration: "1"}
+	return capability.Opened{LaunchFile: "/launch", LaunchSHA256: build}, nil
+}
+
+func (s sessions) Binding() (connector.Binding, bool) {
+	s.w.mu.Lock()
+	defer s.w.mu.Unlock()
+	if s.w.binding == nil {
+		return connector.Binding{}, false
+	}
+	return *s.w.binding, true
+}
+
+func (s sessions) Close(context.Context) (capability.SessionClosure, error) {
+	answer := s.w.call("close-session")
+	if answer == "fail" {
+		return capability.SessionClosure{}, errors.New("synthetic")
+	}
+	s.w.mu.Lock()
+	defer s.w.mu.Unlock()
+	closure := capability.SessionClosure{}
+	if answer != "nothing" && s.w.binding != nil {
+		closure = capability.SessionClosure{Closed: true, Binding: *s.w.binding, Recovery: "settled"}
+		if answer == "crossed" {
+			closure.Binding.BackendGeneration = "other"
+		} else if answer != "" {
+			closure.Recovery = answer
+		}
+	}
+	s.w.binding = nil
+	return closure, nil
+}
+
+type tunnels struct{ w *world }
+
+func (c tunnels) Probe(_ context.Context, selection client.TunnelSelection) (*client.TunnelProbed, error) {
+	if err := c.w.port("probe"); err != nil {
+		return nil, err
+	}
+	return &client.TunnelProbed{Executable: *selection.Expected, Version: "1.2.3"}, nil
+}
+func (c tunnels) Verify(context.Context, client.TunnelExecutable) error { return c.w.port("verify") }
+func (c tunnels) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
+	if answer := c.w.call("configure"); answer != "" {
+		return errors.New(answer)
+	}
+	return errors.Join(configuration.Check(ctx), configuration.Confirm(ctx))
+}
+func (c tunnels) Doctor(context.Context, client.TunnelDoctor) error { return c.w.port("doctor") }
+func (c tunnels) Start(ctx context.Context, start client.TunnelStart) (*client.TunnelStarted, error) {
+	if err := start.Confirm(ctx); err != nil {
+		return nil, err
+	}
+	answer := c.w.call("start")
+	if answer == "lost" {
+		return nil, errors.New("no answer")
+	}
+	c.w.running = true
+	if err := start.Check(ctx); err != nil {
+		return nil, err
+	}
+	return &client.TunnelStarted{Outcome: client.TunnelReady, RuntimeGeneration: strings.Repeat("f", 64)}, nil
+}
+func (c tunnels) Stop() error {
+	err := c.w.port("tunnel-stop")
+	if err == nil {
+		c.w.running = false
+	}
+	return err
+}
+func (c tunnels) State() client.TunnelState {
+	c.w.mu.Lock()
+	defer c.w.mu.Unlock()
+	return client.TunnelState{Running: c.w.running, Unresolved: c.w.unresolved}
+}
+
+func (w *world) Sample(context.Context, string) (connector.Verdict, bool) {
+	w.call("sample")
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if len(w.verdicts) == 0 {
+		return "", false
+	}
+	verdict := w.verdicts[0]
+	w.verdicts = w.verdicts[1:]
+	return verdict, true
+}
+
+func (w *world) Reference(context.Context) (string, bool, error) {
+	return "file:/key", true, w.port("key")
+}
+func (w *world) Clear(context.Context) error { return w.port("receipt-clear") }
+func (w *world) Closed() bool                { w.mu.Lock(); defer w.mu.Unlock(); return w.closed }
+func (w *world) AgentActive() bool           { return w.agent }
+func (w *world) Configuring() bool           { return w.configuring }
+func (w *world) Fresh() bool                 { return w.fresh }
+func (w *world) Fence() *connector.FenceRecovery {
+	return &connector.FenceRecovery{Status: "reconciled"}
+}
+func (w *world) Resources(context.Context) (client.TunnelMCP, error) {
+	return client.TunnelMCP{Electron: "/electron", Entry: "/entry"}, w.port("resources")
+}
+
+func (w *world) runtime(t *testing.T) *connector.Runtime {
+	t.Helper()
+	held, err := settings.Held(w.Current(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return held.Connector.Runtime
+}
+
+func TestWithdrawWithNothingUnderWayIsSettled(t *testing.T) {
+	_, s := newWorld(t, "stopped")
+	result, err := s.Withdraw(context.Background(), WithdrawCommand{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-result.Settled:
+	default:
+		t.Fatal("nothing is under way")
+	}
+}
