@@ -45,7 +45,10 @@ type HoldResult struct {
 // ErrHolder refuses a hold for none of the three holders.
 var ErrHolder = errors.New("no such holder of the authority")
 
-// Hold takes the reservation without waiting for it.
+// Hold takes the reservation without waiting for it. It does not refuse over a
+// closed desktop: an update that a Quit applies is held after that Quit, and a
+// start's end is recorded after it. Whoever admits new work under a hold asks
+// the desktop itself.
 func (s *Service) Hold(_ context.Context, command HoldCommand) (*HoldResult, error) {
 	switch command.Holder {
 	case AuthorityChange, ConnectorStart, AgentAdmission:
@@ -64,9 +67,13 @@ type TakenResult struct{ Taken bool }
 
 // Taken answers without waiting for the reservation.
 func (s *Service) Taken(context.Context, TakenQuery) (*TakenResult, error) {
+	return &TakenResult{Taken: s.taken()}, nil
+}
+
+func (s *Service) taken() bool {
 	s.mu.lock()
 	defer s.mu.unlock()
-	return &TakenResult{Taken: s.current != 0}, nil
+	return s.current != 0
 }
 
 // try takes the reservation where it is free.

@@ -185,12 +185,12 @@ func TestAChatTurnIsAnsweredAndALostAnswerIsReadAgain(t *testing.T) {
 	fx := newFixture(t)
 	fx.write(t, "workspace/status.txt", before)
 	e := fx.start(t)
-	publication := e.approve(fx.workspace, "read")
+	e.approve(fx.workspace, "read")
 	p := &page{e: e}
 	turn := p.turn("submitted")
 
 	// The provider's tool call of this turn.
-	c := e.connect(publication, "runtime-turn")
+	c := e.connect()
 	c.discover()
 	if got := c.read("status.txt"); got.Text != before {
 		t.Fatalf("the tool read %q", got.Text)

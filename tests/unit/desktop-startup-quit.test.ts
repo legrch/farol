@@ -5,14 +5,12 @@ import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startDesktop } from "../../apps/desktop/boot/startup";
-import { DesktopAdmission } from "../../apps/desktop/host/admission";
 import { runPrimaryStartup } from "../../apps/desktop/host/primary";
 import { hostCells } from "../../apps/desktop/host/state";
 import {
   runMarkerPath,
   writeRunMarker,
 } from "../../src/apps/desktop/run-marker";
-import { resumeComputerConnector } from "../../apps/desktop/connector/resumption";
 import {
   createOperationLedger,
   type LedgerBridge,
@@ -24,6 +22,7 @@ import {
 import { ledgerBridge } from "../support/ledger";
 import { done as answered, preparedBridge } from "../support/prepared";
 import { createPreparedTasks } from "../../apps/desktop/chat/prepared";
+import { openAdmission, openFacts } from "../support/desktop-admission";
 
 // The real startup steps with the real Quit assembly, over a private state
 // root: a Quit arrives from the menu or the menu bar while one step is in
@@ -231,7 +230,14 @@ function fixture(
     historyContext: null,
     shellAvailable: false,
     documents: {},
-    observeOriginalStop: async () => ({ restricted: false }),
+    connection: {
+      seen: undefined,
+      resume: async () => ({ status: "done", answer: { outcome: "skipped" } }),
+      stop: async () => {
+        log.push("connector-stop");
+        return { status: "done" };
+      },
+    },
   };
   host.state.core = options.core ?? Promise.resolve(core);
   const cells = hostCells("");
@@ -268,7 +274,7 @@ function fixture(
       isolatedE2EHome: undefined,
     },
   };
-  const desktopAdmission = new DesktopAdmission({} as never);
+  const desktopAdmission = openAdmission({} as never);
   const opened =
     (name: string, work: Promise<unknown> = Promise.resolve()) =>
     async () => {
@@ -276,15 +282,15 @@ function fixture(
       await work;
     };
   const connector = {
-    computerMcpLifecycle: () => ({}),
+    lifetime: { hasInterruptedShellHistory: async () => false },
     connectorTransportWatch: { current: null },
     connectorTransportTimer: { current: null },
     connectorConnection: { close: () => {} },
     connectorStatusTimer: { current: null },
-    stopAndConfirmComputerMcp: async () => void log.push("connector-stop"),
     currentConnectionStatus: () => ({ state: "off", label: "Off" }),
     startConnectorTransportWatch: () => void log.push("transport-watch"),
-    start: () => ({}),
+    followConnection: () => {},
+    commands: () => ({}),
   };
   const operationLedger = createOperationLedger(() => options.ledger ?? null);
   // Go's clean-up of the attachment copies an earlier run left.
@@ -299,6 +305,11 @@ function fixture(
   });
   const done = {
     desktopAdmission,
+    desktopFacts: openFacts(),
+    openDesktopFacts: async () => {
+      log.push("facts");
+      return true;
+    },
     instance: () => ({
       listenForSecondInstance: () => {},
       isPrimaryReady: () =>
@@ -372,8 +383,6 @@ function fixture(
       return options.drift ?? false;
     },
     configureProduct: async () => ({ ok: true }),
-    // No saved file mark here, so the launch resume is the plain one.
-    resumeSavedConnector: resumeComputerConnector,
   };
   const signals = { ready: vi.fn(), dispose: vi.fn() };
   const start = () =>

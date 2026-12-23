@@ -93,6 +93,15 @@ func (v *verification) admission() string {
 // the one measured.
 func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyResult, error) {
 	v := &verification{s: s, command: command}
+	// Refused at once while a start or a change is under way, as while a
+	// connector runs; none begins until this ends.
+	if s.deps.Slot != nil {
+		release, free := s.deps.Slot.Check()
+		if !free {
+			return v.refuse(rules.Admission(command.Facts.Agent, true)), nil
+		}
+		defer release()
+	}
 	state, shown := s.state(ctx)
 	w := find(state, command.WorkspaceID)
 	if !shown || w == nil {

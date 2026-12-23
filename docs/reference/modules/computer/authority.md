@@ -1,11 +1,12 @@
 # Change of the Computer's authority
 
-## The Go owner (not yet called)
+## The Go owner
 
 `app/services/authority` answers whether a change may run now, stops the
 connector where the change needs it, records each durable step, writes the
-stopped settings and applies the change. Nothing composes it yet: the desktop
-still does all of this (`configuration/{admission,pipeline,quiesce,drain}.ts`).
+stopped settings and applies the change. The desktop asks it over
+`computer.authority.change`, `hold` and `release` and does none of this itself:
+see [what the desktop does](#what-the-desktop-does).
 
 - `Change` takes the parsed command and the function that applies it. It answers
   done, refused (the change is not applied and nothing of the change itself was
@@ -29,24 +30,21 @@ still does all of this (`configuration/{admission,pipeline,quiesce,drain}.ts`).
   `desktop/authority` answers the settings and continuity ports, and the package
   comment of the service states the lock order.
 
-`tests/integration/authority-change-cases.test.ts` records each path of the
-desktop with its answer, the order of its calls, what the stop journal was handed
-and the digest of the settings; `tests/integration/authority` replays them, and
-kills a drain after every step over the real stop journal. The rows are recorded
-again while the desktop still does this, over the core that writes the settings,
-and are frozen at the switch. `tests/support/recorders.ts` stands in for the
-core's write of a stop, and asks whether the drain is current where the removed
-desktop writer asked. The receipt rows of `authority-change-digests.json` are
-frozen already: the TypeScript cleanup they were recorded from is deleted.
+`tests/fixtures/authority-change-cases.json` holds each path of the desktop's
+former route with its answer, the order of its calls, what the stop journal was
+handed and the digest of the settings; `tests/integration/authority` replays
+them, and kills a drain after every step over the real stop journal. They and the
+receipt rows of `authority-change-digests.json` are frozen: the code they were
+recorded from is deleted.
 
 Where Go differs, on purpose:
 
 - A drain of a connector opened under another generation than the saved settings
   name is refused with nothing stopped. The journal could never take the
   settings of that stop, and the original-stop owner refuses the generation
-  where it used to replace it, for the desktop's admission too.
+  where it used to replace it.
 - A change that fails outside a drain is an unknown `SETTINGS_WRITE_FAILED`. The
-  desktop lets the failure reach its caller as an exception.
+  desktop let the failure reach its caller as an exception.
 - The answer carries a status besides the code. It is refused only while the
   journal was asked to hold nothing: a drain that stops being current after the
   admission of its stop is unknown, under the desktop's code.
@@ -65,25 +63,41 @@ qualified again, which nothing composed does. No product code writes the journal
 today. Were the stopped route to refuse as well, the owner would have no way
 left to change the folders.
 
-## The switch
+## What the desktop does
 
-`Apply` is a change of the Go settings owner, which is already the only writer
-of the document ([how the desktop asks](settings.md#how-the-desktop-asks)).
+`Apply` is a change of the Go settings owner, which is the only writer of the
+document ([how the desktop asks](settings.md#how-the-desktop-asks)).
 
-| Desktop today                                                                       | Becomes                                                      |
-| ----------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `configureUnfencedProduct` (`configuration/pipeline.ts`), admission and both routes | One command to `computer.authority.change`, to `Change`      |
-| `configureDrainedWorkspaceChange` (`configuration/drain.ts`)                        | Inside `Change`                                              |
-| The key change's reservation in the pipeline and in save-and-connect                | The custody service asks `Reserve` before it takes its gate  |
-| The launch drift scan (`configuration/workspace.ts`)                                | `computer.authority.hold`, or the scan moves with the writer |
-| Agent admission (`configuration/host.ts`, `task/agent.ts`)                          | `computer.authority.hold` and a release                      |
-| Installed update (`update/host.ts`)                                                 | `computer.authority.hold` and a release                      |
-| Connector start (`connector/{start,supervisor,quiet}.ts`, `host/claim.ts`)          | `computer.authority.hold`, until the start is owned in Go    |
-| Quit, installed update and a running Agent, asked by the drain                      | `computer.desktop.facts`, pushed when they change            |
+| In the desktop                                                                     | What it asks                                                               |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| A settings or folder command that changes authority (`configuration/authority.ts`) | One `computer.authority.change`                                            |
+| The key change, also inside save-and-connect                                       | `computer.custody.configure`, under the reservation of the custody service |
+| The launch drift scan (`configuration/workspace.ts`)                               | `computer.folder.withdraw`, which holds the authority itself               |
+| Agent admission (`configuration/host.ts`, `task/agent.ts`)                         | `computer.authority.hold`, kind `agent`, and a release                     |
+| Installed update (`update/host.ts`)                                                | `computer.authority.hold`, kind `update`, and a release                    |
+| Health check, app choice and deep test                                             | `computer.authority.hold`, kind `check`                                    |
+| Quit, installed update, Agent and a settings command under way                     | `computer.desktop.facts`, pushed when they change                          |
+| ChatGPT tasks, Codex host tasks and page edits (`host/admission.ts`)               | `computer.desktop.enter` and `leave`                                       |
 
-No step of a drain may call back into the desktop, so the facts are pushed. All
-holders move to the Go reservation in one change: two reservations would admit a
-start beside a change.
+`configuration/request.ts` runs one command of the window: it is refused after
+Quit or an installed update began, counted while it runs, and its answer is
+published once. `host/authority.ts` pushes the facts first and asks only where Go
+has them. A refusal shows its own code, `busy` and a held reservation read as
+`AUTHORITY_CHANGE_IN_PROGRESS`, and an answer that is lost is unknown: the window
+reads the settings again and nothing is sent twice. Without a core all of it is
+refused.
+
+Go refuses it too: while the pushed facts say that the desktop quits, or that an
+installed update holds it, `Change`, `Reserve` and a choice of a folder answer
+`AUTHORITY_CHANGE_IN_PROGRESS` and end nothing. What was admitted before goes on
+to its end, and an update that is called off opens the admission again. `Hold`
+does not refuse, because an update that a Quit applies is held after it.
+
+The desktop keeps no reservation of its own. What stays there admits its own work
+only: Quit and an installed update close it, and the window sends one connector
+command at a time.
+
+No step of a drain may call back into the desktop, so the facts are pushed.
 
 - `computer.authority.change`, `hold` and `release` are `Concurrent` methods of
   the transport. A change lasts as long as a stop, and neither of the other two
@@ -107,24 +121,23 @@ connector under the original stop. `Admissions` is answered by the
 The key change has one owner of its reservation: `Configure` of the custody
 service asks `Reserve` before its gate, for the settings command and for
 save-and-connect alike, and releases it after the settlement
-(`desktop/authority` answers that port). `Change` only applies the command. Until
-this switch the reservation is the desktop's, and the custody service takes it as
-a [fact of the request](connector.md#the-key-and-the-app-check).
+(`desktop/authority` answers that port). `Change` only applies the command. The
+folder commands that change what is approved run under the same reservation: an
+approval and a verification are a `computer.authority.change` with `add` or
+`verify`, and `computer.folder.withdraw` holds it for the call.
 
-The switch deletes `configuration/{admission,pipeline,quiesce,drain}.ts` (the
-reply publication stays), the reservation in `host/transition.ts`,
-`commitOriginalStoppedSettings` in `configuration/product.ts`,
-`src/modules/computer/infra/repo/consent.ts`, the approval derivation of
-`src/modules/computer/infra/repo/settings.ts`, the receipt removal of
-`src/modules/computer/infra/mcp/receipt.ts` and the `computer.stop.admit`,
-`computer.stop.advance` and `computer.stop.refuse` methods: the drain is their
-only user. `computer.stop.status` stays: it is how a restart is read.
+The desktop cannot admit, advance or refuse an original stop: the drain does, in
+Go, and a restart reads the stop from the same journal.
 
 ## The desktop's facts
 
 `app/services/host` holds, in memory, what only the desktop knows, and
 `desktop/host` serves it and answers `Admissions`, `StartDesktop` and
-`ResumeDesktop` from it. `serve` composes it. No desktop code calls it yet.
+`ResumeDesktop` from it. `serve` composes it. `host/facts.ts` of the desktop is the
+one place that measures and pushes: before the first owner's command, on each
+change, and at Quit and before an installed update goes on, where it waits for
+the answer. Quit waits at most two seconds and then stops the connector all the
+same.
 
 - `computer.desktop.facts` pushes the whole snapshot with a counter: Quit,
   installed update, Agent, configuration request, fresh session, fence recovery
@@ -144,12 +157,47 @@ only user. `computer.stop.status` stays: it is how a restart is read.
   served after every earlier request that is not `Concurrent`, so a long call must
   stay `Concurrent`.
 - The tunnel client's paths are refused for an app that runs from a private copy
-  of the installed image (`pinned`): the copy is rechecked by the digest of its
-  tree, which only the desktop computes today. Go needs an `InstalledImage`
-  owner before the start moves there.
+  of the installed image (`pinned`) unless its
+  [image owner](#the-private-copy-of-the-installed-image) rechecks the copy.
 
-Today a task that begins during a quiet drain is admitted by the desktop: ChatGPT
-tasks, Codex host tasks and workspace edits do not look at the connector's
-reservation. Only the connection, app and deep tests (which do) and the Codex
-Agent check (which takes the authority reservation) refuse. The switch of the
-desktop decides what it answers where Go says `busy`.
+## The private copy of the installed image
+
+`infra/peer/image` is the Go owner of `InstalledImage`. The desktop's update
+still makes and authenticates the copy
+(`<private>/installed-execution/<digest>/Farol.app`); this owner copies and
+repairs nothing. `Recheck` takes the copy's code directory, executable and
+`farol.tree-digest/v2`, and runs before each start of the tunnel client:
+
+- the layout above, with the executable inside the app and the digest naming the
+  capture; a path or digest that is not told refuses;
+- the private directory, the captures, this capture and the app belong to this
+  user and are closed to others, no other account can replace an ancestor, and
+  the executable is a runnable file of this user with one name that no one else
+  writes;
+- the whole tree has that digest, read by Release through
+  `contracts/image`, and the directories look the same after the read;
+- it is the copy that first passed in this process: another path, digest or
+  physical directory or executable is refused.
+
+No digest is remembered. The caller's context bounds the read; a start passes its
+own, so that a withdrawal ends it. `tests/fixtures/installed-image-tree.json`
+holds a tree with links, modes, empty directories and non-ASCII names with the
+digest the desktop's code recorded; Go and TypeScript both read it.
+
+Where Go differs from the desktop's recheck
+(`apps/desktop/update/execution.ts`): the identities are pinned at the first
+recheck that passed, not at the capture; the ancestors and the layout are judged
+at every recheck, not at the capture alone; and Release's read also refuses a
+second name of a file, a directory that another account owns or writes, and a
+tree over its limits.
+
+The facts carry `executable`, `directory`, `pinned` and `digest`, and `serve`
+composes the owner over Release's answer. A pinned app without a `digest` answers
+`CONNECTOR_EXECUTION_RESOURCES_UNCONFIRMED` at every start. The desktop has all of
+them in the resources origin of a correlated relaunch (`update/startup.ts`):
+`execution.executable`, `execution.directory` and `execution.digest`, which is
+the target digest of the update operation.
+
+A task that begins during a quiet drain is refused with
+`AUTHORITY_CHANGE_IN_PROGRESS`, and so is one that Go cannot be asked about. The
+desktop admits it on its own side first and leaves both when it ends.

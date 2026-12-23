@@ -19,6 +19,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/port"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
@@ -1063,7 +1064,8 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	if out, err := writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
-	methods := (&policydesktop.Document{Owner: writer, Claim: policydesktop.Lifetime()}).Methods()
+	owned := policydesktop.Document{Owner: writer, Claim: policydesktop.Lifetime()}
+	methods := owned.Methods()
 	// answer is one publication asked over the wire, window what the window is
 	// shown after it.
 	operations := 0
@@ -1079,18 +1081,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 		}
 		return answer.Status
 	}
-	window := func() wire.SettingsDocumentState {
-		body := fmt.Sprintf(`{"after":"0","deadlineMillis":"%d"}`, time.Now().Add(time.Second).UnixMilli())
-		out, err := methods["computer.settings.document.next"].Handle(ctx, desktop.Request{Body: json.RawMessage(body)})
-		if err != nil || out.Status != "ok" {
-			t.Fatal(out, err)
-		}
-		var state wire.SettingsDocumentState
-		if err := json.Unmarshal(out.Data, &state); err != nil {
-			t.Fatal(err)
-		}
-		return state
-	}
+	window := func() wire.SettingsDocumentState { return shownState(t, methods) }
 	excluded := func() []string {
 		var paths []string
 		if err := store.WithOwnerApproval(ctx, func(_ accessrepo.Status, approval *authority.Approval) error {
@@ -1120,27 +1111,23 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 
 	// The narrowing: its write lands and both readings after it fail.
 	files.fail = 2
-	// It is the window's own exclusion of a path, over the wire.
-	change, err := json.Marshal(wire.SettingsDocumentChange{Kind: "exclude", Now: "2026-10-04T09:00:00.000Z",
+	// It is an exclusion of a path, as the owner of the authority makes it.
+	narrow, err := owned.Applied(wire.SettingsDocumentChange{Kind: "exclude", Now: "2026-10-04T09:00:00.000Z",
 		Input: `{"workspaceId":"` + writtenFolder + `","excludedPaths":["/a/b"]}`})
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := methods["computer.settings.document.change"].Handle(ctx, desktop.Request{OperationID: "narrowing", Body: change})
-	if err != nil || out.Status != "ok" {
-		t.Fatal(out, err)
-	}
-	var narrowed wire.SettingsDocumentAnswer
-	if err := json.Unmarshal(out.Data, &narrowed); err != nil {
+	narrowed, err := narrow(ctx)
+	if err != nil {
 		t.Fatal(err)
 	}
 	saved, err := opened.Load()
-	if err != nil || narrowed.Status != "unknown" || !strings.Contains(string(document.Compact(saved)), `"/a/b"`) {
+	if err != nil || narrowed.Status != capability.RecordUnknown || !strings.Contains(string(document.Compact(saved)), `"/a/b"`) {
 		t.Fatal("the narrowing did not reach the file unread", narrowed.Status, narrowed.Code, err)
 	}
 	// The window is shown the document from before it, served by nothing.
-	if strings.Contains(shownText(t, narrowed.State.Document), `"/a/b"`) || narrowed.State.Served != "none" || narrowed.State.Publication != nil {
-		t.Fatal("shown after the narrowing", narrowed.State.Served)
+	if shown := window(); strings.Contains(shownText(t, shown.Document), `"/a/b"`) || shown.Served != "none" || shown.Publication != nil {
+		t.Fatal("shown after the narrowing", shown.Served)
 	}
 
 	// While the file cannot be read, nothing older comes back.
@@ -1199,7 +1186,8 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	if out, err := writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
-	methods := (&policydesktop.Document{Owner: writer, Claim: policydesktop.Lifetime()}).Methods()
+	owned := policydesktop.Document{Owner: writer, Claim: policydesktop.Lifetime()}
+	methods := owned.Methods()
 	ask := func(method, operation string, body []byte) wire.SettingsDocumentAnswer {
 		out, err := methods["computer.settings.document."+method].Handle(ctx, desktop.Request{OperationID: operation, Body: body})
 		var answer wire.SettingsDocumentAnswer
@@ -1250,12 +1238,18 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	admitted := make(chan error, 1)
 	go func() { admitted <- admit("claimed", *first) }()
 	<-blocked
-	change, err := json.Marshal(wire.SettingsDocumentChange{Kind: "remove", Now: "2026-10-04T09:00:00.000Z", Input: `{"workspaceId":"` + writtenFolder + `"}`})
+	remove, err := owned.Applied(wire.SettingsDocumentChange{Kind: "remove", Now: "2026-10-04T09:00:00.000Z", Input: `{"workspaceId":"` + writtenFolder + `"}`})
 	if err != nil {
 		t.Fatal(err)
 	}
-	removed := make(chan wire.SettingsDocumentAnswer, 1)
-	go func() { removed <- ask("change", "removal", change) }()
+	removed := make(chan capability.Recorded, 1)
+	go func() {
+		answer, err := remove(ctx)
+		if err != nil {
+			t.Error("the removal", err)
+		}
+		removed <- answer
+	}()
 
 	// Well inside the wait's bound of two seconds.
 	for deadline := time.Now().Add(time.Second); read() == nil; time.Sleep(time.Millisecond) {
@@ -1278,19 +1272,35 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 		t.Fatal("the claimed admission", err)
 	}
 	answer := <-removed
-	if answer.Status != "done" || ingress.rootState().Unknown() {
+	if answer.Status != capability.RecordDone || ingress.rootState().Unknown() {
 		t.Fatal("after the admission", answer.Status, answer.Code)
 	}
 	if read() == nil || connected() {
 		t.Error("served after the removal")
 	}
-	next := answer.State.Publication
+	shown := shownState(t, methods)
+	next := shown.Publication
 	if next == nil {
-		t.Fatal("nothing published after the removal", answer.State.Served)
+		t.Fatal("nothing published after the removal", shown.Served)
 	}
 	if err := reader(*next)(); err != nil || renewable() != nil {
 		t.Fatal("the next publication does not serve", err)
 	}
+}
+
+// shownState is what the window is shown now.
+func shownState(t *testing.T, methods map[string]desktop.Method) wire.SettingsDocumentState {
+	t.Helper()
+	body := fmt.Sprintf(`{"after":"0","deadlineMillis":"%d"}`, time.Now().Add(time.Second).UnixMilli())
+	out, err := methods["computer.settings.document.next"].Handle(context.Background(), desktop.Request{Body: json.RawMessage(body)})
+	if err != nil || out.Status != "ok" {
+		t.Fatal(out, err)
+	}
+	var state wire.SettingsDocumentState
+	if err := json.Unmarshal(out.Data, &state); err != nil {
+		t.Fatal(err)
+	}
+	return state
 }
 
 // shownText is the document of a state as the desktop reads it.

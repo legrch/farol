@@ -71,46 +71,33 @@ describe("the connector key over the real core", () => {
     };
     const service = await served();
     const answers: unknown[] = [];
-    const configure = async (value: string, reserved: boolean) => {
+    const configure = async (value: string) => {
       const reply = await service.custody("configure", {
         tunnelId: "tunnel_fixture",
         key: value,
-        reserved,
-        running: false,
-        unresolved: false,
       });
       answers.push(reply);
       return reply.answer;
     };
-    const tunnel = () =>
-      service.core!.client.request(
-        "computer.tunnel.configure",
-        {
-          host: { root: path.join(base, "connector"), home: base, temp: base },
-          executable: { path: "/absent/tunnel-client", sha256: "a".repeat(64) },
-          tunnelId: "tunnel_fixture",
-          electron: "/absent/electron",
-          entry: "/absent/entry",
-          launchContract: "/absent/contract",
-        },
-        { id: randomUUID(), operationId: randomUUID() },
-      );
-
-    // Without a saved key the tunnel owner is not asked to configure anything.
-    await expect(tunnel()).resolves.toMatchObject({
-      status: "refused",
-      code: "CONNECTOR_CREDENTIAL_REQUIRED",
-    });
-    await expect(configure(MARKER, false)).resolves.toMatchObject({
+    // Another holds the authority, whatever the request says of it.
+    const ask = (method: "hold" | "release", body: Record<string, string>) =>
+      service.core!.client.request(`computer.authority.${method}`, body, {
+        id: randomUUID(),
+        operationId: randomUUID(),
+      });
+    const held = await ask("hold", { kind: "update" });
+    expect(held.data).toMatchObject({ status: "done" });
+    await expect(configure(MARKER)).resolves.toMatchObject({
       status: "refused",
       code: "AUTHORITY_CHANGE_IN_PROGRESS",
     });
-    await expect(configure(`${MARKER} spaced`, true)).resolves.toMatchObject({
+    await ask("release", { id: (held.data as { id: string }).id });
+    await expect(configure(`${MARKER} spaced`)).resolves.toMatchObject({
       status: "refused",
       code: "SETTINGS_INPUT_INVALID",
     });
     await expect(fs.stat(key)).rejects.toMatchObject({ code: "ENOENT" });
-    await expect(configure(MARKER, true)).resolves.toMatchObject({
+    await expect(configure(MARKER)).resolves.toMatchObject({
       status: "done",
       recovery: null,
     });

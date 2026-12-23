@@ -50,6 +50,13 @@ type ClaimResult struct{ Outcome }
 // cannot leave the settings saying that an unsent message has an unknown
 // outcome.
 func (s *Service) Claim(ctx context.Context, command ClaimCommand) (*ClaimResult, error) {
+	// A start or a Stop under way is answered at once, not waited for: over
+	// either the challenge would be spent for nothing.
+	release, free := s.checking(true)
+	if !free {
+		return &ClaimResult{s.refused(ctx, codeTask)}, nil
+	}
+	defer release()
 	s.turn.lock()
 	defer s.turn.unlock()
 	return &ClaimResult{s.claim(context.WithoutCancel(ctx), command)}, nil

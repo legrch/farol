@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	authority "github.com/legrch/farol/modules/computer/app/services/authority"
 	app "github.com/legrch/farol/modules/computer/app/services/host"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
@@ -75,5 +76,26 @@ func TestAnAgentAdmissionIsReleasedIntoTheFacts(t *testing.T) {
 	pushed(t, owner, 2, app.Snapshot{})
 	if desktop.AgentActive() {
 		t.Fatal("the pushed end is not taken")
+	}
+}
+
+func TestWhatTheTunnelClientIsGivenIsKnownOnceItWasPushed(t *testing.T) {
+	owner := app.New(app.Dependencies{})
+	desktop := Desktop{Owner: owner}
+	if _, _, known := desktop.Directories(); known || desktop.Shipped() != nil || desktop.Runtime() != "" {
+		t.Fatal("known before the first push")
+	}
+	// One of the two folders is not enough.
+	pushed(t, owner, 1, app.Snapshot{Resources: &app.Resources{Executable: "/run", Directory: "/code", Home: "/home"}})
+	if _, _, known := desktop.Directories(); known {
+		t.Fatal("known without a temporary folder")
+	}
+	carried := &client.TunnelExecutable{Path: "/client", SHA256: "digest"}
+	pushed(t, owner, 2, app.Snapshot{Resources: &app.Resources{Executable: "/run", Directory: "/code", Home: "/home", Temp: "/temp",
+		Client: carried, Runtime: "installed"}})
+	carried.Path = "/moved"
+	home, temp, known := desktop.Directories()
+	if !known || home != "/home" || temp != "/temp" || *desktop.Shipped() != (client.TunnelExecutable{Path: "/client", SHA256: "digest"}) || desktop.Runtime() != "installed" {
+		t.Fatal(home, temp, known, desktop.Shipped(), desktop.Runtime())
 	}
 }

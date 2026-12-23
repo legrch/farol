@@ -1,9 +1,7 @@
 import { app, session } from "electron";
-import { coreSettingsRules } from "../configuration/policy";
-import type { ProductConfigurationService } from "../configuration/product";
 import type { GracefulQuitSignals } from "../quit/signal";
 import { e2eDrainedExitObservation } from "../bridge/bootstrap";
-import { startConnectorResume } from "../connector/resume";
+import { startConnectorResume } from "../connector/launch";
 import { assembleQuit } from "../host/quit";
 import type { Sequence } from "../host/sequence";
 import { quitOnLastWindow } from "../window/listen";
@@ -47,7 +45,6 @@ export function armQuit(
     cancelConnectorResume: () => {
       cells.connector.startupResumeCancelled.set(true);
     },
-    connectorStartCancellation: cells.connector.startCancellation.get,
     connectorTransportWatch: connectorHost.connectorTransportWatch,
     connectorTransportTimer: connectorHost.connectorTransportTimer,
     connectorConnection: connectorHost.connectorConnection,
@@ -62,7 +59,6 @@ export function armQuit(
     takeProductAgent: cells.agent.session.take,
     takePersistedProductAgentExpiry: cells.agent.expiry.take,
     hostCheckClients: cells.work.hostCheckClients,
-    secureMcpConnectorRuntime: cells.connector.runtime.get,
     desktopGoCore: cells.desk.goCore.get,
     stopTaskAdmission: () => {
       done.operationLedger.stop();
@@ -86,7 +82,6 @@ export function armQuit(
       done.operationLedger.ended(deadlineAt, Promise.resolve()),
     connectorStartInFlight: cells.connector.startInFlight.get,
     startupConnectionChecking: cells.connector.startupChecking.get,
-    stopAndConfirmComputerMcp: connectorHost.stopAndConfirmComputerMcp,
     takeModelLifecycle: cells.desk.modelLifecycle.take,
     routeB: done.contextHost.routeB,
     relay: done.bridge.relay,
@@ -112,34 +107,27 @@ export function armSignals(
   void done.installedUpdates.initialize();
 }
 
-/** Begins the connector's launch resume; see apps/desktop/connector/resume. */
+/** Shows what Go shows of the connector and tells it the launch is done. */
 export function resumeConnector(
   base: DesktopBase,
   done: DesktopSteps,
   admission: Admission,
-  configuration: ProductConfigurationService,
   driftSettled: boolean,
 ): void {
   const { cells } = base;
-  const { buildIdentity, buildEnvironment, runtimeEnvironment } =
-    base.environment;
+  const { buildEnvironment, runtimeEnvironment } = base.environment;
   const { connectorHost } = done;
+  connectorHost.followConnection();
   void startConnectorResume({
-    resume: done.resumeSavedConnector,
+    connection: () => cells.desk.goCore.get()?.connection ?? null,
     launch: {
       environment: runtimeEnvironment,
       buildEnvironment,
-      buildId: buildIdentity.buildId,
       previousRunClean: admission.previousHostAdmissionReady,
+      settled: driftSettled,
     },
-    driftSettled,
-    rules: coreSettingsRules(cells.desk.goCore.get),
-    snapshot: () => configuration.snapshot(),
     cancelled: cells.connector.startupResumeCancelled.get,
     desktopAdmission: done.desktopAdmission,
-    verifyWorkspace: (workspaceId) =>
-      done.configureProduct({ kind: "computer.verify-workspace", workspaceId }),
-    start: () => connectorHost.start().startSecureMcpConnector(false, true),
     startupStage: done.startupStage,
     window: cells.view.window.get,
     startConnectorTransportWatch: connectorHost.startConnectorTransportWatch,

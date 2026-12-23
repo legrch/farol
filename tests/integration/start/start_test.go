@@ -255,7 +255,9 @@ func (d *desktop) Claim() (func(), bool) {
 	d.slotHeld = true
 	return func() { d.slotHeld = false }, true
 }
-func (d *desktop) Busy() bool { return d.slotHeld }
+func (d *desktop) Busy() bool    { return d.slotHeld }
+func (d *desktop) Claimed() bool { return d.slotHeld }
+func (d *desktop) EndChecks()    {}
 
 // The stop journal and the lifecycle.
 
@@ -337,6 +339,11 @@ func (s session) Binding() (connector.Binding, bool) {
 		return connector.Binding{}, false
 	}
 	return *s.d.binding, true
+}
+
+func (s session) Last() connector.Session {
+	binding, open := s.Binding()
+	return connector.Session{Binding: binding, Open: open}
 }
 
 func (s session) Close(context.Context, capability.CloseOrder) (capability.SessionClosure, error) {
@@ -496,7 +503,9 @@ func compose(t *testing.T, root string, script row) *desktop {
 		Records:     records{adapter.Records{Settings: d.owner}, d},
 		Reservation: d, Slot: d, Stops: d, Lifecycle: d, Session: session{d}, Tunnel: tunnel{d},
 		Keys: d, Receipts: d, Desktop: d, Log: unlogged{},
-		Shipped: &client.TunnelExecutable{Path: shipped, SHA256: shippedSHA},
+		Shipped: func() *client.TunnelExecutable {
+			return &client.TunnelExecutable{Path: shipped, SHA256: shippedSHA}
+		},
 		BuildID: buildID, Now: func() time.Time { return at }, NewID: d.id,
 	})
 	return d

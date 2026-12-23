@@ -66,9 +66,7 @@ func registry(methods map[string]desktop.Method) []string {
 // The host-pipe and socket registries keep their exact names and flags.
 func TestSessionRegistryParity(t *testing.T) {
 	host := []string{
-		"computer.connector.close concurrent=false",
 		"computer.connector.health concurrent=false",
-		"computer.connector.open concurrent=false",
 		"computer.connector.polling concurrent=false",
 		"computer.connector.verification concurrent=false",
 	}

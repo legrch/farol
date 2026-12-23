@@ -75,7 +75,10 @@ describe("product agent host wiring in main", () => {
 
   it("gives each setter the cell it names", async () => {
     const { body } = await factoryBody();
-    expect(body).toContain(" setActiveProductAgentSession: agent.session.set,");
+    // Go is told whether an Agent works as its session comes and goes.
+    expect(body).toContain(
+      " setActiveProductAgentSession: (session) => { agent.session.set(session); ports.agentChanged(); },",
+    );
     expect(body).toContain(
       " setPersistedProductAgentExpiry: agent.expiry.set,",
     );
@@ -139,12 +142,8 @@ describe("product agent host wiring in main", () => {
       expect(lent).toContain(` ${name}: later.${name},`);
     for (const name of ["nativeWorkspace", "statePaths", "buildIdentity"])
       expect(lent).toContain(` ${name},`);
-    expect(body).toContain(
-      "authorityTransitions: ports.authorityTransitions(),",
-    );
-    expect(lent).toContain(
-      " authorityTransitions: () => cells.authority.transitions,",
-    );
+    expect(body).toContain("authority: ports.authority(),");
+    expect(lent).toContain(" authority: () => done.desktopAuthority,");
     expect(body).toContain(
       "productAgentEnabled: FAROL_BACKED_PRODUCT_AGENT_ENABLED,",
     );

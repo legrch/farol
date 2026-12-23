@@ -126,6 +126,9 @@ export async function startDesktop(
     proceed();
     await presentDesktop(base, done, configuration, proceed);
     proceed();
+    // The recovery of the execution fence and the local runtime are there now.
+    await done.desktopFacts.changed();
+    proceed();
     followWindow(base, done);
     armSignals(base, done, quitSignals);
     // A reboot can renumber the startup volume; with path-bound approval that
@@ -134,6 +137,6 @@ export async function startDesktop(
     // resume at all.
     const driftSettled = await done.withdrawDriftedWorkspaceChecksAtLaunch();
     proceed();
-    resumeConnector(base, done, admission, configuration, driftSettled);
+    resumeConnector(base, done, admission, driftSettled);
   });
 }

@@ -21,6 +21,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -32,11 +33,10 @@ import (
 const (
 	// buildID is linked into the binary; the connector and the tunnel accept
 	// only a digest.
-	buildID     = "e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0"
-	profileID   = "00000000-0000-4000-8000-0000000000f1" // the desktop draws a UUID
-	ownerID     = "owner-desktop"
-	computerID  = "00000000-0000-4000-8000-0000000000c1"
-	workspaceID = "00000000-0000-4000-8000-0000000000a1"
+	buildID    = "e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0"
+	profileID  = "00000000-0000-4000-8000-0000000000f1" // the desktop draws a UUID
+	ownerID    = "owner-desktop"
+	computerID = "00000000-0000-4000-8000-0000000000c1"
 	// answerBound is how long one reply may take. A reply that did not come is
 	// unknown: nothing is asked again.
 	answerBound = 20 * time.Second
@@ -79,6 +79,10 @@ type fixture struct {
 	// before is how the last engine over this profile ended, which decides how
 	// the desktop launches the next one.
 	before ending
+	// client is the stand-in, once it was placed.
+	client *tunnel
+	// folder is the approved folder's name, which the engine gave it.
+	folder string
 }
 
 type ending int
@@ -97,18 +101,30 @@ func newFixture(t *testing.T) *fixture {
 	must(t, os.MkdirAll(parent, 0700))
 	root, err := os.MkdirTemp(parent, "engine-")
 	must(t, err)
-	t.Cleanup(func() { must(t, os.RemoveAll(root)) })
+	fx := &fixture{}
+	t.Cleanup(func() {
+		// A killed engine leaves its connector's private root.
+		for _, contract := range fx.contracts(t) {
+			if private := filepath.Dir(contract); strings.HasPrefix(filepath.Base(private), "farol-mcp-") {
+				_ = os.RemoveAll(private)
+			}
+		}
+		must(t, os.RemoveAll(root))
+	})
 	// Absolute first: a relative path takes its prefix from the working directory
 	// as it was entered, links included, and the engine refuses such a root.
 	root, err = filepath.Abs(root)
 	must(t, err)
 	root, err = filepath.EvalSymlinks(root)
 	must(t, err)
-	fx := &fixture{root: root}
-	for _, name := range []string{"profile", "profile/computer", "profile/computer/mutations", "profile/chat", "profile/task", "home", "state", "workspace"} {
+	fx.root = root
+	// The app keeps the profile in its state directory under this name, and the
+	// engine finds the desktop's own files beside it.
+	const core = "state/go-core"
+	for _, name := range []string{"state", core, core + "/computer", core + "/computer/mutations", core + "/chat", core + "/task", "home", "workspace"} {
 		must(t, os.Mkdir(filepath.Join(root, name), 0700))
 	}
-	fx.profile, fx.home, fx.state, fx.workspace = filepath.Join(root, "profile"), filepath.Join(root, "home"), filepath.Join(root, "state"), filepath.Join(root, "workspace")
+	fx.profile, fx.home, fx.state, fx.workspace = filepath.Join(root, core), filepath.Join(root, "home"), filepath.Join(root, "state"), filepath.Join(root, "workspace")
 	fx.device, fx.inode = identity(t, fx.profile)
 	return fx
 }
@@ -208,6 +224,17 @@ func (p *peer) await(id string) wire.Response {
 	}
 }
 
+// outcome is that of a request that was started; a protocol error is a
+// failure.
+func (p *peer) outcome(id string) wire.Outcome {
+	p.t.Helper()
+	response := p.await(id)
+	if response.Error != nil || response.Result == nil {
+		p.t.Fatalf("protocol error %+v", response.Error)
+	}
+	return *response.Result
+}
+
 // call answers the outcome of one request; a protocol error is a failure.
 func (p *peer) call(method string, body any, operation string) wire.Outcome {
 	p.t.Helper()
@@ -268,8 +295,10 @@ type engine struct {
 	exited   chan struct{}
 	exit     error
 	ended    bool
-	// sockets are the connectors' private roots, which a killed engine leaves.
-	sockets []string
+	// fresh: the desktop could only ask for a fresh session.
+	fresh bool
+	// pushes counts what the desktop told this engine of itself.
+	pushes int
 }
 
 // serve is the command of a desktop that qualified this profile for mutation
@@ -304,7 +333,7 @@ func (fx *fixture) start(t *testing.T) *engine {
 	lifetime := "host-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	e.lifetime = lifetime
 	e.command = fx.serve(lifetime)
-	fx.before = dirty
+	e.fresh, fx.before = fx.before == dirty, dirty
 	e.command.Stderr = e.stderr
 	input, err := e.command.StdinPipe()
 	must(t, err)
@@ -328,11 +357,6 @@ func (fx *fixture) start(t *testing.T) *engine {
 			}
 		}()
 		defer receive.Close()
-		defer func() {
-			for _, root := range e.sockets {
-				_ = os.RemoveAll(root)
-			}
-		}()
 		if !e.ended {
 			e.end(t)
 		}
@@ -471,42 +495,52 @@ func (e *engine) document(outcome wire.Outcome) (wire.SettingsDocumentState, []b
 	return answer.State, document
 }
 
-// approve adds folder to the settings, which is the owner's consent, and
-// returns the publication the connector opens under.
+// authority makes one change of the authority, as the owner's command does.
+func (e *engine) authority(operation string, change wire.ComputerAuthorityChange) wire.ComputerAuthorityChanged {
+	e.t.Helper()
+	made := e.changed(e.ok("computer.authority.change", change, operation))
+	if made.Status != "done" {
+		e.t.Fatalf("%s: %s %s", operation, made.Status, value(made.Code))
+	}
+	return made
+}
+
+// approve adds folder through the authority, which is the owner's consent, and
+// returns the publication it is served under. The engine names the folder.
 func (e *engine) approve(folder, access string, excluded ...string) wire.ComputerAuthorityPublication {
 	e.t.Helper()
 	device, inode := identity(e.t, folder)
-	state, _ := e.change("approve-"+workspaceID, "add", map[string]any{"id": workspaceID, "home": e.fx.home, "root": folder, "label": "Project", "access": access,
-		"rootIdentity": map[string]string{"device": strconv.FormatUint(device, 10), "inode": strconv.FormatUint(inode, 10)}})
+	e.push(e.fx.standIn(e.t), false)
+	root, label := folder, "Project"
+	made := e.authority("approve", wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace"}`,
+		Add: &wire.ComputerAuthorityAdd{Access: &access, Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label,
+			Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(device, 10), Inode: strconv.FormatUint(inode, 10)}}}})
+	e.fx.folder = value(made.WorkspaceId)
 	if len(excluded) > 0 {
 		paths := []string{}
 		for _, relative := range excluded {
 			paths = append(paths, filepath.Join(folder, relative))
 		}
-		state, _ = e.change("exclude-"+workspaceID, "exclude", map[string]any{"workspaceId": workspaceID, "excludedPaths": paths})
+		input, err := json.Marshal(map[string]any{"workspaceId": e.fx.folder, "excludedPaths": paths})
+		must(e.t, err)
+		made = e.authority("exclude", wire.ComputerAuthorityChange{Command: `{"kind":"computer.update-exclusions","workspaceId":"` + e.fx.folder + `"}`,
+			Change: &wire.SettingsDocumentChange{Kind: "exclude", Now: "2026-12-23T00:00:00.000Z", Input: string(input)}})
 	}
-	if state.Served != "granted" || state.Publication == nil {
-		e.t.Fatalf("the approval was not published: %s %+v", state.Served, state.Publication)
+	if made.State.Served != "granted" || made.State.Publication == nil {
+		e.t.Fatalf("the approval was not published: %s %+v", made.State.Served, made.State.Publication)
 	}
-	return *state.Publication
+	return *made.State.Publication
 }
 
-// connector is one open session of the connector: what the desktop was told and
+// connector is one open session of the connector: what its launch file says and
 // the socket the MCP adapter speaks on.
 type connector struct {
 	*peer
 	identity wire.Identity
 	opened   wire.ComputerConnectorOpened
+	folder   string
 	stream   net.Conn
 	calls    int
-}
-
-// prepare is the desktop's admission of the next MCP process of a launch. Each
-// launch has a contract of its own: one that was prepared is never used again.
-func (e *engine) prepare(launch, operation string) {
-	e.t.Helper()
-	now := data[wire.ComputerLaunchState](e.t, "ComputerLaunchState", e.ok("computer.launch.observe", wire.Empty{}, ""))
-	e.ok("computer.launch.prepare", wire.ComputerLaunchPrepare{Digest: launch, LifecycleId: now.LifecycleId, StopRevision: now.StopRevision}, operation)
 }
 
 // markers are the launch root's members: one that left has none.
@@ -517,18 +551,44 @@ func (fx *fixture) markers(t *testing.T) []string {
 	return found
 }
 
-// connect prepares the launch, opens the connector for a publication, attaches
-// to its socket and joins, as the desktop and the MCP process do.
-func (e *engine) connect(publication wire.ComputerAuthorityPublication, runtime string) *connector {
+// connect starts the connector as the owner's first Connect does and joins it.
+func (e *engine) connect() *connector {
 	e.t.Helper()
-	challenge := buildID
-	lifecycle := filepath.Join(e.fx.state, "mcp-"+runtime)
-	must(e.t, os.Mkdir(lifecycle, 0700))
-	launch := digest(e.lifetime + " " + runtime)
-	e.prepare(launch, "prepare-"+runtime)
-	opened := data[wire.ComputerConnectorOpened](e.t, "ComputerConnectorOpened", e.ok("computer.connector.open", wire.ComputerConnectorOpen{Publication: publication,
-		RuntimeId: runtime, ConnectorGeneration: "1", LaunchDigest: launch, ChallengeSha256: &challenge, LifecycleRoot: &lifecycle}, "open-"+runtime))
-	e.sockets = append(e.sockets, filepath.Dir(opened.Endpoint.SocketPath))
+	client := e.fx.standIn(e.t)
+	e.push(client, false)
+	e.choose(client)
+	e.connects("connect")
+	return e.joins()
+}
+
+// reconnect starts the saved connector in a later run and joins it.
+func (e *engine) reconnect() *connector {
+	e.t.Helper()
+	e.push(e.fx.standIn(e.t), false)
+	if got := e.starts("start", "reconnect"); got != "done" {
+		e.t.Fatal("the start of a later run:", got)
+	}
+	return e.joins()
+}
+
+// joins attaches to the connector that runs as the MCP process does: the launch
+// file its client was given names the socket, and its digest is the member's.
+func (e *engine) joins() *connector {
+	e.t.Helper()
+	contracts := e.fx.contracts(e.t)
+	if len(contracts) == 0 {
+		e.t.Fatal("the client was given no launch file")
+	}
+	raw, err := os.ReadFile(contracts[len(contracts)-1])
+	must(e.t, err)
+	var launch struct{ Opened json.RawMessage }
+	must(e.t, json.Unmarshal(raw, &launch))
+	must(e.t, wire.Validate("ComputerConnectorOpened", launch.Opened))
+	var opened wire.ComputerConnectorOpened
+	must(e.t, json.Unmarshal(launch.Opened, &opened))
+	if seen := e.session(""); seen != opened.Endpoint.Binding {
+		e.t.Fatalf("the window sees %+v, the client was given %+v", seen, opened.Endpoint.Binding)
+	}
 	stream, err := net.Dial("unix", opened.Endpoint.SocketPath)
 	must(e.t, err)
 	e.t.Cleanup(func() { _ = stream.Close() })
@@ -545,7 +605,7 @@ func (e *engine) connect(publication wire.ComputerAuthorityPublication, runtime 
 		e.t.Fatalf("the socket answered another binding: %+v", binding)
 	}
 	must(e.t, stream.SetDeadline(time.Time{}))
-	c := &connector{peer: newPeer(e.t, stream, stream), opened: opened, stream: stream}
+	c := &connector{peer: newPeer(e.t, stream, stream), opened: opened, folder: e.fx.folder, stream: stream}
 	shake := c.ok("core.handshake", wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: binding.BuildId, ProfileId: binding.ProfileId}, "")
 	c.context = &shake.Context
 	c.identity = data[wire.Identity](e.t, "Identity", shake)
@@ -553,7 +613,7 @@ func (e *engine) connect(publication wire.ComputerAuthorityPublication, runtime 
 	if code := c.refused("computer.workspace.catalogue", c.target(nil), ""); code != "COMPUTER_MCP_MEMBER_UNJOINED" {
 		e.t.Fatalf("a call before the join: %q", code)
 	}
-	c.ok("computer.member.join", wire.ComputerMemberJoin{Digest: launch}, "")
+	c.ok("computer.member.join", wire.ComputerMemberJoin{Digest: digest(string(raw))}, "")
 	return c
 }
 
@@ -580,18 +640,18 @@ func (c *connector) target(extra map[string]any) map[string]any {
 func (c *connector) discover() {
 	c.t.Helper()
 	c.ok("computer.workspace.catalogue", c.target(nil), "")
-	c.ok("computer.workspace.bootstrap", c.target(map[string]any{"workspaceId": workspaceID, "relativeDirectory": "."}), "")
+	c.ok("computer.workspace.bootstrap", c.target(map[string]any{"workspaceId": c.folder, "relativeDirectory": "."}), "")
 }
 
 func (c *connector) read(relative string) wire.ComputerReadResponse {
 	c.t.Helper()
 	return data[wire.ComputerReadResponse](c.t, "ComputerReadResponse",
-		c.ok("computer.workspace.read", c.target(map[string]any{"workspaceId": workspaceID, "relativePath": relative}), ""))
+		c.ok("computer.workspace.read", c.target(map[string]any{"workspaceId": c.folder, "relativePath": relative}), ""))
 }
 
 // edit is one exact-hash replacement.
 func (c *connector) edit(relative, digest, old, replacement string) wire.ComputerConnectorEdit {
-	return wire.ComputerConnectorEdit{Execution: c.opened.Execution, CallId: c.callID(), WorkspaceId: workspaceID, RelativePath: relative,
+	return wire.ComputerConnectorEdit{Execution: c.opened.Execution, CallId: c.callID(), WorkspaceId: c.folder, RelativePath: relative,
 		ExpectedSHA256: digest, Edits: []wire.ComputerTextEdit{{OldText: old, NewText: replacement}}}
 }
 
@@ -599,17 +659,19 @@ func (c *connector) edit(relative, digest, old, replacement string) wire.Compute
 func (c *connector) receipt(operation, relative string) wire.Outcome {
 	c.t.Helper()
 	return c.call("computer.workspace.mutation.read", wire.ComputerConnectorMutationRead{Execution: c.opened.Execution, CallId: c.callID(),
-		OperationId: operation, WorkspaceId: workspaceID, RelativePath: relative}, "")
+		OperationId: operation, WorkspaceId: c.folder, RelativePath: relative}, "")
 }
 
-// close is the desktop's Stop of the session.
-func (e *engine) close(c *connector, operation string) wire.ComputerConnectorClosed {
+// close is the owner's Stop of the connector.
+func (e *engine) close(c *connector, operation string) {
 	e.t.Helper()
 	// The MCP process leaves at its normal end.
 	c.ok("computer.member.leave", wire.ComputerMemberLeave{}, "")
-	reason := "owner_stop"
-	return data[wire.ComputerConnectorClosed](e.t, "ComputerConnectorClosed",
-		e.ok("computer.connector.close", wire.ComputerConnectorClose{Binding: c.opened.Endpoint.Binding, Reason: &reason}, operation))
+	stopped := data[wire.ComputerConnectorStopped](e.t, "ComputerConnectorStopped",
+		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}, operation))
+	if stopped.Status != "done" {
+		e.t.Fatalf("stop: %s %s", stopped.Status, value(stopped.Code))
+	}
 }
 
 // absent requires that no file below the engine's own directories holds any of

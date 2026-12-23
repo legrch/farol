@@ -2,8 +2,6 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DesktopAdmission } from "../host/admission";
-import { AuthorityTransitionReservation } from "../host/transition";
 import { TaskMutationGate } from "../task/gate";
 import type { InstalledUpdateRuntimeOptions } from "./runtime";
 import {
@@ -18,6 +16,11 @@ import {
   type InstalledUpdateHostPorts,
   type InstalledUpdateOwner,
 } from "./host";
+import {
+  openAdmission,
+  openAuthority,
+  ScriptedReservation,
+} from "../../../tests/support/desktop-admission";
 
 // Composition with scripted runtime/browser ports. No helper, installed image,
 // real provider or production profile is exercised here; the cases about the
@@ -38,7 +41,7 @@ function fixture(
   },
 ) {
   vi.useFakeTimers();
-  const admission = new DesktopAdmission({
+  const admission = openAdmission({
     chatGptReadonlyTask: () => false,
     directChatStart: () => false,
     chatGptAttachmentTask: () => false,
@@ -47,8 +50,18 @@ function fixture(
     hostCheck: () => false,
     connectorStart: () => false,
   });
-  const transition = new AuthorityTransitionReservation();
+  const transition = new ScriptedReservation();
   const tasks = new TaskMutationGate();
+  const connection = {
+    stop: vi.fn(
+      async (_kind: string, _deadlineAt?: number): Promise<object> => {
+        throw new Error("Unexpected scripted drain");
+      },
+    ),
+    resume: vi.fn(async (_signal: object): Promise<object> => {
+      throw new Error("Unexpected scripted resume");
+    }),
+  };
   const updater = {
     snapshot: () => view,
     initialize: vi.fn(async () => {}),
@@ -90,21 +103,14 @@ function fixture(
         status: "ready" as const,
         settings: guidedSettingsFixture(),
       }),
-      recordSecureMcpDrained: async () => {
-        throw new Error("Unexpected scripted drain");
-      },
     }),
-    authorityTransitions: transition,
+    authority: openAuthority(transition),
     taskMutations: () => tasks,
-    connector: () => null,
+    connection: () => connection as never,
     routes: () => [],
     saved: async () => true,
     launchRoot: () => "/scripted/launch",
     drained: (work) => work(),
-    stopConnector: vi.fn(async () => {}),
-    startConnector: vi.fn(async () => {
-      throw new Error("Unexpected scripted start");
-    }),
     stage: vi.fn(),
     applyLayout: vi.fn(),
   };
@@ -116,6 +122,7 @@ function fixture(
     admission,
     transition,
     tasks,
+    connection,
     updater,
     runtime: () => captured,
   };
@@ -336,7 +343,7 @@ describe("installed update host", () => {
       const claim = f.tasks.tryEnter();
       expect(claim === null).toBe(unknown);
       claim?.release();
-      expect(f.ports.stopConnector).not.toHaveBeenCalled();
+      expect(f.connection.stop).not.toHaveBeenCalled();
       if (unknown) {
         expect(await f.runtime().acquireAdmission(async () => true)).toEqual({
           ok: false,
@@ -392,6 +399,32 @@ describe("installed update host", () => {
     expect(h.reached).toHaveBeenCalled();
   });
 
+  it.each(["hold", "told"] as const)(
+    "gives everything back where the question of %s is lost",
+    async (lost) => {
+      const f = fixture();
+      const release = vi.fn(async () => undefined);
+      vi.spyOn(f.ports.authority, "hold").mockImplementation(async () => {
+        if (lost === "hold") throw new Error("lost");
+        return { held: true, release };
+      });
+      if (lost === "told")
+        vi.spyOn(f.admission, "told").mockRejectedValueOnce(new Error("lost"));
+      const host = createInstalledUpdateHost(f.ports);
+      hosts.push(host);
+      await host.initialize();
+      // An update may be asked for again: nothing was started under it.
+      await expect(
+        f.runtime().acquireAdmission(async () => true),
+      ).resolves.toEqual({ ok: false, code: "UPDATE_WORK_PENDING" });
+      expect(f.admission.installedUpdateAdmission).toBe(false);
+      expect(release).toHaveBeenCalledTimes(lost === "told" ? 1 : 0);
+      const claim = f.tasks.tryEnter();
+      expect(claim).not.toBeNull();
+      claim!.release();
+    },
+  );
+
   it("holds the update when a save cannot be shown to be kept", async () => {
     const h = await atTheSaveWait(async () => false);
     await expect(h.admit()).resolves.toEqual({
@@ -399,5 +432,205 @@ describe("installed update host", () => {
       code: "UPDATE_WORK_PENDING",
     });
     expect(h.reached).not.toHaveBeenCalled();
+  });
+
+  // Go stops the connector for the update and gives it back where it is called
+  // off; the promotion lease and the empty launch root are real.
+  describe("the connector of an update", () => {
+    async function admitted(
+      stopped: object,
+      resumed: object = { status: "done", answer: { outcome: "started" } },
+      quit?: { deadlineAt: number },
+    ) {
+      const root = await fs.realpath(
+        await fs.mkdtemp(path.join(os.tmpdir(), "farol-update-host-")),
+      );
+      roots.push(root);
+      const f = fixture();
+      vi.useRealTimers();
+      const order: string[] = [];
+      f.connection.stop.mockImplementation(async (kind) => {
+        order.push(`stop:${kind}:${f.transition.current() !== null}`);
+        return stopped;
+      });
+      f.connection.resume.mockImplementation(async () => {
+        order.push(
+          `resume:${f.transition.current() !== null}:${f.admission.installedUpdateAdmission}`,
+        );
+        return resumed;
+      });
+      const host = createInstalledUpdateHost({
+        ...f.ports,
+        userData: () => root,
+        launchRoot: () => path.join(root, "launch"),
+        drained: async (work) => {
+          order.push("fence");
+          try {
+            return await work();
+          } finally {
+            order.push("unfence");
+          }
+        },
+      });
+      hosts.push(host);
+      await host.initialize();
+      const acquire = () =>
+        f.runtime().acquireAdmission(
+          async () => true,
+          quit && {
+            kind: "ordinary-quit",
+            deadlineAt: quit.deadlineAt,
+            relaunch: false,
+            requestQuit: false,
+          },
+        );
+      return { ...f, host, order, acquire };
+    }
+    const done = { status: "done", answer: { drain: "drain-1" } };
+
+    it("is stopped once under the hold and the fence, and started by nobody", async () => {
+      const h = await admitted(done);
+      expect(await h.acquire()).toMatchObject({ ok: true });
+      expect(h.order).toEqual(["fence", "stop:update:true", "unfence"]);
+      expect(h.connection.stop).toHaveBeenCalledExactlyOnceWith(
+        "update",
+        undefined,
+      );
+      expect(h.transition.current()).not.toBeNull();
+    });
+
+    it("is given back once, for the drain Go named, after everything is released", async () => {
+      const h = await admitted(done);
+      const result = await h.acquire();
+      if (!result.ok) throw new Error(result.code);
+      await Promise.all([result.release(), result.release()]);
+      expect(h.order.at(-1)).toBe("resume:false:false");
+      expect(h.connection.resume).toHaveBeenCalledExactlyOnceWith({
+        kind: "calledoff",
+        drain: "drain-1",
+      });
+      expect(h.ports.stage).toHaveBeenCalledExactlyOnceWith(
+        "update-abort-connector-resumed",
+      );
+      expect(h.ports.configurationChanged).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      [{ status: "done", answer: { outcome: "start-refused" } }, "refused"],
+      [{ status: "refused", code: "SETTINGS_INPUT_INVALID" }, "refused"],
+      [{ status: "unknown" }, "failed"],
+    ])("says of a call-off answered %j that it %s", async (answer, word) => {
+      const h = await admitted(done, answer);
+      const result = await h.acquire();
+      if (!result.ok) throw new Error(result.code);
+      await result.release();
+      expect(h.ports.stage).toHaveBeenCalledExactlyOnceWith(
+        `update-abort-connector-resume-${word}`,
+      );
+      expect(h.connection.resume).toHaveBeenCalledOnce();
+    });
+
+    // Go keeps the drain of a desktop that it still takes as closed.
+    const closed = { status: "refused", code: "AUTHORITY_CHANGE_IN_PROGRESS" };
+    it("is asked for once more where Go still took the desktop as closed", async () => {
+      const h = await admitted(done);
+      h.connection.resume.mockResolvedValueOnce(closed);
+      const result = await h.acquire();
+      if (!result.ok) throw new Error(result.code);
+      const told = vi.spyOn(h.admission, "told");
+      await result.release();
+      // The release itself, and once more before the second ask.
+      expect(told.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(h.connection.resume.mock.calls).toEqual([
+        [{ kind: "calledoff", drain: "drain-1" }],
+        [{ kind: "calledoff", drain: "drain-1" }],
+      ]);
+      expect(h.ports.stage).toHaveBeenCalledExactlyOnceWith(
+        "update-abort-connector-resumed",
+      );
+    });
+
+    it("reports a refusal that stays, asked twice at most", async () => {
+      const h = await admitted(done, closed);
+      const result = await h.acquire();
+      if (!result.ok) throw new Error(result.code);
+      await result.release();
+      expect(h.connection.resume).toHaveBeenCalledTimes(2);
+      expect(h.ports.stage).toHaveBeenCalledExactlyOnceWith(
+        "update-abort-connector-resume-refused",
+      );
+    });
+
+    it("waits for Go to hold that the desktop is open before it asks", async () => {
+      const h = await admitted(done);
+      const result = await h.acquire();
+      if (!result.ok) throw new Error(result.code);
+      vi.spyOn(h.admission, "told").mockResolvedValueOnce(false);
+      const asked: boolean[] = [];
+      const told = vi.mocked(h.admission.told);
+      h.connection.resume.mockImplementation(async () => {
+        asked.push(told.mock.calls.length > 1);
+        return { status: "done", answer: { outcome: "started" } };
+      });
+      await result.release();
+      expect(asked).toEqual([true]);
+    });
+
+    it("says nothing where the connector did not run before", async () => {
+      const h = await admitted(done, {
+        status: "done",
+        answer: { outcome: "skipped" },
+      });
+      const result = await h.acquire();
+      if (!result.ok) throw new Error(result.code);
+      await result.release();
+      expect(h.ports.stage).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { status: "refused", code: "CONNECTOR_STOP_UNCONFIRMED" },
+      { status: "unknown" },
+      { status: "done", answer: {} },
+    ])("holds the update back after a stop answered %j", async (stopped) => {
+      const h = await admitted(stopped);
+      expect(await h.acquire()).toEqual({
+        ok: false,
+        code: "UPDATE_WORK_DRAIN_UNCONFIRMED",
+      });
+      expect(h.connection.stop).toHaveBeenCalledOnce();
+      expect(h.connection.resume).not.toHaveBeenCalled();
+      expect(h.transition.current()).toBeNull();
+      expect(h.admission.installedUpdateAdmission).toBe(false);
+    });
+
+    it("starts nothing again once the app quits", async () => {
+      const h = await admitted(done);
+      const result = await h.acquire();
+      if (!result.ok) throw new Error(result.code);
+      h.admission.beginQuit();
+      await result.release();
+      expect(h.connection.resume).not.toHaveBeenCalled();
+    });
+
+    it("passes the deadline of the Quit it is prepared in", async () => {
+      const deadlineAt = Date.now() + 60_000;
+      const h = await admitted(done, undefined, { deadlineAt });
+      h.admission.beginQuit();
+      h.updater.applyOnNormalQuit.mockImplementation(async () => {
+        const result = await h.acquire();
+        if (!result.ok) throw new Error(result.code);
+        await result.release();
+        return { status: "skipped", code: "UPDATE_NOT_INSTALLED" };
+      });
+      await h.host.quitPreparation.prepare({
+        deadlineAt,
+        canStartEffect: () => true,
+      });
+      expect(h.connection.stop).toHaveBeenCalledExactlyOnceWith(
+        "update",
+        deadlineAt,
+      );
+      expect(h.connection.resume).not.toHaveBeenCalled();
+    });
   });
 });

@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { vi } from "vitest";
 import { createConfigurationDeep } from "../../apps/desktop/configuration/deep";
-import { DesktopAdmission } from "../../apps/desktop/host/admission";
 import type { OperationRecord } from "../../apps/desktop/bridge/operation";
 import { createOperationLedger } from "../../apps/desktop/chat/ledger";
 import { memoryLedger } from "./ledger";
@@ -10,6 +9,7 @@ import {
   guidedSettingsFixture,
 } from "../fixtures/guided-onboarding";
 import { scriptedDeepPorts } from "./deep-configuration-ports";
+import { openAdmission, openAuthority } from "./desktop-admission";
 
 // Test-only. The desktop's own ledger rules run over a ledger in memory; the
 // route, connector, owner and every main-owned helper are scripted. This exercises the
@@ -123,7 +123,7 @@ export async function deepFixture() {
   state.connector = connector;
   state.route = route;
 
-  const admission = new DesktopAdmission({
+  const admission = openAdmission({
     chatGptReadonlyTask: () => false,
     directChatStart: () => false,
     chatGptAttachmentTask: () => false,
@@ -164,6 +164,7 @@ export async function deepFixture() {
     connectorStartInFlight: () => state.connectorStart,
     summaryFenceRecovery: () => null,
     desktopAdmission: admission,
+    authority: openAuthority(),
     operationLedger,
     buildIdentity: { buildId: fixtureBuildId },
     configurationFailure: ((error: string) => ({ ok: false, error })) as never,

@@ -33,7 +33,6 @@ import (
 	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
 	selftestdesktop "github.com/legrch/farol/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
-	"github.com/legrch/farol/modules/computer/desktop/stop"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/infra/admission"
@@ -141,8 +140,8 @@ func (a *computerArea) connector() (*connectordesktop.Connector, error) {
 		if err != nil {
 			return nil, err
 		}
-		operations := a.stores.operationsLog(a.lifetime, connector.ProcessEnd)
-		connector.Log, a.owned.support = operations, a.owned.supportOver(operations.Service)
+		a.owned.log = a.stores.operationsLog(a.lifetime, connector.ProcessEnd)
+		connector.Log, a.owned.support = a.owned.log, a.owned.supportOver(a.owned.log.Service)
 		return connector, nil
 	})
 }
@@ -374,7 +373,6 @@ func (s *ComputerIngress) ownerMethods() map[string]desktop.Method {
 // authority.
 func (s *ComputerIngress) Methods() map[string]desktop.Method {
 	methods := s.ownerMethods()
-	maps.Copy(methods, stop.ForOwner(s.stopOwner).Methods())
 	maps.Copy(methods, check.ForOwner(s.checkOwner).Methods())
 	maps.Copy(methods, connectordesktop.Selected(s.peer, s.route.Selected))
 	return methods

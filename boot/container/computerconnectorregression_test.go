@@ -58,7 +58,7 @@ func TestComputerConnectorConstructorRefusalDoesNotPoisonRetirement(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	method := s.Methods()["computer.connector.open"]
+	method := connectorOpening(s)
 	request := desktop.Request{RequestID: "request", OperationID: "expired-open", Body: body}
 	out, err := method.Handle(context.Background(), request)
 	if err != nil || out == nil || out.Status != "refused" || out.Code != "connector_open_refused_before_publication" || len(out.Data) != 0 {
@@ -76,7 +76,7 @@ func TestComputerConnectorConstructorRefusalDoesNotPoisonRetirement(t *testing.T
 }
 
 // A publication that may have committed is never a refusal: the handler passes
-// the failure through untouched and the real server reports it as unknown.
+// the failure through untouched, which its caller reads as unknown.
 func TestComputerConnectorLostPublicationNeverClaimsConstructorRefusal(t *testing.T) {
 	s, journal, _, _, in := newConnectorFixture(t)
 	journal.lost = true
@@ -84,7 +84,7 @@ func TestComputerConnectorLostPublicationNeverClaimsConstructorRefusal(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := s.Methods()["computer.connector.open"].Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "lost-open", Body: body})
+	out, err := connectorOpening(s).Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "lost-open", Body: body})
 	if out != nil || err == nil || failure.Of(err) != failure.Unknown {
 		t.Fatal("lost publication was not passed through as an unclassified-or-unknown failure", out, err)
 	}
@@ -98,15 +98,8 @@ func TestComputerConnectorLostPublicationNeverClaimsConstructorRefusal(t *testin
 	} {
 		s, journal, _, _, in := newConnectorFixture(t)
 		setup(journal)
-		methods := map[string]desktop.Method{"computer.connector.open": s.Methods()["computer.connector.open"]}
-		peer := taskWireTestConnectMethods(t, methods, wire.Context{ProfileId: s.root.peer.ProfileId, BackendGeneration: s.root.peer.BackendGeneration})
-		raw, err := json.Marshal(in)
-		if err != nil {
-			t.Fatal(err)
-		}
-		response := peer.call("computer.connector.open", "wire-open", string(raw))
-		if response.Result == nil || response.Result.Status != "unknown" || response.Result.Code == nil || *response.Result.Code != "owner_outcome_unknown" {
-			t.Fatal(name, "server did not report the possibly committed publication as unknown", response.Result, response.Error)
+		if opened, err := s.Open(context.Background(), "lost-open", in); opened != nil || failure.Of(err) != failure.Unknown {
+			t.Fatal(name, "the possibly committed publication was not reported as unknown", opened, err)
 		}
 		if journal.publications != 1 || !connectorShutdownKeepsUncertainty(s) {
 			t.Fatal(name, "uncertainty was not retained")
@@ -124,7 +117,7 @@ func TestComputerConnectorFailedReadbackAfterAdmitIsUnknownWithItsCause(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := s.Methods()["computer.connector.open"].Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "readback-open", Body: body})
+	out, err := connectorOpening(s).Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "readback-open", Body: body})
 	if out != nil || err == nil || failure.Of(err) != failure.Unknown || !errors.Is(err, readback) {
 		t.Fatal("failed readback was not unknown with its cause", out, err)
 	}
@@ -143,7 +136,7 @@ func TestComputerConnectorPreAdmitRefusalStaysRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := s.Methods()["computer.connector.open"].Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "pre-admit-open", Body: body})
+	out, err := connectorOpening(s).Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "pre-admit-open", Body: body})
 	if err != nil || out == nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
 		t.Fatal("pre-Admit refusal changed class", out, err)
 	}
@@ -169,7 +162,7 @@ func TestComputerConnectorCancelAfterPublicationIsUnknownButBeforeIsRefused(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	method := s.Methods()["computer.connector.open"]
+	method := connectorOpening(s)
 	out, err := method.Handle(ctx, desktop.Request{RequestID: "request", OperationID: "cancel-open", Body: body})
 	if out != nil || err == nil || failure.Of(err) != failure.Unknown {
 		t.Fatal("cancelled Open after publication was not unknown", out, err)
@@ -188,7 +181,7 @@ func TestComputerConnectorCancelAfterPublicationIsUnknownButBeforeIsRefused(t *t
 	before, journal, _, _, in := newConnectorFixture(t)
 	early, stop := context.WithCancel(context.Background())
 	stop()
-	out, err = before.Methods()["computer.connector.open"].Handle(early, desktop.Request{RequestID: "request", OperationID: "early-open", Body: body})
+	out, err = connectorOpening(before).Handle(early, desktop.Request{RequestID: "request", OperationID: "early-open", Body: body})
 	if out != nil || err == nil || hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") || !strings.Contains(err.Error(), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE") {
 		t.Fatal("cancellation before publication changed its refusal", out, err)
 	}
@@ -205,7 +198,7 @@ func TestComputerConnectorCancelAfterPublicationIsUnknownButBeforeIsRefused(t *t
 	if body, err = json.Marshal(in); err != nil {
 		t.Fatal(err)
 	}
-	out, err = failed.Methods()["computer.connector.open"].Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "start-open", Body: body})
+	out, err = connectorOpening(failed).Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "start-open", Body: body})
 	if out != nil || failure.Of(err) != failure.Unknown || !errors.Is(err, sentinel) || !hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
 		t.Fatal("endpoint start failure after publication lost its cause or certainty", out, err)
 	}
@@ -233,7 +226,7 @@ func TestComputerConnectorPartialStartFailureClosesItsTransportOnce(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := s.Methods()["computer.connector.open"].Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "partial-open", Body: body})
+	out, err := connectorOpening(s).Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "partial-open", Body: body})
 	if out != nil || failure.Of(err) != failure.Unknown || !errors.Is(err, sentinel) || !hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
 		t.Fatal("partial start failure gave an endpoint or lost its cause or uncertainty", out, err)
 	}

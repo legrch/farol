@@ -121,8 +121,8 @@ already stopped profile after cold launch has no such volatile receipt and stays
 unobserved. This is current-backend presentation, not persisted stop authority,
 automatic reconnection, native closure proof or installed acceptance.
 
-Trusted root now exposes `computer.connector.open/close` only on the inherited
-host pipe. Open consumes the current acknowledged Go Settings publication,
+Only Go opens and closes a session: its connector start and stop, in process. No
+wire method does. Open consumes the current acknowledged Go Settings publication,
 mints the execution correlations above and registers a private socket on that
 same backend. A clean ordinary Close releases its participant instead of
 revoking it, so the next Open of the same generation resumes it with a fresh
@@ -156,10 +156,11 @@ connector. A failed or uncertain start retains its slot and cannot be upgraded
 to clean by a later shutdown. Root withdraws ingress before shutdown IO; shutdown
 cancels liveness before waiting for the bounded effect gate.
 
-The TypeScript host adapter retains exact original open/close replies. The socket
-adapter authenticates the selected binding and then performs the canonical
-handshake. It bounds pending calls, request history, frames and writes, and never
-reconnects or retries automatically. Transport loss cannot become a known result.
+The start owner in Go opens and closes the session; the desktop asks neither and
+keeps no reply of them. The socket adapter of the MCP process authenticates the
+selected binding and then performs the canonical handshake. It bounds pending
+calls, request history, frames and writes, and never reconnects or retries
+automatically. Transport loss cannot become a known result.
 The normal desktop now selects `computer-go-launch.json`. The MCP entrypoint
 loads that protected launch once, joins the existing adapter drain lifecycle and
 connects to this exact backend. It never constructs a workspace helper, shell or
@@ -233,20 +234,14 @@ effect that may have happened stays unknown: it is never read or recorded as
 unreachable.
 
 The record rules decide every connector change the desktop asks for
-([how the desktop asks](settings.md#how-the-desktop-asks)). Of the
-connector's decisions, Go makes two: the transport verdict of a tunnel sample
-(below) and what may be resumed after a launch. TypeScript still makes the
-others.
+([how the desktop asks](settings.md#how-the-desktop-asks)). Go makes every one of
+the connector's decisions.
 
-`tests/fixtures/connector-record-cases.json` holds the record rows, recorded
-while TypeScript still decided them; nothing records them again. In
-`tests/fixtures/connector-verdict-cases.json` the `transport` rows are frozen as
-well: Go alone decides them now. Its other rows are written by the test of the
-same name under `tests/unit/`, run with `FAROL_WRITE_FIXTURES=1`, from the current
-owners; the `resume` rows ask Go's own rule, so writing them again proves nothing
-about it. Where Go is deliberately stricter, a row keeps
-the desktop's answer and names the difference: do not align Go with the desktop
-there.
+`tests/fixtures/connector-record-cases.json` and
+`connector-verdict-cases.json` hold the rows recorded while TypeScript still
+decided them. Both are frozen: nothing records them again. Where Go is
+deliberately stricter, a row keeps the desktop's answer and names the
+difference: do not align Go with the desktop there.
 
 ## The key and the app check
 
@@ -279,7 +274,8 @@ either.
   before a start. A key file that cannot be read records nothing.
 - The record these commands write (the tunnel, the credential and its fence, the
   pending check and the attachment) is no change of
-  `computer.settings.document.change`, which refuses each of them.
+  `computer.settings.document.change`, which reads only what the
+  [desktop records itself](settings.md#how-the-desktop-asks).
 - `infra/repos/custody` holds the key and claim files, under the private and
   state directories the core was started over. A key is saved where its private
   file opens: one that does not open is an error and not a missing key, and no
@@ -294,13 +290,14 @@ in the body of `configure`; no answer, record, log or receipt carries it.
 `desktop/custody` answers the record port over `app/services/settings`, and the
 package comment of the service states the lock order.
 
-The desktop still owns its one [reservation](authority.md), its admissions, the
-connector start and its knowledge of the connector process. What Go cannot see of
-them travels with a request: `configure` says that the desktop holds the
-reservation until the answer, without which the change is refused, and both
-`configure` and `attach` say whether it holds a connector running or unresolved.
-Go adds what its own tunnel owner holds. The window keeps the last `configure`
-answer's recovery only to show it and to name it back; Go judges the name.
+`configure` holds the one [reservation](authority.md) of the authority in Go and
+the connector's slot until its answer; where another holds either it is refused.
+Whether a connector runs or is unresolved is what the tunnel owner and the start
+owner hold; no request says it. The desktop sends a key change only after Go took
+its [facts](authority.md#the-desktops-facts). Save-and-connect is not among these
+calls: it is one command of [the connector's owner](#what-the-desktop-asks). The
+window keeps the last `configure` answer's recovery only to show it and to name it
+back; Go judges the name.
 
 `tests/integration/custody` replays
 `tests/fixtures/connector-credential-cases.json`: each path of the removed
@@ -329,12 +326,11 @@ Where Go differs from what the desktop did, on purpose:
 - A claim of a recovery that Go does not hold is refused at the save step of
   save-and-connect, not at its admission.
 
-## The Go owner of a start (not yet called)
+## The Go owner of a start
 
 `app/services/start` owns the start of the connector, its repair, the recovery of
 a lost transport, the supervision that decides one and
-[every stop](#one-owner-of-every-stop). Nothing composes it yet:
-the desktop still does all of it. Its ports are in
+[every stop](#one-owner-of-every-stop). Its ports are in
 `app/ports/capability/start.go`; `desktop/start` answers the record port over
 `app/services/settings`, the reservation port over `app/services/authority` and
 the key port over `app/services/custody`, which the tunnel's configuration already
@@ -343,7 +339,7 @@ asks.
 `StartSession`, which stands where the desktop's host bridge stands: every open
 and close of the backend goes through it, and only the session's own refusal
 before publication is classified. The composer gives it the publication of a
-Computer generation, the launch folder and the closing of the saved chat. Each
+Computer generation and the launch folder. Each
 call has its own bound, the publication and the closing included, and what is
 composed returns when its context ends. The one exception is the publication
 effects gate, whose wait no context ends.
@@ -353,7 +349,8 @@ does, taking none for a caller that stopped waiting. `desktop/lifecycle` answers
 the lifecycle port over `app/services/lifecycle` with `Owner`. The launch root's
 one [receipt store](#launch-root-owners) is the receipt port. The
 original Stop owner of `app/services/connector` is the record of stops, and
-`Slot` of `infra/admission` is the task slot.
+`Slot` of `infra/admission` is the [task
+slot](#the-task-slot-in-checks-and-verifications).
 
 - `Start` runs the desktop's sequence in its order: the refusals, the stop of a
   repair, the withdrawal of the live proof, the shipped client, the executable,
@@ -383,11 +380,10 @@ An answer is done, refused (nothing was sent or written) or unknown, which also
 covers a start that failed after it had an effect. Nothing is retried. The package
 comment states the lock order.
 
-`tests/integration/connector-start-cases.test.ts` records each path of the desktop
-with its answer, its calls in order and the digest of the settings, a crash after
-each step of a repair included; `tests/integration/start` replays them. The rows
-are recorded again while the desktop still does this, and are frozen at the
-switch.
+`tests/integration/start` replays `tests/fixtures/connector-start-cases.json`:
+each path of the removed desktop code with its answer, its calls in order and the
+digest of the settings, a crash after each step of a repair included. The rows are
+frozen: nothing records them again.
 
 Where Go differs, on purpose:
 
@@ -407,6 +403,11 @@ Where Go differs, on purpose:
 - A plain start is refused while a Stop of the lifecycle is unconfirmed, or
   cannot be read; a repair stops and confirms again, and a fresh session then
   stops the whole way. The desktop asks before a recovery only.
+- The owner's Stop runs over a saved runtime of unknown outcome: it ends what
+  runs and settles the Stops that nobody confirmed. The saved unknown stays, for
+  no rule clears it, and the answer is unknown with
+  `CONNECTOR_RUNTIME_OUTCOME_UNKNOWN`. The desktop refuses the Stop and leaves
+  running what runs.
 - An unknown runtime that could not be recorded restricts every later start of
   the process, whatever refused the record. The desktop keeps it only where the
   settings were unavailable.
@@ -416,7 +417,7 @@ Where Go differs, on purpose:
 A repair, a recovery, a failed challenge, the resume's drain, an authority
 change's original stop, the owner's Stop and Quit run one ordered halt, one at a
 time (`app/services/start/stop.go`): begin the lifecycle's Stop, wait for the
-members, stop the tunnel, close what is served and the session, and confirm under
+members, stop the tunnel, close the session, and confirm under
 the revision of that Stop. A step that fails ends the confirmation, not the halt:
 the tunnel is stopped and the session closed whatever the lifecycle said.
 
@@ -463,33 +464,144 @@ Where Go differs from the desktop, on purpose:
 - The rows of Quit's Stop and of a recovery's halt are Farol's own (`Setup`).
   The desktop says `You`.
 
-### The switch
+### What the desktop asks
 
-| Desktop today                                                                     | Becomes                            |
-| --------------------------------------------------------------------------------- | ---------------------------------- |
-| `connector.start` and `connector.repair` (`configuration/connector.ts`)           | `Start`                            |
-| The start of save-and-connect, under its own reservation                          | `Start` with `Held`                |
-| The resume of a launch (`configuration/assembly.ts`)                              | The resume owner's call of `Start` |
-| `startCancellation` and the start in flight (`boot/quit.ts`, `connector/stop.ts`) | `Withdraw` and its `Settled`       |
-| The 30 s watch and the power events (`connector/supervisor.ts`)                   | `Observe` and `Signal`             |
-| `recoverConnectorTransport`                                                       | Inside `Observe`                   |
+`app/services/connection` is what the desktop calls of this owner and of the
+[resume owner](#the-go-owner-of-the-automatic-resume):
+`computer.connector.start`, `stop`, `connect`, `observe` and `signal`, and
+`computer.resume.signal`. `bridge/connection.ts` asks each once, under its own
+operation ID; a lost answer is unknown, the state is read again and nothing is
+sent twice. A read that expires ends alone and does not end the core's pipe. It
+follows `observe`, whose answers carry the newest state and the recoveries not
+yet told, and keeps what Go last showed once the core is gone.
 
-The switch deletes `connector/{start,recovery,watch}.ts`, the capture and
-recovery functions of `connector/supervisor.ts`, and their tests.
-`connector/unrecorded.ts` stays while the desktop's Stop uses it. The ports still
-without an owner in Go, or with one that lacks a call:
+- `connector/command.ts` asks the owner's start, repair, stop and
+  save-and-connect, and builds the window's receipt from the one step the answer
+  names. It keeps the window's one connector command at a time.
+- `connector/launch.ts` tells Go that the launch is done and that a command was
+  answered.
+- `connector/supervisor.ts` passes sleep and wake on and projects what Go shows.
+  `check-health` records nothing: over an ended or unhealthy tunnel it asks Go to
+  sample.
+- `connector/remote.ts` reads the tunnel Go owns. It configures and starts none.
+- `host/collect.ts` asks `stop` of kind `quit` once, whenever a core runs, with the
+  deadline of the Quit; over a start under way it is eight seconds at most, so that
+  the core can close behind it. Only `done` confirms it.
+- `update/host.ts` asks `stop` of kind `update` once, under its hold and the
+  execution fence, and goes on only over `done` with a `drain`. An update that is
+  called off releases everything first and then sends `calledoff` with that `drain`
+  once. A Quit sends none.
 
-- of the [desktop's facts](authority.md#the-desktops-facts), the recheck of the
-  installed image alone;
-- the task slot in the checks and verifications, which do not claim it yet.
+`observe` also names the connector's `session`: its binding, whether it is `open`
+and, once closed, why it `ended`. It is the session of the running or starting
+connector, or the last one of this run; before the first open there is none. It is
+read in the same look as the tunnel, so a binding is never paired with another
+connector, and its change raises the sequence. No endpoint, socket path, launch
+file or secret is told. `open` ends with an acknowledged close: one of unknown
+outcome leaves it `true` while `running` is already `false`.
 
-## The Go owner of the automatic resume (not yet called)
+| `ended`  | Closed by                                                            |
+| -------- | -------------------------------------------------------------------- |
+| `owner`  | The owner's Stop                                                     |
+| `quit`   | Quit                                                                 |
+| `update` | An installed update                                                  |
+| `change` | A change of the authority, a drain of Farol's own, or a repair       |
+| `lost`   | A recovery of a lost transport, or a start whose record was not kept |
+
+The desktop holds no binding of its own for a session Go opened. It reads the
+one in the newest observation each time: of an `open` session only while
+`running` is also true, never once the core is gone, and only of this core and
+build (`bridge/connection.ts`, `bridge/connector-host.ts`). The health view,
+`check-health`'s polling evidence, the connection check, the app verification and
+the self test use it, and refuse without it. The owner-stopped view is drawn from
+a closed session whose `ended` is `owner`, over Go's stopped health answer for
+that binding, which Go gives only while the session's recovery is settled.
+
+Of such a session the desktop knows the binding alone. It compares the binding
+of a verification receipt, and leaves the execution and the challenge the receipt
+names to Go, which holds both.
+
+A lost save-and-connect answer is unknown and nothing is sent again. The window
+shows the key saved only where no key was stored before and one is shown for that
+tunnel now; a replaced key looks the same either way, and a missing one may still
+be written.
+
+### The task slot in checks and verifications
+
+`Slot` of `infra/admission` has two claims. A start, a resume's drain and a change
+of the authority or the key claim it alone (`Claim`). A change over an idle
+connector claims it too, from the connector's Stop to the end of the change; the
+verification of a folder does not, because it claims the slot itself. `Busy` says
+that anybody holds the slot and `Claimed` that one claim holds it alone: a caller
+that must hold it proves that with `Claimed`. A check or a verification
+claims it as a check (`Check`): checks do not refuse each other, because one runs
+inside another (the desktop's connection check records the attachment before it
+ends), and the desktop's admissions keep two of the owner's apart. Each kind
+refuses the other at once; neither waits.
+
+A start never runs a check inside itself. It asks the tunnel client's doctor and
+publishes a challenge, and no check's owner. The resume gives its two holds back
+before it checks a folder, so that check claims the slot as any other.
+
+| Claimed by                        | Held                          | Refused with                                                        |
+| --------------------------------- | ----------------------------- | ------------------------------------------------------------------- |
+| The connection check's claim      | From a first claim to its end | `CHATGPT_TASK_IN_PROGRESS`                                          |
+| Its preparation and its arming    | Inside that hold              | `CHATGPT_TASK_IN_PROGRESS`                                          |
+| `custody.Claim`, of the app check | For the command               | `CHATGPT_TASK_IN_PROGRESS`                                          |
+| `custody.Attach`, of the proof    | For the command               | `CONNECTOR_ALREADY_RUNNING`                                         |
+| `folder.Verify`                   | For the command               | `CONNECTOR_STOP_REQUIRED`, or `CODEX_HOST_TASK_IN_PROGRESS` (Agent) |
+
+While a check holds the slot, a start answers `CONNECTOR_ALREADY_RUNNING`, the
+resume waits, the supervision neither records nor recovers, a change of the key
+answers `CONNECTOR_ALREADY_RUNNING`, a change of the authority answers
+`CONNECTOR_STOP_REQUIRED` and one that drains
+`AUTHORITY_CHANGE_IN_PROGRESS`.
+
+From the beginning of a Stop until its record is written no check begins that
+could send (`Slot.Stop`): the connection check's claim and hold, the hold of kind
+`check` and `custody.Claim` are refused, so no challenge is spent for a connector
+that is being stopped. What a check already sent is still recorded. A start and a
+repair of the owner are refused meanwhile too, as saving and connecting is, with
+`CONNECTOR_ALREADY_RUNNING`, and a Stop withdraws the one it finds.
+
+The hold of a connection check ends with its confirmation, its refusal, an
+unknown or unrecorded Send, and any preparation, arming or record of a Send that
+fails or loses its caller. A repeated step of a check that already got further
+leaves the hold, because its Send may be under way. The desktop can give a check
+up without a further call, so a check asked nothing for five minutes loses its
+hold. A record of what became of a Send, and the confirmation, are never refused
+for the slot.
+
+No Go owner covers the whole of an app check or of a deep test: the Send and the
+wait for the receipt are the desktop's, and Go sees no end of them.
+`computer.authority.hold` of kind `check` covers them. It claims as a check, so
+the checks which it covers go on under it.
+
+A check that lasts between its calls, the connection check and that hold, never
+locks the owner out. `EndChecks` takes the slot back from each:
+
+- the owner's Stop, a Quit's and an installed update's, unless an unfinished
+  original stop refuses it;
+- the removal of a folder, and a change of a folder's access to `read`, unless an
+  Agent or another holder of the authority refuses it.
+
+The ended connection check is settled at once as a superseded one is: `refused
+before send` where it was never armed, `unknown` after that. No later step of it is
+taken, the record of its Send and its confirmation answer unknown, and it is never
+sent again. A command of a check under way ends by itself. Every other change, the
+key's included, a start and a repair are refused while a check holds the slot. A
+resume refused for the slot, or for a change of the authority or an Agent that
+holds it, sent nothing and is asked again after each command and every 30 seconds,
+until it is made or an owner's Stop, a write of the settings or a Quit ends it.
+
+One `Slot` is composed in `serve` for all of them: the start owner, the
+connection check, custody and the folder owner.
+
+## The Go owner of the automatic resume
 
 `app/services/resume` owns what Farol does by itself with the saved connection:
 at launch, after a command, after a delay over an unknown file mark and after an
-update that was called off. Nothing composes it yet: the desktop still does all
-of it (`connector/{resumption,resume,automatic,quiet}.ts`,
-`configuration/recheck.ts`).
+update that was called off.
 
 - One run at a time, on one goroutine that `Close` ends and joins. `Suspend`
   holds runs and the delay until `Wake`.
@@ -514,7 +626,8 @@ of it (`connector/{resumption,resume,automatic,quiet}.ts`,
   once another write has moved it, nothing is spent, stopped or withdrawn, and a
   write among the withdrawals ends them. Farol looks again.
 - `CalledOff` gives the connection back for exactly the record the update's drain
-  published, once.
+  published, once. It is refused, and the drain kept, while Go still takes the
+  desktop as closed: the desktop then tells its facts again and asks once more.
 - The ports are in `app/ports/capability/resume.go`; `desktop/resume` answers the
   record port over `app/services/settings`. Its folder check is the owner's
   ordinary `computer.verify-workspace`: admitted by the
@@ -528,10 +641,9 @@ of it (`connector/{resumption,resume,automatic,quiet}.ts`,
   where it asked nothing, without them or over an original stop, and records
   nothing of the runtime.
 
-`tests/integration/connector-resume-cases.test.ts` records each path of the
-desktop with the order of its calls; `tests/integration/resume` replays them. The
-rows are recorded again while the desktop still does this, and are frozen at the
-switch.
+`tests/integration/resume` replays `tests/fixtures/connector-resume-cases.json`:
+each path of the removed desktop code with the order of its calls. The rows are
+frozen: nothing records them again.
 
 Where Go differs, on purpose:
 
@@ -548,23 +660,6 @@ Where Go differs, on purpose:
   is answered once.
 - Looks after several commands coalesce into one.
 
-### The switch
-
-| Desktop today                                                  | Becomes                                                                                                   |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `startConnectorResume` (`boot/quit.ts`)                        | `Launch`, last in startup                                                                                 |
-| `around` of each product command (`configuration/assembly.ts`) | `Answered`, `View`, `Stop`, `Stopped`                                                                     |
-| `cancelStartupConnectorResume` (`configuration/observed.ts`)   | `Supersede`                                                                                               |
-| `createUpdateAbortConnectorRecovery` (`update/host.ts`)        | `CalledOff`                                                                                               |
-| The power events                                               | `Suspend` and `Wake`                                                                                      |
-| Quit                                                           | `Close`                                                                                                   |
-| The admissions `quiet.busy` reads in the turn of the stop      | `Quiet` of the [desktop's facts](authority.md#the-desktops-facts), held until the stop and its record end |
-
-It needs wire methods for those calls and, for its folder check, the adapters the
-[authority's owner](authority.md) still lacks. The row of a drain's stop and the
-desktop's admissions are answered.
-It deletes the five files above and their tests.
-
 ## Launch root owners
 
 Go alone decides the three states under the launch root that say whether work may
@@ -578,13 +673,13 @@ launch or receipt method.
 | ------------------------------------------------------- | ---------------------- | --------------------- |
 | `mcp-lifecycle/`                                        | `lifecycle`            | `lifecycle`           |
 | `execution-fence/` and `execution-fence-mutation.lock/` | `fence`                | `fence`               |
-| `connector-verification-receipt.json`                   | `receipt`              | `receipt`             |
+| `connector-verification-receipt.json`                   | none                   | `receipt`             |
 
 The receipt has one port, `repo.VerificationReceipt`, and one store with one
-lock, which boot composes once for the launch root. `computer.receipt.clear` and
-a start clear it. `computer.receipt.confirm` and a drain of the
-[authority](authority.md) remove it under one certificate with one digest. A
-failure is refused before the unlink and unknown from it on.
+lock, which boot composes once for the launch root and its askers use directly.
+A start clears it. A drain of the [authority](authority.md) removes it under one
+certificate with one digest. A failure is refused before the unlink and unknown
+from it on.
 
 The execution fence covers a member's call for as long as the core runs it: a
 summary phase and such a call never overlap. It does not cover a command that
@@ -593,11 +688,11 @@ shell marker for one, and no product code does, so a chat may be compacted while
 such a command still runs. TypeScript had the same gap.
 
 A Stop and a preparation or a confirmation are ordered by a revision, the
-owner's lifetime and the number of its newest Stop. A Stop answers it, the
-desktop's read of the state answers the current one, and a preparation and a
-confirmation carry the one the desktop saw last. One that is not current is
-refused and writes nothing, however late it is served, so a Stop is served while
-a preparation waits for a member to leave.
+owner's lifetime and the number of its newest Stop. A Stop answers it, a read of
+the state answers the current one, and a preparation and a confirmation carry
+the one their asker saw last. One that is not current is refused and writes
+nothing, however late it runs, so a Stop is taken while a preparation waits for
+a member to leave.
 
 - An unreadable, foreign or half-written file refuses new work and is left
   where it is. A start's fence reconciliation drops what the context store no
@@ -647,17 +742,19 @@ core, and it closes itself. The next core finds its marker and no lock.
 
 ### The desktop calls
 
-`computer.launch.{prepare,stop,wait,confirm,observe,drain,release}` and
-`computer.receipt.{clear,confirm}` are all the desktop asks. A preparation is
-served in the order of the pipe, so a Stop sent after it wins, and a second one
-revokes the first. `drain` holds the execution fence for an installed update
+`computer.launch.{observe,drain,release}` are all the desktop asks. The launch is
+prepared, stopped and confirmed inside the core, by a start and by the drains;
+a second preparation revokes the first. `drain` holds the execution fence for an installed update
 until `release`, or until the desktop connection ends. Raising, lowering,
 releasing and reconciling the fence happen inside the context owner and cross no
 pipe. A fresh start is part of the core's own start and passes an inherited Stop.
+So does the successor of a run whose drain it has proven, after it excluded every
+member and found no shell command unproven: the end of that Stop is known. It
+acknowledges nothing. Any other inherited Stop stays unconfirmed, and only the
+owner's Stop or a repair settles it.
 
-Without a core the desktop prepares nothing, drains nothing and proves no
-receipt cleanup. A Stop asked of a core that is gone, or whose answer was lost,
-stays unconfirmed for the run.
+Without a core the desktop drains nothing. A Stop asked of a core that is gone,
+or whose answer was lost, stays unconfirmed for the run.
 
 The closed reconciliation of the TypeScript owner was removed with it; its
 callers had been removed before. Go reads a pending `reconciling-` claim and
@@ -714,29 +811,16 @@ again.
 
 ### The desktop calls
 
-`modules/computer/desktop/tunnel` serves `computer.tunnel.{configure,doctor,start,
-observe,stop,probe,withdraw,admit}`. The longer calls answer with a job; `observe` with `next`
+`modules/computer/desktop/tunnel` serves `computer.tunnel.{observe,probe}`; the
+configuration, the check, the start and the stop of the client are Go's own, in
+process, and no wire method asks for them. A probe answers with a job; `observe` with `next`
 takes its result, or a lifecycle report, from a queue, and every answer carries the
 owner's state. A refused answer says that the call changed nothing and may be asked
-again. An unknown one says that it may have. Each Stop received is counted in the
-order of the pipe, and a start that names an older count is withdrawn, so a Stop
-wins over every start the desktop asked for before it saw that stop. The key never
-crosses: a configuration carries its `file:` reference.
+again. An unknown one says that it may have. Each Stop is counted.
 
-Who decides what: Go decides whether the process may be configured, started or
-stopped, how it ended and what a sample says of the transport; a sample of another
-generation than the running one is unknown. The desktop decides whether the owner
-still wants a call, and keeps what Go cannot know.
-
-A configuration or start asks the desktop's final yes when its preparation is
-done, right before the write or the spawn: Go queues `admit` with the job and
-waits at most ten seconds for `computer.tunnel.admit`. The desktop asks its
-admission right before it sends that yes. A Stop, a `withdraw` or silence
-refuses, and nothing is written or spawned; a refused yes answers a start as
-refused. A yes whose answer was lost leaves the job unknown. Admission can be
-withdrawn without a Stop: the desktop sends `withdraw` with the job, which stops
-nothing that runs and moves no count. It notices a withdrawal within 50 ms; what
-is withdrawn after the yes was sent does not hold the effect back.
+Go decides whether the process may be configured, started or stopped, how it ended
+and what a sample says of the transport; a sample of another generation than the
+running one is unknown.
 
 A `computer.tunnel.observe` that outlasts its deadline ends alone: at most sixteen
 such reads are awaited, and a late answer is still taken, because it may carry the
@@ -746,8 +830,8 @@ because its answer is late, is no evidence.
 
 `apps/desktop/connector/remote.ts` is the desktop's side. It keeps Go's last state
 for the callers that must answer at once, and what Go cannot know: that an answer
-was lost. A lost answer to configure, start or stop is unknown for the life of the
-process and is never asked again. A core that is gone leaves a tunnel it owned
+was lost. A Stop whose answer was lost is not sent again: what became of it is
+read. A core that is gone leaves a tunnel it owned
 unconfirmed, although the anchor has ended its group.
 
 Whether a launch resumes, and which folders it checks first, is the

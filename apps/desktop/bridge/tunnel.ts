@@ -2,13 +2,10 @@ import { randomUUID } from "node:crypto";
 import { BridgeError, RequestNotSentError, type Client } from "./client.ts";
 import {
   validate,
-  type ComputerTunnelConfigure,
-  type ComputerTunnelDoctor,
   type ComputerTunnelJob,
   type ComputerTunnelObservation,
   type ComputerTunnelObserve,
   type ComputerTunnelProbe,
-  type ComputerTunnelStart,
   type Json,
   type Outcome,
 } from "./wire.ts";
@@ -24,9 +21,6 @@ import {
 export type TunnelSubmission =
   | Readonly<{ status: "done"; job: string }>
   | Readonly<{ status: "refused" | "unknown"; code: string }>;
-
-/** Whether the caller still admits the effect. Asked right before each try. */
-export type Admission = () => boolean;
 
 // Calls the client may make without an answer having taken them.
 const neverSent: readonly string[] = [
@@ -50,60 +44,11 @@ export class TunnelBridge {
       new Promise<void>((resolve) => setTimeout(resolve, millis)),
   ) {}
 
-  configure(body: ComputerTunnelConfigure, admitted?: Admission) {
-    return this.submit(
-      "computer.tunnel.configure",
-      "ComputerTunnelConfigure",
-      body as unknown as Json,
-      true,
-      admitted,
-    );
-  }
-  doctor(body: ComputerTunnelDoctor) {
-    return this.submit(
-      "computer.tunnel.doctor",
-      "ComputerTunnelDoctor",
-      body as unknown as Json,
-      false,
-    );
-  }
-  start(body: ComputerTunnelStart, admitted?: Admission) {
-    return this.submit(
-      "computer.tunnel.start",
-      "ComputerTunnelStart",
-      body as unknown as Json,
-      true,
-      admitted,
-    );
-  }
-  /** The final yes for a job that Go has prepared and asked about. */
-  admit(body: ComputerTunnelJob, admitted: Admission) {
-    return this.submit(
-      "computer.tunnel.admit",
-      "ComputerTunnelJob",
-      body as unknown as Json,
-      true,
-      admitted,
-    );
-  }
-  stop() {
-    return this.submit("computer.tunnel.stop", "Empty", {}, true);
-  }
-  /** Says that one job is no longer admitted. It stops nothing. */
-  withdraw(body: ComputerTunnelJob) {
-    return this.submit(
-      "computer.tunnel.withdraw",
-      "ComputerTunnelJob",
-      body as unknown as Json,
-      true,
-    );
-  }
   probe(body: ComputerTunnelProbe) {
     return this.submit(
       "computer.tunnel.probe",
       "ComputerTunnelProbe",
       body as unknown as Json,
-      false,
     );
   }
 
@@ -152,18 +97,11 @@ export class TunnelBridge {
     method: string,
     shape: string,
     body: Json,
-    effect: boolean,
-    admitted?: Admission,
   ): Promise<TunnelSubmission> {
     if (!validate(shape, body))
       return { status: "refused", code: "invalid_request" };
-    // Every try is the same operation: a refused one ran nothing.
-    const operationId = effect ? randomUUID() : undefined;
     for (let attempt = 0; ; attempt++) {
-      // Nothing is awaited between this question and the write.
-      if (admitted && !admitted())
-        return { status: "refused", code: "CONNECTOR_ADMISSION_WITHDRAWN" };
-      const answer = await this.once(method, body, operationId);
+      const answer = await this.once(method, body);
       const wait = pausesMillis[attempt];
       if (
         answer.status !== "refused" ||
@@ -175,11 +113,7 @@ export class TunnelBridge {
     }
   }
 
-  private async once(
-    method: string,
-    body: Json,
-    operationId: string | undefined,
-  ): Promise<TunnelSubmission> {
+  private async once(method: string, body: Json): Promise<TunnelSubmission> {
     const id = randomUUID();
     let outcome;
     try {
@@ -194,7 +128,6 @@ export class TunnelBridge {
     try {
       outcome = await this.client.request(method, body, {
         id,
-        ...(operationId === undefined ? {} : { operationId }),
         timeoutMs: timeoutMillis,
       });
     } catch (error) {
@@ -206,11 +139,7 @@ export class TunnelBridge {
         ? { status: "refused", code: error.code }
         : { status: "unknown", code: error.code };
     }
-    if (
-      !validate("Outcome", outcome) ||
-      outcome.requestId !== id ||
-      outcome.operationId !== operationId
-    )
+    if (!validate("Outcome", outcome) || outcome.requestId !== id)
       return { status: "unknown", code: "tunnel_response_invalid" };
     if (outcome.status === "refused" || outcome.status === "unavailable")
       return {

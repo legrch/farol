@@ -233,9 +233,9 @@ it("keeps ordinary publications and the retirement exchange admissible beyond th
     // repeatable effects and the retirement exchange all run.
     for (let i = 0; i < 8; i++) await publish(client);
     await client.request(
-      "computer.connector.close",
+      "computer.connector.stop",
       {},
-      { operationId: "close" },
+      { operationId: "stop" },
     );
     await client.request(
       "core.retirement.prepare",
@@ -246,7 +246,7 @@ it("keeps ordinary publications and the retirement exchange admissible beyond th
     await client.request("core.retirement.ack", {}, { operationId: "ack" });
     expect(calls.slice(before).map((call) => call.method)).toEqual([
       ...Array.from({ length: 8 }, () => "computer.settings.document.publish"),
-      "computer.connector.close",
+      "computer.connector.stop",
       "core.retirement.prepare",
       "computer.settings.document.publish",
       "core.retirement.ack",
@@ -333,7 +333,7 @@ it("keeps all three ordered reads and ordinary calls alive beyond the old stream
     expect(retained.pending.size).toBe(0);
     expect(calls.at(-1)!.id).toMatch(/^desktop-call:[0-9a-f-]{36}:6002$/u);
     for (const method of [
-      "computer.connector.close",
+      "computer.connector.stop",
       "core.retirement.prepare",
       "core.retirement.ack",
     ]) {

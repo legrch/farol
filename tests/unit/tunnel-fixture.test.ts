@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
-import os from "node:os";
 import { expect, it, vi } from "vitest";
 
 import { spawnCore, type Client } from "../../apps/desktop/bridge/client";
+import { profileParent } from "../support/settings";
 import { tunnelFixture } from "../support/tunnel";
 
 // No build and no core: only what the fixture leaves behind.
@@ -14,7 +14,7 @@ vi.mock("../../apps/desktop/bridge/client", async (original) => ({
 }));
 
 const left = async (prefix: string) =>
-  (await fs.readdir(os.tmpdir())).filter((name) => name.startsWith(prefix));
+  (await fs.readdir(profileParent())).filter((name) => name.startsWith(prefix));
 
 it.each(["build", "core"])(
   "removes its folder when the %s fails to start",

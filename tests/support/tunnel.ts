@@ -1,23 +1,30 @@
-// The tunnel as the product runs it, over disposable parts: the real `farol
-// serve` built from this tree, the desktop's runtime over the real frames, and
-// a local Node script for tunnel-client. It listens on loopback only and takes
-// no tunnel, account or key.
+// A tunnel Go owns, read by the desktop, over disposable parts: the
+// real `farol serve` built from this tree, the desktop's runtime over the real
+// frames, and a local Node script for tunnel-client. It listens on loopback
+// only and takes no tunnel or account, and its key is invented. Go alone starts
+// and stops it: the fixture asks as the owner's Connect and Stop do.
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 
 import { spawnCore, type Client } from "../../apps/desktop/bridge/client";
+import { qualifyProfileLaunch } from "../../apps/desktop/bridge/profile";
 import { TunnelBridge } from "../../apps/desktop/bridge/tunnel";
+import type { Json } from "../../apps/desktop/bridge/wire";
 import {
   SecureMcpConnectorRuntime,
   type ConnectorRuntimeLifecycleObservation,
 } from "../../apps/desktop/connector/remote";
+import { connectStandIn, launchFiles, standIn } from "./connect";
+import { profileParent } from "./settings";
+
+// The binary's identity, which the connector takes only as a digest.
+const buildId = "b".repeat(64);
 
 export async function tunnelFixture(prefix: string) {
   const root = await fs.realpath(
-    await fs.mkdtemp(path.join(os.tmpdir(), prefix)),
+    await fs.mkdtemp(path.join(profileParent(), prefix)),
   );
   let client: Client | undefined;
   // Removes the fixture, whatever closing the core says. The core ends
@@ -26,6 +33,9 @@ export async function tunnelFixture(prefix: string) {
     try {
       await client?.close();
     } finally {
+      // A killed core leaves its connector's private folder.
+      for (const file of await launchFiles(root))
+        await fs.rm(path.dirname(file), { recursive: true, force: true });
       await fs.rm(root, { recursive: true, force: true });
     }
   };
@@ -40,20 +50,50 @@ export async function tunnelFixture(prefix: string) {
 
 async function parts(root: string, spawned: (client: Client) => void) {
   const binary = path.join(root, "farol");
-  execFileSync("go", ["build", "-o", binary, "./cmd/farol"], {
-    cwd: path.resolve(import.meta.dirname, "../.."),
-  });
-  const client = await spawnCore(
-    binary,
-    "tunnel-fixture",
-    "development",
-    15_000,
+  execFileSync(
+    "go",
+    [
+      "build",
+      "-ldflags",
+      `-X github.com/legrch/farol/boot.BuildID=${buildId}`,
+      "-o",
+      binary,
+      "./cmd/farol",
+    ],
+    { cwd: path.resolve(import.meta.dirname, "../..") },
   );
+  // The app's layout: the profile is in the state directory.
+  const state = path.join(root, "state");
+  const profileRoot = path.join(state, "go-core");
+  for (const folder of ["computer/mutations", "chat", "task"])
+    await fs.mkdir(path.join(profileRoot, folder), {
+      recursive: true,
+      mode: 0o700,
+    });
+  const profileId = randomUUID();
+  const qualified = qualifyProfileLaunch({
+    profileId,
+    root: profileRoot,
+    home: root,
+  });
+  if (qualified.state !== "qualified") throw new Error(qualified.code);
+  const client = await spawnCore(binary, profileId, buildId, 15_000, {
+    profile: qualified.profile,
+    ownerId: "owner-desktop",
+    computerId: randomUUID(),
+    storeMode: "create",
+    stateDirectory: state,
+    settingsMutations: true,
+    hostLifetimeId: randomUUID(),
+    childLaunchId: randomUUID(),
+  });
   spawned(client);
   const observed: ConnectorRuntimeLifecycleObservation[] = [];
   const tunnel = new TunnelBridge(client);
   const link = {
     tunnel,
+    // Go's connector owner shows nothing here: the tunnel's own reads stand.
+    connection: { seen: undefined },
     get backendAvailable() {
       try {
         void client.verifiedContext;
@@ -63,7 +103,7 @@ async function parts(root: string, spawned: (client: Client) => void) {
       }
     },
   };
-  const connector = path.join(root, "connector");
+  const connector = path.join(state, "secure-mcp-connector");
   const runtime = new SecureMcpConnectorRuntime(
     { root: connector, homePath: root, tempPath: root },
     {
@@ -71,6 +111,15 @@ async function parts(root: string, spawned: (client: Client) => void) {
       onLifecycleObservation: (observation) => observed.push(observation),
     },
   );
+  const call = async (method: string, body: Json) => {
+    const answer = await client.request(method as never, body, {
+      operationId: randomUUID(),
+      timeoutMs: 30_000,
+    });
+    if (answer.status !== "ok") throw new Error(answer.code ?? method);
+    return answer.data;
+  };
+
   return {
     root,
     client,
@@ -79,35 +128,34 @@ async function parts(root: string, spawned: (client: Client) => void) {
     pidFile: path.join(connector, "runtime/tunnel-client.pid"),
     /**
      * Writes the fake tunnel-client, which reports ready on its own loopback
-     * port and then runs `behaviour`, and answers the start that selects it.
+     * port and then runs `behaviour`, and answers the file that was written.
      */
     async select(behaviour: string) {
-      const executablePath = path.join(root, "tunnel-client.cjs");
-      const body =
-        `#!${process.execPath}\n` +
-        'const fs = require("node:fs");\n' +
-        'const http = require("node:http");\n' +
-        'const { spawn } = require("node:child_process");\n' +
-        "const option = (name) => process.argv[process.argv.indexOf(name) + 1];\n" +
-        'fs.writeFileSync(option("--pid.file"), String(process.pid));\n' +
-        "const publish = () => {\n" +
-        '  const server = http.createServer((request, response) => response.end("ok"));\n' +
-        '  server.listen(0, "127.0.0.1", () => {\n' +
-        '    const file = option("--health.url-file");\n' +
-        '    fs.writeFileSync(file + ".tmp", `http://127.0.0.1:${server.address().port}\\n`, { mode: 0o600 });\n' +
-        '    fs.renameSync(file + ".tmp", file);\n' +
-        "  });\n" +
-        "};\n" +
-        behaviour;
-      await fs.writeFile(executablePath, body, { mode: 0o700 });
-      return {
-        executablePath,
-        executableSha256: createHash("sha256").update(body).digest("hex"),
-        connectorGeneration: 1,
-        computerGeneration: 1,
-        buildId: "b".repeat(64),
-        launchContractSha256: "c".repeat(64),
-      };
+      return standIn(root, behaviour);
+    },
+    /** Connects over the selected client and lets the runtime read what Go owns. */
+    async start(
+      executable: Readonly<{ path: string; sha256: string }>,
+    ): Promise<string> {
+      await connectStandIn(call, { root, home: root, executable });
+      const { runtimeGeneration } = (await tunnel.observe({})).state;
+      if (runtimeGeneration === undefined) throw new Error("no tunnel runs");
+      await runtime.observeTransport(runtimeGeneration);
+      return runtimeGeneration;
+    },
+    /** Stops it as the owner does, and returns once the core shows it ended and proven gone. */
+    async stop(): Promise<void> {
+      const stopped = await call("computer.connector.stop", { kind: "owner" });
+      if ((stopped as { status: string }).status !== "done")
+        throw new Error("CONNECTOR_STOP_UNCONFIRMED");
+      // Read apart from the queue, whose results the runtime takes.
+      for (;;) {
+        const { state } = await tunnel.observe({});
+        if (state.unresolved) throw new Error("CONNECTOR_STOP_UNCONFIRMED");
+        if (!state.running) break;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      await runtime.observeTransport("");
     },
   };
 }

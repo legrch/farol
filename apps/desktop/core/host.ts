@@ -38,15 +38,15 @@ import {
 import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contract";
 import { SettingsDocuments, SettingsPolicyBridge } from "../bridge/settings.ts";
 import { TunnelBridge } from "../bridge/tunnel.ts";
+import { ConnectionBridge } from "../bridge/connection.ts";
 import { LifetimeBridge } from "../bridge/lifetime.ts";
+import { DesktopFactsBridge } from "../bridge/facts.ts";
 import {
   type SupportExportRequest,
   type ChatReadonlyPrepare,
   type Context,
   type CoreRetirementAcknowledged,
   type ComputerConnectorBinding,
-  type ComputerStopAdmitRequest,
-  type ComputerStopAdvanceRequest,
   type ComputerCheckClaimRequest,
   type ComputerCheckPrepareRequest,
   type ComputerCheckAdvanceRequest,
@@ -63,7 +63,6 @@ import type { QualificationObserver } from "../bridge/metrics.ts";
 import { encodeShellLaunch } from "../bridge/shell.ts";
 import { GoComputerAuthority } from "./authority.ts";
 import { ContinuityStatusBridge } from "../bridge/continuity.ts";
-import { OriginalStopBridge } from "../bridge/stop.ts";
 import { ConnectionCheckBridge } from "../bridge/check.ts";
 import { exportSupport } from "../bridge/evidence.ts";
 import { acceptRetirementAck, acceptRetirementPrepared } from "./retirement.ts";
@@ -131,7 +130,6 @@ const unpublished = (status: "refused" | "unknown") =>
 export class DesktopGoCore {
   private readonly authority: GoComputerAuthority;
   private readonly continuity: ContinuityStatusBridge;
-  private readonly originalStop: OriginalStopBridge;
   private readonly connectionCheck: ConnectionCheckBridge;
   private readonly connector: ConnectorHostBridge | undefined;
   // The read-only ChatGPT task, which Go alone reads, holds and sends.
@@ -149,8 +147,12 @@ export class DesktopGoCore {
   readonly liveTasks: TaskRegistryBridge;
   // Go's owner of the one tunnel client, which lives and ends with this core.
   readonly tunnel: TunnelBridge;
+  // Go's owner of the connector's starts, stops, resume and supervision.
+  readonly connection: ConnectionBridge;
   // Go's owner of the Computer launch root: Stop, drain and receipt.
   readonly lifetime: LifetimeBridge;
+  // What only the desktop knows, pushed to Go and held there with this core.
+  readonly facts: DesktopFactsBridge;
   // The ledger of one-shot ChatGPT operations; it is recovered once, at start.
   readonly operations: OperationLedgerBridge;
   // The prepared ChatGPT task, which Go alone holds and judges.
@@ -184,12 +186,16 @@ export class DesktopGoCore {
       this.authority.serve(state.served, state.publication),
     );
     this.continuity = new ContinuityStatusBridge(client);
-    this.originalStop = new OriginalStopBridge(client);
     this.connectionCheck = new ConnectionCheckBridge(client);
     this.connector =
       buildId === undefined
         ? undefined
-        : new ConnectorHostBridge(client, client.verifiedContext, buildId);
+        : new ConnectorHostBridge(
+            client,
+            client.verifiedContext,
+            buildId,
+            () => this.connection.session,
+          );
     this.readonlyTasks = new ReadonlyTaskBridge(client);
     this.historyBridge = new ChatHistoryBridge(client);
     this.retiredArchiveReader = new RecoveryArchiveReader(
@@ -203,7 +209,9 @@ export class DesktopGoCore {
     this.codexDiscovery = new CodexDiscoveryBridge(client);
     this.liveTasks = new TaskRegistryBridge(client);
     this.tunnel = new TunnelBridge(client);
+    this.connection = new ConnectionBridge(client, this.documents);
     this.lifetime = new LifetimeBridge(client);
+    this.facts = new DesktopFactsBridge(client);
     this.operations = new OperationLedgerBridge(client);
     this.preparedTasks = new PreparedTaskBridge(client);
     this.retainedConversation = new RetainedConversationBridge(client);
@@ -296,13 +304,6 @@ export class DesktopGoCore {
       throw new BridgeError("unavailable", "host_core_closing");
     return this.continuity.observe();
   }
-  // The trusted Desktop owns original effect calls; protected C7 Go custody
-  // owns the phases. These methods are never exposed to the renderer.
-  observeOriginalStop() {
-    if (this.closeResult)
-      throw new BridgeError("unavailable", "host_original_stop_unavailable");
-    return this.originalStop.status();
-  }
   // Original explicit Test connection, not ordinary deep-test, an automatic
   // startup action, or a renderer-selected verification bypass.
   claimConnectionCheck(input: ComputerCheckClaimRequest) {
@@ -324,21 +325,6 @@ export class DesktopGoCore {
     if (this.closeResult)
       throw new BridgeError("unavailable", "host_connection_check_unavailable");
     return this.connectionCheck.observe(operationId);
-  }
-  beginOriginalStop(input: ComputerStopAdmitRequest) {
-    if (this.closeResult)
-      throw new BridgeError("unavailable", "host_original_stop_unavailable");
-    return this.originalStop.begin(input);
-  }
-  advanceOriginalStop(input: ComputerStopAdvanceRequest) {
-    if (this.closeResult)
-      throw new BridgeError("unavailable", "host_original_stop_unavailable");
-    return this.originalStop.advance(input);
-  }
-  refuseOriginalStop(id: string) {
-    if (this.closeResult)
-      throw new BridgeError("unavailable", "host_original_stop_unavailable");
-    return this.originalStop.refuse(id);
   }
   // Go serves the approval of the document it holds, under its own turn.
   async publishCurrent(): Promise<void> {
@@ -416,30 +402,8 @@ export class DesktopGoCore {
       throw new BridgeError("unavailable", "host_settings_policy_unavailable");
     return this.settingsPolicy.decide(revision, facts, command);
   }
-  openComputerConnector(
-    runtimeId: string,
-    launchDigest: string,
-    challengeSha256: string,
-    lifecycleRoot: string,
-    recoveryFrom?: ComputerConnectorBinding,
-  ) {
-    if (this.closeResult || !this.connector)
-      throw new BridgeError("unavailable", "host_connector_unavailable");
-    const settings = this.settings();
-    return this.connector.open({
-      publication: this.authority.settingsMutationPublication(
-        settings.computer.generation,
-      ),
-      runtimeId,
-      connectorGeneration: String(settings.connectors.secureMcp.generation),
-      launchDigest,
-      challengeSha256,
-      lifecycleRoot,
-      ...(recoveryFrom ? { recoveryFrom } : {}),
-    });
-  }
   currentComputerConnectorBinding() {
-    return this.connector?.currentBinding;
+    return this.backendAvailable ? this.connector?.currentBinding : undefined;
   }
   // Launch qualification only; workspace/task grants still decide each command.
   get shellAvailable(): boolean {
@@ -456,38 +420,17 @@ export class DesktopGoCore {
       return false;
     }
   }
-  computerConnectorClosureReceipt() {
-    return this.connector?.closureReceipt;
-  }
-  computerConnectorOwnerStoppedReceipt() {
+  computerConnectorOwnerStoppedBinding() {
     return this.backendAvailable
-      ? this.connector?.ownerStoppedReceipt
+      ? this.connector?.ownerStoppedBinding
       : undefined;
   }
-  closeComputerConnector(
-    reason?: "owner_stop",
-    originalStopParent?: string,
-  ): Promise<void> {
-    if (
-      originalStopParent !== undefined &&
-      (!this.connector || this.closeResult)
-    )
-      return Promise.reject(
-        new BridgeError(
-          "unavailable",
-          "host_original_stop_connector_unavailable",
-        ),
-      );
-    return (
-      this.connector?.close(reason, originalStopParent) ?? Promise.resolve()
-    );
-  }
   observeComputerConnectorOwnerStoppedHealth(
-    receipt: import("../bridge/connector-host.ts").ConnectorClosureReceipt,
+    binding: Readonly<ComputerConnectorBinding>,
   ) {
     if (!this.backendAvailable || !this.connector)
       throw new BridgeError("unavailable", "host_connector_unavailable");
-    return this.connector.observeOwnerStoppedHealth(receipt);
+    return this.connector.observeOwnerStoppedHealth(binding);
   }
   observeComputerConnectorHealth(
     expectedInstanceId: string,
@@ -526,11 +469,11 @@ export class DesktopGoCore {
 
   private selfTestManager(): SelfTestManager {
     this.settingsMutationProfile();
-    if (!this.connector || !this.connector.availableBinding)
+    if (!this.connector || !this.connector.currentBinding)
       throw new BridgeError("unavailable", "host_connector_unavailable");
     if (
       this.selfTests &&
-      !isDeepStrictEqual(this.connector.availableBinding, this.selfTestBinding)
+      !isDeepStrictEqual(this.connector.currentBinding, this.selfTestBinding)
     ) {
       if (!this.selfTests.canRetire())
         throw new BridgeError("unavailable", "self_test_original_unconfirmed");
@@ -539,7 +482,7 @@ export class DesktopGoCore {
     }
     if (!this.selfTests) {
       const originalBinding = Object.freeze({
-        ...this.connector.availableBinding,
+        ...this.connector.currentBinding,
       });
       this.selfTestBinding = originalBinding;
       this.selfTests = new SelfTestManager(
@@ -548,8 +491,8 @@ export class DesktopGoCore {
         () => {
           this.settingsMutationProfile();
           if (
-            !this.connector?.availableBinding ||
-            !isDeepStrictEqual(this.connector.availableBinding, originalBinding)
+            !this.connector?.currentBinding ||
+            !isDeepStrictEqual(this.connector.currentBinding, originalBinding)
           )
             throw new BridgeError("unavailable", "host_connector_unavailable");
         },
@@ -563,7 +506,7 @@ export class DesktopGoCore {
   }
   private selfTestObserver(): SelfTestObserver {
     this.settingsMutationProfile();
-    const original = this.connector?.availableBinding;
+    const original = this.connector?.currentBinding;
     if (!original)
       throw new BridgeError("unavailable", "host_connector_unavailable");
     const binding = Object.freeze({ ...original });
@@ -573,8 +516,8 @@ export class DesktopGoCore {
       () => {
         this.settingsMutationProfile();
         if (
-          !this.connector?.availableBinding ||
-          !isDeepStrictEqual(this.connector.availableBinding, binding)
+          !this.connector?.currentBinding ||
+          !isDeepStrictEqual(this.connector.currentBinding, binding)
         )
           throw new BridgeError("unavailable", "host_connector_unavailable");
       },
@@ -602,7 +545,7 @@ export class DesktopGoCore {
     if (
       this.selfTests &&
       this.selfTestBinding &&
-      isDeepStrictEqual(this.connector?.availableBinding, this.selfTestBinding)
+      isDeepStrictEqual(this.connector?.currentBinding, this.selfTestBinding)
     )
       return this.selfTests.observe(workspaceId, selection);
     return this.selfTestObserver().observe(workspaceId, selection);
@@ -633,13 +576,7 @@ export class DesktopGoCore {
     // turns, and is joined before EOF wherever the other polls are.
     const turnsPolled = this.routeTurns?.close();
     const contextPolled = this.contextSession?.close();
-    try {
-      await this.connector?.close();
-    } catch (error) {
-      retirementError = error;
-    }
     if (
-      retirementError === undefined &&
       retire &&
       this.completeRetirement &&
       this.browserConnected &&
@@ -657,6 +594,7 @@ export class DesktopGoCore {
         // pipe for explicit ACK; do not use transport loss to stop this pump.
         await turnsPolled;
         await contextPolled;
+        await this.connection.unfollow();
         await this.pump?.stop();
         if (this.pump && this.pump.state !== "stopped")
           throw new BridgeError(
@@ -698,6 +636,7 @@ export class DesktopGoCore {
           contextPolled,
           this.pump?.stop(),
           this.documents.stop(),
+          this.connection.unfollow(),
         ]);
         if (
           (this.pump && this.pump.state !== "stopped") ||
@@ -719,6 +658,7 @@ export class DesktopGoCore {
     const results = await Promise.allSettled([
       this.pump?.stop(),
       this.documents.stop(),
+      this.connection.unfollow(),
       this.freshSession
         ? this.client.closeAndObserve().then((terminal) => {
             confirmFreshTerminal(terminal);

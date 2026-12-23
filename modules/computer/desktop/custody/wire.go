@@ -99,7 +99,6 @@ func (c Calls) configure(ctx context.Context, request desktop.Request) (*desktop
 			command.Setup.Recovery = &service.Recovery{Generation: desktop.Uint(named.Generation), Revision: desktop.Uint(named.Revision), TunnelID: named.TunnelId}
 		}
 	}
-	ctx = with(ctx, facts{reserved: body.Reserved, running: body.Running, unresolved: body.Unresolved})
 	result, err := c.Custody.Configure(ctx, command)
 	if err != nil {
 		return nil, err
@@ -160,7 +159,6 @@ func (c Calls) attach(ctx context.Context, request desktop.Request) (*desktop.Ou
 		asked := scope(*body.Scope)
 		command.Scope = &asked
 	}
-	ctx = with(ctx, facts{running: body.Running})
 	result, err := c.Custody.Attach(ctx, command)
 	if err != nil {
 		return nil, err

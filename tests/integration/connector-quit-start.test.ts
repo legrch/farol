@@ -3,21 +3,16 @@ import {
   type ConfigurationConnectorPorts,
   type ConnectorSetupCommand,
 } from "../../apps/desktop/configuration/connector";
-import { createConnectorStart } from "../../apps/desktop/connector/start";
-import { createConnectorStop } from "../../apps/desktop/connector/stop";
 import { admissionFixture } from "../support/desktop-admission";
-import { connectorStartHost } from "../support/connector-start-ports";
 import vm from "node:vm";
 import { afterEach, expect, it, vi } from "vitest";
 import { goCoreQuitClosers } from "../../apps/desktop/go-core-quit-closers";
 import { collectFromContext } from "../support/quit-collect";
 import { createCell } from "../../apps/desktop/host/cell";
-import { observeOperation } from "../../apps/desktop/operations/observe";
-import { drainComputerConnector } from "../../apps/desktop/connector/drain";
 import { createQuitDrain } from "../../apps/desktop/quit/drain";
 
-// Execute the actual start observer with Main's actual stop and the real Quit collection,
-// with controlled ports and time. No Electron, provider, process or profile evidence is claimed.
+// The real Quit collection over a start still in flight, with a scripted Go and
+// controlled time. No Electron, provider, process or profile evidence is claimed.
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((yes) => (resolve = yes));
@@ -25,43 +20,31 @@ function deferred<T>() {
 }
 afterEach(() => vi.useRealTimers());
 
-function fixture(honoursCancellation = false, startupAdmission = false) {
+function fixture(startupAdmission = false) {
   vi.useFakeTimers();
   vi.setSystemTime(1_000_000);
   const pending = deferred<void>();
-  const cancelled = vi.fn(() => pending.resolve());
-  const beginStop = vi.fn(async () => {});
-  const waitForStop = vi.fn(async () => {});
-  const confirmStop = vi.fn(async () => {});
-  const connector = {
-    stop: vi.fn(async () => {}),
-    observeStopAttempt: <T>(work: () => Promise<T>) => work(),
-  };
+  // Go answers no Stop while the start never settles.
+  const stop = vi.fn(
+    (_kind: string, _deadlineAt: number) => new Promise<never>(() => {}),
+  );
   const core = {
+    connection: { seen: undefined, stop },
     close: vi.fn(async () => {}),
-    closeComputerConnector: vi.fn(async () => {}),
-    observeOriginalStop: vi.fn(async () => ({ restricted: false })),
   };
   const context = vm.createContext(
     admissionFixture({
-      AbortController,
       Date,
       setTimeout,
       clearTimeout,
       goCoreQuitClosers,
-      drainComputerConnector,
-      observeOperation,
-      operationsStore: () => ({ record() {} }),
       connectorStartInFlight: null,
-      connectorStartCancellation: null,
       startupConnectionChecking: startupAdmission,
       CONNECTOR_START_QUIT_BUDGET_MS: 8_000,
-      secureMcpConnectorRuntime: connector,
       desktopGoCore: core,
       bridge: {
         relay: createCell<unknown>(null),
       },
-      computerMcpLifecycle: () => ({ beginStop, waitForStop, confirmStop }),
       installedUpdates: { close: async () => {} },
       pendingChatGptAttachmentTask: null,
       activeCodexAgentCheck: null,
@@ -75,30 +58,11 @@ function fixture(honoursCancellation = false, startupAdmission = false) {
       stopRuntime() {},
     }),
   );
-  // The stop lives in the connector module now; the same live owners are read
-  // through the context at call time, as main's late getters read its own.
-  context.stopAndConfirmComputerMcp = createConnectorStop({
-    secureMcpConnectorRuntime: () => context.secureMcpConnectorRuntime,
-    desktopGoCore: () => context.desktopGoCore,
-    operationsStore: () => context.operationsStore(),
-    createLifecycle: () => context.computerMcpLifecycle(),
-  }).stopAndConfirmComputerMcp;
-  // The module writes the start-flight fields back to the object Main's own
-  // Quit collection reads, as Main assigns its own.
-  const observeStart = createConnectorStart(
-    connectorStartHost(context as Record<string, unknown>),
-  ).observeConnectorStart as (work: () => Promise<unknown>) => Promise<unknown>;
-  const start = vi.fn(() => {
-    const signal = context.connectorStartCancellation?.signal as
-      AbortSignal | undefined;
-    signal?.addEventListener("abort", () => {
-      if (honoursCancellation) cancelled();
-    });
-    return pending.promise;
-  });
+  const start = vi.fn(() => pending.promise);
+  // As the connector commands keep it while Go's start is under way.
   const originalStart = startupAdmission
     ? Promise.resolve()
-    : observeStart(start);
+    : (context.connectorStartInFlight = start());
   const actualCollect = collectFromContext(context);
   const collectOnce = vi.fn(actualCollect);
   const record = vi.fn(async () => {});
@@ -118,12 +82,8 @@ function fixture(honoursCancellation = false, startupAdmission = false) {
     start,
     originalStart,
     pending,
-    cancelled,
     core,
-    connector,
-    beginStop,
-    waitForStop,
-    confirmStop,
+    stop,
   };
 }
 
@@ -140,37 +100,18 @@ it("Quit bounds a never-settling admitted start, names connector unconfirmed and
   });
   expect(f.quit).toHaveBeenCalledOnce();
   expect(f.core.close).toHaveBeenCalledOnce();
-  expect(f.confirmStop).not.toHaveBeenCalled();
   // A late original completion cannot re-enter the expired Stop sequence or
   // upgrade the receipt. No second Start or cleanup is dispatched.
   f.pending.resolve();
   await f.originalStart;
   await vi.advanceTimersByTimeAsync(0);
-  expect(f.waitForStop).not.toHaveBeenCalled();
-  expect(f.connector.stop).not.toHaveBeenCalled();
+  expect(f.stop).toHaveBeenCalledExactlyOnceWith("quit", 1_008_000);
   expect(f.core.close).toHaveBeenCalledOnce();
   expect(f.record).toHaveBeenCalledOnce();
   expect(f.start).toHaveBeenCalledOnce();
 });
 
-it("Quit cancels a cooperative admitted start and confirms its existing Stop", async () => {
-  const f = fixture(true);
-  f.drain.onBeforeQuit({ preventDefault() {} });
-  await vi.advanceTimersByTimeAsync(0);
-  expect(f.cancelled).toHaveBeenCalledOnce();
-  expect(f.record).toHaveBeenCalledExactlyOnceWith({
-    drained: true,
-    unconfirmed: [],
-  });
-  expect(f.quit).toHaveBeenCalledOnce();
-  expect(f.core.close).toHaveBeenCalledOnce();
-  expect(f.connector.stop).toHaveBeenCalledOnce();
-  expect(f.confirmStop).toHaveBeenCalledOnce();
-  expect(f.start).toHaveBeenCalledOnce();
-  expect(vi.getTimerCount()).toBe(0);
-});
-
-it("re-entrant Quit during pending-start cancellation keeps one drain and replays no effect", async () => {
+it("re-entrant Quit during a pending start keeps one drain and replays no effect", async () => {
   const f = fixture();
   const preventDefault = vi.fn();
   f.drain.onBeforeQuit({ preventDefault });
@@ -179,7 +120,7 @@ it("re-entrant Quit during pending-start cancellation keeps one drain and replay
   await vi.advanceTimersByTimeAsync(4_000);
   expect(preventDefault).toHaveBeenCalledTimes(2);
   expect(f.collectOnce).toHaveBeenCalledOnce();
-  expect(f.beginStop).toHaveBeenCalledOnce();
+  expect(f.stop).toHaveBeenCalledOnce();
   expect(f.record).toHaveBeenCalledExactlyOnceWith({
     drained: false,
     unconfirmed: ["connector"],
@@ -192,41 +133,8 @@ it("re-entrant Quit during pending-start cancellation keeps one drain and replay
   expect(f.collectOnce).toHaveBeenCalledOnce();
 });
 
-it("cancelled Main admission does not continue into connector effects after its original reply", async () => {
-  const admitted = deferred<{ restricted: boolean }>();
-  const cancellation = new AbortController();
-  const snapshot = vi.fn(() => ({ status: "unavailable" }));
-  const context = vm.createContext(
-    admissionFixture({
-      connectorStartCancellation: cancellation,
-      connectorTaskAdmission: true,
-      authorityTransitions: { current: () => true },
-      quitInProgress: false,
-      installedUpdateAdmission: false,
-      desktopGoCore: { observeOriginalStop: () => admitted.promise },
-      configuration: { snapshot },
-      secureMcpConnectorRuntime: { hasUnresolvedEffect: () => false },
-      summaryFenceRecovery: {},
-      transitionRefusal: () => ({ ok: false, error: "TRANSITION" }),
-      configurationFailure: (error: string) => ({ ok: false, error }),
-    }),
-  );
-  const start = createConnectorStart(
-    connectorStartHost(context as Record<string, unknown>),
-  ).startAdmittedSecureMcpConnector as (repair: boolean) => Promise<unknown>;
-  const original = start(false);
-  cancellation.abort();
-  admitted.resolve({ restricted: false });
-  await expect(original).resolves.toEqual({
-    ok: false,
-    error: "CONNECTOR_START_FAILED",
-  });
-  expect(snapshot).not.toHaveBeenCalled();
-});
-
 it("Quit reserves Go-core budget while the startup check is still awaiting workspace admission", async () => {
-  const f = fixture(false, true);
-  f.core.observeOriginalStop.mockImplementation(() => new Promise(() => {}));
+  const f = fixture(true);
   f.drain.onBeforeQuit({ preventDefault() {} });
   await vi.advanceTimersByTimeAsync(8_000);
   expect(f.record).toHaveBeenCalledExactlyOnceWith({
@@ -236,18 +144,19 @@ it("Quit reserves Go-core budget while the startup check is still awaiting works
   expect(f.core.close).toHaveBeenCalledOnce();
   expect(f.quit).toHaveBeenCalledOnce();
   expect(f.start).not.toHaveBeenCalled();
-  expect(f.confirmStop).not.toHaveBeenCalled();
 });
 
 it("releases configuration admission after settled Setup work even when its IPC reply is dropped", async () => {
-  const work = deferred<{ admitted: true; value: { ok: true } }>();
+  const work = deferred<{ ok: true }>();
   const deliverConfigurationReply = vi.fn(() => new Promise(() => {}));
   const context = admissionFixture({
-    authorityTransitions: { withReservation: () => work.promise },
+    buildIdentity: () => ({ buildId: "a".repeat(64) }),
+    configuration: () => ({}),
+    connectorCommands: () => ({ saveAndConnect: () => work.promise }),
     deliverConfigurationReply,
   });
-  // This fixture scripts only the settled authority result and reply port;
-  // the imported wrapper still owns the real configuration request counter.
+  // This fixture scripts only the settled command and reply port; the
+  // imported wrapper still owns the real configuration request counter.
   const configure = createConfigurationConnector(
     context as unknown as ConfigurationConnectorPorts,
   ).configureSaveAndConnect;
@@ -262,7 +171,7 @@ it("releases configuration admission after settled Setup work even when its IPC 
   expect(context.desktopAdmission.updateBlocker(true)).toBe(
     "UPDATE_WORK_PENDING",
   );
-  work.resolve({ admitted: true, value: { ok: true } });
+  work.resolve({ ok: true });
   for (let n = 0; n < 10; n += 1) await Promise.resolve();
   expect(deliverConfigurationReply).toHaveBeenCalledOnce();
   expect(context.desktopAdmission.configurationRequests).toBe(0);

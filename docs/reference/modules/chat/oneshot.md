@@ -82,11 +82,17 @@ sent once, and a repeat is answered with what came of the first.
 
 | step                                                    | owner         | a kill after it leaves                       |
 | ------------------------------------------------------- | ------------- | -------------------------------------------- |
+| take the lane and enter the task in Go                  | desktop       | nothing                                      |
 | observe the account, twice, and compare                 | desktop       | nothing                                      |
 | admit the turn (`chat.conversation.start` or `.create`) | Go            | a queued turn, not sent                      |
 | reserve the page                                        | Go `dispatch` | a turn that reserved a page, not sent        |
 | store the intent of the Send, then ask the page for it  | Go `dispatch` | the intent of the Send, sent or not: unknown |
 | with five pages in use: leave the turn queued           | Go `dispatch` | a queued turn, not sent                      |
+
+The lane and the entry are held until the start or the follow-up is answered, so a
+drain that begins meanwhile finds the task. While Go holds tasks off neither
+reaches the page, and the prompt stays with the owner. A follow-up observes no
+account.
 
 ## Attachment preview
 

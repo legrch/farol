@@ -1,5 +1,5 @@
 // The Go owner of a change of the Computer's authority replays what the desktop
-// did, as recorded by tests/integration/authority-change-cases.test.ts: every
+// did, as recorded in tests/fixtures/authority-change-cases.json: every
 // command must answer the same code, call the connector, the lifecycle, the
 // stop journal, the settings and the receipt in the same order, hand the journal
 // the same bytes and leave the same settings.
@@ -188,7 +188,13 @@ func (s documents) SaveConditional(expected, next *document.Object, fence repo.D
 	return written
 }
 
+// Closed answers the drain's questions as the rows recorded them. The admission
+// asks before a drain begins, which no row knows: there the desktop is open, and
+// the service's own tests close it.
 func (d *bench) Closed() bool {
+	if !slices.Contains(d.events, "continuity") {
+		return false
+	}
 	d.asked++
 	d.events = append(d.events, "current")
 	return d.plan.Closed || d.plan.Stale > 0 && d.asked >= d.plan.Stale
@@ -237,7 +243,9 @@ func (d *bench) ConfirmedStop(_ context.Context, seen capability.StartRevision) 
 		seen.Stop != 0 && seen.Stop == d.proven && d.plan.Confirmed != "none"
 }
 
-func (d *bench) Busy() bool { return d.plan.Busy || d.claimed }
+func (d *bench) Busy() bool    { return d.plan.Busy || d.claimed }
+func (d *bench) Claimed() bool { return d.claimed }
+func (d *bench) EndChecks()    {}
 func (d *bench) Claim() (func(), bool) {
 	if d.Busy() {
 		return nil, false
@@ -294,6 +302,10 @@ type session struct {
 }
 
 func (s session) Binding() (connector.Binding, bool) { return s.d.Binding() }
+func (s session) Last() connector.Session {
+	binding, open := s.Binding()
+	return connector.Session{Binding: binding, Open: open}
+}
 func (s session) Close(context.Context, capability.CloseOrder) (capability.SessionClosure, error) {
 	return s.d.close()
 }

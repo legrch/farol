@@ -7,12 +7,15 @@ import {
 } from "../../../tests/fixtures/guided-onboarding";
 import { connectorCheckHost } from "../../../tests/support/connector-check-ports";
 import { ConnectionCheckRefusal, connectionCheckDigest } from "./connection";
-import { DesktopAdmission } from "../host/admission";
 import {
   connectorAppBindingCurrent,
   createConnectorCheck,
   type ConnectorAppVerificationBinding,
 } from "./check";
+import {
+  openAdmission,
+  openFacts,
+} from "../../../tests/support/desktop-admission";
 
 // The explicit check coordinator is scripted: its own claim/prepare/advance
 // protocol is tested with the coordinator. This file covers what the host adds
@@ -178,15 +181,19 @@ function build(mode: "pending" | "attached" = "pending") {
     isRunning: vi.fn(() => true),
     hasUnresolvedEffect: vi.fn(() => false),
   };
-  const admission = new DesktopAdmission({
-    chatGptReadonlyTask: () => false,
-    directChatStart: () => false,
-    chatGptAttachmentTask: () => false,
-    workspaceEdit: () => false,
-    codexAgent: () => false,
-    hostCheck: () => false,
-    connectorStart: () => false,
-  });
+  const facts = openFacts();
+  const admission = openAdmission(
+    {
+      chatGptReadonlyTask: () => false,
+      directChatStart: () => false,
+      chatGptAttachmentTask: () => false,
+      workspaceEdit: () => false,
+      codexAgent: () => false,
+      hostCheck: () => false,
+      connectorStart: () => false,
+    },
+    facts,
+  );
   const reservations: string[] = [];
   const reserveAdmitted = admission.reserveAdmitted.bind(admission);
   vi.spyOn(admission, "reserveAdmitted").mockImplementation((kind, purpose) => {
@@ -260,6 +267,7 @@ function build(mode: "pending" | "attached" = "pending") {
     window,
     connection,
     admission,
+    facts,
     reservations,
     events,
     state,
@@ -407,7 +415,6 @@ describe("checkSecureMcpAttachment", () => {
     const result = await f.check.checkSecureMcpAttachment(fixtureWorkspaceId);
     expect(f.owner.custody).toHaveBeenCalledExactlyOnceWith("attach", {
       wanted: { workspaceId: fixtureWorkspaceId },
-      running: true,
     });
     expect(result).toMatchObject({
       ok: true,
@@ -447,7 +454,6 @@ describe("checkSecureMcpAttachment", () => {
         buildId: fixtureBuildId,
         appName: "Farol Dev",
       },
-      running: false,
     });
   });
 
@@ -534,6 +540,31 @@ describe("testConnectionCommand admission and sampling", () => {
       expect(f.reservations).toEqual(["chatgpt-task", "connector-task"]);
     },
   );
+
+  it("claims and sends nothing while Go holds tasks off", async () => {
+    const f = build();
+    const leave = vi.fn(async () => undefined);
+    const enter = vi.spyOn(f.facts, "enter").mockResolvedValueOnce({
+      entered: false,
+      code: "AUTHORITY_CHANGE_IN_PROGRESS",
+    });
+    const coordinator = vi.fn(run.impl!);
+    run.impl = coordinator;
+    expect(await f.check.testConnectionCommand(command)).toEqual(
+      failure("AUTHORITY_CHANGE_IN_PROGRESS"),
+    );
+    expect(coordinator).not.toHaveBeenCalled();
+    expect(f.route.runReadonlyTask).not.toHaveBeenCalled();
+    expect(f.owner.attach).not.toHaveBeenCalled();
+    expect(f.admission.occupied("chatgpt-task")).toBe(false);
+    expect(f.admission.occupied("connector-task")).toBe(false);
+    // The next check is admitted, and leaves its entry as it ends.
+    enter.mockResolvedValueOnce({ entered: true, leave });
+    expect(await f.check.testConnectionCommand(command)).toMatchObject({
+      ok: true,
+    });
+    await vi.waitFor(() => expect(leave).toHaveBeenCalledOnce());
+  });
 
   it("releases both and samples the connection afterwards, reporting its status", async () => {
     const f = build();

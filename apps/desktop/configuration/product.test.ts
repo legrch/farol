@@ -48,7 +48,6 @@ async function service(
     {
       now: () => at,
       id: () => id,
-      homeDirectory: "/fixture/home",
       ...dependencies,
     },
   );
@@ -62,7 +61,6 @@ function core(answer: () => SettingsReply | Promise<SettingsReply>) {
   let sequence = 0;
   const link = {
     change: vi.fn<SettingsLink["change"]>(async () => answer()),
-    stopped: vi.fn<SettingsLink["stopped"]>(async () => answer()),
     custody: vi.fn(async (): Promise<CustodyReply> => answer()),
     follow: ((follower: typeof show) => {
       show = follower;
@@ -144,16 +142,13 @@ describe("before the core runs", () => {
     const before = view.snapshot();
     for (const result of [
       await view.updateGeneral({}),
-      await view.renameComputer("Nobody"),
+      await view.markSetupVisited("verify"),
     ])
       expect(result).toEqual({
         ok: false,
         error: "SETTINGS_UNAVAILABLE",
         snapshot: before,
       });
-    await expect(
-      view.commitOriginalStoppedSettings(id, selection, () => true),
-    ).resolves.toEqual({ status: "not_written" });
   });
 });
 
@@ -197,7 +192,7 @@ describe("what Go answers", () => {
     ],
   ])("reads %j as %s, asked once", async (reply, error) => {
     const h = await attached(() => reply);
-    await expect(h.view.removeWorkspace("w")).resolves.toMatchObject({
+    await expect(h.view.captureLiveAttachment()).resolves.toMatchObject({
       ok: false,
       error,
     });
@@ -254,8 +249,8 @@ describe("what Go answers", () => {
     const h = await attached(
       () => new Promise<SettingsReply>((resolve) => waiting.push(resolve)),
     );
-    const first = h.view.renameComputer("a");
-    const second = h.view.renameComputer("b");
+    const first = h.view.recordCodexHostFailure("a");
+    const second = h.view.recordCodexHostFailure("b");
     await vi.waitFor(() => expect(waiting).toHaveLength(1));
     expect(h.link.change).toHaveBeenCalledOnce();
     waiting[0]!(done);
@@ -264,31 +259,13 @@ describe("what Go answers", () => {
     waiting[1]!(done);
     await second;
     expect(h.asked().map((call) => call.input)).toEqual([
-      { name: "a" },
-      { name: "b" },
+      { failure: "a" },
+      { failure: "b" },
     ]);
   });
 });
 
-const selection = {
-  effectId: id,
-  expectedRevision: 3,
-  expectedDigest: "a".repeat(64),
-  computerGeneration: 4,
-  connectorGeneration: 5,
-  consentDigest: "b".repeat(64),
-};
-const receipt = {
-  effectId: id,
-  revision: "4",
-  documentDigest: "c".repeat(64),
-  computerGeneration: "4",
-  connectorGeneration: "5",
-  consentDigest: "b".repeat(64),
-};
-
 describe("the requests", () => {
-  const identity = { device: "1", inode: "2" };
   it.each<
     [string, (s: ProductConfigurationService) => Promise<unknown>, object]
   >([
@@ -296,52 +273,13 @@ describe("the requests", () => {
     ["general", (s) => s.updateGeneral({ a: 1 }), { a: 1 }],
     ["selectClient", (s) => s.recordSecureMcpTunnelClient({ a: 1 }), { a: 1 }],
     ["selectApp", (s) => s.selectSecureMcpChatGptApp({ a: 1 }), { a: 1 }],
-    ["observeRuntime", (s) => s.recordSecureMcpRuntime({ a: 1 }), { a: 1 }],
     ["prepareChallenge", (s) => s.recordSecureMcpChallenge({ a: 1 }), { a: 1 }],
-    ["publishStop", (s) => s.recordSecureMcpDrained(), { purpose: "update" }],
-    [
-      "add",
-      (s) => s.addReadonlyWorkspace({ root: "/r" }),
-      { root: "/r", id, home: "/fixture/home", access: "read" },
-    ],
-    ["remove", (s) => s.removeWorkspace("w"), { workspaceId: "w" }],
-    [
-      "exclude",
-      (s) => s.updateWorkspaceExclusions("w", ["/x"]),
-      { workspaceId: "w", excludedPaths: ["/x"] },
-    ],
-    [
-      "access",
-      (s) => s.updateWorkspaceAccess("w", "write"),
-      { workspaceId: "w", access: "write" },
-    ],
-    [
-      "history",
-      (s) => s.updateWorkspaceGitHistory("w", true),
-      { workspaceId: "w", approved: true },
-    ],
-    ["commands", (s) => s.updateComputerCommands("none"), { commands: "none" }],
-    ["policy", (s) => s.updateComputerFilePolicy(""), { filePolicy: "" }],
-    [
-      "check",
-      (s) => s.recordFolderAccessCheck("w", 2, "b", identity, true),
-      {
-        workspaceId: "w",
-        expectedGeneration: 2,
-        buildId: "b",
-        rootIdentity: identity,
-        success: true,
-        at,
-      },
-    ],
     [
       "observeChatGpt",
       (s) => s.recordChatGptObservation({ state: "signed_out" }),
       { observation: { state: "signed_out" }, preserve: false },
     ],
     ["codexHost", (s) => s.recordCodexHost({ a: 1 }), { a: 1 }],
-    ["clearCodexRoute", (s) => s.clearCodexTaskRoute(), {}],
-    ["codexLive", (s) => s.recordCodexHostLiveVerification({ a: 1 }), { a: 1 }],
     ["codexAgent", (s) => s.recordCodexAgentVerification({ a: 1 }), { a: 1 }],
     [
       "codexAgentFailure",
@@ -349,37 +287,15 @@ describe("the requests", () => {
       { failure: "f" },
     ],
     [
-      "codexLiveFailure",
-      (s) => s.recordCodexHostLiveFailure("f"),
-      { failure: "f" },
-    ],
-    [
       "codexHostFailure",
       (s) => s.recordCodexHostFailure("f"),
       { failure: "f" },
     ],
-    ["clearCodexHost", (s) => s.clearCodexHost(), {}],
     ["visitStep", (s) => s.markSetupVisited("verify"), { step: "verify" }],
   ])("asks Go for %s", async (kind, ask, input) => {
     const h = await attached();
     await ask(h.view);
     expect(h.asked()).toEqual([{ kind, input }]);
-  });
-
-  it("pins a route and a folder check to the revision they were made from", async () => {
-    const h = await attached();
-    await h.view.recordCodexTaskRoute({ a: 1 });
-    await h.view.recordCodexTaskRoute({ a: 1 }, 7);
-    await h.view.recordComputerVerification(
-      "w",
-      { profile: "p" },
-      { rootIdentity: identity, expectedRevision: 9 },
-    );
-    expect(h.asked().map((call) => [call.kind, call.revision])).toEqual([
-      ["codexRoute", shown(h.view).revision],
-      ["codexRoute", 7],
-      ["verify", 9],
-    ]);
   });
 
   it("asks a first Finish only with current proof", async () => {
@@ -412,36 +328,6 @@ describe("the requests", () => {
         input: { currentStep: "computer", dismissed: false, complete: false },
       },
     ]);
-  });
-
-  it.each<[SettingsReply, string]>([
-    [{ status: "done", receipt }, "committed"],
-    [{ status: "done" }, "unknown"],
-    [{ status: "refused" }, "not_written"],
-    [{ status: "unknown" }, "unknown"],
-  ])("reads a stopped publication %j as %s", async (reply, status) => {
-    const h = await attached(() => reply);
-    await expect(
-      h.view.commitOriginalStoppedSettings(id, selection, () => true),
-    ).resolves.toMatchObject({ status });
-    expect(h.link.stopped).toHaveBeenCalledExactlyOnceWith({
-      parentOperationId: id,
-      effectId: id,
-      expectedRevision: "3",
-      expectedDigest: "a".repeat(64),
-      computerGeneration: "4",
-      connectorGeneration: "5",
-      consentDigest: "b".repeat(64),
-      now: at,
-    });
-  });
-
-  it("does not ask a stopped publication the caller no longer admits", async () => {
-    const h = await attached();
-    await expect(
-      h.view.commitOriginalStoppedSettings(id, selection, () => false),
-    ).resolves.toEqual({ status: "not_written" });
-    expect(h.link.stopped).not.toHaveBeenCalled();
   });
 });
 

@@ -1,8 +1,7 @@
-import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AuthorityTransitionReservation } from "../host/transition";
 import { channels } from "../../../src/pkg/ipc/channels";
+import type { ComputerConnectorReport } from "../bridge/wire";
 import {
   connectorSupervisor,
   type ConnectorSupervisorPorts,
@@ -50,10 +49,38 @@ function fixture() {
       snapshot: { polls: "1" },
     })),
   };
+  let changed: (() => void) | undefined;
+  let report: ((report: ComputerConnectorReport) => void) | undefined;
+  const connection = {
+    seen: undefined as { starting: boolean } | undefined,
+    follow: vi.fn(
+      (
+        onChange: () => void,
+        onReport: (report: ComputerConnectorReport) => void,
+      ) => {
+        changed = onChange;
+        report = onReport;
+      },
+    ),
+    resume: vi.fn(async () => ({ status: "done" })),
+    signal: vi.fn(async () => ({ status: "done" })),
+  };
   const core = {
     backendAvailable: true,
-    currentComputerConnectorBinding: () => binding,
+    connection,
+    currentComputerConnectorBinding: (): typeof binding | undefined => binding,
+    computerConnectorOwnerStoppedBinding: (): typeof binding | undefined =>
+      undefined,
     observeComputerConnectorHealth: vi.fn(async () => observed),
+    observeComputerConnectorOwnerStoppedHealth: vi.fn(async () => ({
+      binding,
+      expectedInstanceId: "runtime",
+      state: "stopped",
+      reason: "owner_stopped",
+      localReady: false,
+      observedAtMillis: String(Date.now()),
+      validUntilMillis: String(Date.now() + 45_000),
+    })),
   };
   const sent: unknown[][] = [];
   const state = {
@@ -69,13 +96,8 @@ function fixture() {
     quitInProgress: false,
     connectorTaskAdmission: false,
     connectorTaskAdmissionPurpose: null as "manual-diagnostic" | null,
-    summaryFenceRecovery: { status: "reconciled", unresolved: 0 } as
-      object | null,
+    workspaceMutation: false,
     power: new EventEmitter(),
-    transitions: new AuthorityTransitionReservation(),
-  };
-  const refused = (name: string) => () => {
-    throw Error(`UNEXPECTED_PORT_${name}`);
   };
   const ports = {
     configuration: () => state.configuration,
@@ -85,59 +107,34 @@ function fixture() {
     quitInProgress: () => state.quitInProgress,
     installedUpdateAdmission: () => false,
     connectorTaskAdmission: () => state.connectorTaskAdmission,
-    reserveConnectorTask: () => {
-      state.connectorTaskAdmission = true;
-      return {
-        release: () => {
-          state.connectorTaskAdmission = false;
-        },
-      };
-    },
     connectorTaskAdmissionPurpose: () => state.connectorTaskAdmissionPurpose,
-    connectorStartInFlight: () => null,
-    configurationRequests: () => 0,
-    summaryFenceRecovery: () => state.summaryFenceRecovery,
-    workspaceMutationAdmission: () => false,
-    codexAgentOperationActive: () => false,
-    authorityTransitions: () => state.transitions,
+    workspaceMutationAdmission: () => state.workspaceMutation,
     operationsStore: () => ({ record() {} }),
     buildId: "build",
     isolatedE2EHome: undefined,
     powerMonitor: () => state.power,
-    computerMcpLifecycle: refused("computerMcpLifecycle"),
-    stopAndConfirmComputerMcp: refused("stopAndConfirmComputerMcp"),
-    observeConnectorStart: refused("observeConnectorStart"),
-    startAdmittedSecureMcpConnector: refused("startAdmittedSecureMcpConnector"),
-    recordConnectorRuntime: refused("recordConnectorRuntime"),
-    reportConnectorTransport: refused("reportConnectorTransport"),
-    transitionRefusal: refused("transitionRefusal"),
-    configurationFailure: refused("configurationFailure"),
   };
   // The doubles carry only the members the supervisor reads.
   const supervisor = connectorSupervisor(
     ports as unknown as ConnectorSupervisorPorts,
   );
-  return { supervisor, state, settings, runtime, connector, core, sent, ports };
+  return {
+    supervisor,
+    state,
+    settings,
+    runtime,
+    connector,
+    core,
+    connection,
+    sent,
+    binding,
+    changed: () => changed!(),
+    report: (value: ComputerConnectorReport) => report!(value),
+  };
 }
 
 afterEach(() => {
   vi.restoreAllMocks();
-});
-
-describe("connector attempt generation", () => {
-  it("hashes both generations, this build, the launch contract and the phase", () => {
-    const input = {
-      connectorGeneration: 3,
-      computerGeneration: 7,
-      launchContractSha256: "a".repeat(64),
-      phase: "open",
-    };
-    expect(fixture().supervisor.connectorAttemptGeneration(input)).toBe(
-      createHash("sha256")
-        .update(["3", "7", "build", "a".repeat(64), "open"].join("\0"))
-        .digest("hex"),
-    );
-  });
 });
 
 describe("connection admission", () => {
@@ -151,10 +148,18 @@ describe("connection admission", () => {
     expect(f.supervisor.connectionAdmissionInProgress()).toBe(false);
     expect(f.supervisor.captureConnectionStatus()?.kind).toBe("running");
   });
+
+  it("counts a start Go shows, of a core that still answers", () => {
+    const f = fixture();
+    f.connection.seen = { starting: true };
+    expect(f.supervisor.connectionAdmissionInProgress()).toBe(true);
+    f.core.backendAvailable = false;
+    expect(f.supervisor.connectionAdmissionInProgress()).toBe(false);
+  });
 });
 
 describe("captures", () => {
-  it("captures the running connector for health, transport and stop", () => {
+  it("captures the running connector for health", () => {
     const f = fixture();
     const health = f.supervisor.captureConnectorHealth();
     expect(health).toMatchObject({
@@ -163,45 +168,82 @@ describe("captures", () => {
       connectorGeneration: 9,
     });
     expect(f.supervisor.connectorHealthCurrent(health!)).toBe(true);
-    const transport = f.supervisor.captureConnectorTransport();
-    expect(transport).toMatchObject({
-      key: "profile/backend/runtime/tunnel",
-      revision: 10,
-    });
-    expect(f.supervisor.connectorTransportCurrent(transport!)).toBe(true);
-    expect(f.supervisor.captureConnectorStop()).toMatchObject({
-      computerGeneration: 7,
-      connectorGeneration: 9,
-    });
   });
 
-  it("withdraws every capture when the build, generation or owner moved", () => {
+  it("withdraws it when the build, generation or owner moved", () => {
     const f = fixture();
     const health = f.supervisor.captureConnectorHealth()!;
-    const transport = f.supervisor.captureConnectorTransport()!;
     f.runtime.runtimeGeneration = "successor";
     expect(f.supervisor.connectorHealthCurrent(health)).toBe(false);
-    expect(f.supervisor.connectorTransportCurrent(transport)).toBe(false);
     f.runtime.buildId = "other-build";
     expect(f.supervisor.captureConnectorHealth()).toBeNull();
-    expect(f.supervisor.captureConnectorTransport()).toBeNull();
-    expect(f.supervisor.captureConnectorStop()).toBeNull();
     f.runtime.buildId = "build";
     f.state.quitInProgress = true;
     expect(f.supervisor.captureConnectorHealth()).toBeNull();
-    expect(f.supervisor.captureConnectorTransport()).toBeNull();
-    expect(f.supervisor.captureConnectorStop()).toBeNull();
     f.state.quitInProgress = false;
-    f.state.summaryFenceRecovery = null;
-    expect(f.supervisor.captureConnectorTransport()).toBeNull();
-    expect(f.supervisor.captureConnectorHealth()).not.toBeNull();
     f.state.configuration = null;
     expect(f.supervisor.captureConnectionStatus()).toBeNull();
   });
+});
 
-  it("holds no completed owner stop until main records one", () => {
-    const f = fixture();
-    expect(f.supervisor.completedOwnerStop.current).toBeNull();
+// What Go shows once the owner's Stop closed the last session: no current
+// binding, the stopped one, no helper and no recorded runtime.
+function stoppedByOwner() {
+  const f = fixture();
+  f.core.currentComputerConnectorBinding = () => undefined;
+  f.core.computerConnectorOwnerStoppedBinding = () => f.binding;
+  f.connector.isRunning = () => false;
+  (f.settings.connectors.secureMcp as { runtime: unknown }).runtime = null;
+  return f;
+}
+
+describe("the owner's Stop", () => {
+  it("is shown in the words of Go's stopped observation", async () => {
+    const f = stoppedByOwner();
+    await f.supervisor.connectorConnection.sample();
+    expect(
+      f.core.observeComputerConnectorOwnerStoppedHealth,
+    ).toHaveBeenCalledWith(f.binding);
+    expect(f.core.observeComputerConnectorHealth).not.toHaveBeenCalled();
+    expect(f.supervisor.currentConnectionStatus()).toMatchObject({
+      state: "stopped",
+      label: "Stopped by owner",
+      attention: false,
+      detail:
+        "Connector stopped by owner. Polling history is not included in this stopped observation.",
+      delivery:
+        "Response upload history is not included in this stopped observation. External attachment has not been confirmed.",
+    });
+  });
+
+  it("is withdrawn with the session Go shows", async () => {
+    const f = stoppedByOwner();
+    await f.supervisor.connectorConnection.sample();
+    expect(f.supervisor.currentConnectionStatus().state).toBe("stopped");
+    f.core.computerConnectorOwnerStoppedBinding = () => undefined;
+    expect(f.supervisor.currentConnectionStatus().state).toBe("unobserved");
+  });
+
+  it.each<[string, (f: ReturnType<typeof fixture>) => void]>([
+    ["a workspace change", (f) => (f.state.workspaceMutation = true)],
+    ["a connector command", (f) => (f.state.connectorTaskAdmission = true)],
+    ["a quit", (f) => (f.state.quitInProgress = true)],
+    ["a new key", (f) => (f.settings.connectors.secureMcp.generation = 10)],
+    [
+      "an unsettled Computer change",
+      (f) => (f.settings.setup.computer.outcomeUnknown = true),
+    ],
+    ["a running helper", (f) => (f.connector.isRunning = () => true)],
+    [
+      "an unresolved effect",
+      (f) => (f.connector.hasUnresolvedEffect = () => true),
+    ],
+    ["settings that are gone", (f) => (f.state.configuration = null)],
+  ])("is not shown over %s", (_name, moved) => {
+    const f = stoppedByOwner();
+    expect(f.supervisor.captureConnectionStatus()?.kind).toBe("owner-stopped");
+    moved(f);
+    expect(f.supervisor.captureConnectionStatus()).toBeNull();
   });
 });
 
@@ -244,8 +286,76 @@ describe("connection status", () => {
   });
 });
 
-describe("transport watch", () => {
-  it("starts once with a 30 s check, a 1 s projection and power listeners", () => {
+describe("what Go shows", () => {
+  it("is followed once, told to the window and closed by Quit", () => {
+    const f = fixture();
+    f.supervisor.followConnection();
+    f.supervisor.followConnection();
+    expect(f.connection.follow).toHaveBeenCalledOnce();
+    f.changed();
+    expect(f.sent[0]).toEqual([channels.configurationChanged]);
+    f.supervisor.connectorTransportWatch.current!.close();
+    expect(f.connection.resume).toHaveBeenCalledExactlyOnceWith({
+      kind: "close",
+    });
+  });
+
+  it("shows the status over a window that lost its page", () => {
+    const f = fixture();
+    f.supervisor.followConnection();
+    const send = vi.spyOn(f.state.window.webContents, "send");
+    send.mockImplementation(() => {
+      throw new Error("Render frame was disposed");
+    });
+    expect(() => f.changed()).not.toThrow();
+    // The change and the status were both offered to it.
+    expect(send.mock.calls.map(([channel]) => channel)).toEqual([
+      channels.configurationChanged,
+      channels.connectionStatus,
+    ]);
+  });
+
+  it("is not followed during Quit, and tells no window then", () => {
+    const f = fixture();
+    f.supervisor.followConnection();
+    f.state.quitInProgress = true;
+    f.changed();
+    expect(f.sent).toHaveLength(0);
+    const quitting = fixture();
+    quitting.state.quitInProgress = true;
+    quitting.supervisor.followConnection();
+    expect(quitting.connection.follow).not.toHaveBeenCalled();
+    expect(quitting.supervisor.connectorTransportWatch.current).toBeNull();
+  });
+
+  it("writes each recovery Go reports as the content-free diagnostic", () => {
+    const f = fixture();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    f.supervisor.followConnection();
+    f.report({
+      sequence: "1",
+      binding: f.binding,
+      computerGeneration: "7",
+      connectorGeneration: "9",
+      code: "recovered_attachment_check_needed",
+      disposition: "settled",
+    });
+    expect(warn).toHaveBeenCalledOnce();
+    const [line] = warn.mock.calls[0]!;
+    expect(line).toMatch(/^FAROL_CONNECTOR_TRANSPORT:\{/u);
+    expect(JSON.parse(String(line).slice(line.indexOf("{")))).toMatchObject({
+      code: "recovered_attachment_check_needed",
+      runtimeId: "runtime",
+      recoveryDisposition: "settled",
+      computerGeneration: 7,
+      connectorGeneration: 9,
+      buildId: "build",
+    });
+  });
+});
+
+describe("status watch", () => {
+  it("starts once with a 30 s sample, a 1 s projection and power listeners", () => {
     const f = fixture();
     const timers: { milliseconds: number; unref: () => void }[] = [];
     vi.spyOn(globalThis, "setInterval").mockImplementation(((
@@ -260,11 +370,13 @@ describe("transport watch", () => {
     f.supervisor.startConnectorTransportWatch();
     expect(timers.map((timer) => timer.milliseconds)).toEqual([30_000, 1000]);
     for (const timer of timers) expect(timer.unref).toHaveBeenCalledTimes(1);
-    expect(f.supervisor.connectorTransportWatch.current).not.toBeNull();
     expect(f.supervisor.connectorTransportTimer.current).toBe(timers[0]);
     expect(f.supervisor.connectorStatusTimer.current).toBe(timers[1]);
     expect(f.state.power.listenerCount("suspend")).toBe(1);
     expect(f.state.power.listenerCount("resume")).toBe(1);
+    f.state.power.emit("suspend");
+    f.state.power.emit("resume");
+    expect(f.connection.signal.mock.calls).toEqual([["sleep"], ["wake"]]);
   });
 
   it("does not start during Quit", () => {
@@ -273,19 +385,6 @@ describe("transport watch", () => {
     const interval = vi.spyOn(globalThis, "setInterval");
     f.supervisor.startConnectorTransportWatch();
     expect(interval).not.toHaveBeenCalled();
-    expect(f.supervisor.connectorTransportWatch.current).toBeNull();
     expect(f.state.power.listenerCount("resume")).toBe(0);
   });
-});
-
-it("releases the transition if acquiring the connector reservation throws", async () => {
-  const f = fixture();
-  const original = f.supervisor.captureConnectorTransport()!;
-  vi.spyOn(f.ports, "reserveConnectorTask").mockImplementation(() => {
-    throw new Error("controlled reservation failure");
-  });
-  await expect(
-    f.supervisor.recoverConnectorTransport(original, () => true),
-  ).rejects.toThrow("controlled reservation failure");
-  expect(f.state.transitions.current()).toBeNull();
 });

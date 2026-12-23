@@ -13,16 +13,18 @@ import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract.t
 import { BuildIdentitySchema } from "../../src/pkg/build-info/identity.ts";
 import { createDesktopChatBrowser } from "../../apps/desktop/chat/host.ts";
 import { GoChatBrowserDriver } from "../../apps/desktop/browser/chat.ts";
+import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
 import {
-  ProductConfigurationService,
-  ProductSettingsStore,
-} from "../../apps/desktop/configuration/product.ts";
+  approving,
+  OwnerConfigurationService,
+  tellCore,
+} from "../support/settings.ts";
 import {
   startDesktopGoCore,
   type DesktopGoCore,
 } from "../../apps/desktop/core/host.ts";
 import type { BrowserDriver } from "../../apps/desktop/bridge/browser.ts";
-import { BridgeError } from "../../apps/desktop/bridge/client.ts";
+import { BridgeError, type Client } from "../../apps/desktop/bridge/client.ts";
 import type { ChatCreate, ChatHandle } from "../../apps/desktop/bridge/wire.ts";
 import { previewForIntent } from "../support/read-intent";
 
@@ -449,12 +451,17 @@ async function dispatch(command: Command): Promise<unknown> {
         assert.equal(before.computer.workspaces.length, 1);
         const folder = before.computer.workspaces[0]!;
         assert.equal(folder.root, config.workspaceRoot);
-        const configuration = new ProductConfigurationService(
+        const configuration = new OwnerConfigurationService(
           new ProductSettingsStore({ root: config.stateRoot }),
         );
         await configuration.initialize();
-        configuration.attachDocuments(host.documents);
+        configuration.attachDocuments(approving(host.documents));
         await host.publishCurrent();
+        // No desktop runs here to push what it knows.
+        await tellCore(
+          host.operationsLink as unknown as Pick<Client, "request">,
+          1,
+        );
         assert.equal(
           (
             await configuration.updateWorkspaceExclusions(folder.workspaceId, [

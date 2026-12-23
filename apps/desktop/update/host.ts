@@ -1,14 +1,12 @@
-import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { ProductConfigurationService } from "../configuration/product";
-import type { SecureMcpConnectorRuntime } from "../connector/remote";
+import type { ConnectionBridge } from "../bridge/connection";
 import type { TaskMutationGate } from "../task/gate";
-import type { AuthorityTransitionReservation } from "../host/transition";
+import type { DesktopAuthority } from "../host/authority";
 import type { DesktopAdmission } from "../host/admission";
 import type { OperationsRecorder } from "../renderer/operations-contract";
 import { createQuitUpdatePreparation } from "../quit/preparation";
-import { createUpdateAbortConnectorRecovery } from "../connector/resumption";
 import { drainInstalledComputer } from "../../../src/apps/desktop/installed-computer-drain";
 import type {
   InstalledUpdateRuntimeOptions,
@@ -88,26 +86,19 @@ export type InstalledUpdateHostPorts = Readonly<{
   configurationChanged(): void;
   admission: Pick<
     DesktopAdmission,
-    "quitInProgress" | "updateBlocker" | "enterUpdate"
+    "quitInProgress" | "updateBlocker" | "enterUpdate" | "told"
   >;
-  configuration(): Pick<
-    ProductConfigurationService,
-    "snapshot" | "recordSecureMcpDrained"
-  > | null;
-  authorityTransitions: AuthorityTransitionReservation;
+  configuration(): Pick<ProductConfigurationService, "snapshot"> | null;
+  authority: Pick<DesktopAuthority, "hold">;
   taskMutations(): Pick<TaskMutationGate, "tryEnter">;
-  connector(): Pick<SecureMcpConnectorRuntime, "isRunning"> | null;
+  /** Go's owner of the connector; null where no core runs. */
+  connection(): Pick<ConnectionBridge, "stop" | "resume"> | null;
   routes(): Iterable<UpdateRoute>;
   // Every task change sent so far has ended and none is in doubt.
   saved(): Promise<boolean>;
   launchRoot(): string;
   // Runs work with the core holding the Computer execution fence alone.
   drained<T>(work: () => Promise<T>): Promise<T>;
-  stopConnector(): Promise<void>;
-  startConnector(
-    repair: boolean,
-    resumeAfterQuit: boolean,
-  ): Promise<ProductConfigurationResult>;
   stage(stage: string): void;
   applyLayout(): void;
 }>;
@@ -229,23 +220,32 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
           const snapshot = host.configuration()?.snapshot();
           if (!snapshot || snapshot.status !== "ready")
             return { ok: false, code: "UPDATE_STATE_UNREADABLE" };
-          const transition =
-            host.authorityTransitions.tryReserve("authority-change");
-          if (!transition) return { ok: false, code: "UPDATE_WORK_PENDING" };
           const taskClaim = host.taskMutations().tryEnter();
-          if (!taskClaim) {
-            transition.release();
-            return { ok: false, code: "UPDATE_WORK_PENDING" };
-          }
+          if (!taskClaim) return { ok: false, code: "UPDATE_WORK_PENDING" };
+          // The desktop closes before anything is awaited, and Go before the
+          // hold: nothing new is admitted on either side from here.
           const updateAdmission = host.admission.enterUpdate();
           if (!updateAdmission) {
             taskClaim.release();
-            transition.release();
             return { ok: false, code: "UPDATE_WORK_PENDING" };
           }
           // Hide embedded input before any asynchronous probe; IPC and configuration
           // admission above stay reserved through the final helper handoff.
           host.applyLayout();
+          // A question that is lost proves nothing, so the update waits; it is no
+          // reason for this desktop to stay closed.
+          const held = await host.authority.hold("update").catch(() => null);
+          const transition = held?.held ? held : null;
+          if (
+            !transition ||
+            !(await host.admission.told().catch(() => false))
+          ) {
+            await transition?.release().catch(() => undefined);
+            taskClaim.release();
+            updateAdmission.release();
+            host.applyLayout();
+            return { ok: false, code: "UPDATE_WORK_PENDING" };
+          }
           const browserAdmissions: Array<
             Extract<
               Awaited<ReturnType<ChatGptRoute["acquireUpdateIdle"]>>,
@@ -265,36 +265,59 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
           };
           let lease: Awaited<ReturnType<typeof acquirePromotionLease>> = null;
           let browserReleaseUnconfirmed = false;
-          const recovery = createUpdateAbortConnectorRecovery({
-            before: snapshot,
-            wasRunning: host.connector()?.isRunning() ?? false,
-            current: () => host.configuration()?.snapshot() ?? null,
-            releaseAdmission: async () => {
+          // Go's name for the drain of this update, once it stopped the
+          // connector and recorded that the connection is owed back.
+          let drain: string | undefined;
+          // An update that is called off gives the connection back, once, after
+          // everything it held is released: Go starts nothing under the hold.
+          // Go refuses while it still takes the desktop as closed, and keeps the
+          // drain: it is told again and asked once more.
+          const callOff = async (told: boolean): Promise<void> => {
+            if (drain === undefined) return;
+            if (!told) await host.admission.told();
+            const asked = drain;
+            const ask = async () =>
+              host.admission.quitInProgress
+                ? null
+                : host
+                    .connection()
+                    ?.resume({ kind: "calledoff", drain: asked });
+            let reply = await ask();
+            if (
+              reply?.status === "refused" &&
+              reply.code === "AUTHORITY_CHANGE_IN_PROGRESS"
+            ) {
+              await host.admission.told();
+              reply = await ask();
+            }
+            // Quit keeps the saved connection for the next launch.
+            if (reply === null) return;
+            const outcome = reply?.answer?.outcome;
+            // The connector did not run before the update: nothing is owed.
+            if (outcome === "skipped") return;
+            host.stage(
+              outcome === "started"
+                ? "update-abort-connector-resumed"
+                : reply === undefined || reply.status === "unknown"
+                  ? "update-abort-connector-resume-failed"
+                  : "update-abort-connector-resume-refused",
+            );
+            if (!host.admission.quitInProgress) host.configurationChanged();
+          };
+          let releasing: Promise<void> | null = null;
+          const release = () =>
+            (releasing ??= (async () => {
               for (const browser of browserAdmissions) await browser.release();
               if (browserReleaseUnconfirmed)
                 throw new Error("UPDATE_BROWSER_RELEASE_UNCONFIRMED");
               if (lease) await releasePromotionLease(lease);
               taskClaim.release();
-              transition.release();
+              await transition.release();
               updateAdmission.release();
+              const told = await host.admission.told();
               host.applyLayout();
-            },
-            resumeConnector: async () => {
-              if (host.admission.quitInProgress) return;
-              try {
-                const result = await host.startConnector(false, true);
-                host.stage(
-                  result.ok
-                    ? "update-abort-connector-resumed"
-                    : "update-abort-connector-resume-refused",
-                );
-              } catch {
-                host.stage("update-abort-connector-resume-failed");
-              }
-              if (!host.admission.quitInProgress) host.configurationChanged();
-            },
-          });
-          const release = recovery.release;
+              await callOff(told);
+            })());
           const abort = async (code: string) => {
             try {
               await release();
@@ -359,17 +382,16 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
               stopOwnedClients: async () => {
                 if (!admissionCurrent())
                   throw new Error("UPDATE_QUIT_DEADLINE_EXPIRED");
-                await host.stopConnector();
+                // Go stops the connector and saves that the update took it:
+                // route, grants, selected app and credentials stay.
+                const stopped = await host
+                  .connection()
+                  ?.stop("update", quit?.deadlineAt);
+                drain = stopped?.answer?.drain;
+                if (stopped?.status !== "done" || drain === undefined)
+                  throw new Error("UPDATE_CONNECTOR_DRAIN_UNCONFIRMED");
                 if (!admissionCurrent())
                   throw new Error("UPDATE_QUIT_DEADLINE_EXPIRED");
-                // Preserve route, grants, selected app and credentials. Only the
-                // runtime attachment becomes stopped after a verified drain.
-                const recorded = await host
-                  .configuration()
-                  ?.recordSecureMcpDrained();
-                if (!recorded?.ok)
-                  throw new Error("UPDATE_CONNECTOR_DRAIN_UNCONFIRMED");
-                recovery.recordDrained(recorded.snapshot);
               },
             });
             if (!drained.ok) {

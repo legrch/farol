@@ -63,7 +63,7 @@ func TestTheStopHaltsAndSaysWhoAsked(t *testing.T) {
 			!slices.Equal(w.calls(), wholeStop) {
 			t.Fatal(owner, outcome.Status, outcome.Code, w.calls())
 		}
-		if !slices.Equal(w.orders, []capability.CloseOrder{{OwnerStop: owner}}) {
+		if !slices.Equal(w.orders, []capability.CloseOrder{{Ended: StopCommand{Owner: owner}.ended()}}) {
 			t.Fatal(owner, w.orders)
 		}
 		// Quit asks again after an owner's Stop: nothing open is no error.
@@ -280,7 +280,7 @@ func TestAHaltThatWaitsYieldsToItsWithdrawal(t *testing.T) {
 		s.turn.lock()
 		yielded := make(chan halting, 1)
 		go func() {
-			_, end := s.halt(ctx, new(capability.StartRevision))
+			_, end := s.halt(ctx, connector.EndedByLoss, new(capability.StartRevision))
 			yielded <- end
 		}()
 		synctest.Wait()
@@ -289,7 +289,7 @@ func TestAHaltThatWaitsYieldsToItsWithdrawal(t *testing.T) {
 			t.Fatal(end, w.calls())
 		}
 		s.turn.unlock()
-		if _, end := s.halt(ctx, new(capability.StartRevision)); end != haltConfirmed {
+		if _, end := s.halt(ctx, connector.EndedByLoss, new(capability.StartRevision)); end != haltConfirmed {
 			t.Fatal(end, w.calls())
 		}
 	})
@@ -345,13 +345,19 @@ func TestAHaltUnderAnOriginalStop(t *testing.T) {
 			t.Fatal(name, got.Confirmed, w.calls())
 		}
 	}
+	// A check has the slot, not the caller.
+	beside, stops := connected(t)
+	beside.reserved, beside.shared = true, true
+	if got := halted(t, stops, HaltCommand{Parent: "parent", Admit: admitted}); got.Confirmed || len(beside.calls()) != 0 {
+		t.Fatal("beside a check", got.Confirmed, beside.calls())
+	}
 	w, s := connected(t)
 	w.reserved, w.claimed = true, true
 	got := halted(t, s, HaltCommand{Parent: "parent", Admit: admitted})
 	// The journal restricts by itself: it is not read for its own stop.
 	if !got.Confirmed || got.Revision != w.revision() || !got.Closure.Closed ||
 		!slices.Equal(w.calls(), wholeStop[2:]) ||
-		!slices.Equal(w.orders, []capability.CloseOrder{{OriginalStopParent: "parent"}}) {
+		!slices.Equal(w.orders, []capability.CloseOrder{{Ended: connector.EndedByChange, OriginalStopParent: "parent"}}) {
 		t.Fatal(got, w.calls(), w.orders)
 	}
 }
@@ -407,7 +413,7 @@ func TestAStopIsConfirmedOnlyWhenEveryStepAnswered(t *testing.T) {
 		} else if c.fails == "original-stop" {
 			want = haltUntouched
 		}
-		if _, end := s.halt(context.Background(), new(capability.StartRevision)); end != want || !slices.Equal(w.calls(), c.calls) {
+		if _, end := s.halt(context.Background(), connector.EndedByLoss, new(capability.StartRevision)); end != want || !slices.Equal(w.calls(), c.calls) {
 			t.Fatal(c.fails, end, w.calls())
 		}
 	}
@@ -420,7 +426,7 @@ func TestAFreshSessionClosesOnlyItsOwnSession(t *testing.T) {
 	} {
 		w, s := newWorld(t, "ready")
 		w.fresh, w.running = true, running
-		if _, end := s.halt(context.Background(), new(capability.StartRevision)); end != haltConfirmed || !slices.Equal(w.calls(), want) {
+		if _, end := s.halt(context.Background(), connector.EndedByLoss, new(capability.StartRevision)); end != haltConfirmed || !slices.Equal(w.calls(), want) {
 			t.Fatal(running, w.calls())
 		}
 	}
@@ -589,7 +595,7 @@ func TestAnAdmittedOriginalStopTakesTheWholeWay(t *testing.T) {
 	w.fresh, w.reserved, w.claimed = true, true, true
 	got := halted(t, s, HaltCommand{Parent: "parent", Admit: func(context.Context) bool { return true }})
 	if !got.Confirmed || !got.Closure.Closed || w.count("close-session") != 1 || !w.called("confirm-stop") ||
-		!slices.Equal(w.orders, []capability.CloseOrder{{OriginalStopParent: "parent"}}) {
+		!slices.Equal(w.orders, []capability.CloseOrder{{Ended: connector.EndedByChange, OriginalStopParent: "parent"}}) {
 		t.Fatal(got.Confirmed, w.calls(), w.orders)
 	}
 }
@@ -642,5 +648,28 @@ func TestAnUnconfirmedIdleStopIsNotForgotten(t *testing.T) {
 		if next := run(t, s, StartCommand{}); next.Code != string(connector.RefusedStopUnconfirmed) || w.called("open") {
 			t.Fatal(fails, next.Status, next.Code, w.calls())
 		}
+	}
+}
+
+// A check that was never ended locks neither the owner's Stop nor Quit's or an
+// update's out: the Stop ends its hold. A refused Stop leaves it alone.
+func TestAStopEndsTheHoldOfACheck(t *testing.T) {
+	for _, owner := range []bool{true, false} {
+		w, s := connected(t)
+		w.shared = true
+		if result, err := s.Stop(context.Background(), StopCommand{Owner: owner}); err != nil || result.Status != Done || w.running || w.shared {
+			t.Fatal(owner, result, err, w.shared)
+		}
+	}
+	w, s := connected(t)
+	w.shared, w.answers["original-stop"] = true, "restricted"
+	if result, err := s.Stop(context.Background(), StopCommand{Owner: true}); err != nil || result.Status != Refused || !w.shared {
+		t.Fatal("refused", result, err, w.shared)
+	}
+	// A start only answers that the slot is taken.
+	w, s = newWorld(t, "stopped")
+	w.shared = true
+	if outcome := run(t, s, StartCommand{}); outcome.Status != Refused || outcome.Code != string(connector.RefusedRunning) || !w.shared {
+		t.Fatal("a start", outcome.Status, outcome.Code, w.shared)
 	}
 }

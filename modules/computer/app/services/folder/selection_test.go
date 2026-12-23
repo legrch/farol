@@ -77,6 +77,7 @@ func TestWhatIsNoPick(t *testing.T) {
 	}
 	agent := Facts{Agent: true}
 	expect(t, must[*PickResult](t)(s.Pick(ctx, PickCommand{Facts: agent, Picked: chosen()})).Outcome, Refused, rules.CodeAgent)
+	expect(t, must[*PickResult](t)(s.Pick(ctx, PickCommand{Facts: Facts{Closed: true}, Picked: chosen()})).Outcome, Refused, rules.CodeAuthority)
 	expect(t, must[*DiscardResult](t)(s.Discard(ctx, DiscardCommand{Facts: agent})).Outcome, Refused, rules.CodeAgent)
 	expect(t, must[*AddResult](t)(s.Add(ctx, AddCommand{Facts: agent})).Outcome, Refused, rules.CodeAgent)
 }

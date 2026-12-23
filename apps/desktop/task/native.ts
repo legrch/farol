@@ -49,7 +49,9 @@ export type NativeAssemblyPorts = Pick<
   Readonly<{
     agent: ReturnType<typeof agentCells>;
     taskMutations: TaskMutationGate;
-    authorityTransitions: () => HostPorts["authorityTransitions"];
+    authority: () => HostPorts["authority"];
+    /** An Agent began, ended or was recorded: Go is told whether one works. */
+    agentChanged: () => void;
   }>;
 
 export function assembleProductAgent(ports: NativeAssemblyPorts) {
@@ -67,9 +69,12 @@ export function assembleProductAgent(ports: NativeAssemblyPorts) {
         productAgentStore: agent.store.get,
         owner,
         taskMutations: ports.taskMutations,
-        authorityTransitions: ports.authorityTransitions(),
+        authority: ports.authority(),
         activeProductAgentSession: agent.session.get,
-        setActiveProductAgentSession: agent.session.set,
+        setActiveProductAgentSession: (session) => {
+          agent.session.set(session);
+          ports.agentChanged();
+        },
         persistedProductAgentExpiry: agent.expiry.get,
         setPersistedProductAgentExpiry: agent.expiry.set,
         publishTasksState: ports.publishTasksState,

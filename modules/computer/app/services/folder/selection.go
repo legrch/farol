@@ -80,6 +80,9 @@ func (s *Service) Pick(_ context.Context, command PickCommand) (*PickResult, err
 	if code := command.Picked.refusal(); code != "" {
 		return &PickResult{Outcome: refused(code)}, nil
 	}
+	if command.Facts.Closed {
+		return &PickResult{Outcome: refused(rules.CodeAuthority)}, nil
+	}
 	if command.Facts.Agent {
 		return &PickResult{Outcome: refused(rules.CodeAgent)}, nil
 	}

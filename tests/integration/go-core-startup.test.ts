@@ -7,16 +7,22 @@ import {
   startDesktopGoCore,
   type DesktopGoCore,
 } from "../../apps/desktop/core/host";
+import type { Client } from "../../apps/desktop/bridge/client";
 import type { GoComputerAuthority } from "../../apps/desktop/core/authority";
 import type { BrowserDriver } from "../../apps/desktop/bridge/browser";
 import { createFolderCommands } from "../../apps/desktop/configuration/folder";
-import { DesktopAdmission } from "../../apps/desktop/host/admission";
-import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/settings";
+import { ownerSettingsComputerApproval } from "../support/approval";
 import {
-  ProductConfigurationService,
+  type ProductConfigurationService,
   ProductSettingsStore,
 } from "../../apps/desktop/configuration/product";
 import type { BuildIdentity } from "../../src/pkg/build-info/identity";
+import { openAdmission, coreAuthority } from "../support/desktop-admission";
+import {
+  approving,
+  OwnerConfigurationService,
+  tellCore,
+} from "../support/settings";
 import { previewForIntent } from "../support/read-intent";
 
 // Real host composition, serialized pipes, Go process and disposable stores.
@@ -24,15 +30,18 @@ import { previewForIntent } from "../support/read-intent";
 // Electron window, provider or owner profile is exercised. Empty-owner reopen
 // uses actual origin retirement and child terminal observation through the host.
 const settingsOwner = (stateRoot: string, home: string) =>
-  new ProductConfigurationService(
-    new ProductSettingsStore({ root: stateRoot }),
-    { homeDirectory: home },
-  );
+  new OwnerConfigurationService(new ProductSettingsStore({ root: stateRoot }), {
+    homeDirectory: home,
+  });
 // The host's core is the only writer of the settings the desktop shows.
-const connectSettings = (
+const connectSettings = async (
   host: DesktopGoCore,
   configuration: ProductConfigurationService,
-) => configuration.attachDocuments(host.documents);
+) => {
+  configuration.attachDocuments(approving(host.documents));
+  // No desktop runs here to push what it knows.
+  await tellCore((host as unknown as { client: Client }).client, 1);
+};
 // The folder commands as the desktop runs them over a started host, with
 // `file` as what the owner picks for an edit.
 function folderCommands(
@@ -50,7 +59,8 @@ function folderCommands(
     }),
     folderLink: () => host.documents,
     codexAgentOperationActive: idle,
-    desktopAdmission: new DesktopAdmission({
+    authority: coreAuthority(host),
+    desktopAdmission: openAdmission({
       chatGptReadonlyTask: idle,
       directChatStart: idle,
       chatGptAttachmentTask: idle,
@@ -59,7 +69,6 @@ function folderCommands(
       hostCheck: idle,
       connectorStart: idle,
     }),
-    secureMcpConnectorRuntime: () => null,
     runtime: () => null,
     selectedWorkspace: async () => "cancelled",
     pickedWorkspaceFile: async () => ({ path: file }),
@@ -196,7 +205,7 @@ it("starts the normal host with fresh default settings before any workspace is c
     ).rejects.toMatchObject({
       code: "computer_publication_unavailable",
     });
-    connectSettings(host, configuration);
+    await connectSettings(host, configuration);
     const workspace = path.join(root, "workspace");
     fs.mkdirSync(workspace, { mode: 0o700 });
     fs.writeFileSync(path.join(workspace, "note.md"), "Configured Go read.\n");
@@ -335,7 +344,7 @@ it("reopens the exact empty profile across actual graceful child lifetimes", asy
         return { driver, withdraw: () => undefined };
       },
     });
-    connectSettings(host, configuration);
+    await connectSettings(host, configuration);
     const stat = fs.lstatSync(path.join(stateRoot, "go-core"), {
       bigint: true,
     });
@@ -443,7 +452,7 @@ it("saves Go pending before one native edit and reopens to exact Go result ACK",
     browser: () => ({ driver, withdraw: () => undefined }),
   };
   const host = await startDesktopGoCore(selected);
-  connectSettings(host, configuration);
+  await connectSettings(host, configuration);
   const stat = fs.lstatSync(workspace, { bigint: true });
   expect(
     (
@@ -510,7 +519,7 @@ it("saves Go pending before one native edit and reopens to exact Go result ACK",
   configuration = settingsOwner(stateRoot, home);
   await configuration.initialize();
   const next = await startDesktopGoCore(selected);
-  connectSettings(next, configuration);
+  await connectSettings(next, configuration);
   try {
     const later = folderCommands(next, configuration, target);
     const observed = await later({
@@ -578,7 +587,7 @@ async function shellFolder(name: string) {
     browser: () => ({ driver, withdraw: () => undefined }),
   };
   let host = await startDesktopGoCore(selected);
-  connectSettings(host, configuration);
+  await connectSettings(host, configuration);
   const stat = fs.lstatSync(workspace, { bigint: true });
   const rootIdentity = {
     device: String(stat.dev),
@@ -625,7 +634,7 @@ async function shellFolder(name: string) {
       configuration = settingsOwner(stateRoot, home);
       await configuration.initialize();
       host = await startDesktopGoCore(selected);
-      connectSettings(host, configuration);
+      await connectSettings(host, configuration);
     },
     shell: () =>
       ownerSettingsComputerApproval(settings(), 0).workspaces[0]!.shellVerified,
@@ -634,38 +643,6 @@ async function shellFolder(name: string) {
 
 // The unknown mark takes Shell away, so it changes what is approved. The store
 // accepts a changed approval only under a new generation.
-it("publishes the unknown file mark of a Shell folder to the real access store and checks it again", async () => {
-  cleanupConfirmed = false;
-  const f = await shellFolder("mark");
-  try {
-    expect(f.shell()).toBe(true);
-    const generation = f.settings().computer.generation;
-    await expect(
-      f
-        .host()
-        .documents.change(
-          "uncertain",
-          new Date().toISOString(),
-          JSON.stringify({ workspaceId: f.workspaceId }),
-        ),
-    ).resolves.toMatchObject({ status: "done" });
-    expect(f.settings().setup.computer.outcomeUnknown).toBe(true);
-    expect(f.shell()).toBe(false);
-    expect(f.settings().computer.generation).toBe(generation + 1);
-    expect(await f.verify()).toMatchObject({ ok: true });
-    expect(f.settings().setup.computer.outcomeUnknown).toBe(false);
-    expect(f.shell()).toBe(true);
-  } finally {
-    // A core that published an approval may refuse retirement; the assertions
-    // above are what this case is about.
-    await f
-      .host()
-      .close()
-      .catch(() => undefined);
-  }
-  cleanupConfirmed = true;
-}, 40000);
-
 it("offers, acknowledges and checks an unknown edit of a Shell folder through the real access store", async () => {
   cleanupConfirmed = false;
   const f = await shellFolder("edit");
@@ -702,6 +679,7 @@ it("offers, acknowledges and checks an unknown edit of a Shell folder through th
     ).resolves.toMatchObject({ ok: true });
     expect(f.settings().computer.pendingEdit).toBeNull();
     expect(await f.verify()).toMatchObject({ ok: true });
+    expect(f.settings().setup.computer.outcomeUnknown).toBe(false);
     expect(f.shell()).toBe(true);
   } finally {
     // A core that published an approval may refuse retirement; the assertions

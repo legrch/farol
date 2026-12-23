@@ -9,6 +9,7 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/services/publication"
 	"github.com/legrch/farol/modules/computer/app/services/session"
 	domain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/transport/desktop"
@@ -22,7 +23,6 @@ import (
 const (
 	publishBound = 5 * time.Second
 	openBound    = 5 * time.Second
-	servedBound  = 6 * time.Second
 	closeBound   = 6 * time.Second
 )
 
@@ -55,11 +55,9 @@ type StartSession struct {
 	Publication func(ctx context.Context, generation uint64) (domain.Publication, error)
 	// LifecycleRoot is the folder the launch contract is written for.
 	LifecycleRoot string
-	// NewID names one close.
-	NewID func() (string, error)
-	// Served closes what the session serves. It runs before the session's close,
-	// whether or not a session is open.
-	Served func(context.Context) error
+	// NewID names one close, which the journal of an original stop takes as a UUID
+	// alone.
+	NewID func() string
 
 	// closes makes a second close wait for the one under way.
 	closes sync.Mutex
@@ -73,9 +71,23 @@ type StartSession struct {
 	// closure is the last acknowledged close; one open after it consumes it.
 	closure  *wire.ComputerConnectorClosed
 	consumed bool
+	// ended is why the last acknowledged close was asked.
+	ended domain.SessionEnd
 }
 
 var _ capability.StartSession = (*StartSession)(nil)
+
+// Acknowledged answers the publication in force at one Computer generation, for
+// an open: a look, which the session's own lease checks again.
+func Acknowledged(root *publication.Service) func(context.Context, uint64) (domain.Publication, error) {
+	return func(ctx context.Context, generation uint64) (domain.Publication, error) {
+		found, err := root.Published(ctx, publication.PublishedQuery{Generation: generation})
+		if err != nil {
+			return domain.Publication{}, err
+		}
+		return found.Publication, nil
+	}
+}
 
 // unsent is an open that never reached the session: nothing was published, and
 // there is no attempt to name.
@@ -138,7 +150,7 @@ func (s *StartSession) request(ctx context.Context, in capability.OpenRequest) (
 	none := wire.ComputerConnectorOpen{}
 	publishing, cancel := context.WithTimeout(ctx, publishBound)
 	defer cancel()
-	publication, err := s.Publication(publishing, in.ComputerGeneration)
+	current, err := s.Publication(publishing, in.ComputerGeneration)
 	if err != nil {
 		var classified interface{ Code() string }
 		if errors.As(err, &classified) {
@@ -147,7 +159,7 @@ func (s *StartSession) request(ctx context.Context, in capability.OpenRequest) (
 		return none, unsent(err.Error())
 	}
 	root, challenge := s.LifecycleRoot, in.ChallengeSHA256
-	out := wire.ComputerConnectorOpen{Publication: PublicationToWire(publication), RuntimeId: in.RuntimeID,
+	out := wire.ComputerConnectorOpen{Publication: PublicationToWire(current), RuntimeId: in.RuntimeID,
 		ConnectorGeneration: strconv.FormatUint(in.ConnectorGeneration, 10), LaunchDigest: in.IntentDigest,
 		ChallengeSha256: &challenge, LifecycleRoot: &root}
 	if in.RecoveryFrom != nil {
@@ -181,10 +193,23 @@ func (s *StartSession) Binding() (domain.Binding, bool) {
 	return BindingFromWire(*s.current), true
 }
 
-// Close closes what the session serves and then the session, which is closed
-// even where the first failed. Each has its own bound, so that a second close
-// does not wait for this one without a limit. Under an original stop nothing is
-// asked of either unless a session is open.
+// Last is the open session, or the last one whose close was acknowledged with
+// why it was closed.
+func (s *StartSession) Last() domain.Session {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	switch {
+	case s.current != nil:
+		return domain.Session{Binding: BindingFromWire(*s.current), Open: true}
+	case s.closure != nil:
+		return domain.Session{Binding: BindingFromWire(s.closure.Binding), Ended: s.ended}
+	}
+	return domain.Session{}
+}
+
+// Close closes the session within its own bound, so that a second close does not
+// wait for this one without a limit. Under an original stop nothing is asked
+// unless a session is open.
 func (s *StartSession) Close(ctx context.Context, order capability.CloseOrder) (capability.SessionClosure, error) {
 	s.closes.Lock()
 	defer s.closes.Unlock()
@@ -199,11 +224,7 @@ func (s *StartSession) Close(ctx context.Context, order capability.CloseOrder) (
 			return capability.SessionClosure{}, errStopAbsent
 		}
 	}
-	serving, cancel := context.WithTimeout(ctx, servedBound)
-	served := s.Served(serving)
-	cancel()
-	closure, err := s.close(ctx, order)
-	return closure, errors.Join(served, err)
+	return s.close(ctx, order)
 }
 
 // close asks the session for one close of what was opened here.
@@ -221,33 +242,28 @@ func (s *StartSession) close(ctx context.Context, order capability.CloseOrder) (
 		return none, nil
 	}
 	request := wire.ComputerConnectorClose{Binding: *current}
-	if order.OwnerStop {
+	if order.Ended == domain.EndedByOwner {
 		reason := "owner_stop"
 		request.Reason = &reason
 	}
 	if parent := order.OriginalStopParent; parent != "" {
 		request.OriginalStopParent = &parent
 	}
-	var closed *wire.ComputerConnectorClosed
-	digest := ""
-	operation, err := s.NewID()
-	sent := err == nil
-	if sent {
-		bounded, cancel := context.WithTimeout(ctx, closeBound)
-		defer cancel()
-		closed, err = s.Host.Close(bounded, operation, request)
-		if err == nil {
-			digest, err = closedDigest(closed)
-		}
+	digest, operation := "", s.NewID()
+	bounded, cancel := context.WithTimeout(ctx, closeBound)
+	defer cancel()
+	closed, err := s.Host.Close(bounded, operation, request)
+	if err == nil {
+		digest, err = closedDigest(closed)
 	}
 
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if err != nil {
-		s.blocked = sent
+		s.blocked = true
 		return none, err
 	}
-	s.current, s.closure, s.consumed = nil, closed, false
+	s.current, s.closure, s.consumed, s.ended = nil, closed, false, order.Ended
 	out := capability.SessionClosure{Closed: true, Binding: BindingFromWire(closed.Binding),
 		OperationID: operation, Digest: digest}
 	if closed.Recovery != nil {

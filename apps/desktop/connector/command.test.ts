@@ -1,0 +1,454 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  createConnectorCommands,
+  type ConnectorCommandPorts,
+  type SaveAndConnectCommand,
+} from "./command";
+import { openAdmission } from "../../../tests/support/desktop-admission";
+import { settings } from "../../../tests/renderer/fixture";
+import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
+
+// A scripted answer of Go's connection owner: what the window is told of it.
+// No core, process or key.
+const identity = {
+  operationId: "465a9d2b-2080-4324-8d68-190efb462e01",
+  buildId: "3".repeat(64),
+};
+const save: SaveAndConnectCommand = {
+  kind: "connector.save-and-connect",
+  ...identity,
+  tunnelId: "tunnel_fixture",
+  runtimeKey: "synthetic-private-key",
+};
+const evidence = {
+  runtimeGeneration: "a".repeat(64),
+  computerGeneration: "7",
+  buildId: identity.buildId,
+};
+const state = { sequence: "1", document: "e30=", served: "none" };
+const attempt = { requestId: "request", operationId: "operation" };
+
+// What the shown document holds of the key: read before the command and after.
+type Held = Readonly<{ credential: "stored" | "missing"; tunnelId: string }>;
+
+function harness() {
+  const shown: { held: Held | null } = { held: null };
+  const document = () => {
+    const value = settings();
+    if (shown.held) Object.assign(value.connectors.secureMcp, shown.held);
+    return value;
+  };
+  const link = {
+    start: vi.fn(),
+    stop: vi.fn(),
+    connect: vi.fn(),
+  };
+  const busy = () => false;
+  const desktopAdmission = openAdmission({
+    chatGptReadonlyTask: busy,
+    directChatStart: busy,
+    chatGptAttachmentTask: busy,
+    workspaceEdit: busy,
+    codexAgent: busy,
+    hostCheck: busy,
+    connectorStart: busy,
+  });
+  const inFlight: boolean[] = [];
+  const observed: string[] = [];
+  let core: ConnectorCommandPorts["connection"] = () => link;
+  const commands = createConnectorCommands({
+    connection: () => core(),
+    desktopAdmission,
+    setStartInFlight: (value) => inFlight.push(value !== null),
+    operationsStore: () => ({ record() {} }) as never,
+    configurationFailure: (error, connectorAttempt) => ({
+      ok: false,
+      error,
+      snapshot: { status: "ready", settings: document() },
+      ...(connectorAttempt ? { connectorAttempt } : {}),
+    }),
+    observeStatus: (moment) => observed.push(moment),
+  });
+  return {
+    commands,
+    link,
+    shown,
+    desktopAdmission,
+    inFlight,
+    observed,
+    gone: () => (core = () => null),
+  };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((settle) => (resolve = settle));
+  return { promise, resolve };
+}
+
+const failure = (result: ProductConfigurationResult) =>
+  result.ok ? "done" : result.error;
+
+describe("the owner's connector commands", () => {
+  it("asks one start, holds the window's admission and tells the runtime", async () => {
+    const h = harness();
+    h.link.start.mockImplementation(async () => {
+      expect(h.desktopAdmission.occupied("connector-task")).toBe(true);
+      return { status: "done", answer: { status: "done", evidence, state } };
+    });
+    const result = await h.commands.start(false);
+    expect(result).toMatchObject({
+      ok: true,
+      evidence: {
+        kind: "connector.runtime",
+        state: "ready",
+        computerGeneration: 7,
+      },
+    });
+    expect(h.link.start.mock.calls).toEqual([["start"]]);
+    expect(h.inFlight).toEqual([true, false]);
+    expect(h.desktopAdmission.occupied("connector-task")).toBe(false);
+  });
+
+  it("asks a repair, and nothing while another command holds the window", async () => {
+    const h = harness();
+    h.link.start.mockResolvedValue({
+      status: "refused",
+      code: "AUTHORITY_CHANGE_IN_PROGRESS",
+    });
+    expect(failure(await h.commands.start(true))).toBe(
+      "AUTHORITY_CHANGE_IN_PROGRESS",
+    );
+    expect(h.link.start.mock.calls).toEqual([["repair"]]);
+    const held = h.desktopAdmission.reserveAdmitted("connector-task");
+    expect(failure(await h.commands.start(false))).toBe(
+      "CONNECTOR_ALREADY_RUNNING",
+    );
+    held.release();
+    expect(h.link.start).toHaveBeenCalledOnce();
+  });
+
+  it("asks the owner's Stop at once, whatever this window runs", async () => {
+    const h = harness();
+    h.link.stop.mockResolvedValue({ status: "done" });
+    const held = h.desktopAdmission.reserveAdmitted("connector-task");
+    expect((await h.commands.stop()).ok).toBe(true);
+    expect(h.link.stop.mock.calls).toEqual([["owner"]]);
+    // The other command still holds what it held.
+    expect(h.desktopAdmission.occupied("connector-task")).toBe(true);
+    held.release();
+  });
+
+  it("joins a second Stop, and starts nothing during one", async () => {
+    const h = harness();
+    const stop = deferred<object>();
+    h.link.stop.mockReturnValueOnce(stop.promise);
+    const held = h.desktopAdmission.reserveAdmitted("connector-task");
+    const first = h.commands.stop();
+    held.release();
+    const second = h.commands.stop();
+    expect(failure(await h.commands.start(false))).toBe(
+      "CONNECTOR_ALREADY_RUNNING",
+    );
+    stop.resolve({ status: "done" });
+    expect((await first).ok).toBe(true);
+    expect((await second).ok).toBe(true);
+    expect(h.link.stop).toHaveBeenCalledOnce();
+    expect(h.link.start).not.toHaveBeenCalled();
+    // The next one is a Stop of its own.
+    h.link.stop.mockResolvedValueOnce({ status: "unknown" });
+    expect(failure(await h.commands.stop())).toBe("CONNECTOR_STOP_UNCONFIRMED");
+    expect(h.link.stop).toHaveBeenCalledTimes(2);
+  });
+
+  describe("a start that a Stop withdrew", () => {
+    async function overtaken(answer: object, stopped: object) {
+      const h = harness();
+      const start = deferred<object>();
+      const stop = deferred<object>();
+      h.link.start.mockReturnValueOnce(start.promise);
+      h.link.stop.mockReturnValueOnce(stop.promise);
+      const starting = h.commands.start(false);
+      const stopping = h.commands.stop();
+      // Go answers the withdrawn start before the Stop that waits for it.
+      start.resolve(answer);
+      stop.resolve(stopped);
+      return { h, stop: await stopping, start: await starting };
+    }
+    const unknown = {
+      status: "unknown",
+      code: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+      answer: { attempt: { ...attempt, unknown: true } },
+    };
+
+    it("leaves no unknown runtime over a confirmed Stop", async () => {
+      const { h, stop, start } = await overtaken(unknown, { status: "done" });
+      expect(stop.ok).toBe(true);
+      expect(failure(start)).toBe("CONNECTOR_START_FAILED");
+      expect(start).not.toHaveProperty("connectorAttempt");
+      // The status is read once more, when nothing holds the window any more.
+      expect(h.observed).toEqual(["stopping", "stopped", "stopped"]);
+      expect(h.desktopAdmission.occupied("connector-task")).toBe(false);
+    });
+
+    it("stays unknown where the Stop is not confirmed or its answer is lost", async () => {
+      const left = await overtaken(unknown, { status: "unknown" });
+      expect(failure(left.start)).toBe("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
+      const lost = await overtaken({ status: "unknown" }, { status: "done" });
+      expect(failure(lost.start)).toBe("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
+      const unsaved = await overtaken(
+        { ...unknown, code: "SETTINGS_WRITE_FAILED" },
+        { status: "done" },
+      );
+      expect(failure(unsaved.start)).toBe("SETTINGS_WRITE_FAILED");
+    });
+
+    it("shows no evidence of a runtime the Stop ended", async () => {
+      const { start } = await overtaken(
+        { status: "done", answer: { status: "done", evidence, state } },
+        { status: "done" },
+      );
+      expect(start.ok).toBe(true);
+      expect(start).not.toHaveProperty("evidence");
+    });
+  });
+
+  it.each([
+    [undefined, "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"],
+    ["CONNECTOR_START_FAILED", "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"],
+    ["SETTINGS_WRITE_FAILED", "SETTINGS_WRITE_FAILED"],
+  ])("never reads an unknown start (%s) as a refusal", async (code, shown) => {
+    const h = harness();
+    h.link.start.mockResolvedValue({ status: "unknown", code });
+    expect(failure(await h.commands.start(false))).toBe(shown);
+    expect(h.link.start).toHaveBeenCalledOnce();
+  });
+
+  it("carries the identities of an open whose answer Go lost", async () => {
+    const h = harness();
+    h.link.start.mockResolvedValue({
+      status: "unknown",
+      code: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+      answer: { attempt: { ...attempt, unknown: true } },
+    });
+    expect(await h.commands.start(false)).toMatchObject({
+      connectorAttempt: {
+        method: "computer.connector.open",
+        ...attempt,
+        outcome: "unknown",
+      },
+    });
+  });
+
+  it("asks the owner's Stop once and looks at the status around it", async () => {
+    const h = harness();
+    h.link.stop.mockResolvedValueOnce({ status: "done" });
+    expect((await h.commands.stop()).ok).toBe(true);
+    expect(h.link.stop.mock.calls).toEqual([["owner"]]);
+    expect(h.observed).toEqual(["stopping", "stopped"]);
+    h.link.stop.mockResolvedValueOnce({ status: "unknown" });
+    expect(failure(await h.commands.stop())).toBe("CONNECTOR_STOP_UNCONFIRMED");
+  });
+
+  it("says that the settings are unavailable without a core", async () => {
+    const h = harness();
+    h.gone();
+    expect(failure(await h.commands.start(false))).toBe("SETTINGS_UNAVAILABLE");
+    expect(failure(await h.commands.stop())).toBe("SETTINGS_UNAVAILABLE");
+    expect(failure(await h.commands.saveAndConnect(save, () => {}))).toBe(
+      "SETTINGS_UNAVAILABLE",
+    );
+  });
+});
+
+describe("save and connect as one command of Go", () => {
+  const answered = (
+    status: "done" | "refused" | "unknown",
+    step: string,
+    more: object = {},
+  ) => ({ status, ...more, answer: { status, step, state, ...more } });
+
+  it("sends what was entered once and receipts both steps", async () => {
+    const h = harness();
+    h.link.connect.mockResolvedValue(
+      answered("done", "complete", { evidence }),
+    );
+    const recovered = vi.fn();
+    const result = await h.commands.saveAndConnect(save, recovered);
+    expect(h.link.connect.mock.calls).toEqual([
+      [{ tunnelId: "tunnel_fixture", key: "synthetic-private-key" }],
+    ]);
+    expect(result.connectorSetup).toMatchObject({
+      state: "completed",
+      stoppedAt: "complete",
+      credentials: "saved",
+      connection: "connected",
+      code: null,
+    });
+    expect(JSON.stringify(result)).not.toContain("synthetic-private-key");
+    expect(recovered.mock.calls).toEqual([[null]]);
+  });
+
+  it("names the key change it means to settle", async () => {
+    const h = harness();
+    h.link.connect.mockResolvedValue(answered("done", "complete"));
+    await h.commands.saveAndConnect(
+      {
+        ...save,
+        recovery: { generation: 3, revision: 9, tunnelId: null },
+      },
+      () => {},
+    );
+    expect(h.link.connect.mock.calls[0]![0]).toEqual({
+      tunnelId: "tunnel_fixture",
+      key: "synthetic-private-key",
+      recovery: { generation: "3", revision: "9" },
+    });
+  });
+
+  it.each([
+    [
+      "refused",
+      "credential-admission",
+      "AUTHORITY_CHANGE_IN_PROGRESS",
+      ["not-started", "not-started"],
+    ],
+    [
+      "unknown",
+      "credentials",
+      "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
+      ["unknown", "not-started"],
+    ],
+    [
+      "refused",
+      "connection-admission",
+      "AUTHORITY_CHANGE_IN_PROGRESS",
+      ["saved", "not-started"],
+    ],
+    ["refused", "connection", "CONNECTOR_DOCTOR_FAILED", ["saved", "refused"]],
+    [
+      "unknown",
+      "connection",
+      "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+      ["saved", "unknown"],
+    ],
+  ] as const)(
+    "receipts a %s end at %s",
+    async (status, step, code, [credentials, connection]) => {
+      const h = harness();
+      h.link.connect.mockResolvedValue(answered(status, step, { code }));
+      const recovered = vi.fn();
+      const result = await h.commands.saveAndConnect(save, recovered);
+      expect(result.connectorSetup).toMatchObject({
+        state: status,
+        stoppedAt: step,
+        credentials,
+        connection,
+        code,
+      });
+      expect(failure(result)).toBe(code);
+      expect(recovered).toHaveBeenCalledTimes(
+        step === "credential-admission" ? 0 : 1,
+      );
+    },
+  );
+
+  it("keeps an answer that never came unknown", async () => {
+    const h = harness();
+    h.link.connect.mockResolvedValue({ status: "unknown" });
+    const recovered = vi.fn();
+    expect(
+      (await h.commands.saveAndConnect(save, recovered)).connectorSetup,
+    ).toMatchObject({
+      state: "unknown",
+      code: "CONNECTOR_SETUP_STEP_UNCONFIRMED",
+    });
+    expect(recovered).not.toHaveBeenCalled();
+    expect(h.link.connect).toHaveBeenCalledOnce();
+  });
+
+  const missing: Held = { credential: "missing", tunnelId: "tunnel_fixture" };
+  const stored: Held = { credential: "stored", tunnelId: "tunnel_fixture" };
+  it.each<[string, Held, Held, string, string, string]>([
+    [
+      "a key that appeared for this tunnel",
+      missing,
+      stored,
+      "connection",
+      "saved",
+      "unknown",
+    ],
+    [
+      "a key still missing",
+      missing,
+      missing,
+      "credentials",
+      "unknown",
+      "not-started",
+    ],
+    ["a replaced key", stored, stored, "credentials", "unknown", "not-started"],
+    [
+      "a key of another tunnel",
+      missing,
+      { credential: "stored", tunnelId: "tunnel_other" },
+      "credentials",
+      "unknown",
+      "not-started",
+    ],
+  ])(
+    "shows of a lost answer what %s settles",
+    async (_name, before, after, stoppedAt, credentials, connection) => {
+      const h = harness();
+      h.shown.held = before;
+      h.link.connect.mockImplementation(async () => {
+        h.shown.held = after;
+        return { status: "unknown" };
+      });
+      expect(
+        (await h.commands.saveAndConnect(save, () => {})).connectorSetup,
+      ).toMatchObject({
+        state: "unknown",
+        stoppedAt,
+        credentials,
+        connection,
+        code: "CONNECTOR_SETUP_STEP_UNCONFIRMED",
+      });
+      expect(h.link.connect).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("keeps the saved key of a connect whose start a Stop withdrew", async () => {
+    const h = harness();
+    const connect = deferred<object>();
+    h.link.connect.mockReturnValueOnce(connect.promise);
+    h.link.stop.mockResolvedValueOnce({ status: "done" });
+    const connecting = h.commands.saveAndConnect(save, () => {});
+    const stopping = h.commands.stop();
+    connect.resolve(
+      answered("unknown", "connection", {
+        code: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+      }),
+    );
+    expect((await stopping).ok).toBe(true);
+    expect((await connecting).connectorSetup).toMatchObject({
+      state: "refused",
+      stoppedAt: "connection",
+      credentials: "saved",
+      connection: "refused",
+      code: "CONNECTOR_START_FAILED",
+    });
+  });
+
+  it("asks nothing of Go while a command holds the window", async () => {
+    const h = harness();
+    const held = h.desktopAdmission.reserveAdmitted("connector-task");
+    expect(
+      (await h.commands.saveAndConnect(save, () => {})).connectorSetup,
+    ).toMatchObject({
+      stoppedAt: "credential-admission",
+      code: "CONNECTOR_ALREADY_RUNNING",
+    });
+    held.release();
+    expect(h.link.connect).not.toHaveBeenCalled();
+  });
+});

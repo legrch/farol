@@ -21,6 +21,9 @@ type ConfigureCommand struct {
 	Key      *connector.Secret
 	// Setup is nil for a plain change, which settles whatever is retained.
 	Setup *Setup
+	// Held says that the caller holds the reservation and the connector's slot
+	// already, as saving and connecting does: the change asks for neither.
+	Held bool
 }
 
 // ConfigureResult is its answer, with what can still be settled after it.
@@ -41,11 +44,13 @@ func (s *Service) Configure(ctx context.Context, command ConfigureCommand) (*Con
 	if !connector.ValidTunnelID(command.TunnelID) || command.Key != nil && !command.Key.Valid() {
 		return answered(s.refused(ctx, codeInput))
 	}
-	release, refused := s.deps.Authority.ReserveKeyChange(ctx)
-	if release == nil {
-		return answered(s.passed(ctx, refused))
+	if !command.Held {
+		release, refused := s.deps.Authority.ReserveKeyChange(ctx)
+		if release == nil {
+			return answered(s.passed(ctx, refused))
+		}
+		defer release()
 	}
-	defer release()
 	s.turn.lock()
 	defer s.turn.unlock()
 	return answered(s.configure(ctx, command))

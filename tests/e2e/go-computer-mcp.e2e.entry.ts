@@ -15,11 +15,17 @@ import {
 } from "../../apps/desktop/core/host.ts";
 import type { BrowserDriver } from "../../apps/desktop/bridge/browser.ts";
 import { parseCoreArtifactDeclaration } from "../../apps/desktop/bridge/attested.ts";
-import { openSettingsCore, type SettingsCore } from "../support/settings.ts";
+import type { Client } from "../../apps/desktop/bridge/client.ts";
+import { loadConnectorLaunch } from "../../apps/desktop/bridge/connector-launch.ts";
+import { connectStandIn, launchFiles, standIn } from "../support/connect.ts";
 import {
-  ProductConfigurationService,
-  ProductSettingsStore,
-} from "../../apps/desktop/configuration/product.ts";
+  approving,
+  openSettingsCore,
+  OwnerConfigurationService,
+  tellCore,
+  type SettingsCore,
+} from "../support/settings.ts";
+import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
 import type { BuildIdentity } from "../../src/pkg/build-info/identity.ts";
 import { OperationsStore } from "../../apps/desktop/operations/store.ts";
 
@@ -78,13 +84,9 @@ export async function run(input: {
   const home = gitFixture?.home ?? path.join(temporary, "home"),
     stateRoot = path.join(temporary, "state"),
     workspace = path.join(temporary, "workspace"),
-    // Where the core keeps the launch root of the state directory it is given.
-    lifecycleRoot = path.join(
-      stateRoot,
-      "secure-mcp-connector",
-      "computer-authority",
-    );
-  for (const root of [home, stateRoot, workspace, lifecycleRoot])
+    // The files of the stand-in for tunnel-client.
+    connection = path.join(temporary, "connection");
+  for (const root of [home, stateRoot, workspace, connection])
     await fs.mkdir(root, { mode: 0o700, recursive: true });
   const initialRoot = await fs.lstat(temporary, { bigint: true });
   const peers: Peer[] = [];
@@ -208,7 +210,7 @@ export async function run(input: {
       stateDirectory: stateRoot,
       home,
     });
-    let configuration = new ProductConfigurationService(
+    let configuration = new OwnerConfigurationService(
       new ProductSettingsStore({ root: stateRoot }),
       { homeDirectory: home },
     );
@@ -218,7 +220,7 @@ export async function run(input: {
       "WITNESS_PHASE_UNKNOWN",
       async () => {
         await configuration.initialize();
-        configuration.attachDocuments(seed!.documents);
+        configuration.attachDocuments(approving(seed!.documents));
         assert.equal((await seed!.documents.publish()).status, "done");
       },
     );
@@ -279,7 +281,7 @@ export async function run(input: {
     }
     await seed.close();
     seed = undefined;
-    configuration = new ProductConfigurationService(
+    configuration = new OwnerConfigurationService(
       new ProductSettingsStore({ root: stateRoot }),
       { homeDirectory: home },
     );
@@ -341,7 +343,12 @@ export async function run(input: {
       },
     );
     // The settings owner asks its changes of the host's core, as main does.
-    configuration.attachDocuments(host.documents);
+    configuration.attachDocuments(approving(host.documents));
+    // No desktop runs here to push what it knows.
+    await tellCore(
+      host.operationsLink as unknown as Pick<Client, "request">,
+      1,
+    );
     if (gitWorkspaceId) {
       await verifyGitWorkspaceScopes({
         configuration,
@@ -379,20 +386,36 @@ export async function run(input: {
     recorder = new OperationsStore(() => host!.operationsLink);
     recorder.setWorkspaceLabels(settings().computer.workspaces);
     assert.equal(await recorder.flush(5000), true);
-    const challenge = randomUUID();
-    const opened = await diagnostics.stage(
+    // Go alone opens a session: it is connected as the owner's Connect does.
+    const core = host.operationsLink as unknown as Pick<Client, "request">;
+    const { challenge, launchFile } = await diagnostics.stage(
       "go-connector-open",
       BUDGETS.initialize,
       "HOST_OPEN_UNKNOWN",
-      () =>
-        host!.openComputerConnector(
-          randomUUID(),
-          hash("synthetic-launch"),
-          hash(challenge),
-          lifecycleRoot,
-        ),
+      async () => {
+        const { challenge } = await connectStandIn(
+          async (method, body) => {
+            const answer = await core.request(method, body, {
+              operationId: randomUUID(),
+              timeoutMs: 30_000,
+            });
+            assert.equal(answer.status, "ok", answer.code ?? method);
+            return answer.data;
+          },
+          {
+            root: connection,
+            home,
+            executable: await standIn(connection, "publish();\n"),
+          },
+        );
+        await host!.documents.refresh();
+        const files = await launchFiles(connection);
+        assert.equal(files.length, 1);
+        return { challenge, launchFile: files[0]! };
+      },
     );
-    assert.ok(opened.launchFile && opened.launchSha256);
+    const { launch, sha256: launchSha256 } = loadConnectorLaunch(launchFile);
+    const opened = launch.opened;
     assert.equal(opened.endpoint.binding.buildId, input.build.buildId);
     socketRoot = path.dirname(opened.endpoint.socketPath);
     socketIdentity = await fs.lstat(socketRoot, { bigint: true });
@@ -400,21 +423,11 @@ export async function run(input: {
       stage: "go-published",
       binding: opened.endpoint.binding,
       execution: opened.execution,
-      launchSha256: opened.launchSha256,
+      launchSha256,
     });
-    await diagnostics.stage(
-      "mcp-lifecycle-prepare",
-      BUDGETS.initialize,
-      "WITNESS_PHASE_UNKNOWN",
-      async () =>
-        host!.lifetime.prepare(
-          opened.launchSha256!,
-          await host!.lifetime.observe(),
-        ),
-    );
     const connect = async () => {
       await diagnostics.checkpoint("mcp-spawn-before");
-      const peer = spawnPeer(opened.launchFile!);
+      const peer = spawnPeer(launchFile);
       await diagnostics.checkpoint("mcp-spawn-after");
       await peer.initialize();
       await diagnostics.checkpoint("mcp-initialize-returned", {
@@ -777,8 +790,8 @@ export async function run(input: {
       "go-withdraw",
       BUDGETS.request,
       "HOST_WITHDRAW_UNKNOWN",
-      // The host has no withdrawal of its own: Go withdraws around the write
-      // that removes the folder.
+      // The host has no withdrawal of its own: Go stops the connector that
+      // serves the folder and removes it.
       async () => {
         assert.equal(
           (await configuration.removeWorkspace(workspaceId)).ok,
@@ -786,29 +799,25 @@ export async function run(input: {
         );
       },
     );
-    const revoked = await peer.call(
-      "computer_workspace_read",
-      {
-        workspaceId,
-        relativePath: target,
-      },
-      true,
+    // The adapter of the stopped connector ends by itself: no later call can
+    // reach the folder.
+    const revoked = await diagnostics.stage(
+      "mcp-revoked-terminal",
+      BUDGETS.mcpCleanup,
+      "MCP_CLEANUP_UNCONFIRMED",
+      () => peer.terminal,
     );
-    assert.equal(revoked.status, "refused");
-    assert.equal(revoked.code, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE");
-    assert.equal(revoked.retry, "never");
-    assert.deepEqual(revoked.context, catalogue.context);
+    assert.deepEqual(revoked, { code: 1, signal: null });
     observations.push({
       stage: "current-authority-withdrawal",
-      status: revoked.status,
-      code: revoked.code,
+      status: "connector-stopped",
     });
-    await peer.close();
+    await peer.close(1);
     await closeHost();
     // One new connection to a known closed selected backend must fail. No tool
     // request/effect is submitted, and the legacy adapter cannot replace it.
     await diagnostics.checkpoint("mcp-unavailable-spawn-before");
-    const unavailable = spawnPeer(opened.launchFile);
+    const unavailable = spawnPeer(launchFile);
     await diagnostics.checkpoint("mcp-unavailable-spawn-after");
     await diagnostics.stage(
       "mcp-startup-refusal",

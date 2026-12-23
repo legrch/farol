@@ -7,11 +7,14 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// outcome maps the closed connection-check classes to their outcome codes. The
-// order is observable: a refusal wins over an unknown outcome, and an
-// unrecorded Send over a plain unknown.
+// outcome maps the closed connection-check classes to their outcome codes. A
+// check refused by a start under way answers as the desktop does. The order is
+// observable: a refusal wins over an unknown outcome, and an unrecorded Send
+// over a plain unknown.
 func outcome(value any, err error) (*desktop.Outcome, error) {
 	switch {
+	case errors.Is(err, domain.ErrBusy):
+		return &desktop.Outcome{Status: "refused", Code: "CHATGPT_TASK_IN_PROGRESS"}, nil
 	case errors.Is(err, domain.ErrRefused):
 		return &desktop.Outcome{Status: "refused", Code: "computer_connection_check_refused"}, nil
 	case errors.Is(err, domain.ErrSendUnrecorded):

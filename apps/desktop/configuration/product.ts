@@ -1,6 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
-import os from "node:os";
 import {
   defaultSettings,
   settingsError,
@@ -12,8 +11,6 @@ import {
   type ProductConfigurationResult,
   type ProductConfigurationSnapshot,
   type ProductSettings,
-  type WorkspaceGitMetadata,
-  type WorkspaceRootIdentity,
 } from "../../../src/pkg/product-settings/contract";
 import type {
   CustodyCalls,
@@ -31,30 +28,22 @@ import {
   WORKSPACE_DRIFT_NEEDS_ACTION,
   type MutationResult,
   type ProductSettingsStoreOptions,
-  type OriginalStopSelection,
-  type OriginalStopSettingsAck,
-  type OriginalStopSettingsResult,
   type ProductConfigurationDependencies,
 } from "./input";
 import { ProductSettingsStore } from "./store";
 
 export { ProductSettingsStore, WORKSPACE_DRIFT_NEEDS_ACTION };
-export type {
-  ProductSettingsStoreOptions,
-  OriginalStopSelection,
-  OriginalStopSettingsAck,
-  OriginalStopSettingsResult,
-  ProductConfigurationDependencies,
-};
+export type { ProductSettingsStoreOptions, ProductConfigurationDependencies };
 
 // The desktop's view of the settings document. Go is its only writer and the
 // only judge of it: each method here asks for one change and shows the answer.
-// Nothing is written, repaired or decided by this process.
+// Nothing is written, repaired or decided by this process. A change of the
+// Computer's authority is none of these: it is asked in configuration/authority.
 
 /** What the service asks of the core; see bridge/settings. */
 export type SettingsLink = Pick<
   SettingsDocuments,
-  "change" | "stopped" | "follow" | "custody"
+  "change" | "follow" | "custody"
 >;
 
 type Refused = Extract<MutationResult, { ok: false }>["error"];
@@ -134,7 +123,6 @@ function parsedDocument(encoded: string): unknown {
 export class ProductConfigurationService {
   private readonly now: () => string;
   private readonly id: () => string;
-  private readonly homeDirectory: string;
   private readonly computerId: () => string | null;
   private readonly taskModelPolicy: TaskModelPolicyResolver | undefined;
   private link: SettingsLink | undefined;
@@ -152,7 +140,6 @@ export class ProductConfigurationService {
   ) {
     this.now = dependencies.now ?? (() => new Date().toISOString());
     this.id = dependencies.id ?? randomUUID;
-    this.homeDirectory = dependencies.homeDirectory ?? os.homedir();
     this.computerId = dependencies.computerId ?? (() => null);
     this.taskModelPolicy = dependencies.taskModelPolicy;
   }
@@ -207,176 +194,8 @@ export class ProductConfigurationService {
     return this.ask("selectApp", input);
   }
 
-  async recordSecureMcpRuntime(input: unknown): Promise<MutationResult> {
-    return this.ask("observeRuntime", input);
-  }
-
   async recordSecureMcpChallenge(input: unknown): Promise<MutationResult> {
     return this.ask("prepareChallenge", input);
-  }
-
-  // The one stopped publication of the original durable stop. Go records the
-  // stop's settings intent in its journal before it saves anything; the caller
-  // holds its admission for the whole call.
-  async commitOriginalStoppedSettings(
-    parentOperationId: string,
-    selection: OriginalStopSelection,
-    current: () => boolean,
-  ): Promise<OriginalStopSettingsResult> {
-    return this.exclusive(async () => {
-      if (!this.link || !current()) return { status: "not_written" };
-      const reply = await this.link.stopped({
-        parentOperationId,
-        effectId: selection.effectId,
-        expectedRevision: String(selection.expectedRevision),
-        expectedDigest: selection.expectedDigest,
-        computerGeneration: String(selection.computerGeneration),
-        connectorGeneration: String(selection.connectorGeneration),
-        consentDigest: selection.consentDigest,
-        now: this.now(),
-      });
-      if (reply.status === "refused") return { status: "not_written" };
-      const snapshot = this.snapshot();
-      if (
-        reply.status !== "done" ||
-        !reply.receipt ||
-        snapshot.status !== "ready" ||
-        !current()
-      )
-        return { status: "unknown" };
-      return {
-        status: "committed",
-        settings: snapshot.settings,
-        receipt: reply.receipt,
-      };
-    });
-  }
-
-  // A confirmed stop Farol made itself: the runtime stays saved, unreachable
-  // and owed back.
-  async recordSecureMcpDrained(): Promise<MutationResult> {
-    return this.recordSecureMcpStopped(undefined, "update");
-  }
-
-  async recordSecureMcpStopped(
-    resumeRefusal?:
-      | "TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE"
-      | "TUNNEL_CLIENT_EXECUTABLE_UNSAFE",
-    purpose: "stop" | "update" = "stop",
-    expectedRevision?: number,
-  ): Promise<MutationResult> {
-    return this.ask("publishStop", {
-      refusal: resumeRefusal,
-      purpose,
-      revision: expectedRevision,
-    });
-  }
-
-  async addReadonlyWorkspace(input: unknown): Promise<MutationResult> {
-    return this.addWorkspace(input, "read");
-  }
-
-  async addWorkspace(
-    input: unknown,
-    access: "read" | "write",
-  ): Promise<MutationResult> {
-    return this.ask("add", {
-      ...members(input),
-      id: this.id(),
-      home: this.homeDirectory,
-      access,
-    });
-  }
-
-  async renameComputer(input: unknown): Promise<MutationResult> {
-    return this.ask("rename", { name: input });
-  }
-
-  async removeWorkspace(workspaceId: string): Promise<MutationResult> {
-    return this.ask("remove", { workspaceId });
-  }
-
-  async updateWorkspaceExclusions(
-    workspaceId: string,
-    input: unknown,
-  ): Promise<MutationResult> {
-    return this.ask("exclude", { workspaceId, excludedPaths: input });
-  }
-
-  async updateWorkspaceAccess(
-    workspaceId: string,
-    access: "read" | "write",
-  ): Promise<MutationResult> {
-    return this.ask("access", { workspaceId, access });
-  }
-
-  async updateWorkspaceGitHistory(
-    workspaceId: string,
-    approved: boolean,
-  ): Promise<MutationResult> {
-    return this.ask("history", { workspaceId, approved });
-  }
-
-  async updateComputerCommands(input: unknown): Promise<MutationResult> {
-    return this.ask("commands", { commands: input });
-  }
-
-  async updateComputerFilePolicy(input: unknown): Promise<MutationResult> {
-    return this.ask("policy", { filePolicy: input });
-  }
-
-  async recordFolderAccessCheck(
-    workspaceId: string,
-    expectedGeneration: number,
-    buildId: string,
-    rootIdentity: WorkspaceRootIdentity,
-    success: boolean,
-    issuedCheckId?: string,
-    writableByOthers?: true,
-  ): Promise<MutationResult> {
-    return this.ask("check", {
-      workspaceId,
-      expectedGeneration,
-      buildId,
-      checkId: issuedCheckId,
-      rootIdentity,
-      success,
-      writableByOthers,
-      at: this.now(),
-    });
-  }
-
-  // Owner verification is when a workspace's folder is bound.
-  async recordComputerVerification(
-    workspaceId: string,
-    input: unknown,
-    observed: Readonly<{
-      rootIdentity: WorkspaceRootIdentity;
-      checkId?: string;
-      gitMetadata?: WorkspaceGitMetadata | null;
-      writableByOthers?: true;
-      expectedGeneration?: number;
-      expectedRoot?: string;
-      expectedRevision?: number | undefined;
-    }>,
-  ): Promise<MutationResult> {
-    const at = this.now();
-    return this.ask(
-      "verify",
-      {
-        ...members(input),
-        workspaceId,
-        checkId: observed.checkId,
-        checkedAt: at,
-        verifiedAt: at,
-        rootIdentity: observed.rootIdentity,
-        writableByOthers: observed.writableByOthers,
-        expectedGeneration: observed.expectedGeneration,
-        expectedRoot: observed.expectedRoot,
-        gitMetadata: observed.gitMetadata,
-      },
-      { revision: observed.expectedRevision },
-    );
   }
 
   async recordChatGptObservation(
@@ -442,25 +261,6 @@ export class ProductConfigurationService {
     });
   }
 
-  async recordCodexTaskRoute(
-    input: unknown,
-    expectedRevision?: number,
-  ): Promise<MutationResult> {
-    return this.ask("codexRoute", input, {
-      revision: expectedRevision ?? this.held?.revision,
-    });
-  }
-
-  async clearCodexTaskRoute(): Promise<MutationResult> {
-    return this.ask("clearCodexRoute", {});
-  }
-
-  async recordCodexHostLiveVerification(
-    input: unknown,
-  ): Promise<MutationResult> {
-    return this.ask("codexLive", input);
-  }
-
   async recordCodexAgentVerification(input: unknown): Promise<MutationResult> {
     return this.ask("codexAgent", input);
   }
@@ -469,16 +269,8 @@ export class ProductConfigurationService {
     return this.ask("codexAgentFailure", { failure: input });
   }
 
-  async recordCodexHostLiveFailure(input: unknown): Promise<MutationResult> {
-    return this.ask("codexLiveFailure", { failure: input });
-  }
-
   async recordCodexHostFailure(input: unknown): Promise<MutationResult> {
     return this.ask("codexHostFailure", { failure: input });
-  }
-
-  async clearCodexHost(): Promise<MutationResult> {
-    return this.ask("clearCodexHost", {});
   }
 
   async markSetupVisited(step: unknown): Promise<MutationResult> {

@@ -1,23 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { BridgeError, RequestNotSentError, type Client } from "./client.ts";
-import {
-  validate,
-  type ComputerLaunchState,
-  type ComputerReceiptProof,
-  type Json,
-} from "./wire.ts";
+import { validate, type ComputerLaunchState } from "./wire.ts";
 
 // The transport to Go's owner of the Computer launch root. Go decides what each
 // call does; here a call was done, or it fails with how it was answered.
-
-/**
- * Which Stop of which owner: a preparation and a confirmation carry the one
- * the desktop saw last, and the core refuses any but its current one.
- */
-export type LaunchRevision = Readonly<{
-  lifecycleId: string;
-  stopRevision: string;
-}>;
 
 /**
  * A call that was not done, by its code: refused, unavailable or unknown as the
@@ -39,8 +25,7 @@ export class LifetimeUnanswered extends LifetimeFailure {
   }
 }
 
-// A timeout ends the whole client, and Go holds a wait or a confirmation for
-// five seconds, so a call is given its time.
+// A timeout ends the whole client, so a call is given its time.
 const timeoutMillis = 15_000;
 // Calls the client may make without an answer having taken them.
 const neverSent: readonly string[] = [
@@ -52,41 +37,16 @@ const neverSent: readonly string[] = [
   "backpressure",
 ];
 
-// Only the two fields: what carries a revision may hold more.
-const carried = ({ lifecycleId, stopRevision }: LaunchRevision) => ({
-  lifecycleId,
-  stopRevision,
-});
-
 export class LifetimeBridge {
   constructor(
     private readonly client: Pick<Client, "request" | "verifiedContext">,
   ) {}
 
-  /** Admits the members of one new launch contract and revokes every other. */
-  async prepare(digest: string, seen: LaunchRevision): Promise<void> {
-    await this.effect("computer.launch.prepare", { digest, ...carried(seen) });
-  }
-  /** Closes admission: a Stop is asked, not yet proven. */
-  async stop(): Promise<LaunchRevision> {
-    return this.shaped<LaunchRevision>(
-      "ComputerLaunchRevision",
-      await this.effect("computer.launch.stop"),
-    );
-  }
-  /** Holds until no member lives. */
-  async wait(): Promise<void> {
-    await this.read("computer.launch.wait");
-  }
-  /** The final proof of a Stop. */
-  async confirm(seen: LaunchRevision): Promise<void> {
-    await this.effect("computer.launch.confirm", carried(seen));
-  }
   async observe(): Promise<ComputerLaunchState> {
-    return this.shaped<ComputerLaunchState>(
-      "ComputerLaunchState",
-      await this.read("computer.launch.observe"),
-    );
+    const state = await this.call("computer.launch.observe");
+    if (!validate("ComputerLaunchState", state))
+      throw new LifetimeUnanswered("COMPUTER_MCP_LIFECYCLE_UNCONFIRMED");
+    return state as ComputerLaunchState;
   }
   /** Takes the execution fence alone, until released or this desktop is gone. */
   async drain(): Promise<void> {
@@ -95,39 +55,12 @@ export class LifetimeBridge {
   async release(): Promise<void> {
     await this.effect("computer.launch.release");
   }
-  async clearReceipt(): Promise<void> {
-    await this.effect("computer.receipt.clear");
-  }
-  async confirmReceipt(
-    parentOperationId: string,
-    effectId: string,
-  ): Promise<ComputerReceiptProof> {
-    return this.shaped<ComputerReceiptProof>(
-      "ComputerReceiptProof",
-      await this.effect("computer.receipt.confirm", {
-        parentOperationId,
-        effectId,
-      }),
-    );
+
+  private async effect(method: string): Promise<void> {
+    await this.call(method, randomUUID());
   }
 
-  private effect(method: string, body: Json = {}) {
-    return this.call(method, body, randomUUID());
-  }
-  private read(method: string) {
-    return this.call(method, {});
-  }
-  private shaped<T>(shape: string, data: unknown): T {
-    if (!validate(shape, data))
-      throw new LifetimeUnanswered("COMPUTER_MCP_LIFECYCLE_UNCONFIRMED");
-    return data as T;
-  }
-
-  private async call(
-    method: string,
-    body: Json,
-    operationId?: string,
-  ): Promise<unknown> {
+  private async call(method: string, operationId?: string): Promise<unknown> {
     const id = randomUUID();
     try {
       // A lost core refuses here, before anything is written.
@@ -137,11 +70,15 @@ export class LifetimeBridge {
     }
     let outcome;
     try {
-      outcome = await this.client.request(method, body, {
-        id,
-        ...(operationId === undefined ? {} : { operationId }),
-        timeoutMs: timeoutMillis,
-      });
+      outcome = await this.client.request(
+        method,
+        {},
+        {
+          id,
+          ...(operationId === undefined ? {} : { operationId }),
+          timeoutMs: timeoutMillis,
+        },
+      );
     } catch (error) {
       if (
         error instanceof RequestNotSentError ||

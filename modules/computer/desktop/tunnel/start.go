@@ -3,7 +3,6 @@ package tunnel
 import (
 	"context"
 
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
@@ -19,7 +18,7 @@ var (
 // Owner is the one tunnel owner of this host, for a start in this process. It is
 // the owner the desktop's calls reach, so a backend never has two tunnels.
 func (a *Adapter) Owner(host Host) (client.Tunnel, error) {
-	owner, _, code := a.use(wire.ComputerTunnelHost{Root: host.Root, Home: host.Home, Temp: host.Temp})
+	owner, code := a.use(host)
 	if code != "" {
 		return nil, failure.New(failure.Refused, code)
 	}
@@ -42,4 +41,115 @@ func (a *Adapter) Sample(ctx context.Context, runtimeGeneration string) (connect
 	}
 	_, verdict := judge(a.state(owner), runtimeGeneration, ready)
 	return connector.Verdict(value(verdict)), true
+}
+
+// Client is the tunnel as a start in this process runs it, over the adapter that
+// the backend joins after its composition. Its owner is built by the first call
+// that needs one, for the host the desktop named; until then nothing runs.
+type Client struct {
+	// Adapter answers the backend's one adapter, nil where none was joined.
+	Adapter func() *Adapter
+	// Host names the host; false until it is known.
+	Host func() (Host, bool)
+}
+
+var (
+	_ capability.StartTunnel  = Client{}
+	_ capability.StartSamples = Client{}
+)
+
+func (c Client) owner() (client.Tunnel, error) {
+	adapter := c.Adapter()
+	host, known := c.Host()
+	if adapter == nil || !known {
+		return nil, failure.New(failure.Refused, unusable)
+	}
+	return adapter.Owner(host)
+}
+
+// Probe asks a file for its version and command surface.
+func (c Client) Probe(ctx context.Context, selection client.TunnelSelection) (*client.TunnelProbed, error) {
+	owner, err := c.owner()
+	if err != nil {
+		return nil, err
+	}
+	return owner.Probe(ctx, selection)
+}
+
+// Verify confirms that the executable is still the selected file.
+func (c Client) Verify(ctx context.Context, executable client.TunnelExecutable) error {
+	owner, err := c.owner()
+	if err != nil {
+		return err
+	}
+	return owner.Verify(ctx, executable)
+}
+
+// Configure writes the client's profile.
+func (c Client) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
+	owner, err := c.owner()
+	if err != nil {
+		return err
+	}
+	return owner.Configure(ctx, configuration)
+}
+
+// Doctor checks the written profile.
+func (c Client) Doctor(ctx context.Context, doctor client.TunnelDoctor) error {
+	owner, err := c.owner()
+	if err != nil {
+		return err
+	}
+	return owner.Doctor(ctx, doctor)
+}
+
+// Start starts the client once.
+func (c Client) Start(ctx context.Context, start client.TunnelStart) (*client.TunnelStarted, error) {
+	owner, err := c.owner()
+	if err != nil {
+		return nil, err
+	}
+	return owner.Start(ctx, start)
+}
+
+// Stop ends the tunnel. Without an owner there is none to end.
+func (c Client) Stop() error {
+	adapter := c.Adapter()
+	if adapter == nil {
+		return nil
+	}
+	adapter.mutex.Lock()
+	adapter.stops++
+	owner := adapter.owner
+	adapter.mutex.Unlock()
+	if owner == nil {
+		return nil
+	}
+	return owner.Stop()
+}
+
+// Closing says that the tunnel is about to be ended, or is not after all.
+func (c Client) Closing(closing bool) {
+	adapter := c.Adapter()
+	if adapter == nil {
+		return
+	}
+	adapter.mutex.Lock()
+	owner := adapter.owner
+	adapter.mutex.Unlock()
+	if owner != nil {
+		owner.Closing(closing)
+	}
+}
+
+// State is the owner's observation, from memory.
+func (c Client) State() client.TunnelState { return c.Adapter().State() }
+
+// Sample probes the running transport once.
+func (c Client) Sample(ctx context.Context, runtimeGeneration string) (connector.Verdict, bool) {
+	adapter := c.Adapter()
+	if adapter == nil {
+		return "", false
+	}
+	return adapter.Sample(ctx, runtimeGeneration)
 }

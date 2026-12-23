@@ -1,0 +1,102 @@
+package connection
+
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
+)
+
+// Stopper is who asks for a Stop.
+type Stopper string
+
+const (
+	// Owner: the owner's own Stop. The connection is not owed back.
+	Owner Stopper = "owner"
+	// Quit: the saved connection stays as it is, for the next launch.
+	Quit Stopper = "quit"
+	// Update: an installed update takes the place of the app. The connection is
+	// owed back, by the next launch or where the update is called off.
+	Update Stopper = "update"
+)
+
+// StopCommand stops the connector. The end of its context bounds the waiting for
+// a start under way and for the members, never the halt.
+type StopCommand struct{ By Stopper }
+
+// StopResult is its answer: done only where the stop is confirmed and what By
+// asks to be saved is saved. Drain names an update's drain to CalledOff.
+type StopResult struct {
+	Outcome
+	Drain string
+}
+
+// Stop takes a Stop at once: nothing is started after it began, by the owner or
+// by Farol, until it ends.
+func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, error) {
+	kept := context.WithoutCancel(ctx)
+	// It outlasts the record: until then the settings name a connector that a
+	// check could still be claimed for.
+	defer s.deps.Slot.Stop()()
+	s.mu.lock()
+	s.stopping++
+	s.withdraw()
+	s.mu.unlock()
+	s.move()
+	defer func() {
+		s.mu.lock()
+		s.stopping--
+		s.mu.unlock()
+		s.move()
+	}()
+	// What its waiting came to does not hold the Stop back: the start under way
+	// is cancelled, and the halt waits for it again within its own bound.
+	if command.By == Quit {
+		_ = s.deps.Resume.Close(ctx)
+		s.deps.Starts.Signal(kept, capability.ConnectionClosed)
+	} else {
+		_ = s.deps.Resume.Stop(ctx)
+		defer s.deps.Resume.Stopped()
+		s.deps.Starts.Signal(kept, capability.ConnectionStopping)
+	}
+	taken := capability.ConnectionDrain{WasRunning: s.deps.Starts.State().Running, Before: s.deps.Records.Current(kept)}
+	halted := s.deps.Starts.Stop(ctx, capability.ConnectionStop{Owner: command.By == Owner, Update: command.By == Update})
+	result := &StopResult{Outcome: answered(halted)}
+	if halted.Status != Done || command.By == Quit {
+		return result, nil
+	}
+	purpose := connector.StopRequested
+	if command.By == Update {
+		purpose = connector.StopForUpdate
+	}
+	// The Stop is confirmed: a record that fails is no refusal any more.
+	recorded := s.deps.Records.Stopped(kept, connector.Stop{Purpose: purpose}, s.deps.Now())
+	if recorded.Status != Done {
+		code := connector.RefusedStopUnconfirmed
+		// A saved runtime of unknown outcome outlives every Stop. This one ended
+		// what runs and settled the Stops before it, and says what stays unknown.
+		if recorded.Code == string(connector.RefusedUnknown) {
+			code = connector.RefusedUnknown
+		}
+		result.Outcome = Outcome{Status: Unknown, Code: string(code)}
+		return result, nil
+	}
+	if command.By == Update {
+		taken.Stopped = recorded.Document
+		result.Drain = s.keep(taken)
+		return result, nil
+	}
+	if s.deps.Receipts.Clear(kept) != nil {
+		result.Outcome = Outcome{Status: Unknown, Code: codeReceipt}
+	}
+	return result, nil
+}
+
+// keep remembers the newest update's drain.
+func (s *Service) keep(taken capability.ConnectionDrain) string {
+	name := s.deps.NewID()
+	s.mu.lock()
+	defer s.mu.unlock()
+	s.drain, s.drained = &taken, name
+	return name
+}

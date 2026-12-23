@@ -25,13 +25,5 @@ export function configurationFailures(
     });
   }
 
-  // Whichever of an authority change, a connector start or an Agent admission
-  // holds the reservation, the loser is told that a transition is in progress
-  // and to retry: "stop the connector" or "stop the Agent task" would name an
-  // action the owner cannot take while that start is still underway.
-  function transitionRefusal(): ProductConfigurationResult {
-    return configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS");
-  }
-
-  return { configurationFailure, transitionRefusal };
+  return { configurationFailure };
 }

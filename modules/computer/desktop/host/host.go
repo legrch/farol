@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	app "github.com/legrch/farol/modules/computer/app/services/host"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/pkg/ipc"
@@ -58,6 +59,13 @@ func (a *adapter) method(shape string, serve func(context.Context, json.RawMessa
 	}}
 }
 
+func value(text *string) string {
+	if text == nil {
+		return ""
+	}
+	return *text
+}
+
 func answered(body any) (*desktop.Outcome, error) {
 	data, err := json.Marshal(body)
 	if err != nil {
@@ -88,7 +96,11 @@ func (a *adapter) push(ctx context.Context, raw json.RawMessage) (*desktop.Outco
 		snapshot.Fence = recovery
 	}
 	if told := request.Resources; told != nil {
-		snapshot.Resources = &app.Resources{Executable: told.Executable, Directory: told.Directory, Pinned: told.Pinned}
+		snapshot.Resources = &app.Resources{Executable: told.Executable, Directory: told.Directory, Pinned: told.Pinned,
+			Digest: value(told.Digest), Home: value(told.Home), Temp: value(told.Temp), Runtime: value(told.Runtime)}
+		if carried := told.Client; carried != nil {
+			snapshot.Resources.Client = &client.TunnelExecutable{Path: carried.Path, SHA256: carried.Sha256}
+		}
 	}
 	pushed, err := a.owner.Push(ctx, app.PushCommand{Counter: counter, Snapshot: snapshot})
 	if err != nil {

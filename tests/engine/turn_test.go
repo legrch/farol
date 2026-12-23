@@ -72,7 +72,7 @@ func TestARoutedTurnCallsAToolAnswersAndIsNeverSentAgain(t *testing.T) {
 	fx := newFixture(t)
 	fx.write(t, "workspace/status.txt", before)
 	e := fx.start(t)
-	publication := e.approve(fx.workspace, "read")
+	e.approve(fx.workspace, "read")
 	e.ok("task.registry.open", wire.Empty{}, "open-tasks")
 	got, epoch := e.sentTurn()
 	if task := e.tasks()[thread]; task.Lifecycle != "running" || !task.TurnInFlight {
@@ -85,7 +85,7 @@ func TestARoutedTurnCallsAToolAnswersAndIsNeverSentAgain(t *testing.T) {
 	if code := e.refused("chat.route.call", wire.ChatRouteCall{Turn: got.Turn, Request: "tool-1", Digest: digest("call")}, "call-again"); code != "FAROL_TOOL_CALL_STATE_INVALID" {
 		t.Fatalf("the repeated request: %s", code)
 	}
-	c := e.connect(publication, "runtime-route")
+	c := e.connect()
 	c.discover()
 	read := c.read("status.txt")
 	route[wire.Empty](e, "finish", "Empty", wire.ChatRouteRound{Turn: got.Turn, Round: got.Round}, "finish")

@@ -1875,4 +1875,8 @@ export const refusedCodes = [
   "CONNECTOR_VERIFICATION_RECEIPT_UNSAFE",
   "CONNECTOR_VERIFICATION_CLEANUP_INVALID",
   "CONNECTOR_VERIFICATION_RECEIPT_UNAVAILABLE",
+  // A step of a check beside a start or a change: nothing was recorded or sent.
+  "COMPUTER_CONNECTION_CHECK_BUSY",
+  // An app image not shown to be the expected one: it is not used.
+  "RELEASE_IMAGE_UNVERIFIED",
 ] as const;

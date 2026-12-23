@@ -7,8 +7,8 @@ import (
 )
 
 // The fixture is every command of the desktop's schema with what its admission
-// answers in every state, recorded from TypeScript by
-// tests/integration/authority-change-cases.test.ts.
+// answers in every state, recorded from TypeScript before Go decided it, and
+// frozen.
 func TestCommandsReplayDesktopRows(t *testing.T) {
 	raw, err := os.ReadFile("../../../../tests/fixtures/authority-change-kinds.json")
 	if err != nil {
@@ -60,6 +60,36 @@ func TestRouteReplaysDesktopOrder(t *testing.T) {
 	} {
 		if got := Select(c.unconfirmed, c.running); got != c.want {
 			t.Fatal(c.unconfirmed, c.running, got)
+		}
+	}
+}
+
+// A change that is applied for a command is one the command stands for, and a
+// command that changes nothing or is made by another owner stands for none.
+func TestAChangeIsAppliedForItsOwnCommandAlone(t *testing.T) {
+	seen := map[string]Command{}
+	for command, kinds := range applied {
+		if rule, known := Of(command); !known || !rule.Changes() {
+			t.Fatal(command, "changes nothing")
+		}
+		for _, kind := range kinds {
+			if !Applies(command, kind) || !Applied(kind) {
+				t.Fatal(command, kind)
+			}
+			seen[kind] = command
+		}
+	}
+	for command, kind := range map[Command]string{
+		"computer.rename": "remove", "computer.remove-workspace": "rename", "computer.update-access": "policy",
+		AddFolder: "add", VerifyFolder: "verify", "connector.start": "selectTunnel", "": "",
+	} {
+		if Applies(command, kind) {
+			t.Fatal(command, "stands for", kind)
+		}
+	}
+	for _, kind := range []string{"selectTunnel", "attach", "general", "observeRuntime"} {
+		if by, applies := seen[kind]; applies || Applied(kind) {
+			t.Fatal(kind, "is applied for", by)
 		}
 	}
 }

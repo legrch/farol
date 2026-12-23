@@ -1,22 +1,18 @@
 // The desktop over the real core, which alone writes the settings document:
 // what each side does at a first run, between two callers, over a file it
 // cannot read, without a core, and beside an installed update.
-import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { BridgeError, type Client } from "../../apps/desktop/bridge/client";
-import { ownerComputerConsentDigest } from "../../src/modules/computer/infra/repo/consent";
-import { guidedSettingsFixture } from "../fixtures/guided-onboarding";
 import { createFolderCommands } from "../../apps/desktop/configuration/folder";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
 } from "../../apps/desktop/configuration/product";
 import { DesktopGoCore } from "../../apps/desktop/core/host";
-import { DesktopAdmission } from "../../apps/desktop/host/admission";
 import {
   acquirePromotionLease,
   releasePromotionLease,
@@ -26,6 +22,12 @@ import {
   startSettingsCore,
   stopSettingsCore,
 } from "../support/rules";
+import { openAdmission, openAuthority } from "../support/desktop-admission";
+import {
+  approving,
+  OwnerConfigurationService,
+  tellCore,
+} from "../support/settings";
 
 const roots: string[] = [];
 const services: RuledConfigurationService[] = [];
@@ -92,26 +94,33 @@ describe("a first run", () => {
 describe("an approval Go withdraws around its own write", () => {
   it("reaches the desktop as another publication of the narrowed document", async () => {
     const root = await directory();
-    const service = await served(root);
-    const folder = await directory();
+    const core = await startSettingsCore(root);
+    const service = new OwnerConfigurationService(
+      new ProductSettingsStore({ root }),
+    );
+    await service.initialize();
+    service.attachDocuments(approving(core.documents));
+    await core.documents.publish();
+    const folder = await fs.realpath(await directory());
     const stat = await fs.lstat(folder, { bigint: true });
     await service.addReadonlyWorkspace({
       root: folder,
       label: "Folder",
       rootIdentity: { device: String(stat.dev), inode: String(stat.ino) },
     });
-    const before = service.core!.served.at(-1)!;
+    const before = core.served.at(-1)!;
 
     const added = ready(service).computer.workspaces[0]!;
     await expect(
       service.removeWorkspace(added.workspaceId),
     ).resolves.toMatchObject({ ok: true });
 
-    const after = service.core!.served.at(-1)!;
+    const after = core.served.at(-1)!;
     expect(after.publication!.fence).not.toBe(before.publication!.fence);
     expect(after.publication!.approvalDigest).not.toBe(
       before.publication!.approvalDigest,
     );
+    await stopSettingsCore(core);
   });
 });
 
@@ -160,14 +169,14 @@ describe("two callers", () => {
 
     const answers = await Promise.all([
       rail(service),
-      service.renameComputer("Second caller"),
+      service.markSetupVisited("verify"),
     ]);
 
     expect(answers.map((answer) => answer.ok)).toEqual([true, true]);
     const saved = JSON.parse(await bytes(root)) as ReturnType<typeof ready>;
     expect(saved.revision).toBe(before + 2);
     expect(saved.general.sidebarDefault).toBe("rail");
-    expect(saved.computer.name).toBe("Second caller");
+    expect(saved.setup.verify.visited).toBe(true);
     expect(ready(service)).toEqual(saved);
   });
 
@@ -175,7 +184,7 @@ describe("two callers", () => {
     const root = await directory();
     const service = await served(root);
     const clicked = ready(service);
-    await service.renameComputer("Moved first");
+    await service.markSetupVisited("verify");
     const saved = await bytes(root);
 
     const reply = await service.core!.documents.change(
@@ -203,8 +212,7 @@ describe("no core", () => {
 
     for (const answer of [
       await rail(service),
-      await service.renameComputer("Nobody"),
-      await service.clearCodexHost(),
+      await service.markSetupVisited("verify"),
     ])
       expect(answer).toMatchObject({
         ok: false,
@@ -223,7 +231,7 @@ describe("no core", () => {
     const saved = await bytes(root);
     await service.core!.client.close();
 
-    await expect(service.renameComputer("Too late")).resolves.toMatchObject({
+    await expect(service.markSetupVisited("verify")).resolves.toMatchObject({
       ok: false,
       error: "SETTINGS_UNAVAILABLE",
     });
@@ -249,50 +257,14 @@ describe("no core", () => {
       throw new BridgeError("unknown", "backend_unavailable");
     };
 
-    await expect(service.renameComputer("Saved anyway")).resolves.toMatchObject(
-      { ok: false, error: "SETTINGS_WRITE_FAILED" },
-    );
+    await expect(rail(service)).resolves.toMatchObject({
+      ok: false,
+      error: "SETTINGS_WRITE_FAILED",
+    });
     expect(asked).toBe(1);
 
     const next = await served(root);
-    expect(ready(next).computer.name).toBe("Saved anyway");
-  });
-});
-
-describe("the stopped document of an original stop", () => {
-  it("reaches Go's journal only when the desktop names this exact document", async () => {
-    const root = await directory();
-    const service = await served(root);
-    await service.seed(guidedSettingsFixture());
-    const settings = ready(service);
-    const selection = {
-      effectId: randomUUID(),
-      expectedRevision: settings.revision,
-      expectedDigest: createHash("sha256")
-        .update(JSON.stringify(settings))
-        .digest("hex"),
-      computerGeneration: settings.computer.generation,
-      connectorGeneration: settings.connectors.secureMcp.generation,
-      consentDigest: ownerComputerConsentDigest(settings),
-    };
-    const saved = await bytes(root);
-    const commit = (patch: Partial<typeof selection>) =>
-      service.commitOriginalStoppedSettings(
-        randomUUID(),
-        { ...selection, ...patch },
-        () => true,
-      );
-
-    // Another document or another consent: refused before anything.
-    for (const patch of [
-      { expectedDigest: "f".repeat(64) },
-      { consentDigest: "f".repeat(64) },
-    ])
-      await expect(commit(patch)).resolves.toEqual({ status: "not_written" });
-    // The exact one passes Go's checks and reaches the journal, which holds
-    // no such stop here: whether an intent was recorded is then not known.
-    await expect(commit({})).resolves.toEqual({ status: "unknown" });
-    await expect(bytes(root)).resolves.toBe(saved);
+    expect(ready(next).general.sidebarDefault).toBe("rail");
   });
 });
 
@@ -366,7 +338,7 @@ describe("a file that cannot be read", () => {
 
       const service = await served(root);
       expect(service.snapshot().status).toBe("error");
-      await expect(service.renameComputer("No")).resolves.toMatchObject({
+      await expect(service.markSetupVisited("verify")).resolves.toMatchObject({
         ok: false,
       });
       await expect(listed()).resolves.toEqual(before);
@@ -376,7 +348,7 @@ describe("a file that cannot be read", () => {
 
 const idle = () => false;
 const admission = () =>
-  new DesktopAdmission({
+  openAdmission({
     chatGptReadonlyTask: idle,
     directChatStart: idle,
     chatGptAttachmentTask: idle,
@@ -403,17 +375,9 @@ describe("Quit and an installed update around a change", () => {
     const saved = await bytes(root);
     const gate = admission();
     gate.beginQuit();
+    await tellCore(service.core!.client, 2, gate.closed());
 
-    await expect(
-      service.folder("withdraw", {
-        facts: {
-          agent: false,
-          connecting: false,
-          closed: gate.closed(),
-          editing: false,
-        },
-      }),
-    ).resolves.toMatchObject({
+    await expect(service.folder("withdraw", {})).resolves.toMatchObject({
       status: "refused",
       code: "AUTHORITY_CHANGE_IN_PROGRESS",
       answer: { vanished: 1, settled: false },
@@ -436,9 +400,7 @@ describe("Quit and an installed update around a change", () => {
     const gate = admission();
     const reservation = gate.acquire("workspace-mutation");
     expect(reservation).not.toBeNull();
-    const change = service
-      .renameComputer("During")
-      .finally(() => reservation!.release());
+    const change = rail(service).finally(() => reservation!.release());
 
     await reached;
     gate.beginQuit();
@@ -461,7 +423,38 @@ describe("a guarded edit and an installed update", () => {
     const work = await directory();
     const note = path.join(work, "note.md");
     await fs.writeFile(note, "before\n", { mode: 0o600 });
-    const core = await startSettingsCore(state, undefined, {
+    const identity = await fs.lstat(work, { bigint: true });
+    const rootIdentity = {
+      device: String(identity.dev),
+      inode: String(identity.ino),
+    };
+    const prepared = await served(state);
+    expect(
+      (
+        await prepared.addWorkspace(
+          { root: work, label: "Work", rootIdentity },
+          "write",
+        )
+      ).ok,
+    ).toBe(true);
+    const workspaceId = ready(prepared).computer.workspaces[0]!.workspaceId;
+    expect(
+      (
+        await prepared.recordComputerVerification(
+          workspaceId,
+          {
+            profile: "computer.local.write/1",
+            runtimeGeneration: "runtime-1",
+            buildId: "a".repeat(64),
+            protocol: "mutable-workspace/1",
+          },
+          { rootIdentity },
+        )
+      ).ok,
+    ).toBe(true);
+    await prepared.stopCore();
+    const { computerId } = ready(prepared).computer;
+    const core = await startSettingsCore(state, computerId, {
       mutations: true,
     });
     try {
@@ -477,34 +470,6 @@ describe("a guarded edit and an installed update", () => {
       );
       service.attachDocuments(host.documents);
       await host.publishCurrent();
-      const identity = await fs.lstat(work, { bigint: true });
-      const rootIdentity = {
-        device: String(identity.dev),
-        inode: String(identity.ino),
-      };
-      expect(
-        (
-          await service.addWorkspace(
-            { root: work, label: "Work", rootIdentity },
-            "write",
-          )
-        ).ok,
-      ).toBe(true);
-      const workspaceId = ready(service).computer.workspaces[0]!.workspaceId;
-      expect(
-        (
-          await service.recordComputerVerification(
-            workspaceId,
-            {
-              profile: "computer.local.write/1",
-              runtimeGeneration: "runtime-1",
-              buildId: "a".repeat(64),
-              protocol: "mutable-workspace/1",
-            },
-            { rootIdentity },
-          )
-        ).ok,
-      ).toBe(true);
       const folders = createFolderCommands({
         configuration: () => service,
         configurationFailure: (error) => ({
@@ -514,8 +479,8 @@ describe("a guarded edit and an installed update", () => {
         }),
         folderLink: () => host.documents,
         codexAgentOperationActive: idle,
+        authority: openAuthority(),
         desktopAdmission: admission(),
-        secureMcpConnectorRuntime: () => null,
         runtime: () => null,
         selectedWorkspace: async () => "cancelled",
         pickedWorkspaceFile: async () => ({ path: note }),

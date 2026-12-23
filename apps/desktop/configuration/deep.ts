@@ -22,6 +22,8 @@ import type {
 } from "../recovery/fence";
 import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
+import type { DesktopAuthority } from "../host/authority";
+import { authorityFailure } from "./authority";
 
 type DeepRoute = Pick<
   ChatGptRoute,
@@ -78,6 +80,7 @@ export type ConfigurationDeepPorts = Readonly<{
     DesktopAdmission,
     "closed" | "occupied" | "reserveAdmitted"
   >;
+  authority: Pick<DesktopAuthority, "hold">;
   operationLedger: Pick<
     OperationLedger,
     "begin" | "permit" | "finish" | "acknowledge" | "operation"
@@ -101,6 +104,7 @@ export type ConfigurationDeepPorts = Readonly<{
 
 export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
   const {
+    authority,
     configuration,
     desktopGoCore,
     secureMcpConnectorRuntime,
@@ -339,10 +343,15 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
       "connector-task",
       "manual-diagnostic",
     );
+    let covered: Awaited<ReturnType<typeof authority.hold>> | null = null;
     let prepared = false;
     let intent = false;
     let unproven = false;
     try {
+      const refused = await chatAdmission.refusal();
+      if (refused) return configurationFailure(refused);
+      covered = await authority.hold("check");
+      if (!covered.held) return configurationFailure(authorityFailure(covered));
       if (!isCurrent()) throw new Error("DEEP_TEST_CHANGED");
       const begun = await operationLedger.begin(operationId, test, appName);
       // An unknown answer may have stored the attempt: it is not a refusal.
@@ -415,6 +424,7 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
     } finally {
       chatAdmission.release();
       connectorAdmission.release();
+      if (covered?.held) void covered.release();
     }
   }
 

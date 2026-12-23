@@ -100,6 +100,8 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
         const conversationMark = retainedConversation.mark();
         let chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
         try {
+          const refused = await chatAdmission.refusal();
+          if (refused) return configurationFailure(refused);
           const existing = pendingChatGptAttachmentTask();
           // What Go holds the preview under is what was read before the picker.
           const held = facts();
@@ -152,6 +154,8 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
             return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
           }
           chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
+          const closed = await chatAdmission.refusal();
+          if (closed) return configurationFailure(closed);
           if (!retainedConversation.holds(conversationMark)) {
             return configurationFailure(
               retainedConversation.refusal() ??
@@ -209,6 +213,8 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
         if (!chatAdmission)
           return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
         try {
+          const refused = await chatAdmission.refusal();
+          if (refused) return configurationFailure(refused);
           const pending = pendingChatGptAttachmentTask();
           if (!pending || pending.operationId !== command.operationId) {
             return configurationFailure("CHATGPT_ATTACHMENT_PREVIEW_NOT_FOUND");

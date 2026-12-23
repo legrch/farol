@@ -30,13 +30,11 @@ import (
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/result"
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
-	hostservice "github.com/legrch/farol/modules/computer/app/services/host"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	custodydesktop "github.com/legrch/farol/modules/computer/desktop/custody"
 	folderdesktop "github.com/legrch/farol/modules/computer/desktop/folder"
-	hostdesktop "github.com/legrch/farol/modules/computer/desktop/host"
 	memberdesktop "github.com/legrch/farol/modules/computer/desktop/lifecycle"
 	policydesktop "github.com/legrch/farol/modules/computer/desktop/policy"
 	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
@@ -107,7 +105,7 @@ type owners struct {
 	contexts                 *contextdesktop.Adapter
 	updates                  *updatedesktop.Adapter
 	launch                   launchOwners
-	desktopFacts             *hostservice.Service // what only the desktop knows, as it last pushed it
+	connectionOwners
 }
 
 // NewNativeRuntime composes the native application of one checked launch over
@@ -144,7 +142,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 	}
 	// verify: a fresh session goes past an inherited Stop of the launch root
 	// before anything below creates a thing, and holds it until all of it ran.
-	return r.launch.pipe.Begin(ctx, launch.StartupMode == "fresh", func(ctx context.Context) error {
+	return r.launch.pipe.Begin(ctx, memberdesktop.Earlier{Fresh: launch.StartupMode == "fresh", Drained: launch.PreviousHostDrainConfirmed}, func(ctx context.Context) error {
 		lifetime := r.lifetime.Context()
 		scope := journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}
 		peer := wire.Context{ProfileId: launch.Profile.ProfileID, BackendGeneration: generation}
@@ -211,7 +209,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 			return err
 		}
 		// wire: Computer's ingress and connector, and the facts the desktop pushes.
-		r.desktopFacts = hostservice.New(hostservice.Dependencies{})
+		r.desktopFacts, r.slot = newAdmissions(new(releaseArea).images())
 		r.ingress, err = computers.ingress()
 		if err != nil {
 			return err
@@ -275,6 +273,8 @@ func (r *nativeRuntime) release() error {
 	closed := r.lifetime.Close(
 		func() error { r.historyAuthority.Close(); return nil },
 		r.lifetime.Cancel,
+		// Nothing is started or checked by itself any more.
+		desktop.Owned(r.connection, closeConnection),
 		desktop.Owned(r.document, (*policydesktop.Document).Retire),
 		// The updater ends its channel to the desktop and drains, so no effect
 		// of it leaves a closing core. An abandoned write makes this close fail.
@@ -322,7 +322,7 @@ func (r *nativeRuntime) release() error {
 func (r *nativeRuntime) freezeForRetirement(ctx context.Context) (repo.CleanRetirement, error) {
 	// Task's original selected read/client and every read handler must be
 	// joined before Chat retirement can snapshot or publish any receipt.
-	if err := r.closeCodexRead(); err != nil {
+	if err := r.closeOwnWork(); err != nil {
 		return nil, err
 	}
 	// Join all original publication/admission IO, then permanently close that
@@ -389,7 +389,7 @@ func (r *nativeRuntime) methods() (map[string]desktop.Method, error) {
 		desktop.When(r.custody.Custody != nil, r.custody.Methods),
 		desktop.When(r.folders != nil, func() map[string]desktop.Method { return r.folders.Methods() }),
 		desktop.When(r.updates != nil, func() map[string]desktop.Method { return r.updates.Methods() }),
-		desktop.When(r.desktopFacts != nil, func() map[string]desktop.Method { return hostdesktop.Methods(r.desktopFacts) }))...,
+		r.factsMethods(), desktop.When(r.connection != nil, r.authority.Methods), desktop.When(r.connection != nil, r.connecting.Methods))...,
 	)
 	if err != nil {
 		return nil, errors.New("native_method_conflict")

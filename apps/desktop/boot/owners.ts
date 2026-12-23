@@ -110,9 +110,7 @@ export async function startOwners(
         core: cells.desk.goCore.get,
         operationsStore: done.operationsStore,
         archivedShell: () =>
-          done.connectorHost
-            .computerMcpLifecycle()
-            .hasInterruptedShellHistory(),
+          done.connectorHost.lifetime.hasInterruptedShellHistory(),
         warn: (message) => console.warn(message),
       }),
     proceed,
@@ -145,7 +143,6 @@ export async function startOwners(
       root: statePaths().secureMcpConnector,
       homePath,
       tempPath: app.getPath("temp"),
-      recheckExecution: done.installedUpdates.resources().recheck,
     },
     {
       core: cells.desk.goCore.get,
@@ -153,6 +150,10 @@ export async function startOwners(
     },
   );
   cells.connector.runtime.set(connectorRuntime);
+  // Before any owner's command or recovery asks Go to admit something. A push
+  // that is not answered leaves Go closed: it refuses, and the next one opens it.
+  await done.openDesktopFacts(homePath);
+  proceed();
   // Starts with the app, on the persisted port, and never autospawns a
   // host: see Decisions.md N04, item 1. The real chat-turn route (packet
   // N04c) is the already-running Route B provider: `routeBModelTurnHandler`

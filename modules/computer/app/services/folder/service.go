@@ -49,7 +49,7 @@ type Facts struct {
 	Agent bool
 	// Connecting: the desktop reserved a connector operation.
 	Connecting bool
-	// Closed: Quit has closed admission.
+	// Closed: a Quit or an installed update has closed admission.
 	Closed bool
 	// Editing: the desktop holds its reservation of a workspace change.
 	Editing bool
@@ -63,6 +63,9 @@ type Dependencies struct {
 	Edits     capability.FolderEdits
 	Journal   capability.FolderJournal
 	Connector capability.FolderConnector
+	// Slot is the connector's one operation, which a verification takes for as
+	// long as it lasts; without one nothing is claimed.
+	Slot capability.CheckSlot
 	// BuildID is the build this process is.
 	BuildID string
 	// Home is the owner's home, whose credential stores are never approved.

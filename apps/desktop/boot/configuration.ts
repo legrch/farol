@@ -1,5 +1,6 @@
 import { app, shell } from "electron";
 import { assembleConfiguration } from "../configuration/assembly";
+import type { AuthorityStep } from "./authority";
 import { createSupportWithoutCore } from "../core/evidence";
 import { coreArtifactRoot } from "../core/start";
 import type { DesktopBase } from "./base";
@@ -15,7 +16,8 @@ import type { ViewStep } from "./views";
 
 export function composeConfiguration(
   base: DesktopBase,
-  done: TaskStep &
+  done: AuthorityStep &
+    TaskStep &
     ServiceStep &
     NavigationStep &
     ChatStep &
@@ -32,7 +34,8 @@ export function composeConfiguration(
   const configurationHosts = assembleConfiguration({
     connector: done.connectorHost,
     connectorState: cells.connector,
-    authority: cells.authority,
+    desktopAuthority: done.desktopAuthority,
+    authorityCommands: done.authorityCommands,
     recovery: cells.recovery,
     signIn: cells.signIn,
     env: process.env,
@@ -75,7 +78,10 @@ export function composeConfiguration(
     getPreviewedEdit: cells.work.edit.get,
     setPreviewedEdit: cells.work.edit.set,
     activeCodexAgentCheck: cells.agent.check.get,
-    setActiveCodexAgentCheck: cells.agent.check.set,
+    setActiveCodexAgentCheck: (check) => {
+      cells.agent.check.set(check);
+      void done.desktopFacts.changed();
+    },
     activeProductAgentSession: cells.agent.session.get,
     modelLifecycle: cells.desk.modelLifecycle.get,
     summaryFenceRecovery: () => done.contextHost.recovery.get(),
@@ -103,7 +109,6 @@ export function composeConfiguration(
     deepTestAcknowledgements: done.deepTestAcknowledgements,
     deepTestRequests: done.deepTestRequests,
     configurationFailure: base.configurationFailure,
-    transitionRefusal: base.transitionRefusal,
     codexAgentOperationActive: done.codexAgentOperationActive,
     pendingProductAgentTaskId: done.pendingProductAgentTaskId,
     productAgentCapabilityAvailable: done.productAgentCapabilityAvailable,
@@ -113,7 +118,6 @@ export function composeConfiguration(
     applyLayout: done.applyLayout,
     currentSurfaceLayout: done.currentSurfaceLayout,
     selectedWorkspace: done.selectedWorkspace,
-    measuredRootIdentity: done.measuredRootIdentity,
     verifiedProductWorkspace: done.verifiedProductWorkspace,
     selectedWorkspaceFile: done.selectedWorkspaceFile,
     pickedWorkspaceFile: done.pickedWorkspaceFile,
@@ -145,7 +149,6 @@ export function composeConfiguration(
     discardPreparedReadonlyTask: done.discardPreparedReadonlyTask,
     readonlyAccountCurrent: done.readonlyAccountCurrent,
     selectedChatGptAttachmentPaths: done.selectedChatGptAttachmentPaths,
-    ownerComputerConsentDigest: parts.ownerComputerConsentDigest,
     SharedCodexProxyHost: parts.SharedCodexProxyHost,
     ReadCodexModelCatalogue: parts.ReadCodexModelCatalogue,
     PhysicalCodexHandoffAuthority: parts.PhysicalCodexHandoffAuthority,

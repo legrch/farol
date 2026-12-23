@@ -1,0 +1,518 @@
+//go:build darwin || linux
+
+package engine
+
+import (
+	"encoding/base64"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+)
+
+// key is the connector key the owner saves, which only the engine holds.
+var key = strings.Repeat("k", 32)
+
+// saved is the tunnel and its key as the owner types them.
+var saved = wire.ComputerConnectorConnect{TunnelId: "tunnel_" + strings.Repeat("a", 32), Key: &key}
+
+// push says what the desktop knows, which opens admission: no Quit, no Agent, a
+// kept fence, and where the app has what the client runs.
+func (e *engine) push(client tunnel, quit bool) {
+	e.t.Helper()
+	e.pushes++
+	held := true
+	applied := data[wire.ComputerDesktopFactsResponse](e.t, "ComputerDesktopFactsResponse",
+		e.ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: strconv.Itoa(e.pushes), Quit: quit,
+			Fresh: e.fresh, Fence: &wire.ComputerDesktopFence{Status: "kept", Held: &held},
+			Resources: &wire.ComputerDesktopResources{Executable: client.executable.Path, Directory: filepath.Join(e.fx.root, "tmp"),
+				Home: &client.host.Home, Temp: &client.host.Temp, Client: &client.executable}}, "push-"+strconv.Itoa(e.pushes)))
+	if !applied.Applied {
+		e.t.Fatal("the facts were not taken")
+	}
+}
+
+func deadline() string {
+	return strconv.FormatInt(time.Now().Add(5*time.Second).UnixMilli(), 10)
+}
+
+// connection is what the window sees of the connector now.
+func (e *engine) connection() wire.ComputerConnectorObserved {
+	e.t.Helper()
+	return data[wire.ComputerConnectorObserved](e.t, "ComputerConnectorObserved",
+		e.ok("computer.connector.observe", wire.ComputerConnectorObserve{After: "0", DeadlineMillis: deadline()}, ""))
+}
+
+// session is the binding of the open session, or of the last one where ended
+// says why it was closed.
+func (e *engine) session(ended string) wire.ComputerConnectorBinding {
+	e.t.Helper()
+	seen := e.connection()
+	held := seen.Session
+	if held == nil || held.Open != (ended == "") || held.Open != seen.Running || value(held.Ended) != ended {
+		e.t.Fatalf("the session, wanted ended %q: %+v of %+v", ended, held, seen)
+	}
+	return held.Binding
+}
+
+// choose saves the client, as the desktop does once it probed one.
+func (e *engine) choose(client tunnel) {
+	e.t.Helper()
+	e.change("choose-client", "selectClient", map[string]any{"executablePath": client.executable.Path,
+		"executableSha256": client.executable.Sha256, "version": "1.0.0", "protocol": "openai-tunnel-client/v1"})
+}
+
+// connects saves the key and starts the connector as the owner's button does.
+func (e *engine) connects(operation string) {
+	e.t.Helper()
+	made := data[wire.ComputerConnectorConnected](e.t, "ComputerConnectorConnected", e.ok("computer.connector.connect", saved, operation))
+	if made.Status != "done" || made.Step != "complete" || made.Evidence == nil {
+		e.t.Fatalf("connect: %s at %s: %s %+v", made.Status, made.Step, value(made.Code), made.Attempt)
+	}
+}
+
+// starts asks one start or repair.
+func (e *engine) starts(kind, operation string) string {
+	e.t.Helper()
+	made := data[wire.ComputerConnectorStarted](e.t, "ComputerConnectorStarted",
+		e.ok("computer.connector.start", wire.ComputerConnectorStart{Kind: kind}, operation))
+	return strings.TrimSpace(made.Status + " " + value(made.Code))
+}
+
+// runs are the addresses of the clients that ran, in their order.
+func (fx *fixture) runs(t *testing.T) []string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(fx.home, "tunnel-client.log"))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	must(t, err)
+	var addresses []string
+	for line := range strings.Lines(string(raw)) {
+		if address, listens := strings.CutPrefix(strings.TrimSpace(line), "listens "); listens {
+			addresses = append(addresses, address)
+		}
+	}
+	return addresses
+}
+
+// The owner's button saves the key and starts the client, once: a repeated
+// request runs nothing. The owner's Stop ends it, and a start brings it back.
+func TestTheOwnersConnectionStartsStopsAndStartsAgain(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	client := fx.standIn(t)
+	e := fx.start(t)
+	if got := e.starts("start", "early"); got != "refused AUTHORITY_CHANGE_IN_PROGRESS" {
+		t.Fatal("a start before the desktop said anything:", got)
+	}
+	e.approve(fx.workspace, "read")
+	if seen := e.connection(); seen.Session != nil {
+		t.Fatalf("a session before any start: %+v", seen.Session)
+	}
+	e.choose(client)
+	keyless := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected",
+		e.ok("computer.connector.connect", wire.ComputerConnectorConnect{TunnelId: saved.TunnelId}, "keyless"))
+	if keyless.Status != "refused" || value(keyless.Code) != "CONNECTOR_CREDENTIAL_REQUIRED" || len(fx.contracts(t)) != 0 {
+		t.Fatalf("a connect without a saved key: %s %s", keyless.Status, value(keyless.Code))
+	}
+	e.connects("connect")
+	first := e.session("")
+	if seen := e.connection(); !seen.Running || seen.Unresolved || seen.Busy || seen.Reserved || seen.RuntimeGeneration == nil {
+		t.Fatalf("after the start: %+v", seen)
+	}
+	if again := e.call("computer.connector.connect", saved, "connect"); again.Status != "unknown" {
+		t.Fatalf("a repeated request: %s %s", again.Status, value(again.Code))
+	}
+	if got := e.starts("start", "beside"); got != "refused CONNECTOR_ALREADY_RUNNING" {
+		t.Fatal("a start beside a running client:", got)
+	}
+	if ran := fx.runs(t); len(ran) != 1 {
+		t.Fatalf("the client ran %d times", len(ran))
+	}
+	stopped := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
+		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}, "stop"))
+	if stopped.Status != "done" {
+		t.Fatalf("stop: %s %s", stopped.Status, value(stopped.Code))
+	}
+	gone(t, fx.runs(t)[0])
+	if ended := e.session("owner"); ended != first {
+		t.Fatalf("the stopped session: %+v, opened as %+v", ended, first)
+	}
+	if got := e.starts("start", "again"); got != "done" {
+		t.Fatal("the start after the Stop:", got)
+	}
+	if second := e.session(""); second == first {
+		t.Fatalf("the next connector has the binding of the last: %+v", second)
+	}
+	if ran := fx.runs(t); len(ran) != 2 {
+		t.Fatalf("the client ran %d times", len(ran))
+	}
+	e.end(t)
+	gone(t, fx.runs(t)[1])
+	// Its own file is all that holds the key: no log, record or receipt of the
+	// run, and nothing the client was given.
+	if holders := fx.holding(t, key); len(holders) != 1 || filepath.Base(holders[0]) != "control-plane-api-key" {
+		t.Fatalf("the key is in %q", holders)
+	}
+}
+
+// holding names the files of the whole fixture that hold the text, also as
+// base64. The key's private folder is beside the state directory.
+func (fx *fixture) holding(t *testing.T, text string) (files []string) {
+	t.Helper()
+	encoded := base64.StdEncoding.EncodeToString([]byte(text))
+	must(t, filepath.WalkDir(fx.root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		if strings.Contains(string(raw), text) || strings.Contains(string(raw), encoded) {
+			files = append(files, path)
+		}
+		return err
+	}))
+	return files
+}
+
+// An update that holds the authority keeps a change out and stops nothing. The
+// Mac sleeps and wakes around a change: it is made once, and the wake starts
+// nothing by itself.
+func TestAChangeKeepsToTheUpdatesHoldAndOutlivesASleep(t *testing.T) {
+	t.Parallel()
+	fx, e, _ := serving(t)
+	held := data[wire.ComputerAuthorityHeld](t, "ComputerAuthorityHeld",
+		e.ok("computer.authority.hold", wire.ComputerAuthorityHold{Kind: "update"}, "hold"))
+	if held.Status != "done" {
+		t.Fatalf("the hold: %s %s", held.Status, value(held.Code))
+	}
+	denied := e.changed(e.ok("computer.authority.change", fx.takeAway(), "held"))
+	if denied.Status != "refused" || denied.Stopped || value(denied.HeldBy) != "authority-change" || !e.connection().Running {
+		t.Fatalf("a change under the hold: %s %s by %s", denied.Status, value(denied.Code), value(denied.HeldBy))
+	}
+	e.ok("computer.authority.release", wire.ComputerAuthorityRelease{Id: *held.Id}, "release")
+
+	signal := func(kind string) {
+		if told := data[wire.ComputerConnectorSignalled](t, "ComputerConnectorSignalled",
+			e.ok("computer.connector.signal", wire.ComputerConnectorSignal{Kind: kind}, kind)); told.Status != "done" {
+			t.Fatal(kind, told.Status)
+		}
+	}
+	changing := e.start("computer.authority.change", fx.takeAway(), "take-away")
+	signal("sleep")
+	made := e.changed(e.outcome(changing))
+	signal("wake")
+	if made.Status != "done" || !made.Stopped || !made.Recorded {
+		t.Fatalf("the change: %s %s", made.Status, value(made.Code))
+	}
+	gone(t, fx.runs(t)[0])
+	e.session("change")
+	if seen := e.connection(); seen.Running || seen.Starting || len(fx.runs(t)) != 1 {
+		t.Fatalf("after the wake: %+v", seen)
+	}
+	e.end(t)
+}
+
+// The client is killed: the next look at the transport closes its session as
+// lost. The recovery that follows finds no client to run, so nothing takes that
+// session's place until the owner starts the connector again.
+func TestAKilledClientsSessionIsToldAsLost(t *testing.T) {
+	t.Parallel()
+	fx, e, client := serving(t)
+	first := e.session("")
+	health, _ := e.reads(first)
+	pid, err := strconv.Atoi(strings.TrimPrefix(health.ExpectedInstanceId, standInPrefix))
+	must(t, err)
+	away := client.executable.Path + ".away"
+	must(t, os.Rename(client.executable.Path, away))
+	must(t, syscall.Kill(pid, syscall.SIGKILL))
+	gone(t, fx.runs(t)[0])
+	for deadline, number := time.Now().Add(answerBound), 0; ; number++ {
+		e.ok("computer.connector.signal", wire.ComputerConnectorSignal{Kind: "sample"}, "sample-"+strconv.Itoa(number))
+		if seen := e.connection(); !seen.Running && !seen.Starting && seen.Session != nil && !seen.Session.Open {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the lost client: %+v", e.connection())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if ended := e.session("lost"); ended != first || len(fx.runs(t)) != 1 {
+		t.Fatalf("the lost session: %+v, opened as %+v", ended, first)
+	}
+	must(t, os.Rename(away, client.executable.Path))
+	if got := e.starts("start", "again"); got != "done" {
+		t.Fatal("the owner's start after the loss:", got)
+	}
+	if next := e.session(""); next == first {
+		t.Fatalf("the next connector has the binding of the lost one: %+v", next)
+	}
+	e.refused("computer.connector.health", health, "")
+	e.end(t)
+}
+
+// serving is a run whose connector serves one approved folder.
+func serving(t *testing.T) (*fixture, *engine, tunnel) {
+	t.Helper()
+	fx := newFixture(t)
+	client := fx.standIn(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "write")
+	e.push(client, false)
+	e.choose(client)
+	e.connects("connect")
+	return fx, e, client
+}
+
+// takeAway removes the approved folder as the owner's command does.
+func (fx *fixture) takeAway() wire.ComputerAuthorityChange {
+	return wire.ComputerAuthorityChange{Command: `{"kind":"computer.remove-workspace","workspaceId":"` + fx.folder + `"}`,
+		Change: &wire.SettingsDocumentChange{Kind: "remove", Now: "2026-12-23T00:00:00.000Z", Input: `{"workspaceId":"` + fx.folder + `"}`}}
+}
+
+func (e *engine) changed(outcome wire.Outcome) wire.ComputerAuthorityChanged {
+	e.t.Helper()
+	return data[wire.ComputerAuthorityChanged](e.t, "ComputerAuthorityChanged", outcome)
+}
+
+// begun waits for the client of that number to run.
+func (fx *fixture) begun(t *testing.T, number int) string {
+	t.Helper()
+	for deadline := time.Now().Add(answerBound); ; time.Sleep(5 * time.Millisecond) {
+		if ran := fx.runs(t); len(ran) >= number {
+			return ran[number-1]
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the client did not run")
+		}
+	}
+}
+
+// The answer of a change is lost: the window reads the settings again and never
+// sends it twice. What it stopped stays stopped until the owner starts it.
+func TestALostAnswerOfAChangeIsReadAndNeverRepeated(t *testing.T) {
+	t.Parallel()
+	fx, e, _ := serving(t)
+	lost := e.start("computer.authority.change", fx.takeAway(), "take-away")
+	// Both are served beside each other: one of them is the change, whichever
+	// came first, and the other one is told as unknown.
+	first, again := e.call("computer.authority.change", fx.takeAway(), "take-away"), e.outcome(lost)
+	if again.Status == "ok" {
+		first, again = again, first
+	}
+	if again.Status != "unknown" {
+		t.Fatalf("the same change once more: %s %s", again.Status, value(again.Code))
+	}
+	made := e.changed(first)
+	if made.Status != "done" || !made.Stopped || !made.Recorded {
+		t.Fatalf("the change: %s %s, stopped %t, recorded %t", made.Status, value(made.Code), made.Stopped, made.Recorded)
+	}
+	gone(t, fx.runs(t)[0])
+	if seen := e.connection(); seen.Running || seen.Starting || seen.Unresolved || seen.Reserved || seen.Busy {
+		t.Fatalf("after the change: %+v", seen)
+	}
+	now, err := base64.StdEncoding.DecodeString(value(made.State.Document))
+	if must(t, err); len(now) == 0 || strings.Contains(string(now), fx.workspace) {
+		t.Fatal("the folder is still approved")
+	}
+	if ran := fx.runs(t); len(ran) != 1 {
+		t.Fatalf("the client ran %d times", len(ran))
+	}
+	e.end(t)
+}
+
+// A start is under way as the owner takes the folder away: the change is
+// refused, and once the start is over it stops what the start served.
+func TestAFolderTakenAwayDuringAStartIsServedByNoLaterStart(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	client := fx.standIn(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "write")
+	e.push(client, false)
+	e.choose(client)
+	hold := fx.write(t, filepath.Join("home", holdName), "")
+	connecting := e.start("computer.connector.connect", saved, "connect")
+	first := fx.begun(t, 1)
+	during := e.changed(e.ok("computer.authority.change", fx.takeAway(), "during"))
+	if during.Status != "refused" || during.Stopped {
+		t.Fatalf("a change during a start: %s %s", during.Status, value(during.Code))
+	}
+	must(t, os.Remove(hold))
+	if made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.outcome(connecting)); made.Status != "done" {
+		t.Fatalf("the start: %s %s", made.Status, value(made.Code))
+	}
+	after := e.changed(e.ok("computer.authority.change", fx.takeAway(), "after"))
+	if after.Status != "done" || !after.Stopped {
+		t.Fatalf("the change after the start: %s %s", after.Status, value(after.Code))
+	}
+	gone(t, first)
+	e.end(t)
+}
+
+// The owner's Stop wins over a start under way, which starts nothing more.
+func TestTheOwnersStopEndsAStartUnderWay(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	client := fx.standIn(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "read")
+	e.push(client, false)
+	e.choose(client)
+	hold := fx.write(t, filepath.Join("home", holdName), "")
+	connecting := e.start("computer.connector.connect", saved, "connect")
+	first := fx.begun(t, 1)
+	stopped := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
+		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}, "stop"))
+	if stopped.Status != "done" {
+		t.Fatalf("the stop: %s %s", stopped.Status, value(stopped.Code))
+	}
+	gone(t, first)
+	must(t, os.Remove(hold))
+	if made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.outcome(connecting)); made.Status == "done" {
+		t.Fatal("the withdrawn start is told as done")
+	}
+	if seen := e.connection(); seen.Running || seen.Unresolved {
+		t.Fatalf("after the stop: %+v", seen)
+	}
+	if got := e.starts("start", "again"); got != "done" {
+		t.Fatal("a start after the stop:", got)
+	}
+	e.end(t)
+}
+
+// The engine dies while it serves and while the desktop holds the authority: the
+// client dies with it, and the next engine starts closed and resumes nothing
+// until the desktop has spoken.
+func TestTheNextEngineAfterAKillIsClosedUntilTheDesktopSpeaks(t *testing.T) {
+	t.Parallel()
+	fx, e, client := serving(t)
+	held := data[wire.ComputerAuthorityHeld](t, "ComputerAuthorityHeld",
+		e.ok("computer.authority.hold", wire.ComputerAuthorityHold{Kind: "update"}, "hold"))
+	if held.Status != "done" {
+		t.Fatalf("the hold: %s %s", held.Status, value(held.Code))
+	}
+	e.kill(t)
+	gone(t, fx.runs(t)[0])
+
+	next := fx.start(t)
+	next.publish("publish-next")
+	if got := next.starts("start", "early"); got != "refused AUTHORITY_CHANGE_IN_PROGRESS" {
+		t.Fatal("a start before the facts:", got)
+	}
+	if early := next.changed(next.ok("computer.authority.change", fx.takeAway(), "early-change")); early.Status != "refused" {
+		t.Fatalf("a change before the facts: %s %s", early.Status, value(early.Code))
+	}
+	next.push(client, false)
+	resumed := next.resumes("launch", false)
+	if resumed.Status != "done" || value(resumed.Outcome) != "skipped" || len(fx.runs(t)) != 1 {
+		t.Fatalf("the launch after a kill: %s %s", resumed.Status, value(resumed.Outcome))
+	}
+	if got := next.starts("start", "owner"); got != "done" {
+		t.Fatal("the owner's start after a kill:", got)
+	}
+	next.end(t)
+	gone(t, fx.runs(t)[1])
+}
+
+// resumes makes the launch check of the folders as the desktop does and tells
+// the launch, after a clean or an unclean run, what that check settled.
+func (e *engine) resumes(operation string, clean bool) wire.ComputerResumeSignalled {
+	e.t.Helper()
+	checked := data[wire.FolderWithdrawAnswer](e.t, "FolderWithdrawAnswer", e.ok("computer.folder.withdraw", wire.Empty{}, "check-"+operation))
+	return data[wire.ComputerResumeSignalled](e.t, "ComputerResumeSignalled", e.ok("computer.resume.signal",
+		wire.ComputerResumeSignal{Kind: "launch", Launch: &wire.ComputerResumeLaunch{Environment: "installed", BuildEnvironment: "installed",
+			PreviousRunClean: clean, Settled: checked.Settled}}, operation))
+}
+
+// Quit pushes that it began, stops the connector and retires the engine. The
+// next launch gives the connection back once, and only that.
+func TestAConnectionThatRanAtQuitComesBackOnce(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	client := fx.standIn(t)
+	e := fx.start(t)
+	e.push(client, false)
+	e.choose(client)
+	e.publish("publish")
+	e.connects("connect")
+	e.push(client, true)
+	if got := e.starts("start", "late"); got != "refused AUTHORITY_CHANGE_IN_PROGRESS" {
+		t.Fatal("a start after Quit began:", got)
+	}
+	if late := e.changed(e.ok("computer.authority.change", fx.takeAway(), "late-change")); late.Status != "refused" ||
+		value(late.Code) != "AUTHORITY_CHANGE_IN_PROGRESS" || late.Stopped || !e.connection().Running {
+		t.Fatalf("a change after Quit began: %s %s", late.Status, value(late.Code))
+	}
+	if late := data[wire.ComputerCustodyAnswer](t, "ComputerCustodyAnswer", e.ok("computer.custody.configure",
+		wire.ComputerCustodyConfigure{TunnelId: saved.TunnelId}, "late-key")); late.Status != "refused" ||
+		value(late.Code) != "AUTHORITY_CHANGE_IN_PROGRESS" {
+		t.Fatalf("a key change after Quit began: %s %s", late.Status, value(late.Code))
+	}
+	until := deadline()
+	stopped := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
+		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "quit", DeadlineMillis: &until}, "quit"))
+	if stopped.Status != "done" {
+		t.Fatalf("Quit's stop: %s %s", stopped.Status, value(stopped.Code))
+	}
+	gone(t, fx.runs(t)[0])
+	e.session("quit")
+	e.stop(t)
+
+	next := fx.start(t)
+	next.publish("publish-next")
+	next.push(client, false)
+	if first := next.resumes("launch", true); first.Status != "done" || value(first.Outcome) != "started" {
+		t.Fatalf("the launch: %s %s %s", first.Status, value(first.Code), value(first.Outcome))
+	}
+	next.resumes("launch-again", true)
+	if ran := fx.runs(t); len(ran) != 2 || !next.connection().Running {
+		t.Fatalf("the client ran %d times", len(ran))
+	}
+	next.end(t)
+	gone(t, fx.runs(t)[1])
+}
+
+// An installed update drains the connector and is called off: the connector
+// comes back only where it ran.
+func TestAnUpdateCalledOffGivesBackOnlyWhatRan(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	client := fx.standIn(t)
+	e := fx.start(t)
+	e.push(client, false)
+	e.choose(client)
+	e.publish("publish")
+	e.connects("connect")
+	drain := func(name string) string {
+		stopped := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
+			e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "update"}, name))
+		if stopped.Status != "done" || stopped.Drain == nil {
+			t.Fatalf("%s: %s %s", name, stopped.Status, value(stopped.Code))
+		}
+		return *stopped.Drain
+	}
+	off := func(name, drained string) string {
+		answer := data[wire.ComputerResumeSignalled](t, "ComputerResumeSignalled", e.ok("computer.resume.signal",
+			wire.ComputerResumeSignal{Kind: "calledoff", Drain: &drained}, name))
+		return answer.Status + " " + value(answer.Outcome)
+	}
+	drained := drain("update")
+	e.session("update")
+	if got := off("called-off", drained); got != "done started" || len(fx.runs(t)) != 2 {
+		t.Fatal("what ran was not given back:", got)
+	}
+	e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}, "stop")
+	if got := off("called-off-again", drain("update-again")); got == "done started" || len(fx.runs(t)) != 2 {
+		t.Fatal("a stopped connector was started:", got)
+	}
+	// An update that found nothing to close leaves the owner's Stop as the reason.
+	e.session("owner")
+	e.end(t)
+}

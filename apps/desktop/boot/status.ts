@@ -28,6 +28,7 @@ import { runSelfTestCommand } from "../window/diagnostic";
 import { controlSchema } from "../shell/control";
 import { createIpc } from "../shell/ipc";
 import { UPDATES_PANEL_SIZE } from "../updates-panel";
+import type { AuthorityStep } from "./authority";
 import type { DesktopBase } from "./base";
 import type { ChatStep } from "./chat";
 import type { NavigationStep } from "./navigation";
@@ -49,7 +50,8 @@ export type StatusStepPorts = Readonly<{
 
 export function composeStatus(
   base: DesktopBase,
-  done: TaskStep &
+  done: AuthorityStep &
+    TaskStep &
     ShellStep &
     ServiceStep &
     NavigationStep &
@@ -176,13 +178,11 @@ export function composeStatus(
   }
 
   function verifyCodexExecutable(
-    executablePath: string,
-    expectedDiscovery?: Readonly<{ canonicalPath: string; sha256: string }>,
+    ...args: Parameters<
+      ReturnType<typeof createExecutableHost>["verifyCodexExecutable"]
+    >
   ): Promise<ProductConfigurationResult> {
-    return executableHost().verifyCodexExecutable(
-      executablePath,
-      expectedDiscovery,
-    );
+    return executableHost().verifyCodexExecutable(...args);
   }
 
   function e2eTunnelClientExecutable(): string | "invalid" | undefined {
@@ -221,6 +221,7 @@ export function composeStatus(
   function executableHost() {
     return (executableHostCache ??= createExecutableHost({
       configuration: cells.desk.configuration.get,
+      authorityCommands: () => done.authorityCommands,
       secureMcpConnectorRuntime: cells.connector.runtime.get,
       window: cells.view.window.get,
       showOpenDialog: (owner, options) => dialog.showOpenDialog(owner, options),

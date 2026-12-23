@@ -578,7 +578,7 @@ func TestConnectorOpenInvalidRequestChangesNothing(t *testing.T) {
 			t.Fatal("an invalid Open changed connector state", operation, got, access.publications)
 		}
 	}
-	out, err := s.Methods()["computer.connector.open"].Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "invalid-open", Body: body})
+	out, err := connectorOpening(s).Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "invalid-open", Body: body})
 	if err != nil || out == nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
 		t.Fatal("handler outcome", out, err)
 	}

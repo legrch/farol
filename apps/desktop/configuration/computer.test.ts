@@ -80,8 +80,10 @@ function makePorts(
   overrides: Partial<Record<string, unknown>> = {},
 ): ConfigurationComputerPorts {
   const configuration = {
-    snapshot: () => ({ status: "ready" as const, settings: {} }),
-    renameComputer: vi.fn(async () => ({ ok: true })),
+    snapshot: () => ({
+      status: "ready" as const,
+      settings: { computer: { workspaces: [] } },
+    }),
   };
   const ports = {
     configuration: () => configuration,
@@ -112,18 +114,86 @@ describe("configuration computer", () => {
     expect(result).toMatchObject({ ok: false, error: "SETTINGS_UNAVAILABLE" });
   });
 
-  it("dispatches computer.rename to configuration", async () => {
-    const ports = makePorts();
-    const computer = createConfigurationComputer(ports);
+  const workspaceId = "00000000-0000-4000-8000-000000000001";
+  it.each([
+    [{ kind: "computer.rename", name: "a" }, "rename", { name: "a" }],
+    [
+      { kind: "computer.remove-workspace", workspaceId },
+      "remove",
+      { workspaceId },
+    ],
+    [
+      {
+        kind: "computer.update-exclusions",
+        workspaceId,
+        excludedPaths: ["b/c"],
+      },
+      "exclude",
+      { workspaceId, excludedPaths: ["/tmp/project/b/c"] },
+    ],
+    [
+      { kind: "computer.update-access", workspaceId, access: "write" },
+      "access",
+      { workspaceId, access: "write" },
+    ],
+    [
+      { kind: "computer.update-git-history", workspaceId, approved: true },
+      "history",
+      { workspaceId, approved: true },
+    ],
+    [
+      { kind: "computer.update-commands", commands: "none" },
+      "commands",
+      { commands: "none" },
+    ],
+    [
+      { kind: "computer.update-file-policy", filePolicy: "approved-roots-v1" },
+      "policy",
+      { filePolicy: "approved-roots-v1" },
+    ],
+  ])(
+    "asks one change of the authority for %o",
+    async (command, kind, input) => {
+      const settings = settingsWithWorkspace({
+        workspaceId,
+        root: "/tmp/project",
+        label: "project",
+        access: "read",
+        excludedPaths: [],
+        rootIdentity: { device: "1", inode: "2" },
+      });
+      const answer = { ok: true };
+      const change = vi.fn(async () => answer);
+      const computer = createConfigurationComputer(
+        makePorts({
+          configuration: () => ({
+            snapshot: () => ({ status: "ready", settings }),
+          }),
+          authority: { change },
+        }),
+      );
+      await expect(
+        computer.configureAdmittedComputer(
+          command as ComputerConfigurationCommand,
+        ),
+      ).resolves.toBe(answer);
+      expect(change).toHaveBeenCalledExactlyOnceWith(command, kind, input);
+    },
+  );
+
+  it("excludes nothing in a folder that is not saved", async () => {
+    const change = vi.fn();
+    const computer = createConfigurationComputer(
+      makePorts({ authority: { change } }),
+    );
     await expect(
       computer.configureAdmittedComputer({
-        kind: "computer.rename",
-        name: "Renamed",
+        kind: "computer.update-exclusions",
+        workspaceId,
+        excludedPaths: [],
       } as ComputerConfigurationCommand),
-    ).rejects.toBeDefined();
-    expect(ports.configuration()!.renameComputer).toHaveBeenCalledWith(
-      "Renamed",
-    );
+    ).resolves.toMatchObject({ error: "WORKSPACE_NOT_FOUND" });
+    expect(change).not.toHaveBeenCalled();
   });
 
   it.each([

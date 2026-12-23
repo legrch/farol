@@ -1,6 +1,8 @@
 package clock
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -152,4 +154,19 @@ func TestStamp(t *testing.T) {
 			t.Error("accepted", value)
 		}
 	}
+}
+
+func TestSystemWaitEndsWithTheTimeOrTheContext(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		begun := time.Now()
+		if err := (System{}).Wait(t.Context(), time.Minute); err != nil || time.Since(begun) != time.Minute {
+			t.Fatal(err, time.Since(begun))
+		}
+		cause := errors.New("withdrawn")
+		ctx, cancel := context.WithCancelCause(t.Context())
+		time.AfterFunc(time.Second, func() { cancel(cause) })
+		if err := (System{}).Wait(ctx, time.Minute); !errors.Is(err, cause) || time.Since(begun) != 61*time.Second {
+			t.Fatal(err, time.Since(begun))
+		}
+	})
 }

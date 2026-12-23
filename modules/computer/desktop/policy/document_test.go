@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -12,11 +11,12 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	service "github.com/legrch/farol/modules/computer/app/services/settings"
+	"github.com/legrch/farol/modules/computer/domain/admission"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	domain "github.com/legrch/farol/modules/computer/domain/document"
-	"github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -26,7 +26,6 @@ type owner struct {
 	t       *testing.T
 	asked   []string
 	outcome service.Outcome
-	stop    *service.StopCommand
 	quiet   bool
 }
 
@@ -48,16 +47,6 @@ func (o *owner) Release(_ context.Context, c service.ReleaseCommand) (*service.R
 func (o *owner) Publish(context.Context, service.PublishCommand) (*service.PublishResult, error) {
 	o.asked = append(o.asked, "publish")
 	return &service.PublishResult{Outcome: o.outcome}, nil
-}
-
-func (o *owner) Stop(ctx context.Context, c service.StopCommand) (*service.StopResult, error) {
-	o.stop = &c
-	if err := c.Admit(ctx, journal.StopSettingsPlan{EffectID: c.Selection.EffectID}); err != nil {
-		o.t.Fatal(err)
-	}
-	return &service.StopResult{Outcome: o.outcome, Receipt: journal.StopSettingsReceipt{EffectID: "effect",
-		Revision: "5", DocumentDigest: strings.Repeat("d", 64), ComputerGeneration: "1", ConnectorGeneration: "2",
-		ConsentDigest: strings.Repeat("c", 64)}}, nil
 }
 
 func (o *owner) Snapshot(context.Context, service.SnapshotQuery) (*service.SnapshotResult, error) {
@@ -99,15 +88,10 @@ func call(t *testing.T, d Document, method, operation, body string) (*desktop.Ou
 func TestDocumentMethods(t *testing.T) {
 	document := kept(t, "")
 	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Document: document, Sequence: 3}}
-	var intents []string
 	o.outcome.Served = peer.Served{Kind: peer.ServedNone}
-	d := Document{Owner: o, Claim: Lifetime(),
-		Intent: func(_ context.Context, parent string, plan journal.StopSettingsPlan) error {
-			intents = append(intents, parent+" "+plan.EffectID)
-			return nil
-		}}
+	d := Document{Owner: o, Claim: Lifetime()}
 
-	_, answer := call(t, d, "computer.settings.document.change", "op-change", `{"kind":"rename","now":"","input":"{\"name\":\"A\"}"}`)
+	_, answer := call(t, d, "computer.settings.document.change", "op-change", `{"kind":"visitStep","now":"","input":"{\"step\":\"chatgpt\"}"}`)
 	if answer.Status != "done" || answer.Code != nil || answer.State.Sequence != "3" || answer.State.Document == nil ||
 		answer.State.Error != nil || answer.State.Served != "none" || o.change == nil {
 		t.Fatalf("a change: %+v", answer)
@@ -119,7 +103,7 @@ func TestDocumentMethods(t *testing.T) {
 	}
 	// An input no change can be read from is refused without asking the owner.
 	o.change = nil
-	_, answer = call(t, d, "computer.settings.document.change", "op-input", `{"kind":"rename","now":"","input":"{}"}`)
+	_, answer = call(t, d, "computer.settings.document.change", "op-input", `{"kind":"visitStep","now":"","input":"{}"}`)
 	if answer.Status != "refused" || *answer.Code != "SETTINGS_INPUT_INVALID" || o.change != nil || *answer.State.Error != "SETTINGS_CORRUPT" {
 		t.Fatalf("a bad input: %+v", answer)
 	}
@@ -135,17 +119,10 @@ func TestDocumentMethods(t *testing.T) {
 	o.outcome = service.Outcome{Status: service.Done, Document: document, Sequence: 5,
 		Served: peer.Served{Kind: peer.ServedGranted, Publication: &connector.Publication{Fence: "4", StoreRevision: "6",
 			SettingsRevision: "5", Generation: "2", ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publication"}}}
-	digest := `"0000000000000000000000000000000000000000000000000000000000000000"`
-	_, answer = call(t, d, "computer.settings.document.stop", "op-stop",
-		`{"parentOperationId":"parent","effectId":"effect","expectedRevision":"4","expectedDigest":`+digest+
-			`,"computerGeneration":"1","connectorGeneration":"2","consentDigest":`+digest+`,"now":"2026-12-23T10:00:00.000Z"}`)
+	_, answer = call(t, d, "computer.settings.document.publish", "op-granted", `{}`)
 	if answer.State.Served != "granted" || answer.State.Publication == nil || answer.State.Publication.Fence != "4" ||
 		answer.State.Publication.PublishOperationId != "publication" {
 		t.Fatalf("served in the answer: %+v", answer.State)
-	}
-	if answer.Receipt == nil || answer.Receipt.Revision != "5" || o.stop.Selection.ExpectedRevision != 4 ||
-		len(intents) != 1 || intents[0] != "parent effect" {
-		t.Fatalf("a stop: %+v %+v %v", answer, o.stop, intents)
 	}
 
 	deadline := desktop.Decimal(uint64(time.Now().Add(5 * time.Second).UnixMilli()))
@@ -154,7 +131,7 @@ func TestDocumentMethods(t *testing.T) {
 	if err := json.Unmarshal(outcome.Data, &state); err != nil || state.Sequence != "6" {
 		t.Fatalf("the next state: %+v %v", state, err)
 	}
-	want := "clear op-1,release op-1,publish,watch 5"
+	want := "clear op-1,release op-1,publish,publish,watch 5"
 	if got := strings.Join(o.asked, ","); got != want {
 		t.Fatalf("asked %q", got)
 	}
@@ -171,33 +148,86 @@ func TestDocumentMethods(t *testing.T) {
 	}
 }
 
-// The connector record of the key's owner is no change of this route, however
-// well its input reads.
-func TestTheKeyOwnersChangesAreNotReadFromTheDesktop(t *testing.T) {
+// The desktop records what it measured and what the owner prefers. Every other
+// change is refused here however well its input reads, one nobody listed too:
+// the authority's owner makes what a command of the authority applies, and the
+// owners of the key, the connector and the edits make theirs.
+func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 	digest := strings.Repeat("a", 64)
-	o := &owner{t: t, outcome: service.Outcome{Status: service.Done}}
-	d := Document{Owner: o, Claim: Lifetime()}
-	for kind, input := range map[string]string{
-		"selectTunnel":       `{"tunnelId":"tunnel_fixture"}`,
-		"recordCredential":   `{"credential":"stored"}`,
-		"beginCredential":    `{}`,
-		"completeCredential": `{"tunnelId":"tunnel_fixture","generation":1,"revision":2}`,
-		"releaseCredential":  `{"generation":1,"revision":2}`,
-		"recordPending":      `{"runtimeGeneration":"` + digest + `"}`,
-		"clearPending":       `{}`,
+	const folder, identity = `"workspaceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"`, `"rootIdentity":{"device":"1","inode":"2"}`
+	recorded := map[string]string{
+		"capture": `{}`, "general": "", "visitStep": `{"step":"chatgpt"}`, "journey": `{"currentStep":"verify","dismissed":false,"complete":false}`,
+		"observeChatGpt": `{"observation":{"state":"signed_out"},"preserve":false}`,
+		"selectClient":   `{"executablePath":"/x","executableSha256":"` + digest + `","version":"1.0.0","protocol":"openai-tunnel-client/v1"}`,
+		"selectApp":      `{"name":"Farol","tunnelId":"tunnel_fixture","connectorGeneration":1}`,
+		"prepareChallenge": `{"challenge":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","runtimeGeneration":"` + digest +
+			`","computerGeneration":1,"buildId":"` + digest + `"}`,
+		"codexHost": "", "codexHostFailure": `{"failure":"unreachable"}`, "codexAgent": "", "codexAgentFailure": `{"failure":"failed"}`,
+	}
+	applied := map[string]string{
+		"rename": `{"name":"A"}`, "remove": `{` + folder + `}`, "exclude": `{` + folder + `,"excludedPaths":[]}`,
+		"access": `{` + folder + `,"access":"write"}`, "history": `{` + folder + `,"approved":true}`, "commands": `{"commands":"workspace"}`,
+		"policy": `{"filePolicy":"approved-roots-v1"}`, "clearCodexHost": `{}`, "clearCodexRoute": `{}`,
+		"codexRoute": `{` + folder + `,"transport":"codex-shared-proxy/v1","socketPath":"/s","expectedCodexHome":"/h","projectId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+			"projectRoot":"/p","projectIdentity":{"device":"1","inode":"2"},"gitCommonDirectory":"/p/.git","execution":{"sandbox":"read-only","approvalPolicy":"on-request"},
+			"harness":"codex","computerGeneration":1,"hostGeneration":1,"approvedAt":"2026-12-23T00:00:00.000Z","expiresAt":1}`,
+		// The Agent check records these two under its own hold as well.
+		"codexHost": "", "codexHostFailure": `{"failure":"unreachable"}`,
+	}
+	others := map[string]string{
+		"add":    `{"id":"i","home":"/h","root":"/r","label":"l","access":"write",` + identity + `}`,
+		"verify": `{` + folder + `,"profile":"p","runtimeGeneration":"g","buildId":"` + digest + `","protocol":"p","checkedAt":"","verifiedAt":"",` + identity + `}`,
+		"bind":   `{` + folder + `,"expectedRevision":1,"expectedRoot":"/r",` + identity + `}`,
+		"check":  `{` + folder + `,"expectedGeneration":1,"buildId":"` + digest + `",` + identity + `,"success":true,"at":""}`,
+		"drift":  `{"drifted":[]}`, "uncertain": `{` + folder + `}`,
+		"observeRuntime":   `{"state":"ready","runtimeGeneration":"` + digest + `","computerGeneration":1,"buildId":"` + digest + `"}`,
+		"publishStop":      `{"purpose":"stop"}`,
+		"codexLive":        `{"model":"gpt-6-astra","executableSha256":"` + digest + `","schemaSha256":"` + digest + `","buildId":"` + digest + `"}`,
+		"codexLiveFailure": `{"failure":"failed"}`,
+		"selectTunnel":     `{"tunnelId":"tunnel_fixture"}`, "recordCredential": `{"credential":"stored"}`, "beginCredential": `{}`,
+		"completeCredential": `{"tunnelId":"tunnel_fixture","generation":1,"revision":2}`, "releaseCredential": `{"generation":1,"revision":2}`,
+		"recordPending": `{"runtimeGeneration":"` + digest + `"}`, "clearPending": `{}`,
 		"attach": `{"workspaceId":null,"runtimeGeneration":"` + digest + `","computerGeneration":1,"buildId":"` + digest +
 			`","challengeSha256":"` + digest + `","receiptSha256":"` + digest + `"}`,
-	} {
-		if _, err := Command(Asked{Kind: kind, Input: []byte(input)}); err != nil {
-			t.Fatal(kind, "is not the input the rule reads:", err)
+	}
+	kinds := map[string]bool{routeKind: true}
+	for kind := range ruled {
+		kinds[kind] = true
+	}
+	for kind := range edits {
+		kinds[kind] = true
+	}
+	for kind := range kinds {
+		input, records := recorded[kind]
+		theirs, applies := applied[kind]
+		if !records && applies {
+			input = theirs
+		} else if other, listed := others[kind]; listed {
+			input = other
+		} else if !records {
+			t.Error("a change no test names", kind)
 		}
-		body, err := json.Marshal(wire.SettingsDocumentChange{Kind: kind, Input: input})
+		if applies != admission.Applied(kind) {
+			t.Error("applied by a command of the authority:", kind, !applies)
+		}
+		if input == "" {
+			continue
+		}
+		if _, err := Command(Asked{Kind: kind, Input: []byte(input)}); err != nil {
+			t.Fatal(kind, "is not the input the change reads:", err)
+		}
+		o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Error: "SETTINGS_CORRUPT", Served: peer.Served{Kind: peer.ServedNone}}}
+		change := wire.SettingsDocumentChange{Kind: kind, Input: input}
+		body, err := json.Marshal(change)
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, answer := call(t, d, "computer.settings.document.change", "op-"+kind, string(body))
-		if answer.Status != "refused" || answer.Code == nil || *answer.Code != "SETTINGS_INPUT_INVALID" || o.change != nil {
-			t.Errorf("%s reached the owner: %+v", kind, answer)
+		_, answer := call(t, Document{Owner: o, Claim: Lifetime()}, "computer.settings.document.change", "op", string(body))
+		if asked := o.change != nil || o.route != nil; asked != records || records != (answer.Status == "done") {
+			t.Errorf("%s asked the owner: %v, %+v", kind, asked, answer)
+		}
+		if _, err := (Document{Owner: o}).Applied(change); (err == nil) != applies {
+			t.Errorf("%s for the owner of the authority: %v", kind, err)
 		}
 	}
 }
@@ -220,17 +250,14 @@ func (b *blocked) Publish(context.Context, service.PublishCommand) (*service.Pub
 // method that has one. A repeated one reaches no owner and is answered with its
 // own code, which says nothing about what the first did.
 func TestDocumentEffectsAreAdmittedOnce(t *testing.T) {
-	digest := `"0000000000000000000000000000000000000000000000000000000000000000"`
 	bodies := map[string]string{
 		"computer.settings.document.change":  `{"kind":"rename","now":"","input":"{\"name\":\"A\"}"}`,
 		"computer.settings.document.clear":   `{"operationId":"guarded"}`,
 		"computer.settings.document.release": `{"operationId":"guarded"}`,
 		"computer.settings.document.publish": `{}`,
-		"computer.settings.document.stop": `{"parentOperationId":"parent","effectId":"effect","expectedRevision":"4","expectedDigest":` + digest +
-			`,"computerGeneration":"1","connectorGeneration":"2","consentDigest":` + digest + `,"now":"2026-12-23T10:00:00.000Z"}`,
 	}
 	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Sequence: 3, Served: peer.Served{Kind: peer.ServedNone}}}
-	d := Document{Owner: o, Claim: Lifetime(), Intent: func(context.Context, string, journal.StopSettingsPlan) error { return nil }}
+	d := Document{Owner: o, Claim: Lifetime()}
 	methods := d.Methods()
 	handle := func(method, operation, request string) *desktop.Outcome {
 		out, err := methods[method].Handle(t.Context(), desktop.Request{RequestID: request, OperationID: operation, Body: []byte(bodies[method])})
@@ -244,9 +271,9 @@ func TestDocumentEffectsAreAdmittedOnce(t *testing.T) {
 		if out := handle(method, operation, "first"); out.Status != "ok" {
 			t.Fatal(method, out)
 		}
-		o.asked, o.change, o.stop = nil, nil, nil
+		o.asked, o.change = nil, nil
 		if out := handle(method, operation, "second"); out.Status != "refused" || out.Code != "settings_document_repeated" ||
-			len(o.asked) != 0 || o.change != nil || o.stop != nil {
+			len(o.asked) != 0 || o.change != nil {
 			t.Fatal("repeated", method, out, o.asked)
 		}
 	}
@@ -265,27 +292,34 @@ func TestDocumentEffectsAreAdmittedOnce(t *testing.T) {
 	}
 }
 
-type stops struct{ recorded []journal.StopSettingsPlan }
-
-func (s *stops) Advance(_ context.Context, parent string, phase journal.StopPhase, _ *journal.StopClosure,
-	plan *journal.StopSettingsPlan, _ *journal.StopSettingsReceipt, _ *journal.StopCleanupReceipt) (journal.StopEntry, error) {
-	if parent != "parent" || phase != journal.StoppedSettingsIntent {
-		return journal.StopEntry{}, errors.New("another record")
-	}
-	s.recorded = append(s.recorded, *plan)
-	return journal.StopEntry{}, nil
-}
-
-func TestIntendedAndRetire(t *testing.T) {
-	record := &stops{}
-	if err := Intended(record)(t.Context(), "parent", journal.StopSettingsPlan{}); err != nil || len(record.recorded) != 1 {
-		t.Fatal(record.recorded, err)
-	}
-	if err := Intended(record)(t.Context(), "other", journal.StopSettingsPlan{}); err == nil {
-		t.Fatal("an unrecorded intent answered as recorded")
-	}
+func TestRetireQuiescesTheOwner(t *testing.T) {
 	o := &owner{t: t}
 	if err := (&Document{Owner: o}).Retire(); err != nil || !o.quiet {
 		t.Fatal(err)
+	}
+}
+
+// The owner of the authority makes a change of this route itself, once.
+func TestAnAppliedChangeAnswersAsItsOwnerDid(t *testing.T) {
+	revision := "7"
+	o := &owner{t: t, outcome: service.Outcome{Status: service.Unknown, Code: "SETTINGS_WRITE_FAILED", SourceChanged: true}}
+	d := Document{Owner: o}
+	apply, err := d.Applied(wire.SettingsDocumentChange{Kind: "rename", Now: "now", Revision: &revision, Input: `{"name":"Desk"}`})
+	if err != nil || o.change != nil {
+		t.Fatal("asked before it was admitted", err)
+	}
+	recorded, err := apply(context.Background())
+	if err != nil || recorded.Status != capability.RecordUnknown || recorded.Code != "SETTINGS_WRITE_FAILED" || !recorded.SourceChanged ||
+		o.change == nil || *o.change.Revision != 7 {
+		t.Fatal(recorded, err)
+	}
+	odd := "x"
+	for _, body := range []wire.SettingsDocumentChange{
+		{Kind: "rename", Input: `{"name":""}`}, {Kind: "none", Input: `{}`}, {Kind: "rename", Revision: &odd, Input: `{"name":"a"}`},
+		{Kind: "recordCredential", Input: `{"credential":"stored"}`},
+	} {
+		if apply, err := d.Applied(body); err == nil || apply != nil {
+			t.Fatal(body.Kind, "is read as a change")
+		}
 	}
 }

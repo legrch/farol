@@ -56,7 +56,7 @@ C can be reverted per area until the last packet, which deletes the old struct.
 ```text
 boot/boot.go             build identity, command table, exit code
 boot/container/<area>.go one area: storage, chat, computer, settings, task,
-                         recovery, release
+                         authority, connector, recovery, release
 boot/container/serve.go  the serve root: start order and both shutdown protocols
 pkg/assembly/            Once and Lazy
 ```

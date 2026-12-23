@@ -7,8 +7,11 @@ import {
   fixtureWorkspaceId,
   guidedSettingsFixture,
 } from "../../../tests/fixtures/guided-onboarding";
-import { DesktopAdmission } from "../host/admission";
 import { createConnectorVerify, type ConnectorVerifyPorts } from "./verify";
+import {
+  openAdmission,
+  openFacts,
+} from "../../../tests/support/desktop-admission";
 
 // The verification sequence over scripted owners. Every port reads `state` when
 // it is called, so a test changes one field and the next read sees it. One
@@ -205,15 +208,19 @@ function build(options: Options = {}) {
       };
     } | null,
   };
-  const admission = new DesktopAdmission({
-    chatGptReadonlyTask: () => false,
-    directChatStart: () => false,
-    chatGptAttachmentTask: () => false,
-    workspaceEdit: () => false,
-    codexAgent: () => false,
-    hostCheck: () => false,
-    connectorStart: () => false,
-  });
+  const facts = openFacts();
+  const admission = openAdmission(
+    {
+      chatGptReadonlyTask: () => false,
+      directChatStart: () => false,
+      chatGptAttachmentTask: () => false,
+      workspaceEdit: () => false,
+      codexAgent: () => false,
+      hostCheck: () => false,
+      connectorStart: () => false,
+    },
+    facts,
+  );
   const reserved: string[] = [];
   const reserveAdmitted = admission.reserveAdmitted.bind(admission);
   vi.spyOn(admission, "reserveAdmitted").mockImplementation((kind, purpose) => {
@@ -287,6 +294,7 @@ function build(options: Options = {}) {
     owner,
     live,
     admission,
+    facts,
     reserved,
     send,
     check,
@@ -479,14 +487,30 @@ describe("refusals before any ChatGPT message", () => {
     free(f);
   });
 
+  it("asks and sends nothing while Go holds tasks off", async () => {
+    const f = build();
+    vi.spyOn(f.facts, "enter").mockResolvedValue({
+      entered: false,
+      code: "AUTHORITY_CHANGE_IN_PROGRESS",
+    });
+    expect(await f.verifySecureMcpApp()).toEqual({
+      ok: false,
+      error: "AUTHORITY_CHANGE_IN_PROGRESS",
+    });
+    expect(f.events).toEqual([]);
+    expect(f.send).not.toHaveBeenCalled();
+    free(f);
+  });
+
   it("reserves the two routes in order, before the first await", async () => {
     const f = build();
     f.settings.setup.connect.outcomeUnknown = false;
     const pending = f.verifySecureMcpApp();
-    // Both are held by the time the first await (the attempt record) starts.
+    // Both are held by the time the first await (Go's own admission) starts.
     expect(f.reserved).toEqual(["chatgpt-task", "connector-task"]);
-    expect(f.events).toEqual(["attempt-exists"]);
+    expect(f.events).toEqual([]);
     await pending;
+    expect(f.events[0]).toBe("attempt-exists");
   });
 });
 

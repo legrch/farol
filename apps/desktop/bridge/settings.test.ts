@@ -101,7 +101,6 @@ describe("the settings document bridge", () => {
     await expect(reply).resolves.toEqual({
       status: "done",
       code: undefined,
-      receipt: undefined,
     });
     expect(h.shown).toEqual(["2"]);
     expect(h.served).toEqual(["2"]);
@@ -223,9 +222,6 @@ describe("the settings document bridge", () => {
       h.calls.filter((item) => item.method === `computer.custody.${name}`);
     const saved = h.documents.custody("configure", {
       tunnelId: "t",
-      reserved: true,
-      running: false,
-      unresolved: false,
     });
     expect(custody("configure")[0]!.operationId).toEqual(expect.any(String));
     custody("configure")[0]!.answer(done("2"));
@@ -277,26 +273,6 @@ describe("the settings document bridge", () => {
       h.documents.change("rename", at, "x".repeat(1_100_000)),
     ).resolves.toEqual({ status: "refused", code: "SETTINGS_INPUT_INVALID" });
     expect(h.calls).toEqual([]);
-  });
-
-  it("names each other request and its operation", async () => {
-    const h = harness();
-    void h.documents.stopped({
-      parentOperationId: "stop",
-      effectId: "effect",
-      expectedRevision: "3",
-      expectedDigest: "a".repeat(64),
-      computerGeneration: "1",
-      connectorGeneration: "2",
-      consentDigest: "b".repeat(64),
-      now: at,
-    });
-    expect(h.calls.map((call) => [call.method, call.body])).toEqual([
-      [
-        "computer.settings.document.stop",
-        expect.objectContaining({ parentOperationId: "stop" }),
-      ],
-    ]);
   });
 
   // Another owner's read changes nothing, so it names no operation.

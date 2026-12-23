@@ -28,8 +28,6 @@ describe("configuration observed", () => {
       configureNewProductRequest: vi.fn(async () => successResult()),
       configurationFailure: vi.fn((error) => failureResult(error)),
       cancelStartupConnectorResume: vi.fn(),
-      suppressConnectorTransportCurrent: vi.fn(),
-      invalidateConnectorTransport: vi.fn(),
       connectorSetupReplies: new ConnectorSetupReplies(),
       configureSaveAndConnect: vi.fn(async () => successResult()),
       connectorSetupRefusal: vi.fn(async () =>
@@ -149,26 +147,22 @@ describe("configuration observed", () => {
     });
   });
 
-  it("calls cancel and suppression callbacks in order for connector.stop", async () => {
+  it("cancels the launch resume before a connector.stop is dispatched", async () => {
     const order: string[] = [];
     const cancelStartupConnectorResume = vi.fn(() => order.push("cancel"));
-    const suppressConnectorTransportCurrent = vi.fn(() =>
-      order.push("suppress"),
-    );
-    const invalidateConnectorTransport = vi.fn(() => order.push("invalidate"));
-    const configureNewProductRequest = vi.fn(async () => successResult());
+    const configureNewProductRequest = vi.fn(async () => {
+      order.push("dispatch");
+      return successResult();
+    });
     const ports = makePorts({
       cancelStartupConnectorResume,
-      suppressConnectorTransportCurrent,
-      invalidateConnectorTransport,
       configureNewProductRequest,
     });
     const observed = createConfigurationObserved(ports);
     await observed.configureProductObserved({
       kind: "connector.stop",
     });
-    expect(order).toEqual(["cancel", "suppress"]);
-    expect(configureNewProductRequest).toHaveBeenCalled();
+    expect(order).toEqual(["cancel", "dispatch"]);
   });
 
   it("refuses a changed connector setup fingerprint", async () => {

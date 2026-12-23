@@ -75,12 +75,7 @@ function fixture(log: string[] = []) {
   const state = {
     reply: answered("done"),
     served: true,
-    closed: false,
-    occupiedConnector: false,
-    editing: false,
-    agentActive: false,
-    connectorRunning: false,
-    admitted: true,
+    told: true,
     env: {} as Record<string, string | undefined>,
     window: { isDestroyed: () => false } as {
       isDestroyed: () => boolean;
@@ -96,15 +91,10 @@ function fixture(log: string[] = []) {
       return state.reply;
     }),
   };
-  const withReservation = vi.fn(
-    async (kind: string, work: () => Promise<unknown>) => {
-      log.push(`reserve:${kind}`);
-      if (!state.admitted) return { admitted: false, heldBy: "connect" };
-      const value = await work();
-      log.push("release");
-      return { admitted: true, value };
-    },
-  );
+  const changed = vi.fn(async () => {
+    log.push("facts");
+    return state.told;
+  });
   const showOpenDialog = vi.fn(async (_owner: unknown, _options: unknown) => ({
     canceled: state.dialogCanceled,
     filePaths: state.dialogPaths,
@@ -120,17 +110,7 @@ function fixture(log: string[] = []) {
   const ports = {
     desktopGoCore: () => core,
     folderLink: () => (state.served ? link : null),
-    authorityTransitions: { withReservation },
-    desktopAdmission: {
-      closed: () => state.closed,
-      occupied: (kind: string) =>
-        (kind === "connector-task" && state.occupiedConnector) ||
-        (kind === "workspace-mutation" && state.editing),
-    },
-    codexAgentOperationActive: () => state.agentActive,
-    secureMcpConnectorRuntime: () => ({
-      isRunning: () => state.connectorRunning,
-    }),
+    facts: { changed },
     window: () => state.window,
     showOpenDialog,
     showMessageBox,
@@ -141,7 +121,6 @@ function fixture(log: string[] = []) {
     state,
     log,
     link,
-    withReservation,
     showOpenDialog,
     showMessageBox,
     discoverExecutables,
@@ -189,30 +168,12 @@ describe("withdrawDriftedWorkspaceChecksAtLaunch", () => {
   const drift = (found: object) =>
     "FAROL_WORKSPACE_ROOT_DRIFT:" + JSON.stringify(found);
 
-  it("asks Go once, inside the authority reservation, and resumes when settled", async () => {
+  it("asks Go once, after it holds the facts, and resumes when settled", async () => {
     const warn = warnings();
     const s = fixture();
     expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(true);
-    expect(s.log).toEqual([
-      "reserve:authority-change",
-      "computer.folder.withdraw",
-      "release",
-    ]);
+    expect(s.log).toEqual(["facts", "computer.folder.withdraw"]);
     expect(warn).not.toHaveBeenCalled();
-  });
-
-  it("passes what only the desktop knows", async () => {
-    const s = fixture();
-    Object.assign(s.state, {
-      closed: true,
-      agentActive: true,
-      editing: true,
-      connectorRunning: true,
-    });
-    await s.subject.withdrawDriftedWorkspaceChecksAtLaunch();
-    expect(s.link.ask.mock.calls[0]![1]).toEqual({
-      facts: { agent: true, connecting: true, closed: true, editing: true },
-    });
   });
 
   it("names each drift and the vanished folders Go withdrew", async () => {
@@ -289,19 +250,37 @@ describe("withdrawDriftedWorkspaceChecksAtLaunch", () => {
     );
   });
 
-  it("asks nothing while another authority change holds the reservation", async () => {
+  it("does not resume while another change holds the authority", async () => {
     const warn = warnings();
     const s = fixture();
-    s.state.admitted = false;
+    s.state.reply = answered("refused", {
+      code: "AUTHORITY_CHANGE_IN_PROGRESS",
+    });
     expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(
       false,
     );
-    expect(s.log).toEqual(["reserve:authority-change"]);
     expect(warn).toHaveBeenCalledWith(
       drift({
         workspaces: 0,
         withdrawn: false,
         code: "AUTHORITY_CHANGE_IN_PROGRESS",
+      }),
+    );
+  });
+
+  it("asks nothing over facts Go does not hold", async () => {
+    const warn = warnings();
+    const s = fixture();
+    s.state.told = false;
+    expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(
+      false,
+    );
+    expect(s.log).toEqual(["facts"]);
+    expect(warn).toHaveBeenCalledWith(
+      drift({
+        workspaces: 0,
+        withdrawn: false,
+        code: "SETTINGS_UNAVAILABLE",
       }),
     );
   });

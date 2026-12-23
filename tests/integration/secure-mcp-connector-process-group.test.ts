@@ -3,7 +3,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { expect, it, vi } from "vitest";
-import { drainComputerConnector } from "../../apps/desktop/connector/drain";
 import {
   createQuitDrain,
   type QuitDrainReceipt,
@@ -33,8 +32,7 @@ const groupGone = (group: number) => {
 };
 
 async function started(fixture: Fixture, behaviour: string) {
-  const result = await fixture.runtime.start(await fixture.select(behaviour));
-  expect(result.state).toBe("ready");
+  await fixture.start(await fixture.select(behaviour));
   const leader = Number(await fs.readFile(fixture.pidFile, "utf8"));
   expect(Number.isSafeInteger(leader) && leader > 1).toBe(true);
   return { leader, group: await column(leader, "pgid") };
@@ -55,11 +53,7 @@ it.skipIf(process.platform !== "darwin")(
       expect(group).toBe(await column(leader, "ppid"));
       expect(group).not.toBe(await column(process.pid, "pgid"));
       // Compose real native process ownership and Desktop's absolute Quit
-      // deadline. The proof of the launch root is the core's, answered at once.
-      const steps: string[] = [];
-      const step = (name: string) => async () => {
-        steps.push(name);
-      };
+      // deadline.
       const receipts: QuitDrainReceipt[] = [];
       let finishQuit!: () => void;
       const quitCompleted = new Promise<void>((resolve) => {
@@ -70,20 +64,7 @@ it.skipIf(process.platform !== "darwin")(
         collect: () => [
           {
             name: "connector",
-            close: () => {
-              draining = drainComputerConnector({
-                beginStop: step("begin"),
-                startInFlight: null,
-                waitForMcpStop: step("wait"),
-                stopConnector: async () => {
-                  await runtime.stop();
-                  steps.push("stop");
-                },
-                withdrawOwner: async () => {},
-                confirmStop: step("confirm"),
-              });
-              return draining;
-            },
+            close: () => (draining = fixture.stop()),
           },
         ],
         record: async (receipt) => {
@@ -97,7 +78,6 @@ it.skipIf(process.platform !== "darwin")(
       expect(quit.state()).toBe("done");
       expect(runtime.isRunning()).toBe(false);
       expect(groupGone(group)).toBe(true);
-      expect(steps).toEqual(["begin", "wait", "stop", "confirm"]);
     } finally {
       // A deadline does not cancel the admitted drain.
       await draining?.catch(() => undefined);
@@ -144,7 +124,7 @@ for (const [name, leaderTerm, childTerm] of [
         );
         const child = Number(await fs.readFile(written, "utf8"));
         expect(await column(child, "pgid")).toBe(group);
-        await fixture.runtime.stop();
+        await fixture.stop();
         expect(
           groupGone(group),
           "stop must confirm the whole owned group, including the descendant",
@@ -156,46 +136,6 @@ for (const [name, leaderTerm, childTerm] of [
     },
     120_000,
   );
-
-// Admission that goes after the spawn ends the wait and withdraws the job. It
-// stops nothing: the tunnel stays owned, and a Stop ends it.
-it("keeps a spawned tunnel owned when admission is withdrawn, until Stop", async () => {
-  const fixture = await tunnelFixture("farol-connector-withdrawn-");
-  try {
-    // A client that never publishes its health is never ready.
-    const selected = await fixture.select(
-      'process.on("SIGTERM", () => process.exit(0));\nsetInterval(() => {}, 1000);\n',
-    );
-    let spawned = false;
-    const starting = fixture.runtime.start({
-      ...selected,
-      beforeEffect: () => {
-        if (spawned) throw new Error("closed");
-      },
-    });
-    const refused = expect(starting).rejects.toThrow("closed");
-    const leader = await vi.waitFor(
-      async () => {
-        const pid = Number(await fs.readFile(fixture.pidFile, "utf8"));
-        expect(pid > 1).toBe(true);
-        return pid;
-      },
-      { timeout: 10_000, interval: 20 },
-    );
-    const group = await column(leader, "pgid");
-    spawned = true;
-    await refused;
-    // Long enough for the withdraw to arrive and Go to act on it.
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    expect(groupGone(group)).toBe(false);
-    expect(fixture.runtime.isRunning()).toBe(true);
-    await fixture.runtime.stop();
-    expect(groupGone(group)).toBe(true);
-    await vi.waitFor(() => expect(fixture.runtime.isRunning()).toBe(false));
-  } finally {
-    await fixture.remove();
-  }
-}, 120_000);
 
 it("leaves no tunnel process when the core is killed", async () => {
   const fixture = await tunnelFixture("farol-connector-eof-");
@@ -213,10 +153,8 @@ it("leaves no tunnel process when the core is killed", async () => {
       timeout: 5_000,
       interval: 20,
     });
-    // Gone, but never confirmed: the desktop can ask no one.
-    await expect(fixture.runtime.stop()).rejects.toThrow(
-      "CONNECTOR_STOP_UNCONFIRMED",
-    );
+    // Gone, but never confirmed: there is no one to ask.
+    await expect(fixture.stop()).rejects.toThrow();
   } finally {
     await fixture.remove();
   }

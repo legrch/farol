@@ -1,0 +1,94 @@
+import { describe, expect, it, vi } from "vitest";
+import { createConfigurationRequest } from "./request";
+
+const failure = (error: string) => ({ ok: false, error }) as never;
+
+function harness() {
+  const state = { closed: false, ready: true, counted: 0 };
+  const run = vi.fn(async () => ({ ok: true }) as never);
+  const deliver = vi.fn((_kind: string, result: unknown) => result as never);
+  const { configureNewProductRequest } = createConfigurationRequest({
+    configuration: () => (state.ready ? {} : null),
+    desktopAdmission: {
+      closed: () => state.closed,
+      withConfigurationRequest: async (work) => {
+        state.counted += 1;
+        try {
+          return await work();
+        } finally {
+          state.counted -= 1;
+        }
+      },
+    },
+    configurationFailure: failure,
+    configureAdmittedProduct: run,
+    deliverConfigurationReply: deliver,
+  });
+  return { state, run, deliver, ask: configureNewProductRequest };
+}
+
+describe("one Settings request", () => {
+  it("is refused by a closed desktop before it is counted or parsed", async () => {
+    const h = harness();
+    h.state.closed = true;
+    await expect(h.ask({})).resolves.toEqual({
+      ok: false,
+      error: "AUTHORITY_CHANGE_IN_PROGRESS",
+    });
+    expect(h.run).not.toHaveBeenCalled();
+  });
+
+  it("is refused without settings and with an unknown command", async () => {
+    const h = harness();
+    await expect(h.ask({ kind: "x" })).resolves.toEqual({
+      ok: false,
+      error: "SETTINGS_INPUT_INVALID",
+    });
+    h.state.ready = false;
+    await expect(h.ask({ kind: "model.status" })).resolves.toEqual({
+      ok: false,
+      error: "SETTINGS_UNAVAILABLE",
+    });
+    expect(h.run).not.toHaveBeenCalled();
+  });
+
+  it("runs once while it is counted, and publishes its reply", async () => {
+    const h = harness();
+    h.run.mockImplementation(async () => {
+      expect(h.state.counted).toBe(1);
+      return { ok: true } as never;
+    });
+    await expect(h.ask({ kind: "model.status" })).resolves.toEqual({
+      ok: true,
+    });
+    expect(h.run).toHaveBeenCalledTimes(1);
+    expect(h.deliver).toHaveBeenCalledWith("model.status", { ok: true });
+    expect(h.state.counted).toBe(0);
+  });
+
+  it("publishes no reply of a browser that is only shown", async () => {
+    const h = harness();
+    await h.ask({ kind: "chatgpt.present-browser" });
+    expect(h.run).toHaveBeenCalledTimes(1);
+    expect(h.deliver).not.toHaveBeenCalled();
+  });
+
+  it("runs a support export without settings and as no request anything waits for", async () => {
+    const h = harness();
+    h.state.ready = false;
+    h.run.mockImplementation(async () => {
+      expect(h.state.counted).toBe(0);
+      return { ok: true } as never;
+    });
+    await expect(h.ask({ kind: "support.export" })).resolves.toEqual({
+      ok: true,
+    });
+    expect(h.deliver).toHaveBeenCalledWith("support.export", { ok: true });
+
+    h.state.closed = true;
+    await expect(h.ask({ kind: "support.export" })).resolves.toMatchObject({
+      error: "AUTHORITY_CHANGE_IN_PROGRESS",
+    });
+    expect(h.run).toHaveBeenCalledTimes(1);
+  });
+});

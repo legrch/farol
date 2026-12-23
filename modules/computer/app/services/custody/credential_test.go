@@ -159,3 +159,15 @@ func TestAKeyChangeHoldsTheAuthority(t *testing.T) {
 		t.Fatal(out, err, during, f.reserved)
 	}
 }
+
+// A caller that holds the authority already, as saving and connecting does, is
+// not asked for it a second time and keeps its own hold.
+func TestAHeldKeyChangeAsksForNoReservation(t *testing.T) {
+	s, f := service(t)
+	f.refusal = "AUTHORITY_CHANGE_IN_PROGRESS"
+	secret := connector.NewSecret(firstKey)
+	out, err := s.Configure(context.Background(), ConfigureCommand{TunnelID: "tunnel_fixture", Key: &secret, Held: true})
+	if err != nil || out.Status != Done || f.reserved != 0 {
+		t.Fatal(out, err, f.reserved)
+	}
+}

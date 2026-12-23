@@ -1,39 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { RequestNotSentError } from "../bridge/client";
-import {
-  LifetimeBridge,
-  LifetimeFailure,
-  LifetimeUnanswered,
-} from "../bridge/lifetime";
+import { LifetimeBridge } from "../bridge/lifetime";
 import { ComputerLifetime } from "./lifetime";
 
-const proof = {
-  lifecycleId: "life",
-  stopRevision: "1",
-  preparationRevision: "1",
-};
-
-function core(state = { unconfirmed: false, interrupted: false }) {
+function core() {
   return {
-    prepare: vi.fn(async () => {}),
-    stop: vi.fn(async () => ({ lifecycleId: "life", stopRevision: "1" })),
-    wait: vi.fn(async () => {}),
-    confirm: vi.fn(async () => {}),
-    observe: vi.fn(async () => ({
-      lifecycleId: "life",
-      stopRevision: "0",
-      stopping: false,
-      ...state,
-    })),
+    observe: vi.fn(async () => ({ interrupted: false })),
     drain: vi.fn(async () => {}),
     release: vi.fn(async () => {}),
-    clearReceipt: vi.fn(async () => {}),
-    confirmReceipt: vi.fn(async () => ({
-      parentOperationId: "parent",
-      effectId: "effect",
-      readback: "verified-absent",
-      digest: "d".repeat(64),
-    })),
   };
 }
 
@@ -45,155 +19,41 @@ function hold(first: ReturnType<typeof core> | null = core()) {
   return { current, lifetime };
 }
 
-const unconfirmed = "COMPUTER_MCP_LIFECYCLE_UNCONFIRMED";
 const unavailable = "COMPUTER_MCP_LIFECYCLE_UNAVAILABLE";
 
 describe("the hold on the launch root", () => {
-  it("asks the current core", async () => {
-    const owner = core({ unconfirmed: true, interrupted: true });
-    owner.observe.mockResolvedValue({
-      lifecycleId: "life",
-      stopRevision: "0",
-      stopping: true,
-      unconfirmed: true,
-      interrupted: true,
-      proof,
-    } as never);
-    const { lifetime } = hold(owner);
-    await lifetime.prepare("a".repeat(64));
-    await lifetime.beginStop();
-    await lifetime.waitForStop();
-    await lifetime.confirmStop();
-    await expect(lifetime.hasUnconfirmedStop()).resolves.toBe(true);
-    await expect(lifetime.confirmedOriginalStop()).resolves.toEqual(proof);
-    await expect(lifetime.hasInterruptedShellHistory()).resolves.toBe(true);
-    await lifetime.clearReceipt();
-    await lifetime.confirmReceipt("parent", "effect");
-    expect(owner.prepare).toHaveBeenCalledWith(
-      "a".repeat(64),
-      expect.objectContaining({ stopRevision: "0" }),
-    );
-    expect(owner.stop).toHaveBeenCalledOnce();
-    expect(owner.wait).toHaveBeenCalledOnce();
-    expect(owner.confirm).toHaveBeenCalledOnce();
-    expect(owner.clearReceipt).toHaveBeenCalledOnce();
-    expect(owner.confirmReceipt).toHaveBeenCalledWith("parent", "effect");
-  });
+  it.each([true, false])(
+    "says whether a command was interrupted (%s)",
+    async (interrupted) => {
+      const owner = core();
+      owner.observe.mockResolvedValue({ interrupted });
+      await expect(
+        hold(owner).lifetime.hasInterruptedShellHistory(),
+      ).resolves.toBe(interrupted);
+    },
+  );
 
-  it("confirms the Stop it last saw, and prepares over the current one", async () => {
-    const owner = core();
-    const stopped = { lifecycleId: "life", stopRevision: "3" };
-    owner.stop.mockResolvedValueOnce(stopped);
-    const { lifetime } = hold(owner);
-    await lifetime.beginStop();
-    await lifetime.confirmStop();
-    expect(owner.confirm).toHaveBeenLastCalledWith(stopped);
-    expect(owner.observe).not.toHaveBeenCalled();
-    // A preparation reads the revision again, so that a Stop asked after this
-    // call is newer than what it carries.
-    const now = { ...stopped, stopRevision: "4", stopping: true };
-    owner.observe.mockResolvedValueOnce(now as never);
-    await lifetime.prepare("a".repeat(64));
-    expect(owner.prepare).toHaveBeenLastCalledWith("a".repeat(64), now);
-    await lifetime.confirmStop();
-    expect(owner.confirm).toHaveBeenLastCalledWith(now);
-  });
-
-  it("reads the revision of a Stop it has not seen before it confirms", async () => {
-    const owner = core();
-    await hold(owner).lifetime.confirmStop();
-    expect(owner.confirm).toHaveBeenCalledWith(
-      expect.objectContaining({ lifecycleId: "life", stopRevision: "0" }),
-    );
-  });
-
-  it("has no proof where Go has none", async () => {
-    await expect(hold().lifetime.confirmedOriginalStop()).resolves.toBeNull();
-  });
-
-  it("asks nothing of no core: it refuses every change and proves no Stop", async () => {
+  it("asks nothing of no core", async () => {
     const { lifetime } = hold(null);
-    await expect(lifetime.prepare("a".repeat(64))).rejects.toThrow(unavailable);
-    await expect(lifetime.clearReceipt()).rejects.toThrow(unavailable);
-    await expect(lifetime.confirmReceipt("p", "e")).rejects.toThrow(
-      unavailable,
-    );
     const work = vi.fn(async () => {});
     await expect(lifetime.drained(work)).rejects.toThrow(unavailable);
     expect(work).not.toHaveBeenCalled();
-    await lifetime.beginStop();
-    await lifetime.waitForStop();
-    await expect(lifetime.confirmStop()).rejects.toThrow(unavailable);
-    await expect(lifetime.hasUnconfirmedStop()).resolves.toBe(true);
-    expect(lifetime.untouched()).toBe(true);
-    await expect(lifetime.confirmedOriginalStop()).resolves.toBeNull();
     await expect(lifetime.hasInterruptedShellHistory()).resolves.toBe(false);
   });
 
   it.each(["gone", "replaced"])(
-    "refuses every change once the asked core is %s",
+    "holds nothing once the asked core is %s",
     async (how) => {
-      const first = core();
-      const { current, lifetime } = hold(first);
-      await lifetime.clearReceipt();
-      expect(lifetime.untouched()).toBe(false);
+      const { current, lifetime } = hold();
+      await lifetime.drained(async () => {});
       const next = core();
       current.core = how === "gone" ? null : next;
-      expect(lifetime.untouched()).toBe(false);
       const work = vi.fn(async () => {});
-      await expect(lifetime.prepare("a".repeat(64))).rejects.toThrow(
-        unavailable,
-      );
       await expect(lifetime.drained(work)).rejects.toThrow(unavailable);
-      await expect(lifetime.clearReceipt()).rejects.toThrow(unavailable);
       expect(work).not.toHaveBeenCalled();
-      expect(next.observe).not.toHaveBeenCalled();
       expect(next.drain).not.toHaveBeenCalled();
-      expect(next.clearReceipt).not.toHaveBeenCalled();
     },
   );
-
-  it.each(["gone", "replaced"])(
-    "leaves a Stop unconfirmed for the run once the asked core is %s",
-    async (how) => {
-      const first = core();
-      const { current, lifetime } = hold(first);
-      await lifetime.beginStop();
-      const next = core();
-      current.core = how === "gone" ? null : next;
-      await expect(lifetime.confirmStop()).rejects.toThrow(unconfirmed);
-      await expect(lifetime.waitForStop()).rejects.toThrow(unconfirmed);
-      await expect(lifetime.hasUnconfirmedStop()).resolves.toBe(true);
-      await expect(lifetime.confirmedOriginalStop()).resolves.toBeNull();
-      // Not even the core that was asked takes it back.
-      current.core = first;
-      await expect(lifetime.beginStop()).rejects.toThrow(unconfirmed);
-      expect(first.confirm).not.toHaveBeenCalled();
-      expect(next.confirm).not.toHaveBeenCalled();
-      expect(next.observe).not.toHaveBeenCalled();
-    },
-  );
-
-  it("is final after a call the core did not answer", async () => {
-    const owner = core();
-    owner.confirm.mockRejectedValueOnce(new LifetimeUnanswered("lost"));
-    const { lifetime } = hold(owner);
-    await expect(lifetime.confirmStop()).rejects.toThrow("lost");
-    await expect(lifetime.confirmStop()).rejects.toThrow(unconfirmed);
-    await expect(lifetime.hasUnconfirmedStop()).resolves.toBe(true);
-    expect(owner.confirm).toHaveBeenCalledOnce();
-  });
-
-  it("asks again after a call the core refused", async () => {
-    const owner = core();
-    owner.confirm.mockRejectedValueOnce(Error("COMPUTER_MCP_STOPPING"));
-    const { lifetime } = hold(owner);
-    await expect(lifetime.confirmStop()).rejects.toThrow(
-      "COMPUTER_MCP_STOPPING",
-    );
-    await lifetime.confirmStop();
-    expect(owner.confirm).toHaveBeenCalledTimes(2);
-  });
 
   it.each(["returns", "throws"])(
     "releases a drain when its work %s",
@@ -252,7 +112,6 @@ describe("the hold on the launch root", () => {
         "computer.launch.drain",
         ...Array(3).fill("computer.launch.release"),
       ]);
-      await expect(lifetime.waitForStop()).resolves.toBeUndefined();
     } finally {
       vi.useRealTimers();
     }
@@ -268,30 +127,8 @@ describe("the hold on the launch root", () => {
       await vi.advanceTimersByTimeAsync(10_000);
       await run;
       expect(sent).toHaveLength(9);
-      await expect(lifetime.hasUnconfirmedStop()).resolves.toBe(true);
-      await expect(lifetime.confirmStop()).rejects.toThrow(unconfirmed);
     } finally {
       vi.useRealTimers();
-    }
-  });
-
-  it.each([
-    ["an unknown", "unknown", true],
-    ["a refused", "refused", false],
-  ] as const)("reads %s answer to a Stop", async (_name, answer, final) => {
-    for (const ask of ["stop", "wait", "confirm"] as const) {
-      const owner = core();
-      owner[ask].mockRejectedValueOnce(
-        new LifetimeFailure(answer, "COMPUTER_MCP_STOPPING"),
-      );
-      const { lifetime } = hold(owner);
-      const call = {
-        stop: () => lifetime.beginStop(),
-        wait: () => lifetime.waitForStop(),
-        confirm: () => lifetime.confirmStop(),
-      }[ask];
-      await expect(call()).rejects.toThrow("COMPUTER_MCP_STOPPING");
-      await expect(lifetime.hasUnconfirmedStop()).resolves.toBe(final);
     }
   });
 

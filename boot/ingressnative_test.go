@@ -8,7 +8,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -113,9 +112,6 @@ func TestNativeCLIComputerPublicationAdmissionAndRead(t *testing.T) {
 		}
 	})
 	var peer *wire.Context
-	// The pipe, until the connector's own socket takes the workspace calls.
-	var write io.Writer = sender
-	var read io.Reader = receiver
 	count := 0
 	invoke := func(method string, body any, operation string) *wire.Outcome {
 		t.Helper()
@@ -137,14 +133,14 @@ func TestNativeCLIComputerPublicationAdmissionAndRead(t *testing.T) {
 			err  error
 		}
 		reply := make(chan response, 1)
-		go func(write io.Writer, read io.Reader) {
-			if err := ipc.WriteFrame(write, data); err != nil {
+		go func() {
+			if err := ipc.WriteFrame(sender, data); err != nil {
 				reply <- response{err: err}
 				return
 			}
-			data, err := ipc.ReadFrame(read)
+			data, err := ipc.ReadFrame(receiver)
 			reply <- response{data, err}
-		}(write, read)
+		}()
 		select {
 		case got := <-reply:
 			if got.err != nil {
@@ -210,73 +206,20 @@ func TestNativeCLIComputerPublicationAdmissionAndRead(t *testing.T) {
 			t.Fatalf("Settings changed %s: %v", relative, err)
 		}
 	}
-	// The admitted reader is the connector's execution, opened and joined as the
-	// desktop and its MCP process do.
-	lifecycle, launch := filepath.Join(state, "mcp-fixture"), strings.Repeat("e", 64)
-	if err := os.Mkdir(lifecycle, 0700); err != nil {
-		t.Fatal(err)
-	}
-	var observed wire.ComputerLaunchState
-	if err := json.Unmarshal(ok("computer.launch.observe", wire.Empty{}, "").Data, &observed); err != nil {
-		t.Fatal(err)
-	}
-	ok("computer.launch.prepare", wire.ComputerLaunchPrepare{Digest: launch, LifecycleId: observed.LifecycleId, StopRevision: observed.StopRevision}, "prepare-1")
-	challenge := strings.Repeat("f", 64)
-	var opened wire.ComputerConnectorOpened
-	if err := json.Unmarshal(ok("computer.connector.open", wire.ComputerConnectorOpen{Publication: published, RuntimeId: "fixture", ConnectorGeneration: "1", LaunchDigest: launch, ChallengeSha256: &challenge, LifecycleRoot: &lifecycle}, "open-1").Data, &opened); err != nil {
-		t.Fatal(err)
-	}
-	socket, err := net.Dial("unix", opened.Endpoint.SocketPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_ = socket.Close()
-		_ = os.RemoveAll(filepath.Dir(opened.Endpoint.SocketPath))
-	})
-	if err := socket.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
-		t.Fatal(err)
-	}
-	hailed, err := json.Marshal(wire.ComputerConnectorHello{Binding: opened.Endpoint.Binding, Token: opened.Endpoint.Token})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := ipc.WriteFrame(socket, hailed); err != nil {
-		t.Fatal(err)
-	}
-	var binding wire.ComputerConnectorBinding
-	if frame, err := ipc.ReadFrame(socket); err != nil || json.Unmarshal(frame, &binding) != nil || binding != opened.Endpoint.Binding {
-		t.Fatal("the socket answered another binding", binding, err)
-	}
-	// Each stream numbers its own requests.
-	pipe, piped := peer, count
-	write, read, peer, count = socket, socket, nil, 0
-	shaken := ok("core.handshake", wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: binding.BuildId, ProfileId: binding.ProfileId}, "")
-	peer = &shaken.Context
-	ok("computer.member.join", wire.ComputerMemberJoin{Digest: launch}, "")
-	admitted := opened.Execution
-	readInput := wire.ComputerReadRequest{OwnerId: admitted.OwnerId, SessionId: admitted.SessionId, TaskId: admitted.TaskId, TaskEpoch: admitted.TaskEpoch, ParticipantId: admitted.ParticipantId, TurnId: admitted.TurnId, Generation: admitted.Generation, CallId: "read-1", WorkspaceId: workspaceID, RelativePath: "note.md"}
-	ok("computer.workspace.catalogue", wire.ComputerCatalogueRequest{OwnerId: readInput.OwnerId, SessionId: readInput.SessionId, TaskId: readInput.TaskId, TaskEpoch: readInput.TaskEpoch, ParticipantId: readInput.ParticipantId, TurnId: readInput.TurnId, Generation: readInput.Generation, CallId: "catalogue-1"}, "")
-	ok("computer.workspace.bootstrap", wire.ComputerBootstrapRequest{OwnerId: readInput.OwnerId, SessionId: readInput.SessionId, TaskId: readInput.TaskId, TaskEpoch: readInput.TaskEpoch, ParticipantId: readInput.ParticipantId, TurnId: readInput.TurnId, Generation: readInput.Generation, CallId: "bootstrap-1", WorkspaceId: workspaceID, RelativeDirectory: "."}, "")
-	r = ok("computer.workspace.read", readInput, "")
-	var result wire.ComputerReadResponse
-	if err := json.Unmarshal(r.Data, &result); err != nil || result.Text != contents {
-		t.Fatalf("native content mismatch: %v %s", err, r.Data)
-	}
 	// Removing the folder withdraws what was published; an empty selection is
-	// published in its place. Settings are the pipe's, not the connector's.
-	connected, spoken := peer, count
-	write, read, peer, count = sender, receiver, pipe, piped
-	if removed := document("computer.settings.document.change", wire.SettingsDocumentChange{Kind: "remove", Now: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), Input: fmt.Sprintf(`{"workspaceId":%q}`, workspaceID)}, "remove-1"); removed.State.Publication == nil || removed.State.Publication.Fence == published.Fence {
-		t.Fatalf("removed: %s %+v", removed.State.Served, removed.State.Publication)
+	// published in its place. The connector's own read over its socket, and the
+	// same withdrawal under it, run against the real process in tests/engine.
+	held := true
+	ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: "1", Fresh: true, Fence: &wire.ComputerDesktopFence{Status: "kept", Held: &held}}, "facts-1")
+	var removed wire.ComputerAuthorityChanged
+	change := wire.ComputerAuthorityChange{Command: fmt.Sprintf(`{"kind":"computer.remove-workspace","workspaceId":%q}`, workspaceID),
+		Change: &wire.SettingsDocumentChange{Kind: "remove", Now: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), Input: fmt.Sprintf(`{"workspaceId":%q}`, workspaceID)}}
+	if err := json.Unmarshal(ok("computer.authority.change", change, "remove-1").Data, &removed); err != nil || removed.Status != "done" ||
+		removed.State.Publication == nil || *removed.State.Publication == published {
+		t.Fatalf("removed: %v %+v", err, removed)
 	}
 	if r := invoke("computer.settings.list", settingsRequest, ""); r.Status == "ok" {
 		t.Fatal("withdrawn owner Settings authority disclosed entries")
-	}
-	write, read, peer, count = socket, socket, connected, spoken
-	readInput.CallId = "read-after-withdrawal"
-	if r := invoke("computer.workspace.read", readInput, ""); r.Status == "ok" {
-		t.Fatal("withdrawn authority disclosed content")
 	}
 }
 

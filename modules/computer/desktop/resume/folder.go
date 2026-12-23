@@ -18,8 +18,8 @@ type Folders struct {
 	Desktop   capability.ResumeDesktop
 	// Slot is the connector's one operation.
 	Slot capability.ResumeHold
-	// Runtime names this process's runtime; empty is an offline one.
-	Runtime string
+	// Runtime names the desktop's runtime; empty is an offline one, as is none.
+	Runtime func() string
 }
 
 var _ capability.ResumeFolders = Folders{}
@@ -35,12 +35,15 @@ func (f Folders) Verify(ctx context.Context, verification capability.ResumeVerif
 	result, err := f.Authority.Change(ctx, authority.ChangeCommand{
 		Command: document.New(document.Pair{Key: "kind", Value: "computer.verify-workspace"}),
 		Apply: func(ctx context.Context) (capability.Recorded, error) {
-			facts := f.Desktop.Facts()
+			facts, runtime := f.Desktop.Facts(), ""
+			if f.Runtime != nil {
+				runtime = f.Runtime()
+			}
 			checked, err := f.Folders.Verify(ctx, folder.VerifyCommand{
 				Facts: folder.Facts{Agent: facts.Agent, Connecting: f.Slot.Held(),
 					Closed: facts.Closed, Editing: facts.Editing},
 				WorkspaceID: verification.WorkspaceID, ExpectedRevision: verification.Revision,
-				Confirms: verification.Confirms, Runtime: f.Runtime,
+				Confirms: verification.Confirms, Runtime: runtime,
 			})
 			if err != nil {
 				return capability.Recorded{}, err

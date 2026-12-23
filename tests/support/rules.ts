@@ -30,14 +30,18 @@ import {
   type SettingsRules,
 } from "../../apps/desktop/configuration/policy";
 import type { MutationResult } from "../../apps/desktop/configuration/input";
-import {
-  ProductConfigurationService,
-  type ProductConfigurationDependencies,
-  type SettingsLink,
-  type ProductSettingsStore,
+import type {
+  SettingsLink,
+  ProductSettingsStore,
 } from "../../apps/desktop/configuration/product";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
-import { openSettingsCore, writeSettings, type SettingsCore } from "./settings";
+import {
+  openSettingsCore,
+  OwnerConfigurationService,
+  recordedChanges,
+  writeSettings,
+  type SettingsCore,
+} from "./settings";
 
 // The parts of an answer that a stop's or a connector's record holds.
 const STOP = ["revision", "step", "dropRuntime", "connector", "connect"];
@@ -68,6 +72,7 @@ export function withRecord(
 }
 
 let binary: string | undefined;
+let owner: string | undefined;
 let rules: Promise<Client> | undefined;
 const cores = new Set<SettingsCore>();
 const directories: string[] = [];
@@ -88,17 +93,34 @@ function executable(): string {
   return binary;
 }
 
+// The owner of the document as a program of its own, for the changes that the
+// product's route refuses. It runs while no core holds the file.
+function settingsOwner(): string {
+  if (!owner) {
+    owner = path.join(scratch("farol-owner-"), "settings-owner");
+    execFileSync(
+      "go",
+      ["build", "-o", owner, "./tests/fixtures/settings-owner"],
+      { cwd: path.resolve(import.meta.dirname, "../..") },
+    );
+  }
+  return owner;
+}
 /** The built core of this tree, for a test that runs one of its commands. */
 export const goCoreExecutable = (): string => executable();
 
 // The first build may outlast a single test's time.
-beforeAll(() => void executable(), 300_000);
+beforeAll(() => {
+  executable();
+  settingsOwner();
+}, 300_000);
 
 afterAll(async () => {
   for (const core of [...cores]) await stopSettingsCore(core);
   await (await rules?.catch(() => undefined))?.close();
   rules = undefined;
   binary = undefined;
+  owner = undefined;
   for (const directory of directories.splice(0))
     rmSync(directory, { recursive: true, force: true });
 }, 30_000);
@@ -117,11 +139,32 @@ export const goSettingsRules: SettingsRules = async (
     )),
   ).decide(revision, facts, command);
 
+type Engine = Readonly<{ executable: string; buildId: string }>;
+
+/** The engine built as one build of the product, under a hex build id. */
+export function buildEngine(directory: string, buildId: string): Engine {
+  const built = path.join(directory, "farol");
+  execFileSync(
+    "go",
+    [
+      "build",
+      "-ldflags",
+      `-X github.com/legrch/farol/boot.BuildID=${buildId}`,
+      "-o",
+      built,
+      "./cmd/farol",
+    ],
+    { cwd: path.resolve(import.meta.dirname, "../..") },
+  );
+  return { executable: built, buildId };
+}
+
 /** One core serving the settings document of a state directory. */
 export async function startSettingsCore(
   stateDirectory: string,
   computerId?: string,
-  options: Readonly<{ mutations?: boolean }> = {},
+  options: Readonly<{ mutations?: boolean; untold?: boolean }> &
+    Partial<Engine> = {},
 ): Promise<SettingsCore> {
   const core = await openSettingsCore({
     executable: executable(),
@@ -150,12 +193,12 @@ export type ChangeFault = (
  * The Settings service as the desktop composes it: started from the saved file,
  * then attached to a core over the same state directory.
  */
-export class RuledConfigurationService extends ProductConfigurationService {
+export class RuledConfigurationService extends OwnerConfigurationService {
   private readonly stateRoot: string;
   private follower: Follower | undefined;
   core: SettingsCore | undefined;
-  /** Stands in for the core's write of a stop's record. */
-  stop: SettingsLink["stopped"] | undefined;
+  /** What the core is started with, where this file's default does not do. */
+  engine: Parameters<typeof startSettingsCore>[2];
   /** Set to lose or spoil the answers of chosen changes. */
   intercept: ChangeFault | undefined;
   /** Stands around every write of the document, whatever asks for it. */
@@ -165,7 +208,9 @@ export class RuledConfigurationService extends ProductConfigurationService {
 
   constructor(
     store: ProductSettingsStore,
-    dependencies: ProductConfigurationDependencies = {},
+    dependencies: ConstructorParameters<
+      typeof OwnerConfigurationService
+    >[1] = {},
   ) {
     super(store, dependencies);
     this.stateRoot = (
@@ -181,16 +226,15 @@ export class RuledConfigurationService extends ProductConfigurationService {
       change: (kind, now, input, revision) => {
         const send = () =>
           this.write(() =>
-            this.core!.documents.change(kind, now, input, revision),
+            recordedChanges.has(kind)
+              ? this.core!.documents.change(kind, now, input, revision)
+              : this.owned(kind, now, input, revision),
           );
         return this.intercept
           ? this.intercept(kind, send, { now, input })
           : send();
       },
       custody: (call, body) => this.core!.documents.custody(call, body),
-      stopped: (input) =>
-        this.stop?.(input) ??
-        this.write(() => this.core!.documents.stopped(input)),
       follow: (...follower) => {
         this.follower = follower;
         this.core!.documents.follow(...follower);
@@ -240,6 +284,39 @@ export class RuledConfigurationService extends ProductConfigurationService {
     return this.ask("uncertain", { workspaceId });
   }
 
+  /** Records what runs, as Go's owner of the starts does. */
+  recordSecureMcpRuntime(input: unknown) {
+    return this.ask("observeRuntime", input);
+  }
+
+  /** Records the connector as stopped, as Go's own drains do. */
+  recordSecureMcpStopped(
+    refusal?:
+      | "TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE"
+      | "TUNNEL_CLIENT_EXECUTABLE_UNSAFE",
+    purpose: "stop" | "update" = "stop",
+    revision?: number,
+  ) {
+    return this.ask("publishStop", { refusal, purpose, revision });
+  }
+
+  // One change by Go's owner of the document itself, between two cores. It is
+  // judged by the owner's rules alone, not by the admission of a command.
+  private async owned(
+    kind: string,
+    now: string,
+    input: string,
+    revision: number | undefined,
+  ): Promise<SettingsReply> {
+    await this.stopCore();
+    const answer = execFileSync(settingsOwner(), [this.stateRoot], {
+      input: JSON.stringify({ kind, now, input, revision }),
+      encoding: "utf8",
+    });
+    await this.startCore();
+    return JSON.parse(answer) as SettingsReply;
+  }
+
   /** One folder command, asked of the core as the desktop asks it. */
   folder<A extends OwnerAnswer>(name: FolderName, body: object) {
     return askFolder<A>(this.core!.documents, name, body, 30_000);
@@ -256,6 +333,7 @@ export class RuledConfigurationService extends ProductConfigurationService {
       snapshot.status === "ready"
         ? snapshot.settings.computer.computerId
         : undefined,
+      this.engine,
     );
     if (this.follower) this.core.documents.follow(...this.follower);
     await this.core.documents.publish();

@@ -33,12 +33,6 @@ const stateSource = path.resolve(
 describe("workspace host wiring in main", () => {
   it("lends each cell as a late getter", async () => {
     const { body } = await read();
-    expect(body).toContain(
-      "secureMcpConnectorRuntime: () => cells.connector.runtime.get(),",
-    );
-    expect(await readFile(stateSource, "utf8")).toContain(
-      "connector: connectorCells(),",
-    );
     for (const name of ["configuration", "window"] as const)
       expect(body).toContain(lends(name).trim());
   });
@@ -46,13 +40,8 @@ describe("workspace host wiring in main", () => {
   it("shares the const owners and the function ports by reference", async () => {
     const { body } = await read();
     // Built after the composition, so read on first use.
-    expect(body).toContain(
-      " authorityTransitions: () => cells.authority.transitions, desktopAdmission: later.desktopAdmission, codexAgentOperationActive: tasks.codexAgentOperationActive,",
-    );
+    expect(body).toContain(" facts: () => done.desktopFacts,");
     expect(body).toContain(" discoverExecutables,");
-    expect(composition("host")).toContain(
-      "desktopAdmission: () => services.desktopAdmission,",
-    );
   });
 
   it("lends main's own dialog module and the live environment", async () => {
@@ -94,16 +83,12 @@ describe("workspace host wiring in main", () => {
     const configuration = (
       await readFile(configurationAssemblySource, "utf8")
     ).replace(/\s+/g, " ");
-    for (const name of [
-      "selectedWorkspace",
-      "measuredRootIdentity",
-      "reverifyDiscoveredCandidate",
-    ])
+    for (const name of ["selectedWorkspace", "reverifyDiscoveredCandidate"])
       expect(lent).toContain(` ${name}: done.${name},`);
     expect(configuration).toContain(
       " reverifyDiscoveredCandidate: ports.reverifyDiscoveredCandidate, discoverExecutables,",
     );
-    for (const name of ["selectedWorkspace", "measuredRootIdentity"])
+    for (const name of ["selectedWorkspace"])
       expect(configuration).toContain(` ${name}: ports.${name},`);
     // The launch scan is awaited once before the app resumes.
     expect(composition("startup")).toContain(

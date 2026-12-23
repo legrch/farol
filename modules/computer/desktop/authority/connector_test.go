@@ -7,8 +7,11 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/client"
+	service "github.com/legrch/farol/modules/computer/app/services/authority"
 	app "github.com/legrch/farol/modules/computer/app/services/start"
 	domain "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/domain/document"
+	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/modules/computer/infra/admission"
 )
 
@@ -20,6 +23,8 @@ type owners struct {
 	asked  app.HaltCommand
 	idle   app.StopIdleResult
 	err    error
+	// idling runs inside StopIdle.
+	idling func()
 }
 
 func (o *owners) State(context.Context, app.StateQuery) (*app.StateResult, error) {
@@ -30,6 +35,9 @@ func (o *owners) Halt(_ context.Context, command app.HaltCommand) (*app.HaltResu
 	return &o.halted, o.err
 }
 func (o *owners) StopIdle(context.Context, app.StopIdleCommand) (*app.StopIdleResult, error) {
+	if o.idling != nil {
+		o.idling()
+	}
 	return &o.idle, o.err
 }
 func (o *owners) Binding() (domain.Binding, bool) {
@@ -95,6 +103,47 @@ func TestAnIdleStopIsNotAskedConfirmedOrAnError(t *testing.T) {
 		o.idle = answer
 		if asked, err := c.StopIdle(context.Background()); asked != want.asked || (err != nil) != want.failed {
 			t.Fatal(answer, asked, err)
+		}
+	}
+}
+
+// around is what else a change over an idle connector asks.
+type around struct {
+	capability.OriginalStops
+	capability.ExecutionLifecycle
+	capability.AuthorityRecords
+}
+
+func (around) Status(context.Context) (journal.StopLedger, error) { return journal.StopLedger{}, nil }
+func (around) HasUnconfirmedStop(context.Context) (bool, error)   { return false, nil }
+func (around) Current(context.Context) *document.Object           { return nil }
+func (around) Closed() bool                                       { return false }
+func (around) AgentActive() bool                                  { return false }
+func (around) SetAgentActive(bool)                                {}
+
+// Over the real slot no check begins from the Stop of an idle connector to the
+// end of the change, but for the one that a verification of a folder is.
+func TestNoCheckBeginsBesideAChangeOverAnIdleConnector(t *testing.T) {
+	for kind, admitted := range map[string]bool{"computer.rename": false, "computer.verify-workspace": true} {
+		slot, seen := &admission.Slot{}, map[string]bool{}
+		check := func(at string) {
+			release, ok := slot.Check()
+			if ok {
+				release()
+			}
+			seen[at] = ok
+		}
+		o := &owners{idle: app.StopIdleResult{Asked: true, Confirmed: true}, idling: func() { check("stop") }}
+		changes := service.New(service.Dependencies{Records: around{}, Stops: around{}, Lifecycle: around{}, Desktop: around{},
+			Connector: Connector{Tunnel: running{o}, Slot: slot, Session: o, Starts: o}})
+		result, err := changes.Change(context.Background(), service.ChangeCommand{Command: document.New(document.Pair{Key: "kind", Value: kind}),
+			Apply: func(context.Context) (capability.Recorded, error) {
+				check("change")
+				return capability.Recorded{Status: capability.RecordDone}, nil
+			}})
+		if err != nil || result.Status != service.Done || slot.Busy() ||
+			len(seen) != 2 || seen["stop"] != admitted || seen["change"] != admitted {
+			t.Fatal(kind, result, err, seen, slot.Busy())
 		}
 	}
 }

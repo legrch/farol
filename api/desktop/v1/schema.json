@@ -22,10 +22,6 @@
     "computer.check.prepare": "effect",
     "computer.check.advance": "effect",
     "computer.check.observe": "read",
-    "computer.stop.status": "read",
-    "computer.stop.admit": "effect",
-    "computer.stop.advance": "effect",
-    "computer.stop.refuse": "effect",
     "chat.browser.next": "read",
     "chat.browser.reply": "effect",
     "chat.conversation.create": "effect",
@@ -63,7 +59,6 @@
     "computer.settings.document.clear": "effect",
     "computer.settings.document.release": "effect",
     "computer.settings.document.publish": "effect",
-    "computer.settings.document.stop": "effect",
     "computer.settings.document.next": "read",
     "computer.custody.configure": "effect",
     "computer.custody.attempted": "read",
@@ -73,9 +68,7 @@
     "computer.custody.settle": "effect",
     "computer.folder.discard": "effect",
     "computer.folder.pick": "effect",
-    "computer.folder.add": "effect",
     "computer.folder.check": "effect",
-    "computer.folder.verify": "effect",
     "computer.folder.withdraw": "effect",
     "computer.folder.list": "read",
     "computer.folder.search": "read",
@@ -95,8 +88,6 @@
     "chat.conversation.start": "effect",
     "chat.conversation.account.revoke": "effect",
     "computer.workspace.list": "read",
-    "computer.connector.open": "effect",
-    "computer.connector.close": "effect",
     "computer.connector.verify": "read",
     "computer.connector.verification": "read",
     "computer.workspace.search": "read",
@@ -112,15 +103,9 @@
     "computer.member.join": "read",
     "computer.member.leave": "read",
     "computer.member.observe": "read",
-    "computer.launch.prepare": "effect",
-    "computer.launch.stop": "effect",
-    "computer.launch.wait": "read",
-    "computer.launch.confirm": "effect",
     "computer.launch.observe": "read",
     "computer.launch.drain": "effect",
     "computer.launch.release": "effect",
-    "computer.receipt.clear": "effect",
-    "computer.receipt.confirm": "effect",
     "computer.settings.search": "read",
     "task.model.resolve": "read",
     "task.models.describe": "read",
@@ -157,14 +142,8 @@
     "chat.route.drain": "effect",
     "chat.route.next": "read",
     "chat.route.stopped": "effect",
-    "computer.tunnel.configure": "effect",
-    "computer.tunnel.doctor": "read",
-    "computer.tunnel.start": "effect",
     "computer.tunnel.observe": "read",
-    "computer.tunnel.stop": "effect",
     "computer.tunnel.probe": "read",
-    "computer.tunnel.withdraw": "effect",
-    "computer.tunnel.admit": "effect",
     "chat.session.open": "effect",
     "chat.session.source.open": "effect",
     "chat.session.source.part": "effect",
@@ -239,7 +218,16 @@
     "computer.support.export": "effect",
     "computer.desktop.facts": "effect",
     "computer.desktop.enter": "effect",
-    "computer.desktop.leave": "effect"
+    "computer.desktop.leave": "effect",
+    "computer.authority.change": "effect",
+    "computer.authority.hold": "effect",
+    "computer.authority.release": "effect",
+    "computer.connector.start": "effect",
+    "computer.connector.stop": "effect",
+    "computer.connector.connect": "effect",
+    "computer.connector.observe": "read",
+    "computer.connector.signal": "effect",
+    "computer.resume.signal": "effect"
   },
   "definitions": {
     "Context": {
@@ -488,36 +476,6 @@
         "sha256": { "type": "string", "maxBytes": 64 }
       }
     },
-    "ComputerTunnelConfigure": {
-      "type": "object",
-      "fields": {
-        "host": { "type": "ComputerTunnelHost" },
-        "executable": { "type": "ComputerTunnelExecutable" },
-        "tunnelId": { "type": "string", "maxBytes": 1024 },
-        "electron": { "type": "string", "maxBytes": 4096 },
-        "entry": { "type": "string", "maxBytes": 4096 },
-        "launchContract": { "type": "string", "maxBytes": 4096 }
-      }
-    },
-    "ComputerTunnelDoctor": {
-      "type": "object",
-      "fields": {
-        "host": { "type": "ComputerTunnelHost" },
-        "executable": { "type": "ComputerTunnelExecutable" }
-      }
-    },
-    "ComputerTunnelStart": {
-      "type": "object",
-      "fields": {
-        "host": { "type": "ComputerTunnelHost" },
-        "executable": { "type": "ComputerTunnelExecutable" },
-        "connectorGeneration": { "type": "decimal" },
-        "computerGeneration": { "type": "decimal" },
-        "buildId": { "type": "string", "maxBytes": 64 },
-        "launchContractSha256": { "type": "string", "maxBytes": 64 },
-        "stops": { "type": "decimal" }
-      }
-    },
     "ComputerTunnelProbe": {
       "type": "object",
       "fields": {
@@ -548,28 +506,6 @@
       "type": "object",
       "fields": { "stopping": { "type": "boolean" } }
     },
-    "ComputerLaunchPrepare": {
-      "type": "object",
-      "fields": {
-        "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-        "lifecycleId": { "type": "id" },
-        "stopRevision": { "type": "decimal" }
-      }
-    },
-    "ComputerLaunchConfirm": {
-      "type": "object",
-      "fields": {
-        "lifecycleId": { "type": "id" },
-        "stopRevision": { "type": "decimal" }
-      }
-    },
-    "ComputerLaunchRevision": {
-      "type": "object",
-      "fields": {
-        "lifecycleId": { "type": "id" },
-        "stopRevision": { "type": "decimal" }
-      }
-    },
     "ComputerLaunchProof": {
       "type": "object",
       "fields": {
@@ -589,22 +525,6 @@
         "proof": { "type": "ComputerLaunchProof", "optional": true }
       }
     },
-    "ComputerReceiptCleanup": {
-      "type": "object",
-      "fields": {
-        "parentOperationId": { "type": "id" },
-        "effectId": { "type": "id" }
-      }
-    },
-    "ComputerReceiptProof": {
-      "type": "object",
-      "fields": {
-        "parentOperationId": { "type": "id" },
-        "effectId": { "type": "id" },
-        "readback": { "type": "string", "maxBytes": 64 },
-        "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
-      }
-    },
     "ComputerTunnelJob": {
       "type": "object",
       "fields": { "job": { "type": "decimal" } }
@@ -615,8 +535,7 @@
         "next": { "type": "boolean", "optional": true },
         "ready": { "type": "string", "maxBytes": 64, "optional": true },
         "health": { "type": "boolean", "optional": true },
-        "polling": { "type": "boolean", "optional": true },
-        "closing": { "type": "boolean", "optional": true }
+        "polling": { "type": "boolean", "optional": true }
       }
     },
     "ComputerTunnelExit": {
@@ -692,21 +611,6 @@
           "values": ["ok", "refused", "failed", "unknown"]
         },
         "code": { "type": "string", "maxBytes": 256, "optional": true },
-        "outcome": {
-          "type": "string",
-          "values": ["ready", "unreachable", "outcome_unknown"],
-          "optional": true
-        },
-        "runtimeGeneration": {
-          "type": "string",
-          "maxBytes": 64,
-          "optional": true
-        },
-        "healthBaseUrl": {
-          "type": "string",
-          "maxBytes": 256,
-          "optional": true
-        },
         "canonicalPath": {
           "type": "string",
           "maxBytes": 4096,
@@ -729,8 +633,7 @@
         "health": { "type": "ComputerTunnelHealth", "optional": true },
         "polling": { "type": "ComputerTunnelPolling", "optional": true },
         "done": { "type": "ComputerTunnelDone", "optional": true },
-        "report": { "type": "ComputerTunnelReport", "optional": true },
-        "admit": { "type": "decimal", "optional": true }
+        "report": { "type": "ComputerTunnelReport", "optional": true }
       }
     },
     "Empty": {
@@ -1450,189 +1353,6 @@
         },
         "delivery": { "type": "text", "values": ["not_recorded"] },
         "receiptAvailable": { "type": "boolean" }
-      }
-    },
-    "ComputerStopAdmitRequest": {
-      "type": "object",
-      "fields": {
-        "operationId": { "type": "id" },
-        "requestDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-        "commandKind": {
-          "type": "text",
-          "values": [
-            "computer.add-workspace",
-            "computer.update-access",
-            "computer.update-commands",
-            "computer.update-file-policy",
-            "computer.remove-workspace",
-            "computer.confirm-workspace",
-            "computer.rebind-workspace"
-          ]
-        },
-        "commandDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-        "purpose": { "type": "text", "values": ["workspace-change"] },
-        "workspaceId": { "type": "id", "optional": true },
-        "root": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 4096,
-          "optional": true
-        },
-        "consentDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-        "expectedRevision": { "type": "decimal" },
-        "computerGeneration": { "type": "decimal" },
-        "connectorGeneration": { "type": "decimal" },
-        "settingsDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-        "stopEffectId": { "type": "id" },
-        "settingsEffectId": { "type": "id" },
-        "cleanupEffectId": { "type": "id" },
-        "childOperationId": { "type": "id", "optional": true },
-        "childMode": {
-          "type": "text",
-          "values": ["legacy-confirm", "enrolled-rebind"],
-          "optional": true
-        },
-        "childIntentDigest": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{64}$",
-          "optional": true
-        }
-      }
-    },
-    "ComputerStopAdmitResponse": {
-      "type": "object",
-      "fields": {
-        "parentOperationId": { "type": "id" },
-        "phase": { "type": "text", "values": ["stop_intent"] },
-        "first": { "type": "boolean" },
-        "stopEffectId": { "type": "id" },
-        "runtimeId": { "type": "id" },
-        "backendGeneration": { "type": "id" },
-        "buildId": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
-      }
-    },
-    "ComputerStopClosure": {
-      "type": "object",
-      "fields": {
-        "effectId": { "type": "id" },
-        "backendGeneration": { "type": "id" },
-        "runtimeId": { "type": "id" },
-        "lifecycleId": { "type": "id" },
-        "stopRevision": { "type": "decimal" },
-        "preparationRevision": { "type": "decimal" },
-        "closureOperationId": { "type": "id" },
-        "closureDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
-      }
-    },
-    "ComputerStopSettingsIntent": {
-      "type": "object",
-      "fields": {
-        "effectId": { "type": "id" },
-        "expectedRevision": { "type": "decimal" },
-        "expectedDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-        "nextRevision": { "type": "decimal" },
-        "nextDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-        "computerGeneration": { "type": "decimal" },
-        "connectorGeneration": { "type": "decimal" },
-        "consentDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
-      }
-    },
-    "ComputerStopSettingsAck": {
-      "type": "object",
-      "fields": {
-        "effectId": { "type": "id" },
-        "revision": { "type": "decimal" },
-        "documentDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-        "computerGeneration": { "type": "decimal" },
-        "connectorGeneration": { "type": "decimal" },
-        "consentDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
-      }
-    },
-    "ComputerStopCleanupAck": {
-      "type": "object",
-      "fields": {
-        "effectId": { "type": "id" },
-        "backendGeneration": { "type": "id" },
-        "runtimeId": { "type": "id" },
-        "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
-      }
-    },
-    "ComputerStopAdvanceRequest": {
-      "type": "object",
-      "fields": {
-        "parentOperationId": { "type": "id" },
-        "phase": {
-          "type": "text",
-          "values": [
-            "stop_ack",
-            "settings_intent",
-            "settings_ack",
-            "cleanup_intent",
-            "cleanup_ack",
-            "prerequisite_complete"
-          ]
-        },
-        "closure": { "type": "ComputerStopClosure", "optional": true },
-        "settingsIntent": {
-          "type": "ComputerStopSettingsIntent",
-          "optional": true
-        },
-        "settingsAck": { "type": "ComputerStopSettingsAck", "optional": true },
-        "cleanupAck": { "type": "ComputerStopCleanupAck", "optional": true }
-      }
-    },
-    "ComputerStopAdvanceResponse": {
-      "type": "object",
-      "fields": {
-        "parentOperationId": { "type": "id" },
-        "phase": {
-          "type": "text",
-          "values": [
-            "stop_ack",
-            "settings_intent",
-            "settings_ack",
-            "cleanup_intent",
-            "cleanup_ack",
-            "prerequisite_complete"
-          ]
-        },
-        "delivery": { "type": "text", "values": ["not_recorded"] }
-      }
-    },
-    "ComputerStopStatusRequest": { "type": "object", "fields": {} },
-    "ComputerStopStatusResponse": {
-      "type": "object",
-      "fields": {
-        "present": { "type": "boolean" },
-        "restricted": { "type": "boolean" },
-        "entryCount": { "type": "uint32" },
-        "delivery": { "type": "text", "values": ["not_recorded"] },
-        "pendingOperationId": { "type": "id", "optional": true },
-        "pendingPhase": {
-          "type": "text",
-          "values": [
-            "admission_intent",
-            "stop_intent",
-            "stop_ack",
-            "settings_intent",
-            "settings_ack",
-            "cleanup_intent",
-            "cleanup_ack",
-            "unresolved"
-          ],
-          "optional": true
-        }
-      }
-    },
-    "ComputerStopRefuseRequest": {
-      "type": "object",
-      "fields": { "parentOperationId": { "type": "id" } }
-    },
-    "ComputerStopRefuseResponse": {
-      "type": "object",
-      "fields": {
-        "parentOperationId": { "type": "id" },
-        "phase": { "type": "text", "values": ["refused_before_stop"] }
       }
     },
     "ComputerContinuityStatusRequest": {
@@ -4111,19 +3831,6 @@
       "type": "object",
       "fields": { "operationId": { "type": "id" } }
     },
-    "SettingsDocumentStop": {
-      "type": "object",
-      "fields": {
-        "parentOperationId": { "type": "id" },
-        "effectId": { "type": "id" },
-        "expectedRevision": { "type": "decimal" },
-        "expectedDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-        "computerGeneration": { "type": "decimal" },
-        "connectorGeneration": { "type": "decimal" },
-        "consentDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-        "now": { "type": "string", "maxBytes": 64 }
-      }
-    },
     "SettingsDocumentNext": {
       "type": "object",
       "fields": {
@@ -4163,10 +3870,7 @@
       "fields": {
         "tunnelId": { "type": "string", "maxBytes": 1024 },
         "key": { "type": "string", "maxBytes": 512, "optional": true },
-        "setup": { "type": "ComputerCustodySetup", "optional": true },
-        "reserved": { "type": "boolean" },
-        "running": { "type": "boolean" },
-        "unresolved": { "type": "boolean" }
+        "setup": { "type": "ComputerCustodySetup", "optional": true }
       }
     },
     "ComputerCustodyScope": {
@@ -4232,8 +3936,7 @@
       "type": "object",
       "fields": {
         "wanted": { "type": "ComputerCustodyWanted", "optional": true },
-        "scope": { "type": "ComputerCustodyScope", "optional": true },
-        "running": { "type": "boolean" }
+        "scope": { "type": "ComputerCustodyScope", "optional": true }
       }
     },
     "ComputerCustodyEvidence": {
@@ -4264,17 +3967,7 @@
         "status": { "type": "text", "values": ["done", "refused", "unknown"] },
         "code": { "type": "text", "optional": true },
         "sourceChanged": { "type": "boolean", "optional": true },
-        "receipt": { "type": "ComputerStopSettingsAck", "optional": true },
         "state": { "type": "SettingsDocumentState" }
-      }
-    },
-    "FolderFacts": {
-      "type": "object",
-      "fields": {
-        "agent": { "type": "boolean" },
-        "connecting": { "type": "boolean" },
-        "closed": { "type": "boolean" },
-        "editing": { "type": "boolean" }
       }
     },
     "FolderRootIdentity": {
@@ -4306,30 +3999,10 @@
         "identity": { "type": "FolderRootIdentity", "optional": true }
       }
     },
-    "FolderRequest": {
-      "type": "object",
-      "fields": {
-        "facts": { "type": "FolderFacts" }
-      }
-    },
     "FolderPickRequest": {
       "type": "object",
       "fields": {
-        "facts": { "type": "FolderFacts" },
         "picked": { "type": "FolderPicked" }
-      }
-    },
-    "FolderAddRequest": {
-      "type": "object",
-      "fields": {
-        "facts": { "type": "FolderFacts" },
-        "selectionId": { "type": "id", "optional": true },
-        "picked": { "type": "FolderPicked", "optional": true },
-        "access": {
-          "type": "text",
-          "values": ["read", "write"],
-          "optional": true
-        }
       }
     },
     "FolderCheckRequest": {
@@ -4337,17 +4010,6 @@
       "fields": {
         "workspaceId": { "type": "id" },
         "checkId": { "type": "id", "optional": true }
-      }
-    },
-    "FolderVerifyRequest": {
-      "type": "object",
-      "fields": {
-        "facts": { "type": "FolderFacts" },
-        "workspaceId": { "type": "id" },
-        "checkId": { "type": "id", "optional": true },
-        "expectedRevision": { "type": "decimal", "optional": true },
-        "confirms": { "type": "FolderRootIdentity", "optional": true },
-        "runtime": { "type": "string", "maxBytes": 160, "optional": true }
       }
     },
     "FolderListRequest": {
@@ -4368,7 +4030,6 @@
     "FolderPrepareRequest": {
       "type": "object",
       "fields": {
-        "facts": { "type": "FolderFacts" },
         "workspaceId": { "type": "id" }
       }
     },
@@ -4397,7 +4058,6 @@
     "FolderApplyRequest": {
       "type": "object",
       "fields": {
-        "facts": { "type": "FolderFacts" },
         "operationId": { "type": "id" },
         "oldText": { "type": "string", "minBytes": 1, "maxBytes": 262144 },
         "newText": { "type": "string", "maxBytes": 262144 },
@@ -4407,7 +4067,6 @@
     "FolderResultRequest": {
       "type": "object",
       "fields": {
-        "facts": { "type": "FolderFacts" },
         "operationId": { "type": "id" },
         "deadlineMillis": { "type": "decimal" }
       }
@@ -4431,34 +4090,6 @@
           "type": "string",
           "minBytes": 1,
           "maxBytes": 4096,
-          "optional": true
-        }
-      }
-    },
-    "FolderAddAnswer": {
-      "type": "object",
-      "fields": {
-        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
-        "code": { "type": "text", "optional": true },
-        "state": { "type": "SettingsDocumentState" },
-        "workspaceId": { "type": "id", "optional": true }
-      }
-    },
-    "FolderVerifyAnswer": {
-      "type": "object",
-      "fields": {
-        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
-        "code": { "type": "text", "optional": true },
-        "state": { "type": "SettingsDocumentState" },
-        "writableByOthers": { "type": "boolean" },
-        "drift": {
-          "type": "text",
-          "values": [
-            "same",
-            "device-renumbered",
-            "different-object",
-            "unmeasured"
-          ],
           "optional": true
         }
       }
@@ -9029,6 +8660,38 @@
         "pinned": {
           "type": "boolean",
           "description": "A private copy of the installed image, checked again before each use."
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "optional": true,
+          "description": "The farol.tree-digest/v2 authenticated for that copy. A pinned app without it starts nothing."
+        },
+        "home": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 4096,
+          "optional": true,
+          "description": "HOME of the tunnel client. Without it and temp nothing is started."
+        },
+        "temp": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 4096,
+          "optional": true,
+          "description": "TMPDIR of the tunnel client."
+        },
+        "client": {
+          "type": "ComputerTunnelExecutable",
+          "optional": true,
+          "description": "The tunnel client this app carries, absent only where a test fixture chooses one."
+        },
+        "runtime": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 80,
+          "optional": true,
+          "description": "The runtime identity a folder check records, absent for an offline one."
         }
       }
     },
@@ -9074,6 +8737,307 @@
       "type": "object",
       "fields": {
         "operationId": { "type": "id" }
+      }
+    },
+    "ComputerAuthorityAdd": {
+      "type": "object",
+      "fields": {
+        "selectionId": { "type": "id", "optional": true },
+        "picked": { "type": "FolderPicked", "optional": true },
+        "access": {
+          "type": "text",
+          "values": ["read", "write"],
+          "optional": true
+        }
+      }
+    },
+    "ComputerAuthorityVerify": {
+      "type": "object",
+      "fields": {
+        "workspaceId": { "type": "id" },
+        "checkId": { "type": "id", "optional": true },
+        "expectedRevision": { "type": "decimal", "optional": true },
+        "runtime": { "type": "string", "maxBytes": 160, "optional": true }
+      }
+    },
+    "ComputerAuthorityChange": {
+      "type": "object",
+      "fields": {
+        "command": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 262144,
+          "description": "The owner's command as the desktop parsed it, as JSON text: the digests of a stop are taken over it."
+        },
+        "change": { "type": "SettingsDocumentChange", "optional": true },
+        "add": { "type": "ComputerAuthorityAdd", "optional": true },
+        "verify": { "type": "ComputerAuthorityVerify", "optional": true }
+      }
+    },
+    "ComputerAuthorityChanged": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "stopped": {
+          "type": "boolean",
+          "description": "A drain confirmed the connector stopped, whatever became of the change."
+        },
+        "recorded": {
+          "type": "boolean",
+          "description": "A drain wrote the stopped settings, whatever became of the change."
+        },
+        "state": { "type": "SettingsDocumentState" },
+        "heldBy": {
+          "type": "text",
+          "values": ["authority-change", "connector-start", "agent-admission"],
+          "optional": true
+        },
+        "running": {
+          "type": "text",
+          "description": "The command of the change that holds the authority.",
+          "optional": true
+        },
+        "workspaceId": { "type": "id", "optional": true },
+        "writableByOthers": { "type": "boolean", "optional": true },
+        "drift": {
+          "type": "text",
+          "values": [
+            "same",
+            "device-renumbered",
+            "different-object",
+            "unmeasured"
+          ],
+          "optional": true
+        }
+      }
+    },
+    "ComputerAuthorityHold": {
+      "type": "object",
+      "fields": {
+        "kind": {
+          "type": "text",
+          "values": ["agent", "update", "check"]
+        }
+      }
+    },
+    "ComputerAuthorityHeld": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "id": { "type": "id", "optional": true },
+        "heldBy": {
+          "type": "text",
+          "values": ["authority-change", "connector-start", "agent-admission"],
+          "optional": true
+        },
+        "running": { "type": "text", "optional": true },
+        "state": { "type": "SettingsDocumentState" }
+      }
+    },
+    "ComputerAuthorityRelease": {
+      "type": "object",
+      "fields": {
+        "id": { "type": "id" },
+        "agentRunning": {
+          "type": "boolean",
+          "description": "Of an agent hold: whether an Agent runs now. Left out, one does.",
+          "optional": true
+        }
+      }
+    },
+    "ComputerAuthorityReleased": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done"] }
+      }
+    },
+    "ComputerConnectorAttempt": {
+      "type": "object",
+      "fields": {
+        "requestId": { "type": "text" },
+        "operationId": { "type": "text" },
+        "unknown": { "type": "boolean" }
+      }
+    },
+    "ComputerConnectorEvidence": {
+      "type": "object",
+      "fields": {
+        "runtimeGeneration": { "type": "text" },
+        "computerGeneration": { "type": "decimal" },
+        "buildId": { "type": "text" }
+      }
+    },
+    "ComputerConnectorStart": {
+      "type": "object",
+      "fields": {
+        "kind": { "type": "text", "values": ["start", "repair"] }
+      }
+    },
+    "ComputerConnectorStarted": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "state": { "type": "SettingsDocumentState" },
+        "attempt": { "type": "ComputerConnectorAttempt", "optional": true },
+        "evidence": { "type": "ComputerConnectorEvidence", "optional": true }
+      }
+    },
+    "ComputerConnectorStop": {
+      "type": "object",
+      "fields": {
+        "kind": { "type": "text", "values": ["owner", "quit", "update"] },
+        "deadlineMillis": { "type": "decimal", "optional": true }
+      }
+    },
+    "ComputerConnectorStopped": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "state": { "type": "SettingsDocumentState" },
+        "drain": {
+          "type": "id",
+          "description": "Of an update: names this drain to calledoff.",
+          "optional": true
+        }
+      }
+    },
+    "ComputerConnectorConnect": {
+      "type": "object",
+      "fields": {
+        "tunnelId": { "type": "string", "maxBytes": 1024 },
+        "key": { "type": "string", "maxBytes": 512, "optional": true },
+        "recovery": { "type": "ComputerCustodyRecovery", "optional": true }
+      }
+    },
+    "ComputerConnectorConnected": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "step": {
+          "type": "text",
+          "values": [
+            "credential-admission",
+            "credentials",
+            "connection-admission",
+            "connection",
+            "complete"
+          ],
+          "description": "The step the status is of. Those before it are done."
+        },
+        "state": { "type": "SettingsDocumentState" },
+        "recovery": { "type": "ComputerCustodyRecovery", "optional": true },
+        "attempt": { "type": "ComputerConnectorAttempt", "optional": true },
+        "evidence": { "type": "ComputerConnectorEvidence", "optional": true }
+      }
+    },
+    "ComputerConnectorObserve": {
+      "type": "object",
+      "fields": {
+        "after": { "type": "decimal" },
+        "deadlineMillis": { "type": "decimal" }
+      }
+    },
+    "ComputerConnectorReport": {
+      "type": "object",
+      "fields": {
+        "sequence": { "type": "decimal" },
+        "binding": { "type": "ComputerConnectorBinding" },
+        "computerGeneration": { "type": "decimal" },
+        "connectorGeneration": { "type": "decimal" },
+        "code": { "type": "text" },
+        "disposition": { "type": "text", "optional": true }
+      }
+    },
+    "ComputerConnectorSession": {
+      "type": "object",
+      "fields": {
+        "binding": { "type": "ComputerConnectorBinding" },
+        "open": { "type": "boolean" },
+        "ended": {
+          "type": "text",
+          "values": ["owner", "quit", "update", "change", "lost"],
+          "optional": true
+        }
+      }
+    },
+    "ComputerConnectorObserved": {
+      "type": "object",
+      "fields": {
+        "sequence": { "type": "decimal" },
+        "running": { "type": "boolean" },
+        "unresolved": { "type": "boolean" },
+        "starting": { "type": "boolean" },
+        "busy": { "type": "boolean" },
+        "reserved": { "type": "boolean" },
+        "runtimeGeneration": { "type": "text", "optional": true },
+        "session": { "type": "ComputerConnectorSession", "optional": true },
+        "folder": {
+          "type": "text",
+          "values": ["checking", "waiting", "failed", "stop-unconfirmed"],
+          "optional": true
+        },
+        "reports": { "type": "ComputerConnectorReport[]", "maxItems": 8 }
+      }
+    },
+    "ComputerConnectorSignal": {
+      "type": "object",
+      "fields": {
+        "kind": {
+          "type": "text",
+          "values": ["sleep", "wake", "network", "sample"]
+        }
+      }
+    },
+    "ComputerConnectorSignalled": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done"] }
+      }
+    },
+    "ComputerResumeLaunch": {
+      "type": "object",
+      "fields": {
+        "environment": { "type": "text" },
+        "buildEnvironment": { "type": "text" },
+        "previousRunClean": { "type": "boolean" },
+        "settled": { "type": "boolean" }
+      }
+    },
+    "ComputerResumeSignal": {
+      "type": "object",
+      "fields": {
+        "kind": {
+          "type": "text",
+          "values": ["launch", "answered", "supersede", "calledoff", "close"]
+        },
+        "launch": { "type": "ComputerResumeLaunch", "optional": true },
+        "drain": { "type": "id", "optional": true }
+      }
+    },
+    "ComputerResumeSignalled": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "outcome": {
+          "type": "text",
+          "values": [
+            "started",
+            "passed",
+            "skipped",
+            "waiting",
+            "check-failed",
+            "verification-refused",
+            "start-refused",
+            "unknown"
+          ],
+          "optional": true
+        }
       }
     },
     "SupportExportRequest": {

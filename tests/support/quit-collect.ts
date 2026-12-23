@@ -29,7 +29,8 @@ export function collectFromContext(
       takePersistedProductAgentExpiry: () =>
         take(context, "persistedProductAgentExpiry"),
       hostCheckClients: context.hostCheckClients,
-      secureMcpConnectorRuntime: () => context.secureMcpConnectorRuntime,
+      told: async () => true,
+      toldQuitBudgetMs: 2_000,
       desktopGoCore: () => context.desktopGoCore,
       closeTaskSaves: async (deadlineAt) =>
         context.closeTaskSaves?.(deadlineAt),
@@ -37,10 +38,7 @@ export function collectFromContext(
       taskSaveQuitBudgetMs: 8_000,
       connectorStartInFlight: () => context.connectorStartInFlight,
       startupConnectionChecking: () => context.startupConnectionChecking,
-      connectorStartCancellation: () => context.connectorStartCancellation,
       connectorStartQuitBudgetMs: context.CONNECTOR_START_QUIT_BUDGET_MS,
-      stopAndConfirmComputerMcp: (...args: unknown[]) =>
-        context.stopAndConfirmComputerMcp(...args),
       flushOperationsLog: async () => context.flushOperationsLog?.(),
       takeModelLifecycle: () => take(context, "modelLifecycle"),
       takeRouteB: () => {

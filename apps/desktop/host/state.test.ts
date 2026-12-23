@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   agentCells,
   chatTaskCells,
-  authorityCells,
   connectorCells,
   createSlot,
   hostCells,
@@ -105,32 +104,16 @@ describe("connector cells", () => {
     const connector = connectorCells();
     expect(connector.runtime.get()).toBeNull();
     expect(connector.startInFlight.get()).toBeNull();
-    expect(connector.startCancellation.get()).toBeNull();
     expect(connector.startupChecking.get()).toBe(true);
     expect(connector.startupResumeCancelled.get()).toBe(false);
   });
 
-  it("hands a later reader the same start and cancellation objects", () => {
+  it("hands a later reader the same start", () => {
     const connector = connectorCells();
     const inFlight = () => connector.startInFlight.get();
-    const cancellation = () => connector.startCancellation.get();
     const start = Promise.resolve();
-    const abort = new AbortController();
     connector.startInFlight.set(start);
-    connector.startCancellation.set(abort);
     expect(inFlight()).toBe(start);
-    expect(cancellation()).toBe(abort);
-  });
-});
-
-describe("authority cells", () => {
-  it("starts idle and admits one transition at a time", () => {
-    const authority = authorityCells();
-    expect(authority.activeKind.get()).toBeNull();
-    expect(authority.transitions.current()).toBeNull();
-    expect(authority.transitions.tryReserve("connector-start")).toBeTruthy();
-    expect(authority.transitions.tryReserve("connector-start")).toBeFalsy();
-    expect(authorityCells().transitions.current()).toBeNull();
   });
 });
 

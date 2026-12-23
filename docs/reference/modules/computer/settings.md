@@ -22,9 +22,9 @@ connector record change of the desktop; no settings format changed.
   that is not a canonical path. Drift withdrawal refuses rather than
   drop a connector state that is still unknown.
 
-`tests/unit/computer-approval-rows.test.ts` records the approval rows from
-TypeScript. The settings rows in `tests/fixtures/computer-settings-cases.json`
-were recorded while TypeScript still decided and are not recorded again; only the
+The approval rows in `tests/fixtures/computer-approval-cases.json` and the
+settings rows in `tests/fixtures/computer-settings-cases.json` were recorded while
+TypeScript still decided and are frozen; only the
 guidance text of an unknown outcome has changed since. The
 domain tests replay both, and `tests/contract/settings-policy.test.ts` asks the
 settings and connector rows of a real `farol serve`.
@@ -44,11 +44,20 @@ The desktop writes nothing and judges nothing about the file.
 | `clear`   | Acknowledge the pending edit of an older delivery.                                       |
 | `release` | Give up the hold of a guarded edit.                                                      |
 | `publish` | Serve the approval of the saved document anew.                                           |
-| `stop`    | Publish the one stopped document of an original stop, after its journal intent.          |
 | `next`    | The next state newer than the named one, for the writes Go makes itself (edit delivery). |
 
 The desktop no longer asks `clear` or `release`: the
-[folder commands](folder.md) acknowledge and give up a guarded edit in Go.
+[folder commands](folder.md) acknowledge and give up a guarded edit in Go. The
+stopped document of an original stop has no method: the [drain](authority.md)
+publishes it in Go.
+
+`change` reads only what the desktop records itself: the general settings, the
+setup's progress, the ChatGPT observation, the choice of the client and the app,
+the challenge and what a Codex check found. Every other kind is refused with
+`SETTINGS_INPUT_INVALID` and reaches the rule through its owner in Go: a change
+of the authority through `computer.authority.change`, the key and the check
+record through [custody](connector.md), a runtime through the connection. A new
+kind is refused until this list admits it.
 
 Every method but `next` consumes the request's operation ID before the effect,
 for the backend's lifetime. A repeated one reaches nothing and is answered
@@ -119,13 +128,12 @@ withdrawal, a binding and a reload keep it. The saved mark is one flag that name
 neither a folder nor an operation, so one such change clears it for all of them.
 No rule runs or repeats the write, and its journal record keeps its phase.
 
-The desktop runs that verification itself, as the first step of the connector
-resume: at launch and after the command that recorded the mark has answered
-(`apps/desktop/configuration/recheck.ts`, run by
-`apps/desktop/connector/automatic.ts`). It is the ordinary
-`computer.verify-workspace` command, naming the document revision it looked at,
-so a write recorded during the check leaves it unrecorded. It confirms and never
-grants: another directory at the path than the one just measured, or other Git
+Go runs that verification itself, as the first step of the
+[connector resume](connector.md#the-go-owner-of-the-automatic-resume): at launch
+and after the desktop says that the command which recorded the mark was answered.
+It is the ordinary `computer.verify-workspace` command, naming the document
+revision it looked at, so a write recorded during the check leaves it
+unrecorded. It confirms and never grants: another directory at the path than the one just measured, or other Git
 metadata than saved (changed or gone, with or without history approval), records
 nothing and is a failed check for the owner.
 

@@ -1,12 +1,7 @@
-import { runAdmittedConnectorSetup } from "../connector/setup";
-import type { AuthorityTransitionReservation } from "../host/transition";
 import path from "node:path";
 import type { ProductConfigurationService } from "./product";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
-import {
-  connectorRuntimeUncertain,
-  type CredentialRecovery,
-} from "../../../src/pkg/product-settings/uncertainty";
+import type { CredentialRecovery } from "../../../src/pkg/product-settings/uncertainty";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationCommand,
@@ -14,34 +9,29 @@ import {
   type SeparateAppVerificationScope,
 } from "../../../src/pkg/product-settings/contract";
 import type { DesktopAdmission } from "../host/admission";
+import type { DesktopAuthority } from "../host/authority";
+import { authorityFailure } from "./authority";
 import type { DesktopGoCore } from "../core/host";
-import { unrecordedEffect } from "../connector/unrecorded";
 import { PollingObservationExpiredError } from "../bridge/client";
 import { TUNNEL_CLIENT } from "../tunnel-client-contract";
-import type {
-  ConnectorHealth,
-  connectorSupervisor,
-} from "../connector/supervisor";
+import type { ConnectorHealth } from "../connector/supervisor";
+import type { ConnectorCommands } from "../connector/command";
 
 export type ConnectorSetupCommand = Extract<
   ProductConfigurationCommand,
   { kind: "connector.save-and-connect" }
 >;
 
-type Supervisor = ReturnType<typeof connectorSupervisor>;
 export type ConnectorConfigurationCommand = Exclude<
   Extract<ProductConfigurationCommand, { kind: `connector.${string}` }>,
   { kind: "connector.test-connection" }
 >;
 
 // These are the original identity-bearing owners. Reading them is lazy; the
-// module neither constructs an owner nor copies the supervisor's Stop receipt.
+// module constructs no owner.
 export type ConfigurationConnectorPorts = Pick<
   ConnectorHealth,
-  | "captureConnectorStop"
-  | "ownerStoppedCurrent"
-  | "completedOwnerStop"
-  | "observedConnectorHealth"
+  "observedConnectorHealth"
 > &
   Readonly<{
     configuration: () => ProductConfigurationService | null;
@@ -50,18 +40,14 @@ export type ConfigurationConnectorPorts = Pick<
     buildIdentity: () => Readonly<{ buildId: string }>;
     desktopAdmission: Pick<
       DesktopAdmission,
-      "occupied" | "reserveAdmitted" | "closed" | "withConfigurationRequest"
+      | "occupied"
+      | "reserveAdmitted"
+      | "closed"
+      | "told"
+      | "withConfigurationRequest"
     >;
-    authorityTransitions: AuthorityTransitionReservation;
-    setActiveAuthorityChangeKind: (
-      value: ProductConfigurationCommand["kind"] | null,
-    ) => void;
-    observeConnectorStart: (
-      work: () => Promise<ProductConfigurationResult>,
-    ) => Promise<ProductConfigurationResult>;
-    startAdmittedSecureMcpConnector: (
-      repair: boolean,
-    ) => Promise<ProductConfigurationResult>;
+    authority: Pick<DesktopAuthority, "hold">;
+    connectorCommands: () => ConnectorCommands;
     deliverConfigurationReply: (
       kind: string,
       result: ProductConfigurationResult,
@@ -77,32 +63,10 @@ export type ConfigurationConnectorPorts = Pick<
     verifyTunnelClientExecutable: (
       selected: string,
     ) => Promise<ProductConfigurationResult>;
-    startSecureMcpConnector: (
-      repair: boolean,
-    ) => Promise<ProductConfigurationResult>;
     checkSecureMcpAttachment: () => Promise<ProductConfigurationResult>;
     verifySecureMcpApp: (
       expected?: SeparateAppVerificationScope,
     ) => Promise<ProductConfigurationResult>;
-    recordConnectorRuntime: (
-      state: "ready" | "unreachable" | "outcome_unknown",
-      runtimeGeneration: string,
-      computerGeneration: number,
-    ) => Promise<ProductConfigurationResult | null>;
-    stopAndConfirmComputerMcp: (
-      connector: undefined,
-      inFlightStart: null,
-      core: undefined,
-      reason: "owner_stop",
-    ) => Promise<void>;
-    computerMcpLifecycle: () => Readonly<{
-      clearReceipt: () => Promise<void>;
-    }>;
-    connectorConnection: Pick<
-      Supervisor["connectorConnection"],
-      "invalidate" | "sample"
-    >;
-    currentConnectionStatus: Supervisor["currentConnectionStatus"];
     /**
      * Asks main to republish its bootstrap to the window. Called after the
      * retained recovery changed or was dropped; its failure never changes a
@@ -115,10 +79,8 @@ export function createConfigurationConnector(
   ports: ConfigurationConnectorPorts,
 ) {
   const {
-    authorityTransitions,
-    setActiveAuthorityChangeKind,
-    observeConnectorStart,
-    startAdmittedSecureMcpConnector,
+    authority,
+    connectorCommands,
     deliverConfigurationReply,
     configuration,
     secureMcpConnectorRuntime,
@@ -130,18 +92,9 @@ export function createConfigurationConnector(
     e2eTunnelClientExecutable,
     directory,
     verifyTunnelClientExecutable,
-    startSecureMcpConnector,
     checkSecureMcpAttachment,
     verifySecureMcpApp,
-    recordConnectorRuntime,
-    stopAndConfirmComputerMcp,
-    computerMcpLifecycle,
-    captureConnectorStop,
-    ownerStoppedCurrent,
-    completedOwnerStop,
     observedConnectorHealth,
-    connectorConnection,
-    currentConnectionStatus,
     credentialRecoveryChanged,
   } = ports;
 
@@ -194,38 +147,15 @@ export function createConfigurationConnector(
     return held?.recovery ?? null;
   }
 
-  // One key change, asked of Go once. The request says what Go cannot see: that
-  // this process holds its authority reservation for the whole call, and what
-  // it knows of the connector process, a lost answer included.
+  // One key change, asked of Go once. Go holds the authority and the connector's
+  // slot for the whole call and looks at the process and the stops itself.
   async function changeConnectorKey(
     command: Readonly<{ tunnelId: string; runtimeKey: string | null }>,
-    setup?: Readonly<{ recovery?: CredentialRecovery | undefined }>,
   ): Promise<ProductConfigurationResult> {
     const owner = configuration()!;
-    const runtime = secureMcpConnectorRuntime();
-    const named = setup?.recovery;
     const { result, answer } = await owner.custody("configure", {
       tunnelId: command.tunnelId,
       ...(command.runtimeKey === null ? {} : { key: command.runtimeKey }),
-      ...(setup === undefined
-        ? {}
-        : {
-            setup:
-              named === undefined
-                ? {}
-                : {
-                    recovery: {
-                      generation: String(named.generation),
-                      revision: String(named.revision),
-                      ...(named.tunnelId === null
-                        ? {}
-                        : { tunnelId: named.tunnelId }),
-                    },
-                  },
-          }),
-      reserved: authorityTransitions.current() === "authority-change",
-      running: runtime?.isRunning() ?? false,
-      unresolved: runtime?.hasUnresolvedEffect() ?? false,
     });
     // An answer that never came leaves the last statement in place.
     const recovery = answer.recovery;
@@ -241,6 +171,47 @@ export function createConfigurationConnector(
         },
       );
     return ProductConfigurationResultSchema.parse(result);
+  }
+
+  // The key change is one connector command of this window at a time, and Go
+  // judges it by what it was told of the desktop.
+  async function replaceConnectorKey(
+    command: Extract<
+      ConnectorConfigurationCommand,
+      { kind: "connector.configure" }
+    >,
+  ): Promise<ProductConfigurationResult> {
+    if (desktopAdmission.occupied("connector-task"))
+      return configurationFailure("CONNECTOR_ALREADY_RUNNING");
+    const connectorAdmission =
+      desktopAdmission.reserveAdmitted("connector-task");
+    try {
+      if (!(await desktopAdmission.told()))
+        return configurationFailure("SETTINGS_UNAVAILABLE");
+      return await changeConnectorKey(command);
+    } finally {
+      connectorAdmission.release();
+    }
+  }
+
+  // One check of this window, under its lane and Go's hold. Whatever becomes of
+  // the hold, the lane is given back.
+  async function underCheck(
+    work: () => Promise<ProductConfigurationResult>,
+  ): Promise<ProductConfigurationResult> {
+    const connectorAdmission =
+      desktopAdmission.reserveAdmitted("connector-task");
+    try {
+      const covered = await authority.hold("check");
+      if (!covered.held) return configurationFailure(authorityFailure(covered));
+      try {
+        return await work();
+      } finally {
+        await covered.release();
+      }
+    } finally {
+      connectorAdmission.release();
+    }
   }
 
   // Main retains parsed-command admission and its settings-availability guard.
@@ -301,42 +272,36 @@ export function createConfigurationConnector(
         // Combined requests enter only through the retained, reservation-owned route.
         return configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS");
       case "connector.configure":
-        return changeConnectorKey(command);
+        return replaceConnectorKey(command);
       case "connector.select-chatgpt-app": {
         if (
           desktopAdmission.occupied("chatgpt-task") ||
           desktopAdmission.occupied("connector-task")
         )
           return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
-        const connectorAdmission =
-          desktopAdmission.reserveAdmitted("connector-task");
-        try {
-          return ProductConfigurationResultSchema.parse(
+        return underCheck(async () =>
+          ProductConfigurationResultSchema.parse(
             await configuration()!.selectSecureMcpChatGptApp({
               name: command.name,
               tunnelId: command.tunnelId,
               connectorGeneration: command.connectorGeneration,
             }),
-          );
-        } finally {
-          connectorAdmission.release();
-        }
+          ),
+        );
       }
       case "connector.start":
-        return startSecureMcpConnector(false);
+        return connectorCommands().start(false);
       case "connector.repair":
-        return startSecureMcpConnector(true);
+        return connectorCommands().start(true);
       case "connector.check-health": {
         if (!secureMcpConnectorRuntime()!)
           return configurationFailure("SETTINGS_UNAVAILABLE");
         if (desktopAdmission.occupied("connector-task"))
           return configurationFailure("CONNECTOR_ALREADY_RUNNING");
-        const connectorAdmission =
-          desktopAdmission.reserveAdmitted("connector-task");
         const originalConnector = secureMcpConnectorRuntime()!;
         const originalCore = desktopGoCore();
         const originalOwner = configuration()!;
-        try {
+        return underCheck(async () => {
           const before = configuration()!.snapshot();
           if (before.status !== "ready")
             return configurationFailure("SETTINGS_UNAVAILABLE");
@@ -377,26 +342,17 @@ export function createConfigurationConnector(
             return configurationFailure(
               "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
             );
-          if (terminal?.state === "outcome_unknown") {
-            await recordConnectorRuntime(
-              "outcome_unknown",
-              current.runtimeGeneration,
-              current.computerGeneration,
-            );
+          // What the runtime then is, Go finds and records itself.
+          if (terminal || healthy === false)
+            void originalCore?.connection.signal("sample");
+          if (terminal?.state === "outcome_unknown")
             return configurationFailure("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
-          }
           // A check that was never taken is no evidence: nothing is saved.
           if (healthy === null && terminal?.state !== "exited")
             return configurationFailure(
               "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
             );
           if (!healthy || terminal?.state === "exited") {
-            const failure = await recordConnectorRuntime(
-              "unreachable",
-              current.runtimeGeneration,
-              current.computerGeneration,
-            );
-            if (failure) return failure;
             return configurationFailure(
               terminal?.state === "exited"
                 ? "CONNECTOR_TUNNEL_EXITED"
@@ -422,6 +378,11 @@ export function createConfigurationConnector(
                 current.runtimeGeneration
             );
           };
+          // The samples are judged in the session Go opened for this runtime.
+          if (!originalCore?.currentComputerConnectorBinding())
+            return configurationFailure(
+              "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
+            );
           const metrics = await originalConnector.observePolling();
           if (
             !metrics ||
@@ -456,9 +417,7 @@ export function createConfigurationConnector(
               buildId: current.buildId,
             },
           });
-        } finally {
-          connectorAdmission.release();
-        }
+        });
       }
       case "connector.check-attachment":
         return checkSecureMcpAttachment();
@@ -466,87 +425,8 @@ export function createConfigurationConnector(
         return verifySecureMcpApp();
       case "connector.verify-separate-app":
         return verifySecureMcpApp(command.expected);
-      case "connector.stop": {
-        const current = configuration()!.snapshot();
-        if (
-          current.status === "ready" &&
-          connectorRuntimeUncertain(current.settings)
-        )
-          return configurationFailure("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
-        if (!secureMcpConnectorRuntime()!) {
-          return configurationFailure("SETTINGS_UNAVAILABLE");
-        }
-        if (desktopAdmission.occupied("connector-task")) {
-          return configurationFailure("CONNECTOR_ALREADY_RUNNING");
-        }
-        const stopping = captureConnectorStop();
-        const previousStop =
-          completedOwnerStop.current &&
-          ownerStoppedCurrent(completedOwnerStop.current)
-            ? completedOwnerStop.current
-            : null;
-        completedOwnerStop.current = null;
-        connectorConnection.invalidate();
-        const connectorAdmission =
-          desktopAdmission.reserveAdmitted("connector-task");
-        try {
-          try {
-            await stopAndConfirmComputerMcp(
-              undefined,
-              null,
-              undefined,
-              "owner_stop",
-            );
-          } catch {
-            return configurationFailure("CONNECTOR_STOP_UNCONFIRMED");
-          }
-          const stopped = await configuration()!.recordSecureMcpStopped();
-          // The Stop is confirmed: a record that fails is not a refusal.
-          if (!stopped.ok) {
-            const failed = ProductConfigurationResultSchema.parse(stopped);
-            return failed.ok
-              ? failed
-              : configurationFailure(
-                  unrecordedEffect(failed.error, "CONNECTOR_STOP_UNCONFIRMED"),
-                );
-          }
-          try {
-            await computerMcpLifecycle().clearReceipt();
-          } catch {
-            return configurationFailure("CONNECTOR_ATTACHMENT_INVALID");
-          }
-          const receipt =
-            desktopGoCore()?.computerConnectorOwnerStoppedReceipt();
-          if (
-            stopping &&
-            receipt &&
-            Object.entries(stopping.binding).every(
-              ([key, value]) =>
-                receipt.result.binding[
-                  key as keyof typeof receipt.result.binding
-                ] === value,
-            )
-          ) {
-            completedOwnerStop.current = Object.freeze({
-              ...stopping,
-              receipt,
-            });
-          } else if (previousStop && receipt === previousStop.receipt) {
-            // A no-op Stop retains the exact previous acknowledged stop; it
-            // neither creates a new receipt nor promotes a generic Close.
-            completedOwnerStop.current = previousStop;
-          }
-          return ProductConfigurationResultSchema.parse(stopped);
-        } finally {
-          connectorAdmission.release();
-          // Observe the acknowledged stop now. The passive transport timer runs
-          // every 30 seconds; presentation must not wait for its next tick.
-          void connectorConnection
-            .sample()
-            .then(currentConnectionStatus)
-            .catch(() => undefined);
-        }
-      }
+      case "connector.stop":
+        return connectorCommands().stop();
     }
     return configurationFailure("SETTINGS_INPUT_INVALID");
   }
@@ -554,15 +434,11 @@ export function createConfigurationConnector(
     command: ConnectorSetupCommand,
     code: Extract<ProductConfigurationResult, { ok: false }>["error"],
   ): Promise<ProductConfigurationResult> {
-    return runAdmittedConnectorSetup(
-      { operationId: command.operationId, buildId: command.buildId },
-      command.tunnelId,
-      {
-        admission: () => configurationFailure(code),
-        current: () => configurationFailure(code).snapshot,
-        save: async () => configurationFailure(code),
-        start: async () => configurationFailure(code),
-      },
+    return Promise.resolve(
+      connectorCommands().setupRefusal(
+        { operationId: command.operationId, buildId: command.buildId },
+        code,
+      ),
     );
   }
 
@@ -571,102 +447,33 @@ export function createConfigurationConnector(
   ): Promise<ProductConfigurationResult> {
     const { reply } = await desktopAdmission.withConfigurationRequest(
       async () => {
-        const reserved = await authorityTransitions.withReservation(
-          "authority-change",
-          async () => {
-            if (desktopAdmission.occupied("connector-task"))
-              return connectorSetupRefusal(
-                command,
-                "CONNECTOR_ALREADY_RUNNING",
-              );
-            const connectorAdmission =
-              desktopAdmission.reserveAdmitted("connector-task");
-            setActiveAuthorityChangeKind(command.kind);
-            try {
-              // The combined Save+Connect writes credentials before Start. Fence
-              // it against a pending original Stop before either effect starts.
-              try {
-                const custody = await desktopGoCore()?.observeOriginalStop();
-                if (!custody || custody.restricted)
-                  return connectorSetupRefusal(
-                    command,
-                    "AUTHORITY_CHANGE_IN_PROGRESS",
-                  );
-              } catch {
-                return connectorSetupRefusal(
-                  command,
-                  "AUTHORITY_CHANGE_IN_PROGRESS",
-                );
-              }
-              return await observeConnectorStart(() =>
-                runAdmittedConnectorSetup(
-                  {
-                    operationId: command.operationId,
-                    buildId: command.buildId,
-                  },
-                  command.tunnelId,
-                  {
-                    admission: () => {
-                      if (command.buildId !== buildIdentity().buildId)
-                        return configurationFailure(
-                          "CONNECTOR_SETUP_BINDING_CHANGED",
-                        );
-                      if (desktopAdmission.closed())
-                        return configurationFailure(
-                          "AUTHORITY_CHANGE_IN_PROGRESS",
-                        );
-                      if (!configuration()! || !secureMcpConnectorRuntime()!)
-                        return configurationFailure("SETTINGS_UNAVAILABLE");
-                      const current = configuration()!.snapshot();
-                      if (current.status !== "ready")
-                        return configurationFailure("SETTINGS_UNAVAILABLE");
-                      if (
-                        secureMcpConnectorRuntime()!.hasUnresolvedEffect() ||
-                        // A fence Go can still settle is admitted, and so is
-                        // a request that names one: Go judges the name. Every
-                        // other unknown outcome is refused.
-                        (current.settings.setup.connect.outcomeUnknown &&
-                          command.recovery === undefined &&
-                          credentialRecovery() === null) ||
-                        current.settings.connectors.secureMcp.runtime?.state ===
-                          "outcome_unknown"
-                      )
-                        return configurationFailure(
-                          "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-                        );
-                      if (secureMcpConnectorRuntime()!.isRunning())
-                        return configurationFailure("CONNECTOR_STOP_REQUIRED");
-                      return { ok: true, snapshot: current };
-                    },
-                    current: () => configuration()!!.snapshot(),
-                    // Go checks the named recovery at the effect itself.
-                    save: () =>
-                      changeConnectorKey(command, {
-                        recovery: command.recovery,
-                      }),
-                    start: () => startAdmittedSecureMcpConnector(false),
-                  },
-                ),
-              );
-            } finally {
-              connectorAdmission.release();
-              setActiveAuthorityChangeKind(null);
-            }
-          },
-        );
+        const save = async (): Promise<ProductConfigurationResult> => {
+          // Go cannot see which build the window entered this in.
+          if (command.buildId !== buildIdentity().buildId)
+            return connectorSetupRefusal(
+              command,
+              "CONNECTOR_SETUP_BINDING_CHANGED",
+            );
+          const owner = configuration();
+          if (!owner)
+            return connectorSetupRefusal(command, "SETTINGS_UNAVAILABLE");
+          return connectorCommands().saveAndConnect(command, (recovery) =>
+            retain(
+              recovery && {
+                owner,
+                recovery: {
+                  generation: Number(recovery.generation),
+                  revision: Number(recovery.revision),
+                  tunnelId: recovery.tunnelId ?? null,
+                },
+              },
+            ),
+          );
+        };
+        const saved = await save();
         // A deliberately dropped IPC reply must not retain configuration admission.
         // Return a value wrapper so the counter follows work, not reply delivery.
-        return {
-          reply: deliverConfigurationReply(
-            command.kind,
-            reserved.admitted
-              ? reserved.value
-              : await connectorSetupRefusal(
-                  command,
-                  "AUTHORITY_CHANGE_IN_PROGRESS",
-                ),
-          ),
-        };
+        return { reply: deliverConfigurationReply(command.kind, saved) };
       },
     );
     return reply;

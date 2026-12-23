@@ -24,7 +24,6 @@ export type DesktopParts = Readonly<
       | "ReadCodexModelCatalogue"
       | "PhysicalCodexHandoffAuthority"
       | "exactProject"
-      | "ownerComputerConsentDigest"
     > & {
       CodexNativeAgentHost: TaskAssemblyPorts["CodexNativeAgentHost"] &
         ConfigurationAssemblyPorts["CodexNativeAgentHost"];

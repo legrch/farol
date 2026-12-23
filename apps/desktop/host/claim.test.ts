@@ -14,9 +14,6 @@ function ports(log: string[], overrides: Partial<ClaimPorts> = {}) {
     desktopAdmission: { beginQuit: () => void log.push("admission") },
     stopTaskAdmission: () => void log.push("task-admission"),
     cancelConnectorResume: () => void log.push("connector-resume"),
-    connectorStartCancellation: () => ({
-      abort: () => void log.push("connector-start"),
-    }),
     connectorTransportWatch: {
       current: { close: () => void log.push("transport-watch") },
     },
@@ -40,12 +37,11 @@ const run = (steps: ReturnType<typeof quitClaim>) =>
   steps.forEach((step) => step.run());
 
 describe("quit claim steps", () => {
-  it("names the eleven steps in their order", () => {
+  it("names the steps in their order", () => {
     expect(quitClaim(ports([])).map((step) => step.name)).toEqual([
       "admission",
       "task-admission",
       "connector-resume",
-      "connector-start",
       "transport-watch",
       "transport-timer",
       "connection",
@@ -72,7 +68,6 @@ describe("quit claim steps", () => {
       "admission",
       "task-admission",
       "connector-resume",
-      "connector-start",
       "transport-watch",
       "connection",
       "e2e-observer:farol-e2e-observe-connection",
@@ -97,11 +92,9 @@ describe("quit claim steps", () => {
 
   it("reads each owner when the step runs, not when the steps were built", () => {
     const log: string[] = [];
-    let cancellation: { abort(): void } | null = null;
     const watch: { current: { close(): void } | null } = { current: null };
     const steps = quitClaim(
       ports(log, {
-        connectorStartCancellation: () => cancellation,
         connectorTransportWatch: watch,
       }),
     );
@@ -115,14 +108,12 @@ describe("quit claim steps", () => {
       "update-timer",
     ]);
     log.length = 0;
-    cancellation = { abort: () => void log.push("late-abort") };
     watch.current = { close: () => void log.push("late-close") };
     run(steps);
     expect(log).toEqual([
       "admission",
       "task-admission",
       "connector-resume",
-      "late-abort",
       "late-close",
       "connection",
       "update-timer",

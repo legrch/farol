@@ -68,17 +68,15 @@ func TestAConnectorSessionIsServedRecordedAndStopped(t *testing.T) {
 	fx := newFixture(t)
 	file := fx.write(t, "workspace/status.txt", before)
 	e := fx.start(t)
-	published := e.approve(fx.workspace, "write")
+	e.approve(fx.workspace, "write")
 	e.ok("operation.log.labels", wire.OperationLogLabelsRequest{
-		Workspaces: &[]wire.OperationLogWorkspace{{Id: workspaceID, Label: "Project"}}}, "")
-	client := fx.standIn(t)
-	e.serveTunnel(client, published.Generation)
-	c := e.connect(published, "runtime-session")
+		Workspaces: &[]wire.OperationLogWorkspace{{Id: fx.folder, Label: "Project"}}}, "")
+	c := e.connect()
 
 	// One call of each kind, each recorded as the adapter records it.
 	var rows []wire.OperationLogItem
 	record := func(kind, relative string) {
-		workspace := workspaceID
+		workspace := fx.folder
 		rows = append(rows, wire.OperationLogItem{WorkspaceId: &workspace, Event: event(t, kind, relative)})
 	}
 	c.discover()
@@ -87,7 +85,7 @@ func TestAConnectorSessionIsServedRecordedAndStopped(t *testing.T) {
 		t.Fatalf("read: %q", got.Text)
 	}
 	record("computer_workspace_read", "status.txt")
-	found := c.ok("computer.workspace.search", c.target(map[string]any{"workspaceId": workspaceID, "relativePath": ".", "pattern": "draft"}), "")
+	found := c.ok("computer.workspace.search", c.target(map[string]any{"workspaceId": fx.folder, "relativePath": ".", "pattern": "draft"}), "")
 	if !strings.Contains(string(found.Data), "status.txt") {
 		t.Fatalf("search: %s", found.Data)
 	}
@@ -97,27 +95,23 @@ func TestAConnectorSessionIsServedRecordedAndStopped(t *testing.T) {
 	record("computer_workspace_edit", "status.txt")
 	// A row that carries contents is not kept.
 	leaking := json.RawMessage(strings.Replace(string(event(t, "computer_workspace_read", "status.txt")), `"target":{`, `"target":{"content":"status = published",`, 1))
-	workspace := workspaceID
+	workspace := fx.folder
 	kept := data[wire.OperationLogAppendResponse](t, "OperationLogAppendResponse", c.ok("operation.log.append",
 		wire.OperationLogAppendRequest{Writer: recorder, Entries: append(rows, wire.OperationLogItem{WorkspaceId: &workspace, Event: leaking})}, ""))
 	if strings.Join(kept.Entries, " ") != "kept kept kept kept refused" {
 		t.Fatalf("appended: %v", kept.Entries)
 	}
 
-	// The desktop's Stop: the tunnel first, then the session.
-	stopped := e.job("computer.tunnel.stop", "tunnel-stop", wire.Empty{})
-	if stopped.Status != "ok" {
-		t.Fatalf("stop: %s %s", stopped.Status, value(stopped.Code))
-	}
-	if seen := e.observe(wire.ComputerTunnelObserve{}); seen.State.Running || seen.State.Unresolved || seen.State.Stops != "1" {
+	// The owner's Stop ends the client and the session.
+	e.close(c, "close-session")
+	if seen := e.observe(wire.ComputerTunnelObserve{}); seen.State.Running || seen.State.Unresolved {
 		t.Fatalf("the tunnel after Stop: %+v", seen.State)
 	}
-	e.close(c, "close-session")
 	if stayed := fx.markers(t); len(stayed) != 0 {
 		t.Fatalf("a member that left has a marker: %v", stayed)
 	}
 	must(t, os.WriteFile(file, []byte(before), 0600))
-	c.cutOff("computer.workspace.read", c.target(map[string]any{"workspaceId": workspaceID, "relativePath": "status.txt"}), "")
+	c.cutOff("computer.workspace.read", c.target(map[string]any{"workspaceId": fx.folder, "relativePath": "status.txt"}), "")
 	c.cutOff("computer.workspace.edit", c.edit("status.txt", digest(before), "draft", "published"), "edit-after-stop")
 	content(t, file, before)
 	if again, err := net.Dial("unix", c.opened.Endpoint.SocketPath); err == nil {
@@ -155,7 +149,7 @@ func TestAConnectorSessionIsServedRecordedAndStopped(t *testing.T) {
 	if strings.Contains(string(said), key) {
 		t.Fatalf("the key reached the client's command line:\n%s", said)
 	}
-	for _, want := range []string{"init --force", "--tunnel-id tunnel_journey", "--control-plane-api-key-ref file:", "run --profile farol",
+	for _, want := range []string{"init --force", "--tunnel-id " + saved.TunnelId, "--control-plane-api-key-ref file:", "run --profile farol",
 		"environment HOME,LANG,LC_ALL,NO_COLOR,PATH,TERM,TMPDIR,TUNNEL_CLIENT_STATE_DIR\n"} {
 		if !strings.Contains(string(said), want) {
 			t.Fatalf("the stand-in was not asked %q:\n%s", want, said)

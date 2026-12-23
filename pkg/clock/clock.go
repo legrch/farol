@@ -4,6 +4,7 @@
 package clock
 
 import (
+	"context"
 	"strconv"
 	"strings"
 	"sync"
@@ -37,6 +38,18 @@ func (System) Timer(d time.Duration) (<-chan time.Time, func() bool) {
 func (System) Ticker(d time.Duration) (<-chan time.Time, func()) {
 	t := time.NewTicker(d)
 	return t.C, t.Stop
+}
+
+// Wait returns nil after d, and the cause of ctx's end where that comes first.
+func (s System) Wait(ctx context.Context, d time.Duration) error {
+	due, stop := s.Timer(d)
+	defer stop()
+	select {
+	case <-due:
+		return nil
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	}
 }
 
 const (

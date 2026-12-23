@@ -66,6 +66,32 @@ func (d Desktop) Resources(ctx context.Context) (client.TunnelMCP, error) {
 	return client.TunnelMCP{Electron: held.Executable, Entry: filepath.Join(held.Directory, entry)}, nil
 }
 
+// Shipped is the tunnel client the app carries, nil where the desktop named none.
+func (d Desktop) Shipped() *client.TunnelExecutable {
+	if told := d.facts().Told; told != nil {
+		return told.Client
+	}
+	return nil
+}
+
+// Runtime is the runtime a folder check records, empty for an offline one.
+func (d Desktop) Runtime() string {
+	if told := d.facts().Told; told != nil {
+		return told.Runtime
+	}
+	return ""
+}
+
+// Directories are what the tunnel client is given as HOME and TMPDIR; false
+// until the desktop named both.
+func (d Desktop) Directories() (home, temp string, ok bool) {
+	told := d.facts().Told
+	if told == nil || told.Home == "" || told.Temp == "" {
+		return "", "", false
+	}
+	return told.Home, told.Temp, true
+}
+
 // Facts is the desktop's admissions at one moment.
 func (d Desktop) Facts() capability.ResumeFacts {
 	held := d.facts()
@@ -87,4 +113,15 @@ func (d Desktop) Changed() {
 	if d.Notify != nil {
 		d.Notify()
 	}
+}
+
+// EnterEdit enters one edit under its operation, which the desktop may have
+// entered too: one operation is one entry. False where nothing is admitted or a
+// drain holds edits off; then nothing was entered.
+func (d Desktop) EnterEdit(operation string) (leave func(), entered bool) {
+	result, err := d.Owner.Enter(context.Background(), app.EnterCommand{Operation: operation, Kind: app.Edit})
+	if err != nil || result.Admission != app.Entered {
+		return nil, false
+	}
+	return func() { _, _ = d.Owner.Leave(context.Background(), app.LeaveCommand{Operation: operation}) }, true
 }

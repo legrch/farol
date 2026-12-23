@@ -162,8 +162,11 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
     let expectedBinding: ConnectorAppVerificationBinding | null = null;
     let verificationRoute: ChatGptRoute | null = null;
     try {
-      const snapshot = configuration()!.snapshot();
-      if (snapshot.status !== "ready")
+      // Go holds tasks off while it stops the connector: then nothing is claimed.
+      const refused = await chatAdmission.refusal();
+      if (refused) return configurationFailure(refused);
+      const snapshot = configuration()?.snapshot();
+      if (snapshot?.status !== "ready")
         return configurationFailure("SETTINGS_UNAVAILABLE");
       const settings = snapshot.settings;
       const connector = settings.connectors.secureMcp;
@@ -177,7 +180,7 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
       if (
         !chatGptTaskAdmissionReady() ||
         desktopAdmission.closed() ||
-        !secureMcpConnectorRuntime()!.isRunning() ||
+        !secureMcpConnectorRuntime()?.isRunning() ||
         connector.tunnelId === null ||
         runtime?.state !== "ready" ||
         runtime.buildId !== buildIdentity.buildId ||

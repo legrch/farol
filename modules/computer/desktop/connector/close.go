@@ -9,25 +9,12 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/services/session"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// close is reachable only on the inherited host pipe.
-func (a Session) close(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
-	if r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerConnectorClose", r.Body) != nil {
-		return desktop.InvalidRequest()
-	}
-	var body wire.ComputerConnectorClose
-	if json.Unmarshal(r.Body, &body) != nil {
-		return desktop.InvalidRequest()
-	}
-	value, err := a.Close(ctx, r.OperationID, body)
-	return desktop.Result(value, err)
-}
-
-// Close validates the wire request and hands the slot's Close to the session
-// service. The acknowledgement digest is taken over the exact reply bytes.
+// Close is asked by StartSession alone and is no wire method. It validates the
+// request and hands the slot's Close to the session service. The acknowledgement
+// digest is taken over the exact reply bytes.
 func (h Host) Close(ctx context.Context, operation string, in wire.ComputerConnectorClose) (*wire.ComputerConnectorClosed, error) {
 	if desktop.ValidateValue("ComputerConnectorClose", in) != nil {
 		return nil, workspacect.StoreUnavailable()

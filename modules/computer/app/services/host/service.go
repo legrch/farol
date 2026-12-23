@@ -96,7 +96,7 @@ func (s *Service) Push(_ context.Context, command PushCommand) (*PushResult, err
 	}
 	s.pushed, s.counter = true, command.Counter
 	s.held = command.Snapshot
-	s.held.Fence, s.held.Resources = clone(command.Snapshot.Fence), clone(command.Snapshot.Resources)
+	s.held.Fence, s.held.Resources = clone(command.Snapshot.Fence), command.Snapshot.Resources.clone()
 	s.quit = s.quit || command.Snapshot.Quit
 	return &PushResult{Applied: true}, nil
 }
@@ -138,6 +138,9 @@ type FactsResult struct {
 	// entered.
 	Editing, Task, Fresh bool
 	Fence                *connector.FenceRecovery
+	// Told is what the desktop named of the running app, not checked: whoever
+	// runs something of it asks Resources.
+	Told *Resources
 }
 
 // Facts answers from memory.
@@ -149,7 +152,7 @@ func (s *Service) Facts(context.Context, FactsQuery) (*FactsResult, error) {
 	}
 	result := &FactsResult{
 		Closed: s.closed(), Agent: s.held.Agent, Configuring: s.held.Configuring,
-		Fresh: s.held.Fresh, Fence: clone(s.held.Fence),
+		Fresh: s.held.Fresh, Fence: clone(s.held.Fence), Told: s.held.Resources.clone(),
 	}
 	for _, kind := range s.entries {
 		if kind == Edit {

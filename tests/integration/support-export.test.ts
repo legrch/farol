@@ -13,10 +13,9 @@ import {
   type ConfigurationDispatchPorts,
 } from "../../apps/desktop/configuration/dispatch";
 import {
-  createConfigurationPipeline,
-  type ConfigurationPipelinePorts,
-} from "../../apps/desktop/configuration/pipeline";
-import { DesktopAdmission } from "../../apps/desktop/host/admission";
+  createConfigurationRequest,
+  type ConfigurationRequestPorts,
+} from "../../apps/desktop/configuration/request";
 import { configurationFailures } from "../../apps/desktop/host/failure";
 import { createSupportWithoutCore } from "../../apps/desktop/core/evidence";
 import type { SupportExportRequest } from "../../apps/desktop/bridge/wire";
@@ -26,6 +25,7 @@ import {
 } from "../../apps/desktop/configuration/product";
 import { createConfigurationSupport } from "../../apps/desktop/configuration/support";
 import { OperationsStore } from "../../apps/desktop/operations/store";
+import { openAdmission } from "../support/desktop-admission";
 import { goCoreExecutable, RuledConfigurationService } from "../support/rules";
 import { scriptedSupportPorts } from "../support/support-configuration-ports";
 import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
@@ -173,12 +173,12 @@ async function scene(
     configurationSupport: () => handler,
     configurationReplyFault: () => "deliver",
     configureProductObserved: (value: unknown) =>
-      pipeline.configureNewProductRequest(value),
+      request.configureNewProductRequest(value),
   } as unknown as ConfigurationDispatchPorts);
-  const pipeline = createConfigurationPipeline({
+  const request = createConfigurationRequest({
     configuration: () => shown,
     configurationFailure,
-    desktopAdmission: new DesktopAdmission({
+    desktopAdmission: openAdmission({
       chatGptReadonlyTask: () => false,
       directChatStart: () => false,
       chatGptAttachmentTask: () => false,
@@ -189,7 +189,7 @@ async function scene(
     }),
     deliverConfigurationReply: dispatch.deliverConfigurationReply,
     configureAdmittedProduct: dispatch.configureAdmittedProduct,
-  } as unknown as ConfigurationPipelinePorts);
+  } as unknown as ConfigurationRequestPorts);
   const run = () => dispatch.configureProduct({ kind: "support.export" });
   const written = async () => {
     const content = await fs.readFile(chosen.target);

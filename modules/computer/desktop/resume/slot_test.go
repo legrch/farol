@@ -1,9 +1,24 @@
 package resume
 
 import (
+	"context"
+	"errors"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
+	custodyapp "github.com/legrch/farol/modules/computer/app/services/custody"
+	folderapp "github.com/legrch/farol/modules/computer/app/services/folder"
+	resumeapp "github.com/legrch/farol/modules/computer/app/services/resume"
+	"github.com/legrch/farol/modules/computer/desktop/folder"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/domain/document"
 	"github.com/legrch/farol/modules/computer/infra/admission"
+	repo "github.com/legrch/farol/modules/computer/infra/repos/folder"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 func TestTheSlotHoldClaimsTheConnectorsOperation(t *testing.T) {
@@ -22,5 +37,274 @@ func TestTheSlotHoldClaimsTheConnectorsOperation(t *testing.T) {
 	release()
 	if hold.Held() {
 		t.Fatal("it stayed held")
+	}
+}
+
+// The connection check's store and native edge, as far as its claim goes.
+type attempts struct {
+	connectorsvc.ConnectionCheckStore
+	claiming func()
+}
+
+func (a attempts) ClaimConnectionCheck(_ context.Context, request connector.Request) (connector.Entry, bool, error) {
+	if a.claiming != nil {
+		a.claiming()
+	}
+	return connector.Entry{Request: request, Phase: connector.Claimed}, true, nil
+}
+func (a attempts) AdvanceConnectionCheck(_ context.Context, _ string, phase connector.Phase, _ *connector.Receipt) (connector.Entry, bool, error) {
+	return connector.Entry{Phase: phase}, false, nil
+}
+
+type unasked struct {
+	connectorsvc.ConnectionCheckNative
+}
+type undigested struct{ client.ConnectionCheckDigester }
+
+func connectionCheck(slot capability.CheckSlot, store attempts) *connectorsvc.ConnectionCheckOwner {
+	owner := connectorsvc.NewConnectionCheckOwner(store, unasked{}, undigested{},
+		connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
+	owner.Holds(slot, systemclock.System{})
+	return owner
+}
+
+// read is the settings document as custody reads it first in each command.
+type read struct {
+	capability.ConnectorRecords
+	during func()
+}
+
+func (r *read) Current(context.Context) *document.Object {
+	if during := r.during; during != nil {
+		r.during = nil
+		during()
+	}
+	return nil
+}
+
+// checked is one check or verification over the real slot. run takes it through
+// its whole claim with during inside, and answers the code it was refused with.
+type checked struct {
+	name, refused string
+	run           func(during func()) string
+}
+
+// checks are the real owners of the checks and verifications over one slot.
+func checks(t *testing.T, slot *admission.Slot) []checked {
+	t.Helper()
+	ctx := context.Background()
+	custody := func(during func()) (*custodyapp.Service, *read) {
+		records := &read{during: during}
+		return custodyapp.New(custodyapp.Dependencies{Records: records, Slot: slot}), records
+	}
+	return []checked{
+		{"the connection check", "COMPUTER_CONNECTION_CHECK_BUSY", func(during func()) string {
+			owner := connectionCheck(slot, attempts{})
+			if _, _, err := owner.Claim(ctx, "check", "print"); err != nil {
+				return err.Error()
+			}
+			during()
+			if _, err := owner.RefuseBeforeDispatch(ctx, "check"); err != nil {
+				t.Fatal(err)
+			}
+			return ""
+		}},
+		{"the app check's claim", "CHATGPT_TASK_IN_PROGRESS", func(during func()) string {
+			service, _ := custody(during)
+			result, err := service.Claim(ctx, custodyapp.ClaimCommand{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return result.Code
+		}},
+		{"the app check's record", "CONNECTOR_ALREADY_RUNNING", func(during func()) string {
+			service, _ := custody(during)
+			result, err := service.Attach(ctx, custodyapp.AttachCommand{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return result.Code
+		}},
+		{"the folder verification", "CONNECTOR_STOP_REQUIRED", func(during func()) string {
+			_, a, _ := checking(t)
+			a.slot = slot
+			folders, _ := foldersOver(a)
+			a.reading = during
+			// The owner's click carries no connector fact of its own.
+			result, err := folders.Folders.Verify(ctx, folderapp.VerifyCommand{WorkspaceID: workspace})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.Code == "CONNECTOR_STOP_REQUIRED" && len(a.asked) != 0 {
+				t.Fatal("a refused verification read the folder", a.asked)
+			}
+			return result.Code
+		}},
+	}
+}
+
+// A check under way refuses a start and a resume's drain at once, and frees the
+// slot for them when it ends.
+func TestAStartAndADrainAreRefusedWhileACheckIsUnderWay(t *testing.T) {
+	c, around, _ := starts(t)
+	for _, one := range checks(t, around.slot) {
+		ran := false
+		one.run(func() {
+			ran = true
+			answer := c.Start(context.Background(), false, false)
+			if answer.Status != capability.RecordRefused || answer.Code != "CONNECTOR_ALREADY_RUNNING" || around.running {
+				t.Fatal(one.name, answer.Status, answer.Code)
+			}
+			if _, ok := (Slot{Owner: around.slot}).Hold(); ok {
+				t.Fatal(one.name, "the drain took the slot")
+			}
+		})
+		if !ran || around.slot.Busy() {
+			t.Fatal(one.name, ran, around.slot.Busy())
+		}
+	}
+	if answer := c.Start(context.Background(), false, false); answer.Status != capability.RecordDone {
+		t.Fatal(answer.Status, answer.Code)
+	}
+}
+
+// A start under way answers every check at once, and runs to its own end.
+func TestEveryCheckIsRefusedWhileAStartIsUnderWay(t *testing.T) {
+	c, around, _ := starts(t)
+	all := checks(t, around.slot)
+	codes := map[string]string{}
+	around.sending = func() {
+		for _, one := range all {
+			codes[one.name] = one.run(func() {
+				// A refused custody command still reads the document it answers
+				// with; nothing else of a check may run.
+				if !strings.HasPrefix(one.name, "the app check") {
+					t.Fatal(one.name, "ran beside the start")
+				}
+			})
+		}
+	}
+	if answer := c.Start(context.Background(), false, false); answer.Status != capability.RecordDone {
+		t.Fatal(answer.Status, answer.Code)
+	}
+	for _, one := range all {
+		if codes[one.name] != one.refused {
+			t.Fatal(one.name, codes[one.name])
+		}
+	}
+	if around.slot.Busy() {
+		t.Fatal("still held")
+	}
+}
+
+// Right after a Stop ended the checks the settings still name the connector it
+// stops: a check that began then would spend its challenge for nothing.
+func TestNoCheckBeginsUntilAStopHasEnded(t *testing.T) {
+	slot := &admission.Slot{}
+	stopped := slot.Stop()
+	slot.EndChecks()
+	for _, one := range checks(t, slot)[:2] {
+		if got := one.run(func() {}); got != one.refused {
+			t.Fatal(one.name, got)
+		}
+	}
+	stopped()
+	for _, one := range checks(t, slot)[:2] {
+		if got := one.run(func() {}); got == one.refused {
+			t.Fatal(one.name, got)
+		}
+	}
+}
+
+func TestACheckThatPanicsOrLosesItsCallerFreesTheSlot(t *testing.T) {
+	c, around, _ := starts(t)
+	panics := func(name string, run func()) {
+		defer func() {
+			if recover() == nil {
+				t.Fatal(name, "no panic")
+			}
+			if around.slot.Busy() {
+				t.Fatal(name, "still held")
+			}
+		}()
+		run()
+	}
+	// The other checks run what follows inside the one call which claimed.
+	for _, one := range checks(t, around.slot)[1:] {
+		panics(one.name, func() { one.run(func() { panic("synthetic") }) })
+	}
+	// A connection check holds between its steps: a claim which panics takes no
+	// hold, and a step which panics ends the one it has (this store has no
+	// status to answer).
+	panics("a claim", func() {
+		_, _, _ = connectionCheck(around.slot, attempts{claiming: func() { panic("synthetic") }}).
+			Claim(context.Background(), "check", "print")
+	})
+	prepared := connectionCheck(around.slot, attempts{})
+	if _, _, err := prepared.Claim(context.Background(), "check", "print"); err != nil || !around.slot.Busy() {
+		t.Fatal(err)
+	}
+	panics("a preparation", func() {
+		_, _, _ = prepared.Prepare(context.Background(), "check", connectorsvc.ConnectionCheckSelection{})
+	})
+	// The caller of a connection check leaves during its claim and between its
+	// steps.
+	ctx, cancel := context.WithCancel(context.Background())
+	owner := connectionCheck(around.slot, attempts{claiming: cancel})
+	if _, _, err := owner.Claim(ctx, "check", "print"); err != nil || around.slot.Busy() {
+		t.Fatal(err, around.slot.Busy())
+	}
+	owner = connectionCheck(around.slot, attempts{})
+	if _, _, err := owner.Claim(context.Background(), "check", "print"); err != nil || !around.slot.Busy() {
+		t.Fatal(err)
+	}
+	if _, _, err := owner.Prepare(ctx, "check", connectorsvc.ConnectionCheckSelection{}); !errors.Is(err, connector.ErrRefused) || around.slot.Busy() {
+		t.Fatal(err, around.slot.Busy())
+	}
+	if answer := c.Start(context.Background(), false, false); answer.Status != capability.RecordDone {
+		t.Fatal(answer.Status, answer.Code)
+	}
+}
+
+// The resume takes both holds to record a saved connection as owed, gives them
+// back and checks the folder, which claims the slot itself, then starts.
+func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
+	ctx := context.Background()
+	_, a, _ := checking(t)
+	c, outer, records := startsOver(t, "document ready", strings.NewReplacer(
+		`"00000000-0000-4000-8000-000000000001"`, `"`+workspace+`"`,
+		`/tmp/farol-onboarding-fixture`, a.root,
+		`"device": "1"`, `"device": "`+a.measured.Device+`"`, `"inode": "2"`, `"inode": "`+a.measured.Inode+`"`))
+	a.owner, a.slot = records.Settings, outer.slot
+	folderRecords := folder.Records{Settings: a.owner}
+	if marked := folderRecords.MarkUnknown(ctx, workspace); marked.Status != capability.RecordDone {
+		t.Fatal(marked.Status, marked.Code)
+	}
+	folders, _ := foldersOver(a)
+	held, owed := 0, ""
+	a.reading = func() {
+		// The drain, which took both holds, recorded the connection as owed.
+		owed = records.Current(ctx).Text("connectors.secureMcp.runtime.state")
+		// The check's own claim: a start is refused while it reads.
+		if _, ok := a.slot.Claim(); !ok {
+			held++
+		}
+	}
+	check := &counted{ResumeFolders: folders}
+	resume := resumeapp.New(resumeapp.Dependencies{Records: Records{Settings: a.owner, Now: time.Now},
+		Checks: folderRecords, Connector: c, Folders: check, Roots: repo.Roots{}, Desktop: a,
+		Authority: Reservation{Owner: outer.reservation}, Slot: Slot{Owner: outer.slot},
+		Timers: systemclock.System{}, BuildID: strings.Repeat("a", 64)})
+	t.Cleanup(func() { _, _ = resume.Close(ctx, resumeapp.CloseCommand{}) })
+	_, err := resume.Launch(ctx, resumeapp.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
+		PreviousRunClean: true, Settled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(check.answers) == 0 || check.answers[0].Status != capability.RecordDone || check.answers[0].Code != "" || held == 0 || owed != "unreachable" {
+		t.Fatal(check.answers, held, owed)
+	}
+	if outer.slot.Busy() {
+		t.Fatal("still held")
 	}
 }

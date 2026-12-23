@@ -21,16 +21,19 @@ each of them answers `SETTINGS_UNAVAILABLE`.
   wrote itself before it delivered edits through Go.
 
 The desktop (`apps/desktop/configuration/folder.ts`) keeps the native folder and
-file pickers, the native consent and the display, and passes its own admissions
-as facts: Agent, connector operation reserved or its client running, Quit,
-another workspace change reserved. A running connector is also asked of the
-tunnel owner.
+file pickers, the native consent and the display. What a command asks of the
+Agent, Quit and the connector's slot it asks of the
+[owners in Go](authority.md#the-desktops-facts), once per call; no request says
+it. A running connector is asked of the tunnel owner, again right before a write.
 
-Facts are given once per call. The desktop holds its `authority-change`
-reservation around an add and a verification, so no Agent admission or connector
-start begins meanwhile, and its `workspace-mutation` reservation around an edit,
-which the update admission reads. The connector process is asked again right
-before a write.
+An add, a verification and the launch check hold the one
+[reservation](authority.md) of the authority for the call, so no Agent admission,
+connector start or other change begins meanwhile; where another holds it they are
+refused with `AUTHORITY_CHANGE_IN_PROGRESS`. An edit is
+[entered](authority.md#the-desktops-facts) under its own operation while it runs,
+the same entry that the desktop makes for it: a quiet drain, a Quit or an update
+that came first refuses it with `WORKSPACE_MUTATION_IN_PROGRESS` before anything
+is sent, and none of the quiet drains begins beside it.
 
 Each call is made once. A lost answer is told as unknown
 (`SETTINGS_WRITE_FAILED` for a saved change, `WORKSPACE_READ_FAILED` for a read,
@@ -49,8 +52,8 @@ measured by then, as on a volume that hangs, is unmeasured and keeps its check.
 A later check waits for the look
 already under way there and starts no second one.
 
-The
-recheck loop (`configuration/recheck.ts`) stays in the desktop: after a
+The recheck over an unknown file mark is the
+[resume owner's](connector.md#the-go-owner-of-the-automatic-resume): after a
 verification of its own that may or may not have been recorded it only reads the
 settings again.
 
@@ -133,21 +136,21 @@ only one: retirement freezes it in process, and no wire method delivers, observe
 or acknowledges an edit beside these commands. A launch without mutation storage
 refuses an edit before anything is saved.
 
-| Window command                                               | Owner calls                                                                               |
-| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| `computer.choose-workspace`                                  | `Discard`, the native picker and measurement (`configuration/workspace.ts`), `Pick`.      |
-| `computer.add-workspace`, drained (`configuration/drain.ts`) | `Add`, inside the desktop's drain.                                                        |
-| `computer.check-folder`, `computer.verify-workspace`         | `Check`, `Verify`. The recheck passes the expected revision and the identity it confirms. |
-| launch (`boot/startup.ts`)                                   | `Withdraw`. A connector resumes only when the answer is settled; drifts are logged.       |
-| `computer.list-workspace`, `computer.search-workspace`       | `List`, `Search`.                                                                         |
-| `computer.prepare-workspace-edit`                            | `Prepare`; without a waiting preview the desktop opens the file picker, then `Preview`.   |
-| apply, cancel, observe and acknowledge of an edit            | `Apply`, `Cancel`, `Observe`, `Acknowledge`.                                              |
+| Window command                                         | Owner calls                                                                                                          |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `computer.choose-workspace`                            | `Discard`, the native picker and measurement (`configuration/workspace.ts`), `Pick`.                                 |
+| `computer.add-workspace`                               | `Add`, inside `computer.authority.change`.                                                                           |
+| `computer.check-folder`                                | `Check`.                                                                                                             |
+| `computer.verify-workspace`                            | `Verify`, inside `computer.authority.change`. The recheck passes the expected revision and the identity it confirms. |
+| launch (`boot/startup.ts`)                             | `Withdraw`. A connector resumes only when the answer is settled; drifts are logged.                                  |
+| `computer.list-workspace`, `computer.search-workspace` | `List`, `Search`.                                                                                                    |
+| `computer.prepare-workspace-edit`                      | `Prepare`; without a waiting preview the desktop opens the file picker, then `Preview`.                              |
+| apply, cancel, observe and acknowledge of an edit      | `Apply`, `Cancel`, `Observe`, `Acknowledge`.                                                                         |
 
-`Closed` and `Agent` are request facts until the authority owner is imported:
-its `Admissions` port (`Closed` and `AgentActive`, over facts the desktop
-pushes) replaces them and asks again right before a write.
+`Closed` and `Agent` are what the desktop pushed to the owner of its
+[facts](authority.md#the-desktops-facts).
 
-`addWorkspace`, `addReadonlyWorkspace`, `recordComputerVerification` and
-`recordFolderAccessCheck` stay in `configuration/product.ts`: the development
-proof, the recheck's withdrawal and the tests ask Go's own rules through them,
-and they decide nothing.
+The desktop has no other way to add, verify or bind a folder: the settings route
+[reads none of these kinds](settings.md#how-the-desktop-asks). Tests that only
+stand a state up write through `tests/fixtures/settings-owner`, over the same
+owner and while no core holds the file.

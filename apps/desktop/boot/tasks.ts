@@ -5,6 +5,7 @@ import { createVerificationWorkspaceAction } from "../../../src/apps/desktop/ver
 import type { DesktopAdmission } from "../host/admission";
 import { createShellWorkspace } from "../shell/workspace";
 import { assembleTasks, type TaskAssemblyPorts } from "../task/assembly";
+import type { AuthorityStep } from "./authority";
 import type { DesktopBase } from "./base";
 
 // The workspace adapter, the task state and its hosts, and the owner's
@@ -30,7 +31,11 @@ export type TaskStepPorts = Pick<
     resourceDirectory: () => string;
   }>;
 
-export function composeTasks(base: DesktopBase, later: TaskStepPorts) {
+export function composeTasks(
+  base: DesktopBase,
+  done: AuthorityStep,
+  later: TaskStepPorts,
+) {
   const { cells, parts } = base;
   const {
     buildIdentity,
@@ -69,7 +74,8 @@ export function composeTasks(base: DesktopBase, later: TaskStepPorts) {
     chatGptRoute: cells.chat.route.get,
     configuration: cells.desk.configuration.get,
     desktopAdmission: later.desktopAdmission,
-    authorityTransitions: () => cells.authority.transitions,
+    authority: () => done.desktopAuthority,
+    agentChanged: () => void done.desktopFacts.changed(),
     operationsStore: () => workspaces.operationsStore(),
     selectedTaskId: cells.surface.selectedTaskId.get,
     setSelectedTaskId: cells.surface.selectedTaskId.set,
@@ -98,10 +104,7 @@ export function composeTasks(base: DesktopBase, later: TaskStepPorts) {
   const workspaces = createShellWorkspace({
     configuration: cells.desk.configuration.get,
     configurationFailure: base.configurationFailure,
-    authorityTransitions: () => cells.authority.transitions,
-    desktopAdmission: later.desktopAdmission,
-    codexAgentOperationActive: tasks.codexAgentOperationActive,
-    secureMcpConnectorRuntime: () => cells.connector.runtime.get(),
+    facts: () => done.desktopFacts,
     desktopGoCore: cells.desk.goCore.get,
     compiledGoCore: () => base.declarations.compiledGoCore,
     nativeWorkspace,

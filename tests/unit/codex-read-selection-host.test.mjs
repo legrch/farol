@@ -141,6 +141,11 @@ function harness(
     configuration: () => context.configuration,
     configurationFailure: context.configurationFailure,
     codexAgentOperationActive: context.codexAgentOperationActive,
+    // Go's change of the document, as what the command asks of it.
+    authorityCommands: {
+      change: (_command, _kind, input, revision) =>
+        context.configuration.recordCodexTaskRoute(input, revision),
+    },
     desktopAdmission: ports.desktopAdmission,
     SharedCodexProxyHost: context.SharedCodexProxyHost,
     PhysicalCodexHandoffAuthority: context.PhysicalCodexHandoffAuthority,

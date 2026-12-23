@@ -57,6 +57,9 @@ func (c Connector) Unresolved() bool { return c.state().Unresolved }
 // Claim takes the slot.
 func (c Connector) Claim() (func(), bool) { return c.Slot.Claim() }
 
+// EndChecks takes the slot back from the checks that last between their calls.
+func (c Connector) EndChecks() { c.Slot.EndChecks() }
+
 // Binding is the open session's.
 func (c Connector) Binding() (domain.Binding, bool) { return c.Session.Binding() }
 

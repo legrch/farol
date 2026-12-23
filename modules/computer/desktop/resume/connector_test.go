@@ -78,6 +78,10 @@ func (o *outside) Binding() (connector.Binding, bool) {
 	}
 	return *o.binding, true
 }
+func (o *outside) Last() connector.Session {
+	binding, open := o.Binding()
+	return connector.Session{Binding: binding, Open: open}
+}
 func (o *outside) Close(context.Context, capability.CloseOrder) (capability.SessionClosure, error) {
 	return capability.SessionClosure{}, nil
 }
@@ -136,6 +140,12 @@ func (c tunnel) State() client.TunnelState {
 // connection of the desktop's rows.
 func starts(t *testing.T) (Connector, *outside, start.Records) {
 	t.Helper()
+	return startsOver(t, "document stopped", strings.NewReplacer())
+}
+
+// startsOver is starts over another of the rows, rewritten by the test.
+func startsOver(t *testing.T, name string, edit *strings.Replacer) (Connector, *outside, start.Records) {
+	t.Helper()
 	raw, err := os.ReadFile("../../../../tests/fixtures/connector-start-cases.json")
 	if err != nil {
 		t.Fatal(err)
@@ -146,8 +156,8 @@ func starts(t *testing.T) (Connector, *outside, start.Records) {
 	}
 	file := &memory{}
 	for _, one := range table.Cases {
-		if one.Name == "document stopped" {
-			value, err := document.Decode([]byte(one.Text))
+		if one.Name == name {
+			value, err := document.Decode([]byte(edit.Replace(one.Text)))
 			if err != nil {
 				t.Fatal(err)
 			}

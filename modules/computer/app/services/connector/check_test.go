@@ -41,8 +41,9 @@ type checkStoreDouble struct {
 	verify  error
 }
 
-func (d *checkStoreDouble) entry() check.Entry {
-	entry, _ := d.journal.Find(checkID)
+func (d *checkStoreDouble) entry() check.Entry { return d.of(checkID) }
+func (d *checkStoreDouble) of(id string) check.Entry {
+	entry, _ := d.journal.Find(id)
 	return entry
 }
 func (d *checkStoreDouble) ClaimConnectionCheck(_ context.Context, request check.Request) (check.Entry, bool, error) {
@@ -51,12 +52,12 @@ func (d *checkStoreDouble) ClaimConnectionCheck(_ context.Context, request check
 		return check.Entry{}, false, err
 	}
 	d.journal = next
-	return d.entry(), first, nil
+	return d.of(request.OperationID), first, nil
 }
 func (d *checkStoreDouble) PrepareConnectionCheck(_ context.Context, id string, scope check.Scope) (check.Entry, string, error) {
 	prompt := check.Prompt(scope)
 	scope.CheckID, scope.PromptDigest = checkCall, checkDigest
-	next := d.entry()
+	next := d.of(id)
 	next.Phase, next.Scope = check.Prepared, &scope
 	updated, err := d.journal.Advance(id, next)
 	if err != nil {
@@ -66,7 +67,7 @@ func (d *checkStoreDouble) PrepareConnectionCheck(_ context.Context, id string, 
 	return next, prompt, nil
 }
 func (d *checkStoreDouble) AdvanceConnectionCheck(_ context.Context, id string, phase check.Phase, receipt *check.Receipt) (check.Entry, bool, error) {
-	next := d.entry()
+	next := d.of(id)
 	next.Phase, next.Receipt = phase, receipt
 	updated, err := d.journal.Advance(id, next)
 	if err == nil && phase == check.Verified {
@@ -91,6 +92,8 @@ type checkNativeDouble struct {
 	armErr, sendErr error
 	armed, retired  int
 	digest          string
+	// arming runs while the native arms.
+	arming func()
 }
 
 func (d *checkNativeDouble) CurrentConnectionCheck(context.Context) (connector.ConnectionCheckBinding, error) {
@@ -98,6 +101,9 @@ func (d *checkNativeDouble) CurrentConnectionCheck(context.Context) (connector.C
 }
 func (d *checkNativeDouble) ArmOriginalStatusCheck(context.Context, string, string, check.Scope) error {
 	d.armed++
+	if d.arming != nil {
+		d.arming()
+	}
 	return d.armErr
 }
 func (d *checkNativeDouble) RecordOriginalStatusSend(context.Context, string, check.Scope) error {

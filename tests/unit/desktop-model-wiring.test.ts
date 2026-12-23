@@ -155,12 +155,11 @@ describe("model route host wiring in main", () => {
     );
   });
 
-  it("keeps the Computer MCP lifecycle and its stop with the connector host", async () => {
+  it("keeps the Computer MCP lifetime with the connector host", async () => {
     const connector = await readFile(connectorAssemblySource, "utf8");
-    expect(connector).toContain("function computerMcpLifecycle(): L {");
-    expect(connector).toContain("async function stopAndConfirmComputerMcp(");
     // The core owns the launch root: the desktop holds only its bridge.
-    expect(composition("services")).toContain("new ComputerLifetime(");
+    expect(connector).toContain("new ComputerLifetime(");
+    expect(everyStep()).not.toContain("new ComputerLifetime(");
   });
 
   it("still passes the wrappers to each factory by their old names", async () => {

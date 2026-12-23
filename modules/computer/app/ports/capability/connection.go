@@ -1,0 +1,146 @@
+package capability
+
+import (
+	"context"
+
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/domain/document"
+)
+
+// The owners around the life of the connection, as the owner's commands and the
+// window use them. Every one is in process.
+
+// ConnectionAttempt names an open whose answer was lost, or said that nothing
+// was published. It is never permission to open again.
+type ConnectionAttempt struct {
+	RequestID, OperationID string
+	Unknown                bool
+}
+
+// ConnectionEvidence is the runtime a done start left ready.
+type ConnectionEvidence struct {
+	RuntimeGeneration  string
+	ComputerGeneration uint64
+	BuildID            string
+}
+
+// ConnectionAnswer is what became of one start or stop. A refused one provably
+// did nothing.
+type ConnectionAnswer struct {
+	Status   RecordStatus
+	Code     string
+	Attempt  *ConnectionAttempt
+	Evidence *ConnectionEvidence
+}
+
+// ConnectionState is the connector process as this process holds it.
+type ConnectionState struct {
+	Running, Unresolved, Starting bool
+	// Runtime names the running tunnel, empty where none runs.
+	Runtime string
+	// Session is that of the running or starting connector, or the last one of
+	// this run.
+	Session connector.Session
+}
+
+// ConnectionStop says who asks for a Stop: the owner, an installed update, or
+// Quit where neither is set.
+type ConnectionStop struct{ Owner, Update bool }
+
+// ConnectionReport is the content-free account of one recovery.
+type ConnectionReport struct {
+	Binding                                 connector.Binding
+	ComputerGeneration, ConnectorGeneration uint64
+	Code, Disposition                       string
+}
+
+// ConnectionEvent is one event of the host or the owner for the supervision.
+type ConnectionEvent uint8
+
+const (
+	ConnectionSuspended ConnectionEvent = iota + 1
+	ConnectionResumed
+	// ConnectionChanging expires what was observed: a command that may stop the
+	// connector or change what it serves begins.
+	ConnectionChanging
+	// ConnectionStopping also never acts on the present runtime again.
+	ConnectionStopping
+	ConnectionClosed
+)
+
+// ConnectionStarts is the owner of the connector's starts, stops and
+// supervision.
+type ConnectionStarts interface {
+	// State answers from memory.
+	State() ConnectionState
+	// Start runs one start or repair to its recorded end. held says that the
+	// caller has the reservation and the slot. Ending ctx withdraws it.
+	Start(ctx context.Context, repair, held bool) ConnectionAnswer
+	// Stop withdraws what is under way and halts the connector. The end of ctx
+	// bounds the waiting, never the halt.
+	Stop(ctx context.Context, asked ConnectionStop) ConnectionAnswer
+	// Observe checks the transport once, with the recovery that follows.
+	Observe(context.Context) []ConnectionReport
+	Signal(context.Context, ConnectionEvent)
+}
+
+// ConnectionLaunch is what the desktop knows about the run that is starting.
+type ConnectionLaunch struct {
+	Environment, BuildEnvironment string
+	PreviousRunClean, Settled     bool
+}
+
+// ConnectionDrain is one update's drain as its call off needs it.
+type ConnectionDrain struct {
+	WasRunning      bool
+	Before, Stopped *document.Object
+}
+
+// ConnectionResume is what Farol does by itself with the saved connection.
+type ConnectionResume interface {
+	// Launch and CalledOff answer the outcome of their run. An error is the end
+	// of the waiting alone.
+	Launch(context.Context, ConnectionLaunch) (string, error)
+	CalledOff(context.Context, ConnectionDrain) (string, error)
+	// Answered looks again after a command, and Supersede leaves the connector
+	// of this launch to the owner. Neither waits.
+	Answered()
+	Supersede()
+	// Stop takes a Stop at once and waits for the start under way; Stopped ends
+	// it, also after an error.
+	Stop(context.Context) error
+	Stopped()
+	Suspend()
+	Wake()
+	// View is what the window says about an unknown file mark.
+	View(context.Context) connector.FolderCheck
+	Close(context.Context) error
+}
+
+// KeyRecovery names a key change that can still be settled.
+type KeyRecovery struct {
+	Generation, Revision uint64
+	TunnelID             *string
+}
+
+// KeyChange is one change of the tunnel and, with a Key, of the saved key, as
+// part of saving and connecting.
+type KeyChange struct {
+	TunnelID string
+	Key      *connector.Secret
+	Recovery *KeyRecovery
+}
+
+// KeyAnswer is what became of it, with what can still be settled.
+type KeyAnswer struct {
+	Status   RecordStatus
+	Code     string
+	Recovery *KeyRecovery
+}
+
+// ConnectionKeys is the owner of the connector key.
+type ConnectionKeys interface {
+	// Configure makes the change of a caller that holds the reservation and the
+	// slot, and runs to its end whatever becomes of ctx.
+	Configure(context.Context, KeyChange) KeyAnswer
+}

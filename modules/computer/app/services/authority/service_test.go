@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -66,8 +67,10 @@ type world struct {
 	closed, agent, running, busy, starting, unresolved bool
 	pending, continuity, unconfirmed                   bool
 	claimed, open                                      bool
-	generation                                         string
-	stopped                                            journal.StopRequest
+	// checking: a check that lasts between its calls has the slot.
+	checking   bool
+	generation string
+	stopped    journal.StopRequest
 }
 
 func (w *world) reached(point string) error {
@@ -138,7 +141,8 @@ func (w *world) ConfirmedStop(context.Context, capability.StartRevision) (capabi
 }
 
 func (w *world) Running() bool { return w.running }
-func (w *world) Busy() bool    { return w.busy || w.claimed }
+func (w *world) Busy() bool    { return w.busy || w.claimed || w.checking }
+func (w *world) EndChecks()    { w.checking = false }
 
 // Starting is the last fact a look reads: what runs on "looked" comes between
 // that look and the reservation.
@@ -191,9 +195,15 @@ func (w *world) Halt(ctx context.Context, halt capability.OriginalHalt) (capabil
 			BackendGeneration: "backend", RuntimeID: "runtime"}}, w.reached("halt")
 }
 
-// Closed is the question whether a drain is still current: each one is noted.
+// Closed is the question whether a drain is still current: each one is noted
+// once a drain began. Before that it is the admission's own look.
 func (w *world) Closed() bool {
-	w.asked = append(w.asked, "current")
+	if slices.Contains(w.asked, "continuity") {
+		w.asked = append(w.asked, "current")
+	}
+	if run := w.on["desktop asked"]; run != nil {
+		run()
+	}
 	return w.closed
 }
 func (w *world) AgentActive() bool { return w.agent }

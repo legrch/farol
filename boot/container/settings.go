@@ -36,7 +36,6 @@ import (
 	folderdesktop "github.com/legrch/farol/modules/computer/desktop/folder"
 	policydesktop "github.com/legrch/farol/modules/computer/desktop/policy"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
-	startdesktop "github.com/legrch/farol/modules/computer/desktop/start"
 	tunneldesktop "github.com/legrch/farol/modules/computer/desktop/tunnel"
 	"github.com/legrch/farol/modules/computer/domain/settings"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
@@ -121,7 +120,7 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 	if _, err := area.writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil {
 		return err
 	}
-	r.document = &policydesktop.Document{Owner: area.writer, Claim: policydesktop.Lifetime(), Intent: policydesktop.Intended(r.ingress.stopOwner)}
+	r.document = &policydesktop.Document{Owner: area.writer, Claim: policydesktop.Lifetime()}
 	// wire: the owner of the connector key, over that writer.
 	return r.startCustody(area, directory)
 }
@@ -140,20 +139,18 @@ func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error
 		return err
 	}
 	r.custody = custodydesktop.Calls{State: r.document.Shown, Claim: r.document.Claim, Custody: custodysvc.New(custodysvc.Dependencies{
-		Authority: custodydesktop.Reservation{}, Records: custodydesktop.Records{Settings: area.writer}, Keys: keys, Claims: claims,
-		Process: custodydesktop.Process{Tunnel: func() computerclient.TunnelState { return r.tunnel.State() }},
-		Proofs:  connectordesktop.Proofs{Connector: r.connector}, BuildID: r.buildID, Now: time.Now,
+		Authority: &r.reserving, Records: custodydesktop.Records{Settings: area.writer}, Keys: keys, Claims: claims,
+		Process: custodydesktop.Process{Tunnel: func() computerclient.TunnelState { return r.tunnel.State() }, Starts: &r.starting},
+		Proofs:  connectordesktop.Proofs{Connector: r.connector}, BuildID: r.buildID, Now: time.Now, Slot: r.slot,
 		NewID: func() string { id, _ := (taskid.Random{}).New(); return id }})}
 	return nil
 }
 
 // Connect joins the backend's tunnel owner with this runtime before anything is
-// served: the key's owner asks what the tunnel holds, the folder commands
-// whether its client runs, and a configuration of the tunnel asks for the saved
-// key.
+// served: the key's owner asks what the tunnel holds and the folder commands
+// whether its client runs.
 func (r *nativeRuntime) Connect(tunnel *tunneldesktop.Adapter) {
 	r.tunnel = tunnel
-	tunnel.Key(startdesktop.Keys{Custody: r.custody.Custody})
 }
 
 // readShell verifies the launch's trusted Shell support, or on Linux the host's
@@ -274,6 +271,7 @@ func (r *nativeRuntime) openSettings(ctx context.Context, area *settingsArea) er
 	if err != nil {
 		return err
 	}
+	// wire: the folder commands, the change of the authority and the connection.
 	return area.launch.State(func(directory string) error { return r.startFolders(area, directory) })
 }
 
@@ -302,9 +300,9 @@ func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error
 		// The desktop's own journal of the edits it admitted before this core did.
 		Journal:   folderrepo.Journal{Root: filepath.Join(directory, "workspace-mutations")},
 		Connector: folderConnector{r}, BuildID: r.buildID, Home: area.launch.Home, Now: time.Now,
-		NewID: folderdesktop.NewID, WithTimeout: context.WithTimeout,
+		NewID: folderdesktop.NewID, WithTimeout: context.WithTimeout, Slot: r.slot,
 	})
-	r.folders = &folderdesktop.Wire{Folders: commands, Shown: r.document.Shown, Claim: r.document.Claim}
+	r.startConnection(newAuthority(r, directory, area.writer, commands))
 	return nil
 }
 

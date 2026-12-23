@@ -34,7 +34,7 @@ const defaults: ConfigurationSupportPorts = {
   chatGptRoute: fn("chatGptRoute"),
   setupSignInCheck: fn("setupSignInCheck"),
   desktopAdmission: trap("desktopAdmission"),
-  activeAuthorityChangeKind: fn("activeAuthorityChangeKind"),
+  authorityChanging: fn("authorityChanging"),
 };
 
 export function scriptedSupportPorts(

@@ -7,21 +7,22 @@ import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { ProductConfigurationService } from "./product";
 import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
+import type { DesktopAuthority } from "../host/authority";
+import type { AuthorityCommands } from "./authority";
 import type { desktopStatePaths } from "../host/paths";
 import type { OperationsStore } from "../operations/store";
 import { ReadConversationClient } from "../bridge/conversation";
 import { connectorAppBindingCurrent } from "../connector/check";
 import type { ConnectorHost } from "../connector/assembly";
 import { ConnectorSetupReplies } from "../connector/setup";
-import type { authorityCells, connectorCells } from "../host/state";
+import type { connectorCells } from "../host/state";
 import type { recoveryCells, signInCells } from "../host/state";
 import { runCodexChatGptHostRoute } from "../provider/route";
 import { probeCodexHost } from "../provider/probe";
 import { runCodexNativeAgentCheck } from "../../../src/apps/desktop/codex-native-agent-check";
 import { CodexAgentWorkspaceProbe } from "../task/probe";
 import { launchCodexAppServer } from "../provider/process";
-import { coreSettingsRules } from "./policy";
-import { createMarkRecheck, type MarkRecheckPorts } from "./recheck";
+import { answeredCommands } from "../connector/launch";
 import { createConfigurationReplyFault } from "./fault";
 import { currentConnectorAttachment } from "../connector/wait";
 import { discoverExecutables } from "../host/discovery";
@@ -41,7 +42,6 @@ import type {
   ProductConfigurationCommand,
   ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
-import type { WorkspaceConfigurationCommand } from "./quiesce";
 import { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
 import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
@@ -50,12 +50,11 @@ import { createConfigurationComputer } from "./computer";
 import { createConfigurationConnector } from "./connector";
 import { createConfigurationDeep } from "./deep";
 import { createConfigurationDispatch } from "./dispatch";
-import { createConfigurationDrain } from "./drain";
 import { createFolderCommands, type FolderCommandPorts } from "./folder";
 import { createConfigurationHost } from "./host";
 import { createConfigurationModel } from "./model";
 import { createConfigurationObserved } from "./observed";
-import { createConfigurationPipeline } from "./pipeline";
+import { createConfigurationRequest } from "./request";
 import { createConfigurationSupport } from "./support";
 
 // The configuration host: the product command pipeline and every command
@@ -71,7 +70,6 @@ type Chatgpt = PortsOf<typeof createConfigurationChatgpt>;
 type Computer = PortsOf<typeof createConfigurationComputer>;
 type Connector = PortsOf<typeof createConfigurationConnector>;
 type Deep = PortsOf<typeof createConfigurationDeep>;
-type Drain = PortsOf<typeof createConfigurationDrain>;
 type Host = PortsOf<typeof createConfigurationHost>;
 type Model = PortsOf<typeof createConfigurationModel>;
 type Observed = PortsOf<typeof createConfigurationObserved>;
@@ -119,7 +117,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "getPreviewedEdit"
       | "setPreviewedEdit"
     > &
-    Pick<MarkRecheckPorts, "measuredRootIdentity"> &
     Pick<Chatgpt, "selectedWorkspaceFile" | "workspaceReadFailure"> &
     Pick<
       Host,
@@ -170,7 +167,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "openExternal"
     > &
     Pick<Deep, "section" | "shellOverlay" | "currentSurfaceLayout"> &
-    Pick<Drain, "ownerComputerConsentDigest"> &
     Pick<
       Observed,
       | "deepTestAcknowledgements"
@@ -180,7 +176,8 @@ export type ConfigurationAssemblyPorts = Readonly<
       /** The connector host this one drives; see connector/assembly. */
       connector: ConnectorHost;
       connectorState: ReturnType<typeof connectorCells>;
-      authority: ReturnType<typeof authorityCells>;
+      desktopAuthority: DesktopAuthority;
+      authorityCommands: AuthorityCommands;
       recovery: ReturnType<typeof recoveryCells>;
       signIn: ReturnType<typeof signInCells>;
       env: NodeJS.ProcessEnv;
@@ -221,7 +218,6 @@ export type ConfigurationAssemblyPorts = Readonly<
           { ok: false }
         >["connectorAttempt"],
       ) => ProductConfigurationResult;
-      transitionRefusal: () => ProductConfigurationResult;
       codexAgentOperationActive: () => boolean;
       chatGptTaskAdmissionReady: () => boolean;
       embeddedBrowserEnabled: () => boolean;
@@ -230,113 +226,38 @@ export type ConfigurationAssemblyPorts = Readonly<
 >;
 
 export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
-  const { connector, connectorState, authority, recovery, signIn } = ports;
+  const { connector, connectorState, recovery, signIn } = ports;
   const { configuration, desktopGoCore, configurationFailure } = ports;
   const { desktopAdmission, operationsStore, statePaths } = ports;
   const secureMcpConnectorRuntime = connectorState.runtime.get;
   const connectorStartInFlight = connectorState.startInFlight.get;
-  const activeAuthorityChangeKind = authority.activeKind.get;
-  const setActiveAuthorityChangeKind = authority.activeKind.set;
-  const authorityTransitions = authority.transitions;
   const buildIdentity = () => ports.buildIdentity;
-  const { computerMcpLifecycle, stopAndConfirmComputerMcp } = connector;
 
   // The E2E reply fault: one process-wide budget of dropped replies, built once
   // from the environment and lent to the dispatch by reference.
   const configurationReplyFault = createConfigurationReplyFault(ports.env);
   const connectorSetupReplies = new ConnectorSetupReplies();
 
-  // Every command passes the file mark owner, which settles an unknown file
-  // outcome once the command that recorded or delivered it has answered.
+  // Once a command was answered Go looks again, and over an unknown file mark
+  // the reply says what Go does about it.
+  const around = answeredCommands(() => desktopGoCore()?.connection ?? null);
   function configureProduct(
     value: unknown,
   ): Promise<ProductConfigurationResult> {
-    return markRecheck().around(value, () =>
-      configurationDispatch().configureProduct(value),
-    );
+    return around(() => configurationDispatch().configureProduct(value));
   }
 
-  function markRecheck() {
-    return (markRecheckCache ??= createMarkRecheck({
+  function configurationRequest() {
+    return (configurationRequestCache ??= createConfigurationRequest({
       configuration,
-      buildId: () => ports.buildIdentity.buildId,
       desktopAdmission,
-      authorityTransitions,
-      codexAgentOperationActive: ports.codexAgentOperationActive,
-      connectorStartInFlight,
-      connector: secureMcpConnectorRuntime,
-      coreAvailable: () => desktopGoCore() !== null,
-      rules: coreSettingsRules(desktopGoCore),
-      measuredRootIdentity: ports.measuredRootIdentity,
-      command: (command) => configurationDispatch().configureProduct(command),
-      takeUnconfirmedCheck: () => folderCommands().takeUnconfirmedCheck(),
-      refreshSettings: async () => {
-        await desktopGoCore()?.documents.refresh();
-      },
-      stopConnector: () =>
-        stopAndConfirmComputerMcp(
-          secureMcpConnectorRuntime(),
-          null,
-          desktopGoCore(),
-        ),
-      startConnector: () =>
-        connector.start().startSecureMcpConnector(false, true),
-      cancelConnectorStart: () =>
-        connectorState.startCancellation.get()?.abort(),
-      changed: () => {
-        const window = ports.window();
-        if (window && !window.isDestroyed())
-          window.webContents.send(channels.configurationChanged);
-      },
-    }));
-  }
-  let markRecheckCache: ReturnType<typeof createMarkRecheck> | null = null;
-
-  function configurationPipeline() {
-    return (configurationPipelineCache ??= createConfigurationPipeline({
-      configuration,
-      desktopGoCore,
-      connectorRunning: () => secureMcpConnectorRuntime()?.isRunning() === true,
-      connectorStartInFlight,
-      desktopAdmission,
-      authorityTransitions,
-      activeAuthorityChangeKind,
-      setActiveAuthorityChangeKind,
-      codexAgentOperationActive: ports.codexAgentOperationActive,
       configurationFailure,
-      computerMcpLifecycle,
-      configureDrainedWorkspaceChange,
+      configureAdmittedProduct,
       deliverConfigurationReply,
-      configureAdmittedProduct,
-      transitionRefusal: ports.transitionRefusal,
     }));
   }
-  let configurationPipelineCache: ReturnType<
-    typeof createConfigurationPipeline
-  > | null = null;
-
-  function configurationDrain() {
-    return (configurationDrainCache ??= createConfigurationDrain({
-      configuration,
-      secureMcpConnectorRuntime,
-      desktopGoCore,
-      desktopAdmission,
-      connectorStartInFlight,
-      transitionRefusal: ports.transitionRefusal,
-      configurationFailure,
-      authorityTransitions,
-      activeAuthorityChangeKind,
-      setActiveAuthorityChangeKind,
-      codexAgentOperationActive: ports.codexAgentOperationActive,
-      computerMcpLifecycle,
-      stopAndConfirmComputerMcp,
-      configureAdmittedProduct,
-      ownerComputerConsentDigest: ports.ownerComputerConsentDigest,
-      connectorRuntimeUncertain,
-    }));
-  }
-  let configurationDrainCache: ReturnType<
-    typeof createConfigurationDrain
+  let configurationRequestCache: ReturnType<
+    typeof createConfigurationRequest
   > | null = null;
 
   function folderCommands() {
@@ -344,9 +265,9 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       configuration,
       configurationFailure,
       folderLink: () => desktopGoCore()?.documents ?? null,
+      authority: ports.desktopAuthority,
       codexAgentOperationActive: ports.codexAgentOperationActive,
       desktopAdmission,
-      secureMcpConnectorRuntime,
       runtime: ports.runtime,
       selectedWorkspace: ports.selectedWorkspace,
       pickedWorkspaceFile: ports.pickedWorkspaceFile,
@@ -362,6 +283,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       configuration,
       configurationFailure,
       folders: folderCommands(),
+      authority: ports.authorityCommands,
       verifiedProductWorkspace: ports.verifiedProductWorkspace,
       compiledGoCore: ports.compiledGoCore,
       verificationWorkspaceAction: ports.verificationWorkspaceAction,
@@ -374,12 +296,8 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
 
   function configurationConnector() {
     return (configurationConnectorCache ??= createConfigurationConnector({
-      authorityTransitions,
-      setActiveAuthorityChangeKind,
-      observeConnectorStart: (work) =>
-        connector.start().observeConnectorStart(work),
-      startAdmittedSecureMcpConnector: (...args) =>
-        connector.start().startAdmittedSecureMcpConnector(...args),
+      authority: ports.desktopAuthority,
+      connectorCommands: connector.commands,
       deliverConfigurationReply,
       configuration,
       secureMcpConnectorRuntime,
@@ -391,21 +309,10 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       e2eTunnelClientExecutable: ports.e2eTunnelClientExecutable,
       directory: ports.directory,
       verifyTunnelClientExecutable: ports.verifyTunnelClientExecutable,
-      startSecureMcpConnector: (...args) =>
-        connector.start().startSecureMcpConnector(...args),
       checkSecureMcpAttachment: (...args) =>
         connector.check().checkSecureMcpAttachment(...args),
       verifySecureMcpApp: connector.verifySecureMcpApp,
-      recordConnectorRuntime: (...args) =>
-        connector.start().recordConnectorRuntime(...args),
-      stopAndConfirmComputerMcp,
-      computerMcpLifecycle,
-      captureConnectorStop: connector.captureConnectorStop,
-      ownerStoppedCurrent: connector.ownerStoppedCurrent,
-      completedOwnerStop: connector.completedOwnerStop,
       observedConnectorHealth: connector.observedConnectorHealth,
-      connectorConnection: connector.connectorConnection,
-      currentConnectionStatus: connector.currentConnectionStatus,
       // The retained recovery changed or was dropped: the window re-reads it.
       credentialRecoveryChanged: () => {
         const window = ports.window();
@@ -431,9 +338,10 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       hostCheckClients: ports.hostCheckClients,
       buildIdentity,
       desktopAdmission,
-      authorityTransitions,
+      authority: ports.desktopAuthority,
+      authorityCommands: ports.authorityCommands,
+      connectorRunning: () => secureMcpConnectorRuntime()?.isRunning() === true,
       configurationFailure,
-      transitionRefusal: ports.transitionRefusal,
       codexAgentOperationActive: ports.codexAgentOperationActive,
       selectedCodexExecutable: ports.selectedCodexExecutable,
       e2eCodexExecutable: ports.e2eCodexExecutable,
@@ -507,7 +415,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       chatGptRoute: ports.chatGptRoute,
       setupSignInCheck: signIn.check.get,
       desktopAdmission,
-      activeAuthorityChangeKind,
+      authorityChanging: ports.desktopAuthority.changing,
     }));
   }
   let configurationSupportCache: ReturnType<
@@ -516,6 +424,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
 
   function configurationDeep() {
     return (configurationDeepCache ??= createConfigurationDeep({
+      authority: ports.desktopAuthority,
       configuration,
       desktopGoCore,
       secureMcpConnectorRuntime,
@@ -629,10 +538,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       cancelStartupConnectorResume: () => {
         connectorState.startupResumeCancelled.set(true);
       },
-      suppressConnectorTransportCurrent: () =>
-        connector.connectorTransportWatch.current?.suppressCurrent(),
-      invalidateConnectorTransport: () =>
-        connector.connectorTransportWatch.current?.invalidate(),
       connectorSetupReplies,
       configureSaveAndConnect: (command) =>
         configurationConnector().configureSaveAndConnect(command),
@@ -648,16 +553,10 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
     typeof createConfigurationObserved
   > | null = null;
 
-  async function configureDrainedWorkspaceChange(
-    command: WorkspaceConfigurationCommand,
-  ): Promise<ProductConfigurationResult> {
-    return configurationDrain().configureDrainedWorkspaceChange(command);
-  }
-
   async function configureNewProductRequest(
     value: unknown,
   ): Promise<ProductConfigurationResult> {
-    return configurationPipeline().configureNewProductRequest(value);
+    return configurationRequest().configureNewProductRequest(value);
   }
 
   function deliverConfigurationReply(
@@ -700,10 +599,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
 
   return {
     configureProduct,
-    /** The launch resume, which settles a saved file mark first. */
-    resumeSavedConnector: (
-      ...args: Parameters<ReturnType<typeof createMarkRecheck>["resume"]>
-    ) => markRecheck().resume(...args),
     /** Read by the bootstrap: nothing is retained before the owner exists. */
     credentialRecovery: () =>
       configurationConnectorCache?.credentialRecovery() ?? null,

@@ -31,7 +31,8 @@ type ChangeResult struct {
 }
 
 // Change admits one command and makes its change. Once admitted it runs to its
-// end whatever becomes of the caller.
+// end whatever becomes of the caller. A desktop that quits, or that an installed
+// update holds until it is called off, admits none.
 func (s *Service) Change(ctx context.Context, command ChangeCommand) (*ChangeResult, error) {
 	result := &ChangeResult{}
 	result.Outcome = s.change(context.WithoutCancel(ctx), command, result)
@@ -50,7 +51,16 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	if !known {
 		return s.refused(ctx, codeInput)
 	}
-	if code := rule.Refusal(s.facts()); code != "" {
+	if s.deps.Desktop.Closed() {
+		return s.refused(ctx, codeTransition)
+	}
+	// A check that lasts between its calls would refuse every change until it
+	// ends or its time runs out. A revocation ends it, unless something else
+	// refuses the command anyway.
+	if admission.Revokes(kind, command.Command.Text("access")) && !s.deps.Desktop.AgentActive() && !s.taken() {
+		s.deps.Connector.EndChecks()
+	}
+	if code := rule.Refusal(s.facts()); code != "" && !(code == admission.ConnectorStop && s.changing()) {
 		return s.refused(ctx, code)
 	}
 	apply := func() Outcome {
@@ -77,8 +87,11 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	}
 	defer release(Released{})
 	// The first look named the refusal without the reservation. A start or an
-	// Agent admission may have run whole since, so the facts are judged again
-	// now that none can.
+	// Agent admission may have run whole since, and a Quit begun, so the facts
+	// are judged again now that no other holder can move them.
+	if s.deps.Desktop.Closed() {
+		return s.refused(ctx, codeTransition)
+	}
 	if code := rule.Refusal(s.facts()); code != "" {
 		return s.refused(ctx, code)
 	}
@@ -108,6 +121,16 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	if ledger.Pending() {
 		return s.refused(ctx, codeTransition)
 	}
+	// The reservation refuses a start, not a check: with the slot nothing of the
+	// connector begins between its Stop and the end of the change. A
+	// verification of a folder claims the slot itself, as the check it is.
+	if kind != admission.VerifyFolder {
+		free, claimed := s.deps.Connector.Claim()
+		if !claimed {
+			return s.refused(ctx, admission.ConnectorStop)
+		}
+		defer free()
+	}
 	asked, err := s.deps.Connector.StopIdle(ctx)
 	if err != nil {
 		return s.unknown(ctx, codeUnconfirmed)
@@ -117,6 +140,12 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		return s.refused(ctx, codeTransition)
 	}
 	return apply()
+}
+
+// changing reports a change under way that has the slot of a connector which
+// neither runs nor starts: the refusal names its holder, not the connector.
+func (s *Service) changing() bool {
+	return s.taken() && !s.deps.Connector.Running() && !s.deps.Connector.Starting()
 }
 
 // facts is who holds the authority now. A connector that is starting holds it
@@ -145,7 +174,8 @@ type ReserveResult struct {
 }
 
 // Reserve takes the reservation and the connector's slot for a change of the
-// connector key. An unfinished original stop refuses it.
+// connector key. An unfinished original stop refuses it, and so does a desktop
+// that quits or that an installed update holds.
 func (s *Service) Reserve(ctx context.Context, _ ReserveCommand) (*ReserveResult, error) {
 	return s.reserve(context.WithoutCancel(ctx)), nil
 }
@@ -163,6 +193,9 @@ func (s *Service) reserve(ctx context.Context) *ReserveResult {
 			release(Released{})
 		}
 	}()
+	if s.deps.Desktop.Closed() {
+		return &ReserveResult{Outcome: s.refused(ctx, codeTransition)}
+	}
 	free, claimed := s.deps.Connector.Claim()
 	if !claimed {
 		return &ReserveResult{Outcome: s.refused(ctx, codeRunning)}
