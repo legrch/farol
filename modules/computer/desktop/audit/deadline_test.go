@@ -124,7 +124,7 @@ func (p *pipe) answers(id, status, code string) {
 }
 
 func TestAStalledLogAnswersUnknownAndNeverEndsThePipe(t *testing.T) {
-	batch := json.RawMessage(`{"writer":"` + writer + `","entries":[{"entry":` + entry + `}]}`)
+	batch := json.RawMessage(`{"writer":"` + writer + `","entries":[{"event":` + entry + `}]}`)
 	for side, methods := range map[string]func(Log) map[string]desktop.Method{
 		"host":   Log.Host,
 		"socket": func(l Log) map[string]desktop.Method { return l.Socket(desktop.Method{}) },
@@ -262,7 +262,7 @@ func TestACloseOverAStuckWriteIsBounded(t *testing.T) {
 	defer close(store.release)
 	log := New(composed(store), nil)
 	log.calls.bound = 10 * time.Millisecond
-	if status, code, _ := call(t, log.Host(), "operation.log.append", `{"writer":"`+writer+`","entries":[{"entry":`+entry+`}]}`); status != "unknown" || code != stalled {
+	if status, code, _ := call(t, log.Host(), "operation.log.append", `{"writer":"`+writer+`","entries":[{"event":`+entry+`}]}`); status != "unknown" || code != stalled {
 		t.Fatal(status, code)
 	}
 	began := time.Now()
@@ -278,7 +278,7 @@ func TestAWorkspaceRemovedDuringAStalledWriteIsNotNamedAfterIt(t *testing.T) {
 	log.calls.bound = 10 * time.Millisecond
 	host := log.Host()
 	call(t, host, "operation.log.labels", `{"workspaces":[{"id":"ws","label":"Docs"}]}`)
-	row := `{"writer":"` + writer + `","entries":[{"workspaceId":"ws","entry":{"id":"00000000-0000-4000-8000-000000000001","at":1790000000000,"source":"You","kind":"general.update","target":{"relativePath":"private.md"},"outcome":"done","code":null,"durationMs":1}}]}`
+	row := `{"writer":"` + writer + `","entries":[{"workspaceId":"ws","event":{"at":1790000000000,"source":"You","kind":"general.update","target":{"relativePath":"private.md"},"durationMs":1,"stated":{"outcome":"done","code":null}}}]}`
 	if status, _, _ := call(t, host, "operation.log.append", row); status != "unknown" {
 		t.Fatal(status)
 	}

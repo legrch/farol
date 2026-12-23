@@ -16,18 +16,52 @@ that directory: `modules/computer` holds the rules (`domain/audit`), the files
 TypeScript writer, so existing history opens and an earlier build reads what the
 core writes.
 
-Desktop and the Go MCP process only record. `apps/desktop/operations` classifies
-a result, keeps a bounded queue and sends it: Desktop over its host pipe, the
-MCP process over its admitted connector socket. A launch without a core, or
-without a state directory, records nothing.
+Desktop and the Go MCP process only record. `apps/desktop/operations` says what
+happened and sends it: Desktop over its host pipe, the MCP process over its
+admitted connector socket. It decides nothing about a row. A launch without a
+core, or without a state directory, records nothing.
 
-| Method                   | What it does                                                                                                      |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| `operation.log.append`   | Stores a batch of at most 64 entries. Each entry is answered `kept`, `refused` (outside the schema) or `unknown`. |
-| `operation.log.labels`   | Takes the owner's workspace names, or returns the current ones.                                                   |
-| `operation.log.snapshot` | Returns the retained log in pages of at most 256 KiB. Desktop only.                                               |
-| `operation.log.lookup`   | Returns one retained read diagnostic under the caller's current path authority.                                   |
-| `operation.log.flush`    | Stores a writer's counters; the closing flush also ends the background work of Desktop's core.                    |
+| Method                      | What it does                                                                                                                        |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `operation.log.append`      | Makes a row of each of at most 64 events and stores it. Each is answered `kept`, `refused` (no row can be made of it) or `unknown`. |
+| `operation.log.labels`      | Takes the owner's workspace names, or returns the current ones.                                                                     |
+| `operation.log.snapshot`    | Returns the retained log in pages of at most 256 KiB. Desktop only.                                                                 |
+| `operation.log.lookup`      | Returns one retained read diagnostic under the caller's current path authority.                                                     |
+| `operation.log.flush`       | Stores a writer's counters; the closing flush also ends the background work of Desktop's core.                                      |
+| `operation.log.interrupted` | Writes the notice of a command an earlier run left under way, once (Desktop only).                                                  |
+
+## Rules the core applies to a row
+
+An event carries the metadata of one operation (source, kind, target without its
+workspace, request ID, diagnostic), its time and duration, the sender's
+lifecycle ID and phase, the execution references of a command, and exactly one
+report of how it went:
+
+| Report     | What the sender gives                                                                         |
+| ---------- | --------------------------------------------------------------------------------------------- |
+| `stated`   | An outcome and code the caller itself states; every start is stated `pending`.                |
+| `answered` | The closed view of what an action returned or, marked `rejected`, of what it threw.           |
+| `thrown`   | The action threw before it returned a promise. The exception is not read.                     |
+| `stream`   | A model turn: the closed view of the first terminal frame, whether another came, and a break. |
+
+The closed view (`operations/answer.ts`) holds only the fields the rules read and
+in them only words of the vocabulary; anything else is `?`. Messages, bodies and
+names stay in the sender. `domain/audit` reads from a report the outcome and the
+code, mints the row ID, resolves the workspace, adds the fields of a command's
+row, keeps a diagnostic only for a read's own path refusal and counts a code
+outside the vocabulary. The rows it builds are replayed against rows, answers and
+streams recorded from the earlier desktop rules (`testdata/desktop-*.json`).
+
+A confirmed start of a command (`computer_shell_start`, `done`) is stored with
+its operation reference `accepted`; until then the sender only holds the one it
+asked for.
+
+At startup Desktop asks `operation.log.interrupted` when the last run left a
+command under way. The core writes the `FRESH_SESSION_INTERRUPTED_COMMAND_UNKNOWN`
+row only when it read the whole log and the row is not in it, under the same
+lock as every append, so it is written once. An append that is not confirmed is
+counted as an unrecorded uncertain entry and is not written again. The request
+is repeated only while provably not taken.
 
 ## Storage and outcomes
 
@@ -42,9 +76,9 @@ Recording is observability: `begin`, its completion callback and `record`
 validate bounded metadata, enqueue, and return without waiting. One batch is in
 flight at a time, in the order of recording, and a batch with its frame stays
 under 32 KiB, so that writing one does not make another request see
-backpressure. A workspace name change is sent between the entries recorded
+backpressure. A workspace name change is sent between the events recorded
 before and after it. At most 64 changes wait. Equal neighbours are one change
-and a change no queued entry depends on goes first. Where one with entries must
+and a change no waiting event depends on goes first. Where one with events must
 go, they are stored as `[unknown workspace]` and counted as rejected metadata;
 no entry is ever named by a change it did not follow.
 
@@ -52,7 +86,7 @@ The core answers a log call within ten seconds. Work that takes longer is
 answered `unknown` with `OPERATION_LOG_STALLED`; while it lasts later calls are
 not run and are answered `unavailable`/`handler_backpressure`, which a writer
 keeps and asks again. A name change stays queued until the core accepts it, and
-no entry recorded after it is sent before it. A write goes on, holding the log. A lookup or snapshot is
+no event recorded after it is sent before it. A write goes on, holding the log. A lookup or snapshot is
 cancelled when its answer is given up or its caller leaves, and a lookup begins
 no further authorization. Closing the core refuses new calls and waits, at most
 half a second, for the work under way before it releases what that work uses. A
@@ -104,18 +138,19 @@ previous-connection start, the target contains only the fixed `handle: "unrecogn
 execution authority and never reads command arguments, stdin or output.
 
 The recorder observes admission without granting it. Promise-based desktop
-observers enqueue their start observation first, invoke the action inside a guarded
+observers enqueue their start event first, invoke the action inside a guarded
 region, attach isolated settlement callbacks and return the exact original promise.
-A synchronous throw records `unknown` / `OPERATION_SYNC_THROW` and rethrows the
-exact original exception synchronously. Unclassified asynchronous rejections remain
-`unknown` / `OPERATION_OUTCOME_UNKNOWN`. They add no
-await or result transformation to health checks, Stop or Quit. The MCP tool
-adapter enqueues its start at the existing handler boundary. A flushed unmatched
-start remains pending across restart. Its separately appended observation supplies
-the actual result; the raw start line is never edited. Activity folds only such
-matched start markers. Explicit unknown and pending results remain immutable,
-including after a later independent read-back. A helper ACK is pending, not proof
-that an update was installed. No logger invokes retries or reconciliation.
+A synchronous throw is reported as `thrown`, which the core records as `unknown` /
+`OPERATION_SYNC_THROW`, and the exact original exception is rethrown
+synchronously. A rejection that says nothing of how it ended is recorded
+`unknown` / `OPERATION_OUTCOME_UNKNOWN`. They add no await or result
+transformation to health checks, Stop or Quit. The MCP tool adapter enqueues its
+start at the existing handler boundary. A flushed unmatched start remains pending
+across restart. Its separately appended observation supplies the actual result;
+the raw start line is never edited. Activity folds only such matched start
+markers. Explicit unknown and pending results remain immutable, including after a
+later independent read-back. A helper ACK is pending, not proof that an update was
+installed. No logger invokes retries or reconciliation.
 
 ## Closed vocabulary and field provenance (B9)
 
@@ -127,20 +162,22 @@ codes and outcome kinds to `done`, `refused`, `failed`, `unknown` or `pending`.
 `rate_limit_exceeded`, `invalid_api_key`, `insufficient_quota`,
 `invalid_request_error`, `context_length_exceeded`, and
 `content_policy_violation`. An unlisted result code or outcome kind becomes
-`unknown` / `OPERATION_CODE_UNMAPPED`; a raw code supplied directly to the recorder
-becomes `unknown` / `provider_error`. Each such observation increments the durable
-`unmappedCodes` diagnostic shown in Activity and support export; no raw value is
-retained. Absence remains null. New Farol classifications require an explicit source change
-before their detail is recordable. A regex, uppercase spelling, HTTP status suffix,
-provider failed-frame code, or handler refusal reason never extends the set.
+`unknown` / `OPERATION_CODE_UNMAPPED`; a raw code a caller states outside the
+vocabulary is stored as `provider_error`. The core counts each such row in the
+durable `unmappedCodes` diagnostic shown in Activity and support export; no raw
+value is retained or leaves the sender. Absence remains null. New Farol
+classifications require an explicit source change before their detail is
+recordable. A regex, uppercase spelling, HTTP status suffix, provider failed-frame
+code, or handler refusal reason never extends the set.
 
-The result observer reads string errors, structured error kinds/codes, Go outcome
-and phase fields, configuration evidence/connector receipts and MCP data. Unknown
-or unconfirmed evidence dominates every contradictory terminal assertion, including
-`ok: true`, explicit failure/refusal and HTTP errors. Pending evidence stays pending;
-`ok: false` alone supplies no refusal proof. Model terminal frames and handler
-reasons use the same mapping, and the recorder preserves unknown/pending codes at
-both entry points. `CHATGPT_CONVERSATION_UNCONFIRMED` therefore remains unknown.
+The core reads string errors, structured error kinds/codes, Go outcome and phase
+fields, configuration evidence/connector receipts and MCP data
+(`domain/audit/outcome.go`). Unknown or unconfirmed evidence dominates every
+contradictory terminal assertion, including `ok: true`, explicit failure/refusal
+and HTTP errors. Pending evidence stays pending; `ok: false` alone supplies no
+refusal proof. Model terminal frames and handler reasons use the same mapping,
+and a code that says unknown or pending outweighs a stated outcome.
+`CHATGPT_CONVERSATION_UNCONFIRMED` therefore remains unknown.
 
 `tests/unit/operations-outcome-inventory.ts` discovers TS contract/producer code
 literals and closed result discriminants, plus Go code/outcome constants in the
@@ -150,14 +187,15 @@ unmapped value and rejects duplicate mapping entries; it does not compare the
 mapping against another copied list of contract codes. Shape, precedence, redaction
 and persistence fixtures are source tests, not native or live-provider acceptance.
 
-`createTotalOperationsRecorder` validates before calling any sink, including
+`createTotalOperationsRecorder` validates metadata before calling any sink, including
 `begin`, `record`, finish handles and workspace labels. The strict store/read/export
 schemas independently reject records outside the vocabulary. Existing invalid disk
 lines are counted as corruption and excluded from snapshots/export; they are not
-rewritten or replayed. The core validates the same closed schema again before it
-stores an entry, with the lists generated into `domain/audit/inventory.go` by
-`tooling/generate-operation-vocabulary.mjs`. The HTTP model adapter uses the same code classifier before
-returning upstream refusal codes. Model SSE frames and action results remain
+rewritten or replayed. The core validates the same closed schema before it stores
+a row, with the lists generated from the TypeScript mapping into
+`domain/audit/inventory.go` by `tooling/generate-operation-vocabulary.mjs`. The
+HTTP model adapter uses the same vocabulary before returning upstream refusal
+codes. Model SSE frames and action results remain
 unchanged outside the diagnostic projection.
 
 | Stored field                            | Origin and recording rule                                                                                                                                                                                                          |
@@ -169,8 +207,8 @@ unchanged outside the diagnostic projection.
 | `target.relativePath`                   | Selected relative-path/directory metadata only after workspace resolution; existing bounded normalization removes control/format characters and rejects absolute paths, empty segments, traversal and backslashes. `.` is allowed. |
 | `target.command`                        | MCP's selected executable word or Farol's fixed Git action, reduced at the recorder boundary to `git` or `other`; no arbitrary tool-argument word survives.                                                                        |
 | `target.handle`, `target.start`         | Unmatched process arguments have no trusted start metadata; fixed `unrecognized` and `unknown` only. Matched starts retain their validated target; raw handles are never persisted.                                                |
-| `outcome`, `code`                       | Farol's closed outcome classifier and the single closed code set above. Provider, ChatGPT, process, tool and network text cannot add a value.                                                                                      |
-| `id`, `lifecycle.id`, `lifecycle.phase` | UUIDs minted by the store and exact `started`/`observed` phase. Adapter metadata cannot supply or override them.                                                                                                                   |
+| `outcome`, `code`                       | The core's closed outcome rules and the single closed code set above. Provider, ChatGPT, process, tool and network text cannot add a value.                                                                                        |
+| `id`, `lifecycle.id`, `lifecycle.phase` | Row UUID minted by the core; lifecycle UUID minted by the store and exact `started`/`observed` phase. Adapter metadata cannot supply or override them.                                                                             |
 | `at`, `durationMs`                      | Farol wall/monotonic clocks; finite, nonnegative safe integers. Duration is rounded locally; invalid numeric values are rejected.                                                                                                  |
 | Workspace label index                   | Only `workspaceId`/`label` selected from owner configuration; same name bounds, at most 128 pairs. Other configuration fields never reach the sink. Disk label values are validated again before substitution.                     |
 | Diagnostic/index counters               | Local increments or counts of validated/read records; nonnegative safe integers at the snapshot/export boundary. No external text or error message is retained.                                                                    |
@@ -217,8 +255,8 @@ for the pre-start checks and remaining incident hypothesis.
 ## Workspace resolution and target inventory (B14)
 
 The core resolves workspaces. Adapter metadata carries the workspace ID, and
-the queue sends it apart from the entry. The core resolves that exact ID against
-the owner index before it stores the entry, before any normalization. A caller
+the event carries it apart from its target. The core resolves that exact ID against
+the owner index before it stores the row, before any normalization. A caller
 cannot impersonate an ID by supplying its owner label, a control-character
 variant or a truncated prefix. Missing configuration resolves nothing. Unmatched
 workspace values become `[unknown workspace]`; relative paths and directories are
@@ -309,18 +347,14 @@ process started in its own backend generation and appends
 The interrupted-command notice and the passive health records stay in Desktop,
 which holds the lifecycle and connector state they need.
 
-The queue holds at most 1,024 observations and 1 MiB, the batch in flight
-included. Overflow evicts the oldest settled observation. Pending/unknown
-observations already queued are protected; a queued start becomes evictable only
-when its known terminal observation arrives. Every eviction increments the
-visible "N entries were not recorded" counter. A completion whose start was
-evicted still contains its lifecycle ID, target, outcome, code and duration. If
-every slot is protected, new observations are rejected from the log, with
-explicit separate counts for unrecorded pending/unknown observations; operations
-continue. Counters describe observations, so a begin/completion pair can count
-twice.
+The desktop's queue holds at most 1,024 events and 1 MiB, the batch in flight
+included. It gives up nothing it holds: a full queue loses the event that comes
+in, counted as not recorded and as uncertain, and Activity says that rows are
+missing. Operations continue. The last sixteenth of both limits is kept for ends
+and single records, so that a burst of starts cannot push them out. Counters
+describe events, so a begin/completion pair can count twice.
 
-While no core is attached, entries wait in that queue and are sent once it is.
+While no core is attached, events wait in that queue and are sent once it is.
 A batch is kept for another attempt only when nothing of it left the process. A
 batch whose answer is lost, or that the core could not write, is counted as
 unrecorded and is never sent again. A writer sends its counters only while the
@@ -351,7 +385,7 @@ returns the last snapshot marked as still reading, so a stalled profile disk
 cannot hang Activity or the support operation. Fresh process-local loss counters
 are still included, and reads are coalesced. Only a successful read is kept. A
 failed one answers the last good rows marked incomplete and claims no running
-operation; without a core it does so at once and counts the waiting entries as
+operation; without a core it does so at once and counts the waiting events as
 missing. The next successful or unchanged answer clears the mark. The
 interrupted-command notice is decided only on a complete read and is otherwise
 not written. The support report is a point-in-time view, not a flush
@@ -370,10 +404,12 @@ torn and corrupt lines, unsafe files, two writers, a full disk, paging, lookup
 and process ends, with golden rows frozen from the earlier TypeScript writer
 read and written byte for byte.
 
-`tests/unit/operations-log.test.ts` exercises use-case metadata/source mapping,
-classified outcomes, the queue bounds, lost answers, a missing core, Quit with a
-batch in flight, snapshot deadlines, privacy, SSE terminals and every updater
-port over an in-memory log (`tests/support/operations-log.ts`).
+The classification, row building, stream and interrupted-notice rules are Go
+tests of the same packages. `tests/unit/operations-log.test.ts` exercises
+use-case metadata/source mapping, what each observer reports, the queue bounds,
+name order, lost answers, a missing core, Quit with a batch in flight, snapshot
+deadlines, privacy, SSE terminals and every updater port over an in-memory log
+(`tests/support/operations-log.ts`).
 `tests/unit/operations-paths.test.ts` dispatches an MCP tool through real
 composition with fixture socket/lifecycle ports and checks that Desktop's store
 reads what the MCP process recorded under Desktop's names. The MCP table in

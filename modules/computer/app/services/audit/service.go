@@ -82,9 +82,7 @@ func (s *Service) current() []audit.Label {
 // failed counts a failure of the log's own work and publishes the count. A disk
 // that will not take it keeps it in memory, with no retry of its own.
 func (s *Service) failed(dropped int64) {
-	s.own.WriteFailures++
-	s.own.DroppedEntries += dropped
-	_ = s.Repository.SaveCounters(s.Repository.Writer(), s.own)
+	s.count(audit.Counters{WriteFailures: 1, DroppedEntries: dropped})
 }
 
 func (s *Service) prune() {

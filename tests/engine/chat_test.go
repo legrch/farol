@@ -28,10 +28,15 @@ func soon(within time.Duration) string {
 }
 
 // command is the next one the engine queued, nil if none came within the wait.
+// A Send is counted here, where the page receives it, whoever asked for it.
 func (p *page) command(within time.Duration) *wire.BrowserCommand {
 	p.e.t.Helper()
 	next := p.e.ok("chat.browser.next", wire.BrowserNext{DeadlineMillis: soon(within)}, "")
-	return data[wire.BrowserNextResult](p.e.t, "BrowserNextResult", next).Command
+	command := data[wire.BrowserNextResult](p.e.t, "BrowserNextResult", next).Command
+	if command != nil && command.Kind == "send" {
+		p.sends++
+	}
+	return command
 }
 
 // serve answers the next command, which must be of the given kind.
@@ -106,7 +111,6 @@ func (p *page) turn(status string) wire.ChatHandle {
 			IntentDigest: asked.IntentDigest, EvidenceId: "proof-" + asked.Binding.Lease.Identity.OperationId}}
 	})
 	serve(p, "send", func(asked wire.BrowserSend) any {
-		p.sends++
 		return wire.BrowserSent{Binding: asked.Binding, VerificationId: asked.Verification.EvidenceId, Status: status}
 	})
 	p.done(send)
@@ -125,16 +129,22 @@ func (p *page) done(id string) {
 }
 
 // sendsNothing requires that another Send of the turn is not served and that the
-// page is asked for nothing.
+// page is asked for nothing. The page is read while the engine holds the request:
+// a Send that it took up would wait there for the page, then fail like a refusal.
 func (p *page) sendsNothing(handle, operation string) {
 	p.e.t.Helper()
-	p.e.refused("chat.conversation.send", action(handle), operation)
+	asked := p.e.start("chat.conversation.send", action(handle), operation)
 	p.idle()
+	if response := p.e.await(asked); response.Result != nil && response.Result.Status == "ok" {
+		p.e.t.Fatalf("the second Send was served: %s", response.Result.Data)
+	}
 }
 
+// idle requires that nothing is queued for the page. Only an absence waits out
+// the window; the engine refuses one that a loaded machine can outlive.
 func (p *page) idle() {
 	p.e.t.Helper()
-	if command := p.command(50 * time.Millisecond); command != nil {
+	if command := p.command(time.Second); command != nil {
 		p.e.t.Fatalf("the engine asked the page to %s", command.Kind)
 	}
 }
@@ -225,7 +235,7 @@ func TestASendWithNoAnswerStaysUnknownAndIsNeverSentAgain(t *testing.T) {
 
 	e.kill(t)
 	next := &page{e: fx.start(t)}
-	next.idle()
+	next.sendsNothing(turn.HandleId, "send-after-restart")
 	if p.sends+next.sends != 1 {
 		t.Fatalf("%d sends", p.sends+next.sends)
 	}

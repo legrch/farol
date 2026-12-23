@@ -5,11 +5,13 @@ import type {
 } from "../../../src/apps/desktop/farol-model-endpoint";
 import type {
   OperationsRecorder,
-  OperationEntry,
+  OperationStatement,
 } from "../renderer/operations-contract";
-import { observeOperation, operationResult } from "./observe";
+import { closedAnswer } from "./answer";
+import { answered, observeOperation } from "./observe";
 
-/** Observe only closed terminal fields. Never retain request/response content. */
+/** Observe only closed terminal fields. Never retain request/response content.
+ * What the frames prove is for the log owner to say. */
 export function recordedModelTurn(
   recorder: OperationsRecorder,
   handler: FarolModelTurnHandler,
@@ -23,21 +25,19 @@ export function recordedModelTurn(
     } as const;
     const finish =
       recorder.begin?.(metadata) ??
-      ((
-        outcome: OperationEntry["outcome"],
-        code: string | null,
-        durationMs: number,
-      ) => recorder.record(metadata, outcome, code, durationMs));
-    let outcome: OperationEntry["outcome"] = "unknown";
-    let terminalCode: string | null = null;
-    let terminalObserved = false;
+      ((said: OperationStatement, code: string | null, durationMs: number) =>
+        recorder.record(metadata, said, code, durationMs));
+    let first: unknown;
+    let terminals = 0;
+    let broken = false;
     const observe = (frame: FarolModelSseEvent) => {
       if (
         ![
           "response.completed",
           "response.failed",
           "response.incomplete",
-        ].includes(frame.event)
+        ].includes(frame.event) ||
+        terminals++
       )
         return;
       const record = (v: unknown): Record<string, unknown> =>
@@ -46,40 +46,28 @@ export function recordedModelTurn(
           : {};
       const data = record(frame.data);
       const response = record(data.response);
-      const result = operationResult({
+      first = closedAnswer({
         outcome: frame.event,
         error: response.error ?? data.error,
         status: response.status,
       });
-      // Multiple terminal frames cannot establish a single confirmed completion.
-      if (terminalObserved) {
-        outcome = "unknown";
-        if (terminalCode !== "OPERATION_CODE_UNMAPPED")
-          terminalCode = "MODEL_TERMINAL_UNCONFIRMED";
-      } else {
-        outcome = result.outcome;
-        terminalCode =
-          result.code ??
-          (frame.event === "response.failed" ? "MODEL_RESPONSE_FAILED" : null);
-        terminalObserved = true;
-      }
     };
     const record = () =>
       finish(
-        outcome,
-        terminalCode ??
-          (outcome === "unknown" ? "MODEL_TERMINAL_UNCONFIRMED" : null),
+        {
+          stream: {
+            ...(first === undefined ? {} : { first }),
+            repeated: terminals > 1,
+            broken,
+          },
+        },
+        null,
         performance.now() - started,
       );
     try {
       const result = await handler(request);
       if (!result.ok) {
-        const classified = operationResult(result);
-        finish(
-          classified.outcome,
-          classified.code,
-          performance.now() - started,
-        );
+        finish(answered(result), null, performance.now() - started);
         return result;
       }
       if ("stream" in result) {
@@ -93,9 +81,7 @@ export function recordedModelTurn(
                 yield frame;
               }
             } catch (error) {
-              outcome = "unknown";
-              if (terminalCode !== "OPERATION_CODE_UNMAPPED")
-                terminalCode = "MODEL_TERMINAL_UNCONFIRMED";
+              broken = true;
               throw error;
             } finally {
               record();

@@ -4,7 +4,6 @@ export const cloudDeferredFiles = Object.freeze(
   [
     ...[
       "promotion-apply.test.mjs",
-      "core-profile-storage.test.ts",
       "go-core-startup.test.ts",
       "chat-operation-ledger.test.ts",
       "update-archive.test.mjs",
@@ -140,9 +139,12 @@ export const nativeLockFiles = Object.freeze([
 // Cloud runs these over a Linux stand-in for Apple's interpreter and its
 // renameatx_np (tests/support/linuxhelper.py), which is no evidence about the
 // helper on macOS. The native scope therefore keeps running them too.
+// core-profile-storage stands in for nothing: it is the same real filesystem
+// calls on both, and a Linux pass is no evidence about them on macOS.
 export const nativeHelperFiles = Object.freeze([
   "src/modules/computer/app/service/readonly.test.ts",
   "src/modules/computer/infra/native/readonly.test.ts",
+  "tests/integration/core-profile-storage.test.ts",
   "tests/integration/native-mutable-workspace.test.ts",
   "tests/integration/readonly-computer-digest.test.ts",
   "tests/integration/repository-config-access.test.ts",

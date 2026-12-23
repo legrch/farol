@@ -442,8 +442,22 @@ describe("host.discover-codex", () => {
     });
     expect(s.boundary.discoverExecutables).toHaveBeenCalledExactlyOnceWith(
       "codex",
+      s.boundary.desktopGoCore(),
     );
     expect(s.verifyCodexExecutable).not.toHaveBeenCalled();
+  });
+
+  it("says in the evidence that a search was not finished", async () => {
+    const s = scene();
+    s.boundary.discoverExecutables.mockResolvedValue({
+      candidates: [],
+      searched: [],
+      incomplete: true,
+    } as never);
+    expect(await s.run({ kind: "host.discover-codex" })).toMatchObject({
+      ok: true,
+      evidence: { kind: "host.codex-discovery", incomplete: true },
+    });
   });
 
   it("classifies a discovery failure", async () => {
@@ -458,6 +472,16 @@ describe("host.discover-codex", () => {
 
 describe("host.select-discovered-codex", () => {
   const select = { kind: "host.select-discovered-codex", path: "/fixture/x" };
+
+  it("verifies nothing when the search for the candidate fails", async () => {
+    const s = scene();
+    s.boundary.reverifyDiscoveredCandidate.mockRejectedValue(new Error("boom"));
+    expect(await s.run(select)).toMatchObject({
+      ok: false,
+      error: "CODEX_HOST_DISCOVERY_FAILED",
+    });
+    expect(s.verifyCodexExecutable).not.toHaveBeenCalled();
+  });
 
   it("refuses first while a Codex task is active", async () => {
     const s = scene();
