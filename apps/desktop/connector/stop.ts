@@ -5,7 +5,7 @@ import { observeOperation } from "../operations/observe";
 import type { OperationsStore } from "../operations/store";
 
 // Stopping the one Secure MCP connector and confirming that it stopped: the
-// private lifecycle that start and stop share, and the ordered stop path that
+// hold on the launch root that start and stop share, and the ordered stop path that
 // drains an in-flight start, stops the connector and the Go owner, then confirms
 // the lifecycle. Main keeps every owner; each `let`
 // there is a late getter here, so the optional arguments default to the live
@@ -13,9 +13,10 @@ import type { OperationsStore } from "../operations/store";
 // here retries a stop or reinterprets a
 // failure: an unconfirmed stop is thrown, never acknowledged.
 
-// The three calls the stop path makes on the private lifecycle. Main's own
-// lifecycle has more, which consumers outside this path still call.
+// The calls the stop path makes on the hold. It has more, which consumers
+// outside this path still call.
 export type StopLifecycle = Readonly<{
+  untouched: () => boolean;
   beginStop: () => Promise<void>;
   waitForStop: () => Promise<void>;
   confirmStop: () => Promise<void>;
@@ -25,9 +26,7 @@ export type ConnectorStopPorts<L extends StopLifecycle> = Readonly<{
   secureMcpConnectorRuntime: () => SecureMcpConnectorRuntime | null;
   desktopGoCore: () => DesktopGoCore | null;
   operationsStore: () => OperationsStore;
-  statePaths: () => Readonly<{ secureMcpLaunch: string }>;
-  // The concrete lifecycle is a module class; main builds it.
-  createLifecycle: (secureMcpLaunch: string) => L;
+  createLifecycle: () => L;
 }>;
 
 export function createConnectorStop<L extends StopLifecycle>(
@@ -37,16 +36,13 @@ export function createConnectorStop<L extends StopLifecycle>(
     secureMcpConnectorRuntime,
     desktopGoCore,
     operationsStore,
-    statePaths,
     createLifecycle,
   } = ports;
 
   let desktopComputerMcpLifecycle: L | null = null;
   function computerMcpLifecycle(): L {
     // Boot owns one lifecycle so concurrent Start/Stop share stop admission.
-    desktopComputerMcpLifecycle ??= createLifecycle(
-      statePaths().secureMcpLaunch,
-    );
+    desktopComputerMcpLifecycle ??= createLifecycle();
     return desktopComputerMcpLifecycle;
   }
 
@@ -78,6 +74,18 @@ export function createConnectorStop<L extends StopLifecycle>(
       return;
     }
     const lifecycle = computerMcpLifecycle();
+    // No core ever started and no connector runs: nothing of this run is there
+    // to stop, so a Quit ends cleanly. Nothing is confirmed by leaving, and the
+    // owner's Stop, which carries a reason, is still asked and fails.
+    if (
+      !core &&
+      reason === undefined &&
+      originalStopParent === undefined &&
+      inFlightStart === null &&
+      !connector.isRunning() &&
+      lifecycle.untouched()
+    )
+      return;
     await observeOperation(
       operationsStore(),
       { source: "You", kind: "connection.stop", target: {} },

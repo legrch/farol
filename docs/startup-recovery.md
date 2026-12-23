@@ -151,8 +151,21 @@ marker owner. A dead marker owner permits preservation only, not a claim that
 the old process or operation succeeded. Settings integrity remains mandatory;
 no reset, default repair or permission migration qualifies an interrupted profile.
 
-The new Go child obtains the existing exclusive Computer owner before creating
-new Chat state. It holds the existing fresh-session, lifecycle, handoff and result
+The new Go child takes the connector's launch root before it creates anything
+and holds it through the whole composition of its owners, in this order:
+
+1. It takes the lifetime lock exclusively, waiting up to five seconds for a
+   member that is just leaving. A member that stays refuses the start.
+2. It refuses an unsettled preparation and revokes the old prepared launches.
+3. It composes the native runtime: the profile roots, the Access Store, the
+   fresh-session claim, the journal, browser exchange, result store, Chat
+   lifecycle and the connector's ingress and settings owners.
+4. It preserves the legacy Shell markers, then gives the lifetime up and serves.
+
+A failure in step 1 or 2 has created nothing. One in step 4 leaves the new owner
+unused: the start fails and reports nothing about it.
+
+It holds the existing fresh-session, lifecycle, handoff and result
 claims when present. The fresh-session claim is a retained flock resource, not a
 permanent restriction on future capabilities. Busy, partial or changed claims
 refuse. Each new `chat/fresh-<generation-hash>/chat` is created exclusively and
@@ -188,12 +201,11 @@ close-on-exec, never duplicated or passed to a child, and closed after the claim
 so a clean Close reports a failed close as before and process death frees the
 lock. An older Farol version does not know this lock and is not excluded by it.
 
-Desktop holds the existing MCP exclusive lifetime lock through Go admission.
-Active MCP leases refuse startup; safe old instance markers are retained as
+Desktop takes no part in that lock. Safe old instance markers are retained as
 history. Original prepared launches are revoked, not replayed. Incomplete
-reconciliation still refuses. The
-in-memory current-start permission neither fabricates an old stop ACK nor
-survives a new stop revision or a new lifecycle owner.
+reconciliation still refuses. The in-memory current-start permission neither
+fabricates an old stop ACK nor survives a new stop revision or a new lifecycle
+owner.
 
 Fresh admission forwards separately qualified mutation storage, Shell resources
 and Codex read selection. Their existing authority and confinement still apply.
@@ -218,13 +230,11 @@ fresh runtime or remove its independently approved capabilities. Flock does not
 prove group cleanup: the watchdog remains responsible for its existing EOF-driven
 group stop, and escaped `setsid` descendants remain outside that guarantee.
 
-Fresh startup also preserves legacy `shell-*` execution-fence markers as
-`unresolved-shell-*` in the same private directory. It holds MCP exclusion,
-waits for new native Go admission, then borrows the existing exclusive execution
-admission lock before renaming. Bytes, inode and modification time are retained,
-including empty or partial marker contents. Unsafe files and destination
-collisions refuse without overwriting history. If preservation fails after Go
-admission, startup aborts that unreturned core. Ordinary prepare/Stop/admission
+Step 4 preserves legacy `shell-*` execution-fence markers as `unresolved-shell-*`
+in the same private directory. The start still keeps every member out, and takes
+the exclusive execution admission lock before renaming. Bytes, inode and
+modification time are retained, including empty or partial marker contents.
+Unsafe files and destination collisions refuse without overwriting history. Ordinary prepare/Stop/admission
 keeps its existing refusal while original shell markers remain.
 
 The read-only `core.fresh.status` observation reports only whether this history

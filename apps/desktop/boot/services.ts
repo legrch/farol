@@ -13,6 +13,7 @@ import { retainedRoutes } from "../host/stop";
 import { exposeRelayDirectory } from "../host/witness";
 import { createBridge } from "../runtime/bridge";
 import { createUpdateDockAttention } from "../update/attention";
+import { ComputerLifetime } from "../connector/lifetime";
 import { createInstalledUpdateHost } from "../update/host";
 import { configurationNotice } from "../window/notify";
 import type { DesktopBase } from "./base";
@@ -103,8 +104,8 @@ export function composeServices(
     embeddedBrowserEnabled: base.embeddedBrowserEnabled,
     chatGptTaskAdmissionReady: base.chatGptTaskAdmissionReady,
     showMessageBox: (owner, options) => dialog.showMessageBox(owner, options),
-    createLifecycle: parts.createComputerLifecycle,
-    clearConnectorVerificationReceipt: parts.clearConnectorVerificationReceipt,
+    createLifecycle: () =>
+      new ComputerLifetime(() => cells.desk.goCore.get()?.lifetime ?? null),
   });
 
   const installedUpdates = createInstalledUpdateHost({
@@ -154,6 +155,7 @@ export function composeServices(
       (await retainedConversation.saved()) &&
       (await operationLedger.saved()),
     launchRoot: () => statePaths().secureMcpLaunch,
+    drained: (work) => connectorHost.computerMcpLifecycle().drained(work),
     stopConnector: connectorHost.stopAndConfirmComputerMcp,
     startConnector: (...args) =>
       connectorHost.start().startSecureMcpConnector(...args),

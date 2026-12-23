@@ -1833,12 +1833,6 @@ it.each(recorderCases)(
         { profileId: "profile", backendGeneration: "backend" },
         {
           operations,
-          fence: {
-            acquireAdmission: async () => ({
-              admitted: true,
-              release: async () => {},
-            }),
-          },
         },
       );
       const index = registration.mock.calls.findIndex(

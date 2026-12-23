@@ -177,12 +177,6 @@ async function mcp(capability = true) {
     opened().execution,
     selected.client.verifiedContext,
     {
-      fence: {
-        acquireAdmission: async () => ({
-          admitted: true,
-          release: async () => {},
-        }),
-      },
       ...(reader ? { codexRead: reader } : {}),
     },
   );

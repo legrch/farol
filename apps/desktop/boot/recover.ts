@@ -1,5 +1,4 @@
 import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/record";
-import type { PrivateConnectorKeyStore } from "../connector/key";
 import { runDesktopStartupBoundary } from "../host/reason";
 import type { ProductConfigurationService } from "../configuration/product";
 import {
@@ -9,7 +8,6 @@ import {
   recoveredOperations,
 } from "../chat/recover";
 import { startupRouteOptions } from "../chat/route";
-import { settleConnectorCredential } from "../connector/credential";
 import type { DesktopBase } from "./base";
 import type { DesktopSteps } from "./steps";
 import type { Admission } from "./steps";
@@ -22,7 +20,6 @@ export async function recoverChat(
   done: DesktopSteps,
   admission: Admission,
   configuration: ProductConfigurationService,
-  credentialStore: PrivateConnectorKeyStore,
   proceed: () => void,
 ): Promise<void> {
   const { cells } = base;
@@ -30,11 +27,9 @@ export async function recoverChat(
   const { freshStartup } = admission;
   const chatGptUrl = cells.chat.homeUrl.get();
   const e2eChatGptOrigin = cells.chat.e2eOrigin.get();
-  await settleConnectorCredential({
-    store: credentialStore,
-    configuration,
-    forgetStore: () => cells.connector.credentialStore.set(null),
-  });
+  // Go records whether a connector key is saved, before any start or resume. A
+  // key file it cannot read records nothing and does not stop the launch.
+  await configuration.custody("settle", {});
   proceed();
   await recoverChatGptTask({
     recover: async () =>

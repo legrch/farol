@@ -10,28 +10,12 @@ import {
 } from "../chat/summary";
 import { CodexContextContinuity, type HandoffLimits } from "./continuity";
 
-// Ordinary Computer tools are fenced while a summary-only phase runs. Go says
-// when; the records are the connector's.
-export type ContextFence = Readonly<{
-  raise(
-    input: Readonly<{ operationId: string; taskId: string }>,
-  ): Promise<void>;
-  lower(operationId: string): Promise<void>;
-  release(taskId: string): Promise<void>;
-  reconcile(
-    unresolved: ReadonlyArray<
-      Readonly<{ operationId: string; taskId: string }>
-    >,
-  ): Promise<void>;
-}>;
-
 export type CodexContextControllerOptions = Readonly<{
   ownerId: string;
   providerProfileId: string;
   // The bridge to Go's context owner; null without a Go core.
   connect: (callbacks: ContextSessionCallbacks) => ContextSessionBridge | null;
   summaryRoutes: ContextSummaryRoutes;
-  fence?: ContextFence;
   // Whether a task is live in the product; a thread that is not starts
   // under first-turn rules and never receives the residue of a closed task.
   liveTask?: (taskId: string) => boolean;
@@ -87,30 +71,12 @@ export async function createCodexContextController(
   const session = options.connect({
     ask: async (ask, link) => {
       const operationId = ask.operation ?? "";
-      const taskId = ask.task ?? "";
       switch (ask.kind) {
         case "handoff": {
           const code = continuity?.handoff(operationId, ask.checkpoint ?? "");
           if (code === undefined) throw new Error("CONTEXT_NOT_OPEN");
           return code ? { code } : {};
         }
-        case "raise":
-          await options.fence?.raise({ operationId, taskId });
-          return {};
-        case "lower":
-          await options.fence?.lower(operationId);
-          return {};
-        case "release":
-          await options.fence?.release(taskId);
-          return {};
-        case "reconcile":
-          await options.fence?.reconcile(
-            (ask.fenced ?? []).map((item) => ({
-              operationId: item.operation,
-              taskId: item.task,
-            })),
-          );
-          return {};
         default:
           return pages.ask(ask, link);
       }

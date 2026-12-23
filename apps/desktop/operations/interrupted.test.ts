@@ -110,7 +110,8 @@ it.each(["core", "lifecycle", "missing core"])(
                 broken === "core" ? fail() : true,
             },
       operationsStore: () => operations,
-      archivedShell: broken === "lifecycle" ? fail : () => false,
+      archivedShell:
+        broken === "lifecycle" ? async () => fail() : async () => false,
       warn,
     });
     expect(warn).toHaveBeenCalledWith(

@@ -14,9 +14,6 @@ function fixture() {
   };
   const callerRelay = vi.fn(() => null);
   const thread = assembleTaskThread({
-    statePaths: () => {
-      throw new Error("UNEXPECTED_PATHS");
-    },
     contextOwnerId: "owner",
     contextProviderProfileId: "profile",
     contextModel: "model",

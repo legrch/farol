@@ -5,7 +5,6 @@ import {
   taskContextView,
   type CodexContextController,
   type CodexContextControllerOptions,
-  type ContextFence,
   type createCodexContextController,
 } from "../provider/context";
 import { taskOf, tasksOf, type TaskOwner } from "./owner";
@@ -22,25 +21,17 @@ import type { ChatSessionRestored } from "../bridge/wire";
 import { createCell } from "../host/cell";
 
 // The Route B and context-controller host: the page of a Codex host thread's
-// first turn, the private context controller with the connector's execution
-// fence, the Route B runtime and the restart reconciliation that brings the
-// fence in line with Go's context store before any work is admitted.
-// The controller, the fence, the last fence recovery and the runtime are read
+// first turn, the private context controller, the Route B runtime and the
+// restart reconciliation in which Go brings the execution fence in line with its
+// context store before any work is admitted.
+// The controller, the last fence recovery and the runtime are read
 // or written by main as well (Quit closes the runtime, the connector start
-// reads the recovery, the bridge and the task cleanup read the fence), so the
+// reads the recovery, the bridge reads the controller), so the
 // owner exposes them as cells and main reads and writes through them at the
 // same places it always did. Main keeps every other owner; each `let` there is
 // a late getter here, and the concrete constructors are ports.
 
-// What a summary's fence and the context controller need from the connector's
-// execution fence.
-export type ExecutionFence = ContextFence;
-
 export type ContextHostPorts = Readonly<{
-  statePaths: () => Readonly<{
-    state: string;
-    secureMcpLaunch: string;
-  }>;
   contextOwnerId: string;
   contextProviderProfileId: string;
   contextModel: string;
@@ -67,14 +58,12 @@ export type ContextHostPorts = Readonly<{
   ) => ChatGptRoute;
   // The bridge to Go's context owner; null without a Go core.
   connectContextSession: CodexContextControllerOptions["connect"];
-  createExecutionFence: (root: string) => ExecutionFence;
   createCodexContextController: typeof createCodexContextController;
   startRouteBRuntime: typeof startRouteBRuntime;
 }>;
 
 export function createContextHost(ports: ContextHostPorts) {
   const {
-    statePaths,
     contextOwnerId,
     contextProviderProfileId,
     contextModel,
@@ -90,15 +79,11 @@ export function createContextHost(ports: ContextHostPorts) {
     createLiveChatGptRoute,
     createContextSummaryFallbackRoute,
     connectContextSession,
-    createExecutionFence,
     createCodexContextController,
     startRouteBRuntime,
   } = ports;
 
   const contextController = createCell<CodexContextController | null>(null);
-  // The connector's execution fence for summary-only phases, shared with the
-  // MCP process through the launch root; it exists once the controller does.
-  const executionFence = createCell<ExecutionFence | null>(null);
   // What the last start's fence recovery concluded; the Computer connector is
   // not started while it holds nothing (or never ran).
   const summaryFenceRecovery = createCell<SummaryFenceRecovery | null>(null);
@@ -151,20 +136,17 @@ export function createContextHost(ports: ContextHostPorts) {
   }
 
   async function initializeCodexContextController(): Promise<void> {
-    // While a summary-only phase runs, the connector's Computer tools are
-    // fenced through the launch root its MCP process reads. A summary a crash
-    // interrupted may still be running on its page, so the fence a previous
-    // process raised is never cleared here: reconcileContextAfterRestart has
-    // Go bring it in line with its context store before any work is admitted.
-    const fence = createExecutionFence(statePaths().secureMcpLaunch);
-    executionFence.set(fence);
+    // While a summary-only phase runs, Go fences the connector's Computer
+    // tools. A summary a crash interrupted may still be running on its page, so
+    // the fence a previous run raised is never cleared here:
+    // reconcileContextAfterRestart has Go bring it in line with its context
+    // store before any work is admitted.
     contextController.set(
       await createCodexContextController({
         ownerId: contextOwnerId,
         providerProfileId: contextProviderProfileId,
         connect: connectContextSession,
         liveTask: (taskId) => owner.ref(taskId) !== null,
-        fence,
         summaryRoutes: {
           retained: (task) => liveTaskRoutes.get(task.taskId) ?? null,
           createFallback: createContextSummaryFallbackRoute,
@@ -258,7 +240,6 @@ export function createContextHost(ports: ContextHostPorts) {
 
   return {
     controller: contextController,
-    fence: executionFence,
     recovery: summaryFenceRecovery,
     routeB: routeBRuntime,
     openRouteBTask,

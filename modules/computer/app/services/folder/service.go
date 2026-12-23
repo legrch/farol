@@ -9,9 +9,10 @@
 // the owner is given although something was recorded: a folder check that
 // found the folder refused, or a verification that first withdrew its evidence.
 //
-// mu guards the pick, the preview, the receipts and the one edit under way. It
-// is held over no write, no inspection, no read and no edit; under it only the
-// settings owner's snapshot and the edit owner's readiness are asked.
+// mu guards the pick, the preview, the receipts, the one edit under way and the
+// folders being measured. It is held over no write, no inspection, no read, no
+// measurement and no edit; under it only the settings owner's snapshot and the
+// edit owner's readiness are asked.
 package folder
 
 import (
@@ -99,11 +100,14 @@ type Service struct {
 	preview  *preview
 	receipts map[string]capability.FolderReceipt
 	editing  bool
+	// measuring are the launch check's measurements under way, by root.
+	measuring map[string]*measurement
 }
 
 // New composes the owner. Nothing is read or written.
 func New(deps Dependencies) *Service {
-	return &Service{deps: deps, mu: make(gate, 1), receipts: map[string]capability.FolderReceipt{}}
+	return &Service{deps: deps, mu: make(gate, 1), receipts: map[string]capability.FolderReceipt{},
+		measuring: map[string]*measurement{}}
 }
 
 func done() Outcome               { return Outcome{Status: Done} }

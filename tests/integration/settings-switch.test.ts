@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { BridgeError, type Client } from "../../apps/desktop/bridge/client";
 import { ownerComputerConsentDigest } from "../../src/modules/computer/infra/repo/consent";
 import { guidedSettingsFixture } from "../fixtures/guided-onboarding";
+import { createFolderCommands } from "../../apps/desktop/configuration/folder";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
@@ -204,7 +205,6 @@ describe("no core", () => {
       await rail(service),
       await service.renameComputer("Nobody"),
       await service.clearCodexHost(),
-      await service.clearPendingWorkspaceEdit("older"),
     ])
       expect(answer).toMatchObject({
         ok: false,
@@ -374,41 +374,49 @@ describe("a file that cannot be read", () => {
   );
 });
 
-describe("Quit and an installed update around a change", () => {
-  const idle = () => false;
-  const admission = () =>
-    new DesktopAdmission({
-      chatGptReadonlyTask: idle,
-      directChatStart: idle,
-      chatGptAttachmentTask: idle,
-      workspaceEdit: idle,
-      codexAgent: idle,
-      hostCheck: idle,
-      connectorStart: idle,
-    });
+const idle = () => false;
+const admission = () =>
+  new DesktopAdmission({
+    chatGptReadonlyTask: idle,
+    directChatStart: idle,
+    chatGptAttachmentTask: idle,
+    workspaceEdit: idle,
+    codexAgent: idle,
+    hostCheck: idle,
+    connectorStart: idle,
+  });
 
-  it("is not asked of Go once Quit has claimed", async () => {
+describe("Quit and an installed update around a change", () => {
+  it("withdraws no vanished folder once Quit has claimed", async () => {
     const root = await directory();
     const service = await served(root);
+    const gone = path.join(await directory(), "gone");
+    expect(
+      (
+        await service.addReadonlyWorkspace({
+          root: gone,
+          label: "Gone",
+          rootIdentity: { device: "1", inode: "2" },
+        })
+      ).ok,
+    ).toBe(true);
     const saved = await bytes(root);
     const gate = admission();
     gate.beginQuit();
 
     await expect(
-      service.withdrawDriftedWorkspaceChecks(
-        [
-          {
-            workspaceId: randomUUID(),
-            root: "/synthetic",
-            rootIdentity: { device: "1", inode: "2" },
-            observed: "{}",
-          },
-        ],
-        () => !gate.closed(),
-      ),
+      service.folder("withdraw", {
+        facts: {
+          agent: false,
+          connecting: false,
+          closed: gate.closed(),
+          editing: false,
+        },
+      }),
     ).resolves.toMatchObject({
-      ok: false,
-      error: "AUTHORITY_CHANGE_IN_PROGRESS",
+      status: "refused",
+      code: "AUTHORITY_CHANGE_IN_PROGRESS",
+      answer: { vanished: 1, settled: false },
     });
     await expect(bytes(root)).resolves.toBe(saved);
   });
@@ -497,16 +505,40 @@ describe("a guarded edit and an installed update", () => {
           )
         ).ok,
       ).toBe(true);
-      const edit = (operationId: string) =>
-        host.editSettingsWorkspace(
-          operationId,
-          ready(service).computer.generation,
+      const folders = createFolderCommands({
+        configuration: () => service,
+        configurationFailure: (error) => ({
+          ok: false,
+          error,
+          snapshot: service.snapshot(),
+        }),
+        folderLink: () => host.documents,
+        codexAgentOperationActive: idle,
+        desktopAdmission: admission(),
+        secureMcpConnectorRuntime: () => null,
+        runtime: () => null,
+        selectedWorkspace: async () => "cancelled",
+        pickedWorkspaceFile: async () => ({ path: note }),
+        getPreviewedEdit: () => null,
+        setPreviewedEdit: () => undefined,
+      });
+      const edit = async () => {
+        const previewed = await folders.configureAdmittedFolder({
+          kind: "computer.prepare-workspace-edit",
           workspaceId,
-          "note.md",
-          createHash("sha256").update("before\n").digest("hex"),
-          "before",
-          "after",
-        );
+        });
+        if (
+          !previewed.ok ||
+          previewed.evidence?.kind !== "computer.workspace-edit-preview"
+        )
+          throw new Error("preview missing");
+        return folders.configureAdmittedFolder({
+          kind: "computer.apply-workspace-edit",
+          operationId: previewed.evidence.operationId,
+          oldText: "before",
+          newText: "after",
+        });
+      };
 
       // The updater, still TypeScript, holds the one lease.
       const update = await acquirePromotionLease(
@@ -515,24 +547,16 @@ describe("a guarded edit and an installed update", () => {
         "promotion",
       );
       expect(update).not.toBeNull();
-      const refused = await edit(randomUUID()).then(
-        (result) => result.result?.phase,
-        (error: unknown) => (error as Error).message,
-      );
-      expect(refused).not.toBe("completed");
+      expect((await edit()).ok).toBe(false);
       await expect(fs.readFile(note, "utf8")).resolves.toBe("before\n");
       await releasePromotionLease(update!);
 
-      const operationId = randomUUID();
-      await expect(edit(operationId)).resolves.toMatchObject({
-        result: { phase: "completed" },
+      await expect(edit()).resolves.toMatchObject({
+        ok: true,
+        evidence: { kind: "computer.workspace-mutation", operation: "edit" },
       });
       await expect(fs.readFile(note, "utf8")).resolves.toBe("after\n");
-      // Go holds the lease until the desktop gives the edit's hold up.
-      await expect(
-        acquirePromotionLease(userData, "next-build", "promotion"),
-      ).resolves.toBeNull();
-      await service.releaseWorkspaceEditLease(operationId);
+      // Go gave its hold up with the answer.
       const after = await acquirePromotionLease(
         userData,
         "next-build",

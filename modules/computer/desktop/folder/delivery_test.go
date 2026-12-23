@@ -191,4 +191,12 @@ func TestEditsAreComposedOnlyOfEveryPart(t *testing.T) {
 			t.Error(name, edits, err)
 		}
 	}
+	// A launch without a mutation owner serves the commands with no edit.
+	var none *composing
+	if edits, err := EditsOf(none, s, published); err != nil || edits.Delivery != nil || edits.Ready(context.Background()) == nil {
+		t.Error("no mutation owner", edits, err)
+	}
+	if edits, err := EditsOf(owner, s, published); err != nil || edits.Delivery == nil {
+		t.Error("a mutation owner", edits, err)
+	}
 }

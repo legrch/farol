@@ -138,7 +138,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 		t.Fatal(err)
 	}
 	s, err := composeConnector(ctx, root, j, clock, func(ctx context.Context, b wire.ComputerConnectorBinding, m map[string]desktop.Method) (connectorEndpoint, error) {
-		listener, err := desktop.StartConnector(ctx, b, m)
+		listener, err := desktop.StartConnector(ctx, b, m, nil)
 		return connectordesktop.NewListener(listener), err
 	}, store, store)
 	if err != nil {
@@ -355,7 +355,7 @@ func TestNativeComputerConnectorOpenPublishesLaunchThroughTheWrappedListener(t *
 	// Cleanup is registered as soon as the real listener exists, so a failed
 	// Open still settles it and removes the owned root.
 	s.Dial = func(ctx context.Context, b wire.ComputerConnectorBinding, m map[string]desktop.Method) (connectorEndpoint, error) {
-		listener, err := desktop.StartConnector(ctx, b, m)
+		listener, err := desktop.StartConnector(ctx, b, m, nil)
 		if err == nil && listener != nil {
 			socket := listener.Endpoint().SocketPath
 			root := filepath.Dir(socket)

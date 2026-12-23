@@ -273,7 +273,25 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
     expect(phase).toBe("verified");
     return { ok: true, snapshot: snapshot() };
   });
+  // Go's answer about a claim of the app check, and its attachment record.
   const legacyExists = vi.fn(async () => false);
+  const custody = async (call: string) => ({
+    result:
+      call === "attach"
+        ? await recordSecureMcpAttachment()
+        : { ok: true, snapshot: snapshot() },
+    answer: {
+      status: "done",
+      attempted: call === "attempted" && (await legacyExists()),
+      evidence: {
+        runtimeGeneration: "b".repeat(64),
+        computerGeneration: "1",
+        workspaceId: empty ? undefined : fixtureWorkspaceId,
+        challengeSha256: "c".repeat(64),
+        receiptSha256: digest,
+      },
+    },
+  });
   const context = vm.createContext(
     admissionFixture({
       runExplicitConnectionCheck,
@@ -288,7 +306,7 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
       connectorWorkspaceSelection,
       ProductConfigurationResultSchema,
       desktopGoCore: core,
-      configuration: { snapshot, recordSecureMcpAttachment },
+      configuration: { snapshot, custody },
       chatGptRoute: route,
       window: { isDestroyed: () => false },
       selectedTaskId: "",
@@ -305,8 +323,6 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
         isRunning: () => true,
         hasUnresolvedEffect: () => false,
       },
-      statePaths: () => ({ secureMcpLaunch: "/synthetic-c8-no-filesystem" }),
-      connectorAppVerificationAttemptExists: legacyExists,
       connectorConnection: { sample: async () => {} },
       currentConnectionStatus: () => {},
       configurationFailure: (error: string) => ({
@@ -390,12 +406,6 @@ it.each(["exact", "wrong", "missing"] as const)(
       },
       { profileId: "profile", backendGeneration: "backend" },
       {
-        fence: {
-          acquireAdmission: async () => ({
-            admitted: true,
-            release: async () => {},
-          }),
-        },
         connectionStatus: { observe: async (id) => f.providerStatus(id) },
       },
     );
@@ -441,8 +451,9 @@ it.each(["exact", "wrong", "missing"] as const)(
           : { ok: false, error: "CONNECTION_CHECK_OUTCOME_UNKNOWN" },
       );
       expect(sends).toBe(1);
-      // The attachment is already current: nothing is written either way.
-      expect(f.published()).toBe(0);
+      // A verified check asks Go once; Go answers a current attachment and
+      // writes nothing again.
+      expect(f.published()).toBe(correlation === "exact" ? 1 : 0);
       expect(f.core.prepareConnectionCheck).toHaveBeenCalledWith(
         expect.objectContaining({ mode: "status" }),
       );
@@ -466,8 +477,8 @@ it("Setup verification keeps its main browser route while a task is selected", a
   // No task browser is available: Setup must retain its own route.
   expect(await f.runSetup()).toMatchObject({ ok: true });
   expect(f.sends()).toBe(1);
-  // The attachment is already current: nothing is written.
-  expect(f.published()).toBe(0);
+  // Go is asked once: a current attachment is answered, not written again.
+  expect(f.published()).toBe(1);
 });
 it("real Main dispatch selects the new explicit handler, not Deep Test or repair", () => {
   // The dispatcher lives in apps/desktop/configuration/dispatch.ts, inside its

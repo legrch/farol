@@ -284,7 +284,7 @@ func Turns(state func(func(string) error) error, tasks *registry.Service, clock 
 // the desktop app reaches it. It is the only one that opens the context store.
 // A launch without a state directory has no store, and every chat.session call
 // is then refused as unavailable.
-func Contexts(state func(func(string) error) error) (*contextdesktop.Adapter, error) {
+func Contexts(state func(func(string) error) error, fences func(directory string) (turnport.ContextFences, error)) (*contextdesktop.Adapter, error) {
 	var build contextdesktop.Build
 	err := state(func(directory string) error {
 		// The name the desktop app's store had: an old profile opens.
@@ -292,11 +292,15 @@ func Contexts(state func(func(string) error) error) (*contextdesktop.Adapter, er
 		if err != nil {
 			return err
 		}
+		fenced, err := fences(directory)
+		if err != nil {
+			return err
+		}
 		build = func(owner, profile string, ports contextdesktop.Ports) (contextdesktop.Contexts, error) {
 			turns := chatsession.NewSummaryTurns(chatsession.SummaryDependencies{
-				Traces: store, Checkpoints: store, Pages: ports.Pages, Fence: ports.Fences, Gate: gate.New()})
+				Traces: store, Checkpoints: store, Pages: ports.Pages, Fence: fenced, Gate: gate.New()})
 			return chatsession.NewContinuity(chatsession.ContinuityDependencies{Owner: owner, Profile: profile,
-				Store: store, Tasks: store, Fences: ports.Fences, Engine: turns, Codec: ports.Codec,
+				Store: store, Tasks: store, Fences: fenced, Engine: turns, Codec: ports.Codec,
 				Clock: turnclock.System{}, IDs: contextrepo.IDs{}, Gate: gate.New(), Persisted: ports.Persisted,
 				Records: contextrepo.NewRecovery(directory)})
 		}
@@ -323,7 +327,7 @@ func sealWriters(ctx context.Context, turns *routedesktop.Turns, contexts *conte
 // liveTurns is the live tasks of a run, the Route B turns over them and the
 // context owner beside them. The tasks are answered also when the rest cannot be
 // built, for the close.
-func liveTurns(tasks *taskArea, state func(func(string) error) error, buildID string) (*registry.Service, *routedesktop.Turns, *contextdesktop.Adapter, error) {
+func liveTurns(tasks *taskArea, state func(func(string) error) error, buildID string, fences func(string) (turnport.ContextFences, error)) (*registry.Service, *routedesktop.Turns, *contextdesktop.Adapter, error) {
 	live, err := tasks.liveTasks(state, buildID)
 	if err != nil {
 		return nil, nil, nil, err
@@ -332,7 +336,7 @@ func liveTurns(tasks *taskArea, state func(func(string) error) error, buildID st
 	if err != nil {
 		return live, turns, nil, err
 	}
-	contexts, err := Contexts(state)
+	contexts, err := Contexts(state, fences)
 	return live, turns, contexts, err
 }
 

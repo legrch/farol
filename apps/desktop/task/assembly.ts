@@ -50,11 +50,9 @@ export type TaskAssemblyPorts = Pick<
     | "contextProviderProfileId"
     | "contextModel"
     | "callerRelay"
-    | "createExecutionFence"
   > &
   Readonly<{
-    statePaths: () => ReturnType<NativeAssemblyPorts["statePaths"]> &
-      ReturnType<ThreadAssemblyPorts["statePaths"]>;
+    statePaths: NativeAssemblyPorts["statePaths"];
     // The Go core, which owns the live tasks and the Route B turns; null while
     // there is none.
     desktopGoCore: () => Pick<
@@ -274,7 +272,6 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
   });
 
   const thread = assembleTaskThread({
-    statePaths,
     contextOwnerId: ports.contextOwnerId,
     contextProviderProfileId: ports.contextProviderProfileId,
     contextModel: ports.contextModel,
@@ -291,7 +288,6 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     agent,
     admissionReady: ports.chatGptTaskAdmissionReady,
     callerRelay: ports.callerRelay,
-    createExecutionFence: ports.createExecutionFence,
     publishTasksState,
     openLiveTaskSurface,
     createLiveChatGptRoute,

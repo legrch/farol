@@ -83,7 +83,8 @@ memory only, so the first turn after a restart repeats the context once.
 finishes the compaction in another.
 
 `SummaryTurns`, in the same package, drives the pages of summaries through
-`ContextPages` and the connector's fence through `ContextFence`. A prompt
+`ContextPages` and the connector's execution fence through `ContextFence`, which
+boot serves with [computer's fence owner](../computer/connector.md). A prompt
 leaves only after `possible_send` is stored, and a recorded request is only
 observed. The fence comes down only when the turn is known to be over. A page
 sends into the conversation the reference names and no other, and resets it
@@ -125,12 +126,14 @@ operation is over.
 
 `desktop/continuity` serves this as `chat.session.*`. The desktop keeps what
 only it can do: it parses the host's compaction wire shapes and writes its
-handoff (`apps/desktop/provider/continuity.ts`), types a summary prompt into a
-page and reads the answer (`apps/desktop/chat/summary.ts`), and holds the
-connector's fence files. Go asks for those over a queue the desktop polls
+handoff (`apps/desktop/provider/continuity.ts`), and types a summary prompt into
+a page and reads the answer (`apps/desktop/chat/summary.ts`). Go asks for those
+over a queue the desktop polls
 (`chat.session.next`, `answer`, `note`); a lost channel makes every open ask
 unknown. A history travels in parts of at most 256 KiB, checked by length and
-digest before use. A call that outlives a client deadline answers with a job
+digest before use. The connector's fence crosses no queue: Go raises and lowers
+it itself, a close ends the wait for the right to raise, and a raise that has
+that right is finished. A call that outlives a client deadline answers with a job
 number and its result comes on the queue. From the Quit claim no compaction
 starts, the open ones are waited for inside the drain limit, and what is still
 open stays unknown with its fence raised. Without the core nothing is compacted,

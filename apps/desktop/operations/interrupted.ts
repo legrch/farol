@@ -32,8 +32,8 @@ export async function noticeInterruptedCommand(
   ports: Readonly<{
     core: () => { interruptedCommand(): Promise<boolean> } | null;
     operationsStore: () => Pick<OperationsStore, "snapshot" | "record">;
-    /** Read inside the try, as the lifecycle it reads can refuse. */
-    archivedShell: () => boolean;
+    /** Read inside the try, as the core it asks can refuse. */
+    archivedShell: () => Promise<boolean>;
     warn: (message: string) => void;
   }>,
 ): Promise<void> {
@@ -41,7 +41,7 @@ export async function noticeInterruptedCommand(
     await recordInterruptedCommand(
       ports.core()!,
       ports.operationsStore(),
-      ports.archivedShell(),
+      await ports.archivedShell(),
     );
   } catch {
     ports.warn("The interrupted command notice is unavailable.");

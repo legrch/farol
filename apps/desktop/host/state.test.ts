@@ -103,7 +103,6 @@ describe("chat task cells", () => {
 describe("connector cells", () => {
   it("starts with no owner or start, checking and not cancelled", () => {
     const connector = connectorCells();
-    expect(connector.credentialStore.get()).toBeNull();
     expect(connector.runtime.get()).toBeNull();
     expect(connector.startInFlight.get()).toBeNull();
     expect(connector.startCancellation.get()).toBeNull();

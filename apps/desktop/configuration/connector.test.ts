@@ -2,12 +2,9 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PrivateConnectorKeyStore } from "../connector/key";
 import { ProductSettingsStore } from "./product";
-import {
-  RuledConfigurationService as ProductConfigurationService,
-  type ChangeFault,
-} from "../../../tests/support/rules";
+import { RuledConfigurationService as ProductConfigurationService } from "../../../tests/support/rules";
+import type { CustodyReply } from "../bridge/settings";
 import { mappedOperationOutcome } from "../renderer/operation-outcomes";
 import { fixtureTaskModelPolicy } from "../../../tests/fixtures/task-policy";
 import { AuthorityTransitionReservation } from "../host/transition";
@@ -18,7 +15,6 @@ import {
 } from "../../../tests/fixtures/guided-onboarding";
 import {
   ProductConfigurationResultSchema,
-  type ProductConfigurationCommand,
   type ProductConfigurationResult,
   type ProductConfigurationSnapshot,
 } from "../../../src/pkg/product-settings/contract";
@@ -116,12 +112,18 @@ function setupFixture() {
     events.push("custody");
     return { restricted: false };
   });
-  const save = vi.fn(async () => {
-    expect(desktopAdmission.occupied("connector-task")).toBe(true);
-    expect(authorityTransitions.current()).toBe("authority-change");
-    events.push("save");
-    return result;
-  });
+  // The key's owner, asked through the settings service.
+  const save = vi.fn(
+    async (
+      _call: string,
+      _body: unknown,
+    ): Promise<{ result: unknown; answer: CustodyReply }> => {
+      expect(desktopAdmission.occupied("connector-task")).toBe(true);
+      expect(authorityTransitions.current()).toBe("authority-change");
+      events.push("save");
+      return { result, answer: { status: "done", recovery: null } };
+    },
+  );
   const start = vi.fn(async () => {
     expect(desktopAdmission.occupied("connector-task")).toBe(true);
     expect(authorityTransitions.current()).toBe("authority-change");
@@ -144,8 +146,7 @@ function setupFixture() {
     authorityTransitions,
     setActiveAuthorityChangeKind: (kind: string | null) => active.push(kind),
     desktopGoCore: () => ({ observeOriginalStop: custody }),
-    configuration: () => ({ snapshot: () => snapshot }),
-    connectorCredentialStore: () => ({}),
+    configuration: () => ({ snapshot: () => snapshot, custody: save }),
     secureMcpConnectorRuntime: () => ({
       hasUnresolvedEffect: () => false,
       isRunning: () => false,
@@ -159,7 +160,6 @@ function setupFixture() {
       events.push("observed-start");
       return work();
     },
-    configureAdmittedProduct: save,
     startAdmittedSecureMcpConnector: start,
     deliverConfigurationReply: (
       _kind: string,
@@ -199,10 +199,14 @@ describe("connector Setup composition", () => {
       },
     });
     expect(f.events).toEqual(["custody", "observed-start", "save", "start"]);
-    expect(f.save).toHaveBeenCalledExactlyOnceWith({
-      kind: "connector.configure",
+    // What Go cannot see travels with the request.
+    expect(f.save).toHaveBeenCalledExactlyOnceWith("configure", {
       tunnelId: f.command.tunnelId,
-      runtimeKey: f.command.runtimeKey,
+      key: f.command.runtimeKey,
+      setup: {},
+      reserved: true,
+      running: false,
+      unresolved: false,
     });
     expect(f.start).toHaveBeenCalledExactlyOnceWith(false);
     expect(f.active).toEqual(["connector.save-and-connect", null]);
@@ -234,13 +238,14 @@ describe("connector Setup composition", () => {
 
   it("retains credential UNKNOWN without issuing Start or retrying Save", async () => {
     const f = setupFixture();
-    f.save.mockResolvedValue(
-      ProductConfigurationResultSchema.parse({
+    f.save.mockResolvedValue({
+      result: {
         ok: false,
         error: "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
         snapshot: f.snapshot,
-      }),
-    );
+      },
+      answer: { status: "unknown" },
+    });
     expect(await f.handler.configureSaveAndConnect(f.command)).toMatchObject({
       ok: false,
       error: "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
@@ -254,17 +259,16 @@ describe("connector Setup composition", () => {
   });
 });
 
-// Real Settings service and real private key store over disposable temp roots.
-// Only the credential owner's ports are scripted; no installed profile, real
-// keychain or live connector is touched.
+// Real Settings service over the real core, which holds the key. Invented keys;
+// no installed profile, keychain or live connector is touched.
 
-const OLD_KEY = "fixture-old-connector-key";
-const NEW_KEY = "fixture-new-connector-key";
-const OTHER_KEY = "fixture-other-connector-key";
+const NEW_KEY = "fixture-runtime-key-marker-0000000000";
 const roots: string[] = [];
+const services: ProductConfigurationService[] = [];
 
 afterEach(async () => {
   vi.restoreAllMocks();
+  for (const service of services.splice(0)) await service.stopCore();
   await Promise.all(
     roots
       .splice(0)
@@ -273,28 +277,32 @@ afterEach(async () => {
 });
 
 async function harness() {
-  const base = await fs.mkdtemp(
-    path.join(os.tmpdir(), "farol-connector-fence-"),
+  const base = await fs.realpath(
+    await fs.mkdtemp(path.join(os.tmpdir(), "farol-connector-key-")),
   );
   roots.push(base);
-  const keyRoot = path.join(base, "private-key");
-  const settings = new ProductSettingsStore({ root: path.join(base, "state") });
+  // As the desktop lays out its data: Go keeps the key beside the state.
+  const settings = new ProductSettingsStore({
+    root: path.join(base, "farol-state"),
+  });
+  const keyFile = path.join(
+    base,
+    "farol-private",
+    "secure-mcp-connector",
+    "control-plane-api-key",
+  );
   let sequence = 0;
   const service = new ProductConfigurationService(settings, {
     taskModelPolicy: fixtureTaskModelPolicy,
     now: () => "2026-09-16T10:00:00.000Z",
     id: () => `00000000-0000-4000-8000-${String(++sequence).padStart(12, "0")}`,
   });
+  services.push(service);
   await service.initialize();
-  const hooks: { beforeCommit: () => Promise<void> } = {
-    beforeCommit: async () => undefined,
-  };
-  const credentials = new PrivateConnectorKeyStore(
-    { root: keyRoot },
-    { beforeCommit: () => hooks.beforeCommit() },
-  );
-  const storeSpy = vi.spyOn(credentials, "store");
+  const asked = vi.spyOn(service, "custody");
+  const facts = { running: false, unresolved: false };
   const admission = admissionFixture({}).desktopAdmission;
+  const authorityTransitions = new AuthorityTransitionReservation();
   const buildId = "a".repeat(64);
   const failure = (error: string) =>
     ProductConfigurationResultSchema.parse({
@@ -303,19 +311,18 @@ async function harness() {
       snapshot: service.snapshot(),
     });
   const start = vi.fn(async () => failure("CONNECTOR_START_FAILED"));
-  // Every publication the credential owner asks main to make to the window.
+  // Every publication of the recovery statement to the window.
   const recoveryChanged = vi.fn();
   const handler = createConfigurationConnector({
     credentialRecoveryChanged: recoveryChanged,
     configuration: () => service,
-    connectorCredentialStore: () => credentials,
     secureMcpConnectorRuntime: () => ({
-      hasUnresolvedEffect: () => false,
-      isRunning: () => false,
+      hasUnresolvedEffect: () => facts.unresolved,
+      isRunning: () => facts.running,
     }),
     configurationFailure: failure,
     desktopAdmission: admission,
-    authorityTransitions: new AuthorityTransitionReservation(),
+    authorityTransitions,
     setActiveAuthorityChangeKind: () => undefined,
     desktopGoCore: () => ({
       observeOriginalStop: async () => ({ restricted: false }),
@@ -323,11 +330,6 @@ async function harness() {
     buildIdentity: () => ({ buildId }),
     observeConnectorStart: (work: () => Promise<ProductConfigurationResult>) =>
       work(),
-    // The Setup form's save step is the same credential owner route.
-    configureAdmittedProduct: (command: ProductConfigurationCommand) =>
-      command.kind === "connector.configure"
-        ? handler.configureAdmittedConnector(command)
-        : Promise.resolve(failure("SETTINGS_INPUT_INVALID")),
     startAdmittedSecureMcpConnector: start,
     deliverConfigurationReply: (
       _kind: string,
@@ -336,33 +338,33 @@ async function harness() {
     // One test-only cast admits the partial owner: each case drives only the
     // credential routes, and any other port would fail loudly.
   } as unknown as ConfigurationConnectorPorts);
-  await credentials.store(OLD_KEY);
-  storeSpy.mockClear();
-  await service.configureSecureMcpTunnel({ tunnelId: "original" });
-  await service.recordSecureMcpCredential("stored");
-  const keyFile = path.join(keyRoot, "control-plane-api-key");
-  // What Go saved.
-  const load = () => settings.loadExisting();
+  const configure = (runtimeKey: string | null, tunnelId = "replacement") =>
+    handler.configureAdmittedConnector({
+      kind: "connector.configure",
+      tunnelId,
+      runtimeKey,
+    });
   return {
-    load,
     service,
-    credentials,
     handler,
-    hooks,
-    storeSpy,
-    keyFile,
+    facts,
+    asked,
     start,
     recoveryChanged,
-    configure: (runtimeKey: string | null, tunnelId = "replacement") =>
-      handler.configureAdmittedConnector({
-        kind: "connector.configure",
-        tunnelId,
-        runtimeKey,
-      }),
-    // `recovery` is the fence identity a retry claims; absent for a fresh save.
+    keyFile,
+    configure,
+    // As the pipeline admits it: under the desktop's one reservation.
+    reserved: async (runtimeKey: string | null, tunnelId?: string) => {
+      const admitted = await authorityTransitions.withReservation(
+        "authority-change",
+        () => configure(runtimeKey, tunnelId),
+      );
+      if (!admitted.admitted) throw new Error("not admitted");
+      return admitted.value;
+    },
+    // `recovery` is the fence a retry claims; absent for a fresh save.
     saveAndConnect: (
       runtimeKey: string,
-      tunnelId = "replacement",
       recovery?: {
         generation: number;
         revision: number;
@@ -373,711 +375,303 @@ async function harness() {
         kind: "connector.save-and-connect",
         operationId: "11111111-1111-4111-8111-111111111111",
         buildId,
-        tunnelId,
+        tunnelId: "replacement",
         runtimeKey,
         ...(recovery ? { recovery } : {}),
       }),
-    key: () => fs.readFile(keyFile, "utf8"),
   };
 }
 
-type Harness = Awaited<ReturnType<typeof harness>>;
-
-const refused = (code: string) => ({ status: "refused" as const, code });
-
-// Answers the first change of one kind as the fault says; the rest are Go's.
-function once(h: Harness, kind: string, fault: ChangeFault) {
-  h.service.intercept = async (asked, send, values) => {
-    if (asked !== kind) return send();
-    h.service.intercept = undefined;
-    return fault(asked, send, values);
-  };
-}
-
-// The change is refused before anything is written.
-const refuse = (h: Harness, kind: string) =>
-  once(h, kind, async () => refused("SETTINGS_WRITE_FAILED"));
-
-// The key is stored but the completion is refused: the fence stays and the
-// credential owner holds the proof that the new key is the stored one.
-async function failedCompletion() {
-  const h = await harness();
-  refuse(h, "completeCredential");
-  const failed = await h.configure(NEW_KEY);
-  expect(failed).toMatchObject({ ok: false, error: "SETTINGS_WRITE_FAILED" });
-  expect(connectState(failed.snapshot).outcomeUnknown).toBe(true);
-  return h;
-}
-
-// Go found another durable document than the settlement was admitted against.
-const movedOn = (h: Harness, kind: string) =>
-  once(h, kind, async () => ({
-    ...refused("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"),
-    sourceChanged: true,
-  }));
-
-function connectState(snapshot: ProductConfigurationSnapshot) {
+function connected(snapshot: ProductConfigurationSnapshot) {
   if (snapshot.status !== "ready") throw new Error("settings missing");
-  return snapshot.settings.setup.connect;
+  const { setup, connectors, revision } = snapshot.settings;
+  return { ...connectors.secureMcp, connect: setup.connect, revision };
 }
 
-describe("credential replacement fence settlement", () => {
-  it("(a) releases the fence when the begin write lands and its answer says it failed", async () => {
+describe("a connector key change over the real core", () => {
+  it("saves the key and the tunnel in Go", async () => {
     const h = await harness();
-    once(h, "beginCredential", async (_kind, send) => {
-      await send();
-      return { status: "unknown" };
-    });
 
-    const failed = await h.configure(NEW_KEY);
+    expect(await h.reserved(NEW_KEY)).toMatchObject({ ok: true });
 
-    expect(failed).toMatchObject({ ok: false, error: "SETTINGS_WRITE_FAILED" });
-    // The key store was never invoked, so the old key is provably intact.
-    expect(h.storeSpy).not.toHaveBeenCalled();
-    expect(await h.key()).toBe(OLD_KEY);
-    expect(connectState(h.service.snapshot()).outcomeUnknown).toBe(false);
-
-    const retried = await h.configure(NEW_KEY);
-    expect(retried.ok).toBe(true);
-    expect(await h.key()).toBe(NEW_KEY);
-    expect(connectState(retried.snapshot).outcomeUnknown).toBe(false);
-  });
-
-  it("(b) releases the fence when the key store fails before its rename", async () => {
-    const h = await harness();
-    h.hooks.beforeCommit = async () => {
-      throw new Error("synthetic failure before rename");
-    };
-
-    const failed = await h.configure(NEW_KEY);
-
-    expect(failed).toMatchObject({
-      ok: false,
-      error: "CONNECTOR_CREDENTIAL_STORE_FAILED",
-    });
-    expect(await h.key()).toBe(OLD_KEY);
-    expect(connectState(failed.snapshot).outcomeUnknown).toBe(false);
-
-    h.hooks.beforeCommit = async () => undefined;
-    const retried = await h.configure(NEW_KEY);
-    expect(retried.ok).toBe(true);
-    expect(await h.key()).toBe(NEW_KEY);
-    expect(connectState(retried.snapshot).outcomeUnknown).toBe(false);
-  });
-
-  it("(c) lets a retry settle the known-new key when the completion save fails", async () => {
-    const h = await harness();
-    refuse(h, "completeCredential");
-
-    const failed = await h.configure(NEW_KEY);
-
-    expect(failed).toMatchObject({ ok: false, error: "SETTINGS_WRITE_FAILED" });
-    expect(await h.key()).toBe(NEW_KEY);
-    expect(connectState(failed.snapshot).outcomeUnknown).toBe(true);
-
-    const retried = await h.configure(NEW_KEY);
-    expect(retried.ok).toBe(true);
-    // The retry settles the fence; it does not write the key a second time.
-    expect(h.storeSpy).toHaveBeenCalledOnce();
-    expect(await h.key()).toBe(NEW_KEY);
-    expect(connectState(retried.snapshot).outcomeUnknown).toBe(false);
-    const snapshot = h.service.snapshot();
-    if (snapshot.status !== "ready") throw new Error("settings missing");
-    expect(snapshot.settings.connectors.secureMcp).toMatchObject({
+    expect(await fs.readFile(h.keyFile, "utf8")).toBe(NEW_KEY);
+    expect((await fs.stat(h.keyFile)).mode & 0o777).toBe(0o600);
+    expect(connected(h.service.snapshot())).toMatchObject({
       tunnelId: "replacement",
       credential: "stored",
+      connect: { outcomeUnknown: false },
     });
-  });
-
-  it("(c) refuses to settle when the stored key is no longer the one that was written", async () => {
-    const h = await harness();
-    refuse(h, "completeCredential");
-    await h.configure(NEW_KEY);
-    // Another writer replaced the file after the first attempt.
-    await fs.writeFile(h.keyFile, OTHER_KEY, { mode: 0o600 });
-
-    const retried = await h.configure(NEW_KEY);
-
-    expect(retried).toMatchObject({
-      ok: false,
-      error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-    });
-    expect(connectState(retried.snapshot).outcomeUnknown).toBe(true);
-  });
-
-  it("(c) refuses to settle a retry that submits a different key", async () => {
-    const h = await harness();
-    refuse(h, "completeCredential");
-    await h.configure(NEW_KEY);
-
-    const retried = await h.configure(OTHER_KEY);
-
-    expect(retried).toMatchObject({
-      ok: false,
-      error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-    });
-    expect(h.storeSpy).toHaveBeenCalledOnce();
-    expect(await h.key()).toBe(NEW_KEY);
-  });
-
-  it("(b) retries a failed release on the next command and keeps the fence meanwhile", async () => {
-    const h = await harness();
-    h.hooks.beforeCommit = async () => {
-      throw new Error("synthetic failure before rename");
-    };
-    refuse(h, "releaseCredential");
-
-    const failed = await h.configure(NEW_KEY);
-
-    expect(failed).toMatchObject({ ok: false, error: "SETTINGS_WRITE_FAILED" });
-    expect(connectState(failed.snapshot).outcomeUnknown).toBe(true);
-    expect(await h.key()).toBe(OLD_KEY);
-
-    h.hooks.beforeCommit = async () => undefined;
-    const retried = await h.configure(NEW_KEY);
-    expect(retried.ok).toBe(true);
-    expect(await h.key()).toBe(NEW_KEY);
-    expect(connectState(retried.snapshot).outcomeUnknown).toBe(false);
-  });
-
-  it("keeps the fence, and never replays the write, when the key store outcome is unknown", async () => {
-    const h = await harness();
-    // The rename has happened; the failure comes after it.
-    const chmod = fs.chmod.bind(fs);
-    vi.spyOn(fs, "chmod").mockImplementation(async (target, mode) => {
-      if (String(target).endsWith("control-plane-api-key"))
-        throw new Error("synthetic post-rename failure");
-      return chmod(target, mode);
-    });
-
-    const failed = await h.configure(NEW_KEY);
-
-    expect(failed).toMatchObject({
-      ok: false,
-      error: "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
-    });
-    expect(await h.key()).toBe(NEW_KEY);
-    expect(connectState(failed.snapshot).outcomeUnknown).toBe(true);
-
-    const retried = await h.configure(NEW_KEY);
-    expect(retried).toMatchObject({
-      ok: false,
-      error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-    });
-    expect(h.storeSpy).toHaveBeenCalledOnce();
-    expect(connectState(retried.snapshot).outcomeUnknown).toBe(true);
-  });
-
-  it("(c) refuses a keyless retry and keeps the fence", async () => {
-    const h = await failedCompletion();
-    const retried = await h.configure(null);
-
-    expect(retried).toMatchObject({
-      ok: false,
-      error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-    });
-    const snapshot = h.service.snapshot();
-    if (snapshot.status !== "ready") throw new Error("settings missing");
-    expect(snapshot.settings.setup.connect.outcomeUnknown).toBe(true);
-    expect(snapshot.settings.connectors.secureMcp.tunnelId).toBe("original");
-
-    // The exact retry is still available afterwards.
-    expect((await h.configure(NEW_KEY)).ok).toBe(true);
-  });
-
-  it("(c) refuses a retry that targets a different tunnel", async () => {
-    const h = await failedCompletion();
-    const retried = await h.configure(NEW_KEY, "elsewhere");
-
-    expect(retried).toMatchObject({
-      ok: false,
-      error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-    });
-    const snapshot = h.service.snapshot();
-    if (snapshot.status !== "ready") throw new Error("settings missing");
-    expect(snapshot.settings.setup.connect.outcomeUnknown).toBe(true);
-    expect(snapshot.settings.connectors.secureMcp.tunnelId).toBe("original");
-    expect(h.storeSpy).toHaveBeenCalledOnce();
-  });
-
-  it("(c) settles through the Setup form's save-and-connect retry", async () => {
-    const h = await failedCompletion();
-
-    await h.saveAndConnect(
-      NEW_KEY,
-      "replacement",
-      h.handler.credentialRecovery(),
-    );
-
-    expect(h.storeSpy).toHaveBeenCalledOnce();
-    expect(await h.key()).toBe(NEW_KEY);
-    const snapshot = h.service.snapshot();
-    if (snapshot.status !== "ready") throw new Error("settings missing");
-    expect(snapshot.settings.setup.connect.outcomeUnknown).toBe(false);
-    expect(snapshot.settings.connectors.secureMcp).toMatchObject({
-      tunnelId: "replacement",
-      credential: "stored",
-    });
-    // The settled save reached Start, as an unfenced save does.
-    expect(h.start).toHaveBeenCalledOnce();
-  });
-
-  it("(a) settles through the Setup form's save-and-connect retry after a failed release", async () => {
-    const h = await harness();
-    // begin lands but answers unknown, and the release is refused.
-    h.service.intercept = async (kind, send) => {
-      if (kind === "beginCredential") {
-        await send();
-        return { status: "unknown" };
-      }
-      if (kind !== "releaseCredential") return send();
-      h.service.intercept = undefined;
-      return refused("SETTINGS_WRITE_FAILED");
-    };
-    const failed = await h.configure(NEW_KEY);
-    expect(connectState(failed.snapshot).outcomeUnknown).toBe(true);
-    expect(h.storeSpy).not.toHaveBeenCalled();
-
-    await h.saveAndConnect(
-      NEW_KEY,
-      "replacement",
-      h.handler.credentialRecovery(),
-    );
-
-    expect(await h.key()).toBe(NEW_KEY);
-    const snapshot = h.service.snapshot();
-    if (snapshot.status !== "ready") throw new Error("settings missing");
-    expect(snapshot.settings.setup.connect.outcomeUnknown).toBe(false);
-    expect(snapshot.settings.connectors.secureMcp).toMatchObject({
-      tunnelId: "replacement",
-      credential: "stored",
-    });
-  });
-
-  it("keeps save-and-connect refused over a fence the credential owner holds no recovery for", async () => {
-    const h = await harness();
-    const chmod = fs.chmod.bind(fs);
-    vi.spyOn(fs, "chmod").mockImplementation(async (target, mode) => {
-      if (String(target).endsWith("control-plane-api-key"))
-        throw new Error("synthetic post-rename failure");
-      return chmod(target, mode);
-    });
-    await h.configure(NEW_KEY);
-    vi.restoreAllMocks();
-
-    await h.saveAndConnect(NEW_KEY);
-
-    expect(h.storeSpy).toHaveBeenCalledOnce();
-    expect(h.start).not.toHaveBeenCalled();
-    const snapshot = h.service.snapshot();
-    if (snapshot.status !== "ready") throw new Error("settings missing");
-    expect(snapshot.settings.setup.connect.outcomeUnknown).toBe(true);
-  });
-
-  it("(c) refuses once another Settings write has moved the fenced revision", async () => {
-    const h = await failedCompletion();
-    const before = h.service.snapshot();
-    if (before.status !== "ready") throw new Error("settings missing");
-    expect(
-      (
-        await h.service.updateGeneral({
-          ...before.settings.general,
-          sidebarDefault:
-            before.settings.general.sidebarDefault === "rail" ? "full" : "rail",
-        })
-      ).ok,
-    ).toBe(true);
-
-    const retried = await h.configure(NEW_KEY);
-
-    expect(retried).toMatchObject({
-      ok: false,
-      error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-    });
-    expect(connectState(retried.snapshot).outcomeUnknown).toBe(true);
-    expect(h.storeSpy).toHaveBeenCalledOnce();
-  });
-
-  it("(b) never releases a fence another Settings write has since changed", async () => {
-    const h = await harness();
-    h.hooks.beforeCommit = async () => {
-      throw new Error("synthetic failure before rename");
-    };
-    refuse(h, "releaseCredential");
-    await h.configure(NEW_KEY);
-    const before = h.service.snapshot();
-    if (before.status !== "ready") throw new Error("settings missing");
-    expect(before.settings.setup.connect.outcomeUnknown).toBe(true);
-    await h.service.updateGeneral({
-      ...before.settings.general,
-      sidebarDefault:
-        before.settings.general.sidebarDefault === "rail" ? "full" : "rail",
-    });
-    h.hooks.beforeCommit = async () => undefined;
-
-    const retried = await h.configure(NEW_KEY);
-
-    expect(retried).toMatchObject({
-      ok: false,
-      error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-    });
-    expect(connectState(retried.snapshot).outcomeUnknown).toBe(true);
-    expect(await h.key()).toBe(OLD_KEY);
-  });
-
-  it("(c) drops the retained completion once Go finds another durable document", async () => {
-    const h = await failedCompletion();
-    movedOn(h, "completeCredential");
-
-    const retried = await h.configure(NEW_KEY);
-
-    expect(retried.ok).toBe(false);
-    expect(await h.configure(NEW_KEY)).toMatchObject({
-      ok: false,
-      error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-    });
-    expect(h.storeSpy).toHaveBeenCalledOnce();
-    expect(connectState(h.service.snapshot()).outcomeUnknown).toBe(true);
-  });
-
-  it("(b) drops the retained release once Go finds another durable document", async () => {
-    const h = await harness();
-    h.hooks.beforeCommit = async () => {
-      throw new Error("synthetic failure before rename");
-    };
-    refuse(h, "releaseCredential");
-    await h.configure(NEW_KEY);
-    h.hooks.beforeCommit = async () => undefined;
-    movedOn(h, "releaseCredential");
-
-    const retried = await h.configure(NEW_KEY);
-
-    expect(retried.ok).toBe(false);
-    expect(await h.key()).toBe(OLD_KEY);
-    expect(await h.configure(NEW_KEY)).toMatchObject({
-      ok: false,
-      error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-    });
-  });
-});
-
-// The fenced document the retained recovery is bound to, as the window reads it.
-// `tunnelId` is the tunnel a stored key was written for; a release-only
-// recovery names none.
-function fencedDocument(h: Harness, tunnelId: string | null) {
-  const snapshot = h.service.snapshot();
-  if (snapshot.status !== "ready") throw new Error("settings missing");
-  return {
-    generation: snapshot.settings.connectors.secureMcp.generation,
-    revision: snapshot.settings.revision,
-    tunnelId,
-  };
-}
-
-// The begin write lands but answers unknown and the release is refused: the
-// owner holds a retained release for the fenced document.
-async function failedRelease() {
-  const h = await harness();
-  h.service.intercept = async (kind, send) => {
-    if (kind === "beginCredential") {
-      await send();
-      return { status: "unknown" };
-    }
-    if (kind !== "releaseCredential") return send();
-    h.service.intercept = undefined;
-    return refused("SETTINGS_WRITE_FAILED");
-  };
-  const failed = await h.configure(NEW_KEY);
-  expect(connectState(failed.snapshot).outcomeUnknown).toBe(true);
-  return h;
-}
-
-describe("credential recovery publication", () => {
-  it("publishes nothing before any credential change", async () => {
-    const h = await harness();
-
     expect(h.handler.credentialRecovery()).toBeNull();
     expect(h.recoveryChanged).not.toHaveBeenCalled();
   });
 
-  it("(c) publishes the fenced generation and revision once the completion save fails", async () => {
-    const h = await failedCompletion();
-
-    expect(h.handler.credentialRecovery()).toEqual(
-      fencedDocument(h, "replacement"),
-    );
-    expect(h.recoveryChanged).toHaveBeenCalled();
-  });
-
-  it("(a) publishes the fenced document after a failed release", async () => {
-    const h = await failedRelease();
-
-    // Nothing was written, so no tunnel is bound to the retry.
-    expect(h.handler.credentialRecovery()).toEqual(fencedDocument(h, null));
-    expect(h.recoveryChanged).toHaveBeenCalled();
-  });
-
-  it("announces a changed statement once and never an unchanged one", async () => {
-    const h = await failedCompletion();
-    const announced = h.recoveryChanged.mock.calls.length;
-
-    h.handler.credentialRecovery();
-    h.handler.credentialRecovery();
-
-    expect(h.recoveryChanged).toHaveBeenCalledTimes(announced);
-  });
-
-  it("(c) drops the statement and announces it when the retry settles", async () => {
-    const h = await failedCompletion();
-    const announced = h.recoveryChanged.mock.calls.length;
-
-    expect((await h.configure(NEW_KEY)).ok).toBe(true);
-
-    expect(h.handler.credentialRecovery()).toBeNull();
-    expect(h.recoveryChanged.mock.calls.length).toBeGreaterThan(announced);
-  });
-
-  it("(a) drops the statement when the retry releases the fence", async () => {
-    const h = await failedRelease();
-
-    expect((await h.configure(NEW_KEY)).ok).toBe(true);
-
-    expect(h.handler.credentialRecovery()).toBeNull();
-  });
-
-  it("publishes nothing when the key store outcome is unknown", async () => {
+  it.each([
+    ["without the desktop's reservation", {}, "AUTHORITY_CHANGE_IN_PROGRESS"],
+    ["while the desktop runs it", { running: true }, "CONNECTOR_STOP_REQUIRED"],
+    [
+      "over a lost answer of the process",
+      { unresolved: true },
+      "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+    ],
+  ] as const)("is refused %s and writes no key", async (name, facts, error) => {
     const h = await harness();
-    const chmod = fs.chmod.bind(fs);
-    vi.spyOn(fs, "chmod").mockImplementation(async (target, mode) => {
-      if (String(target).endsWith("control-plane-api-key"))
-        throw new Error("synthetic post-rename failure");
-      return chmod(target, mode);
-    });
-    await h.configure(NEW_KEY);
-    vi.restoreAllMocks();
-
-    expect(connectState(h.service.snapshot()).outcomeUnknown).toBe(true);
-    expect(h.handler.credentialRecovery()).toBeNull();
-    expect(h.recoveryChanged).not.toHaveBeenCalled();
-  });
-
-  it("(c) drops and announces the statement once another Settings write moves the revision", async () => {
-    const h = await failedCompletion();
+    Object.assign(h.facts, facts);
     const before = h.service.snapshot();
-    if (before.status !== "ready") throw new Error("settings missing");
-    expect(h.handler.credentialRecovery()).not.toBeNull();
-    const announced = h.recoveryChanged.mock.calls.length;
-    await h.service.updateGeneral({
-      ...before.settings.general,
-      sidebarDefault:
-        before.settings.general.sidebarDefault === "rail" ? "full" : "rail",
-    });
 
-    expect(h.handler.credentialRecovery()).toBeNull();
-    expect(h.recoveryChanged.mock.calls.length).toBeGreaterThan(announced);
+    const reply = name.startsWith("without")
+      ? await h.configure(NEW_KEY)
+      : await h.reserved(NEW_KEY);
+
+    expect(reply).toMatchObject({ ok: false, error });
+    await expect(fs.stat(h.keyFile)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(h.service.snapshot()).toEqual(before);
   });
 
-  it("(c) lets the window's one save-and-connect retry settle the fence it was told about", async () => {
-    const h = await failedCompletion();
-    const recovery = h.handler.credentialRecovery();
-    expect(recovery).toEqual(fencedDocument(h, "replacement"));
-    // What the window holds: the fenced document and main's statement about it.
-    const window = (credentialRecovery: typeof recovery): WindowSnapshot => ({
-      ...initial,
-      status: "current",
-      runtime: "ready",
-      buildId: "a".repeat(64),
-      configuration: h.service.snapshot(),
-      credentialRecovery,
-    });
-    expect(commandAllowed(window(recovery), "connector.save-and-connect")).toBe(
-      true,
-    );
-    expect(commandAllowed(window(recovery), "connector.start")).toBe(false);
-    expect(commandAllowed(window(null), "connector.save-and-connect")).toBe(
-      false,
-    );
+  it("saves through the Setup form and starts over the saved key", async () => {
+    const h = await harness();
 
-    await h.saveAndConnect(
-      NEW_KEY,
-      "replacement",
-      h.handler.credentialRecovery(),
-    );
+    const reply = await h.saveAndConnect(NEW_KEY);
 
-    // The retry settled the fence without writing the key a second time...
-    expect(h.storeSpy).toHaveBeenCalledOnce();
-    expect(connectState(h.service.snapshot()).outcomeUnknown).toBe(false);
+    expect(await fs.readFile(h.keyFile, "utf8")).toBe(NEW_KEY);
     expect(h.start).toHaveBeenCalledOnce();
-    // ...and main now says it holds nothing.
-    expect(h.handler.credentialRecovery()).toBeNull();
+    expect(reply.connectorSetup).toMatchObject({ credentials: "saved" });
+    expect(JSON.stringify(reply)).not.toContain(NEW_KEY);
   });
-});
 
-describe("a save-and-connect retry carries the fence identity it recovers", () => {
-  const stale = (h: Awaited<ReturnType<typeof harness>>) =>
-    h.saveAndConnect(OTHER_KEY, "replacement", {
+  it("refuses a claim of a recovery Go does not hold, and writes no key", async () => {
+    const h = await harness();
+
+    const reply = await h.saveAndConnect(NEW_KEY, {
       generation: 1,
       revision: 1,
       tunnelId: "replacement",
     });
 
-  it("refuses a recovery claim after the original completion cleared the fence, and never writes the other key", async () => {
-    const h = await failedCompletion();
-    // The window shows this recovery, then reopens.
-    const shown = h.handler.credentialRecovery();
-    expect(shown).not.toBeNull();
-    // Meanwhile the original completion settles the fence.
-    expect((await h.configure(NEW_KEY)).ok).toBe(true);
-    expect(connectState(h.service.snapshot()).outcomeUnknown).toBe(false);
-
-    // The stale recovery form submits a different valid key.
-    await h.saveAndConnect(OTHER_KEY, "replacement", shown);
-
-    expect(h.storeSpy).toHaveBeenCalledOnce();
-    expect(await h.key()).toBe(NEW_KEY);
-    expect(h.start).not.toHaveBeenCalled();
-    expect(connectState(h.service.snapshot()).outcomeUnknown).toBe(false);
-  });
-
-  it("classifies that refusal as a stale recovery in the reply", async () => {
-    const h = await failedCompletion();
-    const shown = h.handler.credentialRecovery();
-    await h.configure(NEW_KEY);
-
-    const reply = await h.saveAndConnect(OTHER_KEY, "replacement", shown);
-
     expect(reply).toMatchObject({
       ok: false,
       error: "CONNECTOR_RECOVERY_STALE",
-      connectorSetup: {
-        state: "refused",
-        code: "CONNECTOR_RECOVERY_STALE",
-        credentials: "not-started",
-      },
+      connectorSetup: { state: "refused", code: "CONNECTOR_RECOVERY_STALE" },
     });
+    expect(h.start).not.toHaveBeenCalled();
+    await expect(fs.stat(h.keyFile)).rejects.toMatchObject({ code: "ENOENT" });
   });
+});
 
-  it("settles when the claimed identity is exactly the retained one", async () => {
-    const h = await failedCompletion();
-    const shown = h.handler.credentialRecovery();
-
-    const reply = await h.saveAndConnect(NEW_KEY, "replacement", shown);
-
-    expect(reply).not.toMatchObject({ error: "CONNECTOR_RECOVERY_STALE" });
-    expect(h.storeSpy).toHaveBeenCalledOnce();
-    expect(await h.key()).toBe(NEW_KEY);
-    expect(connectState(h.service.snapshot()).outcomeUnknown).toBe(false);
-    expect(h.start).toHaveBeenCalledOnce();
-  });
-
-  it.each([
-    ["generation", { generation: 99 }],
-    ["revision", { revision: 99 }],
-    ["tunnel", { tunnelId: "another-tunnel" }],
-    ["tunnel absence", { tunnelId: null }],
-  ])(
-    "refuses a claim that names another %s, over a held recovery",
-    async (_name, change) => {
-      const h = await failedCompletion();
-      const shown = h.handler.credentialRecovery()!;
-
-      await h.saveAndConnect(NEW_KEY, "replacement", { ...shown, ...change });
-
-      expect(h.storeSpy).toHaveBeenCalledOnce();
-      expect(h.start).not.toHaveBeenCalled();
-      // The held recovery is untouched and still settles with the right claim.
-      expect(connectState(h.service.snapshot()).outcomeUnknown).toBe(true);
-      expect(h.handler.credentialRecovery()).toEqual(shown);
+// What the desktop does with the key owner's statement. The statements are
+// scripted over a document fenced as a failed settlement leaves it; Go's own
+// judgement of them is tested in Go.
+async function fenced() {
+  const h = await harness();
+  const snapshot = h.service.snapshot();
+  if (snapshot.status !== "ready") throw new Error("settings missing");
+  await h.service.seed({
+    ...snapshot.settings,
+    setup: {
+      ...snapshot.settings.setup,
+      connect: { ...snapshot.settings.setup.connect, outcomeUnknown: true },
     },
-  );
-
-  it("refuses a claim when no recovery is held at all", async () => {
-    const h = await harness();
-
-    const reply = await stale(h);
-
-    expect(reply).toMatchObject({
-      ok: false,
-      error: "CONNECTOR_RECOVERY_STALE",
-    });
-    expect(h.storeSpy).not.toHaveBeenCalled();
-    expect(await h.key()).toBe(OLD_KEY);
   });
-
-  it("never lets an unidentified request settle a held recovery", async () => {
-    const h = await failedCompletion();
-
-    await h.saveAndConnect(NEW_KEY);
-
-    expect(h.start).not.toHaveBeenCalled();
-    expect(connectState(h.service.snapshot()).outcomeUnknown).toBe(true);
-    expect(h.handler.credentialRecovery()).not.toBeNull();
-  });
-
-  it("still saves a fresh key without a claim when nothing is fenced", async () => {
-    const h = await harness();
-
-    await h.saveAndConnect(NEW_KEY);
-
-    expect(await h.key()).toBe(NEW_KEY);
-    expect(h.start).toHaveBeenCalledOnce();
-  });
-});
-
-// The completion save lands, then only its first readback fails. What the
-// fallback read returns decides whether Settings may report the key as saved.
-describe("a completion whose answer is lost", () => {
-  it("keeps the credential step unconfirmed and the recovery held", async () => {
-    const h = await harness();
-    once(h, "completeCredential", async () => ({ status: "unknown" }));
-
-    const reply = await h.saveAndConnect(NEW_KEY);
-
-    expect(reply).toMatchObject({ ok: false, error: "SETTINGS_WRITE_FAILED" });
-    expect(reply.connectorSetup?.credentials).not.toBe("saved");
-    expect(h.start).not.toHaveBeenCalled();
-    expect(connectState(h.service.snapshot()).outcomeUnknown).toBe(true);
-    expect(h.handler.credentialRecovery()).not.toBeNull();
-  });
-});
-
-describe("Save over a lost core", () => {
-  const lose = (h: Harness) => {
-    h.service.intercept = async () => refused("SETTINGS_UNAVAILABLE");
+  const held = connected(h.service.snapshot());
+  const recovery = {
+    generation: held.generation,
+    revision: held.revision,
+    tunnelId: "replacement" as string | null,
   };
-  const unknown = (result: ProductConfigurationResult) => {
-    expect(result).toMatchObject({
+  const answers = (answer: CustodyReply) =>
+    h.asked.mockResolvedValueOnce({
+      result:
+        answer.status === "done"
+          ? { ok: true, snapshot: h.service.snapshot() }
+          : {
+              ok: false,
+              error:
+                answer.status === "unknown"
+                  ? "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN"
+                  : (answer.code as "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"),
+              snapshot: h.service.snapshot(),
+            },
+      answer,
+    });
+  const stated = (held: typeof recovery | null): CustodyReply => ({
+    status: "refused",
+    code: "SETTINGS_WRITE_FAILED",
+    recovery: held && {
+      generation: String(held.generation),
+      revision: String(held.revision),
+      ...(held.tunnelId === null ? {} : { tunnelId: held.tunnelId }),
+    },
+  });
+  return { ...h, recovery, answers, stated };
+}
+
+describe("credential recovery publication", () => {
+  it("publishes what Go says a retry can settle, and announces it once", async () => {
+    const h = await fenced();
+    expect(h.handler.credentialRecovery()).toBeNull();
+    h.answers(h.stated(h.recovery));
+
+    await h.reserved(NEW_KEY);
+
+    expect(h.handler.credentialRecovery()).toEqual(h.recovery);
+    h.handler.credentialRecovery();
+    h.answers(h.stated(h.recovery));
+    await h.reserved(NEW_KEY);
+    expect(h.recoveryChanged).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the statement over a lost answer and drops it when Go says none", async () => {
+    const h = await fenced();
+    h.answers(h.stated(h.recovery));
+    await h.reserved(NEW_KEY);
+    h.answers({ status: "unknown" });
+
+    const lost = await h.reserved(NEW_KEY);
+
+    expect(lost).toMatchObject({
       ok: false,
       error: "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
     });
-    if (!result.ok)
-      expect(mappedOperationOutcome(result.error)).toBe("unknown");
-  };
+    if (!lost.ok) expect(mappedOperationOutcome(lost.error)).toBe("unknown");
+    expect(h.handler.credentialRecovery()).toEqual(h.recovery);
 
-  it("answers unknown after the key is replaced, and keeps the recovery", async () => {
-    const h = await harness();
-    const store = h.credentials.store.bind(h.credentials);
-    h.storeSpy.mockImplementationOnce(async (key) => {
-      await store(key);
-      lose(h);
-    });
-
-    unknown(await h.configure(NEW_KEY));
-    expect(await h.key()).toBe(NEW_KEY);
-    expect(h.handler.credentialRecovery()).not.toBeNull();
-
-    // Still lost, the retry settles nothing and says the same.
-    unknown(await h.configure(NEW_KEY));
-    h.service.intercept = undefined;
-    expect((await h.configure(NEW_KEY)).ok).toBe(true);
+    h.answers(h.stated(null));
+    await h.reserved(NEW_KEY);
+    expect(h.handler.credentialRecovery()).toBeNull();
+    expect(h.recoveryChanged).toHaveBeenCalledTimes(2);
   });
 
-  it("reads as unknown through the Setup form's receipt", async () => {
+  it("drops the statement once another Settings write moves the revision", async () => {
+    const h = await fenced();
+    h.answers(h.stated(h.recovery));
+    await h.reserved(NEW_KEY);
+    const before = h.service.snapshot();
+    if (before.status !== "ready") throw new Error("settings missing");
+    expect(
+      await h.service.updateGeneral({
+        ...before.settings.general,
+        sidebarDefault: "rail",
+      }),
+    ).toMatchObject({ ok: true });
+
+    expect(h.handler.credentialRecovery()).toBeNull();
+    expect(h.recoveryChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it("never states a recovery over a document that is not fenced", async () => {
+    const h = await fenced();
+    const before = h.service.snapshot();
+    if (before.status !== "ready") throw new Error("settings missing");
+    await h.service.seed({
+      ...before.settings,
+      setup: {
+        ...before.settings.setup,
+        connect: { ...before.settings.setup.connect, outcomeUnknown: false },
+      },
+    });
+    h.answers(h.stated(h.recovery));
+
+    await h.reserved(NEW_KEY);
+
+    expect(h.handler.credentialRecovery()).toBeNull();
+  });
+
+  it.each([["replacement"], [null]])(
+    "lets the window's one retry name the fence it was told about (tunnel %s)",
+    async (tunnelId) => {
+      const h = await fenced();
+      const recovery = { ...h.recovery, tunnelId };
+      h.answers(h.stated(recovery));
+      await h.reserved(NEW_KEY);
+      // What the window holds: the fenced document and the statement about it.
+      const window = (
+        credentialRecovery: typeof recovery | null,
+      ): WindowSnapshot => ({
+        ...initial,
+        status: "current",
+        runtime: "ready",
+        buildId: "a".repeat(64),
+        configuration: h.service.snapshot(),
+        credentialRecovery,
+      });
+      const shown = h.handler.credentialRecovery();
+      expect(commandAllowed(window(shown), "connector.save-and-connect")).toBe(
+        true,
+      );
+      expect(commandAllowed(window(shown), "connector.start")).toBe(false);
+      expect(commandAllowed(window(null), "connector.save-and-connect")).toBe(
+        false,
+      );
+      h.asked.mockClear();
+      // Go settles the fence: the document it answers with is unfenced.
+      const fencedSettings = h.service.snapshot();
+      if (fencedSettings.status !== "ready")
+        throw new Error("settings missing");
+      h.asked.mockImplementationOnce(async () => {
+        const { settings } = fencedSettings;
+        await h.service.seed({
+          ...settings,
+          setup: {
+            ...settings.setup,
+            connect: { ...settings.setup.connect, outcomeUnknown: false },
+          },
+          connectors: {
+            ...settings.connectors,
+            secureMcp: {
+              ...settings.connectors.secureMcp,
+              tunnelId: "replacement",
+              credential: "stored",
+            },
+          },
+        });
+        return {
+          result: { ok: true, snapshot: h.service.snapshot() },
+          answer: { status: "done", recovery: null },
+        };
+      });
+
+      await h.saveAndConnect(NEW_KEY, shown);
+
+      expect(h.asked).toHaveBeenCalledExactlyOnceWith("configure", {
+        tunnelId: "replacement",
+        key: NEW_KEY,
+        setup: {
+          recovery: {
+            generation: String(recovery.generation),
+            revision: String(recovery.revision),
+            ...(tunnelId === null ? {} : { tunnelId }),
+          },
+        },
+        reserved: true,
+        running: false,
+        unresolved: false,
+      });
+      expect(h.start).toHaveBeenCalledOnce();
+      expect(h.handler.credentialRecovery()).toBeNull();
+    },
+  );
+
+  it("asks nothing over a fenced document when neither side names a recovery", async () => {
+    const h = await fenced();
+
+    const reply = await h.saveAndConnect(NEW_KEY);
+
+    expect(reply).toMatchObject({
+      ok: false,
+      error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+    });
+    expect(h.asked).not.toHaveBeenCalled();
+    expect(h.start).not.toHaveBeenCalled();
+  });
+
+  it("reads a lost answer of the Setup form's save as unknown", async () => {
     const h = await harness();
-    const store = h.credentials.store.bind(h.credentials);
-    h.storeSpy.mockImplementationOnce(async (key) => {
-      await store(key);
-      lose(h);
+    h.asked.mockResolvedValueOnce({
+      result: {
+        ok: false,
+        error: "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
+        snapshot: h.service.snapshot(),
+      },
+      answer: { status: "unknown" },
     });
 
     const reply = await h.saveAndConnect(NEW_KEY);
@@ -1086,38 +680,5 @@ describe("Save over a lost core", () => {
       connectorSetup: { state: "unknown", credentials: "unknown" },
     });
     expect(h.start).not.toHaveBeenCalled();
-  });
-
-  it("answers unknown when the fence cannot be released", async () => {
-    const h = await harness();
-    h.hooks.beforeCommit = async () => {
-      lose(h);
-      throw new Error("synthetic failure before rename");
-    };
-
-    unknown(await h.configure(NEW_KEY));
-    unknown(await h.configure(NEW_KEY));
-    expect(await h.key()).toBe(OLD_KEY);
-  });
-
-  it("answers unknown after the tunnel alone was saved", async () => {
-    const h = await harness();
-    once(h, "selectTunnel", async (_kind, send) => {
-      const reply = await send();
-      lose(h);
-      return reply;
-    });
-
-    unknown(await h.configure(null));
-  });
-
-  it("keeps the refusal's own code before any effect", async () => {
-    const h = await harness();
-    lose(h);
-    expect(await h.configure(NEW_KEY)).toMatchObject({
-      ok: false,
-      error: "SETTINGS_UNAVAILABLE",
-    });
-    expect(h.storeSpy).not.toHaveBeenCalled();
   });
 });

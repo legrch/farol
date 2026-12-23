@@ -56,7 +56,6 @@ export function connectorVerifyHost(
     },
     runtimeEnvironment: String(fixture.runtimeEnvironment ?? "test"),
     randomUUID: call("randomUUID"),
-    statePaths: call("statePaths"),
     configurationFailure: call("configurationFailure"),
     embeddedBrowserEnabled: call("embeddedBrowserEnabled"),
     chatGptTaskAdmissionReady: call("chatGptTaskAdmissionReady"),
@@ -64,14 +63,8 @@ export function connectorVerifyHost(
     connectorCheck: call("connectorCheck"),
     currentConnectionStatus: call("currentConnectionStatus"),
     connectorVerificationProof: call("connectorVerificationProof"),
-    connectorAppVerificationAttemptExists: call(
-      "connectorAppVerificationAttemptExists",
-    ),
     confirmSeparateAppVerificationAttempt: call(
       "confirmSeparateAppVerificationAttempt",
-    ),
-    prepareConnectorAppVerificationAttempt: call(
-      "prepareConnectorAppVerificationAttempt",
     ),
     prepareConnectorCheckDocument: call("prepareConnectorCheckDocument"),
     waitForConnectorAppReceipt: call("waitForConnectorAppReceipt"),

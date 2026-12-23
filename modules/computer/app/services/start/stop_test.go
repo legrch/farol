@@ -21,7 +21,7 @@ func TestAStopIsConfirmedOnlyWhenEveryStepAnswered(t *testing.T) {
 		calls   []string
 	}{
 		{"", true, whole},
-		{"begin-stop", false, []string{"original-stop", "closing", "begin-stop", "close-session", "closing-back"}},
+		{"begin-stop", false, []string{"original-stop", "closing", "begin-stop", "tunnel-stop", "close-session", "closing-back"}},
 		{"wait-stop", false, failed(whole[:6])},
 		{"tunnel-stop", false, failed(whole[:6])},
 		{"close-session", false, failed(whole[:6])},

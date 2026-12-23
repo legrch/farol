@@ -18,11 +18,17 @@ import (
 
 var ErrConnectorUnavailable = errors.New("COMPUTER_CONNECTOR_UNAVAILABLE")
 
+// Sessions makes the methods of one connection out of the shared ones, and what
+// runs once every call of that connection has returned.
+type Sessions func(shared map[string]Method) (methods map[string]Method, ended func())
+
 type ConnectorConfig struct {
 	// These values come from the already selected backend and live connector owner.
 	// They must never be reconstructed from an attachment's request body.
 	Endpoint wire.ComputerConnectorEndpoint
 	Methods  map[string]Method
+	// Sessions is nil where every connection serves the shared methods as they are.
+	Sessions Sessions
 }
 
 func validateConnectorConfig(config ConnectorConfig) error {
@@ -100,7 +106,14 @@ func serveConnectorConnection(ctx context.Context, stream net.Conn, config Conne
 		return ErrConnectorUnavailable
 	}
 	b := config.Endpoint.Binding
-	server, err := New(Config{BuildID: b.BuildId, ProfileID: b.ProfileId, Generation: b.BackendGeneration, Methods: config.Methods})
+	methods := config.Methods
+	if config.Sessions != nil {
+		var ended func()
+		methods, ended = config.Sessions(config.Methods)
+		// Serve answers only after every call it started has returned.
+		defer ended()
+	}
+	server, err := New(Config{BuildID: b.BuildId, ProfileID: b.ProfileId, Generation: b.BackendGeneration, Methods: methods})
 	if err != nil {
 		return ErrConnectorUnavailable
 	}

@@ -24,7 +24,6 @@ import { createConnectorStop } from "../../apps/desktop/connector/stop";
 import { DesktopAdmission } from "../../apps/desktop/host/admission";
 import { configurationFailures } from "../../apps/desktop/host/failure";
 import { AuthorityTransitionReservation } from "../../apps/desktop/host/transition";
-import { clearAndConfirmOriginalConnectorVerificationReceipt } from "../../src/modules/computer/infra/mcp/receipt";
 import { ownerComputerConsentDigest } from "../../src/modules/computer/infra/repo/consent";
 import { ownerSettingsComputerApproval } from "../../src/modules/computer/infra/repo/settings";
 import {
@@ -289,6 +288,17 @@ async function run(name: string, command: unknown, plan: Plan): Promise<Row> {
   const unconfirmed = [...(plan.unconfirmed ?? [])];
   let confirmed = false;
   const lifecycle = {
+    untouched: () => false,
+    confirmReceipt: async (parentOperationId: string, effectId: string) => {
+      await note("receipt:remove");
+      return {
+        parentOperationId:
+          plan.removal === "other" ? id("ff") : parentOperationId,
+        effectId,
+        readback: "verified-absent" as const,
+        digest: removalDigest(named(parentOperationId), named(effectId)),
+      };
+    },
     hasUnconfirmedStop: async () => {
       await note("unconfirmed");
       const next = unconfirmed.shift() ?? false;
@@ -301,7 +311,7 @@ async function run(name: string, command: unknown, plan: Plan): Promise<Row> {
       await note("lifecycle:confirm");
       confirmed = true;
     },
-    confirmedOriginalStop: () =>
+    confirmedOriginalStop: async () =>
       confirmed && plan.confirmed !== "none"
         ? {
             lifecycleId: id("a1"),
@@ -408,7 +418,6 @@ async function run(name: string, command: unknown, plan: Plan): Promise<Row> {
     secureMcpConnectorRuntime: () => connector as never,
     desktopGoCore: () => core as never,
     operationsStore: () => ({ record: () => {} }) as never,
-    statePaths: () => ({ secureMcpLaunch: path.join(root, "launch") }),
     createLifecycle: () => lifecycle,
   });
 
@@ -443,23 +452,8 @@ async function run(name: string, command: unknown, plan: Plan): Promise<Row> {
     ...shared,
     secureMcpConnectorRuntime: () => connector as never,
     stopAndConfirmComputerMcp: stopping.stopAndConfirmComputerMcp,
-    statePaths: () => ({ secureMcpLaunch: path.join(root, "launch") }),
     ownerComputerConsentDigest,
     connectorRuntimeUncertain,
-    clearAndConfirmOriginalConnectorVerificationReceipt: async (
-      _root: string,
-      parentOperationId: string,
-      effectId: string,
-    ) => {
-      await note("receipt:remove");
-      return {
-        parentOperationId:
-          plan.removal === "other" ? id("ff") : parentOperationId,
-        effectId,
-        readback: "verified-absent" as const,
-        digest: removalDigest(named(parentOperationId), named(effectId)),
-      };
-    },
   });
   const pipeline = createConfigurationPipeline({
     ...shared,
@@ -824,76 +818,17 @@ describe("authority change golden rows", () => {
         approval,
       };
     });
-    const receipt = {
-      recordedAt: NOW,
-      truncated: false,
-      entryCount: 2,
-      operation: "workspace.list",
-      workspaceId,
-      callIdSha256: "c".repeat(64),
-      challengeSha256: "d".repeat(64),
-      schema: 1,
-      generation: 4,
-      turnId: "turn",
-      participantId: "participant",
-      taskEpoch: 0,
-      taskId: "task",
-      sessionId: AWKWARD,
-      ownerId: "owner",
-    };
-    const receipts = [];
-    const written = (value: object) =>
-      Buffer.from(`${JSON.stringify(value, null, 2)}\n`);
-    // Bytes that are not UTF-8, a sequence cut short among them, in a name.
-    const [before, after] = written({ ...receipt, ownerId: "ow@@ner" })
-      .toString()
-      .split("@@");
-    const malformed = Buffer.concat([
-      Buffer.from(before!),
-      Buffer.from([0xff, 0xc3, 0xe2, 0x82]),
-      Buffer.from(after!),
-    ]);
-    // As many units as a name may hold, the last an escaped lone surrogate.
-    const longest = written({ ...receipt, taskId: `${"a".repeat(119)}\ud800` });
-    for (const [name, bytes] of [
-      ["receipt:held", written(receipt)],
-      ["receipt:none", null],
-      ["receipt:malformed UTF-8", malformed],
-      ["receipt:a lone surrogate", longest],
-    ] as const) {
-      const root = await fs.realpath(
-        await fs.mkdtemp(path.join(os.tmpdir(), "farol-receipt-")),
-      );
-      roots.push(root);
-      if (bytes)
-        await fs.writeFile(
-          path.join(root, "connector-verification-receipt.json"),
-          bytes,
-          { mode: 0o600 },
-        );
-      const proof = (await clearAndConfirmOriginalConnectorVerificationReceipt(
-        root,
-        id("01"),
-        id("04"),
-      )) as any;
-      const evidence = {
-        schema: 1,
-        parentOperationId: id("01"),
-        effectId: id("04"),
-        rootDevice: proof.rootDevice,
-        rootInode: proof.rootInode,
-        priorReceiptDigest: proof.priorReceiptDigest,
-        readback: "verified-absent",
-      };
-      expect(proof.digest).toBe(json(evidence));
-      receipts.push({
-        name,
-        raw: bytes?.toString("base64") ?? "",
-        priorReceiptDigest: proof.priorReceiptDigest,
-        // Over a folder of device 1 and inode 2, so that the row stays put.
-        removalDigest: json({ ...evidence, rootDevice: "1", rootInode: "2" }),
-      });
-    }
+    // The receipt rows were recorded from the TypeScript cleanup, which Go has
+    // replaced: they are frozen, and only Go replays them.
+    const receipts = (
+      JSON.parse(
+        await fs.readFile(
+          new URL("../fixtures/authority-change-digests.json", import.meta.url),
+          "utf8",
+        ),
+      ) as { cases: { name: string }[] }
+    ).cases.filter((row) => row.name.startsWith("receipt:"));
+    expect(receipts).toHaveLength(4);
     expectGoldenTable(
       "authority-change-digests",
       "farol.authority-change-digests.v1",

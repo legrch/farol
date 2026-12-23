@@ -24,7 +24,6 @@ import { ChatHistoryBridge } from "../bridge/history.ts";
 import { RecoveryArchiveReader } from "../recovery/archive.ts";
 import { ChatComputerBridge } from "../bridge/workspace.ts";
 import { ReadIntentBridge } from "../bridge/intent.ts";
-import { SettingsDeliveryBridge } from "../bridge/delivery.ts";
 import { TaskModelPolicyBridge } from "../bridge/policy.ts";
 import { TaskModelCatalogueBridge } from "../bridge/catalogue.ts";
 import { TaskRegistryBridge } from "../bridge/registry.ts";
@@ -39,6 +38,7 @@ import {
 import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contract";
 import { SettingsDocuments, SettingsPolicyBridge } from "../bridge/settings.ts";
 import { TunnelBridge } from "../bridge/tunnel.ts";
+import { LifetimeBridge } from "../bridge/lifetime.ts";
 import {
   type Context,
   type CoreRetirementAcknowledged,
@@ -47,7 +47,6 @@ import {
   type ChatReadIntentResolve,
   type ChatReadIntentAccountApprove,
   type ChatReadIntentAccountRevoke,
-  type SettingsStorePending,
   type ComputerConnectorBinding,
   type ComputerStopAdmitRequest,
   type ComputerStopAdvanceRequest,
@@ -116,7 +115,6 @@ export type DesktopCoreSelection = Readonly<{
   // host's confirmed drain can clear that marker; Go terminal bytes cannot.
   previousHostDrainConfirmed: boolean;
   startupPurpose?: "fresh";
-  withInactiveMcp?<T>(start: () => Promise<T>): Promise<T>;
   build: BuildIdentity;
   artifactRoot: string;
   stateRoot: string;
@@ -142,7 +140,6 @@ export class DesktopGoCore {
   private readonly readIntent: ReadIntentBridge;
   private readonly historyBridge: ChatHistoryBridge;
   private readonly retiredArchiveReader: RecoveryArchiveReader;
-  private readonly settingsDelivery: SettingsDeliveryBridge;
   private readonly taskModelPolicy: TaskModelPolicyBridge;
   private readonly taskModelCatalogue: TaskModelCatalogueBridge;
   private readonly settingsPolicy: SettingsPolicyBridge;
@@ -152,6 +149,8 @@ export class DesktopGoCore {
   readonly liveTasks: TaskRegistryBridge;
   // Go's owner of the one tunnel client, which lives and ends with this core.
   readonly tunnel: TunnelBridge;
+  // Go's owner of the Computer launch root: Stop, drain and receipt.
+  readonly lifetime: LifetimeBridge;
   // The ledger of one-shot ChatGPT operations; it is recovered once, at start.
   readonly operations: OperationLedgerBridge;
   // The prepared ChatGPT task, which Go alone holds and judges.
@@ -199,12 +198,12 @@ export class DesktopGoCore {
       client.verifiedContext,
       "chat.retired",
     );
-    this.settingsDelivery = new SettingsDeliveryBridge(client);
     this.settingsPolicy = new SettingsPolicyBridge(client);
     this.taskModelPolicy = new TaskModelPolicyBridge(client);
     this.taskModelCatalogue = new TaskModelCatalogueBridge(client);
     this.liveTasks = new TaskRegistryBridge(client);
     this.tunnel = new TunnelBridge(client);
+    this.lifetime = new LifetimeBridge(client);
     this.operations = new OperationLedgerBridge(client);
     this.preparedTasks = new PreparedTaskBridge(client);
     this.retainedConversation = new RetainedConversationBridge(client);
@@ -379,19 +378,6 @@ export class DesktopGoCore {
     );
     return { admission, result };
   }
-  inspectSettingsWorkspace(
-    computerGeneration: number,
-    workspaceId: string,
-    relativePath: string,
-  ) {
-    if (this.closeResult)
-      throw new BridgeError("unavailable", "host_computer_unavailable");
-    return this.authority.inspectSettings(
-      computerGeneration,
-      workspaceId,
-      relativePath,
-    );
-  }
   listSettingsWorkspace(
     computerGeneration: number,
     workspaceId: string,
@@ -403,21 +389,6 @@ export class DesktopGoCore {
       computerGeneration,
       workspaceId,
       relativePath,
-    );
-  }
-  searchSettingsWorkspace(
-    computerGeneration: number,
-    workspaceId: string,
-    relativePath: string,
-    pattern: string,
-  ) {
-    if (this.closeResult)
-      throw new BridgeError("unavailable", "host_computer_unavailable");
-    return this.authority.searchSettings(
-      computerGeneration,
-      workspaceId,
-      relativePath,
-      pattern,
     );
   }
   resolveTaskModel(
@@ -553,20 +524,6 @@ export class DesktopGoCore {
       throw new BridgeError("unavailable", "host_connector_unavailable");
     return this.connector.expectStatusCheck(checkId);
   }
-  snapshotSettingsWorkspace(
-    computerGeneration: number,
-    workspaceId: string,
-    relativePath: string,
-  ) {
-    if (this.closeResult)
-      throw new BridgeError("unavailable", "host_computer_unavailable");
-    return this.authority.snapshotSettings(
-      computerGeneration,
-      workspaceId,
-      relativePath,
-    );
-  }
-
   settingsMutationProfile(): string {
     if (
       this.closeResult ||
@@ -659,45 +616,6 @@ export class DesktopGoCore {
     )
       return this.selfTests.observe(workspaceId, selection);
     return this.selfTestObserver().observe(workspaceId, selection);
-  }
-  editSettingsWorkspace(
-    operationId: string,
-    computerGeneration: number,
-    workspaceId: string,
-    relativePath: string,
-    expectedSHA256: string,
-    oldText: string,
-    newText: string,
-  ) {
-    this.settingsMutationProfile();
-    return this.thenShown(
-      this.settingsDelivery.apply(operationId, {
-        publication:
-          this.authority.settingsMutationPublication(computerGeneration),
-        workspaceId,
-        relativePath,
-        expectedSHA256,
-        edits: [{ oldText, newText }],
-      }),
-    );
-  }
-  observeSettingsMutation(input: SettingsStorePending) {
-    if (this.settingsMutationProfile() !== input.profileId)
-      throw new BridgeError("refused", "host_mutation_profile_crossed");
-    return this.thenShown(this.settingsDelivery.observe(input));
-  }
-  acknowledgeSettingsMutation(operationId: string) {
-    this.settingsMutationProfile();
-    return this.thenShown(this.settingsDelivery.acknowledge(operationId));
-  }
-  // Go writes the pending edit and its outcome itself during these calls: they
-  // are shown before the caller reads the settings again.
-  private async thenShown<T>(call: Promise<T>): Promise<T> {
-    try {
-      return await call;
-    } finally {
-      await this.documents.refresh();
-    }
   }
   promoteReadIntent(input: ChatReadIntentPromote) {
     if (this.closeResult)
@@ -842,32 +760,6 @@ export class DesktopGoCore {
 }
 
 export async function startDesktopGoCore(
-  selection: DesktopCoreSelection,
-): Promise<DesktopGoCore> {
-  if (selection.startupPurpose === "fresh") {
-    refuseInvalidFreshLaunch(
-      selection.startupPurpose,
-      selection.previousHostDrainConfirmed,
-    );
-    if (typeof selection.withInactiveMcp !== "function")
-      throw new BridgeError("refused", "fresh_mcp_owner_unconfirmed");
-    let current: DesktopGoCore | undefined;
-    try {
-      return await selection.withInactiveMcp(async () => {
-        current = await startSelectedDesktopGoCore(selection);
-        return current;
-      });
-    } catch (error) {
-      // Fresh marker archival and lock release happen after native admission.
-      // If either refuses, retain no unreturned running core.
-      if (current) await current.abortStartup();
-      throw error;
-    }
-  }
-  return startSelectedDesktopGoCore(selection);
-}
-
-async function startSelectedDesktopGoCore(
   selection: DesktopCoreSelection,
 ): Promise<DesktopGoCore> {
   const codexRead = copyNativeCodexReadLaunch(selection);

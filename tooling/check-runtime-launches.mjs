@@ -309,15 +309,26 @@ export function inventoryJavaScript(file, source) {
     }
     if (node.type === "SwitchCase" && node.test?.type === "StringLiteral") {
       const calls = [],
+        named = [],
         tries = [];
       function caseWalk(n) {
-        if (["CallExpression", "OptionalCallExpression"].includes(n.type))
+        if (["CallExpression", "OptionalCallExpression"].includes(n.type)) {
           calls.push(expression(n.callee));
+          if (n.arguments[0]?.type === "StringLiteral")
+            named.push(`${expression(n.callee)}:${n.arguments[0].value}`);
+        }
         if (n.type === "TryStatement") tries.push(n);
         for (const child of children(n)) caseWalk(child);
       }
       for (const statement of node.consequent) caseWalk(statement);
-      commands.push({ file, symbol, command: node.test.value, calls, tries });
+      commands.push({
+        file,
+        symbol,
+        command: node.test.value,
+        calls,
+        named,
+        tries,
+      });
     }
     if (node.type === "TemplateLiteral") {
       const text = node.quasis
@@ -577,6 +588,10 @@ export function inspectRuntimeLaunches(
     if (
       found.length !== 1 ||
       command.calls.filter((call) => call === row.requiredCall).length !== 1 ||
+      (row.requiredArgument !== undefined &&
+        !command.named.includes(
+          `${row.requiredCall}:${row.requiredArgument}`,
+        )) ||
       command.calls.some((call) => !row.allowedCalls.includes(call))
     ) {
       issues.push(`SELECTED_ROUTE_CHANGED:${row.id}`);
