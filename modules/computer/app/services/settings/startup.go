@@ -84,11 +84,9 @@ func (s *Service) initialize(ctx context.Context) Outcome {
 	if current != nil && settings.Withdrawable(current) {
 		if outcome := s.commit(ctx, writing{change: settings.Revised}); outcome.Status != Done {
 			if current = s.current(); current != nil {
-				withdrawn := settings.Withdrawn(current)
 				s.mu.lock()
-				s.floor = settings.Floor(current, withdrawn, s.floor)
 				if !s.fenced {
-					s.held = settings.Floored(withdrawn, s.floor)
+					s.held = s.invalidated(current)
 				}
 				s.mark()
 				s.mu.unlock()

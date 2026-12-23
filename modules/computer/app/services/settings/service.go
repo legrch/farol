@@ -230,6 +230,11 @@ func (s *Service) lost() bool {
 func (s *Service) adopt(d *document.Object) bool {
 	s.mu.lock()
 	defer s.mu.unlock()
+	return s.take(d)
+}
+
+// take is adopt for a caller that holds mu.
+func (s *Service) take(d *document.Object) bool {
 	if s.fenced {
 		return false
 	}
@@ -237,6 +242,26 @@ func (s *Service) adopt(d *document.Object) bool {
 	s.unread = false
 	s.mark()
 	return true
+}
+
+// reread adopts a document read again after a write, as a load reads it: what
+// a load withdraws is withdrawn, under the floor, and nothing is migrated or
+// written. The floor and the adoption are one.
+func (s *Service) reread(d *document.Object) bool {
+	s.mu.lock()
+	defer s.mu.unlock()
+	return s.take(s.invalidated(d))
+}
+
+// invalidated is the document without what settings of an older build may not
+// grant, under the floor that keeps it so. The caller holds mu.
+func (s *Service) invalidated(d *document.Object) *document.Object {
+	if !s.fenced && settings.Withdrawable(d) {
+		without := settings.Withdrawn(d)
+		s.floor = settings.Floor(d, without, s.floor)
+		d = without
+	}
+	return settings.Floored(d, s.floor)
 }
 
 // readable says the held document may be judged, served and saved over. After a
@@ -251,7 +276,7 @@ func (s *Service) readable() bool {
 	if err != nil || saved == nil {
 		return false
 	}
-	return s.adopt(s.floored(saved))
+	return s.reread(saved)
 }
 
 // lose records a write whose outcome is unknown. It takes no turn: a fence
