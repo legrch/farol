@@ -116,7 +116,7 @@ func (s *Service) check(ctx context.Context, result *ObserveResult) {
 		case connector.MoveLeave:
 			return
 		case connector.MoveRecord:
-			if s.spend(original.key()) && s.uncertain(ctx, original) {
+			if s.uncertain(ctx, original, epoch) {
 				result.Recorded = true
 			}
 			return
@@ -136,9 +136,24 @@ func (s *Service) check(ctx context.Context, result *ObserveResult) {
 	}
 }
 
-// uncertain saves a transport whose state nobody can tell as unknown.
-func (s *Service) uncertain(ctx context.Context, original Transport) bool {
-	if !s.current(ctx, original, original.Revision, false, false) {
+// claim spends a runtime for the observation made under epoch, unless that
+// expired meanwhile.
+func (s *Service) claim(epoch connector.Epoch, key string) bool {
+	s.mu.lock()
+	defer s.mu.unlock()
+	return s.supervision.Current(epoch) && s.supervision.Spend(key)
+}
+
+// uncertain saves a transport whose state nobody can tell as unknown. It is an
+// attempt like a start, so Withdraw finds it and waits for it, and the runtime
+// is spent only once the record is about to be written.
+func (s *Service) uncertain(ctx context.Context, original Transport, epoch connector.Epoch) bool {
+	run, done, begun := s.begin(ctx)
+	if !begun {
+		return false
+	}
+	defer done()
+	if !s.free(ctx) || !s.stands(ctx, original, original.Revision, false) {
 		return false
 	}
 	end, held := s.deps.Reservation.HoldStart(ctx)
@@ -151,10 +166,11 @@ func (s *Service) uncertain(ctx context.Context, original Transport) bool {
 		return false
 	}
 	defer release()
-	if !s.current(ctx, original, original.Revision, false, true) {
+	if !s.current(ctx, original, original.Revision, false, true) || run.ctx.Err() != nil ||
+		!s.claim(epoch, original.key()) {
 		return false
 	}
-	recorded := s.deps.Records.Runtime(context.WithoutCancel(ctx), connector.RuntimeObservation{
+	recorded := s.deps.Records.Runtime(run.kept, connector.RuntimeObservation{
 		State: connector.RuntimeUnknown, RuntimeGeneration: original.RuntimeGeneration,
 		ComputerGeneration: original.ComputerGeneration, BuildID: s.deps.BuildID,
 	}, s.deps.Now())

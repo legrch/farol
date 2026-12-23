@@ -137,9 +137,10 @@ type WithdrawCommand struct{}
 // WithdrawResult closes Settled once nothing is under way.
 type WithdrawResult struct{ Settled <-chan struct{} }
 
-// Withdraw cancels the start or recovery under way. It sends nothing itself:
-// whoever withdraws stops the connector afterwards, and until then a tunnel
-// still running refuses a plain start.
+// Withdraw cancels what is under way: a start, a recovery or the record of an
+// unknown transport. It sends nothing itself: whoever withdraws stops the
+// connector afterwards, and until then a tunnel still running refuses a plain
+// start.
 func (s *Service) Withdraw(context.Context, WithdrawCommand) (*WithdrawResult, error) {
 	s.mu.lock()
 	defer s.mu.unlock()

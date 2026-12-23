@@ -151,3 +151,46 @@ func TestAnObservationBesideAnotherJoinsIt(t *testing.T) {
 		t.Fatal(w.calls())
 	}
 }
+
+// The record of an unknown transport is an attempt of its own: whatever arrives
+// while it takes the reservation or the slot ends it, and spends nothing.
+func TestAnObservationThatExpiresBeforeItsRecordWritesNothing(t *testing.T) {
+	for _, hook := range []string{"hold", "claim"} {
+		for _, event := range []Signal{Suspended, Invalidated, Suppressed, Closed} {
+			w, s, _ := lost(t)
+			w.verdicts = repeated(connector.TransportUnknown, 2)
+			w.hooks[hook] = func() { signal(t, s, event) }
+			if result := observe(t, s); result.Recorded || w.called("runtime:outcome_unknown") {
+				t.Fatal(hook, event, w.calls())
+			}
+			if event == Closed {
+				continue
+			}
+			delete(w.hooks, hook)
+			signal(t, s, Resumed)
+			if result := observe(t, s); !result.Recorded {
+				t.Fatal(hook, event, "spent without a record", w.calls())
+			}
+		}
+		w, s, _ := lost(t)
+		w.verdicts = repeated(connector.TransportUnknown, 2)
+		var settled <-chan struct{}
+		w.hooks[hook] = func() {
+			result, _ := s.Withdraw(context.Background(), WithdrawCommand{})
+			settled = result.Settled
+			select {
+			case <-settled:
+				t.Error(hook, "settled while the record is under way")
+			default:
+			}
+		}
+		if result := observe(t, s); result.Recorded || w.called("runtime:outcome_unknown") {
+			t.Fatal(hook, "withdrawn", w.calls())
+		}
+		<-settled
+		delete(w.hooks, hook)
+		if result := observe(t, s); !result.Recorded {
+			t.Fatal(hook, "spent without a record", w.calls())
+		}
+	}
+}
