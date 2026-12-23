@@ -17,6 +17,7 @@ import (
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
+	chatoperation "github.com/legrch/farol/modules/chat/app/services/operation"
 	chatroute "github.com/legrch/farol/modules/chat/app/services/route"
 	"github.com/legrch/farol/modules/chat/app/services/selection"
 	chatsession "github.com/legrch/farol/modules/chat/app/services/session"
@@ -36,9 +37,11 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/gate"
 	turnid "github.com/legrch/farol/modules/chat/infra/id"
 	"github.com/legrch/farol/modules/chat/infra/intent"
+	chatlease "github.com/legrch/farol/modules/chat/infra/lease"
 	"github.com/legrch/farol/modules/chat/infra/model"
 	turntasks "github.com/legrch/farol/modules/chat/infra/peer/task"
 	"github.com/legrch/farol/modules/chat/infra/repos/admission"
+	operationrepo "github.com/legrch/farol/modules/chat/infra/repos/operation"
 	"github.com/legrch/farol/modules/chat/infra/result"
 	"github.com/legrch/farol/modules/chat/infra/sse"
 	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
@@ -284,6 +287,27 @@ func Turns(state func(func(string) error) error, tasks *registry.Service, clock 
 		return nil, err
 	}
 	return routedesktop.New(turns, queue, calls), nil
+}
+
+// chatOperations is the one owner of the ledger of one-shot ChatGPT operations,
+// over the state directory. It touches nothing until the host asks; a launch
+// without a state directory has none, and its calls are refused.
+func chatOperations(state func(func(string) error) error, buildID string) (owned *chatoperation.Service, err error) {
+	err = state(func(directory string) error {
+		records, err := operationrepo.New(directory)
+		if err != nil {
+			return err
+		}
+		held, err := chatlease.NewAdmission(directory, buildID)
+		if err != nil {
+			return err
+		}
+		owned, err = chatoperation.New(chatoperation.Dependencies{
+			Gate: gate.New(), Records: records, Lease: held, Clock: turnclock.System{}, Log: log.Default(),
+		})
+		return err
+	})
+	return owned, err
 }
 
 // liveTurns is the live tasks of a run and the Route B turns over them. The

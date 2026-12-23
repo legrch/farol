@@ -150,6 +150,13 @@
     "task.registry.edit": "effect",
     "task.registry.close": "effect",
     "task.registry.drain": "effect",
+    "chat.operation.prepare": "effect",
+    "chat.operation.intent": "effect",
+    "chat.operation.retain": "effect",
+    "chat.operation.acknowledge": "effect",
+    "chat.operation.discard": "effect",
+    "chat.operation.recover": "effect",
+    "chat.operation.read": "read",
     "release.update.open": "effect",
     "release.update.status": "read",
     "release.update.check": "effect",
@@ -7663,6 +7670,138 @@
           "optional": true
         },
         "code": { "type": "string", "maxBytes": 1024, "optional": true }
+      }
+    },
+    "ChatOperationRead": {
+      "type": "object",
+      "fields": {
+        "attempt": {
+          "type": "string",
+          "minBytes": 36,
+          "maxBytes": 36,
+          "optional": true,
+          "description": "The deep-test attempt whose journal is meant; absent for the shared journal."
+        }
+      }
+    },
+    "ChatOperationKey": {
+      "type": "object",
+      "fields": {
+        "attempt": {
+          "type": "string",
+          "minBytes": 36,
+          "maxBytes": 36,
+          "optional": true
+        },
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 }
+      }
+    },
+    "ChatOperationPrepare": {
+      "type": "object",
+      "fields": {
+        "attempt": {
+          "type": "string",
+          "minBytes": 36,
+          "maxBytes": 36,
+          "optional": true
+        },
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "kind": { "type": "string", "values": ["readonly", "attachment"] }
+      }
+    },
+    "ChatOperationResult": {
+      "type": "object",
+      "fields": {
+        "state": {
+          "type": "string",
+          "values": [
+            "completed",
+            "send_requested",
+            "not_authenticated",
+            "failed_before_submit",
+            "outcome_unknown"
+          ]
+        },
+        "code": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 120,
+          "optional": true
+        },
+        "deltaCount": { "type": "decimal" },
+        "observedCharacters": { "type": "decimal" },
+        "attachmentCount": { "type": "decimal" },
+        "totalBytes": { "type": "decimal" },
+        "stagingCleanup": {
+          "type": "string",
+          "values": ["removed", "pending_startup_cleanup"],
+          "optional": true
+        }
+      }
+    },
+    "ChatOperationRetain": {
+      "type": "object",
+      "fields": {
+        "attempt": {
+          "type": "string",
+          "minBytes": 36,
+          "maxBytes": 36,
+          "optional": true
+        },
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "result": { "type": "ChatOperationResult" },
+        "beforeDispatch": {
+          "type": "boolean",
+          "description": "The operation stopped before its intent, so nothing was sent."
+        }
+      }
+    },
+    "ChatOperationRecord": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "kind": { "type": "string", "values": ["readonly", "attachment"] },
+        "phase": {
+          "type": "string",
+          "values": [
+            "prepared",
+            "dispatch_intent",
+            "result_retained",
+            "delivery_acknowledged"
+          ]
+        },
+        "createdAt": { "type": "string", "minBytes": 1, "maxBytes": 40 },
+        "updatedAt": { "type": "string", "minBytes": 1, "maxBytes": 40 },
+        "result": { "type": "ChatOperationResult", "optional": true }
+      }
+    },
+    "ChatOperationIntent": {
+      "type": "object",
+      "fields": {
+        "record": { "type": "ChatOperationRecord" },
+        "granted": {
+          "type": "boolean",
+          "description": "This call stored the intent: it permits the one Send."
+        }
+      }
+    },
+    "ChatOperationFound": {
+      "type": "object",
+      "fields": {
+        "record": { "type": "ChatOperationRecord", "optional": true }
+      }
+    },
+    "ChatOperationRecover": {
+      "type": "object",
+      "fields": {
+        "deep": { "type": "boolean" },
+        "fresh": { "type": "boolean" }
+      }
+    },
+    "ChatOperationRecovered": {
+      "type": "object",
+      "fields": {
+        "records": { "type": "ChatOperationRecord[]", "maxItems": 256 }
       }
     }
   }
