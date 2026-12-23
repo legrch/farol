@@ -807,6 +807,29 @@ describe("deep test against a ledger that does not answer done", () => {
     },
   );
 
+  it("touches no route when the target changed while the attempt was stored", async () => {
+    const f = await deepFixture();
+    const id = randomUUID();
+    const prepare = f.ledger.bridge.prepare;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    f.ledger.bridge.prepare = async (...args) => {
+      await held;
+      return prepare(...args);
+    };
+    const running = f.run(id);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    f.state.section = "computer";
+    release();
+    expect(await running).toMatchObject({
+      ok: true,
+      evidence: { state: "failed_before_submit" },
+    });
+    expect(f.route.runReadonlyTask).not.toHaveBeenCalled();
+    expect(f.ledger.calls).toEqual(["prepare", "retain"]);
+    expect(phase(f, id)).toBe("result_retained");
+  });
+
   it("sends nothing on an intent that another call stored", async () => {
     const f = await deepFixture();
     const id = randomUUID();
