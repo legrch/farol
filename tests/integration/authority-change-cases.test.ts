@@ -583,9 +583,11 @@ row(
     agent: true,
   },
 );
-row("a folder change while the connector starts", access, { starting: true });
+// A start holds the connector's slot and the authority while it runs.
+const start: Plan = { starting: true, busy: true, held: true };
+row("a folder change while the connector starts", access, start);
 row("a folder change while the connector starts and runs", access, {
-  starting: true,
+  ...start,
   running: true,
 });
 row("a folder change beside a busy connector", access, {

@@ -135,8 +135,9 @@ func (w *world) ConfirmedStop() (capability.ConfirmedStop, bool) {
 	return capability.ConfirmedStop{LifecycleID: "lifecycle", StopRevision: "1", PreparationRevision: "0"}, !w.failures["confirmed"]
 }
 
-func (w *world) Running() bool    { return w.running }
-func (w *world) Busy() bool       { return w.busy || w.claimed }
+func (w *world) Running() bool { return w.running }
+func (w *world) Busy() bool    { return w.busy || w.claimed }
+
 // Starting is the last fact a look reads: what runs on "looked" comes between
 // that look and the reservation.
 func (w *world) Starting() bool {

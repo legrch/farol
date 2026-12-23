@@ -88,6 +88,7 @@ func TestAdmissionAnswers(t *testing.T) {
 		"unknown command": {`{"kind":"computer.unheard-of"}`, func(*world) {}, Refused, codeInput, nil},
 		"agent":           {rename, func(w *world) { w.agent = true }, Refused, "CODEX_HOST_TASK_IN_PROGRESS", nil},
 		"running":         {rename, func(w *world) { w.running = true }, Refused, "CONNECTOR_STOP_REQUIRED", nil},
+		"starting":        {rename, func(w *world) { w.starting = true }, Refused, "CONNECTOR_STOP_REQUIRED", nil},
 		"free": {`{"kind":"general.update"}`, func(w *world) { w.agent, w.running = true, true },
 			Done, "", []string{"apply"}},
 		"unfinished stop": {rename, func(w *world) { w.pending = true }, Refused, codeTransition, []string{"status"}},

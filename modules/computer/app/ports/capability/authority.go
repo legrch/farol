@@ -75,6 +75,8 @@ type ExecutionConnector interface {
 	Running() bool
 	// Busy reports a task that holds the connector's one slot.
 	Busy() bool
+	// Starting reports a start in progress. A start holds the slot, so Starting
+	// implies Busy.
 	Starting() bool
 	// Unresolved reports an earlier process effect of unknown outcome.
 	Unresolved() bool

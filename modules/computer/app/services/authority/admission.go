@@ -110,14 +110,16 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	return apply()
 }
 
-// facts is who holds the authority now.
+// facts is who holds the authority now. A connector that is starting holds it
+// as a running one does.
 func (s *Service) facts() admission.Facts {
 	agent := s.deps.Desktop.AgentActive()
-	busy := s.deps.Connector.Busy()
+	busy, running := s.deps.Connector.Busy(), s.deps.Connector.Running()
+	starting := s.deps.Connector.Starting()
 	return admission.Facts{
 		AgentActive:      agent,
-		ConnectorRunning: busy || s.deps.Connector.Running(),
-		Drainable:        !busy && !s.deps.Connector.Starting(),
+		ConnectorRunning: busy || starting || running,
+		Drainable:        !busy && !starting,
 	}
 }
 
