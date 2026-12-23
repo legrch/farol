@@ -8,7 +8,7 @@ import {
 } from "./wire.ts";
 
 // The transport to Go's owner of the Computer launch root. Go decides what each
-// call does; here a call was done, was refused or was not answered.
+// call does; here a call was done, or it fails with how it was answered.
 
 /**
  * Which Stop of which owner: a preparation and a confirmation carry the one
@@ -19,8 +19,25 @@ export type LaunchRevision = Readonly<{
   stopRevision: string;
 }>;
 
+/**
+ * A call that was not done, by its code: refused, unavailable or unknown as the
+ * core answered it, or unsent when the core provably never took it.
+ */
+export class LifetimeFailure extends Error {
+  constructor(
+    readonly answer: "refused" | "unavailable" | "unknown" | "unsent",
+    code: string,
+  ) {
+    super(code);
+  }
+}
+
 /** The core did not answer: what it did with the call is unknown. */
-export class LifetimeUnanswered extends Error {}
+export class LifetimeUnanswered extends LifetimeFailure {
+  constructor(code: string) {
+    super("unknown", code);
+  }
+}
 
 // A timeout ends the whole client, and Go holds a wait or a confirmation for
 // five seconds, so a call is given its time.
@@ -130,7 +147,7 @@ export class LifetimeBridge {
         error instanceof RequestNotSentError ||
         (error instanceof BridgeError && neverSent.includes(error.code))
       )
-        throw new Error(error.code);
+        throw new LifetimeFailure("unsent", error.code);
       throw new LifetimeUnanswered("COMPUTER_MCP_LIFECYCLE_UNCONFIRMED");
     }
     if (
@@ -140,7 +157,14 @@ export class LifetimeBridge {
     )
       throw new LifetimeUnanswered("COMPUTER_MCP_LIFECYCLE_UNCONFIRMED");
     if (outcome.status !== "ok")
-      throw new Error(outcome.code ?? "COMPUTER_MCP_LIFECYCLE_UNCONFIRMED");
+      throw new LifetimeFailure(
+        outcome.code === "handler_backpressure"
+          ? "unsent"
+          : outcome.status === "unsupported"
+            ? "refused"
+            : outcome.status,
+        outcome.code ?? "COMPUTER_MCP_LIFECYCLE_UNCONFIRMED",
+      );
     return outcome.data;
   }
 }

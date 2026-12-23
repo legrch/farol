@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { BridgeError, RequestNotSentError, type Client } from "./client.ts";
-import { LifetimeBridge, LifetimeUnanswered } from "./lifetime.ts";
+import {
+  LifetimeBridge,
+  LifetimeFailure,
+  LifetimeUnanswered,
+} from "./lifetime.ts";
 import type { Json, Outcome } from "./wire.ts";
 
 const context = { profileId: "profile", backendGeneration: "backend" };
@@ -100,6 +104,7 @@ describe("the launch root bridge", () => {
         answers({}, { status, code: "COMPUTER_MCP_STOPPING" }),
       ).bridge.stop();
       await expect(call).rejects.toThrow("COMPUTER_MCP_STOPPING");
+      await expect(call).rejects.toMatchObject({ answer: status });
       await expect(call).rejects.not.toBeInstanceOf(LifetimeUnanswered);
     },
   );
@@ -123,7 +128,16 @@ describe("the launch root bridge", () => {
       throw failure;
     }).bridge.stop();
     await expect(call).rejects.toThrow(failure.code);
+    await expect(call).rejects.toMatchObject({ answer: "unsent" });
     await expect(call).rejects.not.toBeInstanceOf(LifetimeUnanswered);
+  });
+
+  it("takes a call the core had no room for as never sent", async () => {
+    const call = bridge(
+      answers({}, { status: "unavailable", code: "handler_backpressure" }),
+    ).bridge.release();
+    await expect(call).rejects.toBeInstanceOf(LifetimeFailure);
+    await expect(call).rejects.toMatchObject({ answer: "unsent" });
   });
 
   it("takes an answer to another call for none", async () => {

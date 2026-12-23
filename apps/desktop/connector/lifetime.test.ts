@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { LifetimeUnanswered, type LifetimeBridge } from "../bridge/lifetime";
+import { RequestNotSentError } from "../bridge/client";
+import {
+  LifetimeBridge,
+  LifetimeFailure,
+  LifetimeUnanswered,
+} from "../bridge/lifetime";
 import { ComputerLifetime } from "./lifetime";
 
 const proof = {
@@ -184,6 +189,87 @@ describe("the hold on the launch root", () => {
       expect(order).toEqual(["drain", "work", "release"]);
     },
   );
+
+  // The real bridge over a client whose release meets a full queue.
+  function congested(full: number) {
+    const context = { profileId: "profile", backendGeneration: "backend" };
+    const sent: string[] = [];
+    let left = full;
+    const bridge = new LifetimeBridge({
+      verifiedContext: context,
+      request: (async (
+        method: string,
+        _body: unknown,
+        options: { id?: string; operationId?: string },
+      ) => {
+        sent.push(method);
+        if (method === "computer.launch.release" && left-- > 0)
+          throw new RequestNotSentError();
+        return {
+          status: "ok",
+          requestId: options.id,
+          operationId: options.operationId,
+          context,
+          data: {},
+        };
+      }) as never,
+    });
+    return { sent, lifetime: new ComputerLifetime(() => bridge) };
+  }
+
+  it("sends a release that never left again until it does", async () => {
+    vi.useFakeTimers();
+    try {
+      const { sent, lifetime } = congested(2);
+      const run = lifetime.drained(async () => "done");
+      await vi.advanceTimersByTimeAsync(500);
+      await expect(run).resolves.toBe("done");
+      expect(sent).toEqual([
+        "computer.launch.drain",
+        ...Array(3).fill("computer.launch.release"),
+      ]);
+      await expect(lifetime.waitForStop()).resolves.toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("takes a release that never leaves for a fence still held", async () => {
+    vi.useFakeTimers();
+    try {
+      const { sent, lifetime } = congested(Infinity);
+      const run = expect(lifetime.drained(async () => "done")).rejects.toThrow(
+        "backpressure",
+      );
+      await vi.advanceTimersByTimeAsync(10_000);
+      await run;
+      expect(sent).toHaveLength(9);
+      await expect(lifetime.hasUnconfirmedStop()).resolves.toBe(true);
+      await expect(lifetime.confirmStop()).rejects.toThrow(unconfirmed);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["an unknown", "unknown", true],
+    ["a refused", "refused", false],
+  ] as const)("reads %s answer to a Stop", async (_name, answer, final) => {
+    for (const ask of ["stop", "wait", "confirm"] as const) {
+      const owner = core();
+      owner[ask].mockRejectedValueOnce(
+        new LifetimeFailure(answer, "COMPUTER_MCP_STOPPING"),
+      );
+      const { lifetime } = hold(owner);
+      const call = {
+        stop: () => lifetime.beginStop(),
+        wait: () => lifetime.waitForStop(),
+        confirm: () => lifetime.confirmStop(),
+      }[ask];
+      await expect(call()).rejects.toThrow("COMPUTER_MCP_STOPPING");
+      await expect(lifetime.hasUnconfirmedStop()).resolves.toBe(final);
+    }
+  });
 
   it("runs nothing when the drain is refused", async () => {
     const owner = core();

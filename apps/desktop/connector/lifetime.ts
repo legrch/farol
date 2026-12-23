@@ -1,8 +1,13 @@
 import {
+  LifetimeFailure,
   LifetimeUnanswered,
   type LaunchRevision,
   type LifetimeBridge,
 } from "../bridge/lifetime";
+
+// A release the core never took is sent again, this often and this far apart.
+const releaseAttempts = 8;
+const releaseRetryMs = 250;
 
 /**
  * The desktop's hold on the Computer launch root, which the core owns. What is
@@ -29,12 +34,12 @@ export class ComputerLifetime {
 
   async beginStop(): Promise<void> {
     const link = this.stoppable();
-    if (link) this.seen = await this.ask((owner) => owner.stop(), link);
+    if (link) this.seen = await this.ask((owner) => owner.stop(), link, true);
   }
 
   async waitForStop(): Promise<void> {
     const link = this.stoppable();
-    if (link) await this.ask((owner) => owner.wait(), link);
+    if (link) await this.ask((owner) => owner.wait(), link, true);
   }
 
   async confirmStop(): Promise<void> {
@@ -42,7 +47,7 @@ export class ComputerLifetime {
     if (!link) return;
     // A later Stop than the one this desktop knows of is not confirmed by it.
     const seen = this.seen ?? (await this.observed(link));
-    await this.ask((owner) => owner.confirm(seen), link);
+    await this.ask((owner) => owner.confirm(seen), link, true);
   }
 
   /** A Stop that nobody proved. One whose core is gone never will be. */
@@ -75,11 +80,11 @@ export class ComputerLifetime {
   /** Runs `work` with the execution fence held alone. */
   async drained<T>(work: () => Promise<T>): Promise<T> {
     const link = this.effect();
-    await this.ask((owner) => owner.drain(), link);
+    await this.ask((owner) => owner.drain(), link, true);
     try {
       return await work();
     } finally {
-      await this.ask((owner) => owner.release(), link);
+      await this.release(link);
     }
   }
 
@@ -92,6 +97,23 @@ export class ComputerLifetime {
       (link) => link.confirmReceipt(parentOperationId, effectId),
       this.effect(),
     );
+  }
+
+  /** A fence that may still be held is never taken for released. */
+  private async release(link: LifetimeBridge): Promise<void> {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await this.ask((owner) => owner.release(), link);
+      } catch (error) {
+        const unsent =
+          error instanceof LifetimeFailure && error.answer === "unsent";
+        if (!unsent || attempt === releaseAttempts) {
+          this.lost = true;
+          throw error;
+        }
+        await new Promise((resolve) => setTimeout(resolve, releaseRetryMs));
+      }
+    }
   }
 
   private async observed(link: LifetimeBridge) {
@@ -121,15 +143,26 @@ export class ComputerLifetime {
     return this.core();
   }
 
+  /**
+   * An unanswered call leaves the run unconfirmed, and so does an unknown answer
+   * to a call that decides a Stop or holds the fence.
+   */
   private async ask<T>(
     call: (link: LifetimeBridge) => Promise<T>,
     link: LifetimeBridge,
+    decides = false,
   ): Promise<T> {
     this.bound = link;
     try {
       return await call(link);
     } catch (error) {
-      if (error instanceof LifetimeUnanswered) this.lost = true;
+      if (
+        error instanceof LifetimeUnanswered ||
+        (decides &&
+          error instanceof LifetimeFailure &&
+          error.answer === "unknown")
+      )
+        this.lost = true;
       throw error;
     }
   }
