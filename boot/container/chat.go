@@ -52,7 +52,6 @@ import (
 	contextrepo "github.com/legrch/farol/modules/chat/infra/repos/session"
 	"github.com/legrch/farol/modules/chat/infra/result"
 	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
-	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	intentct "github.com/legrch/farol/modules/computer/contracts/intent"
@@ -259,10 +258,6 @@ func (s *ComputerIngress) shareChat(chat *ChatIngress) error {
 		return h.ID, h.Binding
 	})})
 	return err
-}
-
-func intentCatalogue(policy wire.ChatModelPolicy, profiles []wire.ChatBrowserModelProfile) (computerpeer.IntentCatalogue, error) {
-	return intentpeer.Catalogue(conversation.NewModelCatalogues(intent.SHA256{}).Read(turndesktop.CataloguePolicy(policy, profiles)))
 }
 
 // NewChatComputerIngress serves the one existing Chat/Computer join to the Chat

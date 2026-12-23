@@ -7,8 +7,10 @@ import type {
 import { startGoChatResponsesFixture } from "./fixtures/go-chat-responses-process.ts";
 import {
   validate,
+  type BrowserCommand,
   type BrowserNextResult,
   type BrowserPrepare,
+  type BrowserVerifySend,
   type Json,
 } from "../../apps/desktop/bridge/wire.ts";
 
@@ -17,7 +19,7 @@ import {
 describe("controlled real-Go Chat peer", () => {
   it("delivers the first reciprocal Prepare through the strict TypeScript client", async () => {
     const peer = await startGoChatResponsesFixture("reciprocal");
-    let preparing: Promise<unknown> | undefined;
+    let dispatching: Promise<unknown> | undefined;
     try {
       const handle = await peer.chat.create({
         sessionId: "controlled-reciprocal-session",
@@ -32,7 +34,9 @@ describe("controlled real-Go Chat peer", () => {
         { deadlineMillis: deadline },
         { timeoutMs: 4000 },
       );
-      preparing = peer.chat.prepare(deadline).catch((error: unknown) => error);
+      dispatching = peer.chat
+        .dispatch(handle.handleId)
+        .catch((error: unknown) => error);
       const outcome = await next;
       expect(outcome.status).toBe("ok");
       expect(validate("BrowserNextResult", outcome.data)).toBe(true);
@@ -90,11 +94,61 @@ describe("controlled real-Go Chat peer", () => {
         { operationId: command.commandId, timeoutMs: 3000 },
       );
       expect(reply.status).toBe("ok");
-      expect(await preparing).toMatchObject({ handle });
+      // The reply was taken for this turn: its check of the Send comes next.
+      const following = await peer.client.request(
+        "chat.browser.next",
+        { deadlineMillis: String(Date.now() + 3000) },
+        { timeoutMs: 4000 },
+      );
+      expect(following.data).toMatchObject({
+        command: {
+          kind: "verify-send",
+          body: {
+            binding: {
+              lease: {
+                identity: { operationId: handle.binding.operationId },
+              },
+            },
+          },
+        },
+      });
+      // A check of another intent ends the call: nothing is sent.
+      const check = (following.data as unknown as { command: BrowserCommand })
+        .command;
+      const asked = check.body as unknown as BrowserVerifySend;
+      const unseen = { source: "unknown", value: "", literal: "" } as const;
+      const refused = await peer.client.request(
+        "chat.browser.reply",
+        {
+          commandId: check.commandId,
+          kind: check.kind,
+          body: {
+            verification: {
+              binding: asked.binding,
+              pinned: asked.requested,
+              required: asked.required,
+              observed: {
+                model: unseen,
+                effort: unseen,
+                mode: unseen,
+                connector: unseen,
+                observedAtMillis: String(Date.now()),
+              },
+              previousUserTurnId: asked.previousUserTurnId,
+              previousReplyId: asked.previousReplyId,
+              intentDigest: "0".repeat(64),
+              evidenceId: "crossed",
+            },
+          } as unknown as Json,
+        },
+        { operationId: check.commandId, timeoutMs: 3000 },
+      );
+      expect(refused.status).toBe("ok");
+      expect(await dispatching).toMatchObject({ state: "unknown" });
       expect(api.prepare).toHaveBeenCalledTimes(1);
     } finally {
       const receipt = await peer.close();
-      await preparing;
+      await dispatching;
       expect(receipt.physicalSendAttempts).toBe(0);
     }
   });
@@ -110,9 +164,7 @@ describe("controlled real-Go Chat peer", () => {
           required: peer.required,
         });
         const deadline = String(Date.now() + 10000);
-        const prepared = await peer.chat.prepare(deadline);
-        expect(prepared.handle).toEqual(handle);
-        await peer.chat.send(handle.handleId, deadline);
+        expect(await peer.chat.dispatch(handle.handleId)).toBe(true);
         if (scenario === "text") {
           await peer.chat.observe(handle.handleId, deadline);
           await peer.chat.observe(handle.handleId, deadline);
@@ -146,7 +198,7 @@ describe("controlled real-Go Chat peer", () => {
           attempts: 1,
           known: 1,
         });
-        expect(receipt.methods["chat.conversation.send"]).toEqual({
+        expect(receipt.methods["chat.conversation.dispatch"]).toEqual({
           attempts: 1,
           known: 1,
         });

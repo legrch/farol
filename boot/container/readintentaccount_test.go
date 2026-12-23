@@ -2,19 +2,18 @@ package container
 
 import (
 	"context"
-	"reflect"
 	"strings"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/pkg/kernel/domain/fence"
-	"github.com/legrch/farol/transport/desktop"
 )
 
-func readAccountInput(a wire.ChatComputerAdmissionResponse) wire.ChatReadIntentAccountApprove {
-	return wire.ChatReadIntentAccountApprove{Admission: a, ConfirmedPrincipalKey: strings.Repeat("c", 64), Observation: wire.BrowserAccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: "1", ExpiresAtMillis: "100"}}
+func readAccountInput(a computerpeer.IntentReceipt) readAccountConfirmation {
+	return readAccountConfirmation{Admission: a, ConfirmedPrincipalKey: strings.Repeat("c", 64), Observation: wire.BrowserAccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: "1", ExpiresAtMillis: "100"}}
 }
-func approveReadAccountFixture(t *testing.T, computer *ComputerIngress, a wire.ChatComputerAdmissionResponse) *wire.ChatReadIntentAccountApproved {
+func approveReadAccountFixture(t *testing.T, computer *ComputerIngress, a computerpeer.IntentReceipt) *readApproved {
 	t.Helper()
 	computer.setAccountClock(&accountSendClock{now: 1})
 	receipt, err := computer.approveReadAccount(context.Background(), "explicit-account", readAccountInput(a))
@@ -30,7 +29,7 @@ func TestReadIntentAccountExplicitApprovalIsRequiredAndRetained(t *testing.T) {
 	before, claims := len(f.journal.entries), computer.claims().Len()
 	if h, err := computer.promoteRead(ctx, "without-confirmation", readIntentPromotion(a)); err == nil || h != nil || len(f.journal.entries) != before || computer.claims().Len() != claims {
 		t.Fatal("observation-free intent promoted without approval", h, err)
-	} else if out, mapped := readAccountOutcome("ChatHandle", h, err); mapped != nil || out.Status != "refused" || out.Code != "read_intent_account_not_approved" {
+	} else if out, mapped := readAccountOutcome(err); mapped != nil || out.Status != "refused" || out.Code != "read_intent_account_not_approved" {
 		t.Fatal("missing approval is not a known refusal", out, mapped)
 	}
 	r := approveReadAccountFixture(t, computer, a)
@@ -70,17 +69,17 @@ func TestReadIntentAccountRefusesInvalidOrStaleConfirmationBeforeGrant(t *testin
 			case "principal-mismatch":
 				in.ConfirmedPrincipalKey = strings.Repeat("d", 64)
 			case "owner":
-				in.Admission.OwnerId = "other"
+				in.Admission.OwnerID = "other"
 			case "session":
-				in.Admission.SessionId = "other"
+				in.Admission.SessionID = "other"
 			case "task":
-				in.Admission.TaskId = "other"
+				in.Admission.TaskID = "other"
 			case "turn":
-				in.Admission.TurnId = "other"
+				in.Admission.TurnID = "other"
 			case "participant":
-				in.Admission.ParticipantId = "other"
+				in.Admission.ParticipantID = "other"
 			case "operation":
-				in.Admission.AdmissionOperationId = "other"
+				in.Admission.OperationID = "other"
 			case "store-revision":
 				in.Admission.StoreRevision = "999"
 			case "stale":
@@ -93,7 +92,7 @@ func TestReadIntentAccountRefusesInvalidOrStaleConfirmationBeforeGrant(t *testin
 			case "unsafe-time":
 				in.Observation.ExpiresAtMillis = "9007199254740992"
 			case "withdrawn":
-				if _, err := computer.withdrawRead(ctx, "discard", wire.ChatReadIntentWithdraw{Admission: a}); err != nil {
+				if _, err := computer.withdrawRead(ctx, "discard", readWithdrawal{Admission: a}); err != nil {
 					t.Fatal(err)
 				}
 			case "authority-withdrawn":
@@ -115,48 +114,7 @@ func TestReadIntentAccountRefusesInvalidOrStaleConfirmationBeforeGrant(t *testin
 	}
 }
 
-func TestReadIntentAccountRevokeBlocksQueuedSendAndCannotBeReapproved(t *testing.T) {
-	f, computer, a := readIntentFixture(t)
-	ctx := context.Background()
-	c, _ := computer.capturedRead(a)
-	receipt := *c.Approved()
-	h, err := computer.promoteRead(ctx, "queued-send", readIntentPromotion(a))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = f.ingress.Facade().PrepareNext(ctx, 10000); err != nil {
-		t.Fatal(err)
-	}
-	request := wire.ChatReadIntentAccountRevoke{Admission: a, ApprovalId: receipt.ApprovalID}
-	wrong := request
-	wrong.ApprovalId = "copied-unowned"
-	if _, err = computer.revokeReadAccount(ctx, "wrong-revoke", wrong); err == nil {
-		t.Fatal("wrong approval selected")
-	}
-	before := len(f.journal.entries)
-	result, err := computer.revokeReadAccount(ctx, "explicit-revoke", request)
-	if err != nil || result == nil || result.Admission != a || len(f.journal.entries) != before {
-		t.Fatal("revoke", result, err)
-	}
-	claims := computer.claims().Len()
-	again, err := computer.revokeReadAccount(ctx, "duplicate-revoke", request)
-	if err != nil || !reflect.DeepEqual(result, again) || computer.claims().Len() != claims {
-		t.Fatal("revoke replay", again, err)
-	}
-	if _, err = computer.approveReadAccount(ctx, "replace-revoked", readAccountInput(a)); err == nil {
-		t.Fatal("revoked intent approved again")
-	}
-	actual, _ := f.ingress.Get(h.HandleId)
-	if err = actual.Conversation.Send(ctx, 10000); err != nil || f.physical.sends != 0 {
-		t.Fatal("revoked grant sent", err)
-	}
-	terminal, err := actual.Conversation.Result(ctx)
-	if err != nil || terminal.Code != "SEND_NOT_SENT" {
-		t.Fatal("refusal lost", terminal, err)
-	}
-}
-
-func readAccountWireFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, wire.ChatComputerAdmissionResponse, *taskWireTestPeer) {
+func readAccountAdmitted(t *testing.T) (*chatComputerFixture, *ComputerIngress, computerpeer.IntentReceipt) {
 	t.Helper()
 	f := newChatComputerFixture(t)
 	computer, _, _, _ := f.computer(t)
@@ -164,20 +122,24 @@ func readAccountWireFixture(t *testing.T) (*chatComputerFixture, *ComputerIngres
 	computer.known().Publication.PublishOperationID = "publication"
 	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
 	computer.setAccountClock(&accountSendClock{now: 1})
-	peer := chatComputerWireConnect(t, f, computer)
-	a := taskWireTestData[wire.ChatComputerAdmissionResponse](t, peer.call("chat.turn", "wire-read", chatComputerWireJSON(t, wire.ChatComputerAdmissionRequest{Publication: computer.receipt(), SessionId: "session", TaskId: "wire-task", TurnId: "wire-turn", WorkspaceIds: []string{"work"}})), "ChatComputerAdmissionResponse")
-	return f, computer, a, peer
+	if _, err := NewChatComputerIngress(f.ingress, computer); err != nil {
+		t.Fatal(err)
+	}
+	a, err := computer.Admit(context.Background(), "read-admission", readIntentAdmission{Publication: computer.receipt(), SessionId: "session", TaskId: "wire-task", TurnId: "wire-turn", WorkspaceIds: []string{"work"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f, computer, *a
 }
 
-func TestReadIntentAccountWireApprovalAndRevoke(t *testing.T) {
-	f, _, a, peer := readAccountWireFixture(t)
-	r := taskWireTestData[wire.ChatReadIntentAccountApproved](t, peer.call("chat.readintent.account.approve", "wire-account", chatComputerWireJSON(t, readAccountInput(a))), "ChatReadIntentAccountApproved")
-	if r.Admission != a || r.PrincipalKey != readAccountInput(a).ConfirmedPrincipalKey {
-		t.Fatal("wire approval crossed", r)
+func TestReadIntentAccountApproval(t *testing.T) {
+	f, computer, a := readAccountAdmitted(t)
+	r, err := computer.approveReadAccount(context.Background(), "account", readAccountInput(a))
+	if err != nil || r.Admission != a || r.PrincipalKey != readAccountInput(a).ConfirmedPrincipalKey {
+		t.Fatal("approval crossed", r, err)
 	}
-	v := taskWireTestData[wire.ChatReadIntentWithdrawn](t, peer.call("chat.readintent.account.revoke", "wire-revoke", chatComputerWireJSON(t, wire.ChatReadIntentAccountRevoke{Admission: a, ApprovalId: r.ApprovalId})), "ChatReadIntentWithdrawn")
-	if v.Admission != a || f.physical.sends != 0 {
-		t.Fatal("wire revoke", v)
+	if f.physical.sends != 0 {
+		t.Fatal("an approval sent")
 	}
 }
 
@@ -185,39 +147,31 @@ type readAccountHookClock struct{ hook func() }
 
 func (c readAccountHookClock) NowMillis() uint64 { c.hook(); return 1 }
 
-func TestReadIntentAccountWireClassifiesKnownRefusalWithoutGrant(t *testing.T) {
-	for _, variant := range []string{"stale", "expired", "principal", "revoke-id"} {
+func TestReadIntentAccountClassifiesKnownRefusalWithoutGrant(t *testing.T) {
+	ctx := context.Background()
+	for _, variant := range []string{"stale", "expired", "principal"} {
 		t.Run(variant, func(t *testing.T) {
-			f, computer, a, peer := readAccountWireFixture(t)
+			f, computer, a := readAccountAdmitted(t)
 			input := readAccountInput(a)
-			method, shape, code := "chat.readintent.account.approve", "ChatReadIntentAccountApprove", "CHAT_ACCOUNT_APPROVAL_STALE"
-			var body any = input
+			code := "CHAT_ACCOUNT_APPROVAL_STALE"
 			switch variant {
 			case "stale":
 				computer.setAccountClock(&accountSendClock{now: 5002})
 				input.Observation.ExpiresAtMillis = "10000"
-				body = input
 			case "expired":
 				computer.setAccountClock(&accountSendClock{now: 100})
 			case "principal":
 				input.ConfirmedPrincipalKey = strings.Repeat("d", 64)
-				body = input
 				code = "read_intent_account_invalid"
-			case "revoke-id":
-				_ = approveReadAccountFixture(t, computer, a)
-				method, shape, code = "chat.readintent.account.revoke", "ChatReadIntentAccountRevoke", "read_intent_account_not_owned"
-				body = wire.ChatReadIntentAccountRevoke{Admission: a, ApprovalId: "other-approval"}
-			}
-			if desktop.ValidateValue(shape, body) != nil {
-				t.Fatal("fixture must pass wire validation")
 			}
 			before := len(f.journal.entries)
-			result := peer.call(method, "known-refusal", chatComputerWireJSON(t, body))
-			if result.Result == nil || result.Result.Status != "refused" || (result.Result.Code == nil || *result.Result.Code != code) || (result.Result.OperationId == nil || *result.Result.OperationId != "known-refusal") || result.Result.Context != computer.peer {
-				t.Fatal("known refusal lost", result)
+			var err error
+			_, err = computer.approveReadAccount(ctx, "known-refusal", input)
+			if out, mapped := readAccountOutcome(err); mapped != nil || out.Status != "refused" || out.Code != code {
+				t.Fatal("known refusal lost", out, mapped)
 			}
 			c, err := computer.capturedRead(a)
-			if err != nil || (variant != "revoke-id" && c.Account() != nil) || (variant == "revoke-id" && c.Revoked()) || len(f.journal.entries) != before || f.physical.sends != 0 {
+			if err != nil || c.Account() != nil || len(f.journal.entries) != before || f.physical.sends != 0 {
 				t.Fatal("refusal changed grant/journal or sent", err)
 			}
 			if (variant == "stale" || variant == "expired") && computer.claims().State("known-refusal") == fence.Absent {
@@ -227,16 +181,16 @@ func TestReadIntentAccountWireClassifiesKnownRefusalWithoutGrant(t *testing.T) {
 	}
 }
 
-func TestReadIntentAccountWireKeepsLateGrantOutcomeUnknown(t *testing.T) {
-	f, computer, a, peer := readAccountWireFixture(t)
+func TestReadIntentAccountKeepsLateGrantOutcomeUnknown(t *testing.T) {
+	f, computer, a := readAccountAdmitted(t)
 	c, err := computer.capturedRead(a)
 	if err != nil {
 		t.Fatal(err)
 	}
 	computer.setAccountClock(readAccountHookClock{hook: func() { _, _ = computer.rootState().Withdraw() }})
-	result := peer.call("chat.readintent.account.approve", "late-withdrawal", chatComputerWireJSON(t, readAccountInput(a)))
-	if result.Result == nil || result.Result.Status != "unknown" || (result.Result.Code == nil || *result.Result.Code != "owner_outcome_unknown") || (result.Result.OperationId == nil || *result.Result.OperationId != "late-withdrawal") || result.Result.Context != computer.peer {
-		t.Fatal("late grant outcome upgraded", result)
+	got, err := computer.approveReadAccount(context.Background(), "late-withdrawal", readAccountInput(a))
+	if out, mapped := readAccountOutcome(err); got != nil || mapped == nil || out != nil {
+		t.Fatal("late grant outcome upgraded", got, out, mapped)
 	}
 	if c.Account() == nil || c.Approved() != nil || !computer.rootState().Unknown() || f.physical.sends != 0 {
 		t.Fatal("late grant was not fenced")

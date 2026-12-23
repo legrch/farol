@@ -276,12 +276,12 @@ describe("chatGptAttachmentTaskPreview", () => {
   });
 });
 
-describe("withdrawGoReadonlyAdmission", () => {
+describe("what Go answers to a discard", () => {
   it("is for review while no Go core runs", async () => {
     const { host } = build({ core: null });
-    await expect(host.withdrawGoReadonlyAdmission("id")).resolves.toEqual(
-      review,
-    );
+    await expect(
+      host.discardPreparedReadonlyTask(readonlyTask()),
+    ).resolves.toEqual(review);
   });
 
   it.each([
@@ -292,11 +292,14 @@ describe("withdrawGoReadonlyAdmission", () => {
   ])("tells the owner of Go's refusal %s as %s", async (code, told) => {
     const fake = core([], answers("refused", code));
     const { host } = build({ core: fake });
-    await expect(host.withdrawGoReadonlyAdmission("id")).resolves.toEqual({
+    const pending = readonlyTask();
+    await expect(host.discardPreparedReadonlyTask(pending)).resolves.toEqual({
       status: "kept",
       code: told,
     });
-    expect(fake.readonlyTask.discard).toHaveBeenCalledExactlyOnceWith("id");
+    expect(fake.readonlyTask.discard).toHaveBeenCalledExactlyOnceWith(
+      pending.operationId,
+    );
   });
 
   it("is for review after an unknown answer or a throw, and does not repeat", async () => {
@@ -306,7 +309,11 @@ describe("withdrawGoReadonlyAdmission", () => {
     ]) {
       const fake = core([], answer);
       const { host } = build({ core: fake });
-      await expect(host.withdrawGoReadonlyAdmission("id")).resolves.toEqual(
+      const pending = readonlyTask();
+      await expect(host.discardPreparedReadonlyTask(pending)).resolves.toEqual(
+        review,
+      );
+      await expect(host.discardPreparedReadonlyTask(pending)).resolves.toEqual(
         review,
       );
       expect(fake.readonlyTask.discard).toHaveBeenCalledTimes(1);

@@ -100,7 +100,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "chatGptAttachmentTaskPreview"
       | "chatGptReadonlyTaskPreview"
       | "discardPreparedReadonlyTask"
-      | "withdrawGoReadonlyAdmission"
       | "readonlyAccountCurrent"
       | "selectedChatGptAttachmentPaths"
       | "operationLedger"
@@ -606,7 +605,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       chatGptAttachmentTaskPreview: ports.chatGptAttachmentTaskPreview,
       chatGptReadonlyTaskPreview: ports.chatGptReadonlyTaskPreview,
       discardPreparedReadonlyTask: ports.discardPreparedReadonlyTask,
-      withdrawGoReadonlyAdmission: ports.withdrawGoReadonlyAdmission,
       readonlyAccountCurrent: ports.readonlyAccountCurrent,
       selectedChatGptAttachmentPaths: ports.selectedChatGptAttachmentPaths,
       selectedWorkspaceFile: ports.selectedWorkspaceFile,

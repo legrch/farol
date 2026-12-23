@@ -1,47 +1,20 @@
 package intent
 
 import (
-	"errors"
 	"testing"
 
 	"github.com/legrch/farol/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 )
 
-type digests struct{}
-
-func (digests) Digest([]byte) (string, error) {
-	return "5bf5b497b199cfac19cccadec8ca426f7da9cbbe97b96eeec15364b138809e3e", nil
-}
-
-func TestCatalogueMapsTheResolvedCapture(t *testing.T) {
-	low, standard := "low", "standard"
-	policy := conversation.ModelPolicy{DefaultHarness: "browser", Harnesses: map[string]conversation.ModelHarnessPolicy{"browser": {DefaultModel: "chatgpt", Models: map[string]conversation.ConfiguredModel{"chatgpt": {Model: "controlled-model", DefaultEffort: &low}}}}}
-	profiles := []conversation.BrowserModelProfile{{ID: "configured", Executor: "browser", RuntimeModel: "controlled-model", ModelID: "controlled-model", DefaultEffort: "low", Mode: "standard", Efforts: []conversation.BrowserModelEffort{{Requested: "low", Resolved: "low"}}, Required: conversation.RequiredControls{Model: true, Effort: true, Mode: true}}}
-	catalogue, err := Catalogue(conversation.NewModelCatalogues(digests{}).Read(policy, profiles, nil))
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := catalogue.Resolve(peer.IntentRequest{Effort: &low, Mode: &standard}, "account")
-	if err != nil {
-		t.Fatal(err)
-	}
-	selected := peer.IntentSelection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "controlled-model", Effort: "low", Mode: "standard"}
-	want := peer.IntentCapture{Selection: selected,
-		Resolution: peer.IntentResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard", Resolved: selected, ConfigSHA256: "5bf5b497b199cfac19cccadec8ca426f7da9cbbe97b96eeec15364b138809e3e", TranslationID: "configured"},
-		Required:   peer.IntentControls{Model: true, Effort: true, Mode: true}}
-	if *got != want {
+func TestPromotedSelectionAndResolutionKeepEveryField(t *testing.T) {
+	selected := peer.IntentSelection{Provider: "provider", Alias: "alias", AccountID: "account", ModelID: "model", Effort: "effort", Mode: "mode", ToolsEnabled: true, ConnectorID: "connector", ConnectorGrantID: "grant"}
+	want := conversation.Selection{Provider: "provider", Alias: "alias", AccountID: "account", ModelID: "model", Effort: "effort", Mode: "mode", ToolsEnabled: true, ConnectorID: "connector", ConnectorGrantID: "grant"}
+	if got := selection(selected); got != want {
 		t.Fatalf("%+v", got)
 	}
-	missing := "other"
-	if got, err := catalogue.Resolve(peer.IntentRequest{Harness: &missing}, "account"); got != nil || err == nil {
-		t.Fatal(got, err)
-	}
-	if got, err := catalogue.Resolve(peer.IntentRequest{Model: &missing}, "account"); got != nil || err == nil {
-		t.Fatal(got, err)
-	}
-	refused := errors.New("mapping")
-	if got, err := Catalogue(nil, refused); got != nil || err != refused {
-		t.Fatal(got, err)
+	got := resolution(peer.IntentResolution{RequestedAlias: "a", RequestedExecutor: "x", RequestedEffort: "e", RequestedMode: "m", Resolved: selected, ConfigSHA256: "sha", TranslationID: "t"})
+	if got != (conversation.ModelResolution{RequestedAlias: "a", RequestedExecutor: "x", RequestedEffort: "e", RequestedMode: "m", Resolved: want, ConfigSHA256: "sha", TranslationID: "t"}) {
+		t.Fatalf("%+v", got)
 	}
 }

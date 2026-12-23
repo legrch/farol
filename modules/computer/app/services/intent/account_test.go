@@ -65,9 +65,6 @@ func TestApproveRefusalsAndUnknownOutcomes(t *testing.T) {
 		poisoned bool
 	}{
 		"cancelled": {func(_ *world, _ *intentsvc.ApproveCommand, c *context.Context, _ context.CancelFunc) { *c = cancelled }, "refused read_intent_account_invalid", false, false},
-		"invalid": {func(_ *world, c *intentsvc.ApproveCommand, _ *context.Context, _ context.CancelFunc) {
-			c.Invalid = true
-		}, "refused read_intent_account_invalid", false, false},
 		"principal": {func(_ *world, c *intentsvc.ApproveCommand, _ *context.Context, _ context.CancelFunc) {
 			c.Approval.ConfirmedPrincipalKey = "other"
 		}, "refused read_intent_account_invalid", false, false},
@@ -107,55 +104,6 @@ func TestApproveRefusalsAndUnknownOutcomes(t *testing.T) {
 		}
 		if p, ok := intentsvc.FixtureOf(w.service).Lookup("admit"); !ok || p.Approved() != nil {
 			t.Fatal(name, "receipt retained")
-		}
-	}
-}
-
-func TestRevokeIsOneShotAndSurvivesPromotion(t *testing.T) {
-	ctx := context.Background()
-	w, receipt, approval := approvedWorld(t)
-	cmd := intentsvc.RevokeCommand{OperationID: "revoke", Receipt: receipt, ApprovalID: "copied"}
-	if _, err := w.service.Revoke(ctx, cmd); outcome(err) != "refused read_intent_account_not_owned" || w.logged("claim") != 0 {
-		t.Fatal(err)
-	}
-	cmd.ApprovalID = approval
-	// Revocation asks neither the activation fence nor the provider.
-	w.active = false
-	if _, err := w.service.Revoke(ctx, cmd); err != nil || w.logged("claim") != 1 || w.logged("revoke-1") != 1 || w.logged("active") != 0 {
-		t.Fatal(err, w.log)
-	}
-	w.log = nil
-	if _, err := w.service.Revoke(ctx, cmd); err != nil || len(w.log) != 0 {
-		t.Fatal("replay reached a port", err, w.log)
-	}
-	if _, err := w.service.Approve(ctx, approveCommand(receipt)); outcome(err) != "refused read_intent_account_retired" {
-		t.Fatal(err)
-	}
-}
-
-func TestRevokeRefusalsAndUnknownOutcomes(t *testing.T) {
-	ctx := context.Background()
-	for name, c := range map[string]struct {
-		change   func(*world, *intentsvc.RevokeCommand, context.CancelFunc)
-		want     string
-		poisoned bool
-	}{
-		"invalid": {func(_ *world, c *intentsvc.RevokeCommand, _ context.CancelFunc) { c.Invalid = true }, "refused read_intent_account_invalid", false},
-		"claim": {func(w *world, _ *intentsvc.RevokeCommand, _ context.CancelFunc) {
-			w.fail["claim"] = errors.New("claim")
-		}, "claim", false},
-		"failed": {func(w *world, _ *intentsvc.RevokeCommand, _ context.CancelFunc) { w.fail["revoke-1"] = errors.New("x") }, "read_intent_account_revoke_unconfirmed", true},
-		"cancel": {func(w *world, _ *intentsvc.RevokeCommand, stop context.CancelFunc) { w.hooks["revoke-1"] = stop }, "read_intent_account_revoke_unconfirmed", true},
-	} {
-		w, receipt, approval := approvedWorld(t)
-		call, stop := context.WithCancel(ctx)
-		cmd := intentsvc.RevokeCommand{OperationID: "revoke", Receipt: receipt, ApprovalID: approval}
-		c.change(w, &cmd, stop)
-		_, err := w.service.Revoke(call, cmd)
-		stop()
-		p, _ := intentsvc.FixtureOf(w.service).Lookup("admit")
-		if outcome(err) != c.want || (w.poisoned != 0) != c.poisoned || p.Revoked() {
-			t.Fatal(name, outcome(err), w.log)
 		}
 	}
 }
