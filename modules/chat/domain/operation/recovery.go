@@ -20,6 +20,21 @@ func Recover(held Record, found bool, at time.Time) (next Record, write, outstan
 	return held, false, false
 }
 
+// Reopen is what a start that keeps the history of an earlier one makes of the
+// stored record. settled says that the next operation may take its place: nothing
+// is stored or the record is acknowledged. A preview is discarded first, as by
+// any restart, since its message never left. A record that may have been sent,
+// or whose result was not delivered, is left as it is and is not settled.
+func Reopen(held Record, found bool, at time.Time) (next Record, write, settled bool) {
+	switch {
+	case !found, held.Phase == Acknowledged:
+		return held, false, true
+	case held.Phase == Prepared:
+		return acknowledged(held, at), true, true
+	}
+	return held, false, false
+}
+
 // Obligation is what a record makes an update of the product wait for.
 type Obligation uint8
 

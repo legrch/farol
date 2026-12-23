@@ -165,6 +165,137 @@ func TestAFreshStartOverAnUnreadRecordLeavesTheJournalClosed(t *testing.T) {
 	}
 }
 
+func freshly(t *testing.T, d *disk) (*service.Service, *store) {
+	t.Helper()
+	s, kept := d.process()
+	got, err := s.Recover(background, service.RecoverCommand{Fresh: true})
+	must(t, err)
+	if got.Outstanding || got.Record != (operation.Record{}) {
+		t.Fatal("a fresh start delivers nothing", got)
+	}
+	return s, kept
+}
+
+// One whole operation: its preview, its one permit, its result and delivery.
+func operated(t *testing.T, s *service.Service, id string) {
+	t.Helper()
+	must(t, prepare(s, shared, id))
+	got, err := s.Intent(background, service.IntentCommand{ID: id})
+	must(t, err)
+	if !got.Granted {
+		t.Fatal("not granted", got)
+	}
+	must(t, retain(s, shared, id))
+	must(t, acknowledge(s, shared, id))
+}
+
+func TestAFreshStartAfterADeliveredOperationTakesTheNextOne(t *testing.T) {
+	d := profile(t)
+	first, _ := freshly(t, d)
+	operated(t, first, one)
+	delivered := d.file(shared)
+
+	s, kept := freshly(t, d)
+	if !slices.Equal(kept.calls, []string{"load"}) || d.file(shared) != delivered {
+		t.Fatal("the start changed the record", kept.calls, d.file(shared))
+	}
+	// The delivered operation is never sent again.
+	if err := intent(s, shared, one); !errors.Is(err, operation.ErrTransition) {
+		t.Fatal(err)
+	}
+	operated(t, s, other)
+
+	s, _ = freshly(t, d)
+	must(t, prepare(s, shared, one))
+}
+
+// The app stops after each write of an operation, and twice starts over it.
+func TestAFreshStartAfterEachWrite(t *testing.T) {
+	steps := []func(*service.Service, operation.Journal, string) error{prepare, intent, retain, acknowledge}
+	for name, c := range map[string]struct {
+		written int
+		open    bool
+	}{
+		"prepare":     {1, true},
+		"intent":      {2, false},
+		"retain":      {3, false},
+		"acknowledge": {4, true},
+	} {
+		d := profile(t)
+		first, _ := freshly(t, d)
+		for _, step := range steps[:c.written] {
+			must(t, step(first, shared, one))
+		}
+		left := d.file(shared)
+
+		s, _ := freshly(t, d)
+		started := d.file(shared)
+		switch {
+		case name == "prepare":
+			// The preview is discarded: its message never left.
+			if !strings.Contains(started, `"phase": "delivery_acknowledged"`) || !strings.Contains(started, one) {
+				t.Fatal(name, started)
+			}
+		case started != left:
+			t.Fatal(name, "changed", started)
+		}
+		s, _ = freshly(t, d)
+		if d.file(shared) != started {
+			t.Fatal(name, "the second start changed the record")
+		}
+		if err := intent(s, shared, one); err == nil {
+			t.Fatal(name, "sends again")
+		}
+		err := prepare(s, shared, other)
+		if c.open {
+			must(t, err)
+		} else if !errors.Is(err, service.ErrUnavailable) || d.file(shared) != started {
+			t.Fatal(name, "open", err)
+		}
+	}
+}
+
+// A preview that another process still shows is discarded, never sent: its owner
+// is refused the permit.
+func TestAFreshStartDiscardsAPreviewBeforeItCanBeSent(t *testing.T) {
+	d := profile(t)
+	first, _ := freshly(t, d)
+	must(t, prepare(first, shared, one))
+	second, _ := freshly(t, d)
+	if err := intent(first, shared, one); !errors.Is(err, operation.ErrTransition) {
+		t.Fatal(err)
+	}
+	must(t, prepare(second, shared, other))
+	if err := intent(first, shared, one); !errors.Is(err, operation.ErrNotFound) {
+		t.Fatal(err)
+	}
+}
+
+func TestAPreviewThatAFreshStartCannotDiscardLeavesTheJournalClosed(t *testing.T) {
+	for name, c := range map[string]struct {
+		save func(func() error, repo.OperationHold) error
+		want error
+		kind failure.Kind
+	}{
+		"not saved": {func(func() error, repo.OperationHold) error { return repo.ErrOperationUnsaved }, service.ErrUnavailable, failure.Refused},
+		"unproven":  {landsUnknown, service.ErrUnconfirmed, failure.Unknown},
+	} {
+		d := profile(t)
+		first, _ := freshly(t, d)
+		must(t, prepare(first, shared, one))
+		s, kept := d.process()
+		kept.saved = c.save
+		result, err := s.Recover(background, service.RecoverCommand{Fresh: true})
+		if result != nil || !errors.Is(err, c.want) || failure.Of(err) != c.kind {
+			t.Error(name, result, err)
+		}
+		kept.saved = nil
+		if err := prepare(s, shared, other); !errors.Is(err, service.ErrUnavailable) {
+			t.Error(name, "open", err)
+		}
+	}
+}
+
 func TestARecoveryThatFailsLeavesTheJournalClosed(t *testing.T) {
 	for name, c := range map[string]struct {
 		fresh bool

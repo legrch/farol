@@ -39,6 +39,41 @@ func TestRecoverNeverSendsAgain(t *testing.T) {
 	}
 }
 
+// Whatever result the record holds, only its phase settles it. The run marker is
+// no part of the rule: a run that was not closed changes none of these.
+func TestAStartThatKeepsHistoryReopensOnlyWhatIsSettled(t *testing.T) {
+	if next, write, settled := Reopen(Record{}, false, now); write || !settled || next != (Record{}) {
+		t.Error("nothing stored", next, write, settled)
+	}
+	results := []State{"", Completed, SendRequested, NotAuthenticated, FailedBeforeSubmit, OutcomeUnknown}
+	for phase, want := range map[Phase]struct{ write, settled bool }{
+		Prepared:     {true, true},
+		Intended:     {false, false},
+		Retained:     {false, false},
+		Acknowledged: {false, true},
+	} {
+		for _, state := range results {
+			held := in(phase)
+			held.Result, held.HasResult = Result{State: state}, state != ""
+			next, write, settled := Reopen(held, true, now)
+			if write != want.write || settled != want.settled {
+				t.Error(phase, state, write, settled)
+			}
+			if !write && next != held {
+				t.Error(phase, state, "changed without a write", next)
+			}
+			if write && (next.Phase != Acknowledged || next.ID != held.ID || next.Result != held.Result ||
+				next.HasResult != held.HasResult || !next.Updated.Equal(now) || !next.Created.Equal(made)) {
+				t.Error(phase, state, next)
+			}
+			// Nothing that is reopened can be sent for the stored operation.
+			if _, write, err := Intend(next, true, one, now); settled && (write || err == nil) {
+				t.Error(phase, state, "can send", err)
+			}
+		}
+	}
+}
+
 func TestWhatAnUpdateWaitsFor(t *testing.T) {
 	for phase, want := range map[Phase]Obligation{
 		Prepared: DispatchPrepared, Intended: DeliveryPending, Retained: DeliveryPending,
