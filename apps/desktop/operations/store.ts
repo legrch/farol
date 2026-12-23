@@ -5,7 +5,12 @@ import type { NativeRefusalReason } from "../renderer/native-refusal";
 import { createTotalOperationsRecorder } from "./recorder";
 import { resolveOperationsSnapshot } from "./target";
 import { buildEntry, observedReferences } from "./entry";
-import { planEviction, queuedEntry, type QueuedEntry } from "./queue";
+import {
+  batchItem,
+  planEviction,
+  queuedEntry,
+  type QueuedEntry,
+} from "./queue";
 import {
   OperationEntrySchema,
   OperationsDiagnosticsSchema,
@@ -110,6 +115,7 @@ export class OperationsStore implements OperationsRecorder {
   private readonly queue: QueuedEntry[] = [];
   // Includes the batch in flight until it is answered.
   private pendingBytes = 0;
+  private inFlight = 0;
   // Names not yet told, each with the last entry recorded before the change.
   // Entries are sent ahead of the names that follow them, as they happened.
   private names: { labels: Labels; after: number }[] = [];
@@ -312,6 +318,7 @@ export class OperationsStore implements OperationsRecorder {
       this.pendingBytes,
       this.queueLimit,
       this.queueByteLimit,
+      this.inFlight,
     );
     if (!fits) {
       this.lost([item]);
@@ -432,7 +439,9 @@ export class OperationsStore implements OperationsRecorder {
     const diagnostics = this.diagnosticsDirty ? this.diagnostics() : undefined;
     if (!batch.length && !diagnostics) return true;
     this.diagnosticsDirty = false;
+    this.inFlight = batch.length;
     const keep = () => {
+      this.inFlight = 0;
       this.queue.unshift(...batch);
       this.diagnosticsDirty ||= !!diagnostics;
       return false;
@@ -442,17 +451,15 @@ export class OperationsStore implements OperationsRecorder {
       outcome = await this.call("operation.log.append", {
         writer: this.writer,
         ...(diagnostics ? { diagnostics } : {}),
-        entries: batch.map((item) => ({
-          ...(item.workspaceId === undefined
-            ? {}
-            : { workspaceId: item.workspaceId }),
-          entry: item.entry as unknown as Json,
-        })),
+        entries: batch.map(
+          (item) => batchItem(item.entry, item.workspaceId) as unknown as Json,
+        ),
       });
     } catch (error) {
       if (neverSent(error)) return keep();
     }
     if (outcome && untaken(outcome)) return keep();
+    this.inFlight = 0;
     for (const item of batch) this.pendingBytes -= item.encoded.length;
     this.settle(batch, diagnostics !== undefined, outcome);
     return true;

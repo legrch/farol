@@ -646,8 +646,8 @@ function queuedLine(
   target: OperationMetadata["target"] = {},
 ) {
   return Buffer.from(
-    JSON.stringify(
-      OperationEntrySchema.parse({
+    JSON.stringify({
+      entry: OperationEntrySchema.parse({
         ...metadata,
         target,
         id: "11111111-1111-4111-8111-111111111111",
@@ -656,7 +656,7 @@ function queuedLine(
         code: null,
         durationMs,
       }),
-    ) + "\n",
+    }) + "\n",
   );
 }
 
@@ -683,7 +683,7 @@ it("preserves pending records when a larger completion cannot fit", async () => 
   };
   const completion = entry("55555555-5555-4555-8555-555555555555", "observed");
   const bytes = (value: unknown) =>
-    Buffer.byteLength(JSON.stringify(value) + "\n");
+    Buffer.byteLength(JSON.stringify({ entry: value }) + "\n");
   const { store } = setup(8, bytes(first) + bytes(second));
   const { enqueue } = store as unknown as {
     enqueue: (value: ReturnType<typeof queuedEntry>) => void;
@@ -761,6 +761,48 @@ it("reserves the whole batch in flight until it is answered", async () => {
   const after = await store.snapshot(5000);
   expect(after.entries).toHaveLength(4);
   expect(after.droppedEntries).toBe(3);
+});
+it("counts the rows in flight against the row limit until they are answered", async () => {
+  const { store, entered, release } = held("operation.log.append", 4);
+  store.record(metadata, "done", null, 1);
+  store.record(metadata, "done", null, 2);
+  await entered.promise;
+  try {
+    // Two are in flight and cannot be evicted: two more places are left.
+    for (let duration = 3; duration < 6; duration++)
+      store.record(metadata, "unknown", null, duration);
+  } finally {
+    release.resolve();
+  }
+  expect(await store.flush(5000)).toBe(true);
+  expect(await store.snapshot(5000)).toMatchObject({
+    entries: [1, 2, 3, 4].map((durationMs) => ({ durationMs })),
+    droppedEntries: 1,
+  });
+});
+it("gives back the rows of a batch that was not sent once", async () => {
+  const entered = deferred(),
+    release = deferred();
+  const { store, log } = setup(4);
+  log.intercept = () => {
+    log.intercept = undefined;
+    entered.resolve();
+    return release.promise.then(() => {
+      throw new RequestNotSentError("backpressure");
+    });
+  };
+  store.record(metadata, "pending", null, 1);
+  store.record(metadata, "pending", null, 2);
+  await entered.promise;
+  release.resolve();
+  await new Promise((resolve) => setImmediate(resolve));
+  for (let duration = 3; duration < 6; duration++)
+    store.record(metadata, "pending", null, duration);
+  expect(await store.flush(5000)).toBe(true);
+  expect(await store.snapshot(5000)).toMatchObject({
+    entries: [1, 2, 3, 4].map((durationMs) => ({ durationMs })),
+    droppedEntries: 1,
+  });
 });
 it("counts encoded UTF-8 bytes and rejects oversized rows without evicting existing rows or raw fallback", async () => {
   const target = { relativePath: "界".repeat(100) };

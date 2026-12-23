@@ -16,6 +16,12 @@ const row = (
 });
 
 describe("queuedEntry", () => {
+  it("weighs the whole item a batch carries", () => {
+    const entry = { id: "e", at: 4, outcome: "done" } as never;
+    expect(queuedEntry(entry, "ws").encoded.toString()).toBe(
+      JSON.stringify({ workspaceId: "ws", entry }) + "\n",
+    );
+  });
   it.each([
     ["pending", false],
     ["unknown", false],
@@ -31,6 +37,12 @@ describe("queuedEntry", () => {
 });
 
 describe("planEviction", () => {
+  it("counts the rows in flight, which it cannot evict", () => {
+    expect(planEviction([], row(10, true), 20, 2, 100, 2).fits).toBe(false);
+    expect(planEviction([row(10, true)], row(10, true), 20, 2, 100, 1)).toEqual(
+      { victims: [0], fits: true },
+    );
+  });
   it("evicts nothing while the item fits", () => {
     expect(planEviction([row(10, true)], row(10, true), 10, 4, 100)).toEqual({
       victims: [],
