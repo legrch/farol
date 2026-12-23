@@ -2609,3 +2609,19 @@ it("gives up a flush that is never taken at its deadline, and at once without a 
   expect(performance.now() - asked).toBeLessThan(1000);
   await absent.shutdown(10);
 });
+
+it("keeps every append frame under 32 KiB", async () => {
+  const { store, log, release } = held("operation.log.append", 1024);
+  const target = { relativePath: "界".repeat(400) };
+  for (let i = 0; i < 100; i++)
+    store.record({ ...metadata, target }, "done", null, i);
+  release.resolve();
+  expect(await store.flush(5000)).toBe(true);
+  const appends = log.calls.filter(
+    ({ method }) => method === "operation.log.append",
+  );
+  expect(appends.length).toBeGreaterThan(1);
+  for (const { body } of appends)
+    expect(Buffer.byteLength(JSON.stringify(body))).toBeLessThan(32 * 1024);
+  expect(log.sent()).toHaveLength(100);
+});

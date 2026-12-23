@@ -75,7 +75,7 @@ func text(value any) string {
 }
 
 func TestAWriterAppendsAndReadsBackThroughThePipeMethods(t *testing.T) {
-	log := Log{Service: composed(&memory{})}.Host()
+	log := New(composed(&memory{}), nil).Host()
 	status, _, got := call(t, log, "operation.log.labels", `{"workspaces":[{"id":"ws","label":"Project"}]}`)
 	if status != "ok" || text(got) != `{"saved":true,"workspaces":[{"id":"ws","label":"Project"}]}` {
 		t.Fatal(status, got)
@@ -105,7 +105,7 @@ func TestAWriterAppendsAndReadsBackThroughThePipeMethods(t *testing.T) {
 }
 
 func TestEveryMethodIsClosedAndRefusedWithoutADirectory(t *testing.T) {
-	log := Log{Service: composed(nil)}
+	log := New(composed(nil), nil)
 	for side, methods := range map[string]map[string]desktop.Method{"host": log.Host(), "socket": log.Socket(desktop.Method{})} {
 		want := []string{"operation.log.append", "operation.log.flush", "operation.log.labels", "operation.log.snapshot"}
 		if side == "socket" {
@@ -136,7 +136,7 @@ func TestEveryMethodIsClosedAndRefusedWithoutADirectory(t *testing.T) {
 
 func TestOnlyTheHostsClosingFlushEndsTheBackgroundWork(t *testing.T) {
 	served := composed(&memory{})
-	log := Log{Service: served, Runner: Run(context.Background(), served)}
+	log := New(served, Run(context.Background(), served))
 	stopped := func() bool {
 		select {
 		case <-log.Runner.done:
@@ -161,7 +161,7 @@ func TestOnlyTheHostsClosingFlushEndsTheBackgroundWork(t *testing.T) {
 
 func TestClosingTheBackendEndsTheBackgroundWork(t *testing.T) {
 	served := composed(&memory{})
-	log := Log{Service: served, Runner: Run(context.Background(), served)}
+	log := New(served, Run(context.Background(), served))
 	log.Close()
 	select {
 	case <-log.Runner.done:

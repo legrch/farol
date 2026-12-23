@@ -39,7 +39,9 @@ type Lookup =
   | { status: "unavailable" | "incomplete" | "not_retained" };
 
 const batchEntries = 64;
-const batchBytes = 256 * 1024;
+// A batch and its frame stay under 32 KiB, so that writing one never makes
+// another request see backpressure.
+const batchBytes = 28 * 1024;
 const identifierBound = 16384;
 // A request that times out ends the whole pipe, so a log call gets as long as
 // the pipe allows anything.

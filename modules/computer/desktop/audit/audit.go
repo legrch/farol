@@ -18,6 +18,13 @@ type Log struct {
 	Service *service.Service
 	// Runner is the background work, nil where none was started.
 	Runner *Runner
+	calls  *calls
+}
+
+// New serves log, with runner as its background work. No call waits for it
+// longer than the pipes allow.
+func New(log *service.Service, runner *Runner) Log {
+	return Log{Service: log, Runner: runner, calls: &calls{bound: callBound}}
 }
 
 // method admits one strict request and lets calls run beside each other: the
@@ -39,12 +46,14 @@ const stopBound = 2 * time.Second
 // background work.
 func (l Log) Host() map[string]desktop.Method {
 	methods := l.writers()
-	methods["operation.log.snapshot"] = method("OperationLogSnapshotRequest", l.snapshot)
+	methods["operation.log.snapshot"] = l.calls.timed(method("OperationLogSnapshotRequest", l.snapshot))
 	methods["operation.log.flush"] = method("OperationLogFlushRequest", func(ctx context.Context, _ desktop.Request, value wire.OperationLogFlushRequest) (*desktop.Outcome, error) {
 		// The work ends first, so that what it appends is on disk before the
 		// answer.
 		drained := value.Closing == nil || !*value.Closing || l.Runner.Stop(ctx)
-		return l.flush(ctx, value, drained)
+		return l.calls.within(ctx, func(ctx context.Context) (*desktop.Outcome, error) {
+			return l.flush(ctx, value, drained)
+		})
 	})
 	return methods
 }
@@ -54,18 +63,18 @@ func (l Log) Host() map[string]desktop.Method {
 // it nothing is found.
 func (l Log) Socket(authorize desktop.Method) map[string]desktop.Method {
 	methods := l.writers()
-	methods["operation.log.lookup"] = method("OperationLogLookupRequest", l.lookup(authorize))
-	methods["operation.log.flush"] = method("OperationLogFlushRequest", func(ctx context.Context, _ desktop.Request, value wire.OperationLogFlushRequest) (*desktop.Outcome, error) {
+	methods["operation.log.lookup"] = l.calls.timed(method("OperationLogLookupRequest", l.lookup(authorize)))
+	methods["operation.log.flush"] = l.calls.timed(method("OperationLogFlushRequest", func(ctx context.Context, _ desktop.Request, value wire.OperationLogFlushRequest) (*desktop.Outcome, error) {
 		return l.flush(ctx, value, true)
-	})
+	}))
 	return methods
 }
 
 // writers are the calls every recording process makes.
 func (l Log) writers() map[string]desktop.Method {
 	return map[string]desktop.Method{
-		"operation.log.append": method("OperationLogAppendRequest", l.append),
-		"operation.log.labels": method("OperationLogLabelsRequest", l.label),
+		"operation.log.append": l.calls.timed(method("OperationLogAppendRequest", l.append)),
+		"operation.log.labels": l.calls.timed(method("OperationLogLabelsRequest", l.label)),
 	}
 }
 

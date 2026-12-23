@@ -108,5 +108,5 @@ func (a *storageArea) operationsLog(lifetime context.Context, ends auditdesktop.
 		return nil
 	})
 	served := auditsvc.New(parts)
-	return auditdesktop.Log{Service: served, Runner: auditdesktop.Run(lifetime, served)}
+	return auditdesktop.New(served, auditdesktop.Run(lifetime, served))
 }
