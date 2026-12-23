@@ -116,7 +116,9 @@ function fixture(log: string[] = []) {
     candidates: state.discovered,
     searched: [],
   }));
+  const core = { codexDiscovery: { discover: vi.fn() } };
   const ports = {
+    desktopGoCore: () => core,
     folderLink: () => (state.served ? link : null),
     authorityTransitions: { withReservation },
     desktopAdmission: {
@@ -143,6 +145,7 @@ function fixture(log: string[] = []) {
     showOpenDialog,
     showMessageBox,
     discoverExecutables,
+    core,
     ports: ports as unknown as WorkspaceHostPorts,
     subject: createWorkspaceHost(ports as unknown as WorkspaceHostPorts),
   };
@@ -444,7 +447,7 @@ describe("reverifyDiscoveredCandidate", () => {
     expect(
       await s.subject.reverifyDiscoveredCandidate("codex", "/bin/codex"),
     ).toBe(offered);
-    expect(s.discoverExecutables).toHaveBeenCalledWith("codex");
+    expect(s.discoverExecutables).toHaveBeenCalledWith("codex", s.core);
     expect(s.showMessageBox).not.toHaveBeenCalled();
   });
 

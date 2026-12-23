@@ -542,6 +542,39 @@ HOME, credential copying, fallback model or latest-session lookup is selected.
 See the official [headless contract](https://code.claude.com/docs/en/headless)
 and [CLI reference](https://code.claude.com/docs/en/cli-reference).
 
+## Codex discovery
+
+`task.codex.discover` offers the local Codex executables so that the owner does
+not have to use the file picker. Go owns the whole read: `domain/codex` the
+rules, `app/services/discover` the order, `infra/clients/filesystem` the places
+and file identity, `infra/clients/signature` the signature port,
+`desktop/discover` the wire. The request carries nothing; the answer names
+candidates and grants nothing. Nothing is executed: the desktop's
+`probeCodexHost` stays the only authority on whether a chosen binary runs, and
+its owner confirmation (`apps/desktop/update/reverify.ts`) stays.
+
+- Places: `ChatGPT.app` and `Codex.app` resources, the two Homebrew `bin` paths,
+  and one level of `~/.nvm/versions/node` with the vendored binary of this
+  architecture. More than 128 places refuse the whole search.
+- A file is refused when it is not a regular file, is owned by another account
+  than the effective one or root, is group or world writable, is empty or above
+  512 MiB, cannot be resolved or read, or changes during the search. Identity is
+  device, inode, size, modification and status time, and SHA-256; it must be the
+  same before and after the signature check, and the name must still lead to it.
+- `offer` needs both an intact signature and a match of the OpenAI team
+  requirement by `/usr/bin/codesign`. Everything else that was read is
+  `needs-owner-choice`. Outside macOS the port answers "not supported", so
+  nothing is offered without the owner.
+- One file behind several names is shown once, with its strongest proof.
+- The search is bounded at 25 seconds and each signature run at 5. A search that
+  did not finish offers nothing (`CODEX_HOST_DISCOVERY_FAILED`), as does a
+  missing or restarting core; there is no desktop fallback.
+
+`app/services/discover/testdata/decisions.json` holds the decisions of the
+removed TypeScript discovery and is frozen. Go replays it; the one difference is
+that a matched requirement without an intact signature is no longer offered.
+The tunnel client is not searched for: it is the one bundled with the app.
+
 ## Verification and integration
 
 The pre-K0 disposable module scaffold is retired; Task packages are verified by

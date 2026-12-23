@@ -265,7 +265,7 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
           }
           const discovered =
             testExecutable === undefined
-              ? await discoverExecutables("codex")
+              ? await discoverExecutables("codex", desktopGoCore())
               : { candidates: [], searched: [] };
           return ProductConfigurationResultSchema.parse({
             ok: true,
@@ -284,10 +284,14 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
         if (codexAgentOperationActive()) {
           return configurationFailure("CODEX_HOST_TASK_IN_PROGRESS");
         }
+        // A search that could not be completed offers no candidate.
         const candidate = await reverifyDiscoveredCandidate(
           "codex",
           command.path,
-        );
+        ).catch(() => null);
+        if (!candidate) {
+          return configurationFailure("CODEX_HOST_DISCOVERY_FAILED");
+        }
         if (candidate === "stale") {
           return configurationFailure("CODEX_HOST_DISCOVERY_CANDIDATE_STALE");
         }

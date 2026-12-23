@@ -45,7 +45,6 @@ export const integrationUnitFiles = Object.freeze([
   "apps/desktop/configuration/product.test.ts",
   "apps/desktop/recovery/files.test.ts",
   "apps/desktop/host/build.test.ts",
-  "apps/desktop/host/discovery.test.ts",
   "apps/desktop/host/peer.test.ts",
   "apps/desktop/operations/interrupted.test.ts",
   "apps/desktop/task/probe.test.ts",

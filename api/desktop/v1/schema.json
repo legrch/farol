@@ -47,6 +47,7 @@
     "task.operation.status": "read",
     "task.observation.read": "read",
     "task.codex.selected.read": "read",
+    "task.codex.discover": "read",
     "task.resume": "effect",
     "task.message": "effect",
     "chat.computer.read": "effect",
@@ -1841,6 +1842,73 @@
         "includeResult": {
           "type": "boolean",
           "optional": true
+        }
+      }
+    },
+    "TaskCodexCandidate": {
+      "type": "object",
+      "fields": {
+        "requestedPath": {
+          "type": "text",
+          "minBytes": 1,
+          "maxBytes": 4096
+        },
+        "path": {
+          "type": "text",
+          "minBytes": 1,
+          "maxBytes": 4096
+        },
+        "source": {
+          "type": "text",
+          "values": ["chatgpt-app", "codex-app", "homebrew", "npm-global"]
+        },
+        "bytes": {
+          "type": "decimal",
+          "optional": true
+        },
+        "sha256": {
+          "type": "text",
+          "pattern": "^[0-9a-f]{64}$",
+          "optional": true
+        },
+        "origin": {
+          "type": "text",
+          "values": [
+            "signed-by-openai",
+            "signature-other-team",
+            "unsigned",
+            "unknown"
+          ]
+        },
+        "verdict": {
+          "type": "text",
+          "values": ["offer", "needs-owner-choice", "refused"]
+        },
+        "refusalReason": {
+          "type": "text",
+          "values": [
+            "not-a-regular-file",
+            "world-or-group-writable",
+            "wrong-owner",
+            "oversize",
+            "changed-during-discovery",
+            "symlink-loop",
+            "unreadable"
+          ],
+          "optional": true
+        }
+      }
+    },
+    "TaskCodexDiscoverResponse": {
+      "type": "object",
+      "fields": {
+        "candidates": {
+          "type": "TaskCodexCandidate[]",
+          "maxItems": 128
+        },
+        "searched": {
+          "type": "text[]",
+          "maxItems": 256
         }
       }
     },
