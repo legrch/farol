@@ -157,7 +157,6 @@ const check = (extra: Json = {}): Command => ({
   buildId: build,
   rootIdentity: identity,
   success: true,
-  at,
   ...extra,
 });
 const bind = (extra: Json = {}): Command => ({
@@ -176,7 +175,6 @@ const verify = (extra: Json = {}): Command => ({
   buildId: build,
   protocol: "readonly-workspace/1",
   rootIdentity: identity,
-  at,
   ...extra,
 });
 // `observe` changes the settings the drift was observed in, so a row can carry
@@ -233,6 +231,14 @@ const cases: ReadonlyArray<
   ["add the home folder that encloses stores", add(home)],
   ["add a neighbor of a store", add(`${home}/.sshx`)],
   ["add a store name outside home", add("/synthetic/.ssh")],
+  ["add a relative root", add("synthetic/new")],
+  ["add a root with a parent step", add("/synthetic/work/../new")],
+  ["add a root with a trailing slash", add("/synthetic/new/")],
+  ["add an approved root with a trailing slash", add("/synthetic/work/")],
+  [
+    "a store with a trailing slash is refused as protected",
+    add(`${home}/.ssh/`),
+  ],
   ["remove one of two folders", { kind: "remove", workspaceId: work }],
   [
     "remove the last folder",
@@ -342,6 +348,28 @@ const cases: ReadonlyArray<
   ["withdraw Git history", history(false), history_(true)],
   ["withdraw a history never granted", history(false)],
   ["withdraw an unstated history", history(false), history_(undefined)],
+  [
+    "a history grant clears an unknown file effect",
+    history(true),
+    all(shell, unknownEffect),
+  ],
+  [
+    "a history withdrawal clears an unknown file effect",
+    history(false),
+    all(history_(true), unknownEffect, (s) => {
+      s.setup.computer.verified = null;
+    }),
+  ],
+  [
+    "a held history grant keeps an unknown file effect",
+    history(true),
+    all(shell, history_(true), unknownEffect),
+  ],
+  [
+    "a withheld history keeps an unknown file effect",
+    history(false),
+    unknownEffect,
+  ],
   [
     "rename with folders",
     { kind: "rename", name: "Studio Mac" },
@@ -749,8 +777,15 @@ async function row([name, input, change = () => {}]: (typeof cases)[number]) {
   roots.push(directory);
   const store = new ProductSettingsStore({ root: directory });
   await store.save(seed);
+  // Every reading is later than the one before it, so a time recorded from the
+  // wrong reading shows.
+  const readings: string[] = [];
   const service = new ProductConfigurationService(store, {
-    now: () => at,
+    now: () => {
+      const next = new Date(Date.parse(at) + readings.length).toISOString();
+      readings.push(next);
+      return next;
+    },
     id: () => added,
     homeDirectory: home,
   });
@@ -776,6 +811,7 @@ async function row([name, input, change = () => {}]: (typeof cases)[number]) {
 
   let command: Command;
   let result;
+  const mark = readings.length;
   if (isDrift(input)) {
     const observed = structuredClone(seed);
     input.observe(observed);
@@ -808,6 +844,17 @@ async function row([name, input, change = () => {}]: (typeof cases)[number]) {
   } else {
     command = input;
     result = await run(service, input);
+  }
+
+  // The times a rule records are the ones the service read, in order.
+  const read = readings.slice(mark);
+  if (command.kind === "check" && read.length > 0) {
+    expect(read, name).toHaveLength(1);
+    command = { ...command, at: read[0] };
+  }
+  if (command.kind === "verify" && read.length > 0) {
+    expect(read, name).toHaveLength(2);
+    command = { ...command, checkedAt: read[0], verifiedAt: read[1] };
   }
 
   const after = current();
@@ -905,7 +952,6 @@ function run(service: ProductConfigurationService, c: Command) {
         runtimeGeneration: runtimeOf,
         buildId,
         protocol,
-        at: _at,
         ...observed
       } = c;
       return service.recordComputerVerification(

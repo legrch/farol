@@ -75,12 +75,13 @@ func Bind(state State, cmd BindCommand) (Delta, error) {
 	return settle(state, advance(state, next)), nil
 }
 
-// VerifyCommand records the owner's verification of a folder.
+// VerifyCommand records the owner's verification of a folder. The desktop reads
+// its clock twice, so the folder check and the step keep their own times.
 type VerifyCommand struct {
 	WorkspaceID                string
 	Profile, RuntimeGeneration string
 	BuildID, Protocol, CheckID string
-	At                         string
+	CheckedAt, VerifiedAt      string
 	RootIdentity               authority.RootIdentity
 	WritableByOthers           bool
 	GitMetadata                *Next[authority.GitMetadata] // nil: not measured; a nil Value: inside the root
@@ -109,13 +110,13 @@ func Verify(state State, cmd VerifyCommand) (Delta, error) {
 			if !sameMetadata(w.GitMetadata, observed.Value) && !firstPrimary(w, observed.Value) {
 				w.GitHistoryApproved = new(false)
 			}
-			w.GitMetadata = observed.Value
+			w.GitMetadata = copied(observed.Value)
 		}
 		bound := identity
 		w.RootIdentity = &bound
 		w.AccessCheck = &snapshot.AccessCheck{
 			CheckID: cmd.CheckID, ComputerGeneration: state.Computer.Generation, BuildID: cmd.BuildID,
-			VerifiedAt: cmd.At, RootIdentity: identity, WritableByOthers: cmd.WritableByOthers,
+			VerifiedAt: cmd.CheckedAt, RootIdentity: identity, WritableByOthers: cmd.WritableByOthers,
 		}
 		return w
 	})
@@ -125,7 +126,7 @@ func Verify(state State, cmd VerifyCommand) (Delta, error) {
 		Reachable:  snapshot.Reachable,
 		Verified: &snapshot.Verification{
 			Profile: cmd.Profile, ConfigRevision: state.Computer.Generation, WorkspaceID: &workspaceID,
-			RuntimeGeneration: cmd.RuntimeGeneration, BuildID: cmd.BuildID, Protocol: cmd.Protocol, VerifiedAt: cmd.At,
+			RuntimeGeneration: cmd.RuntimeGeneration, BuildID: cmd.BuildID, Protocol: cmd.Protocol, VerifiedAt: cmd.VerifiedAt,
 		},
 	}
 	return settle(state, advance(state, next)), nil

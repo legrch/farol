@@ -110,6 +110,8 @@ type command struct {
 	Success            bool                 `json:"success"`
 	WritableByOthers   bool                 `json:"writableByOthers"`
 	At                 string               `json:"at"`
+	CheckedAt          string               `json:"checkedAt"`
+	VerifiedAt         string               `json:"verifiedAt"`
 	Profile            string               `json:"profile"`
 	RuntimeGeneration  string               `json:"runtimeGeneration"`
 	Protocol           string               `json:"protocol"`
@@ -195,7 +197,7 @@ func (c command) run(t *testing.T, state State) (Delta, error) {
 	case "bind":
 		return Bind(state, BindCommand{WorkspaceID: c.WorkspaceID, ExpectedRevision: c.ExpectedRevision, ExpectedRoot: *c.ExpectedRoot, RootIdentity: c.RootIdentity.value()})
 	case "verify":
-		cmd := VerifyCommand{WorkspaceID: c.WorkspaceID, Profile: c.Profile, RuntimeGeneration: c.RuntimeGeneration, BuildID: c.BuildID, Protocol: c.Protocol, CheckID: c.CheckID, At: c.At, RootIdentity: c.RootIdentity.value(), WritableByOthers: c.WritableByOthers, ExpectedGeneration: c.ExpectedGeneration, ExpectedRoot: c.ExpectedRoot}
+		cmd := VerifyCommand{WorkspaceID: c.WorkspaceID, Profile: c.Profile, RuntimeGeneration: c.RuntimeGeneration, BuildID: c.BuildID, Protocol: c.Protocol, CheckID: c.CheckID, CheckedAt: c.CheckedAt, VerifiedAt: c.VerifiedAt, RootIdentity: c.RootIdentity.value(), WritableByOthers: c.WritableByOthers, ExpectedGeneration: c.ExpectedGeneration, ExpectedRoot: c.ExpectedRoot}
 		if c.GitMetadata != nil {
 			var measured *metadataRow
 			if err := json.Unmarshal(c.GitMetadata, &measured); err != nil {

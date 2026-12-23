@@ -34,6 +34,18 @@ func TestExcludeKeepsItsOwnCopy(t *testing.T) {
 	}
 }
 
+func TestAddKeepsItsOwnIdentity(t *testing.T) {
+	identity := authority.RootIdentity{Device: "1", Inode: "2"}
+	d, err := Add(State{}, AddCommand{WorkspaceID: "new", Root: "/new", Access: authority.ReadAccess, Home: "/home/owner", RootIdentity: &identity})
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity.Inode = "9"
+	if d.Added.RootIdentity.Inode != "2" {
+		t.Fatal("the answer aliases the caller's identity")
+	}
+}
+
 func TestARefusalCarriesNoChange(t *testing.T) {
 	d, err := Remove(bound(3), "absent")
 	if !errors.Is(err, FolderMissing) || d.Revision != nil || d.Removed != "" {

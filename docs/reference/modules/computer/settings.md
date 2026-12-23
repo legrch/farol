@@ -18,7 +18,8 @@ the TypeScript originals still decide, and no settings format changed.
   changes, or a `Refusal`. Fresh evidence moves the approval generation only
   when the derived approval changes. Every change withdraws a verification of a
   folder without identity. A folder that is a credential store of the owner's
-  home, or inside one, cannot be approved. Drift withdrawal refuses rather than
+  home, or inside one, cannot be approved, and neither can a root or restriction
+  that is not a canonical path. Drift withdrawal refuses rather than
   drop a connector state that is still unknown.
 
 `tests/unit/computer-approval-rows.test.ts` and

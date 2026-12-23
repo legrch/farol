@@ -24,3 +24,21 @@ func TestEvidenceKeepsAnUnknownFileEffect(t *testing.T) {
 		t.Fatal(bind.Step, err)
 	}
 }
+
+func TestVerifyKeepsItsOwnEvidence(t *testing.T) {
+	state := bound(3)
+	state.Computer.Workspaces[0].RootIdentity = nil
+	measured := authority.GitMetadata{GitDirectory: "/elsewhere/.git", CommonDirectory: "/elsewhere/.git"}
+	cmd := VerifyCommand{WorkspaceID: "work", RootIdentity: authority.RootIdentity{Device: "7", Inode: "8"}, GitMetadata: &Next[authority.GitMetadata]{Value: &measured}}
+	d, err := Verify(state, cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	measured.GitDirectory = "/changed"
+	cmd.GitMetadata.Value = nil
+	cmd.RootIdentity.Inode = "9"
+	folder := d.Folders[0]
+	if folder.GitMetadata.Value == nil || folder.GitMetadata.Value.GitDirectory != "/elsewhere/.git" || folder.RootIdentity.Inode != "8" || folder.AccessCheck.Value.RootIdentity.Inode != "8" {
+		t.Fatalf("the answer aliases the caller's evidence: %+v", folder)
+	}
+}

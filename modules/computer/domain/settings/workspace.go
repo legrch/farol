@@ -19,7 +19,9 @@ type AddCommand struct {
 	RootIdentity                   *authority.RootIdentity
 }
 
-// Add approves a folder that is not already approved by the same root.
+// Add approves a folder that is not already approved by the same root. A root
+// that is not canonical is refused after the protection check, which reads it by
+// its components, so such a store is still reported as protected.
 func Add(state State, cmd AddCommand) (Delta, error) {
 	if cmd.Access != authority.ReadAccess && cmd.Access != authority.WriteAccess {
 		return Delta{}, InputInvalid
@@ -30,10 +32,13 @@ func Add(state State, cmd AddCommand) (Delta, error) {
 	if slices.ContainsFunc(state.Computer.Workspaces, func(w snapshot.Workspace) bool { return w.Root == cmd.Root }) {
 		return settle(state, state), nil
 	}
+	if !authority.CanonicalPath(cmd.Root) {
+		return Delta{}, InputInvalid
+	}
 	next := authorize(state)
 	next.Computer.Workspaces = append(slices.Clip(next.Computer.Workspaces), snapshot.Workspace{
 		WorkspaceID: cmd.WorkspaceID, Root: cmd.Root, Label: cmd.Label, Access: cmd.Access,
-		ExcludedPaths: []string{}, RootIdentity: cmd.RootIdentity,
+		ExcludedPaths: []string{}, RootIdentity: copied(cmd.RootIdentity),
 	})
 	next.Step = withdrawn(next.Step, "Check access to this workspace.")
 	next.Step.Configured = true
@@ -159,6 +164,14 @@ func changedAuthority(step snapshot.Readiness, needs string) snapshot.Readiness 
 	step.Configured = true
 	step.Unavailable = nil
 	return step
+}
+
+// copied keeps an answer from changing when the caller reuses its command.
+func copied[T any](value *T) *T {
+	if value == nil {
+		return nil
+	}
+	return new(*value)
 }
 
 func find(computer snapshot.Computer, workspaceID string) *snapshot.Workspace {
