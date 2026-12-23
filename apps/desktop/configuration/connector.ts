@@ -20,6 +20,7 @@ import {
 } from "../../../src/pkg/product-settings/contract";
 import type { DesktopAdmission } from "../host/admission";
 import type { DesktopGoCore } from "../core/host";
+import { unrecordedEffect } from "../connector/verdict";
 import { PollingObservationExpiredError } from "../bridge/client";
 import { TUNNEL_CLIENT } from "../tunnel-client-contract";
 import type {
@@ -238,6 +239,21 @@ export function createConfigurationConnector(
     return owned ? retained : null;
   }
 
+  // A credential settlement that failed after the key or its fence was written
+  // answers unknown over the latest settings, whatever refused it.
+  function unrecorded(
+    failed: ProductConfigurationResult,
+  ): ProductConfigurationResult {
+    return failed.ok
+      ? failed
+      : configurationFailure(
+          unrecordedEffect(
+            failed.error,
+            "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
+          ),
+        );
+  }
+
   async function releaseFence(
     owner: ProductConfigurationService,
     generation: number,
@@ -285,7 +301,7 @@ export function createConfigurationConnector(
     const { durableSourceChanged, ...result } = completed;
     if (result.ok || durableSourceChanged) retain(null);
     else retainedFenceStillOwned(retained.owner.snapshot());
-    return ProductConfigurationResultSchema.parse(result);
+    return unrecorded(ProductConfigurationResultSchema.parse(result));
   }
 
   // Main retains parsed-command admission and its settings-availability guard.
@@ -382,7 +398,7 @@ export function createConfigurationConnector(
               retained.generation,
               retained.revision,
             );
-            if (!released.ok) return released;
+            if (!released.ok) return unrecorded(released);
           }
           if (command.runtimeKey !== null) {
             const owner = configuration()!;
@@ -410,7 +426,7 @@ export function createConfigurationConnector(
                   pending.snapshot.settings.connectors.secureMcp.generation,
                   pending.snapshot.settings.revision,
                 );
-                if (!released.ok) return released;
+                if (!released.ok) return unrecorded(released);
                 // The begin write failed; report that failure over the released state.
                 return ProductConfigurationResultSchema.parse({
                   ...pending,
@@ -437,7 +453,7 @@ export function createConfigurationConnector(
                   generation,
                   pending.snapshot.settings.revision,
                 );
-                if (!released.ok) return released;
+                if (!released.ok) return unrecorded(released);
                 return configurationFailure(
                   "CONNECTOR_CREDENTIAL_STORE_FAILED",
                 );
@@ -465,7 +481,9 @@ export function createConfigurationConnector(
             // Settings may have published the completed document even if its
             // first readback failed. Preserve its actual recovered snapshot and
             // error; do not claim a pending fence that was already cleared.
-            return ProductConfigurationResultSchema.parse(completed);
+            return unrecorded(
+              ProductConfigurationResultSchema.parse(completed),
+            );
           }
           const credentialStatus = await connectorCredentialStore()!.status();
           if (credentialStatus === "missing") {
@@ -476,8 +494,11 @@ export function createConfigurationConnector(
             tunnelId: command.tunnelId,
           });
           if (!tunnel.ok) return ProductConfigurationResultSchema.parse(tunnel);
-          return ProductConfigurationResultSchema.parse(
-            await configuration()!.recordSecureMcpCredential("stored"),
+          // The tunnel is saved: the step after it cannot read as refused.
+          return unrecorded(
+            ProductConfigurationResultSchema.parse(
+              await configuration()!.recordSecureMcpCredential("stored"),
+            ),
           );
         } catch {
           return configurationFailure("CONNECTOR_CREDENTIAL_STORE_FAILED");
@@ -559,12 +580,11 @@ export function createConfigurationConnector(
               "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
             );
           if (terminal?.state === "outcome_unknown") {
-            const failure = await recordConnectorRuntime(
+            await recordConnectorRuntime(
               "outcome_unknown",
               current.runtimeGeneration,
               current.computerGeneration,
             );
-            if (failure) return failure;
             return configurationFailure("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
           }
           if (!healthy || terminal?.state === "exited") {
@@ -679,8 +699,15 @@ export function createConfigurationConnector(
             return configurationFailure("CONNECTOR_STOP_UNCONFIRMED");
           }
           const stopped = await configuration()!.recordSecureMcpStopped();
-          if (!stopped.ok)
-            return ProductConfigurationResultSchema.parse(stopped);
+          // The Stop is confirmed: a record that fails is not a refusal.
+          if (!stopped.ok) {
+            const failed = ProductConfigurationResultSchema.parse(stopped);
+            return failed.ok
+              ? failed
+              : configurationFailure(
+                  unrecordedEffect(failed.error, "CONNECTOR_STOP_UNCONFIRMED"),
+                );
+          }
           try {
             await clearConnectorVerificationReceipt(
               statePaths().secureMcpLaunch,
