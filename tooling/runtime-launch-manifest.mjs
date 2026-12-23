@@ -364,6 +364,17 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "app-owned-go-executable",
       ["farol-backend"],
     ),
+    // Where the stage becomes the user's command. The named call has no program
+    // and always fails: it only gives the original limit of open files back
+    // before the real exec by descriptor, which this inventory cannot see.
+    launch(
+      "computer.go-fence-command",
+      "modules/computer/infra/fence/stage_linux.go",
+      "become",
+      "go.syscall.Exec",
+      '""',
+      "confined-user-command",
+    ),
     // `/usr/bin/flock` for the Linux stand-in of the macOS lock. Tests and a
     // development build only: the application bundle refuses its marker.
     launch(
