@@ -39,9 +39,9 @@ TypeScript routes outside this accepted slice retain their separate consumers.
 task conversation, the phases of one compaction, the refusals of each transition
 and the validation and reconciliation of a checkpoint. It is pure; identities and
 times are passed in. A transition returns a new session, and none takes an
-`outcome_unknown` operation back to a phase a summary could be sent from. Nothing
-calls it yet: the desktop app still runs the TypeScript model, and
-`services/checkpoint` is a different, unconnected design.
+`outcome_unknown` operation back to a phase a summary could be sent from. The desktop
+app still runs the TypeScript model, and `services/checkpoint` is a different,
+unconnected design.
 
 Budgets and stored text are JavaScript's, so the package reads and spells JSON as
 `JSON.parse` and `JSON.stringify` do, a lone surrogate included. The session's own
@@ -73,6 +73,18 @@ own a state root.
 bytes and one whole tree, computed by
 `tests/unit/context-record-rows.test.ts`; Go rewrites that tree unchanged and
 writes it again from the same calls.
+
+`app/services/session` is the compaction use case over that store
+(`src/modules/chat/app/service/compact-context.ts` and
+`apps/desktop/provider/continuity.ts`): the same codes, limits and order, with
+the provider, the host compaction codec, the clock and checkpoint names behind
+`app/ports/client/context.go`. Each step of the session is durable before the
+effect it announces; a summary or a handoff that may have left is only observed,
+also after a restart. Calls about one task run one at a time. Which checkpoints
+reached a conversation is kept in memory only, so the first turn after a restart
+repeats the context once. Nothing wires it yet.
+`tests/integration/continuity` ends a process after each write and effect and
+finishes the compaction in another.
 
 ## Route B turn records
 
