@@ -23,9 +23,13 @@ import (
 
 	service "github.com/legrch/farol/modules/computer/app/services/fence"
 	lifetimes "github.com/legrch/farol/modules/computer/app/services/lifecycle"
+	receipts "github.com/legrch/farol/modules/computer/app/services/receipt"
 	domain "github.com/legrch/farol/modules/computer/domain/fence"
+	proven "github.com/legrch/farol/modules/computer/domain/receipt"
 	files "github.com/legrch/farol/modules/computer/infra/repos/fence"
 	markers "github.com/legrch/farol/modules/computer/infra/repos/lifecycle"
+	receiptfiles "github.com/legrch/farol/modules/computer/infra/repos/receipt"
+	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
@@ -327,10 +331,72 @@ func lifecycle(t *testing.T, root string) owner {
 	}
 }
 
+func receipt(t *testing.T, root string) owner {
+	ctx := context.Background()
+	repo, err := receiptfiles.New(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current := receipts.New(repo)
+	const parent, effect = "44444444-4444-4444-8444-444444444444", "55555555-5555-4555-8555-555555555555"
+	return func(method string, args []string) string {
+		switch method {
+		case "read":
+			result, err := current.Read(ctx, receipts.ReadQuery{})
+			if err != nil {
+				return code(err)
+			}
+			if result.Receipt == nil {
+				return "absent"
+			}
+			text, err := ipc.Stringify(result.Receipt)
+			return said(err, string(text))
+		case "clear":
+			_, err := current.Clear(ctx, receipts.ClearCommand{})
+			return said(err, "done")
+		case "confirm":
+			named := argument(args, 0)
+			if named == "" {
+				named = parent
+			}
+			result, err := current.Confirm(ctx, receipts.ConfirmCommand{ParentOperationID: named, EffectID: effect})
+			if err != nil {
+				return code(err)
+			}
+			prior := result.Proof.PriorReceiptDigest
+			if prior == "" {
+				prior = "null"
+			}
+			return result.Proof.Readback + " prior=" + prior
+		case "check":
+			generation, err := strconv.ParseInt(argument(args, 0), 10, 64)
+			if err != nil {
+				t.Fatal(err)
+			}
+			result, err := current.Check(ctx, receipts.CheckQuery{Expectation: proven.Expectation{
+				ComputerGeneration: generation, ChallengeSHA256: argument(args, 1), PreparedAt: argument(args, 2),
+				Approved: strings.Split(argument(args, 3), ","), Workspace: argument(args, 4),
+			}})
+			switch {
+			case err != nil:
+				return code(err)
+			case !result.Present:
+				return "absent"
+			case result.Reason == proven.Attached:
+				return "attached"
+			}
+			return string(result.Reason)
+		}
+		t.Fatalf("unknown call %s", method)
+		return ""
+	}
+}
+
 func TestGoOwnersAnswerAsTheTypeScriptRecorded(t *testing.T) {
 	for name, open := range map[string]func(*testing.T, string) owner{
 		"fence":     fence,
 		"lifecycle": lifecycle,
+		"receipt":   receipt,
 	} {
 		raw, err := os.ReadFile(filepath.Join("testdata", name+".json"))
 		if err != nil {
