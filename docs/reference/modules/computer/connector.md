@@ -243,6 +243,39 @@ the same name under `tests/unit/`. Where Go is deliberately stricter, a row keep
 the desktop's answer and names the difference: do not align Go with the desktop
 there.
 
+## Launch root owners in Go (not connected)
+
+The Go Computer module can read and write the three states under the launch root
+that decide whether work may start and whether a Stop is proven. Nothing calls
+these owners yet: the TypeScript in `src/modules/computer/infra/mcp` still
+decides. Names, bytes, modes, lock protocol and archive layout are the same, so
+either side reads what the other left, including what a crash left.
+
+| State                                                   | Owner (`app/services`) | Files (`infra/repos`) |
+| ------------------------------------------------------- | ---------------------- | --------------------- |
+| `mcp-lifecycle/`                                        | `lifecycle`            | `lifecycle`           |
+| `execution-fence/` and `execution-fence-mutation.lock/` | `fence`                | `fence`               |
+| `connector-verification-receipt.json`                   | `receipt`              | `receipt`             |
+
+- An unreadable, foreign or half-written file refuses new work and is left
+  where it is. A start's fence reconciliation is the one removal: it drops what
+  the context store no longer holds as running.
+- A change that may have reached the disk fails with an unknown outcome. A
+  raise that answers unknown counts as raised.
+- No process identifier is recorded or consulted. A member holds the shared
+  `lifetime.lock` while it lives, and only the exclusive lock proves that none
+  is left; a marker that stays behind is history. A shell marker and the
+  mutation lock outlive their process and are never taken by age.
+- One service instance is one owner. A confirmed Stop and a reserved shell
+  marker are known only to the instance that made them.
+
+The closed reconciliation below is not in Go: its callers were removed. Go reads
+a pending `reconciling-` claim and refuses.
+
+`tests/unit/computer-mcp-golden.test.ts` records the trees and answers of the
+TypeScript owners, and `tests/integration/computer` holds Go to the same rows.
+Regenerate them with `FAROL_GOLDEN=write` on the TypeScript test.
+
 ## Closed MCP reconciliation provenance
 
 The transitional TypeScript `PrivateMcpLifecycle` adapter retains one native
