@@ -92,6 +92,13 @@ no further authorization. Closing the core refuses new calls and waits, at most
 half a second, for the work under way before it releases what that work uses. A
 stalled log so never ends a pipe, and it does not hold up the close of the core.
 
+One batch has one counter. A writer that was answered `OPERATION_LOG_STALLED`
+counts the batch itself, so the core leaves what that batch could not record out
+of its own counters and keeps only the codes it has no place for. The core asks
+this after the batch's writes, under the lock of the log. If such a batch is
+stored after all, the writer's count stays: the log then says that rows are
+missing when none are.
+
 Retention runs with an append and at least once a day.
 Age retention deletes a complete segment only when its newest valid record is
 strictly older than 30 days. Segment creation names never decide record age or
@@ -119,8 +126,10 @@ are counted and shown once as aggregate diagnostics in Activity and support expo
 without changing the original operation's result. No raw filesystem error text is
 recorded. Per-writer private diagnostic sidecars expose MCP-process counts after
 a successful write, survive restart, and have a separate 64 KiB/30-day bound. If
-the disk cannot store even diagnostics, counts remain in that process's memory;
-no logger can promise durable evidence on an unavailable disk.
+the disk cannot store even diagnostics, counts remain in that process's memory.
+The core's own counts stay owed: every later append and turn of the background
+work tries again, and a flush confirms nothing while they are owed. No logger can
+promise durable evidence on an unavailable disk.
 
 The closed schema stores time, source, operation kind, workspace label, opaque workspace identity, relative
 path, closed command category, outcome, closed code and duration. The optional lifecycle
@@ -344,8 +353,8 @@ and renderer fixtures, not live Go/provider, installed or native acceptance.
 Process ends are recorded by the core itself: it reads the terminal fact of each
 process started in its own backend generation and appends
 `computer.process.terminal`, never repeating a lost read or an uncertain write.
-The interrupted-command notice and the passive health records stay in Desktop,
-which holds the lifecycle and connector state they need.
+The core writes the interrupted-command notice and the passive health rows. A
+passive check makes a row only where the health it finds changes.
 
 The desktop's queue holds at most 1,024 events and 1 MiB, the batch in flight
 included. It gives up nothing it holds: a full queue loses the event that comes
@@ -359,7 +368,9 @@ A batch is kept for another attempt only when nothing of it left the process. A
 batch whose answer is lost, or that the core could not write, is counted as
 unrecorded and is never sent again. A writer sends its counters only while the
 core has not confirmed saving them, and with every lookup, where they replace the
-stored ones. Logging failures never escape into operations.
+stored ones. Counters that were not taken wait for the next record or flush: a
+refusal of them alone is not asked again at once. Logging failures never escape
+into operations.
 
 Quit flushes the log before it closes the core, within half of the existing
 recording reserve: the batch in flight is joined, the queue is sent, the core

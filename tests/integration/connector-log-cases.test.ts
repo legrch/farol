@@ -1,62 +1,57 @@
-// The rows the desktop writes into the operations log about the connector,
-// recorded as golden rows that Go replays (`tests/integration/log`): the same
-// kinds, sources, outcomes, codes and lifecycle phases. The real observer,
-// recorder and store run; only the pipe to the log is a fake.
+// What the desktop reports to the operations log about the connector, recorded
+// for Go to replay (`tests/integration/log`): the log owner makes from these
+// reports the rows of `tests/fixtures/connector-log-cases.json`, which its own
+// connector writer makes too. The real observer, recorder and store run; only
+// the pipe to the log is a fake.
 import { describe, expect, it } from "vitest";
 
 import { passiveHealthObserver } from "../../apps/desktop/operations/health";
 import { observeOperation } from "../../apps/desktop/operations/observe";
 import { OperationsStore } from "../../apps/desktop/operations/store";
-import type {
-  OperationEntry,
-  OperationMetadata,
-} from "../../apps/desktop/renderer/operations-contract";
+import type { OperationMetadata } from "../../apps/desktop/renderer/operations-contract";
 import { expectGoldenTable } from "../support/golden";
 
-/** The end of an operation as the Go port is told it. */
-type End = Readonly<{ code: string; lost: boolean }>;
-type Row = Readonly<{
-  source: string;
-  kind: string;
-  outcome: string;
-  code: string | null;
-  phase: string | null;
-}>;
 type Sample = Readonly<{ runtime: string; state: string }>;
-type Case = Readonly<{
-  name: string;
-  operation?: Readonly<{ source: string; kind: string }>;
-  end?: End;
-  samples?: readonly Sample[];
-  rows: readonly Row[];
+type Report = Readonly<{
+  durationMs: number;
+  lifecycle?: Readonly<{ id: string; phase: string }>;
 }>;
+type Case = Readonly<{ name: string; reports: readonly Report[] }>;
 
-/** What one run of the store appends, without its identities and times. */
-async function written(
+/** What one run of the store appends, with its identities and times fixed. */
+async function reported(
   run: (store: OperationsStore) => Promise<unknown>,
-): Promise<readonly Row[]> {
-  const entries: OperationEntry[] = [];
-  const store = new OperationsStore(() => ({
-    request: async (method, body) => {
-      const sent = (body as { entries?: { entry: OperationEntry }[] }).entries;
-      entries.push(...(sent ?? []).map(({ entry }) => entry));
-      return {
-        status: "ok",
-        data:
-          method === "operation.log.append"
-            ? { entries: (sent ?? []).map(() => "kept"), saved: true }
-            : { saved: true, drained: true },
-      } as never;
-    },
-  }));
+): Promise<readonly Report[]> {
+  const reports: Report[] = [];
+  const store = new OperationsStore(
+    () => ({
+      request: async (method, body) => {
+        const sent = (body as { entries?: { event: Report }[] }).entries;
+        reports.push(...(sent ?? []).map(({ event }) => event));
+        return {
+          status: "ok",
+          data:
+            method === "operation.log.append"
+              ? { entries: (sent ?? []).map(() => "kept"), saved: true }
+              : { saved: true, drained: true },
+        } as never;
+      },
+    }),
+    () => 1792670400000,
+  );
   await run(store);
   expect(await store.shutdown(5000)).toBe(true);
-  return entries.map((entry) => ({
-    source: entry.source,
-    kind: entry.kind,
-    outcome: entry.outcome,
-    code: entry.code,
-    phase: entry.lifecycle?.phase ?? null,
+  return reports.map((report) => ({
+    ...report,
+    durationMs: 0,
+    ...(report.lifecycle
+      ? {
+          lifecycle: {
+            ...report.lifecycle,
+            id: "00000000-0000-4000-8000-000000000001",
+          },
+        }
+      : {}),
   }));
 }
 
@@ -67,15 +62,14 @@ async function observed(
   source: OperationMetadata["source"],
   kind: OperationMetadata["kind"],
   action: () => Promise<unknown>,
-  end: End,
 ): Promise<Case> {
-  const rows = await written(async (store) => {
+  const reports = await reported(async (store) => {
     await observeOperation(store, { source, kind, target: {} }, action).catch(
       () => undefined,
     );
     await settle();
   });
-  return { name, operation: { source, kind }, end, rows };
+  return { name, reports };
 }
 
 // Every code a start, a repair or a stop of the connector answers.
@@ -119,30 +113,27 @@ const refused = (error: string, outcome?: "known" | "unknown") => async () => ({
   ...(outcome ? { connectorAttempt: { outcome } } : {}),
 });
 
-/** A stop, failing where the lifecycle would not confirm it. */
+/** A stop, failing as the desktop's own did where nothing confirmed it. */
 const drain = (failure: string | null) => async () => {
-  if (failure) throw new Error(failure);
+  if (failure)
+    throw Object.assign(new Error(failure), {
+      state: "outcome_unknown",
+      code: failure,
+    });
 };
 
 async function cases(): Promise<Case[]> {
   const rows: Case[] = [];
-  const done = { code: "", lost: false };
   for (const [source, kind] of [
     ["You", "connection.start"],
     ["Setup", "connection.start"],
     ["You", "connection.repair"],
   ] as const)
     rows.push(
-      await observed(
-        `${source} ${kind} done`,
-        source,
-        kind,
-        async () => ({
-          ok: true,
-          evidence: { kind: "connector.runtime", state: "ready" },
-        }),
-        done,
-      ),
+      await observed(`${source} ${kind} done`, source, kind, async () => ({
+        ok: true,
+        evidence: { kind: "connector.runtime", state: "ready" },
+      })),
     );
   for (const code of codes)
     rows.push(
@@ -151,7 +142,6 @@ async function cases(): Promise<Case[]> {
         "You",
         "connection.start",
         refused(code),
-        { code, lost: false },
       ),
     );
   for (const code of [
@@ -164,7 +154,6 @@ async function cases(): Promise<Case[]> {
         "You",
         "connection.start",
         refused(code, "unknown"),
-        { code, lost: true },
       ),
     );
   rows.push(
@@ -173,7 +162,6 @@ async function cases(): Promise<Case[]> {
       "You",
       "connection.start",
       refused("CONNECTOR_START_FAILED", "known"),
-      { code: "CONNECTOR_START_FAILED", lost: false },
     ),
     await observed(
       "a start that gives no answer",
@@ -182,21 +170,19 @@ async function cases(): Promise<Case[]> {
       async () => {
         throw new Error("boom");
       },
-      { code: "OPERATION_OUTCOME_UNKNOWN", lost: false },
     ),
-    await observed("a stop done", "You", "connection.stop", drain(null), done),
+    await observed("a stop done", "You", "connection.stop", drain(null)),
     await observed(
       "a stop unconfirmed",
       "You",
       "connection.stop",
       drain("CONNECTOR_STOP_UNCONFIRMED"),
-      { code: "CONNECTOR_STOP_UNCONFIRMED", lost: true },
     ),
   );
-  for (const [name, value, code] of [
-    ["healthy", true, ""],
-    ["failed", false, "CONNECTION_HEALTH_FAILED"],
-    ["not taken", null, "OPERATION_OUTCOME_UNKNOWN"],
+  for (const [name, value] of [
+    ["healthy", true],
+    ["failed", false],
+    ["not taken", null],
   ] as const)
     rows.push(
       await observed(
@@ -204,7 +190,6 @@ async function cases(): Promise<Case[]> {
         "Setup",
         "connection.health",
         async () => value,
-        { code, lost: false },
       ),
     );
   // The passive checks: a row for each change of one connector's health. An
@@ -228,8 +213,7 @@ async function cases(): Promise<Case[]> {
   const connectors = new Map<string, object>();
   rows.push({
     name: "passive health changes",
-    samples,
-    rows: await written(async (store) => {
+    reports: await reported(async (store) => {
       const observe = passiveHealthObserver<object>(store);
       for (const { runtime, state } of samples) {
         const connector = connectors.get(runtime) ?? {};
@@ -248,11 +232,11 @@ async function cases(): Promise<Case[]> {
   return rows;
 }
 
-describe("the connector's rows of the operations log", () => {
+describe("the connector's reports to the operations log", () => {
   it("are the recorded ones", async () => {
     expectGoldenTable(
-      "connector-log-cases",
-      "farol.connector-log-cases/1",
+      "connector-log-reports",
+      "farol.connector-log-reports/1",
       await cases(),
     );
   });

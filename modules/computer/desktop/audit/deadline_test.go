@@ -148,18 +148,7 @@ func TestAStalledLogAnswersUnknownAndNeverEndsThePipe(t *testing.T) {
 			}
 			close(store.release)
 			// The late end answers nobody: the next frame is the next call's.
-			for deadline := time.Now().Add(5 * time.Second); ; {
-				log.calls.mu.Lock()
-				late := log.calls.late
-				log.calls.mu.Unlock()
-				if late == 0 {
-					break
-				}
-				if time.Now().After(deadline) {
-					t.Fatal("the late work never ended")
-				}
-				time.Sleep(time.Millisecond)
-			}
+			joined(t, log)
 			client.answers(client.send("computer.workspace.list", map[string]any{}), "ok", "")
 			client.answers(client.send("operation.log.append", batch), "ok", "")
 			store.memory.mu.Lock()
@@ -168,6 +157,56 @@ func TestAStalledLogAnswersUnknownAndNeverEndsThePipe(t *testing.T) {
 				t.Fatal(len(store.memory.entries))
 			}
 		})
+	}
+}
+
+// joined waits for the work of the answers given up.
+func joined(t *testing.T, log Log) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		log.calls.mu.Lock()
+		late := log.calls.late
+		log.calls.mu.Unlock()
+		if late == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the late work never ended")
+		}
+	}
+}
+
+// One batch has one counter. Its sender counts a batch whose answer was given
+// up, so the log counts no loss of it when the write fails after that, only the
+// code it has no place for, which the sender cannot see.
+func TestABatchGivenUpIsCountedByItsSenderAlone(t *testing.T) {
+	unfit := `{"at":1790000000000,"source":"You","kind":"not.a.kind","target":{},"durationMs":1,"stated":{"outcome":"done","code":null}}`
+	uncertain := `{"at":1790000000000,"source":"You","kind":"general.update","target":{},"durationMs":1,"stated":{"outcome":"unknown","code":"NOT_A_CODE_OF_THE_LOG"}}`
+	batch := json.RawMessage(`{"writer":"` + writer + `","entries":[{"event":` + uncertain + `},{"event":` + unfit + `}]}`)
+	store := blocked{memory: &memory{fail: true}, entered: make(chan struct{}, 4), release: make(chan struct{})}
+	log := New(composed(store), nil)
+	log.calls.bound = 50 * time.Millisecond
+	client := served(t, log.Host())
+	first := client.send("operation.log.append", batch)
+	<-store.entered
+	client.answers(first, "unknown", stalled)
+	close(store.release)
+	joined(t, log)
+	// An answer that was delivered leaves the counting with the log.
+	want := audit.Counters{UnmappedCodes: 1}
+	for _, delivered := range []bool{false, true} {
+		if delivered {
+			log.calls.bound = time.Minute
+			client.answers(client.send("operation.log.append", batch), "ok", "")
+			want = audit.Counters{UnmappedCodes: 2, RejectedMetadata: 1, WriteFailures: 1, DroppedEntries: 2, UnrecordedUncertainEntries: 1,
+				RecentRejections: []audit.Rejection{{Kind: "unparsed", Issues: []audit.Issue{{Path: "(root)", Code: "custom"}}}}}
+		}
+		store.memory.mu.Lock()
+		got := store.counted
+		store.memory.mu.Unlock()
+		if string(audit.Marshal(got)) != string(audit.Marshal(want)) {
+			t.Errorf("%v: %s", delivered, audit.Marshal(got))
+		}
 	}
 }
 

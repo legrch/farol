@@ -62,5 +62,6 @@ func (s *Service) appendOwn(entry audit.Entry) bool {
 		return false
 	}
 	s.prune()
+	s.publish()
 	return true
 }
