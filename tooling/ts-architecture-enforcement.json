@@ -15,16 +15,6 @@
   "baseline": [
     {
       "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/bridge/recovery.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/fence.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/bridge/recovery.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/lifecycle.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/computer-mcp/entry.ts",
       "detail": "Imports module internals: src/modules/computer/infra/mcp/fence.ts"
     },
@@ -275,26 +265,6 @@
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/recovery/computer.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/repo/journal.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/recovery/computer.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/fence.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/recovery/computer.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/lifecycle.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/recovery/computer.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/private-workspace-mutation-store.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/recovery/fence.ts",
       "detail": "Imports module internals: src/modules/chat/infra/repo/context.ts"
     },
@@ -432,16 +402,6 @@
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "src/apps/desktop/chatgpt/summary.ts",
       "detail": "Imports module internals: src/modules/chat/infra/repo/context.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/closed-empty-chat-recovery.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/fence.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/closed-empty-chat-recovery.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/mcp/lifecycle.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -842,11 +802,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/chatgpt-model-observation.ts",
       "detail": "File name is not one lowercase word: chatgpt-model-observation"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/closed-empty-chat-recovery.ts",
-      "detail": "File name is not one lowercase word: closed-empty-chat-recovery"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1707,11 +1662,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/chatgpt-model-observation.ts",
       "detail": "File with behavior has no co-located test: chatgpt-model-observation.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/closed-empty-chat-recovery.ts",
-      "detail": "File with behavior has no co-located test: closed-empty-chat-recovery.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

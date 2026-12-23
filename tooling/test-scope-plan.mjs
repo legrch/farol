@@ -73,7 +73,6 @@ export const integrationUnitFiles = Object.freeze([
   "apps/desktop/runtime/lifecycle.test.ts",
   "apps/desktop/task/cleanup.test.ts",
   "apps/desktop/recovery/admission.test.ts",
-  "apps/desktop/recovery/computer.test.ts",
   "apps/desktop/update/execution.test.ts",
   "apps/desktop/update/predecessor.test.ts",
   "apps/desktop/update/lease.test.ts",
