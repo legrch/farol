@@ -89,6 +89,8 @@ type desktop struct {
 	events         []string
 	save, readback bool
 	unreadable     bool
+	// claiming and proving run while the claim is written and the proof read.
+	claiming, proving func()
 }
 
 func must(t *testing.T, err error) {
@@ -223,6 +225,9 @@ func (c claims) Claimed(challenge string) (bool, error) {
 
 func (c claims) Claim(challenge string, record []byte) error {
 	err := c.Claims.Claim(challenge, record)
+	if c.d.claiming != nil {
+		c.d.claiming()
+	}
 	if err == nil {
 		c.d.events = append(c.d.events, "claim:create")
 	}
@@ -235,6 +240,9 @@ func (d *desktop) Unresolved() bool { return d.setup.Unresolved }
 func (d *desktop) Proof(context.Context) (*capability.VerificationProof, error) {
 	d.events = append(d.events, "proof")
 	d.write()
+	if d.proving != nil {
+		d.proving()
+	}
 	var word string
 	if json.Unmarshal(d.step.A["proof"], &word) == nil {
 		if word == "none" {
@@ -514,5 +522,61 @@ func TestConnectorCredentialRows(t *testing.T) {
 	}
 	if replayed < 40 {
 		t.Fatal("rows are missing", replayed)
+	}
+}
+
+// prepared is a desktop whose runtime waits for the answer to one challenge,
+// with the scope a check of it is asked over.
+func prepared(t *testing.T, spoil func(*document.Object) *document.Object) (*desktop, connector.AppScope) {
+	t.Helper()
+	raw, err := os.ReadFile("../../fixtures/connector-credential-cases.json")
+	must(t, err)
+	var table struct{ Cases []scenario }
+	must(t, json.Unmarshal(raw, &table))
+	at := slices.IndexFunc(table.Cases, func(c scenario) bool { return c.Name == "document:challenge" })
+	value, err := document.Decode([]byte(table.Cases[at].Text))
+	must(t, err)
+	object, _ := value.(*document.Object)
+	if spoil != nil {
+		object = spoil(object)
+	}
+	d := open(t, setup{Running: true}, string(document.Indented(object)))
+	workspace := "00000000-0000-4000-8000-000000000001"
+	scope := connector.AppScope{TunnelID: "tunnel_ui_fixture", ConnectorGeneration: 1, ComputerGeneration: 1,
+		RuntimeGeneration: strings.Repeat("b", 64), ChallengeSHA256: strings.Repeat("c", 64), BuildID: buildID,
+		WorkspaceID: &workspace, AppName: "Fixture app"}
+	proof, err := json.Marshal(map[string]any{"challengeSha256": scope.ChallengeSHA256, "workspaceId": workspace,
+		"buildId": buildID, "connectorGeneration": "1", "receiptSha256": strings.Repeat("d", 64)})
+	must(t, err)
+	d.step = row{A: map[string]json.RawMessage{"proof": proof}}
+	return d, scope
+}
+
+// edit is a change of the document by another writer.
+func (d *desktop) edit(path string, value any) {
+	result, err := d.owner.Change(context.Background(), owner.ChangeCommand{
+		Edit: func(before *document.Object) (*document.Object, error) { return before.With(path, value), nil },
+	})
+	must(d.t, err)
+	if result.Status != owner.Done {
+		d.t.Fatal("the other write was not made", result.Code)
+	}
+}
+
+func TestAnAnsweredChallengeIsNotClaimed(t *testing.T) {
+	d, scope := prepared(t, nil)
+	attached, err := d.service.Attach(context.Background(), service.AttachCommand{Scope: &scope})
+	must(t, err)
+	if attached.Status != service.Done {
+		t.Fatal("the proof was not attached", attached.Code)
+	}
+	settled, claims := d.digest("state", "config.json"), d.claims()
+	claimed, err := d.service.Claim(context.Background(), service.ClaimCommand{Scope: scope})
+	must(t, err)
+	if claimed.Status != service.Refused || claimed.Code != "CONNECTOR_APP_VERIFICATION_STATE_CHANGED" {
+		t.Fatal("an answered challenge was claimed", claimed.Status, claimed.Code)
+	}
+	if d.digest("state", "config.json") != settled || len(d.claims()) != len(claims) || len(claims) != 0 {
+		t.Fatal("the refusal wrote", d.claims())
 	}
 }

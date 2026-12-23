@@ -124,3 +124,27 @@ func TestASeparateCheckNeedsOnlyThePendingAppCheckUnknown(t *testing.T) {
 		t.Error("another build was admitted")
 	}
 }
+
+func TestOnlyAPreparedChallengeOfAReadyRuntimeIsClaimable(t *testing.T) {
+	settings, scope := verifying()
+	if !scope.Claimable(settings) {
+		t.Fatal("the prepared challenge is claimable")
+	}
+	for name, move := range map[string]func(*Settings){
+		"another scope":       func(s *Settings) { s.Computer.Generation++ },
+		"not ready":           func(s *Settings) { s.Connector.Runtime.State = RuntimeUnknown },
+		"runtime connector":   func(s *Settings) { s.Connector.Runtime.ConnectorGeneration++ },
+		"runtime computer":    func(s *Settings) { s.Connector.Runtime.ComputerGeneration++ },
+		"no challenge":        func(s *Settings) { s.Connector.Challenge = nil },
+		"another challenge":   func(s *Settings) { s.Connector.Challenge.ChallengeSHA256 = strings.Repeat("9", 64) },
+		"challenge runtime":   func(s *Settings) { s.Connector.Challenge.RuntimeGeneration = strings.Repeat("9", 64) },
+		"challenge build":     func(s *Settings) { s.Connector.Challenge.BuildID = "other" },
+		"challenge authority": func(s *Settings) { s.Connector.Challenge.ComputerGeneration++ },
+	} {
+		settings, scope := verifying()
+		move(&settings)
+		if scope.Claimable(settings) {
+			t.Errorf("%s is still claimable", name)
+		}
+	}
+}

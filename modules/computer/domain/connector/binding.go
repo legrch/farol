@@ -67,8 +67,24 @@ type AppScope struct {
 	AppName             string
 }
 
-// Current reports that the settings still are what the check was asked over. A
-// consumed challenge is read from the proof that consumed it.
+// Claimable reports that a Send may be claimed for this scope: a ready runtime
+// of these generations and this build waits for the answer to exactly this
+// challenge. An answered challenge is consumed, whether or not a claim file
+// records it.
+func (s AppScope) Claimable(settings Settings) bool {
+	connector := settings.Connector
+	runtime, challenge := connector.Runtime, connector.Challenge
+	return s.Current(settings) &&
+		runtime.State == RuntimeReady && runtime.ConnectorGeneration == s.ConnectorGeneration &&
+		runtime.ComputerGeneration == s.ComputerGeneration &&
+		challenge != nil && challenge.ChallengeSHA256 == s.ChallengeSHA256 &&
+		challenge.RuntimeGeneration == s.RuntimeGeneration && challenge.BuildID == s.BuildID &&
+		challenge.ComputerGeneration == s.ComputerGeneration
+}
+
+// Current reports that the settings still are what a check was asked over, for
+// reading its proof: a consumed challenge is read from the proof that consumed
+// it. It grants no Send.
 func (s AppScope) Current(settings Settings) bool {
 	connector := settings.Connector
 	runtime := connector.Runtime

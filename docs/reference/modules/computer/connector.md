@@ -277,6 +277,9 @@ Where Go differs, on purpose:
 
 - `Claim` itself refuses a first claim over an unsettled check, which the desktop
   refuses only before its route, and compares the scope's build.
+- `Claim` grants only over a prepared, unanswered challenge of a ready runtime.
+  The desktop asks that before its route; at the dispatch intent it also lets an
+  attached proof stand for the challenge.
 - A claim or pending record of unknown outcome is answered as unknown, although
   its code, `CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE`, reads as a refusal
   in the window. The switch maps the status, not the code.

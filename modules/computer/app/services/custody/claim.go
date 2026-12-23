@@ -62,7 +62,7 @@ func (s *Service) claim(ctx context.Context, command ClaimCommand) Outcome {
 		return s.refused(ctx, codeChanged)
 	}
 	record, err := settings.Held(current)
-	if err != nil || scope.BuildID != s.deps.BuildID || !scope.Current(record) ||
+	if err != nil || scope.BuildID != s.deps.BuildID || !scope.Claimable(record) ||
 		command.Separate != nil && !settings.Separately(current, command.Separate.Scope, s.deps.BuildID) {
 		return s.refused(ctx, codeChanged)
 	}
