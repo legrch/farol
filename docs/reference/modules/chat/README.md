@@ -51,6 +51,21 @@ fields by code points, as the TypeScript schemas do.
 `tests/unit/context-*-rows.test.ts` compute them from the TypeScript (`vitest -u`
 rewrites them) and the Go tests replay them.
 
+`infra/repos/session` holds the records under
+`context-continuity/tasks/<binding key>/` byte for byte as the TypeScript store
+writes them (`src/modules/chat/infra/repo/`): record schemas, digests, layout,
+budgets, a bounded read and an atomic write. It does not combine records: there
+is no compare-and-save, admission lease, publication, retention, delete or sweep
+yet, and nothing opens it. A write has three answers: done, refused with the
+record as it was (`failure.Refused`), or unproven. A read finishes a create-only
+record whose temporary is still linked, as TypeScript does, and never waits on a
+pipe left at a record's name. The Go repository must not be used while the
+TypeScript store is open: that store serializes its writers in one process only.
+`tests/fixtures/context-{record,file,tree}-rows.json` hold the verdicts, the
+bytes and one whole tree, computed by
+`tests/unit/context-record-rows.test.ts`; Go rewrites that tree unchanged and
+writes it again from the same calls.
+
 ## Route B turn records
 
 `infra/repos/admission` implements the passive `TurnAdmissionStore` port
