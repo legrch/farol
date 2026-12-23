@@ -156,7 +156,13 @@ func (w *world) Claim() (func(), bool) {
 		return nil, false
 	}
 	w.claimed = true
-	return func() { w.claimed = false }, true
+	return func() {
+		if run := w.on["freed"]; run != nil {
+			delete(w.on, "freed")
+			run()
+		}
+		w.claimed = false
+	}, true
 }
 func (w *world) Binding() (connector.Binding, bool) {
 	return connector.Binding{BuildID: strings.Repeat("a", 64), BackendGeneration: "backend", RuntimeID: "runtime",

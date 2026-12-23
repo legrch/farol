@@ -201,3 +201,30 @@ func TestTheKeyChangeHoldsTheAuthorityAndTheSlot(t *testing.T) {
 		t.Fatal("a refused key change kept the authority", free.Code)
 	}
 }
+
+// A panic of a port leaves neither the authority nor the slot held, on the way
+// to the reservation, at its release, and where the release of the slot panics.
+func TestAPanicFreesTheReservation(t *testing.T) {
+	panics := func(run func()) {
+		defer func() {
+			if recover() == nil {
+				t.Error("no panic")
+			}
+		}()
+		run()
+	}
+	for _, point := range []string{"status", "freed"} {
+		s, w := open(t)
+		w.on[point] = func() { panic(point) }
+		panics(func() {
+			reserved, _ := s.Reserve(context.Background(), ReserveCommand{})
+			reserved.Release()
+		})
+		if held, _ := s.Hold(context.Background(), HoldCommand{Holder: ConnectorStart}); held.Release == nil {
+			t.Error(point, "the authority is kept")
+		}
+		if point == "status" && w.claimed {
+			t.Error(point, "the slot is kept")
+		}
+	}
+}

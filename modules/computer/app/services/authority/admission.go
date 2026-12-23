@@ -150,18 +150,30 @@ func (s *Service) reserve(ctx context.Context) *ReserveResult {
 	if release == nil {
 		return &ReserveResult{Outcome: s.refused(ctx, codeTransition), Held: held}
 	}
+	// Until the reservation is granted, every way out gives it back, a panic of
+	// a port included.
+	granted := false
+	defer func() {
+		if !granted {
+			release(Released{})
+		}
+	}()
 	free, claimed := s.deps.Connector.Claim()
 	if !claimed {
-		release(Released{})
 		return &ReserveResult{Outcome: s.refused(ctx, codeRunning)}
 	}
-	both := func() {
-		free()
-		release(Released{})
-	}
+	defer func() {
+		if !granted {
+			free()
+		}
+	}()
 	if ledger, err := s.deps.Stops.Status(ctx); err != nil || ledger.Pending() {
-		both()
 		return &ReserveResult{Outcome: s.refused(ctx, codeTransition)}
+	}
+	granted = true
+	both := func() {
+		defer release(Released{})
+		free()
 	}
 	return &ReserveResult{Outcome: s.answer(ctx, Done, ""), Release: both}
 }
