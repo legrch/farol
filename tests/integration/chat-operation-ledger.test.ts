@@ -565,7 +565,7 @@ it.each(["quit", "lost"])(
           },
         }),
         ledger,
-        createCleanups("quit_attachment_cleanup_unconfirmed"),
+        createCleanups(),
       );
       const permit = tasks.submit(operationId, facts);
       if (how === "quit") {
