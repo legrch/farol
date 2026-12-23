@@ -500,7 +500,9 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
           let task: Awaited<ReturnType<ChatGptRoute["runReadonlyTask"]>>;
           try {
             try {
-              task = await chatGptRoute()!.runReadonlyTask(pending.prompt);
+              task = await chatGptRoute()!.runReadonlyTask(pending.prompt, [], {
+                beforeSend: () => operationLedger.open(),
+              });
             } catch {
               task = {
                 state: "outcome_unknown",

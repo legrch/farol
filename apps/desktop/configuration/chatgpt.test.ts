@@ -2370,6 +2370,41 @@ describe("chatgpt.submit-attachment-task", () => {
     expect((await sending).ok).toBe(true);
   });
 
+  // A grant taken before the claim does not click after it.
+  it.each(["attachment", "readonly"] as const)(
+    "does not click a %s Send that Quit claimed after its grant",
+    async (kind) => {
+      const s = scene({ legacy: true });
+      if (kind === "attachment")
+        s.state.pendingAttachment = pendingAttachment(s);
+      else s.state.pendingReadonly = pendingReadonly(s);
+      let clicked = false;
+      s.route.runReadonlyTask.mockImplementationOnce((async (
+        _prompt: string,
+        _attachments: unknown,
+        observer: { beforeSend(): boolean },
+      ) => {
+        s.ports.operationLedger.stop();
+        const open = observer.beforeSend();
+        clicked = open;
+        return {
+          state: open ? "completed" : "failed_before_submit",
+          code: open ? null : "CHATGPT_SUBMIT_UNAVAILABLE",
+          deltaCount: 0,
+          observedCharacters: 0,
+        };
+      }) as never);
+      await s.run({ kind: `chatgpt.submit-${kind}-task`, operationId });
+      expect(clicked).toBe(false);
+      expect(s.state.ledger!.retain).toHaveBeenCalledExactlyOnceWith(
+        null,
+        operationId,
+        expect.objectContaining({ state: "failed_before_submit" }),
+        false,
+      );
+    },
+  );
+
   it("sends once with the staged attachments and records the retained result", async () => {
     const s = scene();
     s.state.pendingAttachment = pendingAttachment(s);
@@ -2394,6 +2429,7 @@ describe("chatgpt.submit-attachment-task", () => {
     expect(s.route.runReadonlyTask).toHaveBeenCalledExactlyOnceWith(
       "prompt text",
       s.task.staged.attachments,
+      { beforeSend: expect.any(Function) },
     );
     expect(s.events).toEqual([
       `ledger.intent:${operationId}`,
@@ -3430,6 +3466,8 @@ describe("chatgpt.submit-readonly-task", () => {
       });
       expect(s.route.runReadonlyTask).toHaveBeenCalledExactlyOnceWith(
         "prompt text",
+        [],
+        { beforeSend: expect.any(Function) },
       );
       expect(s.events).toEqual([
         `ledger.intent:${operationId}`,

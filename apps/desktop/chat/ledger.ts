@@ -45,6 +45,8 @@ export type OperationLedger = Readonly<
      * permitted from here. What was admitted still writes its result.
      */
     stop(): void;
+    /** False once Quit claimed: the last look before a permitted click. */
+    open(): boolean;
     /**
      * For an installed update: every call was answered, none may have left a
      * write unproven and Go still answers. Always so for a run that never
@@ -172,6 +174,7 @@ export function createOperationLedger(
     stop: () => {
       stopped = true;
     },
+    open: () => !stopped,
     saved: async () => {
       await settled();
       if (!reached) return true;

@@ -279,6 +279,7 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
               task = await chatGptRoute()!.runReadonlyTask(
                 pending.prompt,
                 pending.attachments.attachments,
+                { beforeSend: () => operationLedger.open() },
               );
             } catch {
               task = {
