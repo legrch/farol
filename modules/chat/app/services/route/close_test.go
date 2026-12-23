@@ -161,10 +161,13 @@ func TestCloseEndsWithItsContextWhileTheRegistryHangs(t *testing.T) {
 		got(t, blocked)
 		calls := []string{"begin t 1", "launch t 1"}
 		if hung == "tasks.finish" {
-			// The next Cancel waits for its place behind the hung write.
+			// The turn's settlement waits for its place behind the hung write.
 			place := w.line("t")
-			go cancel()
-			w.eventually("the second Cancel took its place", func() bool { return w.line("t") != place })
+			go func() {
+				w.settle(r, turn.PageCompleted)
+				answers <- ""
+			}()
+			w.eventually("the settlement took its place", func() bool { return w.line("t") != place })
 			calls = append(calls, "start t 1")
 		}
 

@@ -13,6 +13,8 @@ type lane struct {
 	asked StopID
 	// stop is what the page's stop evidence proved: "", unknown or cancelled.
 	stop Stop
+	// clicked: a click of this turn's Stop may have run, so it gets no other.
+	clicked bool
 }
 
 // Epoch is the page-turn epoch of the thread's latest numbered turn.

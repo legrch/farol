@@ -36,7 +36,7 @@ func (r Route) Advance(id ID) (Route, Step) {
 	l.epoch++
 	// A Stop still out was asked of the turn this one replaces: its answer no
 	// longer counts.
-	l.asked, l.stop = 0, ""
+	l.asked, l.stop, l.clicked = 0, "", false
 	e.epoch = l.epoch
 	next.threads[e.thread], next.turns[id] = l, e
 	return next, Step{Epoch: l.epoch}

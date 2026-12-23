@@ -194,6 +194,9 @@ export function remoteOwner(
   >();
   // The latest epoch each thread was given, and every thread asked about.
   const epochs = new Map<string, number>();
+  // The epoch of each thread whose Cancel lost its answer: a click may have run,
+  // so it is not asked for that turn again.
+  const unanswered = new Map<string, number>();
   const seen = new Set<string>();
   let gone = false;
   let listener: (turn: TurnRef, round: RoundRef, code: string) => void = () =>
@@ -647,9 +650,12 @@ export function remoteOwner(
     },
 
     cancel: async (thread, epoch) => {
+      if (unanswered.get(thread) === epoch) return "outcome_unknown";
       const answer = await link.cancel(thread, epoch);
       if (answer.status === "done") return answer.value.stop;
-      return answer.status === "lost" ? "outcome_unknown" : "unavailable";
+      if (answer.status === "refused") return "unavailable";
+      unanswered.set(thread, epoch);
+      return "outcome_unknown";
     },
 
     watch: (ended) => {

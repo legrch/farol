@@ -1488,13 +1488,15 @@ describe("the assembled owners over the Go turn service", () => {
   });
 
   it.each([
-    ["cancelled", "ok", "cancelled"],
-    ["page_changed", "TASK_CANCEL_PAGE_CHANGED", "running"],
-    ["not_running", "TASK_NOT_RUNNING", "running"],
-    ["outcome_unknown", "TASK_CANCEL_FAILED", "outcome_unknown"],
-  ])(
+    // The last column counts the clicks of two Cancels: one that may have run
+    // is the turn's only one.
+    ["cancelled", "ok", "cancelled", 1],
+    ["page_changed", "TASK_CANCEL_PAGE_CHANGED", "running", 2],
+    ["not_running", "TASK_NOT_RUNNING", "running", 2],
+    ["outcome_unknown", "TASK_CANCEL_FAILED", "outcome_unknown", 1],
+  ] as const)(
     "has Go stop its own turn when the page answers %s, and runs the next one",
-    async (click, answer, lifecycle) => {
+    async (click, answer, lifecycle, clicks) => {
       world.pageEpochs = 40;
       world.click = click;
       const { h, stored, shown, cancel, nextTurnRuns } = await product();
@@ -1508,6 +1510,9 @@ describe("the assembled owners over the Go turn service", () => {
       // Asked twice: the second Cancel changes nothing that was written.
       await cancel();
       expect(await stored()).toMatchObject({ lifecycle });
+      expect(trace().split("route click Codex task 1 turn 1")).toHaveLength(
+        clicks + 1,
+      );
       await h.settled("thread", "completed");
       await nextTurnRuns();
     },

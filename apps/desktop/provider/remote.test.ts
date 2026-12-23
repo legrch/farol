@@ -1338,6 +1338,22 @@ describe("the Cancel of a started turn", () => {
     ]);
   });
 
+  it("sends no second Cancel for a turn whose answer was lost", async () => {
+    const { bridge, owner } = remote();
+    await started(owner);
+    bridge.scripted.set("cancel", lost("request_timeout"));
+
+    await expect(owner.cancel("thread", 1)).resolves.toBe("outcome_unknown");
+    await expect(owner.cancel("thread", 1)).resolves.toBe("outcome_unknown");
+    // A later turn's Cancel is its own.
+    await owner.cancel("thread", 2);
+
+    expect(bridge.sent.filter(([method]) => method === "cancel")).toEqual([
+      ["cancel", "thread", 1],
+      ["cancel", "thread", 2],
+    ]);
+  });
+
   it("names no turn, then an admitting one, then its epoch, then none", async () => {
     const { owner } = remote();
     const { turn } = await admitted(owner);

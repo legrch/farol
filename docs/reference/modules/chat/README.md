@@ -155,8 +155,11 @@ it answers, and any other one changes nothing:
 
 At most one Stop of a turn is out. A `Cancel` meanwhile answers `join`, and no
 Send is granted until the answer. A Stop stays out when its turn settles and is
-dropped when the thread's next turn is numbered. After an unknown Stop only the
-page can say the turn was cancelled: a later `Cancel` asks it again.
+dropped when the thread's next turn is numbered. A Stop whose click may have run
+is the turn's only one: a later `Cancel` of the same epoch answers
+`outcome_unknown` and asks the page nothing, also after the turn settled. A new
+Stop is asked only when the last one provably clicked nothing (`not_yet_bound`,
+`page_changed`, `not_running`).
 
 `Settle` believes a page only as far as the turn supports it. A claim it does not
 support is unknown for the host, the record and the task. A record is released
