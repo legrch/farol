@@ -1,0 +1,382 @@
+create => create
+create page=0 => TASK_ROUTE_UNAVAILABLE
+create ready=0 => CHATGPT_CONNECTION_NOT_VERIFIED
+create ready=0 page=0 => CHATGPT_CONNECTION_NOT_VERIFIED
+create writable=0 => TASK_STATE_UNAVAILABLE
+create writable=0 ready=0 page=0 => TASK_STATE_UNAVAILABLE
+create pending=1 => TASK_OPERATION_IN_PROGRESS
+create pending=1 ready=0 page=0 => TASK_OPERATION_IN_PROGRESS
+create pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+create pending=1 writable=0 ready=0 page=0 => TASK_OPERATION_IN_PROGRESS
+create demo=1 => TASKS_UNAVAILABLE
+create demo=1 ready=0 page=0 => TASKS_UNAVAILABLE
+create demo=1 writable=0 => TASKS_UNAVAILABLE
+create demo=1 writable=0 ready=0 page=0 => TASKS_UNAVAILABLE
+create demo=1 pending=1 => TASKS_UNAVAILABLE
+create demo=1 pending=1 ready=0 page=0 => TASKS_UNAVAILABLE
+create demo=1 pending=1 writable=0 => TASKS_UNAVAILABLE
+create demo=1 pending=1 writable=0 ready=0 page=0 => TASKS_UNAVAILABLE
+create closed=1 => TASK_OPERATION_IN_PROGRESS
+create closed=1 ready=0 page=0 => TASK_OPERATION_IN_PROGRESS
+create closed=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+create closed=1 writable=0 ready=0 page=0 => TASK_OPERATION_IN_PROGRESS
+create closed=1 pending=1 => TASK_OPERATION_IN_PROGRESS
+create closed=1 pending=1 ready=0 page=0 => TASK_OPERATION_IN_PROGRESS
+create closed=1 pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+create closed=1 pending=1 writable=0 ready=0 page=0 => TASK_OPERATION_IN_PROGRESS
+create closed=1 demo=1 => TASK_OPERATION_IN_PROGRESS
+create closed=1 demo=1 ready=0 page=0 => TASK_OPERATION_IN_PROGRESS
+create closed=1 demo=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+create closed=1 demo=1 writable=0 ready=0 page=0 => TASK_OPERATION_IN_PROGRESS
+create closed=1 demo=1 pending=1 => TASK_OPERATION_IN_PROGRESS
+create closed=1 demo=1 pending=1 ready=0 page=0 => TASK_OPERATION_IN_PROGRESS
+create closed=1 demo=1 pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+create closed=1 demo=1 pending=1 writable=0 ready=0 page=0 => TASK_OPERATION_IN_PROGRESS
+activate => activate
+activate task=none => TASK_NOT_FOUND
+activate writable=0 => activate
+activate writable=0 task=none => TASK_NOT_FOUND
+activate pending=1 => TASK_OPERATION_IN_PROGRESS
+activate pending=1 task=none => TASK_OPERATION_IN_PROGRESS
+activate pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+activate pending=1 writable=0 task=none => TASK_OPERATION_IN_PROGRESS
+activate demo=1 => TASKS_UNAVAILABLE
+activate demo=1 task=none => TASKS_UNAVAILABLE
+activate demo=1 writable=0 => TASKS_UNAVAILABLE
+activate demo=1 writable=0 task=none => TASKS_UNAVAILABLE
+activate demo=1 pending=1 => TASKS_UNAVAILABLE
+activate demo=1 pending=1 task=none => TASKS_UNAVAILABLE
+activate demo=1 pending=1 writable=0 => TASKS_UNAVAILABLE
+activate demo=1 pending=1 writable=0 task=none => TASKS_UNAVAILABLE
+activate closed=1 => TASK_OPERATION_IN_PROGRESS
+activate closed=1 task=none => TASK_OPERATION_IN_PROGRESS
+activate closed=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+activate closed=1 writable=0 task=none => TASK_OPERATION_IN_PROGRESS
+activate closed=1 pending=1 => TASK_OPERATION_IN_PROGRESS
+activate closed=1 pending=1 task=none => TASK_OPERATION_IN_PROGRESS
+activate closed=1 pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+activate closed=1 pending=1 writable=0 task=none => TASK_OPERATION_IN_PROGRESS
+activate closed=1 demo=1 => TASK_OPERATION_IN_PROGRESS
+activate closed=1 demo=1 task=none => TASK_OPERATION_IN_PROGRESS
+activate closed=1 demo=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+activate closed=1 demo=1 writable=0 task=none => TASK_OPERATION_IN_PROGRESS
+activate closed=1 demo=1 pending=1 => TASK_OPERATION_IN_PROGRESS
+activate closed=1 demo=1 pending=1 task=none => TASK_OPERATION_IN_PROGRESS
+activate closed=1 demo=1 pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+activate closed=1 demo=1 pending=1 writable=0 task=none => TASK_OPERATION_IN_PROGRESS
+rename => rename
+rename task=none => TASK_NOT_FOUND
+rename writable=0 => TASK_STATE_UNAVAILABLE
+rename writable=0 task=none => TASK_STATE_UNAVAILABLE
+rename pending=1 => TASK_OPERATION_IN_PROGRESS
+rename pending=1 task=none => TASK_OPERATION_IN_PROGRESS
+rename pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+rename pending=1 writable=0 task=none => TASK_OPERATION_IN_PROGRESS
+rename demo=1 => TASKS_UNAVAILABLE
+rename demo=1 task=none => TASKS_UNAVAILABLE
+rename demo=1 writable=0 => TASKS_UNAVAILABLE
+rename demo=1 writable=0 task=none => TASKS_UNAVAILABLE
+rename demo=1 pending=1 => TASKS_UNAVAILABLE
+rename demo=1 pending=1 task=none => TASKS_UNAVAILABLE
+rename demo=1 pending=1 writable=0 => TASKS_UNAVAILABLE
+rename demo=1 pending=1 writable=0 task=none => TASKS_UNAVAILABLE
+rename closed=1 => TASK_OPERATION_IN_PROGRESS
+rename closed=1 task=none => TASK_OPERATION_IN_PROGRESS
+rename closed=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+rename closed=1 writable=0 task=none => TASK_OPERATION_IN_PROGRESS
+rename closed=1 pending=1 => TASK_OPERATION_IN_PROGRESS
+rename closed=1 pending=1 task=none => TASK_OPERATION_IN_PROGRESS
+rename closed=1 pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+rename closed=1 pending=1 writable=0 task=none => TASK_OPERATION_IN_PROGRESS
+rename closed=1 demo=1 => TASK_OPERATION_IN_PROGRESS
+rename closed=1 demo=1 task=none => TASK_OPERATION_IN_PROGRESS
+rename closed=1 demo=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+rename closed=1 demo=1 writable=0 task=none => TASK_OPERATION_IN_PROGRESS
+rename closed=1 demo=1 pending=1 => TASK_OPERATION_IN_PROGRESS
+rename closed=1 demo=1 pending=1 task=none => TASK_OPERATION_IN_PROGRESS
+rename closed=1 demo=1 pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+rename closed=1 demo=1 pending=1 writable=0 task=none => TASK_OPERATION_IN_PROGRESS
+pin => pin
+pin task=none => TASK_NOT_FOUND
+pin writable=0 => TASK_STATE_UNAVAILABLE
+pin writable=0 task=none => TASK_STATE_UNAVAILABLE
+pin pending=1 => TASK_OPERATION_IN_PROGRESS
+pin pending=1 task=none => TASK_OPERATION_IN_PROGRESS
+pin pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+pin pending=1 writable=0 task=none => TASK_OPERATION_IN_PROGRESS
+pin demo=1 => TASKS_UNAVAILABLE
+pin demo=1 task=none => TASKS_UNAVAILABLE
+pin demo=1 writable=0 => TASKS_UNAVAILABLE
+pin demo=1 writable=0 task=none => TASKS_UNAVAILABLE
+pin demo=1 pending=1 => TASKS_UNAVAILABLE
+pin demo=1 pending=1 task=none => TASKS_UNAVAILABLE
+pin demo=1 pending=1 writable=0 => TASKS_UNAVAILABLE
+pin demo=1 pending=1 writable=0 task=none => TASKS_UNAVAILABLE
+pin closed=1 => TASK_OPERATION_IN_PROGRESS
+pin closed=1 task=none => TASK_OPERATION_IN_PROGRESS
+pin closed=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+pin closed=1 writable=0 task=none => TASK_OPERATION_IN_PROGRESS
+pin closed=1 pending=1 => TASK_OPERATION_IN_PROGRESS
+pin closed=1 pending=1 task=none => TASK_OPERATION_IN_PROGRESS
+pin closed=1 pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+pin closed=1 pending=1 writable=0 task=none => TASK_OPERATION_IN_PROGRESS
+pin closed=1 demo=1 => TASK_OPERATION_IN_PROGRESS
+pin closed=1 demo=1 task=none => TASK_OPERATION_IN_PROGRESS
+pin closed=1 demo=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+pin closed=1 demo=1 writable=0 task=none => TASK_OPERATION_IN_PROGRESS
+pin closed=1 demo=1 pending=1 => TASK_OPERATION_IN_PROGRESS
+pin closed=1 demo=1 pending=1 task=none => TASK_OPERATION_IN_PROGRESS
+pin closed=1 demo=1 pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+pin closed=1 demo=1 pending=1 writable=0 task=none => TASK_OPERATION_IN_PROGRESS
+close => close
+close busy=1 => TASK_OPERATION_IN_PROGRESS
+close task=none => TASK_NOT_FOUND
+close task=none busy=1 => TASK_OPERATION_IN_PROGRESS
+close task=running => AGENT_ALREADY_RUNNING
+close task=running busy=1 => AGENT_ALREADY_RUNNING
+close task=undelivered => AGENT_ALREADY_RUNNING
+close task=undelivered busy=1 => AGENT_ALREADY_RUNNING
+close task=delivered => close
+close task=delivered busy=1 => TASK_OPERATION_IN_PROGRESS
+close task=unresolved => close
+close task=unresolved busy=1 => TASK_OPERATION_IN_PROGRESS
+close writable=0 => TASK_STATE_UNAVAILABLE
+close writable=0 task=unresolved busy=1 => TASK_STATE_UNAVAILABLE
+close pending=1 => TASK_OPERATION_IN_PROGRESS
+close pending=1 task=unresolved busy=1 => TASK_OPERATION_IN_PROGRESS
+close pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+close pending=1 writable=0 task=unresolved busy=1 => TASK_OPERATION_IN_PROGRESS
+close demo=1 => TASKS_UNAVAILABLE
+close demo=1 task=unresolved busy=1 => TASKS_UNAVAILABLE
+close demo=1 writable=0 => TASKS_UNAVAILABLE
+close demo=1 writable=0 task=unresolved busy=1 => TASKS_UNAVAILABLE
+close demo=1 pending=1 => TASKS_UNAVAILABLE
+close demo=1 pending=1 task=unresolved busy=1 => TASKS_UNAVAILABLE
+close demo=1 pending=1 writable=0 => TASKS_UNAVAILABLE
+close demo=1 pending=1 writable=0 task=unresolved busy=1 => TASKS_UNAVAILABLE
+close closed=1 => TASK_OPERATION_IN_PROGRESS
+close closed=1 task=unresolved busy=1 => TASK_OPERATION_IN_PROGRESS
+close closed=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+close closed=1 writable=0 task=unresolved busy=1 => TASK_OPERATION_IN_PROGRESS
+close closed=1 pending=1 => TASK_OPERATION_IN_PROGRESS
+close closed=1 pending=1 task=unresolved busy=1 => TASK_OPERATION_IN_PROGRESS
+close closed=1 pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+close closed=1 pending=1 writable=0 task=unresolved busy=1 => TASK_OPERATION_IN_PROGRESS
+close closed=1 demo=1 => TASK_OPERATION_IN_PROGRESS
+close closed=1 demo=1 task=unresolved busy=1 => TASK_OPERATION_IN_PROGRESS
+close closed=1 demo=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+close closed=1 demo=1 writable=0 task=unresolved busy=1 => TASK_OPERATION_IN_PROGRESS
+close closed=1 demo=1 pending=1 => TASK_OPERATION_IN_PROGRESS
+close closed=1 demo=1 pending=1 task=unresolved busy=1 => TASK_OPERATION_IN_PROGRESS
+close closed=1 demo=1 pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+close closed=1 demo=1 pending=1 writable=0 task=unresolved busy=1 => TASK_OPERATION_IN_PROGRESS
+cancel => page
+cancel turn=admitting => TASK_CANCEL_NOT_YET_BOUND
+cancel turn=running => turn
+cancel route=0 => TASK_NOT_FOUND
+cancel route=0 turn=admitting => TASK_NOT_FOUND
+cancel route=0 turn=running => TASK_NOT_FOUND
+cancel task=none => TASK_NOT_FOUND
+cancel task=none turn=admitting => TASK_NOT_FOUND
+cancel task=none turn=running => TASK_NOT_FOUND
+cancel task=none route=0 => TASK_NOT_FOUND
+cancel task=none route=0 turn=admitting => TASK_NOT_FOUND
+cancel task=none route=0 turn=running => TASK_NOT_FOUND
+cancel task=running => agent
+cancel task=running turn=admitting => agent
+cancel task=running turn=running => agent
+cancel task=running route=0 => agent
+cancel task=running route=0 turn=admitting => agent
+cancel task=running route=0 turn=running => agent
+cancel task=undelivered => AGENT_ALREADY_RUNNING
+cancel task=undelivered turn=admitting => AGENT_ALREADY_RUNNING
+cancel task=undelivered turn=running => AGENT_ALREADY_RUNNING
+cancel task=undelivered route=0 => AGENT_ALREADY_RUNNING
+cancel task=undelivered route=0 turn=admitting => AGENT_ALREADY_RUNNING
+cancel task=undelivered route=0 turn=running => AGENT_ALREADY_RUNNING
+cancel task=delivered => page
+cancel task=delivered turn=admitting => TASK_CANCEL_NOT_YET_BOUND
+cancel task=delivered turn=running => turn
+cancel task=delivered route=0 => TASK_NOT_FOUND
+cancel task=delivered route=0 turn=admitting => TASK_NOT_FOUND
+cancel task=delivered route=0 turn=running => TASK_NOT_FOUND
+cancel task=unresolved => page
+cancel task=unresolved turn=admitting => TASK_CANCEL_NOT_YET_BOUND
+cancel task=unresolved turn=running => turn
+cancel task=unresolved route=0 => TASK_NOT_FOUND
+cancel task=unresolved route=0 turn=admitting => TASK_NOT_FOUND
+cancel task=unresolved route=0 turn=running => TASK_NOT_FOUND
+cancel writable=0 => TASK_STATE_UNAVAILABLE
+cancel writable=0 task=unresolved route=0 turn=running => TASK_STATE_UNAVAILABLE
+cancel pending=1 => TASK_OPERATION_IN_PROGRESS
+cancel pending=1 task=unresolved route=0 turn=running => TASK_OPERATION_IN_PROGRESS
+cancel pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+cancel pending=1 writable=0 task=unresolved route=0 turn=running => TASK_OPERATION_IN_PROGRESS
+cancel demo=1 => TASKS_UNAVAILABLE
+cancel demo=1 task=unresolved route=0 turn=running => TASKS_UNAVAILABLE
+cancel demo=1 writable=0 => TASKS_UNAVAILABLE
+cancel demo=1 writable=0 task=unresolved route=0 turn=running => TASKS_UNAVAILABLE
+cancel demo=1 pending=1 => TASKS_UNAVAILABLE
+cancel demo=1 pending=1 task=unresolved route=0 turn=running => TASKS_UNAVAILABLE
+cancel demo=1 pending=1 writable=0 => TASKS_UNAVAILABLE
+cancel demo=1 pending=1 writable=0 task=unresolved route=0 turn=running => TASKS_UNAVAILABLE
+cancel closed=1 => TASK_OPERATION_IN_PROGRESS
+cancel closed=1 task=unresolved route=0 turn=running => TASK_OPERATION_IN_PROGRESS
+cancel closed=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+cancel closed=1 writable=0 task=unresolved route=0 turn=running => TASK_OPERATION_IN_PROGRESS
+cancel closed=1 pending=1 => TASK_OPERATION_IN_PROGRESS
+cancel closed=1 pending=1 task=unresolved route=0 turn=running => TASK_OPERATION_IN_PROGRESS
+cancel closed=1 pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+cancel closed=1 pending=1 writable=0 task=unresolved route=0 turn=running => TASK_OPERATION_IN_PROGRESS
+cancel closed=1 demo=1 => TASK_OPERATION_IN_PROGRESS
+cancel closed=1 demo=1 task=unresolved route=0 turn=running => TASK_OPERATION_IN_PROGRESS
+cancel closed=1 demo=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+cancel closed=1 demo=1 writable=0 task=unresolved route=0 turn=running => TASK_OPERATION_IN_PROGRESS
+cancel closed=1 demo=1 pending=1 => TASK_OPERATION_IN_PROGRESS
+cancel closed=1 demo=1 pending=1 task=unresolved route=0 turn=running => TASK_OPERATION_IN_PROGRESS
+cancel closed=1 demo=1 pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+cancel closed=1 demo=1 pending=1 writable=0 task=unresolved route=0 turn=running => TASK_OPERATION_IN_PROGRESS
+agent => pass
+agent writable=0 => TASK_STATE_UNAVAILABLE
+agent pending=1 => TASK_OPERATION_IN_PROGRESS
+agent pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+agent demo=1 => TASKS_UNAVAILABLE
+agent demo=1 writable=0 => TASKS_UNAVAILABLE
+agent demo=1 pending=1 => TASKS_UNAVAILABLE
+agent demo=1 pending=1 writable=0 => TASKS_UNAVAILABLE
+agent closed=1 => TASK_OPERATION_IN_PROGRESS
+agent closed=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+agent closed=1 pending=1 => TASK_OPERATION_IN_PROGRESS
+agent closed=1 pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+agent closed=1 demo=1 => TASK_OPERATION_IN_PROGRESS
+agent closed=1 demo=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+agent closed=1 demo=1 pending=1 => TASK_OPERATION_IN_PROGRESS
+agent closed=1 demo=1 pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
+thread => clean
+thread live=1 => open
+thread identity=0 => TASK_IDENTITY_INVALID
+thread identity=0 live=1 => TASK_IDENTITY_INVALID
+thread ready=0 => CHATGPT_CONNECTION_NOT_VERIFIED
+thread ready=0 live=1 => CHATGPT_CONNECTION_NOT_VERIFIED
+thread ready=0 identity=0 => CHATGPT_CONNECTION_NOT_VERIFIED
+thread ready=0 identity=0 live=1 => CHATGPT_CONNECTION_NOT_VERIFIED
+thread pending=1 => TASK_ROUTE_BUSY
+thread pending=1 live=1 => TASK_ROUTE_BUSY
+thread pending=1 identity=0 => TASK_ROUTE_BUSY
+thread pending=1 identity=0 live=1 => TASK_ROUTE_BUSY
+thread pending=1 ready=0 => TASK_ROUTE_BUSY
+thread pending=1 ready=0 live=1 => TASK_ROUTE_BUSY
+thread pending=1 ready=0 identity=0 => TASK_ROUTE_BUSY
+thread pending=1 ready=0 identity=0 live=1 => TASK_ROUTE_BUSY
+thread surface=1 => surface
+thread surface=1 live=1 => surface
+thread surface=1 identity=0 => surface
+thread surface=1 identity=0 live=1 => surface
+thread surface=1 ready=0 => surface
+thread surface=1 ready=0 live=1 => surface
+thread surface=1 ready=0 identity=0 => surface
+thread surface=1 ready=0 identity=0 live=1 => surface
+thread surface=1 pending=1 => surface
+thread surface=1 pending=1 live=1 => surface
+thread surface=1 pending=1 identity=0 => surface
+thread surface=1 pending=1 identity=0 live=1 => surface
+thread surface=1 pending=1 ready=0 => surface
+thread surface=1 pending=1 ready=0 live=1 => surface
+thread surface=1 pending=1 ready=0 identity=0 => surface
+thread surface=1 pending=1 ready=0 identity=0 live=1 => surface
+thread writable=0 => TASK_STATE_UNAVAILABLE
+thread writable=0 live=1 => TASK_STATE_UNAVAILABLE
+thread writable=0 identity=0 => TASK_STATE_UNAVAILABLE
+thread writable=0 identity=0 live=1 => TASK_STATE_UNAVAILABLE
+thread writable=0 ready=0 => TASK_STATE_UNAVAILABLE
+thread writable=0 ready=0 live=1 => TASK_STATE_UNAVAILABLE
+thread writable=0 ready=0 identity=0 => TASK_STATE_UNAVAILABLE
+thread writable=0 ready=0 identity=0 live=1 => TASK_STATE_UNAVAILABLE
+thread writable=0 pending=1 => TASK_STATE_UNAVAILABLE
+thread writable=0 pending=1 live=1 => TASK_STATE_UNAVAILABLE
+thread writable=0 pending=1 identity=0 => TASK_STATE_UNAVAILABLE
+thread writable=0 pending=1 identity=0 live=1 => TASK_STATE_UNAVAILABLE
+thread writable=0 pending=1 ready=0 => TASK_STATE_UNAVAILABLE
+thread writable=0 pending=1 ready=0 live=1 => TASK_STATE_UNAVAILABLE
+thread writable=0 pending=1 ready=0 identity=0 => TASK_STATE_UNAVAILABLE
+thread writable=0 pending=1 ready=0 identity=0 live=1 => TASK_STATE_UNAVAILABLE
+thread writable=0 surface=1 => TASK_STATE_UNAVAILABLE
+thread writable=0 surface=1 live=1 => TASK_STATE_UNAVAILABLE
+thread writable=0 surface=1 identity=0 => TASK_STATE_UNAVAILABLE
+thread writable=0 surface=1 identity=0 live=1 => TASK_STATE_UNAVAILABLE
+thread writable=0 surface=1 ready=0 => TASK_STATE_UNAVAILABLE
+thread writable=0 surface=1 ready=0 live=1 => TASK_STATE_UNAVAILABLE
+thread writable=0 surface=1 ready=0 identity=0 => TASK_STATE_UNAVAILABLE
+thread writable=0 surface=1 ready=0 identity=0 live=1 => TASK_STATE_UNAVAILABLE
+thread writable=0 surface=1 pending=1 => TASK_STATE_UNAVAILABLE
+thread writable=0 surface=1 pending=1 live=1 => TASK_STATE_UNAVAILABLE
+thread writable=0 surface=1 pending=1 identity=0 => TASK_STATE_UNAVAILABLE
+thread writable=0 surface=1 pending=1 identity=0 live=1 => TASK_STATE_UNAVAILABLE
+thread writable=0 surface=1 pending=1 ready=0 => TASK_STATE_UNAVAILABLE
+thread writable=0 surface=1 pending=1 ready=0 live=1 => TASK_STATE_UNAVAILABLE
+thread writable=0 surface=1 pending=1 ready=0 identity=0 => TASK_STATE_UNAVAILABLE
+thread writable=0 surface=1 pending=1 ready=0 identity=0 live=1 => TASK_STATE_UNAVAILABLE
+thread closing=1 => TASK_CLOSING
+thread closing=1 live=1 => TASK_CLOSING
+thread closing=1 identity=0 => TASK_CLOSING
+thread closing=1 identity=0 live=1 => TASK_CLOSING
+thread closing=1 ready=0 => TASK_CLOSING
+thread closing=1 ready=0 live=1 => TASK_CLOSING
+thread closing=1 ready=0 identity=0 => TASK_CLOSING
+thread closing=1 ready=0 identity=0 live=1 => TASK_CLOSING
+thread closing=1 pending=1 => TASK_CLOSING
+thread closing=1 pending=1 live=1 => TASK_CLOSING
+thread closing=1 pending=1 identity=0 => TASK_CLOSING
+thread closing=1 pending=1 identity=0 live=1 => TASK_CLOSING
+thread closing=1 pending=1 ready=0 => TASK_CLOSING
+thread closing=1 pending=1 ready=0 live=1 => TASK_CLOSING
+thread closing=1 pending=1 ready=0 identity=0 => TASK_CLOSING
+thread closing=1 pending=1 ready=0 identity=0 live=1 => TASK_CLOSING
+thread closing=1 surface=1 => TASK_CLOSING
+thread closing=1 surface=1 live=1 => TASK_CLOSING
+thread closing=1 surface=1 identity=0 => TASK_CLOSING
+thread closing=1 surface=1 identity=0 live=1 => TASK_CLOSING
+thread closing=1 surface=1 ready=0 => TASK_CLOSING
+thread closing=1 surface=1 ready=0 live=1 => TASK_CLOSING
+thread closing=1 surface=1 ready=0 identity=0 => TASK_CLOSING
+thread closing=1 surface=1 ready=0 identity=0 live=1 => TASK_CLOSING
+thread closing=1 surface=1 pending=1 => TASK_CLOSING
+thread closing=1 surface=1 pending=1 live=1 => TASK_CLOSING
+thread closing=1 surface=1 pending=1 identity=0 => TASK_CLOSING
+thread closing=1 surface=1 pending=1 identity=0 live=1 => TASK_CLOSING
+thread closing=1 surface=1 pending=1 ready=0 => TASK_CLOSING
+thread closing=1 surface=1 pending=1 ready=0 live=1 => TASK_CLOSING
+thread closing=1 surface=1 pending=1 ready=0 identity=0 => TASK_CLOSING
+thread closing=1 surface=1 pending=1 ready=0 identity=0 live=1 => TASK_CLOSING
+thread closing=1 writable=0 => TASK_CLOSING
+thread closing=1 writable=0 live=1 => TASK_CLOSING
+thread closing=1 writable=0 identity=0 => TASK_CLOSING
+thread closing=1 writable=0 identity=0 live=1 => TASK_CLOSING
+thread closing=1 writable=0 ready=0 => TASK_CLOSING
+thread closing=1 writable=0 ready=0 live=1 => TASK_CLOSING
+thread closing=1 writable=0 ready=0 identity=0 => TASK_CLOSING
+thread closing=1 writable=0 ready=0 identity=0 live=1 => TASK_CLOSING
+thread closing=1 writable=0 pending=1 => TASK_CLOSING
+thread closing=1 writable=0 pending=1 live=1 => TASK_CLOSING
+thread closing=1 writable=0 pending=1 identity=0 => TASK_CLOSING
+thread closing=1 writable=0 pending=1 identity=0 live=1 => TASK_CLOSING
+thread closing=1 writable=0 pending=1 ready=0 => TASK_CLOSING
+thread closing=1 writable=0 pending=1 ready=0 live=1 => TASK_CLOSING
+thread closing=1 writable=0 pending=1 ready=0 identity=0 => TASK_CLOSING
+thread closing=1 writable=0 pending=1 ready=0 identity=0 live=1 => TASK_CLOSING
+thread closing=1 writable=0 surface=1 => TASK_CLOSING
+thread closing=1 writable=0 surface=1 live=1 => TASK_CLOSING
+thread closing=1 writable=0 surface=1 identity=0 => TASK_CLOSING
+thread closing=1 writable=0 surface=1 identity=0 live=1 => TASK_CLOSING
+thread closing=1 writable=0 surface=1 ready=0 => TASK_CLOSING
+thread closing=1 writable=0 surface=1 ready=0 live=1 => TASK_CLOSING
+thread closing=1 writable=0 surface=1 ready=0 identity=0 => TASK_CLOSING
+thread closing=1 writable=0 surface=1 ready=0 identity=0 live=1 => TASK_CLOSING
+thread closing=1 writable=0 surface=1 pending=1 => TASK_CLOSING
+thread closing=1 writable=0 surface=1 pending=1 live=1 => TASK_CLOSING
+thread closing=1 writable=0 surface=1 pending=1 identity=0 => TASK_CLOSING
+thread closing=1 writable=0 surface=1 pending=1 identity=0 live=1 => TASK_CLOSING
+thread closing=1 writable=0 surface=1 pending=1 ready=0 => TASK_CLOSING
+thread closing=1 writable=0 surface=1 pending=1 ready=0 live=1 => TASK_CLOSING
+thread closing=1 writable=0 surface=1 pending=1 ready=0 identity=0 => TASK_CLOSING
+thread closing=1 writable=0 surface=1 pending=1 ready=0 identity=0 live=1 => TASK_CLOSING

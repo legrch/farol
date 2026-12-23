@@ -26,7 +26,7 @@ var requestShapes = map[string]string{
 	"task.registry.launch": "TaskRegistryTurn", "task.registry.cancel": "TaskRegistryTurn",
 	"task.registry.settle": "TaskRegistrySettle", "task.registry.cancelled": "TaskRegistryCancelled",
 	"task.registry.observe": "TaskRegistryObserve", "task.registry.edit": "TaskRegistryEdit",
-	"task.registry.close": "TaskRegistryClose",
+	"task.registry.close": "TaskRegistryClose", "task.registry.steps": "TaskRegistryCommand",
 }
 
 type silent struct{}
@@ -93,11 +93,16 @@ func (h host) call(method, operation, body string) *desktop.Outcome {
 	return out
 }
 
+// reads are the methods that change nothing.
+func reads(method string) bool {
+	return method == "task.registry.read" || method == "task.registry.steps"
+}
+
 // send carries the operation identity an effect needs and a read must not have.
 func (h host) send(method, body string) *desktop.Outcome {
 	h.t.Helper()
 	operation := "operation"
-	if method == "task.registry.read" {
+	if reads(method) {
 		operation = ""
 	}
 	return h.call(method, operation, body)
@@ -182,6 +187,7 @@ var valid = map[string]string{
 	"task.registry.observe":   `{"taskId":"t","window":"opened"}`,
 	"task.registry.edit":      `{"taskId":"t","pinned":true}`,
 	"task.registry.close":     `{"taskId":"t"}`,
+	"task.registry.steps":     `{"command":"close","task":"t"}`,
 }
 
 func TestEveryMethodIsOnTheWire(t *testing.T) {
@@ -198,7 +204,7 @@ func TestEveryMethodIsOnTheWire(t *testing.T) {
 	for _, name := range wired {
 		method, ok := h.methods[name]
 		// One at a time, so that answers leave in the order of the revisions.
-		if !ok || method.Concurrent || wire.RequiresOperationID(name) == (name == "task.registry.read") {
+		if !ok || method.Concurrent || wire.RequiresOperationID(name) == reads(name) {
 			t.Fatal(name)
 		}
 	}
@@ -236,7 +242,7 @@ func TestAMalformedRequestReachesNothing(t *testing.T) {
 		}
 		// An effect without an operation identity, a read with one.
 		operation := ""
-		if method == "task.registry.read" {
+		if reads(method) {
 			operation = "operation"
 		}
 		if out := h.call(method, operation, body); out.Code != "invalid_ingress_request" {

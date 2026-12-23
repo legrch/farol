@@ -18,6 +18,8 @@ export type RouteTurnsPorts = Readonly<{
   // The one bridge to Go's turns; null while there is no Go core.
   connect: (callbacks: RouteTurnCallbacks) => RouteTurnLink | null;
   desktop: RouteTurnDesktop;
+  // The close of a thread's task that is under way, asked as a request arrives.
+  closeUnderWay: CloseUnderWay;
 }>;
 
 export type RouteTurns = Readonly<{
@@ -36,6 +38,40 @@ export type RouteTurns = Readonly<{
 }>;
 
 const CLOSED = "TASK_ROUTE_UNAVAILABLE";
+
+const CLOSING = "TASK_CLOSING";
+
+// The close of a thread's task that is under way, if any: whether it goes on.
+export type CloseUnderWay = (thread: string) => Promise<boolean> | null;
+
+// The owner holds a thread as it receives a request or a summary of it, so a
+// close that begins later finds the thread in use. Only one that had begun can
+// overlap: it is asked here, before anything is read, held or recorded. One
+// that goes on refuses the request, also where it has ended meanwhile; after
+// one that Go refused, the request goes on. Nothing is awaited between
+// that answer and the owner's call.
+export function behindCloses(
+  owner: RouteTurnOwner,
+  closeUnderWay: CloseUnderWay,
+): RouteTurnOwner {
+  return {
+    ...owner,
+    receive: async (request) => {
+      const close = closeUnderWay(request.thread);
+      if (close !== null && (await close)) {
+        return { kind: "refused", code: CLOSING };
+      }
+      return owner.receive(request);
+    },
+    summarize: async (thread) => {
+      const close = closeUnderWay(thread);
+      if (close !== null && (await close)) {
+        return { kind: "refused", code: CLOSING };
+      }
+      return owner.summarize(thread);
+    },
+  };
+}
 
 // Without a Go core there are no tasks: a request is refused as such and holds
 // no thread. Every other call is a lost answer: nothing is sent, nothing is
@@ -179,7 +215,7 @@ export function createRouteTurns(ports: RouteTurnsPorts): RouteTurns {
             (link = ports.connect(callbacks) ?? unconnected()),
           desktop: ports.desktop,
         });
-        given = tracked(remote);
+        given = tracked(behindCloses(remote, ports.closeUnderWay));
       }
       return given;
     },

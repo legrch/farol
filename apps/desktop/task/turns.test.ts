@@ -8,11 +8,14 @@ import { createRouteTurns } from "./turns";
 
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-function build() {
+function build(
+  closeUnderWay: (thread: string) => Promise<boolean> | null = () => null,
+) {
   const go = scriptedLink();
   const connect = vi.fn(() => go.link);
   const turns = createRouteTurns({
     connect,
+    closeUnderWay,
     desktop: {
       stop: async () => "cancelled",
       tasksChanged: () => undefined,
@@ -38,6 +41,7 @@ describe("the desktop's side of Go's turns", () => {
   it("proves nothing and sends nothing without a Go core", async () => {
     const turns = createRouteTurns({
       connect: () => null,
+      closeUnderWay: () => null,
       desktop: {
         stop: async () => "cancelled",
         tasksChanged: () => undefined,
@@ -77,6 +81,73 @@ describe("the desktop's side of Go's turns", () => {
     await owner.settle(turn, completed);
     expect(h.turns.turn("thread")).toBe("none");
   });
+});
+
+describe("a request behind a close of its thread", () => {
+  const request = {
+    thread: "thread",
+    identity: "1".repeat(64),
+    key: "1".repeat(64),
+    binding: "b".repeat(64),
+    mentions: [],
+  };
+  // A close whose judgement the test gives.
+  function judged() {
+    let answer!: (goesOn: boolean) => void;
+    const close = new Promise<boolean>((resolve) => (answer = resolve));
+    return { close, answer };
+  }
+
+  it("asks Go in the same step where there is no close", async () => {
+    const h = build();
+    const owner = h.turns.owner();
+    const received = owner.receive(request);
+    expect(h.go.sent).toEqual(["receive"]);
+    await received;
+    expect(owner.held("thread")).toBe(true);
+  });
+
+  it.each(["receive", "summarize"] as const)(
+    "holds %s until the close is judged, and refuses it where the close goes on",
+    async (method) => {
+      const { close, answer } = judged();
+      const h = build(() => close);
+      const owner = h.turns.owner();
+      const answered =
+        method === "receive"
+          ? owner.receive(request)
+          : owner.summarize("thread");
+      await flush();
+      expect(h.go.sent).toEqual([]);
+      expect(owner.held("thread")).toBe(false);
+      answer(true);
+      await expect(answered).resolves.toEqual({
+        kind: "refused",
+        code: "TASK_CLOSING",
+      });
+      expect(h.go.sent).toEqual([]);
+      expect(owner.held("thread")).toBe(false);
+    },
+  );
+
+  it.each(["receive", "summarize"] as const)(
+    "takes %s where Go refused the close",
+    async (method) => {
+      const { close, answer } = judged();
+      const h = build(() => close);
+      const owner = h.turns.owner();
+      const answered =
+        method === "receive"
+          ? owner.receive(request)
+          : owner.summarize("thread");
+      answer(false);
+      await expect(answered).resolves.toMatchObject({
+        kind: method === "receive" ? "new" : "taken",
+      });
+      expect(h.go.sent).toEqual([method]);
+      expect(owner.held("thread")).toBe(true);
+    },
+  );
 });
 
 describe("Quit over Go's turns", () => {

@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { ChatGptReadonlyTaskResult } from "../../../src/apps/desktop/chatgpt/route";
 import type { ContextLink, ContextReply, PageNote } from "../bridge/session";
 import type { ChatSessionAsk } from "../bridge/wire";
+import limits from "../../../tests/fixtures/handoff-limits.json";
+import historyFacts from "../../../tests/fixtures/history-facts.json";
 import {
   createContextSummaryPages,
   type ContextSummaryRoute,
@@ -108,6 +110,7 @@ function pages(routes: Partial<ContextSummaryRoutes> = {}, budget?: number) {
     routes: all,
     driver: createContextSummaryPages({
       routes: all,
+      contentBytes: () => limits.maximumCheckpointContentBytes,
       ...(budget === undefined ? {} : { maximumPromptCharacters: budget }),
     }),
   };
@@ -222,6 +225,7 @@ describe("submitting a summary", () => {
     await h.driver.ask(ask("open"), l.value);
     await expect(h.driver.ask(ask("submit"), l.value)).resolves.toMatchObject({
       state: "completed",
+      // A history without a checkpoint brings none.
       output: { output: '{"a":1}' },
     });
     expect(l.notes).toEqual([
@@ -233,6 +237,17 @@ describe("submitting a summary", () => {
       },
     ]);
     expect(h.retained.state.typed).toHaveLength(1);
+  });
+
+  // What that history proves is Go's to read, from the history it holds.
+  it("uploads the checkpoint the history brought beside the answer", async () => {
+    const carrying = historyFacts.find((row) => row.carried !== null)!;
+    const h = pages();
+    const l = { ...link().value, history: async () => carrying.history };
+    await h.driver.ask(ask("open"), l);
+    await expect(h.driver.ask(ask("submit"), l)).resolves.toMatchObject({
+      output: { output: '{"a":1}', checkpoint: carrying.carried },
+    });
   });
 
   it.each([

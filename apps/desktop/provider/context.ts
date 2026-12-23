@@ -8,7 +8,7 @@ import {
   createContextSummaryPages,
   type ContextSummaryRoutes,
 } from "../chat/summary";
-import { CodexContextContinuity } from "./continuity";
+import { CodexContextContinuity, type HandoffLimits } from "./continuity";
 
 // Ordinary Computer tools are fenced while a summary-only phase runs. Go says
 // when; the records are the connector's.
@@ -70,8 +70,14 @@ export type CodexContextController = Readonly<{
 export async function createCodexContextController(
   options: CodexContextControllerOptions,
 ): Promise<CodexContextController | null> {
+  // Go names them as it opens, and asks for no page before that.
+  let limits: HandoffLimits | null = null;
   const pages = createContextSummaryPages({
     routes: options.summaryRoutes,
+    contentBytes: () => {
+      if (!limits) throw new Error("CONTEXT_NOT_OPEN");
+      return limits.maximumCheckpointContentBytes;
+    },
     ...(options.maximumSummaryPromptCharacters === undefined
       ? {}
       : { maximumPromptCharacters: options.maximumSummaryPromptCharacters }),
@@ -119,14 +125,16 @@ export async function createCodexContextController(
     lost: () => undefined,
   });
   if (!session) return null;
-  continuity = new CodexContextContinuity({
-    session,
-    ...(options.liveTask === undefined ? {} : { liveTask: options.liveTask }),
-  });
-  const opened = continuity;
   void session.poll();
   const open = await session.open(options.ownerId, options.providerProfileId);
   if (open.status !== "done") return null;
+  limits = open.value;
+  const opened = new CodexContextContinuity({
+    session,
+    limits,
+    ...(options.liveTask === undefined ? {} : { liveTask: options.liveTask }),
+  });
+  continuity = opened;
   return {
     continuity: opened,
     restore: (tasks, loaded, model) => session.restore(tasks, loaded, model),

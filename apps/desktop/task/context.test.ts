@@ -1,11 +1,4 @@
-import {
-  mkdtemp,
-  readFile,
-  realpath,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -60,7 +53,6 @@ function build(
     unreachable?: boolean;
     registryRestored?: boolean;
     storeLoaded?: boolean;
-    recoveryFile?: string;
   }>,
 ) {
   const events: string[] = [];
@@ -153,9 +145,6 @@ function build(
   const ports: ContextHostPorts = {
     statePaths: () => ({
       state: path.join(options.root, "state"),
-      summaryFenceRecovery:
-        options.recoveryFile ??
-        path.join(options.root, "state", "context", "fence-recovery.json"),
       secureMcpLaunch: path.join(options.root, "launch"),
     }),
     contextOwnerId: "owner-desktop",
@@ -461,9 +450,6 @@ describe("restart reconciliation", () => {
     code: "CONTEXT_OUTCOME_UNKNOWN",
     ...more,
   });
-  const record = (root: string) =>
-    path.join(root, "state", "context", "fence-recovery.json");
-
   it("does nothing without a controller", async () => {
     const root = await privateTemp();
     const h = build({ root });
@@ -471,10 +457,9 @@ describe("restart reconciliation", () => {
     expect(h.persistLiveTaskState).not.toHaveBeenCalled();
     expect(h.restore).not.toHaveBeenCalled();
     expect(h.host.recovery.get()).toBeNull();
-    await expect(stat(record(root))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
-  it("tells Go the live tasks and whether the registry was read, and records its answer once", async () => {
+  it("tells Go the live tasks and whether the registry was read, and keeps its answer", async () => {
     const root = await privateTemp();
     const h = build({
       root,
@@ -492,17 +477,6 @@ describe("restart reconciliation", () => {
       status: "reconciled",
       unresolved: 1,
     });
-    const written = JSON.parse(await readFile(record(root), "utf8")) as Record<
-      string,
-      unknown
-    >;
-    expect(written).toMatchObject({
-      schema: 1,
-      status: "reconciled",
-      unresolved: 1,
-    });
-    expect(typeof written.at).toBe("string");
-    expect(((await stat(record(root))).mode & 0o777).toString(8)).toBe("600");
   });
 
   it.each([{ storeLoaded: false }, { registryRestored: false }])(
@@ -538,9 +512,6 @@ describe("restart reconciliation", () => {
     await h.host.initializeCodexContextController();
     await h.host.reconcileContextAfterRestart();
     expect(h.host.recovery.get()).toEqual(recovery);
-    expect(JSON.parse(await readFile(record(root), "utf8"))).toMatchObject(
-      recovery,
-    );
   });
 
   it.each(["lost", "refused"])(
@@ -567,29 +538,8 @@ describe("restart reconciliation", () => {
       expect(h.registry.get(threadB)?.context ?? null).toBeNull();
       // The connector stays closed: nothing was proved.
       expect(h.host.recovery.get()).toBeNull();
-      await expect(stat(record(root))).rejects.toMatchObject({
-        code: "ENOENT",
-      });
     },
   );
-
-  it("keeps the recovery result when it cannot be recorded", async () => {
-    const root = await privateTemp();
-    const blocker = path.join(root, "blocker");
-    await writeFile(blocker, "file");
-    const h = build({
-      root,
-      recoveryFile: path.join(blocker, "sub", "fence-recovery.json"),
-    });
-    await h.host.initializeCodexContextController();
-    await expect(
-      h.host.reconcileContextAfterRestart(),
-    ).resolves.toBeUndefined();
-    expect(h.host.recovery.get()).toEqual({
-      status: "reconciled",
-      unresolved: 0,
-    });
-  });
 
   it("replaces a restored task's context by what Go holds, and saves only a change", async () => {
     const h = build({
