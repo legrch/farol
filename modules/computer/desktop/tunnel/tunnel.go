@@ -1,0 +1,383 @@
+// Package tunnel is the desktop adapter of the connector's tunnel client: the
+// computer.tunnel.* methods over its one owner, and the queue through which the
+// longer calls and the lifecycle reports come back.
+//
+// A refused answer says that the call changed nothing. An unknown one says that
+// it may have: the owner then refuses to configure, start or stop again. A Stop
+// wins over every start the desktop asked for before it saw that stop.
+package tunnel
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"sync"
+	"time"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+const (
+	withdrawn   = "CONNECTOR_ADMISSION_WITHDRAWN"
+	unusable    = "CONNECTOR_RUNTIME_OPTIONS_INVALID"
+	unconfirmed = "CONNECTOR_STOP_UNCONFIRMED"
+)
+
+var errStopped = failure.New(failure.Refused, withdrawn)
+
+// nextWait bounds one wait for the next item, so that the call ends by itself.
+const nextWait = 2 * time.Second
+
+// Host is where the desktop keeps the connector: its private root and what the
+// client is given as HOME and TMPDIR.
+type Host struct{ Root, Home, Temp string }
+
+// Build makes the one tunnel owner of a backend.
+type Build func(Host, func(client.TunnelReport)) (client.Tunnel, error)
+
+// Adapter is the desktop side of one backend's tunnel owner.
+type Adapter struct {
+	build  Build
+	queue  *queue
+	stop   context.Context
+	cancel context.CancelFunc
+	jobs   sync.WaitGroup
+
+	mutex sync.Mutex
+	owner client.Tunnel
+	host  Host
+	// stops counts the Stops received. A start names the count the desktop knew.
+	stops  uint64
+	number uint64
+	shut   bool
+}
+
+// New serves the owner build makes once the desktop names its host.
+func New(build Build) *Adapter {
+	stop, cancel := context.WithCancel(context.Background())
+	return &Adapter{build: build, queue: newQueue(), stop: stop, cancel: cancel}
+}
+
+// Methods exposes the tunnel owner and its queue.
+func (a *Adapter) Methods() map[string]desktop.Method {
+	return map[string]desktop.Method{
+		"computer.tunnel.configure": effect("ComputerTunnelConfigure", a.configure),
+		"computer.tunnel.start":     effect("ComputerTunnelStart", a.start),
+		"computer.tunnel.stop":      effect("Empty", a.end),
+		"computer.tunnel.doctor":    read("ComputerTunnelDoctor", a.doctor),
+		"computer.tunnel.probe":     read("ComputerTunnelProbe", a.probe),
+		"computer.tunnel.observe":   {Concurrent: true, Handle: a.observe},
+	}
+}
+
+func effect[T any](shape string, handle func(T) (*desktop.Outcome, error)) desktop.Method {
+	return desktop.Method{Handle: func(_ context.Context, r desktop.Request) (*desktop.Outcome, error) {
+		var body T
+		if r.OperationID == "" || desktop.DecodeBody(r, shape, &body) != nil {
+			return desktop.InvalidRequest()
+		}
+		return handle(body)
+	}}
+}
+
+func read[T any](shape string, handle func(T) (*desktop.Outcome, error)) desktop.Method {
+	return desktop.Method{Handle: func(_ context.Context, r desktop.Request) (*desktop.Outcome, error) {
+		var body T
+		if !desktop.DecodeRead(r, shape, &body) {
+			return desktop.InvalidRequest()
+		}
+		return handle(body)
+	}}
+}
+
+func refused(code string) (*desktop.Outcome, error) {
+	return &desktop.Outcome{Status: "refused", Code: code}, nil
+}
+
+// use answers the owner of this host, and builds it for the first one.
+func (a *Adapter) use(wanted wire.ComputerTunnelHost) (client.Tunnel, uint64, string) {
+	host := Host{Root: wanted.Root, Home: wanted.Home, Temp: wanted.Temp}
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	if a.shut {
+		return nil, 0, withdrawn
+	}
+	if a.owner == nil {
+		owner, err := a.build(host, a.reported)
+		if err != nil {
+			return nil, 0, unusable
+		}
+		a.owner, a.host = owner, host
+	}
+	if a.host != host {
+		return nil, 0, unusable
+	}
+	return a.owner, a.stops, ""
+}
+
+// job runs one longer call. Its result goes through the queue under the number
+// answered now.
+func (a *Adapter) job(run func(context.Context) wire.ComputerTunnelDone) (*desktop.Outcome, error) {
+	a.mutex.Lock()
+	if a.shut {
+		a.mutex.Unlock()
+		return refused(withdrawn)
+	}
+	a.number++
+	number := strconv.FormatUint(a.number, 10)
+	a.jobs.Add(1)
+	a.mutex.Unlock()
+	go func() {
+		defer a.jobs.Done()
+		done := run(a.stop)
+		done.Job = number
+		a.queue.push(item{done: &done})
+	}()
+	return desktop.ShapedResult("ComputerTunnelJob", wire.ComputerTunnelJob{Job: number}, nil)
+}
+
+// since withdraws a call once a Stop arrived after it.
+func (a *Adapter) since(seen uint64) func(context.Context) error {
+	return func(context.Context) error {
+		a.mutex.Lock()
+		defer a.mutex.Unlock()
+		if a.stops != seen {
+			return errStopped
+		}
+		return nil
+	}
+}
+
+func executable(selected wire.ComputerTunnelExecutable) client.TunnelExecutable {
+	return client.TunnelExecutable{Path: selected.Path, SHA256: selected.Sha256}
+}
+
+func (a *Adapter) configure(body wire.ComputerTunnelConfigure) (*desktop.Outcome, error) {
+	owner, stops, code := a.use(body.Host)
+	if code != "" {
+		return refused(code)
+	}
+	return a.job(func(ctx context.Context) wire.ComputerTunnelDone {
+		return ended(owner.Configure(ctx, client.TunnelConfiguration{
+			Executable: executable(body.Executable), TunnelID: body.TunnelId, CredentialReference: body.CredentialReference,
+			MCP: client.TunnelMCP{Electron: body.Electron, Entry: body.Entry, LaunchContract: body.LaunchContract}, Check: a.since(stops),
+		}))
+	})
+}
+
+func (a *Adapter) doctor(body wire.ComputerTunnelDoctor) (*desktop.Outcome, error) {
+	owner, stops, code := a.use(body.Host)
+	if code != "" {
+		return refused(code)
+	}
+	return a.job(func(ctx context.Context) wire.ComputerTunnelDone {
+		return ended(owner.Doctor(ctx, client.TunnelDoctor{Executable: executable(body.Executable), Check: a.since(stops)}))
+	})
+}
+
+func (a *Adapter) start(body wire.ComputerTunnelStart) (*desktop.Outcome, error) {
+	connectorGeneration, first := strconv.ParseUint(body.ConnectorGeneration, 10, 64)
+	computerGeneration, second := strconv.ParseUint(body.ComputerGeneration, 10, 64)
+	known, third := strconv.ParseUint(body.Stops, 10, 64)
+	if errors.Join(first, second, third) != nil {
+		return desktop.InvalidRequest()
+	}
+	owner, stops, code := a.use(body.Host)
+	if code != "" {
+		return refused(code)
+	}
+	// A Stop the desktop had not seen when it asked is the newer decision.
+	if known != stops {
+		return refused(withdrawn)
+	}
+	return a.job(func(ctx context.Context) wire.ComputerTunnelDone {
+		started, err := owner.Start(ctx, client.TunnelStart{
+			Executable: executable(body.Executable), ConnectorGeneration: connectorGeneration, ComputerGeneration: computerGeneration,
+			BuildID: body.BuildId, LaunchContractSHA256: body.LaunchContractSha256, Check: a.since(stops),
+		})
+		if err != nil {
+			return ended(err)
+		}
+		done := ended(nil)
+		done.Outcome, done.RuntimeGeneration = text(string(started.Outcome)), text(started.RuntimeGeneration)
+		done.HealthBaseUrl, done.Code = text(started.HealthURL), text(started.Code)
+		return done
+	})
+}
+
+// end is Stop. The count moves here, in the order of the pipe, so a start asked
+// before it is withdrawn however the two calls run.
+func (a *Adapter) end(wire.Empty) (*desktop.Outcome, error) {
+	a.mutex.Lock()
+	a.stops++
+	owner := a.owner
+	a.mutex.Unlock()
+	return a.job(func(context.Context) wire.ComputerTunnelDone {
+		if owner == nil {
+			return ended(nil)
+		}
+		return ended(owner.Stop())
+	})
+}
+
+func (a *Adapter) probe(body wire.ComputerTunnelProbe) (*desktop.Outcome, error) {
+	owner, _, code := a.use(body.Host)
+	if code != "" {
+		return refused(code)
+	}
+	selection := client.TunnelSelection{Path: body.ExecutablePath}
+	if body.ExpectedPath != nil || body.ExpectedSha256 != nil {
+		selection.Expected = &client.TunnelExecutable{Path: value(body.ExpectedPath), SHA256: value(body.ExpectedSha256)}
+	}
+	return a.job(func(ctx context.Context) wire.ComputerTunnelDone {
+		if body.VerifyOnly != nil && *body.VerifyOnly {
+			return ended(owner.Verify(ctx, client.TunnelExecutable{Path: body.ExecutablePath, SHA256: value(body.ExpectedSha256)}))
+		}
+		probed, err := owner.Probe(ctx, selection)
+		if err != nil {
+			return ended(err)
+		}
+		done := ended(nil)
+		done.CanonicalPath, done.Sha256, done.Version = text(probed.Executable.Path), text(probed.Executable.SHA256), text(probed.Version)
+		return done
+	})
+}
+
+// ended classifies the end of a call. An unclassified failure is unknown.
+func ended(err error) wire.ComputerTunnelDone {
+	if err == nil {
+		return wire.ComputerTunnelDone{Status: "ok"}
+	}
+	done := wire.ComputerTunnelDone{Status: "unknown"}
+	var classified *failure.Error
+	if !errors.As(err, &classified) {
+		return done
+	}
+	done.Code = text(classified.Code())
+	switch classified.Kind() {
+	case failure.Refused, failure.Unavailable:
+		done.Status = "refused"
+	case failure.Failed:
+		done.Status = "failed"
+	}
+	return done
+}
+
+// observe answers the state, with what the caller asked for: the next item of
+// the queue, or one read of the running tunnel.
+func (a *Adapter) observe(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+	var body wire.ComputerTunnelObserve
+	if !desktop.DecodeRead(r, "ComputerTunnelObserve", &body) {
+		return desktop.InvalidRequest()
+	}
+	a.mutex.Lock()
+	owner := a.owner
+	a.mutex.Unlock()
+	var answer wire.ComputerTunnelObservation
+	if body.Next != nil && *body.Next {
+		next := a.queue.take(ctx, nextWait)
+		answer.Done, answer.Report = next.done, next.report
+	}
+	if owner != nil && body.Closing != nil {
+		owner.Closing(*body.Closing)
+	}
+	if body.Ready != nil {
+		ready := owner != nil && owner.Ready(ctx)
+		answer.Ready = &ready
+	}
+	if owner != nil && body.Health != nil && *body.Health {
+		answer.Health = health(owner.Health(ctx))
+	}
+	if owner != nil && body.Polling != nil && *body.Polling {
+		answer.Polling = polling(owner.Polling(ctx))
+	}
+	answer.State = a.state(owner)
+	if body.Ready != nil {
+		answer.Verdict = verdict(answer.State, *body.Ready, *answer.Ready)
+	}
+	return desktop.ShapedResult("ComputerTunnelObservation", answer, nil)
+}
+
+func (a *Adapter) state(owner client.Tunnel) wire.ComputerTunnelState {
+	// The count first: a state read after a Stop must not carry an older one.
+	a.mutex.Lock()
+	state := wire.ComputerTunnelState{Stops: strconv.FormatUint(a.stops, 10)}
+	a.mutex.Unlock()
+	if owner == nil {
+		return state
+	}
+	observed := owner.State()
+	state.Running, state.Unresolved = observed.Running, observed.Unresolved
+	state.RuntimeGeneration = text(observed.RuntimeGeneration)
+	if exit := observed.Exit; exit != nil {
+		state.Exit = &wire.ComputerTunnelExit{Exited: exit.Exited, Code: status(exit.Code), Signal: text(exit.Signal)}
+	}
+	return state
+}
+
+// verdict judges one sample of the runtime the caller supervises.
+func verdict(state wire.ComputerTunnelState, runtime string, healthy bool) *string {
+	var terminal *connector.TunnelObservation
+	if exit := state.Exit; exit != nil {
+		terminal = &connector.TunnelObservation{State: "outcome_unknown", RuntimeGeneration: value(state.RuntimeGeneration)}
+		if exit.Exited {
+			terminal.State = "exited"
+		}
+	}
+	return text(string(connector.TransportVerdict(terminal, runtime, healthy)))
+}
+
+func (a *Adapter) reported(report client.TunnelReport) {
+	state := "observed"
+	if report.Unknown {
+		state = "outcome_unknown"
+	}
+	a.queue.push(item{report: &wire.ComputerTunnelReport{
+		Source: report.Source, Event: report.Event, Code: report.Code, State: state, Phase: report.Phase,
+		RuntimeGeneration: report.RuntimeGeneration, ExitCode: status(report.ExitCode), Signal: text(report.Signal), Forced: report.Forced,
+	}})
+}
+
+// Close withdraws what is under way, ends the tunnel and joins the jobs.
+func (a *Adapter) Close() error {
+	a.mutex.Lock()
+	a.shut = true
+	a.stops++
+	owner := a.owner
+	a.mutex.Unlock()
+	a.cancel()
+	var err error
+	if owner != nil {
+		err = owner.Stop()
+	}
+	a.jobs.Wait()
+	return err
+}
+
+// text is an optional field: empty is left out.
+func text(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
+}
+
+func value(optional *string) string {
+	if optional == nil {
+		return ""
+	}
+	return *optional
+}
+
+// status is an exit code, left out when there is none or it cannot be one.
+func status(code *int) *int32 {
+	if code == nil || int(int32(*code)) != *code {
+		return nil
+	}
+	result := int32(*code)
+	return &result
+}

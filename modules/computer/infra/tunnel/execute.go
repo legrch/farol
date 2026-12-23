@@ -3,6 +3,7 @@
 package tunnel
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os/exec"
@@ -107,8 +108,10 @@ func (s *Supervisor) Doctor(ctx context.Context, doctor client.TunnelDoctor) err
 	return nil
 }
 
-// capped discards a stream and ends the command once it says too much.
+// capped ends the command once a stream says too much. It keeps the stream
+// only where one is given.
 type capped struct {
+	keep     *bytes.Buffer
 	left     int
 	end      context.CancelFunc
 	exceeded bool
@@ -121,6 +124,9 @@ func (c *capped) Write(p []byte) (int, error) {
 		return 0, errOutput
 	}
 	c.left -= len(p)
+	if c.keep != nil {
+		c.keep.Write(p)
+	}
 	return len(p), nil
 }
 
@@ -134,7 +140,8 @@ func runCommand(ctx context.Context, run command) (launched bool, err error) {
 	execution.Dir, execution.Env = run.directory, run.environment
 	execution.Cancel = func() error { return execution.Process.Signal(syscall.SIGTERM) }
 	execution.WaitDelay = time.Second
-	stdout, stderr := &capped{left: maximumOutputBytes, end: cancel}, &capped{left: maximumOutputBytes, end: cancel}
+	stdout := &capped{keep: run.stdout, left: maximumOutputBytes, end: cancel}
+	stderr := &capped{keep: run.stderr, left: maximumOutputBytes, end: cancel}
 	execution.Stdout, execution.Stderr = stdout, stderr
 	if err := execution.Start(); err != nil {
 		return false, err

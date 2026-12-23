@@ -2,10 +2,12 @@ package container
 
 import (
 	"context"
+	"os"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
+	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
@@ -13,10 +15,12 @@ import (
 	browsect "github.com/legrch/farol/modules/computer/contracts/browse"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
+	tunneldesktop "github.com/legrch/farol/modules/computer/desktop/tunnel"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
+	tunnelinfra "github.com/legrch/farol/modules/computer/infra/tunnel"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/pkg/assembly"
 	"github.com/legrch/farol/transport/desktop"
@@ -129,4 +133,21 @@ func (s *ComputerIngress) Publish(ctx context.Context, operation string, in wire
 // Deactivate withdraws the owner's authority at this root.
 func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (*wire.ComputerAuthorityDeactivateResponse, error) {
 	return s.publisher().Deactivate(ctx, operation)
+}
+
+// Tunnel is the connector's tunnel client of one backend. Its owner is built
+// for the host the desktop names, with this executable as the group's anchor.
+func Tunnel() *tunneldesktop.Adapter {
+	return tunneldesktop.New(func(host tunneldesktop.Host, report func(computerclient.TunnelReport)) (computerclient.Tunnel, error) {
+		self, err := os.Executable()
+		if err != nil {
+			return nil, err
+		}
+		owner, err := tunnelinfra.New(tunnelinfra.Config{Root: host.Root, Home: host.Home, Temp: host.Temp,
+			Anchor: []string{self, tunnelinfra.AnchorCommand}, Report: report})
+		if err != nil {
+			return nil, err
+		}
+		return owner, nil
+	})
 }

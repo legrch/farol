@@ -1,0 +1,331 @@
+package tunnel
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"sync"
+	"testing"
+	"time"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+// owner is a scripted tunnel owner. gate, when set, holds a start until closed.
+type owner struct {
+	mutex    sync.Mutex
+	calls    []string
+	err      error
+	started  *client.TunnelStarted
+	state    client.TunnelState
+	ready    bool
+	gate     chan struct{}
+	entered  chan struct{}
+	checked  error
+	closing  []bool
+	selected []client.TunnelSelection
+}
+
+func (o *owner) call(name string) {
+	o.mutex.Lock()
+	defer o.mutex.Unlock()
+	o.calls = append(o.calls, name)
+}
+
+func (o *owner) said() []string {
+	o.mutex.Lock()
+	defer o.mutex.Unlock()
+	return append([]string{}, o.calls...)
+}
+
+func (o *owner) Probe(_ context.Context, selection client.TunnelSelection) (*client.TunnelProbed, error) {
+	o.call("probe")
+	o.selected = append(o.selected, selection)
+	return &client.TunnelProbed{Executable: client.TunnelExecutable{Path: "/client", SHA256: "digest"}, Version: "1.0.0"}, o.err
+}
+func (o *owner) Verify(context.Context, client.TunnelExecutable) error {
+	o.call("verify")
+	return o.err
+}
+func (o *owner) Configure(context.Context, client.TunnelConfiguration) error {
+	o.call("configure")
+	return o.err
+}
+func (o *owner) Doctor(context.Context, client.TunnelDoctor) error { o.call("doctor"); return o.err }
+func (o *owner) Start(ctx context.Context, start client.TunnelStart) (*client.TunnelStarted, error) {
+	o.call("start")
+	if o.gate != nil {
+		close(o.entered)
+		<-o.gate
+		o.checked = start.Check(ctx)
+	}
+	return o.started, o.err
+}
+func (o *owner) Stop() error               { o.call("stop"); return o.err }
+func (o *owner) State() client.TunnelState { return o.state }
+func (o *owner) Ready(context.Context) bool {
+	o.call("ready")
+	return o.ready
+}
+func (o *owner) Health(context.Context) *client.TunnelHealth   { return nil }
+func (o *owner) Polling(context.Context) *client.TunnelPolling { return nil }
+func (o *owner) Closing(announce bool)                         { o.closing = append(o.closing, announce) }
+
+var host = wire.ComputerTunnelHost{Root: "/root", Home: "/home", Temp: "/temp"}
+
+type served struct {
+	t       *testing.T
+	adapter *Adapter
+	owner   *owner
+	report  func(client.TunnelReport)
+	builds  int
+}
+
+func serve(t *testing.T) *served {
+	t.Helper()
+	s := &served{t: t, owner: &owner{}}
+	s.adapter = New(func(got Host, report func(client.TunnelReport)) (client.Tunnel, error) {
+		if got != (Host{Root: host.Root, Home: host.Home, Temp: host.Temp}) {
+			return nil, errors.New("another host")
+		}
+		s.builds++
+		s.report = report
+		return s.owner, nil
+	})
+	t.Cleanup(func() { _ = s.adapter.Close() })
+	return s
+}
+
+func (s *served) call(method string, body any) *desktop.Outcome {
+	s.t.Helper()
+	raw, err := json.Marshal(body)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	request := desktop.Request{RequestID: "request", Body: raw}
+	if wire.RequiresOperationID(method) {
+		request.OperationID = "operation"
+	}
+	out, err := s.adapter.Methods()[method].Handle(context.Background(), request)
+	if err != nil {
+		s.t.Fatal(method, err)
+	}
+	return out
+}
+
+func (s *served) observe(body wire.ComputerTunnelObserve) wire.ComputerTunnelObservation {
+	s.t.Helper()
+	out := s.call("computer.tunnel.observe", body)
+	var answer wire.ComputerTunnelObservation
+	if out.Status != "ok" || json.Unmarshal(out.Data, &answer) != nil {
+		s.t.Fatal(out)
+	}
+	return answer
+}
+
+// done waits for the result of the job a call answered.
+func (s *served) done(out *desktop.Outcome) wire.ComputerTunnelDone {
+	s.t.Helper()
+	var job wire.ComputerTunnelJob
+	if out.Status != "ok" || json.Unmarshal(out.Data, &job) != nil {
+		s.t.Fatal(out)
+	}
+	next := true
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
+		if got := s.observe(wire.ComputerTunnelObserve{Next: &next}).Done; got != nil {
+			if got.Job != job.Job {
+				s.t.Fatal("another job", got.Job, job.Job)
+			}
+			return *got
+		}
+	}
+	s.t.Fatal("no result")
+	return wire.ComputerTunnelDone{}
+}
+
+func starting(stops string) wire.ComputerTunnelStart {
+	return wire.ComputerTunnelStart{Host: host, Executable: wire.ComputerTunnelExecutable{Path: "/client", Sha256: "digest"},
+		ConnectorGeneration: "1", ComputerGeneration: "2", BuildId: "build", LaunchContractSha256: "contract", Stops: stops}
+}
+
+func TestLongCallsAnswerAJobAndDeliverThroughTheQueue(t *testing.T) {
+	s := serve(t)
+	s.owner.started = &client.TunnelStarted{Outcome: client.TunnelReady, RuntimeGeneration: "generation", HealthURL: "http://127.0.0.1:1234"}
+	if got := s.done(s.call("computer.tunnel.configure", wire.ComputerTunnelConfigure{Host: host})); got.Status != "ok" || got.Code != nil {
+		t.Fatal(got)
+	}
+	if got := s.done(s.call("computer.tunnel.doctor", wire.ComputerTunnelDoctor{Host: host})); got.Status != "ok" {
+		t.Fatal(got)
+	}
+	got := s.done(s.call("computer.tunnel.start", starting("0")))
+	if got.Status != "ok" || *got.Outcome != "ready" || *got.HealthBaseUrl != "http://127.0.0.1:1234" || got.Code != nil {
+		t.Fatal(got)
+	}
+	probed := s.done(s.call("computer.tunnel.probe", wire.ComputerTunnelProbe{Host: host, ExecutablePath: "/picked"}))
+	if *probed.CanonicalPath != "/client" || *probed.Version != "1.0.0" || s.owner.selected[0].Expected != nil {
+		t.Fatal(probed)
+	}
+	verify := true
+	digest := "digest"
+	s.done(s.call("computer.tunnel.probe", wire.ComputerTunnelProbe{Host: host, ExecutablePath: "/client", ExpectedSha256: &digest, VerifyOnly: &verify}))
+	if calls := s.owner.said(); calls[len(calls)-1] != "verify" || s.builds != 1 {
+		t.Fatal(calls, s.builds)
+	}
+}
+
+func TestAFailureKeepsItsClass(t *testing.T) {
+	for _, c := range []struct {
+		err    error
+		status string
+		code   string
+	}{
+		{failure.New(failure.Refused, "CONNECTOR_ALREADY_RUNNING"), "refused", "CONNECTOR_ALREADY_RUNNING"},
+		{failure.New(failure.Unknown, "CONNECTOR_CONFIGURE_OUTCOME_UNKNOWN"), "unknown", "CONNECTOR_CONFIGURE_OUTCOME_UNKNOWN"},
+		{failure.New(failure.Failed, "CONNECTOR_DOCTOR_FAILED"), "failed", "CONNECTOR_DOCTOR_FAILED"},
+		{errors.New("unclassified /private/text"), "unknown", ""},
+	} {
+		if got := ended(c.err); got.Status != c.status || value(got.Code) != c.code {
+			t.Error(c.err, got)
+		}
+	}
+}
+
+// A Stop wins: a start the desktop asked for before it saw the Stop runs
+// nothing, and one already under way is withdrawn.
+func TestAStopWinsOverALaterStart(t *testing.T) {
+	s := serve(t)
+	s.done(s.call("computer.tunnel.configure", wire.ComputerTunnelConfigure{Host: host}))
+	if got := s.done(s.call("computer.tunnel.stop", wire.Empty{})); got.Status != "ok" {
+		t.Fatal(got)
+	}
+	if out := s.call("computer.tunnel.start", starting("0")); out.Status != "refused" || out.Code != withdrawn {
+		t.Fatal(out)
+	}
+	if calls := s.owner.said(); len(calls) != 2 || calls[1] != "stop" {
+		t.Fatal(calls)
+	}
+	if got := s.observe(wire.ComputerTunnelObserve{}).State.Stops; got != "1" {
+		t.Fatal(got)
+	}
+
+	s.owner.gate, s.owner.entered = make(chan struct{}), make(chan struct{})
+	s.owner.started = &client.TunnelStarted{Outcome: client.TunnelUnreachable, RuntimeGeneration: "generation", Code: client.TunnelExitedEarly}
+	start := s.call("computer.tunnel.start", starting("1"))
+	<-s.owner.entered
+	stop := s.call("computer.tunnel.stop", wire.Empty{})
+	s.done(stop)
+	close(s.owner.gate)
+	s.done(start)
+	if !errors.Is(s.owner.checked, errStopped) {
+		t.Fatal("a start under way was not withdrawn", s.owner.checked)
+	}
+}
+
+func TestAStopBeforeAnyHostHasNothingToEnd(t *testing.T) {
+	s := serve(t)
+	if got := s.done(s.call("computer.tunnel.stop", wire.Empty{})); got.Status != "ok" || s.builds != 0 {
+		t.Fatal(got, s.builds)
+	}
+}
+
+func TestOneHostForABackend(t *testing.T) {
+	s := serve(t)
+	s.done(s.call("computer.tunnel.configure", wire.ComputerTunnelConfigure{Host: host}))
+	other := host
+	other.Root = "/other"
+	if out := s.call("computer.tunnel.configure", wire.ComputerTunnelConfigure{Host: other}); out.Status != "refused" || out.Code != unusable {
+		t.Fatal(out)
+	}
+	for method, body := range map[string]any{"computer.tunnel.configure": struct{}{}, "computer.tunnel.observe": map[string]any{"more": 1}} {
+		if out := s.call(method, body); out.Status != "refused" || out.Code != "invalid_ingress_request" {
+			t.Error(method, out)
+		}
+	}
+}
+
+// The transport rows of the desktop rule this replaced.
+func TestObserveJudgesTheSupervisedRuntime(t *testing.T) {
+	var table struct {
+		Cases []struct {
+			Name  string `json:"name"`
+			Op    string `json:"op"`
+			Input struct {
+				Terminal *struct {
+					State             string `json:"state"`
+					RuntimeGeneration string `json:"runtimeGeneration"`
+				} `json:"terminal"`
+				RuntimeGeneration string `json:"runtimeGeneration"`
+				Healthy           bool   `json:"healthy"`
+			} `json:"input"`
+			Answer struct {
+				Verdict string `json:"verdict"`
+			} `json:"answer"`
+		} `json:"cases"`
+	}
+	raw, err := os.ReadFile("../../../../tests/fixtures/connector-verdict-cases.json")
+	if err != nil || json.Unmarshal(raw, &table) != nil {
+		t.Fatal(err)
+	}
+	ran := 0
+	for _, row := range table.Cases {
+		// The owner observes only an end: a "running" observation is no
+		// terminal one, and one of another runtime cannot arise here. The
+		// domain replays those rows.
+		running := row.Input.Terminal != nil && row.Input.Terminal.State == "running"
+		if row.Op != "transport" || running && row.Input.Terminal.RuntimeGeneration != row.Input.RuntimeGeneration {
+			continue
+		}
+		ran++
+		s := serve(t)
+		s.done(s.call("computer.tunnel.configure", wire.ComputerTunnelConfigure{Host: host}))
+		s.owner.ready = row.Input.Healthy
+		if terminal := row.Input.Terminal; terminal != nil && !running {
+			s.owner.state = client.TunnelState{Running: true, RuntimeGeneration: terminal.RuntimeGeneration, Exit: &client.TunnelExit{Exited: terminal.State == "exited"}}
+		}
+		got := s.observe(wire.ComputerTunnelObserve{Ready: &row.Input.RuntimeGeneration})
+		if *got.Ready != row.Input.Healthy || *got.Verdict != row.Answer.Verdict {
+			t.Error(row.Name, *got.Ready, *got.Verdict)
+		}
+	}
+	if ran == 0 {
+		t.Fatal("no rows")
+	}
+}
+
+func TestReportsAndClosingCross(t *testing.T) {
+	s := serve(t)
+	s.done(s.call("computer.tunnel.configure", wire.ComputerTunnelConfigure{Host: host}))
+	announce, back := true, false
+	s.observe(wire.ComputerTunnelObserve{Closing: &announce})
+	s.observe(wire.ComputerTunnelObserve{Closing: &back})
+	if len(s.owner.closing) != 2 || !s.owner.closing[0] || s.owner.closing[1] {
+		t.Fatal(s.owner.closing)
+	}
+	code := 7
+	s.report(client.TunnelReport{Source: client.TunnelClientSource, Event: "exit", Code: "CONNECTOR_TUNNEL_EXIT", Phase: client.TunnelActive, RuntimeGeneration: "generation", ExitCode: &code})
+	s.report(client.TunnelReport{Source: client.TunnelAnchorSource, Event: "cleanup-unknown", Code: "CONNECTOR_STOP_UNCONFIRMED", Unknown: true, Phase: client.TunnelClosing, RuntimeGeneration: "generation", Forced: true})
+	next := true
+	first := s.observe(wire.ComputerTunnelObserve{Next: &next}).Report
+	second := s.observe(wire.ComputerTunnelObserve{Next: &next}).Report
+	if first.State != "observed" || *first.ExitCode != 7 || first.Phase != "active" || second.State != "outcome_unknown" || !second.Forced || second.ExitCode != nil {
+		t.Fatal(*first, *second)
+	}
+}
+
+func TestCloseEndsTheTunnelAndTakesNoMoreWork(t *testing.T) {
+	s := serve(t)
+	s.done(s.call("computer.tunnel.configure", wire.ComputerTunnelConfigure{Host: host}))
+	if err := s.adapter.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if calls := s.owner.said(); calls[len(calls)-1] != "stop" {
+		t.Fatal(calls)
+	}
+	if out := s.call("computer.tunnel.configure", wire.ComputerTunnelConfigure{Host: host}); out.Status != "refused" {
+		t.Fatal(out)
+	}
+}

@@ -34,6 +34,9 @@ type Config struct {
 	// Recheck, when set, re-confirms the resources the client's MCP command
 	// runs from, before a configuration and before a start.
 	Recheck func(context.Context) error
+	// Report, when set, receives the lifecycle diagnostics. It is called with
+	// no lock of the supervisor held and must not block or call back.
+	Report func(client.TunnelReport)
 }
 
 // system is what the supervisor asks of the host, so that tests can answer it.
@@ -98,6 +101,7 @@ type run struct {
 	// a run stops counting as running once its group is gone; an exit of the
 	// client alone leaves it running until Stop.
 	lost bool
+	life lifetime
 }
 
 func New(config Config) (*Supervisor, error) {
@@ -203,18 +207,22 @@ func (s *Supervisor) proven(r *run) bool {
 func (s *Supervisor) watch(r *run) {
 	defer close(r.watched)
 	var exit client.TunnelExit
+	said := false
 	select {
 	case exit = <-r.process.reports:
+		said = true
 	case <-r.process.ended:
 		// The report, if there was one, was sent before ended closed.
 		select {
 		case exit = <-r.process.reports:
+			said = true
 		default:
 		}
 	}
 	s.mutex.Lock()
 	r.exit, r.lost = &exit, !exit.Exited
 	s.mutex.Unlock()
+	s.reportClient(r, said, exit)
 	close(r.observed)
 	s.end(r, s.limits.grace, s.limits.kill)
 }

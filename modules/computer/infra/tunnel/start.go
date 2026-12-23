@@ -77,7 +77,7 @@ func (s *Supervisor) launch(ctx context.Context, start client.TunnelStart) (*run
 		}
 		return nil, attempt, nil
 	}
-	r := &run{process: process, generation: attempt.RuntimeGeneration, observed: make(chan struct{}), watched: make(chan struct{})}
+	r := &run{process: process, generation: attempt.RuntimeGeneration, observed: make(chan struct{}), watched: make(chan struct{}), life: newLifetime()}
 	s.mutex.Lock()
 	s.current = r
 	s.mutex.Unlock()
@@ -150,6 +150,7 @@ func (s *Supervisor) await(ctx context.Context, r *run, check func(context.Conte
 		if !s.holds(r) {
 			return superseded()
 		}
+		s.phase(r, client.TunnelClosing)
 		proven := s.end(r, grace, limit)
 		if !s.holds(r) {
 			return superseded()
@@ -237,7 +238,7 @@ func (s *Supervisor) publish(r *run, base string) bool {
 	if s.current != r || r.exit != nil {
 		return false
 	}
-	r.health = base
+	r.health, r.life.phase = base, client.TunnelActive
 	return true
 }
 

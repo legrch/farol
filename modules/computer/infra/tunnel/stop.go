@@ -7,6 +7,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
@@ -23,7 +24,7 @@ func (s *Supervisor) Stop() error {
 	}
 	unresolved, current := s.uncertain != nil || s.unconfigured, s.current
 	if !unresolved && current != nil {
-		current.health = ""
+		current.health, current.life.phase, current.life.announced = "", client.TunnelClosing, -1
 	}
 	s.mutex.Unlock()
 	if unresolved {
@@ -33,6 +34,7 @@ func (s *Supervisor) Stop() error {
 		return nil
 	}
 	if !s.end(current, s.limits.grace, s.limits.kill) {
+		s.reportUnconfirmed(current)
 		return errStopUnconfirmed
 	}
 	s.forget(current)
@@ -55,6 +57,9 @@ func (s *Supervisor) end(r *run, grace, limit time.Duration) bool {
 		// The whole period: the anchor ignores TERM, so its end says nothing
 		// about the other members.
 		<-s.system.after(grace)
+		s.mutex.Lock()
+		r.life.forced = true
+		s.mutex.Unlock()
 		_ = s.system.signal(-group, syscall.SIGKILL)
 	}
 	deadline := s.system.now().Add(limit)
@@ -64,6 +69,7 @@ func (s *Supervisor) end(r *run, grace, limit time.Duration) bool {
 		}
 		r.process.reap()
 		r.reaped = true
+		s.reportReaped(r)
 	}
 	for {
 		// Only "no such process group" is an end. A group of ended members that

@@ -94,9 +94,54 @@ type TunnelState struct {
 	Exit                *TunnelExit
 }
 
+// TunnelSelection names a file the owner picked. Expected, when set, is the
+// discovery the pick came from, which the file must still match.
+type TunnelSelection struct {
+	Path     string
+	Expected *TunnelExecutable
+}
+
+// TunnelProbed is a client that has the command surface the connector uses.
+type TunnelProbed struct {
+	Executable TunnelExecutable
+	Version    string
+}
+
+// TunnelPolling is one read of the running tunnel's own poll counters. A nil
+// number was not reported. It is never authority.
+type TunnelPolling struct {
+	RuntimeGeneration                 string
+	Cycles, Errors, LastSuccessMillis *uint64
+}
+
+// The phases, sources and events of a tunnel's lifecycle reports.
+const (
+	TunnelStartup = "startup"
+	TunnelActive  = "active"
+	TunnelClosing = "closing"
+
+	TunnelClientSource = "connector-tunnel"
+	TunnelAnchorSource = "connector-anchor"
+)
+
+// TunnelReport is one content-free diagnostic of one tunnel's lifetime. Each
+// source and event is reported once per tunnel. It changes nothing.
+type TunnelReport struct {
+	Source, Event, Code string
+	Unknown             bool
+	Phase               string
+	RuntimeGeneration   string
+	ExitCode            *int
+	Signal              string
+	Forced              bool
+}
+
 // Tunnel owns at most one tunnel-client process. A configuration and a start
 // never run beside each other: the second is refused, not queued.
 type Tunnel interface {
+	// Probe asks a picked file for its version and command surface. It starts
+	// no tunnel.
+	Probe(context.Context, TunnelSelection) (*TunnelProbed, error)
 	// Verify confirms that the executable is still the selected file.
 	Verify(context.Context, TunnelExecutable) error
 	// Configure writes the profile once, and is refused while a tunnel is owned
@@ -119,4 +164,11 @@ type Tunnel interface {
 	Ready(context.Context) bool
 	// Health is nil while there is no running tunnel whose instance is known.
 	Health(context.Context) *TunnelHealth
+	// Polling is nil while there is no running tunnel.
+	Polling(context.Context) *TunnelPolling
+	// Closing announces, with true, that the desktop is about to stop an active
+	// tunnel, whose end may be seen before Stop is asked. With false the stop
+	// did not happen: what was reported meanwhile stays unconfirmed. It gives
+	// no admission and ends nothing.
+	Closing(bool)
 }
