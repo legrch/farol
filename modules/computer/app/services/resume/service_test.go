@@ -516,7 +516,11 @@ func TestARunQueuedBehindAnotherIsDroppedByClose(t *testing.T) {
 		defer close(closed)
 		w.close()
 	}()
+	// A context is done before its children are cancelled, and the start runs
+	// under a child: Close cancels under mu, so taking it waits for the rest.
 	<-w.service.ctx.Done()
+	w.service.mu.lock()
+	w.service.mu.unlock()
 	select {
 	case <-closed:
 		t.Fatal("Close did not join the run under way")

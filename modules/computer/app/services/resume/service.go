@@ -318,10 +318,13 @@ type CloseResult struct{}
 // goroutine; a drain under way is finished first. No run starts after it. It may
 // be called again. Ending ctx ends the waiting, not the close.
 func (s *Service) Close(ctx context.Context, _ CloseCommand) (*CloseResult, error) {
+	// Closed and cancelled are one step: whoever takes mu and finds the service
+	// closed finds the start under way already cancelled. Cancelling calls
+	// nothing that takes mu.
 	s.mu.lock()
 	s.closed = true
-	s.mu.unlock()
 	s.cancel()
+	s.mu.unlock()
 	s.poke()
 	select {
 	case <-s.ended:
