@@ -45,7 +45,6 @@ export const integrationUnitFiles = Object.freeze([
   "apps/desktop/connector/executable.test.ts",
   "apps/desktop/connector/key.test.ts",
   "apps/desktop/connector/runtime.test.ts",
-  "src/apps/desktop/chatgpt/conversations.test.ts",
   "src/apps/desktop/chatgpt/route.test.ts",
   "src/apps/desktop/chatgpt/staging.test.ts",
   "src/apps/desktop/chatgpt/summary.test.ts",

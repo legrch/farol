@@ -1,15 +1,9 @@
-import { canonicalChatGptConversationUrl } from "../../../src/apps/desktop/chatgpt/policy";
-import {
-  PrivateChatGptConversationStore,
-  type ChatGptConversationRecord,
-} from "../../../src/apps/desktop/chatgpt/conversations";
 import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/record";
 import type { PrivateConnectorKeyStore } from "../connector/key";
 import { runDesktopStartupBoundary } from "../host/reason";
 import type { ProductConfigurationService } from "../configuration/product";
 import {
   publishDeepTests,
-  recoverChatGptConversation,
   recoverChatGptTask,
   recoverDeepTests,
   recoveredOperations,
@@ -32,7 +26,7 @@ export async function recoverChat(
   proceed: () => void,
 ): Promise<void> {
   const { cells } = base;
-  const { runtimeEnvironment, statePaths } = base.environment;
+  const { runtimeEnvironment } = base.environment;
   const { freshStartup } = admission;
   const chatGptUrl = cells.chat.homeUrl.get();
   const e2eChatGptOrigin = cells.chat.e2eOrigin.get();
@@ -63,21 +57,10 @@ export async function recoverChat(
     setReady: cells.recovery.deepTestsReady.set,
   });
   proceed();
-  const retainedConversation = await recoverChatGptConversation<
-    PrivateChatGptConversationStore,
-    ChatGptConversationRecord
-  >({
-    create: () =>
-      new PrivateChatGptConversationStore({
-        root: statePaths().chatGptConversation,
-      }),
-    canonicalUrl: (url) =>
-      canonicalChatGptConversationUrl(url, e2eChatGptOrigin),
-    setStore: cells.recovery.conversationStore.set,
-    setConversation: cells.recovery.conversation.set,
-  });
+  // Go reads the retained conversation: the route opens it, or home.
+  const retainedUrl = await done.retainedConversation.recover(e2eChatGptOrigin);
   proceed();
-  const chatGptInitialUrl = retainedConversation.retainedUrl ?? chatGptUrl;
+  const chatGptInitialUrl = retainedUrl ?? chatGptUrl;
   cells.chat.route.set(
     done.createManagedChatGptRoute(
       startupRouteOptions({

@@ -1,0 +1,131 @@
+import type {
+  RetainedAnswer,
+  RetainedConversationBridge,
+} from "../bridge/retained.ts";
+import type { ChatSaved, ChatSavedRetain } from "../bridge/wire.ts";
+import { withinQuitDeadline } from "../quit/drain";
+
+// The saved ChatGPT conversation is Go's: it reads its record, decides over it
+// and writes it. This is the desktop's side: what Go last answered of it, shown
+// without asking again, and what an update and Quit must wait for. Nothing here
+// is sent twice.
+
+export type RetainedBridge = Pick<
+  RetainedConversationBridge,
+  "recover" | "retain" | "remove"
+>;
+
+type Known = Readonly<Pick<ChatSaved, "view" | "continuity" | "refusal">>;
+
+// What is shown before Go has answered, and after a change it did not answer as
+// done: nothing is known until the next start.
+const UNKNOWN: Known = {
+  view: "unavailable",
+  continuity: "unavailable",
+  refusal: "CHATGPT_CONVERSATION_STATE_FAILED",
+};
+
+export type RetainedConversation = Readonly<{
+  view(): Known["view"];
+  continuity(): Known["continuity"];
+  /** Why a new task is not admitted over the record; null admits. */
+  refusal(): NonNullable<Known["refusal"]> | null;
+  /** The start's one read: the retained address to open, or null for home. */
+  recover(fixtureOrigin: string | null): Promise<string | null>;
+  /** What the finished task reports of the conversation. */
+  retain(task: ChatSavedRetain): Promise<Known["continuity"]>;
+  /** The owner's reset; true where Go proved the record gone. */
+  remove(): Promise<boolean>;
+  /**
+   * For an installed update: every call was answered and none may have left a
+   * write unproven.
+   */
+  saved(): Promise<boolean>;
+  /**
+   * Quit: waits for `beside` and for the calls under way, then sends no more.
+   * Rejects when one is unanswered at the deadline or a write is unproven.
+   */
+  seal(deadlineAt: number, beside: Promise<void>): Promise<void>;
+}>;
+
+const FAILED = "CHATGPT_CONVERSATION_STATE_FAILED";
+
+export function createRetainedConversation(
+  bridge: () => RetainedBridge | null,
+): RetainedConversation {
+  let known = UNKNOWN;
+  // A change was answered unknown.
+  let unconfirmed = false;
+  let sealed = false;
+  const flying = new Set<Promise<unknown>>();
+
+  function call(
+    send: (go: RetainedBridge) => Promise<RetainedAnswer>,
+  ): Promise<RetainedAnswer> {
+    const go = bridge();
+    if (!go || sealed)
+      return Promise.resolve({ status: "refused", code: FAILED });
+    const answer = send(go).catch(
+      // The bridge classifies its own failures; anything else may have been
+      // sent.
+      (): RetainedAnswer => ({ status: "unknown", code: FAILED }),
+    );
+    flying.add(answer);
+    void answer.then(() => flying.delete(answer));
+    return answer;
+  }
+
+  // A change keeps what Go answered. An unknown one leaves nothing known.
+  async function change(
+    send: (go: RetainedBridge) => Promise<RetainedAnswer>,
+    refusedKeeps: boolean,
+  ): Promise<RetainedAnswer> {
+    const answer = await call(send);
+    if (answer.status === "done") known = answer.value;
+    else if (answer.status === "unknown") {
+      unconfirmed = true;
+      known = UNKNOWN;
+    } else if (!refusedKeeps) known = UNKNOWN;
+    return answer;
+  }
+
+  async function settled(): Promise<void> {
+    while (flying.size > 0) await Promise.all(flying);
+  }
+
+  return {
+    view: () => known.view,
+    continuity: () => known.continuity,
+    refusal: () => known.refusal ?? null,
+    // It writes nothing of the record, so a lost answer owes nothing.
+    recover: async (fixtureOrigin) => {
+      const answer = await call((go) => go.recover(fixtureOrigin));
+      known = answer.status === "done" ? answer.value : UNKNOWN;
+      return answer.status === "done" ? (answer.value.address ?? null) : null;
+    },
+    // A record that was not saved leaves the conversation unavailable, also
+    // where nothing was written: the save is never repeated.
+    retain: async (task) => {
+      const answer = await change((go) => go.retain(task), false);
+      return answer.status === "done" ? answer.value.continuity : "unavailable";
+    },
+    // A reset that certainly removed nothing leaves the view as it was.
+    remove: async () =>
+      (await change((go) => go.remove(), true)).status === "done",
+    saved: async () => {
+      await settled();
+      return !unconfirmed;
+    },
+    seal: async (deadlineAt, beside) => {
+      // The tasks end first, so what a finished one keeps still leaves.
+      const [others] = await Promise.allSettled([beside]);
+      try {
+        await withinQuitDeadline(settled(), deadlineAt, FAILED);
+      } finally {
+        sealed = true;
+      }
+      if (others.status === "rejected") throw others.reason;
+      if (unconfirmed) throw new Error(FAILED);
+    },
+  };
+}

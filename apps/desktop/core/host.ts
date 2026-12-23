@@ -31,6 +31,7 @@ import { TaskModelCatalogueBridge } from "../bridge/catalogue.ts";
 import { TaskCurrentSettingsBridge } from "../bridge/current.ts";
 import { TaskRegistryBridge } from "../bridge/registry.ts";
 import { OperationLedgerBridge } from "../bridge/operation.ts";
+import { RetainedConversationBridge } from "../bridge/retained.ts";
 import { RouteTurnBridge, type RouteTurnCallbacks } from "../bridge/route.ts";
 import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contract";
 import {
@@ -148,6 +149,8 @@ export class DesktopGoCore {
   readonly liveTasks: TaskRegistryBridge;
   // The ledger of one-shot ChatGPT operations; it is recovered once, at start.
   readonly operations: OperationLedgerBridge;
+  // The saved ChatGPT conversation, which Go alone reads and writes.
+  readonly retainedConversation: RetainedConversationBridge;
   private routeTurns: RouteTurnBridge | undefined;
   private selfTests: SelfTestManager | undefined;
   private selfTestBinding: Readonly<ComputerConnectorBinding> | undefined;
@@ -194,6 +197,7 @@ export class DesktopGoCore {
     this.taskCurrentSettings = new TaskCurrentSettingsBridge(client);
     this.liveTasks = new TaskRegistryBridge(client);
     this.operations = new OperationLedgerBridge(client);
+    this.retainedConversation = new RetainedConversationBridge(client);
   }
   connectSettingsStore(
     driver: (profileId: string) => SettingsStoreDriver,

@@ -38,8 +38,7 @@ const defaults: ConfigurationChatgptPorts = {
   setRecoverableChatGptObservationPersisted: fn(
     "setRecoverableChatGptObservationPersisted",
   ),
-  chatGptConversationStore: fn("chatGptConversationStore"),
-  setChatGptConversation: fn("setChatGptConversation"),
+  retainedConversation: { remove: fn("retainedConversation.remove") },
   operationLedger: trap("operationLedger"),
   chatGptSignInGeneration: fn("chatGptSignInGeneration"),
   setChatGptSignInGeneration: fn("setChatGptSignInGeneration"),

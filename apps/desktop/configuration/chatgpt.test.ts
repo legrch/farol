@@ -259,7 +259,7 @@ function scene(options: { legacy?: boolean } = {}) {
     pendingAttachment: null as PendingChatGptAttachmentTask | null,
     recoverable: null as unknown,
     observationPersisted: false,
-    store: { clear: vi.fn(async () => undefined) } as unknown,
+    removeRecord: vi.fn(async () => true),
     conversation: "untouched" as unknown,
     ledger: ledgerFake(events) as ReturnType<typeof ledgerFake> | null,
     signInGeneration: 0,
@@ -459,11 +459,7 @@ function scene(options: { legacy?: boolean } = {}) {
       state.observationPersisted = value;
       events.push(`setRecoverableChatGptObservationPersisted:${value}`);
     },
-    chatGptConversationStore: () => state.store as never,
-    setChatGptConversation: (value) => {
-      state.conversation = value;
-      events.push("setChatGptConversation:null");
-    },
+    retainedConversation: { remove: () => state.removeRecord() },
     operationLedger: createOperationLedger(() => state.ledger),
     chatGptSignInGeneration: () => state.signInGeneration,
     setChatGptSignInGeneration: (value) => {
@@ -1213,15 +1209,18 @@ describe("chatgpt.reset-conversation", () => {
   });
 
   it.each([
-    ["store", (s: Scene) => (s.state.store = null)],
-    ["route", (s: Scene) => (s.state.route = null)],
-  ])("refuses a missing %s", async (_name, set) => {
+    [
+      "record Go did not prove gone",
+      (s: Scene) => void s.state.removeRecord.mockResolvedValue(false),
+    ],
+    ["route", (s: Scene) => void (s.state.route = null)],
+  ])("refuses a missing %s and keeps the page", async (_name, set) => {
     const s = scene();
     set(s);
     expect(failureOf(await s.run(reset))).toBe(
       "CHATGPT_CONVERSATION_STATE_FAILED",
     );
-    expect(s.events).not.toContain("setChatGptConversation:null");
+    expect(s.events).not.toContain("route.resetConversation");
   });
 
   it("proceeds past the review check when settings are unavailable", async () => {
@@ -1230,35 +1229,20 @@ describe("chatgpt.reset-conversation", () => {
     expect(failureOf(await s.run(reset))).toBeNull();
   });
 
-  it("clears the store, then the retained record, then the route", async () => {
+  it("removes the record, then leaves the page", async () => {
     const s = scene();
-    const clear = s.state.store as { clear: ReturnType<typeof vi.fn> };
-    clear.clear.mockImplementation(async () => {
-      s.events.push("store.clear");
+    s.state.removeRecord.mockImplementation(async () => {
+      s.events.push("record.remove");
+      return true;
     });
     expect(await s.run(reset)).toMatchObject({
       ok: true,
       evidence: { kind: "chatgpt.conversation-reset", state: "new" },
     });
-    expect(s.events).toEqual([
-      "store.clear",
-      "setChatGptConversation:null",
-      "route.resetConversation",
-    ]);
+    expect(s.events).toEqual(["record.remove", "route.resetConversation"]);
   });
 
-  it("leaves the record and route untouched when the store cannot clear", async () => {
-    const s = scene();
-    (
-      s.state.store as { clear: ReturnType<typeof vi.fn> }
-    ).clear.mockRejectedValue(new Error("disk"));
-    expect(failureOf(await s.run(reset))).toBe(
-      "CHATGPT_CONVERSATION_STATE_FAILED",
-    );
-    expect(s.events).toEqual([]);
-  });
-
-  it("reports a failing route reset as a state failure after the record was cleared", async () => {
+  it("reports a failing route reset as a state failure after the record was removed", async () => {
     const s = scene();
     s.route.resetConversation.mockImplementation(() => {
       throw new Error("route");
@@ -1266,7 +1250,7 @@ describe("chatgpt.reset-conversation", () => {
     expect(failureOf(await s.run(reset))).toBe(
       "CHATGPT_CONVERSATION_STATE_FAILED",
     );
-    expect(s.events).toContain("setChatGptConversation:null");
+    expect(s.state.removeRecord).toHaveBeenCalledTimes(1);
   });
 });
 

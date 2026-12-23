@@ -77,8 +77,6 @@ describe("recovery cells", () => {
     expect(recovery.observationPersisted.get()).toBe(false);
     expect(recovery.deepTests.get()).toEqual([]);
     expect(recovery.deepTestsReady.get()).toBe(false);
-    expect(recovery.conversation.get()).toBeNull();
-    expect(recovery.conversationStore.get()).toBeNull();
   });
 });
 

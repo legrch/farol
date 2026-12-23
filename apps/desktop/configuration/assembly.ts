@@ -122,6 +122,7 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "readonlyAccountCurrent"
       | "selectedChatGptAttachmentPaths"
       | "operationLedger"
+      | "retainedConversation"
     > &
     Pick<
       Computer,
@@ -593,8 +594,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       recoverableChatGptObservationPersisted: recovery.observationPersisted.get,
       setRecoverableChatGptObservationPersisted:
         recovery.observationPersisted.set,
-      chatGptConversationStore: recovery.conversationStore.get,
-      setChatGptConversation: recovery.conversation.set,
+      retainedConversation: ports.retainedConversation,
       operationLedger: ports.operationLedger,
       chatGptSignInGeneration: signIn.generation.get,
       setChatGptSignInGeneration: signIn.generation.set,

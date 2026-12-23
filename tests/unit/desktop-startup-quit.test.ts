@@ -13,6 +13,7 @@ import {
   writeRunMarker,
 } from "../../src/apps/desktop/run-marker";
 import { createOperationLedger } from "../../apps/desktop/chat/ledger";
+import { createRetainedConversation } from "../../apps/desktop/chat/retained";
 
 // The real startup steps with the real Quit assembly, over a private state
 // root: a Quit arrives from the menu or the menu bar while one step is in
@@ -338,6 +339,7 @@ function fixture(
     stopTaskAdmission: () => {},
     closeLiveTaskSaves: async () => {},
     operationLedger: createOperationLedger(() => null),
+    retainedConversation: createRetainedConversation(() => null),
     disposeChatGptRoutes: () => {},
     disposeTaskViews: () => {},
     stopRuntime: () => {},

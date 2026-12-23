@@ -6,10 +6,6 @@ import type {
 } from "../../../src/pkg/product-settings/contract";
 import type { SetupCompletionContext } from "../../../src/ui/setup-completion";
 import type {
-  PrivateChatGptConversationStore,
-  ChatGptConversationRecord,
-} from "../../../src/apps/desktop/chatgpt/conversations";
-import type {
   discardChatGptAttachments,
   stageChatGptAttachments,
   verifyStagedChatGptAttachments,
@@ -25,6 +21,7 @@ import type {
   ChatGptTaskJournalResult,
 } from "../../../src/apps/desktop/chatgpt/record";
 import type { OperationLedger } from "../chat/ledger";
+import type { RetainedConversation } from "../chat/retained";
 import type { ProductConfigurationService } from "./product";
 import type { workspaceDescriptor } from "../../../src/apps/desktop/workspace-descriptor";
 import type { AccountObservationConfirmation } from "../chat/confirmation";
@@ -149,8 +146,7 @@ export type ConfigurationChatgptPorts = Readonly<{
   setRecoverableChatGptTask: (value: ChatGptTaskJournalRecord | null) => void;
   recoverableChatGptObservationPersisted: () => boolean;
   setRecoverableChatGptObservationPersisted: (value: boolean) => void;
-  chatGptConversationStore: () => PrivateChatGptConversationStore | null;
-  setChatGptConversation: (value: ChatGptConversationRecord | null) => void;
+  retainedConversation: Pick<RetainedConversation, "remove">;
   operationLedger: OperationLedger;
   chatGptSignInGeneration: () => number;
   setChatGptSignInGeneration: (value: number) => void;

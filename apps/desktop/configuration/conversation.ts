@@ -44,8 +44,7 @@ export type ConversationPorts = Pick<
   | "setRecoverableChatGptTask"
   | "recoverableChatGptObservationPersisted"
   | "setRecoverableChatGptObservationPersisted"
-  | "chatGptConversationStore"
-  | "setChatGptConversation"
+  | "retainedConversation"
   | "operationLedger"
   | "desktopAdmission"
   | "runtimeEnvironment"
@@ -74,8 +73,7 @@ export function createChatgptConversation(ports: ConversationPorts) {
     setRecoverableChatGptTask,
     recoverableChatGptObservationPersisted,
     setRecoverableChatGptObservationPersisted,
-    chatGptConversationStore,
-    setChatGptConversation,
+    retainedConversation,
     operationLedger,
     desktopAdmission,
     runtimeEnvironment,
@@ -322,12 +320,11 @@ export function createChatgptConversation(ports: ConversationPorts) {
         ) {
           return configurationFailure("CHATGPT_TASK_REQUIRES_REVIEW");
         }
-        if (!chatGptConversationStore() || !chatGptRoute()) {
+        // The page is left only when Go proved the record gone.
+        if (!chatGptRoute() || !(await retainedConversation.remove())) {
           return configurationFailure("CHATGPT_CONVERSATION_STATE_FAILED");
         }
         try {
-          await chatGptConversationStore()!.clear();
-          setChatGptConversation(null);
           chatGptRoute()!.resetConversation();
         } catch {
           return configurationFailure("CHATGPT_CONVERSATION_STATE_FAILED");

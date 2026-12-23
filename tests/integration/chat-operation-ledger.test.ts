@@ -13,6 +13,7 @@ import {
   recoverChatGptTask,
   recoveredOperations,
 } from "../../apps/desktop/chat/recover";
+import { createRetainedConversation } from "../../apps/desktop/chat/retained";
 import { createConfigurationChatgpt } from "../../apps/desktop/configuration/chatgpt";
 import {
   startDesktopGoCore,
@@ -122,7 +123,11 @@ const forbidden = async (): Promise<never> => {
 /** One core process over the profile; it ends when `work` does. */
 async function run<T>(
   at: Profile,
-  work: (ledger: OperationLedger, bridge: LedgerBridge) => Promise<T>,
+  work: (
+    ledger: OperationLedger,
+    bridge: LedgerBridge,
+    host: DesktopGoCore,
+  ) => Promise<T>,
 ): Promise<T> {
   // A core retires only with its settings store connected, as at a real start.
   let held: DesktopGoCore | undefined;
@@ -180,6 +185,7 @@ async function run<T>(
     return await work(
       createOperationLedger(() => host.operations),
       host.operations,
+      host,
     );
   } finally {
     await host.close();
@@ -482,3 +488,27 @@ function pick(bridge: LedgerBridge): LedgerBridge {
     read: (...input) => bridge.read(...input),
   };
 }
+
+// The other record the same process keeps for the chat window.
+it("keeps the saved conversation across core processes", async () => {
+  const at = profile();
+  const address = "https://chatgpt.com/c/12345678-abcd";
+  await run(at, async (_ledger, _bridge, host) => {
+    const owner = createRetainedConversation(() => host.retainedConversation);
+    await expect(owner.recover(null)).resolves.toBeNull();
+    await expect(
+      owner.retain({
+        operationId: randomUUID(),
+        outcome: "completed",
+        routed: true,
+        address,
+      }),
+    ).resolves.toBe("retained");
+  });
+  await run(at, async (_ledger, _bridge, host) => {
+    const owner = createRetainedConversation(() => host.retainedConversation);
+    await expect(owner.recover(null)).resolves.toBe(address);
+    await expect(owner.remove()).resolves.toBe(true);
+    expect(owner.view()).toBe("new");
+  });
+});

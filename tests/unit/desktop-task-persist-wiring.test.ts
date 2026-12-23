@@ -55,7 +55,7 @@ describe("task owner wiring in main", () => {
     expect(composition("owners")).toContain("startGoCore(");
     // Installed updates wait on the same owner's changes.
     expect(composition("services").replace(/\s+/g, " ")).toContain(
-      "saved: async () => (await done.taskOwner.saved()) && (await operationLedger.saved()),",
+      "saved: async () => (await done.taskOwner.saved()) && (await retainedConversation.saved()) && (await operationLedger.saved()),",
     );
     expect(owner.match(/createRemoteTaskOwner\(/g)).toHaveLength(1);
   });

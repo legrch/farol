@@ -185,28 +185,7 @@ export class OperationLedgerBridge {
     );
   }
 
-  // A full pipe took nothing, so the same call may be offered again.
-  private async written(
-    ...request: Parameters<Client["request"]>
-  ): ReturnType<Client["request"]> {
-    const until = performance.now() + pipeWaitMs;
-    for (;;) {
-      try {
-        return await this.client.request(...request);
-      } catch (error) {
-        if (
-          !(error instanceof RequestNotSentError) ||
-          error.code !== "backpressure" ||
-          performance.now() >= until
-        )
-          throw error;
-        await new Promise((resolve) => setTimeout(resolve, pipePollMs));
-      }
-    }
-  }
-
-  // Sends one call once and classifies what came of it.
-  private async send<T>(
+  private send<T>(
     name: string,
     shape: string,
     body: Json,
@@ -214,53 +193,104 @@ export class OperationLedgerBridge {
     parse: (data: unknown) => T | null,
     effect = true,
   ): Promise<LedgerAnswer<T>> {
-    const refused = (code: string) => ({ status: "refused", code }) as const;
-    const unknown = (code: string) => ({ status: "unknown", code }) as const;
-    if (!validate(shape, body)) return refused(failed);
-    const id = randomUUID();
-    const operationId = effect ? randomUUID() : undefined;
-    let context: Client["verifiedContext"];
-    try {
-      context = this.client.verifiedContext;
-    } catch {
-      return refused(failed);
-    }
-    let out;
-    try {
-      out = await this.written(`chat.operation.${name}`, body, {
-        id,
-        ...(operationId === undefined ? {} : { operationId }),
-        // A timeout ends the whole client, so a save is given its time.
-        timeoutMs: effect ? 8_000 : 5_000,
-      });
-    } catch (error) {
-      if (!(error instanceof BridgeError)) return unknown(failed);
-      if (
-        error instanceof RequestNotSentError ||
-        neverSent.has(error.code) ||
-        // A refusal that came back is the server's, before any owner ran.
-        error.state !== "unknown"
-      )
-        return refused(failed);
-      return unknown(failed);
-    }
-    if (
-      !validate("Outcome", out) ||
-      out.requestId !== id ||
-      out.operationId !== operationId ||
-      out.context.profileId !== context.profileId ||
-      out.context.backendGeneration !== context.backendGeneration
-    )
-      return unknown(failed);
-    if (out.status !== "ok") {
-      const code = out.code ?? failed;
-      return out.status === "unknown" ? unknown(code) : refused(code);
-    }
-    if (out.code !== undefined || !validate(answerShape, out.data))
-      return unknown(failed);
-    const value = parse(out.data);
-    return value === null ? unknown(failed) : { status: "done", value };
+    return askOnce(this.client, {
+      method: `chat.operation.${name}`,
+      shape,
+      body,
+      answerShape,
+      parse,
+      effect,
+      failed,
+    });
   }
+}
+
+type Sender = Pick<Client, "request" | "verifiedContext">;
+
+// A full pipe took nothing, so the same call may be offered again.
+async function written(
+  client: Sender,
+  ...request: Parameters<Client["request"]>
+): ReturnType<Client["request"]> {
+  const until = performance.now() + pipeWaitMs;
+  for (;;) {
+    try {
+      return await client.request(...request);
+    } catch (error) {
+      if (
+        !(error instanceof RequestNotSentError) ||
+        error.code !== "backpressure" ||
+        performance.now() >= until
+      )
+        throw error;
+      await new Promise((resolve) => setTimeout(resolve, pipePollMs));
+    }
+  }
+}
+
+/**
+ * Sends one call once and classifies what came of it. `failed` is the code of an
+ * answer that has none of its own.
+ */
+export async function askOnce<T>(
+  client: Sender,
+  call: Readonly<{
+    method: string;
+    shape: string;
+    body: Json;
+    answerShape: string;
+    parse: (data: unknown) => T | null;
+    effect: boolean;
+    failed: string;
+  }>,
+): Promise<LedgerAnswer<T>> {
+  const { method, shape, body, answerShape, parse, effect, failed } = call;
+  const refused = (code: string) => ({ status: "refused", code }) as const;
+  const unknown = (code: string) => ({ status: "unknown", code }) as const;
+  if (!validate(shape, body)) return refused(failed);
+  const id = randomUUID();
+  const operationId = effect ? randomUUID() : undefined;
+  let context: Client["verifiedContext"];
+  try {
+    context = client.verifiedContext;
+  } catch {
+    return refused(failed);
+  }
+  let out;
+  try {
+    out = await written(client, method, body, {
+      id,
+      ...(operationId === undefined ? {} : { operationId }),
+      // A timeout ends the whole client, so a save is given its time.
+      timeoutMs: effect ? 8_000 : 5_000,
+    });
+  } catch (error) {
+    if (!(error instanceof BridgeError)) return unknown(failed);
+    if (
+      error instanceof RequestNotSentError ||
+      neverSent.has(error.code) ||
+      // A refusal that came back is the server's, before any owner ran.
+      error.state !== "unknown"
+    )
+      return refused(failed);
+    return unknown(failed);
+  }
+  if (
+    !validate("Outcome", out) ||
+    out.requestId !== id ||
+    out.operationId !== operationId ||
+    out.context.profileId !== context.profileId ||
+    out.context.backendGeneration !== context.backendGeneration
+  )
+    return unknown(failed);
+  if (out.status !== "ok") {
+    const code = out.code ?? failed;
+    return out.status === "unknown" ? unknown(code) : refused(code);
+  }
+  if (out.code !== undefined || !validate(answerShape, out.data))
+    return unknown(failed);
+  const value = parse(out.data);
+  return value === null ? unknown(failed) : { status: "done", value };
 }
 
 const journal = (attempt: OperationAttempt) =>

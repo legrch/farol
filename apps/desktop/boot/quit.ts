@@ -73,7 +73,10 @@ export function armQuit(
     closeTaskSaves: (deadlineAt) =>
       done.operationLedger.seal(
         deadlineAt,
-        done.closeLiveTaskSaves(deadlineAt),
+        done.retainedConversation.seal(
+          deadlineAt,
+          done.closeLiveTaskSaves(deadlineAt),
+        ),
       ),
     connectorStartInFlight: cells.connector.startInFlight.get,
     startupConnectionChecking: cells.connector.startupChecking.get,

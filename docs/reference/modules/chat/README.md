@@ -128,33 +128,48 @@ processes; they are no power-loss or installed evidence.
 
 ## Saved conversation record
 
-`domain/conversation` (`retained.go`, `host.go`, `canonical.go`, `session.go`) holds the
-one saved ChatGPT conversation and the policy over it, and
+Go alone reads, decides and writes the one saved ChatGPT conversation of a
+profile. `domain/conversation` (`retained.go`, `host.go`, `canonical.go`,
+`session.go`) holds the record and the policy over it,
+`app/services/conversation` is its one owner for a run, and
 `infra/repos/conversation` implements `SavedConversationStore`
 (`app/ports/repo/conversation.go`) over
 `<state>/chatgpt-conversation/chatgpt-conversation.json`: the names, bytes, mode
-0600 and 16 KiB bound of the TypeScript store. The state directory it is given,
-with everything above, is trusted; nothing below it is reached through a link.
-Nothing opens it: the desktop app still uses
-`src/apps/desktop/chatgpt/conversations.ts` with
-`apps/desktop/chat/{session,recover}.ts`.
+0600 and 16 KiB bound of the TypeScript store it replaced, so an old profile
+opens and a revert reads what this wrote. The state directory is the launch's;
+no request names it. That directory and everything above is trusted; nothing
+below it is reached through a link.
 
 The record is `retained` with an address, or `unresolved` when the page gave
 none. A task that never reached the account changes nothing; every other
-outcome, an unknown one included, is saved. A start only reads: a retained
-address that is not canonical is not opened, and the file stays as it is.
-`Save` and `Clear` answer `written`, `refused` (nothing changed) or `unproven`
-(the record may have changed). Only `written` is success, and after any other
-answer the profile knows nothing of the record until the next start, so the
-write is not repeated.
+outcome, an unknown one included, is saved. A start only reads, once: a record
+that is corrupt, unsafe or unreadable, or whose retained address is not
+canonical, leaves the conversation `unavailable` and the file as it is. `Save`
+and `Clear` answer `written`, `refused` (nothing changed) or `unproven` (the
+record may have changed). Only `written` is success, and after any other answer
+to a `Save`, or an unproven `Clear`, the profile knows nothing of the record
+until the next start, so the write is not repeated.
 
-Golden rows recorded from the TypeScript owners state the
+The desktop asks `chat.conversation.recover` once at start, after the core is
+attached, `chat.conversation.retain` for each finished task and
+`chat.conversation.remove` for the owner's reset. Each is answered `ok`,
+`refused` (nothing written) or `unknown`. `apps/desktop/chat/retained.ts` keeps
+the last answer and shows it without asking again: the view, what a task reports
+and why a new task is not admitted. Without a Go core, before an answer and
+after an unanswered change it shows `unavailable`, so nothing is sent over a
+record that is not proven; an unanswered change also leaves Quit and an update
+unconfirmed. Quit waits for the calls under way. A running conversation is still
+the desktop's own reason to refuse a new task.
+
+Golden rows recorded from the TypeScript owners before they were deleted are
+frozen: the
 [file](../../../../tests/fixtures/retained-conversation-records.json) and the
 [decisions](../../../../tests/fixtures/retained-conversation-policy.json). An
-address needs a scheme, and a host and port that TypeScript's schema accepts on
+address needs a scheme, and a host and port that TypeScript's schema accepted on
 load; `host.go` restates the cases where a browser's parser refuses them. It is
-stricter for a web host with non-ASCII characters or an `xn--` label, which is
-refused. An address that is not canonical is never opened.
+stricter for a web host with non-ASCII characters or an `xn--` label: such a
+record was read by the TypeScript store and never opened, and Go reports it as
+corrupt, with the same result: unavailable, and the file stays.
 
 ## Route B turns
 
