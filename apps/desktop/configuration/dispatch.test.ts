@@ -524,10 +524,7 @@ describe("configuration dispatch", () => {
       const routed = routes.flatMap(([, , labels]) => labels);
       expect(new Set(routed).size).toBe(routed.length);
       expect([...named].sort()).toEqual(
-        [
-          ...routed,
-          "host.run-codex-agent-check",
-        ].sort(),
+        [...routed, "host.run-codex-agent-check"].sort(),
       );
     });
 

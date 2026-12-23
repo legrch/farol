@@ -39,8 +39,7 @@ export type DesktopParts = Readonly<
       | "ownerComputerConsentDigest"
       | "clearAndConfirmOriginalConnectorVerificationReceipt"
       | "clearConnectorVerificationReceipt"
-    > &
-    {
+    > & {
       CodexNativeAgentHost: TaskAssemblyPorts["CodexNativeAgentHost"] &
         ConfigurationAssemblyPorts["CodexNativeAgentHost"];
       PrivateAssignmentStore: TaskAssemblyPorts["PrivateAssignmentStore"] &
