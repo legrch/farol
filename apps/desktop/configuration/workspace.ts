@@ -96,12 +96,9 @@ export function createWorkspaceHost(ports: WorkspaceHostPorts) {
     const reserved = await authorityTransitions.withReservation(
       "authority-change",
       async () => {
-        const link = folderLink();
-        if (!link) {
-          code = "SETTINGS_UNAVAILABLE";
-          return;
-        }
-        const reply = await askFolderWithdrawal(link, folderFacts(ports));
+        const reply = await askFolderWithdrawal(folderLink, () =>
+          folderFacts(ports),
+        );
         const answer = reply.answer;
         if (!answer) {
           code = reply.code ?? "SETTINGS_WRITE_FAILED";

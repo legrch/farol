@@ -5,7 +5,11 @@ import {
 } from "../../../src/pkg/product-settings/contract";
 import { guidedSettingsFixture } from "../../../tests/fixtures/guided-onboarding";
 import { validate, type Json } from "../bridge/wire";
-import { createFolderCommands, type FolderCommand } from "./folder";
+import {
+  askFolderWithdrawal,
+  createFolderCommands,
+  type FolderCommand,
+} from "./folder";
 
 // The desktop's side of the folder commands over a scripted link to Go and no
 // real dialog. What Go judges is tested in Go; the whole path over a real core
@@ -21,6 +25,8 @@ type Reply = {
   status: "done" | "refused" | "unknown";
   code?: string;
   answer?: Record<string, unknown>;
+  unrun?: true;
+  gone?: true;
 };
 
 const done = (answer: Record<string, unknown> = {}): Reply => ({
@@ -70,13 +76,16 @@ function fixture(replies: Record<string, Reply | Reply[]> = {}) {
   const asked: { name: string; body: Record<string, unknown> }[] = [];
   const log: string[] = [];
   const shapes: string[] = [];
+  const waits: number[] = [];
   const link = {
     ask: vi.fn(
       async (
         method: string,
         body: Json,
         shape: Readonly<{ body: string; answer: string }>,
+        call: Readonly<{ timeoutMs: number }>,
       ) => {
+        waits.push(call.timeoutMs);
         const name = method.replace("computer.folder.", "");
         asked.push({ name, body: body as Record<string, unknown> });
         log.push(name);
@@ -129,6 +138,7 @@ function fixture(replies: Record<string, Reply | Reply[]> = {}) {
     log,
     // Names of requests the wire would not carry.
     shapes,
+    waits,
     selectedWorkspace,
     pickedWorkspaceFile,
     commands,
@@ -510,10 +520,128 @@ describe("a guarded edit", () => {
     expect(f.shapes).toEqual([]);
   });
 
+  it("waits for an edit longer than the deadline it gives Go", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    const f = fixture({ apply: done({ mutation }) });
+    await f.run(apply);
+    expect(f.asked[0]!.body.deadlineMillis).toBe(String(1_000_000 + 14_000));
+    expect(f.waits).toEqual([30_000]);
+    vi.restoreAllMocks();
+  });
+
+  const unrun: Reply = {
+    status: "refused",
+    code: "SETTINGS_UNAVAILABLE",
+    unrun: true,
+  };
+
+  it.each<[string, Reply | null]>([
+    ["never reached Go", unrun],
+    ["had no core to go to", null],
+  ])("keeps the preview of an edit that %s", async (_name, reply) => {
+    const f = fixture(reply ? { apply: reply } : {});
+    f.state.served = reply !== null;
+    f.state.previewed = { operationId };
+    await expect(f.run(apply)).resolves.toMatchObject({
+      error: "SETTINGS_UNAVAILABLE",
+    });
+    expect(f.state.previewed).toEqual({ operationId });
+  });
+
+  const cancel: FolderCommand = {
+    kind: "computer.cancel-workspace-edit",
+    operationId,
+  };
+
+  it.each<[string, Reply | null]>([
+    [
+      "Go keeps none",
+      { status: "refused", code: "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND" },
+    ],
+    ["there is no core", null],
+    ["the core is gone", { ...unrun, gone: true }],
+    ["the core went during the call", { status: "unknown", gone: true }],
+  ])("forgets the cancelled preview when %s", async (_name, reply) => {
+    const f = fixture(reply ? { cancel: reply } : {});
+    f.state.served = reply !== null;
+    f.state.previewed = { operationId };
+    await expect(f.run(cancel)).resolves.toMatchObject({ ok: false });
+    expect(f.state.previewed).toBeNull();
+  });
+
+  it.each<[string, Reply]>([
+    ["found the core busy", unrun],
+    ["lost its answer", { status: "unknown" }],
+  ])("keeps the preview of a cancel that %s", async (_name, reply) => {
+    const f = fixture({ cancel: reply });
+    f.state.previewed = { operationId };
+    await f.run(cancel);
+    expect(f.state.previewed).toEqual({ operationId });
+  });
+
   it("forgets the preview the owner cancels", async () => {
     const f = fixture();
     f.state.previewed = { operationId };
     await f.run({ kind: "computer.cancel-workspace-edit", operationId });
     expect(f.state.previewed).toBeNull();
+  });
+});
+
+describe("asking the launch check", () => {
+  const unrun = {
+    status: "refused" as const,
+    code: "SETTINGS_UNAVAILABLE",
+    unrun: true as const,
+  };
+  const settled = { status: "done" as const, answer: { status: "done" } };
+
+  async function launch(
+    replies: unknown[],
+    linked: () => boolean = () => true,
+  ) {
+    vi.useFakeTimers();
+    const ask = vi.fn(async () => replies.shift() ?? unrun);
+    const link = { ask } as never;
+    let measured = 0;
+    const reply = askFolderWithdrawal(
+      () => (linked() ? link : null),
+      () => {
+        measured += 1;
+        return facts;
+      },
+    );
+    await vi.runAllTimersAsync();
+    vi.useRealTimers();
+    return { reply: await reply, ask, measured };
+  }
+
+  it("asks again, with fresh facts, where the call never reached Go", async () => {
+    const got = await launch([unrun, unrun, settled]);
+    expect(got.reply).toEqual(settled);
+    expect(got.ask).toHaveBeenCalledTimes(3);
+    expect(got.measured).toBe(3);
+  });
+
+  it("gives up after five tries", async () => {
+    const got = await launch([]);
+    expect(got.reply).toEqual(unrun);
+    expect(got.ask).toHaveBeenCalledTimes(5);
+  });
+
+  it.each([
+    { status: "unknown" },
+    { status: "refused", code: "CONNECTOR_STOP_REQUIRED" },
+    settled,
+  ])("asks once when the answer is %o", async (answer) => {
+    const got = await launch([answer]);
+    expect(got.reply).toEqual(answer);
+    expect(got.ask).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for a core that is not there yet", async () => {
+    let looked = 0;
+    const got = await launch([settled], () => (looked += 1) > 2);
+    expect(got.reply).toEqual(settled);
+    expect(got.ask).toHaveBeenCalledTimes(1);
   });
 });

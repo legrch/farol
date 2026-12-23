@@ -61,6 +61,7 @@ function harness() {
   const call = (method: string) =>
     calls.filter((item) => item.method === `computer.settings.${method}`);
   return {
+    client,
     documents,
     calls,
     call,
@@ -450,5 +451,57 @@ describe("SettingsPolicyBridge", () => {
     await expect(ask({ ...ok(), requestId: "another" })).rejects.toMatchObject({
       state: "unknown",
     });
+  });
+});
+
+describe("a call of another owner over the document", () => {
+  const operationId = "00000000-0000-4000-8000-0000000000aa";
+  const cancel = (h: ReturnType<typeof harness>) =>
+    h.documents.ask(
+      "computer.folder.cancel",
+      { operationId },
+      { body: "FolderCancelRequest", answer: "FolderAnswer" },
+      { effect: true, timeoutMs: 1000 },
+    );
+
+  it.each<[string, (call: Call) => void]>([
+    ["was not written", (call) => call.fail(new RequestNotSentError())],
+    [
+      "found every handler taken",
+      (call) =>
+        call.answer({ status: "unavailable", code: "handler_backpressure" }),
+    ],
+  ])("says that a call which %s never reached it", async (_name, lose) => {
+    const h = harness();
+    const reply = cancel(h);
+    lose(h.calls[0]!);
+    await expect(reply).resolves.toStrictEqual({
+      status: "refused",
+      code: "SETTINGS_UNAVAILABLE",
+      unrun: true,
+    });
+  });
+
+  it("says nothing of the kind about a lost answer", async () => {
+    const h = harness();
+    const reply = cancel(h);
+    h.calls[0]!.fail(new BridgeError("unknown", "response_timeout"));
+    await expect(reply).resolves.toStrictEqual({ status: "unknown" });
+  });
+
+  it.each([
+    ["before the call left", "unavailable", { unrun: true }],
+    ["during the call", "unknown", {}],
+  ] as const)("says that the core went %s", async (_name, state, unrun) => {
+    const h = harness();
+    const reply = cancel(h);
+    const gone = new BridgeError(state, "backend_unavailable");
+    Object.defineProperty(h.client, "verifiedContext", {
+      get() {
+        throw gone;
+      },
+    });
+    h.calls[0]!.fail(gone);
+    await expect(reply).resolves.toMatchObject({ ...unrun, gone: true });
   });
 });

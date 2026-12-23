@@ -444,6 +444,11 @@ describe("actual computer settings search Go route", () => {
     expect(issue(result, "SELECTED_ROUTE_CHANGED")).toBe(true);
   });
 
+  it("rejects another method on the route", () => {
+    const result = changed('            "search",\n', '            "list",\n');
+    expect(issue(result, "SELECTED_ROUTE_CHANGED")).toBe(true);
+  });
+
   it("rejects duplicate dispatch", () => {
     const result = changed(
       "          if (found.failure) return found.failure;",

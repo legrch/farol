@@ -25,6 +25,14 @@ export type SettingsReply = Readonly<{
   receipt?: ComputerStopSettingsAck | undefined;
 }>;
 
+/** How a call without an owner's answer was lost. */
+export type CallLoss = Readonly<{
+  /** It provably never reached the owner. */
+  unrun?: true;
+  /** The core it was for is gone, with all that core held in memory. */
+  gone?: true;
+}>;
+
 /** The part every owner's answer has. */
 export type OwnerAnswer = Readonly<{
   status: string;
@@ -152,12 +160,13 @@ export class SettingsDocuments {
     body: Json,
     shape: string,
   ): Promise<SettingsReply> {
-    const { answer, ...reply } = await this.ask<SettingsDocumentAnswer>(
+    const { status, code, answer } = await this.ask<SettingsDocumentAnswer>(
       `computer.settings.document.${method}`,
       body,
       { body: shape, answer: "SettingsDocumentAnswer" },
       { effect: true, timeoutMs: changeMillis },
     );
+    const reply = { status, ...(code === undefined ? {} : { code }) };
     return answer
       ? {
           ...reply,
@@ -178,7 +187,7 @@ export class SettingsDocuments {
     body: Json,
     shapes: Readonly<{ body: string; answer: string }>,
     call: Readonly<{ effect: boolean; timeoutMs: number }>,
-  ): Promise<SettingsReply & Readonly<{ answer?: A }>> {
+  ): Promise<SettingsReply & CallLoss & Readonly<{ answer?: A }>> {
     if (!validate(shapes.body, body))
       return refusedReply("SETTINGS_INPUT_INVALID");
     const id = randomUUID();
@@ -191,9 +200,12 @@ export class SettingsDocuments {
         timeoutMs: call.timeoutMs,
       });
     } catch (error) {
-      return notSent(error)
-        ? refusedReply("SETTINGS_UNAVAILABLE")
-        : unknownReply;
+      return {
+        ...(notSent(error)
+          ? { ...refusedReply("SETTINGS_UNAVAILABLE"), unrun: true as const }
+          : unknownReply),
+        ...(this.gone() ? { gone: true as const } : {}),
+      };
     }
     if (!this.answers(outcome, id, operationId)) return unknownReply;
     // The core consumed this operation before: that says nothing was done by
@@ -201,9 +213,14 @@ export class SettingsDocuments {
     if (outcome.code === "settings_document_repeated") return unknownReply;
     if (outcome.status === "refused")
       return refusedReply("SETTINGS_INPUT_INVALID");
-    // Every handler of the core was taken: the call did not run.
     if (outcome.status === "unavailable")
-      return refusedReply("SETTINGS_UNAVAILABLE");
+      return {
+        ...refusedReply("SETTINGS_UNAVAILABLE"),
+        // Every handler of the core was taken: the call did not run.
+        ...(outcome.code === "handler_backpressure"
+          ? { unrun: true as const }
+          : {}),
+      };
     if (outcome.status !== "ok" || !validate(shapes.answer, outcome.data))
       return unknownReply;
     const answer = outcome.data as unknown as A;
@@ -213,6 +230,15 @@ export class SettingsDocuments {
       code: answer.code,
       answer,
     };
+  }
+
+  private gone(): boolean {
+    try {
+      void this.client.verifiedContext;
+      return false;
+    } catch {
+      return true;
+    }
   }
 
   private answers(outcome: Outcome, id: string, operationId?: string): boolean {

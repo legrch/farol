@@ -379,6 +379,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       command: "computer.search-workspace",
       classification: "selected-go",
       requiredCall: "ask",
+      requiredArgument: "search",
       allowedCalls: [
         "ask",
         "ok",
@@ -598,9 +599,12 @@ export function assertRuntimeLaunchManifest(manifest) {
         "classification",
         "requiredCall",
         "allowedCalls",
+        ...(row.requiredArgument === undefined ? [] : ["requiredArgument"]),
       ]) ||
       !relative(row.file) ||
       row.classification !== "selected-go" ||
+      (row.requiredArgument !== undefined &&
+        (typeof row.requiredArgument !== "string" || !row.requiredArgument)) ||
       !["id", "symbol", "command", "requiredCall"].every(
         (key) => typeof row[key] === "string" && row[key],
       ) ||

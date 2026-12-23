@@ -4,7 +4,11 @@ import {
   type ProductConfigurationResult,
   type WorkspaceRootIdentity,
 } from "../../../src/pkg/product-settings/contract";
-import type { OwnerAnswer, SettingsDocuments } from "../bridge/settings";
+import type {
+  CallLoss,
+  OwnerAnswer,
+  SettingsDocuments,
+} from "../bridge/settings";
 import type {
   FolderAddAnswer,
   FolderFacts,
@@ -114,11 +118,15 @@ const lost = {
 } as const satisfies Record<string, Refused>;
 
 // The core bounds an edit and its outcome by the deadline given, so the wait
-// here ends after it.
+// here ends after it. An edit itself is waited for as a record: its hold and
+// its record end after that deadline.
 const editMillis = 15_000;
 const readMillis = 16_000;
 // A verification binds, inspects and records.
 const recordMillis = 30_000;
+// A launch check that never reached the core did nothing and is asked again.
+const withdrawalTries = 5;
+const withdrawalPauseMs = 100;
 
 export type FolderName =
   | "discard"
@@ -156,11 +164,19 @@ const shapes: Readonly<
   acknowledge: { body: "FolderResultRequest", answer: "FolderAnswer" },
 };
 
-export type Asked<A extends OwnerAnswer> = Readonly<{
-  status: "done" | "refused" | "unknown";
-  code?: string;
-  answer?: A;
-}>;
+export type Asked<A extends OwnerAnswer> = CallLoss &
+  Readonly<{
+    status: "done" | "refused" | "unknown";
+    code?: string;
+    answer?: A;
+  }>;
+
+const noCore = {
+  status: "refused",
+  code: "SETTINGS_UNAVAILABLE",
+  unrun: true,
+  gone: true,
+} as const;
 
 /** One method of the folder owner over the given link. */
 export function askFolder<A extends OwnerAnswer>(
@@ -178,16 +194,25 @@ export function askFolder<A extends OwnerAnswer>(
 export type FolderWithdrawal = Asked<FolderWithdrawAnswer>;
 
 /** The launch check of the saved folders. */
-export function askFolderWithdrawal(
-  link: FolderLink,
-  facts: FolderFacts,
+export async function askFolderWithdrawal(
+  folderLink: () => FolderLink | null,
+  facts: () => FolderFacts,
 ): Promise<FolderWithdrawal> {
-  return askFolder<FolderWithdrawAnswer>(
-    link,
-    "withdraw",
-    { facts },
-    recordMillis,
-  );
+  for (let tries = 1; ; tries += 1) {
+    const link = folderLink();
+    const reply: FolderWithdrawal = link
+      ? await askFolder<FolderWithdrawAnswer>(
+          link,
+          "withdraw",
+          { facts: facts() },
+          recordMillis,
+        )
+      : noCore;
+    if (!reply.unrun || tries === withdrawalTries) return reply;
+    await new Promise<void>((resolve) =>
+      setTimeout(resolve, withdrawalPauseMs),
+    );
+  }
 }
 
 const picked = (
@@ -274,14 +299,17 @@ export function createFolderCommands(ports: FolderCommandPorts) {
     | { failure: ProductConfigurationResult; reply?: Asked<A> }
   > {
     const link = ports.folderLink();
-    if (!link)
-      return {
-        failure: ports.configurationFailure("SETTINGS_UNAVAILABLE"),
-      };
-    const reply = await askFolder<A>(link, name, body, timeoutMs);
+    const reply: Asked<A> = link
+      ? await askFolder<A>(link, name, body, timeoutMs)
+      : noCore;
     if (reply.status === "done" && reply.code === undefined && reply.answer)
       return { answer: reply.answer };
     return { failure: failed(reply, lostAs), reply };
+  }
+
+  function forget(operationId: string): void {
+    if (ports.getPreviewedEdit()?.operationId === operationId)
+      ports.setPreviewedEdit(null);
   }
 
   async function choose(): Promise<ProductConfigurationResult> {
@@ -436,21 +464,19 @@ export function createFolderCommands(ports: FolderCommandPorts) {
           deadlineMillis: String(Date.now() + editMillis - 1000),
         },
         lost.edit,
-        editMillis,
+        recordMillis,
       );
     } finally {
       reservation?.release();
     }
-    // Go drops the preview it was asked for, but for one asked during an edit.
-    if (
-      ports.getPreviewedEdit()?.operationId === command.operationId &&
-      !(
-        applied.failure &&
-        applied.reply?.code === "WORKSPACE_MUTATION_IN_PROGRESS" &&
-        applied.reply.status === "refused"
-      )
-    )
-      ports.setPreviewedEdit(null);
+    // Go drops the preview it was asked for, but for one asked during an edit;
+    // a call that never reached it dropped none.
+    const kept =
+      applied.failure !== undefined &&
+      (applied.reply?.unrun === true ||
+        (applied.reply?.code === "WORKSPACE_MUTATION_IN_PROGRESS" &&
+          applied.reply.status === "refused"));
+    if (!kept) forget(command.operationId);
     if (applied.failure) return applied.failure;
     return ok(mutation(applied.answer.mutation!));
   }
@@ -562,10 +588,15 @@ export function createFolderCommands(ports: FolderCommandPorts) {
           { operationId: command.operationId },
           lost.held,
         );
-        if (cancelled.failure) return cancelled.failure;
-        if (ports.getPreviewedEdit()?.operationId === command.operationId)
-          ports.setPreviewedEdit(null);
-        return ok();
+        // Go holds a preview in its process only: one it does not know, or of a
+        // core that is gone, must not hold an update back.
+        if (
+          !cancelled.failure ||
+          cancelled.reply?.gone ||
+          cancelled.reply?.code === "WORKSPACE_MUTATION_PREVIEW_NOT_FOUND"
+        )
+          forget(command.operationId);
+        return cancelled.failure ?? ok();
       }
     }
   }
