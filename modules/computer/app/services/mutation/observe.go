@@ -52,12 +52,15 @@ func (c *Connector) Observe(ctx context.Context, query ObserveQuery) (*ObserveRe
 	for observation := 0; observation < 2; observation++ {
 		var original *Attempt
 		var service *ConnectorService
-		exists := false
+		exists, repeat := false, false
 		var refused error
 		c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 			original, exists = held.Attempt(operation)
 			switch {
 			case !exists:
+			case original != nil && original.repeat:
+				// The journal's record answers, as for a cold owner.
+				repeat = true
 			case original == nil || original.workspace != request.WorkspaceID || original.path != request.RelativePath:
 				refused = bounded("COMPUTER_MUTATION_OPERATION_CONFLICT", "operation-store")
 			case held.Entry(operation).Phase == ledger.Pending:
@@ -71,6 +74,8 @@ func (c *Connector) Observe(ctx context.Context, query ObserveQuery) (*ObserveRe
 		}
 		var observer *ConnectorObserver
 		switch {
+		case repeat:
+			observer, err = NewConnectorObserver(owner, c.d.Repository, guard)
 		case exists && service == nil && err == nil:
 			return nil, invalidRequest()
 		case exists && service == nil:
