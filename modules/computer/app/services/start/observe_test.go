@@ -3,6 +3,7 @@ package start
 import (
 	"context"
 	"testing"
+	"time"
 
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 )
@@ -222,4 +223,35 @@ func TestASuppressedRuntimeIsNotActedOnByALaterObservation(t *testing.T) {
 	if result := observe(t, s); len(result.Reports) != 0 || w.called("begin-stop") {
 		t.Fatal(result.Reports, w.calls())
 	}
+}
+
+// A sleeping host is not observed, not even by waiting for a look that began
+// before the sleep.
+func TestAnObservationDuringASleepReturnsAtOnce(t *testing.T) {
+	w, s, _ := lost(t)
+	w.verdicts = repeated(connector.TransportHealthy, 1)
+	sampling, release := make(chan struct{}), make(chan struct{})
+	w.hooks["sample"] = func() {
+		close(sampling)
+		<-release
+	}
+	first, asleep := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(first)
+		observe(t, s)
+	}()
+	<-sampling
+	signal(t, s, Suspended)
+	go func() {
+		defer close(asleep)
+		observe(t, s)
+	}()
+	select {
+	case <-asleep:
+	case <-time.After(5 * time.Second):
+		t.Error("waited during a sleep")
+	}
+	close(release)
+	<-first
+	<-asleep
 }

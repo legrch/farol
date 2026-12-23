@@ -26,17 +26,18 @@ type ObserveResult struct {
 	Reports  []Report
 }
 
-// Observe checks the transport once. Beside one under way it waits for it, and
-// owes one more where that one began before a sleep or an invalidation.
+// Observe checks the transport once, and nothing on a sleeping host. Beside one
+// under way it waits for it, and owes one more where that one began before a
+// sleep or an invalidation.
 func (s *Service) Observe(ctx context.Context, _ ObserveCommand) (*ObserveResult, error) {
 	result := &ObserveResult{}
 	s.mu.lock()
-	if s.supervision.Closed() {
+	if s.supervision.Closed() || s.supervision.Suspended() {
 		s.mu.unlock()
 		return result, nil
 	}
 	if running := s.checking; running != nil {
-		if !s.supervision.Suspended() && !s.supervision.Current(s.checkingAt) {
+		if !s.supervision.Current(s.checkingAt) {
 			s.again = true
 		}
 		s.mu.unlock()
