@@ -3,6 +3,8 @@ package settings
 import (
 	"errors"
 	"regexp"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/legrch/farol/modules/computer/domain/document"
 )
@@ -14,6 +16,21 @@ var Unsupported = errors.New("settings document has no delivery slot")
 const goOwner = "go-owner-v2"
 
 var profile = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+
+// The delivery wire (api/desktop/v1) bounds a journal entry more tightly than
+// the file does. These are its limits; the file's reader keeps its own.
+var (
+	wireID   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$`)
+	wireTime = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$`)
+)
+
+// carried reports an entry the wire can carry. That the date exists is the
+// file reader's check.
+func (p Pending) carried() bool {
+	return wireID.MatchString(p.OperationID) && wireID.MatchString(p.ProfileID) && wireID.MatchString(p.WorkspaceID) &&
+		p.RelativePath != "" && len(p.RelativePath) <= 4096 && utf8.ValidString(p.RelativePath) &&
+		wireTime.MatchString(p.SubmittedAt) && !strings.HasPrefix(p.SubmittedAt, "0000")
+}
 
 // Scope is the composition's own profile and owner.
 type Scope struct{ ProfileID, OwnerID string }
@@ -52,7 +69,7 @@ func Project(d *document.Object, scope Scope) (Slot, error) {
 			d.Text("setup.computer.reachable") == "unknown" && d.Flag("setup.computer.outcomeUnknown") &&
 			d.Get("setup.computer.unavailable") == nil && d.Text("setup.computer.needsAction") == checkingNeeds,
 	}
-	if !profile.MatchString(scope.ProfileID) {
+	if !profile.MatchString(scope.ProfileID) || !wireID.MatchString(scope.OwnerID) {
 		return Slot{}, Unsupported
 	}
 	if held := d.At("computer.pendingEdit"); held != nil {
@@ -63,6 +80,9 @@ func Project(d *document.Object, scope Scope) (Slot, error) {
 			OperationID: held.Text("operationId"), ProfileID: held.Text("profileId"), WorkspaceID: held.Text("workspaceId"),
 			RelativePath: held.Text("relativePath"), ComputerGeneration: held.Count("computerGeneration"),
 			BeforeSHA256: held.Text("beforeSha256"), SubmittedAt: held.Text("submittedAt"),
+		}
+		if !slot.Pending.carried() {
+			return Slot{}, Unsupported
 		}
 	}
 	return slot, nil
@@ -81,7 +101,7 @@ func Replacement(before *document.Object, scope Scope, expected Slot, next *Pend
 	}
 	var pending any
 	if next != nil {
-		if next.ProfileID != scope.ProfileID || next.ComputerGeneration == 0 {
+		if next.ProfileID != scope.ProfileID || next.ComputerGeneration == 0 || !next.carried() {
 			return nil, false
 		}
 		pending = document.New(

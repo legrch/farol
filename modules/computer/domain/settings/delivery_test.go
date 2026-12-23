@@ -71,3 +71,53 @@ func TestTheHistoricalJournalIsNeverAnEmptySlot(t *testing.T) {
 		}
 	}
 }
+
+// The delivery wire bounds a journal entry more tightly than the file does: an
+// entry it cannot carry is never offered as a slot, nor written as one.
+func TestTheSlotKeepsTheWireLimits(t *testing.T) {
+	d := rich(t)
+	empty, err := Project(d, docScope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, ok := Replacement(d, docScope, empty, slotEdit(), false)
+	if !ok {
+		t.Fatal("replacement")
+	}
+	for name, row := range map[string]struct {
+		change func(*Pending)
+		member string
+		wire   bool
+	}{
+		"4096 bytes":           {func(p *Pending) { p.RelativePath = strings.Repeat("a", 4096) }, "relativePath", true},
+		"multibyte over":       {func(p *Pending) { p.RelativePath = strings.Repeat("\u20ac", 1366) }, "relativePath", false},
+		"unpaired surrogate":   {func(p *Pending) { p.RelativePath = "a\xed\xa0\x80" }, "relativePath", false},
+		"nine fraction digits": {func(p *Pending) { p.SubmittedAt = "2026-10-04T09:00:00.123456789Z" }, "submittedAt", true},
+		"ten fraction digits":  {func(p *Pending) { p.SubmittedAt = "2026-10-04T09:00:00.1234567890Z" }, "submittedAt", false},
+		"the year nought":      {func(p *Pending) { p.SubmittedAt = "0000-01-01T00:00:00Z" }, "submittedAt", false},
+		"no fraction":          {func(p *Pending) { p.SubmittedAt = "2026-10-04T09:00:00Z" }, "submittedAt", true},
+	} {
+		next := slotEdit()
+		row.change(next)
+		if _, ok := Replacement(d, docScope, empty, next, false); ok != row.wire {
+			t.Error(name, "replacement", ok)
+		}
+		value := next.RelativePath
+		if row.member == "submittedAt" {
+			value = next.SubmittedAt
+		}
+		// The file itself still holds what an older writer saved there.
+		held, err := document.Parse(saved.With("computer.pendingEdit."+row.member, value))
+		if err != nil {
+			t.Fatal(name, "the persisted reader", err)
+		}
+		if _, err := Project(held, docScope); (err == nil) != row.wire {
+			t.Error(name, "projection", err)
+		}
+	}
+	owner := docScope
+	owner.OwnerID = "not an id"
+	if _, err := Project(d, owner); !errors.Is(err, Unsupported) {
+		t.Fatal("an owner the wire cannot carry", err)
+	}
+}
