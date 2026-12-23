@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/modules/computer/domain"
 )
@@ -10,6 +11,10 @@ import (
 // service selects, starts, observes and stops it. Its refusals are classified
 // failures that carry the connector's codes; a failure of kind Unknown may
 // have had its effect and is never replayed.
+
+// ErrStopAsked is what a Check refuses with when a Stop was asked after the
+// call. A start that waits for readiness then lets the Stop answer it.
+var ErrStopAsked = errors.New("connector: a Stop was asked")
 
 // TunnelExecutable is the selected tunnel-client file and the digest it was
 // selected by.

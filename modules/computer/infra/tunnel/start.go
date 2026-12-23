@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"regexp"
 	"strconv"
 	"strings"
@@ -172,6 +173,9 @@ func (s *Supervisor) await(ctx context.Context, r *run, check func(context.Conte
 			return fail(failed, s.limits.grace, s.limits.kill), nil
 		}
 		if !admitted(ctx, check) {
+			if s.stopEnds(ctx, r, check) {
+				return superseded(), nil
+			}
 			return nil, errInterrupted
 		}
 		return nil, nil
@@ -225,6 +229,24 @@ func (s *Supervisor) await(ctx context.Context, r *run, check func(context.Conte
 	// A client that published its health but never became ready may be at
 	// work: it keeps running until Stop.
 	return result(client.TunnelUnknown, client.TunnelReadinessTimeout), nil
+}
+
+// stopEnds waits out a Stop that was asked: it reports whether the run's end
+// was proven. Any other refusal waits for nothing.
+func (s *Supervisor) stopEnds(ctx context.Context, r *run, check func(context.Context) error) bool {
+	if ctx.Err() != nil || !errors.Is(check(ctx), client.ErrStopAsked) {
+		return false
+	}
+	for ctx.Err() == nil {
+		s.mutex.Lock()
+		ended, unproven := s.current != r, s.unstopped
+		s.mutex.Unlock()
+		if ended || unproven {
+			return ended
+		}
+		<-s.system.after(s.limits.poll)
+	}
+	return false
 }
 
 func (s *Supervisor) holds(r *run) bool {

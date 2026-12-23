@@ -185,7 +185,10 @@ func (a *Adapter) admitted(seen uint64, number string) func(context.Context) err
 	return func(context.Context) error {
 		a.mutex.Lock()
 		defer a.mutex.Unlock()
-		if a.stops != seen || a.running[number].withdrawn {
+		if a.stops != seen {
+			return errors.Join(errStopped, client.ErrStopAsked)
+		}
+		if a.running[number].withdrawn {
 			return errStopped
 		}
 		return nil

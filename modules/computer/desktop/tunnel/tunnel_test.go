@@ -246,7 +246,7 @@ func TestAStopWinsOverALaterStart(t *testing.T) {
 	s.done(stop)
 	close(s.owner.gate)
 	s.done(start)
-	if !errors.Is(s.owner.checked, errStopped) {
+	if !errors.Is(s.owner.checked, errStopped) || !errors.Is(s.owner.checked, client.ErrStopAsked) {
 		t.Fatal("a start under way was not withdrawn", s.owner.checked)
 	}
 }
