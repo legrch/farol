@@ -208,7 +208,7 @@ describe("the hold on the launch root", () => {
         return {
           status: "ok",
           requestId: options.id,
-          operationId: options.operationId,
+          ...(options.operationId ? { operationId: options.operationId } : {}),
           context,
           data: {},
         };
