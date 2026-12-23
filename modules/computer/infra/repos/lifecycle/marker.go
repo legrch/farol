@@ -63,17 +63,17 @@ func (r *Repo) judge(dir int, name string) (bool, error) {
 }
 
 func (r *Repo) Mark(name string) (created bool, err error) {
-	err = r.in(unix.O_NOFOLLOW, func(dir int) error {
+	err = r.change(unix.O_NOFOLLOW, func(dir int) (bool, error) {
 		fd, err := unix.Openat(dir, name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
 		if errors.Is(err, unix.EEXIST) {
 			there, err := r.judge(dir, name)
 			if err == nil && !there {
 				err = domain.ErrMarker
 			}
-			return err
+			return false, err
 		}
 		if err != nil {
-			return err
+			return false, err
 		}
 		created = true
 		file := os.NewFile(uintptr(fd), name)
@@ -87,25 +87,29 @@ func (r *Repo) Mark(name string) (created bool, err error) {
 		if err = errors.Join(err, file.Close()); err == nil {
 			err = r.sync(dir)
 		}
-		return domain.Doubtful(err)
+		return true, err
 	})
 	return created && err == nil, err
 }
 
 func (r *Repo) Unmark(name string) error {
-	return r.in(unix.O_NOFOLLOW, func(dir int) error { return unix.Unlinkat(dir, name, 0) })
+	return r.change(unix.O_NOFOLLOW, func(dir int) (bool, error) {
+		err := unix.Unlinkat(dir, name, 0)
+		return err == nil, err
+	})
 }
 
 func (r *Repo) Resume() error {
-	return r.in(unix.O_NOFOLLOW, func(dir int) error {
+	return r.change(unix.O_NOFOLLOW, func(dir int) (bool, error) {
 		var info unix.Stat_t
 		if err := unix.Fstatat(dir, domain.Stopping, &info, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-			return err
+			return false, err
 		}
 		flags := 0
 		if kind(info) == unix.S_IFDIR {
 			flags = unix.AT_REMOVEDIR
 		}
-		return unix.Unlinkat(dir, domain.Stopping, flags)
+		err := unix.Unlinkat(dir, domain.Stopping, flags)
+		return err == nil, err
 	})
 }

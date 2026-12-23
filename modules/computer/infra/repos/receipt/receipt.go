@@ -21,8 +21,8 @@ import (
 
 // Repo holds only the path: nothing is touched until a method asks.
 type Repo struct {
-	root string
-	sync func(int) error
+	root        string
+	sync, close func(int) error
 }
 
 var _ repo.Receipt = (*Repo)(nil)
@@ -32,7 +32,7 @@ func New(root string) (*Repo, error) {
 	if !filepath.IsAbs(root) || strings.ContainsRune(root, 0) {
 		return nil, domain.ErrRoot
 	}
-	return &Repo{root: root, sync: unix.Fsync}, nil
+	return &Repo{root: root, sync: unix.Fsync, close: unix.Close}, nil
 }
 
 func kind(info unix.Stat_t) uint32 { return uint32(info.Mode) & unix.S_IFMT }
@@ -139,29 +139,36 @@ func (r *Repo) Clear() error {
 	if err != nil {
 		return err
 	}
-	err = r.clearIn(dir)
-	return errors.Join(err, unix.Close(dir))
+	removed, err := r.clearIn(dir)
+	err = errors.Join(err, r.close(dir))
+	// Once the receipt is gone no later failure can answer that nothing
+	// happened.
+	if removed {
+		return domain.Doubtful(err)
+	}
+	return err
 }
 
-// clearIn removes the private receipt file of an open root, if it has one.
-func (r *Repo) clearIn(dir int) error {
+// clearIn removes the private receipt file of an open root, if it has one, and
+// says whether it did.
+func (r *Repo) clearIn(dir int) (bool, error) {
 	var info unix.Stat_t
 	if err := unix.Fstatat(dir, domain.Name, &info, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil
+			return false, nil
 		}
-		return err
+		return false, err
 	}
 	if !private(info) {
-		return domain.ErrUnsafe
+		return false, domain.ErrUnsafe
 	}
 	if err := unix.Unlinkat(dir, domain.Name, 0); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil
+			return false, nil
 		}
-		return err
+		return false, err
 	}
-	return domain.Doubtful(r.sync(dir))
+	return true, domain.Doubtful(r.sync(dir))
 }
 
 // held is the root directory a cleanup is proven in.
@@ -206,7 +213,10 @@ func (h *held) Same() bool {
 
 func (h *held) Read() (*domain.Receipt, error) { return readIn(h.fd) }
 
-func (h *held) Clear() error { return h.repo.clearIn(h.fd) }
+func (h *held) Clear() error {
+	_, err := h.repo.clearIn(h.fd)
+	return err
+}
 
 func (h *held) Sync() error { return h.repo.sync(h.fd) }
 

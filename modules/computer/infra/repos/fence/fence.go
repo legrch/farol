@@ -25,7 +25,7 @@ import (
 // Repo holds only paths: nothing is touched until a method asks.
 type Repo struct {
 	root, directory, mutation string
-	sync                      func(int) error
+	sync, close               func(int) error
 }
 
 var _ repo.Fence = (*Repo)(nil)
@@ -38,7 +38,7 @@ func New(root string) (*Repo, error) {
 	root = filepath.Clean(root)
 	return &Repo{
 		root: root, directory: filepath.Join(root, domain.Directory),
-		mutation: filepath.Join(root, domain.Mutation), sync: unix.Fsync,
+		mutation: filepath.Join(root, domain.Mutation), sync: unix.Fsync, close: unix.Close,
 	}, nil
 }
 
@@ -53,7 +53,22 @@ func (r *Repo) in(step func(dir int) error) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(step(dir), unix.Close(dir))
+	return errors.Join(step(dir), r.close(dir))
+}
+
+// change runs one step that writes. Once the step answers that the directory
+// was changed, no later failure, its closing included, can answer that nothing
+// happened.
+func (r *Repo) change(step func(dir int) (bool, error)) error {
+	changed := false
+	err := r.in(func(dir int) (err error) {
+		changed, err = step(dir)
+		return err
+	})
+	if changed {
+		return domain.Doubtful(err)
+	}
+	return err
 }
 
 func (r *Repo) Entries() ([]string, bool, error) {
@@ -75,10 +90,10 @@ func (r *Repo) Entries() ([]string, bool, error) {
 
 func (r *Repo) Remove(name string) (bool, error) {
 	removed := false
-	err := r.in(func(dir int) error {
+	err := r.change(func(dir int) (bool, error) {
 		err := unix.Unlinkat(dir, name, 0)
 		removed = err == nil
-		return err
+		return removed, err
 	})
 	if !removed && errors.Is(err, unix.ENOENT) {
 		return false, nil
@@ -111,8 +126,9 @@ func (r *Repo) Exists(name string) (bool, error) {
 }
 
 func (r *Repo) Rename(from, to string) error {
-	return r.in(func(dir int) error {
-		return domain.Doubtful(unix.Renameat(dir, from, dir, to))
+	return r.change(func(dir int) (bool, error) {
+		err := unix.Renameat(dir, from, dir, to)
+		return err == nil, domain.Doubtful(err)
 	})
 }
 

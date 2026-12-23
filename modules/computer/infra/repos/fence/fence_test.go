@@ -10,7 +10,10 @@ import (
 	"slices"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	domain "github.com/legrch/farol/modules/computer/domain/fence"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 func fixture(t *testing.T) *Repo {
@@ -106,5 +109,54 @@ func TestEntriesAreReachedThroughTheDirectoryItself(t *testing.T) {
 	}
 	if removed, err := repo.Remove("c"); !removed || err != nil {
 		t.Fatal(removed, err)
+	}
+}
+
+// unclosable makes the repo's directory report that it could not be closed,
+// after it closed it.
+func unclosable(r *Repo) error {
+	failed := errors.New("close")
+	r.close = func(fd int) error { return errors.Join(unix.Close(fd), failed) }
+	return failed
+}
+
+// A change that reached the directory is unknown whatever fails after it, the
+// closing of the directory included: a caller cannot make it a refusal.
+func TestAChangeWhoseDirectoryCannotBeClosedIsUnknown(t *testing.T) {
+	record := domain.Record{Operation: domain.Operation{ID: "op", Task: "task"}, RaisedAt: "2026-01-01T00:00:00.000Z"}
+	for name, test := range map[string]struct {
+		change func(*Repo) error
+		left   func(*Repo) string
+		gone   bool
+	}{
+		"write": {change: func(r *Repo) error { return r.Write(record) },
+			left: func(r *Repo) string { return domain.Name("op") }},
+		"reserve": {change: func(r *Repo) error { return r.Reserve("shell-x", "x") },
+			left: func(*Repo) string { return "shell-x" }},
+		"rename": {change: func(r *Repo) error { return r.Rename("there", "moved") },
+			left: func(*Repo) string { return "moved" }},
+		"remove": {change: func(r *Repo) error {
+			removed, err := r.Remove("there")
+			if !removed {
+				t.Error("the removal was not reported")
+			}
+			return err
+		}, left: func(*Repo) string { return "there" }, gone: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := fixture(t)
+			if err := os.Mkdir(repo.directory, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			put(t, filepath.Join(repo.directory, "there"), "x", 0o600)
+			failed := unclosable(repo)
+			if err := test.change(repo); !errors.Is(err, failed) || failure.Of(domain.Refused(err)) != failure.Unknown {
+				t.Fatal(err)
+			}
+			_, err := os.Lstat(filepath.Join(repo.directory, test.left(repo)))
+			if test.gone != errors.Is(err, fs.ErrNotExist) {
+				t.Fatal("the change is not on the disk", err)
+			}
+		})
 	}
 }

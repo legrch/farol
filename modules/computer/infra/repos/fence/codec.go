@@ -134,15 +134,15 @@ func (r *Repo) Write(record domain.Record) error {
 	}
 	target := domain.Name(record.ID)
 	temporary := target + "." + strconv.Itoa(os.Getpid()) + ".tmp"
-	return r.in(func(dir int) error {
+	return r.change(func(dir int) (bool, error) {
 		if _, err := r.create(dir, temporary, raw); err != nil {
-			return err
+			return false, err
 		}
 		if err := unix.Renameat(dir, temporary, dir, target); err != nil {
 			_ = unix.Unlinkat(dir, temporary, 0)
-			return domain.Doubtful(err)
+			return false, domain.Doubtful(err)
 		}
-		return domain.Doubtful(r.sync(dir))
+		return true, domain.Doubtful(r.sync(dir))
 	})
 }
 
@@ -156,14 +156,11 @@ func (r *Repo) Reserve(name, operation string) error {
 	if err != nil {
 		return err
 	}
-	return r.in(func(dir int) error {
+	return r.change(func(dir int) (bool, error) {
 		made, err := r.create(dir, name, raw)
 		if err == nil {
 			err = r.sync(dir)
 		}
-		if made {
-			return domain.Doubtful(err)
-		}
-		return err
+		return made, err
 	})
 }

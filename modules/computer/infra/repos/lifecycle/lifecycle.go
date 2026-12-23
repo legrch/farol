@@ -26,7 +26,7 @@ import (
 // Repo holds only paths: nothing is touched until a method asks.
 type Repo struct {
 	root, directory string
-	sync            func(int) error
+	sync, close     func(int) error
 }
 
 var _ repo.Lifecycle = (*Repo)(nil)
@@ -36,7 +36,7 @@ func New(root string) (*Repo, error) {
 	if !filepath.IsAbs(root) || strings.ContainsRune(root, 0) {
 		return nil, domain.ErrRoot
 	}
-	return &Repo{root: root, directory: filepath.Join(root, domain.Directory), sync: unix.Fsync}, nil
+	return &Repo{root: root, directory: filepath.Join(root, domain.Directory), sync: unix.Fsync, close: unix.Close}, nil
 }
 
 func owned(info unix.Stat_t) bool {
@@ -74,7 +74,22 @@ func (r *Repo) in(flags int, step func(dir int) error) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(step(dir), unix.Close(dir))
+	return errors.Join(step(dir), r.close(dir))
+}
+
+// change runs one step that writes. Once the step answers that the directory
+// was changed, no later failure, its closing included, can answer that nothing
+// happened.
+func (r *Repo) change(flags int, step func(dir int) (bool, error)) error {
+	changed := false
+	err := r.in(flags, func(dir int) (err error) {
+		changed, err = step(dir)
+		return err
+	})
+	if changed {
+		return domain.Doubtful(err)
+	}
+	return err
 }
 
 // list answers the names of a directory in byte order.

@@ -111,3 +111,37 @@ func TestResumeRemovesEitherFormOfTheStoppingMarker(t *testing.T) {
 		}
 	}
 }
+
+// A marker that was made or removed is unknown whatever fails after it, the
+// closing of the directory included.
+func TestAMarkerChangeWhoseDirectoryCannotBeClosedIsUnknown(t *testing.T) {
+	for name, test := range map[string]struct {
+		change func(*Repo) error
+		left   string
+		gone   bool
+	}{
+		"mark": {change: func(r *Repo) error { _, err := r.Mark("made"); return err }, left: "made"},
+		"unmark": {change: func(r *Repo) error { return r.Unmark(domain.Stopping) },
+			left: domain.Stopping, gone: true},
+		"resume": {change: func(r *Repo) error { return r.Resume() }, left: domain.Stopping, gone: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := fixture(t)
+			if err := repo.Ensure(); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := repo.Mark(domain.Stopping); err != nil {
+				t.Fatal(err)
+			}
+			failed := errors.New("close")
+			repo.close = func(fd int) error { return errors.Join(unix.Close(fd), failed) }
+			if err := test.change(repo); !errors.Is(err, failed) || failure.Of(domain.Refused(err)) != failure.Unknown {
+				t.Fatal(err)
+			}
+			_, err := os.Lstat(filepath.Join(repo.directory, test.left))
+			if test.gone != errors.Is(err, fs.ErrNotExist) {
+				t.Fatal("the change is not on the disk", err)
+			}
+		})
+	}
+}

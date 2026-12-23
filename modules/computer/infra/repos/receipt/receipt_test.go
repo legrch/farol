@@ -113,3 +113,20 @@ func TestAHeldRootNoticesThatItsNameMoved(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A receipt that was removed is unknown whatever fails after it, the closing of
+// the root included.
+func TestARemovalWhoseRootCannotBeClosedIsUnknown(t *testing.T) {
+	repo, path := fixture(t)
+	if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	failed := errors.New("close")
+	repo.close = func(fd int) error { return errors.Join(unix.Close(fd), failed) }
+	if err := repo.Clear(); !errors.Is(err, failed) || failure.Of(domain.Refused(err)) != failure.Unknown {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("the receipt is still there", err)
+	}
+}
