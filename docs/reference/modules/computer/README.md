@@ -37,4 +37,6 @@ The operations log has one owner per launch: `domain/audit` holds its admission,
 retention and terminal rules, `infra/repos/audit` its files,
 `app/services/audit` its use cases and `desktop/audit` its pipe methods and the
 observation of process ends. The core's own writes are synchronized before they
-are answered; recording never fails the operation it records.
+are answered; recording never fails the operation it records. No log call waits
+longer than ten seconds for its answer, and the core writes its own `hub.stop`:
+the start at Desktop's closing flush, the end after its other owners closed.

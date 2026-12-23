@@ -40,8 +40,18 @@ written and synchronized before it is answered.
 
 Recording is observability: `begin`, its completion callback and `record`
 validate bounded metadata, enqueue, and return without waiting. One batch is in
-flight at a time, in the order of recording. A workspace name change is sent
-between the entries recorded before and after it.
+flight at a time, in the order of recording, and a batch with its frame stays
+under 32 KiB, so that writing one does not make another request see
+backpressure. A workspace name change is sent between the entries recorded
+before and after it. At most 64 changes wait. Equal neighbours are one change
+and a change no queued entry depends on goes first. Where one with entries must
+go, they are stored as `[unknown workspace]` and counted as rejected metadata;
+no entry is ever named by a change it did not follow.
+
+The core answers a log call within ten seconds. Work that takes longer goes on,
+holding the log, and is answered `unknown` with `OPERATION_LOG_STALLED`; while it
+lasts later calls get that answer at once. A stalled log so never ends a pipe,
+and it does not hold up the close of the core.
 
 Retention runs with an append and at least once a day.
 Age retention deletes a complete segment only when its newest valid record is
@@ -214,7 +224,8 @@ closed schema.
 Desktop tells the core the owner's names; a name change cannot retrospectively
 resolve an earlier entry. The separate MCP process reads the current names from
 the core before serving tools; unanswered leaves its workspace targets unnamed.
-The names grant no access.
+The connector socket only reads them: a request that tells names is refused
+there and changes nothing. The names grant no access.
 
 Persisted targets contain owner labels and a bounded opaque SHA-256 identity of
 exact configured IDs, never raw caller IDs. Reads match that identity against the
@@ -272,7 +283,8 @@ and renderer fixtures, not live Go/provider, installed or native acceptance.
 | `computer_shell_start`, `computer_shell_read`, `computer_shell_cancel`                                                                            | ChatGPT                | Same adapter; executable name only, no command arguments/stdin/output                           |
 | `computer_connection_status`, `farol_connector_verify`, `farol_connector_verify_catalogue`                                                        | ChatGPT                | Same adapter's existing Go verification contracts                                               |
 | `codex_selected_thread_read`                                                                                                                      | Codex                  | Same adapter's selected read contract                                                           |
-| `hub.start`, `hub.stop`, `hub.lifecycle`, `connection.lifecycle`                                                                                  | Setup / You for stop   | Existing main-process Go host startup, ordered Quit closure and original lifecycle observations |
+| `hub.start`, `hub.lifecycle`, `connection.lifecycle`                                                                                              | Setup                  | Existing main-process Go host startup and original lifecycle observations                       |
+| `hub.stop`                                                                                                                                        | You                    | The Go core's own close, from Desktop's closing flush to the last owner                         |
 | `connection.health`                                                                                                                               | Setup                  | Original explicit and background connector health checks                                        |
 | `connection.start`, `connection.repair`, `connection.stop`                                                                                        | You / Setup for resume | Main process's original connector lifecycle functions, including automatic calls                |
 | `chatgpt.open-sign-in`, `chatgpt.observe-sign-in`, `chatgpt.verify`, `computer.verify-workspace`, `computer.check-folder`                         | Setup                  | Validated `configureProduct` use-case boundary                                                  |
@@ -305,16 +317,25 @@ twice.
 While no core is attached, entries wait in that queue and are sent once it is.
 A batch is kept for another attempt only when nothing of it left the process. A
 batch whose answer is lost, or that the core could not write, is counted as
-unrecorded and is never sent again. Logging failures never escape into
-operations.
+unrecorded and is never sent again. A writer sends its counters only while the
+core has not confirmed saving them; where a lookup carries none, the stored ones
+count. Logging failures never escape into operations.
 
 Quit flushes the log before it closes the core, within half of the existing
-recording reserve: the queue is sent, the core ends its observation of process
-ends after the turn in progress, and the writer's counters are stored. The record
-step takes the same answer and warns `FAROL_OPERATIONS_LOG_FLUSH_UNCONFIRMED`
-when it was not confirmed; child drain, lease retention and release, the Quit
-receipt and the run marker keep their ordering. What is recorded after that
-flush, including lifecycle observations of the core's own closing, is not stored.
+recording reserve: the batch in flight is joined, the queue is sent, the core
+ends its observation of process ends after the turn in progress, and the writer's
+counters are stored. A request that was provably not taken is asked again until
+the deadline. The core waits at most 500 ms for that turn and otherwise answers
+that it did not drain. The record step takes the same answer and warns
+`FAROL_OPERATIONS_LOG_FLUSH_UNCONFIRMED` when it was not confirmed; child drain,
+lease retention and release, the Quit receipt and the run marker keep their
+ordering. What Desktop records after that flush is not stored.
+
+The core records its own stop as `hub.stop`, with source `You`. It writes the
+start when Desktop's closing flush arrives and the end after its other owners
+closed: `done` when all closed, `unknown` when one did not confirm. A core that
+is killed before that, or whose log is stalled, leaves the start unanswered, and
+the next run shows it as any other interrupted operation.
 MCP exit gives its own flush 250 ms. An operations entry is not a clean-Quit
 receipt. A crash or forced exit can lose the observations still queued or in
 flight. Previously stored observations remain immutable.
@@ -322,8 +343,13 @@ flight. Previously stored observations remain immutable.
 Snapshots never prune and never wait for the queue. A 100 ms read deadline
 returns the last snapshot marked as still reading, so a stalled profile disk
 cannot hang Activity or the support operation. Fresh process-local loss counters
-are still included, and reads are coalesced. The support report is a
-point-in-time view, not a flush acknowledgement.
+are still included, and reads are coalesced. Only a successful read is kept. A
+failed one answers the last good rows marked incomplete and claims no running
+operation; without a core it does so at once and counts the waiting entries as
+missing. The next successful or unchanged answer clears the mark. The
+interrupted-command notice is decided only on a complete read and is otherwise
+not written. The support report is a point-in-time view, not a flush
+acknowledgement.
 
 Activity reads the same durable snapshot as Home's Recent activity. It offers
 source/outcome filters, search and expandable details. Unknown/pending rows link
