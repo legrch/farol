@@ -162,6 +162,31 @@ describe("clean connector resume across builds", () => {
     };
     return { input, ports, order, current };
   }
+  it.each(["edited", "given a task route", "not ready"] as const)(
+    "checks and starts nothing when settings were %s while Go planned",
+    async (change) => {
+      const f = fixture();
+      let unreadable = false;
+      const ports = {
+        ...f.ports,
+        rules: async (...asked: Parameters<typeof goSettingsRules>) => {
+          const answer = await goSettingsRules(...asked);
+          if (change === "not ready") unreadable = true;
+          else f.current.revision++;
+          if (change === "given a task route")
+            f.current.nativeHosts.taskRoute = {} as never;
+          return answer;
+        },
+        current: (): ProductConfigurationSnapshot =>
+          unreadable
+            ? { status: "error", error: "SETTINGS_READ_FAILED" }
+            : f.ports.current(),
+      };
+      expect(await resumeComputerConnector(f.input, ports)).toBe("skipped");
+      expect(f.order).toEqual([]);
+    },
+  );
+
   it("refreshes the exact saved workspace before starting a new-build connection", async () => {
     const f = fixture();
     expect(await resumeComputerConnector(f.input, f.ports)).toBe("started");
@@ -343,10 +368,11 @@ describe("clean connector resume across builds", () => {
   });
   it("refuses a configuration error after awaiting verification", async () => {
     const f = fixture();
-    f.ports.current = () => ({
-      status: "error",
-      error: "CONFIG_RENAME_REQUIRED",
-    });
+    const current = f.ports.current;
+    f.ports.current = () =>
+      f.order.length === 0
+        ? current()
+        : { status: "error", error: "CONFIG_RENAME_REQUIRED" };
     expect(await resumeComputerConnector(f.input, f.ports)).toBe(
       "verification-refused",
     );

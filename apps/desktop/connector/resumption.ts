@@ -241,8 +241,15 @@ export async function resumeComputerConnector(
   }>,
 ): Promise<"skipped" | "verification-refused" | "started" | "start-refused"> {
   if (!ports.mayContinue()) return "skipped";
+  const sent =
+    input.snapshot.status === "ready" ? input.snapshot.settings.revision : null;
   const plan = await planConnectorResume(ports.rules, input);
   if (!ports.mayContinue() || !plan.resume || input.snapshot.status !== "ready")
+    return "skipped";
+  // The plan is about the settings that were sent. A write since then, a task
+  // route chosen meanwhile included, leaves nothing to check or start.
+  const asked = ports.current();
+  if (asked.status !== "ready" || asked.settings.revision !== sent)
     return "skipped";
   let before = structuredClone(input.snapshot.settings);
   for (const workspaceId of plan.order) {
