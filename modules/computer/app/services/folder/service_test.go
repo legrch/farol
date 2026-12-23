@@ -43,6 +43,13 @@ type world struct {
 	calls              []string
 	// during runs while a folder is read.
 	during func()
+	// landed are the writes that reach the document though their answer is
+	// replaced.
+	landed map[string]bool
+	// reading runs while the historical journal is read.
+	reading func()
+	// hides is the write after which the document cannot be shown.
+	hides string
 	// answers replace what the owners would say.
 	recorded  map[string]capability.Recorded
 	failed    error
@@ -106,11 +113,19 @@ func (w *world) called(kind string) int {
 	return count
 }
 
-func (w *world) Current(context.Context) *document.Object { return w.doc }
+func (w *world) Current(context.Context) *document.Object {
+	if w.hides != "" && w.called(w.hides) != 0 {
+		return nil
+	}
+	return w.doc
+}
 
 func (w *world) write(kind string, change settings.Change) capability.Recorded {
 	w.note(kind)
 	if answer, scripted := w.recorded[kind]; scripted {
+		if w.landed[kind] {
+			w.doc, _ = change(w.doc)
+		}
 		return answer
 	}
 	next, err := change(w.doc)
@@ -149,6 +164,9 @@ func (w *world) MarkUnknown(_ context.Context, workspaceID string) capability.Re
 }
 func (w *world) Read(context.Context, capability.FolderPending) (*capability.FolderRecorded, error) {
 	w.note("journal")
+	if w.reading != nil {
+		w.reading()
+	}
 	return w.journal, w.unreadable
 }
 func (w *world) ClearEdit(context.Context, string) capability.Recorded {

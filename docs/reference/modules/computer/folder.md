@@ -56,6 +56,14 @@ Decided differences:
   nothing; the desktop recorded a failed check. List, search and the preview of
   an edit only read and record nothing, so they keep answering as the desktop
   did, with `WORKSPACE_READ_FAILED`.
+- The outcome of a historical record that is prepared or unknown is offered only
+  once the Computer carries its mark. Where the mark cannot be written the look
+  answers `WORKSPACE_MUTATION_RESULT_PENDING`, keeps the pending edit and tries
+  again next time, and an acknowledgement is refused the same way while the mark
+  does not stand. A write whose answer was lost is settled by reading the
+  document. A folder that was removed meanwhile has nothing left to mark. A record
+  that cannot be read is acknowledged as before. The desktop still clears such an
+  edit whether or not its mark was written (`apps/desktop/configuration/computer.ts`).
 - Only a proven absence makes a folder gone: nothing at the path, no directory
   there, or a link on the way. The desktop read every failed `lstat` or
   `realpath` as gone. A folder that may not be opened is asked about its links
