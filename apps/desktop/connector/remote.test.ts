@@ -32,6 +32,8 @@ type Script = Readonly<{
   done?: Omit<ComputerTunnelDone, "job"> | "lost" | "never";
   refused?: string;
   state?: Partial<ComputerTunnelState>;
+  // Holds back the answer that names the job.
+  held?: Promise<void>;
 }>;
 
 function core() {
@@ -79,6 +81,9 @@ function core() {
         };
       }
       const name = method.slice("computer.tunnel.".length);
+      // Go answers a withdraw with the job it was told of, and runs nothing.
+      if (name === "withdraw")
+        return { ...outcome, status: "ok" as const, data: body };
       const script = scripts.get(name)?.shift() ?? { done: { status: "ok" } };
       if (script.refused)
         return {
@@ -99,6 +104,7 @@ function core() {
       Object.assign(state, script.state);
       if (script.done !== "never")
         queue.push({ done: { job, ...script.done! } });
+      await script.held;
       return { ...outcome, status: "ok" as const, data: { job } };
     },
   } as unknown as Client;
@@ -316,6 +322,10 @@ describe("the desktop's side of Go's tunnel", () => {
     closed = true;
     await expect(starting).rejects.toThrow("closed");
     expect(tunnel.isRunning()).toBe(true);
+    // Go is told which job is no longer admitted, once, and nothing is stopped.
+    await vi.waitFor(() => expect(host.sent("withdraw")).toHaveLength(1));
+    expect(host.sent("withdraw")[0]!.body).toEqual({ job: "1" });
+    expect(host.sent("stop")).toEqual([]);
     host.on("stop", stopped);
     // The abandoned start's answer arrives withdrawn, as Go sends it.
     host.queue.push({
@@ -327,6 +337,77 @@ describe("the desktop's side of Go's tunnel", () => {
     });
     await tunnel.stop();
     await vi.waitFor(() => expect(tunnel.isRunning()).toBe(false));
+  });
+
+  it("withdraws a job that is named only after admission went", async () => {
+    const host = core();
+    const tunnel = runtime(host);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    host.on("start", { done: "never", held });
+    let closed = false;
+    const starting = tunnel.start({
+      ...start,
+      beforeEffect: () => {
+        if (closed) throw new Error("closed");
+      },
+    });
+    await vi.waitFor(() => expect(host.sent("start")).toHaveLength(1));
+    closed = true;
+    await expect(starting).rejects.toThrow("closed");
+    expect(host.sent("withdraw")).toEqual([]);
+    release();
+    await vi.waitFor(() => expect(host.sent("withdraw")).toHaveLength(1));
+    expect(host.sent("withdraw")[0]!.body).toEqual({ job: "1" });
+    host.queue.push({ done: { job: "1", status: "ok" } });
+  });
+
+  it("withdraws a configuration and still waits for what Go says", async () => {
+    const host = core();
+    const tunnel = runtime(host);
+    host.on("configure", { done: "never" });
+    let closed = false;
+    let settled = false;
+    const configuring = tunnel
+      .configure({
+        ...configuration,
+        beforeEffect: () => {
+          if (closed) throw new Error("closed");
+        },
+      })
+      .finally(() => (settled = true));
+    const refused = expect(configuring).rejects.toThrow(
+      "CONNECTOR_ADMISSION_WITHDRAWN",
+    );
+    await vi.waitFor(() => expect(host.sent("configure")).toHaveLength(1));
+    closed = true;
+    await vi.waitFor(() => expect(host.sent("withdraw")).toHaveLength(1));
+    expect(host.sent("withdraw")[0]!.body).toEqual({ job: "1" });
+    // The write may have run, so only Go's answer ends the wait.
+    expect(settled).toBe(false);
+    host.queue.push({
+      done: {
+        job: "1",
+        status: "refused",
+        code: "CONNECTOR_ADMISSION_WITHDRAWN",
+      },
+    });
+    await refused;
+  });
+
+  it("withdraws nothing for a call that already ended", async () => {
+    const host = core();
+    const tunnel = runtime(host);
+    let closed = false;
+    const beforeEffect = () => {
+      if (closed) throw new Error("closed");
+    };
+    await tunnel.configure({ ...configuration, beforeEffect });
+    host.on("start", ready);
+    await tunnel.start({ ...start, beforeEffect });
+    closed = true;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(host.sent("withdraw")).toEqual([]);
   });
 
   it("observes an exit, its report and what Go judges", async () => {

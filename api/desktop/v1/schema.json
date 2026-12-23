@@ -145,6 +145,7 @@
     "computer.tunnel.observe": "read",
     "computer.tunnel.stop": "effect",
     "computer.tunnel.probe": "read",
+    "computer.tunnel.withdraw": "effect",
     "task.registry.open": "effect",
     "task.registry.read": "read",
     "task.registry.admit": "effect",

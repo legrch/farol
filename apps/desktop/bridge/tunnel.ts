@@ -73,6 +73,15 @@ export class TunnelBridge {
   stop() {
     return this.submit("computer.tunnel.stop", "Empty", {}, true);
   }
+  /** Says that one job is no longer admitted. It stops nothing. */
+  withdraw(body: ComputerTunnelJob) {
+    return this.submit(
+      "computer.tunnel.withdraw",
+      "ComputerTunnelJob",
+      body as unknown as Json,
+      true,
+    );
+  }
   probe(body: ComputerTunnelProbe) {
     return this.submit(
       "computer.tunnel.probe",

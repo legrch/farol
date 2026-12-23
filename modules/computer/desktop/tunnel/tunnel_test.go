@@ -15,7 +15,8 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// owner is a scripted tunnel owner. gate, when set, holds a start until closed.
+// owner is a scripted tunnel owner. gate, when set, holds a start or a
+// configuration until closed, and checked keeps what its check then said.
 type owner struct {
 	mutex    sync.Mutex
 	calls    []string
@@ -51,19 +52,23 @@ func (o *owner) Verify(context.Context, client.TunnelExecutable) error {
 	o.call("verify")
 	return o.err
 }
-func (o *owner) Configure(context.Context, client.TunnelConfiguration) error {
+func (o *owner) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
 	o.call("configure")
+	o.hold(ctx, configuration.Check)
 	return o.err
 }
 func (o *owner) Doctor(context.Context, client.TunnelDoctor) error { o.call("doctor"); return o.err }
 func (o *owner) Start(ctx context.Context, start client.TunnelStart) (*client.TunnelStarted, error) {
 	o.call("start")
+	o.hold(ctx, start.Check)
+	return o.started, o.err
+}
+func (o *owner) hold(ctx context.Context, check func(context.Context) error) {
 	if o.gate != nil {
 		close(o.entered)
 		<-o.gate
-		o.checked = start.Check(ctx)
+		o.checked = check(ctx)
 	}
-	return o.started, o.err
 }
 func (o *owner) Stop() error               { o.call("stop"); return o.err }
 func (o *owner) State() client.TunnelState { return o.state }
@@ -222,6 +227,52 @@ func TestAStopWinsOverALaterStart(t *testing.T) {
 	s.done(start)
 	if !errors.Is(s.owner.checked, errStopped) {
 		t.Fatal("a start under way was not withdrawn", s.owner.checked)
+	}
+}
+
+// A withdrawn call is refused where its owner asks last, without a Stop: the
+// stop count stays, nothing is ended, and only the named job is withdrawn.
+func TestAWithdrawnJobIsNoLongerAdmitted(t *testing.T) {
+	calls := map[string]struct {
+		method string
+		body   any
+	}{
+		"start":     {"computer.tunnel.start", starting("0")},
+		"configure": {"computer.tunnel.configure", wire.ComputerTunnelConfigure{Host: host}},
+	}
+	for name, c := range calls {
+		for _, withdraws := range []bool{true, false} {
+			s := serve(t)
+			s.owner.started = &client.TunnelStarted{Outcome: client.TunnelReady, RuntimeGeneration: "generation"}
+			s.owner.gate, s.owner.entered = make(chan struct{}), make(chan struct{})
+			out := s.call(c.method, c.body)
+			<-s.owner.entered
+			var job wire.ComputerTunnelJob
+			if err := json.Unmarshal(out.Data, &job); err != nil {
+				t.Fatal(err)
+			}
+			if !withdraws {
+				job.Job += "0"
+			}
+			if answer := s.call("computer.tunnel.withdraw", job); answer.Status != "ok" {
+				t.Fatal(name, answer)
+			}
+			close(s.owner.gate)
+			s.done(out)
+			if errors.Is(s.owner.checked, errStopped) != withdraws || (s.owner.checked == nil) == withdraws {
+				t.Fatal(name, withdraws, s.owner.checked)
+			}
+			// A late withdraw finds no job and changes nothing.
+			s.call("computer.tunnel.withdraw", job)
+			state := s.observe(wire.ComputerTunnelObserve{}).State
+			if said := s.owner.said(); len(said) != 1 || state.Stops != "0" || len(s.adapter.running) != 0 {
+				t.Fatal(name, said, state.Stops, s.adapter.running)
+			}
+			s.owner.gate = nil
+			if got := s.done(s.call(c.method, c.body)); got.Status != "ok" {
+				t.Fatal(name, "a later call is refused", got)
+			}
+		}
 	}
 }
 

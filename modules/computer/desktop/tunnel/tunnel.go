@@ -5,6 +5,9 @@
 // A refused answer says that the call changed nothing. An unknown one says that
 // it may have: the owner then refuses to configure, start or stop again. A Stop
 // wins over every start the desktop asked for before it saw that stop.
+//
+// The desktop may also withdraw one call without stopping anything: what that
+// call has not yet spawned or written, it then never does.
 package tunnel
 
 import (
@@ -53,12 +56,14 @@ type Adapter struct {
 	stops  uint64
 	number uint64
 	shut   bool
+	// running holds the jobs under way: true once the desktop withdrew one.
+	running map[string]bool
 }
 
 // New serves the owner build makes once the desktop names its host.
 func New(build Build) *Adapter {
 	stop, cancel := context.WithCancel(context.Background())
-	return &Adapter{build: build, queue: newQueue(), stop: stop, cancel: cancel}
+	return &Adapter{build: build, queue: newQueue(), stop: stop, cancel: cancel, running: map[string]bool{}}
 }
 
 // Methods exposes the tunnel owner and its queue.
@@ -69,6 +74,7 @@ func (a *Adapter) Methods() map[string]desktop.Method {
 		"computer.tunnel.stop":      effect("Empty", a.end),
 		"computer.tunnel.doctor":    read("ComputerTunnelDoctor", a.doctor),
 		"computer.tunnel.probe":     read("ComputerTunnelProbe", a.probe),
+		"computer.tunnel.withdraw":  effect("ComputerTunnelJob", a.withdraw),
 		"computer.tunnel.observe":   {Concurrent: true, Handle: a.observe},
 	}
 }
@@ -120,7 +126,7 @@ func (a *Adapter) use(wanted wire.ComputerTunnelHost) (client.Tunnel, uint64, st
 
 // job runs one longer call. Its result goes through the queue under the number
 // answered now.
-func (a *Adapter) job(run func(context.Context) wire.ComputerTunnelDone) (*desktop.Outcome, error) {
+func (a *Adapter) job(run func(ctx context.Context, number string) wire.ComputerTunnelDone) (*desktop.Outcome, error) {
 	a.mutex.Lock()
 	if a.shut {
 		a.mutex.Unlock()
@@ -128,27 +134,44 @@ func (a *Adapter) job(run func(context.Context) wire.ComputerTunnelDone) (*deskt
 	}
 	a.number++
 	number := strconv.FormatUint(a.number, 10)
+	a.running[number] = false
 	a.jobs.Add(1)
 	a.mutex.Unlock()
 	go func() {
 		defer a.jobs.Done()
-		done := run(a.stop)
+		done := run(a.stop, number)
+		a.mutex.Lock()
+		delete(a.running, number)
+		a.mutex.Unlock()
 		done.Job = number
 		a.queue.push(item{done: &done})
 	}()
 	return desktop.ShapedResult("ComputerTunnelJob", wire.ComputerTunnelJob{Job: number}, nil)
 }
 
-// since withdraws a call once a Stop arrived after it.
-func (a *Adapter) since(seen uint64) func(context.Context) error {
+// admitted is the check of one job. It refuses once a Stop arrived after the
+// call, or the desktop withdrew the job.
+func (a *Adapter) admitted(seen uint64, number string) func(context.Context) error {
 	return func(context.Context) error {
 		a.mutex.Lock()
 		defer a.mutex.Unlock()
-		if a.stops != seen {
+		if a.stops != seen || a.running[number] {
 			return errStopped
 		}
 		return nil
 	}
+}
+
+// withdraw marks one job under way as no longer admitted. It stops nothing that
+// runs and moves no stop count. A job that ended, or was never made, is left
+// alone.
+func (a *Adapter) withdraw(body wire.ComputerTunnelJob) (*desktop.Outcome, error) {
+	a.mutex.Lock()
+	if _, under := a.running[body.Job]; under {
+		a.running[body.Job] = true
+	}
+	a.mutex.Unlock()
+	return desktop.ShapedResult("ComputerTunnelJob", body, nil)
 }
 
 func executable(selected wire.ComputerTunnelExecutable) client.TunnelExecutable {
@@ -160,10 +183,10 @@ func (a *Adapter) configure(body wire.ComputerTunnelConfigure) (*desktop.Outcome
 	if code != "" {
 		return refused(code)
 	}
-	return a.job(func(ctx context.Context) wire.ComputerTunnelDone {
+	return a.job(func(ctx context.Context, number string) wire.ComputerTunnelDone {
 		return ended(owner.Configure(ctx, client.TunnelConfiguration{
 			Executable: executable(body.Executable), TunnelID: body.TunnelId, CredentialReference: body.CredentialReference,
-			MCP: client.TunnelMCP{Electron: body.Electron, Entry: body.Entry, LaunchContract: body.LaunchContract}, Check: a.since(stops),
+			MCP: client.TunnelMCP{Electron: body.Electron, Entry: body.Entry, LaunchContract: body.LaunchContract}, Check: a.admitted(stops, number),
 		}))
 	})
 }
@@ -173,8 +196,8 @@ func (a *Adapter) doctor(body wire.ComputerTunnelDoctor) (*desktop.Outcome, erro
 	if code != "" {
 		return refused(code)
 	}
-	return a.job(func(ctx context.Context) wire.ComputerTunnelDone {
-		return ended(owner.Doctor(ctx, client.TunnelDoctor{Executable: executable(body.Executable), Check: a.since(stops)}))
+	return a.job(func(ctx context.Context, number string) wire.ComputerTunnelDone {
+		return ended(owner.Doctor(ctx, client.TunnelDoctor{Executable: executable(body.Executable), Check: a.admitted(stops, number)}))
 	})
 }
 
@@ -193,10 +216,10 @@ func (a *Adapter) start(body wire.ComputerTunnelStart) (*desktop.Outcome, error)
 	if known != stops {
 		return refused(withdrawn)
 	}
-	return a.job(func(ctx context.Context) wire.ComputerTunnelDone {
+	return a.job(func(ctx context.Context, number string) wire.ComputerTunnelDone {
 		started, err := owner.Start(ctx, client.TunnelStart{
 			Executable: executable(body.Executable), ConnectorGeneration: connectorGeneration, ComputerGeneration: computerGeneration,
-			BuildID: body.BuildId, LaunchContractSHA256: body.LaunchContractSha256, Check: a.since(stops),
+			BuildID: body.BuildId, LaunchContractSHA256: body.LaunchContractSha256, Check: a.admitted(stops, number),
 		})
 		if err != nil {
 			return ended(err)
@@ -215,7 +238,7 @@ func (a *Adapter) end(wire.Empty) (*desktop.Outcome, error) {
 	a.stops++
 	owner := a.owner
 	a.mutex.Unlock()
-	return a.job(func(context.Context) wire.ComputerTunnelDone {
+	return a.job(func(context.Context, string) wire.ComputerTunnelDone {
 		if owner == nil {
 			return ended(nil)
 		}
@@ -232,7 +255,7 @@ func (a *Adapter) probe(body wire.ComputerTunnelProbe) (*desktop.Outcome, error)
 	if body.ExpectedPath != nil || body.ExpectedSha256 != nil {
 		selection.Expected = &client.TunnelExecutable{Path: value(body.ExpectedPath), SHA256: value(body.ExpectedSha256)}
 	}
-	return a.job(func(ctx context.Context) wire.ComputerTunnelDone {
+	return a.job(func(ctx context.Context, _ string) wire.ComputerTunnelDone {
 		if body.VerifyOnly != nil && *body.VerifyOnly {
 			return ended(owner.Verify(ctx, client.TunnelExecutable{Path: body.ExecutablePath, SHA256: value(body.ExpectedSha256)}))
 		}

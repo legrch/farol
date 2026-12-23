@@ -78,6 +78,27 @@ func TestDoctorChecksTheProfile(t *testing.T) {
 	}
 }
 
+// A check that first refuses when asked last, right before the write, runs
+// nothing and latches nothing.
+func TestConfigureRunsNothingOnceWithdrawnAtDispatch(t *testing.T) {
+	h := newHarness(t, "ready")
+	configuration := h.configuration()
+	checks := 0
+	configuration.Check = func(context.Context) error {
+		if checks++; checks == 3 {
+			return errors.New("closed")
+		}
+		return nil
+	}
+	before := len(h.arguments())
+	if err := h.supervisor.Configure(context.Background(), configuration); !errors.Is(err, errWithdrawn) {
+		t.Fatal(err)
+	}
+	if len(h.arguments()) != before || h.supervisor.State().Unresolved {
+		t.Fatal(h.arguments(), h.supervisor.State())
+	}
+}
+
 // Nothing is run, and nothing latches, for a refused configuration or check.
 func TestConfigureAndDoctorRefuseBeforeAnyCommand(t *testing.T) {
 	h := newHarness(t, "ready")

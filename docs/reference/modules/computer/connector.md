@@ -326,13 +326,20 @@ replayed by the Go package.
 ### The desktop calls
 
 `modules/computer/desktop/tunnel` serves `computer.tunnel.{configure,doctor,start,
-observe,stop,probe}`. The longer calls answer with a job; `observe` with `next`
+observe,stop,probe,withdraw}`. The longer calls answer with a job; `observe` with `next`
 takes its result, or a lifecycle report, from a queue, and every answer carries the
 owner's state. A refused answer says that the call changed nothing and may be asked
 again. An unknown one says that it may have. Each Stop received is counted in the
 order of the pipe, and a start that names an older count is withdrawn, so a Stop
 wins over every start the desktop asked for before it saw that stop. The key never
 crosses: a configuration carries its `file:` reference.
+
+Admission can be withdrawn without a Stop. The desktop then sends `withdraw` with
+the job of its configure or start, and that job's check, asked last right before
+the write or the spawn, refuses. It stops nothing that runs and moves no count. A
+refused last check answers a start as `unreachable`. The desktop notices a
+withdrawal within 50 ms, so an effect that begins inside that time is not held
+back.
 
 `apps/desktop/connector/remote.ts` is the desktop's side. It keeps Go's last state
 for the callers that must answer at once, and what Go cannot know: that an answer

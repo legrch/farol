@@ -45,6 +45,16 @@ describe("tunnel transport", () => {
     expect(h.sent[0]!.operationId).toBeDefined();
   });
 
+  it("names the job it withdraws, as an effect", async () => {
+    const h = bridge();
+    expect(await h.tunnel.withdraw({ job: "1" })).toEqual({
+      status: "done",
+      job: "1",
+    });
+    expect(h.sent[0]!.method).toBe("computer.tunnel.withdraw");
+    expect(h.sent[0]!.operationId).toBeDefined();
+  });
+
   it.each<[string, Reply]>([
     ["a server refusal", { status: "refused", code: "invalid_request" }],
     [

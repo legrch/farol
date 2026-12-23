@@ -69,7 +69,7 @@ export class ConnectorRuntimeEffectUnknown extends Error {}
 export type TunnelLink = Readonly<{
   tunnel: Pick<
     TunnelBridge,
-    "configure" | "doctor" | "start" | "stop" | "probe" | "observe"
+    "configure" | "doctor" | "start" | "stop" | "probe" | "observe" | "withdraw"
   >;
   backendAvailable: boolean;
 }>;
@@ -163,19 +163,25 @@ export class SecureMcpConnectorRuntime {
     admitted(input.beforeEffect);
     const link = this.link();
     if (!link) throw new Error("CONNECTOR_CONFIGURE_FAILED");
-    const done = await this.call(link, "configure", () =>
-      link.tunnel.configure({
-        host: this.host(),
-        executable: {
-          path: input.executablePath,
-          sha256: input.executableSha256,
-        },
-        tunnelId: input.tunnelId,
-        credentialReference: input.credentialReference,
-        electron: input.mcp.electronPath,
-        entry: input.mcp.entryPath,
-        launchContract: input.mcp.launchContractPath,
-      }),
+    // The write may be under way when admission goes, so the answer is still
+    // waited for: only Go knows whether anything was written.
+    const done = await this.admittedCall(
+      link,
+      "configure",
+      () =>
+        link.tunnel.configure({
+          host: this.host(),
+          executable: {
+            path: input.executablePath,
+            sha256: input.executableSha256,
+          },
+          tunnelId: input.tunnelId,
+          credentialReference: input.credentialReference,
+          electron: input.mcp.electronPath,
+          entry: input.mcp.entryPath,
+          launchContract: input.mcp.launchContractPath,
+        }),
+      input.beforeEffect,
     );
     if (done.status === "ok") return;
     if (done.status === "unknown")
@@ -232,26 +238,34 @@ export class SecureMcpConnectorRuntime {
     const link = this.link();
     if (!link) return notStarted;
     this.starting++;
-    const answered = this.call(link, "start", () =>
-      link.tunnel.start({
-        host: this.host(),
-        executable: {
-          path: input.executablePath,
-          sha256: input.executableSha256,
-        },
-        connectorGeneration: String(input.connectorGeneration),
-        computerGeneration: String(input.computerGeneration),
-        buildId: input.buildId,
-        launchContractSha256: input.launchContractSha256,
-        // Go withdraws this start once it has seen a later Stop.
-        stops: this.state.stops,
-      }),
-    ).finally(() => {
-      this.starting--;
-    });
     // Withdrawal ends the wait, not the ownership: the start stays Go's to
     // finish, and Stop's to end.
-    const done = await unlessWithdrawn(answered, input.beforeEffect);
+    const done = await new Promise<Ended>((resolve, reject) => {
+      void this.admittedCall(
+        link,
+        "start",
+        () =>
+          link.tunnel.start({
+            host: this.host(),
+            executable: {
+              path: input.executablePath,
+              sha256: input.executableSha256,
+            },
+            connectorGeneration: String(input.connectorGeneration),
+            computerGeneration: String(input.computerGeneration),
+            buildId: input.buildId,
+            launchContractSha256: input.launchContractSha256,
+            // Go withdraws this start once it has seen a later Stop.
+            stops: this.state.stops,
+          }),
+        input.beforeEffect,
+        reject,
+      )
+        .finally(() => {
+          this.starting--;
+        })
+        .then(resolve, reject);
+    });
     if (
       done.status === "ok" &&
       done.outcome !== undefined &&
@@ -457,15 +471,50 @@ export class SecureMcpConnectorRuntime {
     return core;
   }
 
+  // One effect under the caller's admission. Once that is withdrawn Go is told,
+  // so that what the job has not yet spawned or written it never does; the
+  // answer may name the job only after that. `left` hears the caller's error.
+  private admittedCall(
+    link: TunnelLink,
+    effect: Effect,
+    submit: () => Promise<TunnelSubmission>,
+    beforeEffect: (() => void) | undefined,
+    left?: (error: unknown) => void,
+  ): Promise<Ended> {
+    let job: string | undefined;
+    let gone = false;
+    const tell = () => {
+      if (gone && job !== undefined) void link.tunnel.withdraw({ job });
+    };
+    const timer =
+      beforeEffect &&
+      setInterval(() => {
+        try {
+          beforeEffect();
+        } catch (error) {
+          clearInterval(timer);
+          gone = true;
+          tell();
+          left?.(error);
+        }
+      }, withdrawalPollMillis);
+    return this.call(link, effect, submit, (named) => {
+      job = named;
+      tell();
+    }).finally(() => clearInterval(timer));
+  }
+
   private async call(
     link: TunnelLink,
     effect: Effect | null,
     submit: () => Promise<TunnelSubmission>,
+    named?: (job: string) => void,
   ): Promise<Ended> {
     this.bound = link;
     const sent = await submit();
     if (sent.status === "refused") return sent;
     if (sent.status === "done") {
+      named?.(sent.job);
       const done = await this.completion(link, sent.job);
       if (done) return done;
     }
@@ -587,31 +636,6 @@ function admitted(beforeEffect?: () => void): void {
     beforeEffect?.();
   } catch {
     throw new Error("CONNECTOR_ADMISSION_WITHDRAWN");
-  }
-}
-
-// Ends the wait once the caller's admission is withdrawn, with its own error.
-async function unlessWithdrawn<T>(
-  answer: Promise<T>,
-  beforeEffect: (() => void) | undefined,
-): Promise<T> {
-  if (!beforeEffect) return answer;
-  let timer: ReturnType<typeof setInterval> | undefined;
-  try {
-    return await Promise.race([
-      answer,
-      new Promise<never>((_, reject) => {
-        timer = setInterval(() => {
-          try {
-            beforeEffect();
-          } catch (error) {
-            reject(error);
-          }
-        }, withdrawalPollMillis);
-      }),
-    ]);
-  } finally {
-    clearInterval(timer);
   }
 }
 
