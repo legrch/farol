@@ -16,7 +16,9 @@ type Operations struct {
 	Active     []string
 }
 
-// value claims an operation as under way only from a read that lost nothing.
+// value claims an operation as under way only from a read that lost nothing,
+// and never one whose end the read holds: the desktop may have named it before
+// that end was written.
 func (o Operations) value() *document.Object {
 	rejections := []any{}
 	for _, rejection := range o.Counters.RecentRejections {
@@ -28,8 +30,16 @@ func (o Operations) value() *document.Object {
 	}
 	active := []any{}
 	if !o.Incomplete && o.Corrupt == 0 && o.Counters.WriteFailures == 0 && o.Counters.DroppedEntries == 0 {
+		ended := map[string]bool{}
+		for _, each := range o.Entries {
+			if each.Lifecycle != nil && each.Lifecycle.Phase == "observed" {
+				ended[each.Lifecycle.ID] = true
+			}
+		}
 		for _, id := range o.Active {
-			active = append(active, id)
+			if !ended[id] {
+				active = append(active, id)
+			}
 		}
 	}
 	entries := make([]any, len(o.Entries))

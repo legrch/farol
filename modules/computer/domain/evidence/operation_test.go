@@ -53,3 +53,16 @@ func TestActiveOperationsNeedACompleteRead(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// An operation whose end is among the entries is over, though the desktop named
+// it before that end was written.
+func TestAnEndedOperationIsNotUnderWay(t *testing.T) {
+	step := func(id, phase string) audit.Entry {
+		return audit.Entry{Lifecycle: &audit.Lifecycle{ID: id, Phase: phase}}
+	}
+	got := Operations{Entries: []audit.Entry{step("running", "started"), step("ended", "observed"), {}},
+		Active: []string{"running", "ended", "unwritten"}}.value().List("activeLifecycleIds")
+	if len(got) != 2 || got[0] != "running" || got[1] != "unwritten" {
+		t.Fatal(got)
+	}
+}
