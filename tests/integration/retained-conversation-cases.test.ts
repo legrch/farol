@@ -457,6 +457,10 @@ const ADDRESSES: readonly Readonly<{
     "https://chatgpt.com/",
     "not a url",
     `${ORIGIN}/chatgpt/c/12345678`,
+    // Hosts outside ASCII: a parser reads them, and they are not ChatGPT's.
+    "https://\u0447\u0430\u0442\u0433\u043f\u0442.com/c/12345678",
+    "https://ch\u0430tgpt.com/c/12345678",
+    "https://chatgpt.com.xn--p1ai/c/12345678",
   ].map((url) => ({ url, origin: null })),
   ...[
     [`${ORIGIN}/chatgpt/c/12345678`, ORIGIN],
@@ -528,6 +532,30 @@ describe("saved conversation golden rows", () => {
     const loads = [];
     for (const row of LOADS) loads.push(await loaded(row));
     await compare("retained-conversation-records.json", { saves, loads });
+  });
+
+  it("reports a record with a host outside ASCII as unavailable and keeps it", async () => {
+    const root = await temporaryRoot();
+    const bytes = text({
+      conversationUrl: "https://ch\u0430tgpt.com/c/12345678",
+    });
+    const target = path.join(root, FILE);
+    await fs.writeFile(target, bytes, { mode: 0o600 });
+    let store: unknown = null;
+    const result = await recoverChatGptConversation<
+      PrivateChatGptConversationStore,
+      ChatGptConversationRecord
+    >({
+      create: () => new PrivateChatGptConversationStore({ root }),
+      canonicalUrl: (url) => canonicalChatGptConversationUrl(url, null),
+      setStore: (value) => {
+        store = value;
+      },
+      setConversation: () => undefined,
+    });
+    expect(result).toEqual({ retainedUrl: null });
+    expect(store).toBeNull();
+    expect(await fs.readFile(target, "utf8")).toBe(bytes);
   });
 
   it("decides over the record as the fixture records it", async () => {
