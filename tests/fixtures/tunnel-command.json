@@ -1,4 +1,206 @@
 {
+  "configure": [
+    {
+      "profileRoot": "/private/state/connector/profiles",
+      "tunnelId": "tun_1",
+      "credentialReference": "file:/private/state/connector/control-plane-api-key",
+      "mcp": {
+        "electronPath": "/opt/host app/electron",
+        "entryPath": "/opt/host app/computer-mcp.cjs",
+        "launchContractPath": "/private/state/launch-contract.json"
+      },
+      "arguments": [
+        "init",
+        "--force",
+        "--sample",
+        "sample_mcp_stdio_local",
+        "--profile",
+        "farol",
+        "--profile-dir",
+        "/private/state/connector/profiles",
+        "--tunnel-id",
+        "tun_1",
+        "--control-plane-api-key-ref",
+        "file:/private/state/connector/control-plane-api-key",
+        "--health-listen-addr",
+        "127.0.0.1:0",
+        "--mcp-command",
+        "'/usr/bin/env' 'ELECTRON_RUN_AS_NODE=1' '/opt/host app/electron' '/opt/host app/computer-mcp.cjs' '--launch-contract' '/private/state/launch-contract.json'"
+      ],
+      "doctor": [
+        "doctor",
+        "--profile",
+        "farol",
+        "--profile-dir",
+        "/private/state/connector/profiles",
+        "--json",
+        "--explain"
+      ]
+    },
+    {
+      "profileRoot": "/r/profiles",
+      "tunnelId": "A.b:c-9_",
+      "credentialReference": "file:/it's/key",
+      "mcp": {
+        "electronPath": "/Applications/Host App.app/Contents/MacOS/Host App",
+        "entryPath": "/a/it's/computer-mcp.cjs",
+        "launchContractPath": "/private/state/$HOME `x` \"y\"/launch.json"
+      },
+      "arguments": [
+        "init",
+        "--force",
+        "--sample",
+        "sample_mcp_stdio_local",
+        "--profile",
+        "farol",
+        "--profile-dir",
+        "/r/profiles",
+        "--tunnel-id",
+        "A.b:c-9_",
+        "--control-plane-api-key-ref",
+        "file:/it's/key",
+        "--health-listen-addr",
+        "127.0.0.1:0",
+        "--mcp-command",
+        "'/usr/bin/env' 'ELECTRON_RUN_AS_NODE=1' '/Applications/Host App.app/Contents/MacOS/Host App' '/a/it'\\''s/computer-mcp.cjs' '--launch-contract' '/private/state/$HOME `x` \"y\"/launch.json'"
+      ],
+      "doctor": [
+        "doctor",
+        "--profile",
+        "farol",
+        "--profile-dir",
+        "/r/profiles",
+        "--json",
+        "--explain"
+      ]
+    }
+  ],
+  "refusedCommand": [
+    {
+      "mcp": {
+        "electronPath": "electron",
+        "entryPath": "/opt/host app/computer-mcp.cjs",
+        "launchContractPath": "/private/state/launch-contract.json"
+      },
+      "code": "CONNECTOR_MCP_COMMAND_INVALID"
+    },
+    {
+      "mcp": {
+        "electronPath": "/opt/host app/electron",
+        "entryPath": "",
+        "launchContractPath": "/private/state/launch-contract.json"
+      },
+      "code": "CONNECTOR_MCP_COMMAND_INVALID"
+    },
+    {
+      "mcp": {
+        "electronPath": "/opt/host app/electron",
+        "entryPath": "/opt/host app/computer-mcp.cjs",
+        "launchContractPath": "./launch.json"
+      },
+      "code": "CONNECTOR_MCP_COMMAND_INVALID"
+    },
+    {
+      "mcp": {
+        "electronPath": "/a\u0000b",
+        "entryPath": "/opt/host app/computer-mcp.cjs",
+        "launchContractPath": "/private/state/launch-contract.json"
+      },
+      "code": "CONNECTOR_MCP_COMMAND_INVALID"
+    },
+    {
+      "mcp": {
+        "electronPath": "/opt/host app/electron",
+        "entryPath": "/a\nb",
+        "launchContractPath": "/private/state/launch-contract.json"
+      },
+      "code": "CONNECTOR_MCP_COMMAND_INVALID"
+    },
+    {
+      "mcp": {
+        "electronPath": "/opt/host app/electron",
+        "entryPath": "/opt/host app/computer-mcp.cjs",
+        "launchContractPath": "/a\rb"
+      },
+      "code": "CONNECTOR_MCP_COMMAND_INVALID"
+    }
+  ],
+  "tunnelId": [
+    {
+      "value": "t",
+      "code": null
+    },
+    {
+      "value": "tun_1.x:y-z",
+      "code": null
+    },
+    {
+      "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "code": null
+    },
+    {
+      "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "code": "CONNECTOR_TUNNEL_ID_INVALID"
+    },
+    {
+      "value": "",
+      "code": "CONNECTOR_TUNNEL_ID_INVALID"
+    },
+    {
+      "value": "a b",
+      "code": "CONNECTOR_TUNNEL_ID_INVALID"
+    },
+    {
+      "value": "a/b",
+      "code": "CONNECTOR_TUNNEL_ID_INVALID"
+    },
+    {
+      "value": "a\n",
+      "code": "CONNECTOR_TUNNEL_ID_INVALID"
+    },
+    {
+      "value": "é",
+      "code": "CONNECTOR_TUNNEL_ID_INVALID"
+    }
+  ],
+  "credentialReference": [
+    {
+      "value": "file:/key",
+      "code": null
+    },
+    {
+      "value": "file:/a b/key",
+      "code": null
+    },
+    {
+      "value": "file:key",
+      "code": "CONNECTOR_CREDENTIAL_REFERENCE_INVALID"
+    },
+    {
+      "value": "file:",
+      "code": "CONNECTOR_CREDENTIAL_REFERENCE_INVALID"
+    },
+    {
+      "value": "/key",
+      "code": "CONNECTOR_CREDENTIAL_REFERENCE_INVALID"
+    },
+    {
+      "value": "env:KEY",
+      "code": "CONNECTOR_CREDENTIAL_REFERENCE_INVALID"
+    },
+    {
+      "value": "FILE:/key",
+      "code": "CONNECTOR_CREDENTIAL_REFERENCE_INVALID"
+    },
+    {
+      "value": "file:/a\u0000b",
+      "code": "CONNECTOR_CREDENTIAL_REFERENCE_INVALID"
+    },
+    {
+      "value": "sk-not-a-reference",
+      "code": "CONNECTOR_CREDENTIAL_REFERENCE_INVALID"
+    }
+  ],
   "run": [
     {
       "root": "/private/state/secure-mcp-connector",
