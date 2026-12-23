@@ -931,6 +931,26 @@ session(
   [...edited, stop, fire, command],
 );
 
+// Two rows the Go owner answers more narrowly than this desktop did: here an
+// effect that turned open behind the check is still recorded as drained, and a
+// Stop that had nothing to write still lets the run under way start.
+session(
+  "drain: the effect turns open behind the measurement",
+  {
+    document: "marked",
+    facts: { running: true },
+    during: [
+      { on: "measure", call: 1, act: { running: false, unresolved: true } },
+    ],
+  },
+  [launch],
+);
+session(
+  "edit: a Stop that wrote nothing, during the check",
+  { document: "ready", during: [{ on: "verify", call: 1, act: "noop-stop" }] },
+  [...edited],
+);
+
 // ---- the update that was called off
 
 type Update = Readonly<{
