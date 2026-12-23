@@ -96,6 +96,7 @@ vi.mock("../../apps/desktop/configuration/service", () => ({
         computer: { pendingEdit: null },
       },
     }),
+    captureLiveAttachment: async () => ({ ok: true }),
     attachComputerAuthority: () => {},
     attachSettingsDeliveryStore: () => {
       throw new Error("unused");

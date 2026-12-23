@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fixtureTaskSettingsCompare } from "../fixtures/task-settings-projection.ts";
-import {
-  ProductConfigurationService,
-  ProductSettingsStore,
-} from "../../apps/desktop/configuration/product";
+import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
+import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
 import {
   ProductConfigurationCommandSchema,

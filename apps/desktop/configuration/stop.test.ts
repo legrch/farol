@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
 
 import { ownerComputerConsentDigest } from "../../../src/modules/computer/infra/repo/consent";
 import { defaultSettings } from "../../../src/apps/desktop/settings/rules";
@@ -16,6 +19,9 @@ import {
   settingsDocumentDigest,
   type OriginalStopSelection,
 } from "./stop";
+import { settingsCommand, settingsFacts, type SettingsRules } from "./policy";
+import { ProductConfigurationService, ProductSettingsStore } from "./product";
+import { goSettingsRules } from "../../../tests/support/rules";
 
 const uuid = "12345678-1234-4234-8234-123456789abc";
 const other = "22345678-1234-4234-8234-123456789abc";
@@ -110,10 +116,29 @@ const originalStopSelectionRefusal = (
   settings: ProductSettings,
   selection: OriginalStopSelection,
 ) => selectionRefusal(settings, selection, ownerComputerConsentDigest);
-const originalStopCandidate = (
+// Go's stopped publication of the settings, as the service asks for it.
+async function publication(settings: ProductSettings): Promise<string> {
+  const ruling = await goSettingsRules(
+    settings.revision,
+    settingsFacts(settings),
+    settingsCommand({
+      kind: "publishStop",
+      input: { purpose: "stop", revision: settings.revision },
+    }),
+  );
+  if (ruling.status !== "answered") throw new Error(ruling.code);
+  return ruling.patch;
+}
+const originalStopCandidate = async (
   settings: ProductSettings,
   selection: OriginalStopSelection,
-) => candidateOf(settings, selection, ownerComputerConsentDigest);
+) =>
+  candidateOf(
+    settings,
+    selection,
+    ownerComputerConsentDigest,
+    await publication(settings),
+  );
 const originalStopReadbackMatches = (
   readback: ProductSettings,
   candidate: ProductSettings,
@@ -258,11 +283,14 @@ describe("originalStopSelectionRefusal", () => {
 });
 
 describe("originalStopCandidate", () => {
-  it("drops the runtime, challenge and attachment and advances the revision", () => {
+  it("drops the runtime, challenge and attachment and advances the revision", async () => {
     const settings = connected();
     expect(settings.connectors.secureMcp.attachment).not.toBeNull();
     const before = structuredClone(settings);
-    const result = originalStopCandidate(settings, selectionFor(settings));
+    const result = await originalStopCandidate(
+      settings,
+      selectionFor(settings),
+    );
     expect(result.kind).toBe("candidate");
     if (result.kind !== "candidate") return;
     const next = result.settings;
@@ -283,44 +311,61 @@ describe("originalStopCandidate", () => {
     expect(settings).toEqual(before);
   });
 
-  it("keeps a setup-level fence it does not own", () => {
-    const settings = withConnector(connected(), {}, { outcomeUnknown: true });
-    const result = originalStopCandidate(settings, selectionFor(settings));
+  it("keeps a setup-level fence it does not own", async () => {
+    // Only a pending app check leaves a fenced connector stoppable.
+    const settings = withConnector(
+      connected(),
+      { appVerificationPending: true },
+      { outcomeUnknown: true },
+    );
+    const result = await originalStopCandidate(
+      settings,
+      selectionFor(settings),
+    );
     expect(result.kind).toBe("candidate");
     if (result.kind !== "candidate") return;
     expect(result.settings.setup.connect.outcomeUnknown).toBe(true);
   });
 
-  it("stops a connector that holds only a challenge", () => {
+  it("stops a connector that holds only a challenge", async () => {
     const settings = withConnector(connected(), { runtime: null });
-    const result = originalStopCandidate(settings, selectionFor(settings));
+    const result = await originalStopCandidate(
+      settings,
+      selectionFor(settings),
+    );
     expect(result.kind).toBe("candidate");
   });
 
-  it("refuses when there is nothing to stop", () => {
+  it("refuses when there is nothing to stop", async () => {
     const settings = withConnector(connected(), {
       runtime: null,
       challenge: null,
       attachment: null,
     });
-    expect(originalStopCandidate(settings, selectionFor(settings))).toEqual({
+    expect(
+      await originalStopCandidate(settings, selectionFor(settings)),
+    ).toEqual({
       kind: "refused",
       cause: "nothing_to_stop",
     });
   });
 
-  it("refuses a candidate the schema does not accept", () => {
+  it("refuses a candidate the schema does not accept", async () => {
     const settings = { ...connected(), general: null } as never;
-    expect(originalStopCandidate(settings, selectionFor(connected()))).toEqual({
-      kind: "refused",
-      cause: "candidate_invalid",
-    });
+    expect(
+      candidateOf(
+        settings,
+        selectionFor(connected()),
+        ownerComputerConsentDigest,
+        await publication(connected()),
+      ),
+    ).toEqual({ kind: "refused", cause: "candidate_invalid" });
   });
 
-  it("refuses a candidate whose owner consent no longer matches the selection", () => {
+  it("refuses a candidate whose owner consent no longer matches the selection", async () => {
     const settings = connected();
     expect(
-      originalStopCandidate(
+      await originalStopCandidate(
         settings,
         selectionFor(settings, { consentDigest: sha("f") }),
       ),
@@ -329,10 +374,10 @@ describe("originalStopCandidate", () => {
 });
 
 describe("originalStopPlan and originalStopReceipt", () => {
-  it("binds the original and next documents and the selection into the plan", () => {
+  it("binds the original and next documents and the selection into the plan", async () => {
     const settings = connected();
     const selection = selectionFor(settings);
-    const result = originalStopCandidate(settings, selection);
+    const result = await originalStopCandidate(settings, selection);
     if (result.kind !== "candidate") throw new Error("candidate expected");
     const plan = originalStopPlan(settings, result.settings, selection);
     expect(plan).toEqual({
@@ -347,7 +392,7 @@ describe("originalStopPlan and originalStopReceipt", () => {
     });
   });
 
-  it("certifies exactly the admitted plan, field for field", () => {
+  it("certifies exactly the admitted plan, field for field", async () => {
     const plan = {
       effectId: effect,
       expectedRevision: "3",
@@ -370,17 +415,17 @@ describe("originalStopPlan and originalStopReceipt", () => {
 });
 
 describe("originalStopReadbackMatches", () => {
-  function admitted() {
+  async function admitted() {
     const settings = connected();
     const selection = selectionFor(settings);
-    const result = originalStopCandidate(settings, selection);
+    const result = await originalStopCandidate(settings, selection);
     if (result.kind !== "candidate") throw new Error("candidate expected");
     const plan = originalStopPlan(settings, result.settings, selection);
     return { candidate: result.settings, plan, selection };
   }
 
-  it("accepts the exact admitted candidate read back", () => {
-    const { candidate, plan, selection } = admitted();
+  it("accepts the exact admitted candidate read back", async () => {
+    const { candidate, plan, selection } = await admitted();
     expect(
       originalStopReadbackMatches(
         structuredClone(candidate),
@@ -391,8 +436,8 @@ describe("originalStopReadbackMatches", () => {
     ).toBe(true);
   });
 
-  it("does not accept other bytes, so the service answers UNKNOWN", () => {
-    const { candidate, plan, selection } = admitted();
+  it("does not accept other bytes, so the service answers UNKNOWN", async () => {
+    const { candidate, plan, selection } = await admitted();
     const crossed = structuredClone(candidate);
     crossed.general = { ...crossed.general, launchAtLogin: true } as never;
     expect(
@@ -400,8 +445,8 @@ describe("originalStopReadbackMatches", () => {
     ).toBe(false);
   });
 
-  it("does not accept a crossed owner-consent policy", () => {
-    const { candidate, plan, selection } = admitted();
+  it("does not accept a crossed owner-consent policy", async () => {
+    const { candidate, plan, selection } = await admitted();
     const crossed = structuredClone(candidate);
     crossed.computer.commands =
       crossed.computer.commands === "none" ? "verification" : "none";
@@ -410,8 +455,8 @@ describe("originalStopReadbackMatches", () => {
     ).toBe(false);
   });
 
-  it("does not accept a changed consent digest under a matching document digest", () => {
-    const { candidate, selection } = admitted();
+  it("does not accept a changed consent digest under a matching document digest", async () => {
+    const { candidate, selection } = await admitted();
     const readback = structuredClone(candidate);
     readback.computer.commands =
       readback.computer.commands === "none" ? "verification" : "none";
@@ -428,8 +473,8 @@ describe("originalStopReadbackMatches", () => {
     ).toBe(false);
   });
 
-  it("does not accept a revision other than the candidate's", () => {
-    const { candidate, selection } = admitted();
+  it("does not accept a revision other than the candidate's", async () => {
+    const { candidate, selection } = await admitted();
     const readback = { ...structuredClone(candidate) };
     const shifted = { ...candidate, revision: candidate.revision + 1 };
     // The plan binds the readback bytes, so only the revision check can refuse.
@@ -439,10 +484,40 @@ describe("originalStopReadbackMatches", () => {
     ).toBe(false);
   });
 
-  it("does not accept a readback of the original bytes", () => {
-    const { candidate, plan, selection } = admitted();
+  it("does not accept a readback of the original bytes", async () => {
+    const { candidate, plan, selection } = await admitted();
     expect(
       originalStopReadbackMatches(connected(), candidate, plan, selection),
     ).toBe(false);
+  });
+});
+
+describe("an original stop without a ruling", () => {
+  it.each<[string, SettingsRules]>([
+    ["refused", async () => ({ status: "refused", code: "refused" })],
+    ["not answered", () => Promise.reject(new Error("no core"))],
+  ])("is not written and admits no intent when %s", async (_, rules) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "farol-stop-"));
+    const store = new ProductSettingsStore({ root });
+    await store.save(connected());
+    const service = new ProductConfigurationService(store, {
+      settingsRules: rules,
+    });
+    await service.initialize();
+    const snapshot = service.snapshot();
+    if (snapshot.status !== "ready") throw new Error("settings missing");
+    const before = await store.load();
+    const admit = vi.fn(async () => undefined);
+
+    expect(
+      await service.commitOriginalStoppedSettings(
+        selectionFor(snapshot.settings),
+        admit,
+        () => true,
+      ),
+    ).toEqual({ status: "not_written" });
+    expect(admit).not.toHaveBeenCalled();
+    expect(await store.load()).toEqual(before);
+    await fs.rm(root, { recursive: true, force: true });
   });
 });

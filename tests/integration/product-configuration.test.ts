@@ -12,10 +12,10 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  ProductConfigurationService,
   ProductSettingsStore,
   workspaceCheckEvidence,
 } from "../../apps/desktop/configuration/product";
+import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
 import { PrivateConnectorKeyStore } from "../../apps/desktop/connector/key";
 import {
   ProductConfigurationCommandSchema,
@@ -1023,7 +1023,13 @@ describe("legacy live-only attachment capture at launch", () => {
     return Object.assign(start, { stages });
   }
 
-  // The first capture attempt at initialize fails once.
+  // As startup does: load, then capture once the core is attached.
+  async function started(service: ProductConfigurationService) {
+    await service.initialize();
+    await service.captureLiveAttachment();
+  }
+
+  // The first capture attempt fails once.
   async function unsavedCapture(root: string) {
     let failNext = true;
     const service = new ProductConfigurationService(
@@ -1039,7 +1045,7 @@ describe("legacy live-only attachment capture at launch", () => {
       ),
       dependencies(),
     );
-    await service.initialize();
+    await started(service);
     expect(failNext).toBe(false);
     expect(secureMcp(service.snapshot()).lastVerifiedAttachment).toBeNull();
     return service;
@@ -1073,7 +1079,7 @@ describe("legacy live-only attachment capture at launch", () => {
       new ProductSettingsStore({ root }),
       dependencies(),
     );
-    await next.initialize();
+    await started(next);
     expect(secureMcp(next.snapshot()).lastVerifiedAttachment).toEqual(live);
   });
 
@@ -1095,7 +1101,7 @@ describe("legacy live-only attachment capture at launch", () => {
       new ProductSettingsStore({ root }),
       dependencies(),
     );
-    await saved.initialize();
+    await started(saved);
     const kept = secureMcp(saved.snapshot()).lastVerifiedAttachment;
     expect(kept).not.toBeNull();
 
@@ -1116,7 +1122,7 @@ describe("legacy live-only attachment capture at launch", () => {
       new ProductSettingsStore({ root }),
       dependencies(),
     );
-    await service.initialize();
+    await started(service);
     expect(secureMcp(service.snapshot()).attachment).not.toBeNull();
     expect(secureMcp(service.snapshot()).lastVerifiedAttachment).toBeNull();
 
@@ -1223,7 +1229,7 @@ describe("legacy live-only attachment capture at launch", () => {
       new ProductSettingsStore({ root }),
       dependencies(),
     );
-    await saved.initialize();
+    await started(saved);
     expect(secureMcp(saved.snapshot()).lastVerifiedAttachment).not.toBeNull();
 
     const start = await launch(saved);
@@ -1231,6 +1237,33 @@ describe("legacy live-only attachment capture at launch", () => {
     expect(start).toHaveBeenCalledOnce();
     expect(secureMcp(saved.snapshot()).attachment).toBeNull();
     expect(secureMcp(saved.snapshot()).lastVerifiedAttachment).not.toBeNull();
+  });
+
+  it("leaves the file as it is when the rules cannot be asked, for the next start", async () => {
+    const { root, store } = await liveOnlyProfile();
+    const before = await store.load();
+    const blind = new ProductConfigurationService(
+      new ProductSettingsStore({ root }),
+      {
+        ...dependencies(),
+        settingsRules: () => Promise.reject(new Error("no core")),
+      },
+    );
+    await blind.initialize();
+    expect(await blind.captureLiveAttachment()).toMatchObject({
+      ok: false,
+      error: "SETTINGS_UNAVAILABLE",
+    });
+    expect(await store.load()).toEqual(before);
+
+    const next = new ProductConfigurationService(
+      new ProductSettingsStore({ root }),
+      dependencies(),
+    );
+    await started(next);
+    const after = secureMcp(next.snapshot());
+    expect(after.lastVerifiedAttachment).toEqual(after.attachment);
+    expect(after.lastVerifiedAttachment).not.toBeNull();
   });
 });
 
@@ -3035,6 +3068,7 @@ describe("Farol product configuration", () => {
       dependencies(),
     );
     await migrated.initialize();
+    expect((await migrated.captureLiveAttachment()).ok).toBe(true);
     const migratedSnapshot = migrated.snapshot();
     expect(migratedSnapshot).toMatchObject({
       status: "ready",

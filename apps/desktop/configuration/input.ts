@@ -6,6 +6,7 @@ import {
   type ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
 import type { TaskSettingsComparator } from "../bridge/current";
+import type { SettingsRules } from "./policy";
 import type {
   SettingsStoreReadResult,
   SettingsStoreReplaceResult,
@@ -105,6 +106,9 @@ export type ProductConfigurationDependencies = Readonly<{
   withdrawComputerAuthority?: () => Promise<ComputerSettingsPublication>;
   taskModelPolicy?: TaskModelPolicyResolver;
   taskSettingsCompare?: TaskSettingsComparator;
+  // Go's settings and connector record rules. Without them every change they
+  // decide is refused and nothing is written.
+  settingsRules?: SettingsRules;
   now?: () => string;
   id?: () => string;
   // The owner's home, whose credential stores can never be approved as a

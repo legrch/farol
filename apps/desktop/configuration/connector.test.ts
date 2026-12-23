@@ -3,7 +3,13 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PrivateConnectorKeyStore } from "../connector/key";
-import { ProductConfigurationService, ProductSettingsStore } from "./product";
+import { ProductSettingsStore } from "./product";
+import {
+  goSettingsRules,
+  RuledConfigurationService as ProductConfigurationService,
+} from "../../../tests/support/rules";
+import type { SettingsRules } from "./policy";
+import { mappedOperationOutcome } from "../renderer/operation-outcomes";
 import { fixtureTaskSettingsCompare } from "../../../tests/fixtures/task-settings-projection";
 import { fixtureTaskModelPolicy } from "../../../tests/fixtures/task-policy";
 import { AuthorityTransitionReservation } from "../host/transition";
@@ -269,6 +275,8 @@ afterEach(async () => {
 });
 
 async function harness() {
+  // The settings rules, Go's until a test loses them.
+  const rules: { ask: SettingsRules } = { ask: goSettingsRules };
   const base = await fs.mkdtemp(
     path.join(os.tmpdir(), "farol-connector-fence-"),
   );
@@ -281,6 +289,7 @@ async function harness() {
     taskSettingsCompare: fixtureTaskSettingsCompare,
     now: () => "2026-09-16T10:00:00.000Z",
     id: () => `00000000-0000-4000-8000-${String(++sequence).padStart(12, "0")}`,
+    settingsRules: (...args) => rules.ask(...args),
   });
   await service.initialize();
   const hooks: { beforeCommit: () => Promise<void> } = {
@@ -342,6 +351,7 @@ async function harness() {
   const load = settings.load.bind(settings);
   return {
     load,
+    rules,
     settings,
     service,
     credentials,
@@ -1201,5 +1211,128 @@ describe("a completion whose first readback fails after the save landed", () => 
     expect(h.start).not.toHaveBeenCalled();
     expect(connectState(h.service.snapshot()).outcomeUnknown).toBe(true);
     expect(h.handler.credentialRecovery()).not.toBeNull();
+  });
+});
+
+describe("Save over lost settings rules", () => {
+  const lose = (h: Awaited<ReturnType<typeof harness>>) => {
+    h.rules.ask = () => Promise.reject(new Error("core lost"));
+  };
+  const unknown = (result: ProductConfigurationResult) => {
+    expect(result).toMatchObject({
+      ok: false,
+      error: "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
+    });
+    if (!result.ok)
+      expect(mappedOperationOutcome(result.error)).toBe("unknown");
+  };
+
+  it("answers unknown after the key is replaced, and keeps the recovery", async () => {
+    const h = await harness();
+    const store = h.credentials.store.bind(h.credentials);
+    h.storeSpy.mockImplementationOnce(async (key) => {
+      await store(key);
+      lose(h);
+    });
+
+    unknown(await h.configure(NEW_KEY));
+    expect(await h.key()).toBe(NEW_KEY);
+    expect(h.handler.credentialRecovery()).not.toBeNull();
+
+    // Still lost, the retry settles nothing and says the same.
+    unknown(await h.configure(NEW_KEY));
+    h.rules.ask = goSettingsRules;
+    expect((await h.configure(NEW_KEY)).ok).toBe(true);
+  });
+
+  it("reads as unknown through the Setup form's receipt", async () => {
+    const h = await harness();
+    const store = h.credentials.store.bind(h.credentials);
+    h.storeSpy.mockImplementationOnce(async (key) => {
+      await store(key);
+      lose(h);
+    });
+
+    const reply = await h.saveAndConnect(NEW_KEY);
+
+    expect(reply).toMatchObject({
+      connectorSetup: { state: "unknown", credentials: "unknown" },
+    });
+    expect(h.start).not.toHaveBeenCalled();
+  });
+
+  it("answers unknown when the fence cannot be released", async () => {
+    const h = await harness();
+    h.hooks.beforeCommit = async () => {
+      lose(h);
+      throw new Error("synthetic failure before rename");
+    };
+
+    unknown(await h.configure(NEW_KEY));
+    unknown(await h.configure(NEW_KEY));
+    expect(await h.key()).toBe(OLD_KEY);
+  });
+
+  it("answers unknown after the tunnel alone was saved", async () => {
+    const h = await harness();
+    h.rules.ask = async (...args) => {
+      const answer = await goSettingsRules(...args);
+      lose(h);
+      return answer;
+    };
+
+    unknown(await h.configure(null));
+  });
+
+  it("keeps the refusal's own code before any effect", async () => {
+    const h = await harness();
+    lose(h);
+    expect(await h.configure(NEW_KEY)).toMatchObject({
+      ok: false,
+      error: "SETTINGS_UNAVAILABLE",
+    });
+    expect(h.storeSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("Save over an answer that is not the rule's", () => {
+  type Answer = { revision: number; connect: { outcomeUnknown: boolean } };
+
+  // Each case spoils Go's real answer in one way only.
+  it.each<[string, (answer: Answer) => unknown]>([
+    ["a list", () => []],
+    ["nothing", () => ({})],
+    ["an unknown field", (answer) => ({ ...answer, extra: true })],
+    [
+      "a skipped revision",
+      (answer) => ({ ...answer, revision: answer.revision + 1 }),
+    ],
+    [
+      "no fence",
+      (answer) => ({
+        ...answer,
+        connect: { ...answer.connect, outcomeUnknown: false },
+      }),
+    ],
+  ])("writes nothing and never calls the key store on %s", async (_, spoil) => {
+    const h = await harness();
+    const before = await h.settings.load();
+    const ask = h.rules.ask;
+    h.rules.ask = async (...request) => {
+      const ruling = await ask(...request);
+      if (ruling.status !== "answered") return ruling;
+      return {
+        status: "answered",
+        patch: JSON.stringify(spoil(JSON.parse(ruling.patch) as Answer)),
+      };
+    };
+
+    expect(await h.configure(NEW_KEY)).toMatchObject({
+      ok: false,
+      error: "SETTINGS_UNAVAILABLE",
+    });
+    expect(h.storeSpy).not.toHaveBeenCalled();
+    expect(await h.key()).toBe(OLD_KEY);
+    expect(await h.settings.load()).toEqual(before);
   });
 });

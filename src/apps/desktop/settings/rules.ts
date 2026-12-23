@@ -90,56 +90,6 @@ export function invalidateUnboundComputerVerification(
   };
 }
 
-export function advanceComputerApprovalGeneration(
-  previous: ProductSettings,
-  candidate: ProductSettings,
-  // The owner policy these settings approve, with a fixed expiry. Supplied by
-  // the caller so these rules import no Computer module internals.
-  approvedPolicy: (settings: ProductSettings) => unknown,
-): ProductSettings {
-  // Compare the actual owner policy with a fixed expiry, so evidence renewal
-  // alone does not invalidate existing approvals.
-  if (
-    JSON.stringify(approvedPolicy(previous)) ===
-    JSON.stringify(approvedPolicy(candidate))
-  )
-    return candidate;
-
-  const previousGeneration = previous.computer.generation;
-  const generation = previousGeneration + 1;
-  const verification = candidate.setup.computer.verified;
-  return {
-    ...candidate,
-    computer: {
-      ...candidate.computer,
-      generation,
-      // Preserve the candidate's effective policy when advancing its seal.
-      // Evidence already stale in the previous generation stays stale.
-      workspaces: candidate.computer.workspaces.map((workspace) =>
-        workspace.accessCheck?.computerGeneration === previousGeneration
-          ? {
-              ...workspace,
-              accessCheck: {
-                ...workspace.accessCheck,
-                computerGeneration: generation,
-              },
-            }
-          : workspace,
-      ),
-    },
-    setup: {
-      ...candidate.setup,
-      computer: {
-        ...candidate.setup.computer,
-        verified:
-          verification?.configRevision === previousGeneration
-            ? { ...verification, configRevision: generation }
-            : verification,
-      },
-    },
-  };
-}
-
 export function invalidateStaleAgentVerification(
   settings: ProductSettings,
 ): ProductSettings {

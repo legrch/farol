@@ -91,7 +91,8 @@ type VerifyCommand struct {
 
 // Verify binds an unbound folder, records its check and the Computer step's
 // verification, and approves exactly the Git metadata that was observed.
-// Changed metadata withdraws the Git history grant.
+// Changed metadata withdraws the Git history grant. A verification ends the mark
+// of an unknown file effect.
 func Verify(state State, cmd VerifyCommand) (Delta, error) {
 	current := find(state.Computer, cmd.WorkspaceID)
 	if current == nil {
@@ -121,30 +122,15 @@ func Verify(state State, cmd VerifyCommand) (Delta, error) {
 		return w
 	})
 	workspaceID := cmd.WorkspaceID
-	// Access to a folder says nothing about an earlier write, so an unknown file
-	// effect stays.
 	next.Step = snapshot.Readiness{
-		Configured:     true,
-		Reachable:      snapshot.Reachable,
-		OutcomeUnknown: state.Step.OutcomeUnknown,
+		Configured: true,
+		Reachable:  snapshot.Reachable,
 		Verified: &snapshot.Verification{
 			Profile: cmd.Profile, ConfigRevision: state.Computer.Generation, WorkspaceID: &workspaceID,
 			RuntimeGeneration: cmd.RuntimeGeneration, BuildID: cmd.BuildID, Protocol: cmd.Protocol, VerifiedAt: cmd.VerifiedAt,
 		},
 	}
 	return settle(state, advance(state, next)), nil
-}
-
-// MarkUnknown records a file effect that may have happened. It withdraws the
-// verification, and the mark it sets stays until Confirm.
-func MarkUnknown(state State, workspaceID string) (Delta, error) {
-	if find(state.Computer, workspaceID) == nil {
-		return Delta{}, FolderMissing
-	}
-	next := revise(state)
-	next.Step = changedAuthority(next.Step, "Inspect the selected file, then verify workspace access again.")
-	next.Step.OutcomeUnknown = true
-	return settle(state, next), nil
 }
 
 // Load is the change a saved state needs before anything reads it: a

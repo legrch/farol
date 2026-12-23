@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProductSettings } from "../../../pkg/product-settings/contract";
-import { ownerSettingsComputerApproval } from "../../../modules/computer/infra/repo/settings";
 import {
-  advanceComputerApprovalGeneration,
   connectorConfigured,
   defaultSettings,
   invalidateStaleAgentVerification,
@@ -18,9 +16,6 @@ import {
 
 const COMPUTER_ID = "5f7c2b0e-3a1d-4e8b-9c6a-0d4f1e2b3a45";
 const sha = (digit: string): string => digit.repeat(64);
-
-const approvedPolicy = (settings: ProductSettings): unknown =>
-  ownerSettingsComputerApproval(settings, 0);
 
 const fresh = (): ProductSettings => defaultSettings(() => COMPUTER_ID);
 
@@ -178,65 +173,6 @@ describe("invalidateUnboundComputerVerification", () => {
       verified: null,
       needsAction: "Verify a folder.",
     });
-  });
-});
-
-describe("advanceComputerApprovalGeneration", () => {
-  it("keeps the candidate when the approved policy is unchanged", () => {
-    const previous = fresh();
-    const candidate = { ...previous, revision: previous.revision + 1 };
-    expect(
-      advanceComputerApprovalGeneration(previous, candidate, approvedPolicy),
-    ).toBe(candidate);
-  });
-
-  it("advances the generation when the approved policy changes", () => {
-    const previous = withWorkspace(fresh(), { device: "9", inode: "77" });
-    const candidate: ProductSettings = {
-      ...previous,
-      computer: { ...previous.computer, commands: "verification" },
-    };
-    const next = advanceComputerApprovalGeneration(
-      previous,
-      candidate,
-      approvedPolicy,
-    );
-    expect(next.computer.generation).toBe(previous.computer.generation + 1);
-  });
-
-  it("carries a verification and fresh evidence to the new generation only", () => {
-    const base = withComputerVerification(
-      withWorkspace(fresh(), { device: "9", inode: "77" }),
-    );
-    const previous: ProductSettings = {
-      ...base,
-      computer: {
-        ...base.computer,
-        workspaces: base.computer.workspaces.map((workspace) => ({
-          ...workspace,
-          accessCheck: {
-            buildId: sha("c"),
-            computerGeneration: base.computer.generation,
-            verifiedAt: "2026-09-01T00:00:00.000Z",
-            rootIdentity: { device: "9", inode: "77" },
-          },
-        })),
-      },
-    };
-    const candidate: ProductSettings = {
-      ...previous,
-      computer: { ...previous.computer, commands: "verification" },
-    };
-    const next = advanceComputerApprovalGeneration(
-      previous,
-      candidate,
-      approvedPolicy,
-    );
-    const generation = previous.computer.generation + 1;
-    expect(next.setup.computer.verified?.configRevision).toBe(generation);
-    expect(next.computer.workspaces[0]?.accessCheck?.computerGeneration).toBe(
-      generation,
-    );
   });
 });
 

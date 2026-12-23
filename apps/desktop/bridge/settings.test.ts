@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SettingsStorePump, type SettingsStoreDriver } from "./settings.ts";
+import {
+  SettingsPolicyBridge,
+  SettingsStorePump,
+  type SettingsStoreDriver,
+} from "./settings.ts";
 import type { Client } from "./client.ts";
 import type {
   Context,
@@ -1048,5 +1052,49 @@ describe("sequential one-shot Settings storage pump", () => {
     expect(f.replaceCalls).toBe(2);
     expect(f.replies).toHaveLength(2);
     await f.pump.stop();
+  });
+});
+
+describe("SettingsPolicyBridge", () => {
+  const ask = (answer: Partial<Outcome>) =>
+    new SettingsPolicyBridge({
+      verifiedContext: peer,
+      request: (async (
+        _method: string,
+        _body: unknown,
+        options: { id: string },
+      ) => ({
+        requestId: options.id,
+        context: peer,
+        ...answer,
+      })) as Client["request"],
+    }).decide(7, "{}", "{}");
+  const ok = (revision = "7") => ({
+    status: "ok" as const,
+    data: { revision, patch: '{"revision":8}' },
+  });
+
+  it("takes an answer for the asked revision", async () => {
+    await expect(ask(ok())).resolves.toEqual({
+      status: "answered",
+      patch: '{"revision":8}',
+    });
+  });
+
+  it("never hands on a patch of another revision", async () => {
+    await expect(ask(ok("6"))).rejects.toMatchObject({ state: "unknown" });
+  });
+
+  it("takes a rule's refusal as an answer and nothing else", async () => {
+    await expect(
+      ask({ status: "refused", code: "WORKSPACE_NOT_FOUND" }),
+    ).resolves.toEqual({ status: "refused", code: "WORKSPACE_NOT_FOUND" });
+    for (const status of ["unavailable", "unknown"] as const)
+      await expect(ask({ status })).rejects.toMatchObject({
+        state: "unavailable",
+      });
+    await expect(ask({ ...ok(), requestId: "another" })).rejects.toMatchObject({
+      state: "unknown",
+    });
   });
 });
