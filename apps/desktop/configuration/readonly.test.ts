@@ -55,7 +55,7 @@ function scene() {
     chatGptConversationAdmissionFailure: () => state.conversationFailure,
     discardPreparedReadonlyTask: async () => {
       base.events.push("discard");
-      return state.discards;
+      return { status: state.discards ? "done" : "kept" };
     },
   });
   return { ...base, state, handler: createChatgptReadonly(ports) };
@@ -367,7 +367,7 @@ function submitting() {
       configurationFailure: base.failure,
       discardPreparedReadonlyTask: async () => {
         state.pending = null;
-        return true;
+        return { status: "done" };
       },
       ReadConversationClient,
     }),

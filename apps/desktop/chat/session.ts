@@ -7,7 +7,7 @@ import type {
 } from "../../../src/apps/desktop/chatgpt/conversations";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/record";
-import type { OperationLedger } from "./ledger";
+import type { LedgerOutcome, OperationLedger } from "./ledger";
 
 // The ChatGPT conversation the owner is continuing and the journal beside it:
 // whether the conversation is new, retained or waiting for review, why a new
@@ -185,9 +185,8 @@ export function createChatGptSession<Failure>(
 
   async function discardPreparedChatGptTask(
     operationId: string,
-  ): Promise<boolean> {
-    const discarded = await operationLedger.discard(null, operationId);
-    return discarded.status === "done";
+  ): Promise<LedgerOutcome> {
+    return operationLedger.discard(null, operationId);
   }
 
   async function selectedChatGptAttachmentPaths(): Promise<

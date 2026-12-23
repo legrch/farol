@@ -133,8 +133,11 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
             setAttachmentStagingReady(false);
             return configurationFailure("CHATGPT_ATTACHMENT_STAGING_FAILED");
           }
-          if (!(await discardPreparedChatGptTask(existing.operationId))) {
-            return configurationFailure("CHATGPT_TASK_JOURNAL_FAILED");
+          const discarded = await discardPreparedChatGptTask(
+            existing.operationId,
+          );
+          if (discarded.status !== "done") {
+            return configurationFailure(ledgerFailure(discarded));
           }
         }
         const selected = await selectedChatGptAttachmentPaths();
@@ -207,8 +210,11 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
             ).catch(() => {
               setAttachmentStagingReady(false);
             });
-            if (!(await discardPreparedChatGptTask(pending.operationId))) {
-              return configurationFailure("CHATGPT_TASK_JOURNAL_FAILED");
+            const discarded = await discardPreparedChatGptTask(
+              pending.operationId,
+            );
+            if (discarded.status !== "done") {
+              return configurationFailure(ledgerFailure(discarded));
             }
             return configurationFailure("CHATGPT_ATTACHMENT_PREVIEW_EXPIRED");
           }
@@ -232,8 +238,11 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
             ).catch(() => {
               setAttachmentStagingReady(false);
             });
-            if (!(await discardPreparedChatGptTask(pending.operationId))) {
-              return configurationFailure("CHATGPT_TASK_JOURNAL_FAILED");
+            const discarded = await discardPreparedChatGptTask(
+              pending.operationId,
+            );
+            if (discarded.status !== "done") {
+              return configurationFailure(ledgerFailure(discarded));
             }
             return configurationFailure("CHATGPT_CONNECTION_NOT_VERIFIED");
           }
@@ -247,8 +256,11 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
             ).catch(() => {
               setAttachmentStagingReady(false);
             });
-            if (!(await discardPreparedChatGptTask(pending.operationId))) {
-              return configurationFailure("CHATGPT_TASK_JOURNAL_FAILED");
+            const discarded = await discardPreparedChatGptTask(
+              pending.operationId,
+            );
+            if (discarded.status !== "done") {
+              return configurationFailure(ledgerFailure(discarded));
             }
             return attachmentStagingFailure(error);
           }
@@ -418,8 +430,11 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
           setAttachmentStagingReady(false);
           return configurationFailure("CHATGPT_ATTACHMENT_STAGING_FAILED");
         }
-        if (!(await discardPreparedChatGptTask(pending.operationId))) {
-          return configurationFailure("CHATGPT_TASK_JOURNAL_FAILED");
+        const discarded = await discardPreparedChatGptTask(
+          pending.operationId,
+        );
+        if (discarded.status !== "done") {
+          return configurationFailure(ledgerFailure(discarded));
         }
         return ProductConfigurationResultSchema.parse({
           ok: true,

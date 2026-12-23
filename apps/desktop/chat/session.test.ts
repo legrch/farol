@@ -501,19 +501,24 @@ describe("discarding a prepared task", () => {
       value: {} as never,
     }));
     const { subject } = build({ discard });
-    await expect(subject.discardPrepared(operationId)).resolves.toBe(true);
+    await expect(subject.discardPrepared(operationId)).resolves.toMatchObject({
+      status: "done",
+    });
     expect(discard).toHaveBeenCalledExactlyOnceWith(null, operationId);
   });
 
   it.each(["refused", "unknown"] as const)(
-    "is false, and not repeated, when the ledger answers %s",
+    "keeps the answer, and asks once, when the ledger answers %s",
     async (status) => {
       const discard = vi.fn(async () => ({
         status,
         code: "CHATGPT_TASK_JOURNAL_FAILED",
       }));
       const { subject } = build({ discard });
-      await expect(subject.discardPrepared(operationId)).resolves.toBe(false);
+      await expect(subject.discardPrepared(operationId)).resolves.toEqual({
+        status,
+        code: "CHATGPT_TASK_JOURNAL_FAILED",
+      });
       expect(discard).toHaveBeenCalledOnce();
     },
   );

@@ -6,6 +6,7 @@ import type {
   PendingChatGptReadonlyTask,
 } from "../configuration/chatgpt";
 import type { DesktopGoCore } from "../core/host";
+import type { LedgerOutcome } from "./ledger";
 
 // The two pending ChatGPT tasks the owner can still send, as the preview each
 // one shows, and how a read-only preview is withdrawn from Go and discarded.
@@ -16,6 +17,9 @@ import type { DesktopGoCore } from "../core/host";
 // a copy would never find the task, and the one discard attempt per task is
 // what makes a repeated request the first attempt's own answer and never a
 // second try.
+
+/** kept: Go did not take its admission back, so the preview stays. */
+export type ReadonlyDiscard = LedgerOutcome | Readonly<{ status: "kept" }>;
 
 export type ReadonlyHostPorts = Readonly<{
   goChatStartupProfile: () => object | null;
@@ -28,14 +32,14 @@ export type ReadonlyHostPorts = Readonly<{
     "get"
   >;
   readonlyDiscardAttempts: Pick<
-    WeakMap<PendingChatGptReadonlyTask, Promise<boolean>>,
+    WeakMap<PendingChatGptReadonlyTask, Promise<ReadonlyDiscard>>,
     "get" | "set"
   >;
   pendingChatGptReadonlyTask: () => PendingChatGptReadonlyTask | null;
   setPendingChatGptReadonlyTask: (
     value: PendingChatGptReadonlyTask | null,
   ) => void;
-  discardPreparedChatGptTask: (operationId: string) => Promise<boolean>;
+  discardPreparedChatGptTask: (operationId: string) => Promise<LedgerOutcome>;
 }>;
 
 export function createReadonlyHost(ports: ReadonlyHostPorts) {
@@ -103,24 +107,27 @@ export function createReadonlyHost(ports: ReadonlyHostPorts) {
 
   function discardPreparedReadonlyTask(
     pending: PendingChatGptReadonlyTask,
-  ): Promise<boolean> {
+  ): Promise<ReadonlyDiscard> {
     const previous = readonlyDiscardAttempts.get(pending);
     if (previous) return previous;
     // The selected Go owner confirms its own cancellation/ACK. Only a legacy
     // preview owns a legacy journal entry; never create or clear a Go mirror.
     // Retain either failure; UI repetition is not a retry.
-    const result = Promise.resolve().then(async () => {
-      if (!(await withdrawGoReadonlyAdmission(pending.goAdmission)))
-        return false;
-      if (
-        pending.goAdmission === undefined &&
-        !(await discardPreparedChatGptTask(pending.operationId))
-      )
-        return false;
-      if (pendingChatGptReadonlyTask() === pending)
-        setPendingChatGptReadonlyTask(null);
-      return true;
-    });
+    const result = Promise.resolve().then(
+      async (): Promise<ReadonlyDiscard> => {
+        if (!(await withdrawGoReadonlyAdmission(pending.goAdmission)))
+          return { status: "kept" };
+        if (pending.goAdmission === undefined) {
+          const discarded = await discardPreparedChatGptTask(
+            pending.operationId,
+          );
+          if (discarded.status !== "done") return discarded;
+        }
+        if (pendingChatGptReadonlyTask() === pending)
+          setPendingChatGptReadonlyTask(null);
+        return { status: "done" };
+      },
+    );
     readonlyDiscardAttempts.set(pending, result);
     return result;
   }

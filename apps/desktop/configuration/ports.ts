@@ -24,7 +24,8 @@ import type {
   ChatGptTaskJournalRecord,
   ChatGptTaskJournalResult,
 } from "../../../src/apps/desktop/chatgpt/record";
-import type { OperationLedger } from "../chat/ledger";
+import type { LedgerOutcome, OperationLedger } from "../chat/ledger";
+import type { ReadonlyDiscard } from "../chat/readonly";
 import type { ProductConfigurationService } from "./product";
 import type { workspaceDescriptor } from "../../../src/apps/desktop/workspace-descriptor";
 import type { AccountObservationConfirmation } from "../chat/confirmation";
@@ -216,10 +217,10 @@ export type ConfigurationChatgptPorts = Readonly<{
     pending: PendingChatGptReadonlyTask,
   ) => Readonly<Record<string, unknown>>;
   attachmentStagingFailure: (error: unknown) => ProductConfigurationResult;
-  discardPreparedChatGptTask: (operationId: string) => Promise<boolean>;
+  discardPreparedChatGptTask: (operationId: string) => Promise<LedgerOutcome>;
   discardPreparedReadonlyTask: (
     pending: PendingChatGptReadonlyTask,
-  ) => Promise<boolean>;
+  ) => Promise<ReadonlyDiscard>;
   withdrawGoReadonlyAdmission: (
     admission: ChatComputerAdmissionResponse | undefined,
   ) => Promise<boolean>;

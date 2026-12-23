@@ -24,13 +24,16 @@ export type LedgerBridge = Pick<
 
 type NotDone = Exclude<LedgerAnswer<never>, { status: "done" }>;
 
+/** An answer whose class a caller still needs, without what it carried. */
+export type LedgerOutcome = Readonly<{ status: "done" }> | NotDone;
+
 /**
  * Whether the one Send of an operation may go: done permits it. Refused wrote
  * and sent nothing, so the preview stands. Unknown means that the intent may be
  * stored, was stored by another call or Quit began: no Send follows, now or on a
  * repeat.
  */
-export type SendPermit = Readonly<{ status: "done" }> | NotDone;
+export type SendPermit = LedgerOutcome;
 
 export type OperationLedger = Readonly<
   Omit<LedgerBridge, "intent"> & {

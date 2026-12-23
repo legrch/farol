@@ -4,6 +4,7 @@ import type { PendingChatGptReadonlyTask } from "../configuration/chatgpt";
 import { assembleChatTasks } from "../chat/assembly";
 import { readonlyAccountCurrent as readonlyAccountCurrentCheck } from "../chat/current";
 import { ReadAccountCommands } from "../chat/commands";
+import type { ReadonlyDiscard } from "../chat/readonly";
 import type { ReadAccountConfirmation } from "../chat/verification";
 import type { DesktopBase } from "./base";
 import type { ServiceStep } from "./services";
@@ -24,7 +25,7 @@ export function composeChat(
   >();
   const readonlyDiscardAttempts = new WeakMap<
     PendingChatGptReadonlyTask,
-    Promise<boolean>
+    Promise<ReadonlyDiscard>
   >();
   const deepTestRequests = new Map<
     string,

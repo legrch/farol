@@ -33,7 +33,9 @@ function fixture() {
 describe("chat task assembly", () => {
   it("discards a prepared task through the ledger", async () => {
     const { tasks, discardPrepared } = fixture();
-    await expect(tasks.discardPreparedChatGptTask("op")).resolves.toBe(true);
+    await expect(tasks.discardPreparedChatGptTask("op")).resolves.toMatchObject({
+      status: "done",
+    });
     expect(discardPrepared).toHaveBeenCalledTimes(1);
   });
 
@@ -43,7 +45,10 @@ describe("chat task assembly", () => {
     chatTask.readonlyTask.set(pending);
     const first = tasks.discardPreparedReadonlyTask(pending);
     const second = tasks.discardPreparedReadonlyTask(pending);
-    await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      { status: "done" },
+      { status: "done" },
+    ]);
     expect(discardPrepared).toHaveBeenCalledTimes(1);
     expect(chatTask.readonlyTask.get()).toBeNull();
   });
