@@ -479,8 +479,6 @@ recovery functions of `connector/supervisor.ts`, and their tests.
 `connector/unrecorded.ts` stays while the desktop's Stop uses it. The ports still
 without an owner in Go, or with one that lacks a call:
 
-- of the [desktop's facts](authority.md#the-desktops-facts), the recheck of the
-  installed image alone;
 - the task slot in the checks and verifications, which do not claim it yet.
 
 ## The Go owner of the automatic resume (not yet called)

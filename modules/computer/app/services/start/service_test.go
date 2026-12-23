@@ -61,16 +61,18 @@ type world struct {
 	hooks    map[string]func()
 
 	closed, agent, configuring, fresh, running, unresolved bool
-	pending                                                bool
-	reserved, claimed                                      bool
-	binding                                                *connector.Binding
-	stops                                                  int
-	prepared                                               capability.StartRevision
-	ids                                                    int
-	verdicts                                               []connector.Verdict
-	generation                                             string
-	opened                                                 []capability.OpenRequest
-	orders                                                 []capability.CloseOrder
+	// resourcesEnded is the context of the resources read as it ended.
+	resourcesEnded    error
+	pending           bool
+	reserved, claimed bool
+	binding           *connector.Binding
+	stops             int
+	prepared          capability.StartRevision
+	ids               int
+	verdicts          []connector.Verdict
+	generation        string
+	opened            []capability.OpenRequest
+	orders            []capability.CloseOrder
 	// rows are those of the operations log, kept apart from the calls.
 	rows []string
 }
@@ -461,8 +463,10 @@ func (w *world) Fresh() bool                 { return w.fresh }
 func (w *world) Fence() *connector.FenceRecovery {
 	return &connector.FenceRecovery{Status: "reconciled"}
 }
-func (w *world) Resources(context.Context) (client.TunnelMCP, error) {
-	return client.TunnelMCP{Electron: "/electron", Entry: "/entry"}, w.port("resources")
+func (w *world) Resources(ctx context.Context) (client.TunnelMCP, error) {
+	err := w.port("resources")
+	w.resourcesEnded = ctx.Err()
+	return client.TunnelMCP{Electron: "/electron", Entry: "/entry"}, err
 }
 
 func (w *world) runtime(t *testing.T) *connector.Runtime {

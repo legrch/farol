@@ -380,6 +380,12 @@ these new Go packages.
 
 ## Integration boundaries
 
+`contracts/image` is Release's one published Go contract: it answers whether the
+application tree at a path has a given `farol.tree-digest/v2`, read anew on each
+call by `infra/native/tree`, with no identity document and no identity policy.
+Computer uses it for the [private copy of the installed
+image](../computer/authority.md#the-private-copy-of-the-installed-image).
+
 Core/Lead own root module, boot, command routing, generated wire/client, common
 build/config/resources and test discovery. Release proposes the exact patches
 in `relocation.md`; it does not concurrently edit them. Desktop's native browser

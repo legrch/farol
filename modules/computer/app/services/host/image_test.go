@@ -3,17 +3,20 @@ package host
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
+
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 )
 
 type image struct {
 	err   error
-	asked func()
+	asked func(capability.Image)
 }
 
-func (i image) Recheck(context.Context) error {
+func (i image) Recheck(_ context.Context, told capability.Image) error {
 	if i.asked != nil {
-		i.asked()
+		i.asked(told)
 	}
 	return i.err
 }
@@ -58,14 +61,20 @@ func TestResourcesAreNamedAndAPinnedCopyIsChecked(t *testing.T) {
 // The check is a call to another owner: nothing waits behind it.
 func TestTheFactsAnswerWhileAnImageIsChecked(t *testing.T) {
 	var s *Service
-	s = New(Dependencies{Image: image{asked: func() {
+	var told capability.Image
+	s = New(Dependencies{Image: image{asked: func(asked capability.Image) {
+		told = asked
 		push(t, s, 2, Snapshot{Quit: true})
 		if !facts(t, s).Closed {
 			t.Error("not closed")
 		}
 	}}})
-	push(t, s, 1, Snapshot{Resources: &Resources{Executable: "/app/run", Directory: "/app/code", Pinned: true}})
+	digest := strings.Repeat("d", 64)
+	push(t, s, 1, Snapshot{Resources: &Resources{Executable: "/app/run", Directory: "/app/code", Pinned: true, Digest: digest}})
 	if _, err := s.Resources(context.Background(), ResourcesQuery{}); err != nil {
 		t.Fatal(err)
+	}
+	if told != (capability.Image{Directory: "/app/code", Executable: "/app/run", Digest: digest}) {
+		t.Fatal(told)
 	}
 }
