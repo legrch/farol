@@ -30,9 +30,11 @@ import (
 	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/modules/chat/infra/result"
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
+	hostservice "github.com/legrch/farol/modules/computer/app/services/host"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	hostdesktop "github.com/legrch/farol/modules/computer/desktop/host"
 	memberdesktop "github.com/legrch/farol/modules/computer/desktop/lifecycle"
 	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
@@ -95,6 +97,8 @@ type owners struct {
 	contexts                 *contextdesktop.Adapter
 	updates                  *updatedesktop.Adapter
 	launch                   launchOwners
+	// desktopFacts is what only the desktop knows, as it last pushed it.
+	desktopFacts *hostservice.Service
 }
 
 // NewNativeRuntime composes the native application of one checked launch over
@@ -197,6 +201,8 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 		if err != nil {
 			return err
 		}
+		// wire: the facts the desktop pushes. Every answer is the careful one until it has.
+		r.desktopFacts = hostservice.New(hostservice.Dependencies{})
 		// wire: Computer's ingress and connector.
 		r.ingress, err = computers.ingress()
 		if err != nil {
@@ -381,6 +387,7 @@ func (r *nativeRuntime) methods() (map[string]desktop.Method, error) {
 		desktop.When(r.settingsDelivery != nil, func() map[string]desktop.Method { return settingsdesktop.Delivery{Owner: r.settingsDelivery}.Methods() }),
 		desktop.When(r.settingsDelivery != nil, func() map[string]desktop.Method { return r.settingsStore.Methods() }),
 		desktop.When(r.updates != nil, func() map[string]desktop.Method { return r.updates.Methods() }),
+		desktop.When(r.desktopFacts != nil, func() map[string]desktop.Method { return hostdesktop.Methods(r.desktopFacts) }),
 	)
 	if err != nil {
 		return nil, errors.New("native_method_conflict")

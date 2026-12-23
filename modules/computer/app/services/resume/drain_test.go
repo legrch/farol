@@ -2,6 +2,7 @@ package resume
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,6 +18,7 @@ func TestARunningConnectorIsStoppedUnderBothHoldsAndRecorded(t *testing.T) {
 		t.Fatal(got)
 	}
 	w.expect("measure hold:authority hold:slot stop record release:slot release:authority verify:other/own changed start")
+	w.wrote("You connection.stop pending", `connection.stop "" false`)
 }
 
 func TestAnUnconfirmedStopRecordsNothingAndIsNotRepeated(t *testing.T) {
@@ -78,6 +80,67 @@ func TestARefusedRecordIsAFailedAttemptAndNotAStopToRepeat(t *testing.T) {
 	events := w.events()
 	if strings.Count(events, "stop") != 1 || strings.Contains(events, "verify") || w.view() != connector.WaitingFolder {
 		t.Fatal(events, w.view())
+	}
+}
+
+// A configuration request under way is no fact a drain reads, yet the quiet
+// refuses over it: nothing is stopped and no row is written.
+func TestARefusedQuietStopsNothing(t *testing.T) {
+	w := compose(t, marked(ready()))
+	w.state.Running, w.configuring = true, true
+	if got := w.launch(); got != Waiting {
+		t.Fatal(got)
+	}
+	if events := w.events(); strings.Contains(events, "stop") || strings.Contains(events, "record") {
+		t.Fatal(events)
+	}
+	w.wrote()
+	w.set(func() { w.configuring = false })
+	w.fire()
+	if events := w.events(); !strings.Contains(events, "stop record") {
+		t.Fatal(events)
+	}
+}
+
+// Tasks and edits stay off from before the stop until its record is written.
+func TestTheQuietStandsOverTheStopAndItsRecord(t *testing.T) {
+	w := compose(t, marked(ready()))
+	w.state.Running = true
+	var seen []int
+	stands := func() {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		seen = append(seen, w.standing)
+	}
+	w.stop = func() capability.ResumeAnswer { stands(); return stopped }
+	w.drained = stands
+	w.launch()
+	if !slices.Equal(seen, []int{1, 1}) || w.standing != 0 {
+		t.Fatal(seen, w.standing)
+	}
+}
+
+// The row of a drain's stop says what the stop came to.
+func TestTheRowOfADrainedStopSaysWhatItCameTo(t *testing.T) {
+	for name, row := range map[string]struct {
+		answer capability.ResumeAnswer
+		ended  string
+	}{
+		"refused": {capability.ResumeAnswer{Status: capability.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"},
+			`connection.stop "AUTHORITY_CHANGE_IN_PROGRESS" false`},
+		"unknown": {capability.ResumeAnswer{Status: capability.RecordUnknown, Code: "CONNECTOR_STOP_UNCONFIRMED"},
+			`connection.stop "CONNECTOR_STOP_UNCONFIRMED" true`},
+		"no code": {capability.ResumeAnswer{}, `connection.stop "CONNECTOR_STOP_UNCONFIRMED" true`},
+		"done with a code": {capability.ResumeAnswer{Status: capability.RecordDone, Code: "SETTINGS_WRITE_FAILED"},
+			`connection.stop "SETTINGS_WRITE_FAILED" true`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := compose(t, marked(ready()))
+			w.state.Running = true
+			w.stop = func() capability.ResumeAnswer { return row.answer }
+			w.launch()
+			w.wrote("You connection.stop pending", row.ended)
+		})
 	}
 }
 
@@ -168,6 +231,7 @@ func TestAConnectorThatCameUpIsStoppedBeforeItIsRecorded(t *testing.T) {
 		t.Fatal(got)
 	}
 	w.expect("measure hold:authority hold:slot stop record release:slot release:authority verify:other/own changed start")
+	w.wrote("You connection.stop pending", `connection.stop "" false`)
 }
 
 // The resume that could not give it back leaves a connector that came up alone.
@@ -267,4 +331,15 @@ func TestQuitDuringTheDrainSendsNoCheck(t *testing.T) {
 			w.expect("measure hold:authority hold:slot stop record release:slot release:authority")
 		})
 	}
+}
+
+// wrote compares the rows written since the last call.
+func (w *world) wrote(rows ...string) {
+	w.t.Helper()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !slices.Equal(w.rows, rows) {
+		w.t.Fatalf("rows\n got %q\nwant %q", w.rows, rows)
+	}
+	w.rows = nil
 }

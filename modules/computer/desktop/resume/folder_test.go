@@ -51,6 +51,7 @@ type around struct {
 
 func (a *around) Facts() capability.ResumeFacts { return a.facts }
 func (a *around) Changed()                      {}
+func (a *around) Quiet() (func(), bool)         { panic("a check takes no quiet") }
 
 // The authority's ports.
 func (a *around) Current(ctx context.Context) *document.Object {
