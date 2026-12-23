@@ -403,6 +403,11 @@ func (a *Adapter) observe(ctx context.Context, r desktop.Request) (*desktop.Outc
 	}
 	answer.State = a.state(owner)
 	if body.Ready != nil {
+		// The probe asked whatever runs now. Another generation than the one
+		// sampled is never ready for it.
+		if running := value(answer.State.RuntimeGeneration); running != "" && running != *body.Ready {
+			*answer.Ready = false
+		}
 		answer.Verdict = verdict(answer.State, *body.Ready, *answer.Ready)
 	}
 	return desktop.ShapedResult("ComputerTunnelObservation", answer, nil)
@@ -427,14 +432,16 @@ func (a *Adapter) state(owner client.Tunnel) wire.ComputerTunnelState {
 
 // verdict judges one sample of the runtime the caller supervises.
 func verdict(state wire.ComputerTunnelState, runtime string, healthy bool) *string {
-	var terminal *connector.TunnelObservation
-	if exit := state.Exit; exit != nil {
-		terminal = &connector.TunnelObservation{State: "outcome_unknown", RuntimeGeneration: value(state.RuntimeGeneration)}
-		if exit.Exited {
-			terminal.State = "exited"
+	var seen *connector.TunnelObservation
+	if generation := value(state.RuntimeGeneration); generation != "" {
+		seen = &connector.TunnelObservation{State: "running", RuntimeGeneration: generation}
+		if exit := state.Exit; exit != nil && exit.Exited {
+			seen.State = "exited"
+		} else if exit != nil {
+			seen.State = "outcome_unknown"
 		}
 	}
-	return text(string(connector.TransportVerdict(terminal, runtime, healthy)))
+	return text(string(connector.TransportVerdict(seen, runtime, healthy)))
 }
 
 func (a *Adapter) reported(report client.TunnelReport) {

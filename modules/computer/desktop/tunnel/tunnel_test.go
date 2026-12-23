@@ -425,22 +425,24 @@ func TestObserveJudgesTheSupervisedRuntime(t *testing.T) {
 	}
 	ran := 0
 	for _, row := range table.Cases {
-		// The owner observes only an end: a "running" observation is no
-		// terminal one, and one of another runtime cannot arise here. The
-		// domain replays those rows.
-		running := row.Input.Terminal != nil && row.Input.Terminal.State == "running"
-		if row.Op != "transport" || running && row.Input.Terminal.RuntimeGeneration != row.Input.RuntimeGeneration {
+		if row.Op != "transport" {
 			continue
 		}
 		ran++
 		s := serve(t)
 		s.done(s.call("computer.tunnel.configure", wire.ComputerTunnelConfigure{Host: host}))
 		s.owner.ready = row.Input.Healthy
-		if terminal := row.Input.Terminal; terminal != nil && !running {
-			s.owner.state = client.TunnelState{Running: true, RuntimeGeneration: terminal.RuntimeGeneration, Exit: &client.TunnelExit{Exited: terminal.State == "exited"}}
+		ready := row.Input.Healthy
+		if terminal := row.Input.Terminal; terminal != nil {
+			s.owner.state = client.TunnelState{Running: true, RuntimeGeneration: terminal.RuntimeGeneration}
+			if terminal.State != "running" {
+				s.owner.state.Exit = &client.TunnelExit{Exited: terminal.State == "exited"}
+			}
+			// Another generation than the one sampled is never ready.
+			ready = ready && terminal.RuntimeGeneration == row.Input.RuntimeGeneration
 		}
 		got := s.observe(wire.ComputerTunnelObserve{Ready: &row.Input.RuntimeGeneration})
-		if *got.Ready != row.Input.Healthy || *got.Verdict != row.Answer.Verdict {
+		if *got.Ready != ready || *got.Verdict != row.Answer.Verdict {
 			t.Error(row.Name, *got.Ready, *got.Verdict)
 		}
 	}
