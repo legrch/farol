@@ -46,10 +46,14 @@ func TestAPreviewThatStopsTakesItsIntentBack(t *testing.T) {
 		code string
 		said []string
 	}{
-		"refused file":  {func(w *world) { w.fail["read"] = failure.New(failure.Refused, "WORKSPACE_NOT_TEXT") }, "WORKSPACE_NOT_TEXT", []string{"admit", "read", "withdraw"}},
-		"unnamed read":  {func(w *world) { w.fail["read"] = errLost }, unreadable, []string{"admit", "read", "withdraw"}},
-		"too large":     {func(w *world) { w.file = peer.ReadFile{Text: strings.Repeat("a", rules.PromptLimit)} }, "CHATGPT_PROMPT_TOO_LARGE", []string{"admit", "read", "withdraw"}},
-		"task not held": {func(w *world) { w.fail["hold"] = task.ErrReadPending }, "CHATGPT_TASK_PREVIEW_PENDING", []string{"admit", "read", "hold", "withdraw"}},
+		"refused file": {func(w *world) { w.fail["read"] = failure.New(failure.Refused, "WORKSPACE_NOT_TEXT") }, "WORKSPACE_NOT_TEXT", []string{"admit", "read", "withdraw"}},
+		"unnamed read": {func(w *world) { w.fail["read"] = errLost }, unreadable, []string{"admit", "read", "withdraw"}},
+		// The older task that is given up here may have left its record behind.
+		"older task unknown": {func(w *world) { w.fail["hold"] = failure.New(failure.Unknown, "CHATGPT_TASK_JOURNAL_FAILED") }, "CHATGPT_TASK_JOURNAL_FAILED", []string{"admit", "read", "hold", "withdraw"}},
+		"unnamed hold":       {func(w *world) { w.fail["hold"] = errLost }, unheld, []string{"admit", "read", "hold", "withdraw"}},
+		"lost read":          {func(w *world) { w.fail["read"] = failure.New(failure.Unknown, "WORKSPACE_LOST") }, "WORKSPACE_LOST", []string{"admit", "read", "withdraw"}},
+		"too large":          {func(w *world) { w.file = peer.ReadFile{Text: strings.Repeat("a", rules.PromptLimit)} }, "CHATGPT_PROMPT_TOO_LARGE", []string{"admit", "read", "withdraw"}},
+		"task not held":      {func(w *world) { w.fail["hold"] = task.ErrReadPending }, "CHATGPT_TASK_PREVIEW_PENDING", []string{"admit", "read", "hold", "withdraw"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)

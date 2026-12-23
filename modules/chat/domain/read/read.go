@@ -32,8 +32,8 @@ var (
 	// ErrConversationBusy: Chat was at work. Nothing was queued, and the same
 	// preview may be sent later.
 	ErrConversationBusy = failure.New(failure.Refused, "CHATGPT_CONVERSATION_BUSY")
-	// ErrRefused: the Send was refused before a turn was queued, or the preview
-	// was given to its Send before.
+	// ErrRefused: the Send was refused before a turn was queued, and the preview
+	// stands; or a discard was, because the preview was given to its Send.
 	ErrRefused = failure.New(failure.Refused, "CHATGPT_CONVERSATION_REFUSED")
 	// ErrNotAdmitted: Computer admitted nothing.
 	ErrNotAdmitted = failure.New(failure.Refused, "CHATGPT_TASK_REQUIRES_REVIEW")

@@ -462,10 +462,14 @@ func (p *readOnlyPeer) approve() {
 		OperationId: readOnlyTaskID, ConfirmedPrincipalKey: in.ConfirmedPrincipalKey, Observation: in.Observation})), "Empty")
 }
 
-func (p *readOnlyPeer) submit(operation string) wire.ChatReadonlySubmitted {
+func (p *readOnlyPeer) asked(operation string) wire.Response {
 	in := readSelectionInput(wire.ChatComputerAdmissionResponse{})
-	return taskWireTestData[wire.ChatReadonlySubmitted](p.t, p.call("chat.readonly.submit", operation, chatComputerWireJSON(p.t, wire.ChatReadonlySubmit{
-		OperationId: readOnlyTaskID, Facts: p.facts, Saved: true, Confirmed: true, Policy: in.Policy, Profiles: in.Profiles, Requested: in.Requested})), "ChatReadonlySubmitted")
+	return p.call("chat.readonly.submit", operation, chatComputerWireJSON(p.t, wire.ChatReadonlySubmit{
+		OperationId: readOnlyTaskID, Facts: p.facts, Saved: true, Confirmed: true, Policy: in.Policy, Profiles: in.Profiles, Requested: in.Requested}))
+}
+
+func (p *readOnlyPeer) submit(operation string) wire.ChatReadonlySubmitted {
+	return taskWireTestData[wire.ChatReadonlySubmitted](p.t, p.asked(operation), "ChatReadonlySubmitted")
 }
 
 func TestAReadOnlyTaskIsSentOnceOverTheRealOwners(t *testing.T) {
@@ -485,7 +489,7 @@ func TestAReadOnlyTaskIsSentOnceOverTheRealOwners(t *testing.T) {
 		t.Fatal(p.f.physical.sends, p.f.count("dispatch"))
 	}
 	// Neither the task nor its turn is sent again.
-	if again := p.submit("send-again"); again.Code == nil || *again.Code != "CHATGPT_CONVERSATION_REFUSED" {
+	if again := p.asked("send-again"); again.Result == nil || again.Result.Status != "unknown" || again.Result.Code == nil || *again.Result.Code != "CHATGPT_CONVERSATION_UNCONFIRMED" {
 		t.Fatal(again)
 	}
 	dispatched := taskWireTestData[wire.ChatDispatched](t, p.call("chat.conversation.dispatch", "again", chatComputerWireJSON(t, wire.ChatDispatch{HandleId: got.Started.Handle.HandleId})), "ChatDispatched")

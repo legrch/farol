@@ -45,8 +45,9 @@ type Started struct {
 }
 
 // Submit judges the preview, takes the model, turns the intent into a turn and
-// sends it. Up to the turn a refusal leaves nothing queued. From there on the
-// preview is given to its Send: a failure is unknown and nothing is asked again.
+// sends it. Up to the turn a refusal leaves nothing queued and the preview as it
+// is. From there on the preview is given to its Send: a failure is unknown and
+// nothing is asked again.
 func (s *Service) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResult, error) {
 	held, err := s.take()
 	if err != nil {
@@ -57,7 +58,8 @@ func (s *Service) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResult,
 		return refused(rules.ErrAbsent, false), nil
 	}
 	if held.given {
-		return refused(rules.ErrRefused, false), nil
+		// Its message may have been sent, so this is no refusal of it.
+		return nil, rules.ErrUnconfirmed
 	}
 	over, drop, err := s.judge(ctx, cmd)
 	if err != nil {
@@ -137,11 +139,12 @@ func (s *Service) start(ctx context.Context, cmd SubmitCommand, held *preview) (
 	if busy {
 		return nil, rules.ErrConversationBusy
 	}
+	// A clean refusal captured nothing either: the preview stands.
+	if err != nil && failure.Of(err) == failure.Refused {
+		return nil, rules.ErrRefused
+	}
 	held.given = true
 	if err != nil {
-		if failure.Of(err) == failure.Refused {
-			return nil, rules.ErrRefused
-		}
 		return nil, unconfirmed(err)
 	}
 	return &Started{Turn: turn, Capture: capture}, nil

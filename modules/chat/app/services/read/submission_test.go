@@ -16,7 +16,7 @@ func TestASendIsJudgedResolvedPromotedAndSentOnce(t *testing.T) {
 	}
 	w.heard("judge", "resolve", "choose", "promote", "send")
 	// From here on the preview is neither sent again nor withdrawn.
-	if out, err := w.submit(true); err != nil || out.Code != rules.ErrRefused.Code() || out.Started != nil {
+	if out, err := w.submit(true); out != nil || err != rules.ErrUnconfirmed {
 		t.Fatal(out, err)
 	}
 	if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != rules.ErrRefused {
@@ -114,8 +114,9 @@ func TestNothingIsSentWithoutAnApprovedAccount(t *testing.T) {
 	w.heard("judge")
 }
 
-// A preview whose model was refused, or that met a busy Chat, was given to no
-// turn: it may be discarded. Every other failure leaves it to its Send.
+// A preview whose model or promotion was refused, or that met a busy Chat, was
+// given to no turn: it may be discarded or sent again. Every other failure leaves
+// it to its Send.
 func TestWhatARefusedStartLeaves(t *testing.T) {
 	for name, row := range map[string]struct {
 		set       func(*world)
@@ -130,7 +131,7 @@ func TestWhatARefusedStartLeaves(t *testing.T) {
 		"no model":          {func(w *world) { w.fail["choose"] = errLost }, rules.ErrRefused.Code(), false, nil, true},
 		"no operation":      {func(w *world) { w.fail["id"] = errLost }, rules.ErrRefused.Code(), false, nil, true},
 		"chat busy":         {func(w *world) { w.busy, w.fail["promote"] = true, no }, rules.ErrConversationBusy.Code(), false, nil, true},
-		"promotion refused": {func(w *world) { w.fail["promote"] = no }, rules.ErrRefused.Code(), false, rules.ErrRefused, false},
+		"promotion refused": {func(w *world) { w.fail["promote"] = no }, rules.ErrRefused.Code(), false, nil, true},
 		"promotion unknown": {func(w *world) { w.fail["promote"] = errLost }, rules.ErrUnconfirmed.Code(), true, rules.ErrRefused, false},
 		"send unknown":      {func(w *world) { w.fail["send"] = errLost }, rules.ErrUnconfirmed.Code(), true, rules.ErrRefused, false},
 	} {
@@ -151,7 +152,7 @@ func TestWhatARefusedStartLeaves(t *testing.T) {
 					if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != row.discarded {
 						t.Fatal(err)
 					}
-				} else if out, err := w.submit(true); err != nil || out.Sent != row.again {
+				} else if out, err := w.submit(true); row.again && (err != nil || !out.Sent) || !row.again && (out != nil || err != rules.ErrUnconfirmed) {
 					t.Fatal(out, err)
 				}
 			}

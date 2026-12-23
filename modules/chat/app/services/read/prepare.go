@@ -11,8 +11,12 @@ import (
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
-// unreadable is the code of a file that was not read for no named reason.
-const unreadable = "WORKSPACE_READ_FAILED"
+const (
+	// unreadable is the code of a file that was not read for no named reason.
+	unreadable = "WORKSPACE_READ_FAILED"
+	// unheld is that of a task that was not held for none.
+	unheld = "CHATGPT_TASK_JOURNAL_FAILED"
+)
 
 // PrepareCommand previews one picked file. OperationID is the admission's own
 // and ID that of the task. Shown is the preview the desktop still shows, and
@@ -61,7 +65,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 			held = next
 			return nil, kept
 		}
-		return nil, err
+		return nil, takenBack(err)
 	}
 	held = next
 	return result, nil
@@ -71,7 +75,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 func (s *Service) fill(ctx context.Context, cmd PrepareCommand, next *preview) (*PrepareResult, error) {
 	file, err := s.parts.Intents.Read(ctx, next.receipt, cmd.Workspace, cmd.Path)
 	if err != nil {
-		return nil, unread(err)
+		return nil, failure.New(failure.Refused, reason(err, unreadable))
 	}
 	prompt, err := rules.Compose(cmd.Label, cmd.Path, file.Text)
 	if err != nil {
@@ -85,12 +89,18 @@ func (s *Service) fill(ctx context.Context, cmd PrepareCommand, next *preview) (
 	return &PrepareResult{Until: until, Bytes: file.Bytes, Characters: prompt.Characters}, nil
 }
 
-// unread is the refusal of a file that was not read: reading changes nothing.
-func unread(err error) error {
-	code := unreadable
+// takenBack is the refusal of a preview whose intent was withdrawn: nothing of it
+// is left, whatever its cause may have written of an older task. The cause is not
+// wrapped, because an unknown one would make the refusal unknown.
+func takenBack(cause error) error {
+	return failure.New(failure.Refused, reason(cause, unheld))
+}
+
+// reason is the code of a failure, or the given one where it has none.
+func reason(err error, unnamed string) string {
 	var own *failure.Error
 	if errors.As(err, &own) {
-		code = own.Code()
+		return own.Code()
 	}
-	return failure.Wrap(failure.Refused, code, err)
+	return unnamed
 }

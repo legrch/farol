@@ -44,18 +44,21 @@ func TestATurnWithoutAFreePageStaysQueued(t *testing.T) {
 
 // The page goes to the oldest turn, whichever is asked for.
 func TestATurnKeepsThePageItGotWhileAnotherWasWanted(t *testing.T) {
-	turns := &page{queue: []string{"older"}, full: true}
+	turns := &page{queue: []string{"older"}, next: "turn"}
 	service := sender(t, turns)
+	// One command asks for one page: the wanted turn stays queued.
 	if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); err != nil || out.Sent {
 		t.Fatal(out, err)
 	}
-	turns.queue = []string{"turn"}
+	if !reflect.DeepEqual(turns.said, []string{"next"}) {
+		t.Fatal(turns.said)
+	}
 	for _, handle := range []string{"turn", "older"} {
 		if out, err := service.Send(ctx, SendCommand{Handle: handle}); err != nil || !out.Sent {
 			t.Fatal(handle, out, err)
 		}
 	}
-	if !reflect.DeepEqual(turns.said, []string{"next", "next", "next", "send turn", "send older"}) {
+	if !reflect.DeepEqual(turns.said, []string{"next", "next", "send turn", "send older"}) {
 		t.Fatal(turns.said)
 	}
 }
@@ -68,7 +71,6 @@ func TestWhatMayHaveBeenSentIsNotAskedForAgain(t *testing.T) {
 		said  []string
 	}{
 		"the page was not answered":       {&page{nextErr: lost}, lost, []string{"next"}},
-		"one turn was given two pages":    {&page{next: "other"}, ErrCrossed, []string{"next", "next"}},
 		"the message was not answered of": {&page{next: "turn", sendErr: lost}, lost, []string{"next", "send turn"}},
 	} {
 		service := sender(t, row.turns)
@@ -80,6 +82,22 @@ func TestWhatMayHaveBeenSentIsNotAskedForAgain(t *testing.T) {
 		if !reflect.DeepEqual(row.turns.said, row.said) {
 			t.Error(name, row.turns.said)
 		}
+	}
+}
+
+func TestATurnThatIsGivenASecondPageStopsTheSend(t *testing.T) {
+	turns := &page{next: "other"}
+	service := sender(t, turns)
+	if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); err != nil || out.Sent {
+		t.Fatal(out, err)
+	}
+	for range 2 {
+		if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); out != nil || !errors.Is(err, ErrCrossed) {
+			t.Fatal(out, err)
+		}
+	}
+	if !reflect.DeepEqual(turns.said, []string{"next", "next"}) {
+		t.Fatal(turns.said)
 	}
 }
 
