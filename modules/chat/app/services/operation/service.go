@@ -3,9 +3,11 @@
 // has promised to send, sent and delivered. The desktop app does not call it
 // yet: the TypeScript journal still decides every operation.
 //
-// A command has three answers. A result is done: the record is stored and
+// A change has three answers. A result is done: the record is stored and
 // durable. A failure of kind failure.Refused wrote nothing. One of kind
 // failure.Unknown may have written, and an Intent so answered allows no Send.
+// Read, and a recovery with nothing to write, answer what is stored without
+// syncing it.
 package operation
 
 import (

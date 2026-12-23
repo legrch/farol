@@ -380,11 +380,12 @@ The rules are in `domain/operation`, the files in `infra/repos/operation`, and
 `tests/fixtures/chatgpt-task-journal.json` states the steps, the refusals and the
 bytes; the TypeScript and Go tests both read it.
 
-A command is done (stored and durable), refused (`failure.Refused`, nothing
+A change is done (stored and durable), refused (`failure.Refused`, nothing
 written) or unproven (`failure.Unknown`, may be written). Done over a record that
-needed no write syncs it first. An intent that was unproven once is never
-answered as done in that process, so it allows no Send; a restart retains it as
-an unknown outcome. `Recover` and `RecoverDeep` each run once and open their
+needed no write syncs it first; `Read` and a recovery with nothing to write do
+not, and permit no Send. An intent that was unproven once is never answered as
+done in that process, so it allows no Send; a restart retains it as an unknown
+outcome. `Recover` and `RecoverDeep` each run once and open their
 journals for changes; a fresh start over any shared record leaves it closed.
 
 `Prepare` and `Intent` take the admission lease, as do a deep test's
