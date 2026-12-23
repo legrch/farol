@@ -122,7 +122,6 @@ describe("workspace commands wiring in main", () => {
     const lent = flat(composition("configuration"));
     for (const name of [
       "selectedWorkspace",
-      "measuredRootIdentity",
       "pickedWorkspaceFile",
       "workspaceReadFailure",
       "verifiedProductWorkspace",

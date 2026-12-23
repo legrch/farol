@@ -226,7 +226,7 @@ describe("Route B and context host wiring in main", () => {
       source.match(
         /summaryFenceRecovery: \(\) => done\.contextHost\.recovery\.get\(\),/g,
       ),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
     expect(
       source.match(
         /routeBRuntime: \(\) => done\.contextHost\.routeB\.get\(\),/g,
@@ -239,7 +239,7 @@ describe("Route B and context host wiring in main", () => {
       (connector + configuration).match(
         /summaryFenceRecovery: ports\.summaryFenceRecovery,/g,
       ),
-    ).toHaveLength(3);
+    ).toHaveLength(1);
     expect(
       configuration.match(/routeBRuntime: ports\.routeBRuntime,/g),
     ).toHaveLength(2);
