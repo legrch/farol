@@ -94,11 +94,33 @@ func TestAnEditIsAppliedOnceAndItsReceiptOutlivesAKill(t *testing.T) {
 		t.Fatalf("the receipt changed its origin: %+v, was %+v", kept.Origin, done.Origin)
 	}
 	unrepeated(t, next, file)
-	// The refused repeat did not disturb the stored receipt.
+	// The refused repeat hides nothing of the stored receipt from this session.
+	completed(t, next.receipt(operation, "status.txt"), "status.txt")
 	second.kill(t)
 	_, last := again(t, fx)
 	completed(t, last.receipt(operation, "status.txt"), "status.txt")
 	fx.absent(t, "status = draft", "status = published")
+}
+
+// After a clean restart the same operation sent again runs nothing, hides
+// nothing of the first run's receipt and leaves the run able to retire.
+func TestARepeatAfterARestartHidesAndHoldsNothing(t *testing.T) {
+	t.Parallel()
+	fx, e, c, file := writing(t)
+	done := completed(t, c.ok("computer.workspace.edit", c.edit("status.txt", digest(before), "draft", "published"), operation), "status.txt")
+	e.stop(t)
+
+	second, next := again(t, fx)
+	unrepeated(t, next, file)
+	if kept := completed(t, next.receipt(operation, "status.txt"), "status.txt"); kept.Origin != done.Origin {
+		t.Fatalf("the receipt changed its origin: %+v, was %+v", kept.Origin, done.Origin)
+	}
+	second.stop(t)
+
+	// Without the read the run retires too: the repeat left nothing to settle.
+	third, unread := again(t, fx)
+	unrepeated(t, unread, file)
+	third.stop(t)
 }
 
 // The engine dies as soon as the file changes and before its answer is read.
