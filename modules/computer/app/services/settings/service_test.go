@@ -104,7 +104,12 @@ func (w *world) Acquire(context.Context) (peer.DocumentLease, error) {
 
 func (w *world) Verify(context.Context) bool { return !w.invalid }
 
-func (w *world) Release(context.Context) { w.asked = append(w.asked, "release") }
+func (w *world) Release(ctx context.Context) {
+	if ctx.Err() != nil {
+		w.t.Error("a hold was released with a cancelled context")
+	}
+	w.asked = append(w.asked, "release")
+}
 
 func (w *world) order() string {
 	out := strings.Join(w.asked, " ")

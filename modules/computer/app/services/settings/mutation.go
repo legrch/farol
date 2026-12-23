@@ -250,5 +250,5 @@ func (s *Service) release(ctx context.Context, operation string) {
 		return
 	}
 	delete(s.leases, operation)
-	lease.Release(ctx)
+	lease.Release(context.WithoutCancel(ctx))
 }

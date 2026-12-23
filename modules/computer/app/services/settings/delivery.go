@@ -84,7 +84,8 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 	kept, called := false, false
 	defer func() {
 		if !kept && lease != nil {
-			lease.Release(ctx)
+			// A hold ends even when its caller has gone.
+			lease.Release(context.WithoutCancel(ctx))
 		}
 	}()
 	answer, err := func() (*ReplaceResult, error) {

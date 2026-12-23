@@ -87,3 +87,14 @@ func TestRouteClearAndRelease(t *testing.T) {
 		t.Fatal("nothing to do")
 	}
 }
+
+func TestAHoldEndsAfterItsCallerHasGone(t *testing.T) {
+	s, w := open(t, verified(t))
+	s.leases["x"] = w
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	answer(t)(s.Release(gone, ReleaseCommand{OperationID: "x"}))
+	if w.order() != "release" {
+		t.Fatal("still held")
+	}
+}
