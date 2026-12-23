@@ -18,22 +18,29 @@ import (
 
 const maximumOutputBytes = 256 * 1024
 
+const configureUnknown = "CONNECTOR_CONFIGURE_OUTCOME_UNKNOWN"
+
 var (
 	errResources        = failure.New(failure.Refused, "CONNECTOR_EXECUTION_RESOURCES_UNCONFIRMED")
 	errConfigureFailed  = failure.New(failure.Refused, "CONNECTOR_CONFIGURE_FAILED")
-	errConfigureUnknown = failure.New(failure.Unknown, "CONNECTOR_CONFIGURE_OUTCOME_UNKNOWN")
+	errConfigureUnknown = failure.New(failure.Unknown, configureUnknown)
 	errDoctorFailed     = failure.New(failure.Failed, "CONNECTOR_DOCTOR_FAILED")
 	errOutput           = errors.New("tunnel: command output exceeds its limit")
 )
 
 // Configure writes the profile with --force, once. A launch refused by the
 // system changed nothing. Any other failure may follow a partial write, and no
-// second configuration is run by this supervisor.
+// second configuration or start is run by this supervisor. It is refused while
+// a tunnel is owned.
 func (s *Supervisor) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
-	s.configuring.Lock()
-	defer s.configuring.Unlock()
-	if s.unresolvedConfiguration() {
-		return errConfigureUnknown
+	held, err := s.claimConfiguration()
+	if err != nil {
+		return err
+	}
+	// The gate opens only after an unknown outcome is recorded.
+	defer s.release(held)
+	if s.State().Running {
+		return errAlreadyRunning
 	}
 	if !admitted(ctx, configuration.Check) {
 		return errWithdrawn
@@ -74,12 +81,6 @@ func (s *Supervisor) Configure(ctx context.Context, configuration client.TunnelC
 	s.unconfigured = true
 	s.mutex.Unlock()
 	return errConfigureUnknown
-}
-
-func (s *Supervisor) unresolvedConfiguration() bool {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	return s.unconfigured
 }
 
 // Doctor asks the client to check its profile. It changes nothing Farol owns.

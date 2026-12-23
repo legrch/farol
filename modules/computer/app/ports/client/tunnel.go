@@ -87,19 +87,21 @@ type TunnelExit struct {
 
 // TunnelState is a detached observation. Running covers an owned tunnel that
 // no Stop has settled and a start whose outcome is unknown; Unresolved says
-// that an unknown effect now forbids Start and Stop.
+// that an unknown effect now forbids Configure, Start and Stop.
 type TunnelState struct {
 	Running, Unresolved bool
 	RuntimeGeneration   string
 	Exit                *TunnelExit
 }
 
-// Tunnel owns at most one tunnel-client process.
+// Tunnel owns at most one tunnel-client process. A configuration and a start
+// never run beside each other: the second is refused, not queued.
 type Tunnel interface {
 	// Verify confirms that the executable is still the selected file.
 	Verify(context.Context, TunnelExecutable) error
-	// Configure writes the profile once. After an unknown outcome no
-	// configuration is run again.
+	// Configure writes the profile once, and is refused while a tunnel is owned
+	// or a start is unresolved. After an unknown outcome neither a
+	// configuration nor a start is run again.
 	Configure(context.Context, TunnelConfiguration) error
 	Doctor(context.Context, TunnelDoctor) error
 	// Start starts the tunnel and waits for it to become ready. A returned
@@ -109,7 +111,8 @@ type Tunnel interface {
 	Start(context.Context, TunnelStart) (*TunnelStarted, error)
 	// Stop ends the owned process group and reports success only when the
 	// group is proven gone. It is bounded and takes no cancellation: an end
-	// once begun is finished.
+	// once begun is finished. It does not wait for a preparation: a start that
+	// has spawned nothing is withdrawn and never spawns.
 	Stop() error
 	State() TunnelState
 	// Ready is one readiness probe of the running tunnel.

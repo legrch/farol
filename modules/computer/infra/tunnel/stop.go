@@ -12,17 +12,20 @@ import (
 
 var errStopUnconfirmed = failure.New(failure.Unknown, "CONNECTOR_STOP_UNCONFIRMED")
 
-// Stop ends the owned group. An unresolved start or configuration refuses:
-// there is no group whose end would settle it.
+// Stop ends the owned group and withdraws a start that has spawned nothing. It
+// does not wait for a preparation or a configuration. An unresolved start or
+// configuration refuses: there is no group whose end would settle it.
 func (s *Supervisor) Stop() error {
-	s.launching.Lock()
 	s.mutex.Lock()
+	if !s.settleStartHeld() {
+		s.mutex.Unlock()
+		return errStopUnconfirmed
+	}
 	unresolved, current := s.uncertain != nil || s.unconfigured, s.current
 	if !unresolved && current != nil {
 		current.health = ""
 	}
 	s.mutex.Unlock()
-	s.launching.Unlock()
 	if unresolved {
 		return errStopUnconfirmed
 	}
@@ -32,7 +35,7 @@ func (s *Supervisor) Stop() error {
 	if !s.end(current, s.limits.grace, s.limits.kill) {
 		return errStopUnconfirmed
 	}
-	s.release(current)
+	s.forget(current)
 	return nil
 }
 

@@ -138,7 +138,7 @@ func newHarness(t *testing.T, mode string) *harness {
 
 	h.supervisor, err = New(Config{Root: root, Home: base, Temp: base, Anchor: []string{self, anchorMode}})
 	must(t, err)
-	h.supervisor.limits = limits{grace: 100 * time.Millisecond, kill: 5 * time.Second, startup: 100 * time.Millisecond, poll: 10 * time.Millisecond, probe: 5 * time.Millisecond, configure: time.Minute, doctor: time.Minute}
+	h.supervisor.limits = limits{grace: 100 * time.Millisecond, kill: 5 * time.Second, startup: 100 * time.Millisecond, poll: 10 * time.Millisecond, probe: 5 * time.Millisecond, configure: time.Minute, doctor: time.Minute, register: 30 * time.Second}
 	real := h.supervisor.system.spawn
 	h.supervisor.system.spawn = func(anchor []string, run command) (*process, error) {
 		started, err := real(anchor, run)
@@ -175,7 +175,11 @@ func (h *harness) clean() {
 		}
 	}
 	for _, r := range h.runs {
-		<-r.watched
+		select {
+		case <-r.watched:
+		case <-time.After(10 * time.Second):
+			h.t.Error("a watcher of the test remains")
+		}
 	}
 }
 
@@ -273,7 +277,7 @@ func TestNewAdmitsOnlyAbsolutePathsAndBoundedReadiness(t *testing.T) {
 	s, err := New(valid)
 	must(t, err)
 	if s.config.Readiness != 10*time.Second || s.limits.grace != 500*time.Millisecond || s.limits.kill != time.Second ||
-		s.limits.startup != time.Second || s.limits.poll != 50*time.Millisecond {
+		s.limits.startup != time.Second || s.limits.poll != 50*time.Millisecond || s.limits.register != time.Second {
 		t.Fatalf("defaults: %+v %+v", s.config, s.limits)
 	}
 	for name, change := range map[string]func(*Config){

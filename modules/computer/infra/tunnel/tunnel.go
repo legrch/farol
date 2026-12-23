@@ -53,23 +53,26 @@ type limits struct {
 	startup     time.Duration // Both waits when a start never published health.
 	poll        time.Duration // Between readiness observations.
 	probe       time.Duration // Between questions whether a group is gone.
+	register    time.Duration // Stop: for a spawn under way.
 	configure   time.Duration
 	doctor      time.Duration
 }
 
-// Supervisor owns at most one tunnel-client. It takes launching before mutex
-// and a run's ending before mutex, and never holds mutex across IO or a call.
+// Supervisor owns at most one tunnel-client. What may change that passes one
+// gate, the claim: it is free, configuring, preparing a start or spawning it.
+// Beside it, a tunnel is owned (current), a start is unresolved (uncertain) or
+// a configuration is (unconfigured).
+//
+// Lock order: a run's ending, then mutex. mutex is never held across IO or a
+// call, and no ending is taken while it is held. The claim is not a lock:
+// nothing waits for it, save Stop for a spawn, and never with mutex held.
 type Supervisor struct {
 	config Config
 	system system
 	limits limits
-	// launching covers one start up to its registration; Stop waits for it.
-	launching sync.Mutex
-	// configuring keeps one configuration at a time, so that the next one
-	// sees an unknown outcome.
-	configuring sync.Mutex
 
 	mutex        sync.Mutex
+	claim        *claim
 	current      *run
 	uncertain    *client.TunnelStarted
 	unconfigured bool
@@ -115,7 +118,7 @@ func New(config Config) (*Supervisor, error) {
 		},
 		limits: limits{
 			grace: 500 * time.Millisecond, kill: time.Second, startup: time.Second,
-			poll: 50 * time.Millisecond, probe: 10 * time.Millisecond,
+			poll: 50 * time.Millisecond, probe: 10 * time.Millisecond, register: time.Second,
 			configure: 15 * time.Second, doctor: time.Minute,
 		},
 	}, nil
@@ -216,8 +219,8 @@ func (s *Supervisor) watch(r *run) {
 	s.end(r, s.limits.grace, s.limits.kill)
 }
 
-// release forgets a run whose group is proven gone.
-func (s *Supervisor) release(r *run) {
+// forget drops a run whose group is proven gone.
+func (s *Supervisor) forget(r *run) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if s.current == r {
