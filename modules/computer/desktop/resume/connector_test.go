@@ -23,8 +23,8 @@ import (
 // the session, the tunnel and the desktop, all answering at once unless a test
 // says otherwise.
 type outside struct {
-	reserved, claimed, running, unresolved, stuck, unsafe bool
-	binding                                               *connector.Binding
+	reserved, claimed, running, unresolved, stuck, pending, unsafe bool
+	binding                                                        *connector.Binding
 	// sending runs while the tunnel client is started.
 	sending func()
 }
@@ -46,6 +46,9 @@ func (o *outside) Claim() (func(), bool) {
 }
 func (o *outside) Busy() bool { return o.claimed }
 func (o *outside) Status(context.Context) (journal.StopLedger, error) {
+	if o.pending {
+		return journal.StopLedger{Entries: []journal.StopEntry{{}}}, nil
+	}
 	return journal.StopLedger{}, nil
 }
 func (o *outside) Revision(context.Context) (capability.StartRevision, error) {
@@ -231,20 +234,23 @@ func TestACancelledStartThatWasSentIsUnknownAndRecorded(t *testing.T) {
 	}
 }
 
-func TestStopIsNilOnlyForAConfirmedDrain(t *testing.T) {
+func TestStopAnswersTheClassOfTheDrain(t *testing.T) {
+	ctx := context.Background()
 	c, around, _ := starts(t)
 	around.running = true
-	// Without the holds nothing is stopped.
-	if err := c.Stop(context.Background()); err == nil || !around.running {
-		t.Fatal("stopped without the holds", err)
+	stop := func(status capability.RecordStatus, code string, running bool) {
+		t.Helper()
+		answer := c.Stop(ctx)
+		if answer.Status != status || answer.Code != code || around.running != running {
+			t.Fatal(answer.Status, answer.Code, around.running)
+		}
 	}
-	around.reserved, around.claimed = true, true
-	around.stuck = true
-	if err := c.Stop(context.Background()); err == nil {
-		t.Fatal("an unconfirmed stop was confirmed")
-	}
-	around.stuck = false
-	if err := c.Stop(context.Background()); err != nil || around.running {
-		t.Fatal(err)
-	}
+	// Without the holds, and over a pending original stop, nothing is sent.
+	stop(capability.RecordRefused, "AUTHORITY_CHANGE_IN_PROGRESS", true)
+	around.reserved, around.claimed, around.pending = true, true, true
+	stop(capability.RecordRefused, "AUTHORITY_CHANGE_IN_PROGRESS", true)
+	around.pending, around.stuck = false, true
+	stop(capability.RecordUnknown, "CONNECTOR_STOP_UNCONFIRMED", false)
+	around.running, around.stuck = true, false
+	stop(capability.RecordDone, "", false)
 }

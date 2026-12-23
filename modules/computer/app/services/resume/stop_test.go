@@ -99,10 +99,10 @@ func TestStopWaitsForTheDrainAndDoesNotInterruptIt(t *testing.T) {
 	w := compose(t, marked(ready()))
 	w.state.Running = true
 	entered, leave := make(chan struct{}), make(chan struct{})
-	w.stop = func() error {
+	w.stop = func() capability.ResumeAnswer {
 		close(entered)
 		<-leave
-		return nil
+		return stopped
 	}
 	launched := make(chan Outcome)
 	go func() { launched <- w.launch() }()

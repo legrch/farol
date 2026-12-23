@@ -456,19 +456,20 @@ func (d *desktop) Start(ctx context.Context, repair, resume bool) capability.Res
 	return capability.ResumeAnswer{Status: capability.RecordDone}
 }
 
-func (d *desktop) Stop(context.Context) error {
+func (d *desktop) Stop(context.Context) capability.ResumeAnswer {
 	call, reply := d.answer("stop", d.script.Stop, "ok")
 	d.note("stop")
 	if d.hook("stop", call) != nil {
 		d.stopDuring()
 	}
+	// The rows record a stop which did not confirm, never one that sent nothing.
 	if reply != "ok" {
-		return errors.New("CONNECTOR_STOP_UNCONFIRMED")
+		return capability.ResumeAnswer{Status: capability.RecordUnknown}
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.flags["running"] = false
-	return nil
+	return capability.ResumeAnswer{Status: capability.RecordDone}
 }
 
 func (d *desktop) Identity(string) (authority.RootIdentity, error) {

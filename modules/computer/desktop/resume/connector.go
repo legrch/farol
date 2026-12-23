@@ -2,14 +2,10 @@ package resume
 
 import (
 	"context"
-	"errors"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	start "github.com/legrch/farol/modules/computer/app/services/start"
 )
-
-// errUnconfirmed is a drain whose stop is not confirmed.
-var errUnconfirmed = errors.New("CONNECTOR_STOP_UNCONFIRMED")
 
 // Connector is the connector's start owner as the resume uses it.
 type Connector struct{ Owner *start.Service }
@@ -38,10 +34,10 @@ func (c Connector) Start(ctx context.Context, repair, resume bool) capability.Re
 }
 
 // Stop is the owner's drain under the holds the resume has.
-func (c Connector) Stop(ctx context.Context) error {
+func (c Connector) Stop(ctx context.Context) capability.ResumeAnswer {
 	result, err := c.Owner.Drain(ctx, start.DrainCommand{})
-	if err != nil || result.Status != capability.RecordDone {
-		return errUnconfirmed
+	if err != nil {
+		return capability.ResumeAnswer{Status: capability.RecordUnknown, Code: "CONNECTOR_STOP_UNCONFIRMED"}
 	}
-	return nil
+	return capability.ResumeAnswer{Status: result.Status, Code: result.Code}
 }

@@ -468,6 +468,9 @@ Where Go differs, on purpose:
   action. The desktop counts it as a failed attempt and sends it again.
 - A connector that is gone with an effect still open is not recorded as drained.
   The desktop records it when the effect turns open during the run.
+- A drain that sent nothing, as over a pending original stop, is an ordinary wait
+  and a later look goes on. The desktop takes it for an unconfirmed stop, which
+  it never tries again.
 - A Stop that had nothing to write still keeps the run under way from starting.
 - An owner's Stop also refuses a called-off update's start, and each such record
   is answered once.

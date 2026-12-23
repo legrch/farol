@@ -2,7 +2,6 @@ package resume
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 
@@ -21,17 +20,51 @@ func TestARunningConnectorIsStoppedUnderBothHoldsAndRecorded(t *testing.T) {
 }
 
 func TestAnUnconfirmedStopRecordsNothingAndIsNotRepeated(t *testing.T) {
+	for name, answer := range map[string]capability.ResumeAnswer{
+		"unknown":                 {Status: capability.RecordUnknown},
+		"done and not successful": {Status: capability.RecordDone, Code: "CONNECTOR_STOP_UNCONFIRMED"},
+		"no class":                {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := compose(t, marked(ready()))
+			w.state.Running = true
+			w.stop = func() capability.ResumeAnswer { return answer }
+			if got := w.launch(); got != CheckFailed || w.view() != connector.StopUnconfirmed {
+				t.Fatal(got, w.view())
+			}
+			w.expect("measure hold:authority hold:slot stop release:slot release:authority changed")
+			w.answered()
+			w.expect("")
+			if w.pending() != 0 || w.document().Text("connectors.secureMcp.runtime.state") != "ready" {
+				t.Fatal("repeated or recorded")
+			}
+		})
+	}
+}
+
+// A refused drain sent nothing, as over a pending original stop: Farol waits,
+// and the next look goes on once nothing refuses it.
+func TestARefusedDrainIsAWaitAndNotAnUnconfirmedStop(t *testing.T) {
 	w := compose(t, marked(ready()))
 	w.state.Running = true
-	w.stop = func() error { return errors.New("NOT_CONFIRMED") }
-	if got := w.launch(); got != CheckFailed || w.view() != connector.StopUnconfirmed {
+	pending := true
+	w.stop = func() capability.ResumeAnswer {
+		if pending {
+			return capability.ResumeAnswer{Status: capability.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}
+		}
+		return stopped
+	}
+	if got := w.launch(); got != Waiting || w.view() != connector.WaitingFolder {
 		t.Fatal(got, w.view())
 	}
-	w.expect("measure hold:authority hold:slot stop release:slot release:authority changed")
-	w.answered()
-	w.expect("")
-	if w.pending() != 0 || w.document().Text("connectors.secureMcp.runtime.state") != "ready" {
-		t.Fatal("repeated or recorded")
+	w.expect("measure hold:authority hold:slot stop release:slot release:authority wait changed")
+	if w.pending() != 1 || !w.state.Running || w.document().Text("connectors.secureMcp.runtime.state") != "ready" {
+		t.Fatal("not waiting, stopped or recorded")
+	}
+	pending = false
+	w.fire()
+	if events := w.events(); !strings.Contains(events, "stop record") || !strings.Contains(events, "verify:other/own changed start") {
+		t.Fatal(events)
 	}
 }
 
@@ -214,18 +247,18 @@ func TestQuitDuringTheDrainSendsNoCheck(t *testing.T) {
 			w := compose(t, marked(ready()))
 			w.state.Running = true
 			closed := make(chan struct{})
-			w.stop = func() error {
+			w.stop = func() capability.ResumeAnswer {
 				if name == "Quit" {
 					w.set(func() { w.facts.Closed = true })
 					close(closed)
-					return nil
+					return stopped
 				}
 				go func() {
 					defer close(closed)
 					w.close()
 				}()
 				<-w.service.ctx.Done()
-				return nil
+				return stopped
 			}
 			if got := w.launch(); got != Skipped {
 				t.Fatal(got)
