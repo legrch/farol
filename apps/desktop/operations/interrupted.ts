@@ -1,6 +1,8 @@
 import type { OperationsStore } from "./store";
 
 const code = "FRESH_SESSION_INTERRUPTED_COMMAND_UNKNOWN";
+// Past the time in which the log owner answers a read at all.
+const readMs = 15000;
 
 /** Presentation only: never settles, replays or changes the old process journal. */
 export async function recordInterruptedCommand(
@@ -11,7 +13,10 @@ export async function recordInterruptedCommand(
   if (!archivedShell && !(await core.interruptedCommand())) return;
   // The first read of a run can take the log owner longer than a view waits,
   // and a late answer would repeat the notice.
-  const retained = await operations.snapshot(2000);
+  let retained = await operations.snapshot(2000);
+  if (retained.readPending) retained = await operations.snapshot(readMs);
+  // Only a complete read can tell that the notice is not there yet.
+  if (retained.readPending || retained.readIncomplete) return;
   if (retained.entries.some((entry) => entry.code === code)) return;
   operations.record(
     { source: "Setup", kind: "computer_shell_start", target: {} },

@@ -27,6 +27,51 @@ it("records one durable UNKNOWN notice across fresh starts without resolving his
   expect(log.entries).toHaveLength(1);
 });
 
+const retained = (extra: object, codes: string[] = []) => ({
+  entries: codes.map((code) => ({ code })),
+  ...extra,
+});
+const pending = () => retained({ readPending: true });
+
+it("waits for the read under way before it decides", async () => {
+  for (const [answers, noticed] of [
+    [[pending(), retained({})], 1],
+    [
+      [pending(), retained({}, ["FRESH_SESSION_INTERRUPTED_COMMAND_UNKNOWN"])],
+      0,
+    ],
+  ] as const) {
+    const operations = {
+      snapshot: vi.fn(async () => answers[0] as never),
+      record: vi.fn(),
+    };
+    operations.snapshot
+      .mockResolvedValueOnce(answers[0] as never)
+      .mockResolvedValueOnce(answers[1] as never);
+    await recordInterruptedCommand(
+      { interruptedCommand: async () => true },
+      operations,
+    );
+    expect(operations.snapshot).toHaveBeenCalledTimes(2);
+    expect(operations.record).toHaveBeenCalledTimes(noticed);
+  }
+});
+
+it.each([{ readIncomplete: true }, { readPending: true }])(
+  "writes no notice without a complete read: %o",
+  async (flags) => {
+    const operations = {
+      snapshot: vi.fn(async () => retained(flags) as never),
+      record: vi.fn(),
+    };
+    await recordInterruptedCommand(
+      { interruptedCommand: async () => true },
+      operations,
+    );
+    expect(operations.record).not.toHaveBeenCalled();
+  },
+);
+
 it("does not invent a notice without the current Go observation", async () => {
   const operations = { snapshot: vi.fn(), record: vi.fn() };
   await recordInterruptedCommand(
