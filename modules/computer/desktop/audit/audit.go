@@ -52,6 +52,11 @@ func (l Log) Host() map[string]desktop.Method {
 		// answer.
 		drained := value.Closing == nil || !*value.Closing || l.Runner.Stop(ctx)
 		return l.calls.within(ctx, func(ctx context.Context) (*desktop.Outcome, error) {
+			if value.Closing != nil && *value.Closing {
+				// The core's stop begins here. A start that is not written is
+				// already counted and never holds the flush back.
+				_, _ = l.Service.Stop(ctx, service.StopCommand{})
+			}
 			return l.flush(ctx, value, drained)
 		})
 	})
@@ -76,6 +81,22 @@ func (l Log) writers() map[string]desktop.Method {
 		"operation.log.append": l.calls.timed(method("OperationLogAppendRequest", l.append)),
 		"operation.log.labels": l.calls.timed(method("OperationLogLabelsRequest", l.label)),
 	}
+}
+
+// stoppedBound is how long a closing backend waits to record the end of its own
+// stop. The desktop ends a core one second after closing its pipe.
+const stoppedBound = 300 * time.Millisecond
+
+// Stopped records the end of the stop the closing flush began, after the other
+// owners closed; confirmed is that all of them did. A log that is stalled keeps
+// only the start.
+func (l Log) Stopped(confirmed bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), stoppedBound)
+	defer cancel()
+	_, _ = l.calls.within(ctx, func(ctx context.Context) (*desktop.Outcome, error) {
+		_, err := l.Service.Stopped(ctx, service.StoppedCommand{Confirmed: confirmed})
+		return nil, err
+	})
 }
 
 // Close ends the background work of a closing backend.

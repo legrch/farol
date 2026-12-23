@@ -145,7 +145,9 @@ func TestALaunchWithoutADirectoryRefusesEveryCall(t *testing.T) {
 	_, d := s.Snapshot(ctx, SnapshotQuery{})
 	_, e := s.Lookup(ctx, LookupQuery{})
 	_, f := s.Observe(ctx, ObserveCommand{})
-	for n, err := range []error{a, b, c, d, e, f} {
+	_, g := s.Stop(ctx, StopCommand{})
+	_, h := s.Stopped(ctx, StoppedCommand{})
+	for n, err := range []error{a, b, c, d, e, f, g, h} {
 		if !errors.Is(err, ErrUnavailable) {
 			t.Error(n, err)
 		}

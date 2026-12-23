@@ -29,6 +29,7 @@ type OperationLog interface {
 	Host() map[string]desktop.Method
 	Socket(authorize desktop.Method) map[string]desktop.Method
 	Close()
+	Stopped(confirmed bool)
 }
 
 // terminalFact is how one process ended, nil where this owner has not observed

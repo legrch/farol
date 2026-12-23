@@ -3,7 +3,9 @@ package connector
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -115,13 +117,17 @@ func TestProjectionEntryBoundIsExact(t *testing.T) {
 	}
 }
 
-type carriedLog struct{ closed int }
+type carriedLog struct {
+	closed  int
+	stopped []bool
+}
 
 func (*carriedLog) Host() map[string]desktop.Method {
 	return map[string]desktop.Method{"operation.log.flush": {}}
 }
 func (*carriedLog) Socket(desktop.Method) map[string]desktop.Method { return nil }
 func (l *carriedLog) Close()                                        { l.closed++ }
+func (l *carriedLog) Stopped(confirmed bool)                        { l.stopped = append(l.stopped, confirmed) }
 
 func TestTheConnectorCarriesTheOperationsLog(t *testing.T) {
 	d := connectorDependencies(t)
@@ -143,5 +149,19 @@ func TestTheConnectorCarriesTheOperationsLog(t *testing.T) {
 	}
 	if c.ProcessEnd(context.Background(), "operation", "build", "runtime") != nil {
 		t.Fatal("read after the lifetime")
+	}
+}
+
+func TestTheConnectorTellsTheLogHowTheStopEnded(t *testing.T) {
+	log := &carriedLog{}
+	(&Connector{}).Stopped(nil)
+	var none *Connector
+	none.Stopped(nil)
+	c := &Connector{}
+	c.Log = log
+	c.Stopped(nil)
+	c.Stopped(errors.New("one owner did not confirm"))
+	if !slices.Equal(log.stopped, []bool{true, false}) {
+		t.Fatal(log.stopped)
 	}
 }

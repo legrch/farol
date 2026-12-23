@@ -179,6 +179,14 @@ func (c *Connector) Settle(ctx context.Context) error {
 	return err
 }
 
+// Stopped records, after every other owner closed, how the core's stop ended:
+// closed is what the close of those owners answered.
+func (c *Connector) Stopped(closed error) {
+	if c != nil && c.Log != nil {
+		c.Log.Stopped(closed == nil)
+	}
+}
+
 // sessionMethods are the connector session methods over this connector's
 // operations.
 func (c *Connector) sessionMethods() Session {

@@ -170,3 +170,48 @@ func TestClosingTheBackendEndsTheBackgroundWork(t *testing.T) {
 	}
 	Log{}.Close()
 }
+
+func TestOnlyTheHostsClosingFlushBeginsTheCoresStop(t *testing.T) {
+	store := &memory{}
+	log := New(composed(store), nil)
+	request := `{"writer":"` + writer + `"`
+	entries := func() (phases []string) {
+		store.mu.Lock()
+		defer store.mu.Unlock()
+		for _, each := range store.entries {
+			phases = append(phases, each.Kind+" "+each.Lifecycle.Phase+" "+each.Outcome)
+		}
+		return phases
+	}
+	call(t, log.Socket(desktop.Method{}), "operation.log.flush", request+`,"closing":true}`)
+	call(t, log.Host(), "operation.log.flush", request+`}`)
+	log.Stopped(true)
+	if got := entries(); got != nil {
+		t.Fatal(got)
+	}
+	for range 2 {
+		if status, code, _ := call(t, log.Host(), "operation.log.flush", request+`,"closing":true}`); status != "ok" {
+			t.Fatal(status, code)
+		}
+	}
+	log.Stopped(true)
+	log.Stopped(false)
+	if got := entries(); !slices.Equal(got, []string{"hub.stop started pending", "hub.stop observed done"}) {
+		t.Fatal(got)
+	}
+}
+
+func TestAStalledLogLeavesOnlyTheStartOfTheStop(t *testing.T) {
+	store := blocked{memory: &memory{}, entered: make(chan struct{}, 4), release: make(chan struct{})}
+	defer close(store.release)
+	log := New(composed(store), nil)
+	log.calls.bound = 50 * time.Millisecond
+	if status, code, _ := call(t, log.Host(), "operation.log.flush", `{"writer":"`+writer+`","closing":true}`); status != "unknown" || code != stalled {
+		t.Fatal(status, code)
+	}
+	began := time.Now()
+	log.Stopped(true)
+	if time.Since(began) > stoppedBound || len(store.entered) != 1 {
+		t.Fatal("the stop waited for a stalled log")
+	}
+}

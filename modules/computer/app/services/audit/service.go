@@ -53,6 +53,10 @@ type Service struct {
 	held     []held
 	unknown  map[audit.Process]bool
 	observer *audit.Observer
+	// stopping is the start of the core's own stop, stopped that its end was
+	// written.
+	stopping *audit.Entry
+	stopped  bool
 }
 
 // New composes the service; it touches nothing until it is called.
