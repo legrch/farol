@@ -134,6 +134,44 @@ func TestAStartOfUnknownFateIsRecordedAsUnknown(t *testing.T) {
 	}
 }
 
+// What was sent and has no known end is recorded although the start was
+// withdrawn: a process that dies before a confirmed stop reads no clean
+// settings.
+func TestAWithdrawnEffectOfUnknownEndRestrictsTheNextProcess(t *testing.T) {
+	withdraw := func(t *testing.T, w *world, s *Service) {
+		if _, err := s.Withdraw(context.Background(), WithdrawCommand{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	quit := func(_ *testing.T, w *world, _ *Service) { w.closed = true }
+	for name, c := range map[string]struct {
+		step, answer string
+		during       func(*testing.T, *world, *Service)
+	}{
+		"an open":                           {"open", "lost", withdraw},
+		"a configuration":                   {"configure", "lost", withdraw},
+		"a start":                           {"start", "lost", withdraw},
+		"a start a Quit no longer waits on": {"start", "", quit},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, s := newWorld(t, "stopped")
+			w.answers[c.step] = c.answer
+			w.hooks[c.step] = func() { c.during(t, w, s) }
+			outcome := run(t, s, StartCommand{})
+			if outcome.Status != Unknown || outcome.Code != string(connector.RefusedUnknown) {
+				t.Fatal(outcome.Status, outcome.Code)
+			}
+			w.closed, w.running, w.events = false, false, nil
+			clear(w.answers)
+			clear(w.hooks)
+			next := run(t, w.service(), StartCommand{})
+			if next.Status != Refused || next.Code != string(connector.RefusedUnknown) || w.called("open") {
+				t.Fatal(next.Status, next.Code, w.calls())
+			}
+		})
+	}
+}
+
 func TestAnOpenNobodyClassifiedIsUnknown(t *testing.T) {
 	for _, answer := range []string{"bare", "crossed"} {
 		w, s := newWorld(t, "stopped")

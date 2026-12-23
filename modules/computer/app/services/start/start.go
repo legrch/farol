@@ -424,14 +424,14 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 		Check: question(a.reaches), Confirm: question(a.permitted),
 	})
 	a.sent = err == nil || failure.Of(err) == failure.Unknown
-	if err != nil {
+	// It provably never ran: a withdrawn start leaves no record of it.
+	if !a.sent {
 		if !a.permitted() {
 			return a.withdrawn()
 		}
-		if !a.sent {
-			return unreachable("start", connector.RefusedStart)
-		}
+		return unreachable("start", connector.RefusedStart)
 	}
+	// An end nobody knows is recorded below, whether or not it was withdrawn.
 	if err != nil || started == nil {
 		running := deps.Tunnel.State().RuntimeGeneration
 		if running == "" {

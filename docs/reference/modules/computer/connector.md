@@ -353,6 +353,10 @@ Where Go differs, on purpose:
 - A start that was sent and then withdrawn answers
   `CONNECTOR_RUNTIME_OUTCOME_UNKNOWN`. The desktop answers
   `CONNECTOR_START_FAILED`, which reads as a start that may be repeated.
+- A sent start whose end is unknown is recorded as an unknown runtime although it
+  was withdrawn. A Quit that ends the wait makes it so; the desktop records
+  nothing then. No rule clears that record, a confirmed Stop included: the switch
+  has to decide this first.
 - An unknown runtime that could not be recorded restricts every later start of
   the process, whatever refused the record. The desktop keeps it only where the
   settings were unavailable.

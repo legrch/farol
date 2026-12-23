@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/document"
 	journal "github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/modules/computer/domain/settings"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 var build = strings.Repeat("a", 64)
@@ -70,7 +71,12 @@ func newWorld(t *testing.T, name string) (*world, *Service) {
 	w := &world{document: recorded(t, name), answers: map[string]string{}, hooks: map[string]func(){}}
 	w.binding = &connector.Binding{BuildID: build, ProfileID: "profile", BackendGeneration: "backend",
 		RuntimeID: "runtime", ConnectorGeneration: "1"}
-	return w, New(Dependencies{
+	return w, w.service()
+}
+
+// service is one process's owner over the world.
+func (w *world) service() *Service {
+	return New(Dependencies{
 		Records: w, Reservation: w, Slot: w, Stops: w, Lifecycle: w, Session: sessions{w}, Tunnel: tunnels{w},
 		Samples: w, Keys: w, Receipts: w, Desktop: w,
 		BuildID: build,
@@ -281,8 +287,9 @@ func (c tunnels) Start(ctx context.Context, start client.TunnelStart) (*client.T
 		return nil, errors.New("no answer")
 	}
 	c.w.running = true
-	if err := start.Check(ctx); err != nil {
-		return nil, err
+	if start.Check(ctx) != nil {
+		// The client runs: the wait ended and what came of it is not known.
+		return nil, failure.New(failure.Unknown, "CONNECTOR_ADMISSION_WITHDRAWN")
 	}
 	return &client.TunnelStarted{Outcome: client.TunnelReady, RuntimeGeneration: strings.Repeat("f", 64)}, nil
 }
