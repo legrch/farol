@@ -264,6 +264,43 @@ describe("runManualDeepTest", () => {
       expectNoSend(f);
     });
 
+    it("asks again for a conversation started while the challenge was stored", async () => {
+      const f = await deepFixture();
+      f.state.attachment = null;
+      f.recordSecureMcpChallenge.mockImplementationOnce(async () => {
+        f.state.conversationFailure = inProgress;
+        return {
+          ok: true,
+          snapshot: {
+            status: "ready",
+            settings: {
+              ...f.settings,
+              connectors: {
+                ...f.settings.connectors,
+                secureMcp: {
+                  ...connector(f),
+                  challenge: {
+                    value: "challenge-value",
+                    challengeSha256: "e".repeat(64),
+                    runtimeGeneration: connector(f).runtime!.runtimeGeneration,
+                    computerGeneration:
+                      connector(f).runtime!.computerGeneration,
+                    buildId: connector(f).runtime!.buildId,
+                    preparedAt: "2026-11-24T10:00:00.000Z",
+                  },
+                  attachment: null,
+                },
+              },
+            },
+          },
+        };
+      });
+      expect(await f.run(randomUUID(), "")).toBe(inProgress);
+      expectNoSend(f);
+      expect(f.admission.occupied("chatgpt-task")).toBe(false);
+      expect(f.admission.occupied("connector-task")).toBe(false);
+    });
+
     it.each([
       [
         "a pending workspace edit",

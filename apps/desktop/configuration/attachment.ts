@@ -166,6 +166,10 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
                 "CHATGPT_ATTACHMENT_PREVIEW_EXPIRED",
             );
           }
+          // A conversation may also have been started under the open picker.
+          // Its client is pinned, so no task is admitted beside it.
+          const started = chatGptConversationAdmissionFailure();
+          if (started) return started;
           if (pendingChatGptReadonlyTask() || pendingChatGptAttachmentTask()) {
             return configurationFailure("CHATGPT_ATTACHMENT_PREVIEW_PENDING");
           }
@@ -311,6 +315,9 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
                 "CHATGPT_ATTACHMENT_PREVIEW_EXPIRED",
             );
           }
+          // Nor over a conversation: this preview waits until there is none.
+          const running = chatGptConversationAdmissionFailure();
+          if (running) return running;
           const permit = await operationLedger.permit(
             null,
             pending.operationId,

@@ -12,6 +12,7 @@ import type { ConfigurationChatgptPorts } from "./chatgpt";
 import type { LedgerOutcome } from "../chat/ledger";
 import type { ReadonlyDiscard } from "../chat/readonly";
 import { createRetainedConversation } from "../chat/retained";
+import { createChatGptSession } from "../chat/session";
 import type { RetainedAnswer } from "../bridge/retained";
 import { createOperationLedger } from "../chat/ledger";
 import {
@@ -288,6 +289,8 @@ function scene(options: { legacy?: boolean } = {}) {
     stagingReady: true,
     embedded: true,
     conversationFailure: null as ProductConfigurationResult | null,
+    // The product's own rule, for a scene whose conversation it must see.
+    admissionFailure: null as (() => ProductConfigurationResult | null) | null,
     liveRoutes: new Map<string, unknown>(),
     confirmationScript: {
       inspect: async (): Promise<unknown> => ({
@@ -529,7 +532,8 @@ function scene(options: { legacy?: boolean } = {}) {
       events.push("applyLayout");
     },
     chatGptConversationContinuity: () => "not_observed",
-    chatGptConversationAdmissionFailure: () => state.conversationFailure,
+    chatGptConversationAdmissionFailure: () =>
+      state.admissionFailure?.() ?? state.conversationFailure,
     chatGptJournalObservation: (result) => ({ journal: result }),
     captureChatStartupProfile: state.capture as never,
     ReadConversationClient:
@@ -3906,6 +3910,108 @@ describe("the saved conversation between a preview and its Send", () => {
       expect(failureOf(await resetting)).toBeNull();
       expect(s.route.resetConversation).toHaveBeenCalledTimes(1);
       expect(s.admission.occupied("chatgpt-task")).toBe(false);
+    },
+  );
+
+  // The desktop's real rule of which conversation admits a task.
+  function answersForTheConversation(s: Scene) {
+    s.state.admissionFailure = createChatGptSession({
+      goReadonlyConversation: () => s.state.goReadonlyConversation,
+      directChatStart: () => s.state.directChatStart,
+      retainedConversation: s.state.record,
+      configurationFailure: s.failure,
+    } as never).admissionFailure;
+  }
+
+  async function converse(s: Scene) {
+    const chat = { operationId: uuid(30) };
+    expect(
+      failureOf(await s.run({ kind: "chatgpt.inspect-chat-account", ...chat })),
+    ).toBeNull();
+    expect(
+      failureOf(
+        await s.run({
+          kind: "chatgpt.start-conversation",
+          ...chat,
+          confirmationId,
+          prompt: "hello",
+        }),
+      ),
+    ).toBeNull();
+    return s.state.goReadonlyConversation!;
+  }
+
+  const builds = [false, true].flatMap((legacy) =>
+    flows.map((flow) => ({
+      ...flow,
+      legacy,
+      build: legacy ? "legacy" : "Go",
+    })),
+  );
+
+  it.each(builds)(
+    "admits no second task over a conversation started under the $name picker ($build)",
+    async (flow) => {
+      const s = scene({ legacy: flow.legacy });
+      answersForTheConversation(s);
+      const answer = flow.picker(s);
+      const preparing = s.run(flow.prepare);
+      await vi.waitFor(() => expect(flow.asked(s)).toHaveBeenCalled());
+      const pinned = await converse(s);
+      const client = pinned.client;
+      answer();
+      expect(failureOf(await preparing)).toBe("CHATGPT_TASK_IN_PROGRESS");
+      expect(flow.previewed(s)).toBeNull();
+      expect(s.core.readForIntent).not.toHaveBeenCalled();
+      expect(s.task.stage).not.toHaveBeenCalled();
+      expect(s.events.join()).not.toContain("ledger.prepare");
+      expect(failureOf(await s.run(flow.submit))).toBe(flow.notFound);
+      expect(s.state.goReadonlyConversation).toBe(pinned);
+      expect(pinned.client).toBe(client);
+      expect(sent(s)).toEqual([]);
+      expect(s.admission.occupied("chatgpt-task")).toBe(false);
+    },
+  );
+
+  // A Go read preview is admitted by its admission, any other by a permit.
+  const previews = [
+    ...builds,
+    {
+      ...flows[1]!,
+      legacy: false,
+      build: "Go admission",
+      pend: (s: Scene) => {
+        const pending = pendingReadonly(s, {
+          goAdmission: { admission: "go" } as never,
+        });
+        s.state.pendingReadonly = pending;
+        s.task.accountConfirmations.set(pending, {
+          projection: () => ({ state: "approved" }),
+        });
+      },
+    },
+  ];
+
+  it.each(previews)(
+    "sends no $name preview made before a conversation ($build)",
+    async (flow) => {
+      for (const running of [directStart, activeConversation]) {
+        const s = scene({ legacy: flow.legacy });
+        answersForTheConversation(s);
+        flow.pend(s);
+        const other = running(s);
+        expect(failureOf(await s.run(flow.submit))).toBe(
+          "CHATGPT_TASK_IN_PROGRESS",
+        );
+        expect(s.state.directChatStart ?? s.state.goReadonlyConversation).toBe(
+          other,
+        );
+        expect(s.events.join()).not.toContain("setGoReadonlyConversation");
+        expect(sent(s)).toEqual([]);
+        // The preview is the owner's to cancel or to send afterwards.
+        expect(flow.previewed(s)).not.toBeNull();
+        expect(s.admission.occupied("chatgpt-task")).toBe(false);
+      }
     },
   );
 });

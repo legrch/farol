@@ -352,6 +352,8 @@ function submitting() {
   const readonly = createChatgptReadonly(
     scriptedChatgptPorts({
       retainedConversation: steadyRecord(),
+      chatGptConversationAdmissionFailure: () =>
+        state.conversation ? base.failure("CHATGPT_TASK_IN_PROGRESS") : null,
       configuration: () => base.configuration as never,
       chatGptRoute: () => ({}) as never,
       chatGptE2eOrigin: () => null,

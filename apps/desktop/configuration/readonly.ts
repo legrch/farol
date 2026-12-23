@@ -221,6 +221,10 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
               retainedConversation.refusal() ?? "CHATGPT_TASK_PREVIEW_EXPIRED",
             );
           }
+          // A conversation may also have been started under the open picker.
+          // Its client is pinned, so no task is admitted beside it.
+          const started = chatGptConversationAdmissionFailure();
+          if (started) return started;
           // Another preparation published while this picker was open.
           if (
             pendingChatGptReadonlyTask() !== replaced ||
@@ -447,6 +451,9 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
               retainedConversation.refusal() ?? "CHATGPT_TASK_PREVIEW_EXPIRED",
             );
           }
+          // Nor over a conversation: this preview waits until there is none.
+          const running = chatGptConversationAdmissionFailure();
+          if (running) return running;
           if (pending.goAdmission) {
             if (!ReadConversationPromptSchema.safeParse(pending.prompt).success)
               return configurationFailure("CHATGPT_PROMPT_TOO_LARGE");

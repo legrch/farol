@@ -170,8 +170,10 @@ the desktop's own reason to refuse a new task.
 Reset, preparation and submit take the one `chatgpt-task` lane
 (`host/admission.ts`): a reset until the page is reset, a submit until its task
 has its record. An open file picker holds nothing, so the owner may reset under
-it; the preview is then not published. A preview keeps the record's mark from
-where it was begun. Just before the dispatch intent is asked for, and again at
+it; the preview is then not published. Nor is one published where a
+conversation was started under the picker, and an earlier preview is not sent
+while there is one: its pinned client admits no second task. A preview keeps the
+record's mark from where it was begun. Just before the dispatch intent is asked for, and again at
 the last look before the click, a Send is refused if the record refuses a task
 or has changed since.
 
