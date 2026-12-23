@@ -67,6 +67,9 @@ type TaskCancel struct {
 // and as refused only when it will write nothing, also later.
 // Chat does not cancel a call and makes no later one of the thread before it
 // has answered.
+// A Settle or FinishCancel refused with TASK_STATE_UNAVAILABLE was not stored
+// and may be stored later: Chat keeps it and sends the same value again. Every
+// other refusal of them is final, and an unreadable one is never sent again.
 type Tasks interface {
 	// Begin marks the thread's task running at the epoch, admitting the task
 	// first when the thread has none, and names that admission.

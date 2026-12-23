@@ -55,8 +55,13 @@ func (s *Service) Begin(ctx context.Context, cmd BeginCommand) (*BeginResult, er
 	write := s.slot(thread)
 	s.parts.Gate.Unlock()
 
-	var answer peer.TaskBegun
-	write.run(func() { answer = s.parts.Tasks.Begin(context.WithoutCancel(ctx), thread, epoch) })
+	// A thread that still owes a write begins nothing.
+	answer := peer.TaskBegun{Answer: behind}
+	write.run(func() {
+		if s.repay(thread) {
+			answer = s.parts.Tasks.Begin(context.WithoutCancel(ctx), thread, epoch)
+		}
+	})
 
 	// Only this call ends a beginning turn: a lost, expired or closed host
 	// leaves it claimed, for Start or Refuse.

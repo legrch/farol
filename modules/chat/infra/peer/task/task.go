@@ -16,8 +16,8 @@ import (
 	contract "github.com/legrch/farol/modules/task/contracts/turn"
 )
 
-// bound is how long one call may take. The registry waits at most 15ms for the
-// promotion lease; the rest of a change is its durable writes, the file and its
+// bound is how long one call may take. The registry waits at most a tenth of a
+// second for the promotion lease; the rest of a change is its durable writes, the file and its
 // directory and, when that save is not confirmed, one read back and sync, behind
 // the changes already in line. Five seconds is far above a healthy disk and well
 // inside the 30s the desktop waits for an answer.
