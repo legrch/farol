@@ -343,7 +343,7 @@ describe("content-free support export", () => {
         },
         runtime: {
           state: "failed" as const,
-          errorCode: "process_exited" as const,
+          errorCode: null,
           identity: null,
         },
         capabilities: {
@@ -357,7 +357,7 @@ describe("content-free support export", () => {
           running: 1,
           waiting: 0,
           failed: 1,
-          countsFrom: "before_runtime_exit" as const,
+          countsFrom: "current" as const,
         },
         ...overrides,
       };
@@ -568,7 +568,7 @@ describe("content-free support export", () => {
       expect(createSupportExport(input())).toMatchObject({
         capabilities: { liveProvider: true },
         embedded: { node: "24.20.0", electron: "44.4.1", chrome: "150.0.0.0" },
-        tasks: { running: 1, failed: 1, countsFrom: "before_runtime_exit" },
+        tasks: { running: 1, failed: 1, countsFrom: "current" },
       });
     });
 

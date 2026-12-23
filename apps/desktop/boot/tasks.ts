@@ -55,7 +55,6 @@ export function composeTasks(base: DesktopBase, later: TaskStepPorts) {
     statePaths,
     demoMode,
     expectedTasks,
-    runtimeTasks: () => cells.run.ready.get()?.tasks,
     activeDesktopIdentity,
     displayProductName,
     runtimeEnvironment,

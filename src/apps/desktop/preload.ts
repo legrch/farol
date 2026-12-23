@@ -60,7 +60,6 @@ if (process.argv.includes("--farol-updates")) {
         ipcRenderer.removeListener(channels.configurationChanged, wrapped);
     },
     bootstrap: () => ipcRenderer.invoke(channels.bootstrap) as Promise<unknown>,
-    snapshot: () => ipcRenderer.invoke(channels.snapshot) as Promise<unknown>,
     configure: (command: unknown) =>
       ipcRenderer.invoke(channels.configuration, command) as Promise<unknown>,
     chatHistory: (request: unknown) =>

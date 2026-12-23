@@ -14,7 +14,6 @@ function fixture() {
   const owners = {
     window: null as unknown as ReturnType<WindowStatePorts["window"]>,
     ready: false,
-    runtime: null as ReturnType<WindowStatePorts["runtime"]>,
     runtimeState: "starting" as ReturnType<WindowStatePorts["runtimeState"]>,
     quitting: false,
     applying: false,
@@ -37,7 +36,6 @@ function fixture() {
     setWindowPresentationReady: (value) => {
       owners.ready = value;
     },
-    runtime: read("runtime", () => owners.runtime),
     runtimeState: read("runtimeState", () => owners.runtimeState),
     quitInProgress: read("quitting", () => owners.quitting),
     installedUpdateAdmission: read("applying", () => owners.applying),
@@ -51,14 +49,13 @@ function fixture() {
 }
 
 describe("desktopWindowState", () => {
-  it("exposes the eight properties and reads nothing at construction", () => {
+  it("exposes the seven properties and reads nothing at construction", () => {
     const { state, reads } = fixture();
     expect(reads).toEqual([]);
     expect(Object.keys(state).sort()).toEqual([
       "browserHomeSurfaceOpen",
       "installedUpdateAdmission",
       "quitInProgress",
-      "runtime",
       "runtimeState",
       "selectedTaskId",
       "window",
@@ -73,13 +70,10 @@ describe("desktopWindowState", () => {
     owners.quitting = true;
     owners.applying = true;
     owners.runtimeState = "ready";
-    const runtime = { port: 1, tasks: [] };
-    owners.runtime = runtime;
     expect(state.selectedTaskId).toBe("task-2");
     expect(state.quitInProgress).toBe(true);
     expect(state.installedUpdateAdmission).toBe(true);
     expect(state.runtimeState).toBe("ready");
-    expect(state.runtime).toBe(runtime);
   });
 
   it("writes the window, presentation flag and home flag through the setters", () => {

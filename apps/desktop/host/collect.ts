@@ -68,7 +68,6 @@ export type CollectPorts = Readonly<{
   takeRelay: () => Closeable | null;
   disposeChatGptRoutes: () => void;
   disposeRuntimeTaskViews: () => void;
-  ownedLocalRuntimes: Iterable<readonly [Closeable, string]>;
   stopRuntime: () => void;
   now: () => number;
 }>;
@@ -235,9 +234,6 @@ export function quitCollect(
       closers.push({ name: "caller-relay", close: () => relay.close() });
     step("chat-routes", ports.disposeChatGptRoutes);
     step("task-views", ports.disposeRuntimeTaskViews);
-    for (const [lifetime, name] of ports.ownedLocalRuntimes) {
-      closers.push({ name, close: () => lifetime.close() });
-    }
     step("runtime-stop", ports.stopRuntime);
     return closers;
   };

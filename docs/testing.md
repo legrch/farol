@@ -29,9 +29,9 @@ not establish those capabilities. Keep original failures and unknown effects.
   tests, architecture and wire checks, transitional native-release Go tests, and
   the separate disposable ordinary-Git reference fixture. Whole mixed files stay
   here. Pure test files selected as unit are not repeated.
-- **Fast:** the complete unit selection plus exactly `chat-turn`, `agent-delivery`,
-  `context-continuity` and `codex-caller-relay-receipt`. These four production
-  collaborations use memory repositories or protocol doubles and no browser.
+- **Fast:** the complete unit selection plus exactly `agent-delivery` and
+  `codex-caller-relay-receipt`. These two production collaborations use memory
+  repositories or protocol doubles and no browser.
 
 Discovery accounts for test files under the declared source roots. Reviewed
 exceptions correct legacy folder placement; unknown locations, missing declared
@@ -159,22 +159,10 @@ inactive-reopen fixture activates only its own isolated window on the built-in
 display and measures both applications' real active state before and after
 the second launch. It is closed immediately after that proof.
 
-The sealed and development E2E lanes also close the macOS window, prove the exact
-`Farol Runtime` PID remains, invoke a second launch with the same isolated
-identity, and prove one window reopens without a second local runtime. Native
-process-table observations identify Node
-IPC children by their exact parent and runtime entry; Electron process metrics
-alone cannot identify them. Quit then waits for the exact owned main and runtime
-PIDs to disappear; no generic Electron
-process-name cleanup is used. A separate task-owned Electron Legacy fixture is started
-before and after Farol in isolated homes, and a Farol runtime failure must leave
-its synthetic read endpoint available. The startup-race case additionally proves that
-the reopened window already has both task views and live runtime bootstrap state.
-Forced runtime termination expects an unconfirmed local-runtime Quit obligation
-and preserves the disposable profile. Process exit is not a clean drain. Soak
-working-set and process counts include native Node IPC observations; private-byte
-metrics remain explicitly limited to Electron processes. Historical evidence case
-IDs containing `utility-process` remain wire-compatible identifiers.
+`preview.e2e.mjs` still describes the retired shell page and the runtime child
+that Farol no longer starts, so its default selection cannot pass. Historical
+evidence case IDs containing `utility-process` remain wire-compatible
+identifiers.
 
 The ordinary-product E2E fixture also implements the installed Codex App Server
 contract closely enough to exercise the product's two dynamic tools on their required

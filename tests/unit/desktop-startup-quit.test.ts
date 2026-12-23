@@ -216,8 +216,8 @@ function fixture(
     core?: Promise<unknown>;
     window?: Promise<void>;
     drift?: Promise<boolean>;
-    /** The local runtime start, which fails by state and still resolves. */
-    runtime?: Promise<"ready" | "failed">;
+    /** The local runtime start, which rejects when its recheck is refused. */
+    runtime?: Promise<"ready">;
     /** The splash is the only window, so closing it quits the app. */
     splashQuits?: boolean;
     /** The Go ledger of one-shot ChatGPT operations. */
@@ -690,13 +690,13 @@ describe("Quit during startup", () => {
   });
 
   it("keeps the marker when the local runtime start fails during Quit", async () => {
-    const runtime = deferred<"ready" | "failed">();
+    const runtime = deferred<"ready">();
     const f = fixture({ runtime: runtime.promise });
-    const started = f.start();
+    const started = f.start().catch((error: unknown) => error);
     await until(logged("runtime"));
     host.app.quit();
     await idle();
-    runtime.resolve("failed");
+    runtime.reject(new Error("DESKTOP_RESOURCES_CHANGED"));
     await started;
     await until(exited);
     expect(await f.receipt()).toMatchObject({
@@ -705,17 +705,6 @@ describe("Quit during startup", () => {
     });
     expect(await f.marked()).toBe(true);
     expect(host.state.log).not.toContain("window");
-  });
-
-  it("confirms a later Quit after a runtime that failed on a normal start", async () => {
-    const f = fixture({ runtime: Promise.resolve("failed") });
-    await f.start();
-    expect(f.cells.run.state.get()).toBe("failed");
-    expect(host.state.log).toContain("window");
-    host.app.quit();
-    await until(exited);
-    expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
-    expect(await f.marked()).toBe(false);
   });
 
   it("waits out a startup cleanup that rejects during Quit, then keeps the marker", async () => {

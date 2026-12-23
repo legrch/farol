@@ -55,7 +55,6 @@ export function collectFromContext(
       },
       disposeChatGptRoutes: () => context.disposeChatGptRoutes(),
       disposeRuntimeTaskViews: () => context.disposeTaskViews("runtime"),
-      ownedLocalRuntimes: context.ownedLocalRuntimes,
       stopRuntime: () => context.stopRuntime(),
       now: () => Date.now(),
     })(value);

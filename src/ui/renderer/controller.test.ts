@@ -1296,7 +1296,6 @@ it("workspace presentation identity belongs to the exact Setup history entry and
   expect(c.getSnapshot().configuration).toBe(configuration);
   expect(f.api.configure).not.toHaveBeenCalled();
   expect(f.api.task).not.toHaveBeenCalled();
-  expect(f.api.snapshot).not.toHaveBeenCalled();
   c.dispose();
 });
 it("Setup is a separate history destination with the same Settings host surface and no automatic effects", async () => {
@@ -2018,7 +2017,6 @@ describe("F0 window owner", () => {
         expect(metadata).not.toContain(privateValue);
       expect(f.api.configure).not.toHaveBeenCalled();
       expect(f.api.task).not.toHaveBeenCalled();
-      expect(f.api.snapshot).not.toHaveBeenCalled();
       c.dispose();
     },
   );

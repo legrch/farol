@@ -46,7 +46,6 @@ function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
     takeRelay: () => null,
     disposeChatGptRoutes: () => void log.push("dispose-routes"),
     disposeRuntimeTaskViews: () => void log.push("dispose-views"),
-    ownedLocalRuntimes: [],
     stopRuntime: () => void log.push("stop-runtime"),
     closeTaskSaves: () => Promise.resolve(),
     taskSaveQuitBudgetMs: 8_000,
@@ -94,7 +93,6 @@ describe("quitCollect", () => {
         }),
         takeRouteB: () => closeable(log, "route-b-close"),
         takeRelay: () => closeable(log, "relay-close"),
-        ownedLocalRuntimes: [[closeable(log, "local-close"), "local-runtime"]],
       }),
     )({ deadlineAt: 5_000 });
     expect(discard).toHaveBeenCalledWith("/state/staging", "op-1");
@@ -108,7 +106,6 @@ describe("quitCollect", () => {
       "model-endpoint",
       "route-b",
       "caller-relay",
-      "local-runtime",
     ]);
     expect(log).toEqual([
       "agent-host",
@@ -251,7 +248,6 @@ describe("quitCollect", () => {
         takeRelay: () => closeable(log, "relay"),
         disposeChatGptRoutes: fail("routes"),
         disposeRuntimeTaskViews: fail("views"),
-        ownedLocalRuntimes: [[closeable(log, "local"), "local-runtime"]],
         stopRuntime: fail("stop"),
       }),
     )({ deadlineAt: 5_000 });
@@ -264,7 +260,6 @@ describe("quitCollect", () => {
       "product-client",
       "route-b",
       "relay",
-      "local",
     ]);
     expect(
       closers

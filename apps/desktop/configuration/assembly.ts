@@ -187,11 +187,7 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "selectedSupportExportTarget"
       | "productTasksState"
       | "runtimeState"
-      | "runtimeError"
       | "productAgentCapabilityAvailable"
-      | "taskCountsBeforeRuntimeExit"
-      | "streamControllers"
-      | "pendingComputer"
       | "taskSurfaceFailures"
       | "openExternal"
     > &
@@ -514,13 +510,9 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       writeSupportExport,
       buildIdentity: ports.buildIdentity,
       runtimeState: ports.runtimeState,
-      runtimeError: ports.runtimeError,
       runtime: ports.runtime,
       productAgentCapabilityAvailable: ports.productAgentCapabilityAvailable,
       routeBRuntime: ports.routeBRuntime,
-      taskCountsBeforeRuntimeExit: ports.taskCountsBeforeRuntimeExit,
-      streamControllers: ports.streamControllers,
-      pendingComputer: ports.pendingComputer,
       taskSurfaceFailures: ports.taskSurfaceFailures,
       chatGptRoute: ports.chatGptRoute,
       setupSignInCheck: signIn.check.get,

@@ -835,16 +835,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/apps/runtime/parent-owned-runtime.ts",
-      "detail": "File name is not one lowercase word: parent-owned-runtime"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/boot/runtime-server.ts",
-      "detail": "File name is not one lowercase word: runtime-server"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/modules/agent/app/port/agent-command-digester.ts",
       "detail": "File name is not one lowercase word: agent-command-digester"
     },
@@ -910,11 +900,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/app/service/run-turn.ts",
-      "detail": "File name is not one lowercase word: run-turn"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/modules/chat/contract/claude-task-route.ts",
       "detail": "File name is not one lowercase word: claude-task-route"
     },
@@ -932,11 +917,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/modules/chat/domain/claude-print-stream.ts",
       "detail": "File name is not one lowercase word: claude-print-stream"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/infra/client/scripted-provider.ts",
-      "detail": "File name is not one lowercase word: scripted-provider"
     },
     {
       "code": "TS_FILE_WORD",
@@ -965,21 +945,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/infra/peer/readonly-computer-peer.ts",
-      "detail": "File name is not one lowercase word: readonly-computer-peer"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/infra/repo/activity-log.ts",
-      "detail": "File name is not one lowercase word: activity-log"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/infra/repo/in-memory-turns.ts",
-      "detail": "File name is not one lowercase word: in-memory-turns"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/modules/chat/infra/repo/private-claude-handoff-journal.ts",
       "detail": "File name is not one lowercase word: private-claude-handoff-journal"
     },
@@ -987,11 +952,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/modules/chat/infra/repo/private-saved-chat-journal.ts",
       "detail": "File name is not one lowercase word: private-saved-chat-journal"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/infra/server/preview-runtime.ts",
-      "detail": "File name is not one lowercase word: preview-runtime"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1027,16 +987,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/modules/computer/infra/authority-contract-handler.ts",
       "detail": "File name is not one lowercase word: authority-contract-handler"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/fixture/create-fixture-contract.ts",
-      "detail": "File name is not one lowercase word: create-fixture-contract"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/fixture/fixture-readonly-workspace.ts",
-      "detail": "File name is not one lowercase word: fixture-readonly-workspace"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1140,16 +1090,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/pkg/async/deferred-gate.ts",
-      "detail": "File name is not one lowercase word: deferred-gate"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/pkg/kernel/infra/system-clock.ts",
-      "detail": "File name is not one lowercase word: system-clock"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/pkg/product-settings/connector-app-selection.ts",
       "detail": "File name is not one lowercase word: connector-app-selection"
     },
@@ -1162,11 +1102,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/pkg/product-settings/setup-entry.ts",
       "detail": "File name is not one lowercase word: setup-entry"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/pkg/sse/event-stream.ts",
-      "detail": "File name is not one lowercase word: event-stream"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1237,11 +1172,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/ui/shell-action-policy.ts",
       "detail": "File name is not one lowercase word: shell-action-policy"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/ui/task-page.ts",
-      "detail": "File name is not one lowercase word: task-page"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1665,16 +1595,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/apps/runtime/main.ts",
-      "detail": "File with behavior has no co-located test: main.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/runtime/parent-owned-runtime.ts",
-      "detail": "File with behavior has no co-located test: parent-owned-runtime.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/modules/agent/app/service/acknowledge-agent-result.ts",
       "detail": "File with behavior has no co-located test: acknowledge-agent-result.test.ts"
     },
@@ -1730,11 +1650,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/app/service/run-turn.ts",
-      "detail": "File with behavior has no co-located test: run-turn.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/modules/chat/contract/claude-task-route.ts",
       "detail": "File with behavior has no co-located test: claude-task-route.test.ts"
     },
@@ -1757,11 +1672,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/modules/chat/domain/turn.ts",
       "detail": "File with behavior has no co-located test: turn.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/infra/client/scripted-provider.ts",
-      "detail": "File with behavior has no co-located test: scripted-provider.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -1790,21 +1700,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/infra/peer/readonly-computer-peer.ts",
-      "detail": "File with behavior has no co-located test: readonly-computer-peer.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/infra/repo/activity-log.ts",
-      "detail": "File with behavior has no co-located test: activity-log.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/infra/repo/in-memory-turns.ts",
-      "detail": "File with behavior has no co-located test: in-memory-turns.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/modules/chat/infra/repo/private-claude-handoff-journal.ts",
       "detail": "File with behavior has no co-located test: private-claude-handoff-journal.test.ts"
     },
@@ -1812,11 +1707,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/modules/chat/infra/repo/private-saved-chat-journal.ts",
       "detail": "File with behavior has no co-located test: private-saved-chat-journal.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/infra/server/preview-runtime.ts",
-      "detail": "File with behavior has no co-located test: preview-runtime.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -1847,16 +1737,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/modules/computer/infra/authority-contract-handler.ts",
       "detail": "File with behavior has no co-located test: authority-contract-handler.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/fixture/create-fixture-contract.ts",
-      "detail": "File with behavior has no co-located test: create-fixture-contract.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/fixture/fixture-readonly-workspace.ts",
-      "detail": "File with behavior has no co-located test: fixture-readonly-workspace.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -1960,18 +1840,8 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/pkg/async/deferred-gate.ts",
-      "detail": "File with behavior has no co-located test: deferred-gate.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/pkg/caller-relay/protocol.ts",
       "detail": "File with behavior has no co-located test: protocol.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/pkg/kernel/infra/system-clock.ts",
-      "detail": "File with behavior has no co-located test: system-clock.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -1987,11 +1857,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/pkg/product-settings/setup-entry.ts",
       "detail": "File with behavior has no co-located test: setup-entry.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/pkg/sse/event-stream.ts",
-      "detail": "File with behavior has no co-located test: event-stream.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -2077,11 +1942,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/ui/shell-action-policy.ts",
       "detail": "File with behavior has no co-located test: shell-action-policy.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/ui/task-page.ts",
-      "detail": "File with behavior has no co-located test: task-page.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

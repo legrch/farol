@@ -16,7 +16,6 @@ it("lends current window/runtime state to both window adapters", () => {
   for (const [name, owner] of [
     ["window", "view.window"],
     ["windowPresentationReady", "view.presentationReady"],
-    ["runtime", "run.ready"],
     ["runtimeState", "run.state"],
     ["selectedTaskId", "surface.selectedTaskId"],
     ["browserHomeSurfaceOpen", "surface.browserHomeOpen"],
@@ -42,24 +41,19 @@ it("lends current window/runtime state to both window adapters", () => {
     "taskViews",
     "taskViewKinds",
     "nativeViewVisibility",
-    "streamControllers",
     "taskSurfaceFailures",
-    "pendingComputer",
+    "expectedTasks",
     "session",
-    "runtimeBase: later.runtimeBase",
     "currentSurfaceLayout: done.currentSurfaceLayout",
     "applyLayout: done.applyLayout",
     "handleShortcut: done.handleShortcut",
     "preventEmbeddedWindowDrag",
-    "operationsStore: done.operationsStore",
-    "fetch",
     "runtimePartition: activeDesktopIdentity.runtimePartition",
     "signInSurfaceId: base.signInSurfaceId",
   ])
     expect(surfaces).toContain(`\n  ${lent},\n`);
   for (const lent of [
     "BrowserWindow",
-    "pendingComputer",
     "taskSurfaceFailures",
     "nativeViewVisibility",
     "managedChatGptRoutes: done.managedChatGptRoutes",

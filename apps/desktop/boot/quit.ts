@@ -93,7 +93,6 @@ export function armQuit(
     relay: done.bridge.relay,
     disposeChatGptRoutes: done.disposeChatGptRoutes,
     disposeRuntimeTaskViews: () => done.disposeTaskViews("runtime"),
-    ownedLocalRuntimes: cells.run.owned,
     stopRuntime: done.stopRuntime,
   });
 }
