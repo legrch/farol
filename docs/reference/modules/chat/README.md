@@ -582,15 +582,36 @@ call that itself stored the intent. A repeat, after a lost answer or by a second
 caller, is done and not granted. An intent that was unproven once is never
 answered as done in that process; a restart retains it as an unknown outcome.
 `Recover` and `RecoverDeep` each run once and open their journals for changes; a
-fresh start over any shared record leaves it closed, and so does a core that was
-not asked to recover.
+core that was not asked to recover takes none.
+
+Every start with a Go core is a fresh start: it delivers nothing of an earlier
+process, and opens the shared journal only where the stored operation is settled
+(`domain/operation.Reopen`):
+
+| stored at the start                                       | the start                | shared journal |
+| --------------------------------------------------------- | ------------------------ | -------------- |
+| nothing, or `delivery_acknowledged`                       | writes nothing           | open           |
+| `prepared`: its message never left                        | acknowledges the preview | open           |
+| `dispatch_intent`, or `result_retained` with any result   | changes nothing          | closed         |
+| unreadable, foreign or newer, or the write above not done | fails                    | closed         |
+
+The run marker is no part of this rule. An open journal sends nothing again: the
+next operation has its own id and the stored one takes no second intent. A closed
+journal stays closed at every later start until the record is acknowledged, which
+only the owner's conversation reset does there (`Dismiss`, for a result that is
+`completed`, `outcome_unknown` or missing); the start after it opens the journal.
+Deep-test attempts have journals of their own and do not touch this one.
 
 `Prepare` and `Intent` take the admission lease, as do a deep test's
 `Acknowledge` and recovery. A deep recovery takes it once, for the attempts that
 were prepared or intended; the retained ones are only read, so the work of a start
-does not grow with them. `Retain`, `Discard`, the shared `Acknowledge` and the
-shared recovery take none. A new attempt is prepared only while the history stays
-within the bounds its readers refuse past.
+does not grow with them. `Retain`, `Discard` and the shared `Acknowledge` take
+none. The shared recovery, fresh or not, takes it only for a stored preview: it
+reads the record again under the lease and applies its rule to that one, so no
+intent is stored between the read and the discard. A lease that is held or cannot
+be used fails that recovery, which writes nothing and leaves the journal closed.
+A new attempt is prepared only while the history stays within the bounds its
+readers refuse past.
 
 Where it differs from the TypeScript journal it replaced: a pipe in a file's
 place is refused instead of waited for, the lease is verified again directly

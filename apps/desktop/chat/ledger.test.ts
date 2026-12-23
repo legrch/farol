@@ -5,6 +5,7 @@ import {
   ledgerFailure,
   type LedgerBridge,
 } from "./ledger.ts";
+import { recoveredOperations } from "./recover.ts";
 import { ledgerBridge } from "../../../tests/support/ledger";
 
 // The desktop's rules over a scripted Go ledger: which answer permits a Send and
@@ -77,6 +78,33 @@ describe("the permit to send", () => {
         code: "CHATGPT_TASK_PROMOTION_PENDING",
       }),
     ).toBe("CHATGPT_TASK_PROMOTION_PENDING");
+  });
+});
+
+// Whether a journal takes changes after a restart is Go's rule. The desktop
+// keeps no copy of it: it asks once and takes each answer as it comes.
+describe("after a fresh start", () => {
+  it("sends the next operation where Go reopened the journal", async () => {
+    const { go, owner } = ledger();
+    expect(await recoveredOperations(owner, false, true)).toEqual([]);
+    expect((await owner.prepare(null, id, "attachment")).status).toBe("done");
+    expect(await owner.permit(null, id)).toEqual({ status: "done" });
+    expect((await owner.retain(null, id, {} as never, false)).status).toBe(
+      "done",
+    );
+    expect(go.recover.mock.calls).toEqual([[false, true]]);
+  });
+
+  it("permits nothing where Go kept it closed", async () => {
+    const { owner } = ledger({
+      prepare: async () => refused,
+      intent: async () => refused,
+    });
+    expect(await recoveredOperations(owner, false, true)).toEqual([]);
+    expect((await owner.prepare(null, id, "attachment")).status).toBe(
+      "refused",
+    );
+    expect((await owner.permit(null, id)).status).toBe("refused");
   });
 });
 

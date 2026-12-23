@@ -289,11 +289,9 @@ function oldFile(
 }
 
 it.each([
-  ["prepared", null],
   ["dispatch_intent", null],
   ["result_retained", "outcome_unknown"],
   ["result_retained", "completed"],
-  ["delivery_acknowledged", "outcome_unknown"],
 ] as const)(
   "keeps an old %s / %s file across two fresh starts",
   async (phase, state) => {
@@ -317,6 +315,51 @@ it.each([
     const after = fs.statSync(sharedFile(at), { bigint: true });
     for (const key of ["ino", "size", "mtimeNs"] as const)
       expect(after[key]).toBe(before[key]);
+  },
+  60_000,
+);
+
+it.each([
+  ["prepared", null],
+  ["delivery_acknowledged", "completed"],
+  ["delivery_acknowledged", "outcome_unknown"],
+] as const)(
+  "takes a new operation after a fresh start over an old %s / %s file",
+  async (phase, state) => {
+    const at = profile();
+    const { operationId, bytes } = oldFile(at, phase, state);
+    const next = randomUUID();
+    await run(
+      at,
+      async (ledger) => {
+        const started = await recover(ledger, true);
+        expect(started.retained).toBeNull();
+        expect(started.recordObservation).not.toHaveBeenCalled();
+        expect(done(await ledger.read(null))?.phase).toBe(
+          "delivery_acknowledged",
+        );
+        // Only the preview is rewritten; a delivered record is only read.
+        expect(fs.readFileSync(sharedFile(at)).equals(bytes)).toBe(
+          phase !== "prepared",
+        );
+        expect((await ledger.permit(null, operationId)).status).not.toBe(
+          "done",
+        );
+        done(await ledger.prepare(null, next, "readonly"));
+        expect(await ledger.permit(null, next)).toEqual({ status: "done" });
+        done(await ledger.retain(null, next, completed, false));
+        done(await ledger.acknowledge(null, next));
+      },
+      true,
+    );
+    await run(
+      at,
+      async (ledger) => {
+        await recover(ledger, true);
+        done(await ledger.prepare(null, randomUUID(), "readonly"));
+      },
+      true,
+    );
   },
   60_000,
 );
