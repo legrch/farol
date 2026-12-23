@@ -64,6 +64,11 @@ type Adapter struct {
 	// running holds the jobs under way.
 	running map[string]*admission
 	yesWait time.Duration
+
+	// snapshots orders the states answered: a higher revision is a later one.
+	// It is taken before mutex.
+	snapshots sync.Mutex
+	revision  uint64
 }
 
 // admission is where one job under way stands with the desktop.
@@ -414,9 +419,12 @@ func (a *Adapter) observe(ctx context.Context, r desktop.Request) (*desktop.Outc
 }
 
 func (a *Adapter) state(owner client.Tunnel) wire.ComputerTunnelState {
+	a.snapshots.Lock()
+	defer a.snapshots.Unlock()
+	a.revision++
 	// The count first: a state read after a Stop must not carry an older one.
 	a.mutex.Lock()
-	state := wire.ComputerTunnelState{Stops: strconv.FormatUint(a.stops, 10)}
+	state := wire.ComputerTunnelState{Stops: strconv.FormatUint(a.stops, 10), Revision: strconv.FormatUint(a.revision, 10)}
 	a.mutex.Unlock()
 	if owner == nil {
 		return state

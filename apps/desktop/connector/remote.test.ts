@@ -43,7 +43,10 @@ function core() {
   const calls: { method: string; body: unknown }[] = [];
   const state: {
     -readonly [K in keyof ComputerTunnelState]: ComputerTunnelState[K];
-  } = { running: false, unresolved: false, stops: "0" };
+  } = { running: false, unresolved: false, stops: "0", revision: "0" };
+  // Reads whose answers the test delivers when it likes.
+  let revision = 0;
+  let delayed: Promise<void> | null = null;
   const queue: Pick<ComputerTunnelObservation, "done" | "report" | "admit">[] =
     [];
   const answers: Partial<ComputerTunnelObservation> = {};
@@ -92,7 +95,7 @@ function core() {
           ...outcome,
           status: "ok" as const,
           data: {
-            state: { ...state },
+            state: { ...state, revision: String(++revision) },
             ...next,
             ...(ask.ready === undefined
               ? {}
@@ -105,6 +108,11 @@ function core() {
           expiring = false;
           setTimeout(() => options.late?.(answer), 0);
           throw new ReadExpiredError();
+        }
+        const wait = delayed;
+        if (wait && !ask.next) {
+          delayed = null;
+          await wait;
         }
         return answer;
       }
@@ -172,6 +180,7 @@ function core() {
     hooks,
     busy: (reads: number) => (busy = reads),
     expire: () => (expiring = true),
+    delay: (until: Promise<void>) => (delayed = until),
     on: (name: string, ...next: Script[]) => scripts.set(name, next),
     sent: (name: string) =>
       calls.filter((call) => call.method === `computer.tunnel.${name}`),
@@ -718,6 +727,26 @@ describe("the desktop's side of Go's tunnel", () => {
     host.expire();
     await tunnel.configure(configuration);
     expect(host.sent("observe").length).toBeGreaterThan(1);
+  });
+
+  it("keeps the newer state when an older read is answered after a Stop", async () => {
+    const host = core();
+    const tunnel = runtime(host);
+    host.on("start", ready);
+    await tunnel.start(start);
+    Object.assign(host.answers, { ready: true, verdict: "healthy" });
+    let release!: () => void;
+    host.delay(new Promise<void>((resolve) => (release = resolve)));
+    // Read while the tunnel runs, answered only after the Stop ended it.
+    const early = tunnel.observeTransport(sha("d"));
+    host.on("stop", stopped);
+    await tunnel.stop();
+    await vi.waitFor(() => expect(tunnel.isRunning()).toBe(false));
+    // No later read can put a wrong state right.
+    host.busy(50);
+    release();
+    await early;
+    expect(tunnel.isRunning()).toBe(false);
   });
 
   it("observes an exit, its report and what Go judges", async () => {

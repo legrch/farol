@@ -177,7 +177,7 @@ async function piped() {
 }
 
 const seen = {
-  state: { running: false, unresolved: false, stops: "0" },
+  state: { running: false, unresolved: false, stops: "0", revision: "1" },
 };
 const finished = { ...seen, done: { job: "7", status: "ok" } };
 

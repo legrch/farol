@@ -509,7 +509,8 @@
           "optional": true
         },
         "exit": { "type": "ComputerTunnelExit", "optional": true },
-        "stops": { "type": "decimal" }
+        "stops": { "type": "decimal" },
+        "revision": { "type": "decimal" }
       }
     },
     "ComputerTunnelHealth": {

@@ -145,6 +145,7 @@ const idle: ComputerTunnelState = Object.freeze({
   running: false,
   unresolved: false,
   stops: "0",
+  revision: "0",
 });
 
 const pause = (millis: number) =>
@@ -152,6 +153,8 @@ const pause = (millis: number) =>
 
 export class SecureMcpConnectorRuntime {
   private state: ComputerTunnelState = idle;
+  // The core that said the kept state: revisions compare within one core.
+  private stateFrom: TunnelLink | null = null;
   // The core that was asked for a call: its tunnel is the one owned.
   private bound: TunnelLink | null = null;
   private lost: Effect | null = null;
@@ -669,16 +672,26 @@ export class SecureMcpConnectorRuntime {
     link: TunnelLink,
     ask: ComputerTunnelObserve,
   ): Promise<ComputerTunnelObservation> {
-    // An answer after its deadline brings what it took from the queue. Its
-    // state is as old as the read.
-    const seen = await link.tunnel.observe(ask, (late) => this.take(late));
-    this.state = seen.state;
-    this.take(seen);
+    // An answer after its deadline still brings what it took from the queue.
+    // Only the core that answers now says what the state is.
+    const seen = await link.tunnel.observe(ask, (late) =>
+      this.take(link, late),
+    );
+    this.take(link, seen);
     return seen;
   }
 
-  // What a read took from the queue.
-  private take(seen: ComputerTunnelObservation): void {
+  // Keeps a newer state of this core, and what a read took from the queue,
+  // however old the answer is.
+  private take(link: TunnelLink, seen: ComputerTunnelObservation): void {
+    if (
+      (this.bound ?? link) === link &&
+      (this.stateFrom !== link ||
+        BigInt(seen.state.revision) > BigInt(this.state.revision))
+    ) {
+      this.state = seen.state;
+      this.stateFrom = link;
+    }
     if (seen.report) this.report(seen.report);
     if (seen.admit !== undefined) {
       const yes = this.answering.get(seen.admit);

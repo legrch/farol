@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -375,6 +376,20 @@ func TestACallWaitsForTheFinalYes(t *testing.T) {
 	s := serve(t)
 	if got := s.call("computer.tunnel.admit", wire.ComputerTunnelJob{Job: "9"}); got.Status != "refused" {
 		t.Fatal("a job that never asked", got)
+	}
+}
+
+// Every state says which of two is later.
+func TestEveryStateCarriesARisingRevision(t *testing.T) {
+	s := serve(t)
+	last := uint64(0)
+	for range 3 {
+		s.done(s.call("computer.tunnel.configure", wire.ComputerTunnelConfigure{Host: host}))
+		got, err := strconv.ParseUint(s.observe(wire.ComputerTunnelObserve{}).State.Revision, 10, 64)
+		if err != nil || got <= last {
+			t.Fatal(got, last, err)
+		}
+		last = got
 	}
 }
 
