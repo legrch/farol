@@ -24,7 +24,7 @@ func (s *Service) Recover(ctx context.Context, command RecoverCommand) (*Recover
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
 	if !s.recovered {
-		s.recovered = true
+		s.recovered, s.fixtureOrigin = true, command.FixtureOrigin
 		record, err := s.parts.Records.Load(ctx)
 		if err != nil {
 			s.parts.Log.Println("saved conversation: not read:", err)

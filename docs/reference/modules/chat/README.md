@@ -142,7 +142,9 @@ below it is reached through a link.
 
 The record is `retained` with an address, or `unresolved` when the page gave
 none. A task that never reached the account changes nothing; every other
-outcome, an unknown one included, is saved. A start only reads, once: a record
+outcome, an unknown one included, is saved. An address the next start would not
+open is refused, held to the same fixture origin the start named, and the
+earlier file stays. A start only reads, once: a record
 that is corrupt, unsafe or unreadable, or whose retained address is not
 canonical, leaves the conversation `unavailable` and the file as it is. `Save`
 and `Clear` answer `written`, `refused` (nothing changed) or `unproven` (the

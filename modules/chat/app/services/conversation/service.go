@@ -31,7 +31,9 @@ type Service struct {
 	parts Dependencies
 	// The gate guards the fields below.
 	recovered bool
-	saved     conversation.Saved
+	// fixtureOrigin is what the start named; a save is held to it too.
+	fixtureOrigin string
+	saved         conversation.Saved
 }
 
 // Known is what the desktop app shows of the conversation: its view, what a

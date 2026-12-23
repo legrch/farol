@@ -20,8 +20,9 @@ type RetainCommand struct {
 // task's answer, which is unavailable also where its page was gone.
 type RetainResult struct{ Known }
 
-// Retain keeps of a finished task what its outcome asks for. A write that did
-// not succeed, refused or unproven, leaves the profile knowing nothing.
+// Retain keeps of a finished task what its outcome asks for. An address the
+// next start would not open is refused and the earlier file stays. A write that
+// did not succeed, refused or unproven, leaves the profile knowing nothing.
 func (s *Service) Retain(ctx context.Context, command RetainCommand) (*RetainResult, error) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
@@ -30,7 +31,7 @@ func (s *Service) Retain(ctx context.Context, command RetainCommand) (*RetainRes
 		return s.retained(step.Answer), nil
 	}
 	record, ok := conversation.NewRecord(command.OperationID, step.Address, s.parts.Clock.Now())
-	if !ok {
+	if !ok || step.Address != nil && !conversation.Canonical(*step.Address, s.fixtureOrigin) {
 		s.saved = conversation.Saved{}
 		return nil, ErrUnavailable
 	}

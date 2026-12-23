@@ -109,14 +109,45 @@ func TestRetainAnUnprovenWrite(t *testing.T) {
 	}
 }
 
-func TestRetainRefusesAnAddressNoRecordMayHold(t *testing.T) {
-	d := written(stored())
-	service, _ := recovered(t, d)
-	if got, err := service.Retain(context.Background(), finished("completed", "not a url")); got != nil || !errors.Is(err, ErrUnavailable) {
-		t.Error(got, err)
+// A record the next start would call corrupt is never written over a good one.
+func TestRetainRefusesAnAddressTheNextStartWouldNotOpen(t *testing.T) {
+	for _, observed := range []string{
+		"not a url",
+		"https://chatgpt.com/",
+		"https://chatgpt.com/c/short",
+		second + "?model=other",
+		"https://chatgpt.com.example.org/c/87654321-dcba",
+		"http://127.0.0.1:4100/chatgpt/c/87654321-dcba",
+	} {
+		d := written(stored())
+		service, _ := recovered(t, d)
+		got, err := service.Retain(context.Background(), finished("completed", observed))
+		if got != nil || !errors.Is(err, ErrUnavailable) || failure.Of(err) != failure.Refused || d.saves != 0 {
+			t.Error(observed, got, err, d.saves)
+		}
+		if _, next := recovered(t, d); next.Address != address {
+			t.Error(observed, next)
+		}
 	}
-	if d.saves != 0 {
-		t.Error(d.saves)
+}
+
+// The end-to-end page the start named is canonical for a save too, and only it.
+func TestRetainAnAddressOfTheNamedFixturePage(t *testing.T) {
+	ctx := context.Background()
+	const origin = "http://127.0.0.1:4100"
+	for observed, saves := range map[string]int{
+		origin + "/chatgpt/c/87654321-dcba":                1,
+		"http://127.0.0.1:4101/chatgpt/c/87654321-dcba":    0,
+		"http://127.0.0.1:4100.example/chatgpt/c/87654321": 0,
+	} {
+		d := written(nil)
+		service := started(t, d)
+		if _, err := service.Recover(ctx, RecoverCommand{FixtureOrigin: origin}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := service.Retain(ctx, finished("completed", observed)); (err == nil) != (saves == 1) || d.saves != saves {
+			t.Error(observed, err, d.saves)
+		}
 	}
 }
 
