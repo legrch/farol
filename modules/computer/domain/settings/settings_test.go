@@ -25,6 +25,8 @@ type row struct {
 	Refusal   Refusal         `json:"refusal"`
 	Unchanged bool            `json:"unchanged"`
 	Patch     json.RawMessage `json:"patch"`
+	// Difference names why Go answers otherwise than the recorded desktop.
+	Difference string `json:"difference"`
 }
 
 type savedState struct {
@@ -325,11 +327,17 @@ func rows(t *testing.T) []row {
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
-	var out []row
-	if err := decoder.Decode(&out); err != nil {
+	var table struct {
+		Schema string `json:"schema"`
+		Cases  []row  `json:"cases"`
+	}
+	if err := decoder.Decode(&table); err != nil {
 		t.Fatal(err)
 	}
-	return out
+	if table.Schema != "farol.computer-settings-cases/1" || len(table.Cases) == 0 {
+		t.Fatal("not the settings table", table.Schema)
+	}
+	return table.Cases
 }
 
 func TestRulesReplayDesktopRows(t *testing.T) {
@@ -357,11 +365,44 @@ func TestRulesReplayDesktopRows(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !reflect.DeepEqual(decoded(t, got), decoded(t, r.Patch)) {
-				t.Fatalf("patch\n got %s\nwant %s", got, r.Patch)
+			want := decoded(t, r.Patch)
+			if r.Difference != "" {
+				want = deliberate(t, r.Difference, want.(map[string]any))
+			}
+			if !reflect.DeepEqual(decoded(t, got), want) {
+				t.Fatalf("patch\n got %s\nwant %v", got, want)
 			}
 		})
 	}
+}
+
+// deliberate turns the desktop's answer into Go's where they differ on purpose:
+// Go keeps an unknown file effect that the desktop drops.
+func deliberate(t *testing.T, difference string, want map[string]any) map[string]any {
+	t.Helper()
+	step, ok := want["step"].(map[string]any)
+	if !ok || step["outcomeUnknown"] != false {
+		t.Fatal("the desktop drops no mark in this row")
+	}
+	delete(step, "outcomeUnknown")
+	if len(step) == 0 {
+		delete(want, "step")
+	}
+	switch difference {
+	case "change-keeps-unknown-effect":
+	case "unknown-effect-withholds-shell":
+		// No Shell appears, so the generation and its evidence stay at 3.
+		if want["generation"] != 4.0 {
+			t.Fatal("the desktop moves no generation in this row")
+		}
+		delete(want, "generation")
+		check := want["folders"].([]any)[0].(map[string]any)["accessCheck"].(map[string]any)
+		check["computerGeneration"] = 3.0
+		step["verified"].(map[string]any)["configRevision"] = 3.0
+	default:
+		t.Fatalf("unknown difference %q", difference)
+	}
+	return want
 }
 
 // A refusal declared here without a desktop row would be a rule nothing pins.
