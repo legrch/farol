@@ -23,8 +23,9 @@ var ctx = context.Background()
 type faults struct {
 	*files.Repo
 	write, sync, release error
-	removals             int // how many removals succeed before one fails
-	writes               int // how many writes succeed before one fails
+	removals             int   // how many removals succeed before one fails
+	writes               int   // how many writes succeed before one fails
+	closing              error // answered by a removal that was made
 }
 
 var errDisk = errors.New("disk")
@@ -64,7 +65,8 @@ func (f *faults) Remove(name string) (bool, error) {
 	if f.removals--; f.removals == -1 {
 		return false, errDisk
 	}
-	return f.Repo.Remove(name)
+	removed, err := f.Repo.Remove(name)
+	return removed, errors.Join(err, f.closing)
 }
 
 func fixture(t *testing.T) (*Service, *faults, string) {
@@ -224,4 +226,35 @@ func TestAReconcileRaisesBeforeItRemoves(t *testing.T) {
 	if _, entry := repo.Inspect(domain.Name("stale")); entry != domain.Gone {
 		t.Fatal(entry)
 	}
+}
+
+// Once a record was raised or removed, a later failure cannot answer that
+// nothing happened.
+func TestAFailureAfterAChangeIsUnknown(t *testing.T) {
+	s, repo, _ := fixture(t)
+	raise := func(id string) {
+		if _, err := s.Raise(ctx, RaiseCommand{Operation: domain.Operation{ID: id, Task: "task"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unknown := func(err error) {
+		t.Helper()
+		if !errors.Is(err, errDisk) || failure.Of(err) != failure.Unknown {
+			t.Fatal(err)
+		}
+	}
+	raise("stale")
+	repo.removals = 0
+	_, err := s.Reconcile(ctx, ReconcileCommand{Unresolved: []domain.Operation{{ID: "kept", Task: "task"}}})
+	unknown(err)
+	repo.removals, repo.closing = 10, errDisk
+	_, err = s.Lower(ctx, LowerCommand{OperationID: "stale"})
+	unknown(err)
+	_, err = s.Release(ctx, ReleaseCommand{TaskID: "task"})
+	unknown(err)
+	if _, err := s.Reserve(ctx, ReserveCommand{OperationID: "shell"}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.Clear(ctx, ClearCommand{OperationID: "shell"})
+	unknown(err)
 }

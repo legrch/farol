@@ -120,6 +120,14 @@ func (s *Service) raise(ctx context.Context, operation domain.Operation) (err er
 	return domain.Refused(s.files.Write(record))
 }
 
+// changed classifies a failure by whether anything had already changed.
+func changed(err error, done bool) error {
+	if done {
+		return domain.Doubtful(err)
+	}
+	return domain.Refused(err)
+}
+
 // released reports a lock that could not be given up: the change under it may
 // stand, so nothing about it is claimed.
 func released(err error, lock repo.FenceLock) error {
@@ -148,7 +156,7 @@ type LowerResult struct{}
 func (s *Service) Lower(_ context.Context, cmd LowerCommand) (*LowerResult, error) {
 	removed, err := s.files.Remove(domain.Name(cmd.OperationID))
 	if err != nil {
-		return nil, domain.Refused(err)
+		return nil, changed(err, removed)
 	}
 	if removed {
 		if err := s.files.Sync(); err != nil {
@@ -189,13 +197,10 @@ func (s *Service) remove(names []string) error {
 	removed := false
 	for _, name := range names {
 		gone, err := s.files.Remove(name)
-		if err != nil {
-			if removed {
-				return domain.Doubtful(err)
-			}
-			return domain.Refused(err)
-		}
 		removed = removed || gone
+		if err != nil {
+			return changed(err, removed)
+		}
 	}
 	if removed {
 		return domain.Doubtful(s.files.Sync())
@@ -236,10 +241,7 @@ func (s *Service) Reconcile(ctx context.Context, cmd ReconcileCommand) (*Reconci
 			}
 		}
 		if err := s.raise(ctx, keep[name]); err != nil {
-			if raised {
-				return nil, domain.Doubtful(err)
-			}
-			return nil, err
+			return nil, changed(err, raised)
 		}
 		raised = true
 	}
@@ -250,7 +252,7 @@ func (s *Service) Reconcile(ctx context.Context, cmd ReconcileCommand) (*Reconci
 		}
 	}
 	if err := s.remove(stale); err != nil {
-		return nil, err
+		return nil, changed(err, raised)
 	}
 	return &ReconcileResult{}, nil
 }

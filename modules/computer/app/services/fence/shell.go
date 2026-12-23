@@ -38,7 +38,7 @@ func (s *Service) Clear(_ context.Context, cmd ClearCommand) (*ClearResult, erro
 	}
 	removed, err := s.files.Remove(name)
 	if err != nil {
-		return nil, domain.Refused(err)
+		return nil, changed(err, removed)
 	}
 	if !removed {
 		return nil, domain.ErrOwner
@@ -98,10 +98,7 @@ func (s *Service) archive() (bool, error) {
 	for _, name := range names {
 		interrupted, renamed, err := s.preserve(name)
 		if err != nil {
-			if moved {
-				return false, domain.Doubtful(err)
-			}
-			return false, domain.Refused(err)
+			return false, changed(err, moved)
 		}
 		found = found || interrupted
 		moved = moved || renamed
