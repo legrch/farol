@@ -56,17 +56,23 @@ Decided differences:
   asked.
 - A refusal after a legacy folder was bound is answered as done with its code,
   because the binding was written.
-- Quit is a fact of the start of the call. The desktop read it again right before
-  the write of a withdrawal.
+- Quit is read at the start of the call only. The desktop read it again right
+  before the write of a withdrawal. This ends at the switch.
 
 ## The switch
 
 It follows the settings document's switch or is part of it
 ([settings rules](settings.md)): these commands write through the Go owner.
 
-One method per operation; each request carries the facts, each answer the status,
+One method per operation; each request carries the other facts, each answer the status,
 the code, the evidence and the document. `serve` composes the service over the
 attached settings owner.
+
+At the switch `Closed` and `Agent` stop being request facts. They come from the
+`Admissions` port of the authority owner (`Closed` and `AgentActive`, over facts
+the desktop pushes; it arrives with that owner and is not imported yet), and are
+asked again right before a write. The difference "Quit is read at the start only"
+ends there.
 
 | Desktop today                                                                                                               | Becomes                                                                                                                                                                               |
 | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
