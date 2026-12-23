@@ -19,11 +19,38 @@ func TestIntentIsDoneAfterItsSave(t *testing.T) {
 	kept.calls = nil
 	result, err := s.Intent(background, service.IntentCommand{ID: one})
 	must(t, err)
-	if result.Record.Phase != "dispatch_intent" || !strings.Contains(d.file(shared), `"phase": "dispatch_intent"`) {
+	if !result.Granted || result.Record.Phase != "dispatch_intent" || !strings.Contains(d.file(shared), `"phase": "dispatch_intent"`) {
 		t.Fatal(result, d.file(shared))
 	}
 	if !slices.Equal(kept.calls, []string{"load", "save"}) {
 		t.Fatal(kept.calls)
+	}
+}
+
+// Only the call that stored the intent may send: a repeat, as after a lost
+// answer, and another process are answered done and are not granted.
+func TestAStoredIntentIsGrantedOnce(t *testing.T) {
+	for _, at := range []operation.Journal{shared, deep} {
+		d := profile(t)
+		first, _ := d.opened()
+		second, _ := d.opened()
+		must(t, prepare(first, at, one))
+		for i, c := range []struct {
+			process *service.Service
+			granted bool
+		}{{first, true}, {first, false}, {first, false}, {second, false}} {
+			result, err := c.process.Intent(background, service.IntentCommand{Journal: at, ID: one})
+			must(t, err)
+			if result.Granted != c.granted || result.Record.Phase != operation.Intended {
+				t.Fatal(i, result)
+			}
+		}
+		// A restart finds no intent to grant: it is retained as unknown.
+		restarted, _ := d.process()
+		recovered(t, restarted, at)
+		if result, err := restarted.Intent(background, service.IntentCommand{Journal: at, ID: one}); result != nil || !errors.Is(err, operation.ErrTransition) {
+			t.Fatal(result, err)
+		}
 	}
 }
 
@@ -44,8 +71,9 @@ func TestAnUnprovenIntentNeverAllowsASend(t *testing.T) {
 		}
 		kept.saved = nil
 		for range 2 {
-			if err := intent(s, at, one); !errors.Is(err, service.ErrUnconfirmed) {
-				t.Fatal(err)
+			result, err := s.Intent(background, service.IntentCommand{Journal: at, ID: one})
+			if result != nil || !errors.Is(err, service.ErrUnconfirmed) {
+				t.Fatal(result, err)
 			}
 		}
 		// A restart reads the intent and retains it as unknown.

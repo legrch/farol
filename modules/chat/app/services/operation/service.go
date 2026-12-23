@@ -5,9 +5,11 @@
 //
 // A change has three answers. A result is done: the record is stored and
 // durable. A failure of kind failure.Refused wrote nothing. One of kind
-// failure.Unknown may have written, and an Intent so answered allows no Send.
-// Read, and a recovery with nothing to write, answer what is stored without
-// syncing it.
+// failure.Unknown may have written. Read, and a recovery with nothing to write,
+// answer what is stored without syncing it.
+//
+// A done Intent does not by itself permit a Send: only the one whose
+// IntentResult is Granted does.
 package operation
 
 import (
@@ -62,41 +64,42 @@ type change struct {
 	// leased holds the admission lease from before the read to after the save:
 	// the steps that add to what an update waits for.
 	leased bool
-	// allows says that the answer done permits a Send.
-	allows bool
+	// intent marks the step that a Send waits for, which a doubt holds back.
+	intent bool
 	// admit, if given, is asked under the lease before the record is read.
 	admit func(context.Context) error
 	rule  func(held operation.Record, found bool, at time.Time) (next operation.Record, write bool, err error)
 }
 
-// apply makes the change a command asks for. The answered record is durable.
-func (s *Service) apply(ctx context.Context, id string, c change) (operation.Record, error) {
+// apply makes the change a command asks for. The answered record is durable;
+// wrote says that this call is the one that stored it.
+func (s *Service) apply(ctx context.Context, id string, c change) (answer operation.Record, wrote bool, err error) {
 	var none operation.Record
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
 	switch {
 	case ctx.Err() != nil:
-		return none, ErrUnavailable
+		return none, false, ErrUnavailable
 	case !c.journal.Valid() || !operation.Identifier(id):
-		return none, operation.ErrValue
+		return none, false, operation.ErrValue
 	case c.journal.Deep() && !s.deep.writable, !c.journal.Deep() && !s.shared.writable:
-		return none, ErrUnavailable
+		return none, false, ErrUnavailable
 	// In the same hold as the save that raised the doubt: nothing comes between.
-	case c.allows && s.doubted[c.journal] == id:
-		return none, ErrUnconfirmed
+	case c.intent && s.doubted[c.journal] == id:
+		return none, false, ErrUnconfirmed
 	}
 	next, wrote, err := s.step(ctx, c)
 	// A record that was only read is not yet one that survives a crash.
 	if err == nil && !wrote && s.parts.Records.Persist(context.WithoutCancel(ctx), c.journal) != nil {
 		err = ErrUnconfirmed
 	}
-	if c.allows && errors.Is(err, ErrUnconfirmed) {
+	if c.intent && errors.Is(err, ErrUnconfirmed) {
 		s.doubted[c.journal] = id
 	}
 	if err != nil {
-		return none, err
+		return none, false, err
 	}
-	return next, nil
+	return next, wrote, nil
 }
 
 // step reads the record, asks the rule and saves. wrote false says that the

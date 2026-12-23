@@ -28,7 +28,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 	if cmd.Journal.Deep() {
 		c.admit = s.room
 	}
-	record, err := s.apply(ctx, cmd.ID, c)
+	record, _, err := s.apply(ctx, cmd.ID, c)
 	if err != nil {
 		return nil, err
 	}

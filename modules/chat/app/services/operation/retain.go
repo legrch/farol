@@ -21,7 +21,7 @@ type RetainResult struct{ Record operation.Record }
 // Retain keeps a result until its delivery is acknowledged. It takes no lease: an
 // update waits for the operation before this step and after it.
 func (s *Service) Retain(ctx context.Context, cmd RetainCommand) (*RetainResult, error) {
-	record, err := s.apply(ctx, cmd.ID, change{
+	record, _, err := s.apply(ctx, cmd.ID, change{
 		journal: cmd.Journal,
 		rule: func(held operation.Record, found bool, at time.Time) (operation.Record, bool, error) {
 			if cmd.BeforeDispatch {

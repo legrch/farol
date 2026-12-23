@@ -599,17 +599,25 @@ func TestTwoWriters(t *testing.T) {
 	s, kept := d.opened()
 	must(t, prepare(s, shared, one))
 	kept.calls = nil
-	errs := make([]error, 16)
+	errs, granted := make([]error, 16), make([]bool, 16)
 	for i := range errs {
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
-			errs[i] = intent(s, shared, one)
+			result, err := s.Intent(background, service.IntentCommand{ID: one})
+			errs[i], granted[i] = err, err == nil && result.Granted
 		}()
 	}
 	wait.Wait()
-	for _, err := range errs {
+	grants := 0
+	for i, err := range errs {
 		must(t, err)
+		if granted[i] {
+			grants++
+		}
+	}
+	if grants != 1 {
+		t.Fatal("grants", grants)
 	}
 	saves := 0
 	for _, call := range kept.calls {
