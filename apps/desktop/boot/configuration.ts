@@ -143,7 +143,6 @@ export function composeConfiguration(
     chatGptAttachmentTaskPreview: done.chatGptAttachmentTaskPreview,
     chatGptReadonlyTaskPreview: done.chatGptReadonlyTaskPreview,
     discardPreparedReadonlyTask: done.discardPreparedReadonlyTask,
-    withdrawGoReadonlyAdmission: done.withdrawGoReadonlyAdmission,
     readonlyAccountCurrent: done.readonlyAccountCurrent,
     selectedChatGptAttachmentPaths: done.selectedChatGptAttachmentPaths,
     ownerComputerConsentDigest: parts.ownerComputerConsentDigest,

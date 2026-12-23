@@ -1107,7 +1107,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	read := func(receipt wire.ComputerAuthorityPublication) error {
 		reads++
 		id := fmt.Sprint(reads)
-		_, err := ingress.intentDesktop().Admit(ctx, "read-"+id, wire.ChatComputerAdmissionRequest{Publication: receipt, SessionId: "session-" + id, TaskId: "task-" + id, TurnId: "turn-" + id, WorkspaceIds: []string{writtenFolder}})
+		_, err := ingress.Admit(ctx, "read-"+id, readIntentAdmission{Publication: receipt, SessionId: "session-" + id, TaskId: "task-" + id, TurnId: "turn-" + id, WorkspaceIds: []string{writtenFolder}})
 		return err
 	}
 	if publish() != "done" {
@@ -1239,7 +1239,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 		t.Fatal("served before the removal", err)
 	}
 	admit := func(turn string, receipt wire.ComputerAuthorityPublication) error {
-		_, err := ingress.intentDesktop().Admit(ctx, "admit-"+turn, wire.ChatComputerAdmissionRequest{Publication: receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{writtenFolder}})
+		_, err := ingress.Admit(ctx, "admit-"+turn, readIntentAdmission{Publication: receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{writtenFolder}})
 		return err
 	}
 

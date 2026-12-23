@@ -12,17 +12,29 @@ package task
 import (
 	"context"
 
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	service "github.com/legrch/farol/modules/chat/app/services/task"
+	"github.com/legrch/farol/modules/chat/domain/operation"
 	"github.com/legrch/farol/transport/desktop"
 )
 
+// Mapping spells what the adapters beside this one own.
+type Mapping struct {
+	// Saved is what is known of the conversation.
+	Saved func(client.Known) wire.ChatSaved
+	// Record is an operation as the ledger's file holds it.
+	Record func(operation.Record) wire.ChatOperationRecord
+}
+
 // Methods exposes the owner of the prepared task.
-func Methods(owner *service.Service) map[string]desktop.Method {
+func Methods(owner *service.Service, mapping Mapping) map[string]desktop.Method {
 	return map[string]desktop.Method{
 		"chat.task.recover": recovery(owner),
 		"chat.task.current": current(owner),
 		"chat.task.prepare": prepare(owner),
 		"chat.task.submit":  submit(owner),
+		"chat.task.finish":  finish(owner, mapping),
 		"chat.task.cancel":  cancel(owner),
 	}
 }

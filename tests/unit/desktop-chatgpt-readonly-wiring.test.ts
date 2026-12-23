@@ -100,9 +100,8 @@ describe("ChatGPT read-only host wiring in main", () => {
     expect(source.match(/readonlyDiscardAttempts/g)).toHaveLength(2);
   });
 
-  it("lends Go's prepared task by reference and keeps the authority construction in the desktop composition", async () => {
-    const { source, owner, body } = await factoryBody();
-    expect(body).toContain(" preparedTasks: ports.preparedTasks, }");
+  it("keeps the authority construction in the desktop composition", async () => {
+    const { source, owner } = await factoryBody();
     // The host holds no authority port: the read-only verification authority is
     // built by the desktop composition (verification.ts, wired in the tasks step),
     // against the real authority types.
@@ -137,14 +136,13 @@ describe("ChatGPT read-only host wiring in main", () => {
 
   it("keeps only thin wrappers, each reaching the one lazily built instance", async () => {
     const { owner } = await factoryBody();
-    const text = flat(owner);
+    const text = flat(owner).replaceAll("( ", "(");
     for (const [name, parameter] of [
       ["chatGptReadonlyTaskPreview", "pending"],
       ["chatGptAttachmentTaskPreview", "pending"],
-      ["withdrawGoReadonlyAdmission", "admission"],
       ["discardPreparedReadonlyTask", "pending"],
     ]) {
-      const at = text.indexOf(` ${name}( ${parameter}:`);
+      const at = text.indexOf(` ${name}(${parameter}:`);
       expect(at, name).toBeGreaterThanOrEqual(0);
       const from = text.indexOf("{ return readonlyHost().", at);
       expect(text.slice(from, text.indexOf("},", from) + 1)).toBe(
@@ -157,7 +155,6 @@ describe("ChatGPT read-only host wiring in main", () => {
       "chatGptAttachmentTaskPreview",
       "chatGptReadonlyTaskPreview",
       "discardPreparedReadonlyTask",
-      "withdrawGoReadonlyAdmission",
       "verificationWorkspaceAction",
     ]) {
       expect(composition("configuration")).toContain(
@@ -177,7 +174,7 @@ describe("ChatGPT read-only host wiring in main", () => {
     for (const fragment of [
       "chatgpt.readonly-task-preview",
       "chatgpt.attachment-task-preview",
-      "withdrawReadIntent",
+      "readonlyTask.discard",
       "MAX_CHATGPT_CONTEXT_CHARACTERS",
     ])
       expect(source + owner).not.toContain(fragment);

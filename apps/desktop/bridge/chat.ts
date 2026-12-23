@@ -9,7 +9,7 @@ import {
   type ChatHandle,
   type ChatSubmissionState,
   type ChatState,
-  type ChatPrepared,
+  type ChatDispatched,
   type ChatResult,
   type ChatFrames,
   type ChatFrameAckResult,
@@ -109,26 +109,19 @@ export class ChatBridge {
       throw new BridgeError("unknown", "chat_submission_handle_crossed");
     return result;
   }
-  prepare(deadlineMillis: string): Promise<ChatPrepared> {
-    return this.call(
-      "prepare",
-      "ChatDeadline",
-      { deadlineMillis },
-      "ChatPrepared",
+  // Go gives the queued turn its page and sends it once. Not sent: no page is
+  // free and the turn stays queued. It waits for two steps of the page.
+  async dispatch(handleId: string): Promise<boolean> {
+    const { sent } = await this.call<ChatDispatched>(
+      "dispatch",
+      "ChatDispatch",
+      { handleId },
+      "ChatDispatched",
       true,
+      undefined,
+      30_000,
     );
-  }
-  send(
-    handleId: string,
-    deadlineMillis: string,
-  ): Promise<Record<string, never>> {
-    return this.call(
-      "send",
-      "ChatAction",
-      { handleId, deadlineMillis },
-      "Empty",
-      true,
-    );
+    return sent;
   }
   observe(
     handleId: string,
@@ -209,6 +202,7 @@ export class ChatBridge {
     outputShape: string,
     effect: boolean,
     correlated?: (output: T, operationId: string | undefined) => boolean,
+    timeoutMs = 16_000,
   ): Promise<T> {
     if (!validate(inputShape, input))
       throw new BridgeError("refused", "chat_request_invalid");
@@ -218,7 +212,7 @@ export class ChatBridge {
     const result = await this.client.request(
       `chat.conversation.${method}`,
       input as Json,
-      { id, ...(operationId ? { operationId } : {}), timeoutMs: 16000 },
+      { id, ...(operationId ? { operationId } : {}), timeoutMs },
     );
     if (
       result.requestId !== id ||

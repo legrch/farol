@@ -429,7 +429,7 @@ func TestChatStartWireRejectsMissingAndCrossedEnvelopesBeforeEffects(t *testing.
 					if err := json.Unmarshal(raw, &fields); err != nil {
 						t.Fatal(err)
 					}
-					fields["admission"] = wire.ChatComputerAdmissionResponse{}
+					fields["admission"] = wire.ComputerAuthorityPublication{}
 					body = fields
 				}
 				out, err := chatStartWireCall(t, f.ingress, method, operation, body)

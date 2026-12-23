@@ -10,20 +10,27 @@ import (
 )
 
 // SubmitCommand asks for the one Send of the held attachment task, under the
-// facts of now.
+// facts of now. Saved: the saved conversation is still the one the preview was
+// made beside.
 type SubmitCommand struct {
 	ID    string
 	Facts task.Facts
+	Saved bool
 }
 
-// SubmitResult permits the Send only where Granted; otherwise Verdict says why
-// not and nothing was written.
+// SubmitResult permits the Send only where Granted, of the Message with the
+// Files; otherwise Verdict says why not and no intent was written. Dropped is
+// what became of a preview whose verdict gives it up.
 type SubmitResult struct {
 	Granted bool
+	Message string
+	Files   []task.File
 	Verdict task.Verdict
+	Dropped *CancelResult
 }
 
-// Submit judges the task again and then records the intent. The permit is of the
+// Submit judges the task again and then records the intent. A preview that never
+// will be sent is given up in the same command. The permit is of the
 // moment it was asked: a task that expires while the intent is written is sent.
 // An intent that may be stored is never asked for again, and its copies are
 // removed.
@@ -33,12 +40,23 @@ func (s *Service) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResult,
 		return nil, err
 	}
 	defer unlock()
+	if !operation.Identifier(cmd.ID) {
+		return nil, ErrUnavailable
+	}
 	if s.held != nil && s.held.ID == cmd.ID && s.held.Sent {
 		return nil, ErrUnconfirmed
 	}
 	verdict := s.verdict(ctx, operation.Attachment, cmd.ID, cmd.Facts)
+	if verdict.Code == "" && !cmd.Saved {
+		verdict = task.Refused(task.ErrAttachmentExpired, true)
+	}
 	if verdict.Code != "" {
-		return &SubmitResult{Verdict: verdict}, nil
+		result := &SubmitResult{Verdict: verdict}
+		// A read-only task of that ID is not this command's to give up.
+		if verdict.Drop && (s.held == nil || s.held.ID != cmd.ID || s.held.Kind == operation.Attachment) {
+			result.Dropped = s.cancel(ctx, CancelCommand{ID: cmd.ID})
+		}
+		return result, nil
 	}
 	granted, err := s.parts.Ledger.Intent(ctx, cmd.ID)
 	var own *failure.Error
@@ -52,5 +70,5 @@ func (s *Service) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResult,
 		return nil, ErrUnconfirmed
 	}
 	s.held.Sent = true
-	return &SubmitResult{Granted: true, Verdict: verdict}, nil
+	return &SubmitResult{Granted: true, Message: task.Compose(s.held.Files), Files: s.held.Files, Verdict: verdict}, nil
 }

@@ -11,12 +11,18 @@ import (
 // submit is chat.task.submit, the call a Send of attachments waits for.
 func submit(owner *service.Service) desktop.Method {
 	return effect("ChatTaskSubmit", func(ctx context.Context, body wire.ChatTaskSubmit) (*desktop.Outcome, error) {
-		answer, err := owner.Submit(ctx, service.SubmitCommand{ID: body.OperationId, Facts: taken(body.Facts)})
+		answer, err := owner.Submit(ctx, service.SubmitCommand{ID: body.OperationId, Facts: Facts(body.Facts), Saved: body.Saved})
 		if err != nil {
 			return refusal(err)
 		}
-		return done(wire.ChatTaskSubmitted{
-			Granted: answer.Granted, Code: optional(answer.Verdict.Code), Drop: answer.Verdict.Drop,
-		})
+		out := wire.ChatTaskSubmitted{Granted: answer.Granted, Code: optional(answer.Verdict.Code)}
+		if answer.Granted {
+			out.Send = &wire.ChatTaskSend{Prompt: answer.Message, Files: files(answer.Files)}
+		}
+		if answer.Dropped != nil {
+			dropped := cancelled(answer.Dropped)
+			out.Dropped = &dropped
+		}
+		return done(out)
 	})
 }

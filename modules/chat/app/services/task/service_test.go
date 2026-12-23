@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
 	"github.com/legrch/farol/modules/chat/domain/operation"
 	"github.com/legrch/farol/modules/chat/domain/task"
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
@@ -33,6 +34,9 @@ type effects struct {
 	fail    map[string]error
 	granted bool
 	now     time.Time
+	// The result and the conversation a finished task left.
+	ended operation.Result
+	left  *client.Shown
 	// meanwhile runs inside the intent, before it answers.
 	meanwhile func()
 }
@@ -52,6 +56,19 @@ func (e *effects) Intent(context.Context, string) (bool, error) {
 	return err == nil && e.granted, err
 }
 
+func (e *effects) Retain(_ context.Context, id string, result operation.Result) (operation.Record, error) {
+	e.ended = result
+	return operation.Record{ID: id, Phase: operation.Retained, Result: result, HasResult: true}, e.step("retain")
+}
+
+// keeper is the owner of the saved conversation.
+type keeper struct{ *effects }
+
+func (k keeper) Retain(_ context.Context, id string, outcome conversation.Outcome, page client.Shown) (client.Known, error) {
+	k.left = &page
+	return client.Known{State: "retained", Continuity: conversation.View(outcome)}, k.step("keep " + id)
+}
+
 func (e *effects) Stage(_ context.Context, id string, paths []string) ([]task.File, error) {
 	return []task.File{{Name: "a.txt", MIME: "text/plain", Bytes: 1, SHA256: "x", Path: "/staging/" + id + "/a.txt"}}, e.step("stage")
 }
@@ -66,7 +83,7 @@ func (e *effects) Println(...any)                           {}
 func started(t *testing.T) (*Service, *effects) {
 	t.Helper()
 	e := &effects{fail: map[string]error{}, granted: true, now: time.Now()}
-	s, err := New(Dependencies{Gate: &sync.Mutex{}, Ledger: e, Files: e, Clock: e, Log: e})
+	s, err := New(Dependencies{Gate: &sync.Mutex{}, Ledger: e, Saved: keeper{e}, Files: e, Clock: e, Log: e})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,11 +15,17 @@ import (
 	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	inspectionpeer "github.com/legrch/farol/modules/chat/infra/peer/inspection"
+	auditsvc "github.com/legrch/farol/modules/computer/app/services/audit"
+	evidencesvc "github.com/legrch/farol/modules/computer/app/services/evidence"
 	computerinspection "github.com/legrch/farol/modules/computer/app/services/inspection"
+	evidencecommand "github.com/legrch/farol/modules/computer/command/evidence"
 	inspectionct "github.com/legrch/farol/modules/computer/contracts/inspection"
+	evidencedesktop "github.com/legrch/farol/modules/computer/desktop/evidence"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	evidencerepo "github.com/legrch/farol/modules/computer/infra/repos/evidence"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/pkg/assembly"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
 )
@@ -81,4 +87,22 @@ func (a *recoveryArea) inspection() inspectioncommand.Dependencies {
 	rules := chatinspection.Rules{Valid: recoverynative.Profiles{}.Valid, ValidID: desktop.ValidID, BuildID: a.buildID}
 	service := chatinspection.New(chatinspection.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: a.journals(), Handoffs: recoverynative.NewTerminatedHandoffs(chathandoff.RecordValidator{}), Stores: a.stores(), Recorders: chathandoff.Recorder{}, Records: chathandoff.RecordValidator{}, Computers: a.computers(), Rules: rules, Now: time.Now, Invalid: profile.Fail(profile.Invalid), Unavailable: profile.Fail(profile.Unavailable)})
 	return inspectioncommand.Dependencies{State: service.State, Terminated: service.Terminated, Record: service.Record, Admissible: rules.Terminated, BuildID: a.buildID, Now: time.Now}
+}
+
+// SupportReport is the role of the one-shot report, for a computer whose core
+// does not run: it opens no log, no settings and no state.
+func SupportReport() evidencecommand.Dependencies {
+	publisher := evidencesvc.New(evidencesvc.Dependencies{Log: evidencesvc.Unread{}, Settings: evidencesvc.Unread{},
+		Files: evidencerepo.File{}, Timers: systemclock.System{}})
+	return evidencecommand.Dependencies{Read: evidencedesktop.Read, Publish: publisher.Publish}
+}
+
+// supportOver is the support report over the connector's log and the settings
+// owner, built when the methods are listed: the settings owner is composed
+// after the connector.
+func (o *owners) supportOver(log *auditsvc.Service) func() map[string]desktop.Method {
+	return func() map[string]desktop.Method {
+		return evidencedesktop.Methods(evidencesvc.New(evidencesvc.Dependencies{Log: evidencedesktop.Log{Service: log},
+			Settings: evidencedesktop.Settings{Owner: o.document.Owner}, Files: evidencerepo.File{}, Timers: systemclock.System{}}), o.document.Claim)
+	}
 }

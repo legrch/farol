@@ -1,0 +1,122 @@
+package dispatch
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"testing"
+)
+
+var ctx = context.Background()
+
+func TestATurnGetsItsPageAndIsSentOnce(t *testing.T) {
+	turns := &page{next: "turn"}
+	service := sender(t, turns)
+	for range 3 {
+		out, err := service.Send(ctx, SendCommand{Handle: "turn"})
+		if err != nil || !out.Sent {
+			t.Fatal(out, err)
+		}
+	}
+	if !reflect.DeepEqual(turns.said, []string{"next", "send turn"}) {
+		t.Fatal(turns.said)
+	}
+	// Each step has the whole of its own time.
+	if !reflect.DeepEqual(turns.deadlines, []uint64{1000 + 12_000, 2000 + 12_000}) {
+		t.Fatal(turns.deadlines)
+	}
+}
+
+func TestATurnWithoutAFreePageStaysQueued(t *testing.T) {
+	turns := &page{full: true}
+	service := sender(t, turns)
+	if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); err != nil || out.Sent {
+		t.Fatal(out, err)
+	}
+	turns.full, turns.next = false, "turn"
+	if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); err != nil || !out.Sent {
+		t.Fatal(out, err)
+	}
+	if !reflect.DeepEqual(turns.said, []string{"next", "next", "send turn"}) {
+		t.Fatal(turns.said)
+	}
+}
+
+// The page goes to the oldest turn, whichever is asked for.
+func TestATurnKeepsThePageItGotWhileAnotherWasWanted(t *testing.T) {
+	turns := &page{queue: []string{"older"}, next: "turn"}
+	service := sender(t, turns)
+	// One command asks for one page: the wanted turn stays queued.
+	if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); err != nil || out.Sent {
+		t.Fatal(out, err)
+	}
+	if !reflect.DeepEqual(turns.said, []string{"next"}) {
+		t.Fatal(turns.said)
+	}
+	for _, handle := range []string{"turn", "older"} {
+		if out, err := service.Send(ctx, SendCommand{Handle: handle}); err != nil || !out.Sent {
+			t.Fatal(handle, out, err)
+		}
+	}
+	if !reflect.DeepEqual(turns.said, []string{"next", "next", "send turn", "send older"}) {
+		t.Fatal(turns.said)
+	}
+}
+
+func TestWhatMayHaveBeenSentIsNotAskedForAgain(t *testing.T) {
+	lost := errors.New("lost")
+	for name, row := range map[string]struct {
+		turns *page
+		want  error
+		said  []string
+	}{
+		"the page was not answered":       {&page{nextErr: lost}, lost, []string{"next"}},
+		"the message was not answered of": {&page{next: "turn", sendErr: lost}, lost, []string{"next", "send turn"}},
+	} {
+		service := sender(t, row.turns)
+		for range 2 {
+			if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); out != nil || !errors.Is(err, row.want) {
+				t.Error(name, out, err)
+			}
+		}
+		if !reflect.DeepEqual(row.turns.said, row.said) {
+			t.Error(name, row.turns.said)
+		}
+	}
+}
+
+func TestATurnThatIsGivenASecondPageStopsTheSend(t *testing.T) {
+	turns := &page{next: "other"}
+	service := sender(t, turns)
+	if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); err != nil || out.Sent {
+		t.Fatal(out, err)
+	}
+	for range 2 {
+		if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); out != nil || !errors.Is(err, ErrCrossed) {
+			t.Fatal(out, err)
+		}
+	}
+	if !reflect.DeepEqual(turns.said, []string{"next", "next"}) {
+		t.Fatal(turns.said)
+	}
+}
+
+// A question that arrives during a page step waits for nothing and asks the page
+// nothing: the pipe that carries it also carries the page's answer.
+func TestAQuestionDuringAStepIsAnsweredAtOnce(t *testing.T) {
+	turns := &page{next: "turn"}
+	service := sender(t, turns)
+	turns.during = func() {
+		for _, handle := range []string{"turn", "other"} {
+			if out, err := service.Send(ctx, SendCommand{Handle: handle}); err != nil || out.Sent {
+				t.Error(handle, out, err)
+			}
+		}
+	}
+	if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); err != nil || !out.Sent {
+		t.Fatal(out, err)
+	}
+	if len(turns.said) != 2 {
+		t.Fatal(turns.said)
+	}
+}

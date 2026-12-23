@@ -74,7 +74,7 @@ func ask(t *testing.T, methods map[string]desktop.Method, name, body string) (st
 // concurrent.
 func TestSavedNamesNoPlace(t *testing.T) {
 	methods := savedMethods(t, &shelf{})
-	if len(methods) != 3 {
+	if len(methods) != 2 {
 		t.Fatal(len(methods))
 	}
 	for name, method := range methods {

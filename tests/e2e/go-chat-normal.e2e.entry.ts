@@ -24,6 +24,7 @@ import {
 import type { BrowserDriver } from "../../apps/desktop/bridge/browser.ts";
 import { BridgeError } from "../../apps/desktop/bridge/client.ts";
 import type { ChatCreate, ChatHandle } from "../../apps/desktop/bridge/wire.ts";
+import { previewForIntent } from "../support/read-intent";
 
 // Independently pinned producer declarations are compiled by the harness runner
 // only after the existing clean-source/build/input/core attestation gates pass.
@@ -41,8 +42,7 @@ type Config = {
 type Command =
   | { kind: "start" }
   | { kind: "create"; prompt: string; previousHandle?: string }
-  | { kind: "prepare" }
-  | { kind: "send" | "observe" | "result"; handleId: string }
+  | { kind: "dispatch" | "observe" | "result"; handleId: string }
   | { kind: "events"; handleId: string; afterSequence: string }
   | { kind: "frame-ack"; handleId: string; sequence: string }
   | { kind: "result-ack"; handleId: string; resultId: string }
@@ -67,8 +67,7 @@ let host: DesktopGoCore | undefined;
 let startAttempted = false;
 let closeAttempted = false;
 const computerAttempts = new Set<string>();
-let computerRead:
-  Awaited<ReturnType<DesktopGoCore["readForIntent"]>> | undefined;
+let computerRead = false;
 let violation: string | null = null;
 const receipt = {
   classification: "controlled-offline-production-composition",
@@ -80,6 +79,11 @@ const receipt = {
     focused?: boolean;
   }[],
   observations: [] as { operationId: string; kind: string; sequence: string }[],
+  preparations: [] as {
+    operationId: string;
+    providerState: string;
+    conversationId: string;
+  }[],
   blockedRequests: 0,
   commandFailures: [] as { kind: string; code: string }[],
   createdRoutes: 0,
@@ -272,6 +276,19 @@ const configSHA256 = createHash("sha256")
   .update(JSON.stringify(catalogue))
   .digest("hex");
 const deadline = () => String(Date.now() + 12_000);
+// One preview of a file of the approved folder. A held one is given up again, so
+// that the next may be made.
+async function computerPreview(relativePath: string) {
+  assert.ok(host, "HOST_NOT_STARTED");
+  const { operationId, answer } = await previewForIntent(
+    host,
+    "controlled-workspace",
+    relativePath,
+  );
+  if (answer.status !== "done") return { answer };
+  const discarded = await host.readonlyTask.discard(operationId);
+  return { answer, discarded };
+}
 async function close() {
   if (closeAttempted) return receipt.cleanup;
   closeAttempted = true;
@@ -373,7 +390,16 @@ async function dispatch(command: Command): Promise<unknown> {
             };
             const physical = new GoChatBrowserDriver(dependencies);
             const observer: BrowserDriver = {
-              prepare: (input) => physical.prepare(input),
+              prepare: async (input) => {
+                const result = await physical.prepare(input);
+                receipt.preparations.push({
+                  operationId: input.lease.identity.operationId,
+                  providerState: result.binding.providerState,
+                  conversationId: result.binding.conversationId,
+                });
+                save();
+                return result;
+              },
               verifySend: (input) => physical.verifySend(input),
               send: (input) => physical.send(input),
               cancel: (input) => physical.cancel(input),
@@ -406,22 +432,19 @@ async function dispatch(command: Command): Promise<unknown> {
       assert.ok(config.workspaceRoot, "CONTROLLED_WORKSPACE_REQUIRED");
       assert.equal(computerAttempts.has(command.kind), false, "NO_READ_REPLAY");
       computerAttempts.add(command.kind);
-      computerRead = await host.readForIntent(
-        randomUUID(),
-        "controlled-workspace",
-        "note.md",
-      );
-      return computerRead;
+      const preview = await computerPreview("note.md");
+      computerRead = preview.answer.status === "done";
+      return preview;
     }
     case "computer-excluded-read":
     case "computer-revoke-read": {
-      assert.ok(computerRead?.result.status === "ok", "KNOWN_READ_REQUIRED");
+      assert.ok(computerRead, "KNOWN_READ_REQUIRED");
       assert.equal(computerAttempts.has(command.kind), false, "NO_READ_REPLAY");
       computerAttempts.add(command.kind);
       if (command.kind === "computer-revoke-read") {
         // Narrow the saved folder: Go withdraws, writes and publishes again.
-        // The next public readForIntent republishes and admits a NEW intent;
-        // this does not probe the prior admission's fence.
+        // The next preview republishes and admits a NEW intent; this does not
+        // probe the prior admission's fence.
         const before = currentSettings();
         assert.equal(before.computer.workspaces.length, 1);
         const folder = before.computer.workspaces[0]!;
@@ -443,13 +466,11 @@ async function dispatch(command: Command): Promise<unknown> {
         );
       }
       const document = currentSettings();
-      const read = await host.readForIntent(
-        randomUUID(),
-        "controlled-workspace",
+      const preview = await computerPreview(
         command.kind === "computer-excluded-read" ? "excluded.md" : "note.md",
       );
       return {
-        ...read,
+        ...preview,
         settingsRevision: document.revision,
         computerGeneration: document.computer.generation,
       };
@@ -476,10 +497,8 @@ async function dispatch(command: Command): Promise<unknown> {
       const handle: ChatHandle = await host.chat.create(input);
       return handle;
     }
-    case "prepare":
-      return host.chat.prepare(deadline());
-    case "send":
-      return host.chat.send(command.handleId, deadline());
+    case "dispatch":
+      return host.chat.dispatch(command.handleId);
     case "observe":
       return host.chat.observe(command.handleId, deadline());
     case "result":
@@ -491,7 +510,11 @@ async function dispatch(command: Command): Promise<unknown> {
     case "result-ack":
       return host.chat.acknowledgeResult(command.handleId, command.resultId);
     case "snapshot":
-      return { ...hidden(), observations: receipt.observations };
+      return {
+        ...hidden(),
+        observations: receipt.observations,
+        preparations: receipt.preparations,
+      };
   }
 }
 // A bounded test-only command facade, not a new production ingress or executor.

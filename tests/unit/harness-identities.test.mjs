@@ -103,6 +103,10 @@ const allowlist = new Map([
     "Rejection fixture models the exact generated-code header.",
   ],
   [
+    "tests/fixtures/chatgpt-prompt-cases.json",
+    "Records the exact text of the messages that ask ChatGPT for a task.",
+  ],
+  [
     "tests/fixtures/computer-settings-cases.json",
     "Records the displayed notices about withdrawn folder checks.",
   ],

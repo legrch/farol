@@ -584,7 +584,7 @@ async function attest(selected) {
       "src/ui/renderer/controller.ts",
       "src/ui/renderer/connection/clock.ts",
       "apps/desktop/chat/verification.ts",
-      "apps/desktop/bridge/intent.ts",
+      "apps/desktop/bridge/readonly.ts",
     ].map((inputPath) => {
       const input = ledger.find(
         (entry) => entry.kind === "source" && entry.path === inputPath,
@@ -655,7 +655,7 @@ async function attest(selected) {
   if (selected.chatTwoTurn) {
     conversationInputs = [
       "src/apps/desktop/main.ts",
-      "src/apps/desktop/chatgpt/readonly.ts",
+      "apps/desktop/chat/readonly.ts",
       "src/apps/desktop/chatgpt/route.ts",
       "src/apps/desktop/chatgpt/scripts.ts",
       "src/ui/renderer/readonly.tsx",

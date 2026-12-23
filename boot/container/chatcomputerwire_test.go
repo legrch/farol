@@ -7,12 +7,16 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
@@ -36,13 +40,30 @@ func chatComputerWireConnect(t *testing.T, f *chatComputerFixture, computer *Com
 
 func chatComputerWireConnectRelay(t *testing.T, f *chatComputerFixture, computer *ComputerIngress, relay *ChatComputerIngress) *taskWireTestPeer {
 	t.Helper()
+	return chatComputerWireServe(t, f, owners{conversations: f.ingress, ingress: computer, chatComputer: relay})
+}
+
+// chatComputerWireConnectOwned serves the owners composed beside the relay too.
+func chatComputerWireConnectOwned(t *testing.T, f *chatComputerFixture, computer *ComputerIngress, r *owners) *taskWireTestPeer {
+	t.Helper()
+	relay, err := NewChatComputerIngress(f.ingress, computer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.chatComputer = relay
+	return chatComputerWireServe(t, f, *r)
+}
+
+func chatComputerWireServe(t *testing.T, f *chatComputerFixture, served owners) *taskWireTestPeer {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	browser, err := browserdesktop.New(ctx, f.ingress.Peer())
 	if err != nil {
 		cancel()
 		t.Fatal(err)
 	}
-	runtime := &nativeRuntime{owners: owners{conversations: f.ingress, ingress: computer, browser: browser, chatComputer: relay}}
+	served.browser = browser
+	runtime := &nativeRuntime{owners: served}
 	methods, err := runtime.Methods()
 	if err != nil {
 		cancel()
@@ -75,25 +96,28 @@ func chatComputerWireConnectRelay(t *testing.T, f *chatComputerFixture, computer
 	return p
 }
 
-// A publication replaced before chat.turn reaches its owner refuses that
+// A publication replaced before the admission reaches its owner refuses that
 // admission, which changed nothing: the admission under the publication that
 // replaced it succeeds.
-func TestChatComputerWireAdmissionUnderAReplacedPublicationIsRefused(t *testing.T) {
+func TestChatComputerAdmissionUnderAReplacedPublicationIsRefused(t *testing.T) {
 	p := newTaskPublicationFixture(t)
 	replaced := p.publish(t, nil)
 	current := p.publish(t, nil)
-	peer := chatComputerWireConnect(t, p.f.chat, p.ingress)
-	admit := func(operation, turn string, receipt wire.ComputerAuthorityPublication) wire.Response {
-		return peer.call("chat.turn", operation, chatComputerWireJSON(t, wire.ChatComputerAdmissionRequest{Publication: receipt, SessionId: "session", TaskId: "task", TurnId: turn, WorkspaceIds: []string{p.metadata.WorkspaceId}}))
+	if _, err := NewChatComputerIngress(p.f.chat.ingress, p.ingress); err != nil {
+		t.Fatal(err)
 	}
-	refused := admit("admit-replaced", "turn", *replaced)
-	if refused.Result == nil || refused.Result.Status != "refused" || refused.Result.Code == nil || *refused.Result.Code != "COMPUTER_ADMISSION_REFUSED" || operationClaimed(p.ingress, "admit-replaced") || p.store.admits != 0 {
-		t.Fatal("admission under the replaced publication", chatComputerWireJSON(t, refused))
+	admit := func(operation string, receipt wire.ComputerAuthorityPublication) (*computerpeer.IntentReceipt, error) {
+		return p.ingress.Admit(context.Background(), operation, readIntentAdmission{Publication: receipt, SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{p.metadata.WorkspaceId}})
+	}
+	out, err := admit("admit-replaced", *replaced)
+	var refused *failure.Error
+	if out != nil || !errors.As(err, &refused) || refused.Code() != "COMPUTER_ADMISSION_REFUSED" || operationClaimed(p.ingress, "admit-replaced") || p.store.admits != 0 {
+		t.Fatal("admission under the replaced publication", out, err)
 	}
 	// The refused admission consumed neither its Task nor its Turn.
-	admitted := taskWireTestData[wire.ChatComputerAdmissionResponse](t, admit("admit-current", "turn", *current), "ChatComputerAdmissionResponse")
-	if admitted.TaskId != "task" || admitted.TurnId != "turn" || p.store.admits != 1 {
-		t.Fatal("admission under the current publication", admitted)
+	admitted, err := admit("admit-current", *current)
+	if err != nil || admitted.TaskID != "task" || admitted.TurnID != "turn" || p.store.admits != 1 {
+		t.Fatal("admission under the current publication", admitted, err)
 	}
 }
 

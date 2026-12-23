@@ -3,6 +3,7 @@ package conversation
 import (
 	"context"
 
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/conversation"
 	ledgerrules "github.com/legrch/farol/modules/chat/domain/operation"
 )
@@ -14,7 +15,7 @@ type RecoverCommand struct{ FixtureOrigin string }
 // RecoverResult is what the start shows. Address is the retained address it
 // opens, empty for the home page.
 type RecoverResult struct {
-	Known
+	client.Known
 	Address string
 }
 

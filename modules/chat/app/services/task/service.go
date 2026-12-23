@@ -33,9 +33,11 @@ type Dependencies struct {
 	// while files are copied: see Prepare.
 	Gate   domainowner.Gate
 	Ledger client.Ledger
-	Files  repo.Staging
-	Clock  client.Clock
-	Log    client.Log
+	// Saved keeps the conversation a finished task leaves.
+	Saved client.Saved
+	Files repo.Staging
+	Clock client.Clock
+	Log   client.Log
 }
 
 // Service holds the prepared task of one running core.
@@ -51,7 +53,7 @@ type Service struct {
 
 // New is inert: it calls no port.
 func New(parts Dependencies) (*Service, error) {
-	if parts.Gate == nil || parts.Ledger == nil || parts.Files == nil || parts.Clock == nil || parts.Log == nil {
+	if parts.Gate == nil || parts.Ledger == nil || parts.Saved == nil || parts.Files == nil || parts.Clock == nil || parts.Log == nil {
 		return nil, ErrDependencies
 	}
 	return &Service{parts: parts}, nil

@@ -14,7 +14,10 @@ import (
 
 func soon() string { return desktop.Decimal(uint64(time.Now().Add(10 * time.Second).UnixMilli())) }
 
-// wired is one prepared, tool-disabled turn driven through the wire methods.
+// stepDeadline is what the sender of queued turns gives one of its steps.
+func stepDeadline() uint64 { return uint64(time.Now().Add(10 * time.Second).UnixMilli()) }
+
+// wired is one prepared, tool-disabled turn driven through the adapter.
 func wired(t *testing.T) (*chatFixture, wire.ChatHandle) {
 	t.Helper()
 	f := newChatFixture(t)
@@ -22,11 +25,17 @@ func wired(t *testing.T) (*chatFixture, wire.ChatHandle) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := chatStartWireCall(t, f.ingress, "chat.conversation.prepare", "prepare", wire.ChatDeadline{DeadlineMillis: soon()})
-	if p := decoded[wire.ChatPrepared](t, out, err); p.Handle != *h {
-		t.Fatal("prepared another handle", p)
+	if handle, full, err := f.ingress.Next(context.Background(), stepDeadline()); err != nil || full || handle != h.HandleId {
+		t.Fatal("prepared another handle", handle, full, err)
 	}
 	return f, *h
+}
+
+func send(t *testing.T, f *chatFixture, h wire.ChatHandle) {
+	t.Helper()
+	if err := f.ingress.Send(context.Background(), h.HandleId, stepDeadline()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func decoded[T any](t *testing.T, out *desktop.Outcome, err error) T {
@@ -49,7 +58,7 @@ func step(t *testing.T, f *chatFixture, method, operation string, h wire.ChatHan
 
 func TestSendAndObserveStepTheExactHandle(t *testing.T) {
 	f, h := wired(t)
-	step(t, f, "send", "send", h)
+	send(t, f, h)
 	step(t, f, "observe", "observe", h)
 	if f.physical.sends != 1 || f.physical.observes != 1 {
 		t.Fatal(f.physical.sends, f.physical.observes)
@@ -58,20 +67,14 @@ func TestSendAndObserveStepTheExactHandle(t *testing.T) {
 
 // A deadline the browser exchange cannot honor is refused before the handle or
 // the facade is asked for anything.
-func TestSendObserveAndPrepareRefuseAnUnusableDeadline(t *testing.T) {
+func TestObserveRefusesAnUnusableDeadline(t *testing.T) {
 	f, h := wired(t)
 	writes, prepares := len(f.journal.entries), f.physical.prepares
 	late := desktop.Decimal(uint64(time.Now().Add(time.Hour).UnixMilli()))
 	for _, deadline := range []string{"1", late} {
-		for method, body := range map[string]any{
-			"send":    wire.ChatAction{HandleId: h.HandleId, DeadlineMillis: deadline},
-			"observe": wire.ChatAction{HandleId: h.HandleId, DeadlineMillis: deadline},
-			"prepare": wire.ChatDeadline{DeadlineMillis: deadline},
-		} {
-			out, err := chatStartWireCall(t, f.ingress, "chat.conversation."+method, "unusable", body)
-			if err != nil || out == nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
-				t.Fatal(method, deadline, out, err)
-			}
+		out, err := chatStartWireCall(t, f.ingress, "chat.conversation.observe", "unusable", wire.ChatAction{HandleId: h.HandleId, DeadlineMillis: deadline})
+		if err != nil || out == nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
+			t.Fatal(deadline, out, err)
 		}
 	}
 	if len(f.journal.entries) != writes || f.physical.prepares != prepares || f.physical.sends != 0 || f.physical.observes != 0 {
@@ -97,7 +100,7 @@ func TestSendRunsTheRetainedCheckBeforeDisclosure(t *testing.T) {
 // its response.
 func TestObserveDuringAnotherWriteAnswersNothingNew(t *testing.T) {
 	f, h := wired(t)
-	step(t, f, "send", "send", h)
+	send(t, f, h)
 	owned, err := f.ingress.Get(h.HandleId)
 	if err != nil {
 		t.Fatal(err)
@@ -122,5 +125,29 @@ func TestObserveDuringAnotherWriteAnswersNothingNew(t *testing.T) {
 	step(t, f, "observe", "observe", h)
 	if f.physical.observes != 1 {
 		t.Fatal("the next observation did not read", f.physical.observes)
+	}
+}
+
+// The sender of queued turns takes its two steps by the turn's own name.
+func TestTheSendersStepsNameTheTurn(t *testing.T) {
+	ctx := context.Background()
+	deadline := uint64(time.Now().Add(10 * time.Second).UnixMilli())
+	f := newChatFixture(t)
+	h, err := f.ingress.create(ctx, "sender", chatInput(false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if handle, full, err := f.ingress.Next(ctx, deadline); err != nil || full || handle != h.HandleId {
+		t.Fatal(handle, full, err)
+	}
+	if err := f.ingress.Send(ctx, "absent", deadline); err != errHandleRefused {
+		t.Fatal(err)
+	}
+	if err := f.ingress.Send(ctx, h.HandleId, deadline); err != nil || f.physical.sends != 1 {
+		t.Fatal(err, f.physical.sends)
+	}
+	// Nothing is queued any more, which is no full house.
+	if handle, full, err := f.ingress.Next(ctx, deadline); err == nil || full || handle != "" {
+		t.Fatal(handle, full, err)
 	}
 }

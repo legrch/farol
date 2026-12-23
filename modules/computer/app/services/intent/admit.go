@@ -24,11 +24,10 @@ var (
 	errAdmissionUnknown     = errors.New("COMPUTER_ADMISSION_UNKNOWN")
 )
 
-// AdmitCommand asks for one preview of a fresh Task and Turn. Invalid reports a
-// request the wire refused; Digest is that of the whole request.
+// AdmitCommand asks for one preview of a fresh Task and Turn. Digest is that of
+// the whole request.
 type AdmitCommand struct {
 	OperationID               string
-	Invalid                   bool
 	Publication               connector.Publication
 	SessionID, TaskID, TurnID string
 	WorkspaceIDs              []string
@@ -134,7 +133,7 @@ type proposal struct {
 // whatever it reports refused an admission that changed nothing. The caller
 // holds Effects.
 func (s *Service) propose(ctx context.Context, cmd AdmitCommand) (*proposal, error) {
-	if s.chat == nil || s.deps.Root.Retiring() || ctx == nil || ctx.Err() != nil || cmd.Invalid {
+	if s.chat == nil || s.deps.Root.Retiring() || ctx == nil || ctx.Err() != nil {
 		return nil, s.deps.Unavailable()
 	}
 	s.deps.State.Lock()

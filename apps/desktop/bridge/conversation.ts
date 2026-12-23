@@ -1,12 +1,10 @@
 import { isDeepStrictEqual } from "node:util";
 import { BridgeError } from "./client.ts";
 import { readWhileBusy, type ChatBridge } from "./chat.ts";
-import type { ReadIntentBridge } from "./intent.ts";
 import {
   validate,
-  type ChatReadIntentResolve,
-  type ChatReadIntentResolved,
   type ChatStart,
+  type ChatStarted,
   type ChatHandle,
   type ChatState,
   type ChatFrames,
@@ -20,12 +18,12 @@ export type ReadConversationProjection = Readonly<{
   cursor: string;
   result?: ChatResult;
 }>;
-type ReadOwner = Pick<ReadIntentBridge, "resolve" | "promote">;
+// The turn that Go queued for a read-only task, and whether it sent it.
+export type ReadStart = Readonly<{ started: ChatStarted; sent: boolean }>;
 type ChatPort = Pick<
   ChatBridge,
   | "create"
-  | "prepare"
-  | "send"
+  | "dispatch"
   | "observe"
   | "events"
   | "state"
@@ -36,7 +34,7 @@ type ChatPort = Pick<
   Partial<Pick<ChatBridge, "start">>;
 type TransportTurn = {
   handle: ChatHandle;
-  sendAttempted: boolean;
+  sent: boolean;
   offered: bigint;
   acknowledged: bigint;
   offeredResultId?: string;
@@ -64,28 +62,18 @@ function sameHandle(a: ChatHandle, b: ChatHandle): void {
 // choose models. Every positive lifecycle decision comes from the same Go owner.
 export class ReadConversationClient {
   private startAttempt?:
-    | {
-        kind: "read";
-        input: ChatReadIntentResolve;
-        prompt: string;
-        promise: Promise<ReadConversationProjection>;
-      }
+    | { kind: "read" }
     | {
         kind: "authorized";
         input: ChatStart;
         promise: Promise<ReadConversationProjection>;
       };
-  private selected?: Pick<
-    ChatReadIntentResolved,
-    "selection" | "resolution" | "required"
-  >;
+  private selected?: Pick<ChatStarted, "selection" | "resolution" | "required">;
   private current?: TransportTurn;
   private tail: Promise<void> = Promise.resolve();
   private pending = 0;
   private failed: { error: unknown } | undefined;
-  private resolutionRefused = false;
   constructor(
-    private readonly owner: ReadOwner | null,
     private readonly chat: ChatPort,
     private readonly now: () => number = Date.now,
   ) {}
@@ -104,11 +92,6 @@ export class ReadConversationClient {
       Number(this.deadline()),
       this.now,
     );
-  }
-  // Only a known refusal of the original read-only resolution proves that no
-  // promotion was attempted. The Go owner must still confirm exact withdrawal.
-  canWithdrawAdmission(): boolean {
-    return this.resolutionRefused;
   }
   private async exclusive<T>(run: () => Promise<T>): Promise<T> {
     if (this.failed) throw this.failed.error;
@@ -136,51 +119,23 @@ export class ReadConversationClient {
       });
     return result;
   }
-  start(
-    input: ChatReadIntentResolve,
-    prompt: string,
-  ): Promise<ReadConversationProjection> {
-    promptBytes(prompt);
-    if (!validate("ChatReadIntentResolve", input))
-      fail("read_chat_request_invalid");
-    const copied = structuredClone(input);
-    if (this.startAttempt) {
-      if (
-        this.startAttempt.kind !== "read" ||
-        this.startAttempt.prompt !== prompt ||
-        !isDeepStrictEqual(this.startAttempt.input, copied)
-      )
-        fail("read_chat_start_crossed");
-      return this.startAttempt.promise;
-    }
-    const owner = this.owner;
-    if (!owner) fail("read_chat_owner_unavailable");
-    const promise = Promise.resolve().then(() =>
+  // The one Send of a read-only task. Go queued the turn it answers with and
+  // sent it, unless no page was free: the next progress request then asks again.
+  start(submit: () => Promise<ReadStart>): Promise<ReadConversationProjection> {
+    if (this.startAttempt) fail("read_chat_start_crossed");
+    this.startAttempt = { kind: "read" };
+    return Promise.resolve().then(() =>
       this.exclusive(async () => {
-        let selected: ChatReadIntentResolved;
-        try {
-          selected = await owner.resolve(structuredClone(copied));
-        } catch (error) {
-          this.resolutionRefused =
-            error instanceof BridgeError && error.state === "refused";
-          throw error;
-        }
-        if (!isDeepStrictEqual(selected.admission, copied.admission))
-          fail("read_chat_owner_crossed", "unknown");
-        this.selected = structuredClone(selected);
-        const handle = await owner.promote({ ...selected, prompt });
-        this.current = {
-          handle: structuredClone(handle),
-          sendAttempted: false,
-          offered: 0n,
-          acknowledged: 0n,
-        };
-        await this.advance(this.current);
-        return this.project(this.current, 0n);
+        const { started, sent } = await submit();
+        return this.project(this.adopt(started, sent), 0n);
       }),
     );
-    this.startAttempt = { kind: "read", input: copied, prompt, promise };
-    return promise;
+  }
+  private adopt(answer: ChatStarted, sent: boolean): TransportTurn {
+    const { handle, selection, resolution, required } = structuredClone(answer);
+    this.selected = { selection, resolution, required };
+    this.current = { handle, sent, offered: 0n, acknowledged: 0n };
+    return this.current;
   }
   // Ordinary owner-authorized admission uses Go's captured selection and handle.
   // The same client must remain the sole active host PrepareNext consumer.
@@ -215,19 +170,9 @@ export class ReadConversationClient {
           !isDeepStrictEqual(started.selection, started.resolution.resolved)
         )
           fail("read_chat_start_result_crossed", "unknown");
-        this.selected = {
-          selection: started.selection,
-          resolution: started.resolution,
-          required: started.required,
-        };
-        this.current = {
-          handle: started.handle,
-          sendAttempted: false,
-          offered: 0n,
-          acknowledged: 0n,
-        };
-        await this.advance(this.current);
-        return this.project(this.current, 0n);
+        const turn = this.adopt(started, false);
+        await this.advance(turn);
+        return this.project(turn, 0n);
       }),
     );
     // Pin before the deferred call can admit, prepare or Send, including failures.
@@ -242,25 +187,10 @@ export class ReadConversationClient {
   private stillCurrent(t: TransportTurn): void {
     if (this.current !== t) fail("read_chat_turn_superseded");
   }
+  // Go sends the turn once, however often it is asked. A turn that found no free
+  // page stays queued, and a later deliberate progress request asks again.
   private async advance(t: TransportTurn): Promise<void> {
-    if (t.sendAttempted) return;
-    let prepared;
-    try {
-      prepared = await this.chat.prepare(this.deadline());
-    } catch (error) {
-      // Go explicitly proves capacity refusal precedes preparation. The original
-      // turn stays queued. A later deliberate progress request can ask again.
-      if (
-        error instanceof BridgeError &&
-        error.state === "refused" &&
-        error.code === "CHAT_CAPACITY"
-      )
-        return;
-      throw error;
-    }
-    sameHandle(prepared.handle, t.handle);
-    t.sendAttempted = true;
-    await this.chat.send(t.handle.handleId, this.deadline());
+    if (!t.sent) t.sent = await this.chat.dispatch(t.handle.handleId);
   }
   private cursor(t: TransportTurn, after: string): bigint {
     if (!/^(0|[1-9][0-9]{0,19})$/u.test(after))
@@ -293,7 +223,7 @@ export class ReadConversationClient {
       await this.advance(t);
       const state = await this.read(() => this.chat.state(t.handle));
       sameHandle(state.handle, t.handle);
-      if (t.sendAttempted && !state.released && state.phase !== "unknown")
+      if (t.sent && !state.released && state.phase !== "unknown")
         await this.chat.observe(t.handle.handleId, this.deadline());
       return this.project(t, after);
     });
@@ -417,7 +347,7 @@ export class ReadConversationClient {
           fail("read_chat_follow_turn_crossed", "unknown");
         const next: TransportTurn = {
           handle: structuredClone(handle),
-          sendAttempted: false,
+          sent: false,
           offered: 0n,
           acknowledged: 0n,
         };

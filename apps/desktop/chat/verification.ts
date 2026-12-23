@@ -1,11 +1,7 @@
-import { isDeepStrictEqual } from "node:util";
 import { AccountObservationConfirmation } from "./confirmation.ts";
 import { BridgeError } from "../bridge/client.ts";
-import type {
-  ChatComputerAdmissionResponse,
-  ChatReadIntentAccountApprove,
-  ChatReadIntentAccountApproved,
-} from "../bridge/wire.ts";
+import type { LedgerAnswer } from "../bridge/operation.ts";
+import type { ChatReadonlyApprove, Empty } from "../bridge/wire.ts";
 import type { BoundChatGptAccountObservation } from "./observation.ts";
 
 export type ReadAccountConfirmationView = Readonly<{
@@ -17,39 +13,26 @@ export type ReadAccountConfirmationView = Readonly<{
 // original transport attempt. This object grants no account authority: only the
 // Go approval RPC can mint that grant, and Go rechecks it at actual Send.
 export class ReadAccountConfirmation {
-  private readonly admission: ChatComputerAdmissionResponse;
   private readonly confirmation: AccountObservationConfirmation<null>;
   private observed: ReadAccountConfirmationView | null = null;
   private approved = false;
 
   constructor(
     input: Readonly<{
-      admission: ChatComputerAdmissionResponse;
       current(): boolean | Promise<boolean>;
       read(): Promise<BoundChatGptAccountObservation | null>;
       approve(
-        request: ChatReadIntentAccountApprove,
-      ): Promise<ChatReadIntentAccountApproved>;
+        request: Omit<ChatReadonlyApprove, "operationId">,
+      ): Promise<LedgerAnswer<Empty>>;
     }>,
   ) {
-    this.admission = structuredClone(input.admission);
     this.confirmation = new AccountObservationConfirmation({
       current: () => input.current(),
       read: () => input.read(),
       commit: async (request) => {
-        const confirmedPrincipalKey = request.confirmedPrincipalKey;
-        const receipt = await input.approve({
-          admission: structuredClone(this.admission),
-          ...request,
-        });
-        if (
-          !isDeepStrictEqual(receipt.admission, this.admission) ||
-          receipt.principalKey !== confirmedPrincipalKey
-        )
-          throw new BridgeError(
-            "unknown",
-            "CHATGPT_ACCOUNT_APPROVAL_UNCONFIRMED",
-          );
+        const answer = await input.approve(request);
+        if (answer.status !== "done")
+          throw new BridgeError(answer.status, answer.code);
         return null;
       },
     });

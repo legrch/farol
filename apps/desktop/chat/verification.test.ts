@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { ReadAccountConfirmation } from "./verification.ts";
 import { BridgeError } from "../bridge/client.ts";
-import type { ChatReadIntentAccountApprove } from "../bridge/wire.ts";
+import type { LedgerAnswer } from "../bridge/operation.ts";
+import type { ChatReadonlyApprove, Empty } from "../bridge/wire.ts";
 import type { BoundChatGptAccountObservation } from "./observation.ts";
 import {
   ProductConfigurationCommandSchema,
@@ -12,17 +13,6 @@ import {
 // fixture does not prove a Go grant, real WebContentsView or provider identity.
 function fixture() {
   let current = true;
-  const admission = {
-    ownerId: "owner",
-    sessionId: "session",
-    taskId: "task",
-    taskEpoch: "1",
-    participantId: "participant",
-    turnId: "turn",
-    generation: "1",
-    admissionOperationId: "original-read",
-    storeRevision: "10",
-  };
   const observation: BoundChatGptAccountObservation = {
     binding: {
       viewId: "17",
@@ -45,19 +35,17 @@ function fixture() {
   const read = vi.fn(async (): Promise<BoundChatGptAccountObservation | null> =>
     structuredClone(observation),
   );
-  const approve = vi.fn(async (request: ChatReadIntentAccountApprove) => ({
-    admission: structuredClone(request.admission),
-    approvalId: "go-grant",
-    principalKey: request.confirmedPrincipalKey,
-  }));
+  const approve = vi.fn(
+    async (
+      _request: Omit<ChatReadonlyApprove, "operationId">,
+    ): Promise<LedgerAnswer<Empty>> => ({ status: "done", value: {} }),
+  );
   const confirmation = new ReadAccountConfirmation({
-    admission,
     read,
     approve,
     current: () => current,
   });
   return {
-    admission,
     observation,
     read,
     approve,
@@ -140,7 +128,6 @@ describe("explicit read account confirmation", () => {
     expect(second).toEqual(first);
     expect(f.read).toHaveBeenCalledTimes(2);
     expect(f.approve).toHaveBeenCalledExactlyOnceWith({
-      admission: f.admission,
       confirmedPrincipalKey: "c".repeat(64),
       observation: {
         state: "observed",
@@ -212,62 +199,48 @@ describe("explicit read account confirmation", () => {
       expect(f.confirmation.projection()?.state).toBe("observed");
     },
   );
-  it.each(["unknown", "refused", "unavailable"] as const)(
+  it.each(["unknown", "refused"] as const)(
     "retains the original %s Go outcome",
-    async (state) => {
+    async (status) => {
       const f = fixture();
       const view = await f.confirmation.inspect();
-      const error = new BridgeError(state, "original-approval-outcome");
-      f.approve.mockRejectedValueOnce(error);
-      await expect(f.confirmation.confirm(view.confirmationId)).rejects.toBe(
-        error,
-      );
-      await expect(f.confirmation.confirm(view.confirmationId)).rejects.toBe(
-        error,
-      );
+      f.approve.mockResolvedValueOnce({ status, code: "original-outcome" });
+      for (let n = 0; n < 2; n++)
+        await expect(
+          f.confirmation.confirm(view.confirmationId),
+        ).rejects.toMatchObject({ state: status, code: "original-outcome" });
       expect(f.read).toHaveBeenCalledTimes(2);
       expect(f.approve).toHaveBeenCalledTimes(1);
+      expect(f.confirmation.projection()?.state).toBe("observed");
     },
   );
-  it.each(["late-withdraw", "crossed-admission", "crossed-principal"])(
-    "keeps %s after Go approval unknown and does not repeat",
-    async (variant) => {
-      const f = fixture();
-      const view = await f.confirmation.inspect();
-      f.approve.mockImplementationOnce(async (input) => {
-        if (variant === "late-withdraw") f.withdraw();
-        return {
-          admission: {
-            ...input.admission,
-            ...(variant === "crossed-admission" ? { taskId: "other" } : {}),
-          },
-          approvalId: "original-grant",
-          principalKey:
-            variant === "crossed-principal"
-              ? "d".repeat(64)
-              : input.confirmedPrincipalKey,
-        };
-      });
+  it("retains a call that never left", async () => {
+    const f = fixture();
+    const view = await f.confirmation.inspect();
+    const error = new BridgeError("unavailable", "host_closed");
+    f.approve.mockRejectedValueOnce(error);
+    for (let n = 0; n < 2; n++)
+      await expect(f.confirmation.confirm(view.confirmationId)).rejects.toBe(
+        error,
+      );
+    expect(f.approve).toHaveBeenCalledTimes(1);
+  });
+  it("keeps a late withdrawal after Go approval unknown and does not repeat", async () => {
+    const f = fixture();
+    const view = await f.confirmation.inspect();
+    f.approve.mockImplementationOnce(async () => {
+      f.withdraw();
+      return { status: "done", value: {} };
+    });
+    for (let n = 0; n < 2; n++)
       await expect(
         f.confirmation.confirm(view.confirmationId),
       ).rejects.toMatchObject({
         state: "unknown",
         code: "CHATGPT_ACCOUNT_APPROVAL_UNCONFIRMED",
       });
-      await expect(
-        f.confirmation.confirm(view.confirmationId),
-      ).rejects.toMatchObject({ state: "unknown" });
-      expect(f.approve).toHaveBeenCalledTimes(1);
-      expect(f.confirmation.projection()?.state).toBe("observed");
-    },
-  );
-  it("pins the original read admission against later caller mutation", async () => {
-    const f = fixture();
-    const original = structuredClone(f.admission);
-    f.admission.taskId = "replacement";
-    const view = await f.confirmation.inspect();
-    await f.confirmation.confirm(view.confirmationId);
-    expect(f.approve.mock.calls[0]![0].admission).toEqual(original);
+    expect(f.approve).toHaveBeenCalledTimes(1);
+    expect(f.confirmation.projection()?.state).toBe("observed");
   });
   it("retains an unavailable inspection without another read or invented confirmation", async () => {
     const f = fixture();
@@ -297,32 +270,4 @@ describe("explicit read account confirmation", () => {
     });
     expect(f.approve).toHaveBeenCalledTimes(1);
   });
-  it.each(["admission", "principal"] as const)(
-    "does not let approval-port mutation of %s replace the pinned expectation",
-    async (variant) => {
-      const f = fixture();
-      const view = await f.confirmation.inspect();
-      f.approve.mockImplementationOnce(async (request) => {
-        if (variant === "admission")
-          Reflect.set(request.admission, "taskId", "replacement");
-        else Reflect.set(request, "confirmedPrincipalKey", "d".repeat(64));
-        return {
-          admission: request.admission,
-          approvalId: "crossed-grant",
-          principalKey: request.confirmedPrincipalKey,
-        };
-      });
-      await expect(
-        f.confirmation.confirm(view.confirmationId),
-      ).rejects.toMatchObject({
-        state: "unknown",
-        code: "CHATGPT_ACCOUNT_APPROVAL_UNCONFIRMED",
-      });
-      await expect(
-        f.confirmation.confirm(view.confirmationId),
-      ).rejects.toMatchObject({ state: "unknown" });
-      expect(f.confirmation.projection()?.state).toBe("observed");
-      expect(f.approve).toHaveBeenCalledTimes(1);
-    },
-  );
 });

@@ -1,25 +1,21 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { ReadConversationPromptSchema } from "../../../src/pkg/product-settings/conversation";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
-import { buildChatGptReadonlyTaskPrompt } from "../../../src/apps/desktop/chatgpt/readonly";
 import { workspaceDeniedPaths } from "../../../src/apps/desktop/workspace-descriptor";
 import { BridgeError } from "../bridge/client";
-import { promotionBusy } from "../bridge/intent";
-import type {
-  ChatComputerAdmissionResponse,
-  ChatTaskFacts,
-} from "../bridge/wire";
+import type { ChatTaskFacts } from "../bridge/wire";
 import { readAccountFailure } from "../chat/commands";
 import { taskFacts } from "../chat/facts";
-import { taskFailure, taskReason } from "../chat/prepared";
+import { readonlyReason, taskFailure, taskReason } from "../chat/prepared";
 import { projectReadConversation } from "../chat/projection";
+import type { ReadStart } from "../bridge/conversation";
 import type {
   ConfigurationChatgptPorts,
   ChatgptConfigurationCommand,
+  PendingChatGptReadonlyTask,
 } from "./ports";
 
 type ReadonlyCommand = Extract<
@@ -56,7 +52,6 @@ export type ReadonlyPorts = Pick<
   | "chatGptConversationAdmissionFailure"
   | "chatGptReadonlyTaskPreview"
   | "discardPreparedReadonlyTask"
-  | "withdrawGoReadonlyAdmission"
   | "readonlyAccountCurrent"
   | "selectedWorkspaceFile"
   | "workspaceReadFailure"
@@ -65,9 +60,6 @@ export type ReadonlyPorts = Pick<
   | "ReadConversationClient"
   | "ReadAccountConfirmation"
 >;
-
-// A preview Go did not take back is for review.
-const DISCARD_REFUSED = "CHATGPT_TASK_REQUIRES_REVIEW";
 
 export function createChatgptReadonly(ports: ReadonlyPorts) {
   const {
@@ -91,7 +83,6 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
     chatGptConversationAdmissionFailure,
     chatGptReadonlyTaskPreview,
     discardPreparedReadonlyTask,
-    withdrawGoReadonlyAdmission,
     readonlyAccountCurrent,
     selectedWorkspaceFile,
     workspaceReadFailure,
@@ -118,6 +109,15 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
       });
       if (isDeepStrictEqual(held, facts())) return { facts: held, answer };
     }
+  }
+
+  // The owner's reason, or the file's own.
+  function unprepared(code: string): ProductConfigurationResult {
+    const reason = readonlyReason(code);
+    if (reason) return configurationFailure(reason);
+    return code.startsWith("CHATGPT_")
+      ? configurationFailure("CHATGPT_TASK_JOURNAL_FAILED")
+      : workspaceReadFailure(code);
   }
 
   async function configureReadonly(
@@ -174,7 +174,7 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
             }
             const discarded = await discardPreparedReadonlyTask(pending);
             if (discarded.status !== "done") {
-              return configurationFailure(DISCARD_REFUSED);
+              return configurationFailure(discarded.code);
             }
           }
           // An open picker holds nothing: the owner may reset meanwhile, and
@@ -211,79 +211,54 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
           ) {
             return configurationFailure("CHATGPT_TASK_PREVIEW_PENDING");
           }
-          // The user selected this file for this new pending operation. Bind its
-          // identity before the read; demo IDs and settings do not admit a turn.
+          const core = desktopGoCore();
+          if (!core) return configurationFailure("WORKSPACE_READ_FAILED");
+          if (!operationLedger.open())
+            return configurationFailure("CHATGPT_TASK_JOURNAL_FAILED");
+          // The user selected this file for this new pending operation. Go
+          // admits it, reads the file and holds the preview under the facts the
+          // preparation was begun with, in one command that is sent once.
           const operationId = randomUUID();
-          let text: string;
-          let bytes: number;
-          let goAdmission: ChatComputerAdmissionResponse;
-          if (!desktopGoCore())
-            return configurationFailure("WORKSPACE_READ_FAILED");
+          let held: Awaited<ReturnType<typeof core.prepareReadonlyTask>>;
           try {
-            const observed = await desktopGoCore()!.readForIntent(
+            held = await core.prepareReadonlyTask({
               operationId,
-              workspace.workspaceId,
+              workspaceId: workspace.workspaceId,
+              workspaceLabel: workspace.label,
               relativePath,
-            );
-            goAdmission = observed.admission;
-            if (observed.result.status !== "ok") {
-              if (!(await withdrawGoReadonlyAdmission(goAdmission)))
-                return configurationFailure("CHATGPT_TASK_REQUIRES_REVIEW");
-              return workspaceReadFailure(
-                observed.result.code ?? "WORKSPACE_READ_FAILED",
-              );
-            }
-            text = observed.result.data.text;
-            bytes = Number(observed.result.data.bytes);
+              facts: current.facts,
+            });
           } catch {
-            // No TS/Python fallback or fresh key after a possibly effective
-            // Go admission. The exact Go owner remains fenced for inspection.
             return configurationFailure("CHATGPT_TASK_REQUIRES_REVIEW");
           }
-          const prompt = buildChatGptReadonlyTaskPrompt({
-            workspaceLabel: workspace.label,
-            relativePath,
-            text,
-          });
-          if (!ReadConversationPromptSchema.safeParse(prompt.text).success) {
-            if (!(await withdrawGoReadonlyAdmission(goAdmission)))
-              return configurationFailure("CHATGPT_TASK_REQUIRES_REVIEW");
-            return configurationFailure("CHATGPT_PROMPT_TOO_LARGE");
-          }
-          const excludedPaths = workspaceDeniedPaths(workspace);
-          // Go holds it under the facts the preparation was begun with.
-          const held = await preparedTasks.prepare({
-            operationId,
-            kind: "readonly",
-            workspaceId: workspace.workspaceId,
-            facts: current.facts,
-          });
-          if (held.status !== "done") {
-            if (!(await withdrawGoReadonlyAdmission(goAdmission)))
-              return configurationFailure("CHATGPT_TASK_REQUIRES_REVIEW");
-            // An answer that was lost may have left it held.
-            if (held.status === "unknown")
-              await preparedTasks.forget(operationId);
-            return configurationFailure(taskFailure(held));
-          }
-          setPendingChatGptReadonlyTask({
+          if (held.status === "unknown")
+            return configurationFailure("CHATGPT_TASK_REQUIRES_REVIEW");
+          if (held.status === "refused") return unprepared(held.code);
+          const prepared: PendingChatGptReadonlyTask = {
             operationId,
             workspaceId: workspace.workspaceId,
             workspaceLabel: workspace.label,
             relativePath,
-            bytes,
-            goAdmission,
-            contextCharacters: prompt.contextCharacters,
-            contextTruncated: prompt.contextTruncated,
-            excludedPaths,
-            prompt: prompt.text,
+            bytes: Number(held.value.bytes),
+            contextCharacters: held.value.contextCharacters,
+            excludedPaths: workspaceDeniedPaths(workspace),
             expiresAt: held.value.expiresAt,
             conversationMark,
-          });
+          };
+          // Quit claimed meanwhile: no preview is kept.
+          if (!operationLedger.open()) {
+            const discarded = await discardPreparedReadonlyTask(prepared);
+            return configurationFailure(
+              discarded.status === "done"
+                ? "CHATGPT_TASK_JOURNAL_FAILED"
+                : discarded.code,
+            );
+          }
+          setPendingChatGptReadonlyTask(prepared);
           return ProductConfigurationResultSchema.parse({
             ok: true,
             snapshot,
-            evidence: chatGptReadonlyTaskPreview(pendingChatGptReadonlyTask()!),
+            evidence: chatGptReadonlyTaskPreview(prepared),
           });
         } finally {
           chatAdmission.release();
@@ -310,10 +285,13 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
             command.kind === "chatgpt.inspect-readonly-account"
           ) {
             confirmation = new ReadAccountConfirmation({
-              admission: pending.goAdmission,
               current: () => readonlyAccountCurrent(pending, route, core),
               read: () => route.observeAccount(),
-              approve: (input) => core.approveReadAccount(input),
+              approve: (input) =>
+                core.readonlyTask.approve({
+                  operationId: pending.operationId,
+                  ...input,
+                }),
             });
             readonlyAccountConfirmations.set(pending, confirmation);
           }
@@ -351,52 +329,18 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
           if (!pending || pending.operationId !== command.operationId) {
             return configurationFailure("CHATGPT_TASK_PREVIEW_NOT_FOUND");
           }
-          const current = await asked({
-            operationId: pending.operationId,
-          });
-          if (current.answer.status !== "done")
-            return configurationFailure(taskFailure(current.answer));
-          const verdict = current.answer.value;
-          if (verdict.code) {
-            if (verdict.drop) {
-              const discarded = await discardPreparedReadonlyTask(pending);
-              if (discarded.status !== "done") {
-                return configurationFailure(DISCARD_REFUSED);
-              }
-            }
-            return configurationFailure(taskReason(verdict.code));
-          }
-          // Quit may have claimed while Go was asked.
           if (!operationLedger.open())
             return configurationFailure("CHATGPT_TASK_JOURNAL_FAILED");
           const snapshot = configuration()!.snapshot();
           if (snapshot.status !== "ready")
             return configurationFailure("SETTINGS_UNAVAILABLE");
-          // Asked again here: the record may have changed, or stopped being
-          // proven, since the preview was made.
-          if (!retainedConversation.holds(pending.conversationMark)) {
-            const discarded = await discardPreparedReadonlyTask(pending);
-            if (discarded.status !== "done") {
-              return configurationFailure(DISCARD_REFUSED);
-            }
-            return configurationFailure(
-              retainedConversation.refusal() ?? "CHATGPT_TASK_PREVIEW_EXPIRED",
-            );
-          }
-          // Nor over a conversation: this preview waits until there is none.
+          // Not over a conversation: this preview waits until there is none.
           const running = chatGptConversationAdmissionFailure();
           if (running) return running;
-          if (!ReadConversationPromptSchema.safeParse(pending.prompt).success)
-            return configurationFailure("CHATGPT_PROMPT_TOO_LARGE");
           const core = desktopGoCore();
           const profile = goChatStartupProfile();
           if (!core || !profile)
             return configurationFailure("CHATGPT_ROUTE_UNAVAILABLE");
-          if (
-            readonlyAccountConfirmations.get(pending)?.projection()?.state !==
-            "approved"
-          )
-            return configurationFailure("CHATGPT_ACCOUNT_CONFIRMATION_INVALID");
           let captured: ReturnType<typeof captureChatStartupProfile>;
           try {
             captured = captureChatStartupProfile({
@@ -413,26 +357,51 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
             captured.snapshot.configSHA256 !== profile.snapshot.configSHA256
           )
             return configurationFailure("CHATGPT_ROUTE_UNAVAILABLE");
-          const client = new ReadConversationClient(
-            {
-              resolve: (input) => core.resolveReadIntent(input),
-              promote: (input) => core.promoteReadIntent(input),
-            },
-            core.chat,
-          );
-          const admission = pending.goAdmission;
+          const client = new ReadConversationClient(core.chat);
+          const held = facts();
+          // Why Go started no turn; null while it may have.
+          let unsent: string | null = null;
+          const saved = retainedConversation.holds(pending.conversationMark);
+          const confirmed =
+            readonlyAccountConfirmations.get(pending)?.projection()?.state ===
+            "approved";
+          // Go judges the preview, takes the model, queues the turn and sends
+          // it, in one command that is sent once.
+          const submit = async (): Promise<ReadStart> => {
+            const answer = await core.readonlyTask.submit({
+              operationId: pending.operationId,
+              facts: held,
+              saved,
+              confirmed,
+              policy: captured.snapshot.policy,
+              profiles: captured.snapshot.profiles,
+              requested: {},
+            });
+            if (answer.status !== "done") {
+              const { status, code } = answer;
+              // A drop whose intent stayed sent nothing either.
+              if (
+                status === "refused" ||
+                code === "CHATGPT_TASK_REQUIRES_REVIEW"
+              )
+                unsent = code;
+              throw new BridgeError(status, code);
+            }
+            const { started, code, dropped, sent } = answer.value;
+            if (!started) {
+              if (dropped && pendingChatGptReadonlyTask() === pending)
+                setPendingChatGptReadonlyTask(null);
+              unsent = code!;
+              throw new BridgeError("refused", code!);
+            }
+            if (started.handle.binding.taskId !== pending.operationId)
+              throw new BridgeError("unknown", "read_chat_owner_crossed");
+            return { started, sent };
+          };
           const start = Promise.resolve().then(
             async (): Promise<ProductConfigurationResult> => {
               try {
-                const projection = await client.start(
-                  {
-                    admission,
-                    policy: captured.snapshot.policy,
-                    profiles: captured.snapshot.profiles,
-                    requested: {},
-                  },
-                  pending.prompt,
-                );
+                const projection = await client.start(submit);
                 return ProductConfigurationResultSchema.parse({
                   ok: true,
                   snapshot: configuration()!.snapshot(),
@@ -442,13 +411,23 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
                   ),
                 });
               } catch (error) {
-                if (promotionBusy(error)) {
-                  // Nothing was staged, queued or sent. Forget this client so
-                  // the next click runs every check again, unless the stored
-                  // conversation is no longer the one this attempt stored.
+                // Nothing was queued or sent. Forget this client so the next
+                // click runs every check again, unless the stored conversation
+                // is no longer the one this attempt stored. Whatever is not
+                // known to be unsent keeps its attempt.
+                if (unsent) {
                   if (goReadonlyConversation() === conversation)
                     setGoReadonlyConversation(null);
-                  return configurationFailure("CHATGPT_CONVERSATION_BUSY");
+                  // An intent that stayed is what the owner has to review,
+                  // whatever the saved conversation says beside it.
+                  const reason = readonlyReason(unsent);
+                  return configurationFailure(
+                    (saved || reason === "CHATGPT_TASK_REQUIRES_REVIEW"
+                      ? null
+                      : retainedConversation.refusal()) ??
+                      reason ??
+                      "CHATGPT_TASK_JOURNAL_FAILED",
+                  );
                 }
                 return configurationFailure(
                   error instanceof BridgeError && error.state === "refused"
@@ -479,13 +458,12 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
       }
       case "chatgpt.cancel-readonly-task": {
         const conversation = goReadonlyConversation();
-        if (
-          conversation?.pending?.operationId === command.operationId &&
-          !conversation.client.canWithdrawAdmission()
-        )
-          return configurationFailure("CHATGPT_CONVERSATION_REFUSED");
         if (desktopAdmission.occupied("chatgpt-task")) {
-          return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
+          return configurationFailure(
+            conversation?.pending?.operationId === command.operationId
+              ? "CHATGPT_CONVERSATION_REFUSED"
+              : "CHATGPT_TASK_IN_PROGRESS",
+          );
         }
         if (
           !pendingChatGptReadonlyTask() ||
@@ -498,7 +476,7 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
         try {
           const discarded = await discardPreparedReadonlyTask(pending);
           if (discarded.status !== "done")
-            return configurationFailure(DISCARD_REFUSED);
+            return configurationFailure(discarded.code);
           if (
             conversation?.pending === pending &&
             goReadonlyConversation() === conversation

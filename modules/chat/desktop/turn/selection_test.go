@@ -25,7 +25,7 @@ func TestSelectionResolutionAndCaptureKeepEveryField(t *testing.T) {
 		Resolution: selection.ModelResolution{RequestedAlias: "requested-alias", RequestedExecutor: "executor", RequestedEffort: "requested-effort", RequestedMode: "requested-mode", ConfigSHA256: "config", TranslationID: "translation"},
 		Required:   selection.RequiredControls{Model: true, Mode: true},
 	}
-	selection, resolved, required := wireCapture(capture)
+	selection, resolved, required := WireCapture(capture)
 	if selection != in || resolved != resolution || required != (wire.BrowserRequiredControls{Model: true, Mode: true}) {
 		t.Fatal(selection, resolved, required)
 	}
