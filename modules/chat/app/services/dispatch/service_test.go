@@ -12,6 +12,7 @@ type page struct {
 	said      []string
 	deadlines []uint64
 	next      string
+	queue     []string // answered before next
 	full      bool
 	nextErr   error
 	sendErr   error
@@ -20,6 +21,11 @@ type page struct {
 
 func (p *page) Next(_ context.Context, deadline uint64) (string, bool, error) {
 	p.said, p.deadlines = append(p.said, "next"), append(p.deadlines, deadline)
+	if len(p.queue) > 0 {
+		handle := p.queue[0]
+		p.queue = p.queue[1:]
+		return handle, false, nil
+	}
 	return p.next, p.full, p.nextErr
 }
 

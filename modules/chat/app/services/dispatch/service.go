@@ -17,7 +17,7 @@ const Step = 12 * time.Second
 var (
 	// ErrDependencies refuses a service without one of its ports.
 	ErrDependencies = errors.New("the dispatch service needs all its ports")
-	// ErrCrossed: the page was given to another turn than the one asked for.
+	// ErrCrossed: a second page was given to a turn that has one.
 	ErrCrossed = errors.New("chat_dispatch_crossed")
 )
 
@@ -36,6 +36,9 @@ type Service struct {
 	busy bool
 	// attempts holds every turn that was given to its Send, and what came of it.
 	attempts map[string]error
+	// reserved holds the turns that have a page and were not sent. Only the step
+	// under way touches it.
+	reserved map[string]bool
 }
 
 // New is inert: it calls no port.
@@ -43,5 +46,5 @@ func New(parts Dependencies) (*Service, error) {
 	if parts.Gate == nil || parts.Turns == nil || parts.Clock == nil {
 		return nil, ErrDependencies
 	}
-	return &Service{parts: parts, attempts: make(map[string]error)}, nil
+	return &Service{parts: parts, attempts: make(map[string]error), reserved: make(map[string]bool)}, nil
 }

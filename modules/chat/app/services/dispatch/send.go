@@ -33,15 +33,21 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 
 // send takes both page steps. The turn counts as sent before its page is asked.
 func (s *Service) send(ctx context.Context, wanted string) (bool, error) {
-	handle, full, err := s.parts.Turns.Next(ctx, s.deadline())
-	if err != nil || full {
-		return false, err
+	// The page goes to the oldest queued turn. One that is not the wanted turn
+	// keeps it for its own Send, and the next page is asked for.
+	for !s.reserved[wanted] {
+		handle, full, err := s.parts.Turns.Next(ctx, s.deadline())
+		if err != nil || full {
+			return false, err
+		}
+		if s.reserved[handle] {
+			return false, ErrCrossed
+		}
+		s.reserved[handle] = true
 	}
-	if handle != wanted {
-		return false, ErrCrossed
-	}
-	s.record(handle, nil)
-	return true, s.parts.Turns.Send(ctx, handle, s.deadline())
+	delete(s.reserved, wanted)
+	s.record(wanted, nil)
+	return true, s.parts.Turns.Send(ctx, wanted, s.deadline())
 }
 
 // attempt is what came of an earlier Send.

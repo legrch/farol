@@ -42,6 +42,24 @@ func TestATurnWithoutAFreePageStaysQueued(t *testing.T) {
 	}
 }
 
+// The page goes to the oldest turn, whichever is asked for.
+func TestATurnKeepsThePageItGotWhileAnotherWasWanted(t *testing.T) {
+	turns := &page{queue: []string{"older"}, full: true}
+	service := sender(t, turns)
+	if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); err != nil || out.Sent {
+		t.Fatal(out, err)
+	}
+	turns.queue = []string{"turn"}
+	for _, handle := range []string{"turn", "older"} {
+		if out, err := service.Send(ctx, SendCommand{Handle: handle}); err != nil || !out.Sent {
+			t.Fatal(handle, out, err)
+		}
+	}
+	if !reflect.DeepEqual(turns.said, []string{"next", "next", "next", "send turn", "send older"}) {
+		t.Fatal(turns.said)
+	}
+}
+
 func TestWhatMayHaveBeenSentIsNotAskedForAgain(t *testing.T) {
 	lost := errors.New("lost")
 	for name, row := range map[string]struct {
@@ -50,7 +68,7 @@ func TestWhatMayHaveBeenSentIsNotAskedForAgain(t *testing.T) {
 		said  []string
 	}{
 		"the page was not answered":       {&page{nextErr: lost}, lost, []string{"next"}},
-		"the page went to another turn":   {&page{next: "other"}, ErrCrossed, []string{"next"}},
+		"one turn was given two pages":    {&page{next: "other"}, ErrCrossed, []string{"next", "next"}},
 		"the message was not answered of": {&page{next: "turn", sendErr: lost}, lost, []string{"next", "send turn"}},
 	} {
 		service := sender(t, row.turns)

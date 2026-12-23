@@ -21,7 +21,6 @@ import (
 	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
 	contextdesktop "github.com/legrch/farol/modules/chat/desktop/continuity"
 	"github.com/legrch/farol/modules/chat/desktop/conversation"
-	operationdesktop "github.com/legrch/farol/modules/chat/desktop/operation"
 	routedesktop "github.com/legrch/farol/modules/chat/desktop/route"
 	sessiondesktop "github.com/legrch/farol/modules/chat/desktop/session"
 	"github.com/legrch/farol/modules/chat/domain/journal"
@@ -379,22 +378,17 @@ func (r *nativeRuntime) methods() (map[string]desktop.Method, error) {
 	// archive included. The owner engine is reachable only through Go delivery
 	// policy: there is no second public edit/ACK path around durable pending
 	// publication.
-	merged, err := desktop.Merge(
+	merged, err := desktop.Merge(append(r.oneShots(),
 		desktop.When(r.history != nil, func() map[string]desktop.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
 		desktop.When(r.retiredArchive != nil, func() map[string]desktop.Method { return archivedesktop.Methods(r.retiredArchive) }),
 		desktop.When(r.launch.pipe != nil, r.launch.pipe.Methods), r.ingress.Methods(), taskregistry.Methods(r.liveTasks), r.turns.Methods(), r.contexts.Methods(), desktop.When(r.connector != nil, func() map[string]desktop.Method { return r.ingress.selfTest(r.connector).Beside(r.connector.Methods()) }), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
-		desktop.When(r.operations != nil, func() map[string]desktop.Method { return operationdesktop.Methods(r.operations) }),
-		desktop.When(r.savedChat != nil, func() map[string]desktop.Method { return conversation.Saved(r.savedChat) }),
-		desktop.When(r.prepared != nil, preparedMethods(r.prepared)),
-		desktop.When(r.checks != nil, checkMethods(r.checks)),
-		desktop.When(r.reads != nil, readOnlyMethods(r.reads)),
 		desktop.When(r.retirement != nil, r.retirementMethods),
 		desktop.When(r.fresh != nil, r.freshSessionMethods),
 		desktop.When(r.document != nil, func() map[string]desktop.Method { return r.document.Methods() }),
 		desktop.When(r.custody.Custody != nil, r.custody.Methods),
 		desktop.When(r.folders != nil, func() map[string]desktop.Method { return r.folders.Methods() }),
 		desktop.When(r.updates != nil, func() map[string]desktop.Method { return r.updates.Methods() }),
-		desktop.When(r.desktopFacts != nil, func() map[string]desktop.Method { return hostdesktop.Methods(r.desktopFacts) }),
+		desktop.When(r.desktopFacts != nil, func() map[string]desktop.Method { return hostdesktop.Methods(r.desktopFacts) }))...,
 	)
 	if err != nil {
 		return nil, errors.New("native_method_conflict")
