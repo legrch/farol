@@ -4,6 +4,7 @@ package engine
 
 import (
 	"encoding/base64"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -124,6 +125,66 @@ func TestTheOwnersConnectionStartsStopsAndStartsAgain(t *testing.T) {
 	}
 	e.end(t)
 	gone(t, fx.runs(t)[1])
+	// Its own file is all that holds the key: no log, record or receipt of the
+	// run, and nothing the client was given.
+	if holders := fx.holding(t, key); len(holders) != 1 || filepath.Base(holders[0]) != "control-plane-api-key" {
+		t.Fatalf("the key is in %q", holders)
+	}
+}
+
+// holding names the files of the whole fixture that hold the text, also as
+// base64. The key's private folder is beside the state directory.
+func (fx *fixture) holding(t *testing.T, text string) (files []string) {
+	t.Helper()
+	encoded := base64.StdEncoding.EncodeToString([]byte(text))
+	must(t, filepath.WalkDir(fx.root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		if strings.Contains(string(raw), text) || strings.Contains(string(raw), encoded) {
+			files = append(files, path)
+		}
+		return err
+	}))
+	return files
+}
+
+// An update that holds the authority keeps a change out and stops nothing. The
+// Mac sleeps and wakes around a change: it is made once, and the wake starts
+// nothing by itself.
+func TestAChangeKeepsToTheUpdatesHoldAndOutlivesASleep(t *testing.T) {
+	t.Parallel()
+	fx, e, _ := serving(t)
+	held := data[wire.ComputerAuthorityHeld](t, "ComputerAuthorityHeld",
+		e.ok("computer.authority.hold", wire.ComputerAuthorityHold{Kind: "update"}, "hold"))
+	if held.Status != "done" {
+		t.Fatalf("the hold: %s %s", held.Status, value(held.Code))
+	}
+	denied := e.changed(e.ok("computer.authority.change", takeAway(), "held"))
+	if denied.Status != "refused" || denied.Stopped || value(denied.HeldBy) != "authority-change" || !e.connection().Running {
+		t.Fatalf("a change under the hold: %s %s by %s", denied.Status, value(denied.Code), value(denied.HeldBy))
+	}
+	e.ok("computer.authority.release", wire.ComputerAuthorityRelease{Id: *held.Id}, "release")
+
+	signal := func(kind string) {
+		if told := data[wire.ComputerConnectorSignalled](t, "ComputerConnectorSignalled",
+			e.ok("computer.connector.signal", wire.ComputerConnectorSignal{Kind: kind}, kind)); told.Status != "done" {
+			t.Fatal(kind, told.Status)
+		}
+	}
+	changing := e.start("computer.authority.change", takeAway(), "take-away")
+	signal("sleep")
+	made := e.changed(e.outcome(changing))
+	signal("wake")
+	if made.Status != "done" || !made.Stopped || !made.Recorded {
+		t.Fatalf("the change: %s %s", made.Status, value(made.Code))
+	}
+	gone(t, fx.runs(t)[0])
+	if seen := e.connection(); seen.Running || seen.Starting || len(fx.runs(t)) != 1 {
+		t.Fatalf("after the wake: %+v", seen)
+	}
+	e.end(t)
 }
 
 // serving is a run whose connector serves one approved folder.
