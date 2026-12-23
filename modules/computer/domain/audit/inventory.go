@@ -1051,7 +1051,6 @@ FRESH_SESSION_PROCESS_SCOPE_UNAVAILABLE
 FRESH_SESSION_UNSUPPORTED
 FRESH_START_CURRENT_OWNER_UNCONFIRMED
 FRESH_START_HISTORY_UNCONFIRMED
-FRESH_START_SETTINGS_UNAVAILABLE
 GIT_TRANSPORT_ALREADY_CONSUMED
 GIT_TRANSPORT_CANCELLED
 GIT_TRANSPORT_DEADLINE
@@ -2667,6 +2666,7 @@ settings_delivery_offer_missing
 settings_delivery_retention_full
 settings_delivery_timeout
 settings_document_crossed
+settings_document_repeated
 settings_intent
 settings_policy_request_invalid
 settings_policy_response_context

@@ -171,6 +171,9 @@ export class SettingsDocuments {
         : unknownReply;
     }
     if (!this.answers(outcome, id, operationId)) return unknownReply;
+    // The core consumed this operation before: that says nothing was done by
+    // this call, and nothing about the operation.
+    if (outcome.code === "settings_document_repeated") return unknownReply;
     if (outcome.status === "refused")
       return refusedReply("SETTINGS_INPUT_INVALID");
     if (outcome.status === "unavailable")

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -98,37 +99,37 @@ func TestDocumentMethods(t *testing.T) {
 	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Document: document, Sequence: 3}}
 	var intents []string
 	o.outcome.Served = peer.Served{Kind: peer.ServedNone}
-	d := Document{Owner: o,
+	d := Document{Owner: o, Claim: Lifetime(),
 		Intent: func(_ context.Context, parent string, plan journal.StopSettingsPlan) error {
 			intents = append(intents, parent+" "+plan.EffectID)
 			return nil
 		}}
 
-	_, answer := call(t, d, "computer.settings.document.change", "op", `{"kind":"rename","now":"","input":"{\"name\":\"A\"}"}`)
+	_, answer := call(t, d, "computer.settings.document.change", "op-change", `{"kind":"rename","now":"","input":"{\"name\":\"A\"}"}`)
 	if answer.Status != "done" || answer.Code != nil || answer.State.Sequence != "3" || answer.State.Document == nil ||
 		answer.State.Error != nil || answer.State.Served != "none" || o.change == nil {
 		t.Fatalf("a change: %+v", answer)
 	}
 	// An input no change can be read from is refused without asking the owner.
 	o.change = nil
-	_, answer = call(t, d, "computer.settings.document.change", "op", `{"kind":"rename","now":"","input":"{}"}`)
+	_, answer = call(t, d, "computer.settings.document.change", "op-input", `{"kind":"rename","now":"","input":"{}"}`)
 	if answer.Status != "refused" || *answer.Code != "SETTINGS_INPUT_INVALID" || o.change != nil || *answer.State.Error != "SETTINGS_CORRUPT" {
 		t.Fatalf("a bad input: %+v", answer)
 	}
 	o.outcome = service.Outcome{Status: service.Unknown, Code: "SETTINGS_WRITE_FAILED", Sequence: 4, SourceChanged: true,
 		Error: "SETTINGS_CORRUPT", Served: peer.Served{Kind: peer.ServedNone}}
-	_, answer = call(t, d, "computer.settings.document.clear", "op", `{"operationId":"op-1"}`)
+	_, answer = call(t, d, "computer.settings.document.clear", "op-clear", `{"operationId":"op-1"}`)
 	if answer.Status != "unknown" || !*answer.SourceChanged || answer.State.Document != nil || *answer.State.Error != "SETTINGS_CORRUPT" {
 		t.Fatalf("a lost write: %+v", answer)
 	}
-	call(t, d, "computer.settings.document.release", "op", `{"operationId":"op-1"}`)
-	call(t, d, "computer.settings.document.publish", "op", `{}`)
+	call(t, d, "computer.settings.document.release", "op-release", `{"operationId":"op-1"}`)
+	call(t, d, "computer.settings.document.publish", "op-publish", `{}`)
 
 	o.outcome = service.Outcome{Status: service.Done, Document: document, Sequence: 5,
 		Served: peer.Served{Kind: peer.ServedGranted, Publication: &connector.Publication{Fence: "4", StoreRevision: "6",
 			SettingsRevision: "5", Generation: "2", ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publication"}}}
 	digest := `"0000000000000000000000000000000000000000000000000000000000000000"`
-	_, answer = call(t, d, "computer.settings.document.stop", "op",
+	_, answer = call(t, d, "computer.settings.document.stop", "op-stop",
 		`{"parentOperationId":"parent","effectId":"effect","expectedRevision":"4","expectedDigest":`+digest+
 			`,"computerGeneration":"1","connectorGeneration":"2","consentDigest":`+digest+`,"now":"2026-12-23T10:00:00.000Z"}`)
 	if answer.State.Served != "granted" || answer.State.Publication == nil || answer.State.Publication.Fence != "4" ||
@@ -160,6 +161,69 @@ func TestDocumentMethods(t *testing.T) {
 		if outcome, _ := call(t, d, method, operation, `{}`); outcome.Code != "invalid_ingress_request" {
 			t.Errorf("%s was admitted: %+v", method, outcome)
 		}
+	}
+}
+
+// blocked holds the first publication until the second has been answered.
+type blocked struct {
+	owner
+	entered, release chan struct{}
+	publications     atomic.Int32
+}
+
+func (b *blocked) Publish(context.Context, service.PublishCommand) (*service.PublishResult, error) {
+	b.publications.Add(1)
+	close(b.entered)
+	<-b.release
+	return &service.PublishResult{Outcome: service.Outcome{Status: service.Done, Sequence: 2}}, nil
+}
+
+// An effect's operation identity is consumed before the effect, for every
+// method that has one. A repeated one reaches no owner and is answered with its
+// own code, which says nothing about what the first did.
+func TestDocumentEffectsAreAdmittedOnce(t *testing.T) {
+	digest := `"0000000000000000000000000000000000000000000000000000000000000000"`
+	bodies := map[string]string{
+		"computer.settings.document.change":  `{"kind":"rename","now":"","input":"{\"name\":\"A\"}"}`,
+		"computer.settings.document.clear":   `{"operationId":"guarded"}`,
+		"computer.settings.document.release": `{"operationId":"guarded"}`,
+		"computer.settings.document.publish": `{}`,
+		"computer.settings.document.stop": `{"parentOperationId":"parent","effectId":"effect","expectedRevision":"4","expectedDigest":` + digest +
+			`,"computerGeneration":"1","connectorGeneration":"2","consentDigest":` + digest + `,"now":"2026-12-23T10:00:00.000Z"}`,
+	}
+	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Sequence: 3, Served: peer.Served{Kind: peer.ServedNone}}}
+	d := Document{Owner: o, Claim: Lifetime(), Intent: func(context.Context, string, journal.StopSettingsPlan) error { return nil }}
+	methods := d.Methods()
+	handle := func(method, operation, request string) *desktop.Outcome {
+		out, err := methods[method].Handle(t.Context(), desktop.Request{RequestID: request, OperationID: operation, Body: []byte(bodies[method])})
+		if err != nil {
+			t.Fatal(method, err)
+		}
+		return out
+	}
+	for method := range bodies {
+		operation := "once-" + method
+		if out := handle(method, operation, "first"); out.Status != "ok" {
+			t.Fatal(method, out)
+		}
+		o.asked, o.change, o.stop = nil, nil, nil
+		if out := handle(method, operation, "second"); out.Status != "refused" || out.Code != "settings_document_repeated" ||
+			len(o.asked) != 0 || o.change != nil || o.stop != nil {
+			t.Fatal("repeated", method, out, o.asked)
+		}
+	}
+
+	// The second arrives while the first is still at work.
+	held := &blocked{entered: make(chan struct{}), release: make(chan struct{})}
+	d = Document{Owner: held, Claim: Lifetime()}
+	methods = d.Methods()
+	first := make(chan *desktop.Outcome)
+	go func() { first <- handle("computer.settings.document.publish", "once", "first") }()
+	<-held.entered
+	second := handle("computer.settings.document.publish", "once", "second")
+	close(held.release)
+	if out := <-first; out.Status != "ok" || second.Code != "settings_document_repeated" || held.publications.Load() != 1 {
+		t.Fatal("concurrent", out, second, held.publications.Load())
 	}
 }
 

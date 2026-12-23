@@ -204,6 +204,17 @@ describe("the settings document bridge", () => {
     expect(h.served).toEqual([]);
   });
 
+  // The core already admitted that operation ID: nothing is known about it.
+  it("never reads a repeated operation as nothing done", async () => {
+    const h = harness();
+    const reply = h.documents.publish();
+    h.calls[0]!.answer({
+      status: "refused",
+      code: "settings_document_repeated",
+    });
+    await expect(reply).resolves.toEqual({ status: "unknown" });
+  });
+
   it("refuses what the wire cannot carry, without a request", async () => {
     const h = harness();
     await expect(

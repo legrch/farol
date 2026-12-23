@@ -3,7 +3,9 @@ package policy
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strconv"
+	"sync"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
@@ -12,6 +14,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/modules/computer/domain/settings"
 	"github.com/legrch/farol/pkg/exchange"
+	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -35,9 +38,30 @@ type Document struct {
 	Owner Owner
 	// Intent records a stop's settings intent in its journal before any save.
 	Intent func(context.Context, string, journal.StopSettingsPlan) error
+	// Claim consumes an effect's operation ID before the effect; see Lifetime.
+	Claim func(string) error
 }
 
-const codeInput = "SETTINGS_INPUT_INVALID"
+// Lifetime is the claim set of one backend lifetime: an operation ID is
+// admitted once and never forgotten. It is apart from the root's claim set,
+// which refuses everything once the root is closed, while the settings are
+// still written then.
+func Lifetime() func(string) error {
+	var mu sync.Mutex
+	claimed := fence.New()
+	return func(operation string) error {
+		mu.Lock()
+		defer mu.Unlock()
+		return claimed.Claim(operation)
+	}
+}
+
+const (
+	codeInput = "SETTINGS_INPUT_INVALID"
+	// codeRepeated answers an operation ID already consumed. It is no answer
+	// about what that operation did: the desktop reads it as unknown.
+	codeRepeated = "settings_document_repeated"
+)
 
 var statuses = map[service.Status]string{service.Done: "done", service.Refused: "refused", service.Unknown: "unknown"}
 
@@ -241,12 +265,26 @@ func (d Document) Methods() map[string]desktop.Method {
 	method := func(handle func(context.Context, desktop.Request) (*desktop.Outcome, error)) desktop.Method {
 		return desktop.Method{Concurrent: true, Handle: handle}
 	}
+	// An effect without an operation ID is refused by its handler.
+	effect := func(handle func(context.Context, desktop.Request) (*desktop.Outcome, error)) desktop.Method {
+		return method(func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+			if request.OperationID != "" {
+				switch err := d.Claim(request.OperationID); {
+				case errors.Is(err, fence.ErrReused):
+					return &desktop.Outcome{Status: "refused", Code: codeRepeated}, nil
+				case err != nil:
+					return desktop.InvalidRequest()
+				}
+			}
+			return handle(ctx, request)
+		})
+	}
 	return map[string]desktop.Method{
-		"computer.settings.document.change":  method(d.change),
-		"computer.settings.document.clear":   method(d.clear),
-		"computer.settings.document.release": method(d.release),
-		"computer.settings.document.publish": method(d.publish),
-		"computer.settings.document.stop":    method(d.stop),
+		"computer.settings.document.change":  effect(d.change),
+		"computer.settings.document.clear":   effect(d.clear),
+		"computer.settings.document.release": effect(d.release),
+		"computer.settings.document.publish": effect(d.publish),
+		"computer.settings.document.stop":    effect(d.stop),
 		"computer.settings.document.next":    method(d.next),
 	}
 }

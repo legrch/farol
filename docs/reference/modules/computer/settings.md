@@ -47,6 +47,10 @@ The desktop writes nothing and judges nothing about the file.
 | `stop`    | Publish the one stopped document of an original stop, after its journal intent.          |
 | `next`    | The next state newer than the named one, for the writes Go makes itself (edit delivery). |
 
+Every method but `next` consumes the request's operation ID before the effect,
+for the backend's lifetime. A repeated one reaches nothing and is answered
+`settings_document_repeated`, which the desktop reads as unknown.
+
 Each command answers done, refused (nothing was written) or unknown, with the
 state to show: its sequence, the document or why it cannot be read, and what the
 approval serves. All of it is one snapshot, taken when the sequence last moved. A

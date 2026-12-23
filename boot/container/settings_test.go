@@ -160,7 +160,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	if out, err := writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
-	methods := (&policydesktop.Document{Owner: writer}).Methods()
+	methods := (&policydesktop.Document{Owner: writer, Claim: policydesktop.Lifetime()}).Methods()
 	// answer is one publication asked over the wire, window what the window is
 	// shown after it.
 	operations := 0
