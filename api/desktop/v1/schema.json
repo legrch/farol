@@ -8313,7 +8313,14 @@
     },
     "ChatTaskCancelled": {
       "type": "object",
-      "fields": { "removed": { "type": "boolean" } }
+      "fields": { "removed": { "type": "boolean" },
+        "discard": {
+          "type": "string",
+          "values": ["refused", "unknown"],
+          "optional": true,
+          "description": "The record was not discarded, and whether it may have been written."
+        },
+        "code": { "type": "string", "minBytes": 1, "maxBytes": 120, "optional": true } }
     }
   }
 }

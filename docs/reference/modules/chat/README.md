@@ -715,7 +715,10 @@ A read-only task has no record and no copy: its one Send is the Go read intent
   an intent that may be stored is answered unknown, its copies are removed and no
   later call of this process grants it;
 - `cancel` removes the copies and discards a record that was never sent, or
-  leaves the record to the next start (`keepRecord`);
+  leaves the record to the next start (`keepRecord`). It answers whether the
+  copies are gone and, beside that, a discard that was refused or unproven: the
+  desktop reports a clean-up as failed only where the removal is not confirmed,
+  and after its ledger closed it still asks, leaving the record;
 - `recover` removes what an earlier run left, once, before anything is taken in.
 
 `infra/repos/staging` keeps the copies under

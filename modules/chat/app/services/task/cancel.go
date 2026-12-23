@@ -15,12 +15,15 @@ type CancelCommand struct {
 }
 
 // CancelResult says whether the private copies are gone, or will be as soon as
-// their copy ends.
-type CancelResult struct{ Removed bool }
+// their copy ends. Discard is why the record was not discarded: it is said beside
+// the removal, which it does not undo.
+type CancelResult struct {
+	Removed bool
+	Discard error
+}
 
 // Cancel removes the copies and, of a preview that was never sent, discards the
-// record. A record that was not discarded is a failure; a copy that stayed is
-// not.
+// record. Neither a record nor a copy that stayed fails the call.
 func (s *Service) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult, error) {
 	unlock, err := s.lock(ctx)
 	if err != nil {
@@ -40,10 +43,7 @@ func (s *Service) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 		return &CancelResult{Removed: s.removed(ctx, cmd.ID)}, nil
 	}
 	removed, err := s.forget(ctx, cmd.KeepRecord)
-	if err != nil {
-		return nil, err
-	}
-	return &CancelResult{Removed: removed}, nil
+	return &CancelResult{Removed: removed, Discard: err}, nil
 }
 
 // forget ends the held task, if there is one. It is gone also where its record

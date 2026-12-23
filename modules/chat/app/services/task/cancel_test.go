@@ -77,11 +77,14 @@ func TestACopyThatStaysEndsTheTakingInOfFiles(t *testing.T) {
 	prepared(t, s, readonly(other))
 }
 
-func TestARecordThatWasNotDiscardedIsAFailure(t *testing.T) {
+// The copies are gone whatever the ledger answers: that is said beside the
+// record that was not discarded.
+func TestARecordThatWasNotDiscardedIsSaidBesideTheRemoval(t *testing.T) {
 	s, e := held(t)
 	e.fail["discard"] = unknownStep
-	if _, err := s.Cancel(ctx, CancelCommand{ID: one}); err != unknownStep {
-		t.Fatal(err)
+	got, err := s.Cancel(ctx, CancelCommand{ID: one})
+	if err != nil || !got.Removed || got.Discard != unknownStep {
+		t.Fatal(got, err)
 	}
 	did(t, e, "remove", "discard")
 }

@@ -116,6 +116,38 @@ describe("the desktop's side of the prepared task", () => {
     await expect(cleanups.settled()).rejects.toThrow();
   });
 
+  it.each(["refused", "unknown"] as const)(
+    "tells a %s discard apart from the removal that was done",
+    async (discard) => {
+      const go = preparedBridge();
+      go.cancel.mockResolvedValue(
+        done({ removed: true, discard, code: "CHATGPT_TASK_JOURNAL_FAILED" }),
+      );
+      const { cleanups, tasks, ledger } = make(go);
+      expect(await tasks.cancel(operationId, false)).toEqual({
+        status: discard,
+        code: FAILED,
+      });
+      // No copy stayed: Quit has no clean-up to report.
+      await cleanups.settled();
+      const sealed = ledger.seal(Date.now() + 1_000, Promise.resolve());
+      // A record that may be written is what the ledger reports.
+      if (discard === "unknown") await expect(sealed).rejects.toThrow(FAILED);
+      else await sealed;
+    },
+  );
+
+  it("asks the copies away after the ledger took its last command", async () => {
+    const go = preparedBridge();
+    const { ledger, cleanups, tasks } = make(go);
+    await ledger.seal(Date.now() + 1_000, Promise.resolve());
+    expect(await tasks.cancel(operationId, false)).toEqual(
+      done({ removed: true }),
+    );
+    expect(go.cancel).toHaveBeenCalledExactlyOnceWith(operationId, true);
+    await cleanups.settled();
+  });
+
   it("asks a removal for Quit that Quit then waits for", async () => {
     let answer!: () => void;
     const go = preparedBridge();

@@ -96,7 +96,8 @@ export function createPreparedTasks(
   }
 
   // The removal of copies is tracked until it is answered; one that is not
-  // confirmed is what Quit reports.
+  // confirmed is what Quit reports. A record that was not discarded is the
+  // call's own failure, and reports no clean-up: the next start discards it.
   function cancel(
     operationId: string,
     keepRecord: boolean,
@@ -104,10 +105,28 @@ export function createPreparedTasks(
     let answer: LedgerAnswer<ChatTaskCancelled> = unknown;
     return cleanups
       .track(async () => {
-        const send = () => asked((go) => go.cancel(operationId, keepRecord));
-        answer = await (keepRecord ? send() : ledger.owed(send));
-        if (answer.status !== "done" || !answer.value.removed)
-          throw new Error(FAILED);
+        let removed = false;
+        const send = async (
+          keep: boolean,
+        ): Promise<LedgerAnswer<ChatTaskCancelled>> => {
+          const got = await asked((go) => go.cancel(operationId, keep));
+          if (got.status !== "done") return got;
+          removed = got.value.removed;
+          const { discard, code = FAILED } = got.value;
+          return discard ? { status: discard, code } : got;
+        };
+        if (keepRecord) answer = await send(true);
+        else {
+          let taken = false;
+          answer = await ledger.owed(() => {
+            taken = true;
+            return send(false);
+          });
+          // The ledger takes no more: the copies are still asked away, and
+          // the record is left to the next start.
+          if (!taken) answer = await send(true);
+        }
+        if (!removed) throw new Error(FAILED);
       })
       .then(
         () => answer,
