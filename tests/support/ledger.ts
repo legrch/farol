@@ -16,7 +16,6 @@ export function ledgerBridge(script: Partial<LedgerBridge> = {}) {
     intent: vi.fn(script.intent ?? done({ record: {}, granted: true })),
     retain: vi.fn(script.retain ?? done({})),
     acknowledge: vi.fn(script.acknowledge ?? done({})),
-    discard: vi.fn(script.discard ?? done({})),
     recover: vi.fn(script.recover ?? done([])),
     read: vi.fn(script.read ?? done(null)),
   };
@@ -125,12 +124,6 @@ export function memoryLedger() {
     acknowledge: (attempt, operationId) =>
       answer("acknowledge", () =>
         move(attempt, operationId, ["result_retained"], {
-          phase: "delivery_acknowledged",
-        }),
-      ),
-    discard: (attempt, operationId) =>
-      answer("discard", () =>
-        move(attempt, operationId, ["prepared"], {
           phase: "delivery_acknowledged",
         }),
       ),

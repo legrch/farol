@@ -16,7 +16,6 @@ export type DesktopStatePaths = {
   readonly state: string;
   /** `<userData>/farol-private`, the private (credential-bearing) root. */
   readonly private: string;
-  readonly attachmentStaging: string;
   readonly chatGptTaskJournal: string;
   readonly chatGptConversation: string;
   readonly liveTasks: string;
@@ -54,7 +53,6 @@ export function desktopStatePaths(
   return Object.freeze({
     state,
     private: priv,
-    attachmentStaging: path.join(state, "attachment-staging"),
     chatGptTaskJournal: path.join(state, "chatgpt-task-journal"),
     chatGptConversation: path.join(state, "chatgpt-conversation"),
     liveTasks: path.join(state, "live-tasks"),

@@ -7,7 +7,7 @@ import type {
   ReadonlyDiscard,
 } from "../configuration/chatgpt";
 import type { DesktopGoCore } from "../core/host";
-import type { LedgerOutcome } from "./ledger";
+import type { PreparedTasks } from "./prepared";
 
 // The two pending ChatGPT tasks the owner can still send, as the preview each
 // one shows, and how a read-only preview is withdrawn from Go and discarded.
@@ -39,7 +39,7 @@ export type ReadonlyHostPorts = Readonly<{
   setPendingChatGptReadonlyTask: (
     value: PendingChatGptReadonlyTask | null,
   ) => void;
-  discardPreparedChatGptTask: (operationId: string) => Promise<LedgerOutcome>;
+  preparedTasks: Pick<PreparedTasks, "forget">;
 }>;
 
 export function createReadonlyHost(ports: ReadonlyHostPorts) {
@@ -50,7 +50,7 @@ export function createReadonlyHost(ports: ReadonlyHostPorts) {
     readonlyDiscardAttempts,
     pendingChatGptReadonlyTask,
     setPendingChatGptReadonlyTask,
-    discardPreparedChatGptTask,
+    preparedTasks,
   } = ports;
 
   function chatGptReadonlyTaskPreview(
@@ -59,7 +59,7 @@ export function createReadonlyHost(ports: ReadonlyHostPorts) {
     const account = readonlyAccountConfirmations.get(pending)?.projection();
     return {
       kind: "chatgpt.readonly-task-preview",
-      sendAvailable: Boolean(pending.goAdmission && goChatStartupProfile()),
+      sendAvailable: Boolean(goChatStartupProfile()),
       operationId: pending.operationId,
       workspaceId: pending.workspaceId,
       workspaceLabel: pending.workspaceLabel,
@@ -69,7 +69,7 @@ export function createReadonlyHost(ports: ReadonlyHostPorts) {
       contextLimit: MAX_CHATGPT_CONTEXT_CHARACTERS,
       contextTruncated: pending.contextTruncated,
       excludedPaths: pending.excludedPaths,
-      expiresAt: new Date(pending.expiresAt).toISOString(),
+      expiresAt: pending.expiresAt,
       ...(account ? { account } : {}),
     };
   }
@@ -87,7 +87,7 @@ export function createReadonlyHost(ports: ReadonlyHostPorts) {
         (total, attachment) => total + attachment.bytes,
         0,
       ),
-      expiresAt: new Date(pending.expiresAt).toISOString(),
+      expiresAt: pending.expiresAt,
     };
   }
 
@@ -110,19 +110,15 @@ export function createReadonlyHost(ports: ReadonlyHostPorts) {
   ): Promise<ReadonlyDiscard> {
     const previous = readonlyDiscardAttempts.get(pending);
     if (previous) return previous;
-    // The selected Go owner confirms its own cancellation/ACK. Only a legacy
-    // preview owns a legacy journal entry; never create or clear a Go mirror.
-    // Retain either failure; UI repetition is not a retry.
+    // Go takes back its read admission first; only then is the task given up.
+    // A failure is retained: UI repetition is not a retry.
     const result = Promise.resolve().then(
       async (): Promise<ReadonlyDiscard> => {
         if (!(await withdrawGoReadonlyAdmission(pending.goAdmission)))
           return { status: "kept" };
-        if (pending.goAdmission === undefined) {
-          const discarded = await discardPreparedChatGptTask(
-            pending.operationId,
-          );
-          if (discarded.status !== "done") return discarded;
-        }
+        // A read-only task has no record of its own, so nothing is owed: one
+        // that Go could not be told of is over after its ten minutes.
+        await preparedTasks.forget(pending.operationId);
         if (pendingChatGptReadonlyTask() === pending)
           setPendingChatGptReadonlyTask(null);
         return { status: "done" };

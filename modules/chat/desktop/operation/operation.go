@@ -21,7 +21,6 @@ func Methods(service *ledger.Service) map[string]desktop.Method {
 		"chat.operation.intent":      intent(service),
 		"chat.operation.retain":      retain(service),
 		"chat.operation.acknowledge": acknowledge(service),
-		"chat.operation.discard":     discard(service),
 		"chat.operation.recover":     recovery(service),
 		"chat.operation.read":        read(service),
 	}

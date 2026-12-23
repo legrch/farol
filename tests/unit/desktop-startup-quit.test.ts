@@ -21,6 +21,8 @@ import {
   type RetainedBridge,
 } from "../../apps/desktop/chat/retained";
 import { ledgerBridge } from "../support/ledger";
+import { done as answered, preparedBridge } from "../support/prepared";
+import { createPreparedTasks } from "../../apps/desktop/chat/prepared";
 
 // The real startup steps with the real Quit assembly, over a private state
 // root: a Quit arrives from the menu or the menu bar while one step is in
@@ -111,13 +113,6 @@ vi.mock("../../apps/desktop/configuration/service", () => ({
       throw new Error("unused");
     },
   }),
-}));
-vi.mock("../../src/apps/desktop/chatgpt/staging", async (original) => ({
-  ...(await original<object>()),
-  cleanupChatGptAttachmentStaging: () => {
-    host.state.log.push("staging-cleanup");
-    return host.state.cleanup;
-  },
 }));
 // Admission after an unclean run reads the saved settings and moves the old
 // history aside; neither is what these cases are about.
@@ -292,6 +287,17 @@ function fixture(
     startConnectorTransportWatch: () => void log.push("transport-watch"),
     start: () => ({}),
   };
+  const operationLedger = createOperationLedger(() => options.ledger ?? null);
+  // Go's clean-up of the attachment copies an earlier run left.
+  const prepared = preparedBridge({
+    recover: async () => {
+      log.push("staging-cleanup");
+      return host.state.cleanup.then(
+        () => answered({}),
+        () => ({ status: "refused" as const, code: "X" }),
+      );
+    },
+  });
   const done = {
     desktopAdmission,
     instance: () => ({
@@ -351,7 +357,12 @@ function fixture(
     reconcileVisibleTestDisplay: () => {},
     stopTaskAdmission: () => {},
     closeLiveTaskSaves: async () => {},
-    operationLedger: createOperationLedger(() => options.ledger ?? null),
+    operationLedger,
+    preparedTasks: createPreparedTasks(
+      () => prepared,
+      operationLedger,
+      cells.chatTask.stagingCleanups,
+    ),
     retainedConversation: createRetainedConversation(
       () => options.record ?? null,
     ),
@@ -734,16 +745,15 @@ describe("Quit during startup", () => {
       unconfirmed: ["attachment-staging"],
     });
     expect(await f.marked()).toBe(true);
-    expect(f.cells.chatTask.stagingReady.get()).toBe(false);
-    expect(host.state.log).not.toContain("configuration");
+    expect(host.state.log).not.toContain("window");
   });
 
-  it("starts without attachments after a rejecting cleanup and no Quit", async () => {
+  it("starts after a rejecting cleanup and no Quit, and reports it at Quit", async () => {
     host.state.cleanup = Promise.reject(new Error("ATTACHMENT_STAGING_UNSAFE"));
     host.state.cleanup.catch(() => {});
     const f = fixture();
     await f.start();
-    expect(f.cells.chatTask.stagingReady.get()).toBe(false);
+    expect(host.state.log).toContain("window");
     expect(f.signals.ready).toHaveBeenCalledOnce();
     host.app.quit();
     await until(exited);

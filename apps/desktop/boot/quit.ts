@@ -58,6 +58,7 @@ export function armQuit(
     operationsLog: done.openedOperationsStore,
     processAuditCollector: cells.desk.processAuditCollector.get,
     takeAttachmentTask: cells.chatTask.attachmentTask.take,
+    preparedTasks: done.preparedTasks,
     stagingCleanups: cells.chatTask.stagingCleanups,
     takeAgentCheck: cells.agent.check.take,
     takeProductAgent: cells.agent.session.take,

@@ -163,7 +163,6 @@
     "chat.operation.intent": "effect",
     "chat.operation.retain": "effect",
     "chat.operation.acknowledge": "effect",
-    "chat.operation.discard": "effect",
     "chat.operation.recover": "effect",
     "chat.operation.read": "read",
     "chat.task.recover": "effect",

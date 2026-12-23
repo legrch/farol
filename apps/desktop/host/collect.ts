@@ -1,6 +1,6 @@
+import type { PreparedTasks } from "../chat/prepared";
 import type { OwnedCloser } from "../quit/drain";
 import type { SecureMcpConnectorRuntime } from "../connector/runtime";
-import { discardChatGptAttachments } from "../../../src/apps/desktop/chatgpt/staging";
 import { goCoreQuitClosers } from "../go-core-quit-closers";
 import type { DesktopGoCore } from "../core/host";
 import type { Cell } from "./cell";
@@ -25,7 +25,7 @@ export type CollectPorts = Readonly<{
   /** False when a startup step is still in flight or failed; see Sequence. */
   startupConfirmed: () => boolean;
   installedUpdates: Readonly<{ close: () => Promise<void> }>;
-  statePaths: () => Readonly<{ attachmentStaging: string }>;
+  preparedTasks: Pick<PreparedTasks, "drop">;
   takeAttachmentTask: () => Readonly<{ operationId: string }> | null;
   /** Every discard of staged attachments this process started. */
   stagingCleanups: Cleanups;
@@ -103,17 +103,9 @@ export function quitCollect(
       }
     };
     const attachmentTask = ports.takeAttachmentTask();
-    if (attachmentTask) {
-      // Tracked like every other discard; the closer below reports a failure.
-      void ports.stagingCleanups
-        .track(async () =>
-          discardChatGptAttachments(
-            ports.statePaths().attachmentStaging,
-            attachmentTask.operationId,
-          ),
-        )
-        .catch(() => undefined);
-    }
+    // Its copies are asked away while the core is there to remove them; the
+    // record is left to the next start.
+    if (attachmentTask) ports.preparedTasks.drop(attachmentTask.operationId);
     // Also covers a discard whose slot was already cleared, and one that failed
     // earlier in this process.
     closers.push({

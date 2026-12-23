@@ -33,7 +33,6 @@ describe("desktopStatePaths", () => {
     expect(desktopStatePaths({ userData, tmpdir: "/var/folders/t" })).toEqual({
       state: s,
       private: p,
-      attachmentStaging: `${s}/attachment-staging`,
       chatGptTaskJournal: `${s}/chatgpt-task-journal`,
       chatGptConversation: `${s}/chatgpt-conversation`,
       liveTasks: `${s}/live-tasks`,

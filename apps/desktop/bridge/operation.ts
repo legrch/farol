@@ -132,19 +132,6 @@ export class OperationLedgerBridge {
     );
   }
 
-  discard(
-    attempt: OperationAttempt,
-    operationId: string,
-  ): Promise<LedgerAnswer<OperationRecord>> {
-    return this.record(
-      "discard",
-      "ChatOperationKey",
-      attempt,
-      { operationId },
-      (held) => held.phase === "delivery_acknowledged",
-    );
-  }
-
   /** What waits for delivery after the recovery a start asks for once. */
   recover(
     deep: boolean,
@@ -192,7 +179,7 @@ export class OperationLedgerBridge {
   // A done answer whose record contradicts its command proves nothing: it is
   // taken as unknown, which permits nothing.
   private record(
-    name: "prepare" | "retain" | "acknowledge" | "discard",
+    name: "prepare" | "retain" | "acknowledge",
     shape: string,
     attempt: OperationAttempt,
     body: Readonly<{ operationId: string } & Record<string, Json>>,

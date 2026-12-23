@@ -122,7 +122,7 @@ func (h host) intent(body string) (answer wire.ChatOperationIntent) {
 
 func TestEveryMethodIsKnownAndRefusesAMalformedRequest(t *testing.T) {
 	h := serve(t, private(t))
-	if len(h.methods) != 7 {
+	if len(h.methods) != 6 {
 		t.Fatal(len(h.methods))
 	}
 	for name, method := range h.methods {

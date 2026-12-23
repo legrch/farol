@@ -534,7 +534,6 @@ function pick(bridge: LedgerBridge): LedgerBridge {
     intent: (...input) => bridge.intent(...input),
     retain: (...input) => bridge.retain(...input),
     acknowledge: (...input) => bridge.acknowledge(...input),
-    discard: (...input) => bridge.discard(...input),
     recover: (...input) => bridge.recover(...input),
     read: (...input) => bridge.read(...input),
   };

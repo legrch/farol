@@ -170,6 +170,43 @@ func TestTheBudgetLeavesNoPartialOperation(t *testing.T) {
 		}
 		absent(t, filepath.Join(root, operationID))
 	}
+	// A failure leaves the operation free to stage again.
+	if _, err := r.Stage(ctx, operationID, []string{pick("z.txt", "x")}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestACopyThatCannotBeRemovedStaysAndKeepsItsOperation(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("permissions do not stop root")
+	}
+	r, root, pick := scene(t)
+	source := pick("receipt.txt", "receipt")
+	files, err := r.Stage(ctx, operationID, []string{source})
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := filepath.Join(root, operationID)
+	if err := os.Chmod(own, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(own, 0o700) })
+	if err := r.Remove(ctx, operationID); err != task.ErrStaging {
+		t.Fatal(err)
+	}
+	// What stayed is whole, and no second staging takes its place.
+	if err := r.Verify(ctx, files); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Stage(ctx, operationID, []string{source}); err != task.ErrStaging {
+		t.Fatal(err)
+	}
+	if _, err := r.Stage(ctx, otherID, []string{source}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Verify(ctx, files); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestRemovalAndSweepTouchOnlyOperations(t *testing.T) {

@@ -51,7 +51,6 @@ export type QuitPorts = Readonly<
       | "now"
       | "savedBridge"
       | "startupConfirmed"
-      | "statePaths"
       | "takeRelay"
       | "takeRouteB"
       | "taskSaveQuitBudgetMs"
@@ -73,7 +72,7 @@ export type QuitPorts = Readonly<
         chatGptPartition: string;
         runtimePartition: string;
       }>;
-      statePaths: () => Readonly<{ state: string; attachmentStaging: string }>;
+      statePaths: () => Readonly<{ state: string }>;
       windowMode: string;
       selectedVisibleTestPlacement: (
         size: typeof QUIT_PANEL_SIZE,
@@ -265,7 +264,7 @@ export function assembleQuit(ports: QuitPorts): void {
           ports.desktopGoCore() !== null ||
           ports.compiledGoCore === null),
       installedUpdates: ports.installedUpdates,
-      statePaths,
+      preparedTasks: ports.preparedTasks,
       takeAttachmentTask: ports.takeAttachmentTask,
       stagingCleanups: ports.stagingCleanups,
       takeAgentCheck: ports.takeAgentCheck,
