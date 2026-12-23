@@ -103,7 +103,7 @@ it.skipIf(process.platform !== "darwin")(
                   await runtime.stop();
                   stopped = true;
                 },
-                closeSavedChat: async () => {},
+                withdrawOwner: async () => {},
                 confirmStop: () => lifecycle.confirmStop(),
               });
               return draining;

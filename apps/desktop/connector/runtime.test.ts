@@ -270,7 +270,7 @@ describe("secure MCP connector runtime", () => {
           order.push("anchor-stop");
           await runtime.stop();
         },
-        closeSavedChat: async () => {
+        withdrawOwner: async () => {
           order.push("account-close");
         },
         confirmStop: async () => {

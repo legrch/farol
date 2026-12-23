@@ -112,8 +112,6 @@ export async function recoverChat(
     proceed();
     await done.bridge.initializeCallerRelay();
     proceed();
-    await done.bridge.initializeSavedChatBridge();
-    proceed();
     await done.contextHost.initializeRouteBRuntime();
   });
 }

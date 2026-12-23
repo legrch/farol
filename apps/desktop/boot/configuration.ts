@@ -73,7 +73,6 @@ export function composeConfiguration(
     modelLifecycle: cells.desk.modelLifecycle.get,
     summaryFenceRecovery: () => done.contextHost.recovery.get(),
     routeBRuntime: () => done.contextHost.routeB.get(),
-    savedChatBridgeRuntime: () => done.bridge.saved.get(),
     openExternal: (url) => shell.openExternal(url),
     tempPath: () => app.getPath("temp"),
     writeStderr: (text) => {

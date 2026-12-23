@@ -56,14 +56,6 @@ describe("connector stop wiring in main", () => {
     expect(lent).toContain(lends("desktopGoCore"));
   });
 
-  it("shares the bridge's saved-chat cell by reference, not a copy of its value", async () => {
-    const { body } = await read();
-    expect(body).toContain(" saved: ports.savedChatBridge(),");
-    const lent = await lentTo("assembleConnector");
-    expect(lent).toContain(" savedChatBridge: () => bridge.saved,");
-    expect(lent).not.toContain("bridge.saved.get()");
-  });
-
   it("lends the function ports and builds the concrete lifecycle in main", async () => {
     const { body } = await read();
     expect(body).toContain(" operationsStore, statePaths,");
@@ -121,7 +113,7 @@ describe("connector stop wiring in main", () => {
       "const { computerMcpLifecycle, stopAndConfirmComputerMcp } = connector;",
     );
     expect(configuration).toContain(
-      " computerMcpLifecycle, stopAndConfirmComputerMcp, savedChatBridgeRuntime:",
+      " computerMcpLifecycle, stopAndConfirmComputerMcp,",
     );
   });
 });

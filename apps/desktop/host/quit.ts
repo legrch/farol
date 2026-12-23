@@ -49,7 +49,6 @@ export type QuitPorts = Readonly<
       | "connectorStartQuitBudgetMs"
       | "installedUpdates"
       | "now"
-      | "savedBridge"
       | "startupConfirmed"
       | "statePaths"
       | "takeRelay"
@@ -102,7 +101,6 @@ export type QuitPorts = Readonly<
         }>;
       }>;
       /** Claimed, not copied: Quit empties each cell as it takes its owner. */
-      savedBridge: CollectPorts["savedBridge"];
       routeB: Claimed<ReturnType<CollectPorts["takeRouteB"]>>;
       relay: Claimed<ReturnType<CollectPorts["takeRelay"]>>;
     }
@@ -274,7 +272,6 @@ export function assembleQuit(ports: QuitPorts): void {
       hostCheckClients: ports.hostCheckClients,
       secureMcpConnectorRuntime: ports.secureMcpConnectorRuntime,
       desktopGoCore: ports.desktopGoCore,
-      savedBridge: ports.savedBridge,
       closeTaskSaves: ports.closeTaskSaves,
       taskSaveQuitBudgetMs: TASK_SAVE_QUIT_BUDGET_MS,
       connectorStartInFlight: ports.connectorStartInFlight,

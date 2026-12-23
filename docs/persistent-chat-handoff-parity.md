@@ -8,9 +8,12 @@ integrated with synthetic page/IPC/MCP and packaged fake-endpoint transport
 fixtures; live Browser/account proof is still required. No native shared-runtime or
 live-model qualification has been completed.
 
-The Computer MCP server that served these tools was removed on 2026-12-23; no
-product launch reached it. The sections below record the source contracts as they
-were qualified, not a route the product serves.
+The Computer MCP server that served these tools, and the saved ChatGPT handoff
+(its service, private journal, bridge, Browser helper and the
+`FAROL_SAVED_CHAT_PREVIEW` launch opt-in), were removed on 2026-12-23; no product
+launch reached them. A journal an earlier version wrote under
+`<state>/saved-chat-handoff` is left as it is. The sections below record the
+source contracts as they were qualified, not a route the product serves.
 
 ## Two different destinations
 

@@ -102,7 +102,6 @@ export type ConfigurationConnectorPorts = Pick<
       connector: undefined,
       inFlightStart: null,
       core: undefined,
-      savedChat: undefined,
       reason: "owner_stop",
     ) => Promise<void>;
     statePaths: () => { secureMcpLaunch: string };
@@ -691,7 +690,6 @@ export function createConfigurationConnector(
             await stopAndConfirmComputerMcp(
               undefined,
               null,
-              undefined,
               undefined,
               "owner_stop",
             );

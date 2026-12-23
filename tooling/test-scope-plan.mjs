@@ -112,7 +112,6 @@ export const unitIntegrationFiles = Object.freeze([
   "tests/integration/completion-ledger-apply-verdicts.test.mjs",
   "tests/integration/owner-launch-result.test.mjs",
   "tests/integration/soak-retention.test.mjs",
-  "tests/integration/saved-chat-preview-admission.test.ts",
   "tests/integration/codex-project-selection.test.ts",
   "tests/integration/e2e-harness-waits.test.mjs",
   "tests/integration/e2e-runner-recovery.test.mjs",
@@ -122,7 +121,6 @@ export const unitIntegrationFiles = Object.freeze([
   "tests/integration/resource-manifest.test.mjs",
   "tests/integration/route-b-check-admission-contract.test.mjs",
   "tests/integration/codex-host-smoke.test.ts",
-  "tests/integration/saved-chat-browser.test.ts",
   "tests/integration/fixture-socket-failures.test.mjs",
   "tests/integration/owner-fixture-supervisor.test.mjs",
 ]);

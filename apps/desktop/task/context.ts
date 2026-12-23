@@ -17,7 +17,6 @@ import type {
   RouteBToolRelay,
   startRouteBRuntime,
 } from "../runtime/route";
-import type { startSavedChatBridge } from "../../../src/apps/desktop/saved-chat-bridge";
 import {
   recoverSummaryExecutionFence,
   type SummaryFenceRecovery,
@@ -43,13 +42,12 @@ import { createCell } from "../host/cell";
 
 export type ContextBinding = Parameters<typeof deleteTaskContext>[1];
 
-// What the controller's summary fence, the restart recovery, the task cleanup
-// and the saved-chat bridge each need from the connector's execution fence.
+// What the controller's summary fence, the restart recovery and the task cleanup
+// each need from the connector's execution fence.
 export type ExecutionFence = SummaryFenceRecoveryPorts["fence"] &
   TaskExecutionFence &
   Readonly<{
     lower(operationId: string): Promise<void>;
-    acquireAdmission: Parameters<typeof startSavedChatBridge>[1];
   }>;
 
 export type ContextHostPorts = Readonly<{

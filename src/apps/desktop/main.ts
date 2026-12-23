@@ -8,14 +8,11 @@ import { AcknowledgeAgentResult } from "../../modules/agent/app/service/acknowle
 import { CancelAgentAssignment } from "../../modules/agent/app/service/cancel-agent-assignment";
 import { CodexNativeAgentHost } from "../../modules/agent/infra/native/codex-native-agent-host";
 import { PrivateAssignmentStore } from "../../modules/agent/infra/repo/private-assignment-store";
-import { PersistentChatGptHandoff } from "../../modules/chat/app/service/persistent-chatgpt-handoff";
 import { exactProject } from "../../modules/chat/app/service/codex";
 import { ReadCodexModelCatalogue } from "../../modules/chat/app/service/models";
 import { buildHostCompactionHandoff } from "../../modules/chat/infra/client/codec";
 import { PhysicalCodexHandoffAuthority } from "../../modules/chat/infra/native/authority";
-import { Sha256SavedChatDigester } from "../../modules/chat/infra/native/sha256-saved-chat-digester";
 import { SharedCodexProxyHost } from "../../modules/chat/infra/native/proxy";
-import { PrivateSavedChatJournal } from "../../modules/chat/infra/repo/private-saved-chat-journal";
 import { clearAndConfirmOriginalConnectorVerificationReceipt } from "../../modules/computer/infra/mcp/receipt";
 import { clearConnectorVerificationReceipt } from "../../modules/computer/infra/mcp/receipt";
 import { PrivateExecutionFence } from "../../modules/computer/infra/mcp/fence";
@@ -59,14 +56,6 @@ const host = composeDesktopHost({
     createComputerLifecycle: (secureMcpLaunch) =>
       new PrivateMcpLifecycle(secureMcpLaunch),
     createExecutionFence: (root) => new PrivateExecutionFence({ root }),
-    createSavedChatHandoff: (root, canonical, browser, approve) =>
-      new PersistentChatGptHandoff(
-        new PrivateSavedChatJournal(root, canonical),
-        browser,
-        new Sha256SavedChatDigester(),
-        canonical,
-        approve,
-      ),
     createDesktopHelperLifetime,
     announceDrainedQuit: () => announceDrainedQuit(),
     updateIdleCheckMs: UPDATE_IDLE_CHECK_MS,

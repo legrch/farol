@@ -203,7 +203,7 @@ describe("Route B and context host wiring in main", () => {
   it("starts the context controller, its recovery and Route B in that order at startup", async () => {
     const { flat } = await read();
     expect(flat).toContain(
-      "await done.contextHost.initializeCodexContextController(); proceed(); await done.contextHost.reconcileContextAfterRestart(); proceed(); await done.bridge.initializeCallerRelay(); proceed(); await done.bridge.initializeSavedChatBridge(); proceed(); await done.contextHost.initializeRouteBRuntime(); });",
+      "await done.contextHost.initializeCodexContextController(); proceed(); await done.contextHost.reconcileContextAfterRestart(); proceed(); await done.bridge.initializeCallerRelay(); proceed(); await done.contextHost.initializeRouteBRuntime(); });",
     );
     for (const call of [
       "initializeCodexContextController",
@@ -248,9 +248,6 @@ describe("Route B and context host wiring in main", () => {
     expect(
       configuration.match(/routeBRuntime: ports\.routeBRuntime,/g),
     ).toHaveLength(2);
-    expect(source).toContain(
-      "  summaryExecutionFence: () => done.contextHost.fence.get(),",
-    );
   });
 
   it("reads the controller for the E2E context fixture at the start of the call", async () => {

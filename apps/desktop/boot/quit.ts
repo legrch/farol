@@ -65,7 +65,6 @@ export function armQuit(
     hostCheckClients: cells.work.hostCheckClients,
     secureMcpConnectorRuntime: cells.connector.runtime.get,
     desktopGoCore: cells.desk.goCore.get,
-    savedBridge: done.bridge.saved,
     stopTaskAdmission: () => {
       done.operationLedger.stop();
       done.stopTaskAdmission();

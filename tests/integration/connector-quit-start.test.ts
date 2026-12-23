@@ -59,7 +59,6 @@ function fixture(honoursCancellation = false, startupAdmission = false) {
       secureMcpConnectorRuntime: connector,
       desktopGoCore: core,
       bridge: {
-        saved: createCell<unknown>(null),
         relay: createCell<unknown>(null),
       },
       computerMcpLifecycle: () => ({ beginStop, waitForStop, confirmStop }),
@@ -82,7 +81,6 @@ function fixture(honoursCancellation = false, startupAdmission = false) {
   context.stopAndConfirmComputerMcp = createConnectorStop({
     secureMcpConnectorRuntime: () => context.secureMcpConnectorRuntime,
     desktopGoCore: () => context.desktopGoCore,
-    saved: context.bridge.saved,
     operationsStore: () => context.operationsStore(),
     statePaths: () => ({ secureMcpLaunch: "launch" }),
     createLifecycle: () => context.computerMcpLifecycle(),

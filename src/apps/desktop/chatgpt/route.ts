@@ -32,15 +32,6 @@ import { uploadChatGptAttachments } from "./upload";
 import type { VisibleOutputItem } from "./output";
 import { type BrowserUpdateAdmission } from "./idle";
 import { ChatGptPublicTurn } from "./turn";
-import {
-  SavedChatPhysicalBindingSchema,
-  type SavedChatPhysicalBinding,
-  type SavedChatFollowUpResult,
-  savedChatInsertScript,
-  savedChatProofScript,
-  savedChatReadinessScript,
-  savedChatSubmitScript,
-} from "../saved-chat-page-scripts";
 
 import {
   activityProbeSchema,
@@ -136,7 +127,6 @@ import {
   TaskScriptNotDispatchedError,
   taskScriptRefusalReason,
   type TaskScriptDispatchGate,
-  READINESS_OBSERVATION_MS,
   type ChatGptSignInStatusObservation,
 } from "../../../../apps/desktop/chat/observe";
 import {
@@ -170,10 +160,6 @@ import {
   type TaskCancelOutcome,
   type TurnGrants,
 } from "../../../../apps/desktop/chat/conversation";
-import {
-  createSavedChatFollowUp,
-  createSavedChatProbes,
-} from "../../../../apps/desktop/chat/saved";
 import { ChatGptPhysical } from "../../../../apps/desktop/physical/chatgpt";
 import { chatGptAccountProbeScript } from "../../../../apps/desktop/chat/account";
 import { observeBoundChatGptAccount } from "../../../../apps/desktop/chat/observation";
@@ -218,15 +204,12 @@ export type {
   ChatGptSignInStatusObservation,
 } from "../../../../apps/desktop/chat/observe";
 
-// The window a saved-chat send polls for its proof; a proof is bounded by it.
-const SAVED_CHAT_WINDOW_MS = 30_000;
-
 const hardenedRouteSessions = new WeakSet<Session>();
 const routePermissionOwners = new WeakMap<WebContents, () => number | null>();
 const routePermissions = createRoutePermissions(routePermissionOwners);
 export const routeDownloadAllowed = routePermissions.downloadAllowed;
 
-// Every elapsed-time deadline of a task, an open step or a saved-chat probe is
+// Every elapsed-time deadline of a task or an open step is
 // an absolute reading of this monotonic clock, so a wall-clock step or
 // adjustment can neither extend nor shorten a window, and a runner's deadline
 // rejection is judged against the same clock that raised it.
@@ -3241,8 +3224,8 @@ export class ChatGptRoute {
   }
 
   // Physical generations only. No queue, turn state, journal or retry decision.
-  private savedChatPhysicalView: ChatGptRouteSurface | null = null;
-  private savedChatViewGeneration = 0;
+  private chatPhysicalView: ChatGptRouteSurface | null = null;
+  private chatPhysicalViewGeneration = 0;
 
   private chatPhysicalApi: ChatGptPhysicalApi | null = null;
   // A same-document provider CID adoption is not document replacement. Legacy
@@ -3271,13 +3254,13 @@ export class ChatGptRoute {
       return null;
     }
     if (url !== this.options.homeUrl && (!saved || url !== saved)) return null;
-    if (this.savedChatPhysicalView !== candidate) {
-      this.savedChatPhysicalView = candidate;
-      this.savedChatViewGeneration += 1;
+    if (this.chatPhysicalView !== candidate) {
+      this.chatPhysicalView = candidate;
+      this.chatPhysicalViewGeneration += 1;
     }
     const common = {
       viewId: String(candidate.webContents.id),
-      viewGeneration: this.savedChatViewGeneration,
+      viewGeneration: this.chatPhysicalViewGeneration,
       documentGeneration: this.chatPhysicalDocumentGeneration,
       partition: this.options.partition ?? CHATGPT_PARTITION,
     };
@@ -3416,157 +3399,6 @@ export class ChatGptRoute {
       },
     });
     return this.chatPhysicalApi;
-  }
-
-  savedChatFollowUpBinding(): SavedChatPhysicalBinding | null {
-    const candidate = this.routeWindow;
-    if (
-      !candidate ||
-      candidate.isDestroyed() ||
-      this.load !== "loaded" ||
-      !this.routeSession ||
-      candidate.webContents.session !== this.routeSession ||
-      !Number.isSafeInteger(candidate.webContents.id) ||
-      candidate.webContents.id <= 0
-    )
-      return null;
-    const conversationUrl = this.currentSavedChatUrl();
-    if (!conversationUrl || candidate.webContents.getURL() !== conversationUrl)
-      return null;
-    if (this.savedChatPhysicalView !== candidate) {
-      this.savedChatPhysicalView = candidate;
-      this.savedChatViewGeneration += 1;
-    }
-    const parsed = SavedChatPhysicalBindingSchema.safeParse({
-      conversationId: new URL(conversationUrl).pathname.split("/").at(-1),
-      conversationUrl,
-      viewId: String(candidate.webContents.id),
-      viewGeneration: this.savedChatViewGeneration,
-      documentGeneration: this.routeDocumentGeneration,
-      partition: this.options.partition ?? CHATGPT_PARTITION,
-    });
-    return parsed.success ? parsed.data : null;
-  }
-
-  // The guarded follow-up; its dispatch fuse and in-flight flag live in it.
-  private readonly savedChatFollowUpRun = createSavedChatFollowUp({
-    qualified: () => this.options.publicOutputProfile === "message-anchors-v1",
-    requiredAppName: () => this.options.requiredAppName,
-    binding: () => this.savedChatFollowUpBinding(),
-    acquire: () => {
-      const surface = this.routeWindow;
-      return {
-        execute: (script, gesture) => {
-          if (!surface) throw new Error("Saved chat surface unavailable");
-          return surface.webContents.executeJavaScript(script, gesture);
-        },
-        isCurrent: () => this.routeWindow === surface,
-      };
-    },
-  });
-
-  /** Internal adapter seam, never a wire grant; see `chat/saved`. */
-  savedChatFollowUp(
-    candidate: unknown,
-    action: "prepare" | "submit" | "observe",
-    stillBound: (binding: SavedChatPhysicalBinding) => boolean,
-  ): Promise<SavedChatFollowUpResult> {
-    return this.savedChatFollowUpRun(candidate, action, stillBound);
-  }
-
-  /** Restricted saved-chat probes on this route's own isolated page only. */
-  async savedChatReady(homeUrl: string): Promise<unknown> {
-    return this.savedChatScript(
-      savedChatReadinessScript(homeUrl),
-      homeUrl,
-      false,
-      READINESS_OBSERVATION_MS,
-    );
-  }
-
-  async savedChatInsert(homeUrl: string, message: string): Promise<unknown> {
-    return this.savedChatScript(
-      savedChatInsertScript(homeUrl, message),
-      homeUrl,
-    );
-  }
-
-  async savedChatSubmit(homeUrl: string, digest: string): Promise<unknown> {
-    return this.savedChatScript(
-      savedChatSubmitScript(homeUrl, digest),
-      homeUrl,
-      true,
-    );
-  }
-
-  async savedChatProof(
-    conversationUrl: string,
-    firstMessageDigest: string,
-    titleDigest: string,
-    requireHistory: boolean,
-    // What the caller has left of its own window. A proof that finishes inside
-    // it is never cut short; the default is the saved-chat send window.
-    budgetMs: number = SAVED_CHAT_WINDOW_MS,
-  ): Promise<unknown> {
-    return this.savedChatScript(
-      savedChatProofScript(
-        conversationUrl,
-        firstMessageDigest,
-        titleDigest,
-        requireHistory,
-      ),
-      conversationUrl,
-      false,
-      budgetMs,
-    );
-  }
-
-  savedChatLoad(conversationUrl: string): Promise<boolean> {
-    return this.savedChatProbes.load(conversationUrl);
-  }
-
-  currentSavedChatUrl(): string | null {
-    const candidate = this.routeWindow;
-    if (!candidate || candidate.isDestroyed()) return null;
-    return canonicalChatGptConversationUrl(
-      candidate.webContents.getURL(),
-      this.options.e2eOrigin,
-    );
-  }
-
-  private readonly savedChatProbes = createSavedChatProbes({
-    snapshot: () => {
-      const surface = this.routeWindow;
-      if (!surface) return null;
-      return {
-        surface,
-        destroyed: surface.isDestroyed(),
-        loaded: this.load === "loaded",
-        // Read only when asked: a destroyed window may throw.
-        url: () => surface.webContents.getURL(),
-        documentGeneration: this.routeDocumentGeneration,
-        execute: (script, gesture) =>
-          surface.webContents.executeJavaScript(script, gesture),
-        load: (url) => surface.loadURL(url),
-      };
-    },
-    canonicalConversationUrl: (url) =>
-      canonicalChatGptConversationUrl(url, this.options.e2eOrigin),
-    clock: monotonicClock,
-  });
-
-  private savedChatScript(
-    script: string,
-    expectedUrl: string,
-    allowNavigation = false,
-    budgetMs?: number,
-  ): Promise<unknown> {
-    return this.savedChatProbes.run(
-      script,
-      expectedUrl,
-      allowNavigation,
-      budgetMs,
-    );
   }
 
   dispose(): void {

@@ -80,7 +80,6 @@ function makePorts(overrides: Partial<Record<string, unknown>> = {}): {
     codexAgentOperationActive: () => false,
     computerMcpLifecycle: () => lifecycle,
     stopAndConfirmComputerMcp: vi.fn(async () => undefined),
-    savedChatBridgeRuntime: () => null,
     statePaths: () => ({ secureMcpLaunch: "/tmp/launch" }),
     configureAdmittedProduct: vi.fn(async () => ({ ok: true })),
     ownerComputerConsentDigest: vi.fn(() => "consent"),

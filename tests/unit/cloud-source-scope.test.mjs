@@ -41,7 +41,7 @@ describe("Cloud source scope", () => {
       (suite) => suite.files,
     );
     // 18 suites and the call pin: none of them may slide back to deferred.
-    expect(nativeLockFiles).toHaveLength(19);
+    expect(nativeLockFiles).toHaveLength(18);
     for (const file of nativeLockFiles) {
       expect(cloud).toContain(file);
       expect(native).toContain(file);

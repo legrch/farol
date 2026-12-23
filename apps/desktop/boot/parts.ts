@@ -5,7 +5,6 @@ import type { assembleConnector } from "../connector/assembly";
 import type { createContextFixture } from "../dev/fixture";
 import type { startGoCore } from "../core/start";
 import type { createInstalledUpdateHost } from "../update/host";
-import type { createBridge } from "../runtime/bridge";
 import type { createShellWorkspace } from "../shell/workspace";
 import type { TaskAssemblyPorts } from "../task/assembly";
 
@@ -48,8 +47,7 @@ export type DesktopParts = Readonly<
     Pick<
       Parameters<typeof createContextFixture>[0],
       "buildHostCompactionHandoff"
-    > &
-    Pick<Parameters<typeof createBridge>[0], "createSavedChatHandoff"> & {
+    > & {
       CodexNativeAgentHost: TaskAssemblyPorts["CodexNativeAgentHost"] &
         ConfigurationAssemblyPorts["CodexNativeAgentHost"];
       PrivateAssignmentStore: TaskAssemblyPorts["PrivateAssignmentStore"] &

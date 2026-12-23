@@ -3,11 +3,9 @@ import type { SecureMcpConnectorRuntime } from "../connector/runtime";
 import { discardChatGptAttachments } from "../../../src/apps/desktop/chatgpt/staging";
 import { goCoreQuitClosers } from "../go-core-quit-closers";
 import type { DesktopGoCore } from "../core/host";
-import type { Cell } from "./cell";
 import type { Cleanups } from "./cleanups";
 import { observeOperation } from "../operations/observe";
 import type { OperationsStore } from "../operations/store";
-import type { SavedChatBridgeRuntime } from "../runtime/bridge";
 
 // Quit's collection step: every owned child the drain must wait for, gathered
 // in the order main always gathered them. It takes the one-shot owners out of
@@ -44,7 +42,6 @@ export type CollectPorts = Readonly<{
   hostCheckClients: Iterable<Closeable>;
   secureMcpConnectorRuntime: () => SecureMcpConnectorRuntime | null;
   desktopGoCore: () => DesktopGoCore | null;
-  savedBridge: Pick<Cell<SavedChatBridgeRuntime | null>, "get" | "set">;
   /** Waits for the admitted turns' ends and the live tasks' commands, drains
    * the registry and takes no more; see task/remote. */
   closeTaskSaves: (deadlineAt: number) => Promise<void>;
@@ -57,7 +54,6 @@ export type CollectPorts = Readonly<{
     connector: SecureMcpConnectorRuntime,
     inFlightStart: Promise<void> | null,
     core: DesktopGoCore | null,
-    savedChat: SavedChatBridgeRuntime | null,
     reason: undefined,
     originalStopParent: undefined,
     quitStartDeadlineAt: number | undefined,
@@ -148,7 +144,6 @@ export function quitCollect(
     }
     const connector = ports.secureMcpConnectorRuntime();
     const core = ports.desktopGoCore();
-    const savedChat = ports.savedBridge.get();
     const quitStartDeadlineAt =
       connector &&
       (ports.connectorStartInFlight() || ports.startupConnectionChecking())
@@ -163,34 +158,15 @@ export function quitCollect(
       const inFlightStart = ports.connectorStartInFlight();
       beforeCore = {
         name: "connector",
-        close: async () => {
-          try {
-            await ports.stopAndConfirmComputerMcp(
-              connector,
-              inFlightStart,
-              core,
-              savedChat,
-              undefined,
-              undefined,
-              quitStartDeadlineAt,
-            );
-          } finally {
-            // Even an unconfirmed MCP drain must close account admission.
-            // close() waits for already admitted work; it does not cancel Send
-            // or turn the rejected connector close into a confirmed drain.
-            if (savedChat) {
-              await savedChat.close();
-              if (ports.savedBridge.get() === savedChat)
-                ports.savedBridge.set(null);
-            }
-          }
-        },
-      };
-    } else if (savedChat) {
-      ports.savedBridge.set(null);
-      beforeCore = {
-        name: "saved-chat-bridge",
-        close: () => savedChat.close(),
+        close: () =>
+          ports.stopAndConfirmComputerMcp(
+            connector,
+            inFlightStart,
+            core,
+            undefined,
+            undefined,
+            quitStartDeadlineAt,
+          ),
       };
     }
     // The routes are disposed and Route B is closed below, which starts the end

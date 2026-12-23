@@ -32,7 +32,6 @@ function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
     hostCheckClients: [],
     secureMcpConnectorRuntime: () => null,
     desktopGoCore: () => null,
-    savedBridge: { get: () => null, set: () => undefined },
     connectorStartInFlight: () => null,
     startupConnectionChecking: () => false,
     connectorStartCancellation: () => null,
@@ -279,40 +278,8 @@ describe("quitCollect", () => {
     ]);
   });
 
-  it("closes a saved chat alone before the core and clears its cell", async () => {
+  it("bounds a connector stop by the quit budget and aborts the start", async () => {
     const log: string[] = [];
-    const saved = {
-      close: () => Promise.resolve(void log.push("saved-close")),
-    };
-    let cell: typeof saved | null = saved;
-    const closers = quitCollect(
-      ports(log, {
-        savedBridge: {
-          get: () => cell as never,
-          set: (value) => {
-            cell = value as never;
-            log.push("saved-cleared");
-          },
-        },
-      }),
-    )({ deadlineAt: 5_000 });
-    expect(cell).toBeNull();
-    expect(closers.map((closer) => closer.name)).toEqual([
-      "installed-updater",
-      "attachment-staging",
-      "saved-chat-bridge",
-      "live-task-saves",
-    ]);
-    await closers[2]!.close();
-    expect(log).toContain("saved-close");
-  });
-
-  it("bounds a connector stop by the quit budget, aborts the start and clears the cell afterwards", async () => {
-    const log: string[] = [];
-    const saved = {
-      close: () => Promise.resolve(void log.push("saved-close")),
-    };
-    let cell: typeof saved | null = saved;
     const stop = vi.fn((..._args: unknown[]) =>
       Promise.reject(new Error("unconfirmed")),
     );
@@ -323,12 +290,6 @@ describe("quitCollect", () => {
         connectorStartCancellation: () => ({
           abort: () => void log.push("abort"),
         }),
-        savedBridge: {
-          get: () => cell as never,
-          set: (value) => {
-            cell = value as never;
-          },
-        },
         stopAndConfirmComputerMcp: stop as never,
       }),
     )({ deadlineAt: 5_000 });
@@ -345,9 +306,7 @@ describe("quitCollect", () => {
       "live-task-saves",
     ]);
     await expect(closers[2]!.close()).rejects.toThrow("unconfirmed");
-    expect(stop.mock.calls[0]?.[6]).toBe(5_000);
-    expect(log).toContain("saved-close");
-    expect(cell).toBeNull();
+    expect(stop.mock.calls[0]?.[5]).toBe(5_000);
   });
 });
 
@@ -443,18 +402,13 @@ describe("quitCollect and the live task saves", () => {
             log.push("dispose-routes");
             if (options.routesSave) save();
           },
-          savedBridge: {
-            get: () =>
-              (options.dependentSaves
-                ? {
-                    close: async () => {
-                      await new Promise((resolve) => setImmediate(resolve));
-                      log.push("dependent-closed");
-                      save();
-                    },
-                  }
-                : null) as never,
-            set: () => undefined,
+          // The connector's stop is what closes ahead of the core.
+          secureMcpConnectorRuntime: () =>
+            (options.dependentSaves ? {} : null) as never,
+          stopAndConfirmComputerMcp: async () => {
+            await new Promise((resolve) => setImmediate(resolve));
+            log.push("dependent-closed");
+            save();
           },
         }),
       ),

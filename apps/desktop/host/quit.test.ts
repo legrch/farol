@@ -170,7 +170,6 @@ async function fixture(
     hostCheckClients: [],
     secureMcpConnectorRuntime: () => null,
     desktopGoCore: () => null,
-    savedBridge: { get: () => null, set: () => {} },
     stopTaskAdmission: () => {},
     closeTaskSaves: options.closeTaskSaves ?? (async () => {}),
     connectorStartInFlight: () => null,

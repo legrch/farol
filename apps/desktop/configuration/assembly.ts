@@ -190,7 +190,6 @@ export type ConfigurationAssemblyPorts = Readonly<
     Pick<
       Drain,
       | "ownerComputerConsentDigest"
-      | "savedChatBridgeRuntime"
       | "clearAndConfirmOriginalConnectorVerificationReceipt"
     > &
     Pick<
@@ -315,7 +314,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       codexAgentOperationActive: ports.codexAgentOperationActive,
       computerMcpLifecycle,
       stopAndConfirmComputerMcp,
-      savedChatBridgeRuntime: ports.savedChatBridgeRuntime,
       statePaths,
       configureAdmittedProduct,
       ownerComputerConsentDigest: ports.ownerComputerConsentDigest,

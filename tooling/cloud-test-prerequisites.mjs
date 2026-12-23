@@ -135,7 +135,6 @@ export const nativeLockFiles = Object.freeze([
   "tests/integration/product-configuration-workspace-edit-lease.test.ts",
   "tests/integration/promotion-lease-descriptor.test.mjs",
   "tests/integration/promotion-lease-fence.test.ts",
-  "tests/integration/saved-chat-bridge.test.ts",
   "tests/integration/startup-promotion-lease-native.test.ts",
   "tests/integration/summary-execution-fence.test.ts",
   "tests/unit/lock-flags.test.ts",
