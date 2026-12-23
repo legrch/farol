@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/client"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/process"
+	"github.com/legrch/farol/modules/computer/infra/confinement"
 	"github.com/legrch/farol/modules/computer/infra/fence"
 	nativeprocess "github.com/legrch/farol/modules/computer/infra/process"
 	"github.com/legrch/farol/pkg/profile"
@@ -48,10 +49,10 @@ func fencedFactory(ctx context.Context, config Config, clock port.Clock, state p
 	}
 	f := &Factory{config: config, lifetime: ctx, clock: clock, valid: valid, scratch: newHostScratch, rootIdentity: nativeprocess.LiveRootIdentity,
 		protectedState: &nativeprocess.ProtectedBundle{Path: state.Path, Identity: authority.RootIdentity{Device: state.Device, Inode: state.Inode}}}
-	fenced := nativeprocess.Fence{RuntimeID: config.RuntimeID, System: system, Lifetime: ctx, Clock: clock}
+	fenced := confinement.Config{RuntimeID: config.RuntimeID, System: system, Lifetime: ctx, Clock: clock}
 	fenced.System.Tools = slices.Clone(system.Tools)
 	f.prepare = func(ctx context.Context, command nativeprocess.Command, policy nativeprocess.SeatbeltSelection, invocation process.Invocation) (client.Selected, error) {
-		return nativeprocess.NewFenced(ctx, fenced, command, policy, invocation)
+		return confinement.New(ctx, fenced, command, policy, invocation)
 	}
 	return f
 }

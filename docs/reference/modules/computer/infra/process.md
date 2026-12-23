@@ -123,9 +123,9 @@ and the separate native, source and installed evidence.
 
 ## Linux: the fence
 
-On Linux the engine runs the same connector Shell behind `modules/computer/infra/fence`. Linux is a development and server platform for now, not a released product: there is no Linux package, and no line of `tooling/shell-platform.json` speaks for it. That record pins the macOS route only, and no pinned file knows about Linux.
+On Linux the engine runs the same connector Shell behind `modules/computer/infra/fence`. Linux is a development and server platform for now, not a released product: there is no Linux package, and no line of `tooling/shell-platform.json` speaks for it. That record pins the macOS route and the exact list of files in `infra/process`, so the Linux route lives beside it and no pinned file knows about it.
 
-`process.NewFenced` takes the same command, approval snapshot and selection as the Seatbelt route. It uses the same scope rules (`rootScopedScopes`), the same seal and the same retained child, and turns the approval into a `fence.Plan`. The plan names everything the command may reach. There is no unfenced mode, no switch for one and no fallback.
+`infra/confinement` takes the same command, approval snapshot and selection as the Seatbelt route and turns the approval into a `fence.Plan`. The plan names everything the command may reach. The pinned scope rules and the pinned child are not exported, so this package holds its own copy of both with the same refusals, states and answers; its tests hold them to that contract. There is no unfenced mode, no switch for one and no fallback.
 
 ### What holds the command
 
@@ -157,11 +157,11 @@ The engine starts its own binary as `farol process-fence supervise` with an empt
 
 A failure of the stage is a refusal with one of the existing reasons, before anything ran; a kernel without a rule is `confinement_policy`. The minimum is Landlock version 4 (Linux 6.7) on x86-64 or arm64. A stage that is lost without an answer is unknown.
 
-The supervisor is the reaper of the whole tree. A stop, the end of the engine, the end of the command and the time limit take the same path: TERM, half a second, then KILL to every direct child until none is left. No child left proves that no descendant is left, `setsid` and double forks included; the group cleanup is then `confirmed`. The public descendant fact stays `unverified`, because the pinned child reports it so on every platform. If a process will not go within five seconds the group cleanup is `unverified`.
+The supervisor is the reaper of the whole tree. A stop, the end of the engine, the end of the command and the time limit take the same path: TERM, half a second, then KILL to every direct child until none is left. No child left proves that no descendant is left, `setsid` and double forks included; the group cleanup is then `confirmed`. The public descendant fact stays `unverified`, because the process contract reports it so on every platform. If a process will not go within five seconds the group cleanup is `unverified`.
 
 ### How Linux is qualified
 
-The tests of `infra/fence` and the `Fenced` tests of `infra/process` run in `go test ./...` on hosted Ubuntu 24.04. They start real commands. Each rule also runs once with that rule taken out of the test's copy, and the forbidden effect then has to happen. The hosted kernel decides which signal rule is exercised. arm64 is covered by the filter's tables and tests of the program, not by a run. A developer's macOS run proves only the plan, the rights, the filter program and the state rules.
+The tests of `infra/fence` and `infra/confinement` run in `go test ./...` on hosted Ubuntu 24.04. They start real commands. Each rule also runs once with that rule taken out of the test's copy, and the forbidden effect then has to happen. The hosted kernel decides which signal rule is exercised. arm64 is covered by the filter's tables and tests of the program, not by a run. A developer's macOS run proves only the plan, the rights, the filter program and the state rules.
 
 ## Developer Shell direction and current evidence
 

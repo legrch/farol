@@ -79,17 +79,6 @@ type ChildCompletion interface {
 	WaitForCompletion(context.Context) error
 }
 
-// NativeFailure classifies a one-attempt boundary result without disclosing OS
-// errors/paths. Unknown is irreversible here; it never authorizes another effect.
-type NativeFailure struct {
-	Reason  NativeRefusalReason
-	Unknown bool
-	// FilesystemUnsupported is a measured pre-start class mismatch, not an OS message.
-	FilesystemUnsupported bool
-}
-
-func (e *NativeFailure) Error() string { return "PROCESS_NATIVE_UNAVAILABLE" }
-
 // Scope comes from the trusted selected runtime producer, never a request. It
 // is correlation/policy context, not admission or native qualification proof.
 type Scope struct {
