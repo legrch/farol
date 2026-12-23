@@ -27,8 +27,10 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 2 && os.Args[1] == Command {
 		os.Exit(run(broken(os.Args[3:]), os.Args[2], os.Args[3:]))
 	}
-	if len(os.Args) > 2 && os.Args[1] == "probe" {
-		os.Exit(probe(os.Args[2], os.Args[3:]))
+	// The copy that withProbe makes is only ever the probe. It must not become
+	// the whole suite again, inside the fence, when a script calls it wrongly.
+	if filepath.Base(os.Args[0]) == "probe" {
+		os.Exit(probe(os.Args[1:]))
 	}
 	if len(os.Args) > 2 && os.Args[1] == "engine" {
 		os.Exit(engine(os.Args[2]))
@@ -62,7 +64,11 @@ func broken(names []string) steps {
 }
 
 // probe is a command that asks the kernel directly.
-func probe(call string, arguments []string) int {
+func probe(arguments []string) int {
+	if len(arguments) < 2 {
+		return 2
+	}
+	call, arguments := arguments[0], arguments[1:]
 	number := func(index int) int { var n int; _, _ = fmt.Sscan(arguments[index], &n); return n }
 	var err error
 	switch call {
@@ -148,6 +154,13 @@ func (o *output) String() string {
 	return o.buffer.String()
 }
 
+// kernel names what enforces the rules of a run.
+func kernel() string {
+	var name unix.Utsname
+	_ = unix.Uname(&name)
+	return fmt.Sprintf("kernel %s, Landlock ABI %d", unix.ByteSliceToString(name.Release[:]), landlockVersion())
+}
+
 type fixture struct {
 	base, work, other, probe string
 	plan                     Plan
@@ -175,8 +188,9 @@ func fenced(t *testing.T) *fixture {
 	if os.Geteuid() == 0 {
 		t.Skip("NOT RUN: the fence refuses root, and so does this test")
 	}
-	if version := landlockVersion(); version < minimumLandlock {
-		t.Fatal("this kernel cannot fence a command; Landlock version", version)
+	t.Log(kernel())
+	if landlockVersion() < minimumLandlock {
+		t.Fatal("this kernel cannot fence a command")
 	}
 	system, err := Survey(context.Background())
 	if err != nil {
@@ -422,3 +436,6 @@ func TestALostSupervisorIsUnknownAndEndsTheCommand(t *testing.T) {
 	}
 	eventually(t, "the command outlived its supervisor", func() bool { return len(alive(marker)) == 0 })
 }
+
+// TEMPORARY: the hosted gate prints nothing of a passing package.
+func TestTemporaryReportOfTheHostedKernel(t *testing.T) { t.Fatal(kernel()) }
