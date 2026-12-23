@@ -5,7 +5,6 @@ import (
 
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
-	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/modules/computer/domain/settings"
 )
 
@@ -25,15 +24,6 @@ func over[T any](rule func(facts, T) (settings.Delta, error)) choice {
 // selected names the folder a rule is about.
 type selected struct {
 	WorkspaceID string `json:"workspaceId"`
-}
-
-// binding is one file operation as it was admitted.
-type binding struct {
-	OperationID        string `json:"operationId"`
-	WorkspaceID        string `json:"workspaceId"`
-	RelativePath       string `json:"relativePath"`
-	BeforeSHA256       string `json:"beforeSha256"`
-	ComputerGeneration uint64 `json:"computerGeneration"`
 }
 
 type observed struct {
@@ -148,22 +138,6 @@ var choices = map[string]choice{
 	}),
 	"load": over(func(f facts, _ struct{}) (settings.Delta, error) {
 		return settings.Load(f.saved()), nil
-	}),
-	// The mark of an unknown file effect goes only through the guard of
-	// settings.Reconcile; no command confirms it directly.
-	"reconcile": over(func(f facts, in struct {
-		Original binding   `json:"original"`
-		Open     []binding `json:"open"`
-		Revision uint64    `json:"revision"`
-		Phase    string    `json:"phase"`
-		Retained string    `json:"publication"`
-	}) (settings.Delta, error) {
-		open := make([]settings.Operation, len(in.Open))
-		for i, o := range in.Open {
-			open[i] = settings.Operation(o)
-		}
-		return settings.Reconcile(f.saved(), settings.Settlement{Original: settings.Operation(in.Original), Open: open,
-			Revision: in.Revision, Phase: mutation.Phase(in.Phase), Durable: in.Retained == "durable"})
 	}),
 }
 

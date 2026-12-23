@@ -65,21 +65,10 @@ record.
 
 ## Unknown outcome
 
-`MarkUnknown` records that a write in a folder may have happened. Verification of
-access and confirmation of that write are separate operations, so only
-`Confirm` clears the mark. Verify, check, folder and machine choices, drift
-withdrawal and a reload keep it, for any folder, and Shell stays unavailable
-while it stands. `Confirm` takes the original operation's final record,
-completed or failed, and refuses without a mark. No rule runs or repeats an
-operation.
-
-A new owner choice or a verification keeps the mark, unlike the former desktop
-rules; the recorded rows name each such difference.
-
-The saved mark is one flag that names neither a folder nor an operation, and
-`config.json` keeps that shape. A confirmation reaches Go only as `reconcile`,
-which clears nothing unless the named operation is the only one still open, its
-binding matches exactly, the settings revision matches and its final record is
-durable and completed or failed. An outcome that lives only in memory never
-confirms. The desktop cannot say which operations are open, so it does not ask:
-once set, the mark stays, and Shell and Codex verification stay withheld.
+`MarkUnknown` records that a write in a folder may have happened. It withdraws
+the verification, and Shell stays unavailable while the mark stands. A successful
+verification of a folder and the folder and machine choices clear it, so the
+owner is never asked to inspect or compare files. A folder access check, drift
+withdrawal, a binding and a reload keep it. The saved mark is one flag that names
+neither a folder nor an operation, so one such change clears it for all of them.
+No rule runs or repeats the write, and its journal record keeps its phase.

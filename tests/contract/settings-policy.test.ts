@@ -40,11 +40,10 @@ describe("computer.settings.policy", () => {
       command: Json & { kind: string };
       refusal?: string;
       patch?: Json;
-      difference?: string;
     }>("computer-settings-cases");
     let asked = 0;
     for (const row of cases) {
-      if (row.difference !== undefined || row.command.kind === "load") continue;
+      if (row.command.kind === "load") continue;
       asked += 1;
       const { kind, connector, ...input } = row.command;
       const facts: Json = { ...row.state };

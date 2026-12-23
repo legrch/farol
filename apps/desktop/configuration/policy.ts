@@ -196,12 +196,12 @@ export function withPatch(
     patch.revision !== settings.revision &&
     patch.revision !== settings.revision + 1
   )
-    throw new Error("SETTINGS_PATCH_REVISION");
+    throw new Error("the answer is for another revision");
   const held = (id: string) => {
     const found = settings.computer.workspaces.some(
       (item) => item.workspaceId === id,
     );
-    if (!found) throw new Error("SETTINGS_PATCH_FOLDER");
+    if (!found) throw new Error("the answer names an absent folder");
   };
   if (patch.removed !== undefined) held(patch.removed);
   patch.folders?.forEach((item) => held(item.workspaceId));
