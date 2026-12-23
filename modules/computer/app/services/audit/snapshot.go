@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/audit"
 )
 
@@ -59,7 +60,7 @@ func revision(read held) string {
 
 // take reads the log and keeps it for its further pages.
 func (s *Service) take(writer string) held {
-	read := s.read(writer)
+	read := s.read(s.current(), writer)
 	out := held{counters: read.Counters, corrupt: read.Corrupt, incomplete: read.Incomplete, entries: make([][]byte, len(read.Entries))}
 	if out.counters.RecentRejections == nil {
 		out.counters.RecentRejections = []audit.Rejection{}
@@ -133,4 +134,29 @@ func (s *Service) Snapshot(ctx context.Context, query SnapshotQuery) (*SnapshotR
 		return &SnapshotResult{Revision: read.revision, Unchanged: true}, nil
 	}
 	return page(read, 0), nil
+}
+
+// RetainedQuery asks for the whole log under Labels, without the stored counts
+// of Writer, whose owner holds newer ones.
+type RetainedQuery struct {
+	Writer string
+	Labels []audit.Label
+}
+
+// RetainedResult is the retained log: its settled entries, what nobody could
+// record and whether the read lost anything.
+type RetainedResult struct{ Read repo.AuditRead }
+
+// Retained reads the log once for a reader that names the workspaces itself. It
+// keeps no page and never prunes.
+func (s *Service) Retained(ctx context.Context, query RetainedQuery) (*RetainedResult, error) {
+	if err := s.open(); err != nil {
+		return nil, err
+	}
+	if err := ready(ctx); err != nil {
+		return nil, err
+	}
+	s.Gate.Lock()
+	defer s.Gate.Unlock()
+	return &RetainedResult{Read: s.read(query.Labels, query.Writer)}, nil
 }

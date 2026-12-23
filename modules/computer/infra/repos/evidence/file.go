@@ -1,0 +1,159 @@
+//go:build darwin || linux
+
+// Package evidence writes a support report into the file the owner chose. The
+// folder is theirs, not Farol's, so it is opened once and every later step is
+// relative to that descriptor: the file is staged beside its target as a
+// private file and renamed over it. Only an absent target or one plain file of
+// this user with one name is replaced. No path is part of an error.
+package evidence
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/pkg/descriptor"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
+)
+
+const (
+	codeUnsafe = "SUPPORT_EXPORT_UNSAFE"
+	codeFailed = "SUPPORT_EXPORT_FAILED"
+)
+
+// File writes the chosen file. The zero value is ready.
+type File struct {
+	// step runs before the named step of a replacement and fails it with its
+	// error; nil outside tests.
+	step func(name string) error
+}
+
+var _ repo.Evidence = File{}
+
+func unsafe() error { return failure.New(failure.Refused, codeUnsafe) }
+
+// unchanged is a failure before the rename: the target is as it was.
+func unchanged() error { return failure.New(failure.Refused, codeFailed) }
+
+// uncertain is a failure from the rename on.
+func uncertain() error { return failure.New(failure.Unknown, codeFailed) }
+
+func (f File) at(name string) error {
+	if f.step == nil {
+		return nil
+	}
+	return f.step(name)
+}
+
+// Replace puts content at target with mode 0600 and answers its name.
+func (f File) Replace(ctx context.Context, target string, content []byte) (string, error) {
+	// The folder is taken as written, not cleaned: ".." after a link means the
+	// link's parent.
+	folder, name := filepath.Split(target)
+	if !filepath.IsAbs(target) || strings.ContainsRune(target, 0) || name == "" || name == "." || name == ".." {
+		return "", unsafe()
+	}
+	resolved, err := filepath.EvalSymlinks(folder)
+	if err != nil {
+		return "", unchanged()
+	}
+	if f.at("open") != nil {
+		return "", unchanged()
+	}
+	fd, err := unix.Open(resolved, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return "", unchanged()
+	}
+	parent := os.NewFile(uintptr(fd), "folder")
+	defer parent.Close()
+	held, err := descriptor.Stat(fd)
+	if err != nil || held.Mode&unix.S_IFMT != unix.S_IFDIR || int(held.Uid) != os.Geteuid() {
+		return "", unsafe()
+	}
+	if err := replaceable(fd, name); err != nil {
+		return "", err
+	}
+	staged, err := f.stage(fd, content)
+	if err != nil {
+		return "", err
+	}
+	renamed := false
+	defer func() {
+		if !renamed {
+			_ = unix.Unlinkat(fd, staged, 0)
+		}
+	}()
+	// The last checks, as near the rename as they can be: the path still names
+	// the folder held, the target is still replaceable and the caller waits.
+	if f.at("publish") != nil || ctx.Err() != nil {
+		return "", unchanged()
+	}
+	var named unix.Stat_t
+	if unix.Lstat(resolved, &named) != nil || !descriptor.Same(named, held) {
+		return "", unsafe()
+	}
+	if err := replaceable(fd, name); err != nil {
+		return "", err
+	}
+	if err := errors.Join(f.at("rename"), unix.Renameat(fd, staged, fd, name)); err != nil {
+		return "", uncertain()
+	}
+	renamed = true
+	if f.at("settle") != nil || parent.Sync() != nil {
+		return "", uncertain()
+	}
+	return name, nil
+}
+
+// replaceable admits an absent target or one plain file of this user with one
+// name. A link is refused, never followed.
+func replaceable(folder int, name string) error {
+	var found unix.Stat_t
+	switch err := unix.Fstatat(folder, name, &found, unix.AT_SYMLINK_NOFOLLOW); {
+	case errors.Is(err, unix.ENOENT):
+		return nil
+	case err != nil:
+		return unchanged()
+	case found.Mode&unix.S_IFMT != unix.S_IFREG || found.Nlink != 1 || int(found.Uid) != os.Geteuid():
+		return unsafe()
+	}
+	return nil
+}
+
+// stage writes the synced private sibling the rename publishes, and leaves
+// nothing where it fails.
+func (f File) stage(folder int, content []byte) (string, error) {
+	staged, err := descriptor.Name(".farol-support-", 16, ".tmp")
+	if err != nil || f.at("create") != nil {
+		return "", unchanged()
+	}
+	fd, err := unix.Openat(folder, staged, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
+	if err != nil {
+		return "", unchanged()
+	}
+	file := os.NewFile(uintptr(fd), "report")
+	// The mode is set on the descriptor: the umask may have taken bits away.
+	err = errors.Join(f.at("mode"), file.Chmod(0o600))
+	if err == nil {
+		err = f.at("write")
+	}
+	if err == nil {
+		_, err = file.Write(content)
+	}
+	if err == nil {
+		err = errors.Join(f.at("sync"), file.Sync())
+	}
+	if closed := errors.Join(f.at("close"), file.Close()); err == nil {
+		err = closed
+	}
+	if err != nil {
+		_ = unix.Unlinkat(folder, staged, 0)
+		return "", unchanged()
+	}
+	return staged, nil
+}

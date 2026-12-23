@@ -10,7 +10,9 @@ import (
 	computerport "github.com/legrch/farol/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
+	auditsvc "github.com/legrch/farol/modules/computer/app/services/audit"
 	custodysvc "github.com/legrch/farol/modules/computer/app/services/custody"
+	evidencesvc "github.com/legrch/farol/modules/computer/app/services/evidence"
 	foldersvc "github.com/legrch/farol/modules/computer/app/services/folder"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
@@ -19,6 +21,7 @@ import (
 	browsect "github.com/legrch/farol/modules/computer/contracts/browse"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	custodydesktop "github.com/legrch/farol/modules/computer/desktop/custody"
+	evidencedesktop "github.com/legrch/farol/modules/computer/desktop/evidence"
 	folderdesktop "github.com/legrch/farol/modules/computer/desktop/folder"
 	policydesktop "github.com/legrch/farol/modules/computer/desktop/policy"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
@@ -29,6 +32,7 @@ import (
 	computerlease "github.com/legrch/farol/modules/computer/infra/lease"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	custodyrepo "github.com/legrch/farol/modules/computer/infra/repos/custody"
+	evidencerepo "github.com/legrch/farol/modules/computer/infra/repos/evidence"
 	folderrepo "github.com/legrch/farol/modules/computer/infra/repos/folder"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	settingsrepo "github.com/legrch/farol/modules/computer/infra/repos/settings"
@@ -291,4 +295,14 @@ func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error
 	})
 	r.folders = &folderdesktop.Wire{Folders: commands, Shown: r.document.Shown, Claim: r.document.Claim}
 	return nil
+}
+
+// supportOver is the support report over the connector's log and the settings
+// owner, built when the methods are listed: the settings owner is composed
+// after the connector.
+func (o *owners) supportOver(log *auditsvc.Service) func() map[string]desktop.Method {
+	return func() map[string]desktop.Method {
+		return evidencedesktop.Methods(evidencesvc.New(evidencesvc.Dependencies{Log: evidencedesktop.Log{Service: log},
+			Settings: evidencedesktop.Settings{Owner: o.document.Owner}, Files: evidencerepo.File{}}), o.document.Claim)
+	}
 }
