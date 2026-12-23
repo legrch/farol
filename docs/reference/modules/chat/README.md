@@ -68,7 +68,11 @@ Go and TypeScript processes exclude each other through the admission lease, and
 `tests/integration/admission` runs one against the other. That lease covers one
 compaction. The other writers, deletion and retention among them, are serialized
 inside one process only, in both languages, so only one of the two stores may
-own a state root.
+own a state root. The Go store also takes, repairs and releases a lease under a
+kernel lock on that root, so a slow reclaimer cannot remove the lease of its
+successor. The TypeScript store takes no such lock and keeps that defect.
+Retention orders checkpoints of one creation time by id, bytewise in Go and by
+locale in TypeScript; with one owner of a root the two orders never meet.
 `tests/fixtures/context-{record,file,tree}-rows.json` hold the verdicts, the
 bytes and one whole tree, computed by
 `tests/unit/context-record-rows.test.ts`; Go rewrites that tree unchanged and
@@ -80,7 +84,8 @@ writes it again from the same calls.
 the provider, the host compaction codec, the clock and checkpoint names behind
 `app/ports/client/context.go`. Each step of the session is durable before the
 effect it announces; a summary or a handoff that may have left is only observed,
-also after a restart. Calls about one task run one at a time. Which checkpoints
+also after a restart. A turn carrying the exact marker finishes a compaction
+that stopped after the offer, a failed retirement included. Calls about one task run one at a time. Which checkpoints
 reached a conversation is kept in memory only, so the first turn after a restart
 repeats the context once. Nothing wires it yet.
 `tests/integration/continuity` ends a process after each write and effect and
