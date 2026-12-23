@@ -42,7 +42,6 @@ describe("desktopStatePaths", () => {
       secureMcpLaunch: `${s}/secure-mcp-connector/computer-authority`,
       secureMcpCredential: `${p}/secure-mcp-connector`,
       modelEndpoint: `${p}/model-endpoint`,
-      devMcpProof: `${p}/dev-mcp-proof`,
       codexHostProbe: `${s}/codex-host-probe`,
       codexHostRuntime: `${s}/codex-host-runtime`,
       codexAgentAssignments: `${s}/native-agent-assignments`,

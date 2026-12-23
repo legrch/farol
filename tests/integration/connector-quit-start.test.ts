@@ -5,10 +5,8 @@ import {
 } from "../../apps/desktop/configuration/connector";
 import { createConnectorStart } from "../../apps/desktop/connector/start";
 import { createConnectorStop } from "../../apps/desktop/connector/stop";
-import { createDevProof } from "../../apps/desktop/dev/proof";
 import { admissionFixture } from "../support/desktop-admission";
 import { connectorStartHost } from "../support/connector-start-ports";
-import { devProofHarness } from "../support/dev-proof-ports";
 import vm from "node:vm";
 import { afterEach, expect, it, vi } from "vitest";
 import { goCoreQuitClosers } from "../../apps/desktop/go-core-quit-closers";
@@ -274,26 +272,4 @@ it("releases configuration admission after settled Setup work even when its IPC 
   expect(deliverConfigurationReply).toHaveBeenCalledOnce();
   expect(context.desktopAdmission.configurationRequests).toBe(0);
   expect(context.desktopAdmission.updateBlocker(true)).toBeNull();
-});
-
-it("holds chat admission before awaiting Dev proof preparation", async () => {
-  const preparation = deferred<null>();
-  const harness = devProofHarness();
-  const run = createDevProof({
-    ...harness.ports,
-    readDevMcpProofPreparation: () => preparation.promise,
-  }).run;
-  const first = run();
-  const competingCheck = harness.admission.acquire("chatgpt-task");
-  try {
-    expect(competingCheck).toBeNull();
-  } finally {
-    competingCheck?.release();
-    preparation.resolve(null);
-    expect(await first).toEqual({
-      ok: false,
-      error: "DEV_MCP_PROOF_NOT_PREPARED",
-    });
-  }
-  expect(harness.admission.occupied("chatgpt-task")).toBe(false);
 });

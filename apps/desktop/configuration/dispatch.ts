@@ -4,7 +4,6 @@ import {
   type ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
 import type { createConnectorCheck } from "../connector/check";
-import type { createDevProof } from "../dev/proof";
 import {
   configurationOperation,
   configurationResultTarget,
@@ -67,7 +66,6 @@ export type ConfigurationDispatchPorts = Readonly<{
     ReturnType<typeof createConfigurationConnector>,
     "configureAdmittedConnector"
   >;
-  devProof: () => Pick<ReturnType<typeof createDevProof>, "prepare" | "run">;
   configurationHost: () => Pick<
     ReturnType<typeof createConfigurationHost>,
     "configureAdmittedHost"
@@ -100,7 +98,6 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
     configurationChatgpt,
     configurationSupport,
     configurationConnector,
-    devProof,
     configurationHost,
     configurationModel,
   } = ports;
@@ -232,11 +229,6 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
       case "connector.verify-separate-app":
       case "connector.stop":
         return configurationConnector().configureAdmittedConnector(command);
-
-      case "dev-proof.prepare":
-        return devProof().prepare();
-      case "dev-proof.run":
-        return devProof().run();
 
       case "host.select-codex":
       case "host.discover-codex":

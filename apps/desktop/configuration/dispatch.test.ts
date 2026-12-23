@@ -69,7 +69,6 @@ function build(overrides: Partial<ConfigurationDispatchPorts> = {}) {
     configurationConnector: accessor("configurationConnector", [
       "configureAdmittedConnector",
     ]),
-    devProof: accessor("devProof", ["prepare", "run"]),
     configurationHost: accessor("configurationHost", ["configureAdmittedHost"]),
     configurationModel: accessor("configurationModel", [
       "configureAdmittedModel",
@@ -103,7 +102,6 @@ function build(overrides: Partial<ConfigurationDispatchPorts> = {}) {
     configurationChatgpt: owners.configurationChatgpt.get,
     configurationSupport: owners.configurationSupport.get,
     configurationConnector: owners.configurationConnector.get,
-    devProof: owners.devProof.get,
     configurationHost: owners.configurationHost.get,
     configurationModel: owners.configurationModel.get,
     ...overrides,
@@ -514,16 +512,6 @@ describe("configuration dispatch", () => {
       },
     );
 
-    it("routes the dev proof commands to prepare and run, without arguments", async () => {
-      const f = build();
-      await expect(
-        f.dispatch.configureAdmittedProduct(command("dev-proof.prepare")),
-      ).resolves.toEqual({ route: "devProof.prepare", args: [] });
-      await expect(
-        f.dispatch.configureAdmittedProduct(command("dev-proof.run")),
-      ).resolves.toEqual({ route: "devProof.run", args: [] });
-    });
-
     it("covers every case label the switch names, each once", async () => {
       const source = await readFile(
         path.resolve(import.meta.dirname, "dispatch.ts"),
@@ -538,8 +526,6 @@ describe("configuration dispatch", () => {
       expect([...named].sort()).toEqual(
         [
           ...routed,
-          "dev-proof.prepare",
-          "dev-proof.run",
           "host.run-codex-smoke",
           "host.run-codex-agent-check",
         ].sort(),

@@ -18,15 +18,6 @@ import { SharedCodexProxyHost } from "../../modules/chat/infra/native/proxy";
 import { PrivateSavedChatJournal } from "../../modules/chat/infra/repo/private-saved-chat-journal";
 import { clearAndConfirmOriginalConnectorVerificationReceipt } from "../../modules/computer/infra/mcp/receipt";
 import { clearConnectorVerificationReceipt } from "../../modules/computer/infra/mcp/receipt";
-import {
-  DEV_MCP_PROOF_ALLOWED_PATH,
-  DEV_MCP_PROOF_DENIED_PATH,
-  claimDevMcpProofAttempt,
-  createDevMcpProofFixture,
-  readDevMcpProofPreparation,
-  readDevMcpProofReceipt,
-  writeDevMcpProofPreparation,
-} from "../../modules/computer/infra/mcp/dev-mcp-proof";
 import { PrivateExecutionFence } from "../../modules/computer/infra/mcp/fence";
 import { PrivateMcpLifecycle } from "../../modules/computer/infra/mcp/lifecycle";
 import {
@@ -92,13 +83,6 @@ const host = composeDesktopHost({
     clearConnectorVerificationReceipt,
     clearAndConfirmOriginalConnectorVerificationReceipt,
     discoverWorkspaceGitMetadata,
-    DEV_MCP_PROOF_ALLOWED_PATH,
-    DEV_MCP_PROOF_DENIED_PATH,
-    claimDevMcpProofAttempt,
-    createDevMcpProofFixture,
-    readDevMcpProofPreparation,
-    readDevMcpProofReceipt,
-    writeDevMcpProofPreparation,
   },
 });
 

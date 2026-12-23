@@ -63,7 +63,6 @@ describe("configuration dispatch wiring in main", () => {
       "configurationChatgpt",
       "configurationSupport",
       "configurationConnector",
-      "devProof",
       "configurationHost",
       "configurationModel",
     ])
