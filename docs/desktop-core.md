@@ -535,7 +535,7 @@ Every request on a connection (the inherited desktop pipe or one connector
 socket stream) is sequenced under one random per-connection nonce. Ordinary
 requests use `desktop-call:<nonce>:<uint64 sequence>`, starting at 1 with the
 handshake. The four registered read-only reciprocal polls (`chat.browser.next`,
-`computer.settings.store.next`, `computer.connector.health`,
+`computer.settings.document.next`, `computer.connector.health`,
 `computer.process.audit`) use their own lanes,
 `desktop-poll-<lane>:<nonce>:<uint64 sequence>`. The Go reader keeps only the
 nonce, the last ordinary sequence and one counter per poll lane, so state is
@@ -549,13 +549,12 @@ context, registered method, closed body and absent effect identity are checked;
 a refused poll does not advance its lane and cannot invoke an owner. Operation
 IDs remain the module-owned effect fences.
 
-The browser (`chat.browser.next`) and settings store
-(`computer.settings.store.next`) reciprocal polls share one reverse-poll queue,
-[`pkg/exchange`](../pkg/exchange/exchange.go): eight live browser calls and one
-live settings call, each delivered at most once and answered at most once, with
-the poll and command deadlines checked again under the delivery lock. The
-settings store additionally fences the queue for its lifetime on its first
-unknown answer; the browser exchange leaves that decision to Chat.
+The browser (`chat.browser.next`) reciprocal poll has one reverse-poll queue,
+[`pkg/exchange`](../pkg/exchange/exchange.go): eight live browser calls, each
+delivered at most once and answered at most once, with the poll and command
+deadlines checked again under the delivery lock. The settings lane only waits for
+a newer [settings state](reference/modules/computer/settings.md#how-the-desktop-asks);
+it carries no command.
 
 Wire responses are checked before the host maps a sequenced ID back to its
 caller's ID. Unknown outcomes still
