@@ -25,3 +25,4 @@ tests/fixtures/context-*-rows.json
 tests/fixtures/settings-document-cases.json
 # Recorded from the desktop connector owners, one case per line; Go replays it.
 tests/fixtures/connector-credential-cases.json
+tests/fixtures/connector-start-cases.json
