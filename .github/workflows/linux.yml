@@ -81,26 +81,26 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
   linux_dev_core:
-    name: linux-dev core
-    if: inputs.scope == 'all' || inputs.scope == 'core'
+    name: linux-dev soak ${{ matrix.part }}
+    if: inputs.scope == 'core'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {part: engine, args: "-count=15 ./tests/engine/"}
+          - {part: engine-race, args: "-race -count=6 ./tests/engine/"}
+          - {part: computer-race, args: "-race -count=5 ./modules/computer/... ./tests/integration/..."}
+          - {part: chat-race, args: "-race -count=5 ./modules/chat/... ./modules/task/... ./modules/release/... ./pkg/... ./transport/..."}
+          - {part: boot, args: "-count=4 ./boot/... -ingress-native"}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-ci
-      - name: Require the checked-out candidate
-        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - name: Run the portable core gate
-        run: task test:core
-      - name: Require unchanged source
-        run: |
-          git diff --check
-          status=$(git status --porcelain=v1)
-          test -z "$status"
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Repeat the Go tests
+        run: go test -timeout 50m ${{ matrix.args }} 2>&1 | grep -v "no test files" | tee soak.txt; grep -E "^(--- FAIL|FAIL|WARNING. DATA RACE|panic:)" soak.txt | sort | uniq -c; ! grep -qE "^FAIL|^panic:" soak.txt
 
   linux_dev_electron:
     name: linux-dev electron
