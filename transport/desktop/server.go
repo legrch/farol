@@ -89,7 +89,7 @@ func New(config Config) (*Server, error) {
 	}
 	methods := make(map[string]Method, len(config.Methods))
 	for name, method := range config.Methods {
-		if !wire.KnownMethod(name) || name == "core.handshake" || name == "core.status" || name == "core.operation.status" || method.Handle == nil {
+		if !wire.KnownMethod(name) || name == "core.handshake" || name == "core.status" || method.Handle == nil {
 			return nil, errors.New("invalid method registration")
 		}
 		methods[name] = method
@@ -303,9 +303,6 @@ func (s *Server) prepareDispatch(data []byte) (wire.Response, *invocation) {
 		data, _ := json.Marshal(wire.Status{Pid: strconv.Itoa(os.Getpid()), StartedAt: s.started.UTC().Format(time.RFC3339Nano), UptimeNanoseconds: strconv.FormatInt(time.Since(s.started).Nanoseconds(), 10), BuildId: s.config.BuildID, ProfileId: s.config.ProfileID, BackendGeneration: s.config.Generation})
 		return s.result(req, &Outcome{Status: "ok", Data: data}), nil
 	}
-	if req.Method == "core.operation.status" {
-		return s.result(req, &Outcome{Status: "unsupported", Code: "operation_owner_unavailable"}), nil
-	}
 	method, exists := s.config.Methods[req.Method]
 	if !exists {
 		return s.result(req, &Outcome{Status: "unavailable", Code: "capability_unavailable"}), nil
@@ -330,7 +327,7 @@ func (s *Server) admitSequence(id string) bool {
 	return true
 }
 
-var orderedPoll = regexp.MustCompile(`^desktop-poll-(browser|settings|health|audit):([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}):([1-9][0-9]{0,19})$`)
+var orderedPoll = regexp.MustCompile(`^desktop-poll-(browser|settings|health):([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}):([1-9][0-9]{0,19})$`)
 
 // This private namespace admits only registered ordered reads under the
 // connection nonce adopted by the ordinary lane. It cannot admit an effect,
@@ -347,8 +344,6 @@ func (s *Server) admitPoll(req wire.Request) bool {
 		method, shape = "computer.settings.document.next", "SettingsDocumentNext"
 	case "health":
 		method, shape = "computer.connector.health", "ComputerConnectorHealthRequest"
-	case "audit":
-		method, shape = "computer.process.audit", "ComputerProcessAuditRequest"
 	}
 	if req.Method != method || s.config.Methods[method].Handle == nil || wire.Validate(shape, req.Params.Body) != nil || s.nonce != parts[2] {
 		return false

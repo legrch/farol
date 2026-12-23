@@ -36,7 +36,7 @@ and legitimately already-stopped commands remain usable. This is not new authori
 
 ## Evidence and scope
 
-The existing read-only `computer.continuity.status` protects an existing C4 WAL,
+The existing read-only continuity observation protects an existing C4 WAL,
 not an unrecorded earlier Stop. This design packet asserts no test outcome.
 
 Relevant existing owners:

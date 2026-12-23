@@ -111,7 +111,7 @@ func TestConnectorReadsItsRootWhenCalled(t *testing.T) {
 	if c.SettingsCurrent(context.Background(), domain.Publication{}) == nil || c.WithApproval(context.Background(), domain.Publication{}, nil) == nil {
 		t.Fatal("a publication without authority was accepted")
 	}
-	want := []string{"computer.connector.health concurrent=false", "computer.connector.polling concurrent=false", "computer.connector.verification concurrent=false", "computer.process.audit concurrent=true"}
+	want := []string{"computer.connector.health concurrent=false", "computer.connector.polling concurrent=false", "computer.connector.verification concurrent=false"}
 	if got := registry(c.Methods()); !slices.Equal(got, want) {
 		t.Fatal("host methods", got)
 	}

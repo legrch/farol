@@ -183,7 +183,7 @@ func (s *ComputerIngress) settingsAuthority(ctx context.Context, requested wire.
 	return s.settings().Authority(ctx, requested)
 }
 
-// settingsReads is the desktop route of the four owner Settings reads.
+// settingsReads is the desktop route of the owner Settings listing.
 func (s *ComputerIngress) settingsReads() settingsdesktop.Browse {
 	return settingsdesktop.Browse{Ready: s.native != nil, Refresh: s.refreshCurrentApproval,
 		Select: func(ctx context.Context, requested wire.ComputerAuthorityPublication) (*browsect.Contract, error) {

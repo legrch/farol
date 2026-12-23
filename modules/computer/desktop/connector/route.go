@@ -188,6 +188,16 @@ func operationBinding(owner, session, task string, epoch uint64, participant, tu
 	return peerport.TaskBinding{Identity: authority.Identity{OwnerID: owner, SessionID: session, TaskID: task, TaskEpoch: epoch}, ParticipantID: participant, TurnID: turn}
 }
 
+// ReadAuthorization checks the route's current authority over one read and opens
+// nothing. It is no method of a connection: the operations log answers a
+// diagnostic lookup under it.
+func (r *Route) ReadAuthorization() desktop.Method {
+	return desktop.ReadDiagnosticAuthorizationMethod(func(ctx context.Context, op desktop.ReadOperation) (*workspacect.Contract, error) {
+		in := op.Input
+		return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Read)
+	})
+}
+
 // Methods is explicit registration for a previously selected live route. Missing
 // legitimate state is not filled by a default participant or latest-task lookup.
 func (r *Route) Methods(peer wire.Context) map[string]desktop.Method {
@@ -202,10 +212,6 @@ func (r *Route) Methods(peer wire.Context) map[string]desktop.Method {
 			in := op.Input
 			return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Read)
 		}, peer),
-		"computer.workspace.readdiagnosticauthorize": desktop.ReadDiagnosticAuthorizationMethod(func(ctx context.Context, op desktop.ReadOperation) (*workspacect.Contract, error) {
-			in := op.Input
-			return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Read)
-		}),
 		"computer.workspace.catalogue": desktop.CatalogueMethod(func(ctx context.Context, in workspacect.CatalogueRequest) (*workspacect.Contract, error) {
 			return r.Catalogue(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID))
 		}, peer),
@@ -220,7 +226,7 @@ func (r *Route) Methods(peer wire.Context) map[string]desktop.Method {
 // itself rechecks its immutable fence. No selected route is unavailable.
 func Selected(peer wire.Context, selected func() (*Route, error)) map[string]desktop.Method {
 	methods := map[string]desktop.Method{}
-	for _, name := range []string{"computer.workspace.catalogue", "computer.workspace.bootstrap", "computer.workspace.read", "computer.workspace.readdiagnosticauthorize", "computer.workspace.list", "computer.workspace.search"} {
+	for _, name := range []string{"computer.workspace.catalogue", "computer.workspace.bootstrap", "computer.workspace.read", "computer.workspace.list", "computer.workspace.search"} {
 		methods[name] = desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 			route, err := selected()
 			if err != nil {

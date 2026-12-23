@@ -1592,7 +1592,6 @@ func TestComputerConnectorRegistryParity(t *testing.T) {
 		"computer.connector.health concurrent=false",
 		"computer.connector.polling concurrent=false",
 		"computer.connector.verification concurrent=false",
-		"computer.process.audit concurrent=true",
 		"computer.selftest.history concurrent=true",
 		"computer.selftest.marker.begin concurrent=true",
 		"computer.selftest.marker.history concurrent=true",
@@ -1618,7 +1617,6 @@ func TestComputerConnectorRegistryParity(t *testing.T) {
 		"computer.workspace.list concurrent=false",
 		"computer.workspace.mutation.read concurrent=true",
 		"computer.workspace.read concurrent=false",
-		"computer.workspace.readdiagnosticauthorize concurrent=false",
 		"computer.workspace.remove concurrent=true",
 		"computer.workspace.search concurrent=false",
 		"computer.workspace.write concurrent=true",
@@ -2039,7 +2037,6 @@ const connectorRouteRefusals = `
 host computer.connector.health false | refused invalid_ingress_request | refused invalid_ingress_request
 host computer.connector.polling false | refused invalid_ingress_request | refused invalid_ingress_request
 host computer.connector.verification false | refused invalid_ingress_request | refused invalid_ingress_request
-host computer.process.audit true | refused invalid_ingress_request | refused invalid_ingress_request
 host computer.selftest.history true | refused invalid_ingress_request | refused invalid_ingress_request
 host computer.selftest.marker.begin true | refused invalid_ingress_request | refused invalid_ingress_request
 host computer.selftest.marker.history true | refused invalid_ingress_request | refused invalid_ingress_request
@@ -2050,16 +2047,11 @@ ingress computer.check.advance false | refused invalid_ingress_request | refused
 ingress computer.check.claim false | refused invalid_ingress_request | refused invalid_ingress_request
 ingress computer.check.observe false | refused invalid_ingress_request | refused invalid_ingress_request
 ingress computer.check.prepare false | refused invalid_ingress_request | refused invalid_ingress_request
-ingress computer.continuity.status false | refused invalid_ingress_request | error COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)
-ingress computer.settings.inspect true | refused invalid_ingress_request | refused invalid_ingress_request
 ingress computer.settings.list true | refused invalid_ingress_request | refused invalid_ingress_request
-ingress computer.settings.search true | refused invalid_ingress_request | refused invalid_ingress_request
-ingress computer.settings.snapshot true | refused invalid_ingress_request | refused invalid_ingress_request
 ingress computer.workspace.bootstrap false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
 ingress computer.workspace.catalogue false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
 ingress computer.workspace.list false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
 ingress computer.workspace.read false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
-ingress computer.workspace.readdiagnosticauthorize false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
 ingress computer.workspace.search false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
 socket computer.connector.catalogueverify false | refused invalid_ingress_request | refused invalid_ingress_request
 socket computer.connector.verification false | refused invalid_ingress_request | refused invalid_ingress_request
@@ -2073,7 +2065,6 @@ socket computer.workspace.edit true | refused invalid_ingress_request | refused 
 socket computer.workspace.list false | refused invalid_list_request | refused invalid_list_request
 socket computer.workspace.mutation.read true | refused invalid_ingress_request | refused invalid_ingress_request
 socket computer.workspace.read false | refused invalid_read_request | refused invalid_read_request
-socket computer.workspace.readdiagnosticauthorize false | refused invalid_read_request | refused invalid_read_request
 socket computer.workspace.remove true | refused invalid_ingress_request | refused invalid_ingress_request
 socket computer.workspace.search false | refused invalid_search_request | refused invalid_search_request
 socket computer.workspace.write true | refused invalid_ingress_request | refused invalid_ingress_request

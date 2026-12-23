@@ -435,7 +435,7 @@ it.each([
   "core.handshake",
   "core.status",
   "computer.settings.document.publish",
-  "computer.settings.snapshot",
+  "computer.settings.list",
   "task.create",
   "unknown",
 ])("withholds route %s without a write", async (method) => {
@@ -1709,28 +1709,33 @@ function healthRequest(withSnapshot = true): ComputerConnectorHealthRequest {
   };
 }
 
-it("uses ordered read-only IDs for process audit without spending effect IDs", async () => {
+it("uses ordered read-only IDs for connector health without spending effect IDs", async () => {
   const f = await healthPipePeer();
   try {
     const body = {
-      operationId: "operation",
-      buildId: "build",
-      runtimeId: "runtime",
+      binding: {
+        buildId: "build",
+        profileId: "profile",
+        backendGeneration: "generation",
+        runtimeId: "runtime",
+        connectorGeneration: "1",
+      },
+      expectedInstanceId: "instance",
     };
     let nonce = "";
     for (let sequence = 1; sequence <= 2; sequence++) {
-      const pending = f.client.request("computer.process.audit", body);
+      const pending = f.client.request("computer.connector.health", body);
       const request = f.calls.at(-1)!;
-      const match = /^desktop-poll-audit:([^:]+):([0-9]+)$/u.exec(request.id);
+      const match = /^desktop-poll-health:([^:]+):([0-9]+)$/u.exec(request.id);
       expect(match).not.toBeNull();
       if (sequence === 1) nonce = match![1]!;
       expect(match![1]).toBe(nonce);
       expect(match![2]).toBe(String(sequence));
-      f.receive(response(request.id, { state: "not_observed" }));
+      f.receive(response(request.id, {}));
       await expect(pending).resolves.toMatchObject({ status: "ok" });
     }
     await expect(
-      f.client.request("computer.process.audit", {}),
+      f.client.request("computer.connector.health", {}),
     ).rejects.toMatchObject({ code: "invalid_request" });
     await expect(f.client.request("core.status", {})).resolves.toMatchObject({
       status: "ok",
