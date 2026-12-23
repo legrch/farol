@@ -68,6 +68,20 @@
     "computer.settings.document.publish": "effect",
     "computer.settings.document.stop": "effect",
     "computer.settings.document.next": "read",
+    "computer.folder.discard": "effect",
+    "computer.folder.pick": "effect",
+    "computer.folder.add": "effect",
+    "computer.folder.check": "effect",
+    "computer.folder.verify": "effect",
+    "computer.folder.withdraw": "effect",
+    "computer.folder.list": "read",
+    "computer.folder.search": "read",
+    "computer.folder.prepare": "effect",
+    "computer.folder.preview": "effect",
+    "computer.folder.cancel": "effect",
+    "computer.folder.apply": "effect",
+    "computer.folder.observe": "effect",
+    "computer.folder.acknowledge": "effect",
     "computer.settings.list": "read",
     "chat.readintent.account.approve": "effect",
     "chat.readintent.account.revoke": "effect",
@@ -4187,6 +4201,284 @@
         "sourceChanged": { "type": "boolean", "optional": true },
         "receipt": { "type": "ComputerStopSettingsAck", "optional": true },
         "state": { "type": "SettingsDocumentState" }
+      }
+    },
+    "FolderFacts": {
+      "type": "object",
+      "fields": {
+        "agent": { "type": "boolean" },
+        "connecting": { "type": "boolean" },
+        "closed": { "type": "boolean" },
+        "editing": { "type": "boolean" }
+      }
+    },
+    "FolderRootIdentity": {
+      "type": "object",
+      "fields": {
+        "device": { "type": "decimal" },
+        "inode": { "type": "decimal" }
+      }
+    },
+    "FolderPicked": {
+      "type": "object",
+      "fields": {
+        "answer": {
+          "type": "text",
+          "values": ["chosen", "cancelled", "invalid"]
+        },
+        "root": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 4096,
+          "optional": true
+        },
+        "label": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 4096,
+          "optional": true
+        },
+        "identity": { "type": "FolderRootIdentity", "optional": true }
+      }
+    },
+    "FolderRequest": {
+      "type": "object",
+      "fields": {
+        "facts": { "type": "FolderFacts" }
+      }
+    },
+    "FolderPickRequest": {
+      "type": "object",
+      "fields": {
+        "facts": { "type": "FolderFacts" },
+        "picked": { "type": "FolderPicked" }
+      }
+    },
+    "FolderAddRequest": {
+      "type": "object",
+      "fields": {
+        "facts": { "type": "FolderFacts" },
+        "selectionId": { "type": "id", "optional": true },
+        "picked": { "type": "FolderPicked", "optional": true },
+        "access": {
+          "type": "text",
+          "values": ["read", "write"],
+          "optional": true
+        }
+      }
+    },
+    "FolderCheckRequest": {
+      "type": "object",
+      "fields": {
+        "workspaceId": { "type": "id" },
+        "checkId": { "type": "id", "optional": true }
+      }
+    },
+    "FolderVerifyRequest": {
+      "type": "object",
+      "fields": {
+        "facts": { "type": "FolderFacts" },
+        "workspaceId": { "type": "id" },
+        "checkId": { "type": "id", "optional": true },
+        "expectedRevision": { "type": "decimal", "optional": true },
+        "confirms": { "type": "FolderRootIdentity", "optional": true },
+        "runtime": { "type": "string", "maxBytes": 160, "optional": true }
+      }
+    },
+    "FolderListRequest": {
+      "type": "object",
+      "fields": {
+        "workspaceId": { "type": "id" },
+        "relativePath": { "type": "string", "minBytes": 1, "maxBytes": 4096 }
+      }
+    },
+    "FolderSearchRequest": {
+      "type": "object",
+      "fields": {
+        "workspaceId": { "type": "id" },
+        "relativePath": { "type": "string", "minBytes": 1, "maxBytes": 4096 },
+        "pattern": { "type": "string", "minBytes": 1, "maxBytes": 4096 }
+      }
+    },
+    "FolderPrepareRequest": {
+      "type": "object",
+      "fields": {
+        "facts": { "type": "FolderFacts" },
+        "workspaceId": { "type": "id" }
+      }
+    },
+    "FolderPreviewRequest": {
+      "type": "object",
+      "fields": {
+        "workspaceId": { "type": "id" },
+        "answer": {
+          "type": "text",
+          "values": ["chosen", "cancelled", "invalid"]
+        },
+        "path": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 4096,
+          "optional": true
+        }
+      }
+    },
+    "FolderCancelRequest": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "id" }
+      }
+    },
+    "FolderApplyRequest": {
+      "type": "object",
+      "fields": {
+        "facts": { "type": "FolderFacts" },
+        "operationId": { "type": "id" },
+        "oldText": { "type": "string", "minBytes": 1, "maxBytes": 262144 },
+        "newText": { "type": "string", "maxBytes": 262144 },
+        "deadlineMillis": { "type": "decimal" }
+      }
+    },
+    "FolderResultRequest": {
+      "type": "object",
+      "fields": {
+        "facts": { "type": "FolderFacts" },
+        "operationId": { "type": "id" },
+        "deadlineMillis": { "type": "decimal" }
+      }
+    },
+    "FolderAnswer": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "state": { "type": "SettingsDocumentState" }
+      }
+    },
+    "FolderPickAnswer": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "state": { "type": "SettingsDocumentState" },
+        "selectionId": { "type": "id", "optional": true },
+        "displayPath": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 4096,
+          "optional": true
+        }
+      }
+    },
+    "FolderAddAnswer": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "state": { "type": "SettingsDocumentState" },
+        "workspaceId": { "type": "id", "optional": true }
+      }
+    },
+    "FolderVerifyAnswer": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "state": { "type": "SettingsDocumentState" },
+        "writableByOthers": { "type": "boolean" },
+        "drift": {
+          "type": "text",
+          "values": [
+            "same",
+            "device-renumbered",
+            "different-object",
+            "unmeasured"
+          ],
+          "optional": true
+        }
+      }
+    },
+    "FolderWithdrawAnswer": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "state": { "type": "SettingsDocumentState" },
+        "settled": { "type": "boolean" },
+        "drifts": { "type": "text[]" },
+        "vanished": { "type": "uint32" },
+        "withdrawn": { "type": "boolean" },
+        "unmeasured": { "type": "text[]" }
+      }
+    },
+    "FolderListAnswer": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "entries": { "type": "json" },
+        "truncated": { "type": "boolean" }
+      }
+    },
+    "FolderSearchAnswer": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "matches": { "type": "ComputerSearchMatch[]" },
+        "resultLimited": { "type": "boolean" },
+        "scanLimited": { "type": "boolean" }
+      }
+    },
+    "FolderPreview": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "id" },
+        "workspaceId": { "type": "id" },
+        "relativePath": { "type": "string", "minBytes": 1, "maxBytes": 4096 },
+        "bytes": { "type": "decimal" },
+        "beforeSHA256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "expiresAt": { "type": "utc" }
+      }
+    },
+    "FolderPreviewAnswer": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "state": { "type": "SettingsDocumentState" },
+        "preview": { "type": "FolderPreview", "optional": true }
+      }
+    },
+    "FolderMutation": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "id" },
+        "workspaceId": { "type": "id" },
+        "relativePath": { "type": "string", "minBytes": 1, "maxBytes": 4096 },
+        "operation": { "type": "text", "values": ["write", "edit"] },
+        "bytes": { "type": "decimal" },
+        "replacements": { "type": "uint32" },
+        "beforeSHA256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "optional": true
+        },
+        "afterSHA256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "resultRetention": {
+          "type": "text",
+          "values": ["durable", "memory_only"]
+        },
+        "redelivered": { "type": "boolean" }
+      }
+    },
+    "FolderMutationAnswer": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "state": { "type": "SettingsDocumentState" },
+        "mutation": { "type": "FolderMutation", "optional": true }
       }
     },
     "SettingsDeliveryApply": {
