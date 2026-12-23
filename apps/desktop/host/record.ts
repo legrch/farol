@@ -5,7 +5,7 @@ import type { QuitTrace } from "../quit/trace";
 // run marker written at start (N03/D2). An undrained quit, or a receipt that
 // could not be written, leaves the marker in place, and the next promotion
 // reads that as a stop that never confirmed, never as a clean quit. Main keeps
-// every owner; the operations log, the audit collector and the trace are late
+// every owner; the operations log and the trace are late
 // getters, read when the step runs. The one owner write, `quitDrained`, is a
 // setter port. Nothing here retries and nothing converts a failed receipt into
 // a recorded one: a rejecting receipt write or marker removal propagates to
@@ -14,8 +14,6 @@ import type { QuitTrace } from "../quit/trace";
 export type RecordPorts = Readonly<{
   operationsLog: () =>
     { shutdown(deadlineMs: number): Promise<boolean> } | undefined;
-  processAuditCollector: () =>
-    { drain(deadlineMs: number): Promise<boolean> } | undefined;
   /** Quit's existing absolute recording reserve; the flushes spend a part of it. */
   recordReserveMs: number;
   warn: (message: string) => void;
@@ -41,27 +39,12 @@ export function recordQuit(
   ports: RecordPorts,
 ): (receipt: QuitDrainReceipt) => Promise<void> {
   return async (receipt) => {
-    // Child close observers have settled. Flush their final metadata before
-    // real Quit can truncate the asynchronous writer, inside the existing
+    // Child close observers have settled. A core was flushed to before it
+    // closed, and its log answers that flush again; inside the existing
     // absolute recording deadline. Logging supplies no child-drain authority.
     const operationsLog = ports.operationsLog();
     if (operationsLog) {
       let flushed = false;
-      try {
-        const processAuditCollector = ports.processAuditCollector();
-        if (
-          processAuditCollector &&
-          !(await processAuditCollector.drain(ports.recordReserveMs / 4))
-        ) {
-          try {
-            ports.warn("FAROL_PROCESS_AUDIT_DRAIN_UNCONFIRMED");
-          } catch {
-            // Diagnostics cannot prevent the remaining journal flush.
-          }
-        }
-      } catch {
-        // An unavailable audit observer must not suppress the journal flush.
-      }
       try {
         // Reserve half of Quit's existing recording budget for final metadata.
         // A populated Activity journal can need more than 250 ms to fsync and

@@ -224,6 +224,7 @@ export type WindowSnapshot = Readonly<{
   connectionChecking?: boolean;
   activityDiagnostics?: Readonly<{
     readPending?: boolean;
+    readIncomplete?: boolean;
     corruptLines: number;
     writeFailures: number;
     droppedEntries?: number;

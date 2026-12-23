@@ -23,7 +23,7 @@ import { GoChatBrowserDriver } from "../browser/chat";
 import { createDesktopChatBrowser } from "../chat/host";
 import { startDesktopGoCore } from "../core/host";
 import { captureChatStartupProfile } from "../chat/startup";
-import { startProcessAudit } from "../operations/audit";
+import { noticeInterruptedCommand } from "../operations/interrupted";
 import {
   recordedCompaction,
   recordedModelTurn,
@@ -108,15 +108,12 @@ export async function startOwners(
       );
     },
     audit: () =>
-      startProcessAudit({
+      noticeInterruptedCommand({
         core: cells.desk.goCore.get,
         operationsStore: done.operationsStore,
         archivedShell: () =>
           done.connectorHost.computerMcpLifecycle().hasInterruptedShellHistory,
         warn: (message) => console.warn(message),
-        proceed,
-        setCollector: cells.desk.processAuditCollector.set,
-        setObserver: cells.desk.processAuditObserver.set,
       }),
     proceed,
     environment: runtimeEnvironment,

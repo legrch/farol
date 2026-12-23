@@ -113,7 +113,6 @@ export function composeTasks(base: DesktopBase, later: TaskStepPorts) {
     dialog,
     discoverExecutables,
     env: process.env,
-    operationsDirectory: () => statePaths().operations,
   });
 
   return {

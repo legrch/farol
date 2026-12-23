@@ -41,7 +41,7 @@ export function collectFromContext(
       connectorStartQuitBudgetMs: context.CONNECTOR_START_QUIT_BUDGET_MS,
       stopAndConfirmComputerMcp: (...args: unknown[]) =>
         context.stopAndConfirmComputerMcp(...args),
-      operationsStore: () => context.operationsStore(),
+      flushOperationsLog: async () => context.flushOperationsLog?.(),
       takeModelLifecycle: () => take(context, "modelLifecycle"),
       takeRouteB: () => {
         const routeB = context.contextHost.routeB.get();
