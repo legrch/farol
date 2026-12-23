@@ -30,6 +30,14 @@ const anchorMode = "tunnel-anchor-test"
 
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == anchorMode {
+		// A test makes the anchor lose itself, so that it never signals one.
+		go func() {
+			for range time.Tick(10 * time.Millisecond) {
+				if _, err := os.Stat("lose-anchor"); err == nil {
+					os.Exit(1)
+				}
+			}
+		}()
 		os.Exit(Anchor(os.Args[2:]))
 	}
 	os.Exit(m.Run())
@@ -37,7 +45,8 @@ func TestMain(m *testing.M) {
 
 // fakeClient stands in for tunnel-client. It takes its behaviour from the mode
 // file in its working directory, records what it was given and never opens a
-// socket: the endpoint it publishes is a loopback server of the test.
+// socket: the endpoint it publishes is a loopback server of the test. What
+// stays running ends by itself once the test removes its directory.
 const fakeClient = `#!/bin/sh
 for argument do printf '%s\n' "$argument" >>arguments; done
 verb=$1
@@ -61,8 +70,8 @@ if [ "$verb" != run ]; then
   exit 0
 fi
 publish() { (umask 077; cat endpoint >"$health.tmp"); mv "$health.tmp" "$health"; }
-linger() { while :; do sleep 0.05; done; }
-leave() { while [ ! -f leave ]; do sleep 0.02; done; exit 7; }
+linger() { while [ -f mode ]; do sleep 0.05; done; }
+leave() { while [ ! -f leave ] && [ -f mode ]; do sleep 0.02; done; exit 7; }
 case $(cat mode) in
   ready) publish; linger ;;
   slow) sleep 0.2; publish; linger ;;
@@ -73,7 +82,7 @@ case $(cat mode) in
   grandchild) sleep 30 & echo $! >grandchild.pid; publish; leave ;;
   orphan) (trap '' TERM; exec sleep 30) & echo $! >grandchild.pid; publish; leave ;;
   unsafe) ln -s "$PWD/endpoint" "$health"; linger ;;
-  flood) publish; while :; do echo xxxxxxxxxxxxxxxxxxxxxxxx; echo xxxxxxxxxxxxxxxxxxxxxxxx >&2; done ;;
+  flood) publish; while [ -f mode ]; do echo xxxxxxxxxxxxxxxxxxxxxxxx; echo xxxxxxxxxxxxxxxxxxxxxxxx >&2; done ;;
 esac
 `
 
@@ -149,6 +158,8 @@ func newHarness(t *testing.T, mode string) *harness {
 	return h
 }
 
+// clean stops what the supervisor still owns and signals nothing itself: a
+// remembered number may be another process's by now. A leftover fails the test.
 func (h *harness) clean() {
 	_ = h.supervisor.Stop()
 	h.mutex.Lock()
@@ -156,13 +167,11 @@ func (h *harness) clean() {
 	for _, group := range h.groups {
 		if !eventually(func() bool { return gone(-group) }) {
 			h.t.Errorf("group %d of the test remains", group)
-			_ = syscall.Kill(-group, syscall.SIGKILL)
 		}
 	}
 	for _, name := range []string{"client.pid", "grandchild.pid"} {
 		if pid, ok := h.pid(name); ok && !eventually(func() bool { return gone(pid) }) {
 			h.t.Errorf("%s %d remains", name, pid)
-			_ = syscall.Kill(pid, syscall.SIGKILL)
 		}
 	}
 	for _, r := range h.runs {

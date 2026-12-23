@@ -5,6 +5,8 @@ package tunnel
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"syscall"
 	"testing"
@@ -59,11 +61,11 @@ func TestAnEndedClientTakesItsGroupAndStaysOwnedUntilStop(t *testing.T) {
 
 // An anchor lost from outside is not evidence about the group: it is ended
 // while the group number is still ours, and only then released.
-func TestAKilledAnchorEndsItsGroupAsUnknown(t *testing.T) {
+func TestALostAnchorEndsItsGroupAsUnknown(t *testing.T) {
 	h := newHarness(t, "ready")
 	h.ready()
 	client, _ := h.pid("client.pid")
-	must(t, syscall.Kill(h.group(), syscall.SIGKILL))
+	h.write("lose-anchor", "")
 	if !eventually(func() bool { return gone(-h.group()) && gone(client) }) {
 		t.Fatal("the group outlived its anchor")
 	}
@@ -73,6 +75,7 @@ func TestAKilledAnchorEndsItsGroupAsUnknown(t *testing.T) {
 	if exit := h.supervisor.State().Exit; exit == nil || exit.Exited {
 		t.Fatalf("observation: %+v", exit)
 	}
+	must(t, os.Remove(filepath.Join(h.root, "lose-anchor")))
 	h.ready()
 }
 

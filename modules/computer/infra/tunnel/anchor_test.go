@@ -27,9 +27,13 @@ func TestAnchorEndsItsGroupWhenItsOwnerIsLost(t *testing.T) {
 	must(t, err)
 	must(t, anchor.Start())
 	must(t, write.Close())
+	// The group number is this test's only until it has waited for the anchor.
+	waited := false
 	defer func() {
-		_ = syscall.Kill(-anchor.Process.Pid, syscall.SIGKILL)
-		_ = anchor.Wait()
+		if !waited {
+			_ = syscall.Kill(-anchor.Process.Pid, syscall.SIGKILL)
+			_ = anchor.Wait()
+		}
 	}()
 	var grandchild int
 	if !eventually(func() bool {
@@ -52,6 +56,7 @@ func TestAnchorEndsItsGroupWhenItsOwnerIsLost(t *testing.T) {
 		t.Fatal(err)
 	}
 	var exited *exec.ExitError
+	waited = true
 	if err := anchor.Wait(); !errors.As(err, &exited) || exited.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
 		t.Fatal(err)
 	}
