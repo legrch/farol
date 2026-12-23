@@ -113,3 +113,36 @@ func TestADirectoryThatMovedIsNotWritten(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A directory that moves while the record is committed takes the record with it:
+// no reader finds it, so neither the save nor a later sync may answer done.
+func TestADirectoryThatMovesDuringTheCommit(t *testing.T) {
+	for _, step := range []string{"rename", "renamed", "sync"} {
+		for _, journal := range []operation.Journal{shared, deep} {
+			r, state := ledger(t)
+			directory := filepath.Dir(path(state, journal))
+			fault(r, step, func() error {
+				must(t, os.Rename(directory, directory+".moved"))
+				must(t, os.Mkdir(directory, 0o700))
+				return nil
+			})
+			err := r.Save(background, journal, in(operation.Intended), nil)
+			if !errors.Is(err, repo.ErrOperationUnknown) || errors.Is(err, repo.ErrOperationUnsaved) || stored(t, state, journal) != "" {
+				t.Error(step, journal, err)
+			}
+		}
+	}
+	for _, step := range []string{"flush", "sync"} {
+		r, state := ledger(t)
+		directory := filepath.Dir(path(state, shared))
+		must(t, r.Save(background, shared, in(operation.Intended), nil))
+		fault(r, step, func() error {
+			must(t, os.Rename(directory, directory+".moved"))
+			must(t, os.Mkdir(directory, 0o700))
+			return nil
+		})
+		if err := r.Persist(background, shared); !errors.Is(err, repo.ErrOperationUnknown) {
+			t.Error("persist", step, err)
+		}
+	}
+}

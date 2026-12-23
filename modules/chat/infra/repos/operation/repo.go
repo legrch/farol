@@ -148,21 +148,18 @@ func (r *Repository) Load(ctx context.Context, journal operation.Journal) (opera
 	return record, true, nil
 }
 
-// Persist syncs the file and its directory. Anything else leaves its durability
-// unknown.
+// Persist syncs the file and its directory, which its path must still name
+// afterwards. Anything else leaves its durability unknown.
 func (r *Repository) Persist(ctx context.Context, journal operation.Journal) error {
 	held, name, err := r.hold(ctx, journal)
 	if err != nil {
 		return unknown(err)
 	}
 	defer held.close()
-	if err := held.named(); err != nil {
-		return unknown(err)
-	}
 	if err := held.flush(name); err != nil {
 		return unknown(err)
 	}
-	if err := held.sync(); err != nil {
+	if err := errors.Join(held.sync(), held.named()); err != nil {
 		return unknown(err)
 	}
 	return nil

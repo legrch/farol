@@ -11,7 +11,8 @@ import (
 )
 
 // Save writes a temporary file beside the target, makes it durable, renames it
-// over the target and syncs the directory. The hold is verified between the
+// over the target, syncs the directory and checks that its path still names it.
+// The hold is verified between the
 // write and the rename, after everything that takes time. A temporary file that
 // a killed process left stays: no reader looks at it. It is nil only when the
 // record is durable.
@@ -72,7 +73,8 @@ func (r *Repository) Save(ctx context.Context, journal operation.Journal, next o
 		}
 		return unknown(err)
 	}
-	if err := held.sync(); err != nil {
+	// A directory that was moved during the commit took the record with it.
+	if err := errors.Join(held.sync(), held.named()); err != nil {
 		return unknown(err)
 	}
 	return nil

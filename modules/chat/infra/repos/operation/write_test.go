@@ -154,7 +154,7 @@ func TestSaveWritesInItsOrder(t *testing.T) {
 	must(t, r.Save(background, shared, in(operation.Prepared), verified))
 	want := []string{
 		"stat", "create", "write", "sync temporary", "close", "stat temporary",
-		"verify", "named", "rename", "renamed", "sync",
+		"verify", "named", "rename", "renamed", "sync", "named",
 	}
 	if !slices.Equal(*seen, want) {
 		t.Fatal(*seen)
