@@ -59,6 +59,39 @@ func (s *Service) distrust(err error) {
 	s.cut = &cut{err: err}
 }
 
+// PublishCommand serves the approval of the document as it stands.
+type PublishCommand struct{}
+
+// PublishResult is its answer.
+type PublishResult struct{ Outcome }
+
+// Publish withdraws the served approval and publishes the current one: what a
+// new host does before anything may use it.
+func (s *Service) Publish(ctx context.Context, _ PublishCommand) (*PublishResult, error) {
+	s.turn.lock()
+	defer s.turn.unlock()
+	current := s.current()
+	if current == nil || s.lost() || s.authority == nil {
+		return &PublishResult{s.refused(codeUnavailable)}, nil
+	}
+	publisher, err := s.authority.Withdraw(ctx)
+	if err == nil {
+		s.withdrawn = false
+		err = publisher.Publish(ctx, s.floored(current))
+	}
+	if err != nil {
+		// A serving call may have taken effect: it is not made again.
+		if s.deps.Delivery {
+			s.distrust(err)
+		}
+		return &PublishResult{s.unknown(codeUnavailable)}, nil
+	}
+	s.mu.lock()
+	s.mark()
+	s.mu.unlock()
+	return &PublishResult{s.done()}, nil
+}
+
 // commit is the one order of a write: the change, every invalidation, the
 // refusal that protects an unknown connector outcome, the withdrawal of a
 // moved approval, the replacement, its readback and the publication.

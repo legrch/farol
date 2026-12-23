@@ -71,6 +71,8 @@ type Outcome struct {
 	Status   Status
 	Code     string
 	Document *document.Object
+	// Sequence orders this answer among every state the owner has shown.
+	Sequence uint64
 	// SourceChanged says a credential settlement found another durable document.
 	SourceChanged bool
 }
@@ -104,6 +106,10 @@ type Service struct {
 	fault  string
 	floor  uint64
 	fenced bool
+	// sequence counts the states shown; changed is closed at each one.
+	sequence uint64
+	changed  chan struct{}
+	quiet    bool
 	// The rest is read and written inside a turn.
 	authority peer.DocumentAuthority
 	// withdrawn says the approval is withdrawn and no publication used it.
@@ -118,6 +124,7 @@ type cut struct{ err error }
 // New composes the owner. Nothing is read until Initialize.
 func New(deps Dependencies) *Service {
 	return &Service{deps: deps, turn: make(gate, 1), mu: make(gate, 1), fault: codeReadFailed,
+		sequence: 1, changed: make(chan struct{}),
 		leases: map[string]peer.DocumentLease{}}
 }
 
@@ -145,36 +152,43 @@ type SnapshotQuery struct{}
 type SnapshotResult struct {
 	Document *document.Object
 	Error    string
+	Sequence uint64
 }
 
 // Snapshot answers the current document without waiting for a turn.
 func (s *Service) Snapshot(context.Context, SnapshotQuery) (*SnapshotResult, error) {
-	if shown := s.shown(); shown != nil {
-		return &SnapshotResult{Document: shown}, nil
-	}
 	s.mu.lock()
 	defer s.mu.unlock()
-	return &SnapshotResult{Error: s.fault}, nil
+	return s.shown(), nil
 }
 
-// shown is the current document under the floor, or nil.
-func (s *Service) shown() *document.Object {
-	s.mu.lock()
-	defer s.mu.unlock()
+// shown is the current document under the floor, or why there is none, with
+// its place in the order of shown states. The caller holds mu.
+func (s *Service) shown() *SnapshotResult {
 	if s.held == nil {
-		return nil
+		return &SnapshotResult{Error: s.fault, Sequence: s.sequence}
 	}
-	return settings.Floored(s.held, s.floor)
+	return &SnapshotResult{Document: settings.Floored(s.held, s.floor), Sequence: s.sequence}
 }
 
-func (s *Service) done() Outcome { return Outcome{Status: Done, Document: s.shown()} }
-
-func (s *Service) refused(code string) Outcome {
-	return Outcome{Status: Refused, Code: code, Document: s.shown()}
+// mark records that what is shown changed. The caller holds mu.
+func (s *Service) mark() {
+	s.sequence++
+	close(s.changed)
+	s.changed = make(chan struct{})
 }
 
-func (s *Service) unknown(code string) Outcome {
-	return Outcome{Status: Unknown, Code: code, Document: s.shown()}
+func (s *Service) done() Outcome { return s.outcome(Done, "") }
+
+func (s *Service) refused(code string) Outcome { return s.outcome(Refused, code) }
+
+func (s *Service) unknown(code string) Outcome { return s.outcome(Unknown, code) }
+
+func (s *Service) outcome(status Status, code string) Outcome {
+	s.mu.lock()
+	defer s.mu.unlock()
+	shown := s.shown()
+	return Outcome{Status: status, Code: code, Document: shown.Document, Sequence: shown.Sequence}
 }
 
 // current is the saved document, without the floor.
@@ -205,6 +219,7 @@ func (s *Service) adopt(d *document.Object) bool {
 		return false
 	}
 	s.held, s.fault = d, ""
+	s.mark()
 	return true
 }
 
@@ -213,6 +228,7 @@ func (s *Service) adopt(d *document.Object) bool {
 func (s *Service) lose() {
 	s.mu.lock()
 	s.fenced, s.held, s.fault = true, nil, codeReadFailed
+	s.mark()
 	s.mu.unlock()
 	s.deps.Documents.Fence()
 }

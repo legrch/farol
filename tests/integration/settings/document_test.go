@@ -222,92 +222,95 @@ func (d *desktop) rule() settings.Change {
 	return change
 }
 
-// command says how the service is asked for the desktop's method.
-func (d *desktop) command() service.ChangeCommand {
-	now := d.step.Now
-	host := func(d *document.Object) bool { return d.At("nativeHosts.codex") != nil }
+// shape is the change the desktop asks for in place of each method.
+func (d *desktop) shape() (kind string, input []byte, revision *uint64) {
+	object := func(pairs ...document.Pair) []byte { return document.Compact(document.New(pairs...)) }
+	arg := func(at int) any {
+		var value any
+		if at < len(d.step.A) {
+			value = d.object(at)
+		}
+		return value
+	}
+	raw := func(at int) []byte {
+		if at >= len(d.step.A) {
+			return []byte("{}")
+		}
+		return d.step.A[at]
+	}
+	failure := func() []byte { return object(document.Pair{Key: "failure", Value: d.text(0)}) }
 	switch d.step.M {
 	case "updateGeneral":
-		return service.ChangeCommand{Edit: settings.General(d.object(0))}
+		return "general", raw(0), nil
 	case "recordChatGptObservation":
-		var seen settings.Sighting
 		var preserve bool
-		d.arg(0, &seen)
 		d.arg(1, &preserve)
-		return service.ChangeCommand{Edit: settings.Observe(seen, now, preserve)}
+		return "observeChatGpt", object(document.Pair{Key: "observation", Value: arg(0)},
+			document.Pair{Key: "preserve", Value: preserve}), nil
 	case "markSetupVisited":
-		return service.ChangeCommand{Edit: settings.Visit(d.text(0))}
+		return "visitStep", object(document.Pair{Key: "step", Value: d.text(0)}), nil
 	case "setSetupJourney":
-		var journey struct {
-			CurrentStep string
-			Dismissed   bool
-		}
 		var complete bool
-		d.arg(0, &journey)
 		d.arg(1, &complete)
-		return service.ChangeCommand{Edit: settings.Journey(journey.CurrentStep, journey.Dismissed),
-			Finishing: journey.Dismissed, Proof: func(*document.Object) bool { return complete }}
+		return "journey", document.Compact(d.object(0).With("complete", complete)), nil
 	case "recordCodexHost":
-		var found struct {
-			settings.Host
-			TaskSource json.RawMessage
-		}
-		d.arg(0, &found)
-		if found.TaskSource != nil {
-			value, err := document.Decode(found.TaskSource)
-			if err != nil {
-				d.t.Fatal(err)
-			}
-			if found.Host.TaskSource, err = document.Evidence(value); err != nil {
-				d.t.Fatal(err)
-			}
-		}
-		return service.ChangeCommand{Edit: settings.RecordHost(found.Host, now), Host: true}
+		return "codexHost", raw(0), nil
 	case "recordCodexHostFailure":
-		return service.ChangeCommand{Edit: settings.HostFailed(d.text(0)), Host: true}
+		return "codexHostFailure", failure(), nil
 	case "clearCodexHost":
-		return service.ChangeCommand{Edit: settings.ClearHost, Host: true}
+		return "clearCodexHost", []byte("{}"), nil
 	case "recordCodexHostLiveVerification":
-		var live settings.Live
-		d.arg(0, &live)
-		return service.ChangeCommand{Edit: settings.RecordLive(live, now), Require: live.Names}
+		return "codexLive", raw(0), nil
 	case "recordCodexAgentVerification":
-		check := d.object(0)
-		return service.ChangeCommand{Edit: settings.RecordAgent(check, now),
-			Require: func(held *document.Object) bool { return settings.Lineage(held, check) }}
+		return "codexAgent", raw(0), nil
 	case "recordCodexAgentFailure":
-		return service.ChangeCommand{Edit: settings.AgentFailed(d.text(0)), Require: host}
+		return "codexAgentFailure", failure(), nil
 	case "recordCodexHostLiveFailure":
-		return service.ChangeCommand{Edit: settings.LiveFailed(d.text(0)), Require: host}
+		return "codexLiveFailure", failure(), nil
 	case "clearCodexTaskRoute":
-		return service.ChangeCommand{Edit: settings.ClearRoute}
-	}
-	command := service.ChangeCommand{Rule: d.rule()}
-	switch d.step.M {
-	case "updateWorkspaceAccess", "updateWorkspaceGitHistory", "updateComputerCommands",
-		"updateComputerFilePolicy", "captureLiveAttachment":
-		command.SkipUnchanged = true
-	case "withdrawDriftedWorkspaceChecks":
-		command.SkipUnchanged, command.Admit = true, func() bool { return true }
-	case "beginSecureMcpCredentialChange":
-		command.Holds = func(next, before *document.Object) bool {
-			return next.Flag("setup.connect.outcomeUnknown") &&
-				next.Count("connectors.secureMcp.generation") == before.Count("connectors.secureMcp.generation")+1
+		return "clearCodexRoute", []byte("{}"), nil
+	case "recordCodexTaskRoute":
+		if len(d.step.A) > 1 {
+			d.arg(1, &revision)
 		}
-	case "completeSecureMcpCredentialChange", "releaseSecureMcpCredentialChange":
-		command.Settle = true
-	case "recordSecureMcpRuntime", "recordSecureMcpChallenge":
-		command.Require = func(*document.Object) bool { return true }
-	case "recordSecureMcpAttachment":
-		command.Require, command.Proven = func(*document.Object) bool { return true }, true
-	case "clearSecureMcpAppPendingBeforeSubmit":
-		command.Proven = true
+		return "codexRoute", raw(0), revision
 	case "recordComputerVerification":
 		var observed struct{ ExpectedRevision *uint64 }
 		d.arg(2, &observed)
-		command.Revision = observed.ExpectedRevision
+		revision = observed.ExpectedRevision
 	}
-	return command
+	if d.step.C == "" {
+		return "", nil, revision
+	}
+	var rule struct {
+		Kind  string
+		Input json.RawMessage
+	}
+	if err := json.Unmarshal([]byte(d.step.C), &rule); err != nil {
+		d.t.Fatal(err)
+	}
+	return rule.Kind, rule.Input, revision
+}
+
+// command reads the change at the boundary; a row the desktop refused before it
+// asked any rule has nothing to send.
+func (d *desktop) command() policy.Run {
+	kind, input, revision := d.shape()
+	if kind == "" {
+		return nil
+	}
+	now := d.step.Now
+	if d.step.C != "" {
+		var rule struct{ Now string }
+		if json.Unmarshal([]byte(d.step.C), &rule) == nil {
+			now = rule.Now
+		}
+	}
+	run, err := policy.Command(policy.Asked{Kind: kind, Now: now, Revision: revision, Input: input})
+	if err != nil {
+		return nil
+	}
+	return run
 }
 
 type journalEntry struct {
@@ -426,14 +429,19 @@ func (d *desktop) run(ctx context.Context) (string, service.Status) {
 		return d.stop(ctx)
 	case "clearPendingWorkspaceEdit":
 		return word(answered(d.service.Clear(ctx, service.ClearCommand{OperationID: d.text(0)})).Outcome)
-	case "recordCodexTaskRoute":
-		command := service.RouteCommand{Route: d.object(0), Now: d.step.Now}
-		if len(d.step.A) > 1 {
-			d.arg(1, &command.Revision)
-		}
-		return word(answered(d.service.Route(ctx, command)).Outcome)
 	}
-	return word(answered(d.service.Change(ctx, d.command())).Outcome)
+	run := d.command()
+	if run == nil {
+		// The desktop refused before it asked any rule: the row holds no
+		// command to send, and the owner answers for its own state.
+		_, _, revision := d.shape()
+		return word(answered(d.service.Change(ctx, service.ChangeCommand{Rule: d.rule(), Revision: revision})).Outcome)
+	}
+	outcome, err := run(ctx, d.service)
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	return word(outcome)
 }
 
 // status is what a recorded answer means: a call the desktop refused after the

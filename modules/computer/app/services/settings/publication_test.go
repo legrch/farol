@@ -133,3 +133,19 @@ func TestASettlementOverAMovedFileWritesNothing(t *testing.T) {
 		t.Fatal(got.SourceChanged)
 	}
 }
+
+func TestPublishServesTheCurrentDocument(t *testing.T) {
+	s, w := open(t, verified(t))
+	before, _ := s.Snapshot(t.Context(), SnapshotQuery{})
+	w.asked = nil
+	got, err := s.Publish(t.Context(), PublishCommand{})
+	if err != nil || got.Status != Done || w.order() != "withdraw publish" || got.Sequence <= before.Sequence {
+		t.Fatalf("%+v %v %q", got, err, w.order())
+	}
+
+	w.publish, w.asked = errPort, nil
+	got, _ = s.Publish(t.Context(), PublishCommand{})
+	if got.Status != Unknown || got.Code != codeUnavailable {
+		t.Fatalf("a failed publication: %+v", got)
+	}
+}

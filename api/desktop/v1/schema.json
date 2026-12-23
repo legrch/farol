@@ -64,6 +64,12 @@
     "chat.readintent.promote": "effect",
     "chat.readintent.withdraw": "effect",
     "computer.settings.policy": "read",
+    "computer.settings.document.change": "effect",
+    "computer.settings.document.clear": "effect",
+    "computer.settings.document.release": "effect",
+    "computer.settings.document.publish": "effect",
+    "computer.settings.document.stop": "effect",
+    "computer.settings.document.next": "read",
     "computer.settings.list": "read",
     "chat.readintent.account.approve": "effect",
     "chat.readintent.account.revoke": "effect",
@@ -4254,6 +4260,59 @@
         "body": {
           "type": "json"
         }
+      }
+    },
+    "SettingsDocumentChange": {
+      "type": "object",
+      "fields": {
+        "kind": { "type": "text" },
+        "now": { "type": "string", "maxBytes": 64 },
+        "revision": { "type": "decimal", "optional": true },
+        "input": { "type": "string", "minBytes": 1, "maxBytes": 524288 }
+      }
+    },
+    "SettingsDocumentOperation": {
+      "type": "object",
+      "fields": { "operationId": { "type": "id" } }
+    },
+    "SettingsDocumentStop": {
+      "type": "object",
+      "fields": {
+        "parentOperationId": { "type": "id" },
+        "effectId": { "type": "id" },
+        "expectedRevision": { "type": "decimal" },
+        "expectedDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "computerGeneration": { "type": "decimal" },
+        "connectorGeneration": { "type": "decimal" },
+        "consentDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "now": { "type": "string", "maxBytes": 64 }
+      }
+    },
+    "SettingsDocumentNext": {
+      "type": "object",
+      "fields": {
+        "after": { "type": "decimal" },
+        "deadlineMillis": { "type": "decimal" }
+      }
+    },
+    "SettingsDocumentState": {
+      "type": "object",
+      "fields": {
+        "sequence": { "type": "decimal" },
+        "document": { "type": "json", "optional": true },
+        "error": { "type": "text", "optional": true },
+        "served": { "type": "text", "values": ["none", "empty", "granted"] },
+        "publication": { "type": "ComputerAuthorityPublication", "optional": true }
+      }
+    },
+    "SettingsDocumentAnswer": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "code": { "type": "text", "optional": true },
+        "sourceChanged": { "type": "boolean", "optional": true },
+        "receipt": { "type": "ComputerStopSettingsAck", "optional": true },
+        "state": { "type": "SettingsDocumentState" }
       }
     },
     "SettingsStoreNext": {

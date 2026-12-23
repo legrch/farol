@@ -89,6 +89,34 @@ func (p Publisher) Publish(ctx context.Context, operation string, in wire.Comput
 	return &receipt, nil
 }
 
+// Approved publishes an approval the settings' writer derived from the saved
+// document itself, so that no request has to be parsed back into it. The other
+// owner's selection is made from the request's saved facts, as for a desktop.
+func (p Publisher) Approved(ctx context.Context, operation string, approval authority.Approval, in wire.ComputerAuthorityPublishRequest) (*wire.ComputerAuthorityPublication, error) {
+	out, err := p.Root.Publish(ctx, publicationsvc.PublishCommand{OperationID: operation, Prepare: func(ctx context.Context) (*publicationsvc.Prepared, error) {
+		if approval.OwnerID != p.OwnerID || approval.ComputerID != p.ComputerID {
+			return nil, invalidApproval()
+		}
+		return p.selected(ctx, in, approval)
+	}})
+	if err != nil {
+		return nil, err
+	}
+	receipt := publicationToWire(out.Publication)
+	return &receipt, nil
+}
+
+// selected joins an approval with what the publication carries for Task.
+func (p Publisher) selected(ctx context.Context, in wire.ComputerAuthorityPublishRequest, approval authority.Approval) (*publicationsvc.Prepared, error) {
+	selected, err := p.Select(ctx, in, approval)
+	if err != nil {
+		return nil, err
+	}
+	return &publicationsvc.Prepared{Approval: approval, Task: selected, Fence: in.Fence,
+		ExpectedRevision: in.ExpectedStoreRevision, SettingsRevision: in.SettingsRevision,
+		Renewable: in.RenewableOwnerConsent != nil && *in.RenewableOwnerConsent}, nil
+}
+
 // prepare validates and parses one publication request under the effects
 // gate, in its original order: the wire value, the approval, then the other
 // owner's selection.
@@ -100,13 +128,7 @@ func (p Publisher) prepare(ctx context.Context, in wire.ComputerAuthorityPublish
 	if err != nil {
 		return nil, err
 	}
-	selected, err := p.Select(ctx, in, approval)
-	if err != nil {
-		return nil, err
-	}
-	return &publicationsvc.Prepared{Approval: approval, Task: selected, Fence: in.Fence,
-		ExpectedRevision: in.ExpectedStoreRevision, SettingsRevision: in.SettingsRevision,
-		Renewable: in.RenewableOwnerConsent != nil && *in.RenewableOwnerConsent}, nil
+	return p.selected(ctx, in, approval)
 }
 
 // PublicationUnknown is the outcome of a publication whose Store effect may

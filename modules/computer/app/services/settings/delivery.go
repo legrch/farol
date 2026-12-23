@@ -215,6 +215,9 @@ func (s *Service) fence(ctx context.Context) error {
 		return err
 	}
 	s.withdrawn = true
+	s.mu.lock()
+	s.mark()
+	s.mu.unlock()
 	return nil
 }
 

@@ -157,6 +157,37 @@ func TestPublisherPreparesInOrderAndPublishesTheSelection(t *testing.T) {
 	}
 }
 
+// An approval derived from the saved document is published without a request to
+// parse it from, for the same owner and Computer only.
+func TestPublisherPublishesADerivedApproval(t *testing.T) {
+	ctx := context.Background()
+	store := &publisherStore{revision: 4}
+	root := publisherRoot(t, store)
+	calls := 0
+	p := Publisher{OwnerID: "owner", ComputerID: "computer", Root: root,
+		Select: func(context.Context, wire.ComputerAuthorityPublishRequest, authority.Approval) (any, error) {
+			calls++
+			return nil, nil
+		}}
+	if _, err := p.Deactivate(ctx, "withdraw"); err != nil {
+		t.Fatal(err)
+	}
+	approval, err := ParseApproval(json.RawMessage(approvalFixture), "owner", "computer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := wire.ComputerAuthorityPublishRequest{Fence: "1", ExpectedStoreRevision: "4", SettingsRevision: "8"}
+	foreign := approval
+	foreign.ComputerID = "other"
+	if out, err := p.Approved(ctx, "foreign", foreign, request); out != nil || err == nil || calls != 0 {
+		t.Fatal("another Computer's approval reached the selection", out, err, calls)
+	}
+	out, err := p.Approved(ctx, "publish", approval, request)
+	if err != nil || out.StoreRevision != "5" || out.SettingsRevision != "8" || calls != 1 || store.updates != 1 {
+		t.Fatal(out, err, calls, store.updates)
+	}
+}
+
 // The Settings authority needs the owner read and a native workspace before it
 // judges the publication, so their absence is no publication refusal.
 func TestSourceNeedsItsPartsBeforeThePublication(t *testing.T) {

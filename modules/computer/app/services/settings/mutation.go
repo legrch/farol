@@ -134,6 +134,7 @@ func (s *Service) change(ctx context.Context, command ChangeCommand) Outcome {
 			if floor, moved := settings.TaskSourceMoved(before, next); moved {
 				s.mu.lock()
 				s.floor = max(s.floor, floor)
+				s.mark()
 				s.mu.unlock()
 			}
 		}
@@ -147,8 +148,10 @@ func (s *Service) change(ctx context.Context, command ChangeCommand) Outcome {
 	if s.held != nil {
 		s.held = settings.Floored(s.held, s.floor)
 	}
+	s.mark()
+	shown := s.shown()
 	s.mu.unlock()
-	outcome.Document = s.shown()
+	outcome.Document, outcome.Sequence = shown.Document, shown.Sequence
 	return outcome
 }
 
