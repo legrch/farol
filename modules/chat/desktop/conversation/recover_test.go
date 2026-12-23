@@ -1,0 +1,106 @@
+package conversation
+
+import (
+	"context"
+	"encoding/json"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	saved "github.com/legrch/farol/modules/chat/app/services/conversation"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+const (
+	savedOperation = "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11"
+	savedAddress   = "https://chatgpt.com/c/12345678-abcd"
+)
+
+type shelf struct {
+	record *conversation.Record
+	answer repo.SavedConversationWrite
+	err    error
+}
+
+func (s *shelf) Load(context.Context) (*conversation.Record, error) { return s.record, s.err }
+
+func (s *shelf) Save(_ context.Context, record conversation.Record) repo.SavedConversationWrite {
+	s.record = &record
+	return s.answer
+}
+
+func (s *shelf) Clear(context.Context) repo.SavedConversationWrite { return s.answer }
+
+type noon struct{}
+
+func (noon) Now() time.Time                           { return time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC) }
+func (noon) After(time.Duration, func()) client.Alarm { return nil }
+
+type quiet struct{}
+
+func (quiet) Println(...any) {}
+
+func savedMethods(t *testing.T, records *shelf) map[string]desktop.Method {
+	t.Helper()
+	service, err := saved.New(saved.Dependencies{Gate: new(sync.Mutex), Records: records, Clock: noon{}, Log: quiet{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Saved(service)
+}
+
+func ask(t *testing.T, methods map[string]desktop.Method, name, body string) (status, code, data string) {
+	t.Helper()
+	outcome, err := methods["chat.conversation."+name].Handle(context.Background(), desktop.Request{OperationID: "effect", Body: json.RawMessage(body)})
+	if err != nil {
+		t.Fatal(name, body, err)
+	}
+	return outcome.Status, outcome.Code, string(outcome.Data)
+}
+
+// Where the record is kept is the launch's: no request can name it, and none is
+// concurrent.
+func TestSavedNamesNoPlace(t *testing.T) {
+	methods := savedMethods(t, &shelf{})
+	if len(methods) != 3 {
+		t.Fatal(len(methods))
+	}
+	for name, method := range methods {
+		if method.Concurrent {
+			t.Error(name, "is concurrent")
+		}
+		for _, body := range []string{`{"state":"/tmp/other"}`, `{"directory":"/tmp/other"}`, `[]`, ``} {
+			outcome, err := method.Handle(context.Background(), desktop.Request{OperationID: "effect", Body: json.RawMessage(body)})
+			if err != nil || outcome.Status != "refused" {
+				t.Error(name, body, outcome, err)
+			}
+		}
+		unidentified, err := method.Handle(context.Background(), desktop.Request{Body: json.RawMessage(`{}`)})
+		if err != nil || unidentified.Status != "refused" {
+			t.Error(name, unidentified, err)
+		}
+	}
+}
+
+func TestRecoverAnswersTheViewAndTheAddress(t *testing.T) {
+	record := &conversation.Record{State: conversation.RecordRetained, OperationID: savedOperation, Address: savedAddress}
+	status, code, data := ask(t, savedMethods(t, &shelf{record: record}), "recover", `{}`)
+	if status != "ok" || code != "" || data != `{"state":"retained","continuity":"retained","address":"`+savedAddress+`"}` {
+		t.Error(status, code, data)
+	}
+	if status, _, data := ask(t, savedMethods(t, &shelf{}), "recover", `{}`); status != "ok" || data != `{"state":"new","continuity":"not_observed"}` {
+		t.Error(status, data)
+	}
+	fixture := &conversation.Record{State: conversation.RecordRetained, Address: "http://127.0.0.1:4173/chatgpt/c/12345678"}
+	status, _, data = ask(t, savedMethods(t, &shelf{record: fixture}), "recover", `{"fixtureOrigin":"http://127.0.0.1:4173"}`)
+	if status != "ok" || data != `{"state":"retained","continuity":"retained","address":"`+fixture.Address+`"}` {
+		t.Error(status, data)
+	}
+	status, code, _ = ask(t, savedMethods(t, &shelf{err: repo.ErrSavedConversationCorrupt}), "recover", `{}`)
+	if status != "refused" || code != "CHATGPT_CONVERSATION_STATE_CORRUPT" {
+		t.Error(status, code)
+	}
+}

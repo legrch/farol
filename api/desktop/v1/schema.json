@@ -157,6 +157,9 @@
     "chat.operation.discard": "effect",
     "chat.operation.recover": "effect",
     "chat.operation.read": "read",
+    "chat.conversation.recover": "effect",
+    "chat.conversation.retain": "effect",
+    "chat.conversation.remove": "effect",
     "release.update.open": "effect",
     "release.update.status": "read",
     "release.update.check": "effect",
@@ -7670,6 +7673,77 @@
           "optional": true
         },
         "code": { "type": "string", "maxBytes": 1024, "optional": true }
+      }
+    },
+    "ChatSavedRecover": {
+      "type": "object",
+      "fields": {
+        "fixtureOrigin": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 8192,
+          "optional": true,
+          "description": "The loopback page of an end-to-end test, whose conversations are then canonical; absent for none."
+        }
+      }
+    },
+    "ChatSavedRetain": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "outcome": {
+          "type": "string",
+          "values": [
+            "completed",
+            "not_authenticated",
+            "failed_before_submit",
+            "outcome_unknown"
+          ]
+        },
+        "routed": {
+          "type": "boolean",
+          "description": "The page that ran the task is still there."
+        },
+        "address": {
+          "type": "string",
+          "maxBytes": 8192,
+          "optional": true,
+          "description": "What that page gave; absent for none."
+        }
+      }
+    },
+    "ChatSaved": {
+      "type": "object",
+      "fields": {
+        "state": {
+          "type": "string",
+          "values": ["new", "retained", "review_required", "unavailable"]
+        },
+        "continuity": {
+          "type": "string",
+          "values": [
+            "not_observed",
+            "retained",
+            "review_required",
+            "unavailable"
+          ],
+          "description": "What a task reports of the conversation."
+        },
+        "refusal": {
+          "type": "string",
+          "values": [
+            "CHATGPT_CONVERSATION_STATE_FAILED",
+            "CHATGPT_CONVERSATION_REVIEW_REQUIRED"
+          ],
+          "optional": true,
+          "description": "Why a new task is not admitted over the record; absent admits."
+        },
+        "address": {
+          "type": "string",
+          "maxBytes": 8192,
+          "optional": true,
+          "description": "The retained address a start opens."
+        }
       }
     },
     "ChatOperationRead": {

@@ -1,10 +1,8 @@
 // Package conversation keeps the one saved ChatGPT conversation of a profile in
 // <state>/chatgpt-conversation/chatgpt-conversation.json. The names, bytes, mode and bounds are
-// those of the TypeScript store (src/apps/desktop/chatgpt/conversations.ts), so
-// either language reads what the other wrote;
-// tests/fixtures/retained-conversation-records.json states them.
-//
-// Nothing opens this repository yet: the TypeScript store still owns the file.
+// those of the TypeScript store this replaced, so an old profile opens and a
+// revert reads what this wrote; tests/fixtures/retained-conversation-records.json
+// states them as that store wrote and read them.
 package conversation
 
 import (

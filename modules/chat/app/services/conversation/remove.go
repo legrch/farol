@@ -1,0 +1,34 @@
+package conversation
+
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/modules/chat/domain/conversation"
+)
+
+// RemoveCommand is the owner's reset.
+type RemoveCommand struct{}
+
+// RemoveResult is the conversation after the record is gone.
+type RemoveResult struct{ Known }
+
+// Remove forgets the conversation. A profile that knows nothing of its record
+// does not touch the file. A removal that wrote nothing leaves the view as it
+// was; one that is not proven leaves the profile knowing nothing.
+func (s *Service) Remove(ctx context.Context, _ RemoveCommand) (*RemoveResult, error) {
+	s.parts.Gate.Lock()
+	defer s.parts.Gate.Unlock()
+	if !s.saved.Available {
+		return nil, ErrUnavailable
+	}
+	switch s.parts.Records.Clear(ctx) {
+	case repo.SavedConversationWritten:
+		s.saved = conversation.Saved{Available: true}
+		return &RemoveResult{Known: s.known()}, nil
+	case repo.SavedConversationRefused:
+		return nil, ErrUnavailable
+	}
+	s.saved = conversation.Saved{}
+	return nil, ErrUnconfirmed
+}

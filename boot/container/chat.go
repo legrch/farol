@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/app/services/approval"
 	chatarchive "github.com/legrch/farol/modules/chat/app/services/archive"
+	chatsaved "github.com/legrch/farol/modules/chat/app/services/conversation"
 	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
 	chathistory "github.com/legrch/farol/modules/chat/app/services/history"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
@@ -41,6 +42,7 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/model"
 	turntasks "github.com/legrch/farol/modules/chat/infra/peer/task"
 	"github.com/legrch/farol/modules/chat/infra/repos/admission"
+	savedrepo "github.com/legrch/farol/modules/chat/infra/repos/conversation"
 	operationrepo "github.com/legrch/farol/modules/chat/infra/repos/operation"
 	"github.com/legrch/farol/modules/chat/infra/result"
 	"github.com/legrch/farol/modules/chat/infra/sse"
@@ -305,6 +307,21 @@ func chatOperations(state func(func(string) error) error, buildID string) (owned
 		owned, err = chatoperation.New(chatoperation.Dependencies{
 			Gate: gate.New(), Records: records, Lease: held, Clock: turnclock.System{}, Log: log.Default(),
 		})
+		return err
+	})
+	return owned, err
+}
+
+// savedChat is the one owner of the saved ChatGPT conversation, over the same
+// state directory. It reads nothing until the host asks; a launch without a
+// state directory has none, and its calls are refused.
+func savedChat(state func(func(string) error) error) (owned *chatsaved.Service, err error) {
+	err = state(func(directory string) error {
+		records, err := savedrepo.New(directory)
+		if err != nil {
+			return err
+		}
+		owned, err = chatsaved.New(chatsaved.Dependencies{Gate: gate.New(), Records: records, Clock: turnclock.System{}, Log: log.Default()})
 		return err
 	})
 	return owned, err
