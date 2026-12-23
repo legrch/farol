@@ -68,7 +68,9 @@ func (v *verification) stale(ctx context.Context, code string) *VerifyResult {
 		return v.refuse(code)
 	}
 	before := v.s.deps.Records.Current(ctx)
-	recorded := v.s.deps.Records.Withdraw(context.WithoutCancel(ctx), []settings.Observation{v.evidence}, facts.Closed)
+	kept, cancel := v.s.kept(ctx)
+	defer cancel()
+	recorded := v.s.deps.Records.Withdraw(kept, []settings.Observation{v.evidence}, facts.Closed)
 	switch {
 	// The saved evidence moved on: the refusal itself stands.
 	case recorded.Status != Done && recorded.Code == rules.CodeRootChanged:
@@ -122,7 +124,9 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 		if code := v.admission(); code != "" {
 			return v.refuse(code), nil
 		}
-		bound := s.deps.Records.Bind(context.WithoutCancel(ctx), settings.BindCommand{WorkspaceID: w.WorkspaceID,
+		kept, cancel := s.kept(ctx)
+		defer cancel()
+		bound := s.deps.Records.Bind(kept, settings.BindCommand{WorkspaceID: w.WorkspaceID,
 			ExpectedRevision: state.Revision, ExpectedRoot: w.Root, RootIdentity: *measured})
 		if bound.Status != Done {
 			return v.answer(passed(bound)), nil
@@ -193,7 +197,9 @@ func (s *Service) record(ctx context.Context, command VerifyCommand, w snapshot.
 	}
 	at := moment(s.deps.Now())
 	root := w.Root
-	return s.deps.Records.Verify(context.WithoutCancel(ctx), capability.FolderVerification{
+	kept, cancel := s.kept(ctx)
+	defer cancel()
+	return s.deps.Records.Verify(kept, capability.FolderVerification{
 		Revision: command.ExpectedRevision,
 		Command: settings.VerifyCommand{
 			WorkspaceID: w.WorkspaceID, Profile: "computer.local." + string(w.Access) + "/1", RuntimeGeneration: runtime,

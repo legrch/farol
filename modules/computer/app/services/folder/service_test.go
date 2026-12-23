@@ -81,7 +81,7 @@ func opened(t *testing.T, name string) (*world, *Service) {
 	if w.doc == nil {
 		t.Fatal("no document", name)
 	}
-	return w, New(Dependencies{Records: w, Roots: w, Browser: w, Edits: w, Connector: w,
+	return w, New(Dependencies{WithTimeout: context.WithTimeout, Records: w, Roots: w, Browser: w, Edits: w, Connector: w,
 		BuildID: strings.Repeat("a", 64), Home: "/farol-folders/home",
 		Now: func() time.Time { return w.now },
 		NewID: func() string {
@@ -274,5 +274,81 @@ func TestATimeIsSpelledAsTheFileSpellsIt(t *testing.T) {
 	at := time.Date(2026, 10, 4, 12, 0, 0, 5_000_000, time.FixedZone("x", 3*3600))
 	if moment(at) != "2026-10-04T09:00:00.005Z" {
 		t.Fatal(moment(at))
+	}
+}
+
+// limited fails a record write whose context the caller can end or which has no
+// time limit.
+type limited struct {
+	*world
+	writes map[string]bool
+}
+
+func (l limited) seen(ctx context.Context, kind string) {
+	l.t.Helper()
+	l.writes[kind] = true
+	if _, bounded := ctx.Deadline(); !bounded || ctx.Err() != nil {
+		l.t.Error(kind, "was written under", ctx.Err(), bounded)
+	}
+}
+
+func (l limited) Add(ctx context.Context, c settings.AddCommand) capability.Recorded {
+	l.seen(ctx, "add")
+	return l.world.Add(ctx, c)
+}
+func (l limited) Check(ctx context.Context, c settings.CheckCommand) capability.Recorded {
+	l.seen(ctx, "check")
+	return l.world.Check(ctx, c)
+}
+func (l limited) Bind(ctx context.Context, c settings.BindCommand) capability.Recorded {
+	l.seen(ctx, "bind")
+	return l.world.Bind(ctx, c)
+}
+func (l limited) Verify(ctx context.Context, c capability.FolderVerification) capability.Recorded {
+	l.seen(ctx, "verify")
+	return l.world.Verify(ctx, c)
+}
+func (l limited) Withdraw(ctx context.Context, o []settings.Observation, closed bool) capability.Recorded {
+	l.seen(ctx, "withdraw")
+	return l.world.Withdraw(ctx, o, closed)
+}
+func (l limited) ClearEdit(ctx context.Context, operationID string) capability.Recorded {
+	l.seen(ctx, "clear")
+	return l.world.ClearEdit(ctx, operationID)
+}
+func (l limited) ReleaseEdit(ctx context.Context, operationID string) {
+	l.seen(ctx, "release")
+	l.world.ReleaseEdit(ctx, operationID)
+}
+
+func TestEveryRecordWriteIsDetachedAndBounded(t *testing.T) {
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	writes := map[string]bool{}
+	over := func(document string) (*world, *Service) {
+		w, s := opened(t, document)
+		s.deps.Records = limited{w, writes}
+		return w, s
+	}
+	_, s := over("ready")
+	_, _ = s.Verify(ended, VerifyCommand{WorkspaceID: folderA})
+	_, _ = s.Check(ended, CheckCommand{WorkspaceID: folderA})
+	_, _ = s.Verify(ended, VerifyCommand{WorkspaceID: "00000000-0000-4000-8000-00000000000b"})
+	w, s := over("ready")
+	delete(w.disk, "/farol-folders/a")
+	_, _ = s.Withdraw(ended, WithdrawCommand{})
+	_, s = over("legacy")
+	_, _ = s.Acknowledge(context.Background(), AcknowledgeCommand{OperationID: pendedA})
+	w, s = over("write")
+	w.offered = completed
+	_, _ = s.Apply(ended, ApplyCommand{OperationID: previewed(t, s), OldText: "a", NewText: "b"})
+	w, s = over("ready")
+	picked := must[*PickResult](t)(s.Pick(context.Background(), PickCommand{Picked: Picked{Answer: PickChosen, Root: "/farol-folders/c",
+		Label: "c", Identity: w.disk["/farol-folders/c"]}}))
+	_, _ = s.Add(ended, AddCommand{SelectionID: picked.SelectionID})
+	for _, kind := range []string{"add", "check", "bind", "verify", "withdraw", "clear", "release"} {
+		if !writes[kind] {
+			t.Error(kind, "was not reached")
+		}
 	}
 }

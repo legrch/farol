@@ -68,6 +68,19 @@ type Dependencies struct {
 	// Now keeps its monotonic reading: a pick and a preview end by either clock.
 	Now   func() time.Time
 	NewID func() string
+	// WithTimeout is the context function of that name, injected because this
+	// layer may not reach it. It bounds a record write.
+	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+}
+
+// How long a record write may take once its request no longer bounds it.
+const recordLimit = 10 * time.Second
+
+// kept is the context of a record write, which is finished whatever becomes of
+// the caller: ended between the save of the document and its serving, it would
+// leave the two apart. The write has its own time limit instead.
+func (s *Service) kept(ctx context.Context) (context.Context, context.CancelFunc) {
+	return s.deps.WithTimeout(context.WithoutCancel(ctx), recordLimit)
 }
 
 // gate is a lock held by filling it.

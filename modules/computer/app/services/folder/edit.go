@@ -2,6 +2,7 @@ package folder
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
@@ -259,14 +260,21 @@ func (s *Service) Apply(ctx context.Context, command ApplyCommand) (*ApplyResult
 		defer s.mu.unlock()
 		s.editing = false
 	}()
-	ctx = context.WithoutCancel(ctx)
 	// The writer's hold covers the attempt and its record, not the later
 	// delivery to the owner.
-	defer s.deps.Records.ReleaseEdit(ctx, waiting.OperationID)
+	defer func() {
+		kept, cancel := s.kept(ctx)
+		defer cancel()
+		s.deps.Records.ReleaseEdit(kept, waiting.OperationID)
+	}()
+	// The edit goes under the caller's request: one that has ended sends nothing.
 	offer, err := s.deps.Edits.Apply(ctx, capability.FolderEdit{OperationID: waiting.OperationID, Generation: waiting.generation,
 		WorkspaceID: waiting.WorkspaceID, RelativePath: waiting.RelativePath, BeforeSHA256: waiting.BeforeSHA256,
 		OldText: command.OldText, NewText: command.NewText})
-	if err != nil || offer == nil {
+	switch {
+	case errors.Is(err, capability.EditUnsent):
+		return &ApplyResult{Outcome: refused(rules.CodeMutationFailed)}, nil
+	case err != nil || offer == nil:
 		return &ApplyResult{Outcome: unknown(rules.CodeMutationUnknown)}, nil
 	}
 	outcome, mutation := s.delivered(*offer, false)

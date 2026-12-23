@@ -2,6 +2,7 @@ package folder
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	rules "github.com/legrch/farol/modules/computer/domain/folder"
@@ -49,10 +50,11 @@ func (s *Service) Observe(ctx context.Context, query ObserveQuery) (*ObserveResu
 	if held.Backend == "" {
 		return &ObserveResult{Outcome: unknown(rules.CodeMutationUnknown), Historical: true}, nil
 	}
-	// Offering an uncertainty may withdraw the verification, so it is finished
-	// whatever becomes of the caller.
-	offer, err := s.deps.Edits.Observe(context.WithoutCancel(ctx), held)
-	if err != nil || offer == nil {
+	offer, err := s.deps.Edits.Observe(ctx, held)
+	switch {
+	case errors.Is(err, capability.EditUnsent):
+		return &ObserveResult{Outcome: refused(rules.CodeResultPending)}, nil
+	case err != nil || offer == nil:
 		return &ObserveResult{Outcome: unknown(rules.CodeMutationUnknown)}, nil
 	}
 	outcome, mutation := s.delivered(*offer, true)
@@ -75,14 +77,25 @@ func (s *Service) Acknowledge(ctx context.Context, command AcknowledgeCommand) (
 	if code != "" {
 		return &AcknowledgeResult{refused(code)}, nil
 	}
-	ctx = context.WithoutCancel(ctx)
+	// A request that has ended clears nothing.
+	if ctx.Err() != nil {
+		return &AcknowledgeResult{refused(rules.CodeResultPending)}, nil
+	}
 	if held.Backend == "" {
-		return &AcknowledgeResult{passed(s.deps.Records.ClearEdit(ctx, held.OperationID))}, nil
+		kept, cancel := s.kept(ctx)
+		defer cancel()
+		return &AcknowledgeResult{passed(s.deps.Records.ClearEdit(kept, held.OperationID))}, nil
 	}
 	s.mu.lock()
 	receipt, offered := s.receipts[held.OperationID]
 	s.mu.unlock()
-	if !offered || s.deps.Edits.Acknowledge(ctx, receipt) != nil {
+	if !offered {
+		return &AcknowledgeResult{unknown(rules.CodeMutationUnknown)}, nil
+	}
+	switch err := s.deps.Edits.Acknowledge(ctx, receipt); {
+	case errors.Is(err, capability.EditUnsent):
+		return &AcknowledgeResult{refused(rules.CodeResultPending)}, nil
+	case err != nil:
 		return &AcknowledgeResult{unknown(rules.CodeMutationUnknown)}, nil
 	}
 	s.mu.lock()

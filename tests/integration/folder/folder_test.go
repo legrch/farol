@@ -441,7 +441,7 @@ func open(t *testing.T, text string) *desktop {
 	must(t, err)
 	d.service = service.New(service.Dependencies{
 		Records: records{adapter.Records{Settings: d.owner}, d}, Roots: d, Browser: d, Edits: d, Connector: d,
-		BuildID: buildID, Home: home,
+		BuildID: buildID, Home: home, WithTimeout: context.WithTimeout,
 		Now: func() time.Time { return start.Add(d.later) },
 		NewID: func() string {
 			if len(d.step.IDs) == 0 {

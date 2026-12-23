@@ -74,7 +74,9 @@ func (s *Service) Withdraw(ctx context.Context, command WithdrawCommand) (*Withd
 	case command.Facts.Agent || s.running(command.Facts):
 		out.Outcome = refused(rules.CodeConnector)
 	default:
-		recorded := s.deps.Records.Withdraw(context.WithoutCancel(ctx), found, command.Facts.Closed)
+		kept, cancel := s.kept(ctx)
+		defer cancel()
+		recorded := s.deps.Records.Withdraw(kept, found, command.Facts.Closed)
 		out.Outcome = passed(recorded)
 		out.Settled = recorded.Status == Done
 		out.Withdrawn = out.Settled

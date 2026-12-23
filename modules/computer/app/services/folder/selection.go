@@ -143,7 +143,9 @@ func (s *Service) Add(ctx context.Context, command AddCommand) (*AddResult, erro
 		return refuse(rules.CodeInput)
 	}
 	identity := picked.Identity
-	recorded := s.deps.Records.Add(context.WithoutCancel(ctx), settings.AddCommand{
+	kept, cancel := s.kept(ctx)
+	defer cancel()
+	recorded := s.deps.Records.Add(kept, settings.AddCommand{
 		WorkspaceID: s.deps.NewID(), Root: picked.Root, Label: label, Home: s.deps.Home, Access: access,
 		RootIdentity: &identity,
 	})

@@ -2,6 +2,7 @@ package capability
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/document"
@@ -96,6 +97,10 @@ type FolderContent struct {
 	Bytes                     uint64
 	SHA256                    string
 }
+
+// EditUnsent marks a failure of FolderEdits which proves that no edit was sent
+// and nothing was written. Any other failure leaves both open.
+var EditUnsent = errors.New("folder edit was not sent")
 
 // FolderEdits is the owner of the one guarded edit: it saves the pending
 // publication, sends the edit once and offers what became of it. No method

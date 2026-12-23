@@ -2,6 +2,7 @@ package folder
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"sync"
@@ -10,7 +11,10 @@ import (
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
+	service "github.com/legrch/farol/modules/computer/app/services/folder"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	rules "github.com/legrch/farol/modules/computer/domain/folder"
+	"github.com/legrch/farol/modules/computer/domain/settings"
 )
 
 const (
@@ -28,18 +32,31 @@ type pended struct {
 	snapshot delivery.Snapshot
 	out      *delivery.Outcome
 	sent     []delivery.EditInput
+	// loading, saving and executing run inside the call of that name.
+	loading, saving, executing func(context.Context)
 }
 
-func (p *pended) Load(context.Context) (delivery.Snapshot, error) { return p.snapshot, nil }
-func (p *pended) CompareAndSet(_ context.Context, c delivery.Change) (delivery.SaveResult, error) {
+func during(ctx context.Context, hook func(context.Context)) {
+	if hook != nil {
+		hook(ctx)
+	}
+}
+
+func (p *pended) Load(ctx context.Context) (delivery.Snapshot, error) {
+	during(ctx, p.loading)
+	return p.snapshot, ctx.Err()
+}
+func (p *pended) CompareAndSet(ctx context.Context, c delivery.Change) (delivery.SaveResult, error) {
+	defer during(ctx, p.saving)
 	p.snapshot.Revision++
 	p.snapshot.Pending = c.Next
 	p.snapshot.VerificationInvalidated = p.snapshot.VerificationInvalidated || c.InvalidateVerification
 	readback := p.snapshot
 	return delivery.SaveResult{Publication: delivery.Committed, Readback: &readback}, nil
 }
-func (p *pended) Execute(_ context.Context, s delivery.Selection, r delivery.EditInput) (*delivery.Outcome, error) {
+func (p *pended) Execute(ctx context.Context, s delivery.Selection, r delivery.EditInput) (*delivery.Outcome, error) {
 	p.sent = append(p.sent, r)
+	defer during(ctx, p.executing)
 	before := r.Operation.ExpectedSHA256
 	p.out = &delivery.Outcome{OperationID: s.OperationID, WorkspaceID: r.WorkspaceID, ComputerGeneration: s.ComputerGeneration,
 		Phase: "completed", Publication: "durable", Receipt: &delivery.EffectReceipt{Operation: "edit",
@@ -102,4 +119,174 @@ func TestAnUncomposedOwnerTakesNoEdit(t *testing.T) {
 	if e.Ready(ctx) == nil || applied == nil || observed == nil || e.Acknowledge(ctx, capability.FolderReceipt{}) == nil {
 		t.Fatal("an absent owner was used")
 	}
+}
+
+// held counts the releases of the writer's hold over the real records.
+type held struct {
+	capability.FolderRecords
+	released int
+}
+
+func (h *held) ReleaseEdit(ctx context.Context, operationID string) {
+	if ctx.Err() == nil {
+		h.released++
+	}
+	h.FolderRecords.ReleaseEdit(ctx, operationID)
+}
+
+// picked answers the preview's read of the chosen file.
+type picked struct{ capability.FolderBrowser }
+
+func (picked) Snapshot(_ context.Context, s capability.FolderScope) (*capability.FolderContent, error) {
+	return &capability.FolderContent{Root: capability.FolderRoot{Path: "/farol-folders/a", Device: "1", Inode: "2"},
+		WorkspaceID: s.WorkspaceID, RelativePath: s.RelativePath, Bytes: 4, SHA256: strings.Repeat("a", 64)}, nil
+}
+
+// commands is the folder owner over the real writer of a recorded document and
+// the real delivery owner of its generation.
+func commands(t *testing.T, document string) (*service.Service, *held, *Edits, *pended) {
+	t.Helper()
+	kept, _ := records(t, document)
+	hold := &held{FolderRecords: kept}
+	adapter, port := edits(t)
+	state, err := settings.Read(kept.Current(context.Background()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	port.snapshot.Current.Generation = state.Computer.Generation
+	made := 0
+	owner := service.New(service.Dependencies{WithTimeout: context.WithTimeout, Records: hold, Browser: picked{}, Edits: &adapter, Now: clock{}.Now,
+		NewID: func() string { made++; return "00000000-0000-4000-8000-0000000000e" + strconv.Itoa(made) }})
+	return owner, hold, &adapter, port
+}
+
+func previewed(t *testing.T, owner *service.Service) string {
+	t.Helper()
+	ctx := context.Background()
+	admitted, err := owner.Prepare(ctx, service.PrepareCommand{WorkspaceID: folderA})
+	if err != nil || admitted.Status != service.Done {
+		t.Fatal(admitted, err)
+	}
+	shown, err := owner.Preview(ctx, service.PreviewCommand{WorkspaceID: folderA, Answer: service.PickChosen, Path: admitted.Root + "/a.txt"})
+	if err != nil || shown.Status != service.Done {
+		t.Fatal(shown, err)
+	}
+	return shown.Preview.OperationID
+}
+
+func applied(t *testing.T, ctx context.Context, owner *service.Service, id string) service.Outcome {
+	t.Helper()
+	result, err := owner.Apply(ctx, service.ApplyCommand{OperationID: id, OldText: "a", NewText: "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result.Outcome
+}
+
+func answered(t *testing.T, label string, got service.Outcome, status service.Status, code string) {
+	t.Helper()
+	if got.Status != status || got.Code != code {
+		t.Error(label, "answered", got.Status, got.Code)
+	}
+}
+
+// sought is a publication that waits for the request to end.
+func sought(e *Edits, end func()) {
+	e.Publication = func(ctx context.Context, _ uint64) (connector.Publication, error) {
+		end()
+		select {
+		case <-ctx.Done():
+			return connector.Publication{}, ctx.Err()
+		case <-time.After(2 * time.Second):
+			return connector.Publication{}, errors.New("SYNTHETIC_STALLED")
+		}
+	}
+}
+
+func TestAnEditOfAnEndedRequestIsNotSent(t *testing.T) {
+	for name, one := range map[string]struct {
+		arrange func(cancel context.CancelFunc, e *Edits, p *pended)
+		status  service.Status
+		code    string
+		sent    int
+	}{
+		"before admission": {func(cancel context.CancelFunc, _ *Edits, _ *pended) { cancel() },
+			service.Refused, rules.CodeMutationFailed, 0},
+		"while the publication is sought": {func(cancel context.CancelFunc, e *Edits, _ *pended) { sought(e, cancel) },
+			service.Refused, rules.CodeMutationFailed, 0},
+		"a deadline on a stalled publication": {func(_ context.CancelFunc, e *Edits, _ *pended) { sought(e, func() {}) },
+			service.Refused, rules.CodeMutationFailed, 0},
+		"before the pending publication": {func(cancel context.CancelFunc, _ *Edits, p *pended) {
+			p.loading = func(context.Context) { cancel() }
+		}, service.Refused, rules.CodeMutationFailed, 0},
+		"during the pending publication": {func(cancel context.CancelFunc, _ *Edits, p *pended) {
+			p.saving = func(context.Context) { cancel() }
+		}, service.Unknown, rules.CodeMutationUnknown, 0},
+		"after dispatch": {func(cancel context.CancelFunc, _ *Edits, p *pended) {
+			p.executing = func(context.Context) { cancel() }
+		}, service.Unknown, rules.CodeMutationUnknown, 1},
+	} {
+		owner, hold, adapter, port := commands(t, "write")
+		id := previewed(t, owner)
+		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		one.arrange(cancel, adapter, port)
+		answered(t, name, applied(t, ctx, owner, id), one.status, one.code)
+		cancel()
+		if len(port.sent) != one.sent || hold.released != 1 {
+			t.Error(name, "sent", len(port.sent), "released", hold.released)
+		}
+		answered(t, name+" again", applied(t, context.Background(), owner, id), service.Refused, rules.CodePreviewNotFound)
+		if len(port.sent) != one.sent {
+			t.Error(name, "was sent again")
+		}
+	}
+}
+
+// The delivery owner reads its store once in a lifetime, so a request that has
+// already ended must not be the one that reads it.
+func TestAnEndedRequestLeavesTheDeliveryOwnerUsable(t *testing.T) {
+	owner, _, _, port := commands(t, "write")
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	id := previewed(t, owner)
+	answered(t, "ended", applied(t, ended, owner, id), service.Refused, rules.CodeMutationFailed)
+	id = previewed(t, owner)
+	answered(t, "next", applied(t, context.Background(), owner, id), service.Done, "")
+	if len(port.sent) != 1 {
+		t.Fatal(len(port.sent))
+	}
+}
+
+func TestAnEndedRequestNeitherObservesNorAcknowledges(t *testing.T) {
+	const saved = "00000000-0000-4000-8000-0000000000ee"
+	ctx := context.Background()
+	ended, cancel := context.WithCancel(ctx)
+	cancel()
+	owner, _, _, port := commands(t, "pending")
+	port.snapshot.Pending = &delivery.Pending{Backend: "go-owner-v2", OperationID: saved, ProfileID: profile, WorkspaceID: folderA,
+		RelativePath: "notes/a.txt", ComputerGeneration: port.snapshot.Current.Generation,
+		BeforeSHA256: strings.Repeat("f", 64), SubmittedAt: "2026-10-04T08:59:00.000Z"}
+	port.out = &delivery.Outcome{OperationID: saved, WorkspaceID: folderA, ComputerGeneration: port.snapshot.Current.Generation,
+		Phase: "failed", Publication: "durable", Failure: &delivery.Failure{Code: "WORKSPACE_MUTATION_CONFLICT", Source: "operation-store"}}
+	observe := func(c context.Context) service.Outcome {
+		result, err := owner.Observe(c, service.ObserveQuery{OperationID: saved})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result.Outcome
+	}
+	acknowledge := func(c context.Context) service.Outcome {
+		result, err := owner.Acknowledge(c, service.AcknowledgeCommand{OperationID: saved})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result.Outcome
+	}
+	answered(t, "observe ended", observe(ended), service.Refused, rules.CodeResultPending)
+	answered(t, "observe", observe(ctx), service.Done, "WORKSPACE_MUTATION_CONFLICT")
+	answered(t, "acknowledge ended", acknowledge(ended), service.Refused, rules.CodeResultPending)
+	if port.snapshot.Pending == nil {
+		t.Fatal("an ended request cleared the record")
+	}
+	answered(t, "acknowledge", acknowledge(ctx), service.Done, "")
 }

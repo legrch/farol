@@ -51,6 +51,14 @@ Decided differences:
   `WORKSPACE_READ_FAILED`, a verification `WORKSPACE_VERIFICATION_FAILED`, and
   neither records or withdraws anything. An inspection that the system refuses
   still withdraws, as before.
+- An edit, an observation and an acknowledgement go under the caller's request.
+  Where it has ended and the delivery proves that nothing was sent or written,
+  an edit is refused as `WORKSPACE_MUTATION_FAILED`, the two others as
+  `WORKSPACE_MUTATION_RESULT_PENDING`; any doubt stays unknown. A record write
+  is finished whatever becomes of the request, under its own limit of 10
+  seconds, so that a saved document is not left unserved. The settings owner's
+  turn and the file write itself take no context, so the limit does not reach
+  them.
 - A pick ends by either clock, monotonic or wall, as a preview does.
 - A label or an identifier the file cannot carry is refused before the writer is
   asked.
