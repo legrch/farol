@@ -119,6 +119,23 @@ func ParseCounters(raw []byte) (Counters, bool) {
 	return out, true
 }
 
+// Empty reports that there is nothing to add.
+func (c Counters) Empty() bool {
+	return c.UnmappedCodes == 0 && c.RejectedMetadata == 0 && len(c.RecentRejections) == 0 && c.WriteFailures == 0 &&
+		c.DroppedEntries == 0 && c.UnrecordedUncertainEntries == 0
+}
+
+// Unfit counts one event whose row does not fit the schema: it is refused and
+// lost, and its place in the schema is not named.
+func Unfit(event Observation) Counters {
+	out := Counters{RejectedMetadata: 1, DroppedEntries: 1,
+		RecentRejections: []Rejection{{Kind: event.Kind, Issues: []Issue{{Path: "(root)", Code: "custom"}}}}}
+	if event.Uncertain {
+		out.UnrecordedUncertainEntries = 1
+	}
+	return out
+}
+
 // Settle orders the entries oldest first, drops a start whose observation is
 // among them and keeps the newest limit.
 func Settle(entries []Entry, limit int) []Entry {

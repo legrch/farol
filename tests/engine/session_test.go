@@ -18,16 +18,16 @@ import (
 // recorder is the writer name of the MCP adapter's log rows.
 const recorder = "1790000000000-00000000-0000-4000-8000-000000000001"
 
-// row is one row of the operations log as the adapter writes it after a call:
+// event is one event of the operations log as the adapter sends it after a call:
 // the tool, the path and the outcome, never what was read or written.
-func row(t *testing.T, id int, kind, relative string) json.RawMessage {
+func event(t *testing.T, kind, relative string) json.RawMessage {
 	t.Helper()
 	target := map[string]any{}
 	if relative != "" {
 		target["relativePath"] = relative
 	}
-	raw, err := json.Marshal(map[string]any{"id": fmt.Sprintf("00000000-0000-4000-8000-%012d", id), "at": time.Now().UnixMilli(),
-		"source": "ChatGPT", "kind": kind, "target": target, "outcome": "done", "code": nil, "durationMs": 1})
+	raw, err := json.Marshal(map[string]any{"at": time.Now().UnixMilli(), "source": "ChatGPT", "kind": kind, "target": target,
+		"durationMs": 1, "answered": map[string]any{"value": map[string]any{"ok": true}}})
 	must(t, err)
 	return raw
 }
@@ -79,7 +79,7 @@ func TestAConnectorSessionIsServedRecordedAndStopped(t *testing.T) {
 	var rows []wire.OperationLogItem
 	record := func(kind, relative string) {
 		workspace := workspaceID
-		rows = append(rows, wire.OperationLogItem{WorkspaceId: &workspace, Entry: row(t, len(rows)+1, kind, relative)})
+		rows = append(rows, wire.OperationLogItem{WorkspaceId: &workspace, Event: event(t, kind, relative)})
 	}
 	c.discover()
 	record("computer_workspace_catalogue", "")
@@ -96,10 +96,10 @@ func TestAConnectorSessionIsServedRecordedAndStopped(t *testing.T) {
 	content(t, file, after)
 	record("computer_workspace_edit", "status.txt")
 	// A row that carries contents is not kept.
-	leaking := json.RawMessage(strings.Replace(string(row(t, 90, "computer_workspace_read", "status.txt")), `"target":{`, `"target":{"content":"status = published",`, 1))
+	leaking := json.RawMessage(strings.Replace(string(event(t, "computer_workspace_read", "status.txt")), `"target":{`, `"target":{"content":"status = published",`, 1))
 	workspace := workspaceID
 	kept := data[wire.OperationLogAppendResponse](t, "OperationLogAppendResponse", c.ok("operation.log.append",
-		wire.OperationLogAppendRequest{Writer: recorder, Entries: append(rows, wire.OperationLogItem{WorkspaceId: &workspace, Entry: leaking})}, ""))
+		wire.OperationLogAppendRequest{Writer: recorder, Entries: append(rows, wire.OperationLogItem{WorkspaceId: &workspace, Event: leaking})}, ""))
 	if strings.Join(kept.Entries, " ") != "kept kept kept kept refused" {
 		t.Fatalf("appended: %v", kept.Entries)
 	}

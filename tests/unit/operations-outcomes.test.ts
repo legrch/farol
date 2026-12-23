@@ -6,11 +6,7 @@ import {
   mappedOperationOutcome,
   type OperationOutcomeCode,
 } from "../../apps/desktop/renderer/operation-outcomes";
-import {
-  operationResult,
-  observedOperationResult,
-  observeOperation,
-} from "../../apps/desktop/operations/observe";
+import { observeOperation } from "../../apps/desktop/operations/observe";
 import { createTotalOperationsRecorder } from "../../apps/desktop/operations/recorder";
 import { recordedModelTurn } from "../../apps/desktop/operations/model-turn";
 import { declaredOperationOutcomes } from "./operations-outcome-inventory";
@@ -37,7 +33,7 @@ const closedContractCoverage: [
 
 const metadata = { source: "You", kind: "general.update", target: {} } as const;
 
-it("preserves original Computer Stop and C4 transition phase certainty", () => {
+it("gives original Computer Stop and C4 transition phases their certainty", () => {
   // Dispatch/effect intents may have crossed their effect boundary already.
   // ACKs establish only the named sub-effect, not the whole operation.
   const phases = [
@@ -65,18 +61,8 @@ it("preserves original Computer Stop and C4 transition phase certainty", () => {
     ["committed-not-active", "unknown"],
     ["current-qualified", "done"],
   ] as const;
-  for (const [code, outcome] of phases) {
+  for (const [code, outcome] of phases)
     expect(mappedOperationOutcome(code), code).toBe(outcome);
-    expect(operationResult({ status: "ok", code }), code).toEqual({
-      outcome,
-      code,
-    });
-    // A lost original acknowledgement always outweighs a historical phase.
-    expect(
-      operationResult({ status: "outcome_unknown", code }).outcome,
-      code,
-    ).toBe("unknown");
-  }
 });
 
 it.each([
@@ -113,13 +99,6 @@ it.each([
   "classifies protected Computer ownership code %s as %s",
   (code, outcome) => {
     expect(mappedOperationOutcome(code)).toBe(outcome);
-    expect(operationResult({ status: "ok", code })).toEqual({
-      outcome,
-      code,
-    });
-    expect(operationResult({ status: "outcome_unknown", code }).outcome).toBe(
-      "unknown",
-    );
   },
 );
 
@@ -136,80 +115,28 @@ it("classifies GitHub release discovery failures without guessing new codes", ()
     "UPDATE_RELEASE_FORMAT_NEWER",
     "UPDATE_RELEASE_MISMATCH",
     "UPDATE_WRONG_PROVENANCE",
-  ]) {
-    expect(operationResult({ ok: false, error: code })).toEqual({
-      outcome: "refused",
-      code,
-    });
-    expect(operationResult({ status: "outcome_unknown", code }).outcome).toBe(
-      "unknown",
-    );
-  }
-  expect(
-    operationResult({ ok: false, error: "UPDATE_NETWORK_FAILURE" }),
-  ).toEqual({
-    outcome: "failed",
-    code: "UPDATE_NETWORK_FAILURE",
-  });
-  expect(
-    operationResult({ ok: false, error: "UPDATE_FUTURE_ERROR" }).outcome,
-  ).toBe("unknown");
+  ])
+    expect(mappedOperationOutcome(code), code).toBe("refused");
+  expect(mappedOperationOutcome("UPDATE_NETWORK_FAILURE")).toBe("failed");
+  expect(mappedOperationOutcome("UPDATE_FUTURE_ERROR")).toBeUndefined();
 });
 
-it("records the connection prompt separately and only acknowledges its send", () => {
-  const operationId = "44444444-4444-4444-8444-444444444444";
-  const command = {
-    kind: "chatgpt.run-deep-test",
-    operationId,
-    taskId: "",
-    test: "connection",
-  } as const;
-  expect(configurationOperation(command)).toMatchObject({
-    source: "You",
-    kind: "chatgpt.run-connection-test",
-  });
+it("names the connection prompt apart from the Deep test", () => {
   expect(
-    observedOperationResult("chatgpt.run-connection-test", {
-      ok: true,
-      evidence: {
-        kind: "chatgpt.deep-test-result",
-        operationId,
-        state: "send_requested",
-        code: null,
-      },
+    configurationOperation({
+      kind: "chatgpt.run-deep-test",
+      operationId: "44444444-4444-4444-8444-444444444444",
+      taskId: "",
+      test: "connection",
     }),
-  ).toEqual({ outcome: "done", code: "CHATGPT_SEND_REQUESTED" });
-});
-
-it("records a proven Deep test pre-submit refusal without inventing an unknown send", () => {
-  const evidence = {
-    kind: "chatgpt.deep-test-result",
-    operationId: "44444444-4444-4444-8444-444444444444",
-    state: "failed_before_submit",
-    code: "CHATGPT_APP_SELECTION_LOST",
-  };
-  expect(
-    observedOperationResult("chatgpt.run-deep-test", { ok: true, evidence }),
-  ).toEqual({ outcome: "refused", code: "CHATGPT_APP_SELECTION_LOST" });
-  expect(
-    observedOperationResult("chatgpt.run-deep-test", {
-      ok: true,
-      evidence: { ...evidence, state: "outcome_unknown" },
-    }),
-  ).toEqual({ outcome: "unknown", code: "CHATGPT_APP_SELECTION_LOST" });
+  ).toMatchObject({ source: "You", kind: "chatgpt.run-connection-test" });
 });
 
 it.each(["helper_lifetime_deadline_expired", "helper_lifetime_unknown"])(
   "preserves the original helper lifetime uncertainty code %s",
   (code) => {
     expect(recordableOperationCode(code)).toBe(code);
-    expect(
-      operationResult({ status: "outcome_unknown", reason: code }),
-    ).toEqual({ outcome: "unknown", code });
-    expect(operationResult({ ok: true, code })).toEqual({
-      outcome: "unknown",
-      code,
-    });
+    expect(mappedOperationOutcome(code)).toBe("unknown");
   },
 );
 
@@ -221,22 +148,11 @@ it.each([
   "PROCESS_CONTROL_LIFETIME_MISMATCH",
   "UPDATE_HELPER_LIFETIME_UNAVAILABLE",
   "helper_lifetime_unavailable",
-])("records known preparation refusal %s without promoting UNKNOWN", (code) => {
-  expect(operationResult({ status: "refused", code })).toEqual({
-    outcome: "refused",
-    code,
-  });
-  expect(operationResult({ status: "outcome_unknown", code })).toEqual({
-    outcome: "unknown",
-    code,
-  });
-  expect(operationResult({ status: "unknown", code })).toEqual({
-    outcome: "unknown",
-    code,
-  });
+])("holds preparation refusal %s as a refusal", (code) => {
+  expect(mappedOperationOutcome(code)).toBe("refused");
 });
 
-it("observes a preparation refusal without altering the original reply", async () => {
+it("hands over a preparation refusal without altering the original reply", async () => {
   const record = vi.fn();
   const reply = {
     status: "refused",
@@ -252,65 +168,29 @@ it("observes a preparation refusal without altering the original reply", async (
   ).toBe(original);
   expect(await original).toBe(reply);
   expect(record.mock.calls[0]?.slice(1, 3)).toEqual([
-    "refused",
-    "PROCESS_PREPARATION_DEADLINE",
+    { answered: { value: reply } },
+    null,
   ]);
 });
 
-it.each([
-  ["computer_shell_read", { state: "running" }],
-  ["computer_shell_cancel", { status: "requested" }],
-] as const)(
-  "records a completed %s observation without claiming command completion",
-  async (kind, data) => {
-    const record = vi.fn();
-    const value = { status: "ok", data };
-    const original = Promise.resolve(value);
-    expect(
-      observeOperation({ record }, { ...metadata, kind }, () => original),
-    ).toBe(original);
-    expect(await original).toBe(value);
-    expect(record.mock.calls[0]?.[1]).toBe("done");
-    expect(operationResult(value).outcome).toBe("pending");
-    const unknown = Promise.resolve({
-      ...value,
-      code: "PROCESS_OUTCOME_UNKNOWN",
-    });
-    await observeOperation({ record }, { ...metadata, kind }, () => unknown);
-    expect(record.mock.calls.at(-1)?.[1]).toBe("unknown");
-  },
-);
-
-it("does not turn a rejected promise carrying a success code into done", async () => {
+it("hands over a rejection as one, whatever code it carries", async () => {
   const record = vi.fn();
   const error = { kind: "completed", code: "PHYSICAL_SEND_ACKNOWLEDGED" };
   const original = Promise.reject(error);
   expect(observeOperation({ record }, metadata, () => original)).toBe(original);
   await expect(original).rejects.toBe(error);
-  expect(record.mock.calls[0]!.slice(1, 3)).toEqual([
-    "unknown",
-    "PHYSICAL_SEND_ACKNOWLEDGED",
-  ]);
+  expect(record.mock.calls[0]![1]).toEqual({
+    answered: { value: error, rejected: true },
+  });
 });
 
-it.each([0, 1, 999, NaN, Infinity, 200.5])(
-  "does not interpret an invalid numeric status %s as HTTP success",
-  (status) => {
-    expect(operationResult({ status })).toEqual({
-      outcome: "unknown",
-      code: "OPERATION_CODE_UNMAPPED",
-    });
-  },
-);
-
-it("counts lost unknown observations after normalizing an unlisted code", async () => {
+it("counts a lost unknown observation", async () => {
   const recorder = createTotalOperationsRecorder({
     record: () => Promise.reject(Error("disk unavailable")),
   });
-  recorder.record(metadata, "done", "UNLISTED_RESULT_CODE", 0);
+  recorder.record(metadata, "unknown", "UNLISTED_RESULT_CODE", 0);
   await new Promise<void>((resolve) => setImmediate(resolve));
   expect(recorder.diagnostics()).toEqual({
-    unmappedCodes: 1,
     writeFailures: 1,
     droppedEntries: 1,
     unrecordedUncertainEntries: 1,
@@ -369,50 +249,6 @@ it("keeps only the last five rejections and still counts a real write failure", 
   expect(diagnostics.writeFailures).toBe(1);
 });
 
-it.each([
-  ["ENOENT", "failed", "OPERATION_IO_FAILED"],
-  ["EACCES", "failed", "OPERATION_IO_FAILED"],
-  ["EPERM", "failed", "OPERATION_IO_FAILED"],
-  ["ECONNREFUSED", "unknown", "unreachable"],
-  ["ECONNRESET", "unknown", "transport_closed"],
-  ["EPIPE", "unknown", "transport_closed"],
-  ["ETIMEDOUT", "unknown", "timeout"],
-] as const)("maps the errno %s to a known code", (errno, outcome, code) => {
-  for (const value of [
-    { code: errno },
-    { error: { code: errno } },
-    { error: errno },
-    { ok: false, error: Object.assign(new Error("PRIVATE"), { code: errno }) },
-  ])
-    expect(operationResult(value), JSON.stringify(value)).toEqual({
-      outcome,
-      code,
-    });
-});
-
-it("keeps an AbortError uncertain without reading its message", () => {
-  const abort = Object.assign(new Error("PRIVATE"), { name: "AbortError" });
-  expect(operationResult({ ok: false, error: abort })).toEqual({
-    outcome: "unknown",
-    code: "unconfirmed",
-  });
-});
-
-it("maps Node's AbortError code the same way as its name", () => {
-  const abort = Object.assign(new Error("PRIVATE"), {
-    name: "AbortError",
-    code: "ABORT_ERR",
-  });
-  for (const value of [
-    { ok: false, error: abort },
-    { error: { code: "ABORT_ERR" } },
-  ])
-    expect(operationResult(value)).toEqual({
-      outcome: "unknown",
-      code: "unconfirmed",
-    });
-});
-
 it("keeps an invalid workspace label a write failure, not a metadata rejection", async () => {
   const labels = vi.fn();
   const recorder = createTotalOperationsRecorder({
@@ -454,41 +290,7 @@ it("clamps a long rejection path to the persisted schema bound", async () => {
   expect(() => OperationsDiagnosticsSchema.parse(diagnostics)).not.toThrow();
 });
 
-it("never leaves an errno or a model response status unmapped", () => {
-  const unmapped = (value: unknown) => {
-    const result = operationResult(value);
-    return (
-      result.code === "OPERATION_CODE_UNMAPPED" ||
-      result.code === "provider_error"
-    );
-  };
-  for (const errno of [
-    "ENOENT",
-    "EACCES",
-    "ECONNREFUSED",
-    "ECONNRESET",
-    "EPIPE",
-    "ETIMEDOUT",
-    "ABORT_ERR",
-  ])
-    expect(unmapped({ error: { code: errno } }), errno).toBe(false);
-  for (const status of ["incomplete", "in_progress", "queued"])
-    expect(unmapped({ status }), status).toBe(false);
-  expect(operationResult({ status: "incomplete" }).outcome).toBe("unknown");
-  expect(operationResult({ status: "in_progress" }).outcome).toBe("pending");
-  expect(operationResult({ status: "queued" }).outcome).toBe("pending");
-  // A pending or uncertain status never turns a completed event into success.
-  expect(
-    operationResult({ outcome: "response.completed", status: "in_progress" })
-      .outcome,
-  ).toBe("pending");
-  expect(
-    operationResult({ outcome: "response.completed", status: "completed" })
-      .outcome,
-  ).toBe("done");
-});
-
-it("cannot complete a model turn after conflicting terminal frames or a lost stream", async () => {
+it("says when a model turn had conflicting terminal frames or lost its stream", async () => {
   const record = vi.fn();
   const recorder = createTotalOperationsRecorder({ record });
   const frames = [
@@ -511,13 +313,22 @@ it("cannot complete a model turn after conflicting terminal frames or a lost str
     for await (const frame of result.stream) expect(frame).toBe(frames[1]);
   };
   await expect(consume()).rejects.toBe(original);
-  expect(
-    record.mock.calls.map(([, outcome, code]) => ({ outcome, code })),
-  ).toEqual([
-    { outcome: "unknown", code: "OPERATION_CODE_UNMAPPED" },
-    { outcome: "unknown", code: "MODEL_TERMINAL_UNCONFIRMED" },
+  expect(record.mock.calls.map(([, said]) => said)).toEqual([
+    {
+      stream: {
+        first: { outcome: "response.failed", error: "?" },
+        repeated: true,
+        broken: false,
+      },
+    },
+    {
+      stream: {
+        first: { outcome: "response.completed" },
+        repeated: false,
+        broken: true,
+      },
+    },
   ]);
-  expect(recorder.diagnostics().unmappedCodes).toBe(1);
 });
 
 it("maps every declared TS contract/producer code and Go result kind exactly once", () => {
@@ -590,74 +401,12 @@ it("keeps self-test uncertainty and redaction metadata distinct", () => {
     "SELF_TEST_START_UNCONFIRMED",
     "FAROL_PROCESS_AUDIT_DRAIN_UNCONFIRMED",
   ])
-    expect(operationResult({ status: "done", code })).toEqual({
-      outcome: "unknown",
-      code,
-    });
-  expect(operationResult({ phase: "settling" }).outcome).toBe("pending");
+    expect(mappedOperationOutcome(code), code).toBe("unknown");
   expect(declaredOperationOutcomes().has("filtered-truncated")).toBe(false);
   expect(mappedOperationOutcome("filtered-truncated")).toBeUndefined();
 });
 
-it("uses the same mapping for string errors, object errors, Go kinds and nested receipts", () => {
-  for (const [outcome, codes] of Object.entries(operationCodesByOutcome)) {
-    for (const code of codes) {
-      for (const value of [
-        { error: code },
-        { error: { code } },
-        { error: { kind: code } },
-        { kind: code },
-        { outcome: code },
-        { code },
-        { evidence: { code } },
-        { data: { phase: code } },
-        { data: { failure: { code } } },
-      ]) {
-        const result = operationResult(value);
-        expect(result.outcome, JSON.stringify(value)).toBe(
-          outcome === "done" && "error" in value ? "unknown" : outcome,
-        );
-      }
-    }
-  }
-});
-
-it.each(["done", "refused", "failed", "pending", "unknown"])(
-  "preserves unconfirmed evidence over a contradictory %s assertion",
-  (status) => {
-    for (const code of operationCodesByOutcome.unknown) {
-      for (const value of [
-        { ok: false, error: code, status },
-        { ok: true, error: { kind: "refused", code }, status },
-        { status, evidence: { state: code } },
-        { status, data: { outcome: code } },
-      ])
-        expect(operationResult(value).outcome, code).toBe("unknown");
-    }
-    expect(
-      operationResult({ status, connectorAttempt: { outcome: "unknown" } })
-        .outcome,
-    ).toBe("unknown");
-    expect(
-      operationResult({ status, connectorSetup: { state: "outcome_unknown" } })
-        .outcome,
-    ).toBe("unknown");
-  },
-);
-
-it.each([
-  { ok: false, error: "CHATGPT_CONVERSATION_UNCONFIRMED" },
-  { ok: true, error: { code: "CHATGPT_CONVERSATION_UNCONFIRMED" } },
-  { status: "refused", error: "CHATGPT_CONVERSATION_UNCONFIRMED" },
-  { status: 500, error: "CHATGPT_CONVERSATION_UNCONFIRMED" },
-])("preserves the exact configuration regression code %#", (value) => {
-  expect(operationResult(value)).toEqual({
-    outcome: "unknown",
-    code: "CHATGPT_CONVERSATION_UNCONFIRMED",
-  });
-});
-
-it("counts unlisted codes without retaining their content, through both recorder methods", async () => {
+it("hands no content of an unlisted code to either recorder method", async () => {
   const record = vi.fn();
   const finish = vi.fn();
   const recorder = createTotalOperationsRecorder({
@@ -672,106 +421,23 @@ it("counts unlisted codes without retaining their content, through both recorder
   }
   recorder.record(metadata, "done", "PRIVATE_UNLISTED_ERROR", 0);
   recorder.begin(metadata)("refused", "CHATGPT_CONVERSATION_UNCONFIRMED", 0);
-  expect(
-    finish.mock.calls.slice(0, 3).map(([outcome, code]) => ({ outcome, code })),
-  ).toEqual(
-    Array.from({ length: 3 }, () => ({
-      outcome: "unknown",
-      code: "OPERATION_CODE_UNMAPPED",
-    })),
-  );
-  expect(record).toHaveBeenCalledWith(metadata, "unknown", "provider_error", 0);
+  expect(finish.mock.calls[0]![0]).toEqual({
+    answered: { value: { error: "?", status: "done", ok: false } },
+  });
+  expect(record).toHaveBeenCalledWith(metadata, "done", "?", 0);
   expect(finish).toHaveBeenLastCalledWith(
-    "unknown",
+    "refused",
     "CHATGPT_CONVERSATION_UNCONFIRMED",
     0,
   );
-  expect(recorder.diagnostics().unmappedCodes).toBe(4);
   expect(JSON.stringify([record.mock.calls, finish.mock.calls])).not.toContain(
     "PRIVATE_",
   );
 });
 
-it.each([
-  { status: "future-state", ok: true },
-  { status: "refused", error: { kind: "future-kind" } },
-  { status: "failed", code: "FUTURE_FAILED" },
-  { ok: true, reason: "FUTURE_DONE" },
-  { status: "ok", data: { code: "FUTURE_REFUSED" } },
-  { error: 17 },
-  { ok: false },
-])(
-  "never guesses terminal success or refusal for unclassified input %#",
-  (value) => {
-    expect(operationResult(value).outcome).toBe("unknown");
-  },
-);
-
-it.each([
-  [{ status: "accepted" }, "pending"],
-  [{ status: "refused", error: "SETUP_INCOMPLETE" }, "refused"],
-  [{ status: 503 }, "failed"],
-  [{ status: 403 }, "refused"],
-  [{ ok: true, evidence: { state: "running" } }, "pending"],
-  [{ ok: true }, "done"],
-] as const)("keeps known settlement semantics %#", (value, outcome) => {
-  expect(operationResult(value).outcome).toBe(outcome);
-});
-
-it.each([
-  "CHATGPT_CONVERSATION_UNCONFIRMED",
-  "TURN_OUTCOME_UNKNOWN",
-  "PRIVATE_UNLISTED_ERROR",
-])(
-  "uses the shared mapping for failed model frames and handler reasons: %s",
-  async (code) => {
-    const record = vi.fn();
-    const recorder = createTotalOperationsRecorder({ record });
-    await recordedModelTurn(recorder, async () => ({
-      ok: true,
-      events: [{ event: "response.failed", data: { error: code } }],
-    }))({ body: {}, headers: {} });
-    await recordedModelTurn(recorder, async () => ({
-      ok: false,
-      reason: code,
-    }))({ body: {}, headers: {} });
-    expect(record.mock.calls.map(([, outcome]) => outcome)).toEqual([
-      "unknown",
-      "unknown",
-    ]);
-  },
-);
-
-it("does not infer successful shutdown from an unqualified child-close code", () => {
-  expect(operationResult({ code: "backend_child_closed" })).toEqual({
-    outcome: "unknown",
-    code: "backend_child_closed",
-  });
-});
-
-it.each(["unknown", "outcome_unknown", "pending"])(
-  "retains %s even with the qualified backend exit code",
-  (state) => {
-    expect(
-      operationResult({ code: "backend_requested_clean_exit", state }).outcome,
-    ).toBe(state === "pending" ? "pending" : "unknown");
-  },
-);
-it("recognizes the producer-qualified backend requested clean exit code", () => {
-  expect(operationResult({ code: "backend_requested_clean_exit" })).toEqual({
-    outcome: "done",
-    code: "backend_requested_clean_exit",
-  });
-});
-
 it("does not turn a nondispatch assessment into a successful operation", () => {
-  for (const code of ["SAFE_TO_APPLY", "observing", "preparing"]) {
-    expect(mappedOperationOutcome(code)).toBe("unknown");
-    expect(operationResult({ outcome: code })).toMatchObject({
-      outcome: "unknown",
-    });
-    expect(operationResult({ code })).toEqual({ outcome: "unknown", code });
-  }
+  for (const code of ["SAFE_TO_APPLY", "observing", "preparing"])
+    expect(mappedOperationOutcome(code), code).toBe("unknown");
 });
 
 it.each([

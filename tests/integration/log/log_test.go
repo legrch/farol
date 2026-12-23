@@ -1,6 +1,8 @@
-// The Go writer of the connector's rows replays what the desktop wrote, as
-// recorded in tests/fixtures/connector-log-cases.json by
-// tests/integration/connector-log-cases.test.ts, into the real operations log.
+// The rows of the operations log about the connector, in the real log. The Go
+// writer makes them, and so does the log owner from what the desktop reports:
+// tests/fixtures/connector-log-cases.json holds the rows as the desktop once
+// wrote them, and tests/fixtures/connector-log-reports.json what it reports now,
+// recorded by tests/integration/connector-log-cases.test.ts.
 package log_test
 
 import (
@@ -45,11 +47,16 @@ type recorded struct {
 	Rows []row `json:"rows"`
 }
 
-type clock struct{}
+type clock func() time.Time
 
-func (clock) Now() time.Time { return time.Now() }
+func (c clock) Now() time.Time { return c() }
 
-func TestTheRowsAreThoseTheDesktopWrote(t *testing.T) {
+// reportedAt is the time every recorded report carries.
+func reportedAt() time.Time { return time.UnixMilli(1_792_670_400_000) }
+
+// cases is the recorded rows with their names.
+func cases(t *testing.T) []recorded {
+	t.Helper()
 	raw, err := os.ReadFile("../../fixtures/connector-log-cases.json")
 	if err != nil {
 		t.Fatal(err)
@@ -61,11 +68,40 @@ func TestTheRowsAreThoseTheDesktopWrote(t *testing.T) {
 	if err := json.Unmarshal(raw, &fixture); err != nil || fixture.Schema != "farol.connector-log-cases/1" || len(fixture.Cases) == 0 {
 		t.Fatal(fixture.Schema, len(fixture.Cases), err)
 	}
-	for _, each := range fixture.Cases {
+	return fixture.Cases
+}
+
+// opened is the log over real files at the time now tells, which its retention
+// measures rows against.
+func opened(t *testing.T, now clock) (*app.Service, *files.Repository) {
+	t.Helper()
+	repository := files.New(filepath.Join(t.TempDir(), "operations"), audit.Kept, now)
+	return app.New(app.Dependencies{Repository: repository, Clock: now, Limits: audit.Kept,
+		Generation: "generation", Gate: &sync.Mutex{}}), repository
+}
+
+// same compares what the log holds with the recorded rows.
+func same(t *testing.T, repository *files.Repository, want []row) {
+	t.Helper()
+	var written []row
+	for _, entry := range repository.Read(nil).Entries {
+		found := row{Source: entry.Source, Kind: entry.Kind, Outcome: entry.Outcome, Code: entry.Code}
+		if entry.Lifecycle != nil {
+			found.Phase = &entry.Lifecycle.Phase
+		}
+		written = append(written, found)
+	}
+	if !reflect.DeepEqual(written, want) {
+		got, _ := json.Marshal(written)
+		recorded, _ := json.Marshal(want)
+		t.Fatalf("rows\n got %s\nwant %s", got, recorded)
+	}
+}
+
+func TestTheRowsAreThoseTheDesktopWrote(t *testing.T) {
+	for _, each := range cases(t) {
 		t.Run(each.Name, func(t *testing.T) {
-			repository := files.New(filepath.Join(t.TempDir(), "operations"), audit.Kept, time.Now)
-			log := app.New(app.Dependencies{Repository: repository, Clock: clock{}, Limits: audit.Kept,
-				Generation: "generation", Gate: &sync.Mutex{}})
+			log, repository := opened(t, time.Now)
 			rows := adapter.NewConnector(log, repository.NewID, time.Now)
 			ctx := context.Background()
 			if each.Operation != nil {
@@ -75,19 +111,41 @@ func TestTheRowsAreThoseTheDesktopWrote(t *testing.T) {
 			for _, sample := range each.Samples {
 				rows.Sampled(ctx, capability.ConnectorSample{Runtime: sample.Runtime, State: sample.State})
 			}
-			var written []row
-			for _, entry := range repository.Read(nil).Entries {
-				found := row{Source: entry.Source, Kind: entry.Kind, Outcome: entry.Outcome, Code: entry.Code}
-				if entry.Lifecycle != nil {
-					found.Phase = &entry.Lifecycle.Phase
-				}
-				written = append(written, found)
+			same(t, repository, each.Rows)
+		})
+	}
+}
+
+func TestTheDesktopsReportsMakeTheSameRows(t *testing.T) {
+	raw, err := os.ReadFile("../../fixtures/connector-log-reports.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct {
+		Schema string `json:"schema"`
+		Cases  []struct {
+			Name    string            `json:"name"`
+			Reports []json.RawMessage `json:"reports"`
+		} `json:"cases"`
+	}
+	want := cases(t)
+	if err := json.Unmarshal(raw, &fixture); err != nil || fixture.Schema != "farol.connector-log-reports/1" || len(fixture.Cases) != len(want) {
+		t.Fatal(fixture.Schema, len(fixture.Cases), len(want), err)
+	}
+	for n, each := range fixture.Cases {
+		t.Run(each.Name, func(t *testing.T) {
+			if each.Name != want[n].Name {
+				t.Fatal("another case:", want[n].Name)
 			}
-			if !reflect.DeepEqual(written, each.Rows) {
-				got, _ := json.Marshal(written)
-				want, _ := json.Marshal(each.Rows)
-				t.Fatalf("rows\n got %s\nwant %s", got, want)
+			log, repository := opened(t, reportedAt)
+			command := app.AppendCommand{}
+			for _, report := range each.Reports {
+				command.Items = append(command.Items, app.Item{Event: report})
 			}
+			if _, err := log.Append(context.Background(), command); err != nil {
+				t.Fatal(err)
+			}
+			same(t, repository, want[n].Rows)
 		})
 	}
 }

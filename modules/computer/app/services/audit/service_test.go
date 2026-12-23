@@ -21,6 +21,7 @@ var start = time.UnixMilli(1_790_000_000_000)
 
 // memory is the log in memory, with the failures a disk has.
 type memory struct {
+	writer     string
 	entries    []audit.Entry
 	labels     []audit.Label
 	counters   map[string]audit.Counters
@@ -90,7 +91,13 @@ func (m *memory) SaveCounters(name string, counters audit.Counters) error {
 	return nil
 }
 
-func (m *memory) Writer() string { return "owner" }
+// Writer is "owner" until a test starts a later process over the same files.
+func (m *memory) Writer() string {
+	if m.writer != "" {
+		return m.writer
+	}
+	return "owner"
+}
 
 func (m *memory) NewID() string {
 	m.ids++
@@ -108,14 +115,24 @@ func composed(t *testing.T) (*Service, *memory, *clock) {
 	return New(Dependencies{Repository: store, Clock: now, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{}}), store, now
 }
 
+// entry is one event of a sender, stating how its operation ended. change sets
+// members of the row it describes.
 func entry(t *testing.T, id int, change map[string]any) []byte {
 	t.Helper()
-	text := strconv.Itoa(id)
-	in := map[string]any{"id": "00000000-0000-4000-8000-" + strings.Repeat("0", 12-len(text)) + text, "at": start.UnixMilli() + int64(id),
-		"source": "You", "kind": "general.update", "target": map[string]any{}, "outcome": "done", "code": nil, "durationMs": 1}
+	in := map[string]any{"at": start.UnixMilli() + int64(id), "source": "You", "kind": "general.update", "target": map[string]any{}, "durationMs": 1}
+	stated, execution := map[string]any{"outcome": "done", "code": nil}, map[string]any{"requestedAt": start.UnixMilli()}
 	for key, value := range change {
-		in[key] = value
+		switch key {
+		case "outcome", "code":
+			stated[key] = value
+		case "operationRef", "subjectRef":
+			execution[key] = value
+			in["execution"] = execution
+		default:
+			in[key] = value
+		}
 	}
+	in["stated"] = stated
 	raw, err := json.Marshal(in)
 	if err != nil {
 		t.Fatal(err)
@@ -127,7 +144,7 @@ func appended(t *testing.T, s *Service, entries ...[]byte) []string {
 	t.Helper()
 	command := AppendCommand{Writer: writer}
 	for _, each := range entries {
-		command.Items = append(command.Items, Item{Entry: each})
+		command.Items = append(command.Items, Item{Event: each})
 	}
 	result, err := s.Append(context.Background(), command)
 	if err != nil {
@@ -158,7 +175,7 @@ func TestACanceledCallStartsNothing(t *testing.T) {
 	s, store, _ := composed(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := s.Append(ctx, AppendCommand{Items: []Item{{Entry: entry(t, 1, nil)}}}); err == nil || store.appends != 0 {
+	if _, err := s.Append(ctx, AppendCommand{Items: []Item{{Event: entry(t, 1, nil)}}}); err == nil || store.appends != 0 {
 		t.Fatal(err, store.appends)
 	}
 }

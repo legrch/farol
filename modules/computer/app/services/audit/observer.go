@@ -12,10 +12,12 @@ type ObserveCommand struct{}
 // ObserveResult is what the turn's write answered, empty where it wrote nothing.
 type ObserveResult struct{ Recorded string }
 
-// next does the daily retention and admits one process whose end to read.
+// next publishes what is owed, does the daily retention and admits one process
+// whose end to read.
 func (s *Service) next() (audit.Reference, bool) {
 	s.Gate.Lock()
 	defer s.Gate.Unlock()
+	s.publish()
 	if s.Clock.Now().Sub(s.pruned) >= audit.Day {
 		s.prune()
 	}

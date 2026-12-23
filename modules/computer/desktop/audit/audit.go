@@ -51,6 +51,7 @@ const closingBound = 500 * time.Millisecond
 func (l Log) Host() map[string]desktop.Method {
 	methods := l.writers()
 	methods["operation.log.snapshot"] = l.calls.reads(method("OperationLogSnapshotRequest", l.snapshot))
+	methods["operation.log.interrupted"] = l.calls.writes(method("OperationLogInterruptedRequest", l.interrupted))
 	methods["operation.log.flush"] = method("OperationLogFlushRequest", func(ctx context.Context, _ desktop.Request, value wire.OperationLogFlushRequest) (*desktop.Outcome, error) {
 		// The work ends first, so that what it appends is on disk before the
 		// answer.
@@ -131,9 +132,10 @@ func (l Log) stop(ctx context.Context, bound time.Duration) bool {
 }
 
 func (l Log) append(ctx context.Context, _ desktop.Request, value wire.OperationLogAppendRequest) (*desktop.Outcome, error) {
-	command := service.AppendCommand{Writer: value.Writer, Counters: value.Diagnostics, Items: make([]service.Item, len(value.Entries))}
+	command := service.AppendCommand{Writer: value.Writer, Counters: value.Diagnostics, GivenUp: givenUp(ctx),
+		Items: make([]service.Item, len(value.Entries))}
 	for n, item := range value.Entries {
-		command.Items[n] = service.Item{Entry: item.Entry, Workspace: item.WorkspaceId}
+		command.Items[n] = service.Item{Event: item.Event, Workspace: item.WorkspaceId}
 	}
 	result, err := l.Service.Append(ctx, command)
 	if err != nil {
@@ -179,6 +181,14 @@ func (l Log) snapshot(ctx context.Context, _ desktop.Request, value wire.Operati
 		response.Next = &result.Next
 	}
 	return desktop.Result(response, nil)
+}
+
+func (l Log) interrupted(ctx context.Context, _ desktop.Request, _ wire.OperationLogInterruptedRequest) (*desktop.Outcome, error) {
+	result, err := l.Service.Notice(ctx, service.NoticeCommand{})
+	if err != nil {
+		return desktop.Result(nil, err)
+	}
+	return desktop.Result(wire.OperationLogInterruptedResponse{Recorded: result.Recorded}, nil)
 }
 
 func (l Log) flush(ctx context.Context, value wire.OperationLogFlushRequest, drained bool) (*desktop.Outcome, error) {

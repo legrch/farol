@@ -1701,11 +1701,27 @@ it("records embedded consult submission and terminal metadata without prompt/rep
   expect(
     record.mock.calls.filter((call) => call[0].kind === "chatgpt.consult.turn"),
   ).toHaveLength(1);
+  // Each says what was answered; the log owner reads the outcome from it.
   expect(
-    record.mock.calls.every(
-      (call) => call[0].source === "ChatGPT" && call[1] === "done",
-    ),
-  ).toBe(true);
+    record.mock.calls
+      .filter((call) => call[0].kind.startsWith("chatgpt.consult."))
+      .map(([metadata, said]) => [metadata.source, metadata.kind, said]),
+  ).toEqual([
+    [
+      "ChatGPT",
+      "chatgpt.consult.send",
+      {
+        answered: {
+          value: { status: "submitted", code: "PHYSICAL_SEND_ACKNOWLEDGED" },
+        },
+      },
+    ],
+    [
+      "ChatGPT",
+      "chatgpt.consult.turn",
+      { answered: { value: { outcome: "completed" } } },
+    ],
+  ]);
   expect(JSON.stringify(record.mock.calls)).not.toMatch(
     /Transient prompt|\*\*Result\*\*|Working/,
   );
@@ -1747,7 +1763,14 @@ it("appends completion after an awaiting-owner observation while retaining pendi
     record.mock.calls
       .filter((call) => call[0].kind === "chatgpt.consult.turn")
       .map((call) => call[1]),
-  ).toEqual(["pending", "done"]);
+  ).toEqual([
+    {
+      answered: {
+        value: { outcome: "awaiting-owner", code: "PHYSICAL_COMPOSER_BUSY" },
+      },
+    },
+    { answered: { value: { outcome: "completed" } } },
+  ]);
 });
 
 // Recorder isolation fixtures only: no native host, filesystem effect or live provider.
@@ -1941,7 +1964,8 @@ it.each(recorderCases)(
     });
     if (phase === "begin")
       expect(operations.diagnostics().unrecordedUncertainEntries).toBe(
-        adapter === "browser" && !refused ? 2 : 1,
+        // A report that was lost has an outcome this process does not know.
+        adapter === "browser" ? 2 : 1,
       );
   },
 );

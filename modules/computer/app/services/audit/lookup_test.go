@@ -16,7 +16,7 @@ func diagnosed(t *testing.T, s *Service, id int) {
 		"requestId": request, "diagnosticBinding": binding, "target": map[string]any{"relativePath": "a/b"},
 		"readDiagnostic": map[string]any{"stage": "target", "reason": "os_permission_denied"}})
 	workspace := "ws"
-	if result, err := s.Append(context.Background(), AppendCommand{Items: []Item{{Entry: raw, Workspace: &workspace}}}); err != nil || result.Entries[0] != Kept {
+	if result, err := s.Append(context.Background(), AppendCommand{Items: []Item{{Event: raw, Workspace: &workspace}}}); err != nil || result.Entries[0] != Kept {
 		t.Fatal(result, err)
 	}
 }
