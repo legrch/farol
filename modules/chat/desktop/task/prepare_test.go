@@ -3,8 +3,11 @@ package task
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
 func TestAPreparationCopiesAndRecords(t *testing.T) {
@@ -35,5 +38,27 @@ func TestAFileThatMayNotBeAttachedWritesNothing(t *testing.T) {
 	}
 	if held := h.record(); held.ID != "" {
 		t.Fatal(held)
+	}
+}
+
+// A path is as long as the file system makes it, and longer than a wire word.
+func TestALongMultibytePathIsCopied(t *testing.T) {
+	h := started(t, private(t))
+	name := strings.Repeat("\u0416", 100)
+	folder := filepath.Join(t.TempDir(), name, name)
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(folder, "note.txt")
+	if err := os.WriteFile(path, []byte("private"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if len(path) <= 400 {
+		t.Fatal(len(path))
+	}
+	var answer wire.ChatTaskPrepared
+	h.ok("chat.task.prepare", preparation(one, path), "ChatTaskPrepared", &answer)
+	if len(answer.Files) != 1 || answer.Files[0].Name != "note.txt" {
+		t.Fatal(answer)
 	}
 }

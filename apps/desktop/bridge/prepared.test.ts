@@ -45,7 +45,12 @@ const methods = [
     true,
     { expiresAt: "2026-12-23T00:10:00.000Z", files: [] },
     (b: PreparedTaskBridge) =>
-      b.prepare({ operationId, kind: "attachment", facts, paths: ["/a"] }),
+      b.prepare({
+        operationId,
+        kind: "attachment",
+        facts,
+        paths: [{ path: "/a" }],
+      }),
   ],
   [
     "submit",
@@ -79,6 +84,21 @@ describe("the prepared task bridge", () => {
       expect(c.calls).toHaveLength(1);
     },
   );
+
+  // A wire word ends at 256 bytes; a path does not.
+  it("sends a long multibyte path", async () => {
+    const c = core(ok({ expiresAt: "2026-12-23T00:10:00.000Z", files: [] }));
+    const paths = [{ path: `/${"\u0416".repeat(200)}/note.txt` }];
+    expect(
+      await c.bridge.prepare({
+        operationId,
+        kind: "attachment",
+        facts,
+        paths,
+      }),
+    ).toMatchObject({ status: "done" });
+    expect(c.calls[0]!.body).toMatchObject({ paths });
+  });
 
   it("sends the preview that was left to the next start as such", async () => {
     const c = core(ok({ removed: true }));

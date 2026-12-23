@@ -8233,6 +8233,12 @@
         "confirmable": { "type": "boolean" }
       }
     },
+    "ChatTaskPath": {
+      "type": "object",
+      "fields": {
+        "path": { "type": "string", "minBytes": 1, "maxBytes": 4096 }
+      }
+    },
     "ChatTaskPrepare": {
       "type": "object",
       "fields": {
@@ -8245,7 +8251,7 @@
           "optional": true
         },
         "facts": { "type": "ChatTaskFacts" },
-        "paths": { "type": "text[]", "maxItems": 4, "optional": true }
+        "paths": { "type": "ChatTaskPath[]", "maxItems": 4, "optional": true }
       }
     },
     "ChatTaskFile": {

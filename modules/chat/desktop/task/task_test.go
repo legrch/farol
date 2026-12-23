@@ -174,7 +174,7 @@ func picked(t *testing.T, content string) string {
 
 func preparation(id, path string) string {
 	quoted, _ := json.Marshal(path)
-	return `{"operationId":"` + id + `","kind":"attachment","facts":` + facts + `,"paths":[` + string(quoted) + `]}`
+	return `{"operationId":"` + id + `","kind":"attachment","facts":` + facts + `,"paths":[{"path":` + string(quoted) + `}]}`
 }
 
 func key(id string) string { return `{"operationId":"` + id + `","facts":` + facts + `}` }

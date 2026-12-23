@@ -2221,7 +2221,7 @@ describe("chatgpt.prepare-attachment-task", () => {
       operationId: expect.any(String),
       kind: "attachment",
       facts: taskFacts(s.state.snapshot as never, fixtureBuildId),
-      paths: ["/fixture/a.txt"],
+      paths: [{ path: "/fixture/a.txt" }],
     });
     expect(s.state.pendingAttachment).toMatchObject({
       attachments: {

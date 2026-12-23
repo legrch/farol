@@ -18,7 +18,9 @@ func prepare(owner *service.Service) desktop.Method {
 			Workspace: value(body.WorkspaceId), Facts: taken(body.Facts),
 		}
 		if body.Paths != nil {
-			command.Paths = *body.Paths
+			for _, selected := range *body.Paths {
+				command.Paths = append(command.Paths, selected.Path)
+			}
 		}
 		answer, err := owner.Prepare(ctx, command)
 		if err != nil {

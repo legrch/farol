@@ -182,7 +182,7 @@ export function createChatgptAttachment(ports: AttachmentPorts) {
             operationId,
             kind: "attachment",
             facts: held,
-            paths: selected,
+            paths: selected.map((path) => ({ path })),
           });
           if (prepared.status !== "done") {
             // An answer that was lost may have left copies and a held task.
