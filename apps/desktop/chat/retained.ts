@@ -15,25 +15,25 @@ export type RetainedBridge = Pick<
   "recover" | "retain" | "remove"
 >;
 
-type Known = Readonly<Pick<ChatSaved, "view" | "continuity" | "refusal">>;
+type Known = Readonly<Pick<ChatSaved, "view" | "refusal">>;
 
 // What is shown before Go has answered, and after a change it did not answer as
 // done: nothing is known until the next start.
 const UNKNOWN: Known = {
   view: "unavailable",
-  continuity: "unavailable",
   refusal: "CHATGPT_CONVERSATION_STATE_FAILED",
 };
 
 export type RetainedConversation = Readonly<{
   view(): Known["view"];
-  continuity(): Known["continuity"];
+  /** The view, as the evidence of a task names it. */
+  continuity(): ChatSaved["continuity"];
   /** Why a new task is not admitted over the record; null admits. */
   refusal(): NonNullable<Known["refusal"]> | null;
   /** The start's one read: the retained address to open, or null for home. */
   recover(fixtureOrigin: string | null): Promise<string | null>;
   /** What the finished task reports of the conversation. */
-  retain(task: ChatSavedRetain): Promise<Known["continuity"]>;
+  retain(task: ChatSavedRetain): Promise<ChatSaved["continuity"]>;
   /** The owner's reset; true where Go proved the record gone. */
   remove(): Promise<boolean>;
   /**
@@ -79,6 +79,11 @@ export function createRetainedConversation(
     return answer;
   }
 
+  // What lasts of an answer is the view. One task's own continuity, unavailable
+  // also where only its page was gone, is returned to it and not kept.
+  const continuity = (): ChatSaved["continuity"] =>
+    known.view === "new" ? "not_observed" : known.view;
+
   // A change keeps what Go answered. An unknown one leaves nothing known.
   async function change(
     send: (go: RetainedBridge) => Promise<RetainedAnswer>,
@@ -104,7 +109,7 @@ export function createRetainedConversation(
 
   return {
     view: () => known.view,
-    continuity: () => known.continuity,
+    continuity,
     refusal: () => known.refusal ?? null,
     // It writes nothing of the record, so a lost answer owes nothing.
     recover: async (fixtureOrigin) => {
@@ -125,7 +130,7 @@ export function createRetainedConversation(
         const unsent = await call((go) => go.retain(task), false);
         return unsent.status === "done"
           ? unsent.value.continuity
-          : known.continuity;
+          : continuity();
       }
       const answer = await change((go) => go.retain(task), false);
       return answer.status === "done" ? answer.value.continuity : "unavailable";

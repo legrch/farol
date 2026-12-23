@@ -87,12 +87,13 @@ describe("what is shown", () => {
     expect(owner.view()).toBe("retained");
   });
 
-  it("reports the task's answer beside the view", async () => {
+  // Its page was gone: that is this task's answer, not what lasts.
+  it("returns a task's own answer and keeps the view's", async () => {
     const { owner } = saved({
       retain: async () => done("retained", { continuity: "unavailable" }),
     });
     await expect(owner.retain(task)).resolves.toBe("unavailable");
-    expect(owner.view()).toBe("retained");
+    expect(shown(owner)).toEqual(["retained", "retained", null]);
   });
 });
 

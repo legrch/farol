@@ -157,7 +157,8 @@ attached, `chat.conversation.retain` for each finished task and
 `chat.conversation.remove` for the owner's reset. Each is answered `ok`,
 `refused` (nothing written) or `unknown`. `apps/desktop/chat/retained.ts` keeps
 the last answer and shows it without asking again: the view, what a task reports
-and why a new task is not admitted. Without a Go core, before an answer and
+and why a new task is not admitted. A task's own continuity is returned to that
+task and not kept: what lasts follows the view. Without a Go core, before an answer and
 after an unanswered change it shows `unavailable`, so nothing is sent over a
 record that is not proven. An unanswered change is final for the run: no further
 change leaves, no later answer replaces what is shown, and Quit and an update
