@@ -219,10 +219,15 @@ func TestNativeCLIComputerPublicationAdmissionAndRead(t *testing.T) {
 	if err := json.Unmarshal(r.Data, &result); err != nil || result.Text != contents {
 		t.Fatalf("native content mismatch: %v %s", err, r.Data)
 	}
-	// Removing the folder withdraws what was published; an empty selection is
-	// published in its place.
-	if removed := document("computer.settings.document.change", wire.SettingsDocumentChange{Kind: "remove", Now: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), Input: fmt.Sprintf(`{"workspaceId":%q}`, workspaceID)}, "remove-1"); removed.State.Publication == nil || removed.State.Publication.Fence == published.Fence {
-		t.Fatalf("removed: %s %+v", removed.State.Served, removed.State.Publication)
+	// Removing the folder, which the owner of the authority does over an open
+	// desktop, withdraws what was published; an empty selection is published in
+	// its place.
+	ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: "1", Fence: &wire.ComputerDesktopFence{Status: "ready"}}, "facts-1")
+	r = ok("computer.authority.change", wire.ComputerAuthorityChange{Command: fmt.Sprintf(`{"kind":"computer.remove-workspace","workspaceId":%q}`, workspaceID),
+		Change: &wire.SettingsDocumentChange{Kind: "remove", Now: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), Input: fmt.Sprintf(`{"workspaceId":%q}`, workspaceID)}}, "remove-1")
+	var removed wire.ComputerAuthorityChanged
+	if err := json.Unmarshal(r.Data, &removed); err != nil || removed.Status != "done" || removed.State.Publication == nil || removed.State.Publication.Fence == published.Fence {
+		t.Fatalf("removed: %v %s", err, r.Data)
 	}
 	if r := invoke("computer.settings.list", settingsRequest, ""); r.Status == "ok" {
 		t.Fatal("withdrawn owner Settings authority disclosed entries")
