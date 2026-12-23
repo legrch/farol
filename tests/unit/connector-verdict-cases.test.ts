@@ -3,10 +3,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { ConnectorHostError } from "../../apps/desktop/bridge/connector-host";
-import {
-  ProductConfigurationService,
-  type ProductSettingsStore,
-} from "../../apps/desktop/configuration/product";
+import { type ProductSettingsStore } from "../../apps/desktop/configuration/product";
+import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
 import {
   attemptGeneration,
   closureAcknowledges,
@@ -1227,7 +1225,6 @@ describe("connector verdict cases", () => {
       "SECURE_MCP_WORKSPACE_LIMIT",
       "SECURE_MCP_WORKSPACE_REQUIRED",
       "SETTINGS_UNAVAILABLE",
-      "SETTINGS_WRITE_FAILED",
       "TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE",
       "TUNNEL_CLIENT_EXECUTABLE_UNSAFE",
     ]);

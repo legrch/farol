@@ -132,9 +132,34 @@ async function ownerSettings(): Promise<ProductSettings> {
   vi.spyOn(store, "load").mockImplementation(async () =>
     structuredClone(stored),
   );
+  // This fixture may start no process, so the one rule it asks for is written
+  // out: a first read folder.
   const service = new ProductConfigurationService(store, {
     id: () => `00000000-0000-4000-8000-${String(++id).padStart(12, "0")}`,
     homeDirectory: "/synthetic/home",
+    settingsRules: async (revision, _facts, command) => {
+      const { input } = JSON.parse(command) as {
+        input: { id: string; root: string; label: string };
+      };
+      const { id: workspaceId, root, label } = input;
+      return {
+        status: "answered",
+        patch: JSON.stringify({
+          revision: revision + 1,
+          generation: 2,
+          added: {
+            workspaceId,
+            root,
+            label,
+            access: "read",
+            excludedPaths: [],
+            rootIdentity: { device: "11", inode: "22" },
+            gitHistoryApproved: false,
+            accessCheck: null,
+          },
+        }),
+      };
+    },
   });
   await service.initialize();
   const result = await service.addReadonlyWorkspace({

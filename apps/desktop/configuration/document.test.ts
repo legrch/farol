@@ -5,10 +5,10 @@ import path from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  ProductConfigurationService,
   ProductSettingsStore,
   type ProductConfigurationDependencies,
 } from "./product";
+import { RuledConfigurationService as ProductConfigurationService } from "../../../tests/support/rules";
 import { settingsStoreSnapshot } from "./document";
 import type {
   SettingsStorePending,

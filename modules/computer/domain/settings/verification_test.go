@@ -6,7 +6,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
-// Refreshed evidence keeps an unknown file effect; only Confirm ends it.
+// A folder check, a reload and a binding keep an unknown file effect.
 func TestEvidenceKeepsAnUnknownFileEffect(t *testing.T) {
 	state := bound(3)
 	state.Step.OutcomeUnknown = true

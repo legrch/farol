@@ -14,6 +14,9 @@ import {
   type DesktopGoCore,
 } from "../../apps/desktop/core/host.ts";
 import type { BrowserDriver } from "../../apps/desktop/bridge/browser.ts";
+import { parseCoreArtifactDeclaration } from "../../apps/desktop/bridge/attested.ts";
+import { spawnCore, type Client } from "../../apps/desktop/bridge/client.ts";
+import { SettingsPolicyBridge } from "../../apps/desktop/bridge/settings.ts";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
@@ -89,6 +92,7 @@ export async function run(input: {
     await fs.mkdir(root, { mode: 0o700, recursive: true });
   const initialRoot = await fs.lstat(temporary, { bigint: true });
   const peers: Peer[] = [];
+  let rules: Client | undefined;
   let host: DesktopGoCore | undefined,
     hostClosed = false,
     providerCalls = 0,
@@ -194,9 +198,23 @@ export async function run(input: {
       "computer-route-synthetic\n",
       { mode: 0o600 },
     );
+    // The settings rules come from the same core build, served without a
+    // profile, so settings can be composed before the host starts.
+    const artifact = parseCoreArtifactDeclaration(input.artifact);
+    rules = await spawnCore(
+      path.join(input.artifactRoot, artifact.binary.path),
+      "settings-rules",
+      artifact.build.buildId,
+      15_000,
+    );
+    const policy = new SettingsPolicyBridge(rules);
     const configuration = new ProductConfigurationService(
       new ProductSettingsStore({ root: stateRoot }),
-      { homeDirectory: home },
+      {
+        homeDirectory: home,
+        settingsRules: (revision, facts, command) =>
+          policy.decide(revision, facts, command),
+      },
     );
     await diagnostics.stage(
       "settings-initialize",
@@ -845,6 +863,11 @@ export async function run(input: {
       } catch (error) {
         noteCleanup(error);
       }
+    }
+    try {
+      await rules?.close();
+    } catch (error) {
+      noteCleanup(error);
     }
     // Terminal events are retained by Peer independently of close validation.
     // Do not spend another timeout or call close again to obtain these facts.

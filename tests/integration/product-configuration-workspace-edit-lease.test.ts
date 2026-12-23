@@ -5,11 +5,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  ProductConfigurationService,
   ProductSettingsStore,
   type WorkspaceEditLeaseGuard,
   type SettingsDeliveryStore,
 } from "../../apps/desktop/configuration/product";
+import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
 import {
   acquirePromotionLease,
   promotionLeasePath,

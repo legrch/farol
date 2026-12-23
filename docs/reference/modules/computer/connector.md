@@ -231,14 +231,17 @@ records, and what may be resumed after a launch or an abandoned update. An
 effect that may have happened stays unknown: it is never read or recorded as
 unreachable.
 
-The desktop does not call these rules yet; TypeScript still decides. The rows of
-`tests/fixtures/connector-record-cases.json` and
-`tests/fixtures/connector-verdict-cases.json` are generated from the current
-TypeScript owners and replayed by Go, so the two cannot drift apart unnoticed.
-Where Go is deliberately stricter, the row keeps the desktop's answer and names
-the difference, and both tests know it: do not align Go with the desktop there.
-Regenerate them with `FAROL_WRITE_FIXTURES=1` on the test of the same name under
-`tests/unit/`.
+The record rules decide every connector change of the desktop, through
+`computer.settings.policy` ([settings](settings.md#how-the-desktop-asks)). The
+connector's decisions are not connected yet; TypeScript still makes them.
+
+`tests/fixtures/connector-record-cases.json` holds the record rows, recorded
+while TypeScript still decided them; nothing records them again. The rows of
+`tests/fixtures/connector-verdict-cases.json` are still generated from the current
+TypeScript owners: regenerate them with `FAROL_WRITE_FIXTURES=1` on the test of
+the same name under `tests/unit/`. Where Go is deliberately stricter, a row keeps
+the desktop's answer and names the difference: do not align Go with the desktop
+there.
 
 ## Closed MCP reconciliation provenance
 
