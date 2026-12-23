@@ -41,6 +41,16 @@ afterEach(async () => {
     await fs.rm(root, { recursive: true, force: true });
 });
 
+// A folder is verified only by a build with an identity of its own.
+let engine: ReturnType<typeof buildEngine>;
+beforeAll(async () => {
+  const directory = await fs.realpath(
+    await fs.mkdtemp(path.join(os.tmpdir(), "farol-authority-build-")),
+  );
+  built.push(directory);
+  engine = buildEngine(directory, "c".repeat(64));
+}, 120_000);
+
 const failure = (error: string) =>
   ({ ok: false, error }) as unknown as ProductConfigurationResult;
 const no = () => false;
@@ -55,7 +65,7 @@ const none = {
 };
 
 /** The desktop as the host composes it, over a core that can be replaced. */
-async function desktop(engine: Partial<ReturnType<typeof buildEngine>> = {}) {
+async function desktop() {
   const root = await fs.realpath(
     await fs.mkdtemp(path.join(os.tmpdir(), "farol-authority-")),
   );
@@ -109,7 +119,6 @@ async function desktop(engine: Partial<ReturnType<typeof buildEngine>> = {}) {
       link: () => core?.documents ?? null,
       facts,
       agentRunning: () => state.agent,
-      connectorTask: no,
       warn: () => undefined,
     });
     const commands = createAuthorityCommands({
@@ -155,6 +164,7 @@ async function desktop(engine: Partial<ReturnType<typeof buildEngine>> = {}) {
       { verify: { workspaceId } },
     );
     expect(verified.code).toBeUndefined();
+    return workspaceId;
   }
   const launchCheck = () =>
     createWorkspaceHost({
@@ -282,23 +292,14 @@ describe("a change of the authority over the real core", () => {
 });
 
 describe("the launch check of the folders over the real core", () => {
-  // A folder is verified only by a build with an identity of its own.
-  let engine: ReturnType<typeof buildEngine>;
-  beforeAll(async () => {
-    const directory = await fs.realpath(
-      await fs.mkdtemp(path.join(os.tmpdir(), "farol-authority-build-")),
-    );
-    built.push(directory);
-    engine = buildEngine(directory, "c".repeat(64));
-  }, 120_000);
   it("settles a bound folder that is still there", async () => {
-    const d = await desktop(engine);
+    const d = await desktop();
     await d.bound();
     await expect(d.launchCheck()).resolves.toBe(true);
   });
 
   it("settles nothing over facts Go does not hold", async () => {
-    const d = await desktop(engine);
+    const d = await desktop();
     await d.bound();
     d.state.opened = false;
     await expect(d.launchCheck()).resolves.toBe(false);
@@ -306,6 +307,29 @@ describe("the launch check of the folders over the real core", () => {
 });
 
 describe("a task of the desktop over the real core", () => {
+  it("takes a folder away beside the check this window runs", async () => {
+    const d = await desktop();
+    const workspaceId = await d.bound();
+    // The check keeps the window until its Send settles.
+    const window = d.admission.reserveAdmitted("connector-task");
+    const check = await d.caller().hold("check");
+    if (!check.held) throw new Error(check.code);
+    await expect(
+      d.caller().change(
+        { kind: "computer.remove-workspace", workspaceId },
+        {
+          change: {
+            kind: "remove",
+            now: new Date().toISOString(),
+            input: JSON.stringify({ workspaceId }),
+          },
+        },
+      ),
+    ).resolves.toMatchObject({ status: "done" });
+    window.release();
+    await check.release();
+  });
+
   it("is entered while the desktop is open, and refused once it quits", async () => {
     const d = await desktop();
     await d.facts.changed();

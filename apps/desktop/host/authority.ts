@@ -16,8 +16,8 @@ import type { ProductConfigurationCommand } from "../../../src/pkg/product-setti
 import type { DesktopFactsOwner } from "./facts";
 
 // The desktop asks Go for every change of the Computer's authority and for every
-// hold that excludes one. Go has the one reservation: nothing here admits, waits
-// or tries again.
+// hold that excludes one. Go has the one reservation and the one task of the
+// connector: nothing here admits, waits or tries again.
 
 /** The one thing a command changes, as Go's owner of it reads it. */
 export type AuthorityEffect =
@@ -30,8 +30,6 @@ export type DesktopAuthorityPorts = Readonly<{
   facts: Pick<DesktopFactsOwner, "changed" | "again">;
   /** Whether a native Agent works now. */
   agentRunning: () => boolean;
-  /** Whether this window runs a command or a check of the connector. */
-  connectorTask: () => boolean;
   warn: (event: string, detail: string) => void;
 }>;
 
@@ -67,8 +65,6 @@ export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
   ): Promise<AuthorityReply> {
     asked += 1;
     try {
-      if (ports.connectorTask())
-        return { status: "refused", code: "CONNECTOR_STOP_REQUIRED" };
       // Go judges by what it was told, so nothing is asked over older facts.
       if (!(await ports.facts.changed()))
         return { status: "refused", code: "SETTINGS_UNAVAILABLE" };

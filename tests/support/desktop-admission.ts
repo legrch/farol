@@ -56,7 +56,6 @@ export function coreAuthority(
       }),
     }),
     agentRunning: () => false,
-    connectorTask: () => false,
     warn: () => undefined,
   });
 }

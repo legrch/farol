@@ -311,6 +311,70 @@ func TestACheckHoldsTheConnectorUntilTheOwnersStop(t *testing.T) {
 	blocked("free")
 }
 
+// Every command of the owner that changes the authority is judged by Go over the
+// slot of a check: only a right taken away ends the check, the rest wait.
+func TestOnlyARightTakenAwayEndsACheck(t *testing.T) {
+	const (
+		folder  = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+		failure = `"failure":"unreachable"`
+		route   = `"workspaceId":"` + folder + `","transport":"codex-shared-proxy/v1","socketPath":"/synthetic/socket","expectedCodexHome":"/synthetic/home",` +
+			`"projectId":"` + folder + `","projectRoot":"/synthetic","projectIdentity":{"device":"1","inode":"2"},"writerIdentity":{"device":"1","inode":"2"},` +
+			`"gitCommonDirectory":"/synthetic/.git","execution":{"sandbox":"read-only","approvalPolicy":"on-request"},"harness":"codex",` +
+			`"computerGeneration":1,"hostGeneration":1,"approvedAt":"2026-12-23T00:00:00.000Z","expiresAt":1798000000000`
+	)
+	change := func(command, kind, members string) wire.ComputerAuthorityChange {
+		if members != "" {
+			members = `,` + members
+		}
+		return wire.ComputerAuthorityChange{Command: `{"kind":"` + command + `"` + members + `}`,
+			Change: &wire.SettingsDocumentChange{Kind: kind, Now: "2026-12-23T00:00:00.000Z", Input: `{` + strings.TrimPrefix(members, ",") + `}`}}
+	}
+	root, id := "/synthetic", folder
+	waits := map[string]wire.ComputerAuthorityChange{
+		"rename":       rename("Held"),
+		"add":          {Command: `{"kind":"computer.add-workspace"}`, Add: &wire.ComputerAuthorityAdd{Picked: &wire.FolderPicked{Answer: "chosen", Root: &root}}},
+		"verify":       {Command: `{"kind":"computer.verify-workspace","workspaceId":"` + folder + `"}`, Verify: &wire.ComputerAuthorityVerify{WorkspaceId: id}},
+		"more access":  change("computer.update-access", "access", `"workspaceId":"`+folder+`","access":"write"`),
+		"exclusions":   change("computer.update-exclusions", "exclude", `"workspaceId":"`+folder+`","excludedPaths":[]`),
+		"history":      change("computer.update-git-history", "history", `"workspaceId":"`+folder+`","approved":true`),
+		"commands":     change("computer.update-commands", "commands", `"commands":"none"`),
+		"file policy":  change("computer.update-file-policy", "policy", `"filePolicy":"approved-roots-v1"`),
+		"select":       change("host.select-codex", "codexHostFailure", failure),
+		"discovered":   change("host.select-discovered-codex", "codexHostFailure", failure),
+		"verify codex": change("host.verify-codex", "codexHostFailure", failure),
+		"remove codex": change("host.remove-codex", "clearCodexHost", ""),
+		"route":        change("host.configure-codex-tasks", "codexRoute", route),
+		"clear route":  change("host.clear-codex-tasks", "clearCodexRoute", ""),
+	}
+	s := begin(t)
+	s.push("1", false, false)
+	check := func() wire.ComputerAuthorityHeld {
+		return ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", wire.ComputerAuthorityHold{Kind: "check"})
+	}
+	if got := check(); got.Status != "done" {
+		t.Fatal(got.Status, code(got.Code))
+	}
+	for name, body := range waits {
+		if got := ask[wire.ComputerAuthorityChanged](s, "computer.authority.change", body); got.Status != "refused" || code(got.Code) != "CONNECTOR_STOP_REQUIRED" {
+			t.Error(name, got.Status, code(got.Code))
+		}
+	}
+	if got := ask[wire.ComputerConnectorObserved](s, "computer.connector.observe", wire.ComputerConnectorObserve{After: "0", DeadlineMillis: soon()}); !got.Busy {
+		t.Fatal("a refused change ended the check")
+	}
+	for name, body := range map[string]wire.ComputerAuthorityChange{
+		"removal":     change("computer.remove-workspace", "remove", `"workspaceId":"`+folder+`"`),
+		"less access": change("computer.update-access", "access", `"workspaceId":"`+folder+`","access":"read"`),
+	} {
+		if got := ask[wire.ComputerAuthorityChanged](s, "computer.authority.change", body); code(got.Code) == "CONNECTOR_STOP_REQUIRED" {
+			t.Error(name, got.Status, code(got.Code))
+		}
+		if got := check(); got.Status != "done" {
+			t.Error(name, "left the check", got.Status, code(got.Code))
+		}
+	}
+}
+
 func TestAStartIsRefusedWhileNobodySaidWhatTheDesktopKnows(t *testing.T) {
 	s := begin(t)
 	start := wire.ComputerConnectorStart{Kind: "start"}
