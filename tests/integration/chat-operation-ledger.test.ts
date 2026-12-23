@@ -13,6 +13,7 @@ import {
   recoverChatGptTask,
   recoveredOperations,
 } from "../../apps/desktop/chat/recover";
+import { createRetainedConversation } from "../../apps/desktop/chat/retained";
 import { createConfigurationChatgpt } from "../../apps/desktop/configuration/chatgpt";
 import {
   startDesktopGoCore,
@@ -122,7 +123,13 @@ const forbidden = async (): Promise<never> => {
 /** One core process over the profile; it ends when `work` does. */
 async function run<T>(
   at: Profile,
-  work: (ledger: OperationLedger, bridge: LedgerBridge) => Promise<T>,
+  work: (
+    ledger: OperationLedger,
+    bridge: LedgerBridge,
+    host: DesktopGoCore,
+  ) => Promise<T>,
+  // How a Go build starts: nothing of an earlier process is taken as drained.
+  fresh = false,
 ): Promise<T> {
   // A core retires only with its settings store connected, as at a real start.
   let held: DesktopGoCore | undefined;
@@ -142,7 +149,13 @@ async function run<T>(
     return snapshot.settings;
   };
   const host: DesktopGoCore = await startDesktopGoCore({
-    previousHostDrainConfirmed: true,
+    previousHostDrainConfirmed: !fresh,
+    ...(fresh
+      ? {
+          startupPurpose: "fresh" as const,
+          withInactiveMcp: <R>(start: () => Promise<R>) => start(),
+        }
+      : {}),
     compiledArtifact: artifact,
     build,
     artifactRoot,
@@ -180,6 +193,7 @@ async function run<T>(
     return await work(
       createOperationLedger(() => host.operations),
       host.operations,
+      host,
     );
   } finally {
     await host.close();
@@ -275,11 +289,9 @@ function oldFile(
 }
 
 it.each([
-  ["prepared", null],
   ["dispatch_intent", null],
   ["result_retained", "outcome_unknown"],
   ["result_retained", "completed"],
-  ["delivery_acknowledged", "outcome_unknown"],
 ] as const)(
   "keeps an old %s / %s file across two fresh starts",
   async (phase, state) => {
@@ -303,6 +315,51 @@ it.each([
     const after = fs.statSync(sharedFile(at), { bigint: true });
     for (const key of ["ino", "size", "mtimeNs"] as const)
       expect(after[key]).toBe(before[key]);
+  },
+  60_000,
+);
+
+it.each([
+  ["prepared", null],
+  ["delivery_acknowledged", "completed"],
+  ["delivery_acknowledged", "outcome_unknown"],
+] as const)(
+  "takes a new operation after a fresh start over an old %s / %s file",
+  async (phase, state) => {
+    const at = profile();
+    const { operationId, bytes } = oldFile(at, phase, state);
+    const next = randomUUID();
+    await run(
+      at,
+      async (ledger) => {
+        const started = await recover(ledger, true);
+        expect(started.retained).toBeNull();
+        expect(started.recordObservation).not.toHaveBeenCalled();
+        expect(done(await ledger.read(null))?.phase).toBe(
+          "delivery_acknowledged",
+        );
+        // Only the preview is rewritten; a delivered record is only read.
+        expect(fs.readFileSync(sharedFile(at)).equals(bytes)).toBe(
+          phase !== "prepared",
+        );
+        expect((await ledger.permit(null, operationId)).status).not.toBe(
+          "done",
+        );
+        done(await ledger.prepare(null, next, "readonly"));
+        expect(await ledger.permit(null, next)).toEqual({ status: "done" });
+        done(await ledger.retain(null, next, completed, false));
+        done(await ledger.acknowledge(null, next));
+      },
+      true,
+    );
+    await run(
+      at,
+      async (ledger) => {
+        await recover(ledger, true);
+        done(await ledger.prepare(null, randomUUID(), "readonly"));
+      },
+      true,
+    );
   },
   60_000,
 );
@@ -482,3 +539,196 @@ function pick(bridge: LedgerBridge): LedgerBridge {
     read: (...input) => bridge.read(...input),
   };
 }
+
+// The other record the same process keeps for the chat window.
+it("keeps the saved conversation across core processes", async () => {
+  const at = profile();
+  const address = "https://chatgpt.com/c/12345678-abcd";
+  await run(at, async (_ledger, _bridge, host) => {
+    const owner = createRetainedConversation(() => host.retainedConversation);
+    await expect(owner.recover(null)).resolves.toBeNull();
+    await expect(
+      owner.retain({
+        operationId: randomUUID(),
+        outcome: "completed",
+        routed: true,
+        address,
+      }),
+    ).resolves.toBe("retained");
+  });
+  await run(at, async (_ledger, _bridge, host) => {
+    const owner = createRetainedConversation(() => host.retainedConversation);
+    await expect(owner.recover(null)).resolves.toBe(address);
+    await expect(owner.remove()).resolves.toEqual({ dismissed: null });
+    expect(owner.view()).toBe("new");
+  });
+});
+
+// The record beside the ledger, and its owner over one core.
+const older = "https://chatgpt.com/c/12345678-abcd";
+const recordFile = (at: Profile) =>
+  path.join(at.state, "chatgpt-conversation", "chatgpt-conversation.json");
+const stored = (file: string) => JSON.parse(fs.readFileSync(file, "utf8"));
+const conversation = (host: DesktopGoCore) =>
+  createRetainedConversation(() => host.retainedConversation);
+// Every start of a Go build recovers the ledger fresh, changing nothing.
+const starts = (at: Profile, work: Parameters<typeof run<void>>[1]) =>
+  run(at, work, true);
+
+// A core killed between a task and its record: the record still names an older
+// chat and the ledger holds an intent. It names that operation.
+async function lostBeforeTheRecord(at: Profile): Promise<string> {
+  const operationId = randomUUID();
+  let killed = false;
+  await starts(at, async (ledger, _bridge, host) => {
+    await recover(ledger, true);
+    const owner = conversation(host);
+    await owner.recover(null);
+    await owner.retain({
+      operationId: randomUUID(),
+      outcome: "completed",
+      routed: true,
+      address: older,
+    });
+    done(await ledger.prepare(null, operationId, "readonly"));
+    expect(await ledger.permit(null, operationId)).toEqual({ status: "done" });
+    const core = host as unknown as {
+      client: { child: { kill(signal: string): void; once: Function } };
+    };
+    const gone = new Promise((resolve) =>
+      core.client.child.once("exit", resolve),
+    );
+    core.client.child.kill("SIGKILL");
+    await gone;
+    killed = true;
+  }).catch((error: unknown) => {
+    if (!killed) throw error;
+  });
+  expect(stored(recordFile(at))).toMatchObject({ state: "retained" });
+  return operationId;
+}
+
+// The next start must not open the older chat as the current one, and a reset
+// made then must stay made.
+it("asks for a review after a core lost between a task and its record", async () => {
+  const at = profile();
+  const record = recordFile(at);
+  const operationId = await lostBeforeTheRecord(at);
+  await starts(at, async (ledger, _bridge, host) => {
+    await recover(ledger, true);
+    const owner = conversation(host);
+    await expect(owner.recover(null)).resolves.toBeNull();
+    expect(owner.view()).toBe("review_required");
+  });
+  expect(stored(record)).toMatchObject({ state: "unresolved", operationId });
+  const reviewed = fs.readFileSync(record);
+  await starts(at, async (ledger, _bridge, host) => {
+    await recover(ledger, true);
+    const owner = conversation(host);
+    await owner.recover(null);
+    expect(owner.view()).toBe("review_required");
+    expect(fs.readFileSync(record)).toEqual(reviewed);
+    await expect(owner.remove()).resolves.toEqual({ dismissed: operationId });
+  });
+  expect(stored(sharedFile(at))).toMatchObject({
+    operationId,
+    phase: "delivery_acknowledged",
+  });
+  await starts(at, async (ledger, _bridge, host) => {
+    await recover(ledger, true);
+    const owner = conversation(host);
+    await owner.recover(null);
+    expect(owner.view()).toBe("new");
+  });
+  expect(fs.existsSync(record)).toBe(false);
+}, 60_000);
+
+// The dismissal is written before the record is removed. A record that then
+// stays is not a refused reset: nothing is known of it for the rest of the run.
+it("leaves the conversation unproven where the record outlives the dismissal", async () => {
+  const at = profile();
+  const record = recordFile(at);
+  const operationId = await lostBeforeTheRecord(at);
+  await starts(at, async (ledger, _bridge, host) => {
+    await recover(ledger, true);
+    const owner = conversation(host);
+    await owner.recover(null);
+    const reviewed = fs.readFileSync(record);
+    // A record that others can read is not removed.
+    fs.chmodSync(record, 0o644);
+    await expect(owner.remove()).resolves.toBeNull();
+    expect(fs.readFileSync(record)).toEqual(reviewed);
+    expect(stored(sharedFile(at))).toMatchObject({
+      operationId,
+      phase: "delivery_acknowledged",
+    });
+    // No task is admitted, no second reset leaves, an update is not let in
+    // and Quit does not confirm its saves.
+    expect(owner.view()).toBe("unavailable");
+    expect(owner.refusal()).toBe("CHATGPT_CONVERSATION_STATE_FAILED");
+    expect(owner.holds(owner.mark())).toBe(false);
+    await expect(owner.remove()).resolves.toBeNull();
+    await expect(owner.saved()).resolves.toBe(false);
+    await expect(
+      owner.seal(Date.now() + 5_000, Promise.resolve()),
+    ).rejects.toThrow("CHATGPT_CONVERSATION_STATE_FAILED");
+  });
+  fs.chmodSync(record, 0o600);
+  await starts(at, async (ledger, _bridge, host) => {
+    await recover(ledger, true);
+    const owner = conversation(host);
+    await owner.recover(null);
+    expect(owner.view()).toBe("review_required");
+    // The dismissal of the refused reset stands: there is none to name.
+    await expect(owner.remove()).resolves.toEqual({ dismissed: null });
+    expect(owner.view()).toBe("new");
+  });
+  expect(fs.existsSync(record)).toBe(false);
+}, 60_000);
+
+// A finished task nobody acknowledged: the reset names what it dismissed, and
+// the desktop holds no result of it to deliver.
+it("forgets a finished result that a reset dismissed", async () => {
+  await starts(profile(), async (ledger, _bridge, host) => {
+    await recover(ledger, true);
+    const owner = conversation(host);
+    await owner.recover(null);
+    const operationId = randomUUID();
+    done(await ledger.prepare(null, operationId, "readonly"));
+    expect(await ledger.permit(null, operationId)).toEqual({ status: "done" });
+    const kept = done(await ledger.retain(null, operationId, completed, false));
+    let waiting: ChatGptTaskJournalRecord | null = kept;
+    const handler = createConfigurationChatgpt(
+      scriptedChatgptPorts({
+        operationLedger: ledger,
+        retainedConversation: owner,
+        desktopAdmission: {
+          occupied: () => false,
+          reserveAdmitted: () => ({ release() {} }),
+        } as never,
+        configuration: () =>
+          ({
+            snapshot: () => ({
+              status: "error",
+              error: "SETTINGS_READ_FAILED",
+            }),
+          }) as never,
+        chatGptRoute: () => ({ resetConversation: () => {} }) as never,
+        pendingChatGptReadonlyTask: () => null,
+        pendingChatGptAttachmentTask: () => null,
+        recoverableChatGptTask: () => waiting,
+        setRecoverableChatGptTask: (task) => {
+          waiting = task;
+        },
+        setRecoverableChatGptObservationPersisted: () => {},
+        configurationFailure: (code) => ({ ok: false, code }) as never,
+      }),
+    );
+    await handler.configureAdmittedChatgpt({
+      kind: "chatgpt.reset-conversation",
+    });
+    expect(waiting).toBeNull();
+    expect(owner.view()).toBe("new");
+    expect(done(await ledger.read(null))?.phase).toBe("delivery_acknowledged");
+  });
+}, 60_000);

@@ -194,7 +194,6 @@ describe("Route B runtime composed as the product composes it", () => {
       views,
     );
     runtime = await startRouteBRuntime({
-      stateRoot: root,
       surfaces,
       owner: owned(testOwner(root, journal)),
       compaction: controller.continuity,
@@ -991,7 +990,6 @@ describe("Route B runtime composed as the product composes it", () => {
     });
     const restarted = await startRouteBRuntime({
       ready: () => true,
-      stateRoot: root,
       surfaces,
       owner: testOwner(root),
       compaction: controller.continuity,

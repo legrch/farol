@@ -5,7 +5,7 @@ import type {
   PendingChatGptAttachmentTask,
   PendingChatGptReadonlyTask,
 } from "../configuration/chatgpt";
-import type { chatTaskCells, recoveryCells } from "../host/state";
+import type { chatTaskCells } from "../host/state";
 import type { LedgerOutcome } from "./ledger";
 import {
   createReadonlyHost,
@@ -39,22 +39,18 @@ export type ChatAssemblyPorts = Pick<
     | "readonlyAccountConfirmations"
     | "readonlyDiscardAttempts"
   > &
-  Pick<SessionPorts, "operationLedger"> &
+  Pick<SessionPorts, "operationLedger" | "retainedConversation"> &
   Readonly<{
-    recovery: ReturnType<typeof recoveryCells>;
     chatTask: ReturnType<typeof chatTaskCells>;
   }>;
 
 export function assembleChatTasks(ports: ChatAssemblyPorts) {
-  const { recovery, chatTask } = ports;
+  const { chatTask } = ports;
 
   function chatGptSession() {
     return (chatGptSessionCache ??=
       createChatGptSession<ProductConfigurationResult>({
-        chatGptConversationStore: recovery.conversationStore.get,
-        setChatGptConversationStore: recovery.conversationStore.set,
-        chatGptConversation: recovery.conversation.get,
-        setChatGptConversation: recovery.conversation.set,
+        retainedConversation: ports.retainedConversation,
         chatGptRoute: ports.chatGptRoute,
         goReadonlyConversation: ports.goReadonlyConversation,
         directChatStart: ports.directChatStart,

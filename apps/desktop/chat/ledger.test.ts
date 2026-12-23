@@ -5,6 +5,7 @@ import {
   ledgerFailure,
   type LedgerBridge,
 } from "./ledger.ts";
+import { recoveredOperations } from "./recover.ts";
 import { ledgerBridge } from "../../../tests/support/ledger";
 
 // The desktop's rules over a scripted Go ledger: which answer permits a Send and
@@ -80,6 +81,33 @@ describe("the permit to send", () => {
   });
 });
 
+// Whether a journal takes changes after a restart is Go's rule. The desktop
+// keeps no copy of it: it asks once and takes each answer as it comes.
+describe("after a fresh start", () => {
+  it("sends the next operation where Go reopened the journal", async () => {
+    const { go, owner } = ledger();
+    expect(await recoveredOperations(owner, false, true)).toEqual([]);
+    expect((await owner.prepare(null, id, "attachment")).status).toBe("done");
+    expect(await owner.permit(null, id)).toEqual({ status: "done" });
+    expect((await owner.retain(null, id, {} as never, false)).status).toBe(
+      "done",
+    );
+    expect(go.recover.mock.calls).toEqual([[false, true]]);
+  });
+
+  it("permits nothing where Go kept it closed", async () => {
+    const { owner } = ledger({
+      prepare: async () => refused,
+      intent: async () => refused,
+    });
+    expect(await recoveredOperations(owner, false, true)).toEqual([]);
+    expect((await owner.prepare(null, id, "attachment")).status).toBe(
+      "refused",
+    );
+    expect((await owner.permit(null, id)).status).toBe("refused");
+  });
+});
+
 describe("what an update is told", () => {
   it("is saved for a run that never reached the ledger", async () => {
     const { go, owner } = ledger({ recover: async () => refused });
@@ -146,6 +174,43 @@ describe("Quit", () => {
       "refused",
     );
     expect(go.retain).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells when the other saves and every admitted command have ended", async () => {
+    const { owner } = ledger();
+    let finish!: () => void;
+    let saved!: () => void;
+    void owner.operation(
+      () => new Promise<void>((resolve) => (finish = resolve)),
+      () => undefined,
+    );
+    let ended = false;
+    const waiting = owner
+      .ended(
+        Date.now() + 1_000,
+        new Promise<void>((resolve) => (saved = resolve)),
+      )
+      .then(() => (ended = true));
+    finish();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(ended).toBe(false);
+    saved();
+    await waiting;
+  });
+
+  it("does not take a command unfinished at the deadline, or failed saves, as ended", async () => {
+    const { owner } = ledger();
+    await expect(
+      owner.ended(Date.now() + 1_000, Promise.reject(new Error("tasks"))),
+    ).rejects.toThrow("tasks");
+    const held = ledger().owner;
+    void held.operation(
+      () => new Promise(() => undefined),
+      () => undefined,
+    );
+    await expect(
+      held.ended(Date.now() + 20, Promise.resolve()),
+    ).rejects.toThrow("CHATGPT_TASK_JOURNAL_FAILED");
   });
 
   it("is unconfirmed when a call is unanswered at the deadline", async () => {

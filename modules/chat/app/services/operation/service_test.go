@@ -58,7 +58,9 @@ type store struct {
 	persist func() error
 	loaded  func() error
 	history func() (operation.History, error)
-	calls   []string
+	// read, if given, runs once, after the next record is read.
+	read  func()
+	calls []string
 }
 
 func (s *store) Load(ctx context.Context, journal operation.Journal) (operation.Record, bool, error) {
@@ -68,7 +70,12 @@ func (s *store) Load(ctx context.Context, journal operation.Journal) (operation.
 			return operation.Record{}, false, err
 		}
 	}
-	return s.Operations.Load(ctx, journal)
+	record, found, err := s.Operations.Load(ctx, journal)
+	if run := s.read; run != nil {
+		s.read = nil
+		run()
+	}
+	return record, found, err
 }
 
 func (s *store) Save(ctx context.Context, journal operation.Journal, next operation.Record, hold repo.OperationHold) error {

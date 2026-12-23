@@ -35,7 +35,7 @@ function focusedEvents(packages = focusedPolicy.packages) {
   ]);
 }
 
-test("focused Go policy matches all twelve audited source files and 75 authored top-level tests", () => {
+test("focused Go policy matches all thirteen audited source files and 83 authored top-level tests", () => {
   const root = path.resolve(import.meta.dirname, "../..");
   assert.equal(focusedPolicy.packages.length, 4);
   for (const row of focusedPolicy.packages) {
@@ -50,10 +50,10 @@ test("focused Go policy matches all twelve audited source files and 75 authored 
       .sort();
     assert.deepEqual(declarations, row.topLevelTests);
   }
-  assert.equal(focusedPolicy.packages.flatMap((row) => row.files).length, 12);
+  assert.equal(focusedPolicy.packages.flatMap((row) => row.files).length, 13);
   assert.equal(
     focusedPolicy.packages.flatMap((row) => row.topLevelTests).length,
-    75,
+    83,
   );
 });
 
@@ -61,11 +61,11 @@ test("focused Go accounting requires exact audited package and top-level members
   const names = focusedPolicy.packages.map((row) => row.path);
   const rows = focusedEvents();
   const counts = focusedGoCounts(eventStream(rows), names);
-  assert.equal(counts.total, 75);
-  assert.equal(counts.topLevelTests, 75);
+  assert.equal(counts.total, 83);
+  assert.equal(counts.topLevelTests, 83);
   assert.equal(counts.packages, 4);
   assert.equal(counts.reportedSuccess, true);
-  assert.equal(counts.caseMembership.length, 75);
+  assert.equal(counts.caseMembership.length, 83);
   for (const required of [[], names.concat(names[0]), ["unqualified/package"]])
     assert.throws(
       () => focusedGoCounts(eventStream(rows), required),
@@ -125,9 +125,9 @@ test("focused Go accounting retains every nested subtest and fails on skips or f
 
 test("focused Go accounting accepts slash-containing labels without inventing intermediate run events", () => {
   const owned = focusedPolicy.packages.find((row) =>
-    row.dir.endsWith("/infra/runtime"),
+    row.dir.endsWith("/app/services/inference"),
   );
-  const parent = "TestRuntimeWithdrawalAcrossOriginalIOAndFinalPublication";
+  const parent = "TestWithdrawalAroundEachIOPreventsSendOrDisclosure";
   const rows = focusedEvents([owned]);
   const index = rows.findIndex(
     (row) => row.Test === parent && row.Action === "run",

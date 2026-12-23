@@ -1,5 +1,8 @@
 import { admissionFixture } from "../support/desktop-admission";
-import { scriptedChatgptPorts } from "../support/chatgpt-configuration-ports";
+import {
+  scriptedChatgptPorts,
+  steadyRecord,
+} from "../support/chatgpt-configuration-ports";
 import { deepFixture, type DeepObserver } from "../support/deep-test-fixture";
 import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
@@ -229,6 +232,7 @@ it.each(["chatgpt.submit-attachment-task", "chatgpt.submit-readonly-task"])(
     const pending = {
       operationId: "controlled-operation",
       expiresAt: Date.now() + 60_000,
+      conversationMark: 0,
       chatGptVerification: verification,
       workspaceId: "controlled-workspace",
       computerGeneration: 1,
@@ -271,6 +275,8 @@ it.each(["chatgpt.submit-attachment-task", "chatgpt.submit-readonly-task"])(
     );
     const handler = createConfigurationChatgpt(
       scriptedChatgptPorts({
+        retainedConversation: steadyRecord(),
+        chatGptConversationAdmissionFailure: () => null,
         chatGptRoute: () => route as never,
         desktopAdmission: context.desktopAdmission,
         pendingChatGptAttachmentTask: () =>

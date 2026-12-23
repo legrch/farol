@@ -43,6 +43,7 @@ function readonlyTask(
     prompt: "prompt text",
     chatGptVerification: {} as never,
     expiresAt,
+    conversationMark: 0,
     ...extra,
   };
 }
@@ -72,6 +73,7 @@ function attachmentTask(): PendingChatGptAttachmentTask {
     prompt: "prompt text",
     chatGptVerification: {} as never,
     expiresAt,
+    conversationMark: 0,
   };
 }
 

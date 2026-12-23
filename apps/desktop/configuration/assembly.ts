@@ -23,7 +23,6 @@ import {
   verifyStagedChatGptAttachments,
 } from "../../../src/apps/desktop/chatgpt/staging";
 import { runCodexChatGptHostRoute } from "../provider/route";
-import { runCodexHostSmoke } from "../../../src/apps/desktop/codex-host-smoke";
 import { probeCodexHost } from "../provider/probe";
 import { runCodexNativeAgentCheck } from "../../../src/apps/desktop/codex-native-agent-check";
 import { CodexAgentWorkspaceProbe } from "../task/probe";
@@ -122,6 +121,7 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "readonlyAccountCurrent"
       | "selectedChatGptAttachmentPaths"
       | "operationLedger"
+      | "retainedConversation"
     > &
     Pick<
       Computer,
@@ -460,7 +460,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       chatGptTaskAdmissionReady: ports.chatGptTaskAdmissionReady,
       runRouteBHostCheck,
       runCodexChatGptHostRoute,
-      runCodexHostSmoke,
       runCodexNativeAgentCheck,
       launchCodexAppServer,
       codexHostRuntimeRoot: ports.codexHostRuntimeRoot,
@@ -593,8 +592,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       recoverableChatGptObservationPersisted: recovery.observationPersisted.get,
       setRecoverableChatGptObservationPersisted:
         recovery.observationPersisted.set,
-      chatGptConversationStore: recovery.conversationStore.get,
-      setChatGptConversation: recovery.conversation.set,
+      retainedConversation: ports.retainedConversation,
       operationLedger: ports.operationLedger,
       chatGptSignInGeneration: signIn.generation.get,
       setChatGptSignInGeneration: signIn.generation.set,

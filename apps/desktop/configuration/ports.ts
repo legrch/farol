@@ -6,10 +6,6 @@ import type {
 } from "../../../src/pkg/product-settings/contract";
 import type { SetupCompletionContext } from "../../../src/ui/setup-completion";
 import type {
-  PrivateChatGptConversationStore,
-  ChatGptConversationRecord,
-} from "../../../src/apps/desktop/chatgpt/conversations";
-import type {
   discardChatGptAttachments,
   stageChatGptAttachments,
   verifyStagedChatGptAttachments,
@@ -25,6 +21,7 @@ import type {
   ChatGptTaskJournalResult,
 } from "../../../src/apps/desktop/chatgpt/record";
 import type { LedgerOutcome, OperationLedger } from "../chat/ledger";
+import type { RetainedConversation } from "../chat/retained";
 import type { ProductConfigurationService } from "./product";
 import type { workspaceDescriptor } from "../../../src/apps/desktop/workspace-descriptor";
 import type { AccountObservationConfirmation } from "../chat/confirmation";
@@ -66,6 +63,8 @@ export type PendingChatGptReadonlyTask = Readonly<{
   prompt: string;
   chatGptVerification: ChatGptVerification;
   expiresAt: number;
+  /** The saved conversation as the preview was begun over it. */
+  conversationMark: number;
 }>;
 
 export type PendingChatGptAttachmentTask = Readonly<{
@@ -74,6 +73,8 @@ export type PendingChatGptAttachmentTask = Readonly<{
   prompt: string;
   chatGptVerification: ChatGptVerification;
   expiresAt: number;
+  /** The saved conversation as the preview was begun over it. */
+  conversationMark: number;
 }>;
 
 // One window's original transport client, not a second model/task registry.
@@ -152,8 +153,10 @@ export type ConfigurationChatgptPorts = Readonly<{
   setRecoverableChatGptTask: (value: ChatGptTaskJournalRecord | null) => void;
   recoverableChatGptObservationPersisted: () => boolean;
   setRecoverableChatGptObservationPersisted: (value: boolean) => void;
-  chatGptConversationStore: () => PrivateChatGptConversationStore | null;
-  setChatGptConversation: (value: ChatGptConversationRecord | null) => void;
+  retainedConversation: Pick<
+    RetainedConversation,
+    "remove" | "refusal" | "mark" | "holds"
+  >;
   operationLedger: OperationLedger;
   chatGptSignInGeneration: () => number;
   setChatGptSignInGeneration: (value: number) => void;

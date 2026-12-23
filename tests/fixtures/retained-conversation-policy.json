@@ -131,6 +131,21 @@
       "canonical": false
     },
     {
+      "url": "https://чатгпт.com/c/12345678",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": "https://chаtgpt.com/c/12345678",
+      "origin": null,
+      "canonical": false
+    },
+    {
+      "url": "https://chatgpt.com.xn--p1ai/c/12345678",
+      "origin": null,
+      "canonical": false
+    },
+    {
       "url": "http://127.0.0.1:4173/chatgpt/c/12345678",
       "origin": "http://127.0.0.1:4173",
       "canonical": true
@@ -2615,6 +2630,36 @@
     {
       "loaded": "retained",
       "address": "http://127.0.0.1:4173/chatgpt/c/12345678",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "https://чатгпт.com/c/12345678",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "https://chаtgpt.com/c/12345678",
+      "origin": null,
+      "after": {
+        "available": false,
+        "record": "none"
+      },
+      "retainedUrl": null
+    },
+    {
+      "loaded": "retained",
+      "address": "https://chatgpt.com.xn--p1ai/c/12345678",
       "origin": null,
       "after": {
         "available": false,

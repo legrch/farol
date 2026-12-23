@@ -29,15 +29,30 @@ func TestARestartAnswersWhatWaitsForDelivery(t *testing.T) {
 	}
 }
 
-func TestAFreshStartKeepsAHeldJournalAndAnswersNothing(t *testing.T) {
-	directory := private(t)
-	h := started(t, directory)
-	h.record("chat.operation.prepare", previews)
-	fresh := serve(t, directory)
-	var answer wire.ChatOperationRecovered
-	fresh.ok("chat.operation.recover", `{"deep":false,"fresh":true}`, "ChatOperationRecovered", &answer)
-	if len(answer.Records) != 0 {
-		t.Fatal(answer)
+// A fresh start delivers nothing. It keeps the journal closed over an intent and
+// opens it over a preview, which it discards.
+func TestAFreshStartAnswersNothingAndOpensOnlyASettledJournal(t *testing.T) {
+	for name, row := range map[string]struct {
+		sent bool
+		code string
+	}{
+		"intent":  {true, "CHATGPT_TASK_JOURNAL_FAILED"},
+		"preview": {false, "CHATGPT_TASK_JOURNAL_TRANSITION"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			directory := private(t)
+			h := started(t, directory)
+			h.record("chat.operation.prepare", previews)
+			if row.sent {
+				h.intent(key)
+			}
+			fresh := serve(t, directory)
+			var answer wire.ChatOperationRecovered
+			fresh.ok("chat.operation.recover", `{"deep":false,"fresh":true}`, "ChatOperationRecovered", &answer)
+			if len(answer.Records) != 0 {
+				t.Fatal(answer)
+			}
+			fresh.refused("chat.operation.intent", key, row.code)
+		})
 	}
-	fresh.refused("chat.operation.intent", key, "CHATGPT_TASK_JOURNAL_FAILED")
 }

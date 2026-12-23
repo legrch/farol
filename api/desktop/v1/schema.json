@@ -53,13 +53,7 @@
     "task.message": "effect",
     "chat.computer.read": "effect",
     "chat.computer.return": "effect",
-    "chat.caller.begin": "effect",
-    "chat.caller.claim": "effect",
-    "chat.caller.output": "effect",
-    "chat.caller.return": "effect",
-    "chat.caller.check": "read",
     "chat.conversation.submission": "read",
-    "chat.caller.issue": "effect",
     "chat.computer.write": "effect",
     "chat.computer.edit": "effect",
     "chat.computer.mutation.read": "read",
@@ -180,6 +174,9 @@
     "chat.operation.discard": "effect",
     "chat.operation.recover": "effect",
     "chat.operation.read": "read",
+    "chat.conversation.recover": "effect",
+    "chat.conversation.retain": "effect",
+    "chat.conversation.remove": "effect",
     "release.update.open": "effect",
     "release.update.status": "read",
     "release.update.check": "effect",
@@ -3458,177 +3455,6 @@
         }
       }
     },
-    "ChatCallerScope": {
-      "type": "object",
-      "fields": {
-        "sessionId": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 640
-        },
-        "threadId": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 640
-        },
-        "turnId": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 640
-        },
-        "rootTurnId": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 640
-        },
-        "model": {
-          "type": "string",
-          "values": ["chatgpt"]
-        }
-      }
-    },
-    "ChatCallerFunction": {
-      "type": "object",
-      "fields": {
-        "itemId": {
-          "type": "id"
-        },
-        "callId": {
-          "type": "id"
-        },
-        "name": {
-          "type": "id"
-        },
-        "arguments": {
-          "type": "string",
-          "minBytes": 0,
-          "maxBytes": 65536
-        },
-        "namespace": {
-          "type": "id",
-          "optional": true
-        }
-      }
-    },
-    "ChatCallerBegin": {
-      "type": "object",
-      "fields": {
-        "handleId": {
-          "type": "id"
-        },
-        "producerOperationId": {
-          "type": "id"
-        },
-        "relayBinding": {
-          "type": "string",
-          "minBytes": 64,
-          "maxBytes": 64,
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "requestSHA256": {
-          "type": "string",
-          "minBytes": 64,
-          "maxBytes": 64,
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "scope": {
-          "type": "ChatCallerScope"
-        },
-        "call": {
-          "type": "ChatCallerFunction"
-        }
-      }
-    },
-    "ChatCallerHandle": {
-      "type": "object",
-      "fields": {
-        "ticketId": {
-          "type": "id"
-        },
-        "handleId": {
-          "type": "id"
-        },
-        "producerOperationId": {
-          "type": "id"
-        },
-        "callId": {
-          "type": "id"
-        },
-        "relayBinding": {
-          "type": "string",
-          "minBytes": 64,
-          "maxBytes": 64,
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "requestSHA256": {
-          "type": "string",
-          "minBytes": 64,
-          "maxBytes": 64,
-          "pattern": "^[0-9a-f]{64}$"
-        }
-      }
-    },
-    "ChatCallerFunctionOutput": {
-      "type": "object",
-      "fields": {
-        "callId": {
-          "type": "id"
-        },
-        "raw": {
-          "type": "json"
-        }
-      }
-    },
-    "ChatCallerAccept": {
-      "type": "object",
-      "fields": {
-        "handle": {
-          "type": "ChatCallerHandle"
-        },
-        "scope": {
-          "type": "ChatCallerScope"
-        },
-        "calls": {
-          "type": "ChatCallerFunction[]"
-        },
-        "outputs": {
-          "type": "ChatCallerFunctionOutput[]"
-        }
-      }
-    },
-    "ChatCallerReceipt": {
-      "type": "object",
-      "fields": {
-        "receiptId": {
-          "type": "id"
-        },
-        "handle": {
-          "type": "ChatCallerHandle"
-        },
-        "outputSHA256": {
-          "type": "string",
-          "minBytes": 64,
-          "maxBytes": 64,
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "outputBytes": {
-          "type": "decimal"
-        }
-      }
-    },
-    "ChatCallerOutput": {
-      "type": "object",
-      "fields": {
-        "receipt": {
-          "type": "ChatCallerReceipt"
-        },
-        "output": {
-          "type": "string",
-          "minBytes": 0,
-          "maxBytes": 524288
-        }
-      }
-    },
     "ChatSubmissionState": {
       "type": "object",
       "fields": {
@@ -3638,37 +3464,6 @@
         "state": {
           "type": "string",
           "values": ["not-dispatched", "intent-committed", "unknown"]
-        }
-      }
-    },
-    "ChatCallerDelivery": {
-      "type": "object",
-      "fields": {
-        "issuanceId": {
-          "type": "id"
-        },
-        "handle": {
-          "type": "ChatCallerHandle"
-        },
-        "firstSequence": {
-          "type": "decimal"
-        },
-        "lastSequence": {
-          "type": "decimal"
-        },
-        "data": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 524288
-        },
-        "dataSHA256": {
-          "type": "string",
-          "minBytes": 64,
-          "maxBytes": 64,
-          "pattern": "^[0-9a-f]{64}$"
-        },
-        "dataBytes": {
-          "type": "decimal"
         }
       }
     },
@@ -8332,6 +8127,84 @@
           "optional": true
         },
         "code": { "type": "string", "maxBytes": 1024, "optional": true }
+      }
+    },
+    "ChatSavedRecover": {
+      "type": "object",
+      "fields": {
+        "fixtureOrigin": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 8192,
+          "optional": true,
+          "description": "The loopback page of an end-to-end test, whose conversations are then canonical; absent for none."
+        }
+      }
+    },
+    "ChatSavedRetain": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
+        "outcome": {
+          "type": "string",
+          "values": [
+            "completed",
+            "not_authenticated",
+            "failed_before_submit",
+            "outcome_unknown"
+          ]
+        },
+        "routed": {
+          "type": "boolean",
+          "description": "The page that ran the task is still there."
+        },
+        "address": {
+          "type": "string",
+          "maxBytes": 8192,
+          "optional": true,
+          "description": "What that page gave; absent for none."
+        }
+      }
+    },
+    "ChatSaved": {
+      "type": "object",
+      "fields": {
+        "view": {
+          "type": "string",
+          "values": ["new", "retained", "review_required", "unavailable"]
+        },
+        "continuity": {
+          "type": "string",
+          "values": [
+            "not_observed",
+            "retained",
+            "review_required",
+            "unavailable"
+          ],
+          "description": "What a task reports of the conversation."
+        },
+        "refusal": {
+          "type": "string",
+          "values": [
+            "CHATGPT_CONVERSATION_STATE_FAILED",
+            "CHATGPT_CONVERSATION_REVIEW_REQUIRED"
+          ],
+          "optional": true,
+          "description": "Why a new task is not admitted over the record; absent admits."
+        },
+        "address": {
+          "type": "string",
+          "maxBytes": 8192,
+          "optional": true,
+          "description": "The retained address a start opens."
+        },
+        "dismissed": {
+          "type": "string",
+          "minBytes": 36,
+          "maxBytes": 36,
+          "optional": true,
+          "description": "The shared operation a removal gave up; absent for none."
+        }
       }
     },
     "ChatOperationRead": {

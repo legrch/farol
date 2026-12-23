@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { guidedSettingsFixture } from "../../../tests/fixtures/guided-onboarding";
-import { scriptedChatgptPorts } from "../../../tests/support/chatgpt-configuration-ports";
+import {
+  scriptedChatgptPorts,
+  steadyRecord,
+} from "../../../tests/support/chatgpt-configuration-ports";
 import {
   failureOf,
   sliceScene,
@@ -41,6 +44,7 @@ function scene() {
     discards: true,
   };
   const ports = scriptedChatgptPorts({
+    retainedConversation: steadyRecord(),
     configuration: () => base.configuration as never,
     chatGptRoute: () => state.route as never,
     goReadonlyConversation: () => state.conversation,
@@ -75,6 +79,7 @@ function pending(expiresAt: number): PendingChatGptReadonlyTask {
     prompt: "prompt",
     chatGptVerification: {} as never,
     expiresAt,
+    conversationMark: 0,
   };
 }
 
@@ -346,6 +351,9 @@ function submitting() {
   };
   const readonly = createChatgptReadonly(
     scriptedChatgptPorts({
+      retainedConversation: steadyRecord(),
+      chatGptConversationAdmissionFailure: () =>
+        state.conversation ? base.failure("CHATGPT_TASK_IN_PROGRESS") : null,
       configuration: () => base.configuration as never,
       chatGptRoute: () => ({}) as never,
       chatGptE2eOrigin: () => null,

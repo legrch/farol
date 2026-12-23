@@ -1,12 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { scriptedChatgptPorts } from "../../../tests/support/chatgpt-configuration-ports";
+import {
+  scriptedChatgptPorts,
+  steadyRecord,
+} from "../../../tests/support/chatgpt-configuration-ports";
 import { ledgerBridge } from "../../../tests/support/ledger";
+import { deepFixture } from "../../../tests/support/deep-test-fixture";
 import {
   classifyConfigurationResponse,
   configurationEffectOutcome,
 } from "../../../src/ui/outcome";
+import type { ConfigurationChatgptPorts } from "./chatgpt";
 import type { LedgerOutcome } from "../chat/ledger";
 import type { ReadonlyDiscard } from "../chat/readonly";
+import { createRetainedConversation } from "../chat/retained";
+import { createChatGptSession } from "../chat/session";
+import type { RetainedAnswer } from "../bridge/retained";
 import { createOperationLedger } from "../chat/ledger";
 import {
   fixtureBuildId,
@@ -267,7 +275,14 @@ function scene(options: { legacy?: boolean } = {}) {
     pendingAttachment: null as PendingChatGptAttachmentTask | null,
     recoverable: null as unknown,
     observationPersisted: false,
-    store: { clear: vi.fn(async () => undefined) } as unknown,
+    removeRecord: vi.fn(
+      async (): Promise<{ dismissed: string | null } | null> => ({
+        dismissed: null,
+      }),
+    ),
+    record: steadyRecord((): Promise<{ dismissed: string | null } | null> =>
+      state.removeRecord(),
+    ) as ConfigurationChatgptPorts["retainedConversation"],
     conversation: "untouched" as unknown,
     ledger: ledgerFake(events) as ReturnType<typeof ledgerFake> | null,
     signInGeneration: 0,
@@ -279,6 +294,8 @@ function scene(options: { legacy?: boolean } = {}) {
     stagingReady: true,
     embedded: true,
     conversationFailure: null as ProductConfigurationResult | null,
+    // The product's own rule, for a scene whose conversation it must see.
+    admissionFailure: null as (() => ProductConfigurationResult | null) | null,
     liveRoutes: new Map<string, unknown>(),
     confirmationScript: {
       inspect: async (): Promise<unknown> => ({
@@ -469,10 +486,11 @@ function scene(options: { legacy?: boolean } = {}) {
       state.observationPersisted = value;
       events.push(`setRecoverableChatGptObservationPersisted:${value}`);
     },
-    chatGptConversationStore: () => state.store as never,
-    setChatGptConversation: (value) => {
-      state.conversation = value;
-      events.push("setChatGptConversation:null");
+    retainedConversation: {
+      remove: () => state.record.remove(),
+      refusal: () => state.record.refusal(),
+      mark: () => state.record.mark(),
+      holds: (mark) => state.record.holds(mark),
     },
     operationLedger: createOperationLedger(() => state.ledger),
     chatGptSignInGeneration: () => state.signInGeneration,
@@ -519,7 +537,8 @@ function scene(options: { legacy?: boolean } = {}) {
       events.push("applyLayout");
     },
     chatGptConversationContinuity: () => "not_observed",
-    chatGptConversationAdmissionFailure: () => state.conversationFailure,
+    chatGptConversationAdmissionFailure: () =>
+      state.admissionFailure?.() ?? state.conversationFailure,
     chatGptJournalObservation: (result) => ({ journal: result }),
     captureChatStartupProfile: state.capture as never,
     ReadConversationClient:
@@ -1224,15 +1243,18 @@ describe("chatgpt.reset-conversation", () => {
   });
 
   it.each([
-    ["store", (s: Scene) => (s.state.store = null)],
-    ["route", (s: Scene) => (s.state.route = null)],
-  ])("refuses a missing %s", async (_name, set) => {
+    [
+      "record Go did not prove gone",
+      (s: Scene) => void s.state.removeRecord.mockResolvedValue(null),
+    ],
+    ["route", (s: Scene) => void (s.state.route = null)],
+  ])("refuses a missing %s and keeps the page", async (_name, set) => {
     const s = scene();
     set(s);
     expect(failureOf(await s.run(reset))).toBe(
       "CHATGPT_CONVERSATION_STATE_FAILED",
     );
-    expect(s.events).not.toContain("setChatGptConversation:null");
+    expect(s.events).not.toContain("route.resetConversation");
   });
 
   it("proceeds past the review check when settings are unavailable", async () => {
@@ -1241,35 +1263,72 @@ describe("chatgpt.reset-conversation", () => {
     expect(failureOf(await s.run(reset))).toBeNull();
   });
 
-  it("clears the store, then the retained record, then the route", async () => {
+  it("removes the record, then leaves the page", async () => {
     const s = scene();
-    const clear = s.state.store as { clear: ReturnType<typeof vi.fn> };
-    clear.clear.mockImplementation(async () => {
-      s.events.push("store.clear");
+    s.state.removeRecord.mockImplementation(async () => {
+      s.events.push("record.remove");
+      return { dismissed: null };
     });
     expect(await s.run(reset)).toMatchObject({
       ok: true,
       evidence: { kind: "chatgpt.conversation-reset", state: "new" },
     });
-    expect(s.events).toEqual([
-      "store.clear",
-      "setChatGptConversation:null",
-      "route.resetConversation",
-    ]);
+    expect(s.events).toEqual(["record.remove", "route.resetConversation"]);
   });
 
-  it("leaves the record and route untouched when the store cannot clear", async () => {
+  // A finished task nobody acknowledged, as the desktop holds it.
+  const waiting = () => ({
+    operationId,
+    kind: "readonly",
+    result: { state: "completed", code: null },
+  });
+  const inspect = { kind: "chatgpt.inspect-chat-account", operationId };
+  const recover = { kind: "chatgpt.recover-task-result" };
+
+  it("forgets the result the reset dismissed, before the page is reset", async () => {
     const s = scene();
-    (
-      s.state.store as { clear: ReturnType<typeof vi.fn> }
-    ).clear.mockRejectedValue(new Error("disk"));
-    expect(failureOf(await s.run(reset))).toBe(
-      "CHATGPT_CONVERSATION_STATE_FAILED",
+    s.state.recoverable = waiting();
+    s.state.observationPersisted = true;
+    s.state.removeRecord.mockResolvedValue({ dismissed: operationId });
+    const deep = await deepFixture();
+    deep.state.recoverableTask = s.state.recoverable as never;
+    expect(await deep.run()).toMatchObject({
+      error: "CHATGPT_TASK_IN_PROGRESS",
+    });
+    expect(failureOf(await s.run(inspect))).toBe("CHATGPT_TASK_IN_PROGRESS");
+
+    s.route.resetConversation.mockImplementation(() => {
+      expect(s.state.recoverable).toBeNull();
+      expect(s.state.observationPersisted).toBe(false);
+      s.events.push("route.resetConversation");
+    });
+    expect(failureOf(await s.run(reset))).toBeNull();
+    expect(s.events).toContain("route.resetConversation");
+
+    expect(failureOf(await s.run(recover))).toBe(
+      "CHATGPT_TASK_RESULT_NOT_FOUND",
     );
-    expect(s.events).toEqual([]);
+    expect(failureOf(await s.run(inspect))).toBeNull();
+    deep.state.recoverableTask = s.state.recoverable as never;
+    expect(await deep.run()).toMatchObject({ ok: true });
   });
 
-  it("reports a failing route reset as a state failure after the record was cleared", async () => {
+  it.each([
+    ["the reset dismissed another", { dismissed: uuid(41) }],
+    ["the reset dismissed none", { dismissed: null }],
+    ["the reset was not proven", null],
+  ])("keeps a waiting result when %s", async (_name, removal) => {
+    const s = scene();
+    const held = waiting();
+    s.state.recoverable = held;
+    s.state.observationPersisted = true;
+    s.state.removeRecord.mockResolvedValue(removal);
+    await s.run(reset);
+    expect(s.state.recoverable).toBe(held);
+    expect(s.state.observationPersisted).toBe(true);
+  });
+
+  it("reports a failing route reset as a state failure after the record was removed", async () => {
     const s = scene();
     s.route.resetConversation.mockImplementation(() => {
       throw new Error("route");
@@ -1277,7 +1336,7 @@ describe("chatgpt.reset-conversation", () => {
     expect(failureOf(await s.run(reset))).toBe(
       "CHATGPT_CONVERSATION_STATE_FAILED",
     );
-    expect(s.events).toContain("setChatGptConversation:null");
+    expect(s.state.removeRecord).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -1902,6 +1961,7 @@ function pendingAttachment(
     prompt: "prompt text",
     chatGptVerification: snapshotSettings(s).setup.chatgpt.verified!,
     expiresAt: Date.now() + 60_000,
+    conversationMark: 0,
     ...extra,
   };
 }
@@ -1923,6 +1983,7 @@ function pendingReadonly(
     prompt: "prompt text",
     chatGptVerification: snapshotSettings(s).setup.chatgpt.verified!,
     expiresAt: Date.now() + 60_000,
+    conversationMark: 0,
     ...extra,
   };
 }
@@ -2469,7 +2530,7 @@ describe("chatgpt.submit-attachment-task", () => {
       "setPendingChatGptAttachmentTask:null",
       "route.runReadonlyTask",
       `discardAttachments:/fixture/staging:${operationId}`,
-      `retain:${operationId}:completed:lane=free`,
+      `retain:${operationId}:completed:lane=held`,
       `ledger.retain:${operationId}:${JSON.stringify({
         state: "completed",
         code: null,
@@ -3506,7 +3567,7 @@ describe("chatgpt.submit-readonly-task", () => {
         `ledger.intent:${operationId}`,
         "setPendingChatGptReadonlyTask:null",
         "route.runReadonlyTask",
-        `retain:${operationId}:completed:lane=free`,
+        `retain:${operationId}:completed:lane=held`,
         `ledger.retain:${operationId}:${JSON.stringify({ state: "completed", code: null, deltaCount: 3, observedCharacters: 42 })}`,
         "setRecoverableChatGptTask:value",
         `recordChatGptObservation:${JSON.stringify({
@@ -3712,4 +3773,304 @@ describe("chatgpt command dispatch", () => {
     );
     expect(source).not.toMatch(/case "chatgpt\.[\w-]+": \{/u);
   });
+});
+
+// Reset, preparation and submit take one lane; a preview lasts only as long as
+// the record it was begun over.
+describe("the saved conversation between a preview and its Send", () => {
+  const reset = { kind: "chatgpt.reset-conversation" };
+  const kept = { view: "retained", continuity: "retained" } as const;
+  const lost = {
+    status: "unknown",
+    code: "CHATGPT_CONVERSATION_STATE_FAILED",
+  } as const;
+  const removed = {
+    status: "done",
+    value: { view: "new", continuity: "not_observed" },
+  } as const;
+
+  // The desktop's real owner of the record, over a scripted Go core.
+  async function realRecord(s: Scene, remove: () => Promise<RetainedAnswer>) {
+    const record = createRetainedConversation(() => ({
+      recover: async () => ({ status: "done", value: kept }),
+      retain: async () => ({ status: "done", value: kept }),
+      remove,
+    }));
+    await record.recover(null);
+    s.state.record = record;
+    return record;
+  }
+
+  const flows = [
+    {
+      name: "attachment",
+      prepare: { kind: "chatgpt.prepare-attachment-task" },
+      submit: { kind: "chatgpt.submit-attachment-task", operationId },
+      expired: "CHATGPT_ATTACHMENT_PREVIEW_EXPIRED",
+      notFound: "CHATGPT_ATTACHMENT_PREVIEW_NOT_FOUND",
+      picker(s: Scene) {
+        let answer!: () => void;
+        s.task.selected = new Promise<readonly string[]>((resolve) => {
+          answer = () => resolve(["/fixture/a.txt"]);
+        }) as never;
+        return () => answer();
+      },
+      asked: (s: Scene) => s.task.select,
+      previewed: (s: Scene) => s.state.pendingAttachment,
+      pend: (s: Scene) => {
+        s.state.pendingAttachment = pendingAttachment(s);
+      },
+    },
+    {
+      name: "readonly",
+      prepare: {
+        kind: "chatgpt.prepare-readonly-task",
+        workspaceId: fixtureWorkspaceId,
+      },
+      submit: { kind: "chatgpt.submit-readonly-task", operationId },
+      expired: "CHATGPT_TASK_PREVIEW_EXPIRED",
+      notFound: "CHATGPT_TASK_PREVIEW_NOT_FOUND",
+      picker(s: Scene) {
+        let answer!: () => void;
+        s.task.readonlyFile = new Promise<string>((resolve) => {
+          answer = () => resolve("docs/readme.md");
+        }) as never;
+        return () => answer();
+      },
+      asked: (s: Scene) => s.task.pick,
+      previewed: (s: Scene) => s.state.pendingReadonly,
+      pend: (s: Scene) => {
+        s.state.pendingReadonly = pendingReadonly(s);
+      },
+    },
+  ];
+  const sent = (s: Scene) =>
+    s.events.filter(
+      (event) =>
+        event.startsWith("ledger.intent") || event === "route.runReadonlyTask",
+    );
+
+  it.each(flows)(
+    "publishes and sends no $name preview after a reset answered unknown under its picker",
+    async (flow) => {
+      const s = scene({ legacy: true });
+      await realRecord(s, async () => lost);
+      const answer = flow.picker(s);
+      const preparing = s.run(flow.prepare);
+      await vi.waitFor(() => expect(flow.asked(s)).toHaveBeenCalled());
+      expect(failureOf(await s.run(reset))).toBe(
+        "CHATGPT_CONVERSATION_STATE_FAILED",
+      );
+      answer();
+      expect(failureOf(await preparing)).toBe(
+        "CHATGPT_CONVERSATION_STATE_FAILED",
+      );
+      expect(flow.previewed(s)).toBeNull();
+      expect(s.task.stage).not.toHaveBeenCalled();
+      expect(failureOf(await s.run(flow.submit))).toBe(flow.notFound);
+      expect(sent(s)).toEqual([]);
+      expect(s.events.join()).not.toContain("ledger.prepare");
+      expect(s.admission.occupied("chatgpt-task")).toBe(false);
+    },
+  );
+
+  it.each(flows)(
+    "publishes no $name preview picked for the record a reset removed",
+    async (flow) => {
+      const s = scene({ legacy: true });
+      await realRecord(s, async () => removed);
+      const answer = flow.picker(s);
+      const preparing = s.run(flow.prepare);
+      await vi.waitFor(() => expect(flow.asked(s)).toHaveBeenCalled());
+      expect(failureOf(await s.run(reset))).toBeNull();
+      answer();
+      expect(failureOf(await preparing)).toBe(flow.expired);
+      expect(flow.previewed(s)).toBeNull();
+    },
+  );
+
+  it.each(flows)(
+    "sends no $name preview made over a record that changed since",
+    async (flow) => {
+      const s = scene({ legacy: true });
+      const record = await realRecord(s, async () => removed);
+      flow.pend(s);
+      s.state.pendingAttachment &&= {
+        ...s.state.pendingAttachment,
+        conversationMark: record.mark(),
+      };
+      s.state.pendingReadonly &&= {
+        ...s.state.pendingReadonly,
+        conversationMark: record.mark(),
+      };
+      await record.retain({
+        operationId,
+        outcome: "completed",
+        routed: true,
+      });
+      expect(failureOf(await s.run(flow.submit))).toBe(flow.expired);
+      expect(sent(s)).toEqual([]);
+      expect(s.events.join()).toContain("discard");
+    },
+  );
+
+  it.each(flows)(
+    "refuses the $name Send at the last look when the record changed after the permit",
+    async (flow) => {
+      const s = scene({ legacy: true });
+      let mark = 0;
+      s.state.record = {
+        ...steadyRecord(),
+        holds: (begun) => begun === mark,
+      };
+      flow.pend(s);
+      let admitted: boolean | undefined;
+      s.route.runReadonlyTask.mockImplementationOnce((async (
+        _prompt: unknown,
+        _files: unknown,
+        observer: { beforeSend(): boolean },
+      ) => {
+        expect(observer.beforeSend()).toBe(true);
+        mark += 1;
+        admitted = observer.beforeSend();
+        return {
+          state: "failed_before_submit",
+          code: "CHATGPT_SUBMIT_UNAVAILABLE",
+          deltaCount: 0,
+          observedCharacters: 0,
+        };
+      }) as never);
+      await s.run(flow.submit);
+      expect(admitted).toBe(false);
+    },
+  );
+
+  it.each(flows)(
+    "admits no $name preparation or submit until a reset has reset the page",
+    async (flow) => {
+      const s = scene({ legacy: true });
+      let answer!: (value: RetainedAnswer) => void;
+      await realRecord(s, () => new Promise((resolve) => (answer = resolve)));
+      const resetting = s.run(reset);
+      await vi.waitFor(() =>
+        expect(s.admission.occupied("chatgpt-task")).toBe(true),
+      );
+      expect(failureOf(await s.run(flow.prepare))).toBe(
+        "CHATGPT_TASK_IN_PROGRESS",
+      );
+      expect(failureOf(await s.run(flow.submit))).toBe(
+        "CHATGPT_TASK_IN_PROGRESS",
+      );
+      expect(flow.asked(s)).not.toHaveBeenCalled();
+      expect(s.route.resetConversation).not.toHaveBeenCalled();
+      answer(removed);
+      expect(failureOf(await resetting)).toBeNull();
+      expect(s.route.resetConversation).toHaveBeenCalledTimes(1);
+      expect(s.admission.occupied("chatgpt-task")).toBe(false);
+    },
+  );
+
+  // The desktop's real rule of which conversation admits a task.
+  function answersForTheConversation(s: Scene) {
+    s.state.admissionFailure = createChatGptSession<ProductConfigurationResult>(
+      {
+        goReadonlyConversation: () => s.state.goReadonlyConversation,
+        directChatStart: () => s.state.directChatStart,
+        retainedConversation: s.state.record,
+        configurationFailure: s.failure,
+      } as never,
+    ).admissionFailure;
+  }
+
+  async function converse(s: Scene) {
+    const chat = { operationId: uuid(30) };
+    expect(
+      failureOf(await s.run({ kind: "chatgpt.inspect-chat-account", ...chat })),
+    ).toBeNull();
+    expect(
+      failureOf(
+        await s.run({
+          kind: "chatgpt.start-conversation",
+          ...chat,
+          confirmationId,
+          prompt: "hello",
+        }),
+      ),
+    ).toBeNull();
+    return s.state.goReadonlyConversation!;
+  }
+
+  const builds = [false, true].flatMap((legacy) =>
+    flows.map((flow) => ({
+      ...flow,
+      legacy,
+      build: legacy ? "legacy" : "Go",
+    })),
+  );
+
+  it.each(builds)(
+    "admits no second task over a conversation started under the $name picker ($build)",
+    async (flow) => {
+      const s = scene({ legacy: flow.legacy });
+      answersForTheConversation(s);
+      const answer = flow.picker(s);
+      const preparing = s.run(flow.prepare);
+      await vi.waitFor(() => expect(flow.asked(s)).toHaveBeenCalled());
+      const pinned = await converse(s);
+      const client = pinned.client;
+      answer();
+      expect(failureOf(await preparing)).toBe("CHATGPT_TASK_IN_PROGRESS");
+      expect(flow.previewed(s)).toBeNull();
+      expect(s.core.readForIntent).not.toHaveBeenCalled();
+      expect(s.task.stage).not.toHaveBeenCalled();
+      expect(s.events.join()).not.toContain("ledger.prepare");
+      expect(failureOf(await s.run(flow.submit))).toBe(flow.notFound);
+      expect(s.state.goReadonlyConversation).toBe(pinned);
+      expect(pinned.client).toBe(client);
+      expect(sent(s)).toEqual([]);
+      expect(s.admission.occupied("chatgpt-task")).toBe(false);
+    },
+  );
+
+  // A Go read preview is admitted by its admission, any other by a permit.
+  const previews = [
+    ...builds,
+    {
+      ...flows[1]!,
+      legacy: false,
+      build: "Go admission",
+      pend: (s: Scene) => {
+        const pending = pendingReadonly(s, {
+          goAdmission: { admission: "go" } as never,
+        });
+        s.state.pendingReadonly = pending;
+        s.task.accountConfirmations.set(pending, {
+          projection: () => ({ state: "approved" }),
+        });
+      },
+    },
+  ];
+
+  it.each(previews)(
+    "sends no $name preview made before a conversation ($build)",
+    async (flow) => {
+      for (const running of [directStart, activeConversation]) {
+        const s = scene({ legacy: flow.legacy });
+        answersForTheConversation(s);
+        flow.pend(s);
+        const other = running(s);
+        expect(failureOf(await s.run(flow.submit))).toBe(
+          "CHATGPT_TASK_IN_PROGRESS",
+        );
+        expect(s.state.directChatStart ?? s.state.goReadonlyConversation).toBe(
+          other,
+        );
+        expect(s.events.join()).not.toContain("setGoReadonlyConversation");
+        expect(sent(s)).toEqual([]);
+        // The preview is the owner's to cancel or to send afterwards.
+        expect(flow.previewed(s)).not.toBeNull();
+        expect(s.admission.occupied("chatgpt-task")).toBe(false);
+      }
+    },
+  );
 });

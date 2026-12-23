@@ -28,7 +28,7 @@ import {
 } from "../../src/modules/computer/infra/native/readonly";
 import { InMemoryAuthorityRepository } from "../../src/modules/computer/infra/repo/in-memory-authorities";
 import { InMemoryComputerApprovalRepository } from "../../src/modules/computer/infra/repo/approvals";
-import { InMemoryWorkspaceMutationRepository } from "../../src/modules/computer/infra/repo/in-memory-workspace-mutations";
+import { InMemoryWorkspaceMutationRepository } from "../support/mutations";
 import { PrivateWorkspaceMutationStore } from "../../src/modules/computer/infra/repo/private-workspace-mutation-store";
 import { rootIdentityOf } from "../fixtures/root-identity";
 import { helperInterpreter } from "../support/interpreter";

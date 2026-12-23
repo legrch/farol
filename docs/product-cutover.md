@@ -17,18 +17,13 @@ It is not evidence of a successful automatic update or full V0 replacement.
    required gates and package clean exact committed bytes. Retain exact package,
    archive and source identities. No dirty Dev build is an install candidate.
 2. Close every NEW owner process through normal lifecycle. A failed Quit or active
-   MCP marker is not idle. For the known connector-only failed shutdown, the
-   explicit `task recover:closed-computer -- --apply --operation UUID
---expected-run SHA256 --expected-quit SHA256` preserves the original failure
-   before retiring its exact markers. It requires the real promotion/admission/
-   lifetime locks, owning journal checks and process absence. `retired_unconfirmed`
-   is a maintenance result, never a fabricated successful Quit. A pending task,
-   mutation, shell group, unknown process or unsafe file still refuses it.
-   Keep every NEW application closed throughout recovery, retirement and
-   promotion, until their terminal result and exact readback. This selected
-   manual mode does not serialize a concurrent application's startup with final
-   marker retirement. The deferred startup-fence risk remains open; neither
-   repeated checks nor journal reconciliation make that race safe.
+   MCP marker is not idle. The one-off closed-Computer reconciliation used for the
+   known connector-only failed shutdown was removed on 2026-12-23; the records it
+   wrote (`closed-recovery-<UUID>`) stay readable by step 5. A pending task,
+   mutation, shell group, unknown process or unsafe file refuses the cutover.
+   Keep every NEW application closed throughout retirement and promotion, until
+   their terminal result and exact readback. This selected manual mode does not
+   serialize a concurrent application's startup with final marker retirement.
 3. Qualify the candidate under unchanged test/owner-guard modes. Save the native
    continuation and exact rollback plan before stopping V0. The owner-selected
    downtime step must stop only identified V0 components and preserve its exact
@@ -38,8 +33,8 @@ It is not evidence of a successful automatic update or full V0 replacement.
    separately authorized cutover, with measured identity and restore steps.
 5. Run `task retire:preview-install -- --apply --operation HEX32
 --expected-preview SHA256 [--closed-recovery UUID]` from the clean qualified
-   checkout. When the current Quit was retired by step 2, its exact recovery UUID
-   is required. No home, profile, helper, force or source override is supported.
+   checkout. When an earlier closed-Computer reconciliation retired the current
+   Quit, its exact recovery UUID is required. No home, profile, helper, force or source override is supported.
 6. After a terminal `retired` result, use normal `task promote -- --apply`. It
    verifies the exact source/package, checks current owning activation obligations,
    holds the real promotion lease, places into an empty slot and writes its genuine

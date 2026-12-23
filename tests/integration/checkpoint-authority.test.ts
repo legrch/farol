@@ -256,7 +256,6 @@ describe("CC-20 a checkpoint cannot resurrect revoked authority", () => {
         const { controller } = owner;
         return startRouteBRuntime({
           ready: () => true,
-          stateRoot: root,
           surfaces: claimedSurfaces(async () => ({
             ok: true,
             surface: conversation,

@@ -16,6 +16,10 @@ import {
   createOperationLedger,
   type LedgerBridge,
 } from "../../apps/desktop/chat/ledger";
+import {
+  createRetainedConversation,
+  type RetainedBridge,
+} from "../../apps/desktop/chat/retained";
 import { ledgerBridge } from "../support/ledger";
 
 // The real startup steps with the real Quit assembly, over a private state
@@ -218,6 +222,9 @@ function fixture(
     splashQuits?: boolean;
     /** The Go ledger of one-shot ChatGPT operations. */
     ledger?: LedgerBridge;
+    /** Go's saved ChatGPT conversation. */
+    record?: RetainedBridge;
+    disposeRoutes?: () => void;
   }> = {},
 ) {
   const { log } = host.state;
@@ -345,7 +352,10 @@ function fixture(
     stopTaskAdmission: () => {},
     closeLiveTaskSaves: async () => {},
     operationLedger: createOperationLedger(() => options.ledger ?? null),
-    disposeChatGptRoutes: () => {},
+    retainedConversation: createRetainedConversation(
+      () => options.record ?? null,
+    ),
+    disposeChatGptRoutes: options.disposeRoutes ?? (() => {}),
     disposeTaskViews: () => {},
     stopRuntime: () => {},
     selectedVisibleTestPlacement: () => ({ bounds: {} }),
@@ -410,6 +420,7 @@ function fixture(
     core,
     coreClose,
     operationLedger: done.operationLedger,
+    retainedConversation: done.retainedConversation,
     signals,
     start,
     run,
@@ -463,6 +474,59 @@ describe("Quit during startup", () => {
     expect(f.coreClose).not.toHaveBeenCalled();
     stored.resolve({ status: "done", value: {} } as never);
     await until(exited);
+    expect(f.coreClose).toHaveBeenCalledOnce();
+    expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
+  });
+
+  // The page of a one-shot task goes with its route; the task still ends and
+  // writes its records before the conversation and the ledger close.
+  it("keeps the record of a task that ends after its route is disposed", async () => {
+    const window = deferred();
+    const disposed = deferred();
+    const ledger = ledgerBridge();
+    const kept = {
+      status: "done",
+      value: {
+        view: "review_required",
+        continuity: "review_required",
+        refusal: "CHATGPT_CONVERSATION_REVIEW_REQUIRED",
+      },
+    } as const;
+    const record = {
+      recover: vi.fn(async () => kept),
+      retain: vi.fn(async () => kept),
+      remove: vi.fn(async () => kept),
+    };
+    const f = fixture({
+      window: window.promise,
+      ledger,
+      record,
+      disposeRoutes: () => disposed.resolve(),
+    });
+    const started = f.start();
+    await until(logged("window"));
+    void f.operationLedger.operation(
+      async () => {
+        await disposed.promise;
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await f.retainedConversation.retain({
+          operationId: "operation",
+          outcome: "outcome_unknown",
+          routed: true,
+        });
+        await f.operationLedger.retain(null, "operation", {} as never, false);
+      },
+      () => {},
+    );
+    host.app.quit();
+    window.resolve();
+    await started;
+    await idle();
+    expect(f.coreClose).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(300);
+    await until(exited);
+    expect(record.retain).toHaveBeenCalledOnce();
+    expect(ledger.retain).toHaveBeenCalledOnce();
     expect(f.coreClose).toHaveBeenCalledOnce();
     expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
   });

@@ -71,10 +71,19 @@ export function armQuit(
       done.operationLedger.stop();
       done.stopTaskAdmission();
     },
+    // One order inside one deadline, ahead of the core's close: the admitted
+    // commands and the task saves, then the conversation their tasks are kept
+    // in, then the ledger.
     closeTaskSaves: (deadlineAt) =>
       done.operationLedger.seal(
         deadlineAt,
-        done.closeLiveTaskSaves(deadlineAt),
+        done.retainedConversation.seal(
+          deadlineAt,
+          done.operationLedger.ended(
+            deadlineAt,
+            done.closeLiveTaskSaves(deadlineAt),
+          ),
+        ),
       ),
     connectorStartInFlight: cells.connector.startInFlight.get,
     startupConnectionChecking: cells.connector.startupChecking.get,

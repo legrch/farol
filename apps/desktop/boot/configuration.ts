@@ -52,6 +52,7 @@ export function composeConfiguration(
     chatGptRoute: cells.chat.route.get,
     chatGptE2eOrigin: cells.chat.e2eOrigin.get,
     operationLedger: done.operationLedger,
+    retainedConversation: done.retainedConversation,
     goChatStartupProfile: cells.chat.startupProfile.get,
     directChatStart: cells.chat.directStart.get,
     setDirectChatStart: cells.chat.directStart.set,

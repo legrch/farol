@@ -38,8 +38,12 @@ const defaults: ConfigurationChatgptPorts = {
   setRecoverableChatGptObservationPersisted: fn(
     "setRecoverableChatGptObservationPersisted",
   ),
-  chatGptConversationStore: fn("chatGptConversationStore"),
-  setChatGptConversation: fn("setChatGptConversation"),
+  retainedConversation: {
+    remove: fn("retainedConversation.remove"),
+    refusal: fn("retainedConversation.refusal"),
+    mark: fn("retainedConversation.mark"),
+    holds: fn("retainedConversation.holds"),
+  },
   operationLedger: trap("operationLedger"),
   chatGptSignInGeneration: fn("chatGptSignInGeneration"),
   setChatGptSignInGeneration: fn("setChatGptSignInGeneration"),
@@ -91,6 +95,18 @@ const defaults: ConfigurationChatgptPorts = {
   AccountObservationConfirmation: fn("AccountObservationConfirmation"),
   ReadAccountConfirmation: fn("ReadAccountConfirmation"),
 };
+
+/** A saved conversation that admits every task and never changes. */
+export const steadyRecord = (
+  remove: ConfigurationChatgptPorts["retainedConversation"]["remove"] = async () => ({
+    dismissed: null,
+  }),
+): ConfigurationChatgptPorts["retainedConversation"] => ({
+  remove,
+  refusal: () => null,
+  mark: () => 0,
+  holds: (mark) => mark === 0,
+});
 
 export function scriptedChatgptPorts(
   overrides: Partial<ConfigurationChatgptPorts> = {},
