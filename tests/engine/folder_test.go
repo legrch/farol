@@ -38,7 +38,7 @@ func TestAnApprovedFolderGivesOnlyItsApprovedFiles(t *testing.T) {
 		t.Fatalf("owner listing: %+v %s", listing.Root, listing.Entries)
 	}
 
-	c := e.connect(publication, "runtime-folder")
+	c := e.connect()
 	c.discover()
 	list := data[wire.ComputerListResponse](t, "ComputerListResponse",
 		c.ok("computer.workspace.list", c.target(map[string]any{"workspaceId": workspaceID, "relativePath": "."}), ""))

@@ -3,7 +3,6 @@ package tunnel
 import (
 	"context"
 
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
@@ -19,7 +18,7 @@ var (
 // Owner is the one tunnel owner of this host, for a start in this process. It is
 // the owner the desktop's calls reach, so a backend never has two tunnels.
 func (a *Adapter) Owner(host Host) (client.Tunnel, error) {
-	owner, _, code := a.use(wire.ComputerTunnelHost{Root: host.Root, Home: host.Home, Temp: host.Temp})
+	owner, code := a.use(host)
 	if code != "" {
 		return nil, failure.New(failure.Refused, code)
 	}
@@ -113,15 +112,14 @@ func (c Client) Start(ctx context.Context, start client.TunnelStart) (*client.Tu
 	return owner.Start(ctx, start)
 }
 
-// Stop ends the tunnel and withdraws every start the desktop asked for before.
-// Without an owner there is none to end.
+// Stop ends the tunnel. Without an owner there is none to end.
 func (c Client) Stop() error {
 	adapter := c.Adapter()
 	if adapter == nil {
 		return nil
 	}
 	adapter.mutex.Lock()
-	adapter.stopped()
+	adapter.stops++
 	owner := adapter.owner
 	adapter.mutex.Unlock()
 	if owner == nil {

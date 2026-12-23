@@ -102,8 +102,6 @@
     "chat.conversation.start": "effect",
     "chat.conversation.account.revoke": "effect",
     "computer.workspace.list": "read",
-    "computer.connector.open": "effect",
-    "computer.connector.close": "effect",
     "computer.connector.verify": "read",
     "computer.connector.verification": "read",
     "computer.workspace.search": "read",
@@ -164,14 +162,9 @@
     "chat.route.drain": "effect",
     "chat.route.next": "read",
     "chat.route.stopped": "effect",
-    "computer.tunnel.configure": "effect",
-    "computer.tunnel.doctor": "read",
-    "computer.tunnel.start": "effect",
     "computer.tunnel.observe": "read",
     "computer.tunnel.stop": "effect",
     "computer.tunnel.probe": "read",
-    "computer.tunnel.withdraw": "effect",
-    "computer.tunnel.admit": "effect",
     "chat.session.open": "effect",
     "chat.session.source.open": "effect",
     "chat.session.source.part": "effect",
@@ -499,36 +492,6 @@
         "sha256": { "type": "string", "maxBytes": 64 }
       }
     },
-    "ComputerTunnelConfigure": {
-      "type": "object",
-      "fields": {
-        "host": { "type": "ComputerTunnelHost" },
-        "executable": { "type": "ComputerTunnelExecutable" },
-        "tunnelId": { "type": "string", "maxBytes": 1024 },
-        "electron": { "type": "string", "maxBytes": 4096 },
-        "entry": { "type": "string", "maxBytes": 4096 },
-        "launchContract": { "type": "string", "maxBytes": 4096 }
-      }
-    },
-    "ComputerTunnelDoctor": {
-      "type": "object",
-      "fields": {
-        "host": { "type": "ComputerTunnelHost" },
-        "executable": { "type": "ComputerTunnelExecutable" }
-      }
-    },
-    "ComputerTunnelStart": {
-      "type": "object",
-      "fields": {
-        "host": { "type": "ComputerTunnelHost" },
-        "executable": { "type": "ComputerTunnelExecutable" },
-        "connectorGeneration": { "type": "decimal" },
-        "computerGeneration": { "type": "decimal" },
-        "buildId": { "type": "string", "maxBytes": 64 },
-        "launchContractSha256": { "type": "string", "maxBytes": 64 },
-        "stops": { "type": "decimal" }
-      }
-    },
     "ComputerTunnelProbe": {
       "type": "object",
       "fields": {
@@ -703,21 +666,6 @@
           "values": ["ok", "refused", "failed", "unknown"]
         },
         "code": { "type": "string", "maxBytes": 256, "optional": true },
-        "outcome": {
-          "type": "string",
-          "values": ["ready", "unreachable", "outcome_unknown"],
-          "optional": true
-        },
-        "runtimeGeneration": {
-          "type": "string",
-          "maxBytes": 64,
-          "optional": true
-        },
-        "healthBaseUrl": {
-          "type": "string",
-          "maxBytes": 256,
-          "optional": true
-        },
         "canonicalPath": {
           "type": "string",
           "maxBytes": 4096,
@@ -740,8 +688,7 @@
         "health": { "type": "ComputerTunnelHealth", "optional": true },
         "polling": { "type": "ComputerTunnelPolling", "optional": true },
         "done": { "type": "ComputerTunnelDone", "optional": true },
-        "report": { "type": "ComputerTunnelReport", "optional": true },
-        "admit": { "type": "decimal", "optional": true }
+        "report": { "type": "ComputerTunnelReport", "optional": true }
       }
     },
     "Empty": {

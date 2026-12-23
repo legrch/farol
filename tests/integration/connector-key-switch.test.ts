@@ -82,25 +82,6 @@ describe("the connector key over the real core", () => {
       answers.push(reply);
       return reply.answer;
     };
-    const tunnel = () =>
-      service.core!.client.request(
-        "computer.tunnel.configure",
-        {
-          host: { root: path.join(base, "connector"), home: base, temp: base },
-          executable: { path: "/absent/tunnel-client", sha256: "a".repeat(64) },
-          tunnelId: "tunnel_fixture",
-          electron: "/absent/electron",
-          entry: "/absent/entry",
-          launchContract: "/absent/contract",
-        },
-        { id: randomUUID(), operationId: randomUUID() },
-      );
-
-    // Without a saved key the tunnel owner is not asked to configure anything.
-    await expect(tunnel()).resolves.toMatchObject({
-      status: "refused",
-      code: "CONNECTOR_CREDENTIAL_REQUIRED",
-    });
     // Another holds the authority, whatever the request says of it.
     const ask = (method: "hold" | "release", body: Record<string, string>) =>
       service.core!.client.request(`computer.authority.${method}`, body, {

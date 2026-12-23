@@ -23,7 +23,7 @@ export type SettingsCore = Readonly<{
 
 // The user's temporary directory on macOS. On Linux that is the shared sticky
 // /tmp, which no profile may have as an ancestor, so it is below the checkout.
-function profileParent(): string {
+export function profileParent(): string {
   if (process.platform !== "linux") return os.tmpdir();
   const parent = path.resolve(import.meta.dirname, "../../_output/tmp");
   fs.mkdirSync(parent, { recursive: true, mode: 0o700 });

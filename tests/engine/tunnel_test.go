@@ -5,13 +5,17 @@ package engine
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -23,6 +27,9 @@ import (
 // standInName is the file name the test binary is copied under to stand in for
 // the vendor's tunnel-client.
 const standInName = "tunnel-client"
+
+// standInPrefix is before the process ID in the instance a stand-in reports.
+const standInPrefix = "stand-in-"
 
 // holdName is the file in HOME that keeps the stand-in from getting ready.
 const holdName = "hold-client"
@@ -67,12 +74,29 @@ func tunnelClient() int {
 		os.Rename(written, flags["--health.url-file"]) != nil {
 		return 1
 	}
+	started := time.Now()
 	_ = http.Serve(listener, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/readyz" {
+		switch r.URL.String() {
+		case "/readyz":
+		case "/health?details=true":
+			_ = json.NewEncoder(w).Encode(report(standInPrefix+strconv.Itoa(os.Getpid()), started))
+		case "/metrics":
+			fmt.Fprintf(w, "commands_poll_cycles_total 3\ncommands_poll_errors_total 1\ncommands_poll_last_successful_timestamp_seconds %d\n", started.Unix())
+		default:
 			http.NotFound(w, r)
 		}
 	}))
 	return 0
+}
+
+// report is the health of a client whose last poll succeeded at its start.
+func report(instance string, started time.Time) map[string]any {
+	at := started.UTC().Format("2006-01-02T15:04:05.000Z")
+	return map[string]any{"schema_version": 1, "live": true, "ready": true, "snapshot_at": time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
+		"runtime": map[string]any{"instance_id": instance, "started_at": at, "lifecycle": "running"},
+		"components": map[string]any{"control-plane": map[string]any{"status": "ok", "state": "polling", "limited": false, "observed_at": at,
+			"details": map[string]any{"last_attempt": at, "last_success": at, "consecutive_failures": 0, "current_poll_age_seconds": 0,
+				"configured_wait_seconds": 30, "effective_wait_seconds": 30, "deadline_seconds": 45}}}}
 }
 
 // noted appends to the stand-in's own log.
@@ -91,9 +115,30 @@ type tunnel struct {
 	executable wire.ComputerTunnelExecutable
 }
 
-// standIn places the stand-in below the fixture and names the tunnel's host.
+// contracts are the launch files the clients were given, in their order.
+func (fx *fixture) contracts(t *testing.T) (files []string) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(fx.home, "tunnel-client.log"))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	must(t, err)
+	for _, named := range launchFile.FindAllStringSubmatch(string(raw), -1) {
+		files = append(files, named[1])
+	}
+	return files
+}
+
+// launchFile is the MCP process's argument in the client's command line.
+var launchFile = regexp.MustCompile(`'--launch-contract' '([^']+)'`)
+
+// standIn places the stand-in below the fixture, once, and names the tunnel's
+// host.
 func (fx *fixture) standIn(t *testing.T) tunnel {
 	t.Helper()
+	if fx.client != nil {
+		return *fx.client
+	}
 	for _, directory := range []string{"bin", "tmp"} {
 		must(t, os.MkdirAll(filepath.Join(fx.root, directory), 0700))
 	}
@@ -112,59 +157,14 @@ func (fx *fixture) standIn(t *testing.T) tunnel {
 	}
 	syscall.ForkLock.RUnlock()
 	must(t, err)
-	return tunnel{host: wire.ComputerTunnelHost{Root: filepath.Join(fx.state, "tunnel"), Home: fx.home, Temp: filepath.Join(fx.root, "tmp")},
+	fx.client = &tunnel{host: wire.ComputerTunnelHost{Root: filepath.Join(fx.state, "tunnel"), Home: fx.home, Temp: filepath.Join(fx.root, "tmp")},
 		executable: wire.ComputerTunnelExecutable{Path: path, Sha256: hex.EncodeToString(sum.Sum(nil))}}
-}
-
-// job runs one of the tunnel's longer calls to its end, saying yes each time
-// the engine asks for it.
-func (e *engine) job(method, operation string, body any) wire.ComputerTunnelDone {
-	e.t.Helper()
-	job := data[wire.ComputerTunnelJob](e.t, "ComputerTunnelJob", e.ok(method, body, operation)).Job
-	next := true
-	for deadline := time.Now().Add(answerBound); time.Now().Before(deadline); {
-		seen := e.observe(wire.ComputerTunnelObserve{Next: &next})
-		if seen.Admit != nil && *seen.Admit == job {
-			e.ok("computer.tunnel.admit", wire.ComputerTunnelJob{Job: job}, operation+"-admit")
-		}
-		if seen.Done != nil && seen.Done.Job == job {
-			return *seen.Done
-		}
-	}
-	e.t.Fatalf("%s: the job's end is unknown", method)
-	return wire.ComputerTunnelDone{}
+	return *fx.client
 }
 
 func (e *engine) observe(query wire.ComputerTunnelObserve) wire.ComputerTunnelObservation {
 	e.t.Helper()
 	return data[wire.ComputerTunnelObservation](e.t, "ComputerTunnelObservation", e.ok("computer.tunnel.observe", query, ""))
-}
-
-// key is the connector key the owner saves, which only the engine holds.
-var key = strings.Repeat("k", 32)
-
-// serveTunnel saves the key, configures and starts the stand-in as the desktop's Connect does,
-// and answers where the client listens.
-func (e *engine) serveTunnel(client tunnel, computerGeneration string) string {
-	e.t.Helper()
-	secret := key
-	saved := data[wire.ComputerCustodyAnswer](e.t, "ComputerCustodyAnswer",
-		e.ok("computer.custody.configure", wire.ComputerCustodyConfigure{TunnelId: "tunnel_journey", Key: &secret, Reserved: true}, "save-key"))
-	if saved.Status != "done" {
-		e.t.Fatalf("save the key: %s %s", saved.Status, value(saved.Code))
-	}
-	configured := e.job("computer.tunnel.configure", "tunnel-configure", wire.ComputerTunnelConfigure{Host: client.host, Executable: client.executable,
-		TunnelId: "tunnel_journey",
-		Electron: filepath.Join(e.fx.root, "electron"), Entry: filepath.Join(e.fx.root, "entry.js"), LaunchContract: filepath.Join(e.fx.root, "launch.json")})
-	if configured.Status != "ok" {
-		e.t.Fatalf("configure: %s %s", configured.Status, value(configured.Code))
-	}
-	started := e.job("computer.tunnel.start", "tunnel-start", wire.ComputerTunnelStart{Host: client.host, Executable: client.executable,
-		ConnectorGeneration: "1", ComputerGeneration: computerGeneration, BuildId: buildID, LaunchContractSha256: buildID, Stops: "0"})
-	if started.Status != "ok" || value(started.Outcome) != "ready" {
-		e.t.Fatalf("start: %s %s %s", started.Status, value(started.Outcome), value(started.Code))
-	}
-	return value(started.HealthBaseUrl)
 }
 
 // gone requires that the client's process no longer listens.

@@ -23,9 +23,13 @@ func TestWorkUnderWayEndsUnknownAndIsNeverRepeated(t *testing.T) {
 			t.Parallel()
 			fx := newFixture(t)
 			e := fx.start(t)
-			publication := e.approve(fx.workspace, "read")
+			e.approve(fx.workspace, "read")
 			e.ok("task.registry.open", wire.Empty{}, "open-tasks")
-			listens := e.serveTunnel(fx.standIn(t), publication.Generation)
+			client := fx.standIn(t)
+			e.push(client, 1, false)
+			e.choose(client)
+			e.connects("connect")
+			listens := fx.runs(t)[0]
 			got, _ := e.sentTurn()
 			route[wire.ChatRouteCalled](e, "call", "ChatRouteCalled", wire.ChatRouteCall{Turn: got.Turn, Request: "tool-1", Digest: digest("call")}, "call")
 

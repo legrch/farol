@@ -15,6 +15,9 @@ import {
 } from "../../apps/desktop/core/host.ts";
 import type { BrowserDriver } from "../../apps/desktop/bridge/browser.ts";
 import { parseCoreArtifactDeclaration } from "../../apps/desktop/bridge/attested.ts";
+import type { Client } from "../../apps/desktop/bridge/client.ts";
+import { loadConnectorLaunch } from "../../apps/desktop/bridge/connector-launch.ts";
+import { connectStandIn, launchFiles, standIn } from "../support/connect.ts";
 import { openSettingsCore, type SettingsCore } from "../support/settings.ts";
 import {
   ProductConfigurationService,
@@ -78,13 +81,9 @@ export async function run(input: {
   const home = gitFixture?.home ?? path.join(temporary, "home"),
     stateRoot = path.join(temporary, "state"),
     workspace = path.join(temporary, "workspace"),
-    // Where the core keeps the launch root of the state directory it is given.
-    lifecycleRoot = path.join(
-      stateRoot,
-      "secure-mcp-connector",
-      "computer-authority",
-    );
-  for (const root of [home, stateRoot, workspace, lifecycleRoot])
+    // The files of the stand-in for tunnel-client.
+    connection = path.join(temporary, "connection");
+  for (const root of [home, stateRoot, workspace, connection])
     await fs.mkdir(root, { mode: 0o700, recursive: true });
   const initialRoot = await fs.lstat(temporary, { bigint: true });
   const peers: Peer[] = [];
@@ -379,20 +378,36 @@ export async function run(input: {
     recorder = new OperationsStore(() => host!.operationsLink);
     recorder.setWorkspaceLabels(settings().computer.workspaces);
     assert.equal(await recorder.flush(5000), true);
-    const challenge = randomUUID();
-    const opened = await diagnostics.stage(
+    // Go alone opens a session: it is connected as the owner's Connect does.
+    const core = host.operationsLink as unknown as Pick<Client, "request">;
+    const { challenge, launchFile } = await diagnostics.stage(
       "go-connector-open",
       BUDGETS.initialize,
       "HOST_OPEN_UNKNOWN",
-      () =>
-        host!.openComputerConnector(
-          randomUUID(),
-          hash("synthetic-launch"),
-          hash(challenge),
-          lifecycleRoot,
-        ),
+      async () => {
+        const { challenge } = await connectStandIn(
+          async (method, body) => {
+            const answer = await core.request(method, body, {
+              operationId: randomUUID(),
+              timeoutMs: 30_000,
+            });
+            assert.equal(answer.status, "ok", answer.code ?? method);
+            return answer.data;
+          },
+          {
+            root: connection,
+            home,
+            executable: await standIn(connection, "publish();\n"),
+          },
+        );
+        await host!.documents.refresh();
+        const files = await launchFiles(connection);
+        assert.equal(files.length, 1);
+        return { challenge, launchFile: files[0]! };
+      },
     );
-    assert.ok(opened.launchFile && opened.launchSha256);
+    const { launch, sha256: launchSha256 } = loadConnectorLaunch(launchFile);
+    const opened = launch.opened;
     assert.equal(opened.endpoint.binding.buildId, input.build.buildId);
     socketRoot = path.dirname(opened.endpoint.socketPath);
     socketIdentity = await fs.lstat(socketRoot, { bigint: true });
@@ -400,21 +415,11 @@ export async function run(input: {
       stage: "go-published",
       binding: opened.endpoint.binding,
       execution: opened.execution,
-      launchSha256: opened.launchSha256,
+      launchSha256,
     });
-    await diagnostics.stage(
-      "mcp-lifecycle-prepare",
-      BUDGETS.initialize,
-      "WITNESS_PHASE_UNKNOWN",
-      async () =>
-        host!.lifetime.prepare(
-          opened.launchSha256!,
-          await host!.lifetime.observe(),
-        ),
-    );
     const connect = async () => {
       await diagnostics.checkpoint("mcp-spawn-before");
-      const peer = spawnPeer(opened.launchFile!);
+      const peer = spawnPeer(launchFile);
       await diagnostics.checkpoint("mcp-spawn-after");
       await peer.initialize();
       await diagnostics.checkpoint("mcp-initialize-returned", {
@@ -808,7 +813,7 @@ export async function run(input: {
     // One new connection to a known closed selected backend must fail. No tool
     // request/effect is submitted, and the legacy adapter cannot replace it.
     await diagnostics.checkpoint("mcp-unavailable-spawn-before");
-    const unavailable = spawnPeer(opened.launchFile);
+    const unavailable = spawnPeer(launchFile);
     await diagnostics.checkpoint("mcp-unavailable-spawn-after");
     await diagnostics.stage(
       "mcp-startup-refusal",

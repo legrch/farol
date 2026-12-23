@@ -33,8 +33,7 @@ const groupGone = (group: number) => {
 };
 
 async function started(fixture: Fixture, behaviour: string) {
-  const result = await fixture.start(await fixture.select(behaviour));
-  expect(result.outcome).toBe("ready");
+  await fixture.start(await fixture.select(behaviour));
   const leader = Number(await fs.readFile(fixture.pidFile, "utf8"));
   expect(Number.isSafeInteger(leader) && leader > 1).toBe(true);
   return { leader, group: await column(leader, "pgid") };

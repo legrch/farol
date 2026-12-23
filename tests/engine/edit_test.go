@@ -34,7 +34,8 @@ func writing(t *testing.T) (*fixture, *engine, *connector, string) {
 	fx := newFixture(t)
 	file := fx.write(t, "workspace/status.txt", before)
 	e := fx.start(t)
-	c := e.connect(e.approve(fx.workspace, "write"), "runtime-writing")
+	e.approve(fx.workspace, "write")
+	c := e.connect()
 	c.discover()
 	return fx, e, c, file
 }
@@ -48,7 +49,7 @@ func again(t *testing.T, fx *fixture) (*engine, *connector) {
 	if state.Served != "granted" || state.Publication == nil {
 		t.Fatalf("the approval did not survive: %s", state.Served)
 	}
-	c := e.connect(*state.Publication, "runtime-"+e.lifetime)
+	c := e.reconnect()
 	c.discover()
 	return e, c
 }

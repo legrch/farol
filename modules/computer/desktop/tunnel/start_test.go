@@ -143,7 +143,7 @@ func TestTheClientOfAStartWaitsForItsAdapterAndItsHost(t *testing.T) {
 	if err := late.Verify(ctx, client.TunnelExecutable{Path: "/none", SHA256: "digest"}); err == nil || built != 1 {
 		t.Fatal(err, built)
 	}
-	// A stop here withdraws what the desktop asked for before it.
+	// A stop here counts beside the desktop's own.
 	before := adapter.stops
 	if err := late.Stop(); err != nil || adapter.stops == before || late.State().Running {
 		t.Fatal(err, before, adapter.stops)

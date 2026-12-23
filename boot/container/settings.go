@@ -22,7 +22,6 @@ import (
 	folderdesktop "github.com/legrch/farol/modules/computer/desktop/folder"
 	policydesktop "github.com/legrch/farol/modules/computer/desktop/policy"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
-	startdesktop "github.com/legrch/farol/modules/computer/desktop/start"
 	tunneldesktop "github.com/legrch/farol/modules/computer/desktop/tunnel"
 	"github.com/legrch/farol/modules/computer/domain/settings"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
@@ -134,12 +133,10 @@ func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error
 }
 
 // Connect joins the backend's tunnel owner with this runtime before anything is
-// served: the key's owner asks what the tunnel holds, the folder commands
-// whether its client runs, and a configuration of the tunnel asks for the saved
-// key.
+// served: the key's owner asks what the tunnel holds and the folder commands
+// whether its client runs.
 func (r *nativeRuntime) Connect(tunnel *tunneldesktop.Adapter) {
 	r.tunnel = tunnel
-	tunnel.Key(startdesktop.Keys{Custody: r.custody.Custody})
 }
 
 // readShell verifies the launch's trusted Shell support and selects it; a

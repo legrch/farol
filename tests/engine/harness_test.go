@@ -21,6 +21,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -79,6 +80,8 @@ type fixture struct {
 	// before is how the last engine over this profile ended, which decides how
 	// the desktop launches the next one.
 	before ending
+	// client is the stand-in, once it was placed.
+	client *tunnel
 }
 
 type ending int
@@ -97,18 +100,30 @@ func newFixture(t *testing.T) *fixture {
 	must(t, os.MkdirAll(parent, 0700))
 	root, err := os.MkdirTemp(parent, "engine-")
 	must(t, err)
-	t.Cleanup(func() { must(t, os.RemoveAll(root)) })
+	fx := &fixture{}
+	t.Cleanup(func() {
+		// A killed engine leaves its connector's private root.
+		for _, contract := range fx.contracts(t) {
+			if private := filepath.Dir(contract); strings.HasPrefix(filepath.Base(private), "farol-mcp-") {
+				_ = os.RemoveAll(private)
+			}
+		}
+		must(t, os.RemoveAll(root))
+	})
 	// Absolute first: a relative path takes its prefix from the working directory
 	// as it was entered, links included, and the engine refuses such a root.
 	root, err = filepath.Abs(root)
 	must(t, err)
 	root, err = filepath.EvalSymlinks(root)
 	must(t, err)
-	fx := &fixture{root: root}
-	for _, name := range []string{"profile", "profile/computer", "profile/computer/mutations", "profile/chat", "profile/task", "home", "state", "workspace"} {
+	fx.root = root
+	// The app keeps the profile in its state directory under this name, and the
+	// engine finds the desktop's own files beside it.
+	const core = "state/go-core"
+	for _, name := range []string{"state", core, core + "/computer", core + "/computer/mutations", core + "/chat", core + "/task", "home", "workspace"} {
 		must(t, os.Mkdir(filepath.Join(root, name), 0700))
 	}
-	fx.profile, fx.home, fx.state, fx.workspace = filepath.Join(root, "profile"), filepath.Join(root, "home"), filepath.Join(root, "state"), filepath.Join(root, "workspace")
+	fx.profile, fx.home, fx.state, fx.workspace = filepath.Join(root, core), filepath.Join(root, "home"), filepath.Join(root, "state"), filepath.Join(root, "workspace")
 	fx.device, fx.inode = identity(t, fx.profile)
 	return fx
 }
@@ -281,8 +296,6 @@ type engine struct {
 	ended    bool
 	// fresh: the desktop could only ask for a fresh session.
 	fresh bool
-	// sockets are the connectors' private roots, which a killed engine leaves.
-	sockets []string
 }
 
 // serve is the command of a desktop that qualified this profile for mutation
@@ -341,11 +354,6 @@ func (fx *fixture) start(t *testing.T) *engine {
 			}
 		}()
 		defer receive.Close()
-		defer func() {
-			for _, root := range e.sockets {
-				_ = os.RemoveAll(root)
-			}
-		}()
 		if !e.ended {
 			e.end(t)
 		}
@@ -485,7 +493,7 @@ func (e *engine) document(outcome wire.Outcome) (wire.SettingsDocumentState, []b
 }
 
 // approve adds folder to the settings, which is the owner's consent, and
-// returns the publication the connector opens under.
+// returns the publication it is served under.
 func (e *engine) approve(folder, access string, excluded ...string) wire.ComputerAuthorityPublication {
 	e.t.Helper()
 	device, inode := identity(e.t, folder)
@@ -504,7 +512,7 @@ func (e *engine) approve(folder, access string, excluded ...string) wire.Compute
 	return *state.Publication
 }
 
-// connector is one open session of the connector: what the desktop was told and
+// connector is one open session of the connector: what its launch file says and
 // the socket the MCP adapter speaks on.
 type connector struct {
 	*peer
@@ -512,14 +520,6 @@ type connector struct {
 	opened   wire.ComputerConnectorOpened
 	stream   net.Conn
 	calls    int
-}
-
-// prepare is the desktop's admission of the next MCP process of a launch. Each
-// launch has a contract of its own: one that was prepared is never used again.
-func (e *engine) prepare(launch, operation string) {
-	e.t.Helper()
-	now := data[wire.ComputerLaunchState](e.t, "ComputerLaunchState", e.ok("computer.launch.observe", wire.Empty{}, ""))
-	e.ok("computer.launch.prepare", wire.ComputerLaunchPrepare{Digest: launch, LifecycleId: now.LifecycleId, StopRevision: now.StopRevision}, operation)
 }
 
 // markers are the launch root's members: one that left has none.
@@ -530,18 +530,44 @@ func (fx *fixture) markers(t *testing.T) []string {
 	return found
 }
 
-// connect prepares the launch, opens the connector for a publication, attaches
-// to its socket and joins, as the desktop and the MCP process do.
-func (e *engine) connect(publication wire.ComputerAuthorityPublication, runtime string) *connector {
+// connect starts the connector as the owner's first Connect does and joins it.
+func (e *engine) connect() *connector {
 	e.t.Helper()
-	challenge := buildID
-	lifecycle := filepath.Join(e.fx.state, "mcp-"+runtime)
-	must(e.t, os.Mkdir(lifecycle, 0700))
-	launch := digest(e.lifetime + " " + runtime)
-	e.prepare(launch, "prepare-"+runtime)
-	opened := data[wire.ComputerConnectorOpened](e.t, "ComputerConnectorOpened", e.ok("computer.connector.open", wire.ComputerConnectorOpen{Publication: publication,
-		RuntimeId: runtime, ConnectorGeneration: "1", LaunchDigest: launch, ChallengeSha256: &challenge, LifecycleRoot: &lifecycle}, "open-"+runtime))
-	e.sockets = append(e.sockets, filepath.Dir(opened.Endpoint.SocketPath))
+	client := e.fx.standIn(e.t)
+	e.push(client, 1, false)
+	e.choose(client)
+	e.connects("connect")
+	return e.joins()
+}
+
+// reconnect starts the saved connector in a later run and joins it.
+func (e *engine) reconnect() *connector {
+	e.t.Helper()
+	e.push(e.fx.standIn(e.t), 1, false)
+	if got := e.starts("start", "reconnect"); got != "done" {
+		e.t.Fatal("the start of a later run:", got)
+	}
+	return e.joins()
+}
+
+// joins attaches to the connector that runs as the MCP process does: the launch
+// file its client was given names the socket, and its digest is the member's.
+func (e *engine) joins() *connector {
+	e.t.Helper()
+	contracts := e.fx.contracts(e.t)
+	if len(contracts) == 0 {
+		e.t.Fatal("the client was given no launch file")
+	}
+	raw, err := os.ReadFile(contracts[len(contracts)-1])
+	must(e.t, err)
+	var launch struct{ Opened json.RawMessage }
+	must(e.t, json.Unmarshal(raw, &launch))
+	must(e.t, wire.Validate("ComputerConnectorOpened", launch.Opened))
+	var opened wire.ComputerConnectorOpened
+	must(e.t, json.Unmarshal(launch.Opened, &opened))
+	if seen := e.session(""); seen != opened.Endpoint.Binding {
+		e.t.Fatalf("the window sees %+v, the client was given %+v", seen, opened.Endpoint.Binding)
+	}
 	stream, err := net.Dial("unix", opened.Endpoint.SocketPath)
 	must(e.t, err)
 	e.t.Cleanup(func() { _ = stream.Close() })
@@ -566,7 +592,7 @@ func (e *engine) connect(publication wire.ComputerAuthorityPublication, runtime 
 	if code := c.refused("computer.workspace.catalogue", c.target(nil), ""); code != "COMPUTER_MCP_MEMBER_UNJOINED" {
 		e.t.Fatalf("a call before the join: %q", code)
 	}
-	c.ok("computer.member.join", wire.ComputerMemberJoin{Digest: launch}, "")
+	c.ok("computer.member.join", wire.ComputerMemberJoin{Digest: digest(string(raw))}, "")
 	return c
 }
 
@@ -615,14 +641,16 @@ func (c *connector) receipt(operation, relative string) wire.Outcome {
 		OperationId: operation, WorkspaceId: workspaceID, RelativePath: relative}, "")
 }
 
-// close is the desktop's Stop of the session.
-func (e *engine) close(c *connector, operation string) wire.ComputerConnectorClosed {
+// close is the owner's Stop of the connector.
+func (e *engine) close(c *connector, operation string) {
 	e.t.Helper()
 	// The MCP process leaves at its normal end.
 	c.ok("computer.member.leave", wire.ComputerMemberLeave{}, "")
-	reason := "owner_stop"
-	return data[wire.ComputerConnectorClosed](e.t, "ComputerConnectorClosed",
-		e.ok("computer.connector.close", wire.ComputerConnectorClose{Binding: c.opened.Endpoint.Binding, Reason: &reason}, operation))
+	stopped := data[wire.ComputerConnectorStopped](e.t, "ComputerConnectorStopped",
+		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}, operation))
+	if stopped.Status != "done" {
+		e.t.Fatalf("stop: %s %s", stopped.Status, value(stopped.Code))
+	}
 }
 
 // absent requires that no file below the engine's own directories holds any of

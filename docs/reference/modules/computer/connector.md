@@ -121,8 +121,8 @@ already stopped profile after cold launch has no such volatile receipt and stays
 unobserved. This is current-backend presentation, not persisted stop authority,
 automatic reconnection, native closure proof or installed acceptance.
 
-Trusted root now exposes `computer.connector.open/close` only on the inherited
-host pipe. Open consumes the current acknowledged Go Settings publication,
+Only Go opens and closes a session: its connector start and stop, in process. No
+wire method does. Open consumes the current acknowledged Go Settings publication,
 mints the execution correlations above and registers a private socket on that
 same backend. A clean ordinary Close releases its participant instead of
 revoking it, so the next Open of the same generation resumes it with a fresh
@@ -783,29 +783,17 @@ again.
 
 ### The desktop calls
 
-`modules/computer/desktop/tunnel` serves `computer.tunnel.{configure,doctor,start,
-observe,stop,probe,withdraw,admit}`. The longer calls answer with a job; `observe` with `next`
+`modules/computer/desktop/tunnel` serves `computer.tunnel.{observe,stop,probe}`; the
+configuration, the check and the start of the client are Go's own, in process, and
+no wire method asks for them. A stop and a probe answer with a job; `observe` with `next`
 takes its result, or a lifecycle report, from a queue, and every answer carries the
 owner's state. A refused answer says that the call changed nothing and may be asked
 again. An unknown one says that it may have. Each Stop received is counted in the
-order of the pipe, and a start that names an older count is withdrawn, so a Stop
-wins over every start the desktop asked for before it saw that stop. The key never
-crosses: a configuration carries its `file:` reference.
+order of the pipe.
 
-Who decides what: Go decides whether the process may be configured, started or
-stopped, how it ended and what a sample says of the transport; a sample of another
-generation than the running one is unknown. The desktop decides whether the owner
-still wants a call, and keeps what Go cannot know.
-
-A configuration or start asks the desktop's final yes when its preparation is
-done, right before the write or the spawn: Go queues `admit` with the job and
-waits at most ten seconds for `computer.tunnel.admit`. The desktop asks its
-admission right before it sends that yes. A Stop, a `withdraw` or silence
-refuses, and nothing is written or spawned; a refused yes answers a start as
-refused. A yes whose answer was lost leaves the job unknown. Admission can be
-withdrawn without a Stop: the desktop sends `withdraw` with the job, which stops
-nothing that runs and moves no count. It notices a withdrawal within 50 ms; what
-is withdrawn after the yes was sent does not hold the effect back.
+Go decides whether the process may be configured, started or stopped, how it ended
+and what a sample says of the transport; a sample of another generation than the
+running one is unknown.
 
 A `computer.tunnel.observe` that outlasts its deadline ends alone: at most sixteen
 such reads are awaited, and a late answer is still taken, because it may carry the
@@ -815,8 +803,8 @@ because its answer is late, is no evidence.
 
 `apps/desktop/connector/remote.ts` is the desktop's side. It keeps Go's last state
 for the callers that must answer at once, and what Go cannot know: that an answer
-was lost. A lost answer to configure, start or stop is unknown for the life of the
-process and is never asked again. A core that is gone leaves a tunnel it owned
+was lost. A lost answer to a stop is unknown for the life of the process and is
+never asked again. A core that is gone leaves a tunnel it owned
 unconfirmed, although the anchor has ended its group.
 
 Whether a launch resumes, and which folders it checks first, is the

@@ -9,11 +9,15 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
+
+// key is the connector key the owner saves, which only the engine holds.
+var key = strings.Repeat("k", 32)
 
 // saved is the tunnel and its key as the owner types them.
 var saved = wire.ComputerConnectorConnect{TunnelId: "tunnel_" + strings.Repeat("a", 32), Key: &key}
@@ -113,6 +117,11 @@ func TestTheOwnersConnectionStartsStopsAndStartsAgain(t *testing.T) {
 		t.Fatalf("a session before any start: %+v", seen.Session)
 	}
 	e.choose(client)
+	keyless := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected",
+		e.ok("computer.connector.connect", wire.ComputerConnectorConnect{TunnelId: saved.TunnelId}, "keyless"))
+	if keyless.Status != "refused" || value(keyless.Code) != "CONNECTOR_CREDENTIAL_REQUIRED" || len(fx.contracts(t)) != 0 {
+		t.Fatalf("a connect without a saved key: %s %s", keyless.Status, value(keyless.Code))
+	}
 	e.connects("connect")
 	first := e.session("")
 	if seen := e.connection(); !seen.Running || seen.Unresolved || seen.Busy || seen.Reserved || seen.RuntimeGeneration == nil {
@@ -207,6 +216,44 @@ func TestAChangeKeepsToTheUpdatesHoldAndOutlivesASleep(t *testing.T) {
 	if seen := e.connection(); seen.Running || seen.Starting || len(fx.runs(t)) != 1 {
 		t.Fatalf("after the wake: %+v", seen)
 	}
+	e.end(t)
+}
+
+// The client is killed: the next look at the transport closes its session as
+// lost. The recovery that follows finds no client to run, so nothing takes that
+// session's place until the owner starts the connector again.
+func TestAKilledClientsSessionIsToldAsLost(t *testing.T) {
+	t.Parallel()
+	fx, e, client := serving(t)
+	first := e.session("")
+	health, _ := e.reads(first)
+	pid, err := strconv.Atoi(strings.TrimPrefix(health.ExpectedInstanceId, standInPrefix))
+	must(t, err)
+	away := client.executable.Path + ".away"
+	must(t, os.Rename(client.executable.Path, away))
+	must(t, syscall.Kill(pid, syscall.SIGKILL))
+	gone(t, fx.runs(t)[0])
+	for deadline, number := time.Now().Add(answerBound), 0; ; number++ {
+		e.ok("computer.connector.signal", wire.ComputerConnectorSignal{Kind: "sample"}, "sample-"+strconv.Itoa(number))
+		if seen := e.connection(); !seen.Running && !seen.Starting && seen.Session != nil && !seen.Session.Open {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the lost client: %+v", e.connection())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if ended := e.session("lost"); ended != first || len(fx.runs(t)) != 1 {
+		t.Fatalf("the lost session: %+v, opened as %+v", ended, first)
+	}
+	must(t, os.Rename(away, client.executable.Path))
+	if got := e.starts("start", "again"); got != "done" {
+		t.Fatal("the owner's start after the loss:", got)
+	}
+	if next := e.session(""); next == first {
+		t.Fatalf("the next connector has the binding of the lost one: %+v", next)
+	}
+	e.refused("computer.connector.health", health, "")
 	e.end(t)
 }
 

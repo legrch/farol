@@ -31,10 +31,9 @@ type nativeMutationPeer struct {
 
 func openNativeMutationPeer(t *testing.T, runtime *nativeRuntime, publication wire.ComputerAuthorityPublication, suffix string) *nativeMutationPeer {
 	t.Helper()
-	out := nativeSettingsCall(t, runtime, "computer.connector.open", "open-"+suffix, wire.ComputerConnectorOpen{Publication: publication, RuntimeId: "runtime-" + suffix, ConnectorGeneration: suffix, LaunchDigest: strings.Repeat("b", 64)})
-	var opened wire.ComputerConnectorOpened
-	if out.Status != "ok" || json.Unmarshal(out.Data, &opened) != nil {
-		t.Fatal("native connector open failed", out.Status, out.Code)
+	opened, err := runtime.connector.Open(context.Background(), "open-"+suffix, wire.ComputerConnectorOpen{Publication: publication, RuntimeId: "runtime-" + suffix, ConnectorGeneration: suffix, LaunchDigest: strings.Repeat("b", 64)})
+	if err != nil {
+		t.Fatal("native connector open failed", err)
 	}
 	root := filepath.Dir(opened.Endpoint.SocketPath)
 	rootInfo, err := os.Lstat(root)
@@ -102,7 +101,7 @@ func openNativeMutationPeer(t *testing.T, runtime *nativeRuntime, publication wi
 			t.Fatal("normal Go runtime omitted mutation route", name)
 		}
 	}
-	return &nativeMutationPeer{stream: stream, opened: opened, next: 1}
+	return &nativeMutationPeer{stream: stream, opened: *opened, next: 1}
 }
 
 func writeNativeMutationJSON(t *testing.T, stream net.Conn, value any) {

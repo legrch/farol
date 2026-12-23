@@ -190,7 +190,7 @@ func (c *Connector) Stopped(closed error) {
 // sessionMethods are the connector session methods over this connector's
 // operations.
 func (c *Connector) sessionMethods() Session {
-	return Session{Open: c.Open, Close: c.Close, Health: c.Service.Health, Polling: c.Service.Polling,
+	return Session{Health: c.Service.Health, Polling: c.Service.Polling,
 		Verify: c.Service.Verify, ObserveVerification: c.Service.ObserveVerification}
 }
 

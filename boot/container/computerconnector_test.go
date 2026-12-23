@@ -907,6 +907,7 @@ func TestComputerConnectorAdmissionSerializesEveryCurrentSlotOperation(t *testin
 	*in.ChallengeSha256 = hex.EncodeToString(challenge[:])
 	opened := connectorOpen(t, s, "open", in)
 	methods := s.Methods()
+	methods["open"], methods["close"] = connectorOpening(s), connectorClosing(s)
 	binding := opened.Endpoint.Binding
 	type operation struct {
 		name, method, id string
@@ -914,9 +915,9 @@ func TestComputerConnectorAdmissionSerializesEveryCurrentSlotOperation(t *testin
 	}
 	health := operation{"health", "computer.connector.health", "", wire.ComputerConnectorHealthRequest{Binding: binding, ExpectedInstanceId: binding.RuntimeId}}
 	polling := operation{"polling", "computer.connector.polling", "", wire.ComputerConnectorPollingRequest{Binding: binding}}
-	reopen := operation{"second open", "computer.connector.open", "open-again", in}
+	reopen := operation{"second open", "open", "open-again", in}
 	parent := connectorStopParent
-	closing := operation{"close", "computer.connector.close", "close", wire.ComputerConnectorClose{Binding: binding, OriginalStopParent: &parent}}
+	closing := operation{"close", "close", "close", wire.ComputerConnectorClose{Binding: binding, OriginalStopParent: &parent}}
 	owner := connectorSlotHandle(t, s).Attachment().Owner
 	var release func()
 	hold := func() {
@@ -1535,6 +1536,35 @@ func TestComputerConnectorOriginalCloseAcknowledgementDigestIsGolden(t *testing.
 	}
 }
 
+// connectorOpening and connectorClosing are the Open and the Close that the owner
+// of the connector's starts asks in this process, shaped as the outcome of a
+// method: these tests hold them beside the methods of the same slot.
+func connectorOpening(s *computerConnector) desktop.Method {
+	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+		var in wire.ComputerConnectorOpen
+		if r.OperationID == "" || desktop.DecodeBody(r, "ComputerConnectorOpen", &in) != nil {
+			return desktop.InvalidRequest()
+		}
+		opened, err := s.Open(ctx, r.OperationID, in)
+		var before *session.BeforePublication
+		if errors.As(err, &before) {
+			return &desktop.Outcome{Status: "refused", Code: "connector_open_refused_before_publication"}, nil
+		}
+		return desktop.Result(opened, err)
+	}}
+}
+
+func connectorClosing(s *computerConnector) desktop.Method {
+	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+		var in wire.ComputerConnectorClose
+		if r.OperationID == "" || desktop.DecodeBody(r, "ComputerConnectorClose", &in) != nil {
+			return desktop.InvalidRequest()
+		}
+		closed, err := s.Close(ctx, r.OperationID, in)
+		return desktop.Result(closed, err)
+	}}
+}
+
 // connectorRegistry lists each method name with its Concurrent flag, sorted.
 func connectorRegistry(methods map[string]desktop.Method) []string {
 	var out []string
@@ -1559,9 +1589,7 @@ func TestComputerConnectorRegistryParity(t *testing.T) {
 		return nil, nil, errors.New("fixture has no shell producer")
 	}
 	host := []string{
-		"computer.connector.close concurrent=false",
 		"computer.connector.health concurrent=false",
-		"computer.connector.open concurrent=false",
 		"computer.connector.polling concurrent=false",
 		"computer.connector.verification concurrent=false",
 		"computer.process.audit concurrent=true",
@@ -1633,8 +1661,8 @@ func TestConnectorSessionMethodsPinTheirWireOutcomes(t *testing.T) {
 		body   []byte
 	}
 	methods := []pinned{
-		{"open", host["computer.connector.open"], true, open},
-		{"close", host["computer.connector.close"], true, closing},
+		{"open", connectorOpening(s), true, open},
+		{"close", connectorClosing(s), true, closing},
 		{"health", host["computer.connector.health"], false, health},
 		{"polling", host["computer.connector.polling"], false, polling},
 		{"host verification", host["computer.connector.verification"], false, query},
@@ -1730,7 +1758,7 @@ func TestComputerConnectorProductionAdmissionSerializesCloseBehindOpen(t *testin
 	s, j, _, endpoint, in := newConnectorFixture(t)
 	release, opened, starts := connectorHeldOpen(t, s, j, in)
 	binding := wire.ComputerConnectorBinding{BuildId: BuildID, ProfileId: "profile", BackendGeneration: "backend", RuntimeId: in.RuntimeId, ConnectorGeneration: in.ConnectorGeneration}
-	method := s.Methods()["computer.connector.close"]
+	method := connectorClosing(s)
 	closing := connectorGateQueue(t, "close behind open", func() <-chan connectorGateResult {
 		return connectorGateCall(context.Background(), method, "close", wire.ComputerConnectorClose{Binding: binding})
 	})
@@ -2008,9 +2036,7 @@ func TestComputerConnectorRouteRefusalsKeepTheirCodes(t *testing.T) {
 }
 
 const connectorRouteRefusals = `
-host computer.connector.close false | refused invalid_ingress_request | refused invalid_ingress_request
 host computer.connector.health false | refused invalid_ingress_request | refused invalid_ingress_request
-host computer.connector.open false | refused invalid_ingress_request | refused invalid_ingress_request
 host computer.connector.polling false | refused invalid_ingress_request | refused invalid_ingress_request
 host computer.connector.verification false | refused invalid_ingress_request | refused invalid_ingress_request
 host computer.process.audit true | refused invalid_ingress_request | refused invalid_ingress_request
