@@ -43,9 +43,11 @@ describe("task owner wiring in main", () => {
       "liveTaskRoutes",
       "chatGptHomeUrl",
       "createLiveChatGptRoute",
-      "publishTasksState",
     ])
       expect(body).toContain(` ${name},`);
+    expect(body).toContain(
+      "publishTasksState: () => { ports.agentChanged(); publishTasksState(); },",
+    );
     expect(lent).toContain(lends("chatGptHomeUrl"));
     expect(lent).toContain(
       "setSelectedTaskId: cells.surface.selectedTaskId.set,",
