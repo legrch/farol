@@ -131,8 +131,9 @@ func (s *session) stopping(ctx context.Context) bool {
 	return err != nil || now.Stopping
 }
 
-// fenced runs one call inside the execution fence. A Stop that arrives
-// while it runs leaves its outcome unknown.
+// fenced runs one call inside the execution fence. A Stop that stands before
+// it is dispatched refuses it; one that arrives while it runs leaves its
+// outcome unknown.
 func (s *session) fenced(next handler) handler {
 	return func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		if s.stopping(ctx) {
@@ -144,6 +145,13 @@ func (s *session) fenced(next handler) handler {
 		}
 		// Given up once, also when the call panics.
 		defer func() { _ = held.Lock.Release() }()
+		// A Stop may have arrived while the fence was awaited.
+		if s.stopping(ctx) {
+			if held.Lock.Release() != nil {
+				return answer(execution.ErrRelease)
+			}
+			return answer(domain.ErrStopping)
+		}
 		out, err := next(ctx, r)
 		if held.Lock.Release() != nil {
 			return answer(execution.ErrRelease)

@@ -411,6 +411,40 @@ func TestAMarkerThatCannotBeReadCountsAsAStop(t *testing.T) {
 	}
 }
 
+// waited admits only once it is let, so that something happens meanwhile.
+type waited struct {
+	*fence.Service
+	asked, let chan struct{}
+}
+
+func (w waited) Acquire(c context.Context, cmd fence.AcquireCommand) (*fence.AcquireResult, error) {
+	close(w.asked)
+	<-w.let
+	return w.Service.Acquire(c, cmd)
+}
+
+func TestAStopDuringTheWaitForTheFenceDispatchesNothing(t *testing.T) {
+	p := compose(t)
+	p.prepare(t, a)
+	admission := waited{p.fence, make(chan struct{}), make(chan struct{})}
+	c := connect(Members{Lifetime: p.lifetime, Fence: admission})
+	expect(t, c.join(t, a), "ok")
+	answered := make(chan string, 1)
+	go func() { answered <- c.write(t) }()
+	<-admission.asked
+	p.stop(t)
+	close(admission.let)
+	expect(t, <-answered, "refused COMPUTER_MCP_STOPPING")
+	if c.calls != 0 {
+		t.Fatal("a call was dispatched under a Stop")
+	}
+	if drained, err := p.fence.Drain(ctx, fence.DrainCommand{}); err != nil {
+		t.Fatal("the admission was kept", err)
+	} else if err := drained.Lock.Release(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // unreleased admits, and cannot give the admission up.
 type unreleased struct{}
 
