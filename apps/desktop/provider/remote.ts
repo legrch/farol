@@ -96,6 +96,7 @@ const RECEIPTS: readonly ReceiptRefusal[] = [
   "FAROL_PROVIDER_BUSY",
   "FAROL_PROVIDER_CLOSED",
   "FAROL_TURN_STATE_INVALID",
+  "TASK_STATE_UNAVAILABLE",
 ];
 
 const ADMISSIONS: readonly AdmissionRefusal[] = [

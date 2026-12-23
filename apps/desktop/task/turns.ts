@@ -37,14 +37,16 @@ export type RouteTurns = Readonly<{
 
 const CLOSED = "TASK_ROUTE_UNAVAILABLE";
 
-// Without a Go core every call is a lost answer: nothing is sent and nothing is
-// proven. No request gets this far, since Farol's tasks are not open then.
+// Without a Go core there are no tasks: a request is refused as such and holds
+// no thread. Every other call is a lost answer: nothing is sent, nothing is
+// proven.
 function unconnected(): RouteTurnLink {
   const lose = async () =>
     ({ status: "lost", code: "route_turn_channel_lost" }) as const;
   return {
     poll: async () => undefined,
-    receive: lose,
+    receive: async () =>
+      ({ status: "refused", code: "TASK_STATE_UNAVAILABLE" }) as const,
     admit: lose,
     abandon: lose,
     begin: lose,

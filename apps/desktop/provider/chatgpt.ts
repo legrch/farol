@@ -948,7 +948,10 @@ async function handleResponses(
   if (receipt.kind === "refused") {
     refusal(
       response,
-      receipt.code === "FAROL_PROVIDER_BUSY" ? 503 : 409,
+      receipt.code === "FAROL_PROVIDER_BUSY" ||
+        receipt.code === "TASK_STATE_UNAVAILABLE"
+        ? 503
+        : 409,
       receipt.code,
     );
     return;

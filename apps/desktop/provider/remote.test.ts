@@ -1284,6 +1284,18 @@ describe("the provider over either owner", () => {
     expect(owner.held("thread")).toBe(true);
   });
 
+  it("answers a request that finds no tasks as not open, and holds no thread", async () => {
+    const { owner, bridge } = remote();
+    bridge.scripted.set("receive", refused("TASK_STATE_UNAVAILABLE"));
+    const post = await serve(owner, vi.fn());
+
+    const answer = await post("turn");
+
+    expect(answer.status).toBe(503);
+    expect(answer.text).toContain("TASK_STATE_UNAVAILABLE");
+    expect(owner.held("thread")).toBe(false);
+  });
+
   it("leaves a running page running when the channel is lost, and ends it unknown", async () => {
     const { owner, bridge } = remote();
     let release!: () => void;

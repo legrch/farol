@@ -44,9 +44,17 @@ describe("the desktop's side of Go's turns", () => {
       },
     });
     await expect(turns.cancel("thread", 1)).resolves.toBe("unavailable");
-    await expect(admitted(turns.owner())).rejects.toThrow(
-      "FAROL_TURN_STATE_UNKNOWN",
-    );
+    const owner = turns.owner();
+    await expect(
+      owner.receive({
+        thread: "thread",
+        identity: "1".repeat(64),
+        key: "1".repeat(64),
+        binding: "b".repeat(64),
+        mentions: [],
+      }),
+    ).resolves.toEqual({ kind: "refused", code: "TASK_STATE_UNAVAILABLE" });
+    expect(owner.held("thread")).toBe(false);
     expect(turns.turn("thread")).toBe("none");
     await turns.close();
   });
