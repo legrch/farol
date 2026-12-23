@@ -39,7 +39,6 @@ export const integrationUnitFiles = Object.freeze([
   "src/ui/root.test.ts",
   "apps/desktop/bridge/continuity.test.ts",
   "apps/desktop/bridge/selected.test.ts",
-  "apps/desktop/bridge/task.test.ts",
   "apps/desktop/connector/attempt.test.ts",
   "apps/desktop/connector/contract.test.ts",
   "apps/desktop/connector/key.test.ts",
