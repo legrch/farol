@@ -35,31 +35,7 @@ The low-level continuity test composition still accepts its two exact historical
 Mind/Drive fixture IDs as distinct configured fixtures; neither is offered by the
 production catalogue, nor treated as a spelling of `chatgpt`.
 
-## Go Responses adapter selection boundary
-
-The Go Responses transport now captures the public model and optional explicit
-`reasoning.effort` as an immutable request selection. Omitted effort remains
-omitted for the existing Go model policy to resolve. Explicit effort is
-case-sensitive and must match the resolver's requested-effort provenance; a
-declared route translation may produce a different resolved effort. The public
-`chatgpt` route does not replace the independently configured model alias.
-
-Malformed reasoning values and unsupported reasoning fields, including
-`reasoning.summary`, refuse before context preparation, durable admission,
-relay setup or Go effects. Same-key tool continuation cannot change the
-selection. Explicit effort is included in the durable request digest; omission
-retains the former digest bytes so an old uncertain key cannot become a fresh
-submission. These checks do not acknowledge a result or unlock Follow.
-
-The integration checkpoint `468ffb5` passed 64 focused tests in
-`tests/unit/go-chat-responses-selection.test.ts` and
-`tests/integration/route-b-go-responses.test.ts`, including the controlled real-Go
-HTTP peer. Root and desktop bridge typechecks and targeted source review passed.
-These are adapter checks: normal application startup still does not construct
-`createGoChatResponses`. Ordinary external next-user-turn support, explicit
-business delivery ACK, settled Follow and current consumer compatibility remain
-separate exits. Existing tool-output continuation proves only a same-turn tool
-round.
+## Codex Responses contract observer
 
 `tests/e2e/codex-responses-contract.e2e.mjs` is an explicit macOS compatibility
 observer, outside the ordinary suite. It requires an exact binary digest,

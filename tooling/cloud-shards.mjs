@@ -168,7 +168,6 @@ export const fileSeconds = Object.freeze({
   "tests/integration/preview-retirement.test.mjs": 44,
   "tests/integration/product-configuration.test.ts": 15,
   "tests/integration/promotion-obligations.test.mjs": 5,
-  "tests/integration/route-b-go-responses.test.ts": 3,
   "tests/integration/route-b-provider-assembly.test.ts": 5,
   "tests/integration/secure-mcp-connector-process-group.test.ts": 3,
   "tests/integration/source-identity.test.mjs": 4,

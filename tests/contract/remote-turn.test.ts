@@ -433,7 +433,6 @@ async function startHarness(expiryMs?: number) {
   };
   const runtime = await startRouteBRuntime({
     ready: () => true,
-    stateRoot: path.join(root, "desktop"),
     surfaces,
     relay,
     owner,

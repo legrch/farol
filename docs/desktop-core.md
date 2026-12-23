@@ -824,13 +824,11 @@ lost Resolve acknowledgement or another transport operation cannot repeat the re
 or owner callback. Generated Go and TypeScript definitions share the same schema.
 
 `ChatComputerBridge` verifies the common response identity, closed payload, original
-operation correlation and exact output bytes. `chatComputerReadRelay` connects that
-bridge to the existing caller-relay's optional `invokeOwned` callback for one actual
-Chat handle and the whole-file `computer_workspace_read` capability. Other tools,
-namespaces and windowed requests are refused without legacy execution. `boot` only
-composes the owners. The Computer relay service owns the attachment and the
-one-shot order, Computer's authority and execution services own the lease and the
-native read, and Chat owns the lifecycle settlement of its call.
+operation correlation and exact output bytes. No desktop caller connects that
+bridge to the caller relay, so its `invokeOwned` callback has no Go-backed
+producer. The Computer relay service owns the attachment and the one-shot order,
+Computer's authority and execution services own the lease and the native read, and
+Chat owns the lifecycle settlement of its call.
 
 The relay's trusted client parses the complete original result before sending one
 private receipt through the same endpoint. The server checks its original bounded
@@ -1158,44 +1156,3 @@ byte length to those exact bytes.
 Neither retained Events nor a successful `check` can replace this issuance.
 Lost reply, encoding failure, unavailable frames and unknown publication cannot
 reissue the group.
-
-The thin `writeGoCallerDelivery` adapter binds that issuance to one original HTTP
-response and its preceding sequence cursor. It installs monotonic abort/close/
-error listeners before awaiting issuance, then makes at most one exact
-`response.write` without an await after its final local fence check. A false
-write result means bytes were already buffered; drain never grants another
-write. Late withdrawal discards an in-transit reply or leaves a possibly written
-group unknown. Returned metadata is neither output acceptance nor a parsed
-receipt, frame ACK or proof of atomic network delivery. Composition must close
-its local fence before awaiting its own Go cancellation; already-issued remote
-data can remain in flight, so a Go freeze alone is not confirmed transport stop.
-
-The typed bridge is available from the existing desktop Go lifetime. The optional
-`goResponses` startup input selects the Go transport in `startRouteBRuntime` before
-a legacy provider turn exists. Existing HTTP authentication, model/schema parsing,
-compaction exclusion and durable external replay identity remain in that path.
-There is no legacy fallback after Go admission. The trusted `resolveCreate` producer
-must supply a legitimate browser account/model selection; ordinary production
-startup has not yet qualified that producer.
-
-The selected transport emits Go SSE frames incrementally, retains the original
-handle through a tool round, and resumes observation only after the original
-private parsed-result receipt returns to Go. The actual global Prepare result
-selects the connection; a known `CHAT_CAPACITY` from Prepare leaves the sixth
-conversation queued without a Send. Other preparation failures stay unknown.
-A successful Send command response does not erase submission uncertainty reported
-by the owning Go lifecycle.
-
-HTTP response observers remain attached until the original local `finish` event.
-Premature close/error first withdraws the local write fence. A continuation arriving
-before finish has a separate fenced response and cannot replace the old binding.
-Local finish, socket write and drain never become Go business acknowledgement.
-A later ordinary user turn and worker reuse still require their separate delivery
-settlement; this optional transport currently refuses that reuse. It supports one
-external tool round per Chat turn, not a general multi-round tool engine.
-
-The controlled Go process/ordinary HTTP tests use the real services, framed bridge
-and existing relay with scripted physical browser and memory journal ports.
-They are not a launched Electron, native filesystem, live provider, packaged or
-installed journey. The finish-order regressions require their own executed test
-receipt; prior transport results do not qualify changed afterimages.
